@@ -86,6 +86,7 @@ export function refOutcomes(result: unknown, commands: readonly RefCommand[]): R
       parsed = value as GitPushResult;
     }
   } catch {
+    // expected: a push result that is not JSON is reported per ref by its first line, below
     parsed = null;
   }
   return commands.map((c) => {

@@ -57,6 +57,7 @@ function domainsOf(raw: string | null): string[] {
     const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((d): d is string => typeof d === 'string') : [];
   } catch {
+    // expected: legacy domains that do not parse carry no restriction into the upgrade
     return [];
   }
 }
@@ -76,6 +77,7 @@ async function storedSingleSignInProvider(
   try {
     issuer = new URL(issuerRaw);
   } catch {
+    // expected: a legacy issuer that is not a URL leaves nothing to move
     return null;
   }
   const [sub, email, groups, domains, invitationOnly] = await Promise.all([

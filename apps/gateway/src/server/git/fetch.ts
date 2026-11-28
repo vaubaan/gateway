@@ -265,6 +265,7 @@ async function inflatedRequest(request: Request): Promise<Request | null> {
       chunks.push(value);
     }
   } catch {
+    // expected: a client body that does not inflate is answered with an error packet by the caller
     return null;
   }
   const headers = new Headers(request.headers);

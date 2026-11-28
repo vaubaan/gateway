@@ -500,6 +500,7 @@ async function readJsonObject(response: Response): Promise<Record<string, unknow
       ? (parsed as Record<string, unknown>)
       : null;
   } catch {
+    // expected: a provider answer that is not JSON has no payload; the caller judges by the status
     return null;
   }
 }

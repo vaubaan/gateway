@@ -191,6 +191,7 @@ export class OAuthBrokerClient {
     try {
       url = typeof raw === 'string' ? new URL(raw) : null;
     } catch {
+      // expected: an authorize_url that does not parse is thrown just below as malformed
       url = null;
     }
     if (!url || url.protocol !== 'https:') {
@@ -347,6 +348,7 @@ function readJsonObject(text: string): Record<string, unknown> | null {
       ? (parsed as Record<string, unknown>)
       : null;
   } catch {
+    // expected: a broker answer that is not JSON has no body; the caller judges by the status
     return null;
   }
 }

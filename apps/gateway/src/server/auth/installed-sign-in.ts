@@ -138,7 +138,7 @@ function jwtPayload(token: string): Record<string, unknown> {
     const payload: unknown = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
     if (isRecord(payload)) return payload;
   } catch {
-    // reported below
+    // expected: a payload that does not decode is thrown just below as idp-error
   }
   throw new LoginError('idp-error', 'the ID token has no readable payload');
 }

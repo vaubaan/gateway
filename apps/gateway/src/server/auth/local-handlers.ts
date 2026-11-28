@@ -37,7 +37,7 @@ import { RECOVERY_ACTOR_ID } from '@vaubaan/gateway-core';
 import type { LocalSignInProvider, SignInProvider } from '../config/sign-in';
 import { createNoticeRedirect, NoticeStore, type Notice } from '../notices';
 import type { SessionStore } from '../compose/ports';
-import type { Logger } from '../logging';
+import { errorFields, type Logger } from '../logging';
 import type { Store } from '../store';
 import { toIso, type Clock } from '../store/clock';
 import type { SignInAccountRecord } from '../store';
@@ -580,13 +580,9 @@ export function createLocalAuthHandlers(
       }
       const signInProvider = await localSignInProvider(signInAccount.signInProvider);
       if (!signInProvider) return loginError('sign-in-provider-unknown');
+      const identity = localIdentity(signInProvider, signInAccount);
       try {
-        return await proceed(
-          request,
-          signInProvider,
-          localIdentity(signInProvider, signInAccount),
-          '/',
-        );
+        return await proceed(request, signInProvider, identity, '/');
       } catch (err) {
         return failLogin(err, { 'Set-Cookie': deps.sessions.clearPendingCookie() });
       }
@@ -651,7 +647,9 @@ export function createLocalAuthHandlers(
       let clearCookie: string;
       try {
         ({ clearCookie } = await deps.recovery.passwordSet(request.headers, signInAccount));
-      } catch {
+      } catch (err) {
+        // No open recovery session, or the audit or the store failed: the password stays.
+        logger.warn('password by the master key refused', { ...errorFields(err) });
         return redirect(FORGOT_PASSWORD_PAGE);
       }
       await deps.signInAccounts.changePassword(signInAccount.id, password, RECOVERY_ACTOR_ID);

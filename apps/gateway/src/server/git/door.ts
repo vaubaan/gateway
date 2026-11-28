@@ -206,6 +206,7 @@ export function bearerOf(authorization: string | null): string | null {
   try {
     decoded = Buffer.from(value, 'base64').toString('utf8');
   } catch {
+    // expected: an Authorization value that does not decode carries no key: the request is refused
     return null;
   }
   const colon = decoded.indexOf(':');

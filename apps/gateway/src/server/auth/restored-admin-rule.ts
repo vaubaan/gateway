@@ -21,6 +21,7 @@ export function parseRestoredAdminRule(raw: string | null): AdminRule | null {
   try {
     value = JSON.parse(raw);
   } catch {
+    // expected: a restored key that does not parse carries no rule, as documented above
     return null;
   }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;

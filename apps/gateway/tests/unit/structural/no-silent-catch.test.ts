@@ -25,17 +25,6 @@ const SCANNED = 'apps/gateway/src';
 const SKIPPED_FILE = /\.test\.tsx?$|\.d\.ts$/;
 const SOURCE_FILE = /\.tsx?$/;
 
-/**
- * Folders not yet under the rule: being edited by a parallel change on 2026-11-28; to be
- * brought under the rule next. Delete an entry (or the whole set) once its folder passes.
- */
-const NOT_YET_UNDER_THE_RULE: ReadonlySet<string> = new Set([
-  'apps/gateway/src/server/accounts/',
-  'apps/gateway/src/server/auth/',
-  'apps/gateway/src/server/execution/',
-  'apps/gateway/src/server/git/',
-]);
-
 const EXPECTED_COMMENT = /^\/\/ expected: \S/;
 const THROWS = /\bthrow\b/;
 const LOGS = /\b(?:logger|log)\.(?:warn|error|info)\(/;
@@ -96,9 +85,7 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-const FILES = sourceFiles(join(REPO, SCANNED))
-  .map((path) => relative(REPO, path))
-  .filter((file) => ![...NOT_YET_UNDER_THE_RULE].some((folder) => file.startsWith(folder)));
+const FILES = sourceFiles(join(REPO, SCANNED)).map((path) => relative(REPO, path));
 
 describe('no silent catch (code-quality rule 3)', () => {
   it('tells a silent catch from one that says why, rethrows or logs', () => {
@@ -140,11 +127,5 @@ describe('no silent catch (code-quality rule 3)', () => {
       silent,
       'add `// expected: <why>` as the first line of the block, rethrow, or log it',
     ).toEqual([]);
-  });
-
-  it('every folder not yet under the rule still exists', () => {
-    for (const folder of NOT_YET_UNDER_THE_RULE) {
-      expect(statSync(join(REPO, folder)).isDirectory(), folder).toBe(true);
-    }
   });
 });

@@ -22,7 +22,7 @@ import { RECOVERY_ACTOR_ID, type AuditWriter } from '@vaubaan/gateway-core';
 
 import type { SessionStore } from '../compose/ports';
 import { recoveryProof } from '../crypto';
-import type { Logger } from '../logging';
+import { errorFields, type Logger } from '../logging';
 import type { Store } from '../store';
 import { toIso, type Clock } from '../store/clock';
 import { HOST_COOKIES, HOST_PREFIX, type CookieJar } from './cookies';
@@ -259,7 +259,9 @@ export class RecoveryService {
       const record = JSON.parse(raw) as RecoveryRecord;
       const age = this.deps.clock.now().getTime() - Date.parse(record.at);
       return age >= 0 && age < RECOVERY_BANNER_MS ? record : null;
-    } catch {
+    } catch (err) {
+      // The gateway wrote this record itself: one that does not read is lost, not expected.
+      this.deps.logger.warn('the last recovery record does not read', { ...errorFields(err) });
       return null;
     }
   }
@@ -288,7 +290,7 @@ export class RecoveryService {
           text,
         });
       } catch {
-        // Logged by the mailer, without the address.
+        // expected: the mailer logs its own failure, without the address; the next administrator is still told
       }
     }
   }

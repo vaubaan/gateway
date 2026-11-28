@@ -536,6 +536,7 @@ async function mayBeHandshake(request: Request): Promise<boolean> {
   try {
     body = await request.clone().json();
   } catch {
+    // expected: an unreadable body is not a handshake; the SDK refuses it itself
     return false;
   }
   return isRecord(body) && body.method !== TOOLS_CALL_METHOD && body.method !== 'tools/list';
@@ -546,6 +547,7 @@ async function asksForProgress(request: Request): Promise<boolean> {
   try {
     body = await request.clone().json();
   } catch {
+    // expected: an unreadable body asks for no progress; the SDK refuses it itself
     return false;
   }
   if (!isRecord(body) || body.method !== TOOLS_CALL_METHOD || !isRecord(body.params)) return false;

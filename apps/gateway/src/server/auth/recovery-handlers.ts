@@ -100,6 +100,7 @@ export function createRecoveryHandlers(deps: RecoveryHandlerDeps): RecoveryHandl
         const body = (await request.json()) as { proof?: unknown };
         proof = typeof body.proof === 'string' ? body.proof : '';
       } catch {
+        // expected: a body that is not JSON is a bad request, answered 400
         return json(400, { error: 'invalid-request' });
       }
       const opened = await deps.recovery.prove(request.headers, proof);

@@ -1095,7 +1095,7 @@ export const INVARIANTS: readonly Invariant[] = [
   {
     id: 'no-silent-catch',
     statement:
-      'A catch in the gateway source that ignores its error (unbound, or bound to a _-prefixed name) starts its block with a `// expected: <why>` comment, rethrows, or logs; four folders being edited in parallel on 2026-11-28 are listed by name until they are brought under the rule.',
+      'A catch in the gateway source that ignores its error (unbound, or bound to a _-prefixed name) starts its block with a `// expected: <why>` comment, rethrows, or logs.',
     source: 'docs/quality/code-quality.md, rule 3',
     proofs: [
       {

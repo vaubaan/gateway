@@ -260,6 +260,7 @@ export class AttestedChannel implements BrokerChannel {
     try {
       parsed = JSON.parse(answer.text);
     } catch {
+      // expected: a body that is not JSON: the verifier refuses the null like any bad attestation
       parsed = null;
     }
     const now = this.deps.now();

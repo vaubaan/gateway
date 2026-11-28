@@ -17,6 +17,7 @@ export function requestOrigin(headers: Headers): string | null {
   try {
     return new URL(referer).origin;
   } catch {
+    // expected: a Referer that is not a URL names no origin: the request is refused as cross-origin
     return null;
   }
 }

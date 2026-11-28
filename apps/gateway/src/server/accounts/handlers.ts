@@ -200,6 +200,7 @@ async function refreshTargetsOf(request: Request): Promise<string[] | null> {
   try {
     raw = await request.json();
   } catch {
+    // expected: a body that is not JSON is not a refresh request: the caller answers 400
     return null;
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
@@ -216,6 +217,7 @@ async function checkTargetOf(request: Request): Promise<string | null> {
   try {
     raw = await request.json();
   } catch {
+    // expected: a body that is not JSON names no account: the caller answers 400
     return null;
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;

@@ -74,9 +74,13 @@ request: the agent that writes the change checks these rules itself, then merges
    On 2026-11-28, 95 catches ignored their error in `apps/gateway/src` outside four folders:
    81 now say why (`// expected: …`, 16 of them an older comment reworded), 3 lost a real failure
    and now log it (telemetry ×2, the pinned catalog of a plugin activation), 11 already rethrew,
-   logged or said why. `server/accounts`, `auth`, `execution` and `git` are listed as not yet
-   under the rule. Check: `apps/gateway/tests/unit/structural/no-silent-catch.test.ts`, which
-   enforces it; its exception set may only lose folders.
+   logged or said why. The same day the four folders (`server/accounts`, `auth`, `execution`,
+   `git`) came under the rule: of their 29 such catches, 21 now say why (2 an older comment
+   reworded), 3 gave way to `URL.parse` (no catch left), 2 lost a real failure and now log it (a
+   password refused on the recovery page, an unreadable last-recovery record), 3 already rethrew,
+   logged or said why. Four sites say no logger is in reach (stored sign-in settings, issuer and
+   state, the stored admin rule): a corrupt row there stays unseen. Check: `apps/gateway/tests/unit/structural/no-silent-catch.test.ts`,
+   which enforces it on all of `apps/gateway/src`, without exception.
 4. **No backward-compatible code: no redirect, alias, tolerated old key or "legacy" branch.**
    Only the team runs the gateway (owner decision 2026-11-26); a throwaway script migrates existing
    data instead, and is not kept. Check: grep the diff for `legacy`, `old`, `before migration`,

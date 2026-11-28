@@ -188,6 +188,7 @@ function parseStored(raw: string): StoredSettings | null {
   try {
     value = JSON.parse(raw);
   } catch {
+    // expected: stored settings that do not parse are no sign-in provider (no logger in reach here)
     return null;
   }
   if (!isRecord(value)) return null;
@@ -252,12 +253,9 @@ function toSignInProvider(
   clientSecret: string,
 ): SignInProvider | null {
   if (s.kind === 'local') return localSignInProviderOf(id, s.name);
-  let issuer: URL;
-  try {
-    issuer = new URL(s.issuer);
-  } catch {
-    return null;
-  }
+  // A stored issuer that is not a URL is no usable sign-in provider (no logger in reach here).
+  const issuer = URL.parse(s.issuer);
+  if (issuer === null) return null;
   const base = {
     id,
     name: s.name,
@@ -339,11 +337,7 @@ export function setUpElsewhere(
 ): string | null {
   if (signInProvider.kind === 'local' || signInProvider.registeredFor === null) return null;
   if (signInProvider.registeredFor === publicUrl.origin) return null;
-  try {
-    return new URL(signInProvider.registeredFor).host;
-  } catch {
-    return signInProvider.registeredFor;
-  }
+  return URL.parse(signInProvider.registeredFor)?.host ?? signInProvider.registeredFor;
 }
 
 const STATE_PREFIX = 'sign_in_state.';
@@ -380,6 +374,7 @@ function parseState(raw: string | null): SignInProviderState {
       registeredFor: typeof value.registered_for === 'string' ? value.registered_for : null,
     };
   } catch {
+    // expected: a stored state that does not parse falls back to the default state (no logger in reach here)
     return NO_STATE;
   }
 }
@@ -832,10 +827,8 @@ export class SignInProvidersService {
       problems.push('issuer is required');
       return null;
     }
-    let url: URL;
-    try {
-      url = new URL(text);
-    } catch {
+    const url = URL.parse(text);
+    if (url === null) {
       problems.push(
         kind === 'github' ? 'the GitHub address must be a URL' : 'issuer must be a URL',
       );

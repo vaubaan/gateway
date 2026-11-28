@@ -231,6 +231,7 @@ function parseRule(raw: string | null): AdminRule | null {
     const group = typeof value.group === 'string' ? value.group : null;
     return { emails, group };
   } catch {
+    // expected: a stored rule that does not parse counts as no rule applied; the configuration's rule is applied again (no logger in reach here)
     return null;
   }
 }
