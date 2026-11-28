@@ -88,6 +88,7 @@ export function createGitModule(deps: GitModuleDeps): GitModule {
 export { bearerOf, GitDoor, type GitDoorDeps } from './door';
 export {
   gitRemoteBase,
+  gitRemoteUrl,
   GIT_DOOR_SEGMENT,
   parseGitPath,
   type GitEndpoint,

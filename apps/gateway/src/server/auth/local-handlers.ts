@@ -35,8 +35,7 @@
 import { RECOVERY_ACTOR_ID } from '@vaubaan/gateway-core';
 
 import type { LocalSignInProvider, SignInProvider } from '../config/sign-in';
-import { NoticeStore, type Notice } from '../accounts/pending';
-import { createNoticeRedirect } from '../accounts/notice-redirect';
+import { createNoticeRedirect, NoticeStore, type Notice } from '../notices';
 import type { SessionStore } from '../compose/ports';
 import type { Logger } from '../logging';
 import type { Store } from '../store';

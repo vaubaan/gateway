@@ -50,6 +50,8 @@ export interface ExecutionModuleDeps {
   >;
   readonly store: Store;
   readonly registry: PluginRegistry;
+  /** The remote URL of one repository of a service (`git/paths`, `gitRemoteUrl`, bound to the public URL). */
+  readonly gitRemoteUrl: (serviceId: string, ref: string) => string;
   readonly auth: Pick<AuthModule, 'sessions'>;
   readonly missions: Pick<MissionsModule, 'service'>;
   /** `discoveryAfterCall`: the account's discovery after a call that created a resource. */
@@ -189,7 +191,7 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
     // Always offered: the catalog names a git remote only for an account whose plugin is
     // one (`registry.gitRemoteOf`), read at each request — a plugin installed at a first
     // connection included.
-    gitRemote: { publicUrl: deps.config.publicUrl },
+    gitRemote: { remoteUrl: deps.gitRemoteUrl },
     ...(deps.callGate ? { callGate: deps.callGate } : {}),
   });
 

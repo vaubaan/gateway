@@ -41,7 +41,6 @@ import { lineKeyOf } from '@vaubaan/shared/domain';
 import { parseRiskId } from '@vaubaan/shared/risk-id';
 
 import type { CurrentPeriod, MissionState } from '../budget';
-import { gitRemoteUrl } from '../git/paths';
 
 /**
  * Services for which the mission holds an account that still serves it (not lost:
@@ -127,11 +126,12 @@ export interface CatalogResource {
 }
 
 /**
- * Where the instance's git remotes live: under `<public_url>/git/<service>/`
- * for every service whose plugin declares one.
+ * Where the instance's git remotes live: the remote URL of one repository of a
+ * service whose plugin declares one (`<public_url>/git/<service>/<ref>.git`).
+ * The git module owns that grammar; the composition root passes it in.
  */
 export interface GitRemoteView {
-  readonly publicUrl: URL;
+  readonly remoteUrl: (serviceId: string, ref: string) => string;
 }
 
 export interface CatalogAccount {
@@ -240,7 +240,7 @@ export function buildCatalog(
           env: r.env ?? null,
           display_name: r.displayName,
           ...(gitRemote && registry.gitRemoteOf(account.service)
-            ? { git_remote: gitRemoteUrl(gitRemote.publicUrl, account.service, r.ref) }
+            ? { git_remote: gitRemote.remoteUrl(account.service, r.ref) }
             : {}),
           ...setLabelOfResource(ctx, r.id),
         })),

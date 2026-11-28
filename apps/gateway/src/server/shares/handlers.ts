@@ -19,15 +19,9 @@
  */
 import { guardMutation, refusalResponse, type Authenticator, type RefusalWording } from '../auth';
 import { notAFormResponse, readForm } from '../http/form';
-import {
-  actorOf,
-  accountPath,
-  ACCOUNTS_PATH,
-  createNoticeRedirect,
-  type Notice,
-  type NoticeStore,
-} from '../accounts';
+import { actorOf, accountPath, ACCOUNTS_PATH } from '../accounts';
 import type { Logger } from '../logging';
+import { createNoticeRedirect, type Notice, type NoticeStore } from '../notices';
 import { SHARE_ERROR_MESSAGES, ShareError } from './errors';
 import { SHARE_CONFIRM_PARAM, type PendingShareStore } from './pending';
 import type { ShareInput, ShareService, ShareTargetInput } from './service';

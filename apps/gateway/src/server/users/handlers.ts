@@ -33,7 +33,7 @@ import {
   type SessionService,
 } from '../auth';
 import { notAFormResponse, readForm } from '../http/form';
-import { createNoticeRedirect, type Notice, type NoticeStore } from '../accounts';
+import { createNoticeRedirect, type Notice, type NoticeStore } from '../notices';
 import type { Logger } from '../logging';
 import { UserAdminError } from './errors';
 import type { SignInAccountsService } from '../auth/sign-in-accounts';

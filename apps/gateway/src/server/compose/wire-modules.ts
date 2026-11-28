@@ -18,7 +18,7 @@ import { createAccountsModule, type AccountsModule, type RefreshTimers } from '.
 import { ConfigError, type BuildInfo, type InstanceConfig } from '../config';
 import type { Encryptor } from '../crypto';
 import { createExecutionModule, type ExecutionModule } from '../execution';
-import { createGitModule, type GitModule } from '../git';
+import { createGitModule, gitRemoteUrl, type GitModule } from '../git';
 import { createGroupsModule, type GroupsModule } from '../groups';
 import { createInstanceModule, type InstanceModule } from '../instance';
 import { collectOpsStats, createInstanceLimits, type InstanceLimits } from '../limits';
@@ -417,6 +417,7 @@ export async function wireModules(
     config,
     store,
     registry,
+    gitRemoteUrl: (serviceId, ref) => gitRemoteUrl(config.publicUrl, serviceId, ref),
     auth,
     missions,
     accounts,

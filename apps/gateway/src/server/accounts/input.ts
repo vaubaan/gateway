@@ -7,15 +7,13 @@
 import { ENV_LABEL_PATTERN } from '@vaubaan/shared';
 import type { CredentialAlternative, CredentialField, Resource } from '@vaubaan/plugin-sdk';
 
+import type { FieldProblem, FormEcho } from '../notices';
 import type { DiscoveredResource } from '../store/types';
 
 export const MAX_NAME_CHARS = 80;
 const MAX_FIELD_CHARS = 8192;
 const MAX_LIST_ENTRIES = 200;
 const MAX_LIST_ENTRY_CHARS = 254;
-
-/** What is wrong with the value of one field. */
-export type FieldProblem = 'required' | 'too-long' | 'format';
 
 export interface FieldValues {
   /** Every provided value, keyed by field name. */
@@ -140,21 +138,6 @@ export function readCredentialForm(
     ...readCredentialFields(askedFields(form, choice.alternative), input),
     alternative: choice.alternative?.id ?? null,
   };
-}
-
-/**
- * What a form that was refused is drawn with again: the name and the
- * non-secret values the person typed, the alternative they chose, and which
- * field is wrong. **Never a secret**: a field declared `secret` is left out
- * whatever it held, so a key is typed again rather than kept anywhere between
- * two requests.
- */
-export interface FormEcho {
-  readonly name: string;
-  readonly values: Readonly<Record<string, string>>;
-  readonly invalid: Readonly<Record<string, FieldProblem>>;
-  /** The alternative the form was read with; absent when the spec has none or none was made out. */
-  readonly alternative?: string;
 }
 
 export function echoOfForm(

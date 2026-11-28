@@ -40,7 +40,8 @@ import type { OAuthBrokerConfig } from '../../../src/server/config/types';
 import { OAuth2Clients, registeredClientKey } from '../../../src/server/accounts/oauth2-clients';
 import type { BrokerAttestationKit } from '../../../src/server/accounts/broker-attestation';
 import { OAuthBrokers } from '../../../src/server/accounts/oauth-broker';
-import { NoticeStore, PendingConnectStore } from '../../../src/server/accounts/pending';
+import { PendingConnectStore } from '../../../src/server/accounts/pending';
+import { NoticeStore } from '../../../src/server/notices';
 import { AccountService, type Actor } from '../../../src/server/accounts/service';
 
 export const PUBLIC_URL = new URL('https://gateway.example.com');

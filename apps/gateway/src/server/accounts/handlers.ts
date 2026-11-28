@@ -53,7 +53,7 @@ import type { AccountRefresher } from './account-refresh';
 import type { InstalledClientBroker } from './installed-broker';
 import { CONNECT_ERROR_MESSAGES, ConnectError } from './errors';
 import { echoOfForm } from './input';
-import type { Notice, NoticeStore } from './pending';
+import type { Notice, NoticeStore } from '../notices';
 import { serviceGrantReport } from './service-grant';
 import {
   ACCOUNTS_PATH,

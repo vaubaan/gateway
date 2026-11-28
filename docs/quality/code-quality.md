@@ -91,19 +91,19 @@ request: the agent that writes the change checks these rules itself, then merges
    Source holds 140 `!` and 15 `as unknown as` today, each a type the compiler stopped checking.
    Tests are exempt (1051 `!` there). Check: the counts in `apps/*/src`, `packages/*/src` and
    `plugins/*/src` never grow in a diff.
-7. **Server modules depend in one direction: a diff adds no new mutual import between two
-   modules of `apps/gateway/src/server/`.**
-   Two cycles exist (`accounts`↔`auth`, `execution`↔`git`); `compose/` (`root.ts` and its
-   `wire-*.ts`) is the one place that imports nearly every module (31 of 35). Check: a new
-   `from '../<module>/'` import, and whether `<module>` already imports back; shared code moves
-   down, not sideways.
+7. **Server modules depend in one direction: no two modules of `apps/gateway/src/server/`
+   import a value from each other.**
+   `compose/` (`root.ts` and its `wire-*.ts`) is the one place that imports nearly every module.
+   Shared code moves down, not sideways: to the lower module, to a leaf (`notices/` holds the
+   one-time notices that `accounts`, `auth`, `shares`, `groups` and `users` redirect with), or the
+   caller passes it in (the composition root hands `execution` the git remote URL builder). Check:
+   `tests/unit/structural/no-mutual-module-imports.test.ts` fails on any pair, naming the files
+   of each direction.
 
 ## Accepted deviations
 
 - **The files over 800 lines on 2026-11-28** — listed in the baseline of the file-size budget, each one may
   only shrink (rule 1).
-- **The two mutual module dependencies** `accounts`↔`auth` and `execution`↔`git` — existing, not
-  to be copied (rule 7).
 - **Protocol paths and public website redirects** — `/connections/callback`, `/r`, `/mcp`, `/api`
   and the site's redirects keep their old forms: clients outside the team call them (rule 4).
 - **`no-control-regex` disabled line by line** — in input validators that refuse control

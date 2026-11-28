@@ -1109,6 +1109,18 @@ export const INVARIANTS: readonly Invariant[] = [
     ],
   },
   {
+    id: 'no-mutual-module-imports',
+    statement:
+      'No two modules of src/server (a module is a first-level folder) import a value from each other: shared code moves down to the lower module or a leaf, or the caller passes it in.',
+    source: 'docs/quality/code-quality.md, rule 7',
+    proofs: [
+      {
+        file: `${STRUCTURAL}/no-mutual-module-imports.test.ts`,
+        tests: ['no two server modules import a value from each other'],
+      },
+    ],
+  },
+  {
     id: 'client-imports-no-server-value',
     statement:
       'A client component imports no value from src/server (types only), and the pure rules the forms run (src/lib/authority, missions, services, shares) import no value from src/server.',

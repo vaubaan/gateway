@@ -8,7 +8,8 @@
 import { currentUser } from '@/lib/auth/session';
 import type { UserPrincipal } from '@/server/auth';
 import type { GatewayRoot } from '@/server/compose';
-import { actorOf, NOTICE_PARAM, type Actor, type Notice } from '@/server/accounts';
+import { actorOf, NOTICE_PARAM, type Actor } from '@/server/accounts';
+import type { Notice } from '@/server/notices';
 
 export type PageSearchParams = Promise<Record<string, string | string[] | undefined>>;
 

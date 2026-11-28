@@ -54,6 +54,7 @@ import type {
 const SERVER = resolve(dirname(fileURLToPath(import.meta.url)), '../../../src/server');
 const SCANNED = [
   'accounts',
+  'notices',
   'missions',
   'auth',
   'requests',

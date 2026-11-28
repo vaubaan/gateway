@@ -7,7 +7,8 @@ import type { CredentialAlternative, CredentialField } from '@vaubaan/plugin-sdk
 
 import { Callout, CodeBlock, Field, Input, StatusMark, Textarea, type Tone } from '@/components/ui';
 import { ACCOUNT_STATES } from '@/lib/vocabulary';
-import { FIELD_PREFIX, type FieldProblem, type Notice, type NoticeTone } from '@/server/accounts';
+import { FIELD_PREFIX } from '@/server/accounts';
+import type { FieldProblem, Notice, NoticeTone } from '@/server/notices';
 import type { AccountStatus } from '@/server/store';
 
 import styles from './account.styles';

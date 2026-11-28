@@ -4,11 +4,11 @@
  * The outcome of a form POST reaches the next page as an opaque one-time
  * notice id (`?notice=<id>`), never as text in the URL, and the target is a
  * path of this instance, validated where it becomes a `Location` (spec §6).
- * One helper for the surfaces that share the accounts' `NoticeStore`
- * (shares, local groups, operator reassignment).
+ * One helper for the surfaces that share the `NoticeStore`
+ * (shares, local groups, operator reassignment, the local sign-in's security page).
  */
 import { resolveReturnTo } from '../http/return-to';
-import type { Notice, NoticeStore } from './pending';
+import type { Notice, NoticeStore } from './store';
 
 const SEE_OTHER = 303;
 /** The `?notice=` parameter of the page a redirect lands on. */

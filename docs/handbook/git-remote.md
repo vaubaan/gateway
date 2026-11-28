@@ -53,7 +53,9 @@ plugin: [services/github](services/github.md).
 
 - The Next proxy's matcher excludes `/git/`: it would buffer and cut packs.
 - Every URL the instance gives (catalog `git_remote`, kit, mission page,
-  Reference) comes from `gitRemoteBase` / `gitRemoteUrl` in `git/paths.ts`;
+  Reference) comes from `gitRemoteBase` / `gitRemoteUrl` in `git/paths.ts`
+  (the catalog's through `ExecutionModuleDeps.gitRemoteUrl`, passed in by
+  `compose/wire-modules.ts`: `execution` does not import `git`);
   the kit's `insteadOf` maps the plugin's prefix to `<instance>/git/<service>/`.
   A kit taken before the service segment (2026-11-02) points at
   `/git/<owner>/…` and gets a `404` naming the remotes served: take the kit

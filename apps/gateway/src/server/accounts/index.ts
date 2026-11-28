@@ -27,8 +27,9 @@ import { createAccountHandlers, type AccountHandlers } from './handlers';
 import { OAuth2Clients } from './oauth2-clients';
 import { productionAttestationKit } from './attestation-kit';
 import { OAuthBrokers } from './oauth-broker';
-import { NoticeStore, PendingConnectStore } from './pending';
+import { PendingConnectStore } from './pending';
 import { AccountService } from './service';
+import { NoticeStore } from '../notices';
 import type { NotificationEvents } from '../notifications/events';
 
 export interface AccountsModuleDeps {
@@ -310,8 +311,6 @@ export {
   readCredentialFields,
   readCredentialForm,
   resolveReturnTo,
-  type FieldProblem,
-  type FormEcho,
   type FormFields,
 } from './input';
 export {
@@ -324,19 +323,7 @@ export {
   refreshGrant,
   type OAuth2Client,
 } from './oauth2';
-export {
-  createNoticeRedirect,
-  type NoticeRedirect,
-  type NoticeRedirectDeps,
-} from './notice-redirect';
-export {
-  CONNECT_TTL_MS,
-  NoticeStore,
-  PendingConnectStore,
-  type Notice,
-  type NoticeTone,
-  type PendingConnect,
-} from './pending';
+export { CONNECT_TTL_MS, PendingConnectStore, type PendingConnect } from './pending';
 export { CONNECT_RATE_LIMIT, CONNECT_RATE_WINDOW_MS } from './connect';
 export { ownerActRefusal } from './ownership';
 export {

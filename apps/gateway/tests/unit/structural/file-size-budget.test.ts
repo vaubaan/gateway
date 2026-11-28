@@ -28,7 +28,7 @@ const FILE_SIZE_BASELINE: Readonly<Record<string, number>> = {
   'apps/gateway/src/lib/missions/mission-edit.ts': 1001,
   'apps/gateway/src/lib/missions/preview.ts': 1247,
   'apps/gateway/src/server/auth/handlers.ts': 856,
-  'apps/gateway/src/server/auth/local-handlers.ts': 839,
+  'apps/gateway/src/server/auth/local-handlers.ts': 838,
   'apps/gateway/src/server/auth/sign-in-providers.ts': 900,
   'apps/gateway/src/server/import-v4/importer.ts': 1095,
   'apps/gateway/src/server/requests/request-service.ts': 1398,

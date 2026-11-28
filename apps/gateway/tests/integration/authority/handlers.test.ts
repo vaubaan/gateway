@@ -7,7 +7,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { SESSION_COOKIE } from '../../../src/server/auth';
-import { NOTICE_PARAM, type Notice } from '../../../src/server/accounts';
+import { NOTICE_PARAM } from '../../../src/server/accounts';
+import type { Notice } from '../../../src/server/notices';
 import { enumerateCatalog } from '../../../src/server/missions';
 import { selectAllIds, SHARE_FIELDS } from '../../../src/server/shares';
 import type { UserRecord } from '../../../src/server/store/types';

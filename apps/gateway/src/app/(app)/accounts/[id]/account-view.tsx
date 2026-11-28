@@ -87,8 +87,8 @@ import {
   NEW_ACCOUNT_PATH,
   type Actor,
   type AccountDetail,
-  type Notice,
 } from '@/server/accounts';
+import type { Notice } from '@/server/notices';
 import { serviceGrantForecast, serviceGrantReport } from '@/server/accounts/service-grant';
 import type { MissionOnAccount } from '@/server/missions/mission-service';
 import type { CatalogRisk } from '@/lib/missions/model';
