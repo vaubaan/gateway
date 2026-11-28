@@ -37,7 +37,7 @@ Administrators are named by the configuration only: `admin.group` (a group of th
 
 ## Services
 
-Nothing is configured per service. People connect an account with a key they create at the service, and a service that signs people in through its own authorization (Miro) gets an OAuth client the gateway registers there itself. The keys `providers.<id>.*` (`VAUBAAN_PROVIDER_<ID>_<FIELD>`) of earlier versions are no longer read: an instance that still sets them starts and logs a warning naming each one, and they can be removed.
+Nothing is configured per service. People connect an account with a key they create at the service, and a service that signs people in through its own authorization (Miro) gets an OAuth client the gateway registers there itself. The keys `providers.<id>.*` (`VAUBAAN_PROVIDER_<ID>_<FIELD>`) of earlier versions are no longer read: an instance that still sets them does not start, and the message names each one to remove.
 
 Each service's steps: [connect a service](/docs/services).
 

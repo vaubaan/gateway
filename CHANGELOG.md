@@ -14,6 +14,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 - **`limits.connections` is refused**: the old name of the accounts ceiling (and its variable
   `VAUBAAN_LIMITS_CONNECTIONS`) is no longer read in its place. An instance that still sets it
   stops at start with exit 78 and asks for `limits.accounts` / `VAUBAAN_LIMITS_ACCOUNTS`.
+- **`oauth.*` and `providers.*` are refused**: the keys of the retired authorization server
+  (`oauth.*`, `VAUBAAN_OAUTH_*`) and of the OAuth clients an administrator declared
+  (`providers.<id>.*`, `VAUBAAN_PROVIDER_*`) no longer start the instance with a warning: it stops
+  with exit 78, naming every key and variable to remove. `oauth_brokers.*` is unaffected.
 
 ## [2.0.0-alpha.33] - 2026-11-28
 

@@ -1,7 +1,9 @@
 /**
- * The retired keys and variables: never read, listed so the root can say they are
- * ignored, or refused (`idp.*`) by the loader.
+ * The retired keys and variables: never read, and refused by the loader. Ignoring
+ * them would leave an instance running on a setting it no longer has, so a
+ * configuration that still sets one does not start until it is removed.
  */
+import type { Reader } from './reader';
 import type { EnvSource } from './secret-refs';
 import { isPlainObject, type RawTree } from './tree';
 
@@ -51,27 +53,39 @@ export const RETIRED_MANAGEMENT_ENV = [
 ] as const;
 
 /**
- * The retired keys and variables a configuration still sets, sorted: every leaf
- * under the file's `providers` block, and every `VAUBAAN_PROVIDER_*` variable.
- * Never read; listed so the root can say they are ignored.
+ * Refuses the retired `providers.*` block (per-provider OAuth clients, no longer
+ * taken since Gmail connects with an app password; ADR
+ * gmail-over-imap-with-an-app-password) and `VAUBAAN_PROVIDER_*` variables, and the
+ * retired `oauth.*` block of the management door's authorization server (ADR
+ * platform-management-is-a-plugin-on-the-execution-door) and its variables. One
+ * issue per block, naming every key and variable found; values are never shown.
  */
-export function retiredConfigKeys(tree: RawTree, env: EnvSource): string[] {
-  const out = leavesUnder(tree, RETIRED_PROVIDERS_KEY);
-  for (const name of Object.keys(env)) {
-    if (name.startsWith(RETIRED_PROVIDER_ENV_PREFIX) && env[name] !== undefined) out.push(name);
+export function refuseRetiredBlocks(r: Reader, tree: RawTree, env: EnvSource): void {
+  const providerVariables = Object.keys(env)
+    .filter((name) => name.startsWith(RETIRED_PROVIDER_ENV_PREFIX) && env[name] !== undefined)
+    .sort();
+  const providerKeys = leavesUnder(tree, RETIRED_PROVIDERS_KEY);
+  if (providerKeys.length > 0 || providerVariables.length > 0) {
+    r.issues.add(
+      RETIRED_PROVIDERS_KEY,
+      `is retired: the gateway takes no OAuth client declared by an administrator (Gmail connects with an app password); remove ${listed(providerKeys, providerVariables)}`,
+      providerVariables,
+    );
   }
-  return out.sort();
+  const managementVariables = RETIRED_MANAGEMENT_ENV.filter((name) => env[name] !== undefined);
+  const managementKeys = leavesUnder(tree, RETIRED_MANAGEMENT_KEY);
+  if (managementKeys.length > 0 || managementVariables.length > 0) {
+    r.issues.add(
+      RETIRED_MANAGEMENT_KEY,
+      `is retired: the gateway runs no OAuth authorization server any more (agents prepare missions through the Vaubaan account and a mission key); remove ${listed(managementKeys, managementVariables)}`,
+      managementVariables,
+    );
+  }
 }
 
-/**
- * The keys of the retired authorization server a configuration still sets, sorted:
- * every leaf under the file's `oauth` block, and every variable of
- * `RETIRED_MANAGEMENT_ENV`. Never read; listed so the root can say they are ignored.
- */
-export function retiredManagementKeys(tree: RawTree, env: EnvSource): string[] {
-  const out = leavesUnder(tree, RETIRED_MANAGEMENT_KEY);
-  for (const name of RETIRED_MANAGEMENT_ENV) if (env[name] !== undefined) out.push(name);
-  return out.sort();
+/** The keys then the variables, comma-separated. */
+function listed(keys: readonly string[], variables: readonly string[]): string {
+  return [...keys, ...variables].join(', ');
 }
 
 /** Every leaf path under `tree[top]`, written `top.a.b`; none when the key is absent. */

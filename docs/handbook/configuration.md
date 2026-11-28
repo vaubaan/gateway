@@ -25,7 +25,7 @@ How the process starts from configuration alone and wires its modules. Spec:
 - [`config/sources.ts`](../../apps/gateway/src/server/config/sources.ts) — `KEYS`, the table below.
 - [`config/load.ts`](../../apps/gateway/src/server/config/load.ts) — merges the sources and validates, in a fixed order, one `read-*.ts` module per section (`env-source.ts` and `file-source.ts` read the two sources).
 - [`compose/root.ts`](../../apps/gateway/src/server/compose/root.ts) — wiring order, closers; the wiring itself in `compose/wire-plugins.ts` and `compose/wire-modules.ts`.
-- [`compose/boot-checks.ts`](../../apps/gateway/src/server/compose/boot-checks.ts) — boot checks and warnings: configuration summary, trusted proxies, key beside the store, retired keys, sealed keys.
+- [`compose/boot-checks.ts`](../../apps/gateway/src/server/compose/boot-checks.ts) — boot checks and warnings: configuration summary, trusted proxies, key beside the store, sealed keys. Retired keys are refused by the loader (`config/retired-keys.ts`).
 - [`compose/boot-config.ts`](../../apps/gateway/src/server/compose/boot-config.ts) — key generation, setup mode.
 - [`src/proxy.ts`](../../apps/gateway/src/proxy.ts) — security headers, CSP nonce, setup redirect.
 
@@ -143,10 +143,13 @@ How the process starts from configuration alone and wires its modules. Spec:
 ## Debug
 
 - **Exit 78** → configuration; stderr names the key and its variable.
-- **"configuration keys no longer read: the gateway runs no OAuth authorization server any
-  more"** at start → the file or the environment still sets `oauth.*` / `VAUBAAN_OAUTH_*` (the
-  retired management door, ADR platform-management-is-a-plugin-on-the-execution-door). They are
-  ignored, the instance starts; remove them. `oauth_brokers.*` is another key and still read.
+- **Exit 78 on `oauth`** → the file or the environment still sets `oauth.*` / `VAUBAAN_OAUTH_*`
+  (the retired management door, ADR platform-management-is-a-plugin-on-the-execution-door). The
+  message names each key and variable; remove them. `oauth_brokers.*` is another key and still read.
+- **Exit 78 on `providers`** → the file or the environment still sets `providers.<id>.*` /
+  `VAUBAAN_PROVIDER_*`, the OAuth clients an administrator declared in earlier versions (ADR
+  gmail-over-imap-with-an-app-password). The message names each one; remove them. The variables
+  are still treated as secrets.
 - **Exit 78 on `limits.connections`** → the file or the environment still sets the old name
   of the accounts ceiling (`VAUBAAN_LIMITS_CONNECTIONS`; ADR
   one-word-per-thing-account-service-plugin). Refused, not ignored (ignoring it would lift the

@@ -87,7 +87,6 @@ describe('loadInstanceConfig — required keys', () => {
     expect(config.execution.callTimeoutSeconds).toBe(120);
     expect(config.log.level).toBe('info');
     expect(config.trustedProxies).toEqual([]);
-    expect(config.retiredKeys).toEqual([]);
   });
 
   it('names every missing required key at once, with its environment variable', () => {
@@ -345,35 +344,34 @@ describe('loadInstanceConfig — sign-in providers and the bootstrap token', () 
 
 describe('loadInstanceConfig — the retired OAuth clients of services', () => {
   // ADR gmail-over-imap-with-an-app-password: no OAuth client is declared by an administrator.
-  it('starts, reads none of them, and lists every key and variable still set', () => {
-    const { config, secretEnvNames } = loadInstanceConfig({
-      env: validEnv({
+  it('refuses to start while one is still set, naming every key and variable but no value', () => {
+    const err = failure(
+      validEnv({
         [CONFIG_FILE_ENV]: '/config/gateway.yaml',
         VAUBAAN_PROVIDER_GMAIL_CLIENT_ID: '12345.apps.googleusercontent.com',
-        VAUBAAN_PROVIDER_GMAIL_CLIENT_SECRET_FILE: '/run/secrets/gmail',
-        VAUBAAN_PROVIDER_GITHUB_TOKEN: 'x',
+        VAUBAAN_PROVIDER_GITHUB_TOKEN: 'x-token-value',
       }),
-      readFile: fakeFiles({
+      {
         '/config/gateway.yaml':
           'providers:\n  gmail:\n    client_id: abc\n    client_secret: s3cret\n  vercel: {}\n',
-      }),
-    });
-    expect(config.retiredKeys).toEqual([
-      'VAUBAAN_PROVIDER_GITHUB_TOKEN',
-      'VAUBAAN_PROVIDER_GMAIL_CLIENT_ID',
-      'VAUBAAN_PROVIDER_GMAIL_CLIENT_SECRET_FILE',
+      },
+    );
+    expect(paths(err)).toEqual(['providers']);
+    const message = err.issues[0]?.message ?? '';
+    for (const name of [
       'providers.gmail.client_id',
       'providers.gmail.client_secret',
       'providers.vercel',
-    ]);
-    // Taken out of the process environment with the secrets: one of them held a client secret.
-    expect(secretEnvNames).toEqual(
-      expect.arrayContaining([
-        'VAUBAAN_PROVIDER_GITHUB_TOKEN',
-        'VAUBAAN_PROVIDER_GMAIL_CLIENT_ID',
-        'VAUBAAN_PROVIDER_GMAIL_CLIENT_SECRET_FILE',
-      ]),
-    );
+      'VAUBAAN_PROVIDER_GITHUB_TOKEN',
+      'VAUBAAN_PROVIDER_GMAIL_CLIENT_ID',
+    ]) {
+      expect(message).toContain(name);
+    }
+    expect(err.message).not.toContain('s3cret');
+    expect(err.message).not.toContain('x-token-value');
+  });
+
+  it('treats them as secrets all the same', () => {
     expect(secretEnvVariables({ VAUBAAN_PROVIDER_X_CLIENT_ID: 'a' })).toEqual([
       'VAUBAAN_PROVIDER_X_CLIENT_ID',
     ]);
@@ -601,49 +599,30 @@ describe('KEYS and the example files stay in sync', () => {
     expect(config.publicUrl.origin).toBe('https://gateway.example.com');
     expect(config.admin).toEqual({ group: null, emails: ['ops@example.com'] });
     expect(config.signIn).toEqual([]);
-    expect(config.retiredKeys).toEqual([]);
     expect(config.bootstrapToken).toBe(TEST_BOOTSTRAP_TOKEN);
   });
 });
 
 describe('loadInstanceConfig — the retired authorization server', () => {
-  it('lists the oauth.* keys and variables a configuration still sets, and reads none', () => {
+  // ADR platform-management-is-a-plugin-on-the-execution-door: `oauth.*` is no longer read.
+  it('refuses to start while an oauth.* key or variable is still set, naming them but no value', () => {
     const path = '/config/gateway.yaml';
-    const { config } = loadInstanceConfig({
-      env: validEnv({
-        [CONFIG_FILE_ENV]: path,
-        VAUBAAN_OAUTH_ACCESS_TOKEN_TTL: '5m',
-      }),
-      readFile: fakeFiles({
-        [path]: [
-          'oauth:',
-          '  refresh_token_ttl: 10m',
-          '  client_registration:',
-          '    policy: open',
-          '    auto_approve_loopback: false',
-        ].join('\n'),
-      }),
-    });
-    expect(config.retiredManagementKeys).toEqual([
-      'VAUBAAN_OAUTH_ACCESS_TOKEN_TTL',
-      'oauth.client_registration.auto_approve_loopback',
-      'oauth.client_registration.policy',
-      'oauth.refresh_token_ttl',
-    ]);
-    expect(config.retiredKeys).toEqual([]);
-    expect('oauth' in config).toBe(false);
+    const err = failure(
+      validEnv({ [CONFIG_FILE_ENV]: path, VAUBAAN_OAUTH_ACCESS_TOKEN_TTL: '5m' }),
+      {
+        [path]: ['oauth:', '  client_registration:', '    policy: open-to-all'].join('\n'),
+      },
+    );
+    expect(paths(err)).toEqual(['oauth']);
+    const message = err.issues[0]?.message ?? '';
+    expect(message).toContain('oauth.client_registration.policy');
+    expect(message).toContain('VAUBAAN_OAUTH_ACCESS_TOKEN_TTL');
+    expect(err.message).not.toContain('open-to-all');
   });
 
-  it('a value that the authorization server refused no longer stops the boot', () => {
-    const { config } = loadInstanceConfig({
-      env: validEnv({
-        VAUBAAN_OAUTH_ACCESS_TOKEN_TTL: '2h',
-        VAUBAAN_OAUTH_CLIENT_REGISTRATION_POLICY: 'everyone',
-      }),
-    });
-    expect(config.retiredManagementKeys).toEqual([
-      'VAUBAAN_OAUTH_ACCESS_TOKEN_TTL',
-      'VAUBAAN_OAUTH_CLIENT_REGISTRATION_POLICY',
+  it('refuses a variable alone', () => {
+    expect(paths(failure(validEnv({ VAUBAAN_OAUTH_CLIENT_REGISTRATION_POLICY: 'open' })))).toEqual([
+      'oauth',
     ]);
   });
 });

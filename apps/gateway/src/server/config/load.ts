@@ -53,7 +53,7 @@ import {
   refuseSingleSignInProviderKeys,
 } from './read-sign-in';
 import { BYTES_PER_MEGABYTE, Reader } from './reader';
-import { retiredConfigKeys, retiredManagementKeys } from './retired-keys';
+import { refuseRetiredBlocks } from './retired-keys';
 import {
   type AbsentSecretFile,
   type EnvSource,
@@ -215,6 +215,7 @@ function validate(
   const admin = readAdmin(r, signInProviders);
   const bootstrapToken = readBootstrapToken(r, signInProviders.length > 0, local);
   refuseRetiredLimitKeys(r, raw, env);
+  refuseRetiredBlocks(r, raw, env);
   const limits = readLimits(r);
   const opsToken = readOpsToken(r);
   const plugins = readPlugins(r);
@@ -263,8 +264,6 @@ function validate(
     encryption,
     signIn,
     admin,
-    retiredKeys: retiredConfigKeys(raw, env),
-    retiredManagementKeys: retiredManagementKeys(raw, env),
     bootstrapToken,
     telemetry: {
       enabled: telemetryEnabled,

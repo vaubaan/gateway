@@ -326,21 +326,6 @@ export interface InstanceConfig {
    */
   readonly signIn: readonly SignInProvider[];
   readonly admin: AdminRule;
-  /**
-   * Keys and variables of earlier versions the instance no longer reads, as
-   * written (`providers.gmail.client_id`, `VAUBAAN_PROVIDER_GMAIL_CLIENT_ID`):
-   * the OAuth clients an administrator declared (ADR
-   * gmail-over-imap-with-an-app-password). They do not stop the boot; the root
-   * logs one warning each.
-   */
-  readonly retiredKeys: readonly string[];
-  /**
-   * The keys and variables of the retired authorization server (`oauth.*`,
-   * `VAUBAAN_OAUTH_ACCESS_TOKEN_TTL`, …) the configuration still sets (ADR
-   * platform-management-is-a-plugin-on-the-execution-door). Never read; the root
-   * says once that they are ignored, and the instance starts.
-   */
-  readonly retiredManagementKeys: readonly string[];
   readonly bootstrapToken: string | null;
   readonly telemetry: TelemetryConfig;
   /** Mail delivery, or `null` when no relay is configured. */

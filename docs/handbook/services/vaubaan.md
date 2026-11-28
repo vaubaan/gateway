@@ -190,7 +190,7 @@ account's activity. To find them: Activity, actor "A gateway upgrade".
   foreign key of `missions` names it). Every mission and its key keep working.
 - Audit entries written by the door keep `delegated_client_id`; their `oauth-client` and
   `delegation` objects have no label any more.
-- The `oauth.*` keys and their `VAUBAAN_OAUTH_*` variables are accepted and ignored, one warning
-  at boot.
+- The `oauth.*` keys and their `VAUBAAN_OAUTH_*` variables are refused at boot (exit 78, naming
+  each one).
 - For the person: Accounts → Connect a service → Vaubaan → Connect, then "Create the platform
   management mission" on the account page; give its key to the agent in place of the OAuth consent.

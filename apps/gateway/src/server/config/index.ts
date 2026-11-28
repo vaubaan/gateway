@@ -29,11 +29,7 @@ export {
   parseSignInEnvName,
   signInEnvName,
 } from './named-blocks';
-export {
-  RETIRED_PROVIDER_ENV_PREFIX,
-  RETIRED_PROVIDERS_KEY,
-  retiredConfigKeys,
-} from './retired-keys';
+export { RETIRED_PROVIDER_ENV_PREFIX, RETIRED_PROVIDERS_KEY } from './retired-keys';
 export * from './sign-in';
 export {
   isBackupPeriod,

@@ -43,12 +43,7 @@ import {
 } from '../updates';
 import type { Store } from '../store';
 import { systemClock } from '../store/clock';
-import {
-  checkSealedKeys,
-  logConfigurationSummary,
-  logRetiredKeys,
-  warnKeyBesideStore,
-} from './boot-checks';
+import { checkSealedKeys, logConfigurationSummary, warnKeyBesideStore } from './boot-checks';
 import type { MountFacts } from './key-placement';
 import {
   checkBrokeredPlugins,
@@ -159,7 +154,6 @@ export async function buildRoot(deps: RootDeps = {}): Promise<GatewayRoot> {
 
   const encryptor = await createEncryptor(config.encryption);
 
-  logRetiredKeys(config, logger);
   // The store opens before the plugins: the installed versions are read from it (ADR
   // plugins-activated-by-an-administrator-on-trial). It checks every persisted RiskId
   // against the loaded catalogs, through an index filled once they are loaded; nothing

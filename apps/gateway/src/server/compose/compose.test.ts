@@ -7,7 +7,7 @@ import { openMemoryStore, type CatalogIndex } from '../store';
 import { bootOrExit, EXIT_CONFIG_ERROR } from './boot';
 import { MemoryRateLimiter, MemorySessionStore } from './memory';
 import { DeferredCatalogIndex } from './registry';
-import { NO_TRUSTED_PROXY_WARNING, RETIRED_MANAGEMENT_KEYS_WARNING } from './boot-checks';
+import { NO_TRUSTED_PROXY_WARNING } from './boot-checks';
 import { buildRoot, getRoot, resetRoot, type RootDeps } from './root';
 import { fakePlugin, memoryStoreDeps } from '../../../tests/support/compose/testing';
 import { REPOSITORY_PLUGINS } from '../../../tests/support/plugins/repository';
@@ -71,53 +71,6 @@ describe('buildRoot', () => {
     expect(root.registry.ids).toEqual(['acme']);
     await root.close();
     expect(closed).toBe(true);
-  });
-
-  it('starts with the retired OAuth-client keys still set, and warns once per key without its value', async () => {
-    // ADR gmail-over-imap-with-an-app-password: `providers.<id>.*` is no longer read.
-    const lines: string[] = [];
-    const root = await buildRoot({
-      ...quiet,
-      loadConfig: () =>
-        loadInstanceConfig({
-          env: validEnv({
-            VAUBAAN_PROVIDER_GMAIL_CLIENT_ID: 'cid-0123456789',
-            VAUBAAN_PROVIDER_GMAIL_CLIENT_SECRET: 'csecret-0123456789',
-          }),
-        }),
-      logWrite: (_lvl, line) => lines.push(line),
-    });
-    expect(root.config.retiredKeys).toEqual([
-      'VAUBAAN_PROVIDER_GMAIL_CLIENT_ID',
-      'VAUBAAN_PROVIDER_GMAIL_CLIENT_SECRET',
-    ]);
-    const retired = lines.filter((l) => l.includes('configuration key no longer read'));
-    expect(retired).toHaveLength(2);
-    expect(retired.join('\n')).toContain('VAUBAAN_PROVIDER_GMAIL_CLIENT_ID');
-    expect(lines.join('\n')).not.toContain('csecret-0123456789');
-    expect(lines.join('\n')).not.toContain('cid-0123456789');
-    await root.close();
-  });
-
-  it('starts with the retired authorization server keys still set, and warns once for them all, without a value', async () => {
-    // ADR platform-management-is-a-plugin-on-the-execution-door: `oauth.*` is no longer read.
-    const lines: string[] = [];
-    const root = await buildRoot({
-      ...quiet,
-      loadConfig: () =>
-        loadInstanceConfig({
-          env: validEnv({
-            VAUBAAN_OAUTH_ACCESS_TOKEN_TTL: '15m',
-            VAUBAAN_OAUTH_CLIENT_REGISTRATION_POLICY: 'open',
-          }),
-        }),
-      logWrite: (_lvl, line) => lines.push(line),
-    });
-    const retired = lines.filter((l) => l.includes(RETIRED_MANAGEMENT_KEYS_WARNING));
-    expect(retired).toHaveLength(1);
-    expect(retired[0]).toContain('VAUBAAN_OAUTH_CLIENT_REGISTRATION_POLICY');
-    expect(retired[0]).not.toContain('"open"');
-    await root.close();
   });
 
   it('warns at boot when trusted_proxies is empty, naming the key and what it costs; says nothing once it is set', async () => {

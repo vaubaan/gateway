@@ -144,30 +144,3 @@ export function warnKeyBesideStore(
       'VAUBAAN_ACCEPT_KEY_BESIDE_STORE=1 when the volume’s snapshots are kept apart from the key',
   });
 }
-
-/**
- * One warning per retired key or variable the configuration still sets: the
- * OAuth clients an administrator declared per provider (`providers.<id>.*`,
- * `VAUBAAN_PROVIDER_<ID>_<FIELD>`) are no longer read since Gmail connects with
- * an app password (ADR gmail-over-imap-with-an-app-password). The instance
- * starts; the value is never logged.
- */
-export function logRetiredKeys(
-  config: Pick<InstanceConfig, 'retiredKeys' | 'retiredManagementKeys'>,
-  logger: Logger,
-): void {
-  for (const key of config.retiredKeys) {
-    logger.warn(
-      'configuration key no longer read: the gateway takes no OAuth client declared by an administrator (Gmail connects with an app password); remove it',
-      { key },
-    );
-  }
-  // One line for the whole retired block (ADR platform-management-is-a-plugin-on-the-execution-door).
-  if (config.retiredManagementKeys.length > 0) {
-    logger.warn(RETIRED_MANAGEMENT_KEYS_WARNING, { keys: [...config.retiredManagementKeys] });
-  }
-}
-
-/** Said once at boot when the configuration still sets keys of the retired authorization server. */
-export const RETIRED_MANAGEMENT_KEYS_WARNING =
-  'configuration keys no longer read: the gateway runs no OAuth authorization server any more (agents prepare missions through the Vaubaan account and a mission key); remove them';
