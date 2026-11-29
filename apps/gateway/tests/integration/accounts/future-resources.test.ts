@@ -12,8 +12,7 @@
  *   - an owner's relabel moves a held resource out of a set of another environment and
  *     into the future set of its new one, else out of the mission; changing the
  *     account's default relabels what inherits it, with the same moves;
- *   - a legacy set mixing environments (migration 0033) takes any environment and keeps
- *     what is relabelled; a stopped mission moves nothing;
+ *   - a stopped mission moves nothing;
  *   - the hourly refresh takes the accounts a running future set depends on (an
  *     unowned one too), one run at a time, and logs a failure without the service's
  *     words;
@@ -219,34 +218,6 @@ describe('future resources', () => {
     expect(
       (await moves('mission-resource-joined')).map((m) => (m.after as { reason: string }).reason),
     ).toEqual(['relabelled', 'relabelled']);
-  });
-
-  it('a legacy set mixing environments takes any environment and keeps what is relabelled', async () => {
-    await openOwnerLabelled();
-    const mission = await instance.issue({
-      policy: [line(READ)],
-      spaces: ['app-staging'],
-      name: 'Issued before 0033',
-    });
-    const [set] = await setsOf(mission);
-    // What migration 0033 makes of a whole-account set spanning two environments.
-    instance.root.store.db
-      .prepare(
-        'UPDATE mission_resource_sets SET future = 1, env = NULL, mixed_env = 1 WHERE id = ?',
-      )
-      .run(set!.id);
-    // The service says nothing of the known spaces' environments: their owner's labels stay.
-    await discover([space('app-staging'), space('app-prod'), space('new-dev', 'dev')]);
-    expect((await setsOf(mission))[0]?.resourceIds).toContain(await idOf('new-dev'));
-
-    const staging = await idOf('app-staging');
-    await instance.root.accounts.service.updateResource(
-      await actorOf(instance.ada),
-      instance.account.id,
-      staging,
-      { env: 'prod' },
-    );
-    expect((await setsOf(mission))[0]?.resourceIds).toContain(staging);
   });
 
   it('a stopped mission moves nothing', async () => {

@@ -179,10 +179,7 @@ export class MissionIssuance {
    *
    * Each set is drafted as a set: its surviving resources, `future` and, when
    * it lists none, its environment; a set that lists none and takes nothing later
-   * is drafted `{ scope: 'all' }`, resolved against the resources known at the copy. A legacy set mixing environments (migration
-   * 0033) is drafted the legacy way — `{ scope: 'account' }` when it took future
-   * resources, its resources otherwise — so that the copy is split by environment
-   * (or refused as mixed, inside `resource_sets`): never wider than its source.
+   * is drafted `{ scope: 'all' }`, resolved against the resources known at the copy.
    */
   async draftFrom(user: Subject, missionId: string): Promise<MissionDraft | null> {
     const mission = await this.lookups.ownMission(user, missionId);
@@ -196,17 +193,12 @@ export class MissionIssuance {
       const sets: DraftResourceSet[] = [];
       for (const set of c.resourceSets) {
         const ids = await this.survivingResources(c.accountId, set, service);
-        const legacyWhole = set.mixedEnv && set.future;
         // A set that holds nothing and takes nothing later: "all", resolved at the copy.
         const nothing = ids.length === 0 && !set.future;
         sets.push({
-          resources: legacyWhole
-            ? { scope: 'account' }
-            : nothing
-              ? { scope: 'all' }
-              : { scope: 'selected', resource_ids: ids },
-          ...(set.mixedEnv ? {} : { future: set.future }),
-          ...(!set.mixedEnv && ids.length === 0 ? { env: set.env } : {}),
+          resources: nothing ? { scope: 'all' } : { scope: 'selected', resource_ids: ids },
+          future: set.future,
+          ...(ids.length === 0 ? { env: set.env } : {}),
           everything_i_hold: false,
           policy: policy
             .filter((entry) => entry.resource_set_id === set.id)
@@ -214,15 +206,7 @@ export class MissionIssuance {
           ...(set.trustLevels ? { trust_levels: set.trustLevels } : {}),
         });
       }
-      const [only] = sets;
-      // A legacy mixed set alone is drafted flat, so that it is split by environment.
-      const flat = c.resourceSets.length === 1 && c.resourceSets[0]?.mixedEnv === true && only;
-      if (flat) {
-        const { future: _future, env: _env, ...fields } = only;
-        accounts.push({ account_id: c.accountId, ...fields });
-      } else {
-        accounts.push({ account_id: c.accountId, resource_sets: sets });
-      }
+      accounts.push({ account_id: c.accountId, resource_sets: sets });
     }
     return {
       name: `${mission.name}${COPY_SUFFIX}`,

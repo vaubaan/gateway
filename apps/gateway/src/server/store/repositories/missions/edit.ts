@@ -45,9 +45,8 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
        closed_at = CASE WHEN status = 'expired' THEN NULL ELSE closed_at END
      WHERE id = ?`,
   );
-  // An edit judged the set whole: a legacy mixed set is one environment again.
   const updateSetStmt = db.prepare<[number, number, string | null, string | null, string]>(
-    `UPDATE mission_resource_sets SET position = ?, future = ?, env = ?, mixed_env = 0,
+    `UPDATE mission_resource_sets SET position = ?, future = ?, env = ?,
        trust_levels_json = ? WHERE id = ?`,
   );
   const deleteSetStmt = db.prepare<[string]>('DELETE FROM mission_resource_sets WHERE id = ?');
@@ -292,7 +291,6 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
             was.position !== set.position ||
             was.future !== set.input.future ||
             was.env !== set.input.env ||
-            was.mixedEnv ||
             trustLevelsJsonOf(was) !== trustLevels
           ) {
             updateSetStmt.run(

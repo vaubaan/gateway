@@ -1157,7 +1157,6 @@ describe('views', () => {
                 resourceIds: [],
                 future: false,
                 env: null,
-                mixedEnv: false,
               },
             ],
           },

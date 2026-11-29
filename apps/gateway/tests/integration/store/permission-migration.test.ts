@@ -20,8 +20,9 @@ it('upgrades existing requests and approvals without losing encrypted arguments 
     // read the columns later migrations add (0017 `accounts.default_env`), and the
     // migrator applies a missing version whatever was applied after it. 0043 renames
     // the columns 0016 copies, so it waits too: its statements run by hand for the
-    // repositories, and are undone before the upgrade.
-    if (/^\d{4}_/.test(file) && ![16, MISSION_LOGS].includes(Number(file.slice(0, 4))))
+    // repositories, and are undone before the upgrade. 0044 reads the names 0043 writes:
+    // it waits as well, and runs at the upgrade (the repositories ignore its column).
+    if (/^\d{4}_/.test(file) && ![16, MISSION_LOGS, 44].includes(Number(file.slice(0, 4))))
       copyFileSync(join(DEFAULT_MIGRATIONS_DIR, file), join(oldDir, file));
   }
   const options = {
@@ -87,7 +88,7 @@ it('upgrades existing requests and approvals without losing encrypted arguments 
     store.db.exec(UNDO_MISSION_LOGS);
     await store.close();
     store = openStore(options);
-    expect(store.schemaVersion).toBe(43);
+    expect(store.schemaVersion).toBe(44);
     expect(await store.requests.getById(request.id)).toEqual(request);
     expect(await heldArguments(store, request.id)).toEqual({
       marker: 'preserved encrypted content',

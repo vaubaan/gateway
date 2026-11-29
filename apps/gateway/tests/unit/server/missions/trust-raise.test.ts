@@ -35,7 +35,6 @@ const MISSION: Pick<MissionRecord, 'createdAt' | 'accounts'> = {
           resourceIds: ['r1'],
           future: false,
           env: null,
-          mixedEnv: false,
           trustLevels: { change: 'careful', read: 'autonomous' },
         },
         {
@@ -44,7 +43,6 @@ const MISSION: Pick<MissionRecord, 'createdAt' | 'accounts'> = {
           resourceIds: ['r2'],
           future: false,
           env: null,
-          mixedEnv: false,
           trustLevels: { change: 'trusting' },
         },
       ],

@@ -242,7 +242,6 @@ describe('the gauge of a macro-action', () => {
                 resources: acme.resources.filter((r) => r.id === 'res-app-staging'),
                 future: true,
                 env: 'staging',
-                mixed_env: false,
                 trust_levels: { read: 'careful' },
               },
             ],

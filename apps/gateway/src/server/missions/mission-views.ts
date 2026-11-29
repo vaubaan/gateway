@@ -413,10 +413,8 @@ export interface MissionDetailSet {
   readonly resources: readonly IssuanceResource[];
   /** Resources that later appear in `env` join the set. */
   readonly future: boolean;
-  /** The set's environment; `null` for none (or a legacy set mixing environments). */
+  /** The set's environment; `null` for none. */
   readonly env: string | null;
-  /** Legacy (migration 0033): the set mixes environments; its next edit must split it. */
-  readonly mixed_env: boolean;
   /** The trust levels the set was composed from; absent when none was recorded. */
   readonly trust_levels?: Readonly<Record<string, string>>;
 }

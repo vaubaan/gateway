@@ -86,7 +86,7 @@ request: the agent that writes the change checks these rules itself, then merges
    data instead, and is not kept. Check: grep the diff for `legacy`, `old`, `before migration`,
    `fallback to`. Protocol paths stay (see Accepted deviations).
 5. **A schema change is a new numbered migration; an applied migration is never edited.**
-   Migrations are forward-only and checksummed (`apps/gateway/migrations/0001…0043`), tables are
+   Migrations are forward-only and checksummed (`apps/gateway/migrations/0001…0044`), tables are
    `STRICT`, and a closed-set column is read through `parseEnum` ([store handbook](../handbook/store.md),
    ADR [embedded-store-sqlite-and-migrations](../decisions/embedded-store-sqlite-and-migrations.md)).
    Check: the diff adds a file under `migrations/`, never modifies one; a new enum column has its

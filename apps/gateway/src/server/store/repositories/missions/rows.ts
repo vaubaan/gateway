@@ -57,11 +57,10 @@ export interface SetRow {
   position: number;
   future: number;
   env: string | null;
-  mixed_env: number;
   trust_levels_json: string | null;
 }
 
-export const SET_COLUMNS = 'id, account_id, position, future, env, mixed_env, trust_levels_json';
+export const SET_COLUMNS = 'id, account_id, position, future, env, trust_levels_json';
 
 export interface SelectedRow {
   resource_id: string;
@@ -170,7 +169,6 @@ export function setToRecord(
     resourceIds: selected.map((r) => r.resource_id),
     future: row.future === 1,
     env: row.env,
-    mixedEnv: row.mixed_env === 1,
     ...(Object.keys(sources).length > 0 ? { resourceSources: sources } : {}),
     ...(row.trust_levels_json === null
       ? {}
@@ -224,7 +222,7 @@ export function lineKey(line: { readonly resourceSetId: string; readonly riskId:
  * §4.7). `candidates` is never empty.
  */
 export function placementOf(candidates: readonly SetRow[], env: string | null): SetRow {
-  const sameEnv = candidates.filter((set) => set.mixed_env === 0 && set.env === env);
+  const sameEnv = candidates.filter((set) => set.env === env);
   const [first] = candidates;
   const chosen = sameEnv.find((set) => set.future === 1) ?? sameEnv[0] ?? first;
   if (!chosen) throw new InvariantError('a mission account carries at least one resource set');

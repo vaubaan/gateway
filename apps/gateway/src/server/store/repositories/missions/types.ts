@@ -195,10 +195,10 @@ export interface MissionsRepo {
    * on the account, in one transaction, each changed resource
    *
    *   leaves  the set holding it when it was relabelled and its effective environment is
-   *           no longer the set's (a legacy `mixedEnv` set keeps it; a resource that
-   *           appeared and is held already — placed by its creating call — stays);
-   *   joins   the set with future on in its environment (else a legacy `mixedEnv` set
-   *           with future on), unless a set of the mission holds it, it is hidden, or its
+   *           no longer the set's (a resource that appeared and is held already —
+   *           placed by its creating call — stays);
+   *   joins   the set with future on in its environment, unless a set of the mission
+   *           holds it, it is hidden, or its
    *           id is in `neverJoin` (the instance's own) — row source `future`.
    *
    * Returns every move written, for the caller's audit. A resource of another

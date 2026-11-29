@@ -191,9 +191,7 @@ export function missionRevision(snapshot: MissionSnapshot): string {
  * its sets (`selected` with the stored ids, even stale ones; `future`; `env` on a set
  * that lists none) and their explicit lines. An account with one set is drafted
  * without sets, as before sets existed; one with several lists them, each with its id.
- * Sent back unchanged, it is an edit that moves nothing — but for a legacy set mixing
- * environments (migration 0033): drafted flat it is split by environment into new
- * sets, inside `resource_sets` it is refused (`resource-set-mixed-env`).
+ * Sent back unchanged, it is an edit that moves nothing.
  */
 export function draftOfSnapshot(snapshot: MissionSnapshot): MissionDraft {
   return {

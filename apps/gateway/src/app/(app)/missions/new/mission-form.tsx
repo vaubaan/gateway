@@ -443,14 +443,6 @@ export function MissionForm({
         </div>
       )}
 
-      {state.split && state.split.length > 0 && (
-        <div className={styles.block}>
-          <Callout tone="warn" title={CARD_WORDS.splitTitle} testId="split-by-environment">
-            {CARD_WORDS.splitBody}
-          </Callout>
-        </div>
-      )}
-
       {initial && !edit && initial.origin === 'platform' && (
         <div className={styles.block}>
           <Callout tone="info" title="The platform management mission" testId="platform-mission">

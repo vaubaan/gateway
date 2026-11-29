@@ -106,7 +106,7 @@ describe('migration runner', () => {
     );
   });
 
-  it('ships the forty-three migrations 0001 to 0043 in the default directory', () => {
+  it('ships the forty-four migrations 0001 to 0044 in the default directory', () => {
     const shipped = loadMigrations(DEFAULT_MIGRATIONS_DIR);
     expect(shipped.map((m) => [m.version, m.name])).toEqual([
       [1, 'schema'],
@@ -152,6 +152,7 @@ describe('migration runner', () => {
       [41, 'plugin_versions'],
       [42, 'plugin_signers'],
       [43, 'mission_logs'],
+      [44, 'split_mixed_env_resource_sets'],
     ]);
   });
 });

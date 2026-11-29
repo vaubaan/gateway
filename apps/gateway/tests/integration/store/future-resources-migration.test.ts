@@ -7,6 +7,8 @@
  * excepted) with `future` on; every set gets the environment of its resources, or
  * `mixed_env` when they span several (or a whole-connection set had none yet). Nothing
  * is narrowed, the scope column and its index are gone, and `future` is a row source.
+ * Migration 0044 later splits the mixed sets by environment and drops the flag
+ * (`split-mixed-env-migration.test.ts`).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 

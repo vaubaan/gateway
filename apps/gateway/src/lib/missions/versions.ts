@@ -58,8 +58,6 @@ export interface MissionVersionSet {
   readonly position: number;
   readonly future: boolean;
   readonly env: string | null;
-  /** Legacy (migration 0033): the set mixed environments. */
-  readonly mixed_env: boolean;
   readonly resource_ids: readonly string[];
   /** The trust levels the screen is redrawn from; `{}` for none. */
   readonly trust_levels: Readonly<Record<string, string>>;
@@ -107,7 +105,6 @@ export function canonicalConfig(config: MissionVersionConfig): string {
             set.position,
             set.future,
             set.env,
-            set.mixed_env,
             [...set.resource_ids].sort(),
             sortedRecord(set.trust_levels),
           ]),
@@ -371,14 +368,11 @@ export function judgeRestore(
               rate_limit: { ...line.rate_limit },
               gate: line.gate,
             }));
-          const legacyWhole = set.mixed_env && set.future;
           return {
             ...(currentSets.get(set.id) === account.account_id ? { id: set.id } : {}),
-            resources: legacyWhole
-              ? { scope: 'account' }
-              : { scope: 'selected', resource_ids: [...ids] },
-            ...(set.mixed_env ? {} : { future: set.future }),
-            ...(!set.mixed_env && ids.length === 0 ? { env: set.env } : {}),
+            resources: { scope: 'selected', resource_ids: [...ids] },
+            future: set.future,
+            ...(ids.length === 0 ? { env: set.env } : {}),
             everything_i_hold: false,
             policy,
             ...(Object.keys(set.trust_levels).length > 0

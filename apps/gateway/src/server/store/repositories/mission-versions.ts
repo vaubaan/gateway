@@ -85,7 +85,7 @@ function authorOf(row: VersionRow): MissionVersionAuthor {
   return { kind };
 }
 
-/** `config_json` as written by `recordSync` or migration 0039; its shape is checked at the top. */
+/** `config_json` as written by `recordSync` or migrations 0039 and 0044; its shape is checked at the top. */
 function configOf(json: string): MissionVersionConfig {
   const value = parseJsonObject(json, 'mission_versions.config_json');
   if (
@@ -154,11 +154,10 @@ export function createVersionPrimitives(ctx: RepoContext): VersionPrimitives {
       position: number;
       future: number;
       env: string | null;
-      mixed_env: number;
       trust_levels_json: string | null;
     }
   >(
-    `SELECT id, account_id, position, future, env, mixed_env, trust_levels_json
+    `SELECT id, account_id, position, future, env, trust_levels_json
      FROM mission_resource_sets WHERE mission_id = ? ORDER BY account_id, position, id`,
   );
   const resourcesOf = db.prepare<[string], { resource_id: string; resource_set_id: string }>(
@@ -218,7 +217,6 @@ export function createVersionPrimitives(ctx: RepoContext): VersionPrimitives {
           position: set.position,
           future: set.future === 1,
           env: set.env,
-          mixed_env: set.mixed_env === 1,
           resource_ids: ids.get(set.id) ?? [],
           trust_levels:
             set.trust_levels_json === null

@@ -23,9 +23,9 @@ const LINE_BUDGET = 800;
 const FILE_SIZE_BASELINE: Readonly<Record<string, number>> = {
   'apps/gateway/src/app/(app)/accounts/[id]/account-view.tsx': 1239,
   'apps/gateway/src/app/(app)/activity/record/page.tsx': 874,
-  'apps/gateway/src/app/(app)/missions/new/mission-form.tsx': 942,
+  'apps/gateway/src/app/(app)/missions/new/mission-form.tsx': 934,
   'apps/gateway/src/app/(app)/waiting/request-view.tsx': 1049,
-  'apps/gateway/src/lib/missions/mission-edit.ts': 1001,
+  'apps/gateway/src/lib/missions/mission-edit.ts': 999,
   'apps/gateway/src/lib/missions/preview.ts': 1247,
   'apps/gateway/src/server/auth/handlers.ts': 856,
   'apps/gateway/src/server/auth/local-handlers.ts': 836,

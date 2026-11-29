@@ -207,10 +207,6 @@ export const CARD_WORDS = {
   /** The hover of a gauge. */
   usageOf: (action: string, period: string): string => `${action} · ${period}`,
   gaugeRule: 'The bar follows the permission closest to its limit.',
-  /** A legacy card that mixed environments, split when the screen opened. */
-  splitTitle: 'One card per environment',
-  splitBody:
-    'A card holds the resources of one environment. Cards that held several are shown split, each with the permissions that apply there; saving keeps them so.',
   nothingYet: 'No account yet: add one, then tick what the agent may do there.',
   /** The summary bar of a creation. */
   creationSummary: (cards: number, total: number, free: number, asks: number): string =>

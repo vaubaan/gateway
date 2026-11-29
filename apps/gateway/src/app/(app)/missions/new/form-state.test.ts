@@ -244,36 +244,6 @@ describe('mission screen — loading a mission', () => {
     const [only] = state.cards;
     expect(only).toMatchObject({ key: 'set-1', id: 'set-1', future: true, env: 'staging' });
     expect(only && levelOf(only, 'read')).toBe('careful');
-    expect(state.split).toBeUndefined();
-  });
-
-  it('splits a set that mixed environments into one card per environment, each with its lines', () => {
-    const state = loadResolved(context, initialFormState(), [
-      {
-        account_id: acme.id,
-        resource_sets: [
-          {
-            id: 'legacy',
-            resources: { scope: 'selected', resource_ids: ['res-app-staging', 'res-app-prod'] },
-            future: false,
-            env: null,
-            everything_i_hold: false,
-            policy: [line('acme.read'), line('acme[staging].write'), line('acme[prod].write')],
-            trust_levels: {},
-          },
-        ],
-      },
-    ]);
-    expect(state.split).toEqual(['legacy']);
-    expect(state.cards.map((c) => [c.id ?? null, c.env, Object.keys(c.entries).sort()])).toEqual([
-      ['legacy', 'staging', ['acme.read', 'acme[staging].write']],
-      [null, 'prod', ['acme.read', 'acme[prod].write']],
-    ]);
-    const preview = previewDraft(
-      { accounts: context, now: NOW },
-      draftOf(context, { ...state, name: 'x' }, NOW),
-    );
-    expect(preview.ok).toBe(true);
   });
 
   it('a trust raise rewrites one macro-action and names the hand edits it replaces', () => {

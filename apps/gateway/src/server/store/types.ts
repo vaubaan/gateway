@@ -285,13 +285,6 @@ export interface MissionResourceSetRecord {
   /** The effective environment every resource of the set carries; `null`: no label. */
   readonly env: string | null;
   /**
-   * Legacy (migration 0033): stored before the one-environment rule with resources of
-   * several environments, or as a whole account with none. `env` is `null`; with
-   * `future`, a later resource of any environment joins it, and a relabel moves nothing
-   * out of it, until the creator's next edit splits it.
-   */
-  readonly mixedEnv: boolean;
-  /**
    * The source of each selected id that was not stored at issuance, keyed by resource id;
    * absent when every id was.
    */

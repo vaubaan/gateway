@@ -48,7 +48,6 @@ const V1: MissionVersionConfig = {
           position: 1,
           future: false,
           env: 'staging',
-          mixed_env: false,
           resource_ids: ['res-app-staging'],
           trust_levels: {},
         },

@@ -11,6 +11,14 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **BREAKING: the resource sets that still mixed environments are split.** A set stored before
+  the one-environment rule (migration 0033) that held resources of several environments is now
+  one set per environment, each with the permissions that apply there, its trust levels, and the
+  usage it had already consumed; a whole account that had no resource yet takes only the future
+  resources of its default environment. The mission's history is rewritten the same way: a
+  rollback to a version from before this release may restore less than it held, never more. The
+  edit screen no longer splits such a set when it opens (migration 0044).
+
 - **`limits.connections` is refused**: the old name of the accounts ceiling (and its variable
   `VAUBAAN_LIMITS_CONNECTIONS`) is no longer read in its place. An instance that still sets it
   stops at start with exit 78 and asks for `limits.accounts` / `VAUBAAN_LIMITS_ACCOUNTS`.

@@ -159,16 +159,13 @@ export function createMissionResources(
               // A resource that just appeared and is held already was placed by its
               // creating call (`addResources`): only a relabel moves a held resource.
               if (change.reason !== 'relabelled') continue;
-              if (holding.mixed_env === 1 || holding.env === resource.env) continue;
+              if (holding.env === resource.env) continue;
               deleteResourceStmt.run(missionId, change.resourceId);
               held.delete(change.resourceId);
               move(holding.id, 'left');
             }
             if (resource.hidden || excluded.has(change.resourceId)) continue;
-            const target =
-              sets.find(
-                (set) => set.future === 1 && set.mixed_env === 0 && set.env === resource.env,
-              ) ?? sets.find((set) => set.future === 1 && set.mixed_env === 1);
+            const target = sets.find((set) => set.future === 1 && set.env === resource.env);
             if (!target) continue;
             insertResource.run(missionId, accountId, change.resourceId, target.id, 'future');
             held.set(change.resourceId, target.id);

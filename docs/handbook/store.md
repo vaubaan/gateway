@@ -99,6 +99,12 @@ repositories. Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §2, §3, §6,
   `users.sessions_ended_at` are the web session's and keep theirs. A test that seeds a version
   before 0043 writes `sessions` / `session_id`; one that applies 0016 late
   (`permission-migration.test.ts`) undoes 0043 first, since 0016 copies `session_id`.
+- **Migration 0044 rewrites `mission_versions`** — the one migration that does: it splits the
+  sets that mixed environments in the tables and in every stored version alike (handbook
+  [missions](missions.md)), dropping the trigger `mission_versions_no_update` for the rewrite and
+  recreating it as 0039 wrote it. A test that seeds a version before 0044 writes `mixed_env`;
+  one that runs the 0039 backfill over the current schema adds the column back first
+  (`mission-versions-migration.test.ts`).
 - `issueToken` re-checks membership and mission status inside the insert transaction
   (`TokenNotIssuableError`), because hashing the secret leaves time for a revocation.
 

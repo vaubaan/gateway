@@ -292,7 +292,6 @@ export class MissionLookups {
           resources: (bySet.get(set.id) ?? []).map((r) => toIssuanceResource(r, false)),
           future: set.future,
           env: set.env,
-          mixed_env: set.mixedEnv,
           ...(set.trustLevels ? { trust_levels: set.trustLevels } : {}),
         })),
         lost: lost.find((part) => part.accountId === c.accountId)?.cause ?? null,

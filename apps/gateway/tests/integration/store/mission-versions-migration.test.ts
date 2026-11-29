@@ -101,6 +101,10 @@ describe('migration 0039: version 1 of every existing mission', () => {
     // As before the upgrade: no version yet. The trigger is lifted for the test alone.
     store.db.exec('DROP TRIGGER mission_versions_no_delete');
     store.db.exec('DELETE FROM mission_versions');
+    // The flag 0039 read, dropped by 0044 (whose rewrite takes its key out of every version).
+    store.db.exec(
+      'ALTER TABLE mission_resource_sets ADD COLUMN mixed_env INTEGER NOT NULL DEFAULT 0',
+    );
     store.db.exec(backfillStatement());
 
     for (const id of missionIds) {

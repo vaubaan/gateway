@@ -20,7 +20,6 @@ const set = (id: string, resourceIds: readonly string[], future = false) => ({
   resourceIds,
   future,
   env: null,
-  mixedEnv: false,
 });
 
 describe('reachedResources — what a mission reaches on one account', () => {

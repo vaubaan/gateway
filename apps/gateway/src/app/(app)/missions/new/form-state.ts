@@ -97,11 +97,6 @@ export interface FormState {
   readonly expiryCustom: string;
   /** Edit mode: the mission's end date, sent when `expiry` is `keep`. */
   readonly keptExpiry?: string | null;
-  /**
-   * Edit mode: cards that were split because their stored set mixed environments
-   * (migration 0033), by the key of the first card of each split.
-   */
-  readonly split?: readonly string[];
 }
 
 /** Limits that reset every day are the usual shape of "one key per code project". */
@@ -558,17 +553,9 @@ export function draftOf(
 // Loading a mission, a copy or an agent's proposal
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** The environment a risk id is qualified with (`supabase[prod].row-write` → `prod`), or `null`. */
-function qualifiedEnvOf(riskId: RiskId): string | null {
-  return /^[^.[]+\[([^\]]+)\]\./.exec(riskId)?.[1] ?? null;
-}
-
 /**
  * Loads a resolved draft (a mission being edited or duplicated, an agent's proposal
  * after preview) as cards: one per set, its lines with their values, its trust levels.
- * A set whose resources span several environments (a legacy set, migration 0033) is
- * split into one card per environment, each with the lines that apply there; the first
- * keeps the stored set, and the split is recorded in `split` for the screen to say.
  */
 export function loadResolved(
   context: readonly IssuanceAccount[],
@@ -576,7 +563,6 @@ export function loadResolved(
   resolved: readonly ResolvedDraftAccount[],
 ): FormState {
   const cards: CardState[] = [];
-  const split: string[] = [];
   for (const line of resolved) {
     const account = context.find((c) => c.id === line.account_id);
     if (!account) continue;
@@ -584,41 +570,19 @@ export function loadResolved(
       const base = set.id ?? `${account.id}:loaded-${index}`;
       const trustLevels = knownTrustLevels(account, set.trust_levels);
       const resources = cardResources(account, { resourceIds: set.resources.resource_ids });
-      const envs = [...new Set(resources.map((r) => r.env))];
-      if (envs.length <= 1) {
-        cards.push({
-          key: base,
-          ...(set.id !== undefined ? { id: set.id } : {}),
-          accountId: account.id,
-          resourceIds: resources.map((r) => r.id),
-          future: set.future,
-          env: envs[0] ?? set.env,
-          trustLevels,
-          entries: entriesOf(set.policy),
-        });
-        return;
-      }
-      split.push(base);
-      envs.forEach((env, i) => {
-        cards.push({
-          key: i === 0 ? base : `${base}:${env ?? 'none'}`,
-          ...(i === 0 && set.id !== undefined ? { id: set.id } : {}),
-          accountId: account.id,
-          resourceIds: resources.filter((r) => r.env === env).map((r) => r.id),
-          future: set.future,
-          env,
-          trustLevels,
-          entries: entriesOf(
-            set.policy.filter((p) => {
-              const qualified = qualifiedEnvOf(p.risk_id);
-              return qualified === null || qualified === env;
-            }),
-          ),
-        });
+      cards.push({
+        key: base,
+        ...(set.id !== undefined ? { id: set.id } : {}),
+        accountId: account.id,
+        resourceIds: resources.map((r) => r.id),
+        future: set.future,
+        env: resources[0]?.env ?? set.env,
+        trustLevels,
+        entries: entriesOf(set.policy),
       });
     });
   }
-  return { ...state, cards, ...(split.length > 0 ? { split } : {}) };
+  return { ...state, cards };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
