@@ -815,10 +815,10 @@ async function refusalOf(response: Response): Promise<{ status: number; error: u
 const MUTATING_METHOD = /export (?:async function|const) (POST|PUT|PATCH|DELETE)\b/;
 const DELEGATION = /\(await getRoot\(\)\)\.([a-zA-Z]+\.handlers\.[a-zA-Z]+)\(/g;
 /**
- * The MCP door authenticates a bearer, not a web session: a mission token
- * (handbook execution-door).
+ * The MCP door and the account import (spec §4.1 quater) authenticate a bearer, not a web
+ * session: a mission token (handbook execution-door, services/vaubaan).
  */
-const BEARER_DOORS = /^execution\.handlers\./;
+const BEARER_DOORS = /^(?:execution|accountImport)\.handlers\./;
 
 function routeFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -905,8 +905,10 @@ describe('the mutation guard covers every mutating handler', () => {
         .filter((delegation) => !BEARER_DOORS.test(delegation));
       for (const delegation of delegations) expect(Object.keys(MUTATIONS)).toContain(delegation);
       if (delegations.length === 0) {
-        // The MCP door, or the retired management door, which answers 404 to anyone.
-        expect(source).toMatch(/\.execution\.handlers\.|retiredManagementDoorResponse\(/);
+        // A bearer door, or the retired management door, which answers 404 to anyone.
+        expect(source).toMatch(
+          /\.(?:execution|accountImport)\.handlers\.|retiredManagementDoorResponse\(/,
+        );
       }
     },
   );

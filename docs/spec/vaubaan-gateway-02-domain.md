@@ -101,3 +101,8 @@ permissions and executes nothing.
 - An exfiltrated key of a mission holding a Vaubaan account issues missions within the creator's
   authority and that mission's accepted risks and budget, until revoked; every mission so issued is
   visible to the creator and marked as prepared by that mission, and none carries a Vaubaan account.
+- **A key may come in, never go out.** An agent may hand the gateway a service key it holds, to
+  connect an account in its creator's name (§4.1 quater): from its shell, read from a file, never
+  through a tool's arguments, so the key never passes through the model. The gateway never answers
+  with it. The same exfiltrated key of a mission holding a Vaubaan account can then also connect
+  accounts in the creator's name, each audited with that mission.

@@ -96,6 +96,8 @@ interface FlowStart {
   readonly returnTo: string | null;
   /** The account being re-authenticated, already checked as reconnectable. */
   readonly reconnectId: string | null;
+  /** The mission whose key connected it from an agent's shell (`POST /api/accounts/import`). */
+  readonly viaMissionId: string | null;
 }
 
 /** What `finalize` stores once a credential has been obtained. */
@@ -109,6 +111,8 @@ interface FinalizeOptions {
   readonly expiresAt?: string | null;
   /** The OAuth broker's grant of a brokered account, sealed beside the secret. */
   readonly brokerGrant?: BrokerGrant | null;
+  /** Named in the `account-created` entry: the mission whose key connected it. */
+  readonly viaMissionId?: string | null;
 }
 
 /** What the connect flows read of the account service. */
@@ -142,6 +146,7 @@ export class AccountConnect {
       displayName: cleanName(input.displayName) ?? reconnect?.displayName ?? plugin.displayName,
       returnTo,
       reconnectId: reconnect?.id ?? null,
+      viaMissionId: input.viaMissionId ?? null,
     };
     const spec = plugin.credential;
 
@@ -305,6 +310,7 @@ export class AccountConnect {
       displayName: flow.displayName,
       reconnectId: flow.reconnectId,
       returnTo: flow.returnTo,
+      viaMissionId: flow.viaMissionId,
       discovery: 'required',
       metadata: {
         ...extra,
@@ -386,6 +392,7 @@ export class AccountConnect {
       displayName: cleanName(displayName) ?? plugin.displayName,
       returnTo: null,
       reconnectId: null,
+      viaMissionId: null,
     };
   }
 
@@ -678,7 +685,14 @@ export class AccountConnect {
         credentialExpiresAt: expiresAt,
         metadata,
       });
-      await auditAccountAct(this.deps, actor.user.id, 'account-created', created, null);
+      await auditAccountAct(
+        this.deps,
+        actor.user.id,
+        'account-created',
+        created,
+        null,
+        options.viaMissionId ? { via_mission_id: options.viaMissionId } : {},
+      );
       return created;
     }
     // Ownership is checked again: a redirect flow may complete minutes after it started.

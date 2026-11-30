@@ -105,8 +105,11 @@ other; the tools then act **in the name of the mission's creator**, within their
   rolling back or removing a plugin, or changing the trusted signers.
 - The plugin's `execute` is composed by the host from the mission service, never through the SDK;
   a plugin declaring a host account is compiled into the server, never loaded from an archive. The host's
-  own tool `vaubaan__request_permission` is answered by exact name before the registry, which refuses
-  a plugin tool of the same name.
+  own tools `vaubaan__request_permission` and `vaubaan__how_to_connect_account` are answered by exact
+  name before the registry, which refuses a plugin tool of the same name.
+- **How to connect an account** (`vaubaan__how_to_connect_account`, only a service id) is a tool the
+  gateway serves itself, not one of the plugin: for a service connecting by a key, how to connect it
+  from the agent's shell (§4.1 quater); it receives no secret and connects nothing.
 - The retired management door, `/mcp/manage`, answers 404 with a hint to this plugin.
 
 ### 4.1 ter Git remote — the second door of the execution surface
@@ -145,6 +148,26 @@ of one service, each repository has its own URL and the same mission token reach
   mission that may not push is not offered push.
 - The git tools are not MCP tools: calling them over MCP is a structural rejection, and the git door
   reaches no other tool.
+
+### 4.1 quater Account import — a key handed in by an agent
+
+`POST /api/accounts/import` connects an account of a service that connects by a key
+([agent-connects-an-account-by-its-key](../decisions/agent-connects-an-account-by-its-key.md)).
+The agent calls it from its shell (`curl`), the key read from a local file such as a `.env`, so the
+key never passes through the model's context.
+
+- **Who**: the Bearer is the key of an active mission that holds its creator's Vaubaan account; the
+  creator's own key or a machine key, never a teammate's. The account belongs to the creator.
+- **What**: a JSON body naming the service, the form's fields and an optional name. The connect is
+  the form's (§7.2): the key checked, the first discovery, encryption, the `account-created` entry
+  naming the calling mission; a failure stores nothing. A service that signs in by OAuth is refused.
+- **Learnt over MCP**: `vaubaan__how_to_connect_account`, a tool the gateway serves itself to a
+  mission holding the Vaubaan account, answers for a service the route, the fields it expects and the
+  `curl` command reading them from the `.env` with the same mission key as `/mcp`. It takes only the
+  service id; any other argument is refused, never echoed, and only its fingerprint is audited. The
+  interface documents nothing of the route.
+- **Never**: the key in the answer or the logs; reconnecting, sharing, transferring or revoking an
+  account; a `vaubaan` tool that connects an account (§4.1 bis).
 
 ### 4.2 Human surface
 

@@ -1,5 +1,6 @@
 import { fingerprintArguments } from '@vaubaan/gateway-core';
 import type { NotificationEvents } from '../notifications/events';
+import { createConnectGuideTool } from './connect-guide';
 import { permissionRequestTool, requestPermission } from './permission-request';
 /**
  * Execution MCP door (spec §4.1, §2.4, §6, §7.5): the pipeline
@@ -160,10 +161,15 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
 
   const tokens = new TokenVerifier({ missions: deps.missions.service });
   const door = new ExecutionDoor({
-    permissionTool: permissionRequestTool,
-    permissionAudit: deps.store.auditWriter,
-    requestPermission: (ctx, args) =>
-      requestPermission(deps.store, deps.config, ctx, args, clock, deps.notifications),
+    hostToolAudit: deps.store.auditWriter,
+    hostTools: [
+      {
+        declaration: permissionRequestTool,
+        run: (ctx, args) =>
+          requestPermission(deps.store, deps.config, ctx, args, clock, deps.notifications),
+      },
+      createConnectGuideTool({ registry: deps.registry, publicUrl: deps.config.publicUrl }),
+    ],
     config: deps.config,
     store: deps.store,
     registry: deps.registry,
@@ -231,6 +237,12 @@ export {
   type MissionAdmissionDeps,
   type TokenUseRecorder,
 } from './admission';
+export {
+  ACCOUNT_IMPORT_PATH,
+  CONNECT_GUIDE_TOOL_NAME,
+  connectGuideTool,
+  holdsVaubaanAccount,
+} from './connect-guide';
 export { loadMissionContext, missionResourceOf, periodOf } from './mission-context';
 export {
   AGENT_LABEL_HEADER,

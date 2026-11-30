@@ -110,10 +110,23 @@ const SCOPE_KEY = 'vaubaan';
 const TOOLS_CALL_METHOD = 'tools/call';
 const PROGRESS_NOTIFICATION = 'notifications/progress';
 
+/**
+ * A tool the gateway answers itself, by exact name before the registry
+ * (`vaubaan__request_permission`, `vaubaan__how_to_connect_account`): no plugin,
+ * no decision stage, one audit entry carrying the arguments' fingerprint only.
+ */
+export interface HostTool {
+  readonly declaration: ListToolsResult['tools'][number];
+  /** Whether `tools/list` and the catalog show it to this mission; absent: always. */
+  readonly listedFor?: (ctx: MissionContext) => boolean;
+  /** Reads the arguments with its own strict schema; an error result is audited `refused`. */
+  readonly run: (ctx: MissionContext, args: unknown) => Promise<CallToolResult>;
+}
+
 export interface ExecutionDoorDeps extends MissionAdmissionDeps {
-  readonly permissionAudit?: AuditWriter;
-  readonly permissionTool?: ListToolsResult['tools'][number];
-  readonly requestPermission?: (ctx: MissionContext, args: unknown) => Promise<CallToolResult>;
+  /** Where the host tools' calls are audited. */
+  readonly hostToolAudit?: AuditWriter;
+  readonly hostTools?: readonly HostTool[];
   readonly registry: PluginRegistry;
   readonly budget: Pick<MissionLogService, 'stateOf'>;
   readonly pipeline: CallPipeline;
@@ -231,30 +244,30 @@ export class ExecutionDoor {
       { creator: creator?.email ?? null },
       this.deps.gitRemote ?? null,
     );
-    const tool = this.deps.permissionTool;
+    const hostTools = this.hostToolsFor(gate.ctx).map((tool) => tool.declaration);
     // The whole instruction block the handshake's short form is cut from (spec §4.4).
     const instructions = this.deps.instructionsOf
       ? { instructions: (await this.deps.instructionsOf(gate.mission, gate.ctx.token.prefix)).full }
       : {};
-    return json(
-      200,
-      tool
-        ? {
-            ...catalog,
-            ...instructions,
-            tools: [
-              ...catalog.tools,
-              {
-                name: tool.name,
-                service: 'vaubaan',
-                description: tool.description ?? '',
-                callable: true,
-              },
-            ],
-            callable_tools: [...catalog.callable_tools, tool.name],
-          }
-        : { ...catalog, ...instructions },
-    );
+    return json(200, {
+      ...catalog,
+      ...instructions,
+      tools: [
+        ...catalog.tools,
+        ...hostTools.map((tool) => ({
+          name: tool.name,
+          service: 'vaubaan',
+          description: tool.description ?? '',
+          callable: true,
+        })),
+      ],
+      callable_tools: [...catalog.callable_tools, ...hostTools.map((tool) => tool.name)],
+    });
+  }
+
+  /** The host tools this mission is shown. */
+  private hostToolsFor(ctx: MissionContext): readonly HostTool[] {
+    return (this.deps.hostTools ?? []).filter((tool) => tool.listedFor?.(ctx) ?? true);
   }
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -339,14 +352,15 @@ export class ExecutionDoor {
       return {
         tools: [
           ...callableTools(ctx, this.deps.registry),
-          ...(this.deps.permissionTool ? [this.deps.permissionTool] : []),
+          ...this.hostToolsFor(ctx).map((tool) => tool.declaration),
         ] as ListToolsResult['tools'],
       };
     });
 
     server.setRequestHandler(TOOLS_CALL_METHOD, async (request, { mcpReq }) => {
       const { name, arguments: args, _meta: meta } = request.params;
-      if (name === this.deps.permissionTool?.name && this.deps.requestPermission) {
+      const hostTool = this.deps.hostTools?.find((tool) => tool.declaration.name === name);
+      if (hostTool) {
         const inactive = checkMissionActive(ctx, this.clock.now());
         if (inactive) throw refusalError(inactive);
         const entry = callAuditBase(
@@ -361,18 +375,15 @@ export class ExecutionDoor {
         );
         let response: CallToolResult;
         try {
-          response = await this.deps.requestPermission(ctx, args ?? {});
+          response = await hostTool.run(ctx, args ?? {});
         } catch (error) {
-          await this.deps.permissionAudit?.write({
-            ...entry,
-            refusal_reason: 'permission request failed',
-          });
+          await this.deps.hostToolAudit?.write({ ...entry, refusal_reason: `${name} failed` });
           throw error;
         }
-        await this.deps.permissionAudit?.write({
+        await this.deps.hostToolAudit?.write({
           ...entry,
           decision: response.isError ? 'refused' : 'allowed',
-          refusal_reason: response.isError ? 'permission request refused' : null,
+          refusal_reason: response.isError ? `${name} refused` : null,
         });
         return response;
       }

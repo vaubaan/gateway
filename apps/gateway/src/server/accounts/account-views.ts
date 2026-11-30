@@ -262,6 +262,11 @@ export interface StartInput {
    * the one whose own fields hold a value (`chooseAlternative`).
    */
   readonly alternative?: string | null;
+  /**
+   * The mission whose key connected the account from an agent's shell
+   * (`POST /api/accounts/import`): named in the `account-created` entry.
+   */
+  readonly viaMissionId?: string | null;
 }
 
 export interface Connected {

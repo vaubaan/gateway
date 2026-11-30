@@ -7,7 +7,9 @@ tracks:
   - apps/gateway/src/server/execution/upstream-stage.ts
   - apps/gateway/src/server/execution/retired-door.ts
   - apps/gateway/src/app/mcp/manage/route.ts
-last_reviewed: 2026-11-16
+  - apps/gateway/src/server/execution/connect-guide.ts
+  - apps/gateway/src/server/account-import/
+last_reviewed: 2026-11-30
 ---
 
 # Vaubaan plugin — handbook
@@ -99,8 +101,29 @@ or removes a plugin), and live in `server/vaubaan/plugin-acts.ts`.
   per gateway; a revoked account frees the slot.
 - The plugin is enabled and disabled like any plugin (`plugins.enabled`); a pin declaring a `host`
   account is refused at boot, and the bundle script skips the plugin (`vaubaan.bundleable: false`).
-- The host's `vaubaan__request_permission` is answered by exact name before the registry;
-  `checkHostToolNames` stops the boot on a plugin tool of the same name.
+- The host's `vaubaan__request_permission` and `vaubaan__how_to_connect_account` are answered by
+  exact name before the registry (`hostTools` of the door); `checkHostToolNames` stops the boot on
+  a plugin tool of the same name.
+
+## Connecting an account from an agent
+
+ADR [agent-connects-an-account-by-its-key](../../decisions/agent-connects-an-account-by-its-key.md),
+spec §4.1 quater. Two pieces, neither in the plugin:
+
+- `vaubaan__how_to_connect_account` (`server/execution/connect-guide.ts`) is a host tool, listed
+  only to a mission holding a Vaubaan account that is not lost. `{ service }` alone, strict: any
+  other argument is refused with a fixed sentence that names nothing of it. It answers the route,
+  the fields (with a suggested `.env` variable, `<SERVICE>_<FIELD>`) and a command: `set -a; . ./.env`,
+  `jq -n --arg …` building the body, piped to `curl` with `Bearer $VAUBAAN_MISSION_TOKEN`. The
+  door audits the call like `request_permission`: one `call` entry, the arguments' fingerprint only.
+- `POST /api/accounts/import` (`server/account-import/`, built after the execution module) admits
+  with the door's own `MissionAdmission`, so the 401 reasons and the per-mission rate limit are
+  `/mcp`'s. Then: mission active, not a teammate's key, the Vaubaan account held, a registered
+  `api-key` service. It calls `AccountService.start` with `viaMissionId`, which lands as
+  `via_mission_id` in the `account-created` entry; the form's rate limit and ceilings apply.
+- A service not yet installed on the instance is refused (`service-unknown`): its plugin is
+  installed when someone first connects it in the interface, never from this route.
+- The interface documents none of it on purpose: the agent learns it from the tool.
 
 ## The catalog, row by row
 
@@ -160,6 +183,9 @@ refusal, as for any service. `acts.test.ts` holds this table to `VAUBAAN_REFUSAL
   each risk are the limit.
 - `/mcp/manage` answers 404 with a JSON hint (`retired-door.ts`), needing no root; an MCP client
   configured for it says so to its person.
+- The import route never echoes its body (it holds the key): a body its schema refuses answers the
+  paths and messages of the issues only. `account-import.test.ts` searches the answers, the logs and
+  the database for the key.
 
 ## Procedures
 

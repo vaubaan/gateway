@@ -2,11 +2,12 @@
  * The feature modules of the composition root, wired in their order over what
  * `buildRoot` (`root.ts`) built before them: notifications, authority, auth, missions,
  * accounts, shares, groups, requests, audit, budget, telemetry, instance, master key,
- * backup, users, the `vaubaan` plugin, execution and git.
+ * backup, users, the `vaubaan` plugin, execution, git and the account import.
  */
 import { MemoryCacheClient } from '@vaubaan/gateway-core';
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 
+import { createAccountImportModule, type AccountImportModule } from '../account-import';
 import { createAuditModule, type AuditModule } from '../audit';
 import { createBackupModule, type BackupService, type BackupTimers } from '../backup';
 import { createAuthModule, type AuthModule, type LinkMailer, type OidcOptions } from '../auth';
@@ -107,6 +108,8 @@ export interface RootModules {
   readonly execution: ExecutionModule;
   /** The git remote: `/git/**`, the second door of the execution surface (spec §4.1 ter). */
   readonly git: GitModule;
+  /** `POST /api/accounts/import`: an agent connects an account by its key, from its shell (spec §4.1 quater). */
+  readonly accountImport: AccountImportModule;
   /** Community telemetry: the pipeline's sink, the operator's toggle, the validation status. */
   readonly telemetry: TelemetryModule;
   /** How the interface names this instance: the configuration's name, else the administrator's. */
@@ -445,6 +448,15 @@ export async function wireModules(
     callGate: base.callGate,
   });
   opened.push(() => git.sweeper.stop());
+  // An agent's shell connects an account by its key through the door's own admission.
+  const accountImport = createAccountImportModule({
+    admission: execution.door.admission,
+    accounts: accounts.service,
+    registry,
+    store,
+    publicUrl: config.publicUrl,
+    logger,
+  });
   return {
     rateLimiter,
     cache,
@@ -460,6 +472,7 @@ export async function wireModules(
     budget,
     execution,
     git,
+    accountImport,
     telemetry,
     instance,
     masterKey,
