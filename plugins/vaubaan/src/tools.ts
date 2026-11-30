@@ -30,11 +30,12 @@ const ORDER_OF_CALLS =
 
 const DESCRIPTIONS: Readonly<Record<VaubaanActName, string>> = {
   listMyAccounts: [
-    'Lists the service accounts (accounts) the user may build a mission from: the ones they own and the ones shared with them, directly or through a group.',
-    'For each account: `authority.risk_ids` is the exact list of RiskIds a mission may accept on it — nothing outside that list will ever pass —, `resources` are the refs a mission can be limited to, with their environment label (their own, or the account’s `default_env` the owner chose for unlabelled resources), `env_qualified_risks` says which environment-qualified ids are usable (an id such as `service[prod].x` needs a selected resource labelled `prod`; unlabelled resources refuse it), `macro_actions` are what a mission may tick there, each with what it writes at each trust level (`at_trust_level`: how many run freely, ask first, are left out) and the risks of it the user cannot get here (`unavailable`), and `everything_i_hold` counts the lines of the gateway’s own expansion: every risk the user holds there that the resources can reach.',
-    'Call this first. Use `vaubaan__get_catalog` for the meaning of each RiskId and the risks of each macro-action.',
+    'Lists the accounts the user may build a mission from: owned, or shared with them directly or through a group.',
+    'For each account: `authority.risk_ids` is the exact list of RiskIds a mission may accept on it — nothing outside that list will ever pass —, `resources` are the refs a mission can be limited to, with their environment label (their own, or the account’s `default_env`), `env_qualified_risks` says which environment-qualified ids are usable (an id such as `service[prod].x` needs a selected resource labelled `prod`; unlabelled resources refuse it), `macro_actions` are what a mission may tick there, each with what it writes at each trust level (`at_trust_level`: how many run freely, ask first, are left out) and the risks of it the user cannot get here (`unavailable`), and `everything_i_hold` counts the lines of the gateway’s own expansion: every risk the user holds there that the resources can reach.',
+    'Call this first; `vaubaan__get_catalog` explains each RiskId and macro-action.',
     ORDER_OF_CALLS,
-    'A Vaubaan account is listed too, but a mission issued here never carries one: it is refused.',
+    'A Vaubaan account is listed too; a mission issued here never carries one.',
+    'To connect a new account by its key, call `vaubaan__how_to_connect_account`: never pass a secret to an MCP tool.',
   ].join(' '),
   getCatalog: [
     'Returns the risk catalog of one service as explicit RiskIds — label, reason, row and the reason of the row, environment, macro-action —, its `macro_actions` with every risk and its base budget, and `trust_levels`: per trust level, the gate each row gets (`null`: left out) and the factor on the base budget.',
@@ -43,6 +44,7 @@ const DESCRIPTIONS: Readonly<Record<VaubaanActName, string>> = {
     'Pass `account_id` to have each id flagged `in_my_authority` for that account.',
     'With `account_id`, `everything_i_hold` is the built-in expansion written out for that account, entry by entry.',
     'Tick the macro-actions the task needs at the lowest trust level that lets it run, then remove what the task does not need. The `fallback` id (uncategorized writes) is only in `anything-else`: tick it only when the user asks — `everything-i-hold` includes it, because the user asked for everything they hold.',
+    'For a service the user has no account of yet, call `vaubaan__how_to_connect_account`: never pass a secret to an MCP tool.',
   ].join(' '),
   listMyMissions: [
     'Lists the missions of the user, newest first — the ones they created (`role: creator`) and the ones another user shared with them as a member (`role: member`, read-only here) —: state (`active`, `expired`, `orphaned`, `revoked`), `orphan` — why an orphaned mission lost its authority and whether it can come back —, `lost_accounts` — accounts that no longer serve a mission still running on its others (revoked for good, or access withdrawn) —, policy with what is left of each quota this period, the current period of the mission log (`mission_log`), the masked token prefix, and `issued_via`: the mission whose agent issued it (`this_mission` when it is the mission making this call), or the app that issued it before the management door was retired.',

@@ -65,7 +65,9 @@ export default async function ReferencePage() {
         </Rows>
         <Hint>
           A mission never holds the credential of a service: it holds a list of permissions, each
-          with its limits and whether it runs freely or asks first.
+          with its limits and whether it runs freely or asks first. An agent connects an account by
+          its key with <Mono>vaubaan__how_to_connect_account</Mono>, never by passing a secret to an
+          MCP tool.
         </Hint>
       </Section>
     </ReferenceFrame>
