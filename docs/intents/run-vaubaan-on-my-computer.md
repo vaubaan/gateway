@@ -103,12 +103,13 @@ services, back on the loopback ([ADR](../decisions/local-instance-carries-instal
 
 ### Sign in with Google, Microsoft or GitHub on my computer
 
-status: proposed
+status: implemented
 requires: instance
 creates: web-session
 relieves: a-lost-evening-on-pre-release-software
 delivers: my-first-governed-call-in-minutes
 spec: ../spec/vaubaan-gateway-06-security.md#6-security
+anchors: apps/gateway/src/server/auth/installed-sign-in.ts, apps/gateway/src/server/auth/loopback-handlers.ts, apps/gateway/src/components/auth/InstalledSignIn.tsx, apps/gateway/tests/integration/auth/installed-sign-in.test.ts
 acceptance:
 
 - The setup and the sign-in page offer Google, Microsoft, GitHub and email with a password; the setup's second screen creates the first administrator with whichever I choose
