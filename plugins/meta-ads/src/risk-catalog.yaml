@@ -1,0 +1,142 @@
+# Risk catalog of the `meta-ads` service.
+#
+# Spec     : docs/spec/meta-ads.md §4, §5 ; docs/spec/gateway-risk-model.md §4, §4.6.
+# Handbook : docs/handbook/services/meta-ads.md.
+#
+# Adding a risk : append an entry, bump `catalog_version`, update `catalog_date`.
+# Removing or renaming a risk : forbidden — mark it `deprecated: true` and
+# point `replaced_by` at its successor.
+#
+# 5 risks + 1 fallback, cut by the money a call commits : none (reads, a
+# pause, a paused campaign), up to the owner's ceiling (budget, bid), or
+# whatever the object carries (an activation, the highest risk). An amount
+# above the ceiling never classifies. No risk is env-scoped.
+service: meta-ads
+catalog_version: 1
+catalog_date: 2026-12-01
+
+risks:
+  - id: meta-ads.read-ads
+    label: 'Read ad accounts, campaigns, ad sets, ads and results'
+    reason: 'Names, statuses, budgets and spend of the ad account come back to the agent. Nothing changes.'
+    matches: 'meta-ads.account[**].R'
+    vector:
+      reversibility: reversible
+      blast: single
+      data: data
+      cost: free
+      visibility: internal
+
+  - id: meta-ads.pause
+    label: 'Pause a campaign, an ad set or an ad'
+    reason: >-
+      Spending stops and the ads stop showing; resuming them is an
+      activation, under its own permission.
+    matches:
+      - 'meta-ads.account[*].campaign[*].pause.W'
+      - 'meta-ads.account[*].adset[*].pause.W'
+      - 'meta-ads.account[*].ad[*].pause.W'
+    vector:
+      reversibility: reversible
+      blast: single
+      data: data
+      cost: free
+      visibility: team
+
+  - id: meta-ads.budget-write
+    label: 'Change a daily budget or a bid, within the ceiling'
+    reason: >-
+      Money is committed, up to the ceiling the owner set on the ad account;
+      what is spent before it is changed back is spent.
+    matches:
+      - 'meta-ads.account[*].campaign[*].budget.W'
+      - 'meta-ads.account[*].adset[*].budget.W'
+      - 'meta-ads.account[*].adset[*].bid.W'
+    vector:
+      reversibility: costly
+      blast: single
+      data: data
+      cost: moderate
+      visibility: team
+
+  - id: meta-ads.create-paused
+    label: 'Create a paused campaign'
+    reason: 'A campaign is created paused: it spends nothing until it is activated.'
+    matches: 'meta-ads.account[*].campaign.W'
+    vector:
+      reversibility: reversible
+      blast: single
+      data: data
+      cost: free
+      visibility: internal
+
+  - id: meta-ads.activate
+    label: 'Activate a campaign, an ad set or an ad'
+    reason: >-
+      Spending starts at once, at whatever budget the object carries, and the
+      ads show publicly; money spent is not refunded.
+    matches:
+      - 'meta-ads.account[*].campaign[*].activate.W'
+      - 'meta-ads.account[*].adset[*].activate.W'
+      - 'meta-ads.account[*].ad[*].activate.W'
+    vector:
+      reversibility: irreversible
+      blast: single
+      data: data
+      cost: unbounded
+      visibility: public
+
+  - id: meta-ads.uncategorized-write
+    label: 'Uncategorized write'
+    reason: >-
+      Catch-all for writes without a dedicated entry. No tool of this plugin
+      reaches it; seeing it means an entry is missing.
+    matches: 'meta-ads.**.W'
+    fallback: true
+    vector:
+      reversibility: costly
+      blast: account
+      data: data
+      cost: unbounded
+      visibility: public
+
+macro_actions:
+  - id: read
+    label: 'Read ads and results'
+    description: 'Read ad accounts, campaigns, ad sets, ads and their results.'
+    narrative: >-
+      Following how the ads do: what runs, what it costs, what it brings. Nothing changes in
+      the ad account.
+    entries:
+      - risk_id: meta-ads.read-ads
+        quota: 1000
+        rate_limit: { max: 30, window_seconds: 60 }
+
+  - id: optimise
+    label: 'Pause and adjust spend'
+    description: 'Pause what spends badly, change a budget or a bid within the ceiling.'
+    narrative: >-
+      Cutting what does not work and shifting money to what does: pausing an ad set, lowering a
+      budget, raising another. No budget or bid goes above the ceiling the owner set on the ad
+      account, in major units of its currency.
+    entries:
+      - risk_id: meta-ads.pause
+        quota: 50
+        rate_limit: { max: 10, window_seconds: 60 }
+      - risk_id: meta-ads.budget-write
+        quota: 20
+        rate_limit: { max: 5, window_seconds: 60 }
+
+  - id: launch
+    label: 'Prepare and launch campaigns'
+    description: 'Create paused campaigns, and activate campaigns, ad sets and ads.'
+    narrative: >-
+      Preparing a campaign that spends nothing, then switching ads on. An activation starts
+      spending at once, publicly; it is the step that costs money.
+    entries:
+      - risk_id: meta-ads.create-paused
+        quota: 10
+        rate_limit: { max: 2, window_seconds: 60 }
+      - risk_id: meta-ads.activate
+        quota: 10
+        rate_limit: { max: 2, window_seconds: 60 }

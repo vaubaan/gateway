@@ -18,6 +18,7 @@ import githubProjectsPlugin from '@vaubaan/plugin-github-projects';
 import gmailPlugin from '@vaubaan/plugin-gmail';
 import googleCalendarPlugin from '@vaubaan/plugin-google-calendar';
 import googleDrivePlugin from '@vaubaan/plugin-google-drive';
+import metaAdsPlugin from '@vaubaan/plugin-meta-ads';
 import miroPlugin from '@vaubaan/plugin-miro';
 import muxPlugin from '@vaubaan/plugin-mux';
 import notionPlugin from '@vaubaan/plugin-notion';
@@ -60,6 +61,7 @@ export const REPOSITORY_PLUGINS: readonly ServicePlugin[] = [
   posthogPlugin,
   muxPlugin,
   brevoPlugin,
+  metaAdsPlugin,
   vaubaanPlugin,
 ];
 

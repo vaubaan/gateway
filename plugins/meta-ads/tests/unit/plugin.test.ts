@@ -1,0 +1,334 @@
+/**
+ * The Meta Ads plugin : the SDK kit, the money axis, the classifier and
+ * `execute` against `mockFetch`. No test calls Meta.
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+import { describe, expect, test } from 'vitest';
+
+import {
+  catalogPathIssues,
+  catalogPathNextTo,
+  parseSlice,
+  serializeSlice,
+  type ExecuteContext,
+  type Resource,
+} from '@vaubaan/plugin-sdk';
+import {
+  assertCatalogCoverage,
+  assertIdentifiersRefused,
+  assertNoWildcard,
+  assertPluginWellFormed,
+  assertSlicesOnDataModel,
+  mockFetch,
+  policyFromMacroActions,
+  risksTouchedBy,
+} from '@vaubaan/plugin-sdk/testing';
+
+import { GRAPH_API_BASE, SERVICE_ID, TOKEN_FIELD, TOOL } from '../../src/identity.ts';
+import defaultExport, {
+  EXAMPLE_ACCOUNT,
+  TOKEN_WITHHELD,
+  amountOf,
+  classifyMetaAds,
+  metaAdsCatalog,
+  metaAdsPlugin,
+  offsetOf,
+  withholdToken,
+} from '../../src/index.ts';
+
+const account = EXAMPLE_ACCOUNT;
+const A = '1234567890';
+const ADSET = '120200000000000002';
+const TOKEN = 'EAAtesttoken123';
+
+const ctx = (
+  fetch: typeof globalThis.fetch,
+  resources: readonly Resource[] = [account],
+): ExecuteContext => ({
+  credential: { kind: 'api-key', fields: { [TOKEN_FIELD]: TOKEN }, metadata: {} },
+  fetch,
+  resources,
+});
+
+const slices = (
+  tool: string,
+  args: Record<string, unknown>,
+  resources: readonly Resource[] = [account],
+) => {
+  const out = classifyMetaAds(tool, args, resources);
+  if ('denied' in out) throw new Error(out.denied);
+  return out.slices.map(serializeSlice);
+};
+const touched = (tool: string, args: Record<string, unknown>) =>
+  [
+    ...new Set(
+      slices(tool, args).flatMap((s) => [...risksTouchedBy(parseSlice(s), metaAdsCatalog.indexed)]),
+    ),
+  ].sort();
+const denied = (
+  tool: string,
+  args: Record<string, unknown>,
+  resources: readonly Resource[] = [account],
+) => {
+  const out = classifyMetaAds(tool, args, resources);
+  return 'denied' in out ? out.denied : null;
+};
+
+describe('meta-ads plugin — structural kit', () => {
+  test('well-formed, no wildcard', () => {
+    assertPluginWellFormed(metaAdsPlugin);
+    assertNoWildcard(metaAdsPlugin);
+  });
+
+  test('every tool classifies to slices the catalog covers, never the fallback', () => {
+    const report = assertCatalogCoverage(metaAdsPlugin);
+    assertSlicesOnDataModel(metaAdsPlugin, metaAdsPlugin.examples, { resources: [account] });
+    expect(catalogPathIssues(metaAdsPlugin)).toEqual([]);
+    const risks = metaAdsCatalog.catalog.risks;
+    expect(report.risksTouched).toEqual(risks.filter((r) => !r.fallback).map((r) => r.id));
+    expect(report.risksUntouched).toEqual([]);
+    expect(report.fallbackHits).toEqual([]);
+  });
+
+  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
+    const report = await assertIdentifiersRefused(metaAdsPlugin, metaAdsPlugin.examples, {
+      resources: [account],
+      context: (fetch, resources) => ctx(fetch, resources),
+    });
+    expect(report.toolsChecked).toBe(metaAdsPlugin.tools.length);
+  });
+
+  test('the catalog is read from a filesystem path next to the plugin module', () => {
+    const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url));
+    expect(path).toBe(fileURLToPath(new URL('../../src/risk-catalog.yaml', import.meta.url)));
+    expect(existsSync(path)).toBe(true);
+  });
+
+  test('the plugin is the default export, and its version is the package version', () => {
+    expect(defaultExport).toBe(metaAdsPlugin);
+    const manifest: unknown = JSON.parse(
+      readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
+    );
+    expect(manifest).toMatchObject({ version: metaAdsPlugin.version });
+    expect(metaAdsPlugin.tools.map((t) => t.name)).toEqual(Object.values(TOOL));
+  });
+
+  test('macro-actions : at Careful, reads and pauses run, budgets wait, an activation is not accepted', () => {
+    const gatesAt = (level: 'careful' | 'trusting') =>
+      Object.fromEntries(
+        policyFromMacroActions(metaAdsPlugin, { read: level, optimise: level, launch: level }).map(
+          (l) => [l.risk_id, l.gate],
+        ),
+      );
+    expect(gatesAt('careful')).toMatchObject({
+      'meta-ads.read-ads': 'auto',
+      'meta-ads.pause': 'auto',
+      'meta-ads.budget-write': 'approval',
+      'meta-ads.create-paused': 'auto',
+    });
+    expect(Object.keys(gatesAt('careful'))).not.toContain('meta-ads.activate');
+    expect(gatesAt('trusting')).toMatchObject({ 'meta-ads.activate': 'approval' });
+  });
+});
+
+describe('the money axis', () => {
+  test('currency offsets follow Meta’s table', () => {
+    expect(offsetOf('EUR')).toBe(100);
+    expect(offsetOf('JPY')).toBe(1);
+    expect(offsetOf('XXX')).toBeNull();
+    expect(amountOf('25.50')).toBe(25.5);
+    for (const bad of [0, -1, '1e3', '1.234', 'NaN', ''])
+      expect(amountOf(bad), String(bad)).toBeNull();
+  });
+
+  test('a budget within the ceiling touches budget-write ; above it is refused naming the ceiling and currency', () => {
+    expect(touched(TOOL.setDailyBudget, { level: 'adset', id: ADSET, daily_budget: 50 })).toEqual([
+      'meta-ads.budget-write',
+    ]);
+    expect(denied(TOOL.setDailyBudget, { level: 'adset', id: ADSET, daily_budget: 50.01 })).toBe(
+      `daily_budget: 50.01 EUR is above the ceiling of ad account ${A}: 50 EUR/day, in major units of the account's currency`,
+    );
+    expect(denied(TOOL.setBid, { adset_id: ADSET, bid_amount: 3 })).toMatch(
+      /ceiling of ad account .*: 2 EUR, in major units/,
+    );
+  });
+
+  test('an empty or malformed ceiling refuses every change of that kind', () => {
+    for (const ceiling of [[], ['fifty'], ['10', '20'], undefined]) {
+      const bare: Resource = {
+        ...account,
+        metadata: { currency: 'EUR', max_daily_budget: ceiling },
+      };
+      expect(
+        denied(TOOL.setDailyBudget, { level: 'campaign', id: '1', daily_budget: 1 }, [bare]),
+      ).toMatch(
+        /has no max_daily_budget ceiling; its owner sets one on the account page, as \["50"\] for 50 EUR\/day/,
+      );
+    }
+  });
+
+  test('an unknown currency is refused', () => {
+    const odd: Resource = { ...account, metadata: { currency: 'XXX', max_daily_budget: ['50'] } };
+    expect(
+      denied(TOOL.setDailyBudget, { level: 'adset', id: ADSET, daily_budget: 1 }, [odd]),
+    ).toMatch(/currency table/);
+  });
+});
+
+describe('classifyMetaAds', () => {
+  test('pause, activate and create touch their own risk', () => {
+    expect(slices(TOOL.pause, { level: 'campaign', id: '42' })).toEqual([
+      `meta-ads.account[${A}].campaign[42].pause.W`,
+    ]);
+    expect(touched(TOOL.pause, { level: 'ad', id: '42' })).toEqual(['meta-ads.pause']);
+    expect(touched(TOOL.activate, { level: 'adset', id: '42' })).toEqual(['meta-ads.activate']);
+    expect(touched(TOOL.createCampaign, { name: 'n', objective: 'OUTCOME_TRAFFIC' })).toEqual([
+      'meta-ads.create-paused',
+    ]);
+    expect(touched(TOOL.getInsights, {})).toEqual(['meta-ads.read-ads']);
+  });
+
+  test('a campaign is created paused : status is not an argument', () => {
+    expect(
+      denied(TOOL.createCampaign, { name: 'n', objective: 'OUTCOME_TRAFFIC', status: 'ACTIVE' }),
+    ).toMatch(/status/);
+    expect(denied(TOOL.createCampaign, { name: 'n', objective: 'CONVERSIONS' })).toMatch(
+      /objective: expected one of/,
+    );
+  });
+
+  test('the ad account : named with or without act_, or the single one ; never one outside the mission', () => {
+    expect(slices(TOOL.listCampaigns, { ad_account: `act_${A}` })).toEqual([
+      `meta-ads.account[${A}].campaign[*].R`,
+    ]);
+    expect(denied(TOOL.listCampaigns, { ad_account: '999' })).toBe(
+      "ad_account '999' is not an ad account of this mission",
+    );
+    expect(denied(TOOL.listCampaigns, {}, [])).toMatch(/holds no Meta ad account/);
+  });
+
+  test('an identifier outside its grammar is refused, never escaped', () => {
+    for (const hostile of ['..', '%2e%2e', '../', '%2f', '1/../2', 'me', '']) {
+      expect(denied(TOOL.getAdSet, { adset_id: hostile }), String(hostile)).toBe(
+        'adset_id: expected a numeric Meta id',
+      );
+      expect(denied(TOOL.pause, { level: 'ad', id: hostile })).toBe(
+        'id: expected a numeric Meta id',
+      );
+    }
+  });
+});
+
+describe('executeMetaAds with mockFetch', () => {
+  test('a write reads the object’s ad account first, sends a form, and the bearer only in the header', async () => {
+    const fetch = mockFetch([
+      {
+        method: 'GET',
+        url: `${GRAPH_API_BASE}/${ADSET}?fields=account_id`,
+        body: { account_id: A, id: ADSET },
+      },
+      { method: 'POST', url: `${GRAPH_API_BASE}/${ADSET}`, body: { success: true } },
+    ]);
+    const result = await metaAdsPlugin.execute(ctx(fetch), TOOL.setDailyBudget, {
+      level: 'adset',
+      id: ADSET,
+      daily_budget: 25.5,
+    });
+    expect(result.isError).toBeUndefined();
+    expect(fetch.calls[1]!.body).toBe('daily_budget=2550');
+    expect(
+      fetch.calls.every(
+        (c) => c.headers.authorization === `Bearer ${TOKEN}` && !c.url.includes(TOKEN),
+      ),
+    ).toBe(true);
+  });
+
+  test('an object of another ad account is not acted on', async () => {
+    const fetch = mockFetch([
+      { method: 'GET', url: `${GRAPH_API_BASE}/42?fields=account_id`, body: { account_id: '777' } },
+    ]);
+    const result = await metaAdsPlugin.execute(ctx(fetch), TOOL.activate, {
+      level: 'campaign',
+      id: '42',
+    });
+    expect(result.isError).toBe(true);
+    expect(fetch.calls).toHaveLength(1);
+  });
+
+  test('the token never reaches the agent : paging links dropped, its value scrubbed', async () => {
+    const fetch = mockFetch([
+      {
+        method: 'GET',
+        url: /\/act_1234567890\/campaigns\?/,
+        body: {
+          data: [{ id: '1', name: `leak ${TOKEN}` }],
+          paging: {
+            cursors: { after: 'QVFI' },
+            next: `https://graph.facebook.com/v27.0/act_1/campaigns?access_token=${TOKEN}&after=QVFI`,
+          },
+        },
+      },
+    ]);
+    const result = await metaAdsPlugin.execute(ctx(fetch), TOOL.listCampaigns, {});
+    const text = (result.content[0] as { text: string }).text;
+    expect(text).not.toContain(TOKEN);
+    expect(JSON.parse(text)).toEqual({
+      data: [{ id: '1', name: `leak ${TOKEN_WITHHELD}` }],
+      paging: { cursors: { after: 'QVFI' } },
+    });
+    expect(withholdToken([{ paging: { previous: 'x' } }], TOKEN)).toEqual([{ paging: {} }]);
+  });
+
+  test('an invalid token answered 400 code 190 is thrown as a 401', async () => {
+    const fetch = mockFetch([
+      {
+        url: /\/me/,
+        status: 400,
+        body: {
+          error: { message: 'Invalid OAuth access token', type: 'OAuthException', code: 190 },
+        },
+      },
+    ]);
+    await expect(metaAdsPlugin.discoverResources(ctx(fetch))).rejects.toMatchObject({
+      name: 'UpstreamAuthError',
+      upstreamStatus: 401,
+    });
+  });
+
+  test('discovery : one resource per assigned ad account, with its currency and empty ceilings', async () => {
+    const fetch = mockFetch([
+      {
+        url: `${GRAPH_API_BASE}/me?fields=id,name`,
+        body: { id: '61550000000000', name: 'gateway' },
+      },
+      {
+        url: `${GRAPH_API_BASE}/61550000000000/assigned_ad_accounts?fields=account_id,name,currency&limit=100`,
+        body: { data: [{ id: `act_${A}`, account_id: A, name: 'Acme EU', currency: 'EUR' }] },
+      },
+    ]);
+    expect(await metaAdsPlugin.discoverResources(ctx(fetch))).toEqual([
+      {
+        service: SERVICE_ID,
+        ref: A,
+        displayName: 'Acme EU',
+        metadata: { currency: 'EUR', max_daily_budget: [], max_bid: [] },
+      },
+    ]);
+  });
+
+  test('outside the mission, or with an unsafe id, nothing is sent', async () => {
+    const fetch = mockFetch([]);
+    for (const hostile of ['..', '%2e%2e', '../', '%2f']) {
+      expect(
+        (await metaAdsPlugin.execute(ctx(fetch), TOOL.getCampaign, { campaign_id: hostile }))
+          .isError,
+      ).toBe(true);
+    }
+    expect(
+      (await metaAdsPlugin.execute(ctx(fetch), TOOL.listAds, { ad_account: '999' })).isError,
+    ).toBe(true);
+    expect(fetch.calls).toHaveLength(0);
+  });
+});

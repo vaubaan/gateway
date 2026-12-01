@@ -11,6 +11,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Added
 
+- **Meta Ads plugin 0.1.0** (`meta-ads`): a System User token of the person's own Business
+  Manager, pasted, one resource per assigned ad account. Campaigns, ad sets, ads and results to
+  read; pausing; daily budgets and bids changed only within the ceilings the owner sets on each ad
+  account (`max_daily_budget`, `max_bid`, in major units of its currency, empty at discovery);
+  campaigns created paused; activation under the highest permission. The token never reaches the
+  agent. Published by the catalog, not yet listed in `catalog-versions.json`.
 - **Brevo plugin 0.1.0** (`brevo`), email only: an API key, one resource per sending domain and per
   contact list. Transactional emails held by their worst recipient against the domain's zone lists
   (Resend's model; an external send only from a staging or dev domain), batches of up to 100

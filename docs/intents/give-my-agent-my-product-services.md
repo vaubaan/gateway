@@ -173,3 +173,68 @@ acceptance:
 
 - Reading a list's contacts touches `brevo.read-lists`; creating a contact or changing membership touches `brevo.contact-write`.
 - A list outside the mission is refused.
+
+## Let my agent steer my Meta ads within a budget ceiling
+
+Spec: [meta-ads](../spec/meta-ads.md).
+
+### Connect my ad accounts with a System User token
+
+status: proposed
+creates: account, resource
+relieves: a-token-that-can-do-anything
+spec: ../spec/meta-ads.md#3-account-and-resources
+acceptance:
+
+- Pasting a System User token connects the account, named after its system user; each ad account it was given becomes a resource with its currency.
+- A new ad account has empty ceilings `max_daily_budget` and `max_bid`, which the owner sets as `["50"]` in major units of its currency.
+
+### Read campaigns, ad sets, ads and their results
+
+status: proposed
+requires: mission, resource
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/meta-ads.md#5-risk-catalog
+acceptance:
+
+- Reads touch `meta-ads.read-ads` only; an object of another ad account is not read.
+- No answer carries the token: paging links are dropped and its value is withheld.
+
+### Pause ads and adjust spend within the ceiling
+
+status: proposed
+requires: mission, resource
+creates: event
+delivers: stopped-at-the-right-place
+spec: ../spec/meta-ads.md#4-the-money-axis
+acceptance:
+
+- Pausing touches `meta-ads.pause`; a budget or a bid within the ceiling touches `meta-ads.budget-write`.
+- A budget or a bid above the ceiling, or with no ceiling set, is refused whatever the mission accepted, the refusal naming the ceiling and the currency.
+
+### Prepare and activate campaigns
+
+status: proposed
+requires: mission, resource
+creates: event
+spec: ../spec/meta-ads.md#5-risk-catalog
+acceptance:
+
+- A created campaign is always paused and touches `meta-ads.create-paused`.
+- An activation touches `meta-ads.activate`, not accepted at the Careful trust level.
+
+## Let my agent work on my TikTok
+
+Deferred by the owner (2026-12-01): TikTok has two APIs, the Marketing API (ads, TikTok for
+Business) and the Content Posting API (organic videos, TikTok for Developers). Both need OAuth with
+an app of Vaubaan's: a new provider in the OAuth broker table, a broker image and a gateway
+release. Ads need an approved developer app; posting needs TikTok's app review and a separate
+Content Posting audit, before which posts are private and limited to five users a day.
+
+### Choose which TikTok API my agent reaches
+
+status: proposed
+acceptance:
+
+- The owner has chosen ads or organic posting, and who holds Vaubaan's TikTok developer account.
+- A spec `docs/spec/tiktok.md` and an ADR on the OAuth provider exist before any code.

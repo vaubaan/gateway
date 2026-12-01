@@ -57,6 +57,7 @@ read in `src/tools.ts`, `src/classify.ts` and `src/risk-catalog.yaml`. Model: sp
 | Gmail           | [`gmail.md`](./gmail.md)                     | `api-key`  | App password over IMAP; sends over SMTP.                                |
 | Google Calendar | [`google-calendar.md`](./google-calendar.md) | `oauth2`   | Calendar REST API v3; OAuth client held by a broker.                    |
 | Google Drive    | [`google-drive.md`](./google-drive.md)       | `oauth2`   | Drive API v3; list, search, read as text, upload, no share or delete.   |
+| Meta Ads        | [`meta-ads.md`](./meta-ads.md)               | `api-key`  | System User token; budget and bid ceilings set by the owner.            |
 | Miro            | [`miro.md`](./miro.md)                       | `oauth2`   | Rewrap of Miro's MCP; OAuth client registered by the gateway.           |
 | Mux             | [`mux.md`](./mux.md)                         | `api-key`  | Access token over one environment; stream keys withheld.                |
 | Notion          | [`notion.md`](./notion.md)                   | `api-key`  | One resource per shared root page or database.                          |

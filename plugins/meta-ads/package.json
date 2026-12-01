@@ -1,0 +1,17 @@
+{
+  "name": "@vaubaan/plugin-meta-ads",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Vaubaan Gateway plugin for Meta Ads — Marketing API with a pasted System User token, budget ceilings set by the owner",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "type-check": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@vaubaan/plugin-sdk": "*"
+  }
+}
