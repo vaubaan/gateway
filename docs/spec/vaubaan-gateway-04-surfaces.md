@@ -100,16 +100,19 @@ other; the tools then act **in the name of the mission's creator**, within their
   mission never renames, edits, rotates nor revokes itself (`self-not-allowed`); only the creator's own key or a machine key
   calls these tools — a teammate's key is refused (`teammate-key-not-allowed`).
 - **Never exposed**: answering a request; opening a gate, extending a budget or changing a mission's
-  limits or permissions other than by a whole edit judged as above; resetting a period; connecting, sharing, transferring or revoking an
-  account; executing another service's tool; adding members or making named tokens; activating,
+  limits or permissions other than by a whole edit judged as above; resetting a period; sharing,
+  transferring or revoking an account, or connecting one through a tool (an agent connects one only
+  from its shell, §4.1 quater); executing another service's tool; adding members or making named tokens; activating,
   rolling back or removing a plugin, or changing the trusted signers.
 - The plugin's `execute` is composed by the host from the mission service, never through the SDK;
   a plugin declaring a host account is compiled into the server, never loaded from an archive. The host's
   own tools `vaubaan__request_permission` and `vaubaan__how_to_connect_account` are answered by exact
   name before the registry, which refuses a plugin tool of the same name.
-- **How to connect an account** (`vaubaan__how_to_connect_account`, only a service id) is a tool the
-  gateway serves itself, not one of the plugin: for a service connecting by a key, how to connect it
-  from the agent's shell (§4.1 quater); it receives no secret and connects nothing.
+- **Connect** an account by its key, from the agent's shell (§4.1 quater): the risk
+  `vaubaan.account-connect`, in the macro-action "Connect accounts", which no tool of the plugin
+  reaches. **How to connect an account** (`vaubaan__how_to_connect_account`, only a service id) is
+  a tool the gateway serves itself, not one of the plugin: for a service connecting by a key, how to
+  connect it; it receives no secret and connects nothing.
 - The retired management door, `/mcp/manage`, answers 404 with a hint to this plugin.
 
 ### 4.1 ter Git remote — the second door of the execution surface
@@ -161,11 +164,20 @@ key never passes through the model's context.
 - **What**: a JSON body naming the service, the form's fields and an optional name. The connect is
   the form's (§7.2): the key checked, the first discovery, encryption, the `account-created` entry
   naming the calling mission; a failure stores nothing. A service that signs in by OAuth is refused.
+- **Decided as a call**: one call `vaubaan.account-import` on the mission's Vaubaan account,
+  touching the risk `vaubaan.account-connect` (row 2, `secret-data`), through the execution door's
+  risk decision, budget, gate and audit (§4.1). A mission that does not hold the risk is refused
+  `risk-not-accepted` and the creator is asked; at an `approval` gate the answer is
+  `approval-required` with the request's URL, and the same `curl` connects once the creator approved.
+  The call's arguments are the service, the name and the alternative: the key is in neither the
+  fingerprint, the audit entry nor the approval request. Its title on the approval screen is
+  "Connect an account in my name".
 - **Learnt over MCP**: `vaubaan__how_to_connect_account`, a tool the gateway serves itself to a
   mission holding the Vaubaan account, answers for a service the route, the fields it expects and the
   `curl` command reading them from the `.env` with the same mission key as `/mcp`. It takes only the
-  service id; any other argument is refused, never echoed, and only its fingerprint is audited. The
-  interface documents nothing of the route.
+  service id; any other argument is refused, never echoed, and only its fingerprint is audited. A
+  person reads the capability in the Reference and the documentation; the `curl` recipe stays with
+  the tool.
 - **Never**: the key in the answer or the logs; reconnecting, sharing, transferring or revoking an
   account; a `vaubaan` tool that connects an account (§4.1 bis).
 

@@ -40,6 +40,18 @@ creates: account
 anchors: apps/gateway/src/server/account-import/index.ts, apps/gateway/src/server/execution/connect-guide.ts, apps/gateway/tests/integration/accounts/account-import.test.ts
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-quater-account-import--a-key-handed-in-by-an-agent
 
+### Let an agent connect an account only at the level I set on its mission
+
+status: proposed
+requires: vaubaan-account, mission
+creates: account
+spec: ../spec/vaubaan-gateway-04-surfaces.md#41-quater-account-import--a-key-handed-in-by-an-agent
+acceptance:
+- The Reference page of Vaubaan and the mission form show the permission "Connect an account in my name" in the macro-action "Connect accounts".
+- The route refuses `risk-not-accepted` a mission that does not hold `vaubaan.account-connect`, and creates nothing.
+- At Careful the route answers `approval-required` with the request's URL; once the creator approves, the same `curl` connects the account and the approval is consumed.
+- The key appears in neither the audit entry, the approval request nor the logs.
+
 ## Take back what an agent prepared
 
 ### Revoke the missions a revoked mission prepared
