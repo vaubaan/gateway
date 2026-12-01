@@ -32,24 +32,28 @@ describe('a plugin states its version in definePlugin and package.json, equal, a
     expect(REPOSITORY_PLUGINS.length).toBeGreaterThan(0);
   });
 
-  describe.each(REPOSITORY_PLUGINS.map((plugin) => [plugin.id, plugin] as const))(
-    '%s',
-    (id, plugin) => {
-      it('has the version of its package.json', () => {
-        expect(packageJsonOf(id)).toMatchObject({
-          name: `@vaubaan/plugin-${id}`,
-          version: plugin.version,
-        });
-      });
+  it('has the version of its package.json', () => {
+    const offenders = REPOSITORY_PLUGINS.flatMap(({ id, version }) => {
+      const { name, version: packaged } = packageJsonOf(id);
+      return name === `@vaubaan/plugin-${id}` && packaged === version
+        ? []
+        : [`${id}: definePlugin ${version}, package.json ${String(name)} ${String(packaged)}`];
+    });
+    expect(
+      offenders,
+      'plugins whose package.json is not @vaubaan/plugin-<id> at their version',
+    ).toEqual([]);
+  });
 
-      it('states no version in its README, of the plugin or of its catalog', () => {
-        const readme = join(PLUGINS, id, 'README.md');
-        expect(existsSync(readme)).toBe(true);
-        const stated = readFileSync(readme, 'utf8')
-          .split('\n')
-          .filter((line) => VERSION_SENTENCE.test(line));
-        expect(stated).toEqual([]);
-      });
-    },
-  );
+  it('states no version in its README, of the plugin or of its catalog', () => {
+    const offenders = REPOSITORY_PLUGINS.flatMap(({ id }) => {
+      const readme = join(PLUGINS, id, 'README.md');
+      if (!existsSync(readme)) return [`${id}: no README.md`];
+      return readFileSync(readme, 'utf8')
+        .split('\n')
+        .filter((line) => VERSION_SENTENCE.test(line))
+        .map((line) => `${id}: ${line}`);
+    });
+    expect(offenders, 'README lines that state a version').toEqual([]);
+  });
 });

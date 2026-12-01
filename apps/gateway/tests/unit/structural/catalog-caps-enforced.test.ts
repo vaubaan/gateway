@@ -18,15 +18,15 @@ import {
 import { budgetProblem } from '../../../src/lib/missions/preview';
 
 describe('shipped catalogs declare only the limits the door enforces', () => {
-  it.each(REPOSITORY_PLUGINS.map((plugin) => [plugin.id, plugin] as const))(
-    '%s declares no unenforced cap',
-    (_id, plugin) => {
-      const offenders = plugin.catalog.risks.flatMap((entry) =>
-        unenforcedLimitsOf(entry).map((limit) => `${entry.id}: ${limit}`),
-      );
-      expect(offenders).toEqual([]);
-    },
-  );
+  it('every shipped catalog declares no unenforced cap', () => {
+    expect(REPOSITORY_PLUGINS.length, 'the image ships no plugin').toBeGreaterThan(0);
+    const offenders = REPOSITORY_PLUGINS.flatMap((plugin) =>
+      plugin.catalog.risks.flatMap((entry) =>
+        unenforcedLimitsOf(entry).map((limit) => `${plugin.id}: ${entry.id}: ${limit}`),
+      ),
+    );
+    expect(offenders, 'limits the door does not enforce').toEqual([]);
+  });
 
   it('flags a caps block and an unenforced infra limit, and passes the rate ceiling', () => {
     expect(unenforcedLimitsOf({ infra_limits: { calls_per_minute_max: 30 } })).toEqual([]);

@@ -139,11 +139,15 @@ function connectAnchor(): string {
 }
 
 describe('doc links: every target of the table has its page on the site', () => {
-  for (const [id, target] of Object.entries(DOC_PAGES)) {
-    it(`${id} → ${target.path}`, () => {
-      expect(problemOf(target)).toBeNull();
+  it('every target of DOC_PAGES leads to a page that exists', () => {
+    const targets = Object.entries(DOC_PAGES);
+    expect(targets.length).toBeGreaterThan(5);
+    const offenders = targets.flatMap(([id, target]) => {
+      const problem = problemOf(target);
+      return problem ? [`${id} → ${target.path}: ${problem}`] : [];
     });
-  }
+    expect(offenders, 'doc targets with no page on the site').toEqual([]);
+  });
 
   it('every shipped plugin has its page and its connect guide', () => {
     const ids = pluginIds();
@@ -218,11 +222,15 @@ describe('doc hints: every target says where one is, in a few words', () => {
     return null;
   }
 
-  for (const [id, target] of Object.entries(DOC_PAGES)) {
-    it(`${id}: “${target.label}”`, () => {
-      expect(hintProblem(target)).toBeNull();
+  it('every target of DOC_PAGES has a title and a hint of one to three sentences, within the limit', () => {
+    const targets = Object.entries(DOC_PAGES);
+    expect(targets.length).toBeGreaterThan(5);
+    const offenders = targets.flatMap(([id, target]) => {
+      const problem = hintProblem(target);
+      return problem ? [`${id}: “${target.label}”: ${problem}`] : [];
     });
-  }
+    expect(offenders, 'doc hints that do not fit').toEqual([]);
+  });
 
   it('says account and service, never the retired words', () => {
     const texts = [

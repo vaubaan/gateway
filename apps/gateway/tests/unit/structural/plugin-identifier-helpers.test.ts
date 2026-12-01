@@ -69,11 +69,15 @@ describe('plugins take "every instance" from the SDK and never repair an identif
     expect(NEGATED_IDENTIFIER_CLASS.test('/[a-z0-9]/g')).toBe(false);
   });
 
-  it.each(PLUGIN_FOLDERS)('%s declares no ANY_IDENT of its own', (folder) => {
-    expect(localAnyIdents(folder)).toEqual([]);
+  it('every plugin folder declares no ANY_IDENT of its own', () => {
+    expect(PLUGIN_FOLDERS.length).toBeGreaterThan(1);
+    const offenders = PLUGIN_FOLDERS.flatMap(localAnyIdents);
+    expect(offenders, 'ANY_IDENT declared by a plugin: import the SDK’s').toEqual([]);
   });
 
-  it.each(PLUGIN_FOLDERS)('%s replaces no character an identifier may not hold', (folder) => {
-    expect(identifierRepairs(folder)).toEqual([]);
+  it('every plugin folder replaces no character an identifier may not hold', () => {
+    expect(PLUGIN_FOLDERS.length).toBeGreaterThan(1);
+    const offenders = PLUGIN_FOLDERS.flatMap(identifierRepairs);
+    expect(offenders, 'identifier repairs: refuse the identifier, or write it as any').toEqual([]);
   });
 });

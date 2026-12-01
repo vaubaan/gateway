@@ -83,11 +83,17 @@ describe('plugins read their service through the SDK transport', () => {
     expect(countIn(source, isDtoCast)).toBe(2);
   });
 
-  it.each(PLUGIN_FOLDERS)('%s reads no response body itself', (folder) => {
-    expect(findingsIn(folder, (_source, node) => isBodyRead(node))).toEqual([]);
+  it('every plugin folder reads no response body itself', () => {
+    const offenders = PLUGIN_FOLDERS.flatMap((folder) =>
+      findingsIn(folder, (_source, node) => isBodyRead(node)),
+    );
+    expect(offenders, '.json() / .text() of a response: read it through the SDK transport').toEqual(
+      [],
+    );
   });
 
-  it.each(PLUGIN_FOLDERS)("%s casts no service's answer to a DTO", (folder) => {
-    expect(findingsIn(folder, isDtoCast)).toEqual([]);
+  it("every plugin folder casts no service's answer to a DTO", () => {
+    const offenders = PLUGIN_FOLDERS.flatMap((folder) => findingsIn(folder, isDtoCast));
+    expect(offenders, 'casts to a *Dto type: read the answer with a guard (readShape)').toEqual([]);
   });
 });

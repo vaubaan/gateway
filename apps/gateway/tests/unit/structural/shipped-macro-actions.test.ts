@@ -28,6 +28,16 @@ const WILDCARD = /[*?]|\ball\b/i;
 /** The ids the gateway gives its own groups: no catalog may declare them. */
 const RESERVED = [ANYTHING_ELSE_MACRO_ACTION, EVERYTHING_I_HOLD];
 
+type Plugin = (typeof REPOSITORY_PLUGINS)[number];
+
+/** What a check finds in every shipped plugin, each finding prefixed with the plugin's id. */
+function eachPlugin(check: (plugin: Plugin) => string[]): string[] {
+  expect(REPOSITORY_PLUGINS.length, 'the image ships no plugin').toBeGreaterThan(0);
+  return REPOSITORY_PLUGINS.flatMap((plugin) =>
+    check(plugin).map((found) => `${plugin.id}: ${found}`),
+  );
+}
+
 /** Every YAML file under `plugins/<id>/src`, the template included. */
 function catalogSources(): string[] {
   return readdirSync(PLUGINS, { withFileTypes: true })
@@ -53,62 +63,78 @@ describe('every shipped catalog groups its risks in macro-actions, and ships no 
     expect(withPresets).toEqual([]);
   });
 
-  describe.each(REPOSITORY_PLUGINS.map((plugin) => [plugin.id, plugin] as const))(
-    '%s',
-    (id, plugin) => {
+  it('ships no presets key', () => {
+    const offenders = eachPlugin((plugin) =>
+      Object.keys(plugin.catalog).includes('presets') ? ['ships a presets key'] : [],
+    );
+    expect(offenders, 'catalogs that ship presets').toEqual([]);
+  });
+
+  it('ships at least one macro-action, each with at least one entry', () => {
+    const offenders = eachPlugin((plugin) => {
       const actions = plugin.catalog.macro_actions ?? [];
+      return [
+        ...(actions.length === 0 ? ['no macro-action'] : []),
+        ...actions.filter((action) => action.entries.length === 0).map((a) => `${a.id}: no entry`),
+      ];
+    });
+    expect(offenders, 'catalogs without macro-actions, or with an empty one').toEqual([]);
+  });
 
-      it('ships no presets key', () => {
-        expect(Object.keys(plugin.catalog)).not.toContain('presets');
-      });
-
-      it('ships at least one macro-action, each with at least one entry', () => {
-        expect(actions.length).toBeGreaterThan(0);
-        for (const action of actions) {
-          expect(action.entries.length, action.id).toBeGreaterThan(0);
+  it('puts each live risk but the fallback in exactly one macro-action', () => {
+    const offenders = eachPlugin((plugin) => {
+      const count = new Map<string, number>();
+      for (const action of plugin.catalog.macro_actions ?? []) {
+        for (const entry of action.entries) {
+          count.set(entry.risk_id, (count.get(entry.risk_id) ?? 0) + 1);
         }
-      });
+      }
+      const live = plugin.catalog.risks.filter((risk) => !risk.deprecated);
+      const misgrouped = live
+        .filter((risk) => !isFallbackEntry(risk, plugin.id))
+        .filter((risk) => count.get(risk.id) !== 1)
+        .map((risk) => `${risk.id}: in ${count.get(risk.id) ?? 0} macro-actions`);
+      // The fallback is the gateway's "Anything else", never a catalog's own.
+      const fallbacks = live
+        .filter((risk) => isFallbackEntry(risk, plugin.id))
+        .filter((risk) => count.has(risk.id))
+        .map((risk) => `${risk.id}: the fallback, grouped in a macro-action`);
+      return [...misgrouped, ...fallbacks];
+    });
+    expect(offenders, 'risks not in exactly one macro-action').toEqual([]);
+  });
 
-      it('puts each live risk but the fallback in exactly one macro-action', () => {
-        const count = new Map<string, number>();
-        for (const action of actions) {
-          for (const entry of action.entries) {
-            count.set(entry.risk_id, (count.get(entry.risk_id) ?? 0) + 1);
-          }
-        }
-        const live = plugin.catalog.risks.filter((risk) => !risk.deprecated);
-        const grouped = live.filter((risk) => !isFallbackEntry(risk, plugin.id));
-        const misgrouped = grouped
-          .filter((risk) => count.get(risk.id) !== 1)
-          .map((risk) => `${risk.id}: ${count.get(risk.id) ?? 0}`);
-        expect(misgrouped).toEqual([]);
-        // The fallback is the gateway's "Anything else", never a catalog's own.
-        const fallbacks = live.filter((risk) => isFallbackEntry(risk, plugin.id));
-        for (const risk of fallbacks) expect(count.get(risk.id), risk.id).toBeUndefined();
-      });
+  it('names only explicit risks of its own catalog, never a wildcard', () => {
+    const offenders = eachPlugin((plugin) => {
+      const own = new Set(plugin.catalog.risks.map((risk) => risk.id));
+      return (plugin.catalog.macro_actions ?? []).flatMap((action) => [
+        ...(/[*?]/.test(action.id) ? [`${action.id}: a wildcard in the id`] : []),
+        ...action.entries.flatMap((entry) => {
+          const risk = `${action.id}: ${entry.risk_id}`;
+          return [
+            ...(own.has(entry.risk_id) ? [] : [`${risk} is not a risk of its catalog`]),
+            ...(WILDCARD.test(entry.risk_id) ? [`${risk} is a wildcard`] : []),
+            ...(parseRiskId(entry.risk_id)?.service === plugin.id
+              ? []
+              : [`${risk} is not of service ${plugin.id}`]),
+          ];
+        }),
+      ]);
+    });
+    expect(
+      offenders,
+      'macro-action entries that are not explicit risks of their own catalog',
+    ).toEqual([]);
+  });
 
-      it('names only explicit risks of its own catalog, never a wildcard', () => {
-        const own = new Set(plugin.catalog.risks.map((risk) => risk.id));
-        const foreign = actions.flatMap((action) =>
-          action.entries
-            .filter((entry) => !own.has(entry.risk_id))
-            .map((entry) => `${action.id}: ${entry.risk_id}`),
-        );
-        expect(foreign).toEqual([]);
-        for (const action of actions) {
-          expect(action.id, action.id).not.toMatch(/[*?]/);
-          for (const entry of action.entries) {
-            expect(entry.risk_id, `${action.id}: ${entry.risk_id}`).not.toMatch(WILDCARD);
-            expect(parseRiskId(entry.risk_id)?.service, entry.risk_id).toBe(id);
-          }
-        }
-      });
-
-      it('leaves "anything-else" and "everything-i-hold" to the gateway, and names each macro-action once', () => {
-        const ids = actions.map((action) => action.id);
-        for (const reserved of RESERVED) expect(ids).not.toContain(reserved);
-        expect(new Set(ids).size).toBe(ids.length);
-      });
-    },
-  );
+  it('leaves "anything-else" and "everything-i-hold" to the gateway, and names each macro-action once', () => {
+    const offenders = eachPlugin((plugin) => {
+      const ids = (plugin.catalog.macro_actions ?? []).map((action) => action.id);
+      return [
+        ...RESERVED.filter((reserved) => ids.includes(reserved)).map((r) => `${r}: reserved`),
+        ...ids.filter((id, i) => ids.indexOf(id) !== i).map((id) => `${id}: named twice`),
+      ];
+    });
+    expect(offenders, 'reserved or repeated macro-action ids').toEqual([]);
+  });
 });

@@ -117,16 +117,19 @@ describe('structural: no hard-coded configuration in the v5 perimeter', () => {
     expect(candidates).toContain('deploy/docker/Dockerfile');
   });
 
-  for (const file of candidates) {
-    it(file, () => {
+  it('no scanned file holds a literal URL, a secret or a project reference', () => {
+    const offenders = candidates.flatMap((file) => {
       const text = readFileSync(resolve(REPO, file), 'utf8');
-      const hits = FORBIDDEN.flatMap(({ name, pattern }) => {
+      return FORBIDDEN.flatMap(({ name, pattern }) => {
         const m = pattern.exec(text);
-        return m ? [`${name}: ${m[0]}`] : [];
+        return m ? [`${file}: ${name}: ${m[0]}`] : [];
       });
-      expect(hits, `${file} contains a hard-coded value`).toEqual([]);
     });
-  }
+    expect(
+      offenders,
+      'hard-coded values: move each to the configuration, or list its file in ALLOWED with the reason',
+    ).toEqual([]);
+  });
 
   it('allows the telemetry default URL only in telemetry-default.ts', () => {
     const text = readFileSync(

@@ -186,15 +186,18 @@ describe('every plugin proves that what it executes is what it classified', () =
     );
   });
 
-  it.each(pluginDirs)(
-    '%s has a test feeding hostile identifiers to classify and to execute',
-    (plugin) => {
-      expect(identifierTestsOf(plugin)).not.toEqual([]);
-    },
-  );
+  it('every plugin has a test feeding hostile identifiers to classify and to execute', () => {
+    expect(pluginDirs.length).toBeGreaterThan(0);
+    const without = pluginDirs.filter((plugin) => identifierTestsOf(plugin).length === 0);
+    expect(without, 'plugins with no unit test feeding hostile identifiers to both sides').toEqual(
+      [],
+    );
+  });
 
-  it.each(pluginDirs)('%s runs the identifier proof of the SDK kit', (plugin) => {
-    expect(kitProofsOf(plugin)).not.toEqual([]);
+  it('every plugin runs the identifier proof of the SDK kit', () => {
+    expect(pluginDirs.length).toBeGreaterThan(0);
+    const without = pluginDirs.filter((plugin) => kitProofsOf(plugin).length === 0);
+    expect(without, `plugins with no running test that calls ${IDENTIFIER_PROOF}`).toEqual([]);
   });
 
   it('does not take an import of the kit, or a skipped test, for a run of it', () => {

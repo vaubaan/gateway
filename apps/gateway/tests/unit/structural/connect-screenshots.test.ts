@@ -78,25 +78,37 @@ describe('the screenshots of the connect guides', () => {
     expect(SCREENSHOTS.length).toBeGreaterThan(0);
   });
 
-  it.each(SCREENSHOTS)('%s: %s is a light PNG or WebP of at most 1600 px', (id, file) => {
-    const path = join(PLUGINS, id, GUIDE_SCREENSHOT_DIR, file);
-    expect(existsSync(path), `${path} is declared but missing`).toBe(true);
-    expect(statSync(path).size).toBeLessThanOrEqual(MAX_BYTES);
-    const bytes = new Uint8Array(readFileSync(path));
-    expect(imageFormat(bytes)).toBe(file.endsWith('.png') ? 'png' : 'webp');
-    const width = imageWidth(bytes);
-    expect(width).not.toBeNull();
-    expect(width).toBeLessThanOrEqual(MAX_WIDTH);
+  it('every declared screenshot is a light PNG or WebP of at most 1600 px', () => {
+    expect(SCREENSHOTS.length).toBeGreaterThan(0);
+    const offenders = SCREENSHOTS.flatMap(([id, file]) => {
+      const path = join(PLUGINS, id, GUIDE_SCREENSHOT_DIR, file);
+      const name = `plugins/${id}/${GUIDE_SCREENSHOT_DIR}/${file}`;
+      if (!existsSync(path)) return [`${name}: declared but missing`];
+      const problems: string[] = [];
+      const size = statSync(path).size;
+      if (size > MAX_BYTES) problems.push(`${size} bytes, more than ${MAX_BYTES}`);
+      const bytes = new Uint8Array(readFileSync(path));
+      const format = imageFormat(bytes);
+      const expected = file.endsWith('.png') ? 'png' : 'webp';
+      if (format !== expected) problems.push(`a ${format ?? 'unknown'} file, not a ${expected}`);
+      const width = imageWidth(bytes);
+      if (width === null) problems.push('no width read from its header');
+      else if (width > MAX_WIDTH) problems.push(`${width} px wide, more than ${MAX_WIDTH}`);
+      return problems.map((problem) => `${name}: ${problem}`);
+    });
+    expect(offenders, 'screenshots that are not light PNG or WebP files').toEqual([]);
   });
 
-  it.each(PLUGIN_FOLDERS.map((folder) => [folder]))(
-    'plugins/%s/docs/connect holds only declared files',
-    (folder) => {
+  it('every plugins/<id>/docs/connect holds only declared files', () => {
+    expect(PLUGIN_FOLDERS.length).toBeGreaterThan(1);
+    const offenders = PLUGIN_FOLDERS.flatMap((folder) => {
       const dir = join(PLUGINS, folder, GUIDE_SCREENSHOT_DIR);
-      if (!existsSync(dir)) return;
+      if (!existsSync(dir)) return [];
       const declared = new Set(SCREENSHOTS.filter(([id]) => id === folder).map(([, f]) => f));
-      const undeclared = readdirSync(dir).filter((name) => !declared.has(name));
-      expect(undeclared, `undeclared files in ${dir}`).toEqual([]);
-    },
-  );
+      return readdirSync(dir)
+        .filter((name) => !declared.has(name))
+        .map((name) => `plugins/${folder}/${GUIDE_SCREENSHOT_DIR}/${name}`);
+    });
+    expect(offenders, 'undeclared files in a connect folder').toEqual([]);
+  });
 });

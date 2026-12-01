@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
-import { INVARIANTS } from './manifest';
+import { INVARIANTS, type Proof } from './manifest';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '../../../../..');
@@ -114,6 +114,45 @@ function specStructuralBullets(): string[] {
   return bullets.map(flat);
 }
 
+/** What no longer holds in a proof: a missing file, titles gone, skipped or run on an unstated condition. */
+function brokenProof(proof: Proof, parsedFiles: Map<string, DeclaredTest[]>): string[] {
+  const { file } = proof;
+  const path = resolve(REPO, file);
+  if (!existsSync(path)) return ['is missing'];
+  if (!/\.test\.(?:ts|tsx|mjs)$/.test(file)) {
+    // A shell proof (the image smoke test): the step is named by its message.
+    const source = flat(readFileSync(path, 'utf8'));
+    return proof.tests
+      .filter((title) => !source.includes(flat(title)))
+      .map((title) => `no longer holds the step "${title}"`);
+  }
+  const declared = parsedFiles.get(path) ?? declaredTests(path);
+  parsedFiles.set(path, declared);
+  const holding = (title: string): DeclaredTest[] =>
+    declared.filter((test) => test.title.includes(flat(title)));
+  const problems: string[] = [];
+  for (const title of proof.tests) {
+    const tests = holding(title);
+    if (tests.length === 0) problems.push(`declares no test titled "${title}"`);
+    // A title that only skipped or to-do tests carry proves nothing.
+    else if (tests.every((test) => test.skipped)) problems.push(`only skips "${title}"`);
+    // A proof that runs on a condition says which, and one that says so is one.
+    else if (proof.conditional === undefined && tests.every((t) => t.skipped || t.conditional)) {
+      problems.push(`"${title}" runs on a condition the index does not state`);
+    }
+  }
+  if (proof.conditional !== undefined) {
+    if (proof.conditional.length <= 20)
+      problems.push('states its condition in under 20 characters');
+    const conditional = proof.tests.filter((title) => {
+      const tests = holding(title);
+      return tests.length > 0 && tests.every((test) => test.skipped || test.conditional);
+    });
+    if (conditional.length === 0) problems.push('stated conditional, but no named test is');
+  }
+  return problems;
+}
+
 describe('the structural suite is indexed', () => {
   it('lists invariants, each once, each stated and sourced', () => {
     expect(INVARIANTS.length).toBeGreaterThanOrEqual(20);
@@ -126,54 +165,30 @@ describe('the structural suite is indexed', () => {
     }
   });
 
-  describe.each(INVARIANTS.map((invariant) => [invariant.id, invariant] as const))(
-    '%s',
-    (_id, invariant) => {
-      it('has at least one proof', () => {
-        expect(invariant.proofs.length).toBeGreaterThan(0);
-        for (const proof of invariant.proofs) expect(proof.tests.length).toBeGreaterThan(0);
-      });
+  it('every invariant has at least one proof, each naming its tests', () => {
+    const offenders = INVARIANTS.flatMap((invariant) => [
+      ...(invariant.proofs.length === 0 ? [`${invariant.id}: no proof`] : []),
+      ...invariant.proofs
+        .filter((proof) => proof.tests.length === 0)
+        .map((proof) => `${invariant.id}: ${proof.file} names no test`),
+    ]);
+    expect(offenders, 'invariants without a proof').toEqual([]);
+  });
 
-      it.each(invariant.proofs.map((proof) => [proof.file, proof] as const))(
-        'its proof %s exists and still holds the tests named',
-        (file, proof) => {
-          const path = resolve(REPO, file);
-          expect(existsSync(path), `${file} is missing`).toBe(true);
-          if (!/\.test\.(?:ts|tsx|mjs)$/.test(file)) {
-            // A shell proof (the image smoke test): the step is named by its message.
-            const source = flat(readFileSync(path, 'utf8'));
-            const gone = proof.tests.filter((title) => !source.includes(flat(title)));
-            expect(gone, `${file} no longer holds these steps`).toEqual([]);
-            return;
-          }
-          const declared = declaredTests(path);
-          const holding = (title: string): DeclaredTest[] =>
-            declared.filter((test) => test.title.includes(flat(title)));
-          const gone = proof.tests.filter((title) => holding(title).length === 0);
-          expect(gone, `${file} declares no test with these titles`).toEqual([]);
-          // A title that only skipped or to-do tests carry proves nothing.
-          const dead = proof.tests.filter((title) => holding(title).every((test) => test.skipped));
-          expect(dead, `${file} only skips these tests`).toEqual([]);
-          // A proof that runs on a condition says which, and one that says so is one.
-          const conditional = proof.tests.filter((title) =>
-            holding(title).every((test) => test.skipped || test.conditional),
-          );
-          if (proof.conditional === undefined) {
-            expect(
-              conditional,
-              `${file}: these tests run on a condition the index does not state`,
-            ).toEqual([]);
-          } else {
-            expect(proof.conditional.length).toBeGreaterThan(20);
-            expect(
-              conditional.length,
-              `${file}: stated conditional, but no named test is`,
-            ).toBeGreaterThan(0);
-          }
-        },
-      );
-    },
-  );
+  it('every proof exists and still holds the tests named', () => {
+    const proofs = INVARIANTS.flatMap((invariant) =>
+      invariant.proofs.map((proof) => [invariant.id, proof] as const),
+    );
+    expect(proofs.length).toBeGreaterThanOrEqual(INVARIANTS.length);
+    const parsedFiles = new Map<string, DeclaredTest[]>();
+    const offenders = proofs.flatMap(([id, proof]) =>
+      brokenProof(proof, parsedFiles).map((problem) => `${id}: ${proof.file}: ${problem}`),
+    );
+    expect(
+      offenders,
+      'proofs that no longer hold (fix the test, or its entry in manifest.ts)',
+    ).toEqual([]);
+  });
 
   it('every test file of this folder proves an invariant of the index', () => {
     const indexed = new Set(

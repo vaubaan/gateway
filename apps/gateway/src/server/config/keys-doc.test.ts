@@ -161,21 +161,34 @@ describe('the key table of the configuration handbook', () => {
     expect([...documented.keys()].filter((key) => !known.has(key))).toEqual([]);
   });
 
-  it.each(KEYS.map((spec) => [spec.path, spec] as const))(
-    '%s: type, default, bounds and variables are the loader’s',
-    (path, spec) => {
-      const row = documented.get(path);
-      expect(row, `no row for ${path}`).toBeDefined();
-      if (!row) return;
-      expect({ type: row.type, default: row.default, bounds: row.bounds }).toEqual({
+  it('every key’s type, default, bounds and variables are the loader’s', () => {
+    expect(KEYS.length).toBeGreaterThan(10);
+    const offenders = KEYS.flatMap((spec) => {
+      const row = documented.get(spec.path);
+      if (!row) return [`${spec.path}: no row`];
+      const expected = {
         type: expectedType(spec),
         default: expectedDefault(spec),
         bounds: expectedBounds(spec),
-      });
-      expect(variablesIn(row.env)).toEqual([...envNamesFor(path)].sort());
-      expect(row.consumedBy).not.toBe('');
-    },
-  );
+        variables: [...envNamesFor(spec.path)].sort().join(', '),
+      };
+      const actual = {
+        type: row.type,
+        default: row.default,
+        bounds: row.bounds,
+        variables: variablesIn(row.env).join(', '),
+      };
+      return [
+        ...(Object.keys(expected) as (keyof typeof expected)[])
+          .filter((cell) => actual[cell] !== expected[cell])
+          .map(
+            (cell) => `${spec.path}: ${cell} "${actual[cell]}", the loader’s "${expected[cell]}"`,
+          ),
+        ...(row.consumedBy === '' ? [`${spec.path}: no "Consumed by"`] : []),
+      ];
+    });
+    expect(offenders, 'rows that differ from the loader’s key table').toEqual([]);
+  });
 
   it('documents the sign-in provider family with the fields and variables the loader accepts', () => {
     const row = documented.get(SIGN_IN_FAMILY);

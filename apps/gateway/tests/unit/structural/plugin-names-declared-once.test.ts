@@ -97,10 +97,9 @@ describe('a plugin declares its service id and its tool names once', () => {
     }
   });
 
-  it.each(PLUGIN_FOLDERS)(
-    '%s writes no tool name and no service id outside identity.ts and tools.ts',
-    (folder) => {
-      expect(namesWrittenOutside(folder)).toEqual([]);
-    },
-  );
+  it('every plugin folder writes no tool name and no service id outside identity.ts and tools.ts', () => {
+    expect(PLUGIN_FOLDERS.length).toBeGreaterThan(1);
+    const offenders = PLUGIN_FOLDERS.flatMap(namesWrittenOutside);
+    expect(offenders, 'names written outside identity.ts: import SERVICE_ID and TOOL').toEqual([]);
+  });
 });

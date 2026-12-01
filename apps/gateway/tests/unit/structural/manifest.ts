@@ -519,7 +519,7 @@ export const INVARIANTS: readonly Invariant[] = [
       {
         file: `${STRUCTURAL}/catalog-caps-enforced.test.ts`,
         tests: [
-          '%s declares no unenforced cap',
+          'every shipped catalog declares no unenforced cap',
           'the enforced list is exactly what the code enforces today',
         ],
       },
@@ -780,8 +780,8 @@ export const INVARIANTS: readonly Invariant[] = [
       {
         file: `${STRUCTURAL}/plugin-identifier-tests.test.ts`,
         tests: [
-          '%s has a test feeding hostile identifiers to classify and to execute',
-          '%s runs the identifier proof of the SDK kit',
+          'every plugin has a test feeding hostile identifiers to classify and to execute',
+          'every plugin runs the identifier proof of the SDK kit',
         ],
       },
       {
@@ -951,8 +951,8 @@ export const INVARIANTS: readonly Invariant[] = [
         tests: [
           'reads the headers it relies on',
           'finds the declared screenshots',
-          '%s: %s is a light PNG or WebP of at most 1600 px',
-          'plugins/%s/docs/connect holds only declared files',
+          'every declared screenshot is a light PNG or WebP of at most 1600 px',
+          'every plugins/<id>/docs/connect holds only declared files',
         ],
       },
     ],

@@ -16,20 +16,25 @@ import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
 /** A sentence ends with one of these, then a space or the end of the text. */
 const SENTENCE_END = /[.!?](?=\s|$)/g;
 
-describe('every macro-action of a shipped catalog has a narrative', () => {
-  describe.each(REPOSITORY_PLUGINS.map((plugin) => [plugin.id, plugin] as const))(
-    '%s',
-    (_id, plugin) => {
-      const actions = plugin.catalog.macro_actions ?? [];
+/** What is wrong with a narrative, or `null`: a string of two to four sentences, at most 600 characters. */
+function narrativeProblem(narrative: unknown): string | null {
+  if (typeof narrative !== 'string') return 'no narrative';
+  if (narrative.length > 600) return `${narrative.length} characters, more than 600`;
+  const sentences = narrative.match(SENTENCE_END)?.length ?? 0;
+  if (sentences < 2 || sentences > 4) return `${sentences} sentences, not two to four`;
+  return null;
+}
 
-      it.each(actions.map((action) => [action.id, action] as const))('%s', (_action, action) => {
-        expect(action.narrative).toEqual(expect.any(String));
-        const narrative = action.narrative ?? '';
-        expect(narrative.length).toBeLessThanOrEqual(600);
-        const sentences = narrative.match(SENTENCE_END)?.length ?? 0;
-        expect(sentences).toBeGreaterThanOrEqual(2);
-        expect(sentences).toBeLessThanOrEqual(4);
-      });
-    },
-  );
+describe('every macro-action of a shipped catalog has a narrative', () => {
+  it('of two to four sentences, at most 600 characters', () => {
+    const actions = REPOSITORY_PLUGINS.flatMap((plugin) =>
+      (plugin.catalog.macro_actions ?? []).map((action) => [plugin.id, action] as const),
+    );
+    expect(actions.length, 'the shipped catalogs have no macro-action').toBeGreaterThan(0);
+    const offenders = actions.flatMap(([id, action]) => {
+      const problem = narrativeProblem(action.narrative);
+      return problem ? [`${id}: ${action.id}: ${problem}`] : [];
+    });
+    expect(offenders, 'macro-actions without a fitting narrative').toEqual([]);
+  });
 });

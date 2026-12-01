@@ -20,6 +20,14 @@ const TOKEN_PLUGINS = REPOSITORY_PLUGINS.flatMap((plugin) =>
   plugin.credential.kind === 'api-key' ? [[plugin.id, plugin.credential] as const] : [],
 );
 
+type TokenSpec = (typeof TOKEN_PLUGINS)[number][1];
+
+/** What a check finds in every shipped token way, each finding prefixed with the plugin's id. */
+function eachTokenWay(check: (spec: TokenSpec) => string[]): string[] {
+  expect(TOKEN_PLUGINS.length, 'the image ships no token way').toBeGreaterThan(0);
+  return TOKEN_PLUGINS.flatMap(([id, spec]) => check(spec).map((found) => `${id}: ${found}`));
+}
+
 /** A step starts with the verb of what to do, never with a note about the service. */
 const IMPERATIVE =
   /^(?:Add|Check|Choose|Copy|Create|Generate|Grant|Leave|Name|Open|Paste|Reveal|Run|Share|Sign|Switch|Tick|Type|Use)\b/;
@@ -33,23 +41,33 @@ describe('every shipped token way guides the person and checks the token', () =>
     expect(TOKEN_PLUGINS.length).toBeGreaterThan(0);
   });
 
-  describe.each(TOKEN_PLUGINS)('%s', (_id, spec) => {
-    it('links the token page and names what the person creates', () => {
-      expect(spec.createUrl).toMatch(/^https:\/\//);
-      expect(spec.label).toMatch(/^\S/);
-      expect(spec.guide.docsUrl).toMatch(/^https:\/\//);
-    });
+  it('links the token page and names what the person creates', () => {
+    const offenders = eachTokenWay((spec) => [
+      ...(/^https:\/\//.test(spec.createUrl) ? [] : [`createUrl ${spec.createUrl} is not https`]),
+      ...(/^\S/.test(spec.label) ? [] : [`label "${spec.label}" starts blank`]),
+      ...(/^https:\/\//.test(spec.guide.docsUrl)
+        ? []
+        : [`guide.docsUrl ${spec.guide.docsUrl} is not https`]),
+    ]);
+    expect(offenders, 'token ways without their token page, label or docs').toEqual([]);
+  });
 
-    it('lists steps to act on, the last one at the paste', () => {
+  it('lists steps to act on, the last one at the paste', () => {
+    const offenders = eachTokenWay((spec) => {
       const alternativeSteps = (spec.alternatives ?? []).flatMap((alt) => alt.steps);
-      for (const step of [...alternativeSteps, ...spec.guide.steps]) {
-        expect(step.do).toMatch(IMPERATIVE);
-      }
-      expect(spec.guide.steps.at(-1)?.do).toMatch(/paste/i);
+      const last = spec.guide.steps.at(-1)?.do ?? '';
+      return [
+        ...[...alternativeSteps, ...spec.guide.steps]
+          .filter((step) => !IMPERATIVE.test(step.do))
+          .map((step) => `not a step to act on: "${step.do}"`),
+        ...(/paste/i.test(last) ? [] : [`the last step is not the paste: "${last}"`]),
+      ];
     });
+    expect(offenders, 'guide steps').toEqual([]);
+  });
 
-    it('says how wide to grant and that the mission narrows it', () => {
-      expect(spec.guide.reach.why).toMatch(/mission/);
+  it('says how wide to grant and that the mission narrows it', () => {
+    const offenders = eachTokenWay((spec) => {
       const words = [
         spec.guide.reach.grant,
         ...spec.guide.steps.map((step) => step.do),
@@ -59,16 +77,30 @@ describe('every shipped token way guides the person and checks the token', () =>
         ]),
         ...spec.fields.map((field) => field.help ?? ''),
       ];
-      for (const text of words) expect(text).not.toMatch(NARROW);
+      return [
+        ...(/mission/.test(spec.guide.reach.why) ? [] : ['reach.why does not name the mission']),
+        ...words
+          .filter((text) => NARROW.test(text))
+          .map((text) => `asks a narrow grant: "${text}"`),
+      ];
     });
+    expect(offenders, 'guides that do not grant wide and let the mission narrow').toEqual([]);
+  });
 
-    it('says who knows the expiry', () => {
-      expect(['service-reports', 'person-types', 'none']).toContain(spec.guide.expiry.kind);
-    });
+  it('says who knows the expiry', () => {
+    const offenders = eachTokenWay((spec) =>
+      ['service-reports', 'person-types', 'none'].includes(spec.guide.expiry.kind)
+        ? []
+        : [`expiry.kind ${spec.guide.expiry.kind}`],
+    );
+    expect(offenders, 'guides that do not say who knows the expiry').toEqual([]);
+  });
 
-    it('checks the token at paste and never shows it back', () => {
-      expect(typeof spec.verify).toBe('function');
-      expect(spec.fields.some((field) => field.secret)).toBe(true);
-    });
+  it('checks the token at paste and never shows it back', () => {
+    const offenders = eachTokenWay((spec) => [
+      ...(typeof spec.verify === 'function' ? [] : ['no verify']),
+      ...(spec.fields.some((field) => field.secret) ? [] : ['no secret field']),
+    ]);
+    expect(offenders, 'token ways that do not check the token or show it back').toEqual([]);
   });
 });

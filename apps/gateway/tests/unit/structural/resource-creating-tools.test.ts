@@ -26,30 +26,46 @@ const EXPECTED: Readonly<Record<string, readonly string[]>> = {
 };
 
 describe('resource-creating tools of the shipped plugins', () => {
-  it.each(REPOSITORY_PLUGINS.map((plugin) => [plugin.id, plugin] as const))(
-    '%s declares exactly its creating tools, each one of its MCP tools',
-    (id, plugin) => {
-      const declared = plugin.resourceCreatingTools ?? [];
-      expect([...declared].sort()).toEqual([...(EXPECTED[id] ?? [])].sort());
-      const tools = new Set(plugin.tools.map((t) => t.name));
-      for (const tool of declared) expect(tools.has(tool), tool).toBe(true);
-    },
-  );
+  it('every shipped plugin declares exactly its creating tools, each one of its MCP tools', () => {
+    expect(REPOSITORY_PLUGINS.length, 'the image ships no plugin').toBeGreaterThan(0);
+    const offenders = REPOSITORY_PLUGINS.flatMap(({ id, resourceCreatingTools, tools }) => {
+      const declared = [...(resourceCreatingTools ?? [])].sort();
+      const expected = [...(EXPECTED[id] ?? [])].sort();
+      const names = new Set(tools.map((t) => t.name));
+      return [
+        ...(declared.join() === expected.join()
+          ? []
+          : [`${id}: declares [${declared.join(', ')}], the table [${expected.join(', ')}]`]),
+        ...declared.filter((tool) => !names.has(tool)).map((tool) => `${id}: ${tool} is no tool`),
+      ];
+    });
+    expect(offenders, 'creating tools that differ from the reviewed table').toEqual([]);
+  });
 
-  it.each(
-    REPOSITORY_PLUGINS.filter((plugin) => plugin.resourceCreatingTools).map(
-      (p) => [p.id, p] as const,
-    ),
-  )('%s reads what its creating tools created (createdResources)', (_id, plugin) => {
-    // ADR created-resources-join-the-mission: the mission that created it reaches it.
-    expect(typeof plugin.createdResources).toBe('function');
-    // An answer it cannot read gives nothing, for every creating tool.
-    for (const tool of plugin.resourceCreatingTools ?? []) {
-      expect(plugin.createdResources?.(tool, {}, { content: [] })).toEqual([]);
-      expect(
-        plugin.createdResources?.(tool, {}, { content: [{ type: 'text', text: 'created' }] }),
-      ).toEqual([]);
-    }
+  it('every declaring plugin reads what its creating tools created (createdResources)', () => {
+    const declaring = REPOSITORY_PLUGINS.filter((plugin) => plugin.resourceCreatingTools);
+    expect(declaring.length, 'no shipped plugin declares a creating tool').toBeGreaterThan(0);
+    const offenders = declaring.flatMap((plugin) => {
+      // ADR created-resources-join-the-mission: the mission that created it reaches it.
+      const read = plugin.createdResources;
+      if (typeof read !== 'function') return [`${plugin.id}: no createdResources`];
+      // An answer it cannot read gives nothing, for every creating tool.
+      const unreadable = [
+        { content: [] },
+        { content: [{ type: 'text' as const, text: 'created' }] },
+      ];
+      return (plugin.resourceCreatingTools ?? []).flatMap((tool) =>
+        unreadable.flatMap((answer) => {
+          const found = read(tool, {}, answer);
+          return Array.isArray(found) && found.length === 0
+            ? []
+            : [
+                `${plugin.id}: ${tool} reads ${JSON.stringify(found)} from ${JSON.stringify(answer)}`,
+              ];
+        }),
+      );
+    });
+    expect(offenders, 'creating tools whose answer is not read, or read from nothing').toEqual([]);
   });
 
   it('every plugin named in the table is shipped', () => {
