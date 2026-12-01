@@ -11,6 +11,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Added
 
+- **Brevo plugin 0.1.0** (`brevo`), email only: an API key, one resource per sending domain and per
+  contact list. Transactional emails held by their worst recipient against the domain's zone lists
+  (Resend's model; an external send only from a staging or dev domain), batches of up to 100
+  versions under a permission of their own, contacts and list membership, campaigns drafted to one
+  list and sent under the highest risk. Published by the catalog, not yet listed in
+  `catalog-versions.json`.
 - **Mux plugin 0.1.0** (`mux`): an access token over one Mux environment, the account's one
   resource; videos, uploads, live streams and playback metrics to read, with every stream key
   withheld; a video imported from an https URL, a playback id added (public under a permission of

@@ -1,0 +1,226 @@
+/**
+ * MCP tools of the `brevo` service : email only, over Brevo's API v3.
+ *
+ * Spec     : docs/spec/brevo.md.
+ * Handbook : docs/handbook/services/brevo.md.
+ *
+ * Resource arguments are explicit : the sender's address (its domain is the
+ * resource), `list_id` for lists and campaigns. The schemas declare only what
+ * `call.ts` reads : attachments, schedules, templates and headers are not
+ * declared, so asking for them is refused.
+ */
+
+import type { McpToolDeclaration } from '@vaubaan/plugin-sdk';
+
+import { TOOL } from './identity.ts';
+
+const person = {
+  type: 'object',
+  properties: {
+    email: { type: 'string', description: 'A bare address, name@domain.' },
+    name: { type: 'string', description: 'Display name.' },
+  },
+  required: ['email'],
+};
+
+const people = (what: string) => ({
+  type: 'array',
+  items: person,
+  description: `${what}: a list of { email, name? }.`,
+});
+
+const sender = {
+  sender: {
+    ...person,
+    description: 'The sender: its address must be on a sending domain of the mission.',
+  },
+};
+
+const content = {
+  subject: { type: 'string', description: 'Subject line.' },
+  htmlContent: { type: 'string', description: 'HTML body.' },
+  textContent: { type: 'string', description: 'Plain-text body.' },
+};
+
+const listId = {
+  list_id: { type: 'integer', description: 'Id of a contact list of the mission.' },
+};
+const page = {
+  limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Page size (1 to 50).' },
+  offset: { type: 'integer', minimum: 0, description: 'How many to skip.' },
+};
+const emails = {
+  emails: {
+    type: 'array',
+    items: { type: 'string' },
+    description: 'Contact addresses, 1 to 150.',
+  },
+};
+
+function tool(
+  name: string,
+  description: string,
+  properties: Readonly<Record<string, unknown>>,
+  required: readonly string[] = [],
+): McpToolDeclaration {
+  return {
+    name,
+    description,
+    inputSchema: {
+      type: 'object',
+      properties: { ...properties },
+      ...(required.length > 0 ? { required: [...required] } : {}),
+    },
+  };
+}
+
+export const brevoTools: readonly McpToolDeclaration[] = [
+  tool(
+    TOOL.listDomains,
+    'List the sending domains of the mission, with their recipient zone lists.',
+    {},
+  ),
+  tool(
+    TOOL.describeZones,
+    'Say how each sending domain of the mission sorts recipients into internal, allow-listed and external, answered by the gateway without calling Brevo.',
+    {},
+  ),
+  tool(
+    TOOL.sendEmail,
+    'Send one transactional email, to at most 50 recipients. Its permission depends on its worst recipient: internal, allow-listed or external.',
+    {
+      ...sender,
+      to: people('Recipients'),
+      cc: people('Copy recipients'),
+      bcc: people('Blind copy recipients'),
+      replyTo: { ...person, description: 'Reply-to address.' },
+      ...content,
+      tags: { type: 'array', items: { type: 'string' }, description: 'Tags to find the email by.' },
+    },
+    ['sender', 'to', 'subject'],
+  ),
+  tool(
+    TOOL.sendBatchEmail,
+    'Send 1 to 100 versions of one email, each to its own recipients (at most 50 per version). Touches the batch permission besides the zone of its worst recipient.',
+    {
+      ...sender,
+      ...content,
+      versions: {
+        type: 'array',
+        description: 'The versions: { to, cc?, bcc?, subject?, htmlContent? } each.',
+        items: {
+          type: 'object',
+          properties: {
+            to: people('Recipients'),
+            cc: people('Copy recipients'),
+            bcc: people('Blind copy recipients'),
+            subject: { type: 'string' },
+            htmlContent: { type: 'string' },
+          },
+          required: ['to'],
+        },
+      },
+    },
+    ['sender', 'subject', 'versions'],
+  ),
+  tool(
+    TOOL.getEmailEvents,
+    'Read the delivery events of transactional emails (delivered, opened, bounced…).',
+    {
+      messageId: { type: 'string', description: 'The message id a send returned.' },
+      email: { type: 'string', description: 'A recipient address.' },
+      days: { type: 'integer', minimum: 1, maximum: 90, description: 'How many days back.' },
+      limit: { type: 'integer', minimum: 1, maximum: 100 },
+      offset: { type: 'integer', minimum: 0 },
+    },
+  ),
+  tool(TOOL.listLists, 'List the contact lists of the mission.', {}),
+  tool(
+    TOOL.getListContacts,
+    'List the contacts of a mission list: their addresses and attributes, personal data.',
+    { ...listId, ...page },
+    ['list_id'],
+  ),
+  tool(
+    TOOL.createContact,
+    'Create a contact, optionally in mission lists.',
+    {
+      email: { type: 'string', description: 'The contact address.' },
+      attributes: {
+        type: 'object',
+        description:
+          'Contact attributes by name (FIRSTNAME, LASTNAME…), strings, numbers or booleans.',
+      },
+      list_ids: {
+        type: 'array',
+        items: { type: 'integer' },
+        description: 'Mission lists to add it to.',
+      },
+    },
+    ['email'],
+  ),
+  tool(
+    TOOL.addContactsToList,
+    'Add existing contacts to a mission list, by address.',
+    { ...listId, ...emails },
+    ['list_id', 'emails'],
+  ),
+  tool(
+    TOOL.removeContactsFromList,
+    'Remove contacts from a mission list, by address; the contacts stay in the account.',
+    { ...listId, ...emails },
+    ['list_id', 'emails'],
+  ),
+  tool(TOOL.listCampaigns, 'List the email campaigns that target a list of the mission.', {
+    status: {
+      type: 'string',
+      enum: ['draft', 'sent', 'queued', 'suspended', 'archive', 'inProcess'],
+    },
+    limit: { type: 'integer', minimum: 1, maximum: 100 },
+    offset: { type: 'integer', minimum: 0 },
+  }),
+  tool(
+    TOOL.getCampaign,
+    'Read a campaign of a mission list: content, status and statistics.',
+    { ...listId, campaign_id: { type: 'integer', description: 'Id of the campaign.' } },
+    ['list_id', 'campaign_id'],
+  ),
+  tool(
+    TOOL.createCampaign,
+    'Draft an email campaign to one mission list. Nothing is sent.',
+    {
+      ...listId,
+      name: { type: 'string', description: 'Internal name of the campaign.' },
+      ...sender,
+      subject: { type: 'string' },
+      htmlContent: { type: 'string', description: 'HTML body, more than 10 characters.' },
+      previewText: { type: 'string' },
+      replyTo: { type: 'string', description: 'Reply-to address.' },
+    },
+    ['list_id', 'name', 'sender', 'subject', 'htmlContent'],
+  ),
+  tool(
+    TOOL.sendCampaign,
+    'Send a campaign now to every contact of its list. Cannot be recalled.',
+    { ...listId, campaign_id: { type: 'integer', description: 'Id of the campaign.' } },
+    ['list_id', 'campaign_id'],
+  ),
+];
+
+/** What each tool does, in a few words a person reads at a glance. Never part of `tools/list`. */
+export const brevoToolTitles: Readonly<Record<string, string>> = {
+  [TOOL.listDomains]: 'List sending domains',
+  [TOOL.describeZones]: 'Describe recipient zones',
+  [TOOL.sendEmail]: 'Send an email',
+  [TOOL.sendBatchEmail]: 'Send a batch of emails',
+  [TOOL.getEmailEvents]: 'Read email events',
+  [TOOL.listLists]: 'List contact lists',
+  [TOOL.getListContacts]: "Read a list's contacts",
+  [TOOL.createContact]: 'Create a contact',
+  [TOOL.addContactsToList]: 'Add contacts to a list',
+  [TOOL.removeContactsFromList]: 'Remove contacts from a list',
+  [TOOL.listCampaigns]: 'List campaigns',
+  [TOOL.getCampaign]: 'Read a campaign',
+  [TOOL.createCampaign]: 'Draft a campaign',
+  [TOOL.sendCampaign]: 'Send a campaign',
+};

@@ -123,3 +123,53 @@ acceptance:
 
 - Creating, enabling, disabling a live stream or resetting its key touches `mux.live-write`; deleting it also `mux.live-delete`.
 - A reset stream key is not returned to the agent.
+
+## Let my agent send my Brevo emails
+
+Spec: [brevo](../spec/brevo.md).
+
+### Connect a Brevo account with an API key
+
+status: proposed
+creates: account, resource
+relieves: a-token-that-can-do-anything
+spec: ../spec/brevo.md#3-account-and-resources
+acceptance:
+
+- Pasting an API key connects the account, named after its email or company.
+- Each sending domain and each contact list becomes a resource; a domain's zone lists start empty.
+
+### Send a transactional email by who it goes to
+
+status: proposed
+requires: mission, resource
+creates: event
+delivers: stopped-at-the-right-place
+spec: ../spec/brevo.md#4-identity-zoning
+acceptance:
+
+- A send touches the risk of its worst recipient zone; a sender off the mission's domains is refused.
+- A batch of versions also touches `brevo.send-batch`; a single send to more than 50 recipients is refused.
+- An external send from a domain labelled other than staging or dev is refused whatever the mission accepted.
+
+### Draft and send a campaign to a list
+
+status: proposed
+requires: mission, resource
+creates: event
+spec: ../spec/brevo.md#5-risk-catalog
+acceptance:
+
+- Creating a campaign touches `brevo.campaign-draft`; sending it touches `brevo.campaign-send`.
+- A campaign whose lists are not exactly the named mission list is not sent.
+
+### Manage the contacts of a list
+
+status: proposed
+requires: mission, resource
+creates: event
+spec: ../spec/brevo.md#5-risk-catalog
+acceptance:
+
+- Reading a list's contacts touches `brevo.read-lists`; creating a contact or changing membership touches `brevo.contact-write`.
+- A list outside the mission is refused.

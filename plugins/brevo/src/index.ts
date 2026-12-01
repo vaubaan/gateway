@@ -1,0 +1,66 @@
+/**
+ * `@vaubaan/plugin-brevo` — Brevo email : transactional sends zoned by
+ * recipient, contact lists, email campaigns. Email only.
+ *
+ * Spec     : docs/spec/brevo.md.
+ * Handbook : docs/handbook/services/brevo.md.
+ */
+
+import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+
+import { classifyBrevo } from './classify.ts';
+import { brevoCredential } from './credential.ts';
+import { brevoDataModel } from './data-model.ts';
+import { brevoExamples } from './examples.ts';
+import { discoverBrevoResources, executeBrevo } from './execute.ts';
+import { BREVO_ICON, BREVO_ICON_COLOR } from './icon.ts';
+import { SERVICE_ID } from './identity.ts';
+import { brevoToolTitles, brevoTools } from './tools.ts';
+
+// `catalogPathNextTo` keeps the path a filesystem path the bundler leaves alone
+// (docs/handbook/plugin-sdk.md).
+export const brevoCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
+
+export const brevoPlugin = definePlugin({
+  id: SERVICE_ID,
+  displayName: 'Brevo',
+  icon: BREVO_ICON,
+  iconColor: BREVO_ICON_COLOR,
+  resourceNoun: { one: 'domain or list', other: 'domains and lists' },
+  // Always equal to `version` in this plugin's package.json (a test checks it).
+  version: '0.1.0',
+  description:
+    'Brevo email through its API v3: transactional emails held by who they go to, batches, contact lists and their contacts, and email campaigns drafted then sent. No SMS, no WhatsApp.',
+  summary:
+    'One account is one Brevo API key; its resources are its sending domains and its contact lists, labelled by the owner. A send is held by its worst recipient against the zone lists the owner sets on the sending domain; a batch and a campaign send each need their own permission, and an email to any address leaves only from a staging or dev domain.',
+  manualRevocation:
+    'In Brevo, open SMTP & API, then API Keys, and delete the key this gateway was given.',
+  docsUrl: 'https://github.com/vaubaan/gateway/blob/main/docs/handbook/services/brevo.md',
+  tools: brevoTools,
+  toolTitles: brevoToolTitles,
+  examples: brevoExamples,
+  dataModel: brevoDataModel,
+  catalog: brevoCatalog.catalog,
+  credential: brevoCredential,
+  classify: classifyBrevo,
+  // The environment of a call is the owner's label on the domain or list it is rooted at.
+  execute: executeBrevo,
+  discoverResources: discoverBrevoResources,
+});
+
+// The gateway registers a plugin through its default export.
+export default brevoPlugin;
+
+export { brevoDataModel, brevoTools, brevoToolTitles, classifyBrevo };
+export { MAX_RECIPIENTS, MAX_VERSIONS, readCall, type BrevoCall } from './call.ts';
+export { BREVO_KEYS_PAGE, brevoCredential, verifyBrevoKey } from './credential.ts';
+export {
+  describeZones,
+  discoverBrevoResources,
+  executeBrevo,
+  request,
+  targetedList,
+} from './execute.ts';
+export { EXAMPLE_DOMAIN, EXAMPLE_LIST, EXAMPLE_STAGING_DOMAIN, brevoExamples } from './examples.ts';
+export { API_KEY_FIELD, BREVO_API_BASE, SERVICE_ID, TOOL } from './identity.ts';
+export { parseAddress, worstZone, zoneConfigOf } from './zones.ts';

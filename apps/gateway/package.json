@@ -58,6 +58,7 @@
     "@types/semver": "7.8.0",
     "@vaubaan/plugin-asana": "*",
     "@vaubaan/plugin-axonaut": "*",
+    "@vaubaan/plugin-brevo": "*",
     "@vaubaan/plugin-caldav": "*",
     "@vaubaan/plugin-cloudflare-dns": "*",
     "@vaubaan/plugin-context7": "*",

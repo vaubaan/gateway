@@ -1,0 +1,125 @@
+---
+title: Brevo service — spec
+status: draft
+---
+
+# Brevo service — spec
+
+> **Status:** draft, 2026-12-01. _What_ the Brevo service exposes and _why_; _how_: the
+> [Brevo handbook](../handbook/services/brevo.md). Vocabulary:
+> [vaubaan-gateway](./vaubaan-gateway.md) §0; risk model:
+> [gateway-risk-model](./gateway-risk-model.md). The model is
+> [Resend](./resend.md)'s, applied to Brevo's API: recipient zones, recipient count, campaign send
+> at the highest risk.
+
+## 0. Vision
+
+The gateway's **email marketing and transactional** service on Brevo, **email only**: a
+transactional email from a verified domain, a batch of personalised versions, contact lists and
+their contacts, and email campaigns drafted, then sent under a distinct risk. As for Resend, the
+model is organised around **who the email goes to** (an arbitrary address can exfiltrate anything
+the agent read, irreversibly) and **how many it reaches** (a batch or a campaign multiplies one
+decision). SMS, WhatsApp and every other Brevo channel are out of scope (§9); widening them is a
+later decision.
+
+## 1. Vocabulary
+
+An account ([vaubaan-gateway](./vaubaan-gateway.md) §0) is here what one Brevo API key
+authenticates: one Brevo account.
+
+- **Sending domain** — a domain of the account authenticated to send from; a resource.
+- **Contact list** — a named list of contacts a campaign targets; a resource.
+- **Contact** — a subscriber; personal data; in zero or more lists. **Member** — a contact as a
+  member of one list.
+- **Campaign** — an email campaign targeting one list; a draft until sent.
+- **Transactional email** — one email sent through the API to its recipients. **Batch** — 2 to 100
+  versions of one email, each to its own recipients, in one call.
+- **Recipient zone** and **zone lists** — as Resend's ([resend](./resend.md) §1, §4): per sending
+  domain, `internal_domains`, `allowlist_domains`, `allowlist_addresses`.
+
+## 2. Data model
+
+One plane, `email`: `domain` (with the synthetic `to-zone` and `recipient-count[batch]`), `list`
+(with the synthetic `member`, and `campaign` with the verb leaf `send`), `contact`, `email`.
+
+- `domain` roots every transactional send; `list` roots every campaign.
+- **Contacts and email events are not confined by resource selection**: a contact risk reaches
+  every contact of the account; only membership is confined to the selected lists.
+
+## 3. Account and resources
+
+### 3.1 Credential
+
+One **API key** (`xkeysib-…`), pasted. An SMTP key or an MCP server key is not an API key and is
+refused by Brevo.
+
+### 3.2 Resources
+
+One resource per sending domain (ref: the lower-cased name) and per contact list (its numeric id),
+each labelled by the owner; a domain carries the three zone lists, **empty at discovery**, so every
+recipient is `external-unbounded` until the owner fills them. A refresh never erases them.
+
+### 3.3 Mission scope
+
+- A send whose sender is not on a mission domain is refused; exact match.
+- An operation naming a list or a campaign outside the mission is refused; a campaign is acted on
+  only if it targets exactly the named list (§7).
+- Lists of domains, lists and campaigns return only the mission's.
+
+## 4. Identity zoning
+
+Resend's rules ([resend](./resend.md) §4.1), on Brevo's fields: all recipients count (`to` ∪ `cc`
+∪ `bcc`, and every version's), the worst zone wins, matching is exact and case-insensitive. A
+single send carries at most 50 recipients; more is a batch or a campaign. A batch of 2 to 100
+versions emits the `batch` marker; outside those bounds it is refused.
+
+Campaigns are not zoned (members are unknown at classification): reach is controlled by who may
+change membership and which lists the mission selected.
+
+## 5. Risk catalog
+
+Ids are `brevo.<name>`.
+
+- `read-email-events` — delivery events of transactional emails (recipient addresses: personal
+  data).
+- `read-domains` — sending domains with their zone lists.
+- `read-lists` — lists and their contacts (**personal data**).
+- `read-campaigns` — campaign metadata and statistics, no contact data.
+- `send-email-internal`, `send-email-allowlist`, `send-email-external-unbounded` (the only
+  env-scoped risk, §8), and `send-batch`, touched with the zone risk.
+- `contact-write` — create a contact, add or remove members (**personal data**).
+- `campaign-draft` — create a campaign draft targeting one list; nothing leaves.
+- `campaign-send` — send a campaign now: bulk, irreversible, **the highest risk**.
+- `uncategorized-write` — the fallback; no tool reaches it.
+
+## 6. Classification
+
+1. Sends are rooted at the sender's domain, campaigns at their list.
+2. One slice, one named risk; a campaign send ends in a `send` leaf.
+3. Refused at classification: a sender missing, malformed or off the mission; a malformed or
+   missing recipient; more than 50 recipients on a single send; a malformed batch; an attachment,
+   a scheduled send, a template, custom headers (none is declared); a list outside the mission; an
+   unknown tool.
+
+## 7. Guarantees at execution
+
+1. The call is classified again right before execution; a refused call is not sent.
+2. Requests are built field by field from declared arguments.
+3. Before reading or sending a campaign, the plugin reads it and declines unless it targets exactly
+   the named list, with no other list or segment.
+4. Lists of domains, lists and campaigns are filtered to the mission.
+
+## 8. Environment qualification
+
+As Resend's ([resend](./resend.md) §9): `send-email-external-unbounded` is acceptable in `staging`
+and `dev` only, from a domain carrying that label; every other risk is unscoped.
+
+## 9. Out of scope
+
+SMS, WhatsApp, push and every non-email channel; templates; attachments; scheduled sends and
+campaigns; sending domains and senders management; contact import and export; deleting contacts,
+lists or campaigns; Brevo's MCP server (a key of its own, full access).
+
+## 10. Open points
+
+- **Preset budgets are provisional**, as for every service.

@@ -1,0 +1,202 @@
+/**
+ * Upstream calls of the `brevo` service.
+ *
+ * Spec     : docs/spec/brevo.md §7 ; docs/spec/vaubaan-gateway.md §2.4.
+ * Handbook : docs/handbook/services/brevo.md.
+ *
+ * Every request goes through the SDK's `httpJson` to Brevo's API v3 with the
+ * key in the `api-key` header. The request comes from `readCall`, which
+ * `classify` ran on the same arguments. Lists of domains, lists and campaigns
+ * are filtered to the mission ; a campaign is read before it is sent, and
+ * declined unless it targets exactly the named list.
+ */
+
+import {
+  UpstreamProtocolError,
+  anyJson,
+  expectCredentialKind,
+  httpJson,
+  isList,
+  isRecord,
+  jsonResult,
+  refusalResult,
+  type AccountContext,
+  type ExecuteContext,
+  type Guard,
+  type McpToolResult,
+  type Resource,
+} from '@vaubaan/plugin-sdk';
+
+import { readCall, type BrevoRequest } from './call.ts';
+import { API_KEY_FIELD, BREVO_API_BASE, SERVICE_ID } from './identity.ts';
+import { domainName, domainResources, listResources, zoneConfigOf } from './zones.ts';
+
+/** At most this many contact lists are read at discovery (Brevo pages by 50). */
+export const MAX_DISCOVERED_LISTS = 500;
+
+export async function executeBrevo(
+  ctx: ExecuteContext,
+  tool: string,
+  args: Readonly<Record<string, unknown>>,
+): Promise<McpToolResult> {
+  const call = readCall(tool, args, ctx.resources);
+  if ('denied' in call) return refusalResult(call.denied);
+  const action = call.action;
+  switch (action.kind) {
+    case 'request':
+      return jsonResult((await send(ctx, action.request)) ?? { done: true });
+
+    case 'describe-zones':
+      return jsonResult({ domains: describeZones(ctx.resources) });
+
+    case 'list-domains': {
+      const answer = await request(ctx, 'GET', '/senders/domains', isRecord);
+      const mission = new Map(domainResources(ctx.resources).map((r) => [r.ref, r]));
+      const domains = (isList(answer.domains) ? answer.domains : []).flatMap((d) => {
+        if (!isRecord(d)) return [];
+        const ref = domainName(d.domain_name);
+        const resource = ref === null ? undefined : mission.get(ref);
+        return resource === undefined
+          ? []
+          : [{ ...d, env: resource.env ?? null, ...zoneConfigOf(resource) }];
+      });
+      return jsonResult({ domains });
+    }
+
+    case 'list-lists': {
+      const mission = new Set(listResources(ctx.resources).map((r) => r.ref));
+      const lists = (await allLists(ctx)).filter((l) => mission.has(String(l.id)));
+      return jsonResult({ lists });
+    }
+
+    case 'list-campaigns': {
+      const mission = new Set(listResources(ctx.resources).map((r) => Number(r.ref)));
+      const answer = await send(ctx, action.request);
+      const campaigns = (
+        isRecord(answer) && isList(answer.campaigns) ? answer.campaigns : []
+      ).filter((c) => targetedList(c) !== null && mission.has(targetedList(c)!));
+      return jsonResult({ campaigns });
+    }
+
+    case 'campaign': {
+      const campaign = await request(ctx, 'GET', `/emailCampaigns/${action.campaignId}`, isRecord);
+      if (targetedList(campaign) !== action.listId) {
+        return refusalResult(
+          `campaign ${action.campaignId} does not target list ${action.listId} alone: it is not acted on`,
+        );
+      }
+      if (action.then === null) return jsonResult(campaign);
+      await send(ctx, action.then);
+      return jsonResult({ sent: action.campaignId, list: action.listId });
+    }
+  }
+}
+
+/**
+ * The one list a campaign targets, or `null` when it targets none, several,
+ * or any segment : only a campaign on exactly one list is acted on (spec §7).
+ */
+export function targetedList(campaign: unknown): number | null {
+  if (!isRecord(campaign) || !isRecord(campaign.recipients)) return null;
+  const { lists, segments } = campaign.recipients;
+  if (isList(segments) && segments.length > 0) return null;
+  if (!isList(lists) || lists.length !== 1 || typeof lists[0] !== 'number') return null;
+  return lists[0];
+}
+
+/** The zone lists of every mission domain, answered without calling Brevo. */
+export function describeZones(resources: readonly Resource[]) {
+  return domainResources(resources).map((r) => ({
+    domain: r.ref,
+    env: r.env ?? null,
+    ...zoneConfigOf(r),
+  }));
+}
+
+/**
+ * One resource per sending domain (zone lists empty until the owner fills
+ * them) and one per contact list.
+ */
+export async function discoverBrevoResources(ctx: AccountContext): Promise<readonly Resource[]> {
+  const answer = await request(ctx, 'GET', '/senders/domains', isRecord);
+  const domains: Resource[] = (isList(answer.domains) ? answer.domains : []).flatMap((d) => {
+    if (!isRecord(d)) return [];
+    const ref = domainName(d.domain_name);
+    if (ref === null) return [];
+    return [
+      {
+        service: SERVICE_ID,
+        ref,
+        displayName: ref,
+        metadata: {
+          kind: 'domain',
+          internal_domains: [],
+          allowlist_domains: [],
+          allowlist_addresses: [],
+        },
+      },
+    ];
+  });
+  const lists: Resource[] = (await allLists(ctx)).map((l) => ({
+    service: SERVICE_ID,
+    ref: String(l.id),
+    displayName: l.name,
+    metadata: { kind: 'list' },
+  }));
+  return [...domains, ...lists];
+}
+
+interface ListDto {
+  readonly id: number;
+  readonly name: string;
+}
+
+async function allLists(ctx: AccountContext): Promise<readonly ListDto[]> {
+  const out: ListDto[] = [];
+  for (let offset = 0; offset < MAX_DISCOVERED_LISTS; offset += 50) {
+    const page = await request(ctx, 'GET', `/contacts/lists?limit=50&offset=${offset}`, isRecord);
+    const lists = isList(page.lists) ? page.lists : [];
+    for (const l of lists) {
+      if (!isRecord(l) || typeof l.id !== 'number' || !Number.isSafeInteger(l.id) || l.id < 1) {
+        throw new UpstreamProtocolError(`${SERVICE_ID}: a contact list carries no numeric id`);
+      }
+      out.push({ id: l.id, name: typeof l.name === 'string' ? l.name : String(l.id) });
+    }
+    if (lists.length < 50) break;
+  }
+  return out;
+}
+
+function send(ctx: AccountContext, req: BrevoRequest): Promise<unknown> {
+  const query = req.query
+    ? Object.entries(req.query)
+        .filter(([, v]) => v !== undefined)
+        .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
+        .join('&')
+    : '';
+  return request(ctx, req.method, `${req.path}${query ? `?${query}` : ''}`, anyJson, req.body);
+}
+
+/** One call to Brevo with the account's key ; a failure is thrown, typed (`httpJson`). */
+export async function request<T>(
+  ctx: AccountContext,
+  method: string,
+  path: string,
+  guard: Guard<T>,
+  body?: unknown,
+): Promise<T> {
+  const secret = expectCredentialKind(SERVICE_ID, ctx.credential, 'api-key');
+  const key = secret.fields[API_KEY_FIELD];
+  if (!key) throw new Error(`${SERVICE_ID}: the credential has no '${API_KEY_FIELD}' field`);
+  return httpJson(
+    ctx,
+    {
+      url: `${BREVO_API_BASE}${path}`,
+      method,
+      headers: { 'api-key': key, accept: 'application/json' },
+      ...(body !== undefined ? { body } : {}),
+      what: `Brevo ${method} ${path.split('?')[0]}`,
+    },
+    guard,
+  );
+}

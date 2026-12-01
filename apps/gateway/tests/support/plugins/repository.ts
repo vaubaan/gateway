@@ -8,6 +8,7 @@
  */
 import asanaPlugin from '@vaubaan/plugin-asana';
 import axonautPlugin from '@vaubaan/plugin-axonaut';
+import brevoPlugin from '@vaubaan/plugin-brevo';
 import caldavPlugin from '@vaubaan/plugin-caldav';
 import cloudflareDnsPlugin from '@vaubaan/plugin-cloudflare-dns';
 import context7Plugin from '@vaubaan/plugin-context7';
@@ -58,6 +59,7 @@ export const REPOSITORY_PLUGINS: readonly ServicePlugin[] = [
   oneDrivePlugin,
   posthogPlugin,
   muxPlugin,
+  brevoPlugin,
   vaubaanPlugin,
 ];
 

@@ -87,6 +87,7 @@ describe('shipped plugins through the generic connect driver', () => {
     expect(tokenWays.map((plugin) => plugin.id).sort()).toEqual([
       'asana',
       'axonaut',
+      'brevo',
       'caldav',
       'cloudflare-dns',
       'context7',

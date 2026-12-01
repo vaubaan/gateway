@@ -1,0 +1,65 @@
+---
+title: Brevo plugin
+tracks:
+  - plugins/brevo/src/
+  - plugins/brevo/README.md
+last_reviewed: 2026-12-01
+---
+
+# Brevo plugin — handbook
+
+`@vaubaan/plugin-brevo`: transactional email, batches, contact lists and campaigns over Brevo's API
+v3, email only. The model is Resend's, on Brevo's API: spec [`brevo.md`](../../spec/brevo.md);
+Resend's handbook [`resend.md`](./resend.md) explains the zoning rules both share.
+
+## Start here
+
+- [`src/zones.ts`](../../../plugins/brevo/src/zones.ts) — address grammar, zone lists, worst zone,
+  resource kinds; copied from Resend's `zones.ts` and `resources.ts` (plugins share no code).
+- [`src/call.ts`](../../../plugins/brevo/src/call.ts) — `readCall`, the one reader: the slices and
+  the action `execute` runs (a request, a local answer, a filtered list, a checked campaign).
+- [`src/execute.ts`](../../../plugins/brevo/src/execute.ts) — filtering to the mission, the
+  campaign check, discovery.
+
+## Invariants
+
+- **A recipient is `{ email, name? }`** and the address must be bare: no display name to parse, so
+  no string can be zoned on one address and delivered to another. A name with a control
+  character, an angle bracket or a quote is refused.
+- **The sender is the resource**: its domain must be a mission domain, exactly; a subdomain is
+  another domain. The zone comes from that domain's zone lists, **empty at discovery** (every
+  recipient external until the owner fills them).
+- **At most 50 recipients per email**, 1 to 100 versions per batch; a batch emits `batch` and
+  touches `send-batch` beside the zone.
+- The env refusal of an external send is the **engine's**: `send-email-external-unbounded` lists
+  `staging` and `dev` only.
+- **A campaign targets one list**: `create_campaign` sets `recipients.listIds` to the named list;
+  `get_campaign` and `send_campaign` read the campaign first and decline unless its lists are
+  exactly the named one and it targets no segment.
+- `list_domains`, `list_lists` and `list_campaigns` are filtered to the mission; contacts and email
+  events are account-level and are not.
+- Attachments, schedules, templates, custom headers and `messageVersions` as such are not declared
+  arguments: asking for them is refused.
+
+## Traps
+
+- An **SMTP key** or an **MCP server key** is not an API key: Brevo answers 401 with it.
+- Brevo may restrict API keys to **authorised IP addresses** (Security › Authorised IPs): the
+  instance's outbound address must be authorised, or every call answers 401.
+- `sendNow` answers 204 with no body; a campaign already sent answers 400.
+- Brevo pages lists by 50: discovery reads at most 500.
+
+## Outside the repo
+
+- An **API key** made on SMTP & API › API Keys, the MCP option off. It does not expire; deleting
+  it at Brevo ends the account.
+- The owner labels each domain and list and fills each domain's zone lists in the gateway; nothing
+  in Brevo holds them.
+
+## Debug
+
+- `sender: 'x' is not a sending domain of this mission` → select the domain; Brevo's sender must
+  be on an authenticated domain anyway.
+- Every send is `external-unbounded` → fill the domain's zone lists; `describe_zones` shows them.
+- `campaign N does not target list L alone` → the campaign was edited in Brevo to add a list or a
+  segment; recreate it on one list.
