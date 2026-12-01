@@ -232,6 +232,9 @@ jobs:
           path: .cache/eslint
           key: eslint-cache-${{ github.sha }}
           restore-keys: eslint-cache-
+      # The website's typed modules include the docs collection fumadocs-mdx generates
+      # (its build and its type-check generate it too): without it, ESLint sees no types.
+      - run: npm run generate --workspace @vaubaan/website
       - run: npm run lint
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
