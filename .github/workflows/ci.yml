@@ -328,9 +328,13 @@ jobs:
   # beside the code checks, not after them; a run whose `audit` fails is red
   # whatever `e2e` says.
   #
-  # The browser is cached by Playwright version. Its system libraries are not
-  # installed: the runner image ships Google Chrome, and with it everything
-  # Chromium needs. The build skips its tsc pass (`types` type-checks).
+  # The specs run in three shards, each on its own runner against its own
+  # ephemeral instance (one worker per instance: several specs change the
+  # instance's sign-in settings). Each shard builds the app, from the Next build
+  # cache of an earlier run. The browser is cached by Playwright version. Its
+  # system libraries are not installed: the runner image ships Google Chrome,
+  # and with it everything Chromium needs. The build skips its tsc pass
+  # (`types` type-checks).
   e2e:
     needs: plan
     if: >-
@@ -339,11 +343,21 @@ jobs:
         contains(github.event.pull_request.labels.*.name, 'e2e'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    name: e2e (${{ matrix.shard }}/3)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/gateway/.next/cache
+          key: next-gateway-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: next-gateway-${{ hashFiles('package-lock.json') }}-
       - id: playwright
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >>"$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -351,19 +365,22 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - run: npx playwright install chromium
-      - run: npm run test:e2e
+      - run: npm run build --workspace @vaubaan/gateway-app
         env:
           VAUBAAN_BUILD_TYPECHECKED: '1'
+      - run: npx playwright test -c apps/gateway/tests/e2e/playwright.config.ts --shard=${{ matrix.shard }}/3
       # The Vitest suites that need the build (`.next/standalone`, the demo
-      # server): the code checks do not build the gateway, so they run here.
-      - run: >-
+      # server): the code checks do not build the gateway, so they run here,
+      # in one shard.
+      - if: matrix.shard == 1
+        run: >-
           npx vitest run --project shared --no-isolate
           apps/gateway/tests/integration/standalone-
           apps/gateway/tests/integration/demo/
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-v5-results
+          name: playwright-results-${{ matrix.shard }}
           path: test-results/e2e
           retention-days: 7
           if-no-files-found: ignore

@@ -11,7 +11,7 @@ tracks:
   - deploy/docker/smoke.sh
   - .github/workflows/ci.yml
   - .github/workflows/release.yml
-last_reviewed: 2026-11-15
+last_reviewed: 2026-12-01
 ---
 
 # E2E test plan
@@ -25,7 +25,7 @@ last_reviewed: 2026-11-15
 
 ## Stack
 
-- Playwright, one config (`apps/gateway/tests/e2e/playwright.config.ts`); not part of `npm run ci`. In CI the `e2e` job runs weekly, on a manual run, in the release gates, and on a pull request only when it carries the label `e2e` (put it on a change to pages, components, styles, the mission form or a plugin's catalog).
+- Playwright, one config (`apps/gateway/tests/e2e/playwright.config.ts`); not part of `npm run ci`. In CI the `e2e` job runs on every push, weekly, on a manual run, in the release gates, and on a pull request only when it carries the label `e2e` (put it on a change to pages, components, styles, the mission form or a plugin's catalog).
 - `webServer` is `ephemeral-instance.ts`: the real composition root (`testRootDeps`, `:memory:` store, shipped plugins) served by the shipped standalone `server.js` as the Dockerfile runs it, so a file the build fails to trace fails the suite.
 - Fakes enter through `RootDeps` only: `FakeIdp` as the relying party's `fetch`, a mocked GitHub (`mockFetch`) as `serviceFetch`, `FakeGithubHost` for the git remote spec's repository. Any other outbound request rejects.
 - `public_url` is `https://gateway.e2e.test`, routed by `browser.ts` to the local listener so cookies stay `Secure` and the origin check sees the public origin; redirects are answered as navigating pages (Playwright does not route redirect hops).
@@ -37,7 +37,8 @@ last_reviewed: 2026-11-15
 - Specs are `apps/gateway/tests/e2e/*.spec.ts`; the helpers beside them (`agent.ts`, `browser.ts`, `instance.ts`, `mission-pages.ts`) are shared by every spec.
 - The mission screen is driven through `mission-pages.ts`: `addAccount` / `includeWithTrustLevels` ("+ Add an account", then step 2), `pickTrustLevel`, `openCustom` / `allowOnly` (the Custom modal). A card is named as its controls name it — `GitHub · acme-org`, with its environment in brackets when it shows one (`Supabase · Acme Supabase (prod)`), and found with `cardOf`.
 - The app listens on `E2E_V5_PORT` (default 3105) and the control endpoints on the next port only (`controlUrl()`, under `/__e2e`; the app port answers 404 as the image does). Pick another pair when several checkouts run at once.
-- The IdP has no default user: each spec names its user with `signInAs` in `beforeEach`, never relies on nor restores another spec's user. Seeded users (`E2E_USER`, `E2E_AUDIT_USER`, `E2E_SHARE_OWNER`, …) are declared in `instance.ts`.
+- The IdP has no default user: each spec names its user with `signInAs` in `beforeEach`, never relies on nor restores another spec's user. Seeded users (`E2E_USER`, `E2E_AUDIT_USER`, `E2E_SHARE_OWNER`, …) are declared in `instance.ts`; a spec that connects accounts gets a user of its own there.
+- CI runs the specs in three shards (`--shard=i/3`), each against its own instance, one worker each: a spec file may land in any shard, after any other. So no test reads what another test left: it seeds what it reads (`seedDay`), and it counts calls in the mocked services' cumulative log from a count taken before its own calls (`upstreamLog(request).calls.length`). Several workers on one instance are not supported: `sign-in-accounts`, `sign-in-providers` and `recovery` change instance-wide settings.
 - Every executor call is HTTP on `/mcp` with a mission token through `agent.ts`, so it crosses the real door and budget. Only the `seed-day` control endpoint records below the door (a day of calls no mock answers).
 - No spec creates state in a real cloud: there is no dedicated test org and no sweeper; the state dies with the `:memory:` store.
 - The ephemeral instance reads no versions feed (`VAUBAAN_UPDATES_CHECK=false`, set in `ephemeral-instance.ts`): no spec reaches vaubaan.com, and Administration › Plugins shows no feed notice there; the notices are a unit test of the view.
