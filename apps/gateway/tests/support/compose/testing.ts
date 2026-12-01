@@ -13,19 +13,51 @@ import { apiKeyCredentialFixture } from '@vaubaan/plugin-sdk/testing';
 import { parseSlice } from '@vaubaan/policy-engine';
 import type { RiskCatalog } from '@vaubaan/shared';
 
+import argon2 from 'argon2';
+
+import {
+  PASSWORD_HASH_LIMITS,
+  verifyPassword,
+  type PasswordHasher,
+} from '../../../src/server/crypto/password';
 import { openMemoryStore } from '../../../src/server/store';
 import type { RootDeps } from '../../../src/server/compose/root';
 import { REPOSITORY_PLUGINS } from '../plugins/repository';
 
+/** argon2id at the smallest cost: the same algorithm and format, about 1 ms a hash. */
+const CHEAP_HASH_LIMITS = { ...PASSWORD_HASH_LIMITS, memoryCost: 1024, timeCost: 1 } as const;
+let cheapDecoy: Promise<string> | null = null;
+
+/**
+ * The password hashing of a test root: argon2id at 1 MiB instead of 64, so a suite that signs
+ * people in does not spend seconds per password. The real cost is proved where it matters:
+ * `src/server/crypto/password.test.ts`, the equal-cost answers of
+ * `src/server/auth/sign-in-accounts.test.ts`, and one integration test of
+ * `tests/integration/auth/sign-in-accounts.test.ts` on `argon2Passwords`.
+ */
+export const cheapPasswords: PasswordHasher = {
+  hash: (password) => argon2.hash(password, CHEAP_HASH_LIMITS),
+  verify: verifyPassword,
+  verifyDecoy: async (password) => {
+    cheapDecoy ??= argon2.hash('not-a-password-anyone-holds', CHEAP_HASH_LIMITS);
+    return verifyPassword(await cheapDecoy, password);
+  },
+};
+
 /**
  * `RootDeps` slice that opens the store in memory instead of on disk, with every plugin of
- * this repository compiled in (production compiles only `vaubaan` and `ssh`).
+ * this repository compiled in (production compiles only `vaubaan` and `ssh`), and hashes
+ * passwords cheaply (`cheapPasswords`).
  */
-export const memoryStoreDeps: Pick<RootDeps, 'openStore' | 'requestRestart' | 'bundled'> = {
+export const memoryStoreDeps: Pick<
+  RootDeps,
+  'openStore' | 'requestRestart' | 'bundled' | 'passwords'
+> = {
   openStore: async ({ encryptor, catalog }) => openMemoryStore({ encryptor, catalog }),
   // "Restart now" never ends the test process.
   requestRestart: () => undefined,
   bundled: REPOSITORY_PLUGINS,
+  passwords: cheapPasswords,
 };
 
 const FAKE_CATALOG: RiskCatalog = {

@@ -22,6 +22,7 @@ import { validEnv } from '../../support/config/testing';
 import { openMemoryStore } from '../../../src/server/store';
 import { ManualClock } from '../../../src/server/store/clock';
 import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
+import { cheapPasswords } from '../../support/compose/testing';
 
 const PUBLIC_URL = 'https://gateway.example.com';
 const ADA = 'ada@example.com';
@@ -62,10 +63,17 @@ function formWith(cookie: string | null, fields: Record<string, string>): Reques
 }
 
 /**
- * This file hashes real argon2id passwords (64 MiB each): past the 5 s default on a
- * loaded machine (several worktrees testing at once), never through an assertion.
+ * One test hashes real argon2id passwords (64 MiB each): past the 5 s default on a loaded
+ * machine (several worktrees testing at once), never through an assertion.
  */
 const HEAVY_TEST_TIMEOUT_MS = 30_000;
+/**
+ * The test that runs on the production hashing (`argon2Passwords`, the root's default): the
+ * wiring of the real cost, with the one answer for a wrong password, an unknown address and a
+ * locked account. The others hash cheaply (`cheapPasswords`): what they prove is the flows.
+ */
+const AT_THE_REAL_COST =
+  'the password signs in; a wrong one, an unknown address and a locked account get one answer';
 
 describe(
   'sign-in accounts: invitation link, password sign-in, lockout, reset',
@@ -74,9 +82,10 @@ describe(
     let root: GatewayRoot;
     let clock: ManualClock;
 
-    beforeEach(async () => {
+    beforeEach(async ({ task }) => {
       clock = new ManualClock('2026-10-19T10:00:00Z');
       root = await buildRoot({
+        passwords: task.name === AT_THE_REAL_COST ? undefined : cheapPasswords,
         loadConfig: () =>
           loadInstanceConfig({
             env: validEnv({
@@ -233,7 +242,7 @@ describe(
       expect(await root.auth.signInAccounts.inspectLink(issued.token)).not.toBeNull();
     });
 
-    it('the password signs in; a wrong one, an unknown address and a locked account get one answer', async () => {
+    it(AT_THE_REAL_COST, async () => {
       await invitedAccount();
       const ok = await through(await signIn('Ada@Example.com', PASSWORD));
       expect(ok.headers.get('location')).toBe('/');

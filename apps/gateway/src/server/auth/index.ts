@@ -12,6 +12,7 @@ import type { CeilingCheck } from '../limits';
 import type { Logger } from '../logging';
 import type { Store } from '../store';
 import { systemClock, type Clock } from '../store/clock';
+import type { PasswordHasher } from '../crypto/password';
 import { AdministratorsService } from './administrators';
 import { SecondFactorService } from './second-factor';
 import { RecoveryService } from './recovery';
@@ -66,6 +67,8 @@ export interface AuthModuleDeps {
   readonly ceilings?: CeilingCheck;
   /** Told of a recovery by the master key (spec §4.2 bis); default: nobody. */
   readonly notifications?: Pick<NotificationEvents, 'masterKeyRecovered'>;
+  /** The password hashing of the sign-in accounts; default: argon2id at 64 MiB. */
+  readonly passwords?: PasswordHasher;
 }
 
 export interface AuthModule {
@@ -146,6 +149,7 @@ export function createAuthModule(deps: AuthModuleDeps): AuthModule {
     clock,
     logger: logger.child({ component: 'sign-in-accounts' }),
     publicUrl: deps.config.publicUrl,
+    passwords: deps.passwords,
   });
   const secondFactors = new SecondFactorService({
     store: deps.store,

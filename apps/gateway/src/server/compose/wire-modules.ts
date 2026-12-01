@@ -18,6 +18,7 @@ import { MissionLogService } from '../budget';
 import { createAccountsModule, type AccountsModule, type RefreshTimers } from '../accounts';
 import { ConfigError, type BuildInfo, type InstanceConfig } from '../config';
 import type { Encryptor } from '../crypto';
+import type { PasswordHasher } from '../crypto/password';
 import { createExecutionModule, type ExecutionModule } from '../execution';
 import { createGitModule, gitRemoteUrl, type GitModule } from '../git';
 import { createGroupsModule, type GroupsModule } from '../groups';
@@ -79,6 +80,11 @@ export interface ModulesDeps {
    * the sign-in accounts keep handing their links to the administrator). Default: `mailer`.
    */
   readonly notificationMailer?: LinkMailer;
+  /**
+   * The password hashing of the sign-in accounts (tests: a cheap argon2id, with one test
+   * kept at the real cost). Default: argon2id at 64 MiB.
+   */
+  readonly passwords?: PasswordHasher;
 }
 
 /** The feature modules of the root (`GatewayRoot` extends them). */
@@ -237,6 +243,7 @@ export async function wireModules(
     rateLimiter,
     ceilings: limits,
     notifications: notifications.events,
+    passwords: deps.passwords,
     // The user themselves is the human behind a sign-in that changes their groups.
     membershipsChanging: async (user) => {
       const watch = await authority.membership.watch(user.id);
