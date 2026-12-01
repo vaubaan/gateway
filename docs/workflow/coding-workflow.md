@@ -37,7 +37,7 @@ v4 documents are deleted; git and the tag `v4-final` are the archive.
   Required check: the job `audit`. A new check is a job or a step of the job of its kind, and
   `audit` lists every check job in its `needs`. Locally, `npm run check:changed` checks only what a change can
   break (type-check of the touched workspaces and their dependents, ESLint and Prettier on the
-  changed files, the related Vitest tests, the harness linters, the Next build and its standalone tests when the build's inputs changed, and, with Docker, Semgrep as CI runs it); `npm run ci` is the full run (lint
+  changed files, the related Vitest tests (and those that run the changed code in a child process, `SPAWNING_TESTS`), the harness linters, the Next build and its standalone tests when the build's inputs changed, and, with Docker, Semgrep as CI runs it); `npm run ci` is the full run (lint
   only through the script: it needs the script's heap), about 30 minutes on a small machine.
 - **Every branch push runs the gate** (the checks and `e2e`, side by side), and so does a push to `main`. A branch
   reaches `main` only once its run is green: `git fetch`, rebase on `origin/main`, push the branch,

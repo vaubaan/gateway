@@ -8,8 +8,9 @@
  *   1. type-check of the workspaces a changed file belongs to, and of every
  *      workspace that depends on them, transitively (scripts/type-check.mjs);
  *   2. ESLint and Prettier on the changed files;
- *   3. the Vitest tests related to the changed files (`vitest --changed`), and the
- *      structural tests, which read the whole tree and no import ties to a change;
+ *   3. the Vitest tests related to the changed files (`vitest --changed`), the
+ *      structural tests, which read the whole tree and no import ties to a change, and
+ *      the tests that run the changed code in a child process (`SPAWNING_TESTS`);
  *   4. when the Next config, the gateway's dependencies or the Dockerfile changed, the
  *      Next build and the tests that read its standalone output (skipped without it);
  *   5. the harness linters on the docs, the workflows (actionlint with shellcheck, the
@@ -141,6 +142,22 @@ step('vitest (structural rules over the tree)', process.execPath, [
   'run',
   'apps/gateway/tests/unit/structural',
 ]);
+// Tests that run code in a child process (plain Node, a CLI): Vitest sees no import from the
+// test to that code, so `--changed` never selects them. Each names the sources it runs.
+const SPAWNING_TESTS = [
+  {
+    test: 'packages/plugin-cli/tests/unit/plain-node.test.ts',
+    inputs: /^(packages\/(plugin-cli|plugin-sdk)\/src\/|plugins\/_template\/)/,
+  },
+];
+const spawning = SPAWNING_TESTS.filter(({ inputs }) => changed.some((path) => inputs.test(path)));
+if (spawning.length > 0) {
+  step('vitest (tests that run the changed code in a child process)', process.execPath, [
+    'node_modules/vitest/vitest.mjs',
+    'run',
+    ...spawning.map(({ test }) => test),
+  ]);
+}
 step('harness lint', 'npx', ['vaubaan-harness', 'lint']);
 
 // What only a Next build shows (the standalone tree the image copies): built and checked,
