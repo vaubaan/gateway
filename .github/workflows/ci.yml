@@ -368,7 +368,7 @@ jobs:
   # beside the code checks, not after them; a run whose `audit` fails is red
   # whatever `e2e` says.
   #
-  # The specs run in three shards, each on its own runner against its own
+  # The specs run in four shards, each on its own runner against its own
   # ephemeral instance (one worker per instance: several specs change the
   # instance's sign-in settings). Each shard builds the app, from the Next build
   # cache of an earlier run. The browser is cached by Playwright version. Its
@@ -387,8 +387,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
-    name: e2e (${{ matrix.shard }}/3)
+        shard: [1, 2, 3, 4]
+    name: e2e (${{ matrix.shard }}/4)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -409,11 +409,11 @@ jobs:
       - run: npm run build --workspace @vaubaan/gateway-app
         env:
           VAUBAAN_BUILD_TYPECHECKED: '1'
-      - run: npx playwright test -c apps/gateway/tests/e2e/playwright.config.ts --shard=${{ matrix.shard }}/3
+      - run: npx playwright test -c apps/gateway/tests/e2e/playwright.config.ts --shard=${{ matrix.shard }}/4
       # The Vitest suites that need the build (`.next/standalone`, the demo
       # server): the code checks do not build the gateway, so they run here,
-      # in one shard.
-      - if: matrix.shard == 1
+      # in the last shard, which carries the fewest specs.
+      - if: matrix.shard == 4
         run: >-
           npx vitest run --project shared --no-isolate
           apps/gateway/tests/integration/standalone-
