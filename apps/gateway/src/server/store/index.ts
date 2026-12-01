@@ -79,6 +79,8 @@ export interface StoreOptions {
   /** Directory of `NNNN_name.sql` files; defaults to `apps/gateway/migrations`. */
   readonly migrationsDir?: string;
   readonly busyTimeoutMs?: number;
+  /** In memory only: start from this serialized database (`openMemoryStore`). */
+  readonly image?: Buffer;
 }
 
 export type StoreKind = 'sqlite' | 'memory';
@@ -139,7 +141,11 @@ export interface Store {
 }
 
 export function openStore(options: StoreOptions): Store {
-  const db = openDb({ path: options.path, busyTimeoutMs: options.busyTimeoutMs });
+  const db = openDb({
+    path: options.path,
+    busyTimeoutMs: options.busyTimeoutMs,
+    image: options.image,
+  });
   const clock = options.clock ?? systemClock;
   let currentVersion: number;
   let preMigrationCopy: PreMigrationCopy | null;
@@ -225,9 +231,24 @@ export function openCopyConfig(
   return { config, close: () => db.close() };
 }
 
-/** Ephemeral store for tests: fresh schema in memory, gone on `close()`. */
+/**
+ * The migrated schema of an empty store, per migrations directory: replaying every
+ * migration costs about 200 ms, copying this image about 1 ms.
+ */
+const migratedImages = new Map<string, Buffer>();
+
+/**
+ * Ephemeral store for tests: fresh schema in memory, gone on `close()`. The first store of a
+ * process is migrated; the next start from a copy of its schema as it was before anything
+ * was written, then `runMigrations` finds every migration applied (and checks their
+ * checksums) as it would on a file already up to date.
+ */
 export function openMemoryStore(options: Omit<StoreOptions, 'path'>): Store {
-  return openStore({ ...options, path: MEMORY_PATH });
+  const dir = options.migrationsDir ?? DEFAULT_MIGRATIONS_DIR;
+  const image = migratedImages.get(dir);
+  const store = openStore({ ...options, path: MEMORY_PATH, image });
+  if (!image) migratedImages.set(dir, store.db.serialize());
+  return store;
 }
 
 export {

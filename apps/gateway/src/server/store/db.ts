@@ -26,12 +26,20 @@ export interface OpenDbOptions {
   readonly path: string;
   /** Milliseconds a writer waits on a locked database before `SQLITE_BUSY`. */
   readonly busyTimeoutMs?: number;
+  /**
+   * With `MEMORY_PATH` only: the database starts as a copy of this serialized image
+   * (`db.serialize()`), instead of empty.
+   */
+  readonly image?: Buffer;
 }
 
 export type StoreDb = BetterSqlite3.Database;
 
 export function openDb(options: OpenDbOptions): StoreDb {
-  const db = new BetterSqlite3(options.path, {
+  if (options.image && options.path !== MEMORY_PATH) {
+    throw new StoreError('only an in-memory store starts from an image');
+  }
+  const db = new BetterSqlite3(options.image ?? options.path, {
     timeout: options.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS,
   });
   assertSqliteVersion(db);
