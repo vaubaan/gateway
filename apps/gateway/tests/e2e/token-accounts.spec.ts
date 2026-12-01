@@ -25,12 +25,23 @@ import { expect, test, type Page } from '@playwright/test';
 import { RAILWAY_GRAPHQL_URL } from '@vaubaan/plugin-railway';
 
 import { routeToInstance, signInAs, upstreamLog } from './browser';
-import { E2E_USER, MOCK_VERCEL_PROJECT } from './instance';
+import { E2E_TOKEN_USER, MOCK_VERCEL_PROJECT } from './instance';
 
 test.beforeEach(async ({ context, request }) => {
   await routeToInstance(context);
-  await signInAs(request, E2E_USER);
+  await signInAs(request, E2E_TOKEN_USER);
 });
+
+/**
+ * A first connection of someone who created no mission lands on the account's starter
+ * mission (spec §7.4); the account's own page is one link away.
+ */
+async function openTheNewAccount(page: Page): Promise<void> {
+  await expect(page).toHaveURL(/\/missions\/new\?account=[^&]+/);
+  const account = new URL(page.url()).searchParams.get('account') ?? '';
+  await page.goto(`/accounts/${account}`);
+  await expect(page).toHaveURL(/\/accounts\/[^/]+$/);
+}
 
 async function signIn(page: Page, returnTo = '/accounts'): Promise<void> {
   await page.goto(`/auth/login?return_to=${returnTo}`);
@@ -96,7 +107,7 @@ test('Supabase: the token is the way, guided, checked, never shown back', async 
   await page.getByRole('button', { name: 'Check and connect' }).click();
 
   // The account page: who the token acts as, the token itself nowhere.
-  await expect(page).toHaveURL(/\/accounts\/[^/]+$/);
+  await openTheNewAccount(page);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Supabase$/);
   await page.getByRole('button', { name: 'Show details' }).click();
   await expect(page.getByTestId('account-facts')).toContainText('acts as Acme');
@@ -157,7 +168,7 @@ test('Railway: a workspace token, checked, named by its workspace', async ({ pag
   await page.getByLabel(/Workspace token/).fill(token);
   await page.getByRole('button', { name: 'Check and connect' }).click();
 
-  await expect(page).toHaveURL(/\/accounts\/[^/]+$/);
+  await openTheNewAccount(page);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Railway$/);
   await page.getByRole('button', { name: 'Show details' }).click();
   await expect(page.getByTestId('account-facts')).toContainText('acts as the vaubaan workspace');
@@ -209,7 +220,7 @@ test('Vercel: one project or the team, the narrowest first; a project token name
   await page.getByLabel(/Project ID/).fill(MOCK_VERCEL_PROJECT);
   await page.getByRole('button', { name: 'Check and connect' }).click();
 
-  await expect(page).toHaveURL(/\/accounts\/[^/]+$/);
+  await openTheNewAccount(page);
   await page.getByRole('button', { name: 'Show details' }).click();
   await expect(page.getByTestId('account-facts')).toContainText('acts as the site project');
   expect(await page.content()).not.toContain(token);

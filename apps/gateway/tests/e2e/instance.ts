@@ -120,6 +120,15 @@ export const E2E_PLATFORM_USER = {
   email: 'frances@example.com',
   name: 'Frances',
 } as const;
+/**
+ * Who the token-accounts spec signs in as: she has created no mission, so each account she
+ * connects lands on its starter mission (spec §7.4), whatever ran before.
+ */
+export const E2E_TOKEN_USER = {
+  sub: 'idp|lise',
+  email: 'lise@example.com',
+  name: 'Lise',
+} as const;
 /** Who the auto-refresh spec signs in as: her one GitHub account was last refreshed long ago. */
 export const E2E_REFRESH_USER = {
   sub: 'idp|katherine',
