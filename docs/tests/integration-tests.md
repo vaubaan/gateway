@@ -18,7 +18,7 @@ tracks:
   - apps/gateway/tests/unit/structural/manifest.ts
   - apps/gateway/tests/unit/structural/index.test.ts
   - scripts/test-report.mjs
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-01
 ---
 
 # Integration test plan
@@ -44,7 +44,10 @@ last_reviewed: 2026-11-28
 - Test fakes and fixtures shared across suites live under `apps/gateway/tests/support/<subsystem>/` (`testing.ts`, the fake OAuth broker and its certificate), never under `src/`: no production file imports them.
 - Naming: `*.test.ts(x)`; `*.property.test.ts` for property tests; `*.bench.test.ts` measures a cost rather than asserting a behaviour.
 - Unit tests of a plugin live in `plugins/<id>/tests/unit/`; gateway integration tests in `apps/gateway/tests/integration/<subsystem>/`; tests that read the repository's own files (docs, Dockerfiles, catalogs, source) in `apps/gateway/tests/unit/structural/`.
-- No module state survives a file: each test builds its own root on its own `:memory:` store, so the `shared` project's order never matters.
+- No module state survives a file: each test builds its own root on its own `:memory:` store, so the `shared` project's order never matters. A fresh store is cheap: `openMemoryStore` migrates the first store of a process and starts the next from a copy of that migrated, empty schema (about 1 ms instead of replaying every migration); a test of the migration path itself names its own `migrationsDir` or calls `runMigrations`.
+- Tests that only refuse or render may share one root per file when each test is checked to leave the store as it found it (`mutation-guard/`, `tests/unit/app/*-guard.test.ts`): after every test, every table but the people and sessions the test signs in with is compared with the state the root was built in. A test that writes gets a fresh root.
+- A test root hashes passwords with argon2id at 1 MiB (`cheapPasswords`, `memoryStoreDeps`); the 64 MiB cost is proved by `src/server/crypto/password.test.ts`, the equal-cost answers of `src/server/auth/sign-in-accounts.test.ts`, and the one test of `tests/integration/auth/sign-in-accounts.test.ts` that runs on the production hashing.
+- A rule checked over many items (files, plugins, keys, pages) is one test that collects every offender and expects `[]`, its message naming each one, with a guard that the list is not empty; one `it.each` row per item only when each row drives its own behaviour (a handler, a mutation). An injection suite loops over the hostile values inside one test per argument position.
 - A file that replaces a module (`vi.mock`) lives under `ISOLATED_TESTS`, otherwise the mock applies or not by the order files ran in; `structural/module-mocks-isolated.test.ts` refuses a `vi.mock` anywhere else (invariant `module-mocks-isolated` of `manifest.ts`).
 - No test reaches a service or the network; any fetch the fake does not know rejects. Sockets are opened on loopback only: `plugins/ssh/tests/unit/host-key-pinning.test.ts` (an in-process ssh server), the fake broker, and `apps/oauth-broker/tests/` (its two listeners, a fake OAuth provider, a fake Confidential Space TEE server on a Unix socket in a temporary directory).
 - Every plugin directory carries an identifier suite running hostile literals through classifier and executor (`assertIdentifiersRefused` of the testing kit), enforced structurally.
