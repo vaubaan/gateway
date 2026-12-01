@@ -1,8 +1,9 @@
 /**
  * Notifications on a device, in a browser (spec §4.2 bis): the home proposes them when
  * something waits and remembers "Not now" on this browser; Settings → Notifications
- * subscribes this device, then renames and removes it; an iPhone not opened from the Home
- * Screen is told to install the interface first; a browser without push is told it cannot.
+ * subscribes this device, then renames and removes it; a messaging address is added after
+ * its test message. What an iPhone outside the Home Screen and a browser without push are
+ * told is `tests/unit/app/push-on-this-device.test.ts`.
  *
  * A real `pushManager.subscribe` needs the browser vendor's push service, which a headless
  * browser on a closed network does not reach: the page's service worker container is
@@ -17,9 +18,6 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { connectAgent, type Agent } from './agent';
 import { issueSmallMission, routeToInstance, signInAs } from './browser';
 import { E2E_USER } from './instance';
-
-const IPHONE_UA =
-  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
 /** Keeps a screenshot of a step when `E2E_V5_SCREENSHOT_DIR` names a folder (design review). */
 async function snap(page: Page, name: string): Promise<void> {
@@ -162,41 +160,6 @@ test('the home proposes notifications when something waits; Settings subscribes,
   await dialog.getByRole('button', { name: 'Remove' }).click();
   await expect(page.getByTestId('device-removed')).toBeVisible();
   await expect(page.getByTestId('no-device')).toBeVisible();
-});
-
-test('an iPhone not opened from the Home Screen is told to install the interface first', async ({
-  browser,
-}) => {
-  const context = await browser.newContext({
-    userAgent: IPHONE_UA,
-    isMobile: true,
-    viewport: { width: 390, height: 844 },
-  });
-  await pushContext(context);
-  await context.addInitScript(() => {
-    Object.defineProperty(navigator, 'standalone', { value: false });
-  });
-  const page = await context.newPage();
-  await signIn(page, '/settings/notifications');
-  await expect(page.getByTestId('push-install-first')).toContainText('Add to Home Screen');
-  await expect(page.getByTestId('push-subscribe')).toHaveCount(0);
-  await snap(page, 'notifications-iphone-install-first');
-  await context.close();
-});
-
-test('a browser without push is told so in one sentence', async ({ browser }) => {
-  const context = await browser.newContext();
-  await routeToInstance(context);
-  await context.addInitScript(() => {
-    delete (window as { PushManager?: unknown }).PushManager;
-  });
-  const page = await context.newPage();
-  await signIn(page, '/settings/notifications');
-  await expect(page.getByTestId('this-device')).toContainText(
-    'This browser cannot receive notifications.',
-  );
-  await expect(page.getByTestId('push-subscribe')).toHaveCount(0);
-  await context.close();
 });
 
 test('Settings adds a messaging address after its test message, removes it, and switches mail', async ({

@@ -306,7 +306,7 @@ function mockedGithub(): MockFetch {
 /* ------------------------------------------------------------------------ */
 /* Fixtures                                                                  */
 /* ------------------------------------------------------------------------ */
-
+/** The risk a small mission spends (`issueSmallMission`), and its quota. */
 /** The risk the executor of "exhaust and claim" spends, and its quota. */
 const SMALL_RISK = 'github.read-code';
 const SMALL_QUOTA = 2;

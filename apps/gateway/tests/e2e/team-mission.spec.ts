@@ -9,9 +9,9 @@
  * own key, shown once in her browser and never in Ines's. Three MCP clients,
  * one per key, read a file through the door: the catalog tells each whose key
  * it holds, and Ines reads who called on the mission's activity and in the
- * record. Then each way a key stops: Joan replaces hers, Ines removes Joan,
- * Ines revokes the CI's — each refused at the next call with its reason, the
- * others served. Every act that stops something asks first.
+ * record. Then Ines removes Joan, asked first: Joan's key is refused at the next
+ * call with its reason, the others are served. The other ways a key stops are
+ * integration tests (`execution/team-door.test.ts`, `missions/team.test.ts`).
  */
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
@@ -24,7 +24,6 @@ import {
   confirmByTyping,
   createMission,
   holderRow,
-  missionMenu,
   openCreatedMission,
   permissionRow,
   revealedKey,
@@ -114,7 +113,7 @@ const secretOf = (token: string): string => token.slice(token.lastIndexOf('_') +
 const personRow = (page: Page, email: string) => holderRow(page, `member:${email}`);
 const machineRow = (page: Page, name: string) => holderRow(page, `machine:${name}`);
 
-test('a creator adds a teammate and a machine key; each holder is attributed; each key stops on its own', async ({
+test('a creator adds a teammate and a machine key; each holder is attributed; a removed teammate’s key stops alone', async ({
   browser,
   request,
 }) => {
@@ -448,23 +447,10 @@ test('a creator adds a teammate and a machine key; each holder is attributed; ea
   await expect(joan.getByTestId('timeline-table')).toBeVisible();
   await joan.goBack();
 
-  // ── Each key stops on its own ───────────────────────────────────────────
-  // Joan replaces hers: she is asked first, then the old one is refused, with the
-  // reason; the others are served.
-  await personRow(joan, E2E_SHARE_TARGET.email)
-    .getByRole('button', { name: 'Replace my key' })
-    .click();
-  const replace = joan.getByTestId('replace-key-dialog').filter({ hasText: 'Replace your key?' });
-  await expect(replace).toContainText('Your current key stops working at once');
-  await expect(replace).toContainText('The 2 other keys keep working.');
-  await replace.getByRole('button', { name: 'Replace key' }).click();
-  const joanSecond = await keyOfDialog(joan, `Your new key for “${MISSION}”`);
-  expect(joanSecond).not.toBe(joanToken);
-  expect(await doorSays(joanToken)).toEqual({ status: 401, reason: 'token-rotated' });
-  for (const token of [joanSecond, ciToken, inesToken]) {
-    expect(await doorSays(token)).toEqual({ status: 200, reason: null });
-  }
-
+  // ── A key stops on its own ──────────────────────────────────────────────
+  // One way, in the browser: the other ways (a key replaced, a machine key revoked, a
+  // teammate who leaves) are `tests/integration/execution/team-door.test.ts` and
+  // `tests/integration/missions/team.test.ts`.
   // Ines removes Joan: she types the address; Joan's key is refused at once, and the
   // mission is gone for her.
   await ines.goto(missionUrl);
@@ -472,7 +458,8 @@ test('a creator adds a teammate and a machine key; each holder is attributed; ea
   await expect(ines.getByRole('dialog')).toContainText('Their key stops working at once');
   await confirmByTyping(ines, E2E_SHARE_TARGET.email, 'Remove from the mission');
   await expect(personRow(ines, E2E_SHARE_TARGET.email)).toHaveCount(0);
-  expect(await doorSays(joanSecond)).toEqual({ status: 401, reason: 'holder-removed' });
+  expect(await doorSays(joanToken)).toEqual({ status: 401, reason: 'holder-removed' });
+  expect(await doorSays(inesToken)).toEqual({ status: 200, reason: null });
   expect(await doorSays(ciToken)).toEqual({ status: 200, reason: null });
   const gone = await joan.goto(missionUrl);
   expect(gone?.status()).toBe(404);
@@ -481,56 +468,5 @@ test('a creator adds a teammate and a machine key; each holder is attributed; ea
   // with you" region or its one empty state depends on what else she created).
   await expect(joan.getByRole('heading', { name: 'Missions', level: 1 })).toBeVisible();
   await expect(joan.getByRole('main')).not.toContainText(MISSION);
-
-  // Ines replaces the CI's key: the consequence is stated, the old key stops, the new one works.
-  await ines.getByRole('button', { name: `Replace the machine key ${CI}` }).click();
-  const replaceMachine = ines
-    .getByTestId('replace-key-dialog')
-    .filter({ hasText: `Replace the machine key ${CI}?` });
-  await expect(replaceMachine).toContainText('The current key stops working at once');
-  await replaceMachine.getByRole('button', { name: 'Replace key' }).click();
-  const ciSecond = await keyOfDialog(ines, `Machine key “${CI}” for “${MISSION}”`);
-  // One act on the server: the old key was replaced, not revoked then made again.
-  expect(await doorSays(ciToken)).toEqual({ status: 401, reason: 'token-rotated' });
-  expect(await doorSays(ciSecond)).toEqual({ status: 200, reason: null });
-
-  // …then revokes it: she types its name; refused with its own reason; hers still works.
-  await ines.getByRole('button', { name: `Revoke the machine key ${CI}` }).click();
-  await confirmByTyping(ines, CI, 'Revoke the key');
-  await expect(machineRow(ines, CI)).toHaveCount(0);
-  expect(await doorSays(ciSecond)).toEqual({ status: 401, reason: 'token-revoked' });
-  expect(await doorSays(inesToken)).toEqual({ status: 200, reason: null });
   await snap(ines, 'team-creator-after-removal');
-
-  // ── A teammate leaves by themselves ─────────────────────────────────────
-  // Ines adds Joan again; Joan generates a key, then leaves: she types the mission's
-  // name, her key is refused at once, and the mission is gone for her.
-  await ines.getByRole('button', { name: 'Add keys' }).click();
-  await ines
-    .getByTestId('add-keys-dialog')
-    .getByTestId('member-candidate')
-    .selectOption(E2E_SHARE_TARGET.email);
-  await ines
-    .getByTestId('add-keys-dialog')
-    .getByRole('button', { name: 'Add to the mission' })
-    .click();
-  await expect(personRow(ines, E2E_SHARE_TARGET.email)).toContainText('no key yet');
-  await joan.goto(missionUrl);
-  await joan.getByRole('button', { name: 'Generate my key' }).first().click();
-  const joanThird = await keyOfDialog(joan, `Your key for “${MISSION}”`);
-  expect(await doorSays(joanThird)).toEqual({ status: 200, reason: null });
-  // The creator is not offered to leave: she stops the mission instead.
-  await ines.getByTestId('mission-menu').click();
-  await expect(ines.getByRole('menuitem', { name: 'Leave the mission' })).toHaveCount(0);
-  await ines.keyboard.press('Escape');
-  await missionMenu(joan, 'Leave the mission');
-  await expect(joan.getByRole('dialog')).toContainText('Your key stops working at once');
-  await snap(joan, 'team-teammate-leave');
-  await confirmByTyping(joan, MISSION, 'Leave the mission');
-  await expect(joan).toHaveURL(/\/missions$/);
-  expect(await doorSays(joanThird)).toEqual({ status: 401, reason: 'holder-removed' });
-  expect(await doorSays(inesToken)).toEqual({ status: 200, reason: null });
-  expect((await joan.goto(missionUrl))?.status()).toBe(404);
-  await ines.goto(missionUrl);
-  await expect(personRow(ines, E2E_SHARE_TARGET.email)).toHaveCount(0);
 });

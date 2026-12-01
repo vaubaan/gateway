@@ -1,11 +1,12 @@
 /**
- * The home of someone who has nothing yet, and the pages around the
- * application, in a browser against the ephemeral instance: the sign-in, the
- * first run, "not found" inside and outside the shell, and the refusal of a
- * forwarded request URL — each in the theme the person chose.
+ * The pages around the application, in a browser against the ephemeral instance:
+ * a refused form that keeps what was typed (no script), "not found" inside and
+ * outside the shell, and the refusal of a forwarded request URL in the theme the
+ * person chose.
  *
- * What waits and what runs on the home is exercised where it happens: by
- * "exhaust and claim" and "approve an action".
+ * The words of the sign-in page and of the first run are component tests
+ * (`tests/unit/app/sign-in-and-first-run.test.tsx`); what waits and what runs on
+ * the home is exercised where it happens: by "cutover smoke" and "approve an action".
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -31,54 +32,6 @@ async function signIn(page: Page): Promise<void> {
   await page.goto('/auth/login?return_to=/');
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
 }
-
-test('the sign-in names the gateway, offers one way in, and leads to the one home', async ({
-  page,
-}) => {
-  await page.goto('/');
-  await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    `Sign in to ${new URL(PUBLIC_URL).host}`,
-  );
-  await expect(page.getByRole('main')).toContainText('Nobody has a password here.');
-  await expect(
-    page.getByTestId('sign-in-providers').getByRole('link', { name: /^Continue with / }),
-  ).toHaveCount(1);
-  await expect(page.getByTestId('build-footer')).toBeVisible();
-  // No shell around it: the page is a column of its own.
-  await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0);
-  await snap(page, 'login');
-
-  // A failed attempt says why, by its code; an unknown code says nothing.
-  await page.goto('/login?error=login-expired');
-  await expect(page.getByTestId('login-error')).toContainText('The sign-in attempt expired');
-  await page.goto('/login?error=not-a-code');
-  await expect(page.getByTestId('login-error')).toHaveCount(0);
-
-  await page.getByRole('link', { name: /^Continue with / }).click();
-  // Signed in from the sign-in page itself: the home, with no card in between.
-  await expect(page).toHaveURL(new RegExp(`^${PUBLIC_URL}/$`));
-  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Welcome, Nora`);
-  await expect(page.getByText('You are signed in')).toHaveCount(0);
-  await snap(page, 'login-lands-on-now');
-
-  // A signed-in person has nothing to read on the sign-in page: it sends them home.
-  await page.goto('/login');
-  await expect(page).toHaveURL(new RegExp(`^${PUBLIC_URL}/$`));
-  // A failed attempt while a session exists says why, and that the session is still open.
-  await page.goto('/login?error=login-expired');
-  await expect(page).toHaveURL(/\/login\?error=login-expired$/);
-  await expect(page.getByTestId('login-error')).toContainText('The sign-in attempt expired');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('You are signed in');
-  await expect(page.getByTestId('signed-in-as')).toContainText(NEWCOMER.name);
-  await expect(page.getByTestId('signed-in-as')).toContainText(NEWCOMER.email);
-  // The security sentence the first screen used to open with is gone.
-  await expect(page.getByRole('main')).not.toContainText('recomputed from your teams');
-  await snap(page, 'login-signed-in');
-  await page.getByRole('link', { name: 'Open the gateway' }).click();
-  await expect(page).toHaveURL(new RegExp(`^${PUBLIC_URL}/$`));
-});
 
 test('a form that refuses a key keeps what was typed, marks the field and says its shape again', async ({
   page,
@@ -113,46 +66,6 @@ test('a form that refuses a key keeps what was typed, marks the field and says i
   await page.reload();
   await expect(page.getByTestId('notice')).toHaveCount(0);
   await expect(testKey).not.toHaveAttribute('aria-invalid', 'true');
-});
-
-test('a first run says what the product is, draws the model and leads to the first account', async ({
-  page,
-}) => {
-  await signIn(page);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Welcome, Nora');
-  const main = page.getByRole('main');
-  await expect(main).toContainText('without ever holding a credential');
-  // The model, in five nodes read left to right.
-  const model = page.getByRole('list', { name: 'How it fits together' });
-  await expect(model.getByRole('listitem')).toHaveText([
-    /^Account/,
-    /^Mission/,
-    /^Key/,
-    /^Agent/,
-    /^Activity/,
-  ]);
-  // Three steps; the first one is the next thing to do and the one accent of the page.
-  const steps = page.getByTestId('now-steps');
-  await expect(steps.getByRole('listitem')).toHaveCount(3);
-  await expect(steps).toContainText('Connect an account');
-  await expect(steps).toContainText('Give an agent a mission');
-  await expect(steps).toContainText('Paste the kit into your agent');
-  // Nobody administers from here unless they do: no setup list for a teammate.
-  await expect(page.getByTestId('now-setup')).toHaveCount(0);
-  // Nothing waits, nothing runs: the home shows neither list.
-  await expect(page.getByTestId('now-waiting')).toHaveCount(0);
-  await expect(page.getByTestId('now-running')).toHaveCount(0);
-  await expect(page.getByTestId('open-request-count')).toHaveCount(0);
-  // The page holds at 1280×800 without scrolling sideways.
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
-  await snap(page, 'now-first-run');
-
-  await steps.getByRole('link', { name: 'Connect an account' }).click();
-  await expect(page).toHaveURL(/\/accounts\/new$/);
-
-  // The inbox of someone nobody asked anything: one sentence.
-  await page.goto('/waiting');
-  await expect(page.getByTestId('waiting-empty')).toContainText('Nothing waits for you.');
 });
 
 test('"not found" is one answer inside the shell and one outside it', async ({ page, browser }) => {

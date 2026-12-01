@@ -1,8 +1,15 @@
+/**
+ * A permission an agent asks for, answered in a browser: the request
+ * page's permissions editor adds it with its limit and gate, and the same key is served
+ * at its next call. Removing it again, and every rule of the request (who may answer,
+ * deduplication, the daily cap, a stale edit), is
+ * `tests/integration/missions/permissions.test.ts`.
+ */
 import { expect, test } from '@playwright/test';
+
 import { connectAgent, type Agent } from './agent';
 import { issueSmallMission, routeToInstance, signInAs } from './browser';
 import { E2E_USER } from './instance';
-import { openCustom } from './mission-pages';
 
 let agent: Agent | null = null;
 test.afterEach(async () => {
@@ -10,7 +17,7 @@ test.afterEach(async () => {
   agent = null;
 });
 
-test('the creator adds a requested permission, then removes it directly, with the same agent key', async ({
+test('the creator adds a requested permission on the request page; the same agent key is served', async ({
   browser,
   request,
 }) => {
@@ -51,23 +58,6 @@ test('the creator adds a requested permission, then removes it directly, with th
   await expect(page.getByTestId('request-decided')).toBeVisible();
   expect(await executor.call('github__create_or_update_file', args)).toMatchObject({
     outcome: 'allowed',
-  });
-  // Taking it back is "Edit mission": the creation screen prefilled; the permission is one
-  // line of its macro-action's Custom.
-  await page.goto(`/missions/${issued.mission_id}`);
-  await page.getByTestId('edit-mission').click();
-  await expect(page).toHaveURL(new RegExp(`/missions/${issued.mission_id}/edit$`));
-  const modal = await openCustom(page, 'GitHub · acme-org', 'Propose');
-  await modal
-    .getByRole('group', { name: `Behaviour of ${risk}`, exact: true })
-    .getByRole('radio', { name: 'Left out' })
-    .check();
-  await modal.getByRole('button', { name: 'Apply' }).click();
-  await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page).toHaveURL(new RegExp(`/missions/${issued.mission_id}\\?edited=1$`));
-  expect(await executor.call('github__create_or_update_file', args)).toMatchObject({
-    outcome: 'refused',
-    refusal: { code: 'risk-not-accepted' },
   });
   await context.close();
 });

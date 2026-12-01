@@ -6,8 +6,13 @@
  * "Change" on its card —, reads the bar and the list of changes with what each
  * means, saves, and the agent's next call, with the
  * same key, is refused on the repository that left the mission.
+ *
+ * Then the mission's History (spec §4.2 "History"): a second edit, three versions
+ * newest first with what changed one click away; "Restore this version" on the first
+ * brings it back at once, without a dialog, as version 4 — and the same key reads the
+ * repository again.
  */
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import { connectAgent, type Agent } from './agent';
 import { issueSmallMission, routeToInstance, signInAs } from './browser';
@@ -15,12 +20,22 @@ import { E2E_USER } from './instance';
 import { pickResources } from './mission-pages';
 
 let agent: Agent | null = null;
+
+/** "Edit mission" → a new name → "Save changes", back on the mission page. */
+async function rename(page: Page, missionId: string, name: string): Promise<void> {
+  await page.getByTestId('edit-mission').click();
+  await expect(page).toHaveURL(new RegExp(`/missions/${missionId}/edit$`));
+  await page.getByLabel('Mission name').fill(name);
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page).toHaveURL(new RegExp(`/missions/${missionId}\\?edited=1$`));
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+}
 test.afterEach(async () => {
   await agent?.close();
   agent = null;
 });
 
-test('the creator edits a running mission; the same key sees it at its next call', async ({
+test('the creator edits a running mission, the same key sees it at its next call; a restored version brings it back', async ({
   browser,
   request,
 }) => {
@@ -63,6 +78,36 @@ test('the creator edits a running mission; the same key sees it at its next call
   const refused = await readApp();
   expect(refused).toMatchObject({ outcome: 'refused' });
   if (refused.outcome === 'refused') expect(refused.refusal.code).toBe('resource-not-in-mission');
+
+  // ── History: a second edit, three versions, newest first ───────────────
+  await rename(page, issued.mission_id, 'Read the billing code, second edit');
+  const history = page.getByTestId('mission-history');
+  await expect(history.locator('li[data-testid^="mission-version-"]')).toHaveCount(3);
+  const v3 = page.getByTestId('mission-version-3');
+  await expect(v3).toContainText('Version 3 · Edited');
+  await expect(v3).toContainText('Current');
+  await expect(page.getByTestId('mission-version-2')).toContainText('Version 2 · Edited');
+  await expect(page.getByTestId('mission-version-1')).toContainText('Version 1 · Created');
+  // What changed, one click away.
+  await v3.getByRole('button', { name: 'What changed' }).click();
+  await expect(v3).toContainText(
+    'Renamed from “Read the billing code, web only” to “Read the billing code, second edit”',
+  );
+
+  // Restored at once, no dialog: the callout, then version 4 restored from version 1.
+  await page.getByTestId('restore-version-1').click();
+  await expect(page.getByTestId('mission-restored')).toContainText(
+    'Version 1 is the configuration again, as version 4.',
+  );
+  const v4 = page.getByTestId('mission-version-4');
+  await expect(v4).toContainText('Version 4 · Restored from version 1');
+  await expect(v4).toContainText('Current');
+  await expect(history.locator('li[data-testid^="mission-version-"]')).toHaveCount(4);
+  await expect(
+    page.getByRole('heading', { name: 'Read the billing code', exact: true }),
+  ).toBeVisible();
+  // Same key: a rollback replaces no key, and the repository is the mission's again.
+  expect(await readApp()).toMatchObject({ outcome: 'allowed' });
 
   // The mission's timeline says the change in words.
   await page.goto(`/activity/timeline?mission=${issued.mission_id}`);

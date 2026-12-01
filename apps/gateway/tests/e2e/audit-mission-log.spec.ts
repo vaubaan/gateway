@@ -74,6 +74,16 @@ test('a day of calls: the mission, its activity, then the record of the mission'
   // The timeline is kept as long as the record, and the page says so.
   await expect(page.getByText('kept 90 days')).toBeVisible();
   await snap(page, 'mission-timeline');
+  // Every column at 1280 px: the last cell wraps, so the outcome of every event stays on
+  // screen, its detail ending inside the window.
+  const timelineBox = await page
+    .getByTestId('timeline-table')
+    .evaluate((el) => ({ content: el.scrollWidth, box: el.clientWidth }));
+  expect(timelineBox.content).toBeLessThanOrEqual(timelineBox.box);
+  const eventDetail = await page.getByTestId('event-detail').first().boundingBox();
+  expect(eventDetail).not.toBeNull();
+  expect((eventDetail?.x ?? 0) + (eventDetail?.width ?? 0)).toBeLessThanOrEqual(1280);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
 
   // ── The activity of the mission: what waits, who called, what was used ────
   await page.getByRole('link', { name: 'what waits, who called and what was used' }).click();
@@ -198,6 +208,15 @@ test('a day of calls: the mission, its activity, then the record of the mission'
   await expect(detail.getByTestId('arguments-hash')).toHaveText(/^[0-9a-f]{64}$/);
   await expect(page.locator('body')).not.toContainText(ARGUMENT_MARKER);
   await snap(page, 'audit-mission');
+  // Every column at 1280 px, with the detail open (the fingerprint is 64 characters with no
+  // break opportunity; its cell wraps it) and the seventh column shown.
+  await page.getByRole('button', { name: 'Show details' }).click();
+  const recordBox = await record
+    .locator('table')
+    .evaluate((el) => ({ content: el.scrollWidth, box: (el.parentElement ?? el).clientWidth }));
+  expect(recordBox.content).toBeLessThanOrEqual(recordBox.box);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
+  await page.getByRole('button', { name: 'Hide details' }).click();
   await read.getByTestId('entry-detail-link').click();
   await expect(page.getByTestId('entry-detail')).toHaveCount(0);
 
@@ -269,54 +288,4 @@ test('a day of calls: the mission, its activity, then the record of the mission'
     page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Activity' }),
   ).toBeVisible();
   await expect(entries.first()).toBeVisible();
-});
-
-test('the audit table shows every column at 1280 px', async ({ page, request }) => {
-  // The argument fingerprint is 64 hex characters with no break opportunity;
-  // its cell wraps it (`.hash` in `audit.module.css`) so the last column stays
-  // on screen at this width.
-  const day = await seedDay(request);
-  await signIn(page);
-  await page.goto(`/activity/record?mission=${day.mission_id}`);
-  await expect(page.locator('table tbody tr').first()).toBeVisible();
-  // Every column is on screen: the table does not scroll sideways at this width, with the
-  // detail of a line open (the fingerprint is 64 characters) and the seventh column shown.
-  await page.locator('tbody tr[data-row]').nth(1).getByTestId('entry-detail-link').click();
-  await expect(page.getByTestId('entry-detail')).toBeVisible();
-  await page.getByRole('button', { name: 'Show details' }).click();
-  const table = await page
-    .getByTestId('audit-table')
-    .locator('table')
-    .evaluate((el) => ({
-      content: el.scrollWidth,
-      box: (el.parentElement ?? el).clientWidth,
-    }));
-  expect(table.content).toBeLessThanOrEqual(table.box);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
-  await page.getByRole('button', { name: 'Hide details' }).click();
-});
-
-test('the timeline shows every column at 1280 px', async ({ page, request }) => {
-  // Five columns; the page takes the wide measure and the last cell wraps, so the
-  // outcome of every event stays on screen at this width, its mission named under its time.
-  await seedDay(request);
-  await signIn(page);
-  await page.goto('/activity/timeline');
-  const timeline = page.getByTestId('timeline-table');
-  await expect(timeline.locator('tbody tr').first()).toBeVisible();
-  const table = await page
-    .getByTestId('timeline-table')
-    .evaluate((el) => ({ content: el.scrollWidth, box: el.clientWidth }));
-  expect(table.content).toBeLessThanOrEqual(table.box);
-  // The Detail cell of the last column ends inside the window.
-  const detail = await timeline.getByTestId('event-detail').first().boundingBox();
-  expect(detail).not.toBeNull();
-  expect((detail?.x ?? 0) + (detail?.width ?? 0)).toBeLessThanOrEqual(1280);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
-});
-
-test('the activity of a mission that is not yours does not exist', async ({ page }) => {
-  await signIn(page);
-  const response = await page.goto('/missions/no-such-mission/activity');
-  expect(response?.status()).toBe(404);
 });

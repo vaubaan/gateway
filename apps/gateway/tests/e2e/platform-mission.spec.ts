@@ -9,7 +9,8 @@
  * macro-action at Careful) and hands its key to an agent: the official MCP
  * client on `/mcp`, which reads the person's accounts with
  * `vaubaan__list_my_accounts` and is asked to wait for a yes before it
- * issues anything. Settings no longer has Connected apps.
+ * issues anything. That Settings no longer lists Connected apps is a component test
+ * (`tests/unit/app/settings-pages.test.tsx`).
  */
 import { expect, test } from '@playwright/test';
 
@@ -67,11 +68,4 @@ test('connect Vaubaan in one click, create the platform mission, and its key rea
   } finally {
     await agent.close();
   }
-});
-
-test('Settings has no Connected apps any more', async ({ page }) => {
-  await page.goto('/auth/login?return_to=/settings');
-  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
-  const local = page.getByRole('navigation', { name: 'Settings' });
-  await expect(local.getByRole('link', { name: 'Connected apps' })).toHaveCount(0);
 });

@@ -7,14 +7,13 @@
  *   - Supabase: a personal access token, with the guide its plugin declares,
  *     pasted, checked at the mocked Supabase; the account page says who it
  *     acts as. The token is never shown back.
- *   - GitHub: a fine-grained token, its permissions listed; a classic token
- *     is refused by its shape before GitHub is asked.
- *   - Railway: a workspace token, the account token second; the token pasted
- *     is checked at the mocked Railway and the account page names its
- *     workspace.
  *   - Vercel: a token for a team or for one project, chosen by a radio that
  *     shows only that alternative's steps and field; a project token is
  *     checked against that project and the account is named after it.
+ *
+ * GitHub's guide and its classic-token refusal, and Railway's workspace token, are below
+ * the browser: `tests/integration/accounts/token-connect.test.ts`, the plugins' own
+ * `credential.test.ts`; GitHub's paste form runs in `cutover-smoke.spec.ts`.
  *
  * `E2E_V5_PK_SHOTS` names a folder: the connect pages are captured there at
  * 1440×900 and 390 px wide, light and dark (design review).
@@ -22,7 +21,6 @@
 import { randomBytes } from 'node:crypto';
 
 import { expect, test, type Page } from '@playwright/test';
-import { RAILWAY_GRAPHQL_URL } from '@vaubaan/plugin-railway';
 
 import { routeToInstance, signInAs, upstreamLog } from './browser';
 import { E2E_TOKEN_USER, MOCK_VERCEL_PROJECT } from './instance';
@@ -117,66 +115,6 @@ test('Supabase: the token is the way, guided, checked, never shown back', async 
 
   const log = await upstreamLog(request);
   expect(log.calls.some((c) => c.url === 'https://api.supabase.com/v1/organizations')).toBe(true);
-});
-
-test('GitHub: a fine-grained token, its permissions listed, a classic token refused', async ({
-  page,
-}) => {
-  await signIn(page);
-  await page.goto('/accounts/new/github');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Connect a GitHub account$/);
-  // How wide to grant, and why, above the steps: the mission narrows it.
-  await expect(page.getByTestId('token-reach')).toContainText('Only select repositories');
-  await expect(page.getByTestId('token-permissions')).toContainText('Tick all of them');
-  await expect(page.getByTestId('token-permissions')).toContainText('Contents');
-  await expect(page.getByTestId('token-permissions')).toContainText('Workflows');
-  // One way of connecting: nothing else is offered.
-  await expect(page.getByRole('button', { name: 'Continue to GitHub' })).toHaveCount(0);
-  await captureAll(page, 'connect-github-token');
-
-  // A classic token does not have the shape: refused before GitHub is asked, never echoed.
-  const classic = `ghp_${randomBytes(18).toString('hex')}`;
-  const field = page.getByLabel(/Fine-grained personal access token/);
-  await field.fill(classic);
-  // The repository is required since one account is one repository: fill it, so the
-  // refusal under test is the token's shape, not the browser's empty field.
-  await page.getByLabel(/^Repository/).fill('acme/api');
-  await page.getByRole('button', { name: 'Check and connect' }).click();
-  await expect(page).toHaveURL(/\/accounts\/new\/github\?notice=/);
-  await expect(page.getByLabel(/Fine-grained personal access token/)).toHaveAttribute(
-    'aria-invalid',
-    'true',
-  );
-  expect(await page.content()).not.toContain(classic);
-});
-
-test('Railway: a workspace token, checked, named by its workspace', async ({ page, request }) => {
-  await signIn(page);
-  await page.goto('/accounts/new');
-  const card = page.getByTestId('service-railway');
-  await expect(card).toContainText('paste: workspace token');
-  await card.click();
-
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Connect a Railway account$/);
-  const guide = page.getByTestId('token-guide');
-  await expect(guide).toContainText('a workspace token reaches that workspace only');
-  await expect(guide).toContainText('Choose No workspace instead only for an account token');
-  await expect(guide).toContainText('project token is not accepted');
-  await captureAll(page, 'connect-railway-token');
-
-  const token = randomBytes(16).toString('hex');
-  await page.getByLabel(/Workspace token/).fill(token);
-  await page.getByRole('button', { name: 'Check and connect' }).click();
-
-  await openTheNewAccount(page);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Railway$/);
-  await page.getByRole('button', { name: 'Show details' }).click();
-  await expect(page.getByTestId('account-facts')).toContainText('acts as the vaubaan workspace');
-  expect(await page.content()).not.toContain(token);
-  await expect(page.getByText('gateway', { exact: true })).toBeVisible();
-
-  const log = await upstreamLog(request);
-  expect(log.calls.some((c) => c.url === RAILWAY_GRAPHQL_URL)).toBe(true);
 });
 
 test('Vercel: one project or the team, the narrowest first; a project token named by its project', async ({

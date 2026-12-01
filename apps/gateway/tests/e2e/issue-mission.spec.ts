@@ -10,10 +10,10 @@
  * then reads the mission page (the screen frozen, with the use of the period),
  * follows the key through its replacement and the mission to its stop and the
  * list's Stopped filter; the second covers the two other ways to start: an
- * agent's proposal and a copy; the third reads the reference.
+ * agent's proposal and a copy. The Reference is a component test
+ * (`tests/unit/app/reference-page.test.tsx`).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { githubPlugin } from '@vaubaan/plugin-github';
 
 import { checkToken, routeToInstance, signInAs } from './browser';
 import { E2E_USER } from './instance';
@@ -30,16 +30,6 @@ import {
   savedKey,
   trustLevelChoice,
 } from './mission-pages';
-
-/**
- * What the pages show of the GitHub plugin is read from the plugin itself, so a
- * permission, a macro-action or a tool added to it does not leave this file behind.
- */
-const GITHUB = {
-  permissions: githubPlugin.catalog.risks.length,
-  macroActions: githubPlugin.catalog.macro_actions?.length ?? 0,
-  tools: githubPlugin.tools.length,
-};
 
 /** Keeps a screenshot of a step when `E2E_V5_SCREENSHOT_DIR` names a folder (design review). */
 async function snap(page: Page, name: string): Promise<void> {
@@ -418,113 +408,4 @@ test('start from an agent’s proposal, then duplicate the mission', async ({ pa
   expect(second).not.toBe(first);
   expect(await checkToken(request, first)).toMatchObject({ outcome: 'verified' });
   expect(await checkToken(request, second)).toMatchObject({ outcome: 'verified' });
-});
-
-test('the reference shows each service’s page, the site’s, for the version this instance runs', async ({
-  page,
-}) => {
-  await signIn(page);
-  await page
-    .getByRole('navigation', { name: 'Main' })
-    .getByRole('link', { name: 'Reference' })
-    .click();
-  await expect(page.getByRole('heading', { name: 'Reference', level: 1 })).toBeVisible();
-  // One line per shipped plugin, from the registry; none is tagged experimental.
-  await expect(page.getByTestId('service-github')).toContainText(
-    `${GITHUB.permissions} permissions`,
-  );
-  await expect(page.getByTestId('service-github')).toContainText(
-    `${GITHUB.macroActions} macro-actions`,
-  );
-  await expect(page.getByTestId('service-github')).toContainText(`${GITHUB.tools} tools`);
-  // Each line names its plugin's version; a bundled plugin carries no "pinned" tag.
-  await expect(page.getByTestId('service-github').getByTestId('service-version')).toHaveText(
-    `plugin ${githubPlugin.version}`,
-  );
-  await expect(page.getByTestId('services').getByTestId('plugin-pinned')).toHaveCount(0);
-  await expect(page.getByTestId('service-gmail')).not.toContainText('experimental');
-  // The services are a local navigation beside the content.
-  const services = page.getByRole('navigation', { name: 'Services' });
-  await expect(services.getByRole('link', { name: 'All services' })).toHaveAttribute(
-    'aria-current',
-    'page',
-  );
-  await expect(services.getByRole('link', { name: 'Supabase' })).toBeVisible();
-  // The side navigation marks the current section.
-  const nav = page.getByRole('navigation', { name: 'Main' });
-  await expect(nav.getByRole('link', { name: 'Reference' })).toHaveAttribute(
-    'aria-current',
-    'page',
-  );
-  await expect(nav.getByRole('link', { name: 'Missions' })).not.toHaveAttribute('aria-current');
-  // The person is one control at the foot of the navigation; signing out is behind it.
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeHidden();
-  await page.getByTestId('user-menu').click();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeHidden();
-  await snap(page, 'services-index');
-
-  await page.getByTestId('service-supabase').getByRole('link', { name: 'Supabase' }).click();
-  // The place keeps its title; the service's page is under it, its name the heading.
-  await expect(page.getByRole('heading', { name: 'Reference', level: 1 })).toBeVisible();
-  await expect(page.getByRole('heading', { name: /^Supabase/, level: 2 })).toBeVisible();
-  await expect(services.getByRole('link', { name: 'Supabase' })).toHaveAttribute(
-    'aria-current',
-    'page',
-  );
-  // Above the page, what only this instance knows: the version it runs.
-  await expect(page.getByTestId('instance-strip')).toContainText('This gateway runs plugin');
-  await expect(page.getByTestId('instance-git-remote')).toHaveCount(0);
-
-  // The page is the site's page of the plugin: its sections, in order.
-  const sections = page.locator('.plugin-page section');
-  await expect(sections).toHaveCount(8);
-  await expect(page.locator('.plugin-page .pp-k')).toHaveText([
-    /^1 · The model/,
-    /^2 · Macro-actions/,
-    /^3 · The map/,
-    /^4 · A few calls/,
-    /^5 · Anything else/,
-    /^6 · Tools/,
-    /^7 · Retired permissions/,
-    /^8 · Connecting an account/,
-  ]);
-  await snap(page, 'service-model');
-
-  // The map: Careful by default, the trust level and the environment switch without a script.
-  const map = page.locator('section#map');
-  const bulk = map.locator('li[data-risk-id="supabase.bulk-row-write"]:visible').first();
-  await expect(bulk).toBeVisible();
-  await map.locator('label[for="lvl-a"]').click();
-  await expect(map.locator('label[for="lvl-a"]')).toBeVisible();
-  await map.locator('label', { hasText: 'staging' }).click();
-  await expect(map.locator('li[data-risk-id="supabase.bulk-row-write"]:visible')).not.toHaveCount(
-    0,
-  );
-  await snap(page, 'service-map');
-
-  // An anchor of a permission lands on its chip in the map.
-  await page.goto('/reference/supabase#risk-supabase.bulk-row-write');
-  await expect(page.locator('[id="risk-supabase.bulk-row-write"]')).toBeInViewport();
-
-  // A macro-action anchor lands on its card.
-  await page.goto('/reference/github#macro-administer');
-  await expect(page.locator('#macro-administer')).toBeInViewport();
-  await expect(page.locator('#macro-administer')).toContainText(/\d+ permissions?/);
-  // The tools, all of them; the mint tool of earlier builds is gone, its risks retired.
-  const tools = page.locator('section#tools');
-  await expect(tools.locator('tbody tr')).toHaveCount(GITHUB.tools);
-  await expect(tools).not.toContainText('github__mint_install_token');
-  await expect(page.locator('section#retired')).toContainText('github.mint-install-token-push');
-  // Its git remote, on this instance.
-  await expect(page.getByTestId('instance-git-remote')).toContainText('/git/github/');
-  // The page's links to the docs go under the instance's docs root, never to a path of its own.
-  await expect(page.locator('.plugin-page a[href^="/docs/"]')).toHaveCount(0);
-  // The page does not scroll sideways at this width: the map scrolls inside its own box.
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
-  await snap(page, 'service-tools');
-  // An unknown service is not found.
-  const missing = await page.goto('/reference/no-such-service');
-  expect(missing?.status()).toBe(404);
 });

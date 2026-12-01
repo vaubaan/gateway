@@ -7,16 +7,18 @@
  *   issue a mission from the plugin's macro-actions at a trust level → an MCP client lists
  *   the tools and calls one over HTTP on `/mcp` with the mission token → a
  *   quota runs out → the refusal's claim URL → the creator grants → the replay
- *   passes → the calls show on the Audit page and on the mission log.
+ *   passes → the calls show on the Audit page and on the mission log → the next
+ *   claim, forwarded to someone else, tells them nothing (403) → the creator, signed
+ *   in on the way, answers it from the home with "Reset the count".
  *
  * What it is not: no real identity provider, no real service, no Claude Code.
  * Those three are the manual scenario's.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { connectAgent, kitToolsList, type Agent } from './agent';
 import { routeToInstance, signInAs, upstreamLog } from './browser';
-import { E2E_CUTOVER_USER, MOCK_GITHUB, PUBLIC_URL } from './instance';
+import { E2E_CUTOVER_USER, E2E_OTHER_USER, MOCK_GITHUB, PUBLIC_URL } from './instance';
 import {
   cardOf,
   createMission,
@@ -43,6 +45,12 @@ async function snap(page: Page, name: string): Promise<void> {
   if (dir) await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
 }
 
+async function freshPage(browser: Browser): Promise<Page> {
+  const context = await browser.newContext();
+  await routeToInstance(context);
+  return context.newPage();
+}
+
 let agent: Agent | null = null;
 
 test.beforeEach(async ({ context, request }) => {
@@ -55,6 +63,7 @@ test.afterEach(async () => {
 });
 
 test('cutover smoke: sign in, connect, issue, call through the door, exhaust, claim, replay, audit', async ({
+  browser,
   page,
   request,
 }) => {
@@ -279,11 +288,12 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
 
   // ── 7. The replay passes, with the same token ─────────────────────────────
   expect(await listBranches()).toMatchObject({ outcome: 'allowed' });
-  // One action was given back, not more.
-  expect(await listBranches()).toMatchObject({
-    outcome: 'refused',
-    refusal: { code: 'budget-exhausted' },
-  });
+  // One action was given back, not more: the refusal opens a claim of its own.
+  const again = await listBranches();
+  if (again.outcome !== 'refused') throw new Error('more than one action was given back');
+  expect(again.refusal.code).toBe('budget-exhausted');
+  const secondClaimUrl = String(again.refusal.claim_url);
+  expect(secondClaimUrl).not.toBe(claimUrl);
 
   // ── 8. The calls on the Audit page ────────────────────────────────────────
   await page.goto(`/activity/record?mission=${missionId}`);
@@ -340,4 +350,55 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await expect(readCode).toContainText('Limit reached');
   await expect(page.getByTestId('label-activity')).toContainText(AGENT_LABEL);
   await snap(page, 'cutover-activity');
+
+  // ── 10. The open claim: someone else is told nothing; the creator resets the count ──
+  // The forwarded URL, opened by another person: 403, one sentence, nothing of the mission.
+  await signInAs(request, E2E_OTHER_USER);
+  const other = await freshPage(browser);
+  await other.goto('/auth/login?return_to=/waiting');
+  await expect(other.getByTestId('waiting-empty')).toContainText('Nothing waits for you.');
+  const forbidden = await other.goto(secondClaimUrl);
+  expect(forbidden?.status()).toBe(403);
+  await expect(other.getByText('This request is addressed to its creator.')).toBeVisible();
+  const forbiddenHtml = await other.content();
+  for (const detail of [MISSION, READ_CODE, E2E_CUTOVER_USER.email]) {
+    expect(forbiddenHtml).not.toContain(detail);
+  }
+  await other.context().close();
+
+  // The creator, not signed in in this browser: the sign-in on the way, then the request.
+  await signInAs(request, E2E_CUTOVER_USER);
+  const creator = await freshPage(browser);
+  await creator.goto(secondClaimUrl);
+  await expect(creator).toHaveURL(/\/waiting\/[0-9a-f-]{36}$/);
+  await expect(creator.getByTestId('user-menu')).toContainText(E2E_CUTOVER_USER.email);
+  // The home shows it too, answerable from there.
+  await creator.goto('/');
+  await expect(creator.getByTestId('now-waiting')).toContainText(`${MISSION} reached its`);
+  await creator.getByTestId('now-waiting').getByRole('link', { name: 'Answer' }).click();
+  await expect(creator).toHaveURL(
+    new RegExp(`${new URL(secondClaimUrl).pathname.replace('/r/', '/waiting/')}$`),
+  );
+  // The ways of answering, each with what it does; the mission has no end date to extend.
+  await expect(creator.getByTestId('answer-reset-period')).toContainText(
+    'the other permissions keep their count',
+  );
+  await expect(creator.getByTestId('answer-refuse')).toContainText(
+    'everything else it may do keeps working',
+  );
+  await expect(creator.getByTestId('answer-extend-expiry')).toHaveCount(0);
+  await expect(creator.getByTestId('claim-change-limit')).toHaveAttribute(
+    'href',
+    `/missions/${missionId}?edit=limits#permissions`,
+  );
+  await creator.getByTestId('answer-reset-period').getByRole('radio').check();
+  await creator.getByRole('button', { name: 'Reset the count' }).click();
+  await expect(creator).toHaveURL(/\/waiting\/[0-9a-f-]{36}\?decided=1$/);
+  await expect(creator.getByTestId('claim-outcome')).toContainText('You reset the count');
+  await expect(creator.getByTestId('limit-answer')).toHaveCount(0);
+  // The same key goes on; nothing waits any more, and the home says so in one sentence.
+  expect(await listBranches()).toMatchObject({ outcome: 'allowed' });
+  await creator.goto('/');
+  await expect(creator.getByTestId('now-nothing')).toContainText('Nothing needs you.');
+  await creator.context().close();
 });

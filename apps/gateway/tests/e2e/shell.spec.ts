@@ -1,13 +1,16 @@
 /**
  * The frame every page shares, in a browser, against the ephemeral instance:
  * the side navigation and its collapsed form, the theme toggle (three states,
- * kept across a reload, rendered by the server so nothing flashes), Settings with its local navigation, and the gallery of `/design`.
+ * kept across a reload, rendered by the server so nothing flashes), the (i) beside a
+ * title, and the gallery of `/design`. Settings, its local navigation and the
+ * Administration a non-administrator is refused are component tests
+ * (`tests/unit/app/settings-pages.test.tsx`).
  */
 import { expect, test, type Page } from '@playwright/test';
 
 import { DOC_PAGES } from '../../src/lib/vocabulary';
-import { passSecondFactor, routeToInstance, signInAs } from './browser';
-import { E2E_OPERATOR, E2E_USER, PUBLIC_URL } from './instance';
+import { routeToInstance, signInAs } from './browser';
+import { E2E_USER, PUBLIC_URL } from './instance';
 
 /** Keeps a screenshot of a step when `E2E_V5_SCREENSHOT_DIR` names a folder (design review). */
 async function snap(page: Page, name: string): Promise<void> {
@@ -69,16 +72,14 @@ test('one home, seven entries, the path above the page, the person and the theme
   await expect(page.getByTestId('path-bar').getByTestId('theme-toggle')).toBeVisible();
   await expect(page.getByTestId('path-bar').getByTestId('user-menu')).toBeVisible();
 
-  // Every entry leads to a page inside the same shell, and is then the current one;
-  // the path says the section once, as the page.
-  for (const entry of ENTRIES.slice(1)) {
-    await nav.getByRole('link', { name: entry }).click();
-    await expect(nav.getByRole('link', { name: entry })).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
-    await expect(path.locator('[aria-current="page"]')).toHaveText(entry);
-    await expect(path.getByRole('link')).toHaveCount(1);
-  }
+  // An entry leads to a page inside the same shell, and is then the current one; the
+  // path says the section once, as the page. That every entry has its page, and which
+  // paths mark which entry, is `tests/unit/app/shell-and-vocabulary.test.ts`.
+  await nav.getByRole('link', { name: 'Missions' }).click();
+  await expect(nav.getByRole('link', { name: 'Missions' })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+  await expect(path.locator('[aria-current="page"]')).toHaveText('Missions');
+  await expect(path.getByRole('link')).toHaveCount(1);
   // A page under a section: the section is a link, the page is the last word.
   await page.goto('/missions/new');
   await expect(path.getByRole('link', { name: 'Missions' })).toBeVisible();
@@ -329,103 +330,6 @@ test('the theme has three states, is kept across a reload and is rendered by the
   await page.getByTestId('settings-theme').getByRole('button', { name: 'System' }).click();
   await expect(html).not.toHaveAttribute('data-theme');
   expect((await context.cookies()).some((c) => c.name === 'vaubaan_theme')).toBe(false);
-});
-
-test('Settings leads a person to their own pages and an administrator to the gateway’s', async ({
-  page,
-  browser,
-  request,
-}) => {
-  await signIn(page, '/settings');
-  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
-  const local = page.getByRole('navigation', { name: 'Settings' });
-  // Connected apps were retired with the management door (an agent prepares missions
-  // through the Vaubaan account now).
-  await expect(local.getByRole('link')).toHaveText(['Preferences', 'Notifications']);
-  await expect(page.getByText('Administration')).toHaveCount(0);
-  // The component gallery is not offered to someone who does not administer…
-  await expect(page.getByTestId('settings-interface-reference')).toHaveCount(0);
-  await expect(page.getByRole('main')).not.toContainText('Interface reference');
-  // …and Administration, opened by its address, says so inside the same shell.
-  await page.goto('/admin');
-  const refused = page.getByTestId('not-administrator');
-  await expect(refused).toContainText('You do not administer this gateway');
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveCount(7);
-  await expect(page.getByTestId('user-menu')).toBeVisible();
-  await expect(page.getByTestId('build-footer')).toBeVisible();
-  await snap(page, 'not-administrator');
-  await refused.getByRole('link', { name: 'Go to Now' }).click();
-  await expect(page).toHaveURL(new RegExp(`^${PUBLIC_URL}/$`));
-
-  // An administrator: the same shell, the global navigation stays, Administration is listed.
-  await signInAs(request, E2E_OPERATOR);
-  const context = await browser.newContext();
-  await routeToInstance(context);
-  const ops = await context.newPage();
-  await ops.goto(`${PUBLIC_URL}/auth/login?return_to=/settings`);
-  // An administrator always gives the gateway's own second factor.
-  await passSecondFactor(ops, request, E2E_OPERATOR.email);
-  const admin = ops.getByRole('navigation', { name: 'Settings' });
-  await expect(admin.getByRole('link')).toHaveText([
-    'Preferences',
-    'Notifications',
-    'Setup',
-    'Sign-in',
-    'People',
-    'Teams',
-    'Telemetry',
-    'Encryption',
-    'Plugins',
-  ]);
-  // An administrator is offered the interface reference, under Administration.
-  await expect(ops.getByTestId('settings-interface-reference')).toContainText(
-    'Interface reference',
-  );
-  await admin.getByRole('link', { name: 'People' }).click();
-  await expect(ops).toHaveURL(/\/admin\/users$/);
-  const main = ops.getByRole('navigation', { name: 'Main' });
-  await expect(main.getByRole('link', { name: 'Settings' })).toHaveAttribute(
-    'aria-current',
-    'page',
-  );
-  await expect(main.getByRole('link', { name: 'Missions' })).toBeVisible();
-  await expect(
-    ops.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'People' }),
-  ).toHaveAttribute('aria-current', 'page');
-  // People: one line each, the administrator said in words, no button on one's own line.
-  const self = ops.getByTestId('people').getByRole('row').filter({ hasText: E2E_OPERATOR.email });
-  await expect(self).toContainText('you');
-  await expect(self).toContainText('admin');
-  await expect(self.getByRole('button')).toHaveCount(0);
-  await snap(ops, 'settings-administration');
-
-  // Setup is a checklist that says what is done and what is left, and who administers.
-  await admin.getByRole('link', { name: 'Setup' }).click();
-  await expect(ops).toHaveURL(/\/admin$/);
-  await expect(ops.getByRole('heading', { name: 'Setup', level: 1 })).toBeVisible();
-  const checklist = ops.getByTestId('setup-checklist');
-  await expect(checklist).toContainText(/\d of \d done/);
-  await expect(checklist.getByTestId('setup-sign-in')).toContainText('Sign-in through');
-  await expect(checklist.getByTestId('setup-sign-in')).toContainText('done');
-  await expect(checklist.getByTestId('setup-address')).toContainText('gateway.e2e.test');
-  // No service needs an OAuth client declared by an administrator: no step for it.
-  await expect(checklist.getByTestId('setup-oauth-clients')).toHaveCount(0);
-  // The one thing left to do carries the page's one primary action.
-  await expect(checklist.locator('a[data-variant="primary"]')).toHaveCount(1);
-  await ops.goto('/accounts');
-  const gmail = ops.getByTestId('service-gmail');
-  await expect(gmail).not.toContainText('OAuth client');
-  await gmail.getByRole('link').click();
-  await expect(ops).toHaveURL(/\/accounts\/new\/gmail$/);
-  // Its connect page is the connect form, with nothing for an administrator to declare.
-  await expect(ops.getByTestId('oauth-client-missing')).toHaveCount(0);
-  await ops.goto('/admin');
-  // The rule is readable by who it names: the listed email, and who it resolves to today.
-  const rule = ops.getByTestId('administrators');
-  await expect(rule).toContainText(E2E_OPERATOR.email);
-  await expect(rule).toContainText('Cannot read a key');
-  await snap(ops, 'settings-setup');
-  await context.close();
 });
 
 test('the gallery shows every component in both themes', async ({ page }) => {

@@ -14,13 +14,15 @@
  * was derived, never stored, so the same client with the same token is served
  * again and Joan's mission reads active.
  *
- * The second test is the ownership loop: transfer to a team, the team
- * empties, the account has no owner, the administrator names one.
+ * The second test is the ownership loop through its dialogs and forms: transfer
+ * to a team, the team empties, the administrator names an owner. The rules are
+ * `tests/integration/authority/ownership.test.ts` and `handlers.test.ts`.
  *
- * The third is a disconnection under a two-account mission: the mission
- * loses that account only (ADR orphaned-missions-and-ownerless-connections,
- * amendment 2026-10-21) — refused `account-revoked` there, served on the
- * other, and its page says which account is gone.
+ * The third is a disconnection under a two-account mission, through its dialog:
+ * the mission's page says which account is gone, and "Remove from mission" is an
+ * edit (ADR orphaned-missions-and-ownerless-connections, amendment 2026-10-21).
+ * What the door answers on each account is
+ * `tests/integration/authority/revoked-account-drops-its-part.test.ts`.
  */
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
@@ -457,10 +459,6 @@ test('transfer to a group; the group empties; the operator reassigns the account
     'Nobody left',
   );
 
-  // Nobody owns it: it left the former owner's list.
-  await ines.goto('/accounts');
-  await expect(ines.getByText(accountName)).toHaveCount(0);
-
   // ── The administrator names a new owner ─────────────────────────────────
   // Setup says so, and leads there.
   await ops.goto('/admin');
@@ -477,11 +475,6 @@ test('transfer to a group; the group empties; the operator reassigns the account
   await expect(ops.getByText(`${accountName} has a new owner`)).toBeVisible();
   // Every account has an owner again: the region is gone.
   await expect(ops.getByTestId('ownerless-accounts-section')).toHaveCount(0);
-
-  await ines.goto(`/accounts/${accountId}`);
-  await expect(ines.getByRole('heading', { name: accountName, level: 1 })).toBeVisible();
-  await expect(ines.getByText('you own it').first()).toBeVisible();
-  await expect(ines.getByRole('link', { name: 'Give access', exact: true })).toBeVisible();
 });
 
 test('disconnecting one account of a two-account mission takes that account only: the mission keeps running on the other', async ({
@@ -497,13 +490,7 @@ test('disconnecting one account of a two-account mission takes that account only
     account_id: string;
     mission_id: string;
     mission_name: string;
-    token: string;
   };
-  const executor = (agent = await connectAgent(scenario.token));
-  const tools = await executor.listTools();
-  expect(tools.some((name) => name.startsWith('github__'))).toBe(true);
-  expect(tools.some((name) => name.startsWith('supabase__'))).toBe(true);
-
   // ── The owner disconnects the GitHub account ────────────────────────────
   const ines = await browserOf(
     browser,
@@ -525,28 +512,7 @@ test('disconnecting one account of a two-account mission takes that account only
   await expect(missions).toContainText('Lost an account');
   await expect(missions).not.toContainText('Needs an owner');
 
-  // ── The executor: refused on GitHub with the reason, still served elsewhere ──
-  const refused = await executor.call('github__get_file_contents', {
-    owner: 'acme',
-    repo: 'app',
-    path: 'README.md',
-  });
-  if (refused.outcome !== 'refused') throw new Error('a call through a lost account passed');
-  expect(refused.refusal).toMatchObject({
-    code: 'account-revoked',
-    cause: 'account-revoked',
-    final: true,
-  });
-  expect(refused.refusal.hint).toContain('other accounts');
-  const after = await executor.listTools();
-  expect(after.some((name) => name.startsWith('github__'))).toBe(false);
-  expect(after.some((name) => name.startsWith('supabase__'))).toBe(true);
-
   // ── The mission page says which account is gone, and that it never comes back ──
-  await ines.goto('/missions');
-  await expect(ines.getByRole('row').filter({ hasText: scenario.mission_name })).toContainText(
-    'Lost an account',
-  );
   await ines.goto(`/missions/${scenario.mission_id}`);
   await expect(ines.getByTestId('orphan-callout')).toHaveCount(0);
   // No banner: the account's own card says it, red and folded to one line.

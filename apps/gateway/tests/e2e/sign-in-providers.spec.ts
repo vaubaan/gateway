@@ -47,10 +47,6 @@ async function nextGithubUser(request: APIRequestContext, user: typeof GUEST): P
   if (!res.ok()) throw new Error(`github/next-user answered ${res.status()}`);
 }
 
-async function signOut(page: Page): Promise<void> {
-  await page.context().clearCookies();
-}
-
 test.beforeEach(async ({ context, request }) => {
   await cleanup(request);
   await routeToInstance(context);
@@ -60,7 +56,8 @@ test.afterEach(async ({ request }) => {
   await cleanup(request);
 });
 
-test('an administrator adds GitHub, an invited address signs in through it, and it is removed again', async ({
+test('an administrator adds GitHub, tests it, switches it on, the sign-in page offers it, and it is removed again', async ({
+  browser,
   page,
   request,
 }) => {
@@ -125,55 +122,27 @@ test('an administrator adds GitHub, an invited address signs in through it, and 
   await expect(page.getByTestId('waiver-github')).toBeVisible();
 
   // Signed out, the sign-in page offers both providers.
-  await signOut(page);
-  await page.goto('/login');
-  const buttons = page
+  const visitor = await browser.newContext();
+  await routeToInstance(visitor);
+  const login = await visitor.newPage();
+  await login.goto('/login');
+  const buttons = login
     .getByTestId('sign-in-providers')
     .getByRole('link', { name: /^Continue with / });
   await expect(buttons).toHaveText(['Continue with idp.e2e.test', 'Continue with GitHub']);
-  await snap(page, 'login-two-providers');
+  await snap(login, 'login-two-providers');
+  await visitor.close();
+  // Who it admits (an uninvited address refused, admitted once invited from People) is
+  // `tests/integration/auth/sign-in-providers.test.ts`.
 
-  // An address nobody invited is refused, with the reason.
-  await nextGithubUser(request, GUEST);
-  await page.getByRole('link', { name: 'Continue with GitHub' }).click();
-  await expect(page.getByTestId('login-error')).toContainText('not invited');
-
-  // The operator invites it from People.
-  await signInAs(request, E2E_OPERATOR);
-  await page.goto('/login');
-  await page.getByRole('link', { name: 'Continue with idp.e2e.test' }).click();
-  await passSecondFactor(page, request, E2E_OPERATOR.email);
-  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
-  await page.goto('/admin/users');
-  await page.getByLabel('Email address').fill(GUEST.email);
-  await page.getByRole('button', { name: 'Invite' }).click();
-  await expect(page.getByTestId('invitation-list')).toContainText(GUEST.email);
-  await expect(page.getByTestId('invitations')).toContainText('not yet');
-  await expect(page.getByTestId('people')).toContainText('Signed in with');
-  await snap(page, 'settings-people');
-
-  // Invited, the GitHub account is admitted: one more person, signed in with GitHub.
-  await signOut(page);
-  await nextGithubUser(request, GUEST);
-  await page.goto('/login');
-  await page.getByRole('link', { name: 'Continue with GitHub' }).click();
-  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
-
-  // The operator removes GitHub: asked first, with the person it concerns.
-  await signOut(page);
-  await signInAs(request, E2E_OPERATOR);
-  await page.goto('/login');
-  await page.getByRole('link', { name: 'Continue with idp.e2e.test' }).click();
-  await passSecondFactor(page, request, E2E_OPERATOR.email);
-  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
-  await page.goto('/admin/users');
-  await expect(page.getByTestId('people')).toContainText(GUEST.login);
-  await expect(page.getByTestId('invitations')).toContainText('yes');
+  // The operator removes GitHub: asked first, with who it concerns.
   await page.goto('/admin/identity-provider');
   await page.getByRole('button', { name: 'Remove GitHub' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('1 person has signed in through it');
+  await expect(dialog).toContainText('Nobody has signed in through it yet.');
   await dialog.getByRole('button', { name: 'Remove' }).click();
-  await expect(page.getByTestId('idp-removed')).toContainText('their sessions are over');
+  await expect(page.getByTestId('idp-removed')).toContainText(
+    'Nobody else had signed in through it.',
+  );
   await expect(page.getByTestId('sign-in-providers').getByRole('row')).toHaveCount(2);
 });

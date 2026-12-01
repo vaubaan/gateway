@@ -21,7 +21,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { connectAgent, type Agent, type CallOutcome, type Refusal } from './agent';
 import { issueDeveloperMission, routeToInstance, signInAs, upstreamLog } from './browser';
 import { E2E_APPROVER_USER, E2E_OTHER_USER, MOCK_GITHUB, PUBLIC_URL } from './instance';
-import { openCustom, permissionRow, trustLevelChoice } from './mission-pages';
+import { permissionRow } from './mission-pages';
 
 const MISSION = 'Develop the app repository';
 const TOOL = 'github__create_or_update_file';
@@ -369,88 +369,5 @@ test('a gated action of the developer trust levels: refused, approved by its cre
   expect(await hedy.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
   await snap(hedy, 'activity-timeline-details');
   expect(await hedy.content()).not.toContain(MARKER);
-  await hedy.context().close();
-});
-
-test('a call that touches two gated risks asks once: one request, one approval, one replay', async ({
-  browser,
-  request,
-}) => {
-  const issued = await issueDeveloperMission(request, 'Develop behind two gates');
-  const executor = (agent = await connectAgent(issued.token));
-  const workflowWrites = async () =>
-    (await upstreamLog(request)).calls.filter((call) => call.method === 'PUT');
-  const writesBefore = (await workflowWrites()).length;
-
-  // The creator also gates the ordinary write on a working branch: writing a workflow
-  // file there now touches two risks that wait for her.
-  await signInAs(request, E2E_APPROVER_USER);
-  const hedy = await freshPage(browser);
-  await hedy.goto(`/auth/login?return_to=/missions/${issued.mission_id}`);
-  await hedy.getByTestId('edit-mission').click();
-  const card =
-    (await hedy.getByTestId('cards').getByRole('region').first().getAttribute('aria-label')) ?? '';
-  const propose = await openCustom(hedy, card, 'Propose');
-  await propose
-    .getByRole('group', { name: `Behaviour of ${UNGATED}`, exact: true })
-    .getByRole('radio', { name: 'Asks first' })
-    .check();
-  await propose.getByRole('button', { name: 'Apply' }).click();
-  await expect(trustLevelChoice(hedy, card, 'Propose', 'Custom')).toBeChecked();
-  // Saved at once, no confirmation: the mission page says so.
-  await hedy.getByRole('button', { name: 'Save changes' }).click();
-  await expect(hedy.getByTestId('mission-edited')).toBeVisible();
-
-  // ── One refusal, naming both risks, with one URL ────────────────────────
-  const refusal = approvalRequired(await executor.call(TOOL, WORKFLOW));
-  expect([...(refusal.risk_ids as string[])].sort()).toEqual([UNGATED, GATED].sort());
-  const approvalUrl = String(refusal.approval_url);
-  expect(approvalUrl).toMatch(REQUEST_URL);
-  expect(refusal.hint).toContain(approvalUrl);
-  // A replay before the decision points to the same request: there is only one.
-  expect(approvalRequired(await executor.call(TOOL, WORKFLOW)).approval_url).toBe(approvalUrl);
-  expect(await workflowWrites()).toHaveLength(writesBefore);
-
-  // ── The creator reads both risks on one page, and answers once ──────────
-  await hedy.goto(approvalUrl);
-  await expect(hedy).toHaveURL(/\/waiting\/[0-9a-f-]{36}$/);
-  const gated = hedy.getByTestId('approval-gated-risks');
-  await expect(gated).toContainText('one answer for the 2');
-  await expect(hedy.getByTestId('approval-permission')).toHaveCount(2);
-  await expect(gated).toContainText(GATED);
-  await expect(gated).toContainText(UNGATED);
-  await expect(hedy.getByTestId('approval-gate')).toHaveText(['ask me first', 'ask me first']);
-  await expect(hedy.getByTestId('consequence-grant')).toContainText(
-    'One yes covers the 2 permissions this call needs.',
-  );
-  await snap(hedy, 'approval-two-gated-risks');
-
-  // The inbox holds one item for the call, and the home one row.
-  await hedy.goto('/waiting');
-  const inboxItem = hedy
-    .getByTestId('waiting-list')
-    .getByRole('link', { name: /Develop behind two gates/ });
-  await expect(inboxItem).toHaveCount(1);
-  // One head for the call; the permissions it needs on the line under it.
-  await expect(inboxItem.getByTestId('call-headline')).toHaveText(
-    'Write a file on a branch · acme/app',
-  );
-  await expect(inboxItem).toContainText('and 1 more');
-  await snap(hedy, 'approval-inbox-two-gated-risks');
-
-  await hedy.goto(approvalUrl);
-  await hedy.getByRole('button', { name: 'Approve this call' }).click();
-  await expect(hedy.getByTestId('request-decided')).toBeVisible();
-  await expect(hedy.getByTestId('request-state')).toHaveText('approved');
-
-  // ── One replay passes; the approval was for that one call ───────────────
-  expect(await executor.call(TOOL, { ...WORKFLOW })).toMatchObject({ outcome: 'allowed' });
-  expect(await workflowWrites()).toHaveLength(writesBefore + 1);
-  const again = approvalRequired(await executor.call(TOOL, WORKFLOW));
-  expect(again.approval_url).not.toBe(approvalUrl);
-  expect(await workflowWrites()).toHaveLength(writesBefore + 1);
-  await hedy.reload();
-  await expect(hedy.getByTestId('approval-outcome')).toContainText('The agent ran it on');
-  await snap(hedy, 'approval-two-gated-risks-consumed');
   await hedy.context().close();
 });

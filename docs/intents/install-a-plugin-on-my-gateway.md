@@ -57,7 +57,7 @@ spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
 
 status: implemented
 requires: plugin
-anchors: apps/gateway/src/app/admin/(guarded)/plugins/catalog/page.tsx, apps/gateway/src/app/admin/(guarded)/plugins/catalog/catalog-view.tsx, apps/gateway/tests/unit/app/admin-plugins.test.tsx, apps/gateway/tests/e2e/admin-plugins.spec.ts
+anchors: apps/gateway/src/app/admin/(guarded)/plugins/catalog/page.tsx, apps/gateway/src/app/admin/(guarded)/plugins/catalog/catalog-view.tsx, apps/gateway/tests/unit/app/admin-plugins.test.tsx, apps/gateway/tests/unit/app/settings-pages.test.tsx
 spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
 
 ### Install a catalog plugin in one click

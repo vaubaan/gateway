@@ -5,8 +5,9 @@
  * registry, and what it draws beside the frame is compared with the site's own
  * render of `/plugins/<id>` (`apps/website`'s `PluginPageView`) for the same
  * plugin: the same sections and headings, the same permission rows in the same
- * order. Then the instance's strip, the links under `docs.url`, and a plugin the
- * registry holds in another version (as a pinned one is) showing its own catalog.
+ * order. Then the instance's strip, the links under `docs.url`, a plugin the
+ * registry holds in another version (as a pinned one is) showing its own catalog, and
+ * `/reference` itself: one line per service with its catalog's size and version.
  */
 import { isValidElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -33,6 +34,7 @@ const request = vi.hoisted(() => ({ headers: new Headers() }));
 vi.mock('next/headers', () => ({ headers: async () => request.headers }));
 
 const PAGE = `${appDir('(app)')}/reference/[id]/page.tsx`;
+const INDEX = `${appDir('(app)')}/reference/page.tsx`;
 const DOCS_URL = 'https://docs.example.test/docs';
 
 let root: GatewayRoot;
@@ -173,5 +175,24 @@ describe('/reference/<id> is the site’s page of the plugin', () => {
   it('answers "not found" for a service the instance does not run', async () => {
     await signedIn();
     expect((await renderPage(PAGE, { id: 'no-such-service' })).kind).toBe('not-found');
+  });
+});
+
+describe('/reference lists every service the instance runs', () => {
+  it('one line each, from the registry: its catalog’s size and its plugin’s version, none pinned', async () => {
+    await signedIn();
+    const outcome = await renderPage(INDEX);
+    if (outcome.kind !== 'returned' || !isValidElement<{ children: ReactNode }>(outcome.value)) {
+      throw new Error(`/reference did not render: ${outcome.kind}`);
+    }
+    const html = renderToStaticMarkup(<>{outcome.value.props.children}</>);
+    const github = words(html.slice(html.indexOf('data-testid="service-github"')));
+    expect(github).toContain(`${githubPlugin.catalog.risks.length} permissions`);
+    expect(github).toContain(`${githubPlugin.catalog.macro_actions?.length ?? 0} macro-actions`);
+    expect(github).toContain(`${githubPlugin.tools.length} tools`);
+    expect(github).toContain(`plugin ${githubPlugin.version}`);
+    expect(html).toContain('href="/reference/supabase"');
+    // A bundled plugin carries no "pinned" tag.
+    expect(html).not.toContain('data-testid="plugin-pinned"');
   });
 });
