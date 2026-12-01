@@ -1,6 +1,6 @@
 ---
 title: PostHog's tools call its REST API, under the names of its MCP server, in the region of the account
-status: proposed
+status: accepted
 date: 2026-12-01
 author: drafted with Claude
 ---

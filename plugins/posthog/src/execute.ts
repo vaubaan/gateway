@@ -54,13 +54,22 @@ export async function executePosthog(
 }
 
 /**
- * One resource per project the key reaches : the organizations of the key's
- * user (`GET /api/users/@me/`), then the projects of each
- * (`GET /api/organizations/<id>/projects/`). An organization whose projects
- * the key may not read (a key limited to other projects) is passed over.
+ * One resource per project the key reaches. A key limited to some projects
+ * names them itself (`scoped_teams` of `GET /api/personal_api_keys/@current/`,
+ * which any personal key may read) : PostHog refuses such a key every
+ * organization-level route, the project list included (`APIScopePermission`,
+ * "API keys with scoped projects are only supported on project-based
+ * endpoints"), so their names come from the user's current organization
+ * (`GET /api/users/@me/`), else the id stands for the name. Any other key :
+ * the organizations of the key's user, then the projects of each
+ * (`GET /api/organizations/<id>/projects/`) ; an organization the key may not
+ * read (a key limited to another organization) is passed over.
  */
 export async function discoverPosthogResources(ctx: AccountContext): Promise<readonly Resource[]> {
+  const key = await request(ctx, 'GET', '/api/personal_api_keys/@current/', isRecord);
   const me = await request(ctx, 'GET', '/api/users/@me/', isRecord);
+  const limitedTo = isList(key.scoped_teams) ? key.scoped_teams : [];
+  if (limitedTo.length > 0) return projectsOfLimitedKey(limitedTo, me);
   const organizations = (isList(me.organizations) ? me.organizations : [])
     .map((o) => (isRecord(o) && typeof o.id === 'string' ? o.id : null))
     .filter((id): id is string => id !== null && /^[0-9a-f-]{36}$/i.test(id))
@@ -90,6 +99,31 @@ export async function discoverPosthogResources(ctx: AccountContext): Promise<rea
     }
   }
   return resources;
+}
+
+/** The projects a key limited to some names, with their names from the user's current organization. */
+function projectsOfLimitedKey(
+  limitedTo: readonly unknown[],
+  me: Readonly<Record<string, unknown>>,
+): Resource[] {
+  const names = new Map<string, string>();
+  const organization = isRecord(me.organization) ? me.organization : {};
+  for (const team of isList(organization.teams) ? organization.teams : []) {
+    if (!isRecord(team)) continue;
+    const ref = numericId(team.id);
+    if (ref !== null && typeof team.name === 'string' && team.name !== '') {
+      names.set(ref, team.name);
+    }
+  }
+  return limitedTo.slice(0, MAX_PROJECTS_PER_ORGANIZATION).map((id) => {
+    const ref = numericId(id);
+    if (ref === null) {
+      throw new UpstreamProtocolError(
+        `${SERVICE_ID}: a project the key is limited to is not numeric`,
+      );
+    }
+    return { service: SERVICE_ID, ref, displayName: names.get(ref) ?? ref };
+  });
 }
 
 function isForbidden(error: unknown): boolean {

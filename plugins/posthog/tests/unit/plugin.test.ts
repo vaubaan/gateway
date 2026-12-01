@@ -335,6 +335,7 @@ describe('executePosthog with mockFetch', () => {
     const org1 = '0189aaaa-0000-4000-8000-000000000001';
     const org2 = '0189aaaa-0000-4000-8000-000000000002';
     const fetch = mockFetch([
+      { url: `${US}/api/personal_api_keys/@current/`, body: { scoped_teams: [] } },
       {
         url: `${US}/api/users/@me/`,
         body: { email: 'me@acme.com', organizations: [{ id: org1 }, { id: org2 }] },
@@ -348,5 +349,24 @@ describe('executePosthog with mockFetch', () => {
     expect(await posthogPlugin.discoverResources(ctx(fetch))).toEqual([
       { service: SERVICE_ID, ref: '12345', displayName: 'Acme web' },
     ]);
+  });
+
+  test('a key limited to some projects lists those, never asking the organization (PostHog refuses it)', async () => {
+    const org = '0189aaaa-0000-4000-8000-000000000001';
+    const fetch = mockFetch([
+      { url: `${US}/api/personal_api_keys/@current/`, body: { scoped_teams: [12345, 67890] } },
+      {
+        url: `${US}/api/users/@me/`,
+        body: {
+          organizations: [{ id: org }],
+          organization: { id: org, teams: [{ id: 12345, name: 'Acme web' }] },
+        },
+      },
+    ]);
+    expect(await posthogPlugin.discoverResources(ctx(fetch))).toEqual([
+      { service: SERVICE_ID, ref: '12345', displayName: 'Acme web' },
+      { service: SERVICE_ID, ref: '67890', displayName: '67890' },
+    ]);
+    expect(fetch.calls.some((c) => c.url.includes('/organizations/'))).toBe(false);
   });
 });

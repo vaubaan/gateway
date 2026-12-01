@@ -50,11 +50,18 @@ why not PostHog's MCP server: ADR
   "check the key, or choose the region".
 - **Scopes are per family, write includes read**: a missing scope is a 403 naming it, thrown as
   `UpstreamAuthError(403)`; the account is not expired by it.
-- **`version` on a flag**: once a flag has been edited (`filters.version` 2), PostHog refuses a
-  change without the `version` of the latest read; the agent reads the flag, then passes it.
-- **Discovery passes over an organization answering 403** (a key limited to another
-  organization's projects); a key that reaches no project lists none, and the account has nothing
-  to select.
+- **`version` on a flag**: a flag carries a top-level `version` (1 at creation, +1 per change,
+  seen live 2026-12-01); PostHog refuses a change without the `version` of the latest read once
+  the flag has been edited, so the agent reads the flag, then passes it.
+- **A key limited to some projects is refused every organization-level route** (403 "API keys
+  with scoped projects are only supported on project-based endpoints", PostHog's
+  `APIScopePermission`), the organization's project list included. Discovery therefore reads the
+  key first (`/api/personal_api_keys/@current/`, open to any personal key): its `scoped_teams` are
+  the projects, named from `@me`'s current organization, else by their id. Any other key: the
+  projects of each organization, passing over one answering 403 (a key limited to another
+  organization); a key that reaches no project lists none.
+- **Identifiers seen live** (2026-12-01): a project's `id` is a JSON number (`377489`), equal to
+  its `project_id` and to its environment's id; an organization's id is a UUID-shaped string.
 - SQL draws on the key's hourly query budget and is rate-limited (2400/hour, "API overview"); a
   429 is thrown as `UpstreamHttpError`.
 
