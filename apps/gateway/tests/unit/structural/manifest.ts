@@ -357,7 +357,7 @@ export const INVARIANTS: readonly Invariant[] = [
       },
       {
         file: `${UNIT}/server/auth/mutation-guard/origin.test.ts`,
-        tests: ['refuses %s, and writes nothing'],
+        tests: ['refuses another origin, and writes nothing'],
       },
       {
         file: `${UNIT}/server/auth/mutation-guard/session.test.ts`,

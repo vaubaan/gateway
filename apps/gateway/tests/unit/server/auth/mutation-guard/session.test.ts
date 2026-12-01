@@ -7,8 +7,15 @@
  * A refusal writes nothing, so the first two refusals share one rig; each
  * still starts from the state the rig was built in: after every test, the
  * store is compared with it, the sessions the tests sign in with left out
- * (each test creates its own, and no verdict reads another's). Revoking the
- * bootstrap token writes: that test gets a fresh rig.
+ * (each test creates its own, and no verdict reads another's).
+ *
+ * The revoked bootstrap session is a property of the authenticator every
+ * handler goes through (`guardMutation`, then `authorize()`,
+ * `src/server/auth/guard.ts`): it is proved once per role, a user endpoint and
+ * an operator endpoint, each on a fresh rig since revoking the token writes. The
+ * per-handler tests above show each handler takes that path (it refuses no
+ * session and the wrong role through it); the page guards prove the same for
+ * their session helpers (`tests/unit/app/*-guard.test.ts`).
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -60,6 +67,13 @@ describe('the mutation guard refuses a missing or wrong session', () => {
   });
 });
 
+/** The first mutation of each role that reads a session. */
+const ONE_PER_ROLE = (['user', 'operator'] as const).map((role) => {
+  const entry = SESSION_GUARDED.find(([, mutation]) => mutation.role === role);
+  if (!entry) throw new Error(`no mutation of the role ${role}`);
+  return entry;
+});
+
 describe('the mutation guard refuses a revoked bootstrap session', () => {
   let rig: Rig;
   beforeEach(async () => {
@@ -69,7 +83,7 @@ describe('the mutation guard refuses a revoked bootstrap session', () => {
     await rig.root.close();
   });
 
-  describe.each(SESSION_GUARDED)('%s', (_name, mutation) => {
+  describe.each(ONE_PER_ROLE)('%s', (_name, mutation) => {
     it('refuses a bootstrap session once the token is revoked, and writes nothing', async () => {
       const cookie = await bootstrapCookie(rig.root);
       await rig.root.auth.bootstrap.revoke();

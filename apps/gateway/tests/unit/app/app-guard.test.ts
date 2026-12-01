@@ -7,9 +7,16 @@
  * guard fails here. Pages are called as the plain async functions they are,
  * over the real composition root (`:memory:` store); only `next/headers` is
  * replaced, to carry the request cookie.
+ *
+ * The session helpers and the routes get a fresh root per test (a route lets a
+ * user through to its handler, which may write). The pages only render: they
+ * share one root, and after each page test the store is compared with the state
+ * it was built in, the people and sessions the tests sign in with left out. A
+ * revoked bootstrap session is proved once, at the session helpers every page
+ * calls first.
  */
 import { readFileSync } from 'node:fs';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NeedsUser } from '@/components/auth/NeedsUser';
 import { currentUser, requirePrincipal } from '@/lib/auth/session';
@@ -111,6 +118,20 @@ const PARAMS = {
   file: 'no-such-file.png',
 };
 
+/** Every row of every table but the people and sessions a test signs in with, as text. */
+function storeContentOf(root: GatewayRoot): string {
+  const tables = root.store.db
+    .prepare<[], { name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+    )
+    .all()
+    .map((table) => table.name)
+    .filter((name) => name !== 'users' && name !== 'web_sessions');
+  return JSON.stringify(
+    tables.map((name) => [name, root.store.db.prepare(`SELECT * FROM "${name}"`).all()]),
+  );
+}
+
 function isNeedsUser(outcome: Outcome): boolean {
   if (outcome.kind !== 'returned') return false;
   const { value } = outcome;
@@ -120,17 +141,14 @@ function isNeedsUser(outcome: Outcome): boolean {
 describe('the human surface authenticates in every page and route', () => {
   let root: GatewayRoot;
 
-  beforeEach(async () => {
+  async function freshRoot(): Promise<void> {
     request.headers = new Headers();
     root = await getRoot({
       loadConfig: () => loadInstanceConfig({ env: validEnv({ VAUBAAN_PUBLIC_URL: PUBLIC_URL }) }),
       logWrite: () => undefined,
       ...memoryStoreDeps,
     });
-  });
-  afterEach(async () => {
-    await resetRoot();
-  });
+  }
 
   function present(setCookie: string): void {
     request.headers = new Headers({ cookie: setCookie.split(';')[0] ?? '' });
@@ -156,6 +174,9 @@ describe('the human surface authenticates in every page and route', () => {
   }
 
   describe('the session helpers', () => {
+    beforeEach(freshRoot);
+    afterEach(resetRoot);
+
     it('send a visitor with no session to the sign-in', async () => {
       for (const helper of [requirePrincipal, currentUser, currentActor]) {
         expect(await outcomeOf(helper)).toEqual({ kind: 'redirect', to: '/login' });
@@ -203,65 +224,80 @@ describe('the human surface authenticates in every page and route', () => {
     }
   });
 
-  describe.each(PAGES)('page $name', ({ path, name }) => {
-    const forAnySession = PAGES_FOR_ANY_SESSION.includes(name);
-    const leadsTo = REDIRECTING_PAGES[name];
-
-    it('calls a session helper before it reads anything from the root', () => {
-      const source = readFileSync(path, 'utf8');
-      const guard = source.search(PAGE_GUARD);
-      expect(guard).toBeGreaterThan(-1);
-      // The bare principal would let a page forget the "no session" case.
-      expect(source).not.toMatch(/currentPrincipal|getRoot/);
-      const firstRootUse = source.search(/\broot\.[a-zA-Z]/);
-      if (firstRootUse !== -1) expect(firstRootUse).toBeGreaterThan(guard);
+  describe('the pages, on one root they leave as they found it', () => {
+    let pristine: string;
+    beforeAll(async () => {
+      await freshRoot();
+      // The home and Settings › Notifications create the instance's push keys on their first
+      // render, once for the instance's life: made here, they are part of the state compared.
+      await root.notifications.vapid.publicKey();
+      pristine = storeContentOf(root);
     });
-
-    it('renders nothing for a visitor with no session', async () => {
-      expect(await renderPage(path, PARAMS)).toEqual({ kind: 'redirect', to: '/login' });
+    beforeEach(() => {
+      request.headers = new Headers();
     });
-
-    it('renders nothing for a bootstrap session whose token was revoked', async () => {
-      await signInBootstrap();
-      await root.auth.bootstrap.revoke();
-      expect(await renderPage(path, PARAMS)).toEqual({ kind: 'redirect', to: '/login' });
+    afterEach(() => {
+      expect(storeContentOf(root), 'a page wrote to the store').toBe(pristine);
     });
+    afterAll(resetRoot);
 
-    it(
-      leadsTo
-        ? 'leads any session to the page it stands for'
-        : forAnySession
-          ? 'renders for the bootstrap operator'
-          : 'renders only <NeedsUser /> for the bootstrap operator',
-      async () => {
-        await signInBootstrap();
+    describe.each(PAGES)('page $name', ({ path, name }) => {
+      const forAnySession = PAGES_FOR_ANY_SESSION.includes(name);
+      const leadsTo = REDIRECTING_PAGES[name];
+
+      it('calls a session helper before it reads anything from the root', () => {
+        const source = readFileSync(path, 'utf8');
+        const guard = source.search(PAGE_GUARD);
+        expect(guard).toBeGreaterThan(-1);
+        // The bare principal would let a page forget the "no session" case.
+        expect(source).not.toMatch(/currentPrincipal|getRoot/);
+        const firstRootUse = source.search(/\broot\.[a-zA-Z]/);
+        if (firstRootUse !== -1) expect(firstRootUse).toBeGreaterThan(guard);
+      });
+
+      it('renders nothing for a visitor with no session', async () => {
+        expect(await renderPage(path, PARAMS)).toEqual({ kind: 'redirect', to: '/login' });
+      });
+
+      it(
+        leadsTo
+          ? 'leads any session to the page it stands for'
+          : forAnySession
+            ? 'renders for the bootstrap operator'
+            : 'renders only <NeedsUser /> for the bootstrap operator',
+        async () => {
+          await signInBootstrap();
+          const outcome = await renderPage(path, PARAMS);
+          if (leadsTo) {
+            expect(outcome.kind).toBe('redirect');
+            expect(outcome.kind === 'redirect' && outcome.to.split('?')[0]).toBe(leadsTo);
+            await signInUser('ada');
+            expect(await renderPage(path, PARAMS)).toMatchObject({ kind: 'redirect' });
+            return;
+          }
+          // A page for any session that is addressed by id answers "not found" for an unknown one.
+          expect(forAnySession ? ['returned', 'not-found'] : ['returned']).toContain(outcome.kind);
+          expect(isNeedsUser(outcome)).toBe(!forAnySession);
+        },
+      );
+
+      it('answers a signed-in user with the page, or "not found" for an object that does not exist', async () => {
+        await signInUser('ada');
         const outcome = await renderPage(path, PARAMS);
         if (leadsTo) {
-          expect(outcome.kind).toBe('redirect');
-          expect(outcome.kind === 'redirect' && outcome.to.split('?')[0]).toBe(leadsTo);
-          await signInUser('ada');
-          expect(await renderPage(path, PARAMS)).toMatchObject({ kind: 'redirect' });
+          expect(outcome).toMatchObject({ kind: 'redirect' });
           return;
         }
-        // A page for any session that is addressed by id answers "not found" for an unknown one.
-        expect(forAnySession ? ['returned', 'not-found'] : ['returned']).toContain(outcome.kind);
-        expect(isNeedsUser(outcome)).toBe(!forAnySession);
-      },
-    );
-
-    it('answers a signed-in user with the page, or "not found" for an object that does not exist', async () => {
-      await signInUser('ada');
-      const outcome = await renderPage(path, PARAMS);
-      if (leadsTo) {
-        expect(outcome).toMatchObject({ kind: 'redirect' });
-        return;
-      }
-      expect(['returned', 'not-found']).toContain(outcome.kind);
-      expect(isNeedsUser(outcome)).toBe(false);
+        expect(['returned', 'not-found']).toContain(outcome.kind);
+        expect(isNeedsUser(outcome)).toBe(false);
+      });
     });
   });
 
   describe.each(ROUTES)('route $name', ({ path }) => {
+    beforeEach(freshRoot);
+    afterEach(resetRoot);
+
     type RouteHandler = (
       request: Request,
       context: { params: Promise<Record<string, string>> },

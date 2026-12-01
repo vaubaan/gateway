@@ -6,9 +6,16 @@
  * No browser here: `requireOperator()` and each page are called as the plain
  * async functions they are, over the real composition root (`:memory:`
  * store); only `next/headers` is replaced, to carry the request cookie.
+ *
+ * `requireOperator()` gets a fresh root per test (it revokes the bootstrap token,
+ * configures a sign-in provider). The pages and routes are refused or rendered:
+ * they share one root, with the identity provider configured, and after each test
+ * the store is compared with the state it was built in, the people, their groups
+ * and sessions the tests sign in with left out. A revoked bootstrap session is
+ * proved once, at `requireOperator()`, which every page and route calls first.
  */
 import { readFileSync } from 'node:fs';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { requireOperator } from '@/lib/auth/session';
 import { SESSION_COOKIE } from '@/server/auth';
@@ -32,10 +39,25 @@ const GUARDED_DIR = appDir('admin/(guarded)');
 const PAGES = surfaceFiles(GUARDED_DIR, 'page.tsx');
 const ROUTES = surfaceFiles(GUARDED_DIR, 'route.ts');
 
+/** Every row of every table but the people, groups and sessions a test signs in with, as text. */
+function storeContentOf(root: GatewayRoot): string {
+  const signingIn = ['users', 'groups', 'group_members', 'web_sessions'];
+  const tables = root.store.db
+    .prepare<[], { name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+    )
+    .all()
+    .map((table) => table.name)
+    .filter((name) => !signingIn.includes(name));
+  return JSON.stringify(
+    tables.map((name) => [name, root.store.db.prepare(`SELECT * FROM "${name}"`).all()]),
+  );
+}
+
 describe('the Administration surface authorizes in every page and route', () => {
   let root: GatewayRoot;
 
-  beforeEach(async () => {
+  async function freshRoot(): Promise<void> {
     request.headers = new Headers();
     root = await getRoot({
       loadConfig: () =>
@@ -45,10 +67,7 @@ describe('the Administration surface authorizes in every page and route', () => 
       logWrite: () => undefined,
       ...memoryStoreDeps,
     });
-  });
-  afterEach(async () => {
-    await resetRoot();
-  });
+  }
 
   function present(setCookie: string): void {
     request.headers = new Headers({ cookie: setCookie.split(';')[0] ?? '' });
@@ -85,6 +104,9 @@ describe('the Administration surface authorizes in every page and route', () => 
   }
 
   describe('requireOperator()', () => {
+    beforeEach(freshRoot);
+    afterEach(resetRoot);
+
     it('sends a visitor with no session to the bootstrap page while the token is the only way in', async () => {
       expect(await outcomeOf(requireOperator)).toEqual({
         kind: 'redirect',
@@ -154,77 +176,80 @@ describe('the Administration surface authorizes in every page and route', () => 
     'identity-provider/[id]/test/page.tsx': { id: 'idp' },
   };
 
-  describe.each(PAGES)('page $name', ({ path, name }) => {
-    it('calls requireOperator() and never reads the bare decision', () => {
-      const source = readFileSync(path, 'utf8');
-      expect(source).toMatch(/await requireOperator\(\)/);
-      expect(source).not.toMatch(/adminDecision|currentPrincipal/);
-      // The guard comes before anything is read from the root.
-      const firstRootUse = source.search(/\broot\.[a-zA-Z]/);
-      expect(firstRootUse).toBeGreaterThan(source.indexOf('await requireOperator()'));
-    });
-
-    it('renders nothing for a visitor with no session', async () => {
+  describe('the pages and routes, on one root they leave as they found it', () => {
+    let pristine: string;
+    beforeAll(async () => {
+      await freshRoot();
       await configureIdp();
-      expect(await renderPage(path)).toEqual({ kind: 'redirect', to: '/login' });
+      // A page may create the instance's push keys on its first render, once for the
+      // instance's life: made here, they are part of the state compared.
+      await root.notifications.vapid.publicKey();
+      pristine = storeContentOf(root);
+    });
+    beforeEach(() => {
+      request.headers = new Headers();
+    });
+    afterEach(() => {
+      expect(storeContentOf(root), 'a page or route wrote to the store').toBe(pristine);
+    });
+    afterAll(resetRoot);
+
+    describe.each(PAGES)('page $name', ({ path, name }) => {
+      it('calls requireOperator() and never reads the bare decision', () => {
+        const source = readFileSync(path, 'utf8');
+        expect(source).toMatch(/await requireOperator\(\)/);
+        expect(source).not.toMatch(/adminDecision|currentPrincipal/);
+        // The guard comes before anything is read from the root.
+        const firstRootUse = source.search(/\broot\.[a-zA-Z]/);
+        expect(firstRootUse).toBeGreaterThan(source.indexOf('await requireOperator()'));
+      });
+
+      it('renders nothing for a visitor with no session', async () => {
+        expect(await renderPage(path)).toEqual({ kind: 'redirect', to: '/login' });
+      });
+
+      it('renders nothing for a signed-in user who is not an operator', async () => {
+        await signInUser('dev', ['developers']);
+        expect(await renderPage(path)).toEqual({ kind: 'not-found' });
+      });
+
+      it('renders for an operator', async () => {
+        await signInUser('ops', [ADMIN_GROUP]);
+        const outcome = await renderPage(path, PAGE_PARAMS[name] ?? {});
+        expect(outcome.kind).toBe('returned');
+      });
     });
 
-    it('renders nothing for a signed-in user who is not an operator', async () => {
-      await configureIdp();
-      await signInUser('dev', ['developers']);
-      expect(await renderPage(path)).toEqual({ kind: 'not-found' });
-    });
+    type RouteHandler = (
+      request: Request,
+      context: { params: Promise<Record<string, string>> },
+    ) => Promise<Response>;
+    const PARAMS = { signInProvider: 'acme', id: 'no-such-id', userId: 'no-such-user' };
 
-    it('renders nothing for a bootstrap session whose token was revoked', async () => {
-      await configureIdp();
-      await signInBootstrap();
-      await root.auth.bootstrap.revoke();
-      expect(await renderPage(path)).toEqual({ kind: 'redirect', to: '/login' });
-    });
+    // Every route of Administration answers POST: none is a sign-in provider's redirect back any more.
+    const POSTS = ROUTES;
 
-    it('renders for an operator', async () => {
-      await configureIdp();
-      await signInUser('ops', [ADMIN_GROUP]);
-      const outcome = await renderPage(path, PAGE_PARAMS[name] ?? {});
-      expect(outcome.kind).toBe('returned');
-    });
-  });
+    describe.each(POSTS)('route $name', ({ path }) => {
+      async function post(): Promise<Response> {
+        const route = (await import(/* @vite-ignore */ path)) as { POST: RouteHandler };
+        const headers = new Headers(request.headers);
+        headers.set('origin', PUBLIC_URL);
+        headers.set('content-type', 'application/x-www-form-urlencoded');
+        return route.POST(
+          new Request(`${PUBLIC_URL}/admin/route`, {
+            method: 'POST',
+            headers,
+            body: '',
+          }),
+          { params: Promise.resolve(PARAMS) },
+        );
+      }
 
-  type RouteHandler = (
-    request: Request,
-    context: { params: Promise<Record<string, string>> },
-  ) => Promise<Response>;
-  const PARAMS = { signInProvider: 'acme', id: 'no-such-id', userId: 'no-such-user' };
-
-  // Every route of Administration answers POST: none is a sign-in provider's redirect back any more.
-  const POSTS = ROUTES;
-
-  describe.each(POSTS)('route $name', ({ path }) => {
-    async function post(): Promise<Response> {
-      const route = (await import(/* @vite-ignore */ path)) as { POST: RouteHandler };
-      const headers = new Headers(request.headers);
-      headers.set('origin', PUBLIC_URL);
-      headers.set('content-type', 'application/x-www-form-urlencoded');
-      return route.POST(
-        new Request(`${PUBLIC_URL}/admin/route`, {
-          method: 'POST',
-          headers,
-          body: '',
-        }),
-        { params: Promise.resolve(PARAMS) },
-      );
-    }
-
-    it('answers 401 with no session and 403 to a user who is not an operator', async () => {
-      expect((await post()).status).toBe(401);
-      await signInUser('dev', ['developers']);
-      expect((await post()).status).toBe(403);
-    });
-
-    it('answers 401 to a bootstrap session whose token was revoked', async () => {
-      await signInBootstrap();
-      await root.auth.bootstrap.revoke();
-      expect((await post()).status).toBe(401);
+      it('answers 401 with no session and 403 to a user who is not an operator', async () => {
+        expect((await post()).status).toBe(401);
+        await signInUser('dev', ['developers']);
+        expect((await post()).status).toBe(403);
+      });
     });
   });
 });
