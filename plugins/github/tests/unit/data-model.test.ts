@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { parseSlice, slicePathIssue, validateDataModel } from '@vaubaan/plugin-sdk';
+import { parseSlice, slicePathIssue } from '@vaubaan/plugin-sdk';
 
 import { githubDataModel } from '../../src/data-model.ts';
 
@@ -7,10 +7,6 @@ const issueOf = (slice: string) =>
   slicePathIssue(githubDataModel, parseSlice(slice), 'slice', { cardinalities: true });
 
 describe('githubDataModel — referential integrity', () => {
-  test('every entity.parent references an existing entity in the same plane', () => {
-    expect(validateDataModel(githubDataModel)).toEqual([]);
-  });
-
   test('one plane with two roots : the repository, and the global search beyond it', () => {
     expect(githubDataModel.planes.map((p) => p.slug)).toEqual(['repo']);
     const roots = githubDataModel.planes

@@ -4,31 +4,21 @@
  * the version, the catalog path, the credential, the tool surface declared
  * in code. No network.
  */
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-
 import { describe, expect, test } from 'vitest';
 
-import { catalogPathNextTo, toolPrefixFor } from '@vaubaan/plugin-sdk';
+import { toolPrefixFor } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
   policyFromMacroActions,
 } from '@vaubaan/plugin-sdk/testing';
 
 import { SERVICE_ID, SCOPES, TOOL } from '../../src/identity.ts';
-import defaultExport, { googleCalendarCatalog, googleCalendarPlugin } from '../../src/index.ts';
+import { googleCalendarCatalog, googleCalendarPlugin } from '../../src/index.ts';
 import { EVENT_GET, SAMPLES, context, primary, team } from './fixtures.ts';
 
 describe('google-calendar plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(googleCalendarPlugin);
-    assertNoWildcard(googleCalendarPlugin);
-  });
-
   test('every tool classifies to slices the catalog covers, none to the fallback', () => {
     const report = assertCatalogCoverage(googleCalendarPlugin);
     // Paths only : this model's cardinalities count instances, not how a slice names them.
@@ -58,28 +48,11 @@ describe('google-calendar plugin — structural kit', () => {
     expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedByClassify);
   });
 
-  test('the catalog is read from a filesystem path next to the plugin module', () => {
-    const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url));
-    expect(path).toBe(fileURLToPath(new URL('../../src/risk-catalog.yaml', import.meta.url)));
-    expect(existsSync(path)).toBe(true);
-    expect(googleCalendarCatalog.catalog.service).toBe(SERVICE_ID);
-    expect(googleCalendarCatalog.catalog.risks.find((r) => r.fallback)?.id).toBe(
-      `${SERVICE_ID}.uncategorized-write`,
-    );
-  });
-
-  test('tool names are derived from the service id, once, and every tool has a title', () => {
+  test('the tools are the TOOL table, in order', () => {
     const prefix = toolPrefixFor(SERVICE_ID);
     expect(prefix).toBe('google_calendar__');
     expect(googleCalendarPlugin.tools.map((t) => t.name)).toEqual(Object.values(TOOL));
     expect(googleCalendarPlugin.tools).toHaveLength(9);
-    expect(Object.keys(googleCalendarPlugin.toolTitles ?? {}).sort()).toEqual(
-      Object.values(TOOL).sort(),
-    );
-  });
-
-  test('the plugin is the default export', () => {
-    expect(defaultExport).toBe(googleCalendarPlugin);
   });
 
   test('read, schedule, invite; the fallback in none; at Trusting deleting and inviting outside ask first', () => {

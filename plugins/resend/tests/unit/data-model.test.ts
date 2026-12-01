@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vitest';
-import { validateDataModel } from '@vaubaan/plugin-sdk';
 
 import { resendDataModel } from '../../src/index.ts';
 
@@ -7,8 +6,7 @@ const entities = resendDataModel.planes[0]!.entities;
 const entity = (name: string) => entities.find((e) => e.name === name)!;
 
 describe('resendDataModel', () => {
-  test('referential integrity, one plane (email), nine entities', () => {
-    expect(validateDataModel(resendDataModel)).toEqual([]);
+  test('one plane (email), nine entities', () => {
     expect(resendDataModel.service).toBe('resend');
     expect(resendDataModel.planes.map((p) => p.slug)).toEqual(['email']);
     expect(entities).toHaveLength(9);

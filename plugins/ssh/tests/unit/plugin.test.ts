@@ -23,8 +23,6 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
   evaluateCall,
   indexCatalog,
@@ -144,11 +142,6 @@ const denied = (args: Record<string, unknown>, resources: readonly Resource[] = 
 // ─── kit ─────────────────────────────────────────────────────────────────────
 
 describe('ssh plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(sshPlugin);
-    assertNoWildcard(sshPlugin);
-  });
-
   // One table for the catalog coverage and for the identifier proof : the plugin's own
   // `examples` (`src/examples.ts`), each sample with its resources.
   const SAMPLES: ToolSamples = sshExamples;
@@ -388,12 +381,6 @@ describe('classifySsh — read, write and command classes', () => {
       `${H}.W`,
       `${H}.destructive.W`,
     ]);
-  });
-
-  test('emitted slices parse back (round-trip)', () => {
-    for (const s of slices({ cmd: 'sudo apt-get install -y nginx; cat /etc/shadow' })) {
-      expect(serializeSlice(parseSlice(s))).toBe(s);
-    }
   });
 });
 

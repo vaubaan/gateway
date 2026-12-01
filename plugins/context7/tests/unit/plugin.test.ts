@@ -2,24 +2,19 @@
  * Mandatory test suite of the `context7` plugin : the SDK kit, the frozen
  * upstream surface, the version and the catalog path. No network.
  */
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-
 import { describe, expect, test } from 'vitest';
 
-import { catalogPathNextTo, toolPrefixFor } from '@vaubaan/plugin-sdk';
+import { toolPrefixFor } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
   policyFromMacroActions,
   type ToolSamples,
 } from '@vaubaan/plugin-sdk/testing';
 
 import upstream from '../../src/upstream-tools.json' with { type: 'json' };
-import defaultExport, {
+import {
   API_KEY_FIELD,
   SERVICE_ID,
   TOOL,
@@ -35,11 +30,6 @@ import { DOCS_RESULT, ctx, index, mcpAnswers } from './support.ts';
 const SAMPLES: ToolSamples = context7Plugin.examples;
 
 describe('context7 plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(context7Plugin);
-    assertNoWildcard(context7Plugin);
-  });
-
   test('every tool classifies to slices the catalog covers, none on the fallback', () => {
     const report = assertCatalogCoverage(context7Plugin);
     assertSlicesOnDataModel(context7Plugin, SAMPLES, { resources: [index] });
@@ -62,21 +52,6 @@ describe('context7 plugin — structural kit', () => {
     expect(report.toolsChecked).toBe(context7Plugin.tools.length);
     // `libraryId` is refused on every hostile value ; the free texts are sent in the body.
     expect(report.refusedByClassify).toBeGreaterThan(0);
-  });
-
-  test('the catalog is read from a filesystem path next to the plugin module', () => {
-    const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url));
-    expect(path).toBe(fileURLToPath(new URL('../../src/risk-catalog.yaml', import.meta.url)));
-    expect(existsSync(path)).toBe(true);
-    expect(context7Catalog.catalog.service).toBe(SERVICE_ID);
-    expect(context7Plugin.id).toBe(SERVICE_ID);
-    expect(context7Catalog.catalog.risks.find((r) => r.fallback)?.id).toBe(
-      `${SERVICE_ID}.uncategorized-write`,
-    );
-  });
-
-  test('the plugin is the default export', () => {
-    expect(defaultExport).toBe(context7Plugin);
   });
 
   test('the credential is one secret API key, checked before it is stored', () => {

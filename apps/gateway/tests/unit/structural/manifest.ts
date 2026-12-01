@@ -217,6 +217,25 @@ export const INVARIANTS: readonly Invariant[] = [
     ],
   },
   {
+    id: 'plugin-contract-held-once',
+    statement:
+      'Every plugin of the repository holds the generic plugin contract, checked once over all plugins: its package exports it as its only plugin, it is well formed with no wildcard, its data model is consistent, its catalog is the file next to its module, its tool names carry its service id, and every slice its examples emit parses back.',
+    source: 'ADR plugin-contract-and-credential-spec',
+    proofs: [
+      {
+        file: `${STRUCTURAL}/plugin-contract.test.ts`,
+        tests: [
+          'every package imports, and its plugin is the default export',
+          'well-formed, no wildcard',
+          'every entity.parent references an existing entity in the same plane',
+          'the catalog is read from a filesystem path next to the plugin module',
+          'tool names are derived from the service id, once, and each has a title',
+          'emitted slices parse back (round-trip), on every example of every tool',
+        ],
+      },
+    ],
+  },
+  {
     id: 'plugin-names-declared-once',
     statement:
       'A plugin writes its service id and its tool names once, in src/identity.ts (and declares its tools in src/tools.ts); no other source file writes a tool name or the service id as a literal.',

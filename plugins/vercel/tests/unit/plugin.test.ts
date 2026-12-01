@@ -23,8 +23,6 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
   envResolverFor,
   isEnvScopedEntry,
@@ -81,11 +79,6 @@ function sseError(call: RecordedCall, code: number, message: string): string {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('vercel plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(vercelPlugin);
-    assertNoWildcard(vercelPlugin);
-  });
-
   test('macro-actions : watch, deploy, configure, protect, own ; the fallback in none', () => {
     const actions = vercelPlugin.catalog.macro_actions ?? [];
     expect(actions.map((a) => a.id)).toEqual(['watch', 'deploy', 'configure', 'protect', 'own']);
@@ -322,12 +315,6 @@ describe('classifyVercel — project resolution against mission resources', () =
       denied:
         "target: not an argument of 'vercel__deploy_to_vercel' — nothing classifies it, so it is not sent.",
     });
-  });
-
-  test('emitted slices parse back (round-trip)', () => {
-    for (const s of slices('vercel__delete_env_var', { id: 'env_1' }, [app])) {
-      expect(serializeSlice(parseSlice(s))).toBe(s);
-    }
   });
 });
 

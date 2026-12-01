@@ -20,8 +20,6 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
   guideText,
   mockFetch,
@@ -72,11 +70,6 @@ const SAMPLES: ToolSamples = gmailPlugin.examples ?? {};
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('gmail plugin — SDK kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(gmailPlugin);
-    assertNoWildcard(gmailPlugin);
-  });
-
   test('no longer says experimental, and exposes its fourteen tools', () => {
     expect(gmailPlugin.description).not.toMatch(/experimental/i);
     expect(gmailPlugin.summary).not.toMatch(/experimental/i);

@@ -11,8 +11,6 @@ import { catalogPathIssues, toolPrefixFor, type Resource } from '@vaubaan/plugin
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
   policyFromMacroActions,
 } from '@vaubaan/plugin-sdk/testing';
@@ -36,11 +34,6 @@ const samples = githubPlugin.examples;
 const resources: readonly Resource[] = [appRepo];
 
 describe('github plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(githubPlugin);
-    assertNoWildcard(githubPlugin);
-  });
-
   test('34 tools declared, all prefixed ; the names are those of identity.ts', () => {
     expect(TOOL_PREFIX).toBe(toolPrefixFor(SERVICE_ID));
     expect(githubPlugin.id).toBe(SERVICE_ID);

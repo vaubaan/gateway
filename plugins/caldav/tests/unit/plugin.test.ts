@@ -9,8 +9,6 @@ import { describe, expect, test } from 'vitest';
 import { CredentialRefusal, UpstreamAuthError, type Resource } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
   guideText,
   policyFromMacroActions,
@@ -22,11 +20,6 @@ import { connCtx, work } from './fixtures.ts';
 import { SAMPLES } from './samples.ts';
 
 describe('SDK kit', () => {
-  test('well formed, no wildcard', () => {
-    assertPluginWellFormed(caldavPlugin);
-    assertNoWildcard(caldavPlugin);
-  });
-
   test('every tool is covered by named risks ; the fallback is never hit', () => {
     const report = assertCatalogCoverage(caldavPlugin);
     // Paths only : this model's cardinalities count instances, not how a slice names them.

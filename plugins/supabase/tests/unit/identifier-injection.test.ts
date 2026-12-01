@@ -144,24 +144,8 @@ const POSITIONS: readonly Position[] = [
   },
 ];
 
-const CASES = POSITIONS.flatMap((p) =>
-  [...HOSTILE, ...(p.also ?? [])].map(([label, value]) => ({
-    position: p.position,
-    label,
-    tool: p.tool,
-    args: p.args(value),
-  })),
-);
-
-const NON_STRING_CASES = POSITIONS.filter((p) => !p.position.endsWith('content_type')).flatMap(
-  (p) =>
-    ([42, null, ['x'], { id: 'x' }] as const).map((value) => ({
-      position: p.position,
-      label: JSON.stringify(value),
-      tool: p.tool,
-      args: p.args(value),
-    })),
-);
+/** The non-string values every position but `content_type` refuses. */
+const NON_STRING: readonly unknown[] = [42, null, ['x'], { id: 'x' }];
 
 function denialOf(
   tool: string,
@@ -183,11 +167,12 @@ async function expectRefusedWithoutCall(
   tool: string,
   args: Record<string, unknown>,
   resources: readonly Resource[] = [project],
+  label?: string,
 ): Promise<void> {
   const fetch = mockFetch(upstream);
   const result = await supabasePlugin.execute(execCtx(fetch, resources), tool, args);
-  expect(result.isError).toBe(true);
-  expect(fetch.calls).toHaveLength(0);
+  expect(result.isError, label).toBe(true);
+  expect(fetch.calls, label).toHaveLength(0);
 }
 
 /** The request `execute` made for the tool itself (the `service_role` key lookup left out). */
@@ -201,31 +186,26 @@ async function sent(tool: string, args: Record<string, unknown>) {
 }
 
 describe('supabase identifiers — a value that could leave its position is refused by classify and by execute', () => {
-  test.each(CASES)('$position : $label is denied by the classifier', ({ tool, args }) => {
-    expect(denialOf(tool, args)).not.toBeNull();
-  });
-
-  test.each(CASES)(
-    '$position : $label is refused by execute before any network call',
-    async ({ tool, args }) => {
-      await expectRefusedWithoutCall(tool, args);
-    },
-  );
-
-  test.each(NON_STRING_CASES)(
-    '$position : the non-string $label is refused by both',
-    async ({ tool, args }) => {
-      expect(denialOf(tool, args)).not.toBeNull();
-      await expectRefusedWithoutCall(tool, args);
-    },
-  );
-
-  test.each(CASES)(
-    '$position : $label — execute gives the reason the classifier gives',
-    async ({ tool, args }) => {
-      const fetch = mockFetch(upstream);
-      const result = await supabasePlugin.execute(execCtx(fetch), tool, args);
-      expect(resultText(result)).toBe(denialOf(tool, args));
+  test.each(POSITIONS.map((p) => [p.position, p] as const))(
+    '%s : every hostile value is denied by the classifier and refused by execute, before any network call, for the same reason',
+    async (_position, { tool, args, also, position }) => {
+      for (const [label, value] of [...HOSTILE, ...(also ?? [])]) {
+        const call = args(value);
+        const denial = denialOf(tool, call);
+        expect(denial, label).not.toBeNull();
+        const fetch = mockFetch(upstream);
+        const result = await supabasePlugin.execute(execCtx(fetch), tool, call);
+        expect(result.isError, label).toBe(true);
+        expect(fetch.calls, label).toHaveLength(0);
+        expect(resultText(result), label).toBe(denial);
+      }
+      if (position.endsWith('content_type')) return;
+      for (const value of NON_STRING) {
+        const label = JSON.stringify(value);
+        const call = args(value);
+        expect(denialOf(tool, call), label).not.toBeNull();
+        await expectRefusedWithoutCall(tool, call, [project], label);
+      }
     },
   );
 });
@@ -414,17 +394,27 @@ describe('supabase identifiers — legitimate shapes keep working, and the reque
 });
 
 describe('supabase identifiers — query strings and SQL text built by the plugin', () => {
-  test.each([1.5, 0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1e21, '1', '1&per_page=1000', null])(
-    'list_users page %j is refused by both',
-    async (page) => {
-      expect(denialOf('supabase__list_users', { page })).toBe('page: missing or malformed.');
-      await expectRefusedWithoutCall('supabase__list_users', { page });
-      expect(denialOf('supabase__list_users', { per_page: page })).toBe(
-        'per_page: missing or malformed.',
-      );
-      await expectRefusedWithoutCall('supabase__list_users', { per_page: page });
-    },
-  );
+  test('list_users page and per_page : a value that is not a positive integer is refused by both', async () => {
+    for (const page of [
+      1.5,
+      0,
+      -1,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      1e21,
+      '1',
+      '1&per_page=1000',
+      null,
+    ]) {
+      for (const key of ['page', 'per_page']) {
+        const label = `${key} ${String(page)}`;
+        expect(denialOf('supabase__list_users', { [key]: page }), label).toBe(
+          `${key}: missing or malformed.`,
+        );
+        await expectRefusedWithoutCall('supabase__list_users', { [key]: page }, [project], label);
+      }
+    }
+  });
 
   test('list_tables interpolates schema identifiers only', async () => {
     const call = await sent('supabase__list_tables', { schemas: ['public', 'app_v2', '_private'] });
@@ -436,13 +426,15 @@ describe('supabase identifiers — query strings and SQL text built by the plugi
     }
   });
 
-  test.each([['public'], [{ 0: 'public' }], [[7]], [[null]], [['public', ['app']]]])(
-    'list_tables schemas %j is refused by both, never filtered',
-    async (schemas) => {
-      expect(denialOf('supabase__list_tables', { schemas })).toBe('schemas: missing or malformed.');
-      await expectRefusedWithoutCall('supabase__list_tables', { schemas });
-    },
-  );
+  test('list_tables schemas that is not an array of strings is refused by both, never filtered', async () => {
+    for (const schemas of ['public', { 0: 'public' }, [7], [null], ['public', ['app']]] as const) {
+      const label = JSON.stringify(schemas);
+      expect(denialOf('supabase__list_tables', { schemas }), label).toBe(
+        'schemas: missing or malformed.',
+      );
+      await expectRefusedWithoutCall('supabase__list_tables', { schemas }, [project], label);
+    }
+  });
 });
 
 describe('supabase identifiers — the project ref is a host label', () => {

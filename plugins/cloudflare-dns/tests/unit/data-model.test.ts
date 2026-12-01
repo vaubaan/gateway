@@ -1,15 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { validateDataModel } from '@vaubaan/plugin-sdk';
 
 import { cloudflareDnsDataModel } from '../../src/index.ts';
 
 const entities = () => cloudflareDnsDataModel.planes[0]!.entities;
 
 describe('cloudflareDnsDataModel — referential integrity', () => {
-  test('every entity.parent references an existing entity in the same plane', () => {
-    expect(validateDataModel(cloudflareDnsDataModel)).toEqual([]);
-  });
-
   test('declares exactly one plane (dns)', () => {
     expect(cloudflareDnsDataModel.planes).toHaveLength(1);
     expect(cloudflareDnsDataModel.planes[0]!.slug).toBe('dns');

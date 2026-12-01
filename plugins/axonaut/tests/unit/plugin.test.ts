@@ -4,31 +4,21 @@
  * macro-actions at their trust levels, the identity and the version.
  * No network : `execute` runs against `mockFetch`.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-
 import { describe, expect, test } from 'vitest';
 
-import { catalogPathIssues, catalogPathNextTo, toolPrefixFor } from '@vaubaan/plugin-sdk';
+import { catalogPathIssues } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
   policyFromMacroActions,
 } from '@vaubaan/plugin-sdk/testing';
 
 import { API_KEY_FIELD, SERVICE_ID, TOOL } from '../../src/identity.ts';
-import defaultExport, { axonautCatalog, axonautPlugin } from '../../src/index.ts';
+import { axonautCatalog, axonautPlugin } from '../../src/index.ts';
 import { KEY, SAMPLES, account } from './fixtures.ts';
 
 describe('axonaut plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(axonautPlugin);
-    assertNoWildcard(axonautPlugin);
-  });
-
   test('every tool classifies to slices the catalog covers, none by the fallback', () => {
     const report = assertCatalogCoverage(axonautPlugin);
     assertSlicesOnDataModel(axonautPlugin, SAMPLES, { resources: [account] });
@@ -61,21 +51,8 @@ describe('axonaut plugin — structural kit', () => {
     });
   });
 
-  test('the catalog is read from a filesystem path next to the plugin module', () => {
-    const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url));
-    expect(path).toBe(fileURLToPath(new URL('../../src/risk-catalog.yaml', import.meta.url)));
-    expect(existsSync(path)).toBe(true);
-    expect(axonautCatalog.catalog.service).toBe(SERVICE_ID);
-    expect(axonautCatalog.catalog.risks.find((r) => r.fallback)?.id).toBe(
-      `${SERVICE_ID}.uncategorized-write`,
-    );
-  });
-
-  test('tool names are derived from the service id, once, and each has a title', () => {
-    const prefix = toolPrefixFor(SERVICE_ID);
+  test('the tools are the TOOL table, in order, and the credential is one secret field', () => {
     expect(axonautPlugin.tools.map((t) => t.name)).toEqual(Object.values(TOOL));
-    expect(Object.values(TOOL).every((name) => name.startsWith(prefix))).toBe(true);
-    expect(Object.keys(axonautPlugin.toolTitles ?? {}).sort()).toEqual(Object.values(TOOL).sort());
     // Every tool takes the account, and declares no bank or mandate field.
     for (const tool of axonautPlugin.tools) {
       const properties = Object.keys(tool.inputSchema.properties ?? {});
@@ -86,14 +63,6 @@ describe('axonaut plugin — structural kit', () => {
       kind: 'api-key',
       fields: [{ name: API_KEY_FIELD, secret: true }],
     });
-  });
-
-  test('the plugin is the default export, and its version is the package version', () => {
-    expect(defaultExport).toBe(axonautPlugin);
-    const manifest: unknown = JSON.parse(
-      readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
-    );
-    expect(manifest).toMatchObject({ version: axonautPlugin.version });
   });
 });
 

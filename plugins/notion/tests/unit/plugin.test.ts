@@ -3,32 +3,21 @@
  * wildcard, macro-actions, catalog coverage, the identifier proof), the identity and the
  * version. No network : `execute` runs against `mockFetch`.
  */
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-
 import { describe, expect, test } from 'vitest';
 
-import { catalogPathNextTo, toolPrefixFor } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
   policyFromMacroActions,
 } from '@vaubaan/plugin-sdk/testing';
 
-import { API_TOKEN_FIELD, SERVICE_ID, TOOL } from '../../src/identity.ts';
-import defaultExport, { notionCatalog, notionPlugin } from '../../src/index.ts';
+import { API_TOKEN_FIELD, TOOL } from '../../src/identity.ts';
+import { notionCatalog, notionPlugin } from '../../src/index.ts';
 import { SAMPLES } from './samples.ts';
 import { DISCUSSION, TOKEN, echoWrites, pageRoot, world } from './fixtures.ts';
 
 describe('notion plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(notionPlugin);
-    assertNoWildcard(notionPlugin);
-  });
-
   test('every tool classifies to slices the catalog covers, none by the fallback', () => {
     const report = assertCatalogCoverage(notionPlugin);
     assertSlicesOnDataModel(notionPlugin, SAMPLES, { resources: [pageRoot] });
@@ -72,25 +61,8 @@ describe('notion plugin — structural kit', () => {
     });
   });
 
-  test('the catalog is read from a filesystem path next to the plugin module', () => {
-    const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url));
-    expect(path).toBe(fileURLToPath(new URL('../../src/risk-catalog.yaml', import.meta.url)));
-    expect(existsSync(path)).toBe(true);
-    expect(notionCatalog.catalog.service).toBe(SERVICE_ID);
-    expect(notionCatalog.catalog.risks.find((r) => r.fallback)?.id).toBe(
-      `${SERVICE_ID}.uncategorized-write`,
-    );
-  });
-
-  test('tool names are derived from the service id, once, and each has a title', () => {
-    const prefix = toolPrefixFor(SERVICE_ID);
+  test('the tools are the TOOL table, in order', () => {
     expect(notionPlugin.tools.map((t) => t.name)).toEqual(Object.values(TOOL));
-    expect(Object.values(TOOL).every((name) => name.startsWith(prefix))).toBe(true);
-    expect(Object.keys(notionPlugin.toolTitles ?? {}).sort()).toEqual(Object.values(TOOL).sort());
-  });
-
-  test('the plugin is the default export', () => {
-    expect(defaultExport).toBe(notionPlugin);
   });
 
   test('macro-actions : read, comment, write, reorganize ; explicit risks, the fallback in none', () => {

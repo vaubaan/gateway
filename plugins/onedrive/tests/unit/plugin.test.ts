@@ -4,31 +4,21 @@
  * identity, the version, the catalog path, the credential and the tool
  * surface. No network.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-
 import { describe, expect, test } from 'vitest';
 
-import { catalogPathNextTo, toolPrefixFor } from '@vaubaan/plugin-sdk';
+import { toolPrefixFor } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
   policyFromMacroActions,
 } from '@vaubaan/plugin-sdk/testing';
 
 import { SCOPES, SERVICE_ID, TOOL } from '../../src/identity.ts';
-import defaultExport, { oneDriveCatalog, oneDrivePlugin } from '../../src/index.ts';
+import { oneDriveCatalog, oneDrivePlugin } from '../../src/index.ts';
 import { ANY_GRAPH, SAMPLES, alice, context } from './fixtures.ts';
 
 describe('onedrive plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(oneDrivePlugin);
-    assertNoWildcard(oneDrivePlugin);
-  });
-
   test('every tool classifies to slices the catalog covers, none to the fallback', () => {
     const report = assertCatalogCoverage(oneDrivePlugin);
     assertSlicesOnDataModel(oneDrivePlugin, SAMPLES, { resources: [alice] });
@@ -49,20 +39,9 @@ describe('onedrive plugin — structural kit', () => {
     expect([...new Set(report.pathIdentifiers.map((p) => p.argument))]).toContain('fileId');
   });
 
-  test('the catalog is read from a filesystem path next to the plugin module', () => {
-    const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url));
-    expect(path).toBe(fileURLToPath(new URL('../../src/risk-catalog.yaml', import.meta.url)));
-    expect(existsSync(path)).toBe(true);
-    expect(oneDriveCatalog.catalog.service).toBe(SERVICE_ID);
-    expect(oneDriveCatalog.catalog.risks.find((r) => r.fallback)?.id).toBe(
-      `${SERVICE_ID}.uncategorized-write`,
-    );
-  });
-
-  test('tool names are derived from the service id, once, and every tool has a title', () => {
+  test('the tools are the TOOL table, in order', () => {
     expect(toolPrefixFor(SERVICE_ID)).toBe('onedrive__');
     expect(oneDrivePlugin.tools.map((t) => t.name)).toEqual(Object.values(TOOL));
-    expect(Object.keys(oneDrivePlugin.toolTitles ?? {}).sort()).toEqual(Object.values(TOOL).sort());
   });
 
   test('no tool shares, deletes or changes permissions; the excluded ones are refused by name', () => {
@@ -71,14 +50,6 @@ describe('onedrive plugin — structural kit', () => {
     for (const excluded of Object.keys(oneDrivePlugin.excludedTools ?? {})) {
       expect('denied' in oneDrivePlugin.classify(excluded, {}, [alice]), excluded).toBe(true);
     }
-  });
-
-  test('the plugin is the default export, and its version is the package version', () => {
-    expect(defaultExport).toBe(oneDrivePlugin);
-    const manifest: unknown = JSON.parse(
-      readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
-    );
-    expect(manifest).toMatchObject({ version: oneDrivePlugin.version });
   });
 
   test('read and write; at Careful and Trusting uploading asks first, reading never does', () => {

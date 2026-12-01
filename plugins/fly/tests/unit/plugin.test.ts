@@ -2,23 +2,17 @@
  * Mandatory suite of the `fly` plugin : the SDK kit (definition, macro-actions,
  * coverage of every tool, the identifier proof), identity and version.
  */
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-
 import { describe, expect, test } from 'vitest';
 
-import { catalogPathNextTo, toolPrefixFor } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
   type ToolSamples,
 } from '@vaubaan/plugin-sdk/testing';
 
-import { SERVICE_ID, TOOL } from '../../src/identity.ts';
-import defaultExport, { flyCatalog, flyPlugin } from '../../src/index.ts';
+import { TOOL } from '../../src/identity.ts';
+import { flyCatalog, flyPlugin } from '../../src/index.ts';
 import {
   acme,
   appIdentityRoute,
@@ -33,11 +27,6 @@ import {
 export const SAMPLES: ToolSamples = flyPlugin.examples;
 
 describe('fly plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(flyPlugin);
-    assertNoWildcard(flyPlugin);
-  });
-
   test('every tool classifies to slices the catalog covers, every risk is reached, no fallback', () => {
     const report = assertCatalogCoverage(flyPlugin);
     // Paths only : this model's cardinalities count instances, not how a slice names them.
@@ -77,21 +66,8 @@ describe('fly plugin — structural kit', () => {
     expect(report.pathIdentifiers).toContainEqual({ tool: TOOL.releaseIp, argument: 'ip' });
   });
 
-  test('the catalog is read from a filesystem path next to the plugin module', () => {
-    const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url));
-    expect(path).toBe(fileURLToPath(new URL('../../src/risk-catalog.yaml', import.meta.url)));
-    expect(existsSync(path)).toBe(true);
-    expect(flyCatalog.catalog.service).toBe(SERVICE_ID);
-    expect(flyCatalog.catalog.risks.find((r) => r.fallback)?.id).toBe(
-      `${SERVICE_ID}.uncategorized-write`,
-    );
-  });
-
-  test('tool names are derived from the service id, once, and every tool has a title', () => {
-    const prefix = toolPrefixFor(SERVICE_ID);
+  test('the tools are the TOOL table, in order', () => {
     expect(flyPlugin.tools.map((t) => t.name)).toEqual(Object.values(TOOL));
-    expect(Object.values(TOOL).every((name) => name.startsWith(prefix))).toBe(true);
-    expect(Object.keys(flyPlugin.toolTitles ?? {}).sort()).toEqual(Object.values(TOOL).sort());
   });
 
   test('the secret values of set_secrets are declared for masking', () => {
@@ -104,9 +80,5 @@ describe('fly plugin — structural kit', () => {
     // volume or a certificate lives inside an app and creates no resource.
     expect(flyPlugin.resourceCreatingTools).toEqual([TOOL.createApp]);
     expect(flyPlugin.tools.map((t) => t.name)).toContain(TOOL.createApp);
-  });
-
-  test('the plugin is the default export', () => {
-    expect(defaultExport).toBe(flyPlugin);
   });
 });

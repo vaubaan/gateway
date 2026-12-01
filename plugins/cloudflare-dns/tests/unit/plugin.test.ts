@@ -8,7 +8,6 @@ import { describe, expect, test } from 'vitest';
 
 import {
   UpstreamProtocolError,
-  parseSlice,
   serializeSlice,
   type AccountContext,
   type ExecuteContext,
@@ -17,8 +16,6 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
   declaredOnly,
   mockFetch,
@@ -76,11 +73,6 @@ const denied = (
 };
 
 describe('cloudflare-dns plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(cloudflareDnsPlugin);
-    assertNoWildcard(cloudflareDnsPlugin);
-  });
-
   // One table for the catalog coverage and for the identifier proof : the plugin's own
   // `examples` (`src/examples.ts`), each sample with its resources.
   const SAMPLES: ToolSamples = cloudflareDnsPlugin.examples;
@@ -360,17 +352,6 @@ describe('classifyCloudflareDns — record writes', () => {
     expect(denied('cloudflare_dns__create_zone', { name: 'new.com' })).toBe(
       "unknown cloudflare-dns tool 'cloudflare_dns__create_zone'.",
     );
-  });
-
-  test('emitted slices parse back (round-trip)', () => {
-    for (const s of slices('cloudflare_dns__update_record', {
-      zone_id: 'z1',
-      record_id: 'r1',
-      type: 'MX',
-      name: 'example.com',
-    })) {
-      expect(serializeSlice(parseSlice(s))).toBe(s);
-    }
   });
 });
 

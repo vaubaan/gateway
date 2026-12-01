@@ -4,31 +4,21 @@
  * identity, the version, the catalog path, the credential and the tool
  * surface. No network.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-
 import { describe, expect, test } from 'vitest';
 
-import { catalogPathNextTo, toolPrefixFor } from '@vaubaan/plugin-sdk';
+import { toolPrefixFor } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
   policyFromMacroActions,
 } from '@vaubaan/plugin-sdk/testing';
 
 import { SCOPES, SERVICE_ID, TOOL } from '../../src/identity.ts';
-import defaultExport, { googleDriveCatalog, googleDrivePlugin } from '../../src/index.ts';
+import { googleDriveCatalog, googleDrivePlugin } from '../../src/index.ts';
 import { ANY_DRIVE, SAMPLES, alice, context } from './fixtures.ts';
 
 describe('google-drive plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(googleDrivePlugin);
-    assertNoWildcard(googleDrivePlugin);
-  });
-
   test('every tool classifies to slices the catalog covers, none to the fallback', () => {
     const report = assertCatalogCoverage(googleDrivePlugin);
     assertSlicesOnDataModel(googleDrivePlugin, SAMPLES, { resources: [alice] });
@@ -49,22 +39,9 @@ describe('google-drive plugin — structural kit', () => {
     expect([...new Set(report.pathIdentifiers.map((p) => p.argument))]).toContain('fileId');
   });
 
-  test('the catalog is read from a filesystem path next to the plugin module', () => {
-    const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url));
-    expect(path).toBe(fileURLToPath(new URL('../../src/risk-catalog.yaml', import.meta.url)));
-    expect(existsSync(path)).toBe(true);
-    expect(googleDriveCatalog.catalog.service).toBe(SERVICE_ID);
-    expect(googleDriveCatalog.catalog.risks.find((r) => r.fallback)?.id).toBe(
-      `${SERVICE_ID}.uncategorized-write`,
-    );
-  });
-
-  test('tool names are derived from the service id, once, and every tool has a title', () => {
+  test('the tools are the TOOL table, in order', () => {
     expect(toolPrefixFor(SERVICE_ID)).toBe('google_drive__');
     expect(googleDrivePlugin.tools.map((t) => t.name)).toEqual(Object.values(TOOL));
-    expect(Object.keys(googleDrivePlugin.toolTitles ?? {}).sort()).toEqual(
-      Object.values(TOOL).sort(),
-    );
   });
 
   test('no tool shares, deletes or changes permissions; the excluded ones are refused by name', () => {
@@ -73,14 +50,6 @@ describe('google-drive plugin — structural kit', () => {
     for (const excluded of Object.keys(googleDrivePlugin.excludedTools ?? {})) {
       expect('denied' in googleDrivePlugin.classify(excluded, {}, [alice]), excluded).toBe(true);
     }
-  });
-
-  test('the plugin is the default export, and its version is the package version', () => {
-    expect(defaultExport).toBe(googleDrivePlugin);
-    const manifest: unknown = JSON.parse(
-      readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
-    );
-    expect(manifest).toMatchObject({ version: googleDrivePlugin.version });
   });
 
   test('read and write; at Careful and Trusting uploading asks first, reading never does', () => {

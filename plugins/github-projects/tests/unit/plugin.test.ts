@@ -3,7 +3,7 @@
  * macro-actions, the classifier branch by branch, `execute` and discovery
  * against `mockFetch`. No network.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'vitest';
@@ -21,8 +21,6 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
   mockFetch,
   policyFromMacroActions,
@@ -31,7 +29,7 @@ import {
   type ToolSamples,
 } from '@vaubaan/plugin-sdk/testing';
 
-import defaultExport, {
+import {
   EXAMPLE_OTHER_PROJECT,
   EXAMPLE_PROJECT,
   EXCLUDED_LIST_PROJECTS,
@@ -69,11 +67,6 @@ const ctx = (
 ): ExecuteContext => ({ credential, fetch, resources });
 
 describe('github-projects plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(githubProjectsPlugin);
-    assertNoWildcard(githubProjectsPlugin);
-  });
-
   const SAMPLES: ToolSamples = githubProjectsPlugin.examples;
 
   test('every tool classifies to slices the catalog covers', () => {
@@ -121,21 +114,11 @@ describe('github-projects plugin — structural kit', () => {
     );
   });
 
-  test('tool names are derived from the service id; list_projects is excluded', () => {
-    const prefix = toolPrefixFor(SERVICE_ID);
+  test('the tools are the TOOL table, in order; list_projects is excluded', () => {
     expect(githubProjectsPlugin.tools.map((t) => t.name)).toEqual(Object.values(TOOL));
-    expect(Object.values(TOOL).every((name) => name.startsWith(prefix))).toBe(true);
     expect(Object.keys(githubProjectsPlugin.excludedTools ?? {})).toEqual([
       EXCLUDED_TOOL.listProjects,
     ]);
-  });
-
-  test('the plugin is the default export, and its version is the package version', () => {
-    expect(defaultExport).toBe(githubProjectsPlugin);
-    const manifest: unknown = JSON.parse(
-      readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
-    );
-    expect(manifest).toMatchObject({ version: githubProjectsPlugin.version });
   });
 
   test('macro-actions : at Careful, reading and tracking run freely, removing asks first', () => {
@@ -313,12 +296,6 @@ describe('classifyGithubProjects', () => {
     const unknown = `${toolPrefixFor(SERVICE_ID)}delete_project`;
     expect(denied(unknown, {})).toBe(`unknown tool '${unknown}'`);
     expect(denied(EXCLUDED_TOOL.listProjects, {})).toBe(EXCLUDED_LIST_PROJECTS);
-  });
-
-  test('emitted slices parse back', () => {
-    for (const s of slices(TOOL.updateProjectItem, { item_id: 9, fields: [{ id: 3, value: 1 }] })) {
-      expect(serializeSlice(parseSlice(s))).toBe(s);
-    }
   });
 });
 

@@ -9,7 +9,6 @@ import { describe, expect, test } from 'vitest';
 
 import {
   UpstreamProtocolError,
-  parseSlice,
   serializeSlice,
   type AccountContext,
   type ExecuteContext,
@@ -19,8 +18,6 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
   mockFetch,
   policyFromMacroActions,
@@ -72,11 +69,6 @@ const denied = (
 };
 
 describe('stripe plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(stripePlugin);
-    assertNoWildcard(stripePlugin);
-  });
-
   // One table for the catalog coverage and for the identifier proof : the plugin's own
   // `examples` (`src/examples.ts`), on the live mode.
   const SAMPLES: ToolSamples = stripePlugin.examples;
@@ -219,16 +211,6 @@ describe('classifyStripe — arguments', () => {
     expect(denied('stripe__confirm_payment_intent', { id: 'pi_x' })).toBe(
       "unknown stripe tool 'stripe__confirm_payment_intent'.",
     );
-  });
-
-  test('emitted slices parse back (round-trip)', () => {
-    for (const s of slices(
-      'stripe__create_refund',
-      { charge: 'ch_x', payment_intent: 'pi_x' },
-      both.slice(1),
-    )) {
-      expect(serializeSlice(parseSlice(s))).toBe(s);
-    }
   });
 });
 

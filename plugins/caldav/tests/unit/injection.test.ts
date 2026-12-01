@@ -44,18 +44,19 @@ describe('identifier positions — hostile values, classify and execute agree', 
     ],
   ];
 
-  for (const [tool, argument, rest] of positions) {
-    test.each(HOSTILE)(
-      `${tool} ${argument} = %j : refused by classify, nothing sent by execute`,
-      async (value) => {
+  test.each(positions)(
+    '%s %s : every hostile value is refused by classify, nothing sent by execute',
+    async (tool, argument, rest) => {
+      for (const value of HOSTILE) {
+        const at = JSON.stringify(value);
         const args = { ...rest, [argument]: value };
-        expect('denied' in classifyCaldav(tool, args, [work])).toBe(true);
+        expect('denied' in classifyCaldav(tool, args, [work]), at).toBe(true);
         const server = plainServer();
         await refusalText(caldavPlugin.execute(execCtx(server), tool, args));
-        expect(server.requests).toEqual([]);
-      },
-    );
-  }
+        expect(server.requests, at).toEqual([]);
+      }
+    },
+  );
 
   test('an etag with a line break is refused on both sides', async () => {
     const args = { event_id: 'evt-1.ics', etag: '"e1"\r\nX-Injected: 1' };

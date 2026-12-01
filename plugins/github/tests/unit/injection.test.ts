@@ -390,45 +390,57 @@ const label = (value: unknown): string =>
     ? `a ${value.length}-character value`
     : JSON.stringify(value);
 
-const CASES = POSITIONS.flatMap((position) =>
-  HOSTILE.map((value) => [position.name, label(value), position, value] as const),
-);
-
 describe('identifier positions — classify and execute agree on every hostile value', () => {
-  test.each(CASES)('%s = %s', async (_name, _label, position, value) => {
-    const args = position.args(value);
-    const outcome = classifyGithub(position.tool, args, [appRepo]);
-    const accepted = 'slices' in outcome;
-    expect(accepted).toBe(ACCEPTED[position.kind].includes(value));
+  test.each(POSITIONS.map((position) => [position.name, position] as const))(
+    '%s',
+    async (_name, position) => {
+      for (const value of HOSTILE) {
+        const at = label(value);
+        const args = position.args(value);
+        const outcome = classifyGithub(position.tool, args, [appRepo]);
+        const accepted = 'slices' in outcome;
+        expect(accepted, at).toBe(ACCEPTED[position.kind].includes(value));
 
-    const { fetch, failed } = await run(position.tool, args);
-    if (!accepted) {
-      // Refused by the executor too, before any call.
-      expect(failed).toBe(true);
-      expect(fetch.calls).toHaveLength(0);
-      return;
-    }
-    if (position.mayFailLater !== true) expect(failed).toBe(false);
-    const requests = sentTo(fetch);
-    const allowed = position.paths(value);
-    for (const request of requests) expect(allowed).toContain(request.path);
-    if (!failed) position.sent?.(value, requests);
-  });
-});
-
-describe('identifier positions — numbers', () => {
-  test.each([1.5, -1, 0, 1e21, Number.NaN, Number.POSITIVE_INFINITY, '1', '1/../2', null])(
-    'pull_number %j is refused by classify and by execute',
-    async (value) => {
-      const args = { ...base, pull_number: value };
-      for (const tool of ['github__get_pull_request', 'github__merge_pull_request']) {
-        expect(classifyGithub(tool, args, [appRepo])).toHaveProperty('denied');
-        const { fetch, failed } = await run(tool, args);
-        expect(failed).toBe(true);
-        expect(fetch.calls).toHaveLength(0);
+        const { fetch, failed } = await run(position.tool, args);
+        if (!accepted) {
+          // Refused by the executor too, before any call.
+          expect(failed, at).toBe(true);
+          expect(fetch.calls, at).toHaveLength(0);
+          continue;
+        }
+        if (position.mayFailLater !== true) expect(failed, at).toBe(false);
+        const requests = sentTo(fetch);
+        const allowed = position.paths(value);
+        for (const request of requests) expect(allowed, at).toContain(request.path);
+        if (!failed) position.sent?.(value, requests);
       }
     },
   );
+});
+
+describe('identifier positions — numbers', () => {
+  test('a pull_number that is not a positive integer is refused by classify and by execute', async () => {
+    for (const value of [
+      1.5,
+      -1,
+      0,
+      1e21,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      '1',
+      '1/../2',
+      null,
+    ]) {
+      const args = { ...base, pull_number: value };
+      for (const tool of ['github__get_pull_request', 'github__merge_pull_request']) {
+        const at = `${tool} ${label(value)}`;
+        expect(classifyGithub(tool, args, [appRepo]), at).toHaveProperty('denied');
+        const { fetch, failed } = await run(tool, args);
+        expect(failed, at).toBe(true);
+        expect(fetch.calls, at).toHaveLength(0);
+      }
+    }
+  });
 
   test('a positive integer names exactly that pull request, issue and release', async () => {
     const pull = await run('github__get_pull_request', { ...base, pull_number: 42 });
@@ -439,21 +451,21 @@ describe('identifier positions — numbers', () => {
     expect(sentTo(release.fetch).map((r) => r.path)).toEqual([`${R}/releases/9`]);
   });
 
-  test.each([1.5, -1, 0, 1e21, Number.NaN, '1', '1/../2', '..', null])(
-    'run_id and job_id %j are refused by classify and by execute',
-    async (value) => {
+  test('a run_id or job_id that is not a positive integer is refused by classify and by execute', async () => {
+    for (const value of [1.5, -1, 0, 1e21, Number.NaN, '1', '1/../2', '..', null]) {
       for (const [tool, key] of [
         ['github__list_workflow_jobs', 'run_id'],
         ['github__get_job_logs', 'job_id'],
       ] as const) {
+        const at = `${key} ${label(value)}`;
         const args = { ...base, [key]: value };
-        expect(classifyGithub(tool, args, [appRepo])).toHaveProperty('denied');
+        expect(classifyGithub(tool, args, [appRepo]), at).toHaveProperty('denied');
         const { fetch, failed } = await run(tool, args);
-        expect(failed).toBe(true);
-        expect(fetch.calls).toHaveLength(0);
+        expect(failed, at).toBe(true);
+        expect(fetch.calls, at).toHaveLength(0);
       }
-    },
-  );
+    }
+  });
 
   test('a positive integer names exactly that run and that job', async () => {
     const jobs = await run('github__list_workflow_jobs', { ...base, run_id: 42 });
@@ -464,74 +476,93 @@ describe('identifier positions — numbers', () => {
 });
 
 describe('identifier positions — what a legitimate value still reaches', () => {
-  test.each([
-    ['a dotted repository', 'acme/my.repo'],
-    ['the `.github` repository', 'acme/.github'],
-    ['an enterprise-managed owner', 'acme_corp/app-2'],
-  ])('%s is a repository like another', async (_label, ref) => {
-    const resources = [{ service: 'github', ref, displayName: ref }];
-    const slash = ref.indexOf('/');
-    const args = { owner: ref.slice(0, slash), repo: ref.slice(slash + 1) };
-    expect(classifyGithub('github__list_branches', args, resources)).toHaveProperty('slices');
-    const fetch = openFetch();
-    await githubPlugin.execute(executeCtx(fetch, resources), 'github__list_branches', args);
-    expect(sentTo(fetch).map((r) => r.path)).toEqual([`/repos/${ref}/branches`]);
+  test('a dotted repository, the `.github` repository, an enterprise-managed owner are repositories like another', async () => {
+    for (const ref of ['acme/my.repo', 'acme/.github', 'acme_corp/app-2']) {
+      const resources = [{ service: 'github', ref, displayName: ref }];
+      const slash = ref.indexOf('/');
+      const args = { owner: ref.slice(0, slash), repo: ref.slice(slash + 1) };
+      expect(classifyGithub('github__list_branches', args, resources), ref).toHaveProperty(
+        'slices',
+      );
+      const fetch = openFetch();
+      await githubPlugin.execute(executeCtx(fetch, resources), 'github__list_branches', args);
+      expect(
+        sentTo(fetch).map((r) => r.path),
+        ref,
+      ).toEqual([`/repos/${ref}/branches`]);
+    }
   });
 
-  test.each([
-    'main',
-    'feature/x',
-    'release-1.2',
-    'fix/issue-12_b',
-    'dependabot/npm_and_yarn/lodash-4.17.21',
-    'user@topic',
-    'été',
-  ])('the branch %j is accepted and sent as it is', async (branch) => {
-    const args = { ...base, branch };
-    expect(classifyGithub('github__get_branch_protection', args, [appRepo])).toHaveProperty(
-      'slices',
-    );
-    const { fetch } = await run('github__get_branch_protection', args);
-    expect(sentTo(fetch).map((r) => r.path)).toEqual([`${R}/branches/${enc(branch)}/protection`]);
+  test('a legitimate branch is accepted and sent as it is', async () => {
+    for (const branch of [
+      'main',
+      'feature/x',
+      'release-1.2',
+      'fix/issue-12_b',
+      'dependabot/npm_and_yarn/lodash-4.17.21',
+      'user@topic',
+      'été',
+    ]) {
+      const args = { ...base, branch };
+      expect(
+        classifyGithub('github__get_branch_protection', args, [appRepo]),
+        branch,
+      ).toHaveProperty('slices');
+      const { fetch } = await run('github__get_branch_protection', args);
+      expect(
+        sentTo(fetch).map((r) => r.path),
+        branch,
+      ).toEqual([`${R}/branches/${enc(branch)}/protection`]);
+    }
   });
 
-  test.each([
-    '.github/workflows/ci.yml',
-    'src/a b.ts',
-    'docs/100%.md',
-    'a/..b/c...d',
-    '.env',
-    'src/[id]/page.tsx',
-  ])('the path %j is accepted and sent as it is', async (path) => {
-    const args = { ...base, path };
-    expect(classifyGithub('github__get_file_contents', args, [appRepo])).toHaveProperty('slices');
-    const { fetch } = await run('github__get_file_contents', args);
-    expect(sentTo(fetch).map((r) => r.path)).toEqual([`${R}/contents/${enc(path)}`]);
+  test('a legitimate path is accepted and sent as it is', async () => {
+    for (const path of [
+      '.github/workflows/ci.yml',
+      'src/a b.ts',
+      'docs/100%.md',
+      'a/..b/c...d',
+      '.env',
+      'src/[id]/page.tsx',
+    ]) {
+      const args = { ...base, path };
+      expect(classifyGithub('github__get_file_contents', args, [appRepo]), path).toHaveProperty(
+        'slices',
+      );
+      const { fetch } = await run('github__get_file_contents', args);
+      expect(
+        sentTo(fetch).map((r) => r.path),
+        path,
+      ).toEqual([`${R}/contents/${enc(path)}`]);
+    }
   });
 
-  test.each(['HEAD~2', 'main^', 'v1.2.3', 'refs/tags/v1.2.3', '9f30f15'])(
-    'the revision %j is accepted and sent as it is',
-    async (sha) => {
+  test('a legitimate revision is accepted and sent as it is', async () => {
+    for (const sha of ['HEAD~2', 'main^', 'v1.2.3', 'refs/tags/v1.2.3', '9f30f15']) {
       const args = { ...base, sha };
-      expect(classifyGithub('github__get_commit', args, [appRepo])).toHaveProperty('slices');
+      expect(classifyGithub('github__get_commit', args, [appRepo]), sha).toHaveProperty('slices');
       const { fetch } = await run('github__get_commit', args);
-      expect(sentTo(fetch).map((r) => r.path)).toEqual([`${R}/commits/${enc(sha)}`]);
-    },
-  );
+      expect(
+        sentTo(fetch).map((r) => r.path),
+        sha,
+      ).toEqual([`${R}/commits/${enc(sha)}`]);
+    }
+  });
 
-  test.each(['ci.yml', 'build and test.yaml', 12345])(
-    'the workflow %j is accepted and sent as it is',
-    async (workflowId) => {
+  test('a legitimate workflow id is accepted and sent as it is', async () => {
+    for (const workflowId of ['ci.yml', 'build and test.yaml', 12345]) {
+      const at = label(workflowId);
       const args = { ...base, workflow_id: workflowId };
-      expect(classifyGithub('github__list_workflow_runs', args, [appRepo])).toHaveProperty(
+      expect(classifyGithub('github__list_workflow_runs', args, [appRepo]), at).toHaveProperty(
         'slices',
       );
       const { fetch } = await run('github__list_workflow_runs', args);
-      expect(sentTo(fetch).map((r) => r.path)).toEqual([
-        `${R}/actions/workflows/${enc(String(workflowId))}/runs`,
-      ]);
-    },
-  );
+      expect(
+        sentTo(fetch).map((r) => r.path),
+        at,
+      ).toEqual([`${R}/actions/workflows/${enc(String(workflowId))}/runs`]);
+    }
+  });
 
   test('a pull request from a fork names its head `owner:branch`', async () => {
     const args = { ...base, title: 't', head: 'contributor:feature/x', base: 'main' };
@@ -543,82 +574,114 @@ describe('identifier positions — what a legitimate value still reaches', () =>
 });
 
 describe('identifier positions — more refusals, by classify and by execute alike', () => {
-  const refusedByBoth = async (tool: string, args: Record<string, unknown>): Promise<void> => {
-    expect(classifyGithub(tool, args, [appRepo])).toHaveProperty('denied');
+  const refusedByBoth = async (
+    tool: string,
+    args: Record<string, unknown>,
+    at?: string,
+  ): Promise<void> => {
+    expect(classifyGithub(tool, args, [appRepo]), at).toHaveProperty('denied');
     const { fetch, failed } = await run(tool, args);
-    expect(failed).toBe(true);
-    expect(fetch.calls).toHaveLength(0);
+    expect(failed, at).toBe(true);
+    expect(fetch.calls, at).toHaveLength(0);
   };
 
-  test.each([
-    'main.lock',
-    '.hidden',
-    'a//b',
-    '/main',
-    'main/',
-    'a b',
-    'a\tb',
-    'a\\b',
-    'a..b',
-    'a~1',
-    'a^',
-    'a:b',
-    'a*',
-    'a[0]',
-    'a@{1}',
-    '@',
-    '-rf',
-    'main.',
-    'a\u200bb',
-    'a\u0000b',
-    'refs/heads/main',
-    'heads/main',
-  ])('the branch %j is refused', async (branch) => {
-    await refusedByBoth('github__update_branch_protection', { ...base, branch });
-    await refusedByBoth('github__create_branch', { ...base, branch });
-    await refusedByBoth('github__create_branch', {
-      ...base,
-      branch: 'feature/x',
-      from_branch: branch,
-    });
+  test('a value that is not a branch name is refused', async () => {
+    for (const branch of [
+      'main.lock',
+      '.hidden',
+      'a//b',
+      '/main',
+      'main/',
+      'a b',
+      'a\tb',
+      'a\\b',
+      'a..b',
+      'a~1',
+      'a^',
+      'a:b',
+      'a*',
+      'a[0]',
+      'a@{1}',
+      '@',
+      '-rf',
+      'main.',
+      'a\u200bb',
+      'a\u0000b',
+      'refs/heads/main',
+      'heads/main',
+    ]) {
+      const at = label(branch);
+      await refusedByBoth('github__update_branch_protection', { ...base, branch }, at);
+      await refusedByBoth('github__create_branch', { ...base, branch }, at);
+      await refusedByBoth(
+        'github__create_branch',
+        { ...base, branch: 'feature/x', from_branch: branch },
+        at,
+      );
+    }
   });
 
-  test.each(['/a.ts', 'a//b', 'a/', './a', 'a/./b', 'a\\b', 'a\u0000b', 'a\rb', 'a\u2028b'])(
-    'the path %j is refused',
-    async (path) => {
-      await refusedByBoth('github__get_file_contents', { ...base, path });
-      await refusedByBoth('github__delete_file', {
-        ...base,
-        branch: 'feature/x',
-        path,
-        message: 'm',
-        sha: 'd',
-      });
-    },
-  );
+  test('a value that is not a file path is refused', async () => {
+    for (const path of [
+      '/a.ts',
+      'a//b',
+      'a/',
+      './a',
+      'a/./b',
+      'a\\b',
+      'a\u0000b',
+      'a\rb',
+      'a\u2028b',
+    ]) {
+      const at = label(path);
+      await refusedByBoth('github__get_file_contents', { ...base, path }, at);
+      await refusedByBoth(
+        'github__delete_file',
+        { ...base, branch: 'feature/x', path, message: 'm', sha: 'd' },
+        at,
+      );
+    }
+  });
 
-  test.each([{ id: 1 }, true, ['ci.yml'], 1.5, -3, 0])(
-    'the workflow id %j is refused',
-    async (workflowId) => {
-      await refusedByBoth('github__list_workflow_runs', { ...base, workflow_id: workflowId });
-    },
-  );
+  test('a workflow id that is neither a file name nor a positive integer is refused', async () => {
+    for (const workflowId of [{ id: 1 }, true, ['ci.yml'], 1.5, -3, 0]) {
+      await refusedByBoth(
+        'github__list_workflow_runs',
+        { ...base, workflow_id: workflowId },
+        label(workflowId),
+      );
+    }
+  });
 
-  test.each([5, { ref: 'main' }, ['main']])(
-    'an optional name that is not a string (%j) is refused, not read as absent',
-    async (value) => {
-      await refusedByBoth('github__get_file_contents', { ...base, path: 'a.ts', ref: value });
-      await refusedByBoth('github__list_commits', { ...base, sha: value });
-      await refusedByBoth('github__merge_pull_request', { ...base, pull_number: 1, base: value });
-    },
-  );
+  test('an optional name that is not a string is refused, not read as absent', async () => {
+    for (const value of [5, { ref: 'main' }, ['main']]) {
+      const at = label(value);
+      await refusedByBoth('github__get_file_contents', { ...base, path: 'a.ts', ref: value }, at);
+      await refusedByBoth('github__list_commits', { ...base, sha: value }, at);
+      await refusedByBoth(
+        'github__merge_pull_request',
+        { ...base, pull_number: 1, base: value },
+        at,
+      );
+    }
+  });
 
-  test.each(['acme/app/x', 'acme', 'other/app', 'acme/app ', 'ACME/app', 'acme/../acme/app'])(
-    'mint_install_token refuses the repository %j',
-    async (repoFullName) => {
-      await refusedByBoth('github__mint_install_token', { purpose: 'clone', repoFullName });
-    },
-  );
+  test('mint_install_token refuses a repository outside the mission', async () => {
+    for (const repoFullName of [
+      'acme/app/x',
+      'acme',
+      'other/app',
+      'acme/app ',
+      'ACME/app',
+      'acme/../acme/app',
+    ]) {
+      await refusedByBoth(
+        'github__mint_install_token',
+        { purpose: 'clone', repoFullName },
+        label(repoFullName),
+      );
+    }
+  });
 
   test('an owner and a repository that only join to a mission ref are refused', async () => {
     const odd = [{ service: 'github', ref: 'acme/team/app', displayName: 'odd' }];

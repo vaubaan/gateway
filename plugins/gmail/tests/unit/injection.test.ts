@@ -129,10 +129,6 @@ const label = (value: unknown): string =>
     ? `a ${value.length}-character value`
     : JSON.stringify(value);
 
-const CASES = POSITIONS.flatMap((position) =>
-  HOSTILE.map((value) => [position.name, label(value), position, value] as const),
-);
-
 /** `execute` over a fake mailbox holding the thread and message of `ids`. */
 async function execute(tool: string, args: Record<string, unknown>) {
   const transport = fakeGmail([
@@ -155,37 +151,46 @@ async function execute(tool: string, args: Record<string, unknown>) {
 }
 
 describe('identifier positions — hostile values', () => {
-  test.each(CASES)('%s = %s', async (_name, _label, position, value) => {
-    const args = position.args(value);
-    const outcome = classifyGmail(position.tool, args, [mailbox]);
-    if (position.accepted.includes(value)) {
-      if ('denied' in outcome) throw new Error(`unexpected denial: ${outcome.denied}`);
-      expect(outcome.slices.map(serializeSlice)).toEqual([position.slice(value)]);
-    } else {
-      expect(outcome).toHaveProperty('denied');
-    }
+  test.each(POSITIONS.map((position) => [position.name, position] as const))(
+    '%s',
+    async (_name, position) => {
+      for (const value of HOSTILE) {
+        const at = label(value);
+        const args = position.args(value);
+        const outcome = classifyGmail(position.tool, args, [mailbox]);
+        if (position.accepted.includes(value)) {
+          if ('denied' in outcome) throw new Error(`${at}: unexpected denial: ${outcome.denied}`);
+          expect(outcome.slices.map(serializeSlice), at).toEqual([position.slice(value)]);
+        } else {
+          expect(outcome, at).toHaveProperty('denied');
+        }
 
-    const { transport, result } = await execute(position.tool, args);
-    expect(result.isError).toBe(true);
-    if (position.accepted.includes(value)) {
-      // A label name nobody created : looked up, never stored (a STORE would create it).
-      expect(jsonObjectsOf(result)[0]).toMatchObject({ error: 'not_found' });
-      expect(transport.ops()).not.toContain('store');
-    } else {
-      // What classify refuses, execute refuses too, before any IMAP connection.
-      expect(transport.calls).toEqual([]);
-    }
-  });
+        const { transport, result } = await execute(position.tool, args);
+        expect(result.isError, at).toBe(true);
+        if (position.accepted.includes(value)) {
+          // A label name nobody created : looked up, never stored (a STORE would create it).
+          expect(jsonObjectsOf(result)[0], at).toMatchObject({ error: 'not_found' });
+          expect(transport.ops(), at).not.toContain('store');
+        } else {
+          // What classify refuses, execute refuses too, before any IMAP connection.
+          expect(transport.calls, at).toEqual([]);
+        }
+      }
+    },
+  );
 
-  test.each(['to', 'cc', 'bcc'])('a hostile %s opens no IMAP connection', async (key) => {
-    for (const value of HOSTILE) {
-      const { transport, result } = await execute('gmail__create_draft', {
-        [key]: value,
-        subject: 's',
-        body: 'b',
-      });
-      expect(transport.calls).toEqual([]);
-      expect(result.isError).toBe(true);
+  test('a hostile to, cc or bcc opens no IMAP connection', async () => {
+    for (const key of ['to', 'cc', 'bcc']) {
+      for (const value of HOSTILE) {
+        const at = `${key} ${label(value)}`;
+        const { transport, result } = await execute('gmail__create_draft', {
+          [key]: value,
+          subject: 's',
+          body: 'b',
+        });
+        expect(transport.calls, at).toEqual([]);
+        expect(result.isError, at).toBe(true);
+      }
     }
   });
 
@@ -208,33 +213,39 @@ describe('identifier positions — hostile values', () => {
 });
 
 describe('gmailId — up to 16 lower-case hexadecimal digits, the 64 bits of X-GM-THRID / X-GM-MSGID', () => {
-  test.each(['18c2a9f0e1d2b3a4', '0', 'ffffffffffffffff', 'a'.repeat(MAX_GMAIL_ID_LENGTH)])(
-    'accepts %j',
-    (value) => {
-      expect(gmailId(value)).toBe(value);
-    },
-  );
+  test('accepts up to 16 lower-case hexadecimal digits', () => {
+    for (const value of [
+      '18c2a9f0e1d2b3a4',
+      '0',
+      'ffffffffffffffff',
+      'a'.repeat(MAX_GMAIL_ID_LENGTH),
+    ]) {
+      expect(gmailId(value), value).toBe(value);
+    }
+  });
 
-  test.each([
-    ...HOSTILE,
-    'a'.repeat(MAX_GMAIL_ID_LENGTH + 1),
-    'FMfcgzQXJZsr',
-    '18C2A9F0E1D2B3A4',
-    'a_b-c',
-    '0x18c2',
-    'a b',
-    'a.b',
-    'a\\b',
-    'a\u0000',
-    'a%',
-    'аbc',
-    ' abc',
-    42,
-    null,
-    undefined,
-    ['abc'],
-  ])('refuses %j', (value) => {
-    expect(gmailId(value)).toBeNull();
+  test('refuses anything else', () => {
+    for (const value of [
+      ...HOSTILE,
+      'a'.repeat(MAX_GMAIL_ID_LENGTH + 1),
+      'FMfcgzQXJZsr',
+      '18C2A9F0E1D2B3A4',
+      'a_b-c',
+      '0x18c2',
+      'a b',
+      'a.b',
+      'a\\b',
+      'a\u0000',
+      'a%',
+      'аbc',
+      ' abc',
+      42,
+      null,
+      undefined,
+      ['abc'],
+    ]) {
+      expect(gmailId(value), label(value)).toBeNull();
+    }
   });
 
   test('an accepted id reaches the slice as it is', () => {
@@ -247,121 +258,132 @@ describe('gmailId — up to 16 lower-case hexadecimal digits, the 64 bits of X-G
 });
 
 describe('labelRef — a label id or a label name, never a dot segment', () => {
-  test.each([
-    'INBOX',
-    'CATEGORY_UPDATES',
-    'Label_42',
-    'Legal/Contracts',
-    'v1.2',
-    'a.b/c.d',
-    'x'.repeat(MAX_LABEL_LENGTH),
-    'é'.repeat(MAX_LABEL_LENGTH),
-    'Clients 2026',
-    'Factures payées',
-    'Projets/Été',
-    'Équipe – Paris',
-    "L'équipe (RH)",
-    'Заказы',
-    '請求書/2026',
-    'a b',
-    'a?x=1#y',
-  ])('accepts %j', (value) => {
-    expect(labelRef(value)).toBe(value);
+  test('accepts a label id or a label name', () => {
+    for (const value of [
+      'INBOX',
+      'CATEGORY_UPDATES',
+      'Label_42',
+      'Legal/Contracts',
+      'v1.2',
+      'a.b/c.d',
+      'x'.repeat(MAX_LABEL_LENGTH),
+      'é'.repeat(MAX_LABEL_LENGTH),
+      'Clients 2026',
+      'Factures payées',
+      'Projets/Été',
+      'Équipe – Paris',
+      "L'équipe (RH)",
+      'Заказы',
+      '請求書/2026',
+      'a b',
+      'a?x=1#y',
+    ]) {
+      expect(labelRef(value), label(value)).toBe(value);
+    }
   });
 
-  test.each([
-    ...HOSTILE.filter((v) => v !== 'a/b' && v !== 'a?x=1#y'),
-    'x'.repeat(MAX_LABEL_LENGTH + 1),
-    '/a',
-    'a/',
-    'a//b',
-    'a/./b',
-    'a/..',
-    './a',
-    'x'.repeat(MAX_LABEL_LENGTH) + 'é',
-    ' a',
-    'a ',
-    'a / b',
-    'a/ b',
-    'a\tb',
-    'a\r\nb',
-    'a\nA001 DELETE INBOX',
-    'a\u0085b',
-    'a\u009bb',
-    'a\u007fb',
-    'a\u200bb',
-    'a"b',
-    '"a"',
-    'a\\b',
-    'a\\"',
-    'a{5}',
-    '{3}\r\nabc',
-    'a*',
-    'a%',
-    '[Gmail]/Corbeille',
-    'a<b>',
-    'a|b',
-    'a`b',
-    'a\u0000',
-    42,
-    null,
-    undefined,
-  ])('refuses %j', (value) => {
-    expect(labelRef(value)).toBeNull();
+  test('refuses a dot segment, a malformed name, a control or IMAP-special character', () => {
+    for (const value of [
+      ...HOSTILE.filter((v) => v !== 'a/b' && v !== 'a?x=1#y'),
+      'x'.repeat(MAX_LABEL_LENGTH + 1),
+      '/a',
+      'a/',
+      'a//b',
+      'a/./b',
+      'a/..',
+      './a',
+      'x'.repeat(MAX_LABEL_LENGTH) + 'é',
+      ' a',
+      'a ',
+      'a / b',
+      'a/ b',
+      'a\tb',
+      'a\r\nb',
+      'a\nA001 DELETE INBOX',
+      'a\u0085b',
+      'a\u009bb',
+      'a\u007fb',
+      'a\u200bb',
+      'a"b',
+      '"a"',
+      'a\\b',
+      'a\\"',
+      'a{5}',
+      '{3}\r\nabc',
+      'a*',
+      'a%',
+      '[Gmail]/Corbeille',
+      'a<b>',
+      'a|b',
+      'a`b',
+      'a\u0000',
+      42,
+      null,
+      undefined,
+    ]) {
+      expect(labelRef(value), label(value)).toBeNull();
+    }
   });
 
-  test.each(['..', '.', 'a/../b', 'a/..', '/a', 'a//b', LONG])(
-    'a label write naming %j is refused as malformed',
-    (value) => {
+  test('a label write naming a dot segment, an empty segment or an overlong name is refused as malformed', () => {
+    for (const value of ['..', '.', 'a/../b', 'a/..', '/a', 'a//b', LONG]) {
       for (const tool of ['gmail__label_thread', 'gmail__unlabel_thread']) {
-        expect(classifyGmail(tool, { thread_id: ids.thread_id, label: value }, [mailbox])).toEqual({
-          denied: 'label: malformed.',
-        });
+        expect(
+          classifyGmail(tool, { thread_id: ids.thread_id, label: value }, [mailbox]),
+          `${tool} ${label(value)}`,
+        ).toEqual({ denied: 'label: malformed.' });
       }
-    },
-  );
+    }
+  });
 });
 
 describe('create_label.name — hostile values', () => {
-  test.each(HOSTILE.map((v) => [label(v), v] as const))('%s', async (_label, value) => {
-    const outcome = classifyGmail('gmail__create_label', { name: value }, [mailbox]);
-    const { transport, result } = await execute('gmail__create_label', { name: value });
-    if (value === 'a/b' || value === 'a?x=1#y') {
-      // A label name: classified as one, created from its segments, nothing else sent.
-      if ('denied' in outcome) throw new Error(`unexpected denial: ${outcome.denied}`);
-      expect(outcome.slices.map(serializeSlice)).toEqual([
-        value === 'a/b' ? 'gmail.mailbox.label[a/b].W' : 'gmail.mailbox.label[*].W',
-      ]);
-      expect(transport.calls.filter((c) => c.op === 'create')).toEqual([
-        { op: 'create', segments: value.split('/') },
-      ]);
-      expect(transport.ops()).not.toContain('store');
-      return;
+  test('every hostile value is refused before any connection, but a label name', async () => {
+    for (const value of HOSTILE) {
+      const at = label(value);
+      const outcome = classifyGmail('gmail__create_label', { name: value }, [mailbox]);
+      const { transport, result } = await execute('gmail__create_label', { name: value });
+      if (value === 'a/b' || value === 'a?x=1#y') {
+        // A label name: classified as one, created from its segments, nothing else sent.
+        if ('denied' in outcome) throw new Error(`${at}: unexpected denial: ${outcome.denied}`);
+        expect(outcome.slices.map(serializeSlice), at).toEqual([
+          value === 'a/b' ? 'gmail.mailbox.label[a/b].W' : 'gmail.mailbox.label[*].W',
+        ]);
+        expect(
+          transport.calls.filter((c) => c.op === 'create'),
+          at,
+        ).toEqual([{ op: 'create', segments: value.split('/') }]);
+        expect(transport.ops(), at).not.toContain('store');
+        continue;
+      }
+      expect(outcome, at).toHaveProperty('denied');
+      expect(result.isError, at).toBe(true);
+      expect(transport.calls, at).toEqual([]);
     }
-    expect(outcome).toHaveProperty('denied');
-    expect(result.isError).toBe(true);
-    expect(transport.calls).toEqual([]);
   });
 
-  test.each([
-    'a"b',
-    'a\\b',
-    'a{5}',
-    '{3}\r\nabc',
-    'a\r\nA001 DELETE INBOX',
-    'TRASH',
-    'spam',
-    'INBOX',
-    'Inbox/Sub',
-    'CATEGORY_SOCIAL',
-    '[Gmail]',
-    '[Google Mail]/Sent',
-  ])('refuses %j before any connection', async (value) => {
-    expect(classifyGmail('gmail__create_label', { name: value }, [mailbox])).toHaveProperty(
-      'denied',
-    );
-    const { transport, result } = await execute('gmail__create_label', { name: value });
-    expect(result.isError).toBe(true);
-    expect(transport.calls).toEqual([]);
+  test('refuses an IMAP-special name and a system label before any connection', async () => {
+    for (const value of [
+      'a"b',
+      'a\\b',
+      'a{5}',
+      '{3}\r\nabc',
+      'a\r\nA001 DELETE INBOX',
+      'TRASH',
+      'spam',
+      'INBOX',
+      'Inbox/Sub',
+      'CATEGORY_SOCIAL',
+      '[Gmail]',
+      '[Google Mail]/Sent',
+    ]) {
+      const at = label(value);
+      expect(classifyGmail('gmail__create_label', { name: value }, [mailbox]), at).toHaveProperty(
+        'denied',
+      );
+      const { transport, result } = await execute('gmail__create_label', { name: value });
+      expect(result.isError, at).toBe(true);
+      expect(transport.calls, at).toEqual([]);
+    }
   });
 });

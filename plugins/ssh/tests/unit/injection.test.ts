@@ -106,80 +106,96 @@ const label = (value: unknown): string =>
 const NAMED = HOSTILE.map((value) => [label(value), value] as const);
 
 describe('host — a hostname or an IPv4 address, nothing else', () => {
-  test.each(NAMED)('the argument %s is refused, even when a resource bears it', async (_l, v) => {
-    // The mission holds a resource with that very ref : membership cannot be what refuses it.
-    const mission = [resource(HOST), resource(v)];
-    expect(classifySsh('ssh__exec', { host: v, cmd: 'uptime' }, mission)).toHaveProperty('denied');
-    const { refused, calls } = await execute({ host: v, cmd: 'uptime' }, mission);
-    expect(refused).toBe(true);
-    expect(calls).toHaveLength(0);
-  });
-
-  test.each(NAMED)('a single resource whose ref is %s names no host', async (_l, v) => {
-    // No `host` argument : the ref of the mission's single resource is used as it is.
-    const mission = [resource(v)];
-    expect(classifySsh('ssh__exec', { cmd: 'uptime' }, mission)).toHaveProperty('denied');
-    const { refused, calls } = await execute({ cmd: 'uptime' }, mission);
-    expect(refused).toBe(true);
-    expect(calls).toHaveLength(0);
-  });
-
-  test.each([
-    'a b',
-    'a]b',
-    'host].command.R',
-    '-oProxyCommand=id',
-    '-v',
-    'a_b',
-    'a~b',
-    'h\u0000',
-    'h\r',
-    ' vps-1',
-    'vps-1 ',
-    'vps-1.',
-    '.vps-1',
-    'vps/1',
-    'user@vps-1',
-    'vps-1:22',
-    '::1',
-    'vps\u200b-1',
-    'vрs-1',
-    'a'.repeat(254),
-    42,
-    null,
-    ['vps-1'],
-    { ref: 'vps-1' },
-  ])('hostRef refuses %j, as an argument and as a resource ref', async (value) => {
-    expect(hostRef(value)).toBeNull();
-    const asArgument = [resource(HOST)];
-    expect(classifySsh('ssh__exec', { host: value, cmd: 'uptime' }, asArgument)).toHaveProperty(
-      'denied',
-    );
-    expect((await execute({ host: value, cmd: 'uptime' }, asArgument)).calls).toHaveLength(0);
-    if (typeof value === 'string') {
-      const asRef = [resource(value)];
-      expect(classifySsh('ssh__exec', { cmd: 'uptime' }, asRef)).toHaveProperty('denied');
-      expect((await execute({ cmd: 'uptime' }, asRef)).calls).toHaveLength(0);
+  test('a hostile host argument is refused, even when a resource bears it', async () => {
+    for (const [at, v] of NAMED) {
+      // The mission holds a resource with that very ref : membership cannot be what refuses it.
+      const mission = [resource(HOST), resource(v)];
+      expect(classifySsh('ssh__exec', { host: v, cmd: 'uptime' }, mission), at).toHaveProperty(
+        'denied',
+      );
+      const { refused, calls } = await execute({ host: v, cmd: 'uptime' }, mission);
+      expect(refused, at).toBe(true);
+      expect(calls, at).toHaveLength(0);
     }
   });
 
-  test.each(['vps-1.example.com', '10.0.0.7', 'localhost', 'a', 'Prod-DB.internal', '1a'])(
-    'hostRef accepts %j, the slice names it and the command runs on the credential host',
-    async (host) => {
-      expect(hostRef(host)).toBe(host);
+  test('a single resource whose ref is hostile names no host', async () => {
+    for (const [at, v] of NAMED) {
+      // No `host` argument : the ref of the mission's single resource is used as it is.
+      const mission = [resource(v)];
+      expect(classifySsh('ssh__exec', { cmd: 'uptime' }, mission), at).toHaveProperty('denied');
+      const { refused, calls } = await execute({ cmd: 'uptime' }, mission);
+      expect(refused, at).toBe(true);
+      expect(calls, at).toHaveLength(0);
+    }
+  });
+
+  test('hostRef refuses anything but a hostname or an IPv4 address, as an argument and as a resource ref', async () => {
+    for (const value of [
+      'a b',
+      'a]b',
+      'host].command.R',
+      '-oProxyCommand=id',
+      '-v',
+      'a_b',
+      'a~b',
+      'h\u0000',
+      'h\r',
+      ' vps-1',
+      'vps-1 ',
+      'vps-1.',
+      '.vps-1',
+      'vps/1',
+      'user@vps-1',
+      'vps-1:22',
+      '::1',
+      'vps\u200b-1',
+      'vрs-1',
+      'a'.repeat(254),
+      42,
+      null,
+      ['vps-1'],
+      { ref: 'vps-1' },
+    ]) {
+      const at = label(value);
+      expect(hostRef(value), at).toBeNull();
+      const asArgument = [resource(HOST)];
+      expect(
+        classifySsh('ssh__exec', { host: value, cmd: 'uptime' }, asArgument),
+        at,
+      ).toHaveProperty('denied');
+      expect((await execute({ host: value, cmd: 'uptime' }, asArgument)).calls, at).toHaveLength(0);
+      if (typeof value === 'string') {
+        const asRef = [resource(value)];
+        expect(classifySsh('ssh__exec', { cmd: 'uptime' }, asRef), at).toHaveProperty('denied');
+        expect((await execute({ cmd: 'uptime' }, asRef)).calls, at).toHaveLength(0);
+      }
+    }
+  });
+
+  test('hostRef accepts a hostname or an IPv4 address, the slice names it and the command runs on the credential host', async () => {
+    for (const host of [
+      'vps-1.example.com',
+      '10.0.0.7',
+      'localhost',
+      'a',
+      'Prod-DB.internal',
+      '1a',
+    ]) {
+      expect(hostRef(host), host).toBe(host);
       const mission = [resource(host)];
       for (const args of [{ cmd: 'uptime' }, { host, cmd: 'uptime' }]) {
         const outcome = classifySsh('ssh__exec', args, mission);
-        if ('denied' in outcome) throw new Error(outcome.denied);
-        expect(outcome.slices.map(serializeSlice)).toEqual([`ssh.host[${host}].command.R`]);
+        if ('denied' in outcome) throw new Error(`${host}: ${outcome.denied}`);
+        expect(outcome.slices.map(serializeSlice), host).toEqual([`ssh.host[${host}].command.R`]);
         const transport = recordingTransport();
         const plugin = createSshPlugin({ transport });
         const result = await plugin.execute(ctx(mission, host), 'ssh__exec', args);
-        expect(result.isError).toBeUndefined();
-        expect(transport.calls).toEqual([{ host, cmd: 'uptime' }]);
+        expect(result.isError, host).toBeUndefined();
+        expect(transport.calls, host).toEqual([{ host, cmd: 'uptime' }]);
       }
-    },
-  );
+    }
+  });
 
   test('the credential host goes through the same grammar', () => {
     for (const host of ['..', 'a/b', '-oProxyCommand=id', 'a b', '']) {
@@ -200,47 +216,49 @@ describe('host — a hostname or an IPv4 address, nothing else', () => {
 describe('cmd — what is sent is what was classified', () => {
   const mission = [resource(HOST)];
 
-  test.each(NAMED)(
-    'the command line %s is refused, or sent as it is and never as a read',
-    async (_l, v) => {
+  test('a hostile command line is refused, or sent as it is and never as a read', async () => {
+    for (const [at, v] of NAMED) {
       const outcome = classifySsh('ssh__exec', { cmd: v }, mission);
       const { refused, calls } = await execute({ cmd: v }, mission);
       if ('denied' in outcome) {
-        expect(refused).toBe(true);
-        expect(calls).toHaveLength(0);
-        return;
+        expect(refused, at).toBe(true);
+        expect(calls, at).toHaveLength(0);
+        continue;
       }
-      expect(outcome.slices.map(serializeSlice)).not.toContain(`ssh.host[${HOST}].command.R`);
-      expect(refused).toBe(false);
-      expect(calls).toEqual([{ host: HOST, cmd: v }]);
-    },
-  );
-
-  test.each([
-    '  uptime  ',
-    '\tuptime\n',
-    'uptime\n\n',
-    'ls -la /var/log\ntouch /tmp/x',
-    'journalctl -u nginx --no-pager ; rm -rf /',
-    "grep 'a b' /etc/hostname",
-    'cat /etc/hostname # trailing comment',
-    'echo été',
-  ])('the line %j reaches the transport unchanged', async (cmd) => {
-    expect(classifySsh('ssh__exec', { cmd }, mission)).toHaveProperty('slices');
-    const { refused, calls } = await execute({ cmd }, mission);
-    expect(refused).toBe(false);
-    expect(calls).toEqual([{ host: HOST, cmd }]);
+      expect(outcome.slices.map(serializeSlice), at).not.toContain(`ssh.host[${HOST}].command.R`);
+      expect(refused, at).toBe(false);
+      expect(calls, at).toEqual([{ host: HOST, cmd: v }]);
+    }
   });
 
-  test.each(['', ' ', '\n', '\t \n', 'x'.repeat(16 * 1024 + 1), 42, null, ['uptime']])(
-    'the command line %j runs nothing',
-    async (cmd) => {
-      expect(classifySsh('ssh__exec', { cmd }, mission)).toHaveProperty('denied');
+  test('a command line reaches the transport unchanged', async () => {
+    for (const cmd of [
+      '  uptime  ',
+      '\tuptime\n',
+      'uptime\n\n',
+      'ls -la /var/log\ntouch /tmp/x',
+      'journalctl -u nginx --no-pager ; rm -rf /',
+      "grep 'a b' /etc/hostname",
+      'cat /etc/hostname # trailing comment',
+      'echo été',
+    ]) {
+      const at = label(cmd);
+      expect(classifySsh('ssh__exec', { cmd }, mission), at).toHaveProperty('slices');
       const { refused, calls } = await execute({ cmd }, mission);
-      expect(refused).toBe(true);
-      expect(calls).toHaveLength(0);
-    },
-  );
+      expect(refused, at).toBe(false);
+      expect(calls, at).toEqual([{ host: HOST, cmd }]);
+    }
+  });
+
+  test('a blank, overlong or non-string command line runs nothing', async () => {
+    for (const cmd of ['', ' ', '\n', '\t \n', 'x'.repeat(16 * 1024 + 1), 42, null, ['uptime']]) {
+      const at = label(cmd);
+      expect(classifySsh('ssh__exec', { cmd }, mission), at).toHaveProperty('denied');
+      const { refused, calls } = await execute({ cmd }, mission);
+      expect(refused, at).toBe(true);
+      expect(calls, at).toHaveLength(0);
+    }
+  });
 });
 
 describe('cmd — a character outside the BMP does not hide a glob or a brace', () => {

@@ -12,7 +12,6 @@ import { describe, expect, test, vi } from 'vitest';
 
 import {
   CredentialKindMismatch,
-  parseSlice,
   serializeSlice,
   type ExecuteContext,
   type PluginLogger,
@@ -22,8 +21,6 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
   mockFetch,
   policyFromMacroActions,
@@ -99,11 +96,6 @@ const databaseRoute = {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('upstash-redis plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(upstashRedisPlugin);
-    assertNoWildcard(upstashRedisPlugin);
-  });
-
   test('ships peek, write, delete and manage ; key-level writes off prod at Careful ; the fallback in none', () => {
     const actions = upstashRedisPlugin.catalog.macro_actions ?? [];
     expect(actions.map((a) => a.id)).toEqual(['peek', 'write', 'delete', 'manage']);
@@ -361,17 +353,6 @@ describe('classifyUpstashRedis — database resolution against mission resources
     expect(slices('upstash_redis__del', { keys: ['user/1.json'] }, [cache])).toEqual([
       'upstash-redis.database[db-abc-123].key-space[user/1.json].delete.W',
     ]);
-  });
-
-  test('emitted slices parse back (round-trip)', () => {
-    for (const s of [
-      ...slices('upstash_redis__del', { keys: ['user/1.json'] }, [cache]),
-      ...slices('upstash_redis__set', { key: 'session:1', value: 'v' }, [cache]),
-      ...slices('upstash_redis__execute', { command: ['FLUSHDB'] }, [cache]),
-      ...slices('upstash_redis__rename_database', { name: 'x' }, [cache]),
-    ]) {
-      expect(serializeSlice(parseSlice(s))).toBe(s);
-    }
   });
 });
 

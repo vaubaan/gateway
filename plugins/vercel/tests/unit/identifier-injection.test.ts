@@ -64,11 +64,12 @@ async function expectRefusedWithoutCall(
   tool: string,
   args: Record<string, unknown>,
   resources: readonly Resource[] = [app],
+  label?: string,
 ): Promise<void> {
   const fetch = mockFetch([]);
   const result = await vercelPlugin.execute(ctx(fetch, resources), tool, args);
-  expect(result.isError).toBe(true);
-  expect(fetch.calls).toHaveLength(0);
+  expect(result.isError, label).toBe(true);
+  expect(fetch.calls, label).toHaveLength(0);
 }
 
 /** Every identifier an argument places in a request path (or, for `name`, next to one). */
@@ -130,42 +131,32 @@ const POSITIONS: ReadonlyArray<{
   },
 ];
 
-const CASES = POSITIONS.flatMap((p) =>
-  HOSTILE.map(([label, value]) => ({
-    position: p.position,
-    label,
-    tool: p.tool,
-    args: p.args(value),
-  })),
-);
-
 describe('vercel identifiers — a value that could leave its position is refused by classify and by execute', () => {
-  test.each(CASES)('$position : $label is denied by the classifier', ({ tool, args }) => {
-    expect(isDenied(tool, args)).toBe(true);
+  test.each(POSITIONS.map((p) => [p.position, p] as const))(
+    '%s : every hostile value is denied by the classifier and refused by execute before any network call',
+    async (_position, { tool, args }) => {
+      for (const [label, value] of HOSTILE) {
+        expect(isDenied(tool, args(value)), label).toBe(true);
+        await expectRefusedWithoutCall(tool, args(value), [app], label);
+      }
+    },
+  );
+
+  test('a missing or non-string identifier is refused by both', async () => {
+    for (const [tool, args] of [
+      ['vercel__delete_env_var', { id: 42 }],
+      ['vercel__delete_env_var', {}],
+      ['vercel__verify_project_domain', { domain: ['a.com'] }],
+      ['vercel__verify_project_domain', {}],
+      ['vercel__remove_project_domain', { domain: null }],
+      ['vercel__add_project_domain', { name: { a: 1 } }],
+      ['vercel__add_project_domain', {}],
+    ] as const) {
+      const label = `${tool} ${JSON.stringify(args)}`;
+      expect(isDenied(tool, args), label).toBe(true);
+      await expectRefusedWithoutCall(tool, args, [app], label);
+    }
   });
-
-  test.each(CASES)(
-    '$position : $label is refused by execute before any network call',
-    async ({ tool, args }) => {
-      await expectRefusedWithoutCall(tool, args);
-    },
-  );
-
-  test.each([
-    ['vercel__delete_env_var', { id: 42 }],
-    ['vercel__delete_env_var', {}],
-    ['vercel__verify_project_domain', { domain: ['a.com'] }],
-    ['vercel__verify_project_domain', {}],
-    ['vercel__remove_project_domain', { domain: null }],
-    ['vercel__add_project_domain', { name: { a: 1 } }],
-    ['vercel__add_project_domain', {}],
-  ] as const)(
-    '%s %j : a missing or non-string identifier is refused by both',
-    async (tool, args) => {
-      expect(isDenied(tool, args)).toBe(true);
-      await expectRefusedWithoutCall(tool, args);
-    },
-  );
 });
 
 describe('vercel identifiers — the dot-segment reproductions', () => {
@@ -209,18 +200,20 @@ describe('vercel identifiers — legitimate shapes keep working, and the request
     expect(new URL(fetch.calls[0]!.url).pathname).toBe(`/v9/projects/prj_abc/domains/${domain}`);
   });
 
-  test.each([
-    '.com',
-    'example..com',
-    'example.com.',
-    '-a.com',
-    'a-.com',
-    'a b.com',
-    'exa_mple.com',
-    'a.*.com',
-  ])('domain %s is not a domain name : refused by both', async (domain) => {
-    expect(isDenied('vercel__verify_project_domain', { domain })).toBe(true);
-    await expectRefusedWithoutCall('vercel__verify_project_domain', { domain });
+  test('a value that is not a domain name is refused by both', async () => {
+    for (const domain of [
+      '.com',
+      'example..com',
+      'example.com.',
+      '-a.com',
+      'a-.com',
+      'a b.com',
+      'exa_mple.com',
+      'a.*.com',
+    ]) {
+      expect(isDenied('vercel__verify_project_domain', { domain }), domain).toBe(true);
+      await expectRefusedWithoutCall('vercel__verify_project_domain', { domain }, [app], domain);
+    }
   });
 
   test('a domain longer than 253 characters is refused', async () => {
@@ -297,20 +290,22 @@ describe('vercel identifiers — the deployment segment is read like execute rea
 });
 
 describe('vercel identifiers — values that only travel in a JSON body or a query', () => {
-  test.each(HOSTILE.filter(([, value]) => value !== ''))(
-    'firewall ruleId with %s : slice on [*], URL unchanged, id in the JSON body',
-    async (_label, ruleId) => {
-      expect(slicesOf('vercel__remove_firewall_rule', { ruleId })).toEqual([
+  test('firewall ruleId with any hostile value : slice on [*], URL unchanged, id in the JSON body', async () => {
+    for (const [label, ruleId] of HOSTILE.filter(([, value]) => value !== '')) {
+      expect(slicesOf('vercel__remove_firewall_rule', { ruleId }), label).toEqual([
         'vercel.project[prj_abc].firewall.firewall-rule[*].W',
       ]);
       const fetch = mockFetch([{ method: 'PATCH', url: /./, body: {} }]);
       await vercelPlugin.execute(ctx(fetch), 'vercel__remove_firewall_rule', { ruleId });
-      expect(fetch.calls.map((c) => c.url)).toEqual([
+      expect(
+        fetch.calls.map((c) => c.url),
+        label,
+      ).toEqual([
         `${VERCEL_API_BASE}/v1/security/firewall/config?teamId=${TEAM}&projectId=prj_abc`,
       ]);
-      expect(fetch.calls[0]!.json).toEqual({ action: 'rules.remove', id: ruleId });
-    },
-  );
+      expect(fetch.calls[0]!.json, label).toEqual({ action: 'rules.remove', id: ruleId });
+    }
+  });
 
   test('manage_ip_blocking insert ignores `id` : the slice does not name it', () => {
     expect(

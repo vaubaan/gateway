@@ -1,13 +1,13 @@
 /**
- * The data model of the `notion` plugin : referential integrity, and every
- * slice the classifier emits and every catalog pattern written with the
- * declared entities, each under its declared parent. `definePlugin` checks
- * the first only ; the second is what a reviewer would otherwise compare by
- * hand (plugins/README.md, step 2).
+ * The data model of the `notion` plugin : every slice the classifier emits
+ * and every catalog pattern written with the declared entities, each under
+ * its declared parent — what a reviewer would otherwise compare by hand
+ * (plugins/README.md, step 2). Referential integrity is held for every
+ * plugin by `apps/gateway/tests/unit/structural/plugin-contract.test.ts`.
  */
 import { describe, expect, test } from 'vitest';
 
-import { parseSlice, validateDataModel, type Slice } from '@vaubaan/plugin-sdk';
+import { parseSlice, type Slice } from '@vaubaan/plugin-sdk';
 
 import { classifyNotion } from '../../src/classify.ts';
 import { notionCatalog, notionDataModel } from '../../src/index.ts';
@@ -34,8 +34,7 @@ function chainIssues(slice: Slice): string[] {
 }
 
 describe('notionDataModel', () => {
-  test('every entity.parent references an existing entity in the same plane ; names are unique', () => {
-    expect(validateDataModel(notionDataModel)).toEqual([]);
+  test('entity names are unique', () => {
     const names = notionDataModel.planes.flatMap((p) => p.entities.map((e) => e.name));
     expect(new Set(names).size).toBe(names.length);
   });

@@ -21,8 +21,6 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
   mockFetch,
   policyFromMacroActions,
@@ -103,11 +101,6 @@ const denied = (
 };
 
 describe('resend plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(resendPlugin);
-    assertNoWildcard(resendPlugin);
-  });
-
   // One table for the catalog coverage and for the identifier proof : the plugin's own
   // `examples` (`src/examples.ts`), each sample with its resources.
   const SAMPLES: ToolSamples = resendPlugin.examples;
@@ -471,16 +464,6 @@ describe('classifyResend — misc', () => {
     expect(denied('resend__create_api_key', {})).toBe(
       "unknown resend tool 'resend__create_api_key'.",
     );
-  });
-
-  test('emitted slices parse back (round-trip)', () => {
-    for (const s of [
-      ...slices('resend__send_email', { from: FROM, to: ['alice@acme.com'], subject: 's' }),
-      ...slices('resend__get_domain', { domain: 'notifications.acme.com' }),
-      ...slices('resend__send_broadcast', { segment_id: 'seg_news', id: 'brd_1' }),
-    ]) {
-      expect(serializeSlice(parseSlice(s))).toBe(s);
-    }
   });
 });
 

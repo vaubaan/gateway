@@ -14,8 +14,6 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
   mockFetch,
   policyFromMacroActions,
@@ -70,11 +68,6 @@ const execCtx = (fetch: typeof globalThis.fetch, resources: readonly Resource[] 
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('supabase plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(supabasePlugin);
-    assertNoWildcard(supabasePlugin);
-  });
-
   test('declares 49 tools, the same set the classifier knows', () => {
     const declared = supabasePlugin.tools.map((t) => t.name).sort();
     expect(declared).toHaveLength(49);

@@ -152,23 +152,8 @@ const ID_POSITIONS: ReadonlyArray<{
   },
 ];
 
-const ID_CASES = ID_POSITIONS.flatMap((p) =>
-  HOSTILE.map(([label, value]) => ({
-    position: p.position,
-    label,
-    tool: p.tool,
-    args: p.args(value),
-  })),
-);
-
-const NON_STRING_CASES = ID_POSITIONS.flatMap((p) =>
-  ([42, null, ['x'], { id: 'x' }] as const).map((value) => ({
-    position: p.position,
-    label: JSON.stringify(value),
-    tool: p.tool,
-    args: p.args(value),
-  })),
-);
+/** The non-string values no id position accepts. */
+const NON_STRING: readonly unknown[] = [42, null, ['x'], { id: 'x' }];
 
 function isDenied(
   tool: string,
@@ -193,11 +178,12 @@ async function expectRefusedWithoutCall(
   tool: string,
   args: Record<string, unknown>,
   resources: readonly Resource[] = [project],
+  label?: string,
 ): Promise<void> {
   const fetch = mockFetch(upstream);
   const result = await railwayPlugin.execute(execCtx(fetch, resources), tool, args);
-  expect(result.isError).toBe(true);
-  expect(fetch.calls).toHaveLength(0);
+  expect(result.isError, label).toBe(true);
+  expect(fetch.calls, label).toHaveLength(0);
 }
 
 /** The arguments or GraphQL variables of the single request `execute` made. */
@@ -228,22 +214,17 @@ async function sent(
 }
 
 describe('railway identifiers — a malformed id is refused by classify and by execute', () => {
-  test.each(ID_CASES)('$position : $label is denied by the classifier', ({ tool, args }) => {
-    expect(isDenied(tool, args)).toBe(true);
-  });
-
-  test.each(ID_CASES)(
-    '$position : $label is refused by execute before any network call',
-    async ({ tool, args }) => {
-      await expectRefusedWithoutCall(tool, args);
-    },
-  );
-
-  test.each(NON_STRING_CASES)(
-    '$position : the non-string $label is refused by both',
-    async ({ tool, args }) => {
-      expect(isDenied(tool, args)).toBe(true);
-      await expectRefusedWithoutCall(tool, args);
+  test.each(ID_POSITIONS.map((p) => [p.position, p] as const))(
+    '%s : every hostile or non-string value is denied by the classifier and refused by execute before any network call',
+    async (_position, { tool, args }) => {
+      const values: ReadonlyArray<readonly [string, unknown]> = [
+        ...HOSTILE,
+        ...NON_STRING.map((value) => [JSON.stringify(value), value] as const),
+      ];
+      for (const [label, value] of values) {
+        expect(isDenied(tool, args(value)), label).toBe(true);
+        await expectRefusedWithoutCall(tool, args(value), [project], label);
+      }
     },
   );
 });
@@ -253,24 +234,25 @@ describe('railway identifiers — variable names', () => {
     ['%2e%2e', '%2f', '..%2f', '', 'x'.repeat(5000), 'a\nb', 'a?x=1#y', 'a\\b'].includes(v),
   );
 
-  test.each(UNSAFE_NAMES)('a variable named with %s is refused by both', async (_label, name) => {
-    for (const [tool, args] of [
-      ['railway__upsert-variable', { ...base, name, value: 'v' }],
-      ['railway__delete-variable', { ...base, name }],
-    ] as const) {
-      expect(isDenied(tool, args)).toBe(true);
-      await expectRefusedWithoutCall(tool, args);
+  test('a variable named with an unsafe value is refused by both', async () => {
+    for (const [label, name] of UNSAFE_NAMES) {
+      for (const [tool, args] of [
+        ['railway__upsert-variable', { ...base, name, value: 'v' }],
+        ['railway__delete-variable', { ...base, name }],
+      ] as const) {
+        expect(isDenied(tool, args), `${tool} ${label}`).toBe(true);
+        await expectRefusedWithoutCall(tool, args, [project], `${tool} ${label}`);
+      }
     }
   });
 
-  test.each(UNSAFE_NAMES.filter(([, v]) => v !== ''))(
-    'a bulk upsert with a key holding %s is refused by both',
-    async (_label, key) => {
+  test('a bulk upsert with a key holding an unsafe value is refused by both', async () => {
+    for (const [label, key] of UNSAFE_NAMES.filter(([, v]) => v !== '')) {
       const args = { ...base, variables: { OK: '1', [key]: '2' } };
-      expect(isDenied('railway__upsert-variables', args)).toBe(true);
-      await expectRefusedWithoutCall('railway__upsert-variables', args);
-    },
-  );
+      expect(isDenied('railway__upsert-variables', args), label).toBe(true);
+      await expectRefusedWithoutCall('railway__upsert-variables', args, [project], label);
+    }
+  });
 
   test('ordinary names are classified and sent unchanged', async () => {
     for (const name of ['API_KEY', 'NEXT_PUBLIC_URL', 'feature.flag-1']) {

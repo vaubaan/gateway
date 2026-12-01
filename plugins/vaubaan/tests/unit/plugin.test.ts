@@ -8,21 +8,16 @@
  * `execute` is the host's, which never builds a URL, and the host reads every
  * argument again with its own schemas (`apps/gateway/src/server/vaubaan`).
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-
 import { describe, expect, test } from 'vitest';
 
-import { catalogPathNextTo, serializeSlice } from '@vaubaan/plugin-sdk';
+import { serializeSlice } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
   policyFromMacroActions,
 } from '@vaubaan/plugin-sdk/testing';
 
-import defaultExport, {
+import {
   classifyVaubaan,
   createVaubaanExecute,
   EXAMPLE_MISSION_ID,
@@ -58,11 +53,6 @@ function slices(tool: string, args: Record<string, unknown>): string[] {
 }
 
 describe('vaubaan plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(vaubaanPlugin);
-    assertNoWildcard(vaubaanPlugin);
-  });
-
   test('every tool classifies to slices the catalog covers, none on the fallback', () => {
     const report = assertCatalogCoverage(vaubaanPlugin);
     assertSlicesOnDataModel(vaubaanPlugin, vaubaanPlugin.examples, { resources: [] });
@@ -71,22 +61,6 @@ describe('vaubaan plugin — structural kit', () => {
     expect([...report.risksTouched].sort()).toEqual([...named].sort());
     expect(report.risksUntouched).toEqual([]);
     expect(report.fallbackHits).toEqual([]);
-  });
-
-  test('the catalog is read from a filesystem path next to the plugin module', () => {
-    const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url));
-    expect(path).toBe(fileURLToPath(new URL('../../src/risk-catalog.yaml', import.meta.url)));
-    expect(existsSync(path)).toBe(true);
-    expect(vaubaanCatalog.catalog.service).toBe(SERVICE_ID);
-    expect(vaubaanPlugin.id).toBe(SERVICE_ID);
-  });
-
-  test('the plugin is the default export, at the version of its package', () => {
-    expect(defaultExport).toBe(vaubaanPlugin);
-    const pkg = JSON.parse(
-      readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
-    ) as { version: string };
-    expect(vaubaanPlugin.version).toBe(pkg.version);
   });
 
   test('the credential is a host account: no field, nothing to verify', () => {

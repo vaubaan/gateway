@@ -9,7 +9,6 @@ import { describe, expect, test } from 'vitest';
 
 import {
   UpstreamProtocolError,
-  parseSlice,
   serializeSlice,
   type AccountContext,
   type ExecuteContext,
@@ -19,8 +18,6 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
   mockFetch,
   policyFromMacroActions,
@@ -114,11 +111,6 @@ function sseFrame(call: { json: unknown }, result: unknown): string {
 // ─── Structural kit ──────────────────────────────────────────────────────────
 
 describe('railway plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(railwayPlugin);
-    assertNoWildcard(railwayPlugin);
-  });
-
   // A deploy spends compute (moderate cost) : row 2 since 2026-11-13, it asks
   // first at Careful on every environment and runs freely from Trusting on staging.
   test('at Careful, a deploy asks first on staging and on prod ; no agent', () => {
@@ -319,16 +311,6 @@ describe('classifyRailway', () => {
       'railway.account[*].project.W',
     ]);
     expect(denied('railway__nope', {}, [])).toBe("unknown railway tool 'railway__nope'.");
-  });
-
-  test('emitted slices parse back (round-trip)', () => {
-    for (const s of slices('railway__railway-agent', {
-      projectId: PROJECT_STG,
-      environmentId: ENV_STG,
-      message: 'hi',
-    })) {
-      expect(serializeSlice(parseSlice(s))).toBe(s);
-    }
   });
 
   test('environmentsOf tolerates missing or malformed metadata', () => {

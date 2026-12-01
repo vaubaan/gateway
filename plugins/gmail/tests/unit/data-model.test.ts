@@ -1,13 +1,8 @@
 import { describe, expect, test } from 'vitest';
-import { validateDataModel } from '@vaubaan/plugin-sdk';
 
 import { gmailDataModel } from '../../src/index.ts';
 
 describe('gmailDataModel — referential integrity', () => {
-  test('every entity.parent references an existing entity in the same plane', () => {
-    expect(validateDataModel(gmailDataModel)).toEqual([]);
-  });
-
   test('declares exactly one plane (mailbox)', () => {
     expect(gmailDataModel.planes).toHaveLength(1);
     expect(gmailDataModel.planes[0]!.slug).toBe('mailbox');

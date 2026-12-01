@@ -4,31 +4,21 @@
  * proof), the identity, the catalog path, the credential, the tool surface.
  * No network.
  */
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-
 import { describe, expect, test } from 'vitest';
 
-import { catalogPathIssues, catalogPathNextTo, toolPrefixFor } from '@vaubaan/plugin-sdk';
+import { catalogPathIssues, toolPrefixFor } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
   policyFromMacroActions,
 } from '@vaubaan/plugin-sdk/testing';
 
 import { SERVICE_ID, SCOPES, TOOL } from '../../src/identity.ts';
-import defaultExport, { outlookCatalog, outlookPlugin } from '../../src/index.ts';
+import { outlookCatalog, outlookPlugin } from '../../src/index.ts';
 import { READ_FIRST, SAMPLES, context, mailbox } from './fixtures.ts';
 
 describe('outlook plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(outlookPlugin);
-    assertNoWildcard(outlookPlugin);
-  });
-
   test('every tool classifies to slices the catalog covers, none to the fallback', () => {
     const report = assertCatalogCoverage(outlookPlugin);
     const named = outlookCatalog.catalog.risks.filter((r) => !r.fallback).map((r) => r.id);
@@ -64,25 +54,10 @@ describe('outlook plugin — structural kit', () => {
     expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedByClassify);
   });
 
-  test('the catalog is read from a filesystem path next to the plugin module', () => {
-    const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url));
-    expect(path).toBe(fileURLToPath(new URL('../../src/risk-catalog.yaml', import.meta.url)));
-    expect(existsSync(path)).toBe(true);
-    expect(outlookCatalog.catalog.service).toBe(SERVICE_ID);
-    expect(outlookCatalog.catalog.risks.find((r) => r.fallback)?.id).toBe(
-      `${SERVICE_ID}.uncategorized-write`,
-    );
-  });
-
-  test('tool names are derived from the service id, once, and every tool has a title', () => {
+  test('the tools are the TOOL table, in order', () => {
     expect(toolPrefixFor(SERVICE_ID)).toBe('outlook__');
     expect(outlookPlugin.tools.map((t) => t.name)).toEqual(Object.values(TOOL));
     expect(outlookPlugin.tools).toHaveLength(23);
-    expect(Object.keys(outlookPlugin.toolTitles ?? {}).sort()).toEqual(Object.values(TOOL).sort());
-  });
-
-  test('the plugin is the default export', () => {
-    expect(defaultExport).toBe(outlookPlugin);
   });
 
   test('six macro-actions; the fallback in none; at Trusting, external sends and invitations ask first', () => {

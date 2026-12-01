@@ -4,17 +4,12 @@
  * version, the catalog path, the credential, the tool surface built from
  * the upstream list. No network.
  */
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-
 import { describe, expect, test } from 'vitest';
 
-import { catalogPathNextTo, isBrokeredSpec, toolPrefixFor } from '@vaubaan/plugin-sdk';
+import { isBrokeredSpec } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertNoWildcard,
-  assertPluginWellFormed,
   assertSlicesOnDataModel,
 } from '@vaubaan/plugin-sdk/testing';
 
@@ -23,14 +18,13 @@ import {
   LEFT_OUT_UPSTREAM_TOOLS,
   LOCATOR,
   MIRO_OAUTH,
-  SERVICE_ID,
   TELEMETRY_ARGUMENTS,
   TOOL,
   UPSTREAM_TOOL,
   WITHHELD_ARGUMENTS,
 } from '../../src/identity.ts';
 import { toolDrift } from '../../src/execute.ts';
-import defaultExport, { miroCatalog, miroPlugin } from '../../src/index.ts';
+import { miroCatalog, miroPlugin } from '../../src/index.ts';
 import {
   UPSTREAM_TOOL_LIST,
   declarationsOf,
@@ -40,11 +34,6 @@ import {
 import { SAMPLES, context, mcpRoute, textResult, workshop } from './fixtures.ts';
 
 describe('miro plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(miroPlugin);
-    assertNoWildcard(miroPlugin);
-  });
-
   test('every tool classifies to slices the catalog covers, none to the fallback', () => {
     const report = assertCatalogCoverage(miroPlugin);
     assertSlicesOnDataModel(miroPlugin, SAMPLES, { resources: [workshop] });
@@ -68,27 +57,10 @@ describe('miro plugin — structural kit', () => {
     expect(report.pathIdentifiers).toEqual([]);
   });
 
-  test('the catalog is read from a filesystem path next to the plugin module', () => {
-    const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url));
-    expect(path).toBe(fileURLToPath(new URL('../../src/risk-catalog.yaml', import.meta.url)));
-    expect(existsSync(path)).toBe(true);
-    expect(miroCatalog.catalog.service).toBe(SERVICE_ID);
-    expect(miroCatalog.catalog.risks.find((r) => r.fallback)?.id).toBe(
-      `${SERVICE_ID}.uncategorized-write`,
-    );
-  });
-
-  test('tool names are derived from the service id, once, and every tool has a title', () => {
-    const prefix = toolPrefixFor(SERVICE_ID);
+  test('the tools are the TOOL table, in order', () => {
     expect(miroPlugin.tools.map((t) => t.name)).toEqual(Object.values(TOOL));
     expect(miroPlugin.tools).toHaveLength(28);
-    expect(Object.values(TOOL).every((name) => name.startsWith(prefix))).toBe(true);
-    expect(Object.keys(miroPlugin.toolTitles ?? {}).sort()).toEqual(Object.values(TOOL).sort());
     expect(miroPlugin.resourceCreatingTools).toEqual([TOOL.boardCreate]);
-  });
-
-  test('the plugin is the default export', () => {
-    expect(defaultExport).toBe(miroPlugin);
   });
 
   test('no environment anywhere : no envScopable entity, no env-scoped risk', () => {
