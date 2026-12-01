@@ -31,11 +31,15 @@ v4 documents are deleted; git and the tag `v4-final` are the archive.
   files) in the run's summary, information only.
   `desktop.yml` builds the macOS app on macOS runners when `apps/desktop/` changes, or by hand
   ([desktop-app](../handbook/desktop-app.md)).
-  Required check: the job `audit`. Locally, `npm run check:changed` checks only what a change can
+  `ci.yml` runs its checks as parallel jobs (`plan`, then `static`, `types`, `lint`, `sast`,
+  `unit` in four parts, and `e2e`), so a run lasts as long as its longest job; the job `audit`
+  sums them up ([ci-in-parallel-jobs-and-one-verdict-per-commit](../decisions/ci-in-parallel-jobs-and-one-verdict-per-commit.md)).
+  Required check: the job `audit`. A new check is a job or a step of the job of its kind, and
+  `audit` lists every check job in its `needs`. Locally, `npm run check:changed` checks only what a change can
   break (type-check of the touched workspaces and their dependents, ESLint and Prettier on the
   changed files, the related Vitest tests, the harness linters, the Next build and its standalone tests when the build's inputs changed, and, with Docker, Semgrep as CI runs it); `npm run ci` is the full run (lint
   only through the script: it needs the script's heap), about 30 minutes on a small machine.
-- **Every branch push runs the gate** (`audit` and `e2e`, side by side), and so does a push to `main`. A branch
+- **Every branch push runs the gate** (the checks and `e2e`, side by side), and so does a push to `main`. A branch
   reaches `main` only once its run is green: `git fetch`, rebase on `origin/main`, push the branch,
   read the run's verdict, then `git push origin HEAD:main` (fast-forward). A rebase after the run
   that pulls in new commits from `main` needs no second run when it touched none of the branch's

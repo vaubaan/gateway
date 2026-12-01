@@ -1,23 +1,24 @@
 name: ci
 
-# Billed minutes are the budget of this file (docs/workflow/coding-workflow.md).
-# GitHub bills every job rounded up to the next minute, so the code checks run
-# as one job, in series, cheapest first, instead of ten parallel jobs of a few
-# seconds each; and the expensive runs happen when they buy something:
+# The verdict of a change is what this file optimizes: the time from a push to
+# its green or red (docs/decisions/ci-in-parallel-jobs-and-one-verdict-per-commit.md).
+# The repository is public, so its minutes on GitHub's standard runners are
+# free: the checks run as parallel jobs, not as one job in series, and the
+# longest of them sets the length of a run.
 #
-#   pull request (ready)   job `audit`: every gate but the browser
+#   pull request (ready)   every gate but the browser (job `audit` sums them up)
 #   pull request (draft)   nothing: a draft is work in progress
-#   label `e2e` on a PR    job `e2e` too (the browser tests), on demand
-#   push to a branch       `audit` and `e2e`: a work branch (feat/…, fix/…,
-#                          harn/…) is checked in full before the agent moves
-#                          main forward to it (docs/workflow/coding-workflow.md);
-#                          a newer push cancels the branch's older run
-#   push to main           `audit` and `e2e` again: each commit of main gets
-#                          its own verdict (the repository is public: minutes
-#                          are free)
-#   schedule (weekly)      everything: `audit`, `e2e`, `docker` with its scan,
+#   label `e2e` on a PR    the browser tests (`e2e`), on demand
+#   push to a branch       every gate and the browser tests: a work branch is
+#                          checked in full before the agent moves main forward
+#                          to it (docs/workflow/coding-workflow.md); a newer
+#                          push cancels the branch's older run
+#   push to main           everything again: each commit of main gets its own
+#                          verdict
+#   schedule (weekly)      everything, plus `docker` with its scan and
 #                          `coverage` (the test report, information only)
 #   release (workflow_call)
+#                          everything, browser tests included
 #   manual run             everything
 on:
   push:
@@ -54,39 +55,32 @@ permissions:
   contents: read
 
 jobs:
-  # Every gate of a pull request, in one job (one billed rounding, not ten).
-  # Cheapest and most decisive first, so a failing run stops early:
+  # What this run has to check, decided once.
   #
-  #   scope        scripts/ci-scope.sh: `code=false` when only docs/** or root *.md
-  #                changed; a schedule, a manual run or a release checks all
-  #   sign-off     scripts/dco-check.mjs: every commit of a pull request signed off
-  #   supply chain audit-gate (npm audit --omit=dev against the reviewed
-  #                allowlist), lockfile-gate, actionlint on the workflows
-  #   secrets      gitleaks over the whole history (scripts/secret-scan.sh)
-  #   install      .github/actions/setup, then `npm audit signatures`
-  #   code         type-check, format, website build, lint, every Vitest test
-  #   docs only    format, and the tests that read documentation
-  #   sast         Semgrep from its image pinned by digest (scripts/sast.sh)
-  #
-  # Named `audit` for continuity: scripts/audit-gate.test.mjs reads the
-  # dependency audit from this job.
-  audit:
-    # Not on a draft, and not again when a pull request is only labelled.
-    if: >-
-      (github.event_name != 'pull_request' || !github.event.pull_request.draft) &&
-      github.event.action != 'labeled'
+  #   base         what the run compares with: the pull request's base; for a
+  #                work branch, where it left main (its first push has no
+  #                `before`); for main, the commit before the push; nothing for
+  #                a schedule, a manual run or a release
+  #   scope        scripts/ci-scope.sh: `code=false` when only docs/** or root
+  #                *.md changed; a schedule, a manual run or a release checks all
+  #   sign-off     scripts/dco-check.mjs: every commit of a pull request, of a
+  #                work branch or of a push to main carries a `Signed-off-by:`
+  #                line (CONTRIBUTING.md). Merges are skipped.
+  plan:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      SEMGREP_IMAGE: semgrep/semgrep:1.179.0@sha256:93963d9295a366f59e4850127b1550400ee7b388f04fe144e4a1f6325d96e01b
+    timeout-minutes: 5
+    outputs:
+      base: ${{ steps.base.outputs.sha }}
+      code: ${{ steps.scope.outputs.code }}
+      surface: ${{ steps.scope.outputs.surface }}
+      # The code checks run on every event but a pull request's label.
+      checks: ${{ github.event.action != 'labeled' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      # What the run compares with: the pull request's base; for a work branch,
-      # where it left main (its first push has no `before`); for main, the
-      # commit before the push; nothing for a schedule or a manual run.
       - id: base
         env:
           EVENT: ${{ github.event_name }}
@@ -97,6 +91,7 @@ jobs:
           case "$EVENT/$REF" in
             pull_request/*) sha="$PR_BASE" ;;
             push/refs/heads/main) sha="$BEFORE" ;;
+            push/refs/tags/*) sha='' ;;
             push/*) sha=$(git merge-base origin/main HEAD) ;;
             *) sha='' ;;
           esac
@@ -115,19 +110,39 @@ jobs:
           echo "::notice title=Browser tests not run::This pull request changes what the
           browser shows (a page, a component, a style, a browser test or a plugin).
           Add the label e2e to run the browser tests on it."
-
-      # Supply chain: reads the lockfile only, nothing installed yet.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
         with:
           node-version: '26'
-      # Every commit of a pull request, of a work branch, or of a push to main, carries a
-      # `Signed-off-by:` line, the Developer Certificate of Origin
-      # (CONTRIBUTING.md). Merges are skipped.
       - name: Commits are signed off
         if: github.event_name == 'pull_request' || github.event_name == 'push'
         env:
           BASE: ${{ steps.base.outputs.sha }}
         run: node scripts/dco-check.mjs "$BASE" HEAD
+
+  # The supply chain, the secrets, and what any change can break in a few
+  # seconds:
+  #
+  #   supply chain audit-gate (npm audit --omit=dev against the reviewed
+  #                allowlist), lockfile-gate, actionlint on the workflows,
+  #                shellcheck on the scripts and hooks; after the install,
+  #                `npm audit signatures`
+  #   secrets      gitleaks over the whole history (scripts/secret-scan.sh)
+  #   docs         Prettier, the harness linters; when only documentation
+  #                changed, the tests that read documentation
+  static:
+    needs: plan
+    if: needs.plan.outputs.checks == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
       - run: node scripts/audit-gate.mjs
       # Every lockfile entry downloads from the npm registry, with a sha512
       # integrity, the package it names (scripts/lockfile-gate.mjs).
@@ -145,75 +160,101 @@ jobs:
           git ls-files -z '*.sh' | xargs -0 shellcheck
           shellcheck -s sh .husky/pre-commit .husky/commit-msg
       # Secret scan of the whole history with gitleaks, pinned by checksum
-      # (reviewed exceptions in .gitleaks.toml), on every branch push.
+      # (reviewed exceptions in .gitleaks.toml).
       - run: scripts/secret-scan.sh
-
       - uses: ./.github/actions/setup
       # Every installed package carries the registry's signature, and those
       # that publish a provenance attestation have a valid one.
       - run: npm audit signatures
-      # Incremental: the tsc build info, the Prettier cache and, on a pull
-      # request, the ESLint cache of an earlier run are restored (results,
-      # never a verdict: a file whose content changed is checked again).
+      # Incremental: the Prettier cache of an earlier run (results, never a
+      # verdict: a file whose content changed is checked again).
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            **/tsconfig.tsbuildinfo
-            !node_modules/**
-            .cache/prettier
-          key: check-cache-${{ github.sha }}
-          restore-keys: check-cache-
-
-      # Code.
-      - if: steps.scope.outputs.code == 'true'
-        run: npm run type-check
+          path: .cache/prettier
+          key: prettier-cache-${{ github.sha }}
+          restore-keys: prettier-cache-
       - run: npm run format:check
-      # Docs: the harness linters (schema, links, tracks, generated files fresh).
-      # The site's generated copy under apps/website/public is ignored (package.json).
+      # The harness linters (schema, links, tracks, generated files fresh). The
+      # site's generated copy under apps/website/public is ignored (package.json).
       - run: npx vaubaan-harness lint
-      # The gateway is built by `e2e` (and by `docker`, in the image).
-      - if: steps.scope.outputs.code == 'true'
-        run: npm run build --workspace @vaubaan/website
-        env:
-          VAUBAAN_BUILD_TYPECHECKED: '1'
-      # ESLint's blind spot: a file whose content did not change is not linted
-      # again when a type it imports changed. A pull request restores the
-      # cache; the weekly run, a manual run and a release lint every file.
-      - if: steps.scope.outputs.code == 'true' && github.event_name == 'pull_request'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/eslint
-          key: eslint-cache-${{ github.sha }}
-          restore-keys: eslint-cache-
-      - if: steps.scope.outputs.code == 'true'
-        run: npm run lint
-      - if: steps.scope.outputs.code == 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/eslint
-          key: eslint-cache-${{ github.sha }}
-      # Vitest: the `shared` project without isolation, then `isolated`
-      # (npm run test). The suites that need the build run in `e2e`.
-      - if: steps.scope.outputs.code == 'true'
-        run: npx vitest run --project shared --no-isolate
-      - if: steps.scope.outputs.code == 'true'
-        run: npx vitest run --project isolated
-
       # Documentation only: the tests that read documentation (the structural
       # index against the spec, the key table of the configuration handbook,
       # …): every test file naming `docs/` or a `.md` file.
-      - if: steps.scope.outputs.code == 'false'
+      - if: needs.plan.outputs.code == 'false'
         name: Tests that read documentation
         run: |
           mapfile -t files < <(git ls-files '*.test.ts' '*.test.tsx' '*.test.mjs' |
             xargs grep -lE "docs/|\.md['\"\`]")
           npx vitest run --project shared --no-isolate "${files[@]}"
 
-      # Static analysis with Semgrep: the community security rules at a pinned
-      # commit of semgrep/semgrep-rules, and this codebase's rules
-      # (.semgrep/vaubaan.yml, tested first). No account, no registry rules
-      # fetched at run time. A finding fails the job: fix it, or suppress it on
-      # its line with the reason.
+  # The types of every workspace (incremental: the tsc build info of an earlier
+  # run is restored), then the website's build. The gateway is built by `e2e`
+  # (and by `docker`, in the image).
+  types:
+    needs: plan
+    if: needs.plan.outputs.checks == 'true' && needs.plan.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            **/tsconfig.tsbuildinfo
+            !node_modules/**
+          key: tsbuildinfo-${{ github.sha }}
+          restore-keys: tsbuildinfo-
+      - run: npm run type-check
+      - run: npm run build --workspace @vaubaan/website
+        env:
+          VAUBAAN_BUILD_TYPECHECKED: '1'
+
+  # ESLint over the whole tree. Its blind spot: a file whose content did not
+  # change is not linted again when a type it imports changed. A pull request
+  # restores the cache; a push, the weekly run, a manual run and a release lint
+  # every file.
+  lint:
+    needs: plan
+    if: needs.plan.outputs.checks == 'true' && needs.plan.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/eslint
+          key: eslint-cache-${{ github.sha }}
+          restore-keys: eslint-cache-
+      - run: npm run lint
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/eslint
+          key: eslint-cache-${{ github.sha }}
+
+  # Static analysis with Semgrep: the community security rules at a pinned
+  # commit of semgrep/semgrep-rules, and this codebase's rules
+  # (.semgrep/vaubaan.yml, tested first). No account, no registry rules
+  # fetched at run time. A finding fails the job: fix it, or suppress it on
+  # its line with the reason. Semgrep comes from its image pinned by digest
+  # (scripts/sast.sh); no Node.
+  sast:
+    needs: plan
+    if: needs.plan.outputs.checks == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SEMGREP_IMAGE: semgrep/semgrep:1.179.0@sha256:93963d9295a366f59e4850127b1550400ee7b388f04fe144e4a1f6325d96e01b
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: semgrep/semgrep-rules
@@ -225,32 +266,77 @@ jobs:
           docker run --rm --network none -v "$PWD:/src" -w /src "$SEMGREP_IMAGE" \
             scripts/sast.sh /src/.semgrep-rules
 
+  # Every Vitest test: the `shared` project without isolation, split into
+  # three shards of files, and the `isolated` project (npm run test). The
+  # suites that need the build run in `e2e`.
+  unit:
+    needs: plan
+    if: needs.plan.outputs.checks == 'true' && needs.plan.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['shared 1/3', 'shared 2/3', 'shared 3/3', 'isolated']
+    name: unit (${{ matrix.part }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Vitest
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          case "$PART" in
+            shared*) npx vitest run --project shared --no-isolate --shard="${PART#shared }" ;;
+            isolated) npx vitest run --project isolated ;;
+          esac
+
+  # The verdict of the code checks, the one check a branch, a pull request
+  # and a release wait for. Named `audit` for continuity:
+  # scripts/audit-gate.test.mjs reads the dependency audit from this file.
+  # Green when every check passed or had nothing to check.
+  audit:
+    needs: [plan, static, types, lint, sast, unit]
+    if: always() && needs.plan.result != 'skipped' && github.event.action != 'labeled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every check passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          failed=$(jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"' <<<"$RESULTS")
+          if [[ -n "$failed" ]]; then
+            echo "$failed"
+            exit 1
+          fi
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
+          [[ "$(jq -r '.plan.result' <<<"$RESULTS")" == 'success' ]]
+
   # Browser tests against an ephemeral instance (apps/gateway/tests/e2e):
   # the built app on the real composition root with the `:memory:` store, a
   # simulated identity provider and a mocked service. No credential, no
   # network beyond the browser download. Includes the cutover smoke
-  # (docs/tests/e2e-tests.md). About five billed minutes.
+  # (docs/tests/e2e-tests.md).
   #
-  # Weekly, on a manual run and in the release gates (a release cannot pass
-  # without them); on a pull request only when it carries the label `e2e`
-  # (put it on a change to the pages, the components, the styles, the mission
-  # form or a plugin's catalog). Locally, `npm run test:e2e`.
+  # On every push, weekly, on a manual run and in the release gates (a release
+  # cannot pass without them); on a pull request only when it carries the label
+  # `e2e` (put it on a change to the pages, the components, the styles, the
+  # mission form or a plugin's catalog). Locally, `npm run test:e2e`. It runs
+  # beside the code checks, not after them; a run whose `audit` fails is red
+  # whatever `e2e` says.
   #
   # The browser is cached by Playwright version. Its system libraries are not
   # installed: the runner image ships Google Chrome, and with it everything
-  # Chromium needs. The build skips its tsc pass (`audit` type-checks).
-  #
-  # It runs beside `audit`, not after it: waiting for the code checks added
-  # their whole length to every run. A run whose `audit` fails is red whatever
-  # `e2e` says. When the run only answers the label `e2e`, `audit` is skipped
-  # and `e2e` runs alone, on the head the pull request's last run checked;
-  # another label starts nothing.
+  # Chromium needs. The build skips its tsc pass (`types` type-checks).
   e2e:
+    needs: plan
     if: >-
       (github.event.action != 'labeled' || github.event.label.name == 'e2e') &&
       (github.event_name != 'pull_request' ||
-        (!github.event.pull_request.draft &&
-          contains(github.event.pull_request.labels.*.name, 'e2e')))
+        contains(github.event.pull_request.labels.*.name, 'e2e'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -269,7 +355,7 @@ jobs:
         env:
           VAUBAAN_BUILD_TYPECHECKED: '1'
       # The Vitest suites that need the build (`.next/standalone`, the demo
-      # server): `audit` does not build the gateway, so they run here.
+      # server): the code checks do not build the gateway, so they run here.
       - run: >-
           npx vitest run --project shared --no-isolate
           apps/gateway/tests/integration/standalone-
