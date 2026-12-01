@@ -239,15 +239,15 @@ jobs:
   # The browser is cached by Playwright version. Its system libraries are not
   # installed: the runner image ships Google Chrome, and with it everything
   # Chromium needs. The build skips its tsc pass (`audit` type-checks).
+  #
+  # It runs beside `audit`, not after it: waiting for the code checks added
+  # their whole length to every run. A run whose `audit` fails is red whatever
+  # `e2e` says. When the run only answers the label `e2e`, `audit` is skipped
+  # and `e2e` runs alone, on the head the pull request's last run checked;
+  # another label starts nothing.
   e2e:
-    needs: audit
-    # `audit` is skipped when the run only answers the label: then `e2e` runs
-    # alone, on the head the pull request's last run checked.
     if: >-
-      !cancelled() &&
-      (needs.audit.result == 'success' ||
-        (github.event.action == 'labeled' && github.event.label.name == 'e2e' &&
-          needs.audit.result == 'skipped')) &&
+      (github.event.action != 'labeled' || github.event.label.name == 'e2e') &&
       (github.event_name != 'pull_request' ||
         (!github.event.pull_request.draft &&
           contains(github.event.pull_request.labels.*.name, 'e2e')))
