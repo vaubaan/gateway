@@ -15,14 +15,12 @@ import { expect, test } from '@playwright/test';
 
 import { connectAgent } from './agent';
 import { routeToInstance, signInAs } from './browser';
+import { E2E_PLATFORM_USER } from './instance';
 import { createMission } from './mission-pages';
-
-/** A person of her own: what she connects changes no other spec's accounts. */
-const GRACE = { sub: 'idp|grace', email: 'grace@example.com', name: 'Grace' } as const;
 
 test.beforeEach(async ({ context, request }) => {
   await routeToInstance(context);
-  await signInAs(request, GRACE);
+  await signInAs(request, E2E_PLATFORM_USER);
 });
 
 test('connect Vaubaan in one click, create the platform mission, and its key reads the accounts', async ({

@@ -114,6 +114,12 @@ export const E2E_SHARE_TARGET = {
   name: 'Joan',
 } as const;
 export const E2E_OPERATOR = { sub: 'idp|ops', email: 'ops@example.com', name: 'Ops' } as const;
+/** Who the platform-mission spec signs in as: what she connects changes no other spec's accounts. */
+export const E2E_PLATFORM_USER = {
+  sub: 'idp|frances',
+  email: 'frances@example.com',
+  name: 'Frances',
+} as const;
 /** Who the auto-refresh spec signs in as: her one GitHub account was last refreshed long ago. */
 export const E2E_REFRESH_USER = {
   sub: 'idp|katherine',

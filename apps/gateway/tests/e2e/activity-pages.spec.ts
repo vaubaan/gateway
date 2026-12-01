@@ -7,7 +7,8 @@
  *
  * Nine days of work for the audit user: at least 63 lines in the record (each
  * day is the creation of a mission and six calls) and 72 mission log events (six
- * calls and two requests a day).
+ * calls and two requests a day). Each test seeds the days it reads, so none
+ * depends on another having run first.
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -103,7 +104,7 @@ test('the record in pages of 50: Older, Newer, Newest, the filters and the open 
 });
 
 test('a position typed in the address opens the record there', async ({ page, request }) => {
-  await seedDay(request);
+  for (let day = 0; day < DAYS; day += 1) await seedDay(request);
   await signIn(page, '/activity/record');
   const entries = page.getByTestId('audit-table').locator('tbody tr[data-row]');
   await expect(entries).toHaveCount(PAGE);
@@ -161,6 +162,7 @@ test('without JavaScript, the pager is links and the filters wait for a button',
   try {
     await routeToInstance(context);
     await signInAs(context.request, E2E_AUDIT_USER);
+    for (let day = 0; day < DAYS; day += 1) await seedDay(context.request);
     const page = await context.newPage();
     await signIn(page, '/activity/record');
     const entries = page.getByTestId('audit-table').locator('tbody tr[data-row]');

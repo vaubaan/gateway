@@ -208,15 +208,20 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   const executor = (agent = await connectAgent(token, AGENT_LABEL));
   expect(await executor.listTools()).toEqual(listed.tools);
   const listBranches = () => executor.call('github__list_branches', { owner: OWNER, repo: REPO });
+  // The mocked GitHub's log is shared with every spec of this instance (first-call-path.spec.ts
+  // lists the same repository's branches): count this spec's calls from here.
+  const branchCallsFrom = (await upstreamLog(request)).calls.length;
+  const branchCallsOf = (log: Awaited<ReturnType<typeof upstreamLog>>) =>
+    log.calls
+      .slice(branchCallsFrom)
+      .filter((call) => call.url.includes(`/repos/${REPOSITORY}/branches`));
 
   const first = await listBranches();
   if (first.outcome !== 'allowed') throw new Error(`refused: ${first.refusal.code}`);
   expect(JSON.parse(first.text)).toEqual(MOCK_GITHUB.branches);
   // The gateway called the service with a credential of its own, which the agent never saw.
   const upstream = await upstreamLog(request);
-  const branchCalls = upstream.calls.filter((call) =>
-    call.url.includes(`/repos/${REPOSITORY}/branches`),
-  );
+  const branchCalls = branchCallsOf(upstream);
   expect(branchCalls).toHaveLength(1);
   expect(branchCalls[0]?.with_account_token).toBe(true);
   expect(first.text).not.toContain(upstream.account_token);
@@ -252,9 +257,7 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   expect(exhausted.refusal.hint).toContain(claimUrl);
   // A refused call never reaches the service.
   const afterRefusal = await upstreamLog(request);
-  expect(
-    afterRefusal.calls.filter((call) => call.url.includes(`/repos/${REPOSITORY}/branches`)),
-  ).toHaveLength(QUOTA);
+  expect(branchCallsOf(afterRefusal)).toHaveLength(QUOTA);
 
   // ── 6. The claim URL, opened by the creator ───────────────────────────────
   await expect(page.getByTestId('open-request-count')).toHaveCount(0);
