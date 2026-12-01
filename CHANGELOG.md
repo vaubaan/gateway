@@ -11,6 +11,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Added
 
+- **Mux plugin 0.1.0** (`mux`): an access token over one Mux environment, the account's one
+  resource; videos, uploads, live streams and playback metrics to read, with every stream key
+  withheld; a video imported from an https URL, a playback id added (public under a permission of
+  its own) or removed, a video deleted (irreversible, its own permission), live streams created,
+  enabled, disabled, reset and deleted. Published by the catalog, not yet listed in
+  `catalog-versions.json`.
 - **PostHog plugin 0.1.0** (`posthog`): a personal API key in the US or EU region, one resource per
   project; dashboards, insights, experiments and error issues to read, SQL over the raw events
   under a permission of its own (personal data), insights, dashboards and annotations to save, and

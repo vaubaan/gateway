@@ -1,0 +1,186 @@
+# Risk catalog of the `mux` service.
+#
+# Spec     : docs/spec/mux.md §5 ; docs/spec/gateway-risk-model.md §4 (schema), §4.6 (macro-actions).
+# Handbook : docs/handbook/services/mux.md.
+#
+# Adding a risk : append an entry, bump `catalog_version`, update `catalog_date`.
+# Removing or renaming a risk : forbidden — mark it `deprecated: true` and
+# point `replaced_by` at its successor.
+#
+# 7 risks + 1 fallback, cut by who can watch (a public playback id) and what
+# cannot come back (a deleted video). A deletion touches its write risk too
+# (`asset[**].W` covers `asset[a].delete.W`), so a mission needs both. No risk
+# is env-scoped : an account is one environment, labelled by its owner.
+service: mux
+catalog_version: 1
+catalog_date: 2026-12-01
+
+risks:
+  - id: mux.read-video
+    label: 'Read videos, uploads, live streams and playback metrics'
+    reason: >-
+      Video metadata and Mux Data aggregates come back to the agent; stream
+      keys are withheld. Nothing changes at Mux.
+    matches:
+      - 'mux.environment[**].asset[**].R'
+      - 'mux.environment[**].upload[**].R'
+      - 'mux.environment[**].live-stream[**].R'
+      - 'mux.environment[**].metrics.R'
+    vector:
+      reversibility: reversible
+      blast: single
+      data: data
+      cost: free
+      visibility: internal
+
+  - id: mux.asset-write
+    label: 'Import a video from a URL, open an upload, or rename a video'
+    reason: >-
+      Mux downloads the URL the agent names, from wherever it points, and
+      bills the encoding and storage of what it gets. The video is playable
+      by nobody until a playback id is added.
+    matches:
+      - 'mux.environment[**].asset[**].W'
+      - 'mux.environment[**].upload[**].W'
+    vector:
+      reversibility: reversible
+      blast: single
+      data: data
+      cost: moderate
+      visibility: team
+
+  - id: mux.asset-delete
+    label: 'Delete a video'
+    reason: >-
+      The video and its renditions are deleted at Mux; nothing restores
+      them, and every player naming it stops working.
+    matches: 'mux.environment[**].asset[**].delete.W'
+    vector:
+      reversibility: irreversible
+      blast: single
+      data: data
+      cost: free
+      visibility: public
+
+  - id: mux.playback-write
+    label: 'Add or remove a playback id'
+    reason: >-
+      Removing a playback id breaks every player and page that uses it until
+      they are given another one.
+    matches: 'mux.environment[**].playback[**].W'
+    vector:
+      reversibility: costly
+      blast: single
+      data: data
+      cost: free
+      visibility: team
+
+  - id: mux.playback-public
+    label: 'Make a video or live stream public'
+    reason: >-
+      Anyone holding the playback URL can watch, with no token; removing the
+      playback id later does not recall what was watched or copied.
+    matches: 'mux.environment[**].playback[**].public.W'
+    vector:
+      reversibility: costly
+      blast: single
+      data: data
+      cost: free
+      visibility: public
+
+  - id: mux.live-write
+    label: 'Create, enable, disable a live stream, or reset its key'
+    reason: >-
+      Disabling a stream ends a broadcast in progress, and resetting its key
+      cuts off the encoder using the old one; a running stream is billed.
+    matches: 'mux.environment[**].live-stream[**].W'
+    vector:
+      reversibility: costly
+      blast: single
+      data: data
+      cost: moderate
+      visibility: public
+
+  - id: mux.live-delete
+    label: 'Delete a live stream'
+    reason: >-
+      The stream, its key and its playback ids are gone; encoders and players
+      configured for it stop working. Its recordings stay as videos.
+    matches: 'mux.environment[**].live-stream[**].delete.W'
+    vector:
+      reversibility: irreversible
+      blast: single
+      data: data
+      cost: free
+      visibility: public
+
+  - id: mux.uncategorized-write
+    label: 'Uncategorized write'
+    reason: >-
+      Catch-all for writes without a dedicated entry. No tool of this plugin
+      reaches it; seeing it means an entry is missing.
+    matches: 'mux.**.W'
+    fallback: true
+    vector:
+      reversibility: costly
+      blast: env
+      data: data
+      cost: moderate
+      visibility: team
+
+macro_actions:
+  - id: read
+    label: 'Read videos'
+    description: 'Read videos, uploads, live streams and playback metrics.'
+    narrative: >-
+      Finding a video, checking that an upload finished or a live stream is up, reading how
+      playback goes for viewers. Nothing changes at Mux, and stream keys never reach the
+      agent.
+    entries:
+      - risk_id: mux.read-video
+        quota: 1000
+        rate_limit: { max: 60, window_seconds: 60 }
+
+  - id: publish
+    label: 'Import and publish videos'
+    description: 'Import videos, open uploads, add or remove playback ids, make a video public.'
+    narrative: >-
+      Bringing a video in from a URL or an upload, then deciding who can watch it: a signed
+      playback id for the product's own players, a public one for anyone with the link.
+      Imports are billed; a public video can be watched and copied by anyone.
+    entries:
+      - risk_id: mux.asset-write
+        quota: 50
+        rate_limit: { max: 10, window_seconds: 60 }
+      - risk_id: mux.playback-write
+        quota: 50
+        rate_limit: { max: 10, window_seconds: 60 }
+      - risk_id: mux.playback-public
+        quota: 20
+        rate_limit: { max: 5, window_seconds: 60 }
+
+  - id: delete
+    label: 'Delete videos'
+    description: 'Delete videos for good.'
+    narrative: >-
+      Removing a video Mux should no longer hold. Nothing brings it back, and every page that
+      plays it breaks.
+    entries:
+      - risk_id: mux.asset-delete
+        quota: 10
+        rate_limit: { max: 2, window_seconds: 60 }
+
+  - id: live
+    label: 'Run live streams'
+    description: 'Create, enable, disable, reset and delete live streams.'
+    narrative: >-
+      Preparing a live stream and switching it on or off around an event. Disabling one ends
+      the broadcast; resetting its key cuts off the encoder until it is given the new key from
+      the Mux dashboard.
+    entries:
+      - risk_id: mux.live-write
+        quota: 20
+        rate_limit: { max: 5, window_seconds: 60 }
+      - risk_id: mux.live-delete
+        quota: 5
+        rate_limit: { max: 2, window_seconds: 60 }

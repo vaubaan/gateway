@@ -18,6 +18,7 @@ import gmailPlugin from '@vaubaan/plugin-gmail';
 import googleCalendarPlugin from '@vaubaan/plugin-google-calendar';
 import googleDrivePlugin from '@vaubaan/plugin-google-drive';
 import miroPlugin from '@vaubaan/plugin-miro';
+import muxPlugin from '@vaubaan/plugin-mux';
 import notionPlugin from '@vaubaan/plugin-notion';
 import oneDrivePlugin from '@vaubaan/plugin-onedrive';
 import outlookPlugin from '@vaubaan/plugin-outlook';
@@ -56,6 +57,7 @@ export const REPOSITORY_PLUGINS: readonly ServicePlugin[] = [
   googleDrivePlugin,
   oneDrivePlugin,
   posthogPlugin,
+  muxPlugin,
   vaubaanPlugin,
 ];
 

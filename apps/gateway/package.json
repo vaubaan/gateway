@@ -68,6 +68,7 @@
     "@vaubaan/plugin-google-calendar": "*",
     "@vaubaan/plugin-google-drive": "*",
     "@vaubaan/plugin-miro": "*",
+    "@vaubaan/plugin-mux": "*",
     "@vaubaan/plugin-notion": "*",
     "@vaubaan/plugin-onedrive": "*",
     "@vaubaan/plugin-outlook": "*",
