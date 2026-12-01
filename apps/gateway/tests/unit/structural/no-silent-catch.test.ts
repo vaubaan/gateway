@@ -87,7 +87,13 @@ function sourceFiles(dir: string): string[] {
 
 const FILES = sourceFiles(join(REPO, SCANNED)).map((path) => relative(REPO, path));
 
-describe('no silent catch (code-quality rule 3)', () => {
+/**
+ * This file parses the whole gateway source: past the 5 s default under coverage
+ * instrumentation (the weekly report) or on a loaded machine, never through an assertion.
+ */
+const HEAVY_TEST_TIMEOUT_MS = 30_000;
+
+describe('no silent catch (code-quality rule 3)', { timeout: HEAVY_TEST_TIMEOUT_MS }, () => {
   it('tells a silent catch from one that says why, rethrows or logs', () => {
     const silent = silentCatchesOf(
       [

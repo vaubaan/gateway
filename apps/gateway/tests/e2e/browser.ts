@@ -13,7 +13,14 @@
  * the browser is sent back with what the real page would hand over.
  */
 import { base32Decode, totpCode, totpStepOf } from '../../src/server/crypto/totp';
-import type { APIRequestContext, BrowserContext, Page, Route } from '@playwright/test';
+import {
+  expect,
+  type APIRequestContext,
+  type BrowserContext,
+  type Locator,
+  type Page,
+  type Route,
+} from '@playwright/test';
 
 import { controlUrl, GITHUB_SIGN_IN_BASE, IDP_ISSUER, localOrigin, PUBLIC_URL } from './instance';
 
@@ -283,4 +290,16 @@ export async function seedDay(request: APIRequestContext): Promise<SeededDay> {
   const response = await request.post(controlUrl('/seed-day'));
   if (!response.ok()) throw new Error(`seed-day answered ${response.status()}`);
   return (await response.json()) as SeededDay;
+}
+
+/**
+ * Opens a disclosure (`components/ui/Disclosure.tsx`) and waits until it is open. A click that
+ * lands before the page has hydrated does nothing, so it clicks again until `aria-expanded` says
+ * the panel is shown.
+ */
+export async function openDisclosure(button: Locator): Promise<void> {
+  await expect(async () => {
+    if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+    await expect(button).toHaveAttribute('aria-expanded', 'true', { timeout: 1_000 });
+  }).toPass();
 }

@@ -10,7 +10,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { routeToInstance, seedDay, signInAs } from './browser';
+import { openDisclosure, routeToInstance, seedDay, signInAs } from './browser';
 import { E2E_AUDIT_USER } from './instance';
 
 async function snap(page: Page, name: string): Promise<void> {
@@ -53,7 +53,7 @@ test('the Overview sums a mission and every number opens the lines it counts', a
   await snap(page, 'activity-overview');
 
   // Behind the disclosure: the account, the use per action, who holds the keys.
-  await block.getByRole('button', { name: 'Accounts, permissions and keys' }).click();
+  await openDisclosure(block.getByRole('button', { name: 'Accounts, permissions and keys' }));
   const accounts = block.getByTestId(`overview-accounts-${day.mission_id}`);
   await expect(accounts.getByRole('listitem')).toHaveCount(1);
   await expect(accounts).toContainText('6 calls');

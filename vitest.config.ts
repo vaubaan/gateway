@@ -86,6 +86,9 @@ export default defineConfig({
       ],
       exclude: ['**/*.d.ts', '**/*.test.*', '**/tests/**', '**/*.config.*', '**/dist/**'],
       reporter: ['text-summary', 'json-summary', 'html'],
+      // The weekly report is written even when a test fails: the failure is the gate's
+      // job, and scripts/test-report.mjs still has its numbers to show.
+      reportOnFailure: true,
     },
   },
 });

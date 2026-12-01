@@ -7,7 +7,7 @@
  *
  * Reads Vitest's `json-summary` coverage report and its `json` reporter output.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -102,6 +102,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       'usage: node scripts/test-report.mjs <coverage-summary.json> <vitest-results.json> [<repo root>]',
     );
     process.exit(64);
+  }
+  const missing = [summaryPath, resultsPath].filter((path) => !existsSync(path));
+  if (missing.length > 0) {
+    // Information only: a run whose tests stopped early says so instead of failing again.
+    process.stdout.write(`## Test report\n\nNo report: ${missing.join(', ')} not written.\n`);
+    process.exit(0);
   }
   const summary = /** @type {CoverageSummary} */ (JSON.parse(readFileSync(summaryPath, 'utf8')));
   const results = /** @type {VitestResults} */ (JSON.parse(readFileSync(resultsPath, 'utf8')));
