@@ -375,17 +375,8 @@ describe('editing a gate after issuance', () => {
       expect(await gateOf(MERGE)).toBe('approval');
     });
 
-    it('403 from another origin and for the bootstrap operator; 401 with no session', async () => {
+    it('403 for the bootstrap operator; 401 with no session', async () => {
       const edit = { risk_id: MERGE, gate: 'auto' };
-      const foreign = await handler().setGate(
-        gateRequest(
-          await sessionHeaders(rig.root, rig.seeded.ada, { origin: 'https://evil.example' }),
-          edit,
-        ),
-        mission.id,
-      );
-      expect(foreign.status).toBe(403);
-
       const bootstrap = await rig.root.auth.sessions.create({ kind: 'bootstrap' });
       const asBootstrap = await handler().setGate(
         gateRequest(

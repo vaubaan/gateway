@@ -289,7 +289,7 @@ describe('accounts: registered client, connect, resources, revoke', () => {
       ['proj-c', 'Project C', null, false],
     ]);
 
-    // ── Replay, strangers, cross-origin ─────────────────────────────────────
+    // ── Replay, strangers ───────────────────────────────────────────────────
     const replay = await handlers.callback(get(callbackQuery, alice), 'oauthco');
     expect(location(replay).pathname).toBe('/accounts');
     expect((await noticeOf(replay, alice))?.lines[0]).toContain('already used');
@@ -299,11 +299,6 @@ describe('accounts: registered client, connect, resources, revoke', () => {
     const bob = await signIn('bob@example.com');
     const stranger = await handlers.revoke(post(`/accounts/${accountId}/revoke`, bob), accountId);
     expect((await noticeOf(stranger, bob))?.title).toBe('Not disconnected');
-    const crossOrigin = await handlers.revoke(
-      post(`/accounts/${accountId}/revoke`, alice, {}, 'https://evil.example.net'),
-      accountId,
-    );
-    expect(crossOrigin.status).toBe(403);
     expect((await root.store.accounts.getById(accountId))!.status).toBe('active');
 
     // ── Revoke ──────────────────────────────────────────────────────────────

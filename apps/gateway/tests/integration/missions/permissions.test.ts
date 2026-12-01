@@ -281,7 +281,7 @@ describe('creator permission edits and deliberate agent requests', () => {
     expect(await ask(await refusal())).toMatchObject({ error: 'rate-limited' });
     expect(await ask(lastRef)).toMatchObject({ state: 'refused' });
   });
-  it('checks the human session and origin on the edit route', async () => {
+  it('checks the human session on the edit route', async () => {
     const body = JSON.stringify({
       policy: [...(await policy()), line(WRITE)],
       expected_policy: await policy(),
@@ -299,11 +299,7 @@ describe('creator permission edits and deliberate agent requests', () => {
       (await send({ authorization: `Bearer ${mission.token}`, 'content-type': 'application/json' }))
         .status,
     ).toBe(403);
-    const headers = await sessionHeaders(rig.root, rig.ada);
-    headers.set('origin', 'https://evil.example');
-    expect((await send(headers)).status).toBe(403);
-    headers.set('origin', 'https://gateway.example.com');
-    expect((await send(headers)).status).toBe(200);
+    expect((await send(await sessionHeaders(rig.root, rig.ada))).status).toBe(200);
   });
   it('binds a refusal to its token, even when another key belongs to the same mission', async () => {
     const ref = await refusal();

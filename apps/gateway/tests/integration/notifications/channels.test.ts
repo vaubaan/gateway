@@ -4,8 +4,9 @@
  * test message is taken, stored sealed and never shown back, capped and deduplicated per
  * person, reached by the next notification with its delivery or failure recorded; mail goes
  * to the person's address only once they switched it on, and only on an instance that
- * delivers mail. The routes refuse a bearer and a foreign origin, and send the person back
- * with a status, never the URL.
+ * delivers mail. The routes refuse a bearer (a foreign origin is the mutation guard's, proven
+ * in `tests/unit/server/auth/mutation-guard/origin.test.ts`), and send the person back with a
+ * status, never the URL.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -259,7 +260,7 @@ describe('messaging addresses', () => {
     );
   });
 
-  it('refuse a bearer, a foreign origin and nobody on the address and mail routes', async () => {
+  it('refuse a bearer and nobody on the address and mail routes', async () => {
     const r = await rig();
     const headers = await sessionHeaders(r.root, r.seeded.ada, {
       'content-type': 'application/x-www-form-urlencoded',
@@ -277,9 +278,6 @@ describe('messaging addresses', () => {
       const withBearer = new Headers(headers);
       withBearer.set('authorization', 'Bearer vbn_mission_token');
       expect((await post(withBearer, url)).status).toBe(403);
-      const foreign = new Headers(headers);
-      foreign.set('origin', 'https://evil.example');
-      expect((await post(foreign, url)).status).toBe(403);
       expect(
         (await post(new Headers({ origin: r.root.config.publicUrl.origin }), url)).status,
       ).toBe(401);

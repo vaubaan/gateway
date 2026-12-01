@@ -255,16 +255,8 @@ describe('requests: exhaust and claim over HTTP', () => {
   });
 
   describe('POST /api/requests/:id/decide', () => {
-    it('needs the origin check, then a session', async () => {
+    it('needs a session', async () => {
       const claim = await exhaust();
-      const crossOrigin = await sessionHeaders(root, seeded.ada, { origin: 'https://evil.test' });
-      const refused = await root.requests.handlers.decide(
-        decideRequest(claim.id, crossOrigin, { resolution: 'reset-period' }),
-        claim.id,
-      );
-      expect(refused.status).toBe(403);
-      expect(await refused.json()).toMatchObject({ error: 'origin-mismatch' });
-
       const noSession = await root.requests.handlers.decide(
         decideRequest(
           claim.id,

@@ -5,7 +5,9 @@
  * `410` drops the device; an act that orphans a mission tells its creator; whatever the
  * arguments of the refused call, no payload carries one of them — on any channel: the push
  * payload, the body posted to each kind of messaging address, the mail. The device routes refuse a
- * bearer and a foreign origin, and the audit names the device, never its subscription.
+ * bearer (a foreign origin is the mutation guard's, proven in
+ * `tests/unit/server/auth/mutation-guard/origin.test.ts`), and the audit names the device, never
+ * its subscription.
  */
 import fc from 'fast-check';
 import { propertyRuns } from '@vaubaan/plugin-sdk/testing';
@@ -299,7 +301,7 @@ describe('notifications', () => {
       expect(evicted[0]?.user_id).toBe(seeded.bob.id);
     });
 
-    it('refuse a bearer, a foreign origin, nobody, and an endpoint that is no push service', async () => {
+    it('refuse a bearer, nobody, and an endpoint that is no push service', async () => {
       const body = JSON.stringify({ subscription: browserSubscription(), label: 'Phone' });
       const headers = await sessionHeaders(root, seeded.ada);
       const post = (h: Headers, b = body) =>
@@ -310,9 +312,6 @@ describe('notifications', () => {
       const withBearer = new Headers(headers);
       withBearer.set('authorization', 'Bearer vbn_mission_token');
       expect((await post(withBearer)).status).toBe(403);
-      const foreign = new Headers(headers);
-      foreign.set('origin', 'https://evil.example');
-      expect((await post(foreign)).status).toBe(403);
       const anonymous = new Headers({ origin: root.config.publicUrl.origin });
       expect((await post(anonymous)).status).toBe(401);
 

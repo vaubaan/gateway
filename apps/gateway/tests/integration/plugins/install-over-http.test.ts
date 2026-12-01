@@ -4,7 +4,8 @@
  * real requests and web sessions on a store file. An administrator uploads, activates
  * with the plugin's id typed (the archive is not Vaubaan's), refuses, updates from the
  * catalog and restarts, and a form of the catalog page is answered there; a person who is not an
- * administrator, or a request from another origin, changes nothing; every act is audited.
+ * administrator changes nothing; every act is audited. A request from another origin
+ * is the mutation guard's, proven in `tests/unit/server/auth/mutation-guard/origin.test.ts`.
  */
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -112,13 +113,13 @@ describe('Administration › Plugins over HTTP', () => {
   async function post(
     action: string,
     body: FormData,
-    options: { as?: 'operator' | 'user'; origin?: string } = {},
+    options: { as?: 'operator' | 'user' } = {},
   ): Promise<Response> {
     const request = new Request(`${PUBLIC_URL}${action}`, {
       method: 'POST',
       body,
       headers: {
-        origin: options.origin ?? PUBLIC_URL,
+        origin: PUBLIC_URL,
         cookie: await cookie(options.as ?? 'operator'),
       },
     });
@@ -229,14 +230,10 @@ describe('Administration › Plugins over HTTP', () => {
     expect(back.searchParams.get('problem')).toBe('archive-invalid');
   });
 
-  it('changes nothing for a person who is not an administrator, or from another origin', async () => {
+  it('changes nothing for a person who is not an administrator', async () => {
     const before = (await root.store.pluginVersions.list()).length;
     const asUser = await post(PLUGIN_ACTIONS.upload, uploadForm(archive('3.0.0')), { as: 'user' });
     expect(asUser.status).toBeGreaterThanOrEqual(400);
-    const foreign = await post(PLUGIN_ACTIONS.upload, uploadForm(archive('3.0.1')), {
-      origin: 'https://evil.example',
-    });
-    expect(foreign.status).toBeGreaterThanOrEqual(400);
     const restart = await post(PLUGIN_ACTIONS.restart, new FormData(), { as: 'user' });
     expect(restart.status).toBeGreaterThanOrEqual(400);
     // Past the moment an accepted restart would have run.

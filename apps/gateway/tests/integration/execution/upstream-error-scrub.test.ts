@@ -14,7 +14,7 @@ import {
   type ExecutionInstance,
   type IssuedMission,
 } from '../../support/execution/testing';
-import { SCRUBBED, scrubSecrets } from '../../../src/server/execution/scrub-secrets';
+import { SCRUBBED } from '../../../src/server/execution/scrub-secrets';
 
 const READ = 'depot.read';
 const TOOL = 'depot__read_item';
@@ -44,13 +44,5 @@ describe("a service's error text", () => {
     expect(content?.text).toContain(`token ${SCRUBBED} is not valid for space scratch`);
     const [entry] = await instance.root.store.audit.list({ missionId: mission.mission.id });
     expect(JSON.stringify(entry)).not.toContain(DEPOT_API_KEY);
-  });
-});
-
-describe('scrubSecrets', () => {
-  it('replaces the longest secret first, and leaves short values alone', () => {
-    expect(scrubSecrets('a abcdefgh-ijkl b abcdefgh', ['abcdefgh', 'abcdefgh-ijkl', 'ab'])).toBe(
-      `a ${SCRUBBED} b ${SCRUBBED}`,
-    );
   });
 });

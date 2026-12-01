@@ -246,19 +246,6 @@ describe('the arguments of an approval request are for the creator only', () => 
     await stillSealed();
   });
 
-  it('a decision from another origin is refused before anything is read', async () => {
-    const headers = await sessionHeaders(rig.root, rig.seeded.ada, {
-      origin: 'https://evil.example',
-    });
-    const decided = await rig.root.requests.handlers.decide(
-      decideRequest(headers, { resolution: 'grant' }),
-      requestId,
-    );
-    expect(decided.status).toBe(403);
-    expect(await decided.json()).toMatchObject({ error: 'origin-mismatch' });
-    await stillSealed();
-  });
-
   describe('the creator decides over HTTP', () => {
     it('JSON: the answer is the summary — the tool, never the arguments', async () => {
       const headers = await sessionHeaders(rig.root, rig.seeded.ada);

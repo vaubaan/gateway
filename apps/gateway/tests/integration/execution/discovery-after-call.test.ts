@@ -151,37 +151,9 @@ describe('execution door: discovery after a creating call', () => {
     expect(instance.depot.discoveries()).toBe(0);
   });
 
-  it('a call of a tool that creates nothing schedules nothing', async () => {
-    const mission = await instance.issue({ policy: [line(READ)] });
-    await instance.call(mission, 'depot__read_item', { space: 'scratch' });
-    await idle();
-    expect(instance.depot.discoveries()).toBe(0);
-  });
-
-  it('a burst of creations coalesces: one discovery in flight, one queued', async () => {
-    const mission = await instance.issue({ policy: [line(CREATE)], wholeAccount: true });
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => (release = resolve));
-    let run = 0;
-    instance.depot.scriptDiscovery(async () => {
-      run += 1;
-      if (run === 1) await held;
-      // Each run finds something new, so none is looked at again.
-      return [...SEEDED, space(`fresh-${run}`)];
-    });
-
-    await instance.call(mission, 'depot__create_space', { space: 'a' });
-    // Let the first discovery start and hold.
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    await instance.call(mission, 'depot__create_space', { space: 'b' });
-    await instance.call(mission, 'depot__create_space', { space: 'c' });
-    release();
-    await idle();
-
-    expect(instance.depot.discoveries()).toBe(2);
-    expect(await discoveryEntries()).toHaveLength(2);
-  });
-
+  // What a call of another tool schedules (nothing) and how a burst coalesces are the
+  // scheduler's own rules, pinned by `src/server/accounts/discovery-after-call.test.ts`.
+  // This one stays: it proves the door's wiring does not wait for the discovery.
   it('the agent is answered before the discovery runs', async () => {
     const mission = await instance.issue({ policy: [line(CREATE)], wholeAccount: true });
     let started = false;

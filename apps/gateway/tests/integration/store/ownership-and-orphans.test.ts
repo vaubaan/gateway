@@ -105,7 +105,7 @@ describe('ownership and orphan states in the store', () => {
       expect(await store.accounts.listOwnerless()).toEqual([]);
     });
 
-    it('assignOwnerlessTo leaves an expired account expired and never touches a revoked one', async () => {
+    it('assignOwnerlessTo leaves an expired account expired and never touches a revoked or an owned one', async () => {
       const expired = await connect(byGroup);
       await store.accounts.markExpired(expired.id);
       expect(
@@ -125,6 +125,16 @@ describe('ownership and orphan states in the store', () => {
         status: 'revoked',
         owner: byGroup,
       });
+
+      // An account that has an owner is not ownerless either: its owner stays.
+      const owned = await connect({ kind: 'user', id: ada });
+      expect(await store.accounts.assignOwnerlessTo(owned.id, { kind: 'user', id: bob })).toEqual({
+        outcome: 'not-ownerless',
+      });
+      expect((await store.accounts.getById(owned.id))?.owner).toEqual({ kind: 'user', id: ada });
+      await expect(
+        store.accounts.assignOwnerlessTo('nope', { kind: 'user', id: bob }),
+      ).rejects.toThrow(/nope/);
     });
 
     it('markExpired expires a serving account, unowned included, and never a revoked one', async () => {

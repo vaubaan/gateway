@@ -3,8 +3,9 @@
  * master-key-generated-and-handed-over-by-the-instance) on a real root over the
  * `:memory:` store: the download for an operator signed in recently, audited
  * before the key leaves and never carrying it; the handover confirmation of
- * Setup; every refusal (no session, a plain user, a foreign origin, a stale
- * sign-in, no confirmation).
+ * Setup; every refusal (no session, a plain user, a stale sign-in, no
+ * confirmation). A foreign origin is refused by the mutation guard, proven for
+ * both handlers in `tests/unit/server/auth/mutation-guard/origin.test.ts`.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -79,11 +80,11 @@ describe('the master key handed over by the instance', () => {
     r: GatewayRoot,
     action: string,
     fields: Record<string, string>,
-    options: { as?: Caller; origin?: string; cookie?: string | null } = {},
+    options: { as?: Caller; cookie?: string | null } = {},
   ): Promise<Request> {
     const headers: Record<string, string> = {
       'content-type': 'application/x-www-form-urlencoded',
-      origin: options.origin ?? PUBLIC_URL,
+      origin: PUBLIC_URL,
     };
     const cookie =
       options.cookie !== undefined ? options.cookie : await cookieOf(r, options.as ?? 'operator');
@@ -98,7 +99,7 @@ describe('the master key handed over by the instance', () => {
   async function download(
     r: GatewayRoot,
     fields: Record<string, string> = { [FROM_FIELD]: 'settings', [CONFIRMED_FIELD]: 'on' },
-    options: { as?: Caller; origin?: string; cookie?: string | null } = {},
+    options: { as?: Caller; cookie?: string | null } = {},
   ): Promise<Response> {
     return r.masterKey.handlers.download(
       await post(r, MASTER_KEY_DOWNLOAD_ACTION, fields, options),
@@ -189,11 +190,10 @@ describe('the master key handed over by the instance', () => {
     expect(await keyAudit(r)).toHaveLength(0);
   });
 
-  it('refuses a visitor without a session (401), a plain user (403) and a foreign origin (403)', async () => {
+  it('refuses a visitor without a session (401) and a plain user (403)', async () => {
     const r = await open();
     expect((await download(r, undefined, { as: 'nobody' })).status).toBe(401);
     expect((await download(r, undefined, { as: 'user' })).status).toBe(403);
-    expect((await download(r, undefined, { origin: 'https://evil.example.com' })).status).toBe(403);
     expect(await keyAudit(r)).toHaveLength(0);
   });
 
@@ -270,22 +270,13 @@ describe('the master key handed over by the instance', () => {
     expect(await keyAudit(r)).toHaveLength(1);
   });
 
-  it('the confirmation is an operator act too: a plain user and a foreign origin are refused', async () => {
+  it('the confirmation is an operator act too: a plain user is refused', async () => {
     const r = await open();
     await r.masterKey.service.recordGenerated();
     const user = await r.masterKey.handlers.confirmHandover(
       await post(r, MASTER_KEY_HANDOVER_ACTION, { [CONFIRMED_FIELD]: 'on' }, { as: 'user' }),
     );
     expect(user.status).toBe(403);
-    const foreign = await r.masterKey.handlers.confirmHandover(
-      await post(
-        r,
-        MASTER_KEY_HANDOVER_ACTION,
-        { [CONFIRMED_FIELD]: 'on' },
-        { origin: 'https://evil.example.com' },
-      ),
-    );
-    expect(foreign.status).toBe(403);
     expect((await r.masterKey.service.state()).handoverPending).toBe(true);
   });
 });

@@ -19,7 +19,6 @@ import { jsonBytes } from '@vaubaan/gateway-core';
 import { digestApiKey } from '@vaubaan/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { SESSION_COOKIE } from '../../../src/server/auth';
 import { serializeSecret } from '../../../src/server/accounts';
 import { SURFACE_RATE_LIMITED_RPC_CODE, type MissionCatalog } from '../../../src/server/execution';
 import {
@@ -375,31 +374,8 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
       expect((await instance.rpc(rotated.token.secret, LIST)).status).toBe(200);
     });
 
-    it('refuses a web session — as a cookie or as a bearer — with wrong-credential-kind', async () => {
-      const session = await instance.root.auth.sessions.create({
-        kind: 'user',
-        userId: instance.ada.id,
-        login: { email: instance.ada.email, groups: [] },
-      });
-      const expected = {
-        code: 'wrong-credential-kind',
-        door: 'execution',
-        presented: 'human-session',
-        expected: 'mission-token',
-      };
-
-      const asCookie = await instance.rpc(null, LIST, {
-        cookie: `${SESSION_COOKIE}=${session.id}`,
-      });
-      expect(asCookie.status).toBe(403);
-      expect(asCookie.body.error?.data).toMatchObject(expected);
-      expect(asCookie.body.error?.data?.hint).toEqual(expect.any(String));
-
-      const asBearer = await instance.rpc(session.id, LIST);
-      expect(asBearer.status).toBe(403);
-      expect(asBearer.body.error?.data).toMatchObject(expected);
-    });
-
+    // A web session presented here (cookie or bearer) is refused with wrong-credential-kind:
+    // `credential-separation.test.ts` › "refuses a web session at the execution door".
     it('refuses a browser origin other than the instance', async () => {
       const mission = await instance.issueGithub();
       const foreign = await instance.rpc(mission.token, LIST, { origin: 'https://evil.example' });

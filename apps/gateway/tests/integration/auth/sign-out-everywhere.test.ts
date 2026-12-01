@@ -60,17 +60,6 @@ describe('sign out everywhere', () => {
     expect(entries).toHaveLength(1);
   });
 
-  it('refuses a request from another origin', async () => {
-    const { first } = await open();
-    const headers = new Headers(first);
-    headers.set('origin', 'https://evil.example');
-    const res = await root.users.handlers.signOutEverywhere(
-      new Request(`${PUBLIC_URL}/logout/everywhere`, { method: 'POST', headers, body: '' }),
-    );
-    expect(res.status).toBe(403);
-    expect(await root.auth.authenticator.authenticate(first)).not.toBeNull();
-  });
-
   it('a session opened afterwards works', async () => {
     const { userId } = await open();
     await root.users.service.endSessions({ actorId: userId, userId }, userId);

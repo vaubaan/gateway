@@ -99,35 +99,6 @@ describe('the operator reassigns only what is ownerless at the write', () => {
   });
 });
 
-describe('AccountsRepo.assignOwnerlessTo', () => {
-  let rig: AuthorityRig;
-
-  beforeEach(async () => {
-    rig = await authorityRig();
-  });
-  afterEach(async () => {
-    await rig.close();
-  });
-
-  it('writes nothing on an account that has an owner, or one that is revoked', async () => {
-    const { accounts } = rig.root.store;
-    const toBob = { kind: 'user', id: rig.bob.id } as const;
-    expect(await accounts.assignOwnerlessTo(rig.account.id, toBob)).toEqual({
-      outcome: 'not-ownerless',
-    });
-    expect((await accounts.getById(rig.account.id))?.owner).toEqual({
-      kind: 'user',
-      id: rig.ada.id,
-    });
-
-    await accounts.revoke(rig.account.id);
-    expect(await accounts.assignOwnerlessTo(rig.account.id, toBob)).toEqual({
-      outcome: 'not-ownerless',
-    });
-    await expect(accounts.assignOwnerlessTo('nope', toBob)).rejects.toThrow(/nope/);
-  });
-});
-
 describe('the missions an act orphans are recorded whatever happens to the entry of the act', () => {
   let rig: AuthorityRig;
 

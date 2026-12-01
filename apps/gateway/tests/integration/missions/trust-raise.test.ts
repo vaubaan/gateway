@@ -1,9 +1,10 @@
 /**
  * Trust-raise proposals (risk model §4.7) through the real root: approvals granted on
  * one macro-action of one resource set are counted until the threshold, then the
- * mission page offers to raise its trust level by one; a refusal, a "Not now" or an
- * edit of that trust level starts the count again; a macro-action at Autonomous is
- * never offered; nothing is ever raised without an edit.
+ * mission page offers to raise its trust level by one; a "Not now" or an edit of that
+ * trust level starts the count again; nothing is ever raised without an edit. The count
+ * itself (a refusal starts it again, Autonomous is never offered) is the pure
+ * `trustRaiseOffers`, pinned by `tests/unit/server/missions/trust-raise.test.ts`.
  *
  * The threshold is 3 here (`VAUBAAN_TRUST_RAISE_AFTER_APPROVALS`); its default is
  * pinned by `config/trust-raise-config.test.ts`.
@@ -36,8 +37,8 @@ describe('trust-raise proposals', () => {
   });
   afterEach(() => instance.close());
 
-  /** Writes gated "ask me first", the macro-action `change` stored at `level`. */
-  async function issue(level = 'careful'): Promise<IssuedMission> {
+  /** Writes gated "ask me first", the macro-action `change` stored at Careful. */
+  async function issue(): Promise<IssuedMission> {
     const draft: MissionDraft = {
       name: 'Raise me',
       accounts: [
@@ -45,7 +46,7 @@ describe('trust-raise proposals', () => {
           account_id: instance.account.id,
           resources: { scope: 'selected', resource_refs: ['app-staging'] },
           policy: [line(READ), line(WRITE, 100, { gate: 'approval' })],
-          trust_levels: { change: level },
+          trust_levels: { change: 'careful' },
         },
       ],
       period: { kind: 'recurring', length_seconds: 86_400 },
@@ -96,16 +97,6 @@ describe('trust-raise proposals', () => {
     expect(now.map((m) => [m.mission_id, m.offers.length])).toEqual([[issued.mission.id, 1]]);
   });
 
-  it('starts again after a refusal', async () => {
-    const issued = await issue();
-    for (let i = 0; i < THRESHOLD - 1; i++) await answer(issued, 'grant');
-    await answer(issued, 'refuse');
-    await answer(issued, 'grant');
-    expect(await offersOf(issued)).toEqual([]);
-    for (let i = 0; i < THRESHOLD - 1; i++) await answer(issued, 'grant');
-    expect(await offersOf(issued)).toHaveLength(1);
-  });
-
   it('"Not now" hides it until as many approvals again; the creator only', async () => {
     const issued = await issue();
     for (let i = 0; i < THRESHOLD; i++) await answer(issued, 'grant');
@@ -141,7 +132,7 @@ describe('trust-raise proposals', () => {
     expect(await service.trustRaiseOffer(stranger, issued.mission.id, target)).toBeNull();
   });
 
-  it('starts again once an edit changes that trust level, and is never offered at Autonomous', async () => {
+  it('starts again once an edit changes that trust level', async () => {
     const issued = await issue();
     for (let i = 0; i < THRESHOLD; i++) await answer(issued, 'grant');
     expect(await offersOf(issued)).toHaveLength(1);
@@ -175,9 +166,5 @@ describe('trust-raise proposals', () => {
     expect(await offersOf(issued)).toEqual([
       expect.objectContaining({ from: 'trusting', to: 'autonomous' }),
     ]);
-
-    const top = await issue('autonomous');
-    for (let i = 0; i < THRESHOLD; i++) await answer(top, 'grant');
-    expect(await offersOf(top)).toEqual([]);
   });
 });

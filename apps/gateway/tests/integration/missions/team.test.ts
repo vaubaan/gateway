@@ -807,7 +807,7 @@ describe('missions: members and per-holder tokens', () => {
       );
     });
 
-    it('refuses a request with no session, from another origin, or from the bootstrap operator', async () => {
+    it('refuses a request with no session, and writes nothing', async () => {
       const { handlers } = root.missions;
       const noSession = new Headers({
         origin: PUBLIC_URL,
@@ -816,11 +816,6 @@ describe('missions: members and per-holder tokens', () => {
       expect(
         (await handlers.generateToken(post('/tokens/mine', noSession), mission.id)).status,
       ).toBe(401);
-      const foreign = await sessionHeaders(root, ada, { origin: 'https://evil.example' });
-      expect(
-        (await handlers.createNamedToken(post('/tokens', foreign, { name: 'CI' }), mission.id))
-          .status,
-      ).toBe(403);
       expect((await root.store.missions.listTokens(mission.id)).length).toBe(1);
     });
   });
@@ -968,8 +963,6 @@ describe('missions: members and per-holder tokens', () => {
       const left = await handlers.leave(post('/leave', asBob), mission.id);
       expect(left.status).toBe(200);
       expect(await left.json()).toEqual({ left: true, token_revoked: false });
-      const foreign = await sessionHeaders(root, ada, { origin: 'https://evil.example' });
-      expect((await handlers.leave(post('/leave', foreign), mission.id)).status).toBe(403);
     });
   });
 });

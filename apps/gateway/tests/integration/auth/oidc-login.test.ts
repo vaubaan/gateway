@@ -704,19 +704,10 @@ describe('OIDC login, web session, bootstrap token and admin rule', () => {
     });
   });
 
-  it('logout requires the origin check, then destroys the server-side session', async () => {
+  it('logout destroys the server-side session', async () => {
     await configureIdp();
     const b: Browser = { cookies: new Map() };
     await signIn(b, { sub: 'idp|gil', email: 'gil@example.com' });
-    const crossSite = await root.auth.handlers.logout(
-      new Request(`${PUBLIC_URL}/logout`, {
-        method: 'POST',
-        headers: headersOf(b, { origin: 'https://evil.example.net' }),
-      }),
-    );
-    expect(crossSite.status).toBe(403);
-    expect(await root.auth.authenticator.authenticate(headersOf(b))).not.toBeNull();
-
     const sameSite = await root.auth.handlers.logout(
       new Request(`${PUBLIC_URL}/logout`, {
         method: 'POST',

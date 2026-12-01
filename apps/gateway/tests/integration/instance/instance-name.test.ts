@@ -6,8 +6,10 @@
  * What is pinned: the host stands in while nothing names the instance; an
  * administrator's name is stored in `instance_config` and audited as
  * `config-changed` on `instance-config:instance-name`; clearing it brings the
- * host back; a non-administrator, a foreign origin and an invalid name change
- * nothing; a name set by the configuration wins and makes the field read-only.
+ * host back; a non-administrator and an invalid name change nothing; a name
+ * set by the configuration wins and makes the field read-only. A foreign
+ * origin is the mutation guard's, proven in
+ * `tests/unit/server/auth/mutation-guard/origin.test.ts`.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -72,11 +74,11 @@ describe('instance name', () => {
   async function save(
     r: GatewayRoot,
     name: string,
-    options: { as?: Caller; origin?: string } = {},
+    options: { as?: Caller } = {},
   ): Promise<Response> {
     const headers: Record<string, string> = {
       'content-type': 'application/x-www-form-urlencoded',
-      origin: options.origin ?? PUBLIC_URL,
+      origin: PUBLIC_URL,
     };
     const cookie = await cookieOf(r, options.as ?? 'operator');
     if (cookie) headers.cookie = cookie;
@@ -158,7 +160,6 @@ describe('instance name', () => {
   it.each([
     ['a signed-in user who is not an administrator', { as: 'user' as const }, 403],
     ['a visitor without a session', { as: 'nobody' as const }, 401],
-    ['an administrator posting from another origin', { origin: 'https://evil.example' }, 403],
   ])('refuses %s, and changes nothing', async (_label, options, status) => {
     const r = await open();
     const response = await save(r, 'Hijacked', options);

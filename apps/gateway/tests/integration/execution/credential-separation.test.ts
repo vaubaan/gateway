@@ -65,12 +65,6 @@ describe('the two credentials never cross over', () => {
     return { response, body: (await response.json()) as RpcBody };
   }
 
-  it('the mission token opens the execution door', async () => {
-    const { response, body } = await rpc(EXECUTION_URL, bearer(missionToken));
-    expect(response.status).toBe(200);
-    expect(body.result?.tools?.length).toBeGreaterThan(0);
-  });
-
   it('refuses a web session at the execution door — as a cookie or as a bearer — with wrong-credential-kind', async () => {
     const expected = {
       code: 'wrong-credential-kind',
@@ -81,6 +75,7 @@ describe('the two credentials never cross over', () => {
     const asCookie = await rpc(EXECUTION_URL, { cookie: `${SESSION_COOKIE}=${sessionId}` });
     expect(asCookie.response.status).toBe(403);
     expect(asCookie.body.error?.data).toMatchObject(expected);
+    expect(asCookie.body.error?.data?.hint).toEqual(expect.any(String));
     const asBearer = await rpc(EXECUTION_URL, bearer(sessionId));
     expect(asBearer.response.status).toBe(403);
     expect(asBearer.body.error?.data).toMatchObject(expected);
@@ -95,7 +90,10 @@ describe('the two credentials never cross over', () => {
     const named = await team.createNamedToken(seeded.ada, missionId, 'CI runner');
     if (!added.ok || !member.ok || !named.ok) throw new Error('the team was not set up');
     for (const token of [missionToken, member.token.secret, named.token.secret]) {
-      expect((await rpc(EXECUTION_URL, bearer(token))).response.status).toBe(200);
+      // Each opens the execution door: it is its own.
+      const { response, body } = await rpc(EXECUTION_URL, bearer(token));
+      expect(response.status).toBe(200);
+      expect(body.result?.tools?.length).toBeGreaterThan(0);
       const inbox = await instance.root.requests.handlers.inbox(
         new Request(`${PUBLIC_URL}/api/requests`, {
           headers: { ...bearer(token), cookie: `${SESSION_COOKIE}=${sessionId}` },

@@ -1,5 +1,5 @@
 /**
- * The Missions HTTP surface over the real root: session, origin check,
+ * The Missions HTTP surface over the real root: session,
  * reveal-once response, structured refusals.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -79,20 +79,6 @@ describe('missions: HTTP handlers', () => {
     // The secret is not recoverable afterwards.
     const detail = await root.missions.service.get(seeded.ada, body.mission.id);
     expect(JSON.stringify(detail)).not.toContain(body.token.secret);
-  });
-
-  it('refuses a cross-origin mutation before reading the session', async () => {
-    const headers = await sessionHeaders(root, seeded.ada, { origin: 'https://evil.example' });
-    for (const res of [
-      await root.missions.handlers.issue(post('/api/missions', headers, draft())),
-      await root.missions.handlers.preview(post('/api/missions/preview', headers, draft())),
-      await root.missions.handlers.rotate(post('/api/missions/x/rotate', headers), 'x'),
-      await root.missions.handlers.revoke(post('/api/missions/x/revoke', headers), 'x'),
-    ]) {
-      expect(res.status).toBe(403);
-      expect(await res.json()).toMatchObject({ error: 'origin-mismatch' });
-    }
-    expect(await root.store.missions.listForCreator(seeded.ada.id)).toEqual([]);
   });
 
   it('needs a user session: nobody is 401, the bootstrap operator is 403', async () => {

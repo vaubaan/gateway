@@ -454,7 +454,7 @@ describe('changing the limits of a mission after issuance', () => {
       expect(await entryOf(READ)).toMatchObject({ quota: 5, rateLimit: 50, rateWindowSeconds: 60 });
     });
 
-    it('404 for anyone else, 422 outside the policy or refused as at creation, 409 for a stopped mission, 403 cross-origin', async () => {
+    it('404 for anyone else, 422 outside the policy or refused as at creation, 409 for a stopped mission', async () => {
       const edit = { limits: [{ risk_id: READ, quota: 99, rate_limit: { max: 50 } }] };
       for (const user of [rig.operator, rig.seeded.bob]) {
         const response = await handler().setLimits(
@@ -482,14 +482,6 @@ describe('changing the limits of a mission after issuance', () => {
         error: 'refused',
         issues: [{ code: 'invalid-budget' }],
       });
-      const foreign = await handler().setLimits(
-        limitsRequest(
-          await sessionHeaders(rig.root, rig.seeded.ada, { origin: 'https://evil.example' }),
-          edit,
-        ),
-        mission.id,
-      );
-      expect(foreign.status).toBe(403);
 
       await service().revoke(rig.seeded.ada, mission.id);
       const closed = await handler().setLimits(

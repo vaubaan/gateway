@@ -342,16 +342,7 @@ describe(
       expect(await root.auth.signInAccounts.pendingLinks('local', ADA)).toEqual([]);
     });
 
-    it('the forms are origin-checked and rate-limited per client address', async () => {
-      const foreign = new Request(`${PUBLIC_URL}/form`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/x-www-form-urlencoded',
-          origin: 'https://evil.example',
-        },
-        body: new URLSearchParams({ email: ADA, password: PASSWORD }).toString(),
-      });
-      expect((await root.auth.handlers.passwordLogin(foreign, 'local')).status).toBe(403);
+    it('the forms are rate-limited per client address', async () => {
       const from = (address: string): Request =>
         new Request(`${PUBLIC_URL}/form`, {
           method: 'POST',

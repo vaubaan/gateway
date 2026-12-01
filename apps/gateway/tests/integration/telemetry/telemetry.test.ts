@@ -336,24 +336,12 @@ describe('community telemetry', () => {
       expect((await instance.root.telemetry.overview()).queue.queued).toBe(0);
     });
 
-    it('refuses anyone but an operator, a foreign origin and a value that is not a boolean', async () => {
+    it('refuses anyone but an operator and a value that is not a boolean', async () => {
       const r = await open({ VAUBAAN_TELEMETRY_COLLECTOR_URL: COLLECTOR_URL });
       expect((await r.toggle('true', { as: 'nobody' })).status).toBe(401);
       expect((await r.toggle('true', { as: 'user' })).status).toBe(403);
       const invalid = await r.toggle('yes please');
       expect(invalid.headers.get('location')).toBe(`${TELEMETRY_PAGE}?${PROBLEM_PARAM}=invalid`);
-
-      const foreign = await r.instance.root.telemetry.handlers.setEnabled(
-        new Request(`${TEST_PUBLIC_URL}${TELEMETRY_ACTION}`, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/x-www-form-urlencoded',
-            origin: 'https://evil.example.org',
-          },
-          body: `${ENABLED_FIELD}=true`,
-        }),
-      );
-      expect(foreign.status).toBe(403);
       expect(await r.instance.root.store.config.get(TELEMETRY_ENABLED_KEY)).toBeNull();
       expect(await configAudit(r)).toHaveLength(0);
     });
