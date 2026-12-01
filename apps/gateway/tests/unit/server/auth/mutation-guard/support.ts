@@ -1,27 +1,27 @@
 /**
- * Every mutating handler goes through the one guard (spec §6 "every mutation
- * requires a valid session and an origin check"; `server/auth/guard.ts`).
+ * The table of the mutation guard's suites (spec §6 "every mutation requires a
+ * valid session and an origin check"; `server/auth/guard.ts`): every handler of
+ * the human surfaces, classified as a mutation with its role and the request a
+ * rightful caller sends, or as a read with the reason it needs no origin check;
+ * the mutating routes of the app; the rig every suite drives them on.
  *
- * The table below names every handler of the human surfaces. Two
- * structural tests keep it complete: a handler added to a module must be
- * classified (a mutation with its role, a read with the reason, or an OAuth
- * protocol endpoint that reads no session at all), and a route file that
- * exports a mutating HTTP method may only delegate to a handler classified as
- * a mutation, to a protocol endpoint or to an MCP door. Each mutation is then driven over the
- * real composition root (`:memory:` store) with a request that a rightful
- * caller gets through, and refused for each way the guard refuses, with
- * every table of the store compared before and after.
+ * The suites beside this file each prove one part, so they run on several
+ * workers at once:
+ *   - `classification.test.ts`: the table names every handler, and a mutating
+ *     route delegates only to a mutation of the table;
+ *   - `rightful-caller.test.ts`: each mutation lets its rightful caller through;
+ *   - `origin.test.ts`: each mutation refuses another origin, and writes nothing;
+ *   - `session.test.ts`: each mutation that reads a session refuses no session,
+ *     the wrong role and a revoked bootstrap session, and writes nothing.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-
-import { SESSION_COOKIE } from '../../../../src/server/auth';
-import type { GatewayRoot } from '../../../../src/server/compose/root';
-import { TEST_BOOTSTRAP_TOKEN } from '../../../support/config/testing';
-import type { MissionRecord, UserRecord } from '../../../../src/server/store/types';
+import { SESSION_COOKIE } from '../../../../../src/server/auth';
+import type { GatewayRoot } from '../../../../../src/server/compose/root';
+import { TEST_BOOTSTRAP_TOKEN } from '../../../../support/config/testing';
+import type { MissionRecord, UserRecord } from '../../../../../src/server/store/types';
 import {
   auditRigOn,
   githubDraft,
@@ -30,16 +30,18 @@ import {
   PR,
   seedCall,
   type AuditRig,
-} from '../../../integration/audit/support';
-import { buildTestRoot, PUBLIC_URL, seedInstance } from '../../../integration/missions/support';
-import { browserSubscription } from '../../../support/notifications/testing';
+} from '../../../../integration/audit/support';
+import { buildTestRoot, PUBLIC_URL, seedInstance } from '../../../../integration/missions/support';
 
-const APP = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../src/app');
-const FOREIGN_ORIGIN = 'https://evil.example';
+export { PUBLIC_URL };
+import { browserSubscription } from '../../../../support/notifications/testing';
+
+const APP = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../src/app');
+export const FOREIGN_ORIGIN = 'https://evil.example';
 const JSON_TYPE = 'application/json';
 const FORM_TYPE = 'application/x-www-form-urlencoded';
 
-interface Rig extends AuditRig {
+export interface Rig extends AuditRig {
   readonly operator: UserRecord;
   readonly mission: MissionRecord;
   /** An open claim on `mission`, addressed to Ada. */
@@ -47,9 +49,9 @@ interface Rig extends AuditRig {
 }
 
 /** `user`: an identified user. `operator`: the admin rule. `origin-only`: no session is required. */
-type Role = 'user' | 'operator' | 'origin-only';
+export type Role = 'user' | 'operator' | 'origin-only';
 
-interface Mutation {
+export interface Mutation {
   readonly role: Role;
   /** The status a rightful caller gets: the request reaches the handler's own work. */
   readonly passes: number;
@@ -80,7 +82,7 @@ const form = (
   run: (rig: Rig, headers: Headers) => Promise<Response>,
 ): Mutation => ({ role, passes, contentType: FORM_TYPE, run });
 
-const MUTATIONS: Readonly<Record<string, Mutation>> = {
+export const MUTATIONS: Readonly<Record<string, Mutation>> = {
   'missions.handlers.preview': json('user', 200, (rig, headers) =>
     rig.root.missions.handlers.preview(post('/api/missions/preview', headers, githubDraft(rig))),
   ),
@@ -724,7 +726,7 @@ const MUTATIONS: Readonly<Record<string, Mutation>> = {
 };
 
 /** Handlers that change nothing on behalf of a browser form or script: why they have no origin check. */
-const READS: Readonly<Record<string, string>> = {
+export const READS: Readonly<Record<string, string>> = {
   'auth.handlers.loginStart': 'GET; starts a sign-in, the pending login is bound to a cookie',
   'auth.handlers.loginCallback': 'GET from the IdP; protected by the single-use state and PKCE',
   'auth.handlers.loopbackCallback':
@@ -747,7 +749,7 @@ const READS: Readonly<Record<string, string>> = {
   'requests.handlers.inbox': 'GET; reads the caller’s inbox (guardSession)',
 };
 
-const SURFACES = [
+export const SURFACES = [
   'auth',
   'accounts',
   'missions',
@@ -762,12 +764,12 @@ const SURFACES = [
   'updates',
   'pluginInstall',
 ] as const;
-const GUARDED = Object.entries(MUTATIONS);
-const SESSION_GUARDED = GUARDED.filter(([, m]) => m.role !== 'origin-only');
+export const GUARDED = Object.entries(MUTATIONS);
+export const SESSION_GUARDED = GUARDED.filter(([, m]) => m.role !== 'origin-only');
 
 // ── Requests of each caller ─────────────────────────────────────────────────
 
-async function userCookie(root: GatewayRoot, user: UserRecord): Promise<string> {
+export async function userCookie(root: GatewayRoot, user: UserRecord): Promise<string> {
   const session = await root.auth.sessions.create({
     kind: 'user',
     userId: user.id,
@@ -776,22 +778,22 @@ async function userCookie(root: GatewayRoot, user: UserRecord): Promise<string> 
   return `${SESSION_COOKIE}=${session.id}`;
 }
 
-async function bootstrapCookie(root: GatewayRoot): Promise<string> {
+export async function bootstrapCookie(root: GatewayRoot): Promise<string> {
   const session = await root.auth.sessions.create({ kind: 'bootstrap' });
   return `${SESSION_COOKIE}=${session.id}`;
 }
 
 /** The session of the caller the endpoint is for. */
-async function rightfulCookie(rig: Rig, role: Role): Promise<string> {
+export async function rightfulCookie(rig: Rig, role: Role): Promise<string> {
   return userCookie(rig.root, role === 'operator' ? rig.operator : rig.seeded.ada);
 }
 
-function headersOf(mutation: Mutation, extra: Record<string, string>): Headers {
+export function headersOf(mutation: Mutation, extra: Record<string, string>): Headers {
   return new Headers({ 'content-type': mutation.contentType, ...extra });
 }
 
 /** Every row of every table, as text. */
-function contentOf(root: GatewayRoot, except: readonly string[] = []): string {
+export function contentOf(root: GatewayRoot, except: readonly string[] = []): string {
   const tables = root.store.db
     .prepare<[], { name: string }>(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
@@ -804,7 +806,7 @@ function contentOf(root: GatewayRoot, except: readonly string[] = []): string {
   );
 }
 
-async function refusalOf(response: Response): Promise<{ status: number; error: unknown }> {
+export async function refusalOf(response: Response): Promise<{ status: number; error: unknown }> {
   const body: unknown = await response.json();
   const error = typeof body === 'object' && body !== null && 'error' in body ? body.error : null;
   return { status: response.status, error };
@@ -813,12 +815,12 @@ async function refusalOf(response: Response): Promise<{ status: number; error: u
 // ── Completeness of the table ───────────────────────────────────────────────
 
 const MUTATING_METHOD = /export (?:async function|const) (POST|PUT|PATCH|DELETE)\b/;
-const DELEGATION = /\(await getRoot\(\)\)\.([a-zA-Z]+\.handlers\.[a-zA-Z]+)\(/g;
+export const DELEGATION = /\(await getRoot\(\)\)\.([a-zA-Z]+\.handlers\.[a-zA-Z]+)\(/g;
 /**
  * The MCP door and the account import (spec §4.1 quater) authenticate a bearer, not a web
  * session: a mission token (handbook execution-door, services/vaubaan).
  */
-const BEARER_DOORS = /^(?:execution|accountImport)\.handlers\./;
+export const BEARER_DOORS = /^(?:execution|accountImport)\.handlers\./;
 
 function routeFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -828,142 +830,44 @@ function routeFiles(dir: string): string[] {
   });
 }
 
-const MUTATING_ROUTES = routeFiles(APP)
+export const MUTATING_ROUTES = routeFiles(APP)
   .map((path) => ({ name: relative(APP, path), source: readFileSync(path, 'utf8') }))
   .filter((route) => MUTATING_METHOD.test(route.source));
 
-/** The setup route is one of them, so its exemption below names a route that exists. */
-const SETUP_ROUTE_PRESENT = MUTATING_ROUTES.some(
+/** The setup route is one of them, so the exemption of `classification.test.ts` names a route that exists. */
+export const SETUP_ROUTE_PRESENT = MUTATING_ROUTES.some(
   (route) => route.name === 'api/setup/master-key/route.ts',
 );
 
-describe('the mutation guard covers every mutating handler', () => {
-  let rig: Rig;
-
-  beforeEach(async () => {
-    const root = await buildTestRoot({
-      env: { VAUBAAN_ADMIN_EMAILS: OPERATOR_EMAIL },
-      deps: {
-        serviceFetch: async () => {
-          throw new Error('no sign-in provider is reachable from a test');
-        },
+/**
+ * A fresh rig: the real composition root on a `:memory:` store, seeded, with an
+ * operator, a mission issued by Ada, and an open claim on it (the third pull
+ * request over a quota of two). Close it with `rig.root.close()`.
+ */
+export async function buildRig(): Promise<Rig> {
+  const root = await buildTestRoot({
+    env: { VAUBAAN_ADMIN_EMAILS: OPERATOR_EMAIL },
+    deps: {
+      serviceFetch: async () => {
+        throw new Error('no sign-in provider is reachable from a test');
       },
-    });
-    const seeded = await seedInstance(root);
-    const operator = await root.store.users.upsertFromIdp({
-      issuer: 'http://idp.test',
-      subject: 'idp|ops',
-      email: OPERATOR_EMAIL,
-      displayName: 'Ops',
-    });
-    const base = auditRigOn(root, seeded);
-    const mission = await issueMission(base);
-    // The pull-request quota is two: the third call is refused and opens a claim.
-    const pr = { tool: 'github__create_pull_request', risks: [PR] } as const;
-    await seedCall(base, mission, pr);
-    await seedCall(base, mission, pr);
-    const refused = await seedCall(base, mission, pr);
-    if (refused.result.outcome !== 'refused' || !refused.result.request_id) {
-      throw new Error('expected the third pull request to open a claim');
-    }
-    rig = {
-      ...base,
-      operator,
-      mission,
-      claimId: refused.result.request_id,
-    };
-  });
-  afterEach(async () => {
-    await rig.root.close();
-  });
-
-  it('classifies every handler of the human surfaces', () => {
-    const handlers = SURFACES.flatMap((surface) =>
-      Object.keys(rig.root[surface].handlers).map((name) => `${surface}.handlers.${name}`),
-    );
-    const classified = [...Object.keys(MUTATIONS), ...Object.keys(READS)];
-    expect(handlers.sort()).toEqual(classified.sort());
-  });
-
-  it('finds the mutating routes of the app, the setup route among them', () => {
-    expect(MUTATING_ROUTES.length).toBeGreaterThanOrEqual(GUARDED.length);
-    expect(SETUP_ROUTE_PRESENT).toBe(true);
-  });
-
-  /**
-   * Setup mode has no store, so no session: the route is authenticated by the
-   * bootstrap token of the configuration, origin-checked, throttled
-   * (`server/setup/handlers.ts`; `tests/integration/compose/setup-mode-restore.test.ts`).
-   */
-  const SETUP_ROUTES = ['api/setup/master-key/route.ts'];
-
-  it.each(MUTATING_ROUTES.filter((route) => !SETUP_ROUTES.includes(route.name)))(
-    '$name delegates to a guarded mutation only',
-    ({ source }) => {
-      const delegations = [...source.matchAll(DELEGATION)]
-        .map((match) => match[1] ?? '')
-        .filter((delegation) => !BEARER_DOORS.test(delegation));
-      for (const delegation of delegations) expect(Object.keys(MUTATIONS)).toContain(delegation);
-      if (delegations.length === 0) {
-        // A bearer door, or the retired management door, which answers 404 to anyone.
-        expect(source).toMatch(
-          /\.(?:execution|accountImport)\.handlers\.|retiredManagementDoorResponse\(/,
-        );
-      }
     },
-  );
-
-  describe.each(GUARDED)('%s', (_name, mutation) => {
-    it('lets the rightful caller through', async () => {
-      const cookie = await rightfulCookie(rig, mutation.role);
-      const response = await mutation.run(rig, headersOf(mutation, { origin: PUBLIC_URL, cookie }));
-      expect(response.status).toBe(mutation.passes);
-    });
-
-    it.each([
-      ['another origin', { origin: FOREIGN_ORIGIN }],
-      ['no Origin and no Referer', {}],
-      ['the Referer of another site and no Origin', { referer: `${FOREIGN_ORIGIN}/page` }],
-      ['an opaque Origin', { origin: 'null' }],
-    ])('refuses %s, and writes nothing', async (_case, origin) => {
-      const cookie = await rightfulCookie(rig, mutation.role);
-      const before = contentOf(rig.root);
-      const response = await mutation.run(rig, headersOf(mutation, { ...origin, cookie }));
-      expect(await refusalOf(response)).toEqual({ status: 403, error: 'origin-mismatch' });
-      expect(response.headers.get('cache-control')).toBe('no-store');
-      expect(contentOf(rig.root)).toBe(before);
-    });
   });
-
-  describe.each(SESSION_GUARDED)('%s', (_name, mutation) => {
-    it('refuses a caller with no session, and writes nothing', async () => {
-      const before = contentOf(rig.root);
-      const response = await mutation.run(rig, headersOf(mutation, { origin: PUBLIC_URL }));
-      expect(await refusalOf(response)).toEqual({ status: 401, error: 'unauthenticated' });
-      expect(contentOf(rig.root)).toBe(before);
-    });
-
-    it('refuses a session of the wrong role, and writes nothing', async () => {
-      // An operator endpoint: a plain user. A user endpoint: the bootstrap operator.
-      const cookie =
-        mutation.role === 'operator'
-          ? await userCookie(rig.root, rig.seeded.ada)
-          : await bootstrapCookie(rig.root);
-      const before = contentOf(rig.root);
-      const response = await mutation.run(rig, headersOf(mutation, { origin: PUBLIC_URL, cookie }));
-      expect(await refusalOf(response)).toEqual({ status: 403, error: 'forbidden' });
-      expect(contentOf(rig.root)).toBe(before);
-    });
-
-    it('refuses a bootstrap session once the token is revoked, and writes nothing', async () => {
-      const cookie = await bootstrapCookie(rig.root);
-      await rig.root.auth.bootstrap.revoke();
-      // The revoked session itself is destroyed; nothing else changes.
-      const before = contentOf(rig.root, ['web_sessions']);
-      const response = await mutation.run(rig, headersOf(mutation, { origin: PUBLIC_URL, cookie }));
-      expect(await refusalOf(response)).toEqual({ status: 401, error: 'unauthenticated' });
-      expect(contentOf(rig.root, ['web_sessions'])).toBe(before);
-      expect(await rig.root.auth.authenticator.authenticate(new Headers({ cookie }))).toBeNull();
-    });
+  const seeded = await seedInstance(root);
+  const operator = await root.store.users.upsertFromIdp({
+    issuer: 'http://idp.test',
+    subject: 'idp|ops',
+    email: OPERATOR_EMAIL,
+    displayName: 'Ops',
   });
-});
+  const base = auditRigOn(root, seeded);
+  const mission = await issueMission(base);
+  const pr = { tool: 'github__create_pull_request', risks: [PR] } as const;
+  await seedCall(base, mission, pr);
+  await seedCall(base, mission, pr);
+  const refused = await seedCall(base, mission, pr);
+  if (refused.result.outcome !== 'refused' || !refused.result.request_id) {
+    throw new Error('expected the third pull request to open a claim');
+  }
+  return { ...base, operator, mission, claimId: refused.result.request_id };
+}

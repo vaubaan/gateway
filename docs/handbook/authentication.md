@@ -36,7 +36,7 @@ web sessions, the bootstrap token and recovery. Spec:
   operator; a local group never does.
 - Every human mutation goes through `guardMutation` (origin from `public_url`,
   never forwarded headers); every page and route under `admin/(guarded)`
-  authorizes itself, the layout is no boundary. `mutation-guard.test.ts` and
+  authorizes itself, the layout is no boundary. `mutation-guard/classification.test.ts` and
   `admin-guard.test.ts` discover the handlers and fail an unclassified one.
 - A mutation without a session answers JSON 401, except a page's form (`Sec-Fetch-Mode:
 navigate`, a page left open past its session): 303 to `/login?return_to=<the referring page>`,

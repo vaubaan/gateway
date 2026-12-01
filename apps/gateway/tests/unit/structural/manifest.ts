@@ -348,11 +348,20 @@ export const INVARIANTS: readonly Invariant[] = [
     source: 'spec §6 "Every mutation requires a valid session and an origin check"',
     proofs: [
       {
-        file: `${UNIT}/server/auth/mutation-guard.test.ts`,
+        file: `${UNIT}/server/auth/mutation-guard/classification.test.ts`,
         tests: [
           'classifies every handler of the human surfaces',
           'finds the mutating routes of the app',
           'delegates to a guarded mutation only',
+        ],
+      },
+      {
+        file: `${UNIT}/server/auth/mutation-guard/origin.test.ts`,
+        tests: ['refuses %s, and writes nothing'],
+      },
+      {
+        file: `${UNIT}/server/auth/mutation-guard/session.test.ts`,
+        tests: [
           'refuses a caller with no session, and writes nothing',
           'refuses a session of the wrong role, and writes nothing',
         ],
