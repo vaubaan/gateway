@@ -2,8 +2,13 @@
  * Each mutation of the table (`support.ts`) refuses a request from another
  * origin, whoever sends it, and writes nothing: every table of the store is
  * compared before and after.
+ *
+ * A refusal writes nothing, so the tests share one rig instead of building
+ * 400 of them; each still starts from the state the rig was built in: after
+ * every test, the store is compared with it, the sessions the tests sign in
+ * with left out (each test creates its own, and no verdict reads another's).
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   buildRig,
@@ -18,10 +23,15 @@ import {
 
 describe('the mutation guard refuses another origin', () => {
   let rig: Rig;
-  beforeEach(async () => {
+  let pristine: string;
+  beforeAll(async () => {
     rig = await buildRig();
+    pristine = contentOf(rig.root, ['web_sessions']);
   });
-  afterEach(async () => {
+  afterEach(() => {
+    expect(contentOf(rig.root, ['web_sessions']), 'the shared rig was written').toBe(pristine);
+  });
+  afterAll(async () => {
     await rig.root.close();
   });
 

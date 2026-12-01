@@ -3,8 +3,14 @@
  * caller with none, a session of the wrong role and a bootstrap session whose
  * token was revoked, and writes nothing: every table of the store is compared
  * before and after.
+ *
+ * A refusal writes nothing, so the first two refusals share one rig; each
+ * still starts from the state the rig was built in: after every test, the
+ * store is compared with it, the sessions the tests sign in with left out
+ * (each test creates its own, and no verdict reads another's). Revoking the
+ * bootstrap token writes: that test gets a fresh rig.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   bootstrapCookie,
@@ -20,10 +26,15 @@ import {
 
 describe('the mutation guard refuses a missing or wrong session', () => {
   let rig: Rig;
-  beforeEach(async () => {
+  let pristine: string;
+  beforeAll(async () => {
     rig = await buildRig();
+    pristine = contentOf(rig.root, ['web_sessions']);
   });
-  afterEach(async () => {
+  afterEach(() => {
+    expect(contentOf(rig.root, ['web_sessions']), 'the shared rig was written').toBe(pristine);
+  });
+  afterAll(async () => {
     await rig.root.close();
   });
 
@@ -46,7 +57,19 @@ describe('the mutation guard refuses a missing or wrong session', () => {
       expect(await refusalOf(response)).toEqual({ status: 403, error: 'forbidden' });
       expect(contentOf(rig.root)).toBe(before);
     });
+  });
+});
 
+describe('the mutation guard refuses a revoked bootstrap session', () => {
+  let rig: Rig;
+  beforeEach(async () => {
+    rig = await buildRig();
+  });
+  afterEach(async () => {
+    await rig.root.close();
+  });
+
+  describe.each(SESSION_GUARDED)('%s', (_name, mutation) => {
     it('refuses a bootstrap session once the token is revoked, and writes nothing', async () => {
       const cookie = await bootstrapCookie(rig.root);
       await rig.root.auth.bootstrap.revoke();
