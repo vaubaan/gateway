@@ -26,7 +26,8 @@ A commit without one (rebased, or pushed straight to `main`) is checked in full.
 
 - A new check is a job of its own (or a step of the job of its kind), never a step appended to a
   long job; `audit` lists it in its `needs`.
-- Branch protection and release jobs wait on `audit` (and `e2e`), never on a check job by name.
+- Branch protection and release jobs wait on `audit`, which sums up every check job and `e2e`,
+  never on a check job by name.
 - A check only means something on the commit it ran on: reusing a verdict requires the same SHA,
   never the same tree on another commit.
 - The weekly run still checks `main` in full, with the image scan and the coverage report.

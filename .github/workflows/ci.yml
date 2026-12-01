@@ -326,13 +326,14 @@ jobs:
             isolated) npx vitest run --project isolated ;;
           esac
 
-  # The verdict of the code checks, the one check a branch, a pull request
-  # and a release wait for. Named `audit` for continuity:
+  # The verdict of the run, the one check a branch, a pull request and a release
+  # wait for: every check job and the browser tests (`e2e`, skipped on a pull
+  # request without its label). Named `audit` for continuity:
   # scripts/audit-gate.test.mjs reads the dependency audit from this file.
   # Green when every check passed or had nothing to check, or when `plan`
   # found the green run of this commit.
   audit:
-    needs: [plan, static, types, lint, sast, unit]
+    needs: [plan, static, types, lint, sast, unit, e2e]
     if: always() && needs.plan.result != 'skipped' && github.event.action != 'labeled'
     runs-on: ubuntu-latest
     timeout-minutes: 5
