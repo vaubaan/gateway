@@ -55,15 +55,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Fixed
 
-- **A Vercel token limited to chosen projects connects again (plugin 4.4.0).** Under "Team", Vercel
-  refuses such a token the team itself, and the check at paste refused it as a token that "does not
-  cover the whole team" (since 2026-10-31). It now names the projects the token reaches and refuses
-  a token that reaches none. Such an account runs the REST tools; the tools only Vercel's MCP server
-  serves are refused, saying why, rather than sent with a token that server rejects.
-- **The Vercel token guide asks for Full access.** It said a Vercel token carries no permission
-  choice; Vercel's token screen now offers permission presets and tokens limited to chosen projects.
-  The guide asks to limit the token to the projects the agents will use and to choose Full access:
-  each mission narrows the call.
+- **Vercel 4.4.0 is withdrawn: plugin 4.4.1 is 4.3.1 again.** 4.4.0 answered a report that was about
+  a Supabase token, not a Vercel one: its check of a token limited to chosen projects, its REST-only
+  mode for such an account and its "Full access" guide are removed, never tried against Vercel.
+  An instance on 4.4.0 sees 4.4.1 as an update; going back to 4.3.1 would not be offered.
 - **A refusal at connect names the service once.** "Vercel: Vercel: this token…" (and the same for
   every plugin that writes its name in its own refusal) now reads "Vercel: this token…".
 

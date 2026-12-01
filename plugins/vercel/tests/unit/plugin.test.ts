@@ -972,7 +972,6 @@ describe('discoverVercelResources with mockFetch', () => {
     expect(resources.map((r) => r.ref)).toEqual(['prj_a']);
     expect(resources[0]!.metadata).toEqual({
       team_id: 'team_abc',
-      token_scope: 'projects',
       framework: null,
       environments: ['prod', 'preview', 'development'],
     });

@@ -6,8 +6,7 @@
  *       grant wide at the service, the mission narrows ; amended 2026-11-11 :
  *       a token scoped to one project is accepted too ; amended 2026-11-14 :
  *       the narrowest key that fits the missions first, so "One project" is
- *       listed, and checked, before "Team" ; amended 2026-12-01 : "Team"
- *       also takes a token limited to chosen projects of the team).
+ *       listed, and checked, before "Team").
  *
  * Read through Context7 on 2026-10-31 and 2026-11-11 (Vercel docs "Access
  * tokens", REST API reference) : a token is made on the Account Tokens page
@@ -18,18 +17,13 @@
  * and project-scoped tokens do not require the teamId query parameter [...]
  * Vercel infers the team and project from the token's scope" ; a project-
  * scoped token is denied user-level resources, team-level resources and
- * other projects. The token screen moved since (reported 2026-12-01, not yet
- * read on the screen itself) : a token may be limited to several chosen
- * projects of a team, and permission presets are offered, Full access among
- * them ; the guide asks for Full access, the mission narrows each call.
+ * other projects.
  *
  * Two alternatives on the connect form (`CredentialAlternative`), the
  * narrowest first : `project` asks the Project ID, `team` the Team ID. The host keeps only the chosen
  * one's field, so the mode is read from which field is there
  * (`vercelAuth`) : an account made before the alternatives holds
- * `team_id` and stays a team account, without migration. Under "Team", a
- * token limited to chosen projects of the team is denied the team itself
- * (403) : the account is then the projects it reaches.
+ * `team_id` and stays a team account, without migration.
  */
 
 import {
@@ -38,7 +32,6 @@ import {
   UpstreamHttpError,
   expectCredentialKind,
   httpJson,
-  isList,
   isRecord,
   type ApiKeyCredentialSpec,
   type AccountContext,
@@ -46,7 +39,7 @@ import {
   type CredentialSecret,
 } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL, VERCEL_API_BASE } from './identity.ts';
+import { SERVICE_ID, VERCEL_API_BASE } from './identity.ts';
 
 /** Where a person creates and deletes their access tokens. */
 export const VERCEL_TOKENS_URL = 'https://vercel.com/account/tokens';
@@ -106,13 +99,13 @@ export const vercelCredential: ApiKeyCredentialSpec = {
           path: ['Settings', 'General', 'Project ID'],
         },
         { do: NAME_AND_TOKEN_STEP, path: TOKENS_PATH, url: VERCEL_TOKENS_URL },
-        { do: "Choose the team that owns the project as the token's scope, then that project." },
+        { do: 'Choose the team that owns the project, then the project.', path: ['Scope'] },
       ],
     },
     {
       id: 'team',
       label: 'Team',
-      help: 'Every project of the team, or the projects the token is limited to; each mission names the ones it reaches, and every one depends on this key.',
+      help: 'Every project of the team, now and later; each mission names the ones it reaches, and every one depends on this key.',
       fields: [FIELD.teamId],
       steps: [
         {
@@ -120,28 +113,22 @@ export const vercelCredential: ApiKeyCredentialSpec = {
           path: ['Settings', 'General', 'Team ID'],
         },
         { do: NAME_AND_TOKEN_STEP, path: TOKENS_PATH, url: VERCEL_TOKENS_URL },
-        {
-          do: "Choose the team as the token's scope, then All Projects or the projects the agents will use.",
-        },
+        { do: 'Choose the team, then All Projects.', path: ['Scope'] },
       ],
     },
   ],
   guide: {
     steps: [
-      {
-        do: 'Choose the Full access permissions: each mission narrows what the account may do, call by call.',
-      },
-      { do: 'Choose an expiration and create the token.' },
+      { do: 'Choose an expiration and create the token.', path: ['Create'] },
       { do: 'Copy the token and paste it here with the ID. Vercel shows it once.' },
     ],
     reach: {
       what: 'Scope',
-      grant: 'One project, or the team (all of its projects or the ones chosen), with Full access',
+      grant: 'One project, or the team with All Projects',
       why: 'A key per project keeps a leak or a mistake inside that project; one key for everything makes every mission depend on it. Choose the team when your missions span its projects.',
     },
-    // Vercel's token screen offers permission presets: Full access opens every tool, and
-    // the mission narrows. Its exact labels are not written here until read on the screen.
-    permissions: [{ name: 'Full access', access: 'read-write', tools: Object.values(TOOL) }],
+    // A Vercel token carries no permission choice beyond its scope.
+    permissions: [],
     expiry: { kind: 'service-reports' },
     docsUrl: 'https://vercel.com/docs/accounts/access-tokens',
   },
@@ -191,41 +178,32 @@ export function vercelAuth(secret: CredentialSecret): VercelAuth {
 
 /**
  * What the form names, which the token must open, and the token's expiry
- * (`GET /v5/user/tokens/current`). A token that is not over the full account
- * is denied user-level resources, and Vercel says so with `404 Token not
- * found` (seen 2026-11-19), not a 403 : the expiry is then unknown, never a
- * refusal. Team mode : the expiry, then the team (`GET /v2/teams/{teamId}`) ;
- * a token limited to chosen projects of the team is denied the team (403),
- * and the account is then the projects it reaches (`GET /v10/projects`). Project
- * mode : the project first (`GET /v9/projects/{projectId}`, without `teamId` :
- * Vercel infers it from the token), then the expiry. A refusal says what to
- * change, without the service's name : the host writes it in front.
+ * (`GET /v5/user/tokens/current`). Team mode : the expiry, then the team
+ * (`GET /v2/teams/{teamId}`). Project mode : the project first
+ * (`GET /v9/projects/{projectId}`, without `teamId` : Vercel infers it from
+ * the token), then the expiry, unknown when Vercel answers 404 : a token
+ * scoped to one project is denied user-level resources, and Vercel says so
+ * with `404 Token not found` (seen 2026-11-19), not a 403. A refusal says
+ * what to change.
  */
 export async function verifyVercelToken(ctx: AccountContext): Promise<CredentialCheck> {
   const auth = vercelAuth(ctx.credential);
   if (auth.mode === 'team') {
-    const current = await currentToken(ctx, auth.token);
+    const current = await vercelGet(ctx, auth.token, '/v5/user/tokens/current');
     return { account: await teamAccount(ctx, auth), expiresAt: expiryOf(current) };
   }
   const account = await projectAccount(ctx, auth);
-  return { account, expiresAt: expiryOf(await currentToken(ctx, auth.token)) };
-}
-
-/** `GET /v5/user/tokens/current`, or `undefined` when Vercel will not describe a scoped token (404). */
-async function currentToken(
-  ctx: AccountContext,
-  token: string,
-): Promise<Readonly<Record<string, unknown>> | undefined> {
+  let current: Readonly<Record<string, unknown>> | undefined;
   try {
-    return await vercelGet(ctx, token, '/v5/user/tokens/current');
+    current = await vercelGet(ctx, auth.token, '/v5/user/tokens/current');
   } catch (err) {
-    if (isNotFound(err)) return undefined;
-    throw err;
+    if (!isNotFound(err)) throw err;
   }
+  return { account, expiresAt: current ? expiryOf(current) : null };
 }
 
-function expiryOf(current: Readonly<Record<string, unknown>> | undefined): string | null {
-  const expiresAt = current && isRecord(current.token) ? current.token.expiresAt : undefined;
+function expiryOf(current: Readonly<Record<string, unknown>>): string | null {
+  const expiresAt = isRecord(current.token) ? current.token.expiresAt : undefined;
   return typeof expiresAt === 'number' ? new Date(expiresAt).toISOString() : null;
 }
 
@@ -237,76 +215,19 @@ async function teamAccount(
   try {
     team = await vercelGet(ctx, auth.token, `/v2/teams/${encodeURIComponent(auth.teamId)}`);
   } catch (err) {
-    // A token limited to chosen projects of the team is denied the team itself.
-    if (isForbidden(err)) return projectsAccount(ctx, auth);
+    if (isForbidden(err)) {
+      throw new CredentialRefusal(
+        `Vercel: this token does not cover the whole team ${auth.teamId} (it may be scoped to one project): choose One project, or recreate it with the team and All Projects.`,
+      );
+    }
     if (isNotFound(err)) {
       throw new CredentialRefusal(
-        `no team with the ID ${auth.teamId}. Copy it from Team Settings, General, Team ID.`,
+        `Vercel: no team with the ID ${auth.teamId}. Copy it from Team Settings, General, Team ID.`,
       );
     }
     throw err;
   }
   return `the ${firstName(team.name, team.slug) ?? auth.teamId} team`;
-}
-
-/** At most this many project names are kept as the account of a token limited to projects. */
-const PROJECT_NAMES_SHOWN = 3;
-
-/** Projects read to name the account : the first page of the listing. */
-const PROJECTS_READ_AT_PASTE = 100;
-
-/**
- * The projects of the team a token limited to chosen projects reaches
- * (`GET /v10/projects?teamId=`, its first page), as the account. A token that
- * reaches none of them is refused : it opens nothing a mission could use.
- */
-async function projectsAccount(
-  ctx: AccountContext,
-  auth: Extract<VercelAuth, { mode: 'team' }>,
-): Promise<string> {
-  const reachesNothing = new CredentialRefusal(
-    `this token opens no project of the team ${auth.teamId}. Check the Team ID, and limit the token to that team, then to All Projects or to the projects the agents will use.`,
-  );
-  let names: string[];
-  try {
-    const answer = await httpJson(
-      ctx,
-      {
-        url: `${VERCEL_API_BASE}/v10/projects?teamId=${encodeURIComponent(auth.teamId)}&limit=${PROJECTS_READ_AT_PASTE}`,
-        headers: { authorization: `Bearer ${auth.token}` },
-      },
-      isProjectListing,
-    );
-    names = projectNames(answer);
-  } catch (err) {
-    if (isForbidden(err) || isNotFound(err)) throw reachesNothing;
-    throw err;
-  }
-  if (names.length === 0) throw reachesNothing;
-  const shown = names.slice(0, PROJECT_NAMES_SHOWN);
-  const rest = names.length - shown.length;
-  const listed =
-    rest > 0
-      ? `${shown.join(', ')} and ${rest} more`
-      : shown.length > 1
-        ? `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}`
-        : shown.join('');
-  return `the ${listed} ${names.length === 1 ? 'project' : 'projects'}`;
-}
-
-/** `GET /v10/projects` : a bare list, or `{ projects, pagination }`. */
-function isProjectListing(value: unknown): value is readonly unknown[] | Record<string, unknown> {
-  return (
-    isList(value) || (isRecord(value) && (value.projects === undefined || isList(value.projects)))
-  );
-}
-
-function projectNames(answer: readonly unknown[] | Record<string, unknown>): string[] {
-  const projects = isList(answer) ? answer : isList(answer.projects) ? answer.projects : [];
-  return projects.flatMap((p) => {
-    const name = isRecord(p) ? firstName(p.name, p.id) : undefined;
-    return name === undefined ? [] : [name];
-  });
 }
 
 async function projectAccount(
@@ -323,7 +244,7 @@ async function projectAccount(
   } catch (err) {
     if (isForbidden(err) || isNotFound(err)) {
       throw new CredentialRefusal(
-        `this token does not open the project ${auth.projectId}. Check the Project ID, and under Scope choose the team that owns it, then that project.`,
+        `Vercel: this token does not open the project ${auth.projectId}. Check the Project ID, and under Scope choose the team that owns it, then that project.`,
       );
     }
     throw err;

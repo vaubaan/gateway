@@ -135,21 +135,10 @@ environment is a slice segment, not a resource label.
   `GET /v5/user/tokens/current` for the expiry: Vercel denies it to a project token with
   **404 "Token not found."** (not 403), so a 404 there means expiry unknown, never a refusal; read
   it before the project and every project token fails at paste. Discovery then returns that
-  project alone. **Team**: the team, then All Projects or chosen projects, plus its `team_id`
-  (`team_…`); checked by `GET /v5/user/tokens/current` (expiry; a 404 there means unknown, as for
-  a project token) and `GET /v2/teams/{id}` (name): 404 → "no team with the ID". A **403** there is
-  a token limited to chosen projects of the team (amendment 2026-12-01): the check lists
-  `GET /v10/projects?teamId=&limit=100` and names the projects (three, then "and N more"); none, or
-  a 403/404 on the listing → "opens no project of the team". Discovery then marks each project
-  `token_scope: projects`, and `execute` serves such an account like a project one: REST tools
-  only, the MCP-only tools refused before any request (Vercel's MCP server is assumed to 401 such a
-  token, which would mark the account expired; to confirm with a real token).
-- Vercel's token screen (reported 2026-12-01, not yet read on the screen): a token is limited to a
-  team, then to All Projects, chosen projects or one project, with a permission preset. The guide
-  asks for **Full access** (`permissions`: one row, every tool), since each mission narrows the
-  call; its exact labels go into the guide's steps once read on the screen.
-- A refusal the plugin writes does not start with "Vercel:": the host writes the service's name in
-  front (`namedByService`), once.
+  project alone. **Team**: Scope = the team, All Projects, plus its `team_id`
+  (`team_…`); checked by `GET /v5/user/tokens/current` (expiry) and `GET /v2/teams/{id}` (name):
+  403 → "does not cover the whole team (it may be scoped to one project)", 404 → "no team with the
+  ID".
 
 ## Debug
 
@@ -167,9 +156,6 @@ environment is a slice segment, not a resource label.
   use a team account for the other.
 - `Vercel's MCP server does not accept a token scoped to one project` → by design in project mode:
   that tool needs a team account (Scope = the team, All Projects).
-- `this account's token is limited to some projects of the vercel team` → by design for a Team
-  account whose token is limited to chosen projects (its projects carry `token_scope: projects`):
-  same remedy. A token later widened to All Projects is seen at the next discovery.
 - A rewrapped tool failing with `401 invalid_token` on a project account → plugin older than
   4.2.2: update it.
 - `get_firewall_config` or `deploy_to_vercel` refused on a mission without `watch`, or without

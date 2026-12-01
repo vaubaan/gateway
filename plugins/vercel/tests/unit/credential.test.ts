@@ -16,7 +16,6 @@ import {
   VERCEL_API_BASE,
   VERCEL_TOKENS_URL,
   vercelCredential,
-  vercelPlugin,
   verifyVercelToken,
 } from '../../src/index.ts';
 
@@ -45,15 +44,13 @@ const current = (token: Record<string, unknown>): MockRoute => ({
 describe('vercel token — the guide', () => {
   const [project, team] = vercelCredential.alternatives!;
 
-  test('two alternatives, the narrowest first: one project, or the team (all or chosen projects)', () => {
+  test('two alternatives, the narrowest first: one project, or the team with All Projects', () => {
     expect(vercelCredential.createUrl).toBe(VERCEL_TOKENS_URL);
     expect(vercelCredential.alternatives!.map((a) => [a.id, a.label, a.fields])).toEqual([
       ['project', 'One project', ['project_id']],
       ['team', 'Team', ['team_id']],
     ]);
-    expect(vercelCredential.guide.reach.grant).toBe(
-      'One project, or the team (all of its projects or the ones chosen), with Full access',
-    );
+    expect(vercelCredential.guide.reach.grant).toBe('One project, or the team with All Projects');
     expect(vercelCredential.guide.reach.why).toMatch(
       /^A key per project keeps a leak or a mistake inside that project/,
     );
@@ -68,7 +65,7 @@ describe('vercel token — the guide', () => {
       teamPaths.findIndex((path) => path?.join() === tokensStep.join()),
     );
     expect(guideText({ ...vercelCredential.guide, steps: [] }, [team!])).toMatch(
-      /Choose the team as the token's scope, then All Projects or the projects the agents will use/,
+      /Choose the team, then All Projects/,
     );
     const projectPaths = project!.steps.map((step) => step.path);
     expect(projectPaths.findIndex((path) => path?.includes('Project ID'))).toBeGreaterThan(-1);
@@ -76,17 +73,7 @@ describe('vercel token — the guide', () => {
       projectPaths.findIndex((path) => path?.join() === tokensStep.join()),
     );
     expect(guideText({ ...vercelCredential.guide, steps: [] }, [project!])).toMatch(
-      /scope, then that project/,
-    );
-  });
-
-  test('Full access, every tool, and why: the mission narrows', () => {
-    const [full, ...others] = vercelCredential.guide.permissions;
-    expect(others).toEqual([]);
-    expect([full!.name, full!.access]).toEqual(['Full access', 'read-write']);
-    expect([...full!.tools].sort()).toEqual(vercelPlugin.tools.map((t) => t.name).sort());
-    expect(guideText(vercelCredential.guide, [])).toMatch(
-      /Choose the Full access permissions: each mission narrows what the account may do/,
+      /then the project/,
     );
   });
 });
@@ -112,61 +99,13 @@ describe('vercel token — verify at paste', () => {
     });
   });
 
-  const LISTING = `${VERCEL_API_BASE}/v10/projects?teamId=team_abc&limit=100`;
-  const tokenNotFound: MockRoute = {
-    method: 'GET',
-    url: CURRENT,
-    status: 404,
-    body: { error: { code: 'not_found', message: 'Token not found.' } },
-  };
-  const teamRefused: MockRoute = { method: 'GET', url: TEAM, status: 403, body: {} };
-  const listing = (names: readonly string[]): MockRoute => ({
-    method: 'GET',
-    url: LISTING,
-    body: { projects: names.map((name, i) => ({ id: `prj_${i}`, name })), pagination: {} },
-  });
-
-  test('a token limited to chosen projects of the team: names the projects it reaches, expiry unknown', async () => {
-    const fetch = mockFetch([tokenNotFound, teamRefused, listing(['site', 'api'])]);
-    expect(await verifyVercelToken(ctx(fetch))).toEqual({
-      account: 'the site and api projects',
-      expiresAt: null,
-    });
-    expect(fetch.calls.map((c) => c.url)).toEqual([CURRENT, TEAM, LISTING]);
-  });
-
-  test('a token limited to one project of the team, under Team, names that project', async () => {
-    const fetch = mockFetch([current({}), teamRefused, listing(['site'])]);
-    expect((await verifyVercelToken(ctx(fetch))).account).toBe('the site project');
-  });
-
-  test('beyond three projects, the account names three and counts the rest', async () => {
-    const fetch = mockFetch([tokenNotFound, teamRefused, listing(['a', 'b', 'c', 'd', 'e'])]);
-    expect((await verifyVercelToken(ctx(fetch))).account).toBe('the a, b, c and 2 more projects');
-  });
-
-  test.each([
-    ['an empty listing', { method: 'GET', url: LISTING, body: { projects: [] } }],
-    ['a refused listing (403)', { method: 'GET', url: LISTING, status: 403, body: {} }],
-    [
-      'a listing Vercel does not find (404)',
-      { method: 'GET', url: LISTING, status: 404, body: {} },
-    ],
-  ])(
-    'a token that reaches no project of the team is refused with the scope to choose: %s',
-    async (_, route) => {
-      const fetch = mockFetch([tokenNotFound, teamRefused, route]);
-      const check = verifyVercelToken(ctx(fetch));
-      await expect(check).rejects.toBeInstanceOf(CredentialRefusal);
-      await expect(check).rejects.toThrow(
-        'this token opens no project of the team team_abc. Check the Team ID, and limit the token to that team, then to All Projects or to the projects the agents will use.',
-      );
-    },
-  );
-
-  test('a refusal does not name Vercel: the host writes the service in front', async () => {
-    const fetch = mockFetch([current({}), { method: 'GET', url: TEAM, status: 404, body: {} }]);
-    await expect(verifyVercelToken(ctx(fetch))).rejects.toThrow(/^no team with the ID/);
+  test('a token refused the team (403) may be scoped to one project: says to choose One project', async () => {
+    const fetch = mockFetch([current({}), { method: 'GET', url: TEAM, status: 403, body: {} }]);
+    const check = verifyVercelToken(ctx(fetch));
+    await expect(check).rejects.toBeInstanceOf(CredentialRefusal);
+    await expect(check).rejects.toThrow(
+      'Vercel: this token does not cover the whole team team_abc (it may be scoped to one project): choose One project, or recreate it with the team and All Projects.',
+    );
   });
 
   test('a Team ID Vercel does not know (404) is refused as such', async () => {

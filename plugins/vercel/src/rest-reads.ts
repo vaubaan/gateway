@@ -65,19 +65,6 @@ export function projectModeRefusal(tool: string, projectId: string): string {
   );
 }
 
-/**
- * The refusal of a tool only Vercel's MCP server serves, on a team account
- * whose token is limited to chosen projects (`TOKEN_SCOPE_PROJECTS`) : the
- * call is never sent, since that server's 401 would mark the account expired.
- */
-export function projectsScopeRefusal(tool: string, teamId: string): string {
-  return (
-    `${tool}: this account's token is limited to some projects of the vercel team '${teamId}', ` +
-    "and Vercel's MCP server is not called with such a token. " +
-    'A team account whose token covers the team (token Scope = the team, All Projects) runs this tool.'
-  );
-}
-
 /** A timestamp argument (ms) as a query value ; absent stays absent, anything else is refused. */
 function timestamp(tool: string, name: string, value: unknown): string | null {
   if (value === undefined) return null;
