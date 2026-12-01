@@ -150,12 +150,18 @@ jobs:
           retention-days: 7
 
   # The same gates as a pull request, by construction, and the browser tests:
-  # ci.yml itself (jobs `audit` and `e2e`), called on the released commit.
+  # ci.yml itself (jobs `audit` and `e2e`), called on the released commit. When a
+  # push of that commit already passed them (it reached main by fast-forward to a
+  # green branch), ci.yml's `plan` finds that run and reuses its verdict, so the
+  # image waits for its own build and scan only
+  # (docs/decisions/ci-in-parallel-jobs-and-one-verdict-per-commit.md).
   gates:
     needs: plan
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
+      # ci.yml's `plan` reads the runs of ci.yml (scripts/ci-verdict.sh).
+      actions: read
 
   # The image of the release, built natively on each architecture (no
   # emulation), then the container smoke test on it: /healthz answers the

@@ -10,7 +10,7 @@ tracks:
   - deploy/docker/Dockerfile
   - deploy/compose.yaml
   - .gitattributes
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-01
 ---
 
 # Coding workflow
@@ -39,7 +39,10 @@ v4 documents are deleted; git and the tag `v4-final` are the archive.
   break (type-check of the touched workspaces and their dependents, ESLint and Prettier on the
   changed files, the related Vitest tests (and those that run the changed code in a child process, `SPAWNING_TESTS`), the harness linters, the Next build and its standalone tests when the build's inputs changed, and, with Docker, Semgrep as CI runs it); `npm run ci` is the full run (lint
   only through the script: it needs the script's heap), about 30 minutes on a small machine.
-- **Every branch push runs the gate** (the checks and `e2e`, side by side), and so does a push to `main`. A branch
+- **Every branch push runs the gate** (the checks and `e2e`, side by side). A push to `main` reuses that verdict: the commit
+  `main` moves to is the one the branch run checked, so `plan` finds its green run and every other
+  job stands down; a commit without one (rebased after its run, or pushed straight to `main`) is
+  checked in full, and so is a release of a commit without one. A branch
   reaches `main` only once its run is green: `git fetch`, rebase on `origin/main`, push the branch,
   read the run's verdict, then `git push origin HEAD:main` (fast-forward). A rebase after the run
   that pulls in new commits from `main` needs no second run when it touched none of the branch's

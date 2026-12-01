@@ -13,12 +13,14 @@ name: ci
 #                          checked in full before the agent moves main forward
 #                          to it (docs/workflow/coding-workflow.md); a newer
 #                          push cancels the branch's older run
-#   push to main           everything again: each commit of main gets its own
-#                          verdict
+#   push to main           nothing again when a push of the same commit already
+#                          passed (`plan` finds its green run); everything
+#                          otherwise, a rebased commit for one
 #   schedule (weekly)      everything, plus `docker` with its scan and
 #                          `coverage` (the test report, information only)
 #   release (workflow_call)
-#                          everything, browser tests included
+#                          as a push to main: the tagged commit's green run is
+#                          its verdict, or everything runs, browser tests included
 #   manual run             everything
 on:
   push:
@@ -63,6 +65,11 @@ jobs:
   #                a schedule, a manual run or a release
   #   scope        scripts/ci-scope.sh: `code=false` when only docs/** or root
   #                *.md changed; a schedule, a manual run or a release checks all
+  #   verdict      on a push to main and in the release gates: `green=true` when
+  #                a push of this very commit already passed (scripts/ci-verdict.sh).
+  #                Every other job then stands down and `audit` reports that
+  #                verdict; a commit with no green run (rebased, or pushed
+  #                straight to main) is checked in full.
   #   sign-off     scripts/dco-check.mjs: every commit of a pull request, of a
   #                work branch or of a push to main carries a `Signed-off-by:`
   #                line (CONTRIBUTING.md). Merges are skipped.
@@ -70,12 +77,18 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      # scripts/ci-verdict.sh reads the runs of this workflow.
+      actions: read
     outputs:
       base: ${{ steps.base.outputs.sha }}
       code: ${{ steps.scope.outputs.code }}
       surface: ${{ steps.scope.outputs.surface }}
-      # The code checks run on every event but a pull request's label.
-      checks: ${{ github.event.action != 'labeled' }}
+      green: ${{ steps.verdict.outputs.green }}
+      # The code checks run on every event but a pull request's label, unless the commit
+      # already passed.
+      checks: ${{ github.event.action != 'labeled' && steps.verdict.outputs.green != 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -100,6 +113,16 @@ jobs:
         env:
           BASE: ${{ steps.base.outputs.sha }}
         run: scripts/ci-scope.sh "$BASE" HEAD | tee -a "$GITHUB_OUTPUT"
+      - id: verdict
+        if: >-
+          github.event_name == 'push' &&
+          (github.ref == 'refs/heads/main' || github.workflow != 'ci')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: scripts/ci-verdict.sh "$REPO" "$SHA" "$RUN_ID" | tee -a "$GITHUB_OUTPUT"
       # A change the browser can show, without the label that runs the browser
       # tests: said on the run, never a failure (the weekly run and the release
       # gates run them whatever).
@@ -306,7 +329,8 @@ jobs:
   # The verdict of the code checks, the one check a branch, a pull request
   # and a release wait for. Named `audit` for continuity:
   # scripts/audit-gate.test.mjs reads the dependency audit from this file.
-  # Green when every check passed or had nothing to check.
+  # Green when every check passed or had nothing to check, or when `plan`
+  # found the green run of this commit.
   audit:
     needs: [plan, static, types, lint, sast, unit]
     if: always() && needs.plan.result != 'skipped' && github.event.action != 'labeled'
@@ -316,7 +340,12 @@ jobs:
       - name: Every check passed
         env:
           RESULTS: ${{ toJSON(needs) }}
+          GREEN: ${{ needs.plan.outputs.green }}
         run: |
+          if [[ "$GREEN" == 'true' ]]; then
+            echo "This commit already passed every check (see the plan job)."
+            exit 0
+          fi
           failed=$(jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"' <<<"$RESULTS")
           if [[ -n "$failed" ]]; then
             echo "$failed"
@@ -348,6 +377,7 @@ jobs:
   e2e:
     needs: plan
     if: >-
+      needs.plan.outputs.green != 'true' &&
       (github.event.action != 'labeled' || github.event.label.name == 'e2e') &&
       (github.event_name != 'pull_request' ||
         contains(github.event.pull_request.labels.*.name, 'e2e'))
