@@ -21,6 +21,7 @@ import miroPlugin from '@vaubaan/plugin-miro';
 import notionPlugin from '@vaubaan/plugin-notion';
 import oneDrivePlugin from '@vaubaan/plugin-onedrive';
 import outlookPlugin from '@vaubaan/plugin-outlook';
+import posthogPlugin from '@vaubaan/plugin-posthog';
 import railwayPlugin from '@vaubaan/plugin-railway';
 import resendPlugin from '@vaubaan/plugin-resend';
 import { createRegistry, type PluginRegistry, type ServicePlugin } from '@vaubaan/plugin-sdk';
@@ -54,6 +55,7 @@ export const REPOSITORY_PLUGINS: readonly ServicePlugin[] = [
   githubProjectsPlugin,
   googleDrivePlugin,
   oneDrivePlugin,
+  posthogPlugin,
   vaubaanPlugin,
 ];
 

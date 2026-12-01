@@ -71,6 +71,7 @@
     "@vaubaan/plugin-notion": "*",
     "@vaubaan/plugin-onedrive": "*",
     "@vaubaan/plugin-outlook": "*",
+    "@vaubaan/plugin-posthog": "*",
     "@vaubaan/plugin-railway": "*",
     "@vaubaan/plugin-resend": "*",
     "@vaubaan/plugin-stripe": "*",

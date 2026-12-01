@@ -1,0 +1,77 @@
+---
+title: PostHog plugin
+tracks:
+  - plugins/posthog/src/
+  - plugins/posthog/README.md
+last_reviewed: 2026-12-01
+---
+
+# PostHog plugin — handbook
+
+`@vaubaan/plugin-posthog`: reads, SQL over events, saved analyses and feature flags, over PostHog's
+REST API. The model and its reasons are product rules: spec [`posthog.md`](../../spec/posthog.md);
+why not PostHog's MCP server: ADR
+[posthog-tools-from-the-rest-api](../../decisions/posthog-tools-from-the-rest-api.md).
+
+## Start here
+
+- [`src/call.ts`](../../../plugins/posthog/src/call.ts) — `readCall`, the one reader: tool, declared
+  arguments, project, grammars, then the slices **and** the request. `classify` keeps the first,
+  `execute` the second.
+- [`src/execute.ts`](../../../plugins/posthog/src/execute.ts) — the region host, `request`,
+  discovery.
+- [`src/credential.ts`](../../../plugins/posthog/src/credential.ts) — the key, the region field, the
+  scopes and `verify`.
+
+## Invariants
+
+- **The project is in the path, from the mission's resource**: `/api/projects/<ref>/…`. No tool
+  declares PostHog's `project_id`, so an agent naming one is refused as an undeclared argument;
+  `switch-project`, `switch-organization` and PostHog's tool that runs any tool on another account
+  are not tools here.
+- **Requests are built field by field** in `readCall`; undeclared arguments are refused in
+  `classify` and again in `execute` (the same reader). `query` (an insight's) and `filters` (a
+  flag's) are forwarded as the objects given: they are the content of the write, not an
+  identifier.
+- **Identifiers are checked, never escaped**: numeric ids `^[1-9][0-9]{0,17}$`, an error issue a
+  UUID, a flag key `[A-Za-z0-9_-]`. A number or a string of digits is accepted and sent as digits.
+- **An annotation is the project's or one insight's**: `scope` is set by the plugin (`project`, or
+  `dashboard_item` with `dashboard_item`), never an argument, so no annotation lands on the whole
+  organization.
+- **A flag deletion is PostHog's soft delete** (`PATCH … {deleted: true}`), as PostHog's own MCP
+  tool does; it touches `flag-write` and `flag-delete`.
+- **The region is the account's, never guessed**: `regionOf` reads the `region` field (`us`/`eu`,
+  any case); `verify` asks that region only.
+- `insights-list` asks `saved=true`: unsaved insights are PostHog's scratch work.
+
+## Traps
+
+- **A key works in its region only**: on the other host it answers 401, which `verify` turns into
+  "check the key, or choose the region".
+- **Scopes are per family, write includes read**: a missing scope is a 403 naming it, thrown as
+  `UpstreamAuthError(403)`; the account is not expired by it.
+- **`version` on a flag**: once a flag has been edited (`filters.version` 2), PostHog refuses a
+  change without the `version` of the latest read; the agent reads the flag, then passes it.
+- **Discovery passes over an organization answering 403** (a key limited to another
+  organization's projects); a key that reaches no project lists none, and the account has nothing
+  to select.
+- SQL draws on the key's hourly query budget and is rate-limited (2400/hour, "API overview"); a
+  429 is thrown as `UpstreamHttpError`.
+
+## Outside the repo
+
+- A **personal API key** (`phx_…`) made on Settings › Personal API keys, with Dashboard, Insight,
+  Feature flag and Annotation at Write, Experiment, Error tracking and Query at Read, plus User and
+  Project at Read (the guide lists them). Keys do not expire; deleting it at PostHog ends the
+  account.
+- The owner labels each project's environment in the gateway; nothing in PostHog holds it.
+- Self-hosted PostHog is not served (spec §9).
+
+## Debug
+
+- `project 'N' is not a PostHog project of this mission` → select the project on the account; a
+  refresh of resources lists projects created since.
+- `… lacks the User: Read scope` at paste → edit the key's scopes at PostHog, paste again.
+- 403 on a tool → the key lacks that tool's scope (the connect page lists which scope serves which
+  tool).
+- `nothing to change` on `update-feature-flag` → pass `name`, `filters` or `active`.

@@ -9,6 +9,15 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Added
+
+- **PostHog plugin 0.1.0** (`posthog`): a personal API key in the US or EU region, one resource per
+  project; dashboards, insights, experiments and error issues to read, SQL over the raw events
+  under a permission of its own (personal data), insights, dashboards and annotations to save, and
+  feature flags to change or delete under their own permissions. The tools call PostHog's REST API
+  under the names of PostHog's MCP tools (ADR posthog-tools-from-the-rest-api). Published by the
+  catalog, not yet listed in `catalog-versions.json`.
+
 ## [2.0.0-alpha.34] - 2026-12-01
 
 ### Highlights

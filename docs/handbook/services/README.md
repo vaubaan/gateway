@@ -60,6 +60,7 @@ read in `src/tools.ts`, `src/classify.ts` and `src/risk-catalog.yaml`. Model: sp
 | Notion          | [`notion.md`](./notion.md)                   | `api-key`  | One resource per shared root page or database.                          |
 | OneDrive        | [`onedrive.md`](./onedrive.md)               | `oauth2`   | Graph `/me/drive`; list, search, read text, upload, no share or delete. |
 | Outlook         | [`outlook.md`](./outlook.md)                 | `oauth2`   | Mail and calendar over Microsoft Graph; OAuth client held by a broker.  |
+| PostHog         | [`posthog.md`](./posthog.md)                 | `api-key`  | Personal API key and region; one resource per project, REST not MCP.    |
 | Railway         | [`railway.md`](./railway.md)                 | `api-key`  | Workspace or account token; services bound to their project.            |
 | Resend          | [`resend.md`](./resend.md)                   | `api-key`  | Recipient zones from the domain resource.                               |
 | SSH             | [`ssh.md`](./ssh.md)                         | `ssh-key`  | Pinned host key; command classes.                                       |

@@ -95,6 +95,7 @@ describe('shipped plugins through the generic connect driver', () => {
       'github-projects',
       'gmail',
       'notion',
+      'posthog',
       'railway',
       'resend',
       'stripe',

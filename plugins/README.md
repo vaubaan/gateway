@@ -85,9 +85,12 @@ for the plugins maintained in this repository.
    [vaubaan/gateway-plugins](https://github.com/vaubaan/gateway-plugins) adds
    `catalog/acme.yaml` (`repo: https://github.com/vaubaan/gateway`,
    `path: plugins/acme`, the version, the `main` commit); merged, the catalog
-   rebuilds, signs and publishes it. Then record the version and sha256 of that
-   release in `apps/gateway/src/server/plugins/catalog-versions.json`
-   (`catalog-versions.test.ts`). Add the service to no other list.
+   rebuilds, signs and publishes it. Never write
+   `apps/gateway/src/server/plugins/catalog-versions.json` by hand:
+   `release:prepare` lists the plugin there at the next gateway release. Until
+   then, name it in `AWAITING_FIRST_CATALOG_RELEASE` of
+   `catalog-versions.test.ts`, in the same commit as the plugin, and take it off
+   that list in the release commit. Add the service to no other list.
 6. **Version, changelog, pull request**: the version rules are the guide's
    ([versions](https://vaubaan.com/docs/plugins-guide/sign-and-deploy#versions)).
    One entry in the root [`CHANGELOG.md`](../CHANGELOG.md) under

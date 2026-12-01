@@ -1,0 +1,166 @@
+# Risk catalog of the `posthog` service.
+#
+# Spec     : docs/spec/posthog.md §5 ; docs/spec/gateway-risk-model.md §4 (schema), §4.6 (macro-actions).
+# Handbook : docs/handbook/services/posthog.md.
+#
+# Adding a risk : append an entry, bump `catalog_version`, update `catalog_date`.
+# Removing or renaming a risk : forbidden — mark it `deprecated: true` and
+# point `replaced_by` at its successor, so existing missions keep working.
+#
+# 5 risks + 1 fallback, cut by what a call changes for the product's users :
+# nothing (reads, saved analyses), what they get (flags). Raw events are read
+# apart from the analyses : they carry the users' personal data. No risk is
+# env-scoped : staging versus production is the choice of projects a mission
+# selects (spec §5).
+service: posthog
+catalog_version: 1
+catalog_date: 2026-12-01
+
+risks:
+  - id: posthog.read-analytics
+    label: 'Read dashboards, insights, flags, experiments and errors'
+    reason: >-
+      Aggregates and definitions of the project come back to the agent; an
+      error issue may quote what a user typed. Nothing changes at PostHog.
+    matches:
+      - 'posthog.project[**].dashboard[**].R'
+      - 'posthog.project[**].insight[**].R'
+      - 'posthog.project[**].annotation[**].R'
+      - 'posthog.project[**].experiment[**].R'
+      - 'posthog.project[**].error-issue[**].R'
+      - 'posthog.project[**].flag[**].R'
+    vector:
+      reversibility: reversible
+      blast: single
+      data: data
+      cost: free
+      visibility: internal
+
+  - id: posthog.read-events
+    label: "Query the project's events in SQL"
+    reason: >-
+      A SQL query reads any row of the project's raw tables, persons and
+      their properties (emails, names, IP addresses) included, and draws on
+      the key's hourly query budget.
+    matches: 'posthog.project[**].events.R'
+    vector:
+      reversibility: reversible
+      blast: env
+      data: pii
+      cost: free
+      visibility: internal
+
+  - id: posthog.analysis-write
+    label: 'Save an insight, a dashboard or an annotation'
+    reason: >-
+      The team sees what the agent saved in the project; the product's users
+      never do. Each can be edited or deleted in PostHog.
+    matches:
+      - 'posthog.project[**].insight[**].W'
+      - 'posthog.project[**].dashboard[**].W'
+      - 'posthog.project[**].annotation[**].W'
+    vector:
+      reversibility: reversible
+      blast: single
+      data: data
+      cost: free
+      visibility: team
+
+  # A flag decides what the product's users get : the change is live at once,
+  # and turning it back does not undo what they saw in the meantime.
+  - id: posthog.flag-write
+    label: 'Create, change, enable or disable a feature flag'
+    reason: >-
+      What the product's users get changes at once, for everyone the release
+      conditions reach; turning the flag back does not undo what they saw.
+    matches: 'posthog.project[**].flag[**].W'
+    vector:
+      reversibility: costly
+      blast: env
+      data: data
+      cost: free
+      visibility: public
+
+  # The pattern of `flag-write` above, `flag[**].W`, also matches a deletion :
+  # a deletion needs both risks.
+  - id: posthog.flag-delete
+    label: 'Delete a feature flag'
+    reason: >-
+      Code that still reads the flag gets nothing from then on. PostHog keeps
+      it deleted softly, so it can be restored in PostHog.
+    matches: 'posthog.project[**].flag[**].delete.W'
+    vector:
+      reversibility: costly
+      blast: env
+      data: data
+      cost: free
+      visibility: public
+
+  - id: posthog.uncategorized-write
+    label: 'Uncategorized write'
+    reason: >-
+      Catch-all for writes without a dedicated entry. No tool of this plugin
+      reaches it; seeing it means an entry is missing.
+    matches: 'posthog.**.W'
+    fallback: true
+    vector:
+      reversibility: costly
+      blast: env
+      data: data
+      cost: moderate
+      visibility: team
+
+# Macro-actions (ADR macro-actions-and-trust-levels-prefill-the-policy) : what a
+# mission creator ticks, each at a trust level. Every entry but the fallback
+# belongs to exactly one, with its base budget. The gateway adds "Anything
+# else", holding the fallback.
+macro_actions:
+  - id: read
+    label: 'Read analytics'
+    description: 'Read dashboards, insights, flags, experiments, annotations and errors.'
+    narrative: >-
+      Looking at how the product is used: dashboards and insights with their results, the
+      feature flags and experiments in place, the annotations, the errors users hit. Nothing
+      changes in PostHog; an error may quote what a user typed.
+    entries:
+      - risk_id: posthog.read-analytics
+        quota: 1000
+        rate_limit: { max: 60, window_seconds: 60 }
+
+  - id: query-events
+    label: 'Query events'
+    description: "Run SQL over the project's raw events and persons."
+    narrative: >-
+      Answering a question no saved insight answers, in SQL over the project's events,
+      persons and sessions. The rows can hold the users' personal data, which then lands in
+      the agent's context.
+    entries:
+      - risk_id: posthog.read-events
+        quota: 200
+        rate_limit: { max: 20, window_seconds: 60 }
+
+  - id: analyse
+    label: 'Save analyses'
+    description: 'Save insights, dashboards and annotations.'
+    narrative: >-
+      Keeping what the agent found: a saved insight, a dashboard to gather them, an annotation
+      marking a release on the charts. The team sees them; the product's users never do.
+    entries:
+      - risk_id: posthog.analysis-write
+        quota: 100
+        rate_limit: { max: 20, window_seconds: 60 }
+
+  - id: flags
+    label: 'Change feature flags'
+    description: 'Create, change, enable, disable and delete feature flags.'
+    narrative: >-
+      Rolling a feature out or back: creating a flag, changing who gets it, turning it on or
+      off, deleting one no code reads any more. Each change reaches the product's users at
+      once.
+    entries:
+      - risk_id: posthog.flag-write
+        quota: 20
+        rate_limit: { max: 5, window_seconds: 60 }
+      - risk_id: posthog.flag-delete
+        quota: 5
+        rate_limit: { max: 2, window_seconds: 60 }
