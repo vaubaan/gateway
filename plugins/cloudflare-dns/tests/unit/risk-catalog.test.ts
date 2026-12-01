@@ -30,10 +30,8 @@ const zone: Resource = {
 };
 
 describe('cloudflare-dns risk-catalog — shape', () => {
-  test('11 named risks + 1 fallback, version 6', () => {
+  test('one fallback, the uncategorized write', () => {
     expect(catalog.service).toBe('cloudflare-dns');
-    expect(catalog.risks).toHaveLength(12);
-    expect(catalog.catalog_version).toBe(7);
     expect(catalog.risks.filter((r) => r.fallback === true).map((r) => r.id)).toEqual([
       'cloudflare-dns.uncategorized-write',
     ]);

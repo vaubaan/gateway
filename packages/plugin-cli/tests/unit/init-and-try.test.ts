@@ -129,12 +129,17 @@ describe('a new plugin project', () => {
     }
   });
 
-  it('pins the development tools the gateway itself is checked with', () => {
-    const root = JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8')) as {
-      devDependencies: Record<string, string>;
-    };
-    for (const [name, version] of Object.entries(SCAFFOLD_DEV_DEPENDENCIES)) {
-      expect(root.devDependencies[name], name).toBe(version);
+  it('pins the development tools on the major the gateway itself is checked with', () => {
+    const read = (path: string) =>
+      JSON.parse(readFileSync(path, 'utf8')) as { devDependencies: Record<string, string> };
+    const root = read(join(REPO, 'package.json'));
+    const scaffold = read(join(dir, 'package.json'));
+    // A patch or minor bump of the gateway's own pins does not have to move the scaffold.
+    const major = (version: string | undefined) => /^\D*(\d+)\./.exec(version ?? '')?.[1];
+    for (const name of Object.keys(SCAFFOLD_DEV_DEPENDENCIES)) {
+      const pinned = scaffold.devDependencies[name];
+      expect(pinned, name).toMatch(/^\d+\.\d+\.\d+$/);
+      expect(major(pinned), name).toBe(major(root.devDependencies[name]));
     }
   });
 

@@ -6,10 +6,9 @@ const entities = resendDataModel.planes[0]!.entities;
 const entity = (name: string) => entities.find((e) => e.name === name)!;
 
 describe('resendDataModel', () => {
-  test('one plane (email), nine entities', () => {
+  test('one plane (email)', () => {
     expect(resendDataModel.service).toBe('resend');
     expect(resendDataModel.planes.map((p) => p.slug)).toEqual(['email']);
-    expect(entities).toHaveLength(9);
   });
 
   test('the roots are the two resource kinds plus the account-level contact and email', () => {

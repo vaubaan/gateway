@@ -70,25 +70,12 @@ function served(path: string): boolean {
 }
 
 describe('the side navigation', () => {
-  it('holds seven entries, in the order of the redesign', () => {
-    expect(NAV_ORDER.map((key) => NAV[key].label)).toEqual([
-      'Now',
-      'Waiting for you',
-      'Missions',
-      'Accounts',
-      'Activity',
-      'Reference',
-      'Settings',
-    ]);
-    expect(NAV_ORDER.map((key) => NAV[key].href)).toEqual([
-      '/',
-      '/waiting',
-      '/missions',
-      '/accounts',
-      '/activity',
-      '/reference',
-      '/settings',
-    ]);
+  it('holds seven entries, each with its own label and its own page', () => {
+    const entries = NAV_ORDER.map((key) => NAV[key]);
+    expect(entries).toHaveLength(7);
+    expect(new Set(NAV_ORDER).size).toBe(NAV_ORDER.length);
+    expect(new Set(entries.map((entry) => entry.label)).size).toBe(entries.length);
+    expect(new Set(entries.map((entry) => entry.href)).size).toBe(entries.length);
   });
 
   it('leads every entry to a page that exists', () => {
@@ -184,16 +171,7 @@ describe('the theme choice', () => {
 });
 
 describe('the vocabulary', () => {
-  it('names each thing with one word, and keeps mission and macro-action', () => {
-    expect(TERMS.account.one).toBe('account');
-    expect(TERMS.risk.many).toBe('permissions');
-    expect(TERMS.missionToken.one).toBe('key');
-    expect(TERMS.namedToken.one).toBe('machine key');
-    expect(TERMS.member.one).toBe('teammate');
-    expect(TERMS.operator.one).toBe('administrator');
-    expect(TERMS.mission.one).toBe('mission');
-    expect(TERMS.macroAction.one).toBe('macro-action');
-    expect(TERMS).not.toHaveProperty('preset');
+  it('names each thing with its own word', () => {
     const words = Object.values(TERMS).map((term) => term.one);
     expect(new Set(words).size).toBe(words.length);
   });

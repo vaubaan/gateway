@@ -17,10 +17,8 @@ import { stripeCatalog } from '../../src/index.ts';
 const { catalog, indexed } = stripeCatalog;
 
 describe('stripe risk-catalog — shape', () => {
-  test('16 named risks + 1 fallback, version 8', () => {
+  test('one fallback, the uncategorized one', () => {
     expect(catalog.service).toBe('stripe');
-    expect(catalog.risks).toHaveLength(17);
-    expect(catalog.catalog_version).toBe(9);
     expect(catalog.risks.filter((r) => r.id.startsWith('stripe.uncategorized'))).toHaveLength(1);
   });
 

@@ -58,11 +58,25 @@ function changed(
 }
 
 describe('openedGatesOf', () => {
-  it('reads the event kinds that decide a gate, and nothing opens without an event', () => {
-    // `permission-removed`: an edit of the mission removed the risk (ADR
-    // mission-editable-after-issuance); added again, it asks again.
-    expect(GATE_EVENT_KINDS).toEqual(['gate-opened', 'gate-changed', 'permission-removed']);
+  it('nothing opens without an event, and every kind that moves a gate is one it is fed', () => {
     expect(openedGatesOf([], TODAY)).toEqual(new Set());
+    // An edit of the mission removed the risk (ADR mission-editable-after-issuance):
+    // the opening ends, and added again the risk asks again. The callers fetch only
+    // `GATE_EVENT_KINDS`, so each kind read here must be one of them.
+    const removed: GateEventLike = {
+      ts: '2026-10-13T10:00:00.000Z',
+      kind: 'permission-removed',
+      riskId: MERGE,
+      resourceSetId: SET,
+      details: { quota: 1, rate_limit_max: 1, rate_window_seconds: 60, gate: 'approval' },
+    };
+    const first = opened('2026-10-13T09:00:00.000Z');
+    expect(openedGatesOf([first], TODAY)).toEqual(new Set([MERGE_LINE]));
+    expect(openedGatesOf([first, removed], TODAY)).toEqual(new Set());
+    const fed: readonly string[] = GATE_EVENT_KINDS;
+    for (const event of [first, removed, changed('2026-10-13T10:00:00.000Z', 'auto')]) {
+      expect(fed, event.kind).toContain(event.kind);
+    }
   });
 
   it('opens the gate of the risk the event names, for the period it carries', () => {

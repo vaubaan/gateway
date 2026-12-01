@@ -14,7 +14,6 @@ import { exportJWK, SignJWT } from 'jose';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  CONFIDENTIAL_HARDWARE_MODELS,
   GCP_ATTESTATION_ISSUER,
   GCP_CONFIDENTIAL_SPACE,
   GCP_DISCOVERY_URL,
@@ -165,12 +164,7 @@ describe('the Google Confidential Space adapter', () => {
   });
 
   it('requires a confidential VM: AMD SEV, SEV-ES or Intel TDX, not a Shielded VM', async () => {
-    expect(CONFIDENTIAL_HARDWARE_MODELS).toEqual([
-      'GCP_AMD_SEV',
-      'GCP_AMD_SEV_ES',
-      'GCP_INTEL_TDX',
-    ]);
-    for (const hwmodel of CONFIDENTIAL_HARDWARE_MODELS) {
+    for (const hwmodel of ['GCP_AMD_SEV', 'GCP_AMD_SEV_ES', 'GCP_INTEL_TDX']) {
       expect((await verify(await token({ ...claims(), hwmodel }))).measurement).toBe(DIGEST);
     }
     for (const hwmodel of ['GCP_SHIELDED_VM', 'GCP_AMD_SEV_SNP', '', undefined]) {

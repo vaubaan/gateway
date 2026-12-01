@@ -164,7 +164,8 @@ describe('macro-actions', () => {
     for (const [riskId, gate] of Object.entries(all)) {
       expect(gate, riskId).toBe(asks.has(riskId) ? 'approval' : 'auto');
     }
-    expect(Object.keys(all)).toHaveLength(13);
+    const named = miroCatalog.catalog.risks.filter((risk) => !risk.fallback).map((risk) => risk.id);
+    expect(Object.keys(all).sort()).toEqual(named.sort());
   });
 
   test('every named risk has a per-minute ceiling', () => {

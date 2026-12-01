@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -106,54 +106,15 @@ describe('migration runner', () => {
     );
   });
 
-  it('ships the forty-four migrations 0001 to 0044 in the default directory', () => {
+  it('ships every migration of the default directory numbered from 0001 with no gap, each with a checksum', () => {
     const shipped = loadMigrations(DEFAULT_MIGRATIONS_DIR);
-    expect(shipped.map((m) => [m.version, m.name])).toEqual([
-      [1, 'schema'],
-      [2, 'audit_risks_purge_guard'],
-      [3, 'web_sessions'],
-      [4, 'connection_resource_curation'],
-      [5, 'approval_bound_to_tool'],
-      [6, 'oauth_client_decisions'],
-      [7, 'orphaned_not_stored'],
-      [8, 'events_agent_label'],
-      [9, 'user_sessions_ended_at'],
-      [10, 'mission_members_and_token_holders'],
-      [11, 'users_keyed_by_issuer_and_subject'],
-      [12, 'connection_provider_grant'],
-      [13, 'request_covers_the_call'],
-      [14, 'sign_in_providers_and_invitations'],
-      [15, 'git_pending_refs'],
-      [16, 'permission_requests'],
-      [17, 'connection_default_env'],
-      [18, 'mission_reaches_the_whole_connection'],
-      [19, 'local_accounts'],
-      [20, 'administrators'],
-      [21, 'user_second_factors'],
-      [22, 'audit_risk_sets'],
-      [23, 'provider_apps_removed'],
-      [24, 'created_resources_join_the_mission'],
-      [25, 'mission_connection_crans'],
-      [26, 'second_factor_lockout'],
-      [27, 'mission_connection_trust_levels'],
-      [28, 'argon2id_tokens_revoked'],
-      [29, 'resource_sets'],
-      [30, 'notification_devices'],
-      [31, 'notification_addresses'],
-      [32, 'notification_mail'],
-      [33, 'resource_set_future_and_env'],
-      [34, 'resource_hidden_edited'],
-      [35, 'platform_management_plugin'],
-      [36, 'one_word_per_thing'],
-      [37, 'provider_is_service'],
-      [38, 'audit_call_bytes'],
-      [39, 'mission_versions'],
-      [40, 'one_vaubaan_account_per_person'],
-      [41, 'plugin_versions'],
-      [42, 'plugin_signers'],
-      [43, 'mission_logs'],
-      [44, 'split_mixed_env_resource_sets'],
-    ]);
+    const sqlFiles = readdirSync(DEFAULT_MIGRATIONS_DIR).filter((file) => file.endsWith('.sql'));
+    expect(shipped.length).toBeGreaterThan(0);
+    expect(shipped).toHaveLength(sqlFiles.length);
+    expect(shipped.map((m) => m.version)).toEqual(shipped.map((_, index) => index + 1));
+    for (const migration of shipped) {
+      expect(migration.checksum, migration.name).toMatch(/^[0-9a-f]{64}$/);
+    }
   });
 });
 

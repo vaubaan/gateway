@@ -14,7 +14,7 @@ import { SHIPPED_PLUGINS } from './shipped-plugins';
 import { REPOSITORY_PLUGINS } from '../../../tests/support/plugins/repository';
 
 describe('host tool names', () => {
-  it('the host answers `vaubaan__request_permission` and `vaubaan__how_to_connect_account`, under the prefix of the `vaubaan` plugin', () => {
+  it('the host answers `vaubaan__request_permission` and `vaubaan__how_to_connect_account`: agents call them by name, so a rename breaks them', () => {
     expect(HOST_TOOL_NAMES).toEqual([
       'vaubaan__request_permission',
       'vaubaan__how_to_connect_account',

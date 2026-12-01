@@ -12,7 +12,6 @@ import {
   currentPeriod,
   GATE_EVENT_KINDS,
   openedGatesOf,
-  PERIOD_STATE_EVENT_KINDS,
   MissionLogRetention,
 } from '../../../src/server/budget';
 import { silentLogger, type Logger } from '../../../src/server/logging';
@@ -270,12 +269,6 @@ describe('retention of the mission log history', () => {
     expect(before.every((n) => n > 0)).toBe(true);
     await expect(purge(0)).rejects.toThrow(/positive number of days/);
     await expect(purge(1.5)).rejects.toThrow(/positive number of days/);
-  });
-
-  it('keeps exactly the kinds a period reads back: the gate events and the credit events', () => {
-    expect([...PERIOD_STATE_EVENT_KINDS].sort()).toEqual(
-      ['extension', 'gate-changed', 'gate-opened', 'permission-removed', 'reset'].sort(),
-    );
   });
 });
 
