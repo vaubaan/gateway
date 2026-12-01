@@ -11,7 +11,7 @@ An agent can prepare missions for other agents the way it does any other work: t
 2. On the account page, **Create the platform management mission**: the creation form opens prefilled with your Vaubaan account, every macro-action at Careful. Change anything, then create it.
 3. Give the agent the key and the kit, as for any mission ([missions and agents](/docs/missions)).
 
-At Careful the agent reads your accounts, the catalogs and your missions freely, and asks you before it issues a mission, replaces a key or stops a mission. The permissions, their rows and their limits are on the [Vaubaan plugin page](/plugins/vaubaan), like any service's.
+At Careful the agent reads your accounts, the catalogs and your missions freely, and asks you before it issues a mission, replaces a key, stops a mission or connects an account. The permissions, their rows and their limits are on the [Vaubaan plugin page](/plugins/vaubaan), like any service's.
 
 ## What the agent can do there
 
@@ -24,8 +24,16 @@ In this order: list the accounts you may put in a mission, read a service's perm
 
 It can also list your missions, stop one, and replace the key of a mission it issued.
 
+## Connect an account with its key
+
+An agent of a mission holding your Vaubaan account can connect a plugin account with its key — a service that connects by a key, not by signing in — when it already holds that key. The key goes from the agent's own files to the gateway, never through the model or a tool's arguments, and the service checks it first: a key it refuses stores nothing.
+
+- It is the permission **Connect an account in my name**, in the macro-action **Connect accounts**. A mission without it is refused, and you are asked whether to add it. At Careful you approve each account before it is connected; at Trusting and Autonomous it runs freely.
+- The account is yours, in your Accounts, and joins no mission until you add it; you remove it in one click. Nothing changes at the service.
+- The audit names the mission that connected it; neither the audit nor an approval request ever holds the key.
+
 ## What it cannot do
 
-Answer a request (more of a limit, an approval), open a gate, extend a limit, reset a period, connect an account, give access, or call another service's tool. A mission it issues never holds a Vaubaan account, and it never replaces the key of its own mission nor stops it. Only your own key or a machine key you made calls these tools; a teammate's is refused. Those answers stay with you, in the interface.
+Answer a request (more of a limit, an approval), open a gate, extend a limit, reset a period, give access, reconnect, share or remove an account, connect one that signs in rather than taking a key, or call another service's tool. A mission it issues never holds a Vaubaan account, and it never replaces the key of its own mission nor stops it. Only your own key or a machine key you made calls these tools; a teammate's is refused. Those answers stay with you, in the interface.
 
 Before 2026-11-14 agents used a second endpoint, `/mcp/manage`, authorized through OAuth; it now answers 404 with a hint, and an instance that still sets the `oauth.*` configuration keys does not start until they are removed. More: the [Vaubaan plugin handbook](https://github.com/vaubaan/gateway/blob/main/docs/handbook/services/vaubaan.md).

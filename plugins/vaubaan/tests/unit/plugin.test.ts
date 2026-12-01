@@ -18,7 +18,11 @@ import {
 } from '@vaubaan/plugin-sdk/testing';
 
 import {
+  ACCOUNT_CONNECT_RISK,
+  ACCOUNT_IMPORT_CALL,
+  classifyAccountImport,
   classifyVaubaan,
+  MALFORMED_SERVICE,
   createVaubaanExecute,
   EXAMPLE_MISSION_ID,
   discoverVaubaanResources,
@@ -44,6 +48,7 @@ const RISK = {
   revoke: `${SERVICE_ID}.mission-revoke`,
   pluginRead: `${SERVICE_ID}.plugin-read`,
   pluginUpload: `${SERVICE_ID}.plugin-upload`,
+  accountConnect: `${SERVICE_ID}.account-connect`,
 } as const;
 
 function slices(tool: string, args: Record<string, unknown>): string[] {
@@ -53,13 +58,16 @@ function slices(tool: string, args: Record<string, unknown>): string[] {
 }
 
 describe('vaubaan plugin — structural kit', () => {
-  test('every tool classifies to slices the catalog covers, none on the fallback', () => {
+  test('every tool classifies to slices the catalog covers, none on the fallback; only the account import reaches `account-connect`', () => {
     const report = assertCatalogCoverage(vaubaanPlugin);
     assertSlicesOnDataModel(vaubaanPlugin, vaubaanPlugin.examples, { resources: [] });
     const named = vaubaanCatalog.catalog.risks.filter((r) => !r.fallback).map((r) => r.id);
     expect(named).toEqual(Object.values(RISK));
-    expect([...report.risksTouched].sort()).toEqual([...named].sort());
-    expect(report.risksUntouched).toEqual([]);
+    // No tool reaches the connect of an account: the host's import route does (spec §4.1 quater).
+    expect(report.risksUntouched).toEqual([RISK.accountConnect]);
+    expect([...report.risksTouched].sort()).toEqual(
+      named.filter((id) => id !== RISK.accountConnect).sort(),
+    );
     expect(report.fallbackHits).toEqual([]);
   });
 
@@ -79,14 +87,28 @@ describe('vaubaan plugin — structural kit', () => {
 });
 
 describe('vaubaan catalog — the macro-actions at each trust level', () => {
-  test('five macro-actions, every risk but the fallback in exactly one', () => {
+  test('six macro-actions, every risk but the fallback in exactly one', () => {
     expect(vaubaanCatalog.catalog.macro_actions?.map((action) => action.id)).toEqual([
       'read',
       'prepare',
       'rotate',
       'plugins',
       'stop',
+      'connect',
     ]);
+  });
+
+  test('Connect accounts: asks first at Careful, runs freely at Trusting and Autonomous', () => {
+    for (const [level, gate] of [
+      ['careful', 'approval'],
+      ['trusting', 'auto'],
+      ['autonomous', 'auto'],
+    ] as const) {
+      const policy = policyFromMacroActions(vaubaanPlugin, { connect: level });
+      expect(policy.map((line) => [line.risk_id, line.gate])).toEqual([
+        [RISK.accountConnect, gate],
+      ]);
+    }
   });
 
   test('Careful: the setup is read and a mission renamed freely; issuing, editing, re-keying and stopping a mission ask first', () => {
@@ -153,6 +175,19 @@ describe('classifyVaubaan', () => {
     expect(slices(TOOL.revokeMission, { mission_id: EXAMPLE_MISSION_ID })).toEqual([
       `${SERVICE_ID}.mission[${EXAMPLE_MISSION_ID}].revoke.W`,
     ]);
+  });
+
+  test('the account import touches the `connect` leaf of the service’s account, matched by `account-connect` alone', () => {
+    expect(ACCOUNT_CONNECT_RISK).toBe(RISK.accountConnect);
+    expect(ACCOUNT_IMPORT_CALL).toBe(`${SERVICE_ID}.account-import`);
+    expect(ACCOUNT_IMPORT_CALL).not.toContain('__');
+    const out = classifyAccountImport('depot');
+    if ('denied' in out) throw new Error(out.denied);
+    expect(out.slices.map(serializeSlice)).toEqual([`${SERVICE_ID}.account[depot].connect.W`]);
+    const accounts = vaubaanPlugin.dataModel.planes.find((plane) => plane.slug === 'accounts');
+    expect(accounts?.entities.find((e) => e.name === 'connect')?.parent).toBe('account');
+    expect(classifyAccountImport('')).toEqual({ denied: MALFORMED_SERVICE });
+    expect(classifyAccountImport(42)).toEqual({ denied: MALFORMED_SERVICE });
   });
 
   test('refuses an unknown tool, an undeclared argument, a missing mission id', () => {

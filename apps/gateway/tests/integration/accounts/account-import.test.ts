@@ -2,12 +2,14 @@
  * An agent connects an account by its key, from its shell (spec §4.1 quater; ADR
  * agent-connects-an-account-by-its-key): `vaubaan__how_to_connect_account` explains, and
  * `POST /api/accounts/import` connects, with the key of a mission holding the creator's
- * Vaubaan account. The real composition root on the `:memory:` store, the Depot fixture
- * service (an `api-key` service whose key check refuses `REJECTED_KEY`) and the shipped
- * `vaubaan` plugin. The key never reaches an answer, a log line nor the database in clear.
+ * Vaubaan account, decided as one call `vaubaan.account-import` touching the risk
+ * `vaubaan.account-connect` (ADR amendment 2026-12-01). The real composition root on the
+ * `:memory:` store, the Depot fixture service (an `api-key` service whose key check refuses
+ * `REJECTED_KEY`) and the shipped `vaubaan` plugin. The key never reaches an answer, a log
+ * line, the audit, an approval request nor the database in clear.
  */
 import { createRegistry, type ServicePlugin } from '@vaubaan/plugin-sdk';
-import { vaubaanPlugin } from '@vaubaan/plugin-vaubaan';
+import { ACCOUNT_CONNECT_RISK, ACCOUNT_IMPORT_CALL, vaubaanPlugin } from '@vaubaan/plugin-vaubaan';
 import { UpstreamAuthError } from '@vaubaan/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -54,6 +56,21 @@ describe('an agent connects an account by its key', () => {
   let rig: ExecutionInstance;
   let logs: string[];
   let platform: IssuedMission;
+  let vaubaanAccountId: string;
+
+  /** A mission on Ada's Vaubaan account, at these trust levels. */
+  async function platformMission(
+    trust_levels: Record<string, 'careful' | 'trusting' | 'autonomous'>,
+  ): Promise<IssuedMission> {
+    const issued = await rig.root.missions.service.issue(rig.ada, {
+      name: 'Platform management',
+      accounts: [{ account_id: vaubaanAccountId, trust_levels }],
+      period: { kind: 'recurring', length_seconds: 86_400 },
+      expires_at: null,
+    });
+    if (!issued.ok) throw new Error(`platform mission refused: ${JSON.stringify(issued)}`);
+    return { mission: issued.mission, token: issued.token.secret, prefix: issued.token.prefix };
+  }
 
   beforeEach(async () => {
     logs = [];
@@ -66,18 +83,8 @@ describe('an agent connects an account by its key', () => {
     const actor = { user: rig.ada, groups: await rig.root.store.groups.groupsOf(rig.ada.id) };
     const started = await rig.root.accounts.service.start(actor, 'vaubaan');
     if (started.kind !== 'connected') throw new Error('a Vaubaan account connects at once');
-    const issued = await rig.root.missions.service.issue(rig.ada, {
-      name: 'Platform management',
-      accounts: [{ account_id: started.account.id, trust_levels: { read: 'autonomous' } }],
-      period: { kind: 'recurring', length_seconds: 86_400 },
-      expires_at: null,
-    });
-    if (!issued.ok) throw new Error(`platform mission refused: ${JSON.stringify(issued)}`);
-    platform = {
-      mission: issued.mission,
-      token: issued.token.secret,
-      prefix: issued.token.prefix,
-    };
+    vaubaanAccountId = started.account.id;
+    platform = await platformMission({ read: 'autonomous', connect: 'autonomous' });
   });
   afterEach(() => rig.close());
 
@@ -268,5 +275,82 @@ describe('an agent connects an account by its key', () => {
     });
     expect(noKey.status).toBe(401);
     expect(await depotAccounts()).toHaveLength(before);
+  });
+
+  it('a mission without "Connect accounts" is refused `risk-not-accepted`, naming `vaubaan.account-connect`, and nothing is created', async () => {
+    const readOnly = await platformMission({ read: 'autonomous' });
+    const before = (await depotAccounts()).length;
+    const response = await importAccount(readOnly.token, {
+      service: DEPOT,
+      fields: { token: FAKE_SECRET },
+    });
+    expect(response.status).toBe(403);
+    const text = await response.text();
+    expect(JSON.parse(text)).toMatchObject({
+      error: 'risk-not-accepted',
+      missing_risks: [ACCOUNT_CONNECT_RISK],
+    });
+    expect(text).not.toContain(FAKE_SECRET);
+    expect(await depotAccounts()).toHaveLength(before);
+    const calls = (await rig.root.store.audit.list({ kind: 'call' })).filter(
+      (e) => e.kind === 'call' && e.tool === ACCOUNT_IMPORT_CALL,
+    );
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      decision: 'refused',
+      refusal_code: 'risk-not-accepted',
+      mission_id: readOnly.mission.id,
+      risks_touched: [ACCOUNT_CONNECT_RISK],
+      slices_executed: [{ service: 'vaubaan', action: 'W' }],
+    });
+  });
+
+  it('at Careful the route answers `approval-required`; once the creator approves, the same `curl` connects and the approval is consumed; the key is in no audit entry, request, log line nor row', async () => {
+    const careful = await platformMission({ read: 'autonomous', connect: 'careful' });
+    const before = (await depotAccounts()).length;
+    const body = { service: DEPOT, name: 'Depot, approved', fields: { token: FAKE_SECRET } };
+
+    // ── The refusal: nothing is connected, the creator is asked ──
+    const asked = await importAccount(careful.token, body);
+    expect(asked.status).toBe(403);
+    const refusal = (await asked.json()) as Record<string, unknown>;
+    expect(refusal).toMatchObject({ error: 'approval-required', risk_id: ACCOUNT_CONNECT_RISK });
+    expect(String(refusal.message)).toContain(String(refusal.approval_url));
+    expect(await depotAccounts()).toHaveLength(before);
+    const requestId = String(refusal.approval_url).split('/').pop() ?? '';
+
+    // ── What the creator reads: the call by its title, its arguments, never the key ──
+    const viewed = await rig.root.requests.service.view(rig.ada, requestId);
+    if (viewed.outcome !== 'ok' || viewed.view.kind !== 'approval') {
+      throw new Error('expected the view of an approval request');
+    }
+    expect(viewed.view.call.tool).toBe(ACCOUNT_IMPORT_CALL);
+    expect(viewed.view.call.arguments).toEqual({ service: DEPOT, name: 'Depot, approved' });
+    expect(viewed.view.request.call?.title).toBe('Connect an account in my name');
+    expect(JSON.stringify(viewed)).not.toContain(FAKE_SECRET);
+
+    // ── The grant, then the same `curl`: connected, the approval consumed ──
+    const decided = await rig.root.requests.service.decide(rig.ada, requestId, {
+      resolution: 'grant',
+    });
+    expect(decided).toMatchObject({ ok: true, request: { state: 'granted' } });
+    const replay = await importAccount(careful.token, body);
+    expect(replay.status, await replay.clone().text()).toBe(201);
+    expect(await depotAccounts()).toHaveLength(before + 1);
+    expect(await rig.root.store.approvals.listActive(careful.mission.id)).toEqual([]);
+    const again = await importAccount(careful.token, body);
+    expect(again.status).toBe(403);
+    expect(await again.json()).toMatchObject({ error: 'approval-required' });
+    expect(await depotAccounts()).toHaveLength(before + 1);
+
+    const calls = (await rig.root.store.audit.list({ kind: 'call' })).filter(
+      (e) => e.kind === 'call' && e.tool === ACCOUNT_IMPORT_CALL,
+    );
+    expect(calls.map((e) => (e.kind === 'call' ? e.decision : null))).toEqual(
+      expect.arrayContaining(['refused', 'allowed']),
+    );
+    expect(JSON.stringify(calls)).not.toContain(FAKE_SECRET);
+    expect(logs.join('\n')).not.toContain(FAKE_SECRET);
+    expect(databaseDump()).not.toContain(FAKE_SECRET);
   });
 });

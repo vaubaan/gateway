@@ -36,7 +36,7 @@ export const vaubaanPlugin = definePlugin({
   icon: VAUBAAN_ICON,
   iconColor: VAUBAAN_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.6.0',
+  version: '0.7.0',
   description:
     'Let an agent prepare missions for other agents: read your accounts and the catalogs, preview, issue, rename, change, rotate and revoke missions in your name.',
   summary:
@@ -63,6 +63,9 @@ export const vaubaanPlugin = definePlugin({
 export default vaubaanPlugin;
 
 export {
+  ACCOUNT_CONNECT_RISK,
+  ACCOUNT_IMPORT_CALL,
+  classifyAccountImport,
   classifyVaubaan,
   MALFORMED_MISSION_ID,
   MALFORMED_SERVICE,

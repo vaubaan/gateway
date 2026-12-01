@@ -115,3 +115,23 @@ export function classifyVaubaan(
     }
   }
 }
+
+/** The risk an agent's account import touches (spec §4.1 quater): no tool of this plugin reaches it. */
+export const ACCOUNT_CONNECT_RISK = `${SERVICE_ID}.account-connect`;
+
+/**
+ * The name of the call the host's import route is decided as (`POST /api/accounts/import`):
+ * in the audit, the mission log and the approval request. Not a tool: it carries no `__`,
+ * so no door can call it.
+ */
+export const ACCOUNT_IMPORT_CALL = `${SERVICE_ID}.account-import`;
+
+/**
+ * The slice an account import touches: the verb leaf `connect` of the account of `service`.
+ * Pure, like `classifyVaubaan`; the key is never an argument.
+ */
+export function classifyAccountImport(service: unknown): ClassifyOutcome {
+  const id = idOf(service);
+  if (id === null) return { denied: MALFORMED_SERVICE };
+  return { slices: [slice([name('account'), identSegment(id), name('connect')], 'W')] };
+}

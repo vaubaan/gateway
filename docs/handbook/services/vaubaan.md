@@ -9,7 +9,8 @@ tracks:
   - apps/gateway/src/app/mcp/manage/route.ts
   - apps/gateway/src/server/execution/connect-guide.ts
   - apps/gateway/src/server/account-import/
-last_reviewed: 2026-11-30
+  - apps/gateway/src/server/services/tool-titles.ts
+last_reviewed: 2026-12-01
 ---
 
 # Vaubaan plugin — handbook
@@ -119,15 +120,32 @@ spec §4.1 quater. Two pieces, neither in the plugin:
 - `POST /api/accounts/import` (`server/account-import/`, built after the execution module) admits
   with the door's own `MissionAdmission`, so the 401 reasons and the per-mission rate limit are
   `/mcp`'s. Then: mission active, not a teammate's key, the Vaubaan account held, a registered
-  `api-key` service. It calls `AccountService.start` with `viaMissionId`, which lands as
-  `via_mission_id` in the `account-created` entry; the form's rate limit and ceilings apply.
+  `api-key` service. Then it runs its own `CallPipeline` on the execution door's stages, as the
+  git door does: the call `vaubaan.account-import` (`ACCOUNT_IMPORT_CALL`, no `__`, so no door can
+  call it as a tool), its resource stage the mission's Vaubaan account, its risk stage the one slice
+  `vaubaan.account[<service>].connect.W` of `classifyAccountImport`, judged by the policy engine
+  against the `vaubaan` catalog; budget, gate, permission requests and audit are the door's. Its
+  upstream calls `AccountService.start` with `viaMissionId`, which lands as `via_mission_id` in the
+  `account-created` entry; the form's rate limit and ceilings apply.
+- The key never enters the `CallRequest`: its arguments are `service`, `name` and `alternative`,
+  which the fingerprint, the audit entry and an approval request hold. The upstream stage reads
+  the key from a `WeakMap` keyed by the call object, filled by the handler just before
+  `pipeline.execute`. An approval binds to those arguments: the same `curl` after a grant
+  connects, whatever key it carries.
+- A key the service refuses fails after the decision: the entry stays `allowed` with an
+  `upstream_error`, the credit and the approval are spent, and the route answers the connect's
+  own `credential-rejected`.
+- The approval screen titles the call "Connect an account in my name" from `HOST_CALL_TITLES` in
+  `server/services/tool-titles.ts`: a plugin's `toolTitles` may only name its own tools.
 - A service not yet installed on the instance is refused (`service-unknown`): its plugin is
   installed when someone first connects it in the interface, never from this route.
-- The interface documents none of it on purpose: the agent learns it from the tool.
+- People read the capability as a permission: the Reference and the plugin page draw it from the
+  catalog; the documentation says what it does (`missions/platform-management.mdx`). Only the
+  `curl` recipe stays with the tool.
 
 ## The catalog, row by row
 
-Seven risks and the fallback, one per act a person tells apart; no environment (the gateway has
+Ten risks and the fallback, one per act a person tells apart; no environment (the gateway has
 none). Rows are read from the five facts by the decision tree
 ([gateway-risk-model](../../spec/gateway-risk-model.md) §4):
 
@@ -140,12 +158,18 @@ none). Rows are read from the five facts by the decision tree
 | `vaubaan.mission-edit`       | reversible, **`blast: account`**, team          | 2   | one edit may widen a mission to all the person holds; edited back or restored in one act |
 | `vaubaan.mission-key-rotate` | reversible, **`data: secret`**                  | 2   | the answer carries the new key and cuts off whoever held the old one                     |
 | `vaubaan.mission-revoke`     | **`reversibility: costly`**, `visibility: team` | 3   | cannot be undone; the work resumes only on a new mission whose key a person hands over   |
+| `vaubaan.plugin-read`        | reversible, metadata, internal                  | 1   | ids, versions and states of the plugins; only for a mission an administrator created     |
+| `vaubaan.plugin-upload`      | reversible, metadata, team                      | 1   | an inert archive an administrator must activate; refused and deleted in one click        |
+| `vaubaan.account-connect`    | reversible, **`data: secret`**                  | 2   | the gateway then holds a long-lived key acting as the person; removed in one click       |
 
 Macro-actions: **Read my setup** (both reads; preview is a read of the authority, of a mission
 too with `mission_id`), **Prepare missions** (issue, rename, edit), **Rotate a key**, **Stop
-missions** (revoke). Rotate is apart from Prepare because it cuts off an agent holding the old key.
-At Careful the reads and a rename run freely and every other write asks the person first; at
-Trusting issuing, editing and rotating run freely and stopping still asks.
+missions** (revoke), **Install plugins** (read, upload), **Connect accounts** (connect, reached only by the import route). Rotate is
+apart from Prepare because it cuts off an agent holding the old key. `account-connect` is not row
+3 although the key acts as the person at the service: the account reaches nothing until the
+person puts it in a mission, and removing it costs one click.
+At Careful the reads, a rename and an upload run freely and every other write asks the person first; at
+Trusting issuing, editing, rotating and connecting run freely and stopping still asks.
 `tests/unit/plugin.test.ts` of the plugin pins these gates.
 
 ## Refusals of the tools
@@ -183,6 +207,8 @@ refusal, as for any service. `acts.test.ts` holds this table to `VAUBAAN_REFUSAL
   each risk are the limit.
 - `/mcp/manage` answers 404 with a JSON hint (`retired-door.ts`), needing no root; an MCP client
   configured for it says so to its person.
+- A mission issued before catalog 4 does not hold `account-connect`: the route refuses it
+  `risk-not-accepted` until the creator ticks "Connect accounts" (no migration, no default grant).
 - The import route never echoes its body (it holds the key): a body its schema refuses answers the
   paths and messages of the issues only. `account-import.test.ts` searches the answers, the logs and
   the database for the key.

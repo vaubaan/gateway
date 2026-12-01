@@ -12,6 +12,7 @@
 import type { CallToolResult, ListToolsResult } from '@modelcontextprotocol/server';
 import type { MissionContext } from '@vaubaan/gateway-core';
 import type { CredentialField, PluginRegistry } from '@vaubaan/plugin-sdk';
+import { ACCOUNT_CONNECT_RISK } from '@vaubaan/plugin-vaubaan';
 import { z } from 'zod';
 
 import { MISSION_TOKEN_ENV } from '../missions';
@@ -33,7 +34,9 @@ export const connectGuideTool: ListToolsResult['tools'][number] = {
     'Takes only `service` (a service id, e.g. `github`) and answers how to connect an account of it by its key: the HTTPS route, the fields it expects, and the `curl` command, authenticated with the same mission key as `/mcp` (`Authorization: Bearer $' +
       MISSION_TOKEN_ENV +
       '`).',
-    'This tool receives no secret and connects nothing itself. The account is connected in the name of the mission’s creator.',
+    'This tool receives no secret and connects nothing itself. The account is connected in the name of the mission’s creator, under the permission `' +
+      ACCOUNT_CONNECT_RISK +
+      '` (macro-action "Connect accounts"): the route answers `risk-not-accepted` when the mission lacks it, and `approval-required` with a URL when the creator must approve first; run the same command again once they did.',
   ].join(' '),
   inputSchema: {
     type: 'object',
@@ -197,7 +200,8 @@ export function createConnectGuideTool(deps: {
             }
           : {}),
         curl: connectCommand(url, service, credential.fields.filter(inFirst), first?.id ?? null),
-        next: 'Rename the variables to those of your `.env`. The answer names the account connected in the mission creator’s name; a key the service refuses stores nothing.',
+        permission: ACCOUNT_CONNECT_RISK,
+        next: 'Rename the variables to those of your `.env`. The answer names the account connected in the mission creator’s name; a key the service refuses stores nothing. If it answers `approval-required`, give its URL to the creator and run the same command once they approved; `risk-not-accepted` means the mission lacks "Connect accounts": the creator adds it to the mission.',
       });
     },
   };

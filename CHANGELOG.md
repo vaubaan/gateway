@@ -35,6 +35,23 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   feature flags to change or delete under their own permissions. The tools call PostHog's REST API
   under the names of PostHog's MCP tools (ADR posthog-tools-from-the-rest-api). Published by the
   catalog, not yet listed in `catalog-versions.json`.
+- **Connecting an account from an agent is a permission a person sets per mission.** The import
+  route is decided like a tool call: the permission **Connect an account in my name**
+  (`vaubaan.account-connect`, row 2: the gateway then holds a key acting as the person), in the
+  new macro-action **Connect accounts** of the Vaubaan plugin (0.7.0, catalog 4). At Careful the
+  creator approves each account first: the route answers `approval-required` with the request's
+  URL, and the same `curl` connects once approved. At Trusting and Autonomous it runs freely. The
+  key is in neither the call's fingerprint, the audit entry nor the approval request; the approval
+  screen titles the call "Connect an account in my name". The Reference, the Vaubaan plugin page
+  and the documentation (platform management, accounts) describe the capability; only the `curl`
+  recipe stays with `vaubaan__how_to_connect_account`, which now names the permission.
+
+### Changed
+
+- **BREAKING: a mission must hold "Connect accounts" for its agent to connect an account.** A
+  mission issued on 2.0.0-alpha.34 that holds the Vaubaan account but not the new permission is
+  refused `risk-not-accepted` by `POST /api/accounts/import` until its creator ticks "Connect
+  accounts" on it. There is no migration and no default grant.
 
 ### Fixed
 

@@ -8,9 +8,20 @@
  * none — the page then prints the tool's name, as the protocol spells it.
  */
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
+import { ACCOUNT_IMPORT_CALL } from '@vaubaan/plugin-vaubaan';
 import { splitToolName } from '@vaubaan/shared';
 
+/**
+ * The calls a door of the host decides that are no plugin's tool, by their name
+ * (spec §4.1 quater): a plugin's titles name its own tools only.
+ */
+const HOST_CALL_TITLES: Readonly<Record<string, string>> = {
+  [ACCOUNT_IMPORT_CALL]: 'Connect an account in my name',
+};
+
 export function toolTitleOf(registry: Pick<PluginRegistry, 'get'>, tool: string): string | null {
+  const host = HOST_CALL_TITLES[tool];
+  if (host !== undefined) return host;
   const service = splitToolName(tool)?.serviceId;
   if (!service) return null;
   return registry.get(service)?.plugin.toolTitles?.[tool] ?? null;

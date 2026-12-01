@@ -260,7 +260,7 @@ export {
   type DroppedAgentLabel,
 } from './request-meta';
 export { citedRefs, createResourceStage } from './resource-stage';
-export { createRiskStage } from './risk-stage';
+export { createRiskStage, resourceSetsToJudge } from './risk-stage';
 export { TokenVerifier } from './token-verifier';
 export {
   buildCatalog,

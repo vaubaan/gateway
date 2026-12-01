@@ -458,6 +458,7 @@ export async function wireModules(
   // An agent's shell connects an account by its key through the door's own admission.
   const accountImport = createAccountImportModule({
     admission: execution.door.admission,
+    stages: execution.stages,
     accounts: accounts.service,
     registry,
     store,

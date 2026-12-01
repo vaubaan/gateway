@@ -15,7 +15,7 @@
 # Removing or renaming a risk : forbidden — mark it `deprecated: true` and
 # point `replaced_by` at its successor, so existing missions keep working.
 #
-# 9 risks + 1 fallback, one per act a person tells apart. Every act is done in the
+# 10 risks + 1 fallback, one per act a person tells apart. Every act is done in the
 # name of the mission's creator and never beyond their authority: a mission issued
 # here can accept only what they hold, and the host refuses a mission that would
 # carry a Vaubaan account, or act on the calling mission itself. No environment :
@@ -32,8 +32,12 @@
 #   mission-revoke      row 3  the mission cannot come back; a new one is issued at a price
 #                              (the agent stops, a person hands the new key over)
 #   plugin-read         row 1  ids, versions and states of the plugins
-#   plugin-upload       row 2  an archive lands on the volume, inert; refused and deleted in
+#   plugin-upload       row 1  an archive lands on the volume, inert; refused and deleted in
 #                              one click; it runs only once an administrator activates it
+#   account-connect     row 2  the gateway now holds a long-lived key acting as the person
+#                              (`data: secret`); removed in one click, nothing changes at the
+#                              service. No tool reaches it: the host's import route
+#                              (`POST /api/accounts/import`) is decided as one call touching it
 #
 # catalog_version 1 (2026-11-14) : first catalog, from the seven tools of the retired
 # management door (ADR platform-management-is-a-plugin-on-the-execution-door).
@@ -42,9 +46,12 @@
 # catalog_version 3 (2026-11-17) : `plugin-read` and `plugin-upload`, in "Install plugins"
 # (ADR plugins-activated-by-an-administrator-on-trial): only for a mission an
 # administrator created; an upload is inert until activated in the browser.
+# catalog_version 4 (2026-12-01) : `account-connect`, in "Connect accounts" (ADR
+# agent-connects-an-account-by-its-key, amendment 2026-12-01): an agent connects an account
+# by its key only at the level the person set.
 service: vaubaan
-catalog_version: 3
-catalog_date: 2026-11-17
+catalog_version: 4
+catalog_date: 2026-12-01
 
 risks:
   - id: vaubaan.read-setup
@@ -180,6 +187,21 @@ risks:
       cost: free
       visibility: team #          every administrator sees it waiting
 
+  - id: vaubaan.account-connect
+    label: 'Connect an account in my name'
+    reason: >-
+      Connects an account of a service that takes a key, in the person's name, with a
+      key the agent holds. The service checks the key first; a refused key stores
+      nothing. The account joins no mission until the person adds it, and it is
+      removed in one click; nothing at the service changes.
+    matches: 'vaubaan.account[**].connect.W'
+    vector:
+      reversibility: reversible # removed in one click; nothing changes at the service
+      blast: single #             one account
+      data: secret #              the gateway now holds a long-lived key acting as the person
+      cost: free
+      visibility: internal #      only the person sees it, until they share it
+
   # Fallback — must exist, exactly once. No tool of this plugin classifies to it.
   - id: vaubaan.uncategorized-write
     label: 'Uncategorized write'
@@ -261,3 +283,15 @@ macro_actions:
       - risk_id: vaubaan.mission-revoke
         quota: 10
         rate_limit: { max: 5, window_seconds: 60 }
+  - id: connect
+    label: 'Connect accounts'
+    description: 'Connect an account of a service by its key, in my name.'
+    narrative: >-
+      Connecting an account of a service that takes a key, when the agent already holds
+      the key: it sends it from its shell, never through the model, and the gateway
+      checks it with the service first. The account is the person's and joins no mission
+      until they add it, which is why the person sees each one first at the careful level.
+    entries:
+      - risk_id: vaubaan.account-connect
+        quota: 10
+        rate_limit: { max: 2, window_seconds: 60 }

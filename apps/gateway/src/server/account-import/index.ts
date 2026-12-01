@@ -9,15 +9,38 @@
  *               as `/mcp`, the same 401 reasons, the same per-mission rate limit
  *   mission     active, holding its creator's Vaubaan account; the creator's own key
  *               or a machine key, never a teammate's
- *   connect     the account service's `start`, as the connect form calls it: the
- *               key checked, the first discovery, encryption, the `account-created`
- *               entry naming the calling mission; a failure stores nothing
+ *   decision    one call `vaubaan.account-import` on the execution door's stages, as
+ *               the git remote's (ADR amendment 2026-12-01): the risk
+ *               `vaubaan.account-connect` judged against the mission's Vaubaan
+ *               account, then budget, rate limit and gate, one audit entry. The
+ *               call's arguments are the service, the name and the alternative:
+ *               the key is not in them, so neither the fingerprint, the audit
+ *               entry nor an approval request holds it
+ *   connect     its upstream: the account service's `start`, as the connect form
+ *               calls it: the key checked, the first discovery, encryption, the
+ *               `account-created` entry naming the calling mission; a failure
+ *               stores nothing
  *
  * The answer names the account and never echoes a field; nothing of the body is
  * logged. Built by the composition root after the execution module.
  */
-import { checkMissionActive, isRefusal } from '@vaubaan/gateway-core';
+import {
+  CallPipeline,
+  checkMissionActive,
+  evaluateCallForResourceSets,
+  isRefusal,
+  type CallRequest,
+  type Refusal,
+  type ResourceStage,
+  type RiskStage,
+  type UpstreamStage,
+} from '@vaubaan/gateway-core';
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
+import {
+  ACCOUNT_IMPORT_CALL,
+  classifyAccountImport,
+  SERVICE_ID as VAUBAAN_SERVICE,
+} from '@vaubaan/plugin-vaubaan';
 import { z } from 'zod';
 
 import {
@@ -26,7 +49,14 @@ import {
   CONNECT_ERROR_MESSAGES,
   type AccountService,
 } from '../accounts';
-import { holdsVaubaanAccount, isDenial, type MissionAdmission } from '../execution';
+import {
+  agentLabelOf,
+  holdsVaubaanAccount,
+  isDenial,
+  resourceSetsToJudge,
+  type ExecutionStages,
+  type MissionAdmission,
+} from '../execution';
 import { readBoundedText } from '../http/bounded-body';
 import type { Logger } from '../logging';
 import type { Store } from '../store';
@@ -46,6 +76,8 @@ const bodySchema = z
 
 export interface AccountImportDeps {
   readonly admission: Pick<MissionAdmission, 'admit'>;
+  /** The execution door's stages: its budget, gate, permission requests and audit. */
+  readonly stages: ExecutionStages;
   readonly accounts: Pick<AccountService, 'start'>;
   readonly registry: Pick<PluginRegistry, 'get'>;
   readonly store: Pick<Store, 'users' | 'groups'>;
@@ -70,6 +102,20 @@ function refusal(status: number, error: string, message: string, hint?: string):
   return answer(status, { error, message, ...(hint ? { hint } : {}) });
 }
 
+/** A refusal of the decision, as the MCP door hands it: its code, its sentence, its fields. */
+function refusedAnswer(refused: Refusal): Response {
+  const { code, hint, ...fields } = refused;
+  return answer(code === 'rate-limited' ? 429 : 403, { error: code, message: hint, ...fields });
+}
+
+/** What the upstream stage of one import reads and leaves: the key never enters the call. */
+interface PendingImport {
+  readonly actor: Parameters<AccountService['start']>[0];
+  readonly fields: Readonly<Record<string, string>>;
+  connected: Extract<Awaited<ReturnType<AccountService['start']>>, { kind: 'connected' }> | null;
+  failure: unknown;
+}
+
 /** The issues of a body its schema refuses: where and why, never the value. */
 function issuesOf(error: z.ZodError): { path: string; message: string }[] {
   return error.issues.map((issue) => ({
@@ -81,6 +127,66 @@ function issuesOf(error: z.ZodError): { path: string; message: string }[] {
 export function createAccountImportModule(deps: AccountImportDeps): AccountImportModule {
   const clock = deps.clock ?? systemClock;
   const logger = deps.logger.child({ component: 'account-import' });
+
+  // What only the upstream stage may read of a call: the key, and what it connected.
+  const pendingImports = new WeakMap<CallRequest, PendingImport>();
+
+  /** The target is the mission's Vaubaan account, as a whole: it holds no resource. */
+  const resources: ResourceStage = {
+    async resolve(ctx) {
+      const account = ctx.accounts.find(
+        (a) => a.service === VAUBAAN_SERVICE && a.lost === undefined,
+      );
+      return account
+        ? { ok: true, target: { account, resource: null } }
+        : { ok: false, reason: 'This mission does not hold its creator’s Vaubaan account.' };
+    },
+  };
+
+  /** One fixed slice, `vaubaan.account[<service>].connect.W`, judged against the Vaubaan catalog. */
+  const risks: RiskStage = {
+    async evaluate(ctx, call, target) {
+      const registered = deps.registry.get(VAUBAAN_SERVICE);
+      if (!registered) return { kind: 'no-catalog', service: VAUBAAN_SERVICE };
+      return evaluateCallForResourceSets({
+        tool: call.tool,
+        args: call.args,
+        resources: [],
+        sets: resourceSetsToJudge(ctx, target.account.id),
+        adapter: { classify: (_tool, args) => classifyAccountImport(args.service) },
+        catalog: registered.catalog,
+      });
+    },
+  };
+
+  /** Runs once the call is allowed and counted: the form's connect, with the key. */
+  const upstream: UpstreamStage = {
+    async execute(ctx, call) {
+      const pending = pendingImports.get(call);
+      if (!pending) throw new Error('account import: no pending import for this call');
+      const service = String(call.args.service);
+      try {
+        const result = await deps.accounts.start(pending.actor, service, {
+          displayName: typeof call.args.name === 'string' ? call.args.name : null,
+          fields: pending.fields,
+          alternative: typeof call.args.alternative === 'string' ? call.args.alternative : null,
+          viaMissionId: ctx.mission.id,
+        });
+        if (result.kind !== 'connected') {
+          // An `api-key` spec only ever connects; anything else is a bug, never a redirect to follow.
+          throw new Error(`account import: unexpected '${result.kind}' for an api-key service`);
+        }
+        pending.connected = result;
+        // What the meter counts: the account, never its credential.
+        return { account_id: result.account.id, service: result.account.service };
+      } catch (err) {
+        pending.failure = err;
+        throw err;
+      }
+    },
+  };
+
+  const pipeline = new CallPipeline({ ...deps.stages, resources, risks, upstream });
 
   async function handle(request: Request): Promise<Response> {
     if (request.method !== 'POST') {
@@ -175,52 +281,69 @@ export function createAccountImportModule(deps: AccountImportDeps): AccountImpor
     const user = await deps.store.users.getById(ctx.mission.creator_id);
     if (!user) return refusal(403, 'mission-inactive', 'The mission’s creator no longer exists.');
     const actor = { user, groups: await deps.store.groups.groupsOf(user.id) };
-    try {
-      const result = await deps.accounts.start(actor, body.service, {
-        displayName: body.name ?? null,
-        fields: body.fields,
-        alternative: body.alternative ?? null,
-        viaMissionId: ctx.mission.id,
-      });
-      if (result.kind !== 'connected') {
-        // An `api-key` spec only ever connects; anything else is a bug, never a redirect to follow.
-        throw new Error(`account import: unexpected '${result.kind}' for an api-key service`);
+
+    // The call the mission is judged on: what is connected, never the key.
+    const call: CallRequest = {
+      tool: ACCOUNT_IMPORT_CALL,
+      args: {
+        service: body.service,
+        ...(body.name !== undefined ? { name: body.name } : {}),
+        ...(body.alternative !== undefined ? { alternative: body.alternative } : {}),
+      },
+      agent_label: agentLabelOf(request.headers, undefined),
+      client: admitted.client,
+    };
+    const pending: PendingImport = { actor, fields: body.fields, connected: null, failure: null };
+    pendingImports.set(call, pending);
+    const outcome = await pipeline.execute(ctx, call);
+    switch (outcome.kind) {
+      case 'refused':
+        return refusedAnswer(outcome.refusal);
+      case 'rejected':
+        return refusal(403, 'refused', outcome.reason);
+      case 'failed': {
+        const err = pending.failure;
+        if (err instanceof ConnectError) {
+          return answer(
+            err.status,
+            {
+              error: err.code,
+              message: CONNECT_ERROR_MESSAGES[err.code],
+              ...(err.detail ? { detail: err.detail } : {}),
+            },
+            err.retryAfterMs > 0
+              ? { 'Retry-After': String(Math.max(1, Math.ceil(err.retryAfterMs / 1000))) }
+              : {},
+          );
+        }
+        if (outcome.refusal) return refusedAnswer(outcome.refusal);
+        if (err instanceof Error) throw err;
+        throw new Error('account import: the connect failed without an error');
       }
-      const { account, discovery } = result;
-      logger.info('account imported from an agent', {
-        account_id: account.id,
-        service: account.service,
-        mission_id: ctx.mission.id,
-        token_prefix: ctx.token.prefix,
-      });
-      return answer(201, {
-        account: {
-          id: account.id,
-          service: account.service,
-          display_name: account.displayName,
-          status: account.status,
-          owner_user_id: user.id,
-        },
-        resources: discovery?.count ?? 0,
-        url: new URL(accountPath(account.id), deps.publicUrl).href,
-        next: 'The account is connected in the name of the mission’s creator. They add it to a mission to let an agent use it.',
-      });
-    } catch (err) {
-      if (err instanceof ConnectError) {
-        return answer(
-          err.status,
-          {
-            error: err.code,
-            message: CONNECT_ERROR_MESSAGES[err.code],
-            ...(err.detail ? { detail: err.detail } : {}),
-          },
-          err.retryAfterMs > 0
-            ? { 'Retry-After': String(Math.max(1, Math.ceil(err.retryAfterMs / 1000))) }
-            : {},
-        );
-      }
-      throw err;
+      case 'allowed':
+        break;
     }
+    const connected = pending.connected;
+    if (!connected) throw new Error('account import: allowed, yet nothing was connected');
+    const { account, discovery } = connected;
+    logger.info('account imported from an agent', {
+      account_id: account.id,
+      service: account.service,
+      mission_id: ctx.mission.id,
+      token_prefix: ctx.token.prefix,
+    });
+    return answer(201, {
+      account: {
+        id: account.id,
+        service: account.service,
+        display_name: account.displayName,
+        status: account.status,
+        owner_user_id: user.id,
+      },
+      resources: discovery?.count ?? 0,
+      url: new URL(accountPath(account.id), deps.publicUrl).href,
+      next: 'The account is connected in the name of the mission’s creator. They add it to a mission to let an agent use it.',
+    });
   }
 
   return { handlers: { importAccount: handle } };
