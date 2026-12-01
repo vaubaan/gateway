@@ -38,6 +38,11 @@
  *     request ; a call
  *     naming another project is refused, and discovery returns that project
  *     alone ;
+ *   - a team account whose token is limited to chosen projects (discovery
+ *     marks its projects `token_scope: projects` when Vercel refuses to
+ *     describe the team) is served like a project account : the REST tools
+ *     only, every other rewrapped tool refused before any request, so that
+ *     the MCP server's 401 never marks the account expired ;
  *   - the project is the one the classifier resolved (`resolveProject`, the
  *     same function) : the argument is overwritten with it, never forwarded
  *     as received ;
@@ -90,6 +95,7 @@ import {
   listDeploymentsQuery,
   missionProjects,
   projectModeRefusal,
+  projectsScopeRefusal,
   REST_READ_TOOLS,
   shapeBuildLogs,
 } from './rest-reads.ts';
@@ -100,6 +106,21 @@ import { isCustomTool, toUpstreamName, toolAcceptsArgument, vercelToolByName } f
 /** Projects per page and pages walked by `discoverResources` (1 000 projects). */
 export const DISCOVERY_PAGE_SIZE = 100;
 export const DISCOVERY_MAX_PAGES = 10;
+
+/**
+ * Written by discovery on every project of a team account whose team Vercel
+ * refused to describe (403) : the token is limited to chosen projects of the
+ * team (ADR one-place-to-authorize-services-token-first, amendment
+ * 2026-12-01). Such an account runs the REST tools only, as an account over
+ * one project does.
+ */
+export const TOKEN_SCOPE_KEY = 'token_scope';
+export const TOKEN_SCOPE_PROJECTS = 'projects';
+
+/** Whether the mission's resources of this account say its token is limited to projects. */
+function limitedToProjects(resources: readonly Resource[]): boolean {
+  return resources.some((r) => r.metadata?.[TOKEN_SCOPE_KEY] === TOKEN_SCOPE_PROJECTS);
+}
 
 /**
  * Rewrapped tools whose upstream schema is closed and has no `teamId` : the
@@ -186,6 +207,7 @@ export async function discoverVercelResources(ctx: AccountContext): Promise<read
   const { teamId } = auth;
 
   const team = await readTeam(call, teamId);
+  const limited = team.id === undefined && team.slug === undefined && team.name === undefined;
 
   const projects: Project[] = [];
   let until: number | undefined;
@@ -217,6 +239,7 @@ export async function discoverVercelResources(ctx: AccountContext): Promise<read
       team_id: team.id ?? teamId,
       ...(team.slug ? { team_slug: team.slug } : {}),
       ...(team.name ? { team_name: team.name } : {}),
+      ...(limited ? { [TOKEN_SCOPE_KEY]: TOKEN_SCOPE_PROJECTS } : {}),
       framework: p.framework ?? null,
       /** The Vercel environment axis : resolved per call from `target`, not from an owner label. */
       environments: [...VERCEL_ENVS],
@@ -335,6 +358,14 @@ function pinArgs(
   // REST API serves run (`rest-reads.ts`).
   if (auth.mode === 'project' && !isCustomTool(tool) && !REST_READ_TOOLS.has(tool)) {
     throw new ExecutorRefusal(projectModeRefusal(tool, auth.projectId));
+  }
+  if (
+    auth.mode === 'team' &&
+    limitedToProjects(resources) &&
+    !isCustomTool(tool) &&
+    !REST_READ_TOOLS.has(tool)
+  ) {
+    throw new ExecutorRefusal(projectsScopeRefusal(tool, auth.teamId));
   }
   if (auth.mode === 'project' && args.teamId !== undefined) {
     throw new ExecutorRefusal(

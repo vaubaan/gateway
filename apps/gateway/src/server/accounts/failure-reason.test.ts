@@ -2,7 +2,7 @@ import { CredentialRefusal, UpstreamAuthError, UpstreamHttpError } from '@vaubaa
 import { describe, expect, it } from 'vitest';
 
 import { ConnectError, ServiceUnreachableError } from './errors';
-import { serviceFailureReason } from './failure-reason';
+import { namedByService, serviceFailureReason } from './failure-reason';
 import { OAuth2TokenError } from './oauth2';
 
 const ECHOED = 'sk_live_echoed_credential_value';
@@ -98,6 +98,26 @@ describe('serviceFailureReason: at connect time, the sentence of a rejection is 
   it('keeps the status alone without the credential being connected (refresh, logs)', () => {
     expect(serviceFailureReason(new UpstreamAuthError('Bad credentials', 401))).toBe(
       'the service rejected the credential (HTTP 401)',
+    );
+  });
+});
+
+describe('namedByService: the service named once in front of a failure', () => {
+  it('writes the name in front of a sentence that does not start with it', () => {
+    expect(namedByService('Vercel', 'no team with the ID team_abc.')).toBe(
+      'Vercel: no team with the ID team_abc.',
+    );
+  });
+
+  it('keeps a plugin sentence that already names its service, without "Vercel: Vercel:"', () => {
+    expect(namedByService('Vercel', 'Vercel: this token opens no project.')).toBe(
+      'Vercel: this token opens no project.',
+    );
+  });
+
+  it('names the service in front of a sentence that names it elsewhere', () => {
+    expect(namedByService('Resend', 'a Resend key with Sending access')).toBe(
+      'Resend: a Resend key with Sending access',
     );
   });
 });

@@ -18,7 +18,11 @@ import { describe, expect, test } from 'vitest';
 import { mockFetch, type MockFetch, type RecordedCall } from '@vaubaan/plugin-sdk/testing';
 
 import { UNBOUND_TOOLS } from '../../src/classify.ts';
-import { TEAMLESS_UPSTREAM_TOOLS } from '../../src/execute.ts';
+import {
+  TEAMLESS_UPSTREAM_TOOLS,
+  TOKEN_SCOPE_KEY,
+  TOKEN_SCOPE_PROJECTS,
+} from '../../src/execute.ts';
 import { vercelPlugin, VERCEL_API_BASE } from '../../src/index.ts';
 import { REST_READ_TOOLS } from '../../src/rest-reads.ts';
 import { isCustomTool } from '../../src/tools.ts';
@@ -310,4 +314,67 @@ describe('project pin — an account scoped to one project', () => {
       expect(fetch.calls).toHaveLength(1);
     }
   });
+});
+
+describe('projects pin — a team account whose token is limited to chosen projects', () => {
+  // What discovery writes on every project when Vercel refused to describe the team.
+  const limited: Resource = {
+    ...app,
+    metadata: { team_id: TEAM, [TOKEN_SCOPE_KEY]: TOKEN_SCOPE_PROJECTS },
+  };
+
+  test('discovery marks every project of a team Vercel refused to describe', async () => {
+    const fetch = mockFetch([
+      { method: 'GET', url: /\/v2\/teams\//, status: 403, body: { error: 'forbidden' } },
+      {
+        method: 'GET',
+        url: /\/v10\/projects\?/,
+        body: {
+          projects: [
+            { id: 'prj_a', name: 'a' },
+            { id: 'prj_b', name: 'b' },
+          ],
+        },
+      },
+    ]);
+    const resources = await vercelPlugin.discoverResources(ctx(fetch));
+    expect(resources.map((r) => r.metadata?.[TOKEN_SCOPE_KEY])).toEqual([
+      TOKEN_SCOPE_PROJECTS,
+      TOKEN_SCOPE_PROJECTS,
+    ]);
+  });
+
+  test('a team Vercel describes leaves its projects unmarked', async () => {
+    const fetch = mockFetch([
+      { method: 'GET', url: /\/v2\/teams\//, body: { id: TEAM, slug: 'acme' } },
+      { method: 'GET', url: /\/v10\/projects\?/, body: { projects: [{ id: 'prj_a', name: 'a' }] } },
+    ]);
+    const [resource] = await vercelPlugin.discoverResources(ctx(fetch));
+    expect(resource!.metadata).not.toHaveProperty(TOKEN_SCOPE_KEY);
+  });
+
+  test.each(TOOLS)(
+    '%s never reaches the MCP server: a tool only it serves is refused before any request, the REST ones carry the team',
+    async (tool) => {
+      const fetch = vercel();
+      const result = await vercelPlugin.execute(ctx(fetch, [limited]), tool, SAMPLES[tool]!);
+      expect(fetch.calls.filter(isMcpCall), tool).toHaveLength(0);
+      if (UNBOUND_TOOLS.has(tool) || NO_REQUEST_TOOLS.has(tool)) {
+        expect(fetch.calls, tool).toHaveLength(0);
+        return;
+      }
+      if (!isCustomTool(tool) && !REST_READ_TOOLS.has(tool)) {
+        expect(result.isError, tool).toBe(true);
+        expect(JSON.stringify(result.content)).toContain(
+          "this account's token is limited to some projects of the vercel team 'team_abc'",
+        );
+        expect(fetch.calls, `${tool} is refused before any request`).toHaveLength(0);
+        return;
+      }
+      expect(fetch.calls.length, `${tool} made no call`).toBeGreaterThan(0);
+      for (const call of fetch.calls) {
+        expect(teamOf(call), `${tool} → ${call.method} ${call.url}`).toBe(TEAM);
+      }
+    },
+  );
 });

@@ -46,7 +46,7 @@ import type {
 import { serializeSecret, type BrokerGrant } from './credential-codec';
 import { DISCOVERY_TIMEOUT_MS, isTransportFailure, type AccountDiscovery } from './discovery';
 import { ConnectError } from './errors';
-import { serviceFailureReason } from './failure-reason';
+import { namedByService, serviceFailureReason } from './failure-reason';
 import {
   cleanName,
   readCredentialForm,
@@ -275,7 +275,7 @@ export class AccountConnect {
     });
     return new ConnectError(
       err.grantGone ? 'token-exchange-failed' : 'broker-failed',
-      `${plugin.displayName}: ${err.message}`,
+      namedByService(plugin.displayName, err.message),
     );
   }
 
@@ -420,7 +420,7 @@ export class AccountConnect {
       const rejected = isUpstreamAuthError(err) || !isTransportFailure(err);
       throw new ConnectError(
         rejected ? 'credential-rejected' : 'service-unreachable',
-        `${plugin.displayName}: ${serviceFailureReason(err, secret)}`,
+        namedByService(plugin.displayName, serviceFailureReason(err, secret)),
       );
     }
     const expiresAt = check.expiresAt === null ? null : Date.parse(check.expiresAt);
@@ -604,7 +604,7 @@ export class AccountConnect {
         }
         throw new ConnectError(
           err.rejected ? 'token-exchange-failed' : 'service-unreachable',
-          `${plugin.displayName}: ${serviceFailureReason(err)}`,
+          namedByService(plugin.displayName, serviceFailureReason(err)),
         );
       }
       throw err;
@@ -779,7 +779,7 @@ export class AccountConnect {
         });
         throw new ConnectError(
           err.rejected ? 'client-registration-failed' : 'service-unreachable',
-          `${plugin.displayName}: ${serviceFailureReason(err)}`,
+          namedByService(plugin.displayName, serviceFailureReason(err)),
         );
       }
       throw err;

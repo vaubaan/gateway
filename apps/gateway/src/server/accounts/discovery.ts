@@ -17,7 +17,7 @@ import type { ResourceMove } from '../store';
 import type { AccountRecord } from '../store/types';
 import type { ResolvedCredential } from './credentials';
 import { ConnectError } from './errors';
-import { serviceFailureReason } from './failure-reason';
+import { namedByService, serviceFailureReason } from './failure-reason';
 import { usableResourcesOf } from './input';
 import { accountCredentialKind, isRetiredWay, retiredWayReason } from './mapping';
 import type {
@@ -129,7 +129,7 @@ export class AccountDiscovery {
       if (policy === 'required') {
         throw new ConnectError(
           rejected || !isTransportFailure(err) ? 'credential-rejected' : 'service-unreachable',
-          `${plugin.displayName}: ${serviceFailureReason(err, secret)}`,
+          namedByService(plugin.displayName, serviceFailureReason(err, secret)),
         );
       }
       // Recorded on the account, which other owners read: the status only.

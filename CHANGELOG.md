@@ -30,6 +30,20 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   under the names of PostHog's MCP tools (ADR posthog-tools-from-the-rest-api). Published by the
   catalog, not yet listed in `catalog-versions.json`.
 
+### Fixed
+
+- **A Vercel token limited to chosen projects connects again (plugin 4.4.0).** Under "Team", Vercel
+  refuses such a token the team itself, and the check at paste refused it as a token that "does not
+  cover the whole team" (since 2026-10-31). It now names the projects the token reaches and refuses
+  a token that reaches none. Such an account runs the REST tools; the tools only Vercel's MCP server
+  serves are refused, saying why, rather than sent with a token that server rejects.
+- **The Vercel token guide asks for Full access.** It said a Vercel token carries no permission
+  choice; Vercel's token screen now offers permission presets and tokens limited to chosen projects.
+  The guide asks to limit the token to the projects the agents will use and to choose Full access:
+  each mission narrows the call.
+- **A refusal at connect names the service once.** "Vercel: Vercel: this token…" (and the same for
+  every plugin that writes its name in its own refusal) now reads "Vercel: this token…".
+
 ## [2.0.0-alpha.34] - 2026-12-01
 
 ### Highlights

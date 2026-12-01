@@ -84,6 +84,14 @@ function connectSentence(err: UpstreamAuthError, credential: CredentialSecret): 
  * checks (`verify`, the first discovery): a rejection then keeps the plugin's
  * sentence, masked.
  */
+/**
+ * The sentence shown with the service's name in front, once: a plugin that
+ * already wrote it ("Vercel: this token does not open…") is not prefixed again.
+ */
+export function namedByService(serviceName: string, sentence: string): string {
+  return sentence.startsWith(`${serviceName}:`) ? sentence : `${serviceName}: ${sentence}`;
+}
+
 export function serviceFailureReason(err: unknown, connecting?: CredentialSecret): string {
   if (isCredentialRefusal(err)) return oneLine(err.message);
   if (isUpstreamAuthError(err)) {
