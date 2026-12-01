@@ -1,7 +1,7 @@
 {
-  "gateway": "2.0.0-alpha.33",
+  "gateway": "2.0.0-alpha.34",
   "prerelease": true,
-  "date": "2026-11-28",
+  "date": "2026-12-01",
   "plugins": {
     "asana": "0.1.1",
     "axonaut": "0.1.1",

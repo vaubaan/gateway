@@ -9,23 +9,61 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+## [2.0.0-alpha.34] - 2026-12-01
+
+### Highlights
+
+- **An agent connects an account by its key, and the key never passes through the model.** The
+  agent asks `vaubaan__how_to_connect_account` how, then pushes the key from its shell with `curl`,
+  reading it from the `.env`.
+- **Breaking changes**, each stated below: `oauth.*`, `providers.*` and `limits.connections` stop
+  the start; `mixed_env` is gone, and the resource sets that mixed environments are split; a
+  database copy made before migration 0036 is no longer restored.
+
+### Security
+
+- **`cross-spawn` 7.1.2** (GHSA-ghv9-86vm-4v8m, critical): 7.0.6, reached through the MCP client,
+  `argon2`'s `cross-env` and `eslint`, let a command be injected on Windows when it spawned a batch
+  file.
+
+### Added
+
+- **An agent connects an account by its key, from its shell.** `POST /api/accounts/import`
+  connects an account of a service that takes a key (`{ service, fields, name?, alternative? }`),
+  authenticated with the same mission key as `/mcp` (`Authorization: Bearer
+$VAUBAAN_MISSION_TOKEN`). The account is connected in the name of the mission's creator; only a
+  mission that holds its creator's Vaubaan account may call it, never with a teammate's key. The
+  service checks the key first: a key it refuses stores nothing. The audit's `account-created`
+  entry names the calling mission (`via_mission_id`). The gateway serves the tool
+  `vaubaan__how_to_connect_account` itself, to the same missions: it takes only `{ service }` and
+  answers the route, the fields and the `curl` command. It never receives a secret, and an extra
+  argument is refused without being echoed. The descriptions of `vaubaan__list_my_accounts` and
+  `vaubaan__get_catalog`, and the Reference page, point to it (ADR
+  agent-connects-an-account-by-its-key).
+
 ### Changed
 
-- **BREAKING: the resource sets that still mixed environments are split.** A set stored before
-  the one-environment rule (migration 0033) that held resources of several environments is now
-  one set per environment, each with the permissions that apply there, its trust levels, and the
-  usage it had already consumed; a whole account that had no resource yet takes only the future
-  resources of its default environment. The mission's history is rewritten the same way: a
-  rollback to a version from before this release may restore less than it held, never more. The
-  edit screen no longer splits such a set when it opens (migration 0044).
-
-- **`limits.connections` is refused**: the old name of the accounts ceiling (and its variable
-  `VAUBAAN_LIMITS_CONNECTIONS`) is no longer read in its place. An instance that still sets it
-  stops at start with exit 78 and asks for `limits.accounts` / `VAUBAAN_LIMITS_ACCOUNTS`.
-- **`oauth.*` and `providers.*` are refused**: the keys of the retired authorization server
-  (`oauth.*`, `VAUBAAN_OAUTH_*`) and of the OAuth clients an administrator declared
-  (`providers.<id>.*`, `VAUBAAN_PROVIDER_*`) no longer start the instance with a warning: it stops
-  with exit 78, naming every key and variable to remove. `oauth_brokers.*` is unaffected.
+- **BREAKING: `mixed_env` is gone; the resource sets that still mixed environments are split.** A
+  set stored before the one-environment rule (migration 0033) that held resources of several
+  environments is now one set per environment. Each new set keeps the permissions that apply
+  there, its trust levels and the usage it had already consumed. A whole account that had no
+  resource yet takes only the future resources of its default environment. The mission's history
+  is rewritten the same way, and the stored versions lose the `mixed_env` key. The column goes
+  (migration 0044), and the edit screen no longer splits such a set when it opens. A rollback to
+  a version from before this release may restore less than it held, never more.
+- **BREAKING: `limits.connections` is refused.** It was the old name of the accounts ceiling. It
+  and its variable `VAUBAAN_LIMITS_CONNECTIONS` are no longer read in place of the new ones. An
+  instance that still sets either stops at start with exit 78 and asks for `limits.accounts` /
+  `VAUBAAN_LIMITS_ACCOUNTS`.
+- **BREAKING: `oauth.*` and `providers.*` are refused.** These are the keys of the retired
+  authorization server (`oauth.*`, `VAUBAAN_OAUTH_*`) and of the OAuth clients an administrator
+  declared (`providers.<id>.*`, `VAUBAAN_PROVIDER_*`). They used to start the instance with a
+  warning; now it stops with exit 78, naming every key and variable to remove. `oauth_brokers.*`
+  is unaffected.
+- **BREAKING: a database copy made before migration 0036 is no longer restored.** In such a copy
+  the accounts table still has its old name, `connections`. To use one, restore it on
+  2.0.0-alpha.33 or older, start it there (the start migrates it), and back it up again (handbook
+  store).
 
 ## [2.0.0-alpha.33] - 2026-11-28
 
@@ -3575,7 +3613,8 @@ permission Workflows …`, with nothing sent to GitHub (it used to be stored at 
   package with a review date, and an audit that printed nothing is a broken gate, not a
   pass.
 
-[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.33...HEAD
+[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.34...HEAD
+[2.0.0-alpha.34]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.33...v2.0.0-alpha.34
 [2.0.0-alpha.33]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.32...v2.0.0-alpha.33
 [2.0.0-alpha.32]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.31...v2.0.0-alpha.32
 [2.0.0-alpha.31]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.30...v2.0.0-alpha.31
