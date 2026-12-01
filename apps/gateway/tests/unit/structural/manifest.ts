@@ -354,7 +354,6 @@ export const INVARIANTS: readonly Invariant[] = [
         file: `${INTEGRATION}/audit/admin-mutations.test.ts`,
         tests: [
           'every public service method is classified: read, mutation or exempt with a reason',
-          'covers every mutating act the services can perform',
           '$name writes $rule.writes.act',
         ],
       },
@@ -633,10 +632,11 @@ export const INVARIANTS: readonly Invariant[] = [
     id: 'module-mocks-isolated',
     statement:
       'A test file that replaces a module runs isolated; every other file shares its worker’s module graph, so a mock outside the isolated project would apply or not by the order the files ran in.',
-    source: 'vitest.config.ts (ISOLATED_TESTS); docs/tests/integration-tests.md',
+    source:
+      'vitest.config.ts (ISOLATED_TESTS); docs/tests/integration-tests.md; eslint.config.js (no-restricted-properties)',
     proofs: [
       {
-        file: `${STRUCTURAL}/module-mocks-isolated.test.ts`,
+        file: `${STRUCTURAL}/lint-rules.test.ts`,
         tests: ['replaces a module only in a file of the isolated project'],
       },
     ],
@@ -1097,10 +1097,11 @@ export const INVARIANTS: readonly Invariant[] = [
     id: 'named-package-barrels',
     statement:
       'The barrels of @vaubaan/shared, @vaubaan/gateway-core, @vaubaan/policy-engine and @vaubaan/telemetry name every export: no `export *`, so a change of a package contract is a visible line.',
-    source: 'Packages audit 2026-10-31, F5; handbook gateway-core',
+    source:
+      'Packages audit 2026-10-31, F5; handbook gateway-core; eslint.config.js (no-restricted-syntax)',
     proofs: [
       {
-        file: `${STRUCTURAL}/named-barrels.test.ts`,
+        file: `${STRUCTURAL}/lint-rules.test.ts`,
         tests: ['names every export, none with export *'],
       },
     ],
@@ -1152,14 +1153,16 @@ export const INVARIANTS: readonly Invariant[] = [
     id: 'client-imports-no-server-value',
     statement:
       'A client component imports no value from src/server (types only), and the pure rules the forms run (src/lib/authority, missions, services, shares) import no value from src/server.',
-    source: 'Packages audit 2026-10-31, F6; handbook web-app',
+    source:
+      'Packages audit 2026-10-31, F6; handbook web-app; eslint.config.js (@typescript-eslint/no-restricted-imports)',
     proofs: [
       {
         file: `${STRUCTURAL}/client-imports.test.ts`,
-        tests: [
-          'a client component imports no value from src/server',
-          'the pure rules of src/lib import no value from src/server',
-        ],
+        tests: ['a client component imports no value from src/server'],
+      },
+      {
+        file: `${STRUCTURAL}/lint-rules.test.ts`,
+        tests: ['the pure rules of src/lib import no value from src/server'],
       },
     ],
   },

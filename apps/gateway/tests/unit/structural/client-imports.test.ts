@@ -5,10 +5,11 @@
  * links — are pure and live under `src/lib/`; `src/server/` holds what touches the
  * store, the root or the network. So a `'use client'` file imports values from
  * `@/lib/`, `@/components/` and the packages' browser-safe subpaths, and from
- * `@/server/` types only (erased at build). And the pure rules under `src/lib/`
+ * `@/server/` types only (erased at build). The pure rules under `src/lib/`
  * (`authority`, `missions`, `services`, `shares`) import no value from
- * `src/server/`: one careless import there would carry the store into the bundle.
- * (`lib/auth`, `lib/accounts`, `lib/instance.ts` are server-side page helpers.)
+ * `src/server/` either: ESLint holds that half (`eslint.config.js`, proven in
+ * `lint-rules.test.ts`). The client half stays here: ESLint picks files by
+ * path, not by their `'use client'` line.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -68,23 +69,6 @@ describe('the browser bundle', () => {
       valueImports(file)
         .filter((spec) => spec.startsWith('@/server/'))
         .map((spec) => `${relative(SRC, file)} → ${spec}`),
-    );
-    expect(offending).toEqual([]);
-  });
-
-  it('the pure rules of src/lib import no value from src/server', () => {
-    const pure = ['authority', 'missions', 'services', 'shares'].map((dir) =>
-      join(SRC, 'lib', dir),
-    );
-    const offending = FILES.filter((file) => pure.some((dir) => file.startsWith(dir))).flatMap(
-      (file) =>
-        valueImports(file)
-          .filter((spec) => {
-            if (spec.startsWith('@/server/')) return true;
-            if (!spec.startsWith('.')) return false;
-            return resolve(dirname(file), spec).startsWith(join(SRC, 'server'));
-          })
-          .map((spec) => `${relative(SRC, file)} → ${spec}`),
     );
     expect(offending).toEqual([]);
   });

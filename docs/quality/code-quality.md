@@ -25,12 +25,20 @@ request: the agent that writes the change checks these rules itself, then merges
 - **ESLint** — `eslint.config.js`, `recommendedTypeChecked` plus `no-floating-promises`,
   `no-misused-promises`, `consistent-type-imports`, `no-unused-vars` (`_` prefix to ignore) and
   `no-console` (only `warn` and `error`). `npm run lint` runs with `--max-warnings=0`: a warning
-  fails like an error. Two repo-specific rules:
+  fails like an error. Repo-specific rules, each also a structural invariant proven by
+  `structural/lint-rules.test.ts` (the configured rule fires on a planted offence):
   - a file under `plugins/` imports `@vaubaan/plugin-sdk` and nothing else of the gateway, by
     package or by path (ADR [plugin-contract-and-credential-spec](../decisions/plugin-contract-and-credential-spec.md));
   - the host never tests an SDK error with `instanceof`, only with its guard (`isUpstreamAuthError`…):
     a pinned plugin carries its own copy of the SDK (ADR
-    [plugins-bundled-or-pinned-by-the-operator](../decisions/plugins-bundled-or-pinned-by-the-operator.md)).
+    [plugins-bundled-or-pinned-by-the-operator](../decisions/plugins-bundled-or-pinned-by-the-operator.md));
+  - the barrels of `shared`, `gateway-core`, `policy-engine` and `telemetry` name their exports,
+    no `export *` (`no-restricted-syntax`, invariant `named-package-barrels`);
+  - `vi.mock` / `vi.doMock` only in the isolated project of `vitest.config.ts`,
+    `apps/*/tests/unit/app/**` (`no-restricted-properties`, invariant `module-mocks-isolated`);
+  - the pure rules of `src/lib/{authority,missions,services,shares}` import no value from
+    `src/server` (`@typescript-eslint/no-restricted-imports` with `allowTypeImports`, invariant
+    `client-imports-no-server-value`).
 - **Prettier** — `.prettierrc` (100 columns, single quotes, trailing commas); `npm run format:check`.
 - **Semgrep** — `.semgrep/vaubaan.yml` through `scripts/sast.sh`: no `process.env` in plugins, no
   dynamic code, `child_process` only in allowed modules, encryption only in the crypto module, no
@@ -44,13 +52,13 @@ request: the agent that writes the change checks these rules itself, then merges
 - **Docs** — `npx vaubaan-harness lint`: schema, links, `tracks`, generated files fresh.
 - **Structural tests** — `apps/gateway/tests/unit/structural/`, indexed by `manifest.ts` and
   `index.test.ts` (every invariant keeps a live proof). The ones that guard code shape:
-  - `client-imports` — a `'use client'` file never pulls a server module;
-  - `named-barrels` — package barrels name their exports, no `export *`;
+  - `client-imports` — a `'use client'` file never pulls a server module (ESLint selects by path,
+    not by directive, so this half stays a test);
   - `keyed-lookups` — tokens, shares and held arguments are read only with their parent (no IDOR);
-  - `no-arguments-in-logs` — no logger call carries call arguments in clear;
+  - `no-arguments-in-logs` — no logger call carries call arguments in clear (wider than the
+    Semgrep rule: `.child`, a `logger.warn.bind(…)` alias, carriers handed whole, a refusal reason);
   - `no-hardcoded-config` — no literal URL, secret or project reference in server code;
   - `persisted-enumerations` — persisted restrictions are closed lists, never wildcards;
-  - `module-mocks-isolated` — a `vi.mock` lives only in the isolated project of `vitest.config.ts`;
   - `one-word-per-thing`, `no-french-vocabulary` — the words of
     ADR [one-word-per-thing-account-service-plugin](../decisions/one-word-per-thing-account-service-plugin.md);
   - `plugin-transport`, `plugin-names-declared-once`, `plugin-identifier-tests`,

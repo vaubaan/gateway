@@ -6,6 +6,21 @@ import tseslint from 'typescript-eslint';
 import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 
+/** An SDK error recognised by `instanceof`, outside the SDK: see the block that uses it. */
+const SDK_ERROR_BY_INSTANCEOF = {
+  selector:
+    "BinaryExpression[operator='instanceof'][right.name=/^(UpstreamAuthError|CredentialRefusal|UpstreamHttpError|UpstreamProtocolError|UpstreamAnswerTooLarge|UpstreamRefusalError|UpstreamFailureError|ExecutorRefusal|GitProtocolError|PktLineError)$/]",
+  message:
+    'An SDK error is recognised by its guard (isUpstreamAuthError…), never by instanceof: a pinned plugin carries its own copy of the SDK (docs/handbook/plugin-sdk.md).',
+};
+
+/** `export * from …` in a package barrel: see the block that uses it. */
+const EXPORT_ALL = {
+  selector: 'ExportAllDeclaration',
+  message:
+    'A package barrel names every export (no export *): a change of the package contract is then a visible line.',
+};
+
 export default tseslint.config(
   {
     ignores: [
@@ -113,14 +128,60 @@ export default tseslint.config(
   {
     files: ['apps/**/*.{ts,tsx}', 'packages/**/*.ts'],
     ignores: ['packages/plugin-sdk/**', 'packages/shared/src/**'],
+    rules: { 'no-restricted-syntax': ['error', SDK_ERROR_BY_INSTANCEOF] },
+  },
+  // The barrels of the shared packages name their public API (packages audit 2026-10-31, F5;
+  // structural invariant named-package-barrels): an `export *` makes every helper of a module
+  // public the day it is written. A later `no-restricted-syntax` replaces an earlier one, so
+  // the barrels the block above covers keep its selector too.
+  {
+    files: [
+      'packages/gateway-core/src/index.ts',
+      'packages/policy-engine/src/index.ts',
+      'packages/telemetry/src/index.ts',
+    ],
+    rules: { 'no-restricted-syntax': ['error', SDK_ERROR_BY_INSTANCEOF, EXPORT_ALL] },
+  },
+  {
+    files: ['packages/shared/src/index.ts'],
+    rules: { 'no-restricted-syntax': ['error', EXPORT_ALL] },
+  },
+  // A test file that replaces a module runs in the `isolated` project of vitest.config.ts
+  // (ISOLATED_TESTS, `apps/<app>/tests/unit/app/`); anywhere else the mock applies or not by
+  // the order the files ran in (structural invariant module-mocks-isolated).
+  {
+    files: ['**/*.test.{ts,tsx,mjs}'],
+    ignores: ['apps/*/tests/unit/app/**'],
     rules: {
-      'no-restricted-syntax': [
+      'no-restricted-properties': [
+        'error',
+        ...['mock', 'doMock'].map((property) => ({
+          object: 'vi',
+          property,
+          message:
+            'A module mock runs only in the isolated project: move the file under apps/<app>/tests/unit/app/, or pass the fake through its dependencies.',
+        })),
+      ],
+    },
+  },
+  // The pure rules the forms run in the browser import no value from src/server: one
+  // careless import would carry the store into the bundle (packages audit 2026-10-31, F6;
+  // structural invariant client-imports-no-server-value). Types are erased at build.
+  {
+    files: ['apps/gateway/src/lib/{authority,missions,services,shares}/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
         'error',
         {
-          selector:
-            "BinaryExpression[operator='instanceof'][right.name=/^(UpstreamAuthError|CredentialRefusal|UpstreamHttpError|UpstreamProtocolError|UpstreamAnswerTooLarge|UpstreamRefusalError|UpstreamFailureError|ExecutorRefusal|GitProtocolError|PktLineError)$/]",
-          message:
-            'An SDK error is recognised by its guard (isUpstreamAuthError…), never by instanceof: a pinned plugin carries its own copy of the SDK (docs/handbook/plugin-sdk.md).',
+          patterns: [
+            {
+              group: ['@/server', '@/server/**', '**/server', '**/server/**'],
+              allowTypeImports: true,
+              message:
+                'A pure rule of src/lib imports no value from src/server (types only): it runs in the browser.',
+            },
+          ],
         },
       ],
     },
