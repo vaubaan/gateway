@@ -231,14 +231,10 @@ The sign-in page and the setup's screens say which way in is which, and what eac
 
 ### Recognise each sign-in provider by its own logo
 
-status: proposed
+status: implemented
 requires: instance
 spec: ../spec/style-guide.md#1-the-attention-budget
-acceptance:
-
-- The Google, Microsoft and GitHub buttons of the sign-in page and of the setup carry the provider's official logo, in its own colours, before "Continue with …"
-- A sign-in provider an administrator configured shows the same logo when its issuer is Google, Microsoft Entra ID or GitHub; any other shows its name alone
-- The logos keep their colours in both themes and the buttons keep their accessible names
+anchors: apps/gateway/src/components/auth/ProviderLogo.tsx, apps/gateway/src/components/auth/provider-brand.ts, apps/gateway/src/components/auth/InstalledSignIn.tsx, apps/gateway/src/app/(public)/login/page.tsx, apps/gateway/src/components/auth/provider-brand.test.ts, apps/gateway/tests/unit/components/provider-logos.test.tsx
 
 ### Keep my email address on the sign-in page
 

@@ -13,10 +13,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Callout } from '@/components/ui';
 
 import styles from './auth.styles';
+import type { ProviderBrand } from './provider-brand';
+import { ProviderLogo } from './ProviderLogo';
 
 export interface InstalledProviderButton {
   readonly id: string;
   readonly name: string;
+  /** The provider's logo before its name; `null` for none. */
+  readonly brand: ProviderBrand | null;
 }
 
 type State =
@@ -128,6 +132,9 @@ export function InstalledSignIn({
             onClick={() => void start(provider)}
             data-testid={`installed-sign-in-${provider.id}`}
           >
+            {provider.brand && (
+              <ProviderLogo brand={provider.brand} onAccent={primary && index === 0} />
+            )}
             Continue with {provider.name}
           </Button>
         ))}

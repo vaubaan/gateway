@@ -13,6 +13,7 @@ import { notFound, redirect } from 'next/navigation';
 import { AuthHeading, AuthPage } from '@/components/auth/AuthPage';
 import styles from '@/components/auth/auth.styles';
 import { InstalledSignIn } from '@/components/auth/InstalledSignIn';
+import { providerBrandOf } from '@/components/auth/provider-brand';
 import { BuildFooter } from '@/components/shell/BuildFooter';
 import { Button, Callout, Checkbox, Field, Input } from '@/components/ui';
 import { takeNotice } from '@/lib/accounts/session';
@@ -56,7 +57,7 @@ export default async function WelcomePage({ searchParams }: Props) {
   // carries them (ADR local-instance-carries-installed-oauth-clients).
   const installed = (await root.auth.signInProviders.views())
     .filter((signInProvider) => signInProvider.source === 'installed')
-    .map(({ id, name }) => ({ id, name }));
+    .map((p) => ({ id: p.id, name: p.name, brand: providerBrandOf(p) }));
   const errorParam = params.error;
   const errorCode = Array.isArray(errorParam) ? errorParam[0] : errorParam;
   const flowFailed =

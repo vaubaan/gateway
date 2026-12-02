@@ -20,6 +20,8 @@ import { AuthHeading, AuthPage } from '@/components/auth/AuthPage';
 import styles from '@/components/auth/auth.styles';
 import { InstalledSignIn } from '@/components/auth/InstalledSignIn';
 import { PasswordSignInForm } from '@/components/auth/PasswordForm';
+import { providerBrandOf } from '@/components/auth/provider-brand';
+import { ProviderLogo } from '@/components/auth/ProviderLogo';
 import { isOperatorPrincipal } from '@/components/auth/principal';
 import { BuildFooter } from '@/components/shell/BuildFooter';
 import { Avatar, Button, ButtonLink, Callout, StatusMark } from '@/components/ui';
@@ -168,7 +170,11 @@ export default async function LoginPage({ searchParams }: Props) {
           )}
           {installed.length > 0 && (
             <InstalledSignIn
-              providers={installed.map(({ id, name }) => ({ id, name }))}
+              providers={installed.map((p) => ({
+                id: p.id,
+                name: p.name,
+                brand: providerBrandOf(p),
+              }))}
               purpose="sign-in"
               returnTo={returnTo}
               primary={!local}
@@ -177,15 +183,18 @@ export default async function LoginPage({ searchParams }: Props) {
           <div className={styles.act} data-testid="sign-in-providers">
             {redirecting.map((signInProvider, index) => {
               const elsewhere = setUpElsewhere(signInProvider, root.config.publicUrl);
+              const brand = providerBrandOf(signInProvider);
+              const primary = index === 0 && !local;
               return (
                 <div key={signInProvider.id} className={styles.act}>
                   <ButtonLink
                     href={`${signInStartPath(signInProvider.id)}?return_to=${encodeURIComponent(returnTo)}`}
-                    variant={index === 0 && !local ? 'primary' : 'secondary'}
+                    variant={primary ? 'primary' : 'secondary'}
                     size="lg"
                     // A plain link: a prefetch of /auth/login would start a sign-in.
                     external
                   >
+                    {brand && <ProviderLogo brand={brand} onAccent={primary} />}
                     Continue with {signInProvider.name}
                   </ButtonLink>
                   {/* A restore on another host: the sign-in provider's callback is registered for the old one. */}
