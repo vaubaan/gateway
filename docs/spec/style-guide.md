@@ -35,7 +35,8 @@ Binding on every default view, at 1440×900.
 3. **One primary action per screen**, at most two secondary visible, the rest behind "···". When
    something waits for the person, answering it is the primary action.
 4. **Whitespace before borders**: rows with hairlines, not cards; a filled box **once per page at
-   most**, for what needs the person.
+   most**, for what needs the person. One exception: the setup's account screen puts its two ways
+   in, a provider's account or an email and a password, in two cards, since they never merge.
 5. **Nothing decorative**: no zebra, double separator, decorative icon, uppercase tracked label,
    repeated unit, or bar restating its number. A brand's mark is not decoration: the service mark
    beside a service's name, and a sign-in provider's own logo, in its own colours, on its "Continue

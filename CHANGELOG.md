@@ -11,6 +11,14 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Added
 
+- **The sign-in buttons carry Google's, Microsoft's and GitHub's own logo**, on the sign-in page
+  and the setup; a sign-in provider an administrator configured shows it when its issuer is
+  Google, Microsoft Entra ID or GitHub.
+- **"Remember my email"** on the sign-in form, unticked by default: the address is kept in this
+  browser and fills the field at the next visit. It keeps no password and lengthens no session.
+- **The setup's account screen in two cards**, a provider's account or an email and a password,
+  saying the two never merge; the sign-in page says it in one line. Without mail, the key screen
+  and the password card say the encryption key is how a forgotten password is recovered.
 - **Meta Ads plugin 0.1.0** (`meta-ads`): a System User token of the person's own Business
   Manager, pasted, one resource per assigned ad account. Campaigns, ad sets, ads and results to
   read; pausing; daily budgets and bids changed only within the ceilings the owner sets on each ad

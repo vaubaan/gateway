@@ -158,6 +158,28 @@ test('an invited person creates a sign-in account on the link, signs in, enrols 
   await passwordSignIn(page, GUEST_EMAIL, 'not the password');
   await expect(page.getByTestId('login-error')).toContainText('not right');
   await snap(page, 'login-local');
+
+  // "Remember my email", unticked by default: ticked at a sign-in, the next visit in this
+  // browser fills the address and puts the focus on the password; unticked, it is forgotten.
+  await page.goto('/login');
+  // Two ways in: the page says they never merge.
+  await expect(page.getByTestId('no-merge')).toContainText('never merged');
+  const remember = page.getByTestId('remember-email');
+  await expect(remember).not.toBeChecked();
+  await expect(page.getByLabel('Email address')).toHaveValue('');
+  await page.getByLabel('Email address').fill(GUEST_EMAIL);
+  await page.getByLabel('Password').fill('not the password either');
+  await remember.check();
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.goto('/login');
+  await expect(page.getByLabel('Email address')).toHaveValue(GUEST_EMAIL);
+  await expect(page.getByTestId('remember-email')).toBeChecked();
+  await expect(page.getByLabel('Password')).toBeFocused();
+  await page.getByTestId('remember-email').uncheck();
+  await page.getByLabel('Password').fill('still not the password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.goto('/login');
+  await expect(page.getByLabel('Email address')).toHaveValue('');
   await passwordSignIn(page, GUEST_EMAIL, GUEST_PASSWORD);
   await expect(page).toHaveURL(`${PUBLIC_URL}/login/code`);
   await page.getByLabel(/^Code/).fill(firstCodes[0] ?? '');

@@ -238,27 +238,19 @@ anchors: apps/gateway/src/components/auth/ProviderLogo.tsx, apps/gateway/src/com
 
 ### Keep my email address on the sign-in page
 
-status: proposed
+status: implemented
 requires: sign-in-account
 spec: ../spec/vaubaan-gateway-06-security.md#6-security
-acceptance:
-
-- The email and password form has a "Remember my email" box, unticked by default
-- Ticked, the next visit to the sign-in page in this browser shows the address filled in and the focus on the password; unticked at the next sign-in, the address is forgotten
-- Remembering the address keeps no password and does not lengthen the session
+anchors: apps/gateway/src/components/auth/SignInFields.tsx, apps/gateway/src/components/auth/PasswordForm.tsx, apps/gateway/tests/e2e/sign-in-accounts.spec.ts
 
 ### Create my account at setup knowing what each choice leaves
 
-status: proposed
+status: implemented
 requires: instance
 creates: sign-in-account
 delivers: my-first-governed-call-in-minutes
 spec: ../spec/vaubaan-gateway-07-workflows.md#71-install-an-instance
-acceptance:
-
-- The setup's second screen shows two cards: one for a Google, Microsoft or GitHub account, one for an email address and a password
-- That screen says that accounts are never merged: the same person through Google and through a password is two accounts; the sign-in page says it in one line
-- When the instance sends no mail, the key screen and the "Forgot your password?" page say that the encryption key is how a forgotten password is recovered
+anchors: apps/gateway/src/app/welcome/page.tsx, apps/gateway/src/app/(public)/login/page.tsx, apps/gateway/src/app/(public)/sign-in-account/forgot/page.tsx, apps/gateway/tests/unit/app/welcome-page.test.tsx, apps/gateway/tests/e2e/sign-in-accounts.spec.ts
 
 ## Let my agent reach the instance on my computer
 

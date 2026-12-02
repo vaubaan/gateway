@@ -15,7 +15,17 @@ import styles from '@/components/auth/auth.styles';
 import { InstalledSignIn } from '@/components/auth/InstalledSignIn';
 import { providerBrandOf } from '@/components/auth/provider-brand';
 import { BuildFooter } from '@/components/shell/BuildFooter';
-import { Button, Callout, Checkbox, Field, Input } from '@/components/ui';
+import {
+  Button,
+  Callout,
+  Card,
+  CardBody,
+  CardHeader,
+  CardTitle,
+  Checkbox,
+  Field,
+  Input,
+} from '@/components/ui';
 import { takeNotice } from '@/lib/accounts/session';
 import { currentPrincipal } from '@/lib/auth/session';
 import { isLoginErrorCode, LOGIN_ERROR_MESSAGES } from '@/server/auth';
@@ -32,6 +42,8 @@ import {
 export const dynamic = 'force-dynamic';
 
 const LOCAL_SETUP_ACTION = '/api/admin/setup/local';
+/** A card's first line sits on its top edge: the page's block spacing is for between cards. */
+const CARD_BODY = '[&>*:first-child]:mt-0';
 
 const KEY_PROBLEMS: Record<MasterKeyProblem, string> = {
   'not-confirmed': 'Tick the box once the key is in a safe place.',
@@ -53,6 +65,8 @@ export default async function WelcomePage({ searchParams }: Props) {
   const keyProblem =
     problemParam === 'not-confirmed' || problemParam === 'sign-in-again' ? problemParam : null;
   const { handoverPending } = await root.masterKey.service.state();
+  // Without mail, the key is the only way back to a forgotten password: both screens say so.
+  const sendsMail = root.auth.sendsMail;
   // Google, Microsoft and GitHub through Vaubaan's installed-app clients, when this build
   // carries them (ADR local-instance-carries-installed-oauth-clients).
   const installed = (await root.auth.signInProviders.views())
@@ -71,6 +85,12 @@ export default async function WelcomePage({ searchParams }: Props) {
             It opens a backup of your accounts if this computer is lost. Put the file in your
             password manager; you will not need it day to day.
           </AuthHeading>
+          {!sendsMail && (
+            <p className={styles.sentence} data-testid="welcome-key-recovers-password">
+              This instance sends no mail: if you forget your password, this key is how you choose a
+              new one.
+            </p>
+          )}
           {keyProblem && (
             <div className={styles.block}>
               <Callout tone="bad" title="Not yet" testId="welcome-key-problem">
@@ -100,7 +120,7 @@ export default async function WelcomePage({ searchParams }: Props) {
         <>
           <AuthHeading title="2 of 2 · Create your account">
             {installed.length > 0
-              ? `With your ${installed.map((p) => p.name).join(', ')} account, or an email and a password.`
+              ? `Choose one way to sign in. The two never merge: an account through ${installed[0]!.name} and an account with a password are two different people here, even with the same address.`
               : 'The email and the password you sign in to Vaubaan with.'}
           </AuthHeading>
           {flowFailed && (
@@ -110,9 +130,6 @@ export default async function WelcomePage({ searchParams }: Props) {
               </Callout>
             </div>
           )}
-          {installed.length > 0 && (
-            <InstalledSignIn providers={installed} purpose="setup" returnTo="/" />
-          )}
           {notice && (
             <div className={styles.block}>
               <Callout tone="bad" title={notice.title} testId="welcome-account-problem">
@@ -120,45 +137,77 @@ export default async function WelcomePage({ searchParams }: Props) {
               </Callout>
             </div>
           )}
-          <form
-            method="post"
-            action={LOCAL_SETUP_ACTION}
-            className={styles.field}
-            data-testid="welcome-account-form"
-          >
-            <Field label="Email" htmlFor="welcome-email">
-              <Input id="welcome-email" name="email" type="email" autoComplete="email" required />
-            </Field>
-            <Field
-              label="Password"
-              htmlFor="welcome-password"
-              shape={`${PASSWORD_MIN_LENGTH} characters or more`}
-            >
-              <Input
-                id="welcome-password"
-                name="password"
-                type="password"
-                autoComplete="new-password"
-                minLength={PASSWORD_MIN_LENGTH}
-                required
-              />
-            </Field>
-            <Field label="The same password again" htmlFor="welcome-password-again">
-              <Input
-                id="welcome-password-again"
-                name="password_again"
-                type="password"
-                autoComplete="new-password"
-                minLength={PASSWORD_MIN_LENGTH}
-                required
-              />
-            </Field>
-            <div className={styles.act}>
-              <Button type="submit" variant="primary" size="lg" data-testid="welcome-create">
-                Create my account
-              </Button>
-            </div>
-          </form>
+          {installed.length > 0 && (
+            <Card className={styles.block} data-testid="welcome-card-provider">
+              <CardHeader>
+                <CardTitle>With your {installed.map((p) => p.name).join(', ')} account</CardTitle>
+              </CardHeader>
+              <CardBody className={CARD_BODY}>
+                <p className={styles.sentence}>
+                  Nothing to remember here: your provider keeps the password.
+                </p>
+                <InstalledSignIn providers={installed} purpose="setup" returnTo="/" />
+              </CardBody>
+            </Card>
+          )}
+          <Card className={styles.block} data-testid="welcome-card-password">
+            <CardHeader>
+              <CardTitle>With an email address and a password</CardTitle>
+            </CardHeader>
+            <CardBody className={CARD_BODY}>
+              {!sendsMail && (
+                <p className={styles.sentence} data-testid="welcome-password-recovery">
+                  This instance sends no mail: a forgotten password is recovered with the encryption
+                  key you just kept.
+                </p>
+              )}
+              <form
+                method="post"
+                action={LOCAL_SETUP_ACTION}
+                className={styles.field}
+                data-testid="welcome-account-form"
+              >
+                <Field label="Email" htmlFor="welcome-email">
+                  <Input
+                    id="welcome-email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                  />
+                </Field>
+                <Field
+                  label="Password"
+                  htmlFor="welcome-password"
+                  shape={`${PASSWORD_MIN_LENGTH} characters or more`}
+                >
+                  <Input
+                    id="welcome-password"
+                    name="password"
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={PASSWORD_MIN_LENGTH}
+                    required
+                  />
+                </Field>
+                <Field label="The same password again" htmlFor="welcome-password-again">
+                  <Input
+                    id="welcome-password-again"
+                    name="password_again"
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={PASSWORD_MIN_LENGTH}
+                    required
+                  />
+                </Field>
+                <div className={styles.act}>
+                  <Button type="submit" variant="primary" size="lg" data-testid="welcome-create">
+                    Create my account
+                  </Button>
+                </div>
+              </form>
+            </CardBody>
+          </Card>
         </>
       )}
     </AuthPage>

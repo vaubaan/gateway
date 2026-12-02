@@ -7,6 +7,7 @@
 import Link from 'next/link';
 
 import styles from '@/components/auth/auth.styles';
+import { SignInFields } from '@/components/auth/SignInFields';
 import { Button, Field, Input } from '@/components/ui';
 import {
   FORGOT_PASSWORD_PAGE,
@@ -40,25 +41,7 @@ export function PasswordSignInForm({
     <form method="post" action={action} className={styles.field} data-testid="password-sign-in">
       <input type="hidden" name="return_to" value={returnTo} />
       <p className={styles.sentence}>{heading}</p>
-      <Field label="Email address" htmlFor="local-email">
-        <Input
-          id="local-email"
-          name="email"
-          type="email"
-          autoComplete="username"
-          required
-          autoFocus
-        />
-      </Field>
-      <Field label="Password" htmlFor="local-password">
-        <Input
-          id="local-password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          required
-        />
-      </Field>
+      <SignInFields />
       <div className={styles.act}>
         <Button type="submit" variant="primary" size="lg">
           Sign in
