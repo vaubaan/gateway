@@ -3,7 +3,7 @@ title: Run Vaubaan on my computer
 status: proposed
 actors: [developer, consultant]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-11-27
+last_reviewed: 2026-12-02
 ---
 
 # Run Vaubaan on my computer
@@ -224,6 +224,45 @@ acceptance:
 - On a Mac, from the download to my agent's first governed call takes six actions of mine: install, first access, connect an account, create the mission, add it to my agent, first call
 - It holds with a service that takes a pasted key and with one that signs in (Google, Microsoft or GitHub), and with Claude Code, Codex and Claude Desktop
 - Walked by hand with the handbook's "Test the first-call path"; the four actions after the setup are held by a test
+
+## Sign in and set up my instance without a doubt
+
+The sign-in page and the setup's screens say which way in is which, and what each choice leaves.
+
+### Recognise each sign-in provider by its own logo
+
+status: proposed
+requires: instance
+spec: ../spec/style-guide.md#1-the-attention-budget
+acceptance:
+
+- The Google, Microsoft and GitHub buttons of the sign-in page and of the setup carry the provider's official logo, in its own colours, before "Continue with …"
+- A sign-in provider an administrator configured shows the same logo when its issuer is Google, Microsoft Entra ID or GitHub; any other shows its name alone
+- The logos keep their colours in both themes and the buttons keep their accessible names
+
+### Keep my email address on the sign-in page
+
+status: proposed
+requires: sign-in-account
+spec: ../spec/vaubaan-gateway-06-security.md#6-security
+acceptance:
+
+- The email and password form has a "Remember my email" box, unticked by default
+- Ticked, the next visit to the sign-in page in this browser shows the address filled in and the focus on the password; unticked at the next sign-in, the address is forgotten
+- Remembering the address keeps no password and does not lengthen the session
+
+### Create my account at setup knowing what each choice leaves
+
+status: proposed
+requires: instance
+creates: sign-in-account
+delivers: my-first-governed-call-in-minutes
+spec: ../spec/vaubaan-gateway-07-workflows.md#71-install-an-instance
+acceptance:
+
+- The setup's second screen shows two cards: one for a Google, Microsoft or GitHub account, one for an email address and a password
+- That screen says that accounts are never merged: the same person through Google and through a password is two accounts; the sign-in page says it in one line
+- When the instance sends no mail, the key screen and the "Forgot your password?" page say that the encryption key is how a forgotten password is recovered
 
 ## Let my agent reach the instance on my computer
 

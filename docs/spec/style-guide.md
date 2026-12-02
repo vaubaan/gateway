@@ -37,7 +37,9 @@ Binding on every default view, at 1440×900.
 4. **Whitespace before borders**: rows with hairlines, not cards; a filled box **once per page at
    most**, for what needs the person.
 5. **Nothing decorative**: no zebra, double separator, decorative icon, uppercase tracked label,
-   repeated unit, or bar restating its number.
+   repeated unit, or bar restating its number. A brand's mark is not decoration: the service mark
+   beside a service's name, and a sign-in provider's own logo, in its own colours, on its "Continue
+   with …" button.
 6. **Four text sizes, two weights.** Sentence case. Prose under ~75 characters a line.
 7. **One accent colour**, for the primary action, links and what waits for the person's answer
    (with its own shape, which links never have). **Status colour only where a status differs from

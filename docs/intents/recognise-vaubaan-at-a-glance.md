@@ -3,7 +3,7 @@ title: Recognise Vaubaan at a glance
 status: proposed
 actors: [developer, consultant]
 spec: ../spec/style-guide.md
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-02
 ---
 
 # Recognise Vaubaan at a glance
@@ -41,3 +41,15 @@ acceptance:
 - Dialogs, menus, tabs, toasts and form controls of `components/ui` are built on the shared primitives, behind the same exports
 - The `/design` gallery shows every component in every state in both themes, and its browser test passes
 - Escape, focus trap and focus return behave as before in every dialog and menu
+
+## Recognise the V on every square icon
+
+status: proposed
+requires: token
+spec: ../spec/style-guide.md#3-tokens
+acceptance:
+
+- On the touch icon of the site and of the interface, the install and notification icon, the desktop app's icon and Vaubaan's own service mark, the Trace V spans about three quarters of the square
+- The desktop app's icon is the V on a rounded light tile, not a bare mark
+- Vaubaan's service mark draws the Trace V of `lib/brand.ts`, not the former V
+- Each square icon has its SVG source committed beside its PNG
