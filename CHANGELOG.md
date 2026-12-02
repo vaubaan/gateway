@@ -9,6 +9,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+## [2.0.0-alpha.35] - 2026-12-02
+
 ### Added
 
 - **How long a sign-in lasts is a setting**: 24 hours by default, from 1 to 720 hours on Setup
@@ -32,25 +34,23 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   read; pausing; daily budgets and bids changed only within the ceilings the owner sets on each ad
   account (`max_daily_budget`, `max_bid`, in major units of its currency, empty at discovery);
   campaigns created paused; activation under the highest permission. The token never reaches the
-  agent. Published by the catalog, not yet listed in `catalog-versions.json`.
+  agent. Published by the catalog.
 - **Brevo plugin 0.1.0** (`brevo`), email only: an API key, one resource per sending domain and per
   contact list. Transactional emails held by their worst recipient against the domain's zone lists
   (Resend's model; an external send only from a staging or dev domain), batches of up to 100
   versions under a permission of their own, contacts and list membership, campaigns drafted to one
-  list and sent under the highest risk. Published by the catalog, not yet listed in
-  `catalog-versions.json`.
+  list and sent under the highest risk. Published by the catalog.
 - **Mux plugin 0.1.0** (`mux`): an access token over one Mux environment, the account's one
   resource; videos, uploads, live streams and playback metrics to read, with every stream key
   withheld; a video imported from an https URL, a playback id added (public under a permission of
   its own) or removed, a video deleted (irreversible, its own permission), live streams created,
-  enabled, disabled, reset and deleted. Published by the catalog, not yet listed in
-  `catalog-versions.json`.
+  enabled, disabled, reset and deleted. Published by the catalog.
 - **PostHog plugin 0.1.0** (`posthog`): a personal API key in the US or EU region, one resource per
   project; dashboards, insights, experiments and error issues to read, SQL over the raw events
   under a permission of its own (personal data), insights, dashboards and annotations to save, and
   feature flags to change or delete under their own permissions. The tools call PostHog's REST API
   under the names of PostHog's MCP tools (ADR posthog-tools-from-the-rest-api). Published by the
-  catalog, not yet listed in `catalog-versions.json`.
+  catalog.
 - **Connecting an account from an agent is a permission a person sets per mission.** The import
   route is decided like a tool call: the permission **Connect an account in my name**
   (`vaubaan.account-connect`, row 2: the gateway then holds a key acting as the person), in the
@@ -3694,7 +3694,8 @@ permission Workflows …`, with nothing sent to GitHub (it used to be stored at 
   package with a review date, and an audit that printed nothing is a broken gate, not a
   pass.
 
-[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.34...HEAD
+[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.35...HEAD
+[2.0.0-alpha.35]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.34...v2.0.0-alpha.35
 [2.0.0-alpha.34]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.33...v2.0.0-alpha.34
 [2.0.0-alpha.33]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.32...v2.0.0-alpha.33
 [2.0.0-alpha.32]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.31...v2.0.0-alpha.32

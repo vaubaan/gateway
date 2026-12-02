@@ -31,12 +31,7 @@ const repositoryVersion = (id: string): string | undefined => {
  * the catalog can sign them, and `release:prepare` lists them at the first
  * gateway release after that.
  */
-const AWAITING_FIRST_CATALOG_RELEASE: ReadonlySet<string> = new Set([
-  'brevo',
-  'meta-ads',
-  'mux',
-  'posthog',
-]);
+const AWAITING_FIRST_CATALOG_RELEASE: ReadonlySet<string> = new Set<string>([]);
 
 describe('the catalog versions this release knows', () => {
   it('pins each archive by its sha256', () => {
