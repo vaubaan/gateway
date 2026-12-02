@@ -16,6 +16,9 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   Google, Microsoft Entra ID or GitHub.
 - **"Remember my email"** on the sign-in form, unticked by default: the address is kept in this
   browser and fills the field at the next visit. It keeps no password and lengthens no session.
+- **The V fills about three quarters of every square icon**: the touch icon of the site and the
+  interface, the install and notification icon, and the desktop app's icon, now a rounded light
+  tile. Vaubaan's own service mark draws the Trace V (Vaubaan plugin 0.7.1).
 - **The setup's account screen in two cards**, a provider's account or an email and a password,
   saying the two never merge; the sign-in page says it in one line. Without mail, the key screen
   and the password card say the encryption key is how a forgotten password is recovered.

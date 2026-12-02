@@ -17,6 +17,12 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const APP = resolve(HERE, '../../..');
 const SITE = resolve(HERE, '../../../../website');
 
+/** Width and height read from a PNG's header. */
+function pngSize(path: string): [number, number] {
+  const bytes = readFileSync(path);
+  return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+}
+
 describe('the Trace brand in the app', () => {
   it('draws the symbol of the site', () => {
     const lockup = readFileSync(resolve(SITE, 'src/components/Lockup.tsx'), 'utf8');
@@ -39,8 +45,27 @@ describe('the Trace brand in the app', () => {
         readFileSync(resolve(SITE, 'src/app', name)),
       );
     }
-    expect(readFileSync(resolve(APP, 'public/logo-vaubaan.svg'))).toEqual(
-      readFileSync(resolve(SITE, 'src/app/icon.svg')),
-    );
+  });
+
+  it('fills about three quarters of every square tile with the V', () => {
+    // [source, side of the tile]: the touch icon, the install and notification icon, and
+    // the desktop app's rounded tile (824 of its 1024 canvas, Apple's grid).
+    const tiles: [string, number][] = [
+      [resolve(SITE, 'brand/apple-touch-icon.svg'), 180],
+      [resolve(APP, 'public/logo-vaubaan.svg'), 512],
+      [resolve(APP, '../desktop/icon.svg'), 824],
+    ];
+    for (const [path, side] of tiles) {
+      const svg = readFileSync(path, 'utf8');
+      expect(svg).toContain(`d="${TRACE}"`);
+      // The V spans 60 units of its 64-unit grid.
+      const scale = Number(svg.match(/scale\(([\d.]+)\)/)?.[1]);
+      expect((60 * scale) / side).toBeCloseTo(0.75, 2);
+    }
+  });
+
+  it('renders each tile at its size', () => {
+    expect(pngSize(resolve(APP, 'public/logo-vaubaan.png'))).toEqual([512, 512]);
+    expect(pngSize(resolve(APP, 'src/app/apple-icon.png'))).toEqual([180, 180]);
   });
 });

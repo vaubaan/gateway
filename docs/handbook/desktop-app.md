@@ -4,7 +4,7 @@ tracks:
   - apps/desktop/
   - .github/workflows/desktop.yml
   - apps/website/src/site/desktop-update.ts
-last_reviewed: 2026-11-27
+last_reviewed: 2026-12-02
 ---
 
 # Desktop app — handbook
@@ -44,6 +44,7 @@ Intent: [run Vaubaan on my computer](../intents/run-vaubaan-on-my-computer.md).
 - **A killed shell leaves its server running** (SIGTERM or a crash skips the exit hook): the next start reads `gateway.pid` in the data folder and stops that process, only if its command line is this app's `server.js`, before choosing a port.
 - **The crate does not compile on Linux without a macOS SDK** (`objc2-exception-helper` needs Apple's headers): the macOS job is the compiler. Run it by hand (Actions › desktop › Run workflow) before pushing a change to `main.rs`.
 - **argon2 ships no darwin-x64 prebuild**: on an Intel Mac npm compiles it into `build/Release/`, which `next.config.ts` traces; `assemble.mjs` fails when neither binary is in the tree.
+- **The icon is generated in CI**: `tauri icon` turns `apps/desktop/icon.svg` (the V on a rounded paper tile, Apple's 824-in-1024 grid) into `src-tauri/icons/`, which is never committed. Change the SVG, not the icons.
 - **Node is a resource, not a sidecar** (`resources/runtime/node`, not Tauri's `externalBin`): a binary in `Contents/MacOS` is taken for an app of the bundle and shows in the Dock as `node` with a terminal icon.
 - **The app bundler drops symbolic links**: Next's standalone output links `apps/gateway/.next/node_modules/<package>-<hash>` to each external package (better-sqlite3, argon2, ssh2). `assemble.mjs` (`replaceLinks`) turns each into a package re-exporting the real one; without it the gateway stops at boot with `Cannot find module 'better-sqlite3-<hash>'`.
 - **Notarization refuses any unsigned Mach-O**: the job signs every Mach-O file of the resources (found with `file`, not by extension: a `.dylib` beside an addon counts) and the Node binary (with `entitlements.plist`: JIT) before the bundler signs the app.

@@ -44,12 +44,7 @@ acceptance:
 
 ## Recognise the V on every square icon
 
-status: proposed
+status: implemented
 requires: token
 spec: ../spec/style-guide.md#3-tokens
-acceptance:
-
-- On the touch icon of the site and of the interface, the install and notification icon, the desktop app's icon and Vaubaan's own service mark, the Trace V spans about three quarters of the square
-- The desktop app's icon is the V on a rounded light tile, not a bare mark
-- Vaubaan's service mark draws the Trace V of `lib/brand.ts`, not the former V
-- Each square icon has its SVG source committed beside its PNG
+anchors: apps/website/brand/apple-touch-icon.svg, apps/website/src/app/apple-icon.png, apps/gateway/src/app/apple-icon.png, apps/gateway/public/logo-vaubaan.svg, apps/gateway/public/logo-vaubaan.png, apps/desktop/icon.svg, plugins/vaubaan/src/icon.ts, apps/gateway/tests/unit/app/trace-mark.test.ts

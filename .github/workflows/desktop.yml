@@ -132,7 +132,7 @@ jobs:
 
       - name: Icons
         working-directory: apps/desktop/src-tauri
-        run: npx --yes "$TAURI_CLI" icon ../../gateway/src/app/icon.svg --output icons
+        run: npx --yes "$TAURI_CLI" icon ../icon.svg --output icons
 
       - name: Signing keychain
         id: signing

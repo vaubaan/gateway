@@ -21,7 +21,7 @@ tracks:
   - apps/website/next.config.ts
   - apps/website/package.json
   - apps/website/tests/unit/site/
-last_reviewed: 2026-11-24
+last_reviewed: 2026-12-02
 ---
 
 # The public site — handbook
@@ -86,7 +86,7 @@ How `apps/website` builds vaubaan.com from the repository at build time, and rea
 - **No theme toggle on purpose**: dark follows `prefers-color-scheme` through the tokens' own media block (and the drawings' `<picture>`). **Never write a `dark:` utility**: Tailwind's `dark` variant matches `.dark` or `[data-theme='dark']` only, which the site never sets (a test refuses it in `globals.css`).
 - **Tailwind's preflight removes the browser's defaults** (heading sizes, list markers, margins): Markdown and MDX render plain elements without classes, so `.prose` in `globals.css` gives them back; the plugin page's shared sheet was written over the defaults, so its lists get `list-style`/`padding-left: revert` (in the base layer, which the unlayered shared sheet overrides where it sets its own). A new element in hand-written MDX (a `<dl>`, an image) may need a `.prose` rule.
 - **Fonts are Geist through `geist/font`** (`layout.tsx`, the classes on `<html>` set `--font-geist-sans`/`-mono`, which the tokens read): self-hosted under `/_next/static/media`, nothing from a third party. The site's mono is `--site-mono`, handed to the plugin page as `--pp-font-mono`.
-- **The mark, favicon and social card**: `components/Lockup.tsx` (inline, `currentColor`), `app/icon.svg` (adapts to the scheme), `app/apple-icon.png` (180) and `app/opengraph-image.png` (1200×630, alt text beside it) are Next's file conventions, not `public/` (which the generator empties). The PNGs are renders of the SVG sources in `apps/website/brand/` (the social card set in Geist): re-render them with a headless Chromium at their size when a source changes.
+- **The mark, favicon and social card**: `components/Lockup.tsx` (inline, `currentColor`), `app/icon.svg` (adapts to the scheme), `app/apple-icon.png` (180) and `app/opengraph-image.png` (1200×630, alt text beside it) are Next's file conventions, not `public/` (which the generator empties). The PNGs are renders of the SVG sources in `apps/website/brand/` (the social card set in Geist): re-render them at their size when a source changes (headless Chromium, or `sharp` from `node_modules`, which needs no system library). The touch icon is the V at three quarters of its square (`trace-mark.test.ts`); the gateway serves the same PNG.
 - **A `[data-project]` element takes no display utility**: the switch's rules are unlayered, so `display: none` and `display: revert` override it; wrap the flex or grid inside.
 - **A new product page** is four places: its entry in `PRODUCT_PAGES` (or `build-site.ts` for a page of its own), its route under `app/`, its path in `TWINNED` (`site/routing.ts`) and in the `Vary` source of `next.config.ts`; `site.test.ts` lists the pages it expects.
 - **A drawing's text that names a permission comes from `SHORT`**: a permission added to one of the five catalogs stops `gen.py` (`no short name for …`) until it has one.
