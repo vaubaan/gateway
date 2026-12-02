@@ -212,9 +212,8 @@ export default async function LoginPage({ searchParams }: Props) {
               );
             })}
             {signInProviders.length > 1 && (
-              <p className={`${styles.muted} m-0 basis-full`} data-testid="no-merge">
-                Each way in is its own account: the same address through two of them is two people
-                here, never merged.
+              <p className={`${styles.muted} m-0 basis-full`} data-testid="one-sign-in-method">
+                One sign-in method per account — your choice is final.
               </p>
             )}
             {bootstrap.status === 'active' && (

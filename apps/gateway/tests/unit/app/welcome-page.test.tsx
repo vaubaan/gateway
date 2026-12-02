@@ -2,8 +2,8 @@
  * The setup of a local instance, as its two screens read (intent "Create my account at
  * setup knowing what each choice leaves"): the key screen says the key recovers a
  * forgotten password when the instance sends no mail; the account screen shows one card
- * for Google, Microsoft or GitHub and one for an email and a password, and says the two
- * never merge. The page is called as the plain async function it is, over the real
+ * for Google, Microsoft or GitHub and one for an email and a password, and says an account
+ * has one sign-in method, chosen for good. The page is called as the plain async function it is, over the real
  * composition root in local mode; only `next/headers` is replaced.
  */
 import { randomBytes } from 'node:crypto';
@@ -86,11 +86,11 @@ describe('the setup of a local instance that sends no mail', () => {
     expect(text(html)).toContain('if you forget your password, this key is how you choose');
   });
 
-  it('shows two cards, says the two ways in never merge, and how a password is recovered', async () => {
+  it('shows two cards, says an account has one sign-in method, chosen for good, and how a password is recovered', async () => {
     await root.masterKey.service.confirmHandover();
     const html = await welcome();
     expect(text(html)).toContain('2 of 2');
-    expect(text(html)).toContain('The two never merge');
+    expect(text(html)).toContain('One sign-in method per account — your choice is final.');
     const provider = html.indexOf('data-testid="welcome-card-provider"');
     const password = html.indexOf('data-testid="welcome-card-password"');
     expect(provider).toBeGreaterThan(-1);

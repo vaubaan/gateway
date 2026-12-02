@@ -120,7 +120,7 @@ export default async function WelcomePage({ searchParams }: Props) {
         <>
           <AuthHeading title="2 of 2 · Create your account">
             {installed.length > 0
-              ? `Choose one way to sign in. The two never merge: an account through ${installed[0]!.name} and an account with a password are two different people here, even with the same address.`
+              ? 'Choose how you sign in. One sign-in method per account — your choice is final.'
               : 'The email and the password you sign in to Vaubaan with.'}
           </AuthHeading>
           {flowFailed && (

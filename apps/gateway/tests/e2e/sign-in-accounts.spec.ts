@@ -162,8 +162,10 @@ test('an invited person creates a sign-in account on the link, signs in, enrols 
   // "Remember my email", unticked by default: ticked at a sign-in, the next visit in this
   // browser fills the address and puts the focus on the password; unticked, it is forgotten.
   await page.goto('/login');
-  // Two ways in: the page says they never merge.
-  await expect(page.getByTestId('no-merge')).toContainText('never merged');
+  // Two ways in: the page says an account has one, chosen for good.
+  await expect(page.getByTestId('one-sign-in-method')).toContainText(
+    'One sign-in method per account — your choice is final.',
+  );
   const remember = page.getByTestId('remember-email');
   await expect(remember).not.toBeChecked();
   await expect(page.getByLabel('Email address')).toHaveValue('');
