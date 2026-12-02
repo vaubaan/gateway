@@ -281,3 +281,45 @@ covers every such tool with one call per account; the merge stays a proposed int
 #### The first account of the service by default
 
 An agent would act on the wrong repository without being told.
+
+## Amendment 2026-12-02 (proposed): a Supabase token over chosen projects
+
+### Context
+
+Supabase's token screen offers Resource access › Project: the organization, then the projects the
+token reaches, with a permission preset (Full access) and an expiry (Expires in). The guide asked
+for the whole organization, and the check at paste read `GET /v1/organizations`, which needs the
+Organizations permission. A token limited to two projects was refused there with Supabase's own
+403, as the operator reported on 2026-12-01.
+
+### Decision
+
+Pending the owner's confirmation: the Supabase guide applies the 2026-11-13 amendment, as GitHub
+does. It asks for Resource access › Project with the projects the missions will use, the Full
+access preset (each mission narrows) and Projects (account-wide) at Read only. The check at paste
+lists the projects the token reaches and names the account after them, or after its organizations
+when Supabase lets it read them; a token that reaches no project is refused, saying what to choose.
+Discovery names a project's organization when it can and leaves it out on a 403.
+
+### Consequences
+
+- No new alternative and no new field: an account over the whole organization keeps working, and
+  its account name stays the organizations'.
+- A project left out of the token is not a resource; a mission needing it means an edited token at
+  Supabase (or a new one) and a reconnect.
+- A project's display name loses its `Organization / ` prefix when the organizations cannot be
+  read: `project_ref` then matches the bare project name.
+- To be confirmed with a real token: that `GET /v1/projects` lists the chosen projects to a token
+  without Organizations. If it does not, the projects' refs are typed at connect instead.
+
+### Rejected alternatives
+
+#### Keep the whole organization
+
+The token covers every project of the organization, production included, wider than any mission;
+the person who limits it to two projects is refused for being careful.
+
+#### Ask for Organizations at Read only too
+
+One more permission for a name on the account page, and Supabase may refuse it to a token limited
+to projects: the projects already name the account.
