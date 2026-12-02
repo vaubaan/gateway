@@ -55,6 +55,15 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Fixed
 
+- **A Supabase token limited to chosen projects connects (plugin 6.5.0).** The check at paste read
+  the organizations, which such a token may not (Supabase answered 403), and the guide asked for
+  the whole organization. The check now lists the projects the token reaches and names the account
+  after them when the organizations are refused; a token that reaches no project is refused,
+  saying to choose the projects under Resource access and Projects (account-wide) at Read only.
+  Discovery names each project alone in that case. The guide follows Supabase's token screen:
+  Resource access › Project with the projects the agents will use, the Full access preset, Expires
+  in, and the permission names Supabase gives (Projects (account-wide) added; `list_buckets` under
+  Storage, not Storage config).
 - **Vercel 4.4.0 is withdrawn: plugin 4.4.1 is 4.3.1 again.** 4.4.0 answered a report that was about
   a Supabase token, not a Vercel one: its check of a token limited to chosen projects, its REST-only
   mode for such an account and its "Full access" guide are removed, never tried against Vercel.

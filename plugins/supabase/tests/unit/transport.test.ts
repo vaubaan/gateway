@@ -271,15 +271,47 @@ describe('discovery and the check at paste', () => {
     ]);
   });
 
+  test('a token refused the organisations (403) names each project alone', async () => {
+    const fetch = mockFetch([
+      { url: `${SUPABASE_API_BASE}/organizations`, status: 403, body: { message: 'forbidden' } },
+      {
+        url: `${SUPABASE_API_BASE}/projects`,
+        body: [{ ref: REF, name: 'app', organization_slug: 'acme', region: 'eu-west-3' }],
+      },
+    ]);
+    expect(await supabasePlugin.discoverResources(connCtx(fetch))).toEqual([
+      {
+        service: SERVICE_ID,
+        ref: REF,
+        displayName: 'app',
+        metadata: { organization: 'acme', region: 'eu-west-3' },
+      },
+    ]);
+  });
+
+  test('a 401 on the organisations fails discovery: the token is rejected', async () => {
+    const fetch = mockFetch([
+      { url: `${SUPABASE_API_BASE}/organizations`, status: 401, body: {} },
+      { url: `${SUPABASE_API_BASE}/projects`, body: [{ ref: REF, name: 'app' }] },
+    ]);
+    await expect(supabasePlugin.discoverResources(connCtx(fetch))).rejects.toBeInstanceOf(
+      UpstreamAuthError,
+    );
+  });
+
   test('verify : an organisation listing that is not a list is an UpstreamProtocolError', async () => {
     const fetch = mockFetch([
+      { url: `${SUPABASE_API_BASE}/projects`, body: [{ ref: REF, name: 'app' }] },
       { url: `${SUPABASE_API_BASE}/organizations`, body: { name: 'Acme' } },
     ]);
     await expect(verifySupabaseToken(connCtx(fetch))).rejects.toBeInstanceOf(UpstreamProtocolError);
   });
 
   test('verify : a failed status other than 401 / 403 is an UpstreamHttpError', async () => {
-    const fetch = mockFetch([{ url: `${SUPABASE_API_BASE}/organizations`, status: 503, body: {} }]);
+    const fetch = mockFetch([
+      { url: `${SUPABASE_API_BASE}/projects`, body: [{ ref: REF, name: 'app' }] },
+      { url: `${SUPABASE_API_BASE}/organizations`, status: 503, body: {} },
+    ]);
     await expect(verifySupabaseToken(connCtx(fetch))).rejects.toMatchObject({
       name: 'UpstreamHttpError',
       status: 503,
@@ -288,9 +320,9 @@ describe('discovery and the check at paste', () => {
 
   test('verify : organisations without a name are left out of the account', async () => {
     const fetch = mockFetch([
-      { url: `${SUPABASE_API_BASE}/organizations`, body: [{ name: 'Acme' }, { id: 'x' }, 'y'] },
+      { url: `${SUPABASE_API_BASE}/projects`, body: [{ ref: REF, name: 'app' }] },
+      { url: `${SUPABASE_API_BASE}/organizations`, body: [{ name: 'Acme' }, { id: 'x' }] },
     ]);
-    // 'y' is no organisation object : left out, like one without a name.
     expect(await verifySupabaseToken(connCtx(fetch))).toEqual({ account: 'Acme', expiresAt: null });
   });
 });

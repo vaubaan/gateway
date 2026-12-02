@@ -740,7 +740,7 @@ export const SUPABASE_TOOL_NAMES: ReadonlySet<string> = new Set(supabaseTools.ma
  * The tools that reach a project's data plane (`{ref}.supabase.co`, GoTrue
  * admin and Storage) with its `service_role` key, read through the Management
  * API for the call : `execute` routes them there, and the credential guide
- * asks for the `API Keys` and `API Key Secrets` permissions on their behalf.
+ * asks for the `API keys` and `API key secrets` permissions on their behalf.
  */
 export const SUPABASE_DATA_PLANE_TOOLS: readonly SupabaseToolName[] = [
   TOOL.listUsers,

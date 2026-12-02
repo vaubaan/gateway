@@ -3,7 +3,7 @@ title: Supabase plugin
 tracks:
   - plugins/supabase/src/
   - plugins/supabase/README.md
-last_reviewed: 2026-11-26
+last_reviewed: 2026-12-02
 ---
 
 # Supabase plugin — handbook
@@ -94,6 +94,8 @@ labelled `preview` by the plugin.
 
 - A project's name is the discovered display name, `Organization / project`
   (`discoverSupabaseResources`), not Supabase's bare project name: `app` does not match `Acme / app`.
+  Under a token refused the organizations (403) it is the bare project name, so a reconnect with a
+  wider token renames the resources.
 - `get_anon_key` stays priced as `supabase.read-data` (decided 2026-11-01): the anon key is public by
   design and opens only what RLS allows; a leaf of its own would price a public value as a secret.
 - Known limits by construction: a recognised statement can evaluate an existing function
@@ -105,10 +107,19 @@ labelled `preview` by the plugin.
 ## Outside the repo
 
 - A Management API **personal access token** (`sbp_…`), scoped (a "Legacy" token has full account
-  access). Dashboard permissions per tool group: Project Settings, API Keys, API Key Secrets (the
-  data plane reads the service role key), Database, Migrations, Advisors, Branching (also read by
-  discovery), Storage Config, Auth Config, Edge Functions, Secrets; the last three and Branching
-  not confirmed endpoint by endpoint (the OpenAPI names `branching_development_*`).
+  access). The guide asks for Resource access › Project with the projects the missions will use and
+  the Full access preset; the person picks Expires in, which the gateway cannot read back. Each
+  permission carries Supabase's own name (token screen and personal-access-tokens guide, read
+  2026-12-02): Projects (account-wide) (discovery's `GET /v1/projects`), Project settings, API keys,
+  API key secrets (the data plane reads the service role key), Database, Migrations, Development
+  branches (also read by discovery), Advisors, Storage (`list_buckets`), Storage config, Auth
+  config, Edge Functions, Edge function secrets. Organizations is not asked for: it only names the
+  account.
+- **The check at paste** lists `GET /v1/projects` (a 403 there, or no project with a ref, is a
+  `CredentialRefusal` saying what to choose) and `GET /v1/organizations`, whose 403 a token limited
+  to projects gets: the account is then named after its projects. A 401 on either is a rejected
+  token. Not yet tried with a real token limited to projects
+  ([ADR amendment 2026-12-02](../../decisions/one-place-to-authorize-services-token-first.md)).
 
 ## Debug
 

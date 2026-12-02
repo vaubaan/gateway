@@ -76,7 +76,7 @@ import {
   resolveProjectRef,
   type ToolIdentifiers,
 } from './classify.ts';
-import { supabaseBearerOf } from './credential.ts';
+import { supabaseBearerOf, supabaseOrganizations } from './credential.ts';
 import { SERVICE_ID, SUPABASE_API_BASE, TOOL, projectUrl } from './identity.ts';
 import { projectRefIdent, tableSchemas } from './identifiers.ts';
 import { redactAuthConfig, redactBranchConfig, redactFunctionSecrets } from './redact.ts';
@@ -146,17 +146,18 @@ interface SupabaseCall {
  * One `Resource` per project the token can reach, across every organization
  * of the connected account. The Management API returns the whole list in one
  * answer (no paging) ; the plugin caps it at `MAX_DISCOVERED_PROJECTS` and
- * warns through the logger when the cap truncates. The owner labels `env`
- * on the account page.
+ * warns through the logger when the cap truncates. A token that may not read
+ * the organizations (403 : one limited to chosen projects) names its projects
+ * without them. The owner labels `env` on the account page.
  */
 export async function discoverSupabaseResources(ctx: AccountContext): Promise<readonly Resource[]> {
   const token = supabaseBearerOf(SERVICE_ID, ctx.credential);
   const [organizations, projects] = await Promise.all([
-    managementJson(ctx, token, '/organizations', isRecordList),
+    supabaseOrganizations(ctx, token),
     managementJson(ctx, token, '/projects', isRecordList),
   ]);
   const orgNames = new Map<string, string>();
-  for (const org of organizations) {
+  for (const org of organizations ?? []) {
     const name = stringField(org, 'name');
     if (!name) continue;
     for (const key of [stringField(org, 'id'), stringField(org, 'slug')]) {
@@ -185,7 +186,8 @@ export async function discoverSupabaseResources(ctx: AccountContext): Promise<re
   const discovered = all.slice(0, MAX_DISCOVERED_PROJECTS).map(({ ref, project }) => {
     const orgKey =
       stringField(project, 'organization_slug') ?? stringField(project, 'organization_id') ?? null;
-    const orgName = orgKey ? (orgNames.get(orgKey) ?? orgKey) : null;
+    // Organizations unreadable (403) : the project is named alone, never after a bare key.
+    const orgName = orgKey && organizations ? (orgNames.get(orgKey) ?? orgKey) : null;
     const name = stringField(project, 'name') ?? ref;
     const region = stringField(project, 'region');
     const status = stringField(project, 'status');

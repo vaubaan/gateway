@@ -38,25 +38,77 @@ describe('supabase token — the declaration', () => {
 });
 
 describe('supabase token — verify at paste', () => {
+  const projects = (body: unknown, status = 200) => ({
+    method: 'GET',
+    url: `${SUPABASE_API_BASE}/projects`,
+    status,
+    body,
+  });
+  const organizations = (body: unknown, status = 200) => ({
+    method: 'GET',
+    url: `${SUPABASE_API_BASE}/organizations`,
+    status,
+    body,
+  });
+
   test('the organisations it reaches name the account; no expiry is exposed', async () => {
     const fetch = mockFetch([
-      {
-        method: 'GET',
-        url: `${SUPABASE_API_BASE}/organizations`,
-        body: [{ name: 'Acme' }, { name: 'Side' }, { name: 'Third' }, { name: 'Fourth' }],
-      },
+      projects([{ ref: REF, name: 'app' }]),
+      organizations([{ name: 'Acme' }, { name: 'Side' }, { name: 'Third' }, { name: 'Fourth' }]),
     ]);
     expect(await verifySupabaseToken(ctx(fetch))).toEqual({
       account: 'Acme, Side, Third and 1 more',
       expiresAt: null,
     });
-    expect(fetch.calls[0]!.headers.authorization).toBe(`Bearer ${PAT}`);
+    expect(fetch.calls.map((c) => c.headers.authorization)).toEqual([
+      `Bearer ${PAT}`,
+      `Bearer ${PAT}`,
+    ]);
   });
 
-  test('a rejected token is an UpstreamAuthError', async () => {
+  test('a token limited to chosen projects, refused the organisations, is named after its projects', async () => {
     const fetch = mockFetch([
-      { method: 'GET', url: `${SUPABASE_API_BASE}/organizations`, status: 401, body: {} },
+      projects([
+        { ref: REF, name: 'app' },
+        { ref: 'abcdefghijklmnopqrst', name: 'app-staging' },
+      ]),
+      organizations({ message: 'forbidden' }, 403),
     ]);
+    expect(await verifySupabaseToken(ctx(fetch))).toEqual({
+      account: 'app, app-staging',
+      expiresAt: null,
+    });
+  });
+
+  test('a project without a name is named by its ref', async () => {
+    const fetch = mockFetch([projects([{ ref: REF }]), organizations({}, 403)]);
+    expect(await verifySupabaseToken(ctx(fetch))).toEqual({ account: REF, expiresAt: null });
+  });
+
+  test.each<[string, unknown, number]>([
+    ['lists no project', [], 200],
+    ['lists only projects without a ref', [{ name: 'app' }], 200],
+    ['may not list projects', { message: 'forbidden' }, 403],
+  ])('a token that %s is refused, saying what to choose at Supabase', async (_l, body, status) => {
+    const fetch = mockFetch([projects(body, status), organizations([{ name: 'Acme' }])]);
+    const refusal = verifySupabaseToken(ctx(fetch));
+    await expect(refusal).rejects.toMatchObject({ name: 'CredentialRefusal' });
+    await expect(refusal).rejects.toThrow(
+      /reaches no project.*Resource access.*Projects \(account-wide\) at Read only/,
+    );
+    // The plugin's own sentence: the host writes "Supabase:" before it, once.
+    await expect(refusal).rejects.not.toThrow(/^Supabase/);
+  });
+
+  test('a rejected token is an UpstreamAuthError, not a refusal of the plugin', async () => {
+    const fetch = mockFetch([projects({}, 401), organizations({}, 401)]);
+    const failure = verifySupabaseToken(ctx(fetch));
+    await expect(failure).rejects.toBeInstanceOf(UpstreamAuthError);
+    await expect(failure).rejects.not.toMatchObject({ name: 'CredentialRefusal' });
+  });
+
+  test('a 401 on the organisations is a rejected token too', async () => {
+    const fetch = mockFetch([projects([{ ref: REF, name: 'app' }]), organizations({}, 401)]);
     await expect(verifySupabaseToken(ctx(fetch))).rejects.toBeInstanceOf(UpstreamAuthError);
   });
 });
