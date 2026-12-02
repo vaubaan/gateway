@@ -252,6 +252,19 @@ delivers: my-first-governed-call-in-minutes
 spec: ../spec/vaubaan-gateway-07-workflows.md#71-install-an-instance
 anchors: apps/gateway/src/app/welcome/page.tsx, apps/gateway/src/app/(public)/login/page.tsx, apps/gateway/src/app/(public)/sign-in-account/forgot/page.tsx, apps/gateway/tests/unit/app/welcome-page.test.tsx, apps/gateway/tests/e2e/sign-in-accounts.spec.ts
 
+### Stay signed in for as long as the instance says
+
+status: proposed
+requires: instance
+creates: web-session
+spec: ../spec/vaubaan-gateway-06-security.md#6-security
+acceptance:
+
+- A session lasts 24 hours from the sign-in whatever I do, and an hour without use no longer signs me out
+- An administrator sets the lifetime on Setup, from 1 to 720 hours; a shorter one ends the older sessions at their next request
+- When the configuration file sets `sessions.lifetime_hours`, Setup shows it read-only and says the file decides
+- Handing over the master key still asks a sign-in of less than ten minutes
+
 ## Let my agent reach the instance on my computer
 
 status: proposed

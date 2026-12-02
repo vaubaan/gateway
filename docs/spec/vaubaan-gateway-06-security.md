@@ -55,8 +55,10 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
   kept, its sessions ended); the key never leaves the browser (it proves holding it against a
   single-use challenge); the act is audited, mailed to the administrators when the instance sends
   mail, and shown on every page for thirty days.
-- **Web sessions** are bound to the instance's origin and last 8 hours at most, 1 hour idle; a
-  person, or an administrator for them, can end all their sessions at once. Every mutation requires
+- **Web sessions** are bound to the instance's origin and last a fixed time after the sign-in,
+  24 hours unless an administrator sets another (1 to 720 hours; the configuration file wins);
+  use does not lengthen a session and inactivity does not end it. A person, or an administrator
+  for them, can end all their sessions at once. Every mutation requires
   a valid session and an origin check.
 - **No self-lockout**: unmaking an administrator, deactivating a person, switching off or removing a
   sign-in provider are refused when they would leave no administrator a way in.

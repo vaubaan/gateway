@@ -44,3 +44,14 @@ Revocation needs a denylist anyway and the cookie would carry claims; one indexe
 ### Revoking the bootstrap token on any sign-in, or only by hand
 
 The first lets a non-operator lock the instance; the second leaves a live super-credential.
+
+## Amendment 2026-12-02 — one session lifetime, 24 hours by default, set by an administrator
+
+Operator decision: the password was asked too often. A web session now lasts one lifetime from its
+sign-in, 24 hours unless an administrator sets another on Setup (1 to 720 hours), which the
+configuration file's `sessions.lifetime_hours` overrides. It replaces both the 8 hours absolute
+and the 1 hour idle limit of the security review of 2026-10-15 (auth L1): inactivity no longer ends
+a session. A shorter lifetime applies to open sessions at their next request; a longer one to the
+sessions opened after it. Acts that ask a fresh sign-in (the master key's handover) still count
+from the sign-in, not from the lifetime. Rejected: keeping an idle limit beside it (the operator
+wants one number), and a lifetime per person (one setting for the instance is enough).
