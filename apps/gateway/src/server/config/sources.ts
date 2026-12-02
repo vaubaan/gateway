@@ -17,6 +17,7 @@ import type { NamedBlock, NamedBlockField } from './named-blocks';
 import { RETIRED_PROVIDER_ENV_PREFIX, RETIRED_PROVIDERS_KEY } from './retired-keys';
 import type { EnvSource } from './secret-refs';
 import { INSTANCE_NAME_MAX_LENGTH } from './instance-name';
+import { SESSION_LIFETIME_MAX_HOURS } from './session-lifetime';
 import { DEFAULT_TELEMETRY_COLLECTOR_URL } from './telemetry-default';
 import { DEFAULT_DOCS_URL } from './docs-default';
 import { DEFAULT_UPDATES_FEED_URL } from './updates-default';
@@ -224,6 +225,15 @@ const KEY_TABLE = [
     https: true,
   },
   { path: 'retention_days', env: 'VAUBAAN_RETENTION_DAYS', kind: 'int', default: 90, min: 1 },
+  // How long a web session lasts after its sign-in (spec §6). Absent: what an administrator
+  // set on Setup, else 24 hours (`auth/session-lifetime.ts`); set here, Setup shows it read-only.
+  {
+    path: 'sessions.lifetime_hours',
+    env: 'VAUBAAN_SESSION_LIFETIME_HOURS',
+    kind: 'int',
+    min: 1,
+    max: SESSION_LIFETIME_MAX_HOURS,
+  },
   {
     path: 'requests.expiry',
     env: 'VAUBAAN_REQUEST_EXPIRY',

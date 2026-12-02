@@ -1811,6 +1811,24 @@ const RULES: Readonly<Record<string, Rule>> = {
       actor: 'operator',
     },
   },
+  // ── session lifetime (the entry is written by the Administration handler) ──
+  'SessionLifetimeService.isLocked': READ,
+  'SessionLifetimeService.state': READ,
+  'SessionLifetimeService.lifetimeMs': READ,
+  'SessionLifetimeService.setHours': {
+    kind: 'mutation',
+    target: (root) => root.auth.sessionLifetime,
+    drive: async (rig) =>
+      rig.root.instance.handlers.setSessionLifetime(
+        await rig.operatorPost('/api/admin/session-lifetime', { hours: '48' }),
+      ),
+    writes: {
+      act: 'config-changed',
+      object: 'instance-config',
+      objectId: 'session-lifetime',
+      actor: 'operator',
+    },
+  },
   'PluginStatsReader.statusFor': READ,
   'PluginStatsReader.refresh': exempt(
     'refreshes the cached copy of the public plugin statistics read from the collector: nothing of the instance is created, changed or revoked',

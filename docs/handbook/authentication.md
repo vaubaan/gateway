@@ -7,7 +7,7 @@ tracks:
   - apps/gateway/src/server/crypto/password.ts
   - apps/gateway/src/server/backup/copy.ts
   - apps/gateway/src/app/admin/
-last_reviewed: 2026-11-27
+last_reviewed: 2026-12-02
 ---
 
 # Authentication — handbook
@@ -43,6 +43,12 @@ navigate`, a page left open past its session): 303 to `/login?return_to=<the ref
   the referer kept only when it is the instance's (`resolveReturnTo`).
 - `web_sessions.id` holds the key's SHA-256. The port cannot list a user's
   sessions: ending them all is `users.sessions_ended_at`.
+- A session's lifetime (`auth/session-lifetime.ts`: the file's `sessions.lifetime_hours`, else
+  Setup's, else 24 h) is read twice: at `create`, for the row's expiry and the cookie's
+  `Max-Age`, and at every `readById`, against `createdAt`. So a shorter lifetime ends older
+  sessions at their next request, a longer one reaches only sessions opened after it. No idle
+  end, no write on read. `FRESH_SIGN_IN_MS` (master key handover) counts from `createdAt`,
+  independent of it.
 - A stored client secret is never sent to another issuer: a blank secret on
   save keeps the stored one only for the same issuer.
 - Passwords: argon2id through the native `argon2` binding (`crypto/password.ts`),
@@ -77,6 +83,12 @@ navigate`, a page left open past its session): 303 to `/login?return_to=<the ref
   the current password, keeps them; "Sign out everywhere" is beside it.
 
 ## Traps
+
+- **A sign-in button's logo is chosen by the brand rule of `components/auth`, not by its name**: an installed
+  client names its brand; a configured sign-in provider is matched by its issuer's host
+  (`accounts.google.com`, Entra ID's hosts) or by kind `github`. Google behind a broker or a
+  custom domain shows no logo. "Remember my email" (`SignInFields.tsx`) is the browser's
+  `localStorage` only, written on submit; the server never sees it.
 
 - **Local mode has its own setup** (`/welcome`, `localSetup` in `users/handlers.ts`): the key,
   then one form that creates the `local` sign-in provider if absent, the account, the

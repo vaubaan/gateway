@@ -59,3 +59,9 @@ export {
   type TelemetryConfig,
   type UpdatesConfig,
 } from './types';
+export {
+  DEFAULT_SESSION_LIFETIME_HOURS,
+  SESSION_LIFETIME_MAX_HOURS,
+  SESSION_LIFETIME_MIN_HOURS,
+  isSessionLifetimeHours,
+} from './session-lifetime';

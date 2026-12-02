@@ -22,7 +22,8 @@ import { SECURITY_PAGE } from '@/server/auth';
 export const dynamic = 'force-dynamic';
 
 export default async function SettingsPage() {
-  const { principal } = await requirePrincipal();
+  const { root, principal } = await requirePrincipal();
+  const lifetime = await root.auth.sessionLifetime.state();
   const theme = await currentTheme();
   const administrator = isOperatorPrincipal(principal);
 
@@ -56,7 +57,7 @@ export default async function SettingsPage() {
           {principal.kind === 'user' && (
             <Row
               title={ACTIONS.signOutEverywhere}
-              description="Ends every session you have open, in every browser, this one included. Your keys and missions are not touched. A session also ends after an hour without use."
+              description={`Ends every session you have open, in every browser, this one included. Your keys and missions are not touched. A session also ends by itself ${lifetime.hours} hours after its sign-in.`}
               end={
                 <form method="post" action="/logout/everywhere">
                   <Button type="submit" size="sm" variant="secondary">

@@ -67,6 +67,7 @@ function lastSignIn(iso: string | null, now: Date): string {
 
 export default async function PeoplePage({ searchParams }: { searchParams: PageSearchParams }) {
   const { root, principal } = await requireOperator();
+  const lifetimeHours = (await root.auth.sessionLifetime.state()).hours;
   const params = await searchParams;
   const notice = await takeNotice(root, principal.sessionId, params);
   const [users, invitations, signInProviders, administrators, drift, channels] = await Promise.all([
@@ -483,8 +484,9 @@ export default async function PeoplePage({ searchParams }: { searchParams: PageS
                   consequence={
                     <>
                       Their next sign-in is refused unless an allowed domain of the sign-in provider
-                      admits them. A session already open runs to its end, at most 8 hours; their
-                      account, missions and keys stay. To stop them at once, deactivate them above.
+                      admits them. A session already open runs to its end, at most {lifetimeHours}{' '}
+                      hours; their account, missions and keys stay. To stop them at once, deactivate
+                      them above.
                     </>
                   }
                   confirmLabel={SETTINGS_ACTIONS.remove}

@@ -254,16 +254,11 @@ anchors: apps/gateway/src/app/welcome/page.tsx, apps/gateway/src/app/(public)/lo
 
 ### Stay signed in for as long as the instance says
 
-status: proposed
+status: implemented
 requires: instance
 creates: web-session
 spec: ../spec/vaubaan-gateway-06-security.md#6-security
-acceptance:
-
-- A session lasts 24 hours from the sign-in whatever I do, and an hour without use no longer signs me out
-- An administrator sets the lifetime on Setup, from 1 to 720 hours; a shorter one ends the older sessions at their next request
-- When the configuration file sets `sessions.lifetime_hours`, Setup shows it read-only and says the file decides
-- Handing over the master key still asks a sign-in of less than ten minutes
+anchors: apps/gateway/src/server/auth/session-lifetime.ts, apps/gateway/src/server/auth/session-service.ts, apps/gateway/src/server/instance/session-lifetime-handlers.ts, apps/gateway/src/app/admin/(guarded)/page.tsx, apps/gateway/src/server/auth/session-service.test.ts, apps/gateway/tests/integration/instance/session-lifetime.test.ts
 
 ## Let my agent reach the instance on my computer
 

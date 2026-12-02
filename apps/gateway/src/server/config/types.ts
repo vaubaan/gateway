@@ -306,6 +306,11 @@ export interface InstanceConfig {
    * the host of `publicUrl` (`server/instance`).
    */
   readonly instanceName: string | null;
+  /**
+   * How long a web session lasts after its sign-in (`sessions.lifetime_hours`), 1 to
+   * `SESSION_LIFETIME_MAX_HOURS`; `null` when the file leaves it to Setup (spec §6).
+   */
+  readonly sessionLifetimeHours: number | null;
   /** IPs or CIDR blocks whose `X-Forwarded-For` is trusted. Empty: none. */
   readonly trustedProxies: readonly string[];
   /** The resources of this instance's own hosting; see `SelfResource`. */

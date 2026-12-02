@@ -37,6 +37,7 @@ import {
   type RelyingPartyFactory,
 } from './relying-party';
 import { SessionService } from './session-service';
+import { SessionLifetimeService } from './session-lifetime';
 import type { NotificationEvents } from '../notifications/events';
 
 export interface OidcOptions {
@@ -73,6 +74,8 @@ export interface AuthModuleDeps {
 
 export interface AuthModule {
   readonly sessions: SessionService;
+  /** How long a web session lasts: the file's, an administrator's, or 24 hours. */
+  readonly sessionLifetime: SessionLifetimeService;
   /** Every sign-in provider: the configuration's and the ones saved in Settings → Sign-in. */
   readonly signInProviders: SignInProvidersService;
   /** Who administers the instance: the designations of the store (ADR administrators-live-in-the-instance). */
@@ -102,7 +105,16 @@ export function createAuthModule(deps: AuthModuleDeps): AuthModule {
   const logger = deps.logger.child({ component: 'auth' });
   // Local mode answers on http://localhost: cookies without Secure (cookies.ts).
   const cookies = cookieJar(deps.config.local ? 'loopback' : 'host');
-  const sessions = new SessionService(deps.sessions, clock, cookies);
+  const sessionLifetime = new SessionLifetimeService({
+    config: deps.config,
+    store: deps.store.config,
+  });
+  const sessions = new SessionService(
+    deps.sessions,
+    () => sessionLifetime.lifetimeMs(),
+    clock,
+    cookies,
+  );
   const bootstrap = new BootstrapService(deps.config.bootstrapToken, deps.store.config, clock);
   const relyingParties = createRelyingPartyFactory({
     publicUrl: deps.config.publicUrl,
@@ -255,6 +267,7 @@ export function createAuthModule(deps: AuthModuleDeps): AuthModule {
   });
   return {
     sessions,
+    sessionLifetime,
     recovery,
     signInProviders,
     administrators,
@@ -434,10 +447,18 @@ export {
   type RelyingPartyFactory,
 } from './relying-party';
 export {
+  InvalidSessionLifetimeError,
+  SESSION_LIFETIME_KEY,
+  SESSION_LIFETIME_OBJECT_ID,
+  SessionLifetimeLockedError,
+  SessionLifetimeService,
+  type SessionLifetimeSource,
+  type SessionLifetimeState,
+} from './session-lifetime';
+export {
   isPendingLogin,
   isWebSessionRecord,
   LOGIN_TTL_MS,
-  SESSION_TTL_MS,
   SessionService,
   type PendingLogin,
   type WebSessionRecord,

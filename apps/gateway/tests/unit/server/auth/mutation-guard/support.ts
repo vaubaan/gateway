@@ -550,6 +550,11 @@ export const MUTATIONS: Readonly<Record<string, Mutation>> = {
       post('/api/admin/instance-name', headers, { name: 'Acme prod' }),
     ),
   ),
+  'instance.handlers.setSessionLifetime': form('operator', 303, (rig, headers) =>
+    rig.root.instance.handlers.setSessionLifetime(
+      post('/api/admin/session-lifetime', headers, { hours: '48' }),
+    ),
+  ),
   // The rightful caller's session was just created: fresh, so the file is handed over.
   'masterKey.handlers.download': form('operator', 200, (rig, headers) =>
     rig.root.masterKey.handlers.download(

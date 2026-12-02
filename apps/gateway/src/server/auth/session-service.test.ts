@@ -10,12 +10,22 @@ import {
   serializeCookie,
   SESSION_COOKIE,
 } from './cookies';
-import { LOGIN_TTL_MS, SESSION_IDLE_MS, SESSION_TTL_MS, SessionService } from './session-service';
+import { LOGIN_TTL_MS, SessionService } from './session-service';
 
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+
+/** A session service whose lifetime the test sets (24 hours, as by default). */
 function service() {
   const clock = new ManualClock();
   const store = new MemorySessionStore(() => clock.now().getTime());
-  return { clock, store, service: new SessionService(store, clock) };
+  const lifetime = { ms: DAY_MS };
+  return {
+    clock,
+    store,
+    lifetime,
+    service: new SessionService(store, async () => lifetime.ms, clock),
+  };
 }
 
 const SESSION_ID = 'A'.repeat(43);
@@ -113,7 +123,7 @@ describe('SessionService', () => {
       login: { email: 'a@b', groups: [] },
     });
     expect(issued.setCookie).toMatch(
-      /^__Host-vbn_session=[A-Za-z0-9_-]{43}; Path=\/; Max-Age=28800; HttpOnly; Secure; SameSite=Lax$/,
+      /^__Host-vbn_session=[A-Za-z0-9_-]{43}; Path=\/; Max-Age=86400; HttpOnly; Secure; SameSite=Lax$/,
     );
     const headers = new Headers({ cookie: issued.setCookie.split(';')[0] ?? '' });
     const read = await s.read(headers);
@@ -123,31 +133,46 @@ describe('SessionService', () => {
     expect(await s.read(headers)).toBeNull();
   });
 
-  it('expires a session after SESSION_TTL_MS, absolutely (use does not slide it)', async () => {
+  it('ends a session one lifetime after its sign-in, however it is used', async () => {
     const { clock, service: s } = service();
     const issued = await s.create({ kind: 'bootstrap' });
     const headers = new Headers({ cookie: issued.setCookie.split(';')[0] ?? '' });
-    const step = SESSION_IDLE_MS / 2;
-    for (let used = step; used < SESSION_TTL_MS; used += step) {
+    const step = HOUR_MS / 2;
+    for (let used = step; used < DAY_MS; used += step) {
       clock.advance(step);
       expect(await s.read(headers), `after ${used} ms`).not.toBeNull();
     }
-    clock.advance(SESSION_TTL_MS % step || step);
+    clock.advance(step);
     expect(await s.read(headers)).toBeNull();
   });
 
-  it('ends a session unused for SESSION_IDLE_MS; a request within it keeps it', async () => {
+  it('does not end a session left unused: a request after 23 hours still finds it', async () => {
     const { clock, service: s } = service();
     const issued = await s.create({ kind: 'bootstrap' });
     const headers = new Headers({ cookie: issued.setCookie.split(';')[0] ?? '' });
-    clock.advance(SESSION_IDLE_MS - 1);
+    clock.advance(23 * HOUR_MS);
     expect(await s.read(headers)).not.toBeNull();
-    clock.advance(SESSION_IDLE_MS - 1);
-    expect(await s.read(headers)).not.toBeNull();
-    clock.advance(SESSION_IDLE_MS);
+    clock.advance(HOUR_MS);
     expect(await s.read(headers)).toBeNull();
     // Gone for good: a later request does not bring it back.
     expect(await s.read(headers)).toBeNull();
+  });
+
+  it('ends an older session at its next request once the lifetime is shortened', async () => {
+    const { clock, lifetime, service: s } = service();
+    const issued = await s.create({ kind: 'bootstrap' });
+    const headers = new Headers({ cookie: issued.setCookie.split(';')[0] ?? '' });
+    clock.advance(3 * HOUR_MS);
+    expect(await s.read(headers)).not.toBeNull();
+    lifetime.ms = 2 * HOUR_MS;
+    expect(await s.read(headers)).toBeNull();
+  });
+
+  it('gives a new session the lifetime set when it opens, in its cookie too', async () => {
+    const { lifetime, service: s } = service();
+    lifetime.ms = 72 * HOUR_MS;
+    const issued = await s.create({ kind: 'bootstrap' });
+    expect(issued.setCookie).toContain(`Max-Age=${72 * 3600};`);
   });
 
   it('keeps pending logins apart from sessions, single-use, with a short TTL', async () => {

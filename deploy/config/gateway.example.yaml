@@ -42,6 +42,14 @@
 # env: VAUBAAN_INSTANCE_NAME
 # instance_name: Acme production
 
+# Optional. How long a sign-in lasts, used or not, before the password or the
+# sign-in provider is asked again: 1 to 720 hours. Set here, it is read-only on
+# the Administration page; not set, an administrator may change it there, and
+# without either it is 24 hours.
+# env: VAUBAAN_SESSION_LIFETIME_HOURS
+# sessions:
+#   lifetime_hours: 24
+
 # Reverse proxies whose X-Forwarded-For header is trusted for client IPs
 # (surface rate limits, audit). IP addresses or CIDR blocks. Default: none.
 # compose.yaml trusts Caddy's fixed address, 172.30.253.2. Name your proxy's

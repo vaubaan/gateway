@@ -363,6 +363,7 @@ export async function wireModules(
     config,
     store,
     authenticator: auth.authenticator,
+    sessionLifetime: auth.sessionLifetime,
     logger,
   });
   const masterKey = createMasterKeyModule({

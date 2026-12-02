@@ -56,17 +56,25 @@ import {
 import { isOperator, setUpElsewhere, type SignInProviderView } from '@/server/auth';
 import { OWNERLESS_ACCOUNTS_PAGE } from '@/server/accounts';
 import {
+  DEFAULT_SESSION_LIFETIME_HOURS,
   INSTANCE_NAME_MAX_LENGTH,
   INSTANCE_NAME_PROBLEMS,
   issuerKey,
+  SESSION_LIFETIME_MAX_HOURS,
+  SESSION_LIFETIME_MIN_HOURS,
   type InstanceConfig,
 } from '@/server/config';
 import {
+  HOURS_FIELD,
   INSTANCE_NAME_ACTION,
   INSTANCE_NAME_ANCHOR,
+  LIFETIME_PROBLEM_PARAM,
   NAME_FIELD,
   NAME_PROBLEM_PARAM,
+  SESSION_LIFETIME_ACTION,
+  SESSION_LIFETIME_ANCHOR,
   type InstanceNameProblem,
+  type SessionLifetimeProblem,
 } from '@/server/instance';
 import {
   CONFIRMED_FIELD,
@@ -99,6 +107,16 @@ const NAME_PROBLEMS: Readonly<Record<InstanceNameProblem, string>> = {
 
 function isNameProblem(value: unknown): value is InstanceNameProblem {
   return typeof value === 'string' && Object.hasOwn(NAME_PROBLEMS, value);
+}
+
+const LIFETIME_PROBLEMS: Readonly<Record<SessionLifetimeProblem, string>> = {
+  locked:
+    'The mounted configuration sets sessions.lifetime_hours; change it there. The lifetime is read-only here.',
+  invalid: `Give a whole number of hours, from ${SESSION_LIFETIME_MIN_HOURS} to ${SESSION_LIFETIME_MAX_HOURS}.`,
+};
+
+function isLifetimeProblem(value: unknown): value is SessionLifetimeProblem {
+  return typeof value === 'string' && Object.hasOwn(LIFETIME_PROBLEMS, value);
 }
 
 const KEY_PROBLEMS: Readonly<Record<MasterKeyProblem, string>> = {
@@ -178,18 +196,32 @@ export default async function SetupPage({ searchParams }: Props) {
   const notice = await takeNotice(root, principal.sessionId, params);
   const nameProblem = isNameProblem(params[NAME_PROBLEM_PARAM]) ? params[NAME_PROBLEM_PARAM] : null;
   const keyProblem = isKeyProblem(params[KEY_PROBLEM_PARAM]) ? params[KEY_PROBLEM_PARAM] : null;
-  const [signInProviders, rule, bootstrap, ownerless, telemetry, users, identity, key, ceilings] =
-    await Promise.all([
-      root.auth.signInProviders.views(),
-      root.auth.administrators.current(),
-      root.auth.bootstrap.state(),
-      root.accounts.service.listOwnerless(),
-      root.telemetry.overview(),
-      root.users.service.list(),
-      root.instance.name.identity(),
-      root.masterKey.service.state(),
-      root.limits.usage(),
-    ]);
+  const lifetimeProblem = isLifetimeProblem(params[LIFETIME_PROBLEM_PARAM])
+    ? params[LIFETIME_PROBLEM_PARAM]
+    : null;
+  const [
+    signInProviders,
+    rule,
+    bootstrap,
+    ownerless,
+    telemetry,
+    users,
+    identity,
+    key,
+    ceilings,
+    lifetime,
+  ] = await Promise.all([
+    root.auth.signInProviders.views(),
+    root.auth.administrators.current(),
+    root.auth.bootstrap.state(),
+    root.accounts.service.listOwnerless(),
+    root.telemetry.overview(),
+    root.users.service.list(),
+    root.instance.name.identity(),
+    root.masterKey.service.state(),
+    root.limits.usage(),
+    root.auth.sessionLifetime.state(),
+  ]);
   // The handover step (below) is the one thing to do while it is pending: every other
   // action of the checklist waits for it (ADR master-key-generated-and-handed-over-by-the-instance).
   const handover = key.handoverPending;
@@ -570,6 +602,50 @@ export default async function SetupPage({ searchParams }: Props) {
               Leave it blank to show the address instead: <Mono>{identity.host}</Mono>.
             </>
           )}
+        </Hint>
+      </Section>
+
+      <Section
+        title="Sessions"
+        note={lifetime.source === 'config' ? CONFIG_WORDS.fileReadOnly : undefined}
+        id={SESSION_LIFETIME_ANCHOR}
+        testId="session-lifetime-section"
+      >
+        {lifetimeProblem && (
+          <div className={styles.notes}>
+            <Callout tone="bad" title="Not changed" testId="session-lifetime-problem">
+              {LIFETIME_PROBLEMS[lifetimeProblem]}
+            </Callout>
+          </div>
+        )}
+        {lifetime.source === 'config' ? (
+          <KeyValue items={[{ term: 'Sign in again after', value: `${lifetime.hours} hours` }]} />
+        ) : (
+          <form method="post" action={SESSION_LIFETIME_ACTION} className={styles.lineForm}>
+            <Field
+              label="Sign in again after"
+              shape={`${SESSION_LIFETIME_MIN_HOURS} to ${SESSION_LIFETIME_MAX_HOURS} hours`}
+              htmlFor="session-lifetime-field"
+            >
+              <Input
+                id="session-lifetime-field"
+                name={HOURS_FIELD}
+                type="number"
+                inputMode="numeric"
+                min={SESSION_LIFETIME_MIN_HOURS}
+                max={SESSION_LIFETIME_MAX_HOURS}
+                step={1}
+                required
+                defaultValue={lifetime.hours}
+              />
+            </Field>
+            <Button type="submit">{SETTINGS_ACTIONS.save}</Button>
+          </form>
+        )}
+        <Hint>
+          How long a sign-in lasts, used or not, before the password or the sign-in provider is
+          asked again; {DEFAULT_SESSION_LIFETIME_HOURS} hours unless set. A shorter time ends the
+          sessions already older than it at their next page.
         </Hint>
       </Section>
 

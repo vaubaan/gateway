@@ -41,6 +41,7 @@ import {
   refuseRetiredLimitKeys,
   readOpsToken,
   readRefreshInterval,
+  readSessionLifetime,
   readTelemetryLevel,
   readUpdates,
 } from './read-operations';
@@ -235,6 +236,7 @@ function validate(
   });
 
   const retentionDays = r.int(keySpec('retention_days'));
+  const sessionLifetimeHours = readSessionLifetime(r);
   const requestExpiry = r.duration(keySpec('requests.expiry'));
   const approvalExpiry = r.duration(keySpec('approvals.expiry'));
   const trustRaiseAfterApprovals = r.int(keySpec('trust_raise.after_approvals'));
@@ -256,6 +258,7 @@ function validate(
     installedClients: local ? installedClients() : [],
     publicUrl,
     instanceName,
+    sessionLifetimeHours,
     trustedProxies,
     selfResources,
     clientIpHeader,

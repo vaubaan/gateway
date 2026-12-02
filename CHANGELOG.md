@@ -11,6 +11,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Added
 
+- **How long a sign-in lasts is a setting**: 24 hours by default, from 1 to 720 hours on Setup
+  ("Sessions"), or `sessions.lifetime_hours` / `VAUBAAN_SESSION_LIFETIME_HOURS` in the
+  configuration, which then makes the field read-only. Changes are audited as `config-changed` on
+  `instance-config:session-lifetime`.
 - **The sign-in buttons carry Google's, Microsoft's and GitHub's own logo**, on the sign-in page
   and the setup; a sign-in provider an administrator configured shows it when its issuer is
   Google, Microsoft Entra ID or GitHub.
@@ -59,6 +63,9 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **A web session lasts 24 hours from its sign-in, and an hour without use no longer ends it.**
+  It replaces the 8 hours absolute and the 1 hour idle limit. A shorter lifetime set on Setup
+  ends the older sessions at their next request.
 - **BREAKING: a mission must hold "Connect accounts" for its agent to connect an account.** A
   mission issued on 2.0.0-alpha.34 that holds the Vaubaan account but not the new permission is
   refused `risk-not-accepted` by `POST /api/accounts/import` until its creator ticks "Connect

@@ -4,8 +4,8 @@
  * address to sign in, through any sign-in provider that verified it. An
  * invitation sends nothing and signs nobody in; it is read at each sign-in
  * (`admission.ts`). Removing one stops the next sign-ins of that address that
- * nothing else admits; a session already open runs to its end (8 hours at
- * most), and deactivation is what stops a person at once.
+ * nothing else admits; a session already open runs to its end (one session
+ * lifetime at most), and deactivation is what stops a person at once.
  *
  * Audited: `invitation-added` / `invitation-removed` on `instance-config` /
  * `invitations`, the address in `after` / `before`.

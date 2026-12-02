@@ -8,6 +8,11 @@ import type { Reader } from './reader';
 import type { EnvSource } from './secret-refs';
 import { RETIRED_LIMITS_CONNECTIONS_ENV, RETIRED_LIMITS_CONNECTIONS_KEY } from './retired-keys';
 import { envNamesFor, keySpec } from './sources';
+import {
+  isSessionLifetimeHours,
+  SESSION_LIFETIME_MAX_HOURS,
+  SESSION_LIFETIME_MIN_HOURS,
+} from './session-lifetime';
 import { getPath, type RawTree } from './tree';
 import {
   type DocsConfig,
@@ -122,4 +127,20 @@ export function readLogLevel(r: Reader): LogLevel {
     ...envNamesFor('log.level'),
   ]);
   return DEFAULT_LOG_LEVEL;
+}
+
+/** `sessions.lifetime_hours`: `null` when absent, an issue when out of bounds. */
+export function readSessionLifetime(r: Reader): number | null {
+  const spec = keySpec('sessions.lifetime_hours');
+  const hours = r.optionalInt(spec);
+  if (hours === null) return null;
+  if (!isSessionLifetimeHours(hours)) {
+    r.issues.add(
+      spec.path,
+      `expected an integer from ${SESSION_LIFETIME_MIN_HOURS} to ${SESSION_LIFETIME_MAX_HOURS}`,
+      [...envNamesFor(spec.path)],
+    );
+    return null;
+  }
+  return hours;
 }
