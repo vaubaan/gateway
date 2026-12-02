@@ -120,12 +120,13 @@ acceptance:
 
 ### Connect Google Calendar and Outlook with no client of my own
 
-status: proposed
+status: implemented
 requires: instance
 creates: account
 relieves: my-own-google-client-to-create
 delivers: my-first-governed-call-in-minutes
 spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
+anchors: apps/gateway/src/server/accounts/installed-broker.ts, apps/gateway/src/server/accounts/handlers.ts, apps/gateway/src/components/accounts/InstalledConnect.tsx, apps/gateway/tests/integration/accounts/installed-connect.test.ts
 acceptance:
 
 - With no broker and nothing in Settings, Connect an account connects Google Calendar and Outlook, and my agent lists that account's events and mail
@@ -159,9 +160,10 @@ acceptance:
 
 ### Open the app when port 3100 is taken
 
-status: proposed
+status: implemented
 requires: instance
 relieves: a-lost-evening-on-pre-release-software
+anchors: apps/desktop/src-tauri/src/main.rs
 acceptance:
 
 - With port 3100 taken, the app starts on another free port instead of refusing, and keeps that port at the next launches while it stays free
