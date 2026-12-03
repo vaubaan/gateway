@@ -49,7 +49,19 @@ acceptance:
 - The tools listed are Notion's page, database and comment tools only: no calendar, agent session, connected-app search or directory tool.
 - Every call is recorded in the mission log with the teamspace it was filtered on.
 
-## Let my agent build databases, their properties and views in the mission's teamspaces
+## Let my agent build databases and their views in the mission's teamspaces
+
+Creating a database (`notion.database-create`) sits in Write, and changing its columns (`notion.database-update`) in Reorganize.
+
+### Create a database and change its columns
+
+status: implemented
+requires: mission, resource
+creates: event
+anchors: plugins/notion/src/call.ts, plugins/notion/src/tools.ts, plugins/notion/src/risk-catalog.yaml, plugins/notion/tests/unit/classify.test.ts, plugins/notion/tests/unit/risk-catalog.test.ts
+spec: ../spec/gateway-risk-model.md#4-the-risk-catalog
+
+### Add a view to a database
 
 status: proposed
 requires: mission, resource
@@ -57,8 +69,6 @@ creates: event
 spec: ../spec/gateway-risk-model.md#4-the-risk-catalog
 acceptance:
 
-- Creating a database (title, icon, properties, relations one-way or two-way to a database of the mission) touches `notion.database-create`, and adding a view (table, board grouped by a property, list, calendar, timeline on a date property, gallery) touches `notion.view-create`; at Careful neither waits for a yes.
-- Adding, renaming or describing properties and options touches `notion.schema-update`, which waits for a yes at Careful; a two-way relation touches it on the related database too.
-- Removing a property or an option also touches `notion.schema-delete`; an option is never removed because a call left it out, and a property's type is never changed in place.
-- The four permissions sit in a macro-action "Build databases", except `notion.schema-delete`, which sits in Reorganize.
-- The tools match, argument for argument, the ones built on the internal connection in commit a161877a (branch `let-my-agent-build-my-notion-databases`, never merged), whose tests restate these criteria.
+- `notion__create_view` is listed, and adding a view (table, board, list, calendar, timeline, gallery) to a database the mission's space holds is placed like any database call; a database in another teamspace is refused and changes nothing.
+- Adding a view touches its own permission, which does not wait for a yes at Careful.
+- Today `notion-create-view` and `notion-update-view` are left out in `plugins/notion/src/identity.ts` "to keep the plugin small"; Fiabilis FWD asked for views on 2026-12-03.
