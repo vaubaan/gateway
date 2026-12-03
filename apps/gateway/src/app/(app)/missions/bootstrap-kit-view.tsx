@@ -44,7 +44,7 @@ function KitStep({
   return (
     <div className={styles.kitStep}>
       <div className={styles.kitHead}>
-        {n !== undefined && <StepMark n={n} />}
+        {n !== undefined && <StepMark n={n} className={styles.kitMark} />}
         <h3 className={styles.kitTitle}>{title}</h3>
         <span className={styles.kitHint}>{hint}</span>
       </div>

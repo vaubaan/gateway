@@ -98,13 +98,25 @@ const STEP: Readonly<Record<StepState, string>> = {
 const CHECK =
   'inline-grid size-5 flex-none place-items-center rounded-full text-[11px] font-semibold';
 
-/** The number of a step, as the `lead` of a `Row`: done, the next one, or later. */
-export function StepMark({ n, state = 'todo' }: { n: number; state?: StepState }) {
+/**
+ * The number of a step, as the `lead` of a `Row`: done, the next one, or later.
+ * `className` sizes it where a step's head is denser (the setup kit: `size-5`).
+ */
+export function StepMark({
+  n,
+  state = 'todo',
+  className,
+}: {
+  n: number;
+  state?: StepState;
+  className?: string;
+}) {
   return (
     <span
       className={cn(
         'inline-grid size-6 flex-none place-items-center rounded-full text-caption font-semibold',
         STEP[state],
+        className,
       )}
       data-state={state}
     >

@@ -32,8 +32,9 @@ const styles: Readonly<Record<string, string>> = {
   reveal: 'vb-missions-reveal grid gap-5',
   kit: 'vb-missions-kit grid gap-4.5 min-w-0',
   kitStep: 'vb-missions-kitStep min-w-0 [&_pre]:max-h-[232px]',
-  kitHead:
-    'vb-missions-kitHead flex items-center gap-2.5 mb-2 [&_>_:first-child]:w-[20px] [&_>_:first-child]:h-[20px] max-[641px]:flex-wrap',
+  kitHead: 'vb-missions-kitHead flex items-center gap-2.5 mb-2 max-[641px]:flex-wrap',
+  // On the mark itself: an alternative ("Or…") has none, and its title comes first.
+  kitMark: 'vb-missions-kitMark size-5',
   kitTitle:
     'vb-missions-kitTitle m-0 text-small font-semibold max-[641px]:flex-1 max-[641px]:min-w-0',
   kitHint:
