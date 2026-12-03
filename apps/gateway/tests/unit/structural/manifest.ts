@@ -1222,4 +1222,50 @@ export const INVARIANTS: readonly Invariant[] = [
       },
     ],
   },
+  {
+    id: 'no-rank-sized-child',
+    statement:
+      'No arbitrary variant of the console sizes, places or scrolls an element it reaches by its rank; a rank only resets an edge (margin, padding, border, radius).',
+    source:
+      'docs/quality/code-quality.md, rule 8; ADR styles-name-the-element-they-style; layout audit 2026-12-03',
+    proofs: [
+      {
+        file: `${STRUCTURAL}/layout-classes.test.ts`,
+        tests: [
+          'tells a rank that sizes a reached element from one that only sets its edge',
+          'no arbitrary variant sizes or lays out an element it reaches by its rank',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'no-nowrap-without-cut',
+    statement:
+      'A class string of the console that holds its text on one line also cuts it, or is a fixed label listed per file with a count that may only go down.',
+    source: 'docs/quality/code-quality.md, rule 9; layout audit 2026-12-03',
+    proofs: [
+      {
+        file: `${STRUCTURAL}/layout-classes.test.ts`,
+        tests: [
+          'tells a nowrap that cuts from one that does not',
+          'free-length text is never held on one line without a cut',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'grids-name-their-columns',
+    statement:
+      'Every grid of the console names its tracks; a one-column stack is minmax(0,1fr), never an implicit auto track.',
+    source: 'docs/quality/code-quality.md, rule 10; layout audit 2026-12-03',
+    proofs: [
+      {
+        file: `${STRUCTURAL}/layout-classes.test.ts`,
+        tests: [
+          'tells a grid that names its tracks from one that does not',
+          'a grid names its columns',
+        ],
+      },
+    ],
+  },
 ];

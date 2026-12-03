@@ -5,7 +5,7 @@ tracks:
   - tsconfig.base.json
   - apps/gateway/tests/unit/structural/
   - vitest.config.ts
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-03
 ---
 
 # Code quality
@@ -63,7 +63,11 @@ request: the agent that writes the change checks these rules itself, then merges
     ADR [one-word-per-thing-account-service-plugin](../decisions/one-word-per-thing-account-service-plugin.md);
   - `plugin-transport`, `plugin-names-declared-once`, `plugin-identifier-tests`,
     `plugin-versions` — a plugin reads answers through the SDK transport, names its tools once,
-    tests hostile identifiers, and declares one version.
+    tests hostile identifiers, and declares one version;
+  - `layout-classes` — the class strings of the console follow rules 8 to 10.
+- **Layout with long data** — `apps/gateway/tests/e2e/layout-long-data.spec.ts` opens the console's
+  pages at 1440, 1024 and 390 px with names as long as real ones and fails on any element whose
+  content runs over its box ([e2e plan](../tests/e2e-tests.md)). It runs in the CI `e2e` job.
 
 ## Project rules
 
@@ -112,10 +116,36 @@ request: the agent that writes the change checks these rules itself, then merges
    `tests/unit/structural/no-mutual-module-imports.test.ts` fails on any pair, naming the files
    of each direction.
 
+8. **A style never sizes or lays out a child by its rank.**
+   A size, a flex or grid placement, a scroll goes on the element itself: a class on it, a
+   `className` its component takes (`StepMark`, `Field`), or its `data-slot`. A rank
+   (`:first-child`, `:nth-*`, `*-of-type`…) reached from a parent only resets an edge: a margin, a
+   padding, a border, a radius. On 2026-12-03 three rank selectors sized a child: the setup kit's
+   titles took the 20 px of an optional step mark, a word per line; two line forms grew a hidden
+   input instead of their field (ADR [styles-name-the-element-they-style](../decisions/styles-name-the-element-they-style.md)).
+   Check: `apps/gateway/tests/unit/structural/layout-classes.test.ts`, on all of `apps/gateway/src`.
+9. **Free-length text is never held on one line without a cut.**
+   A name, an identifier, an address, a label an agent sends, a description: it wraps (an
+   identifier between its words, inside one only when a word alone is wider than its column), or
+   it is cut with an ellipsis (`truncate`). `whitespace-nowrap` alone is for the interface's own
+   short words and figures (a button, a tab, a badge, a time). On 2026-12-03 a `nowrap` on a
+   request's resource pushed the inbox list over the request beside it, and one on the agent's
+   label ran out of the feed and the activity tables. Check: `layout-classes.test.ts`, whose list
+   of fixed labels per file may only shrink.
+10. **A grid names its columns; a stack of one is `grid-cols-[minmax(0,1fr)]`.**
+    An implicit column is `auto`: it grows to the widest word it holds, over the page, and a
+    `min-w-0` on the grid does not stop it (the inbox items, the gallery's dialogs on a phone).
+    The same habit in a flex row: a text in `flex-1` beside an end in `flex-none` never lets the
+    row wrap; the text keeps a basis (`Row`). Check: `layout-classes.test.ts` for the grid; the
+    layout spec for what a class string cannot show.
+
 ## Accepted deviations
 
 - **The files over 800 lines on 2026-11-28** — listed in the baseline of the file-size budget, each one may
   only shrink (rule 1).
+- **`whitespace-nowrap` on fixed labels** — 37 class strings in 25 files on 2026-12-03 hold the
+  interface's own words or figures on one line without a cut, each file listed with its count and
+  why in `layout-classes.test.ts`; the counts may only go down (rule 9).
 - **Protocol paths and public website redirects** — `/connections/callback`, `/r`, `/mcp`, `/api`
   and the site's redirects keep their old forms: clients outside the team call them (rule 4).
 - **`no-control-regex` disabled line by line** — in input validators that refuse control

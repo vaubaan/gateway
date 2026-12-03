@@ -48,3 +48,40 @@ status: implemented
 requires: token
 spec: ../spec/style-guide.md#3-tokens
 anchors: apps/website/brand/apple-touch-icon.svg, apps/website/src/app/apple-icon.png, apps/gateway/src/app/apple-icon.png, apps/gateway/public/logo-vaubaan.svg, apps/gateway/public/logo-vaubaan.png, apps/desktop/icon.svg, plugins/vaubaan/src/icon.ts, apps/gateway/tests/unit/app/trace-mark.test.ts
+
+## Read every page whole, whatever the length of its data
+
+The layout audit of 2026-12-03 and its fixes; `layout-long-data.spec.ts` checks for overflow, these
+three steps finish the work.
+
+### Read a long identifier whole, or broken where it must be
+
+status: proposed
+requires: component, data-point
+spec: ../spec/style-guide.md#5-components
+acceptance:
+
+- The style guide's Identifier says what happens when an identifier is wider than its column: whole on its line when it fits, broken between its words, inside a word only when the word alone is wider
+- Every component of the `/design` gallery that shows a data point has a long-data variant (a 100-character name, an identifier of 48 characters with no break, a long address)
+- The layout spec opens `/design` at 1440, 1024 and 390 px and finds no overflow in those variants
+
+### See a page change its layout at the same few widths everywhere
+
+status: proposed
+requires: token, component
+spec: ../spec/style-guide.md#3-tokens
+acceptance:
+
+- The console's styles switch layout at no more than four widths, each a named token; no two differ by one pixel (14 distinct widths on 2026-12-03, five pairs one pixel apart)
+- The count of descendant arbitrary variants (`[&…]`) in `apps/gateway/src` is a baseline of a structural test that may only go down (310 on 2026-12-03)
+
+### See no component move without a test noticing
+
+status: proposed
+requires: component, theme
+spec: ../spec/style-guide.md#5-components
+acceptance:
+
+- CI compares a screenshot of each section of the `/design` gallery at 1440, 1024 and 390 px, in both themes, with a reference image kept in the repository
+- A change that moves a component fails the comparison until its reference images are updated in the same commit
+- The comparison runs on the gallery only, never on the pages of the console
