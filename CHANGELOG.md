@@ -9,6 +9,13 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The OAuth broker admits Google Drive and OneDrive** (`@vaubaan/oauth-broker` 0.6.0): its
+  provider table now lists Google's `drive` and Microsoft's delegated `Files.ReadWrite`, which the
+  gateway has admitted since 2.0.0-alpha.33. A broker still on 0.5.0 answers `invalid_scope` to
+  `/flows` for both plugins.
+
 ## [2.0.0-alpha.35] - 2026-12-02
 
 ### Added
