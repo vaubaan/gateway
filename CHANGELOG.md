@@ -21,6 +21,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   token" authentication method. Notion's words are back (connection, Add connection) where a
   renaming had turned them into "account", along with the Developer portal and documentation links
   it had broken.
+- **A broker that does not serve a service yet says so**: when the enrolled OAuth broker refuses
+  the plugin's scopes or provider (`invalid_scope`, `unsupported_provider` at `/flows`), the
+  connect page says it does not serve this service yet and that retrying will not help, instead
+  of "Retry in a moment". A test fails when the provider table changes without a new broker
+  version (`apps/oauth-broker/provider-table-releases.json`).
 
 ## [2.0.0-alpha.35] - 2026-12-02
 

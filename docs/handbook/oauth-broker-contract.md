@@ -10,7 +10,7 @@ tracks:
   - apps/gateway/tests/support/accounts/fake-oauth-broker.ts
   - apps/gateway/src/server/config/oauth-brokers.ts
   - packages/oauth-providers/src/providers.ts
-last_reviewed: 2026-11-27
+last_reviewed: 2026-12-03
 ---
 
 # OAuth broker contract — handbook
@@ -96,16 +96,22 @@ checks `state` itself (session-bound, single use, per plugin, 10 minutes).
 
 JSON `{ "error": "<[a-z_]{1,40}>", "message"? }`; the message is never shown or logged.
 
-| Status         | `error`                                                    | Where             | The gateway                                                               |
-| -------------- | ---------------------------------------------------------- | ----------------- | ------------------------------------------------------------------------- |
-| 400            | `invalid_grant`                                            | `/grants/redeem`  | the connect fails (unknown, spent, expired, other instance, bad verifier) |
-| 400            | `invalid_grant`                                            | `/token`          | account **expired** (the provider refused the refresh token)              |
-| 400            | `invalid_request`, `invalid_scope`, `unsupported_provider` | any               | broker failure                                                            |
-| 403            | `return_url_not_registered`                                | `/flows`          | broker failure                                                            |
-| 401            | `invalid_key`                                              | all but `/attest` | broker failure, never an expiry                                           |
-| 429, 5xx, none | `rate_limited`, `temporarily_unavailable`…                 | any               | broker failure, retried later                                             |
-| —              | attestation refused                                        | before any call   | broker failure: nothing sent, nothing expires                             |
+| Status         | `error`                                    | Where             | The gateway                                                               |
+| -------------- | ------------------------------------------ | ----------------- | ------------------------------------------------------------------------- |
+| 400            | `invalid_grant`                            | `/grants/redeem`  | the connect fails (unknown, spent, expired, other instance, bad verifier) |
+| 400            | `invalid_grant`                            | `/token`          | account **expired** (the provider refused the refresh token)              |
+| 400            | `invalid_scope`, `unsupported_provider`    | `/flows`          | **not served yet**: the broker's release predates the provider table      |
+| 400            | `invalid_scope`, `unsupported_provider`    | any other call    | broker failure                                                            |
+| 400            | `invalid_request`                          | any               | broker failure                                                            |
+| 403            | `return_url_not_registered`                | `/flows`          | broker failure                                                            |
+| 401            | `invalid_key`                              | all but `/attest` | broker failure, never an expiry                                           |
+| 429, 5xx, none | `rate_limited`, `temporarily_unavailable`… | any               | broker failure, retried later                                             |
+| —              | attestation refused                        | before any call   | broker failure: nothing sent, nothing expires                             |
 
+- **Not served yet** (`broker-unsupported`) tells the person that retrying will not help: the
+  gateway admits the plugin's provider and scopes (`packages/oauth-providers`), the enrolled
+  broker runs an older table. The broker needs its new release (handbook oauth-broker,
+  "Releasing").
 - **A broker failure is never an expiry**: only `invalid_grant` on `/token` ends an account.
   Once the access token expires, provider calls fail until the broker is back.
 

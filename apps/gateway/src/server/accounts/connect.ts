@@ -63,7 +63,12 @@ import {
   type OAuth2Client,
 } from './oauth2';
 import { OAuth2ClientMissing } from './oauth2-clients';
-import { brokerNotConfiguredReason, OAuthBrokerError, type BrokerSource } from './oauth-broker';
+import {
+  brokerFailureCode,
+  brokerNotConfiguredReason,
+  OAuthBrokerError,
+  type BrokerSource,
+} from './oauth-broker';
 import { ownerActRefusal } from './ownership';
 import type { PendingConnect, PendingFlowKind } from './pending';
 import { generateEd25519KeyPair } from './ssh-keypair';
@@ -263,7 +268,7 @@ export class AccountConnect {
     return broker;
   }
 
-  /** What the page shows when the broker failed: its failure, never an expiry or the broker's text. */
+  /** What the page shows when the broker failed (`brokerFailureCode`), never the broker's text. */
   private brokerFailure(plugin: ServicePlugin, err: unknown): unknown {
     if (!(err instanceof OAuthBrokerError)) return err;
     this.deps.logger.warn('OAuth broker call failed', {
@@ -274,7 +279,7 @@ export class AccountConnect {
       code: err.code,
     });
     return new ConnectError(
-      err.grantGone ? 'token-exchange-failed' : 'broker-failed',
+      brokerFailureCode(err),
       namedByService(plugin.displayName, err.message),
     );
   }

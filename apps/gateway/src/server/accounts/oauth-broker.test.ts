@@ -216,6 +216,26 @@ describe('a plugin whose client is an OAuth broker', () => {
     await expectConnectError(h.service.start(alice, PLUGIN), 'broker-failed');
   });
 
+  it('says a broker that refuses the plugin’s scopes does not serve it yet, rather than “retry”', async () => {
+    const h = harness();
+    const alice = await h.actor('alice@example.com');
+    broker.refusingScopes();
+    const err = await expectConnectError(h.service.start(alice, PLUGIN), 'broker-unsupported');
+    expect(err.detail).toMatch(/answered 400 to flows \(invalid_scope\)/);
+  });
+
+  it('says the same of a broker that does not serve the plugin’s provider', async () => {
+    await broker.stop();
+    broker = await FakeOAuthBroker.start({
+      keys: { [KEY]: 'instance-a' },
+      providers: ['microsoft'],
+      now: () => clockNow(),
+    });
+    const h = harness();
+    const alice = await h.actor('alice@example.com');
+    await expectConnectError(h.service.start(alice, PLUGIN), 'broker-unsupported');
+  });
+
   it('refreshes with POST /token and the sealed refresh token, keeping it', async () => {
     const h = harness();
     const { account } = await connect(h);

@@ -34,7 +34,8 @@
  * gateway presents one. Knobs: `down()` / `up()` (503 to
  * everything), `clock` (the grant's lifetime), `refusingProvider()` (the
  * provider refuses every refresh token: `invalid_grant`), `refusingCode()`
- * (the provider refuses the code at the redeem: `invalid_grant`), `attestWith()`
+ * (the provider refuses the code at the redeem: `invalid_grant`), `refusingScopes()`
+ * (`/flows` answers `invalid_scope`: an older release's table), `attestWith()`
  * (evidence for another version, key, lifetime or a debug image),
  * `rotateTlsKey()` (the enclave restarted), `holdAttest()` (a slow
  * attestation), `redirecting()` (a 3xx answer), and the record of every call
@@ -153,6 +154,7 @@ export class FakeOAuthBroker {
   private isDown = false;
   private providerRefuses = false;
   private providerRefusesCode = false;
+  private scopesRefused = false;
   private override: FakeAttestationOverride = {};
   private cachedEvidence: { readonly evidence: string; readonly at: number } | null = null;
   private attestHold: Promise<void> | null = null;
@@ -350,6 +352,11 @@ export class FakeOAuthBroker {
     this.providerRefuses = true;
   }
 
+  /** `/flows` refuses every scope, as a broker whose release predates the gateway's table. */
+  refusingScopes(): void {
+    this.scopesRefused = true;
+  }
+
   /** The provider refuses the authorization codes at the exchange (redeem: `invalid_grant`). */
   refusingCode(): void {
     this.providerRefusesCode = true;
@@ -496,6 +503,7 @@ export class FakeOAuthBroker {
       return [400, refusal('invalid_request')];
     }
     if (!this.serves(provider)) return [400, refusal('unsupported_provider')];
+    if (this.scopesRefused) return [400, refusal('invalid_scope')];
     if (!this.returnUrls.get(instance)?.has(returnUrl)) {
       return [403, refusal('return_url_not_registered')];
     }

@@ -32,6 +32,7 @@ import { createHash } from 'node:crypto';
 
 import type { OAuthBrokerConfig } from '../config/types';
 import { brokerFor } from '../config/oauth-brokers';
+import type { ConnectErrorCode } from './errors';
 import type { InstalledClientBroker } from './installed-broker';
 import {
   AttestationVerifier,
@@ -76,6 +77,23 @@ export class OAuthBrokerError extends Error {
     super(message);
     this.name = 'OAuthBrokerError';
   }
+}
+
+/** The `/flows` refusals of a broker that does not serve the plugin's provider or scopes. */
+const NOT_SERVED_CODES = new Set(['invalid_scope', 'unsupported_provider']);
+
+/**
+ * The connect error a broker failure shows (handbook oauth-broker-contract, "Errors"): an
+ * expiry only when the grant is over; "not served yet" when `/flows` refuses the plugin's
+ * provider or scopes, as a broker released before the gateway's provider table does, where
+ * retrying cannot help; a broker failure otherwise.
+ */
+export function brokerFailureCode(err: OAuthBrokerError): ConnectErrorCode {
+  if (err.grantGone) return 'token-exchange-failed';
+  if (err.call === 'flows' && err.code !== null && NOT_SERVED_CODES.has(err.code)) {
+    return 'broker-unsupported';
+  }
+  return 'broker-failed';
 }
 
 export interface FlowRequest {

@@ -19,6 +19,7 @@ export const CONNECT_ERROR_CODES = [
   'client-registration-failed',
   'broker-not-configured',
   'broker-failed',
+  'broker-unsupported',
   'credential-rejected',
   'service-unreachable',
   'not-found',
@@ -51,6 +52,8 @@ export const CONNECT_ERROR_MESSAGES: Readonly<Record<ConnectErrorCode, string>> 
     'This service is connected through an OAuth broker, and this gateway is enrolled with none for it. An administrator configures one (oauth_brokers).',
   'broker-failed':
     'The OAuth broker this gateway is enrolled with could not complete the account. Retry in a moment; if it keeps failing, tell an administrator.',
+  'broker-unsupported':
+    'The OAuth broker this gateway is enrolled with does not serve this service yet: it refuses the access the service asks for. Retrying will not help; tell an administrator, who updates the broker.',
   'credential-rejected': 'The service rejected this credential.',
   'service-unreachable': 'The service could not be reached. Retry in a moment.',
   'not-found': 'This account does not exist or is not yours.',
@@ -84,6 +87,7 @@ const STATUS_BY_CODE: Readonly<Record<ConnectErrorCode, number>> = {
   'client-registration-failed': 502,
   'broker-not-configured': 409,
   'broker-failed': 502,
+  'broker-unsupported': 409,
   'credential-rejected': 400,
   'service-unreachable': 502,
   'not-found': 404,
