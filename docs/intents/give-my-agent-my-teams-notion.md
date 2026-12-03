@@ -48,3 +48,17 @@ acceptance:
 - A call on a page Notion places in another teamspace, or whose place Notion does not give, is refused and changes nothing in Notion.
 - The tools listed are Notion's page, database and comment tools only: no calendar, agent session, connected-app search or directory tool.
 - Every call is recorded in the mission log with the teamspace it was filtered on.
+
+## Let my agent build databases, their properties and views in the mission's teamspaces
+
+status: proposed
+requires: mission, resource
+creates: event
+spec: ../spec/gateway-risk-model.md#4-the-risk-catalog
+acceptance:
+
+- Creating a database (title, icon, properties, relations one-way or two-way to a database of the mission) touches `notion.database-create`, and adding a view (table, board grouped by a property, list, calendar, timeline on a date property, gallery) touches `notion.view-create`; at Careful neither waits for a yes.
+- Adding, renaming or describing properties and options touches `notion.schema-update`, which waits for a yes at Careful; a two-way relation touches it on the related database too.
+- Removing a property or an option also touches `notion.schema-delete`; an option is never removed because a call left it out, and a property's type is never changed in place.
+- The four permissions sit in a macro-action "Build databases", except `notion.schema-delete`, which sits in Reorganize.
+- The tools match, argument for argument, the ones built on the internal connection in commit a161877a (branch `let-my-agent-build-my-notion-databases`, never merged), whose tests restate these criteria.
