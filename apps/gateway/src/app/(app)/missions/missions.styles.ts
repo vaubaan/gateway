@@ -108,7 +108,7 @@ const styles: Readonly<Record<string, string>> = {
   railIssues:
     'vb-missions-railIssues [margin:12px_0_0] [padding:12px_0_0_18px] border-t border-t-border text-muted-foreground text-small',
   railRefused:
-    'vb-missions-railRefused [margin:12px_0_0] [padding:12px_0_0_18px] border-t border-t-border text-muted-foreground text-small text-refused-fg [&p]:pl-0',
+    'vb-missions-railRefused [margin:12px_0_0] [padding:12px_0_0_18px] border-t border-t-border text-muted-foreground text-small text-refused-fg [p&]:pl-0',
   railHint:
     'vb-missions-railHint ml-auto text-muted-foreground text-caption [line-height:1.3] text-right',
   limitsActions: 'vb-missions-limitsActions flex flex-wrap items-center [gap:8px_12px] mt-3',

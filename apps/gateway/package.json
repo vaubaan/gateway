@@ -82,6 +82,8 @@
     "@vaubaan/plugin-upstash-redis": "*",
     "@vaubaan/plugin-vercel": "*",
     "esbuild": "0.28.2",
+    "lightningcss": "1.33.0",
+    "postcss": "8.5.33",
     "tailwindcss": "4.3.5"
   }
 }

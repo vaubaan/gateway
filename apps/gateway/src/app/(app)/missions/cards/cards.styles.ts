@@ -30,9 +30,9 @@ const styles: Readonly<Record<string, string>> = {
   segments:
     'vb-cards-segments inline-flex m-0 p-0 border border-border-strong [border-radius:var(--radius-md)] overflow-hidden [vertical-align:middle]',
   segment:
-    'vb-cards-segment relative inline-flex items-center [padding:0_8px] min-h-[var(--control-sm)] border-l border-l-border text-muted-foreground text-caption cursor-pointer [&:first-of-type]:[border-left:0] [&_input]:absolute [&_input]:inset-0 [&_input]:w-full [&_input]:h-full [&_input]:m-0 [&_input]:[opacity:0] [&_input]:[cursor:inherit] focus-within:[box-shadow:0_0_0_2px_var(--background),_0_0_0_4px_var(--ring)] [.vb-cards-segmentsOff_&]:[cursor:default]',
+    'vb-cards-segment relative inline-flex items-center [padding:0_8px] min-h-[var(--control-sm)] border-l border-l-border text-muted-foreground text-caption cursor-pointer [&:first-of-type]:[border-left:0] [&_input]:absolute [&_input]:inset-0 [&_input]:w-full [&_input]:h-full [&_input]:m-0 [&_input]:[opacity:0] [&_input]:[cursor:inherit] focus-within:[box-shadow:0_0_0_2px_var(--background),_0_0_0_4px_var(--ring)] [.vb-cards-segmentsOff_&]:[cursor:default] [.vb-cards-segmentsOff_&:not(.vb-cards-segmentOn)]:text-faint',
   segmentOn:
-    'vb-cards-segmentOn bg-foreground [&.vb-cards-segmentOn]:text-background [.vb-cards-segmentsOff_&.vb-cards-segment:not()]:text-faint [.vb-cards-segmentsQuiet_&]:bg-muted [.vb-cards-segmentsQuiet_&]:text-muted-foreground',
+    'vb-cards-segmentOn bg-foreground [&.vb-cards-segmentOn]:text-background [.vb-cards-segmentsQuiet_&]:bg-muted [.vb-cards-segmentsQuiet_&]:text-muted-foreground',
   segmentsOff: 'vb-cards-segmentsOff',
   segmentsQuiet: 'vb-cards-segmentsQuiet',
   hover: 'vb-cards-hover relative inline-block ml-2 [vertical-align:middle]',

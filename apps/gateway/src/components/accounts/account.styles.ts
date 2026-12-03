@@ -10,7 +10,7 @@ const styles: Readonly<Record<string, string>> = {
   notice: 'vb-account-notice mb-6 [&_p_+_p]:mt-1',
   named: 'vb-account-named flex items-center gap-2.5 min-w-0',
   namedText: 'vb-account-namedText flex flex-col min-w-0',
-  name: 'vb-account-name font-semibold [&a:hover]:underline',
+  name: 'vb-account-name font-semibold [a&:hover]:underline',
   sub: 'vb-account-sub text-muted-foreground text-caption',
   fact: 'vb-account-fact whitespace-nowrap',
   factNote: "vb-account-factNote text-muted-foreground before:[content:'_·_']",
