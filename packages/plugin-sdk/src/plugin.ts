@@ -22,6 +22,7 @@ import type {
   Slice,
 } from '@vaubaan/shared';
 
+import type { AccountSetting, AccountSettingValues } from './account-settings.ts';
 import type { CredentialSecret, CredentialSpec } from './credential.ts';
 import type { EnvOf } from './env-of.ts';
 import type { ToolSamples } from './samples.ts';
@@ -46,6 +47,12 @@ export type ClassifyOutcome = { readonly slices: readonly Slice[] } | { readonly
  */
 export interface ClassifyAccount {
   readonly fields: Readonly<Record<string, string>>;
+  /**
+   * The account's current settings (`ServicePlugin.accountSettings`), by
+   * name ; a setting left empty is absent. Absent when the host has none to
+   * give. Read with `accountSettingOf`. Since SDK 1.2.0.
+   */
+  readonly settings?: AccountSettingValues;
 }
 
 /** Minimal logger the host injects. No `console` in plugins. */
@@ -65,6 +72,12 @@ export interface PluginLogger {
  */
 export interface AccountContext {
   readonly credential: CredentialSecret;
+  /**
+   * The account's current settings (`ServicePlugin.accountSettings`), read
+   * at each call ; a setting left empty is absent. Never part of the
+   * credential. Read with `accountSettingOf`. Since SDK 1.2.0.
+   */
+  readonly settings?: AccountSettingValues;
   readonly fetch: typeof fetch;
   readonly signal?: AbortSignal;
   readonly logger?: PluginLogger;
@@ -269,6 +282,13 @@ export interface ServicePlugin {
    * has none (ADR one-place-to-authorize-services-token-first).
    */
   readonly credential: CredentialSpec;
+  /**
+   * What the owner may change on the account at any time, apart from its
+   * key (ADR account-settings-live-outside-the-key) : never secret, kept in
+   * clear on the account, handed to `classify` and to every `AccountContext`.
+   * Optional ; without it the account page offers no setting.
+   */
+  readonly accountSettings?: readonly AccountSetting[];
 
   /**
    * Classify a concrete call into the slices it touches. Pure : no IO, no

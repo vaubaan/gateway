@@ -262,7 +262,10 @@ the (i) itself never leaves the page.
   nothing of the mission's other accounts; removing an access or disconnecting says how many
   missions stop. Its resources and its key's rights read "Updated 12 min ago" and refresh themselves
   (§0 Resource): a stale account is shown at once with what is known, marked "Refreshing…", then
-  updated in place. **"Give access"**: a person or team, then the permission checklist with "select
+  updated in place. **Its settings**, when its plugin declares some (a Fly account's images its
+  machines may run): what the account allows apart from its key, changed and saved there without the
+  key nor a refresh, applied from the next call, each change in the Record; the connect form asks
+  only for the key. **"Give access"**: a person or team, then the permission checklist with "select
   all", each with its row and reason; it lists the orphaned missions the access would bring back.
   Ownerless accounts are the last region for an administrator, who names a new owner there.
   **The Vaubaan service** is among the services: "Connect" is one click, no field; its account page

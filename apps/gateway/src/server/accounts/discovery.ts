@@ -280,6 +280,7 @@ export class AccountDiscovery {
       if (resolved.credential.kind !== 'api-key') return false;
       check = await spec.verify({
         credential: resolved.credential,
+        settings: resolved.account.settings,
         fetch: this.deps.fetch,
         signal: AbortSignal.timeout(DISCOVERY_TIMEOUT_MS),
       });

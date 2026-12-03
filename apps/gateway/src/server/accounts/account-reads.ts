@@ -197,7 +197,11 @@ export class AccountReads {
         pasted && registered ? tokenLacks(registered.plugin.credential, metadata.granted) : null,
       owner_label: await this.ownerLabel(account),
       public_key: typeof metadata.public_key === 'string' ? metadata.public_key : null,
-      fields: accountPublicFields(account),
+      fields: declaredFieldsOnly(accountPublicFields(account), registered?.plugin ?? null),
+      settings: (registered?.plugin.accountSettings ?? []).map((setting) => ({
+        ...setting,
+        value: account.settings[setting.name] ?? '',
+      })),
       discovery: discoveryOf(metadata.discovery),
     };
   }
@@ -259,4 +263,19 @@ function afterCallOf(value: unknown): DiscoveryAfterCallCause | null {
   const raw = value as Record<string, unknown>;
   if (typeof raw.missionId !== 'string' || typeof raw.tool !== 'string') return null;
   return { missionId: raw.missionId, tool: raw.tool };
+}
+
+/**
+ * The visible fields the plugin's key form still asks for: a field it no longer
+ * declares (Fly's `image_prefixes`, now a setting) is a stale value no call reads.
+ * Without the plugin, everything stored.
+ */
+function declaredFieldsOnly(
+  fields: Record<string, string>,
+  plugin: ServicePlugin | null,
+): Record<string, string> {
+  if (!plugin) return fields;
+  const spec = plugin.credential;
+  const declared = new Set('fields' in spec ? spec.fields.map((field) => field.name) : []);
+  return Object.fromEntries(Object.entries(fields).filter(([name]) => declared.has(name)));
 }

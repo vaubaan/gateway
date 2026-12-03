@@ -7,12 +7,7 @@ import type { ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
 import type { MockRoute } from '@vaubaan/plugin-sdk/testing';
 
 import { FLY_API_BASE } from '../../src/token.ts';
-import {
-  API_TOKEN_FIELD,
-  IMAGE_PREFIXES_FIELD,
-  ORG_SLUG_FIELD,
-  SERVICE_ID,
-} from '../../src/identity.ts';
+import { API_TOKEN_FIELD, ORG_SLUG_FIELD, SERVICE_ID } from '../../src/identity.ts';
 
 export const ORG = 'vaubaan';
 export const DIGEST = 'a'.repeat(64);
@@ -30,7 +25,6 @@ export function app(name: string, env: 'prod' | 'staging', id: string): Resource
       app_id: id,
       org_slug: ORG,
       network: `${name}-net`,
-      image_prefixes: 'ghcr.io/vaubaan/gateway',
     },
   };
 }
@@ -45,18 +39,18 @@ export const credential = (fields: Record<string, string> = {}) => ({
   fields: {
     [API_TOKEN_FIELD]: TOKEN,
     [ORG_SLUG_FIELD]: ORG,
-    [IMAGE_PREFIXES_FIELD]: '',
     ...fields,
   },
   metadata: {},
 });
 
+/** An execute context ; `settings` are the account's settings at this call. */
 export function context(
   fetch: typeof globalThis.fetch,
   resources: readonly Resource[] = [acme],
-  fields: Record<string, string> = {},
+  settings: Record<string, string> = {},
 ): ExecuteContext {
-  return { credential: credential(fields), fetch, resources };
+  return { credential: credential(), settings, fetch, resources };
 }
 
 export const config = (image: string = IMAGE, mounts: unknown[] = []) => ({

@@ -9,6 +9,22 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Changed
+
+- **A Fly account's allowed images are a setting of the account, not of its key** (Fly plugin
+  0.5.0, Plugin SDK 1.2.0; ADR account-settings-live-outside-the-key): the owner changes "Images
+  machines may run" in the Settings section of the account's page, without pasting the token again
+  and with no refresh: the next call reads the new list. The Fly connect form asks only for the
+  token and the organization. Each change is one `account-settings-changed` audit entry, values
+  before and after. No copy of the list sits on the apps any more, and the "refresh the account's
+  resources" refusal for a missing list is gone. **Upgrade step: the list a Fly account had in its
+  connect form is not carried over. Its owner must re-enter it in the account's Settings**; until
+  then the default (`ghcr.io/vaubaan/gateway`) applies. The token stays as it is.
+- **Plugin SDK 1.2.0: `accountSettings`**, what a plugin's account allows apart from its key. The
+  gateway keeps their values in clear on the account (migration 0045), lets the owner edit them, and
+  hands them at each call to `classify` (`ClassifyAccount.settings`) and to every `AccountContext`
+  (`settings`); `accountSettingOf` reads one.
+
 ### Fixed
 
 - **The OAuth broker admits Google Drive and OneDrive** (`@vaubaan/oauth-broker` 0.6.0): its

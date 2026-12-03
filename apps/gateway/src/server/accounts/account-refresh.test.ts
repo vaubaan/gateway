@@ -47,6 +47,7 @@ function account(
     keyVersion: 1,
     credentialExpiresAt: null,
     defaultEnv: null,
+    settings: {},
     metadata: lastAt === null ? {} : { discovery: { at: lastAt, ok: true, count: 1, error: null } },
     createdAt: new Date(T0 - 24 * HOUR).toISOString(),
     updatedAt: new Date(T0 - 24 * HOUR).toISOString(),

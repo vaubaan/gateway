@@ -13,7 +13,8 @@
  * Machines API pages show `Bearer` for the older `fly auth token`).
  *
  * The account also names the one organization it works in, checked
- * against the token at paste, and the image prefixes a machine may run.
+ * against the token at paste. The images a machine may run are an account
+ * setting, not part of the key (settings.ts).
  */
 
 import {
@@ -29,14 +30,8 @@ import {
   type CredentialSecret,
 } from '@vaubaan/plugin-sdk';
 
-import { imagePrefixesOf, slug } from './identifiers.ts';
-import {
-  API_TOKEN_FIELD,
-  DEFAULT_IMAGE_PREFIXES,
-  IMAGE_PREFIXES_FIELD,
-  ORG_SLUG_FIELD,
-  SERVICE_ID,
-} from './identity.ts';
+import { slug } from './identifiers.ts';
+import { API_TOKEN_FIELD, ORG_SLUG_FIELD, SERVICE_ID } from './identity.ts';
 
 /** The Machines API. A fact about the service, not configuration. */
 export const FLY_API_BASE = 'https://api.machines.dev/v1';
@@ -73,18 +68,6 @@ export const flyCredential: ApiKeyCredentialSpec = {
       placeholder: 'my-org',
       pattern: '^[a-z0-9][a-z0-9_-]{0,62}$',
       help: 'The slug of the Fly organization the token was created for.',
-    },
-    {
-      name: IMAGE_PREFIXES_FIELD,
-      label: 'Images machines may run',
-      secret: false,
-      required: false,
-      placeholder: DEFAULT_IMAGE_PREFIXES.join(','),
-      pattern: '^$|^[a-z0-9._/-]+(,[a-z0-9._/-]+)*$',
-      help:
-        'Repository prefixes, comma-separated; empty means ' +
-        `${DEFAULT_IMAGE_PREFIXES.join(', ')}. Images must also be pinned by digest. ` +
-        "Refresh the account's resources after changing it.",
     },
   ],
   guide: {
@@ -133,13 +116,6 @@ export function orgSlugOf(credential: CredentialSecret): string {
   return org;
 }
 
-/** The image prefixes of an account ; `null` when the field is malformed. */
-export function imagePrefixesOfCredential(credential: CredentialSecret): readonly string[] | null {
-  return imagePrefixesOf(
-    expectCredentialKind(SERVICE_ID, credential, 'api-key').fields[IMAGE_PREFIXES_FIELD],
-  );
-}
-
 /**
  * Asks Fly about the pasted token (`GET /tokens/current`) : it must answer,
  * and every macaroon it carries must be for the organization the form
@@ -147,12 +123,6 @@ export function imagePrefixesOfCredential(credential: CredentialSecret): readonl
  */
 export async function verifyFlyToken(ctx: AccountContext): Promise<CredentialCheck> {
   const org = orgSlugOf(ctx.credential);
-  if (!imagePrefixesOfCredential(ctx.credential)) {
-    throw new CredentialRefusal(
-      `${SERVICE_ID}: '${IMAGE_PREFIXES_FIELD}' must list repository prefixes such as ghcr.io/acme/app`,
-      401,
-    );
-  }
   // Read leniently (`anyJson`) : an answer without a token list is the
   // person's mistake (a token of another kind), told in the plugin's words.
   const body = await httpJson(

@@ -74,11 +74,15 @@ describe("the classifier is shown the account's public fields", () => {
     expect(await citedSlices(account())).toEqual(['fly.org[*].app.W']);
   });
 
-  it('the view is the visible fields and nothing else', () => {
+  it('the view is the visible fields and the settings, nothing else', () => {
     expect(classifyAccountOf(account({ org_slug: 'vaubaan' }))).toEqual({
       fields: { org_slug: 'vaubaan' },
+      settings: {},
     });
-    expect(classifyAccountOf(account())).toEqual({ fields: {} });
+    expect(classifyAccountOf(account())).toEqual({ fields: {}, settings: {} });
+    expect(
+      classifyAccountOf({ ...account(), settings: { image_prefixes: 'ghcr.io/acme' } }),
+    ).toEqual({ fields: {}, settings: { image_prefixes: 'ghcr.io/acme' } });
   });
 
   it('only string fields of the stored metadata are public fields', () => {
@@ -93,5 +97,38 @@ describe("the classifier is shown the account's public fields", () => {
     ).toEqual({ org_slug: 'vaubaan' });
     expect(accountPublicFields({ metadata: null })).toEqual({});
     expect(accountPublicFields({ metadata: { fields: ['org_slug'] } })).toEqual({});
+  });
+});
+
+describe("the classifier is shown the account's settings at this call", () => {
+  const app = {
+    service: 'fly',
+    ref: 'acme-gw',
+    displayName: 'acme-gw',
+    env: 'prod',
+    metadata: { app_id: 'app-acme', org_slug: 'vaubaan', network: 'acme-net' },
+  };
+  const deploy = (image: string, settings?: Record<string, string>) => {
+    const view = classifyAccountOf({
+      ...account({ org_slug: 'vaubaan' }),
+      ...(settings ? { settings } : {}),
+    });
+    const out = flyPlugin.classify(
+      'fly__deploy_image',
+      { app: 'acme-gw', machine_id: 'm1', image },
+      [app],
+      view,
+    );
+    return 'denied' in out ? out.denied : null;
+  };
+  const added = `ghcr.io/acme/app@sha256:${'a'.repeat(64)}`;
+  const removed = `ghcr.io/vaubaan/gateway@sha256:${'a'.repeat(64)}`;
+
+  it('a prefix just added is accepted and one just removed is refused, with no refresh', () => {
+    expect(deploy(added)).toMatch(/is not an image this account may run/);
+    expect(deploy(removed)).toBeNull();
+    const changed = { image_prefixes: 'ghcr.io/acme/app' };
+    expect(deploy(added, changed)).toBeNull();
+    expect(deploy(removed, changed)).toMatch(/is not an image this account may run/);
   });
 });

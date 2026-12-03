@@ -17,6 +17,7 @@ import {
   credentialSpecIssues,
   isSentence,
 } from './credential-issues.ts';
+import { accountSettingsIssues } from './account-settings.ts';
 import { catalogPathIssues } from './data-model-paths.ts';
 import { isList, isRecord } from './guards.ts';
 import type { ServicePlugin } from './plugin.ts';
@@ -55,6 +56,8 @@ export function pluginIssues(plugin: ServicePlugin): string[] {
     ...dataModelIssues(plugin),
     ...catalogIssues(plugin),
     ...credentialSpecIssues(plugin.credential, declaredToolNames(plugin)),
+    ...accountSettingsIssues(plugin.accountSettings),
+    ...settingFieldClashes(plugin),
     ...hookIssues(plugin),
     ...retiredTokenHandoutIssues(plugin),
     ...resourceCreatingToolIssues(plugin),
@@ -67,6 +70,18 @@ export function pluginIssues(plugin: ServicePlugin): string[] {
 }
 
 /** Every tool name a plugin answers for : its MCP tools and the two tools of its git remote. */
+/** A setting named like a field of the key form would be read for the other. */
+function settingFieldClashes(plugin: ServicePlugin): string[] {
+  const spec = plugin.credential;
+  const fields = 'fields' in spec && isList(spec.fields) ? spec.fields : [];
+  const names = new Set<unknown>(fields.map((field) => field.name));
+  const settings: readonly unknown[] = isList(plugin.accountSettings) ? plugin.accountSettings : [];
+  return settings
+    .map((setting) => (isRecord(setting) ? setting.name : undefined))
+    .filter((name) => typeof name === 'string' && names.has(name))
+    .map((name) => `accountSettings: '${String(name)}' is also a field of the key form`);
+}
+
 export function declaredToolNames(plugin: Pick<ServicePlugin, 'tools' | 'gitRemote'>): Set<string> {
   const names = new Set<string>(isList(plugin.tools) ? plugin.tools.map((t) => t?.name) : []);
   if (plugin.gitRemote) {

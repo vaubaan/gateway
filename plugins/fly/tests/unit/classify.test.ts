@@ -7,7 +7,7 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { serializeSlice, type Resource } from '@vaubaan/plugin-sdk';
+import { serializeSlice, type ClassifyAccount, type Resource } from '@vaubaan/plugin-sdk';
 import { mockFetch, risksTouchedByAll } from '@vaubaan/plugin-sdk/testing';
 
 import { TOOL } from '../../src/identity.ts';
@@ -38,8 +38,9 @@ function denial(
   tool: string,
   args: Record<string, unknown>,
   resources: readonly Resource[] = [acme],
+  account?: ClassifyAccount,
 ) {
-  const out = classifyFly(tool, args, resources);
+  const out = classifyFly(tool, args, resources, account);
   return 'denied' in out ? out.denied : null;
 }
 
@@ -74,7 +75,7 @@ describe('organization tools', () => {
 });
 
 describe("the account's organization", () => {
-  const account = { fields: { org_slug: 'vaubaan', image_prefixes: 'ghcr.io/vaubaan/' } };
+  const account = { fields: { org_slug: 'vaubaan' } };
   const cite = (
     tool: string,
     args: Record<string, unknown>,
@@ -245,8 +246,11 @@ describe('machines', () => {
 });
 
 describe('the image guard', () => {
-  const deploy = (image: unknown, resources: readonly Resource[] = [acme]) =>
-    denial(TOOL.deployImage, { ...M, image }, resources);
+  const deploy = (image: unknown, settings?: Record<string, string>) =>
+    denial(TOOL.deployImage, { ...M, image }, [acme], {
+      fields: { org_slug: 'vaubaan' },
+      settings,
+    });
 
   test('an image pinned by digest under the allowed prefix passes, with or without a tag', () => {
     expect(deploy(IMAGE)).toBeNull();
@@ -272,17 +276,18 @@ describe('the image guard', () => {
     expect(deploy(`localhost:5000/vaubaan/gateway@sha256:${DIGEST}`)).toMatch(/not pinned/);
   });
 
-  test('the prefixes are those discovery recorded on the app', () => {
-    const wider = {
-      ...acme,
-      metadata: { ...acme.metadata, image_prefixes: 'ghcr.io/vaubaan/gateway,registry.fly.io/' },
-    };
-    expect(deploy(`registry.fly.io/acme-gw@sha256:${DIGEST}`, [wider])).toBeNull();
+  test("the prefixes are the account's settings at this call, with no refresh", () => {
+    const wider = { image_prefixes: 'ghcr.io/vaubaan/gateway,registry.fly.io/' };
+    // A prefix just added is accepted, one just removed is refused.
+    expect(deploy(`registry.fly.io/acme-gw@sha256:${DIGEST}`, wider)).toBeNull();
+    expect(deploy(IMAGE, { image_prefixes: 'registry.fly.io/' })).toMatch(/is not an image this/);
+    // Left empty, or given no settings at all: the default list.
     expect(deploy(`registry.fly.io/acme-gw@sha256:${DIGEST}`)).toMatch(/is not an image this/);
-    const unrecorded = { ...acme, metadata: { app_id: 'app-acme', org_slug: 'vaubaan' } };
-    expect(deploy(IMAGE, [unrecorded])).toMatch(/refresh the account's resources/);
-    const malformed = { ...acme, metadata: { ...acme.metadata, image_prefixes: 'ghcr.io/*' } };
-    expect(deploy(IMAGE, [malformed])).toMatch(/refresh the account's resources/);
+    expect(deploy(IMAGE, {})).toBeNull();
+    expect(denial(TOOL.deployImage, { ...M, image: IMAGE })).toBeNull();
+    expect(deploy(IMAGE, { image_prefixes: 'ghcr.io/*' })).toMatch(
+      /allowed images of this account are malformed/,
+    );
   });
 
   test('every image of a config is checked : containers and image-config files too', () => {

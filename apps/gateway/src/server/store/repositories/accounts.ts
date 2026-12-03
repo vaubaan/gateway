@@ -19,6 +19,8 @@ import {
   nowIso,
   parseEnum,
   parseJsonObject,
+  parseStringRecord,
+  isUniqueViolation,
   placeholders,
   principalColumns,
   principalFromColumns,
@@ -113,6 +115,8 @@ export interface AccountsRepo {
    * `null` removes it. The caller validates the label against the catalog.
    */
   setDefaultEnv(id: string, env: string | null): Promise<AccountRecord>;
+  /** The owner's settings of the account, whole (`{}` clears them). */
+  setSettings(id: string, settings: Readonly<Record<string, string>>): Promise<AccountRecord>;
   /** The owner's rename; the caller cleans the name (`cleanName`). */
   setDisplayName(id: string, displayName: string): Promise<AccountRecord>;
   /** Every resource, each with its effective label (`effectiveResourceEnv`). */
@@ -214,6 +218,7 @@ interface AccountRow {
   revoked_at: string | null;
   service_grant: string | null;
   default_env: string | null;
+  settings_json: string | null;
 }
 
 /** A resource read with its account's default label (`RESOURCE_READ`). */
@@ -243,18 +248,9 @@ function isHostRecord(record: { readonly metadata?: Record<string, unknown> | nu
   return record.metadata?.credential_kind === 'host';
 }
 
-/** SQLite's answer to a `UNIQUE` index (a primary key answers `SQLITE_CONSTRAINT_PRIMARYKEY`). */
-function isUniqueViolation(err: unknown): boolean {
-  return (
-    typeof err === 'object' &&
-    err !== null &&
-    (err as { code?: unknown }).code === 'SQLITE_CONSTRAINT_UNIQUE'
-  );
-}
-
 const COLUMNS = `id, service, owner_kind, owner_user_id, owner_group_id, display_name, status,
   key_version, credential_expires_at, metadata_json, created_at, updated_at, revoked_at,
-  service_grant, default_env`;
+  service_grant, default_env, settings_json`;
 const RESOURCE_COLUMNS = `id, account_id, ref, env, display_name, discovered_at, metadata_json,
   owner_metadata_json, env_source, display_name_edited, hidden, hidden_edited, stale_since,
   first_seen_at`;
@@ -301,6 +297,7 @@ function toRecord(row: AccountRow): AccountRecord {
         ? null
         : parseEnum(SERVICE_GRANT_OUTCOMES, row.service_grant, 'accounts.service_grant'),
     defaultEnv: row.default_env,
+    settings: parseStringRecord(row.settings_json, 'accounts.settings_json'),
   };
 }
 
@@ -378,6 +375,9 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
   const resourceById = db.prepare<[string], ResourceReadRow>(`${RESOURCE_READ} WHERE r.id = ?`);
   const setDefaultEnvStmt = db.prepare<[string | null, string, string]>(
     'UPDATE accounts SET default_env = ?, updated_at = ? WHERE id = ?',
+  );
+  const setSettingsStmt = db.prepare<[string | null, string, string]>(
+    'UPDATE accounts SET settings_json = ?, updated_at = ? WHERE id = ?',
   );
   const setAccountNameStmt = db.prepare<[string, string, string]>(
     'UPDATE accounts SET display_name = ?, updated_at = ? WHERE id = ?',
@@ -635,6 +635,12 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
     },
     async setDefaultEnv(id, env) {
       const result = setDefaultEnvStmt.run(env, nowIso(ctx), id);
+      if (result.changes === 0) throw new NotFoundError('account', id);
+      return requireAccount(id);
+    },
+    async setSettings(id, settings) {
+      const json = Object.keys(settings).length > 0 ? JSON.stringify(settings) : null;
+      const result = setSettingsStmt.run(json, nowIso(ctx), id);
       if (result.changes === 0) throw new NotFoundError('account', id);
       return requireAccount(id);
     },

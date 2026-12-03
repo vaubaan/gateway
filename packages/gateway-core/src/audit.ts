@@ -127,6 +127,10 @@ export type AdminAct =
    *  unlabelled resources. Object: the account; `before` / `after` carry
    *  `default_env` (a label or null). */
   | 'account-default-env-set'
+  /** The owner changed the account's settings (ADR
+   *  account-settings-live-outside-the-key). Object: the account; `before` /
+   *  `after` carry `settings`, the whole record (never a secret). */
+  | 'account-settings-changed'
   /** The owner renamed the account. Object: the account; `before` / `after` carry
    *  `display_name`. */
   | 'account-renamed'

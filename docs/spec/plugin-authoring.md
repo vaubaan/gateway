@@ -30,6 +30,9 @@ An author goes from nothing to a plugin activated on a gateway without reading t
 and their agent can do most of it.
 
 - The kit installs from the public registry and works in an empty directory.
+- A plugin's connect form asks for the key and what the key is bound to, nothing else; a rule the
+  owner may change at any time without a new key (allowed images, say) is an account setting the
+  plugin declares apart, which it reads at each call.
 - The command line covers the whole path: make the project, try a call without a gateway (its
   slices, permissions and decision against a sample mission), run the kit's checks, run a local
   gateway with the plugin, build and sign, upload to an instance, print what an administrator must

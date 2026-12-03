@@ -16,6 +16,7 @@ import { flyExamples } from './examples.ts';
 import { discoverFlyResources, executeFly } from './execute.ts';
 import { FLY_ICON, FLY_ICON_COLOR } from './icon.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
+import { flyAccountSettings } from './settings.ts';
 import { flyCredential } from './token.ts';
 import { flyToolTitles, flyTools } from './tools.ts';
 
@@ -29,7 +30,7 @@ export const flyPlugin = definePlugin({
   icon: FLY_ICON,
   iconColor: FLY_ICON_COLOR,
   resourceNoun: { one: 'app', other: 'apps' },
-  version: '0.4.4',
+  version: '0.5.0',
   description:
     'Apps on Fly.io: machines, images, volumes and snapshots, secrets, IP addresses and ' +
     'certificates — one resource per app.',
@@ -51,6 +52,7 @@ export const flyPlugin = definePlugin({
   dataModel: flyDataModel,
   catalog: flyCatalog.catalog,
   credential: flyCredential,
+  accountSettings: flyAccountSettings,
   classify: classifyFly,
   // The environment of a call is the owner's label on the app : no `envOf`.
   execute: executeFly,
@@ -75,9 +77,10 @@ export { imageRefusal } from './identifiers.ts';
 export {
   API_TOKEN_FIELD,
   DEFAULT_IMAGE_PREFIXES,
-  IMAGE_PREFIXES_FIELD,
+  IMAGE_PREFIXES_SETTING,
   ORG_SLUG_FIELD,
   SERVICE_ID,
   TOOL,
 } from './identity.ts';
 export { FLY_API_BASE, FLY_LOGS_BASE, verifyFlyToken } from './token.ts';
+export { flyAccountSettings, imagePrefixesOfAccount } from './settings.ts';

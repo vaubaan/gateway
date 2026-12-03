@@ -4,6 +4,7 @@
  */
 import type { CredentialKind } from '@vaubaan/shared';
 import type {
+  AccountSetting,
   CredentialAlternative,
   CredentialField,
   GuideStep,
@@ -234,9 +235,20 @@ export interface AccountView {
   readonly owner_label: string;
   /** `ssh-key`: the line to append to `authorized_keys`. */
   readonly public_key: string | null;
-  /** Non-secret values the user entered (team id, host, user…). */
+  /** Non-secret values the user entered (team id, host, user…), of the fields the key form still asks for. */
   readonly fields: Readonly<Record<string, string>>;
+  /**
+   * The settings the plugin declares, each with the account's value (`''` when left
+   * empty: the plugin's `default` applies). Empty when it declares none.
+   */
+  readonly settings: readonly AccountSettingView[];
   readonly discovery: DiscoveryRecord | null;
+}
+
+/** One setting of the account as its page shows it: the declaration and the current value. */
+export interface AccountSettingView extends AccountSetting {
+  /** The owner's value; `''` when left empty (the plugin's `default` applies). */
+  readonly value: string;
 }
 
 export interface AccountDetail extends AccountView {

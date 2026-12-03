@@ -46,7 +46,6 @@ import {
   Row,
   Rows,
   Section,
-  Select,
   ServiceMark,
   StatusMark,
   Tag,
@@ -106,6 +105,7 @@ import { ownResourceEnv } from '@/server/store/resource-env';
 import type { ValidationStatus } from '@/server/telemetry';
 
 import { RemoveAccess, TransferOwnership } from './account-actions';
+import { AccountSettingsSection, DefaultEnvForm } from './account-edit-forms';
 import styles from '../accounts.styles';
 import { MS_PER_DAY } from '@vaubaan/shared/time';
 
@@ -397,46 +397,6 @@ function RenameForm({
         <ButtonLink href={cancelHref} variant="ghost" size="sm">
           {ACTIONS.cancel}
         </ButtonLink>
-      </div>
-    </form>
-  );
-}
-
-/**
- * The owner's default environment for the resources without a label of their own
- * (ADR connect-driver-and-resource-curation): one of the labels the service's
- * permissions know, or none.
- */
-function DefaultEnvForm({
-  action,
-  current,
-  choices,
-}: {
-  action: string;
-  current: string | null;
-  choices: readonly string[];
-}) {
-  const id = 'account-default-env';
-  return (
-    <form method="post" action={action} className={styles.editor} data-testid="default-env-form">
-      <Field
-        label={ACCOUNT_WORDS.defaultEnvironment}
-        htmlFor={id}
-        hint="Applies to every resource without a label of its own, including the ones found later. A resource's own label always wins; none keeps them unlabelled, and permissions tied to an environment are refused on them."
-      >
-        <Select id={id} name="default_env" defaultValue={current ?? ''}>
-          <option value="">none</option>
-          {choices.map((env) => (
-            <option key={env} value={env}>
-              {env}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <div className={styles.editorActions}>
-        <Button type="submit" size="sm">
-          {ACCOUNT_ACTIONS.save}
-        </Button>
       </div>
     </form>
   );
@@ -1093,6 +1053,10 @@ export function AccountView({
           testId="access-table"
         />
       </Section>
+
+      {!revoked && detail.settings.length > 0 && (
+        <AccountSettingsSection action={`${base}/settings`} settings={detail.settings} />
+      )}
 
       <Section
         title={capitalize(TERMS.resource.many)}

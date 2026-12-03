@@ -5,7 +5,13 @@
  * show (a secret value is never echoed).
  */
 import { ENV_LABEL_PATTERN } from '@vaubaan/shared';
-import type { CredentialAlternative, CredentialField, Resource } from '@vaubaan/plugin-sdk';
+import {
+  ACCOUNT_SETTING_MAX_LENGTH,
+  type AccountSetting,
+  type CredentialAlternative,
+  type CredentialField,
+  type Resource,
+} from '@vaubaan/plugin-sdk';
 
 import type { FieldProblem, FormEcho } from '../notices';
 import type { DiscoveredResource } from '../store/types';
@@ -183,6 +189,41 @@ export function parseEnvLabel(
     };
   }
   return { ok: true, env: label };
+}
+
+/**
+ * The owner's settings of an account, read against what its plugin declares
+ * (ADR account-settings-live-outside-the-key): only declared names, each
+ * trimmed; empty means "the plugin's default" and is left out; a value must
+ * match the setting's `pattern`. Problems are sentences that name the setting
+ * and the shape it expects.
+ */
+export function readAccountSettings(
+  declared: readonly AccountSetting[],
+  input: Readonly<Record<string, string>>,
+): { readonly values: Record<string, string>; readonly problems: readonly string[] } {
+  const values: Record<string, string> = {};
+  const problems: string[] = [];
+  const known = new Set(declared.map((setting) => setting.name));
+  for (const name of Object.keys(input)) {
+    if (!known.has(name)) problems.push(`'${name}' is not a setting of this account`);
+  }
+  for (const setting of declared) {
+    const raw = (input[setting.name] ?? '').trim();
+    if (raw.length === 0) continue;
+    if (raw.length > ACCOUNT_SETTING_MAX_LENGTH) {
+      problems.push(`${setting.label} is too long`);
+      continue;
+    }
+    // nosemgrep: detect-non-literal-regexp -- pattern is a plugin's setting declaration (code shipped in the plugin), not input
+    if (setting.pattern && !new RegExp(setting.pattern).test(raw)) {
+      const shape = setting.placeholder ? `, such as ${setting.placeholder}` : '';
+      problems.push(`${setting.label} does not have the expected format${shape}`);
+      continue;
+    }
+    values[setting.name] = raw;
+  }
+  return { values, problems };
 }
 
 /**

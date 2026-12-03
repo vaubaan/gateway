@@ -186,6 +186,7 @@ export const ACT_WORDS = {
   'resources-discovered': 'refreshed what an account reaches',
   'resource-edited': 'edited a resource',
   'account-default-env-set': 'changed the default environment of an account',
+  'account-settings-changed': 'changed the settings of an account',
   'account-renamed': 'renamed an account',
   'share-created': 'gave access',
   'share-revoked': 'removed an access',

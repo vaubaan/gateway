@@ -164,6 +164,7 @@ async function openRig(): Promise<Rig> {
           id: 'keyco',
           credential: API_KEY_SPEC,
           envs: ['staging', 'prod'],
+          accountSettings: [{ name: 'region', label: 'Region' }],
           discoverResources: async () => [
             { service: 'keyco', ref: 'acct-a', displayName: 'Account A' },
           ],
@@ -436,6 +437,14 @@ const RULES: Readonly<Record<string, Rule>> = {
       rig.root.accounts.service.setDefaultEnv(rig.alice, account.id, 'staging'),
     writes: { act: 'account-default-env-set', object: 'account', actor: 'alice' },
   },
+  'AccountService.setSettings': {
+    kind: 'mutation',
+    target: accounts,
+    prepare: (rig) => rig.connectByKey(),
+    drive: (rig, account: AccountRecord) =>
+      rig.root.accounts.service.setSettings(rig.alice, account.id, { region: 'eu' }),
+    writes: { act: 'account-settings-changed', object: 'account', actor: 'alice' },
+  },
   'AccountService.rename': {
     kind: 'mutation',
     target: accounts,
@@ -548,6 +557,7 @@ const RULES: Readonly<Record<string, Rule>> = {
   'AccountSettings.setDefaultEnv': exempt(
     'the body of AccountService.setDefaultEnv, classified there',
   ),
+  'AccountSettings.setSettings': exempt('the body of AccountService.setSettings, classified there'),
   'AccountSettings.rename': exempt('the body of AccountService.rename, classified there'),
   // The bodies of AccountService's ownership acts (ownership.ts), each classified on the service.
   'AccountOwnership.revoke': exempt('the body of AccountService.revoke, classified there'),

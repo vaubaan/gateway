@@ -11,6 +11,7 @@
  *   POST /admin/accounts/<id>/reassign            give an ownerless account an owner (operator)
  *   POST /accounts/<id>/resources/<resourceId>    owner edits on a resource
  *   POST /accounts/<id>/default-env               the owner's default environment label
+ *   POST /accounts/<id>/settings                  the owner's settings of the account (`setting.<name>`)
  *                                                    for the unlabelled resources
  *   POST /accounts/<id>/rename                    the owner's name for the account
  *   GET  /reference/<service>/connect/<file>        a screenshot of the connect guide
@@ -92,6 +93,8 @@ export const FIELD_PREFIX = 'field.';
 export const ALTERNATIVE_FIELD = 'alternative';
 /** Form inputs carrying an editable metadata list are named `meta.<key>`. */
 export const METADATA_PREFIX = 'meta.';
+/** Form inputs carrying an account setting are named `setting.<name>`. */
+export const SETTING_PREFIX = 'setting.';
 const LOGIN_PAGE = '/login';
 const SEE_OTHER = 303;
 const USER_REFUSALS: RefusalWording = {
@@ -150,6 +153,8 @@ export interface AccountHandlers {
   reassign(request: Request, accountId: string): Promise<Response>;
   updateResource(request: Request, accountId: string, resourceId: string): Promise<Response>;
   setDefaultEnv(request: Request, accountId: string): Promise<Response>;
+  /** `POST /accounts/<id>/settings` — the owner's settings, applied from the next call. */
+  setSettings(request: Request, accountId: string): Promise<Response>;
   rename(request: Request, accountId: string): Promise<Response>;
   /**
    * `POST /api/missions/:id/resources/check` — body `{ account_id }`: runs the
@@ -602,6 +607,28 @@ export function createAccountHandlers(deps: AccountHandlerDeps): AccountHandlers
           who.principal,
           missing ? ACCOUNTS_PATH : accountPath(accountId),
           failureNotice(err, 'Resource not saved'),
+        );
+      }
+    },
+
+    async setSettings(request, accountId) {
+      const who = await userOf(request);
+      if ('response' in who) return who.response;
+      const form = await readForm(request);
+      if (!form) return notAFormResponse();
+      try {
+        await deps.accounts.setSettings(who.actor, accountId, prefixedFields(form, SETTING_PREFIX));
+        return await redirectWithNotice(who.principal, accountPath(accountId), {
+          tone: 'success',
+          title: 'Settings saved',
+          lines: ['They apply from the next call; nothing to refresh, no key to paste again.'],
+        });
+      } catch (err) {
+        const missing = err instanceof ConnectError && err.code === 'not-found';
+        return redirectWithNotice(
+          who.principal,
+          missing ? ACCOUNTS_PATH : accountPath(accountId),
+          failureNotice(err, 'Settings not saved'),
         );
       }
     },

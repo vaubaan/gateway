@@ -288,6 +288,12 @@ export const MUTATIONS: Readonly<Record<string, Mutation>> = {
       rig.seeded.github.account.id,
     ),
   ),
+  'accounts.handlers.setSettings': form('user', 303, (rig, headers) =>
+    rig.root.accounts.handlers.setSettings(
+      post(`/accounts/${rig.seeded.github.account.id}/settings`, headers, {}),
+      rig.seeded.github.account.id,
+    ),
+  ),
   'accounts.handlers.rename': form('user', 303, (rig, headers) =>
     rig.root.accounts.handlers.rename(
       post(`/accounts/${rig.seeded.github.account.id}/rename`, headers, {

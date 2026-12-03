@@ -1004,3 +1004,143 @@ describe('resources — discovery merge and owner edits', () => {
     expect((await h.store.accounts.getById(account.id))!.status).toBe('expired');
   });
 });
+
+describe('account settings — apart from the key (ADR account-settings-live-outside-the-key)', () => {
+  const IMAGES = {
+    name: 'image_prefixes',
+    label: 'Images machines may run',
+    placeholder: 'ghcr.io/acme/app',
+    pattern: '^[a-z0-9._/-]+(,[a-z0-9._/-]+)*$',
+    default: 'ghcr.io/vaubaan/gateway',
+  };
+  function harness() {
+    const seen: AccountContext[] = [];
+    const h = accountsHarness({
+      plugins: [
+        fixturePlugin({
+          id: 'keyco',
+          credential: API_KEY_SPEC,
+          accountSettings: [IMAGES],
+          discoverResources: async (ctx) => {
+            seen.push(ctx);
+            return [];
+          },
+        }),
+        fixturePlugin({ id: 'plainco', credential: API_KEY_SPEC }),
+      ],
+    });
+    return { h, seen };
+  }
+  const fields = { token: 'tok-1', team_id: 'team_a' };
+
+  it('the owner saves a new value without the key; the account keeps its id and the next call reads it', async () => {
+    const { h, seen } = harness();
+    const alice = await h.actor('alice@example.com');
+    const { account } = connectedOf(await h.service.start(alice, 'keyco', { fields }));
+    const detail = await h.service.get(alice, account.id);
+    expect(detail.settings).toEqual([{ ...IMAGES, value: '' }]);
+
+    const sealed = await h.store.accounts.getCredential(account.id);
+    const updated = await h.service.setSettings(alice, account.id, {
+      image_prefixes: ' ghcr.io/vaubaan/gateway,ghcr.io/acme/app ',
+    });
+    expect(updated.id).toBe(account.id);
+    expect(updated.settings).toEqual({
+      image_prefixes: 'ghcr.io/vaubaan/gateway,ghcr.io/acme/app',
+    });
+    expect((await h.service.get(alice, account.id)).settings[0]!.value).toBe(
+      'ghcr.io/vaubaan/gateway,ghcr.io/acme/app',
+    );
+    // The key is untouched: the same sealed credential.
+    expect(await h.store.accounts.getCredential(account.id)).toBe(sealed);
+    // The plugin's next context carries the new value, with no refresh in between.
+    const ctx = h.broker.contextOf(
+      await h.broker.resolve(account.id),
+      new AbortController().signal,
+    );
+    expect(ctx.settings).toEqual({ image_prefixes: 'ghcr.io/vaubaan/gateway,ghcr.io/acme/app' });
+    await h.service.discover(alice, account.id);
+    expect(seen.at(-1)!.settings).toEqual(ctx.settings);
+  });
+
+  it('a malformed value is refused on save with the shape expected, and the former value stays', async () => {
+    const { h } = harness();
+    const alice = await h.actor('alice@example.com');
+    const { account } = connectedOf(await h.service.start(alice, 'keyco', { fields }));
+    await h.service.setSettings(alice, account.id, { image_prefixes: 'ghcr.io/acme/app' });
+
+    const refused = h.service.setSettings(alice, account.id, { image_prefixes: 'ghcr.io/*' });
+    await expect(refused).rejects.toMatchObject({ code: 'invalid-input' });
+    await expect(refused).rejects.toThrow(
+      /Images machines may run does not have the expected format, such as ghcr.io\/acme\/app/,
+    );
+    await expectConnectError(
+      h.service.setSettings(alice, account.id, { other: 'x' }),
+      'invalid-input',
+    );
+    expect((await h.store.accounts.getById(account.id))!.settings).toEqual({
+      image_prefixes: 'ghcr.io/acme/app',
+    });
+  });
+
+  it('one audit entry names the owner, the account and the values before and after, never the key', async () => {
+    const { h } = harness();
+    const alice = await h.actor('alice@example.com');
+    const { account } = connectedOf(await h.service.start(alice, 'keyco', { fields }));
+    await h.service.setSettings(alice, account.id, { image_prefixes: 'ghcr.io/acme/app' });
+    // The same value again writes nothing; blank goes back to the default.
+    await h.service.setSettings(alice, account.id, { image_prefixes: 'ghcr.io/acme/app' });
+    await h.service.setSettings(alice, account.id, { image_prefixes: '  ' });
+    const entries = h.audit.admin.filter((e) => e.act === 'account-settings-changed');
+    expect(entries).toEqual([
+      expect.objectContaining({
+        user_id: alice.user.id,
+        object: { type: 'account', id: account.id },
+        before: { settings: {} },
+        after: { settings: { image_prefixes: 'ghcr.io/acme/app' } },
+      }),
+      expect.objectContaining({
+        before: { settings: { image_prefixes: 'ghcr.io/acme/app' } },
+        after: { settings: {} },
+      }),
+    ]);
+    expect(JSON.stringify(entries)).not.toContain('tok-1');
+  });
+
+  it('only an owner changes them, never once disconnected; a plugin that declares none offers none', async () => {
+    const { h } = harness();
+    const alice = await h.actor('alice@example.com');
+    const bob = await h.actor('bob@example.com');
+    const { account } = connectedOf(await h.service.start(alice, 'keyco', { fields }));
+    await expectConnectError(
+      h.service.setSettings(bob, account.id, { image_prefixes: 'ghcr.io/bob' }),
+      'not-found',
+    );
+    const plain = connectedOf(await h.service.start(alice, 'plainco', { fields })).account;
+    expect((await h.service.get(alice, plain.id)).settings).toEqual([]);
+    await expectConnectError(
+      h.service.setSettings(alice, plain.id, { image_prefixes: 'ghcr.io/acme' }),
+      'invalid-input',
+    );
+    await h.service.revoke(alice, account.id);
+    await expectConnectError(
+      h.service.setSettings(alice, account.id, { image_prefixes: 'ghcr.io/acme' }),
+      'account-revoked',
+    );
+    expect(h.audit.admin.filter((e) => e.act === 'account-settings-changed')).toHaveLength(0);
+  });
+
+  it('a reconnect keeps the settings', async () => {
+    const { h } = harness();
+    const alice = await h.actor('alice@example.com');
+    const { account } = connectedOf(await h.service.start(alice, 'keyco', { fields }));
+    await h.service.setSettings(alice, account.id, { image_prefixes: 'ghcr.io/acme/app' });
+    await h.service.start(alice, 'keyco', {
+      fields: { token: 'tok-2', team_id: 'team_a' },
+      reconnectId: account.id,
+    });
+    expect((await h.store.accounts.getById(account.id))!.settings).toEqual({
+      image_prefixes: 'ghcr.io/acme/app',
+    });
+  });
+});

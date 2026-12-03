@@ -23,7 +23,7 @@ Gains:
 
 ## [A developer who gives missions to their coding agent](./developer.md) — hypothesis
 
-Intents: [Believe what the site says](../intents/believe-what-the-site-says.md), [Bring my agent into a mission](../intents/bring-my-agent-into-a-mission.md), [Bring my team onto Vaubaan](../intents/bring-my-team-onto-vaubaan.md), [Connect a service with a key I make there](../intents/connect-a-service-with-a-key-i-make-there.md), [Give my agent my product's services](../intents/give-my-agent-my-product-services.md), [Give one mission several accounts of a service](../intents/give-one-mission-several-accounts-of-a-service.md), [Install a plugin on my gateway](../intents/install-a-plugin-on-my-gateway.md), [Let an agent prepare missions for me](../intents/let-an-agent-prepare-missions-for-me.md), [Let my agent work alone on a mission](../intents/let-my-agent-work-alone-on-a-mission.md), [Let my agent work on a project's preview branches](../intents/let-my-agent-work-on-preview-branches.md), [Recognise Vaubaan at a glance](../intents/recognise-vaubaan-at-a-glance.md), [Run Vaubaan on my computer](../intents/run-vaubaan-on-my-computer.md).
+Intents: [Believe what the site says](../intents/believe-what-the-site-says.md), [Bring my agent into a mission](../intents/bring-my-agent-into-a-mission.md), [Bring my team onto Vaubaan](../intents/bring-my-team-onto-vaubaan.md), [Change an account setting without a new key](../intents/change-an-account-setting-without-a-new-key.md), [Connect a service with a key I make there](../intents/connect-a-service-with-a-key-i-make-there.md), [Give my agent my product's services](../intents/give-my-agent-my-product-services.md), [Give one mission several accounts of a service](../intents/give-one-mission-several-accounts-of-a-service.md), [Install a plugin on my gateway](../intents/install-a-plugin-on-my-gateway.md), [Let an agent prepare missions for me](../intents/let-an-agent-prepare-missions-for-me.md), [Let my agent work alone on a mission](../intents/let-my-agent-work-alone-on-a-mission.md), [Let my agent work on a project's preview branches](../intents/let-my-agent-work-on-preview-branches.md), [Recognise Vaubaan at a glance](../intents/recognise-vaubaan-at-a-glance.md), [Run Vaubaan on my computer](../intents/run-vaubaan-on-my-computer.md).
 
 Pains, most severe first:
 
@@ -46,7 +46,7 @@ Gains:
 
 ## [A plugin author who models a service for others to tick](./plugin-author.md) — hypothesis
 
-Intents: [Believe what the site says](../intents/believe-what-the-site-says.md), [Ship a plugin](../intents/ship-a-plugin.md).
+Intents: [Believe what the site says](../intents/believe-what-the-site-says.md), [Change an account setting without a new key](../intents/change-an-account-setting-without-a-new-key.md), [Ship a plugin](../intents/ship-a-plugin.md).
 
 Pains, most severe first:
 
@@ -83,7 +83,7 @@ Gains:
 
 ## [A team lead who runs Vaubaan for a team and shares its accounts](./team-lead.md) — hypothesis
 
-Intents: [Believe what the site says](../intents/believe-what-the-site-says.md), [Bring my team onto Vaubaan](../intents/bring-my-team-onto-vaubaan.md), [Choose how my instance signs in to a service](../intents/choose-how-my-instance-signs-in-to-a-service.md), [Connect a service with a key I make there](../intents/connect-a-service-with-a-key-i-make-there.md), [Connect Google Calendar without my own Google client](../intents/connect-google-calendar-without-my-own-google-client.md), [Give my agent my product's services](../intents/give-my-agent-my-product-services.md), [Install a plugin on my gateway](../intents/install-a-plugin-on-my-gateway.md), [Trust the gateway with my credentials](../intents/trust-the-gateway-with-my-credentials.md).
+Intents: [Believe what the site says](../intents/believe-what-the-site-says.md), [Bring my team onto Vaubaan](../intents/bring-my-team-onto-vaubaan.md), [Change an account setting without a new key](../intents/change-an-account-setting-without-a-new-key.md), [Choose how my instance signs in to a service](../intents/choose-how-my-instance-signs-in-to-a-service.md), [Connect a service with a key I make there](../intents/connect-a-service-with-a-key-i-make-there.md), [Connect Google Calendar without my own Google client](../intents/connect-google-calendar-without-my-own-google-client.md), [Give my agent my product's services](../intents/give-my-agent-my-product-services.md), [Install a plugin on my gateway](../intents/install-a-plugin-on-my-gateway.md), [Trust the gateway with my credentials](../intents/trust-the-gateway-with-my-credentials.md).
 
 Pains, most severe first:
 

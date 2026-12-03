@@ -78,9 +78,11 @@ export function citedRefs(slices: readonly Slice[], known: ReadonlySet<string>):
   return cited;
 }
 
-/** What the classifier is shown of an account: its public form fields, nothing else. */
-export function classifyAccountOf(account: Pick<MissionAccount, 'public_fields'>): ClassifyAccount {
-  return { fields: account.public_fields ?? {} };
+/** What the classifier is shown of an account: its public form fields and its settings, nothing else. */
+export function classifyAccountOf(
+  account: Pick<MissionAccount, 'public_fields' | 'settings'>,
+): ClassifyAccount {
+  return { fields: account.public_fields ?? {}, settings: account.settings ?? {} };
 }
 
 function classifySafely(

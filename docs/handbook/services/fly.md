@@ -37,8 +37,10 @@ environment is the owner's label, never parsed from the name. Rules common to ev
 - **Image guard**: every image a call gives a machine (`deploy_image`, a config's `image`,
   `containers[].image`, `files[].image_config`) is `<repo>[:tag]@sha256:<64 hex>` under one of the
   account's `image_prefixes` (default `ghcr.io/vaubaan/gateway`) at a path boundary
-  (`…/gateway-evil` refused, registry with a port refused). Classify checks the copy discovery puts
-  in metadata; execute checks again against the account field.
+  (`…/gateway-evil` refused, registry with a port refused). `image_prefixes` is an **account
+  setting**, not a field of the key form ([ADR](../../decisions/account-settings-live-outside-the-key.md)):
+  the owner changes it on the account's page, and classify (`ClassifyAccount.settings`) and execute
+  (`ctx.settings`) both read it at each call. No copy sits on the apps: nothing to refresh.
 - **Image changes need a fresh snapshot**: each mounted volume must have one from the last 60
   minutes; `deploy_image` and `scale_machine` write under a lease, released even on failure.
 - **Secret values never come back**: `show_secrets` is no argument and every secret answer passes an
@@ -53,10 +55,10 @@ environment is the owner's label, never parsed from the name. Rules common to ev
 ## Traps
 
 - `GET …/secrets?show_secrets=true` returns values (unlike `fly secrets list`).
-- After `create_app`, `org_slug` and `image_prefixes` arrive with the discovery that follows: a
-  deploy before it is refused with "refresh the account's resources".
 - `POST …/lease` answers `{ status, data: { nonce, expires_at, owner, version } }`: the nonce is
   under `data` (fly-go's `MachineLease`), never at the top.
+- Accounts connected before plugin 0.5.0 kept `image_prefixes` in the key form: that value is no
+  longer read. Their owner sets the setting again on the account's page, or the default applies.
 - Machines pick up new secrets only when next updated: `deploy_image` with the same image applies
   them.
 - The logs endpoint is "not officially supported for external use, but mostly stable": a change
@@ -78,8 +80,9 @@ environment is the owner's label, never parsed from the name. Rules common to ev
 
 ## Debug
 
-- "no app id is recorded for it" / "no list of allowed images is recorded" → refresh the account's
-  resources.
+- "no app id is recorded for it" → refresh the account's resources.
+- "the allowed images of this account are malformed" → the owner corrects the setting on the
+  account's page.
 - Deploy declined for a snapshot → `create_snapshot` on each mounted volume, wait, retry.
 - Image refused → pin a digest, under a listed prefix.
 - An env-scoped write refused on a new app → label it (or set the account's default environment).

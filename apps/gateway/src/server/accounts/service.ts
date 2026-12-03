@@ -43,6 +43,7 @@ export type {
   ServiceGrantView,
   AccountView,
   AccountDetail,
+  AccountSettingView,
   StartInput,
   Connected,
   StartResult,
@@ -241,6 +242,15 @@ export class AccountService {
   /** The owner's default environment for the account's unlabelled resources. */
   setDefaultEnv(actor: Actor, accountId: string, raw: string): Promise<AccountRecord> {
     return this.#settings.setDefaultEnv(actor, accountId, raw);
+  }
+
+  /** The owner's settings of the account (ADR account-settings-live-outside-the-key). */
+  setSettings(
+    actor: Actor,
+    accountId: string,
+    input: Readonly<Record<string, string>>,
+  ): Promise<AccountRecord> {
+    return this.#settings.setSettings(actor, accountId, input);
   }
 
   /** The owner's name for the account. */

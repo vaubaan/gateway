@@ -23,7 +23,6 @@ function exampleApp(name: string, env: 'prod' | 'staging', id: string): Resource
       app_id: id,
       org_slug: 'vaubaan',
       network: `${name}-net`,
-      image_prefixes: 'ghcr.io/vaubaan/gateway',
     },
   };
 }

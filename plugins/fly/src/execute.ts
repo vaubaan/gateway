@@ -38,15 +38,9 @@ import {
 
 import { META, isDenial, readFlyCall, type FlyCall } from './call.ts';
 import { appName, configImageRefusal, imageRefusal, pathIdent } from './identifiers.ts';
-import { IMAGE_PREFIX_SEPARATOR } from './identifiers.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
-import {
-  FLY_API_BASE,
-  FLY_LOGS_BASE,
-  authorizationOf,
-  imagePrefixesOfCredential,
-  orgSlugOf,
-} from './token.ts';
+import { imagePrefixesOfAccount } from './settings.ts';
+import { FLY_API_BASE, FLY_LOGS_BASE, authorizationOf, orgSlugOf } from './token.ts';
 
 /** Ceiling of the apps discovery lists. */
 export const MAX_DISCOVERED_APPS = 2000;
@@ -104,7 +98,8 @@ export function executeFly(
   args: Readonly<Record<string, unknown>>,
 ): Promise<McpToolResult> {
   return declining(async () => {
-    const call = readFlyCall(tool, args, ctx.resources);
+    // The settings only: the organization stays the one the resources say, as before.
+    const call = readFlyCall(tool, args, ctx.resources, { fields: {}, settings: ctx.settings });
     if (isDenial(call)) throw new ExecutorRefusal(call.denied);
     if (call.app && APP_WRITES.has(tool)) await checkAppIdentity(ctx, call.app);
     // A success without content (a 204) is shown as a confirmation.
@@ -288,9 +283,9 @@ async function checkAppIdentity(ctx: ExecuteContext, app: Resource): Promise<voi
   }
 }
 
-/** The image guard, from the credential this time. */
+/** The image guard again, on the account's settings as the host handed them to this call. */
 function checkImages(ctx: ExecuteContext, config: unknown): void {
-  const prefixes = imagePrefixesOfCredential(ctx.credential);
+  const prefixes = imagePrefixesOfAccount(ctx);
   if (!prefixes) throw new ExecutorRefusal('the allowed images of this account are malformed');
   const refusal = configImageRefusal(config, prefixes);
   if (refusal) throw new ExecutorRefusal(refusal);
@@ -421,7 +416,7 @@ async function replaceInConfig(
   const now = await currentMachine(ctx, machine);
   const next = change(now.config);
   if (imageChange) {
-    const prefixes = imagePrefixesOfCredential(ctx.credential);
+    const prefixes = imagePrefixesOfAccount(ctx);
     const refusal = prefixes
       ? imageRefusal(next.image, prefixes)
       : 'the allowed images of this account are malformed';
@@ -562,8 +557,6 @@ async function allApps(ctx: AccountContext): Promise<AppDto[]> {
 /** One resource per app of the organization. */
 export async function discoverFlyResources(ctx: AccountContext): Promise<readonly Resource[]> {
   const org = orgSlugOf(ctx.credential);
-  const prefixes = imagePrefixesOfCredential(ctx.credential);
-  if (!prefixes) throw new Error(`${SERVICE_ID}: the allowed images of this account are malformed`);
   const apps = await allApps(ctx);
   const unusable = apps.find((app) => appName(app.name) === null);
   if (unusable) throw new Error(`${SERVICE_ID}: app name '${unusable.name}' is not a Fly app name`);
@@ -580,7 +573,6 @@ export async function discoverFlyResources(ctx: AccountContext): Promise<readonl
       [META.appId]: app.id,
       [META.orgSlug]: org,
       [META.network]: app.network ?? '',
-      [META.imagePrefixes]: prefixes.join(IMAGE_PREFIX_SEPARATOR),
     },
   }));
 }

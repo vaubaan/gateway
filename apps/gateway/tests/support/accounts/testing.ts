@@ -12,6 +12,7 @@ import {
   definePlugin,
   type ApiKeyCredentialSpec,
   type AccountContext,
+  type AccountSetting,
   type CredentialSecret,
   type CredentialSpec,
   type OAuth2RegisteredClientSpec,
@@ -108,6 +109,8 @@ export interface FixturePluginOptions {
    * a catalog that knows environment labels.
    */
   readonly envs?: readonly string[];
+  /** The settings the plugin declares (ADR account-settings-live-outside-the-key). */
+  readonly accountSettings?: readonly AccountSetting[];
 }
 
 /** A valid plugin whose id is a slug without dashes (so the tool prefix is `<id>__`). */
@@ -218,6 +221,7 @@ export function fixturePlugin(options: FixturePluginOptions): ServicePlugin {
       ],
     },
     credential: options.credential,
+    ...(options.accountSettings ? { accountSettings: options.accountSettings } : {}),
     ...(options.toolTitles ? { toolTitles: options.toolTitles } : {}),
     classify(_tool, args) {
       const space = typeof args.space === 'string' ? args.space : null;

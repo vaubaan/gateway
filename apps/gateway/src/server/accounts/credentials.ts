@@ -335,6 +335,8 @@ export class CredentialBroker {
   contextOf(resolved: ResolvedCredential, signal: AbortSignal): AccountContext {
     return {
       credential: resolved.credential,
+      // Read with the account at this call: an owner's change applies from the next one.
+      settings: resolved.account.settings,
       fetch: this.deps.fetch,
       signal,
       logger: pluginLogger(this.deps.logger, resolved.plugin.id),

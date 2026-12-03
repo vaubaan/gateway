@@ -108,6 +108,10 @@ export type MissionAccount = Pick<Account, 'id' | 'service' | 'display_name' | '
    *  slug), handed to the plugin's classifier so a slice can name what the
    *  account is bound to. Absent: none. */
   readonly public_fields?: Readonly<Record<string, string>>;
+  /** The owner's settings of the account at this call (ADR
+   *  account-settings-live-outside-the-key), handed to the plugin's classifier
+   *  and executor. Never secret. Absent: none. */
+  readonly settings?: Readonly<Record<string, string>>;
   /** A set of the mission takes the resources that later appear in its
    *  environment (ADR resource-set-is-one-environment-with-optional-future-resources).
    *  Said in the `resource-not-in-mission` hint. Absent: false. */

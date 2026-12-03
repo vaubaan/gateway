@@ -1,7 +1,7 @@
 /**
  * The owner's edits of an account (ADR connect-driver-and-resource-curation): a
  * resource's name, label, visibility and settings, the account's default environment,
- * its name. Each one audited when it changes something; an unchanged value writes
+ * its name, and the settings its plugin declares (ADR account-settings-live-outside-the-key). Each one audited when it changes something; an unchanged value writes
  * nothing. The account service delegates these edits here and lends ownership and the
  * catalog's environments (`AccountSettingsHost`).
  */
@@ -10,7 +10,13 @@ import { toIso } from '../store/clock';
 import type { AccountRecord, AccountResourceRecord } from '../store/types';
 import type { AccountServiceDeps, Actor, ResourcePatch } from './account-views';
 import { ConnectError } from './errors';
-import { cleanName, editableMetadataKeys, parseEnvLabel, parseListValue } from './input';
+import {
+  cleanName,
+  editableMetadataKeys,
+  parseEnvLabel,
+  parseListValue,
+  readAccountSettings,
+} from './input';
 
 /** What the owner's edits read of the account service. */
 export interface AccountSettingsHost {
@@ -136,6 +142,48 @@ export class AccountSettings {
   }
 
   /**
+   * The owner's settings of the account (ADR account-settings-live-outside-the-key): the
+   * values of the settings its plugin declares, given whole (a setting left blank goes
+   * back to the plugin's default). Reaches no service and asks for no key: the next call
+   * reads them. Refused whole when one value is malformed, the former values kept.
+   * Audited (`account-settings-changed`, before and after) when they change; unchanged
+   * values write nothing.
+   */
+  async setSettings(
+    actor: Actor,
+    accountId: string,
+    input: Readonly<Record<string, string>>,
+  ): Promise<AccountRecord> {
+    const account = await this.host.requireOwned(actor, accountId);
+    if (account.status === 'revoked') throw new ConnectError('account-revoked');
+    const declared = this.deps.registry.get(account.service)?.plugin.accountSettings ?? [];
+    if (declared.length === 0) {
+      throw new ConnectError('invalid-input', 'this account has no setting to change');
+    }
+    const read = readAccountSettings(declared, input);
+    if (read.problems.length > 0) {
+      throw new ConnectError('invalid-input', read.problems.join('; '));
+    }
+    if (sameSettings(read.values, account.settings)) return account;
+    const updated = await this.deps.store.accounts.setSettings(account.id, read.values);
+    await this.deps.audit.write({
+      kind: 'admin',
+      ts: this.nowIso(),
+      user_id: actor.user.id,
+      act: 'account-settings-changed',
+      object: { type: 'account', id: account.id },
+      before: { settings: account.settings },
+      after: { settings: updated.settings },
+    });
+    this.deps.logger.info('account settings changed by its owner', {
+      account_id: account.id,
+      user_id: actor.user.id,
+      settings: Object.keys(updated.settings),
+    });
+    return updated;
+  }
+
+  /**
    * The owner's name for the account: how it reads in the lists, the missions and the
    * Record. Any owner, a personal (`host`) account included; never a disconnected one.
    * Blank is refused; an unchanged name writes nothing. Audited (`account-renamed`).
@@ -215,4 +263,12 @@ function sameList(list: readonly string[], current: unknown): boolean {
     current.length === list.length &&
     current.every((value, index) => value === list[index])
   );
+}
+
+function sameSettings(
+  next: Readonly<Record<string, string>>,
+  current: Readonly<Record<string, string>>,
+): boolean {
+  const names = new Set([...Object.keys(next), ...Object.keys(current)]);
+  return [...names].every((name) => next[name] === current[name]);
 }

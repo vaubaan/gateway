@@ -17,10 +17,11 @@ export const API_TOKEN_FIELD = 'api_token';
 export const ORG_SLUG_FIELD = 'org_slug';
 
 /**
- * Non-secret field : the image prefixes a machine may run, comma-separated.
- * Empty means `DEFAULT_IMAGE_PREFIXES`.
+ * Account setting (not a key field ; ADR account-settings-live-outside-the-key) :
+ * the image prefixes a machine may run, comma-separated. Empty means
+ * `DEFAULT_IMAGE_PREFIXES`.
  */
-export const IMAGE_PREFIXES_FIELD = 'image_prefixes';
+export const IMAGE_PREFIXES_SETTING = 'image_prefixes';
 
 /** The images an account may deploy when its owner names none. */
 export const DEFAULT_IMAGE_PREFIXES: readonly string[] = ['ghcr.io/vaubaan/gateway'];

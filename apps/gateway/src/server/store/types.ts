@@ -122,6 +122,12 @@ export interface AccountRecord {
    * through the repository already carry it (`envSource: 'account-default'`).
    */
   readonly defaultEnv: string | null;
+  /**
+   * The owner's settings of the account (migration 0045, ADR
+   * account-settings-live-outside-the-key): the values of the settings its
+   * plugin declares, by name, in clear; a setting left empty is absent.
+   */
+  readonly settings: Readonly<Record<string, string>>;
 }
 
 export interface AccountResourceRecord {

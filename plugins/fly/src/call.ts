@@ -18,7 +18,6 @@ import {
   appName,
   configImageRefusal,
   hostname,
-  imagePrefixesOf,
   imageRefusal,
   ipAddress,
   pathIdent,
@@ -28,6 +27,7 @@ import {
   volumeName,
 } from './identifiers.ts';
 import { ORG_SLUG_FIELD, SERVICE_ID, TOOL } from './identity.ts';
+import { imagePrefixesOfAccount } from './settings.ts';
 import { flyTools } from './tools.ts';
 
 export interface Denial {
@@ -39,7 +39,6 @@ export const META = {
   appId: 'app_id',
   orgSlug: 'org_slug',
   network: 'network',
-  imagePrefixes: 'image_prefixes',
 } as const;
 
 /** What a call names, every value checked. */
@@ -167,14 +166,14 @@ export function orgOfAccount(account: ClassifyAccount | undefined): string | nul
   return slug(account?.fields[ORG_SLUG_FIELD]);
 }
 
-/** The allowed image prefixes discovery stored on an app, or the refusal. */
-export function prefixesOfApp(app: Resource): readonly string[] | Denial {
-  const raw = app.metadata?.[META.imagePrefixes];
-  const prefixes = raw === undefined ? null : imagePrefixesOf(raw);
+/** The account's allowed image prefixes, as its settings say at this call, or the refusal. */
+export function prefixesOfAccount(
+  account: ClassifyAccount | undefined,
+): readonly string[] | Denial {
   return (
-    prefixes ??
+    imagePrefixesOfAccount(account) ??
     deny(
-      `app '${app.ref}': no list of allowed images is recorded for it — refresh the account's resources`,
+      "the allowed images of this account are malformed — its owner corrects them on the account's page",
     )
   );
 }
@@ -276,7 +275,7 @@ export function readFlyCall(
     ...(host ? { hostname: host } : {}),
   };
 
-  const problem = readValues(tool, args, app, values);
+  const problem = readValues(tool, args, values, account);
   if (isDenial(problem)) return problem;
   return { ...base, ...ids, ...problem, values };
 }
@@ -285,8 +284,8 @@ export function readFlyCall(
 function readValues(
   tool: string,
   args: Readonly<Record<string, unknown>>,
-  app: Resource,
   values: Values,
+  account: ClassifyAccount | undefined,
 ): Denial | { readonly secretNames?: readonly string[]; readonly ip?: string } {
   switch (tool) {
     case TOOL.listMachines:
@@ -311,7 +310,7 @@ function readValues(
     }
     case TOOL.createMachine:
     case TOOL.updateMachine: {
-      const prefixes = prefixesOfApp(app);
+      const prefixes = prefixesOfAccount(account);
       if (isDenial(prefixes)) return prefixes;
       const refusal = configImageRefusal(args.config, prefixes);
       if (refusal) return deny(refusal);
@@ -334,7 +333,7 @@ function readValues(
       );
     }
     case TOOL.deployImage: {
-      const prefixes = prefixesOfApp(app);
+      const prefixes = prefixesOfAccount(account);
       if (isDenial(prefixes)) return prefixes;
       const refusal = imageRefusal(args.image, prefixes);
       if (refusal) return deny(refusal);

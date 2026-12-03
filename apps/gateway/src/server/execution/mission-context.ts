@@ -119,6 +119,8 @@ export async function loadMissionContext(
       credential_kind: accountCredentialKind(account, null),
       // What the classifier may cite of the account (a Fly organization): never a secret.
       public_fields: accountPublicFields(account),
+      // Read at this call: an owner's change applies from the next one, with no refresh.
+      settings: account.settings,
       // Any resource it reaches, selected or not, stale or not: the credential still reaches it.
       hosts_instance: discovered.some((r) => isSelfResource(selfResources, account.service, r.ref)),
       ...(takesFutureResources(selection) ? { takes_future_resources: true } : {}),

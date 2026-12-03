@@ -38,10 +38,10 @@ const run = (
   tool: string,
   args: Record<string, unknown>,
   resources: readonly Resource[] = [acme],
-  fields: Record<string, string> = {},
+  settings: Record<string, string> = {},
 ) => {
   const fetch = mockFetch(routes);
-  return { fetch, result: flyPlugin.execute(context(fetch, resources, fields), tool, args) };
+  return { fetch, result: flyPlugin.execute(context(fetch, resources, settings), tool, args) };
 };
 
 const textOf = async (promise: Promise<{ content: readonly unknown[]; isError?: boolean }>) => {
@@ -65,16 +65,9 @@ describe('requests', () => {
   });
 
   test('a token pasted without its scheme is sent with FlyV1', async () => {
-    const { fetch, result } = run(
-      [{ url: `${API}/apps/acme-gw`, body: {} }],
-      TOOL.getApp,
-      {},
-      [acme],
-      {
-        api_token: 'fm2_abcdefghijklmnopqrstuvwxyz',
-      },
-    );
-    await result;
+    const fetch = mockFetch([{ url: `${API}/apps/acme-gw`, body: {} }]);
+    const bare = credential({ api_token: 'fm2_abcdefghijklmnopqrstuvwxyz' });
+    await flyPlugin.execute({ ...context(fetch), credential: bare }, TOOL.getApp, {});
     expect(fetch.calls[0]!.headers.authorization).toBe('FlyV1 fm2_abcdefghijklmnopqrstuvwxyz');
   });
 
@@ -131,7 +124,7 @@ describe('requests', () => {
     expect(await refusalText(result)).toMatch(/no longer the app/);
     const unrecorded = {
       ...acme,
-      metadata: { org_slug: 'vaubaan', image_prefixes: 'ghcr.io/vaubaan/gateway' },
+      metadata: { org_slug: 'vaubaan' },
     };
     ({ fetch, result } = run([], TOOL.stopMachine, { app: 'acme-gw', machine_id: 'm1' }, [
       unrecorded,
@@ -391,28 +384,57 @@ describe('image changes', () => {
     await textOf(result);
   });
 
-  test('the image guard holds in execute, from the account prefixes', async () => {
+  test('the image guard holds in execute, on the settings handed to this call', async () => {
     const other = `ghcr.io/acme/app@sha256:${DIGEST}`;
-    const wider = {
-      ...acme,
-      metadata: { ...acme.metadata, image_prefixes: 'ghcr.io/vaubaan/gateway,ghcr.io/acme/app' },
-    };
-    // The resource says the image is allowed ; the account's field does not.
-    const { fetch, result } = run(
-      [appIdentityRoute([wider]), machineRoute(config(OLD_IMAGE))],
-      TOOL.deployImage,
-      { app: 'acme-gw', machine_id: 'm1', image: other },
-      [wider],
-    );
-    expect(await refusalText(result)).toMatch(/is not an image this account may run/);
-    expect(fetch.calls.some((c) => c.method === 'POST')).toBe(false);
-    const create = run(
-      [appIdentityRoute([wider])],
+    const created = { machine: { id: 'm2' } };
+    const post = { method: 'POST', url: `${API}/apps/acme-gw/machines`, body: created };
+    // The account's default list does not hold the image.
+    const refused = run([appIdentityRoute()], TOOL.createMachine, {
+      app: 'acme-gw',
+      config: config(other),
+      region: 'cdg',
+    });
+    expect(await refusalText(refused.result)).toMatch(/is not an image this account may run/);
+    expect(refused.fetch.calls.some((c) => c.method === 'POST')).toBe(false);
+    // The owner added its prefix: the next call runs it, with no refresh.
+    const added = run(
+      [appIdentityRoute(), post],
       TOOL.createMachine,
       { app: 'acme-gw', config: config(other), region: 'cdg' },
-      [wider],
+      [acme],
+      { image_prefixes: 'ghcr.io/vaubaan/gateway,ghcr.io/acme/app' },
     );
-    expect(await refusalText(create.result)).toMatch(/is not an image this account may run/);
+    await textOf(added.result);
+    // Settings that are malformed refuse every image.
+    const malformed = run(
+      [appIdentityRoute()],
+      TOOL.createMachine,
+      { app: 'acme-gw', config: config(IMAGE), region: 'cdg' },
+      [acme],
+      { image_prefixes: 'ghcr.io/*' },
+    );
+    expect(await refusalText(malformed.result)).toMatch(
+      /allowed images of this account are malformed/,
+    );
+  });
+
+  test('deploy_image takes a prefix just added and refuses one just removed, with no refresh', async () => {
+    const other = `ghcr.io/acme/app@sha256:${DIGEST}`;
+    const routes = [appIdentityRoute(), machineRoute(config(OLD_IMAGE)), ...leaseRoutes, update];
+    const deploy = (image: string, settings: Record<string, string>) =>
+      run(routes, TOOL.deployImage, { app: 'acme-gw', machine_id: 'm1', image }, [acme], settings);
+
+    const before = deploy(other, {});
+    expect(await refusalText(before.result)).toMatch(/is not an image this account may run/);
+    expect(before.fetch.calls.some((c) => c.method === 'POST')).toBe(false);
+
+    const added = deploy(other, { image_prefixes: 'ghcr.io/vaubaan/gateway,ghcr.io/acme/app' });
+    await textOf(added.result);
+    expect(added.fetch.calls.at(-2)!.json).toMatchObject({ config: { image: other } });
+
+    const removed = deploy(IMAGE, { image_prefixes: 'ghcr.io/acme/app' });
+    expect(await refusalText(removed.result)).toMatch(/is not an image this account may run/);
+    expect(removed.fetch.calls.some((c) => c.method === 'POST')).toBe(false);
   });
 
   test('update_machine with a new image checks the snapshots ; with the same image it does not', async () => {
@@ -572,11 +594,7 @@ describe('discoverResources', () => {
         body: { apps: [{ id: 'app-b', name: 'beta-gw' }] },
       },
     ]);
-    expect(
-      await flyPlugin.discoverResources(
-        context(fetch, [], { image_prefixes: 'ghcr.io/vaubaan/gateway, registry.fly.io/' }),
-      ),
-    ).toEqual([
+    expect(await flyPlugin.discoverResources(context(fetch, []))).toEqual([
       {
         service: 'fly',
         ref: 'acme-gw',
@@ -585,7 +603,6 @@ describe('discoverResources', () => {
           app_id: 'app-acme',
           org_slug: 'vaubaan',
           network: 'acme-net',
-          image_prefixes: 'ghcr.io/vaubaan/gateway,registry.fly.io/',
         },
       },
       {
@@ -596,7 +613,6 @@ describe('discoverResources', () => {
           app_id: 'app-b',
           org_slug: 'vaubaan',
           network: '',
-          image_prefixes: 'ghcr.io/vaubaan/gateway,registry.fly.io/',
         },
       },
     ]);
@@ -626,18 +642,30 @@ describe('discoverResources', () => {
         context(answer({ apps: [{ id: 'x', name: 'x', organization: { slug: 'other' } }] }), []),
       ),
     ).rejects.toThrow(/not in the organization/);
-    await expect(
-      flyPlugin.discoverResources(
-        context(answer({ apps: [] }), [], { image_prefixes: 'ghcr.io/*' }),
-      ),
-    ).rejects.toThrow(/allowed images/);
+  });
+});
+
+describe("the account's settings", () => {
+  test('the images machines may run are a setting of the account, not of the key', () => {
+    expect(flyPlugin.accountSettings).toMatchObject([
+      {
+        name: 'image_prefixes',
+        label: 'Images machines may run',
+        default: 'ghcr.io/vaubaan/gateway',
+      },
+    ]);
+    const pattern = new RegExp(flyPlugin.accountSettings[0]!.pattern!);
+    expect(pattern.test('ghcr.io/vaubaan/gateway,registry.fly.io/')).toBe(true);
+    // A malformed value is refused on save by the host, with the shape the pattern says.
+    expect(pattern.test('ghcr.io/*')).toBe(false);
+    expect(pattern.test('nginx:latest')).toBe(false);
   });
 });
 
 describe('the token check at paste', () => {
-  const verify = (body: unknown, status = 200, fields: Record<string, string> = {}) => {
+  const verify = (body: unknown, status = 200) => {
     const fetch = mockFetch([{ url: `${API}/tokens/current`, status, body }]);
-    return verifyFlyToken({ credential: credential(fields), fetch });
+    return verifyFlyToken({ credential: credential(), fetch });
   };
 
   test('a token of the named organization is accepted and shown as that organization', async () => {
@@ -669,21 +697,15 @@ describe('the token check at paste', () => {
     await expect(verify('not json')).rejects.toBeInstanceOf(UpstreamProtocolError);
   });
 
-  test('malformed image prefixes are refused before asking Fly', async () => {
-    await expect(
-      verify({ tokens: [{ org_slug: 'vaubaan' }] }, 200, { image_prefixes: 'nginx:*' }),
-    ).rejects.toThrow(/must list repository prefixes/);
-  });
-
-  test('the credential declares the token, the organization and the images', () => {
+  test('the Fly connect form asks only for the token and the organization', () => {
     expect(flyPlugin.credential).toMatchObject({
       kind: 'api-key',
       fields: [
         { name: 'api_token', secret: true },
         { name: 'org_slug', secret: false },
-        { name: 'image_prefixes', secret: false, required: false },
       ],
     });
+    expect(flyPlugin.credential.kind === 'api-key' && flyPlugin.credential.fields).toHaveLength(2);
     const field = flyPlugin.credential.kind === 'api-key' ? flyPlugin.credential.fields[0]! : null;
     const pattern = new RegExp(field!.pattern!);
     expect(pattern.test(TOKEN)).toBe(true);

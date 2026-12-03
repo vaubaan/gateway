@@ -48,6 +48,24 @@ export function parseJsonObject(
   return value as Record<string, unknown>;
 }
 
+/** A JSON object column of strings (`settings_json`): non-empty strings kept, anything else dropped. */
+export function parseStringRecord(text: string | null, column: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(parseJsonObject(text, column) ?? {})) {
+    if (typeof value === 'string' && value.length > 0) out[key] = value;
+  }
+  return out;
+}
+
+/** SQLite's answer to a `UNIQUE` index (a primary key answers `SQLITE_CONSTRAINT_PRIMARYKEY`). */
+export function isUniqueViolation(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    (err as { code?: unknown }).code === 'SQLITE_CONSTRAINT_UNIQUE'
+  );
+}
+
 /** A column constrained to a closed set, checked against the set that defines the type. */
 export function parseEnum<T extends string>(allowed: readonly T[], raw: string, column: string): T {
   if ((allowed as readonly string[]).includes(raw)) return raw as T;

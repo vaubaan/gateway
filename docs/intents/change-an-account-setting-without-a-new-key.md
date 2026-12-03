@@ -1,0 +1,27 @@
+---
+title: Change an account setting without a new key
+status: implemented
+actors: [team-lead, developer, plugin-author]
+spec: ../spec/vaubaan-gateway.md
+last_reviewed: 2026-12-03
+---
+
+# Change an account setting without a new key
+
+As the owner of an account, I want to change what the account allows that is not part of its key
+(the images a Fly account's machines may run) on the account's page, so that widening or narrowing
+it never sends me back to the service for a new key, through Reconnect or to a refresh.
+
+## Change the images a Fly account's machines may run
+
+status: implemented
+requires: owner, account
+anchors: apps/gateway/src/app/(app)/accounts/[id]/account-edit-forms.tsx, apps/gateway/src/app/(app)/accounts/[id]/settings/route.ts, apps/gateway/src/server/accounts/account-settings.ts, plugins/fly/src/settings.ts, plugins/fly/tests/unit/execute.test.ts, apps/gateway/src/server/accounts/service.test.ts
+spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
+
+## Declare the settings of an account apart from its key
+
+status: implemented
+requires: plugin, account
+anchors: packages/plugin-sdk/src/account-settings.ts, apps/gateway/migrations/0045_account_settings.sql, apps/gateway/src/server/execution/resource-stage.ts, apps/gateway/src/server/accounts/credentials.ts, packages/plugin-sdk/tests/unit/account-settings.test.ts, apps/gateway/src/server/execution/classify-account.test.ts
+spec: ../spec/vaubaan-gateway-05-composition.md#5-composition
