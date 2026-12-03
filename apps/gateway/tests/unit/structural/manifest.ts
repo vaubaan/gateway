@@ -854,8 +854,8 @@ export const INVARIANTS: readonly Invariant[] = [
       {
         file: 'plugins/notion/tests/unit/identifiers.test.ts',
         tests: [
-          'the root : refused when malformed, whatever the mission holds',
-          'the undashed spelling is named in the canonical form, in the slice and in the path',
+          'a hostile page id or space is refused on both sides, with no request',
+          'the undashed spelling is named in the canonical form, in the slice and in what is placed',
         ],
       },
       {

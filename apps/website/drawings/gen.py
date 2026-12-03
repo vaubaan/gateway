@@ -231,7 +231,7 @@ CONS = dict(
   lines=['Vaubaan keeps your access. Your assistant', 'gets a mission: which mail, pages and calendar,', 'how often, and what it must ask you first.'],
   mission='Mission · Acme recap', right='Gmail · Notion · Calendar', logos=['Gmail', 'Notion', 'Calendar'], rlabel='',
   rows=[('ok', 'Read Acme threads', f'runs freely · {fmt(quota("gmail.read-from-zone-known-external", "trusting"))} a day', 'Gmail'),
-        ('ok', 'Write Notion notes', f'runs freely · {fmt(quota("notion.content-append", "trusting"))} a day', 'Notion'),
+        ('ok', 'Write Notion notes', f'runs freely · {fmt(quota("notion.page-create", "trusting"))} a day', 'Notion'),
         ('ask', 'Send to jane@acme.com', 'ask me first', 'Gmail'), ('stop', 'Your Finance label', 'not in this mission', 'Gmail')],
   ask='Send the recap to Jane?'),
  path=dict(
@@ -258,7 +258,7 @@ CONS = dict(
   lines=[('termMuted', '›', 'prepare this week’s Acme recap, then send it to Jane', ''),
          ('ok', '✓', 'gmail__search_threads from:acme.com', f'runs freely · 1 of {fmt(quota("gmail.read-from-zone-known-external", "trusting"))} today'),
          ('ok', '✓', 'google_calendar__list_events this week', f'runs freely · 1 of {fmt(quota("google-calendar.event-read", "trusting"))} today'),
-         ('ok', '✓', 'notion__append_blocks “Acme / Weekly notes”', f'runs freely · 1 of {fmt(quota("notion.content-append", "trusting"))} today'),
+         ('ok', '✓', 'notion__create_pages “Acme / Weekly notes”', f'runs freely · 1 of {fmt(quota("notion.page-create", "trusting"))} today'),
          ('stop', '✕', 'gmail__get_thread “Invoice Q3” (label Finance)', 'risk-not-accepted'),
          ('ask', '◆', 'gmail__send_draft to jane@acme.com', 'approval-required'),
          ('termMuted', ' ', 'waiting for your yes: https://vaubaan.example/waiting/r_3a91…', '')]),

@@ -7,104 +7,113 @@
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { PRIVATE_REF, SERVICE_ID, TOOL } from './identity.ts';
 
 const id = (digit: string) =>
   `${digit.repeat(8)}-${digit.repeat(4)}-4${digit.repeat(3)}-8${digit.repeat(3)}-${digit.repeat(12)}`;
 
-/** The shared root page of the mission. */
-export const ROOT = id('1');
-export const PAGE = id('2');
-export const BLOCK = id('4');
-/** A shared root database. */
+/** A teamspace of the mission, and one outside it. */
+export const TEAMSPACE = id('1');
+export const OTHER_TEAMSPACE = id('2');
+export const PAGE = id('3');
+export const OTHER_PAGE = id('4');
 export const DB = id('5');
 export const DS = id('6');
-export const ENTRY = id('7');
-/** Another root of the account, outside the mission. */
-export const OTHER_ROOT = id('8');
-export const DISCUSSION = id('a');
+export const DISCUSSION = id('7');
+export const COMMENT = id('8');
 
-/** The root page the samples run on unless they name another resource. */
-export const EXAMPLE_PAGE_ROOT: Resource = {
+/** The teamspace the samples run on unless they name others. */
+export const EXAMPLE_TEAMSPACE: Resource = {
   service: SERVICE_ID,
-  ref: ROOT,
-  displayName: 'Handbook',
-  metadata: { kind: 'page' },
+  ref: TEAMSPACE,
+  displayName: 'Engineering',
+  metadata: { kind: 'teamspace', role: 'member' },
 };
-/** The root database of the database samples. */
-export const EXAMPLE_DB_ROOT: Resource = {
+export const EXAMPLE_PRIVATE: Resource = {
   service: SERVICE_ID,
-  ref: DB,
-  displayName: 'Tasks',
-  metadata: { kind: 'database' },
+  ref: PRIVATE_REF,
+  displayName: 'Private',
+  metadata: { kind: 'private' },
 };
+const both = [EXAMPLE_TEAMSPACE, EXAMPLE_PRIVATE];
+const source = `collection://${DS}`;
 
-const text = (content: string) => [{ type: 'text', text: { content } }];
-
-export const notionExamples: ToolSamples = samplesOn([EXAMPLE_PAGE_ROOT], {
-  [TOOL.listRoots]: [{ args: {}, resources: [EXAMPLE_PAGE_ROOT, EXAMPLE_DB_ROOT] }],
-  [TOOL.searchContent]: [
-    { args: { root: ROOT, query: 'roadmap', object: 'page' } },
+export const notionExamples: ToolSamples = samplesOn([EXAMPLE_TEAMSPACE], {
+  [TOOL.listSpaces]: [{ args: {} }, { args: {}, resources: both }],
+  [TOOL.search]: [
     { args: { query: 'roadmap' } },
-    { args: { root: OTHER_ROOT, query: 'roadmap' }, expectDenied: true },
+    { args: { space: PRIVATE_REF, query: 'ideas' }, resources: both },
+    { args: { space: OTHER_TEAMSPACE, query: 'roadmap' }, expectDenied: true },
+    { args: { query: 'roadmap', teamspace_id: OTHER_TEAMSPACE }, expectDenied: true },
   ],
-  [TOOL.getPage]: [{ args: { root: ROOT, page_id: PAGE } }],
-  [TOOL.listBlockChildren]: [{ args: { root: ROOT, block_id: PAGE, depth: 2 } }],
-  [TOOL.getDatabase]: [{ args: { root: DB, database_id: DB }, resources: [EXAMPLE_DB_ROOT] }],
-  [TOOL.getDataSource]: [{ args: { root: DB, data_source_id: DS }, resources: [EXAMPLE_DB_ROOT] }],
-  [TOOL.queryDataSource]: [
-    { args: { root: DB, data_source_id: DS, page_size: 10 }, resources: [EXAMPLE_DB_ROOT] },
+  [TOOL.fetch]: [
+    { args: { space: TEAMSPACE, id: `https://app.notion.com/p/${PAGE.replaceAll('-', '')}` } },
+    { args: { id: source }, expectDenied: true },
   ],
-  [TOOL.createPage]: [{ args: { root: ROOT, parent_page_id: PAGE, title: 'Weekly plan' } }],
-  [TOOL.updatePage]: [{ args: { root: ROOT, page_id: PAGE, title: 'Renamed plan' } }],
-  [TOOL.appendBlocks]: [
+  [TOOL.queryDataSources]: [
+    { args: { database: DB, data: { mode: 'rows', data_source_url: source, limit: 20 } } },
     {
       args: {
-        root: ROOT,
-        block_id: PAGE,
-        children: [{ type: 'paragraph', paragraph: { rich_text: text('Hello') } }],
-        position: 'start',
+        database: DB,
+        data: { mode: 'sql', data_source_urls: [source], query: `SELECT * FROM "${source}"` },
       },
     },
   ],
-  [TOOL.updateBlock]: [
+  [TOOL.createPages]: [
+    { args: { parent: { page_id: PAGE }, pages: [{ properties: { title: 'Weekly notes' } }] } },
     {
       args: {
-        root: ROOT,
-        block_id: BLOCK,
-        type: 'paragraph',
-        content: { rich_text: text('Rewritten') },
+        parent: { teamspace_id: TEAMSPACE },
+        pages: [{ properties: { title: 'Onboarding' } }],
       },
     },
-    { args: { root: ROOT, block_id: ROOT, type: 'paragraph', content: {} }, expectDenied: true },
-  ],
-  [TOOL.deleteBlock]: [{ args: { root: ROOT, block_id: BLOCK } }],
-  [TOOL.trashPage]: [
-    { args: { root: ROOT, page_id: PAGE } },
-    // The root page itself : `page-trash` and `root-trash`.
-    { args: { root: ROOT, page_id: ROOT } },
-  ],
-  [TOOL.restorePage]: [{ args: { root: ROOT, page_id: PAGE } }],
-  [TOOL.createEntry]: [
     {
-      args: { root: DB, data_source_id: DS, properties: { Name: { title: text('Task') } } },
-      resources: [EXAMPLE_DB_ROOT],
+      args: { parent: { database_id: DB }, pages: [{ properties: { Name: 'Fix login' } }] },
     },
+    { args: { space: PRIVATE_REF, pages: [{ properties: { title: 'Ideas' } }] }, resources: both },
+    { args: { pages: [{ properties: { title: 'Ideas' } }] }, expectDenied: true },
   ],
-  [TOOL.updateEntry]: [
+  [TOOL.updatePage]: [
+    { args: { page_id: PAGE, command: 'update_properties', properties: { title: 'Renamed' } } },
+    { args: { page_id: PAGE, command: 'apply_template' }, expectDenied: true },
+  ],
+  [TOOL.duplicatePage]: [{ args: { page_id: PAGE } }],
+  [TOOL.movePages]: [
+    { args: { page_or_database_ids: [PAGE], new_parent: { page_id: OTHER_PAGE } } },
     {
       args: {
-        root: DB,
-        data_source_id: DS,
-        page_id: ENTRY,
-        properties: { Status: { status: { name: 'Done' } } },
+        space: TEAMSPACE,
+        page_or_database_ids: [PAGE],
+        new_parent: { type: 'workspace' },
+        to_space: PRIVATE_REF,
       },
-      resources: [EXAMPLE_DB_ROOT],
+      resources: both,
+    },
+    {
+      args: {
+        page_or_database_ids: [PAGE],
+        new_parent: { page_id: OTHER_PAGE },
+        to_space: OTHER_TEAMSPACE,
+      },
+      expectDenied: true,
     },
   ],
-  [TOOL.listComments]: [{ args: { root: ROOT, block_id: PAGE } }],
+  [TOOL.deletePages]: [{ args: { page_ids: [PAGE], user_confirmed: true } }],
+  [TOOL.restorePages]: [{ args: { page_ids: [PAGE] } }],
+  [TOOL.createDatabase]: [{ args: { parent: { page_id: PAGE }, title: 'Tasks' } }],
+  [TOOL.updateDataSource]: [
+    { args: { database: DB, data_source_id: source, statements: 'ADD COLUMN "Owner" PEOPLE' } },
+  ],
+  [TOOL.getComments]: [{ args: { page_id: PAGE } }],
   [TOOL.createComment]: [
-    { args: { root: ROOT, block_id: PAGE, rich_text: text('Looks good') } },
-    { args: { root: ROOT, block_id: PAGE, rich_text: text('Agreed'), discussion_id: DISCUSSION } },
+    { args: { page_id: PAGE, rich_text: [{ text: { content: 'Looks good' } }] } },
+    {
+      args: { page_id: PAGE, discussion_id: DISCUSSION, rich_text: [{ text: { content: '+1' } }] },
+    },
+  ],
+  [TOOL.updateComment]: [{ args: { page: PAGE, comment_id: COMMENT, markdown: 'Fixed typo' } }],
+  [TOOL.deleteComment]: [{ args: { page: PAGE, comment_id: COMMENT } }],
+  [TOOL.setDiscussionResolved]: [
+    { args: { page: PAGE, discussion_id: DISCUSSION, resolved: true } },
   ],
 });

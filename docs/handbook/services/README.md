@@ -60,7 +60,7 @@ read in `src/tools.ts`, `src/classify.ts` and `src/risk-catalog.yaml`. Model: sp
 | Meta Ads        | [`meta-ads.md`](./meta-ads.md)               | `api-key`  | System User token; budget and bid ceilings set by the owner.            |
 | Miro            | [`miro.md`](./miro.md)                       | `oauth2`   | Rewrap of Miro's MCP; OAuth client registered by the gateway.           |
 | Mux             | [`mux.md`](./mux.md)                         | `api-key`  | Access token over one environment; stream keys withheld.                |
-| Notion          | [`notion.md`](./notion.md)                   | `api-key`  | One resource per shared root page or database.                          |
+| Notion          | [`notion.md`](./notion.md)                   | `oauth2`   | Rewrap of Notion's MCP as the person; one resource per teamspace.       |
 | OneDrive        | [`onedrive.md`](./onedrive.md)               | `oauth2`   | Graph `/me/drive`; list, search, read text, upload, no share or delete. |
 | Outlook         | [`outlook.md`](./outlook.md)                 | `oauth2`   | Mail and calendar over Microsoft Graph; OAuth client held by a broker.  |
 | PostHog         | [`posthog.md`](./posthog.md)                 | `api-key`  | Personal API key and region; one resource per project, REST not MCP.    |

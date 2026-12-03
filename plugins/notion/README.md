@@ -1,19 +1,31 @@
 # `@vaubaan/plugin-notion`
 
-Notion as a Vaubaan Gateway plugin. Pages, page content (blocks), databases (data sources and their
-entries) and comments, over Notion's REST API with `Notion-Version: 2026-03-11` — with **one
-resource per top-level page or database shared with the account**, and every id a call names proven
-to be under that resource before anything is read or written.
+Notion as a Vaubaan Gateway plugin: a rewrap of Notion's MCP server (`https://mcp.notion.com/mcp`),
+connected as the person who signs in at Notion, with **one resource per teamspace they joined, and
+one for their private pages**. Search, read, create and edit pages, query and change databases,
+comment — inside the mission's spaces.
 
+- **The limit is a filter, not a proof.** Before each call, the gateway asks Notion where its pages
+  are (Notion's search by teamspace, the private page list, the chain of parents) and refuses what
+  Notion does not place in the mission. A page just moved out of a teamspace can still be reached
+  until Notion's search follows. The owner accepted it on 2026-12-03
+  ([ADR](../../docs/decisions/notion-resource-is-a-teamspace-filtered-not-proven.md)).
+- **The agent acts as the person**: pages, edits and comments carry their name, and a mention may
+  notify. Notion lists at most ten joined teamspaces; the person signs in again at least every 180
+  days.
 - **What it lets an agent do, permission by permission**: its page,
-  [vaubaan.com/plugins/notion](https://vaubaan.com/plugins/notion) — the data model, every
-  permission and its five facts, the macro-actions and what each trust level does with them,
-  the tools, and how to connect an account. Generated from this folder; nothing here repeats it.
+  [vaubaan.com/plugins/notion](https://vaubaan.com/plugins/notion). Generated from this folder.
 - **How it is modelled, and why**: handbook
   [`docs/handbook/services/notion.md`](../../docs/handbook/services/notion.md).
-- **Writing or changing a plugin**: the
-  [author's guide](https://vaubaan.com/docs/plugins-guide); for the plugins of this repository,
-  [`plugins/README.md`](../README.md).
+
+## Refreshing Notion's tool list
+
+```bash
+npm run capture-upstream-tools --workspace @vaubaan/plugin-notion
+```
+
+Signs in once in a browser, reads `tools/list` only, revokes the grant and rewrites
+`src/upstream-tools.json`.
 
 ## Tests
 

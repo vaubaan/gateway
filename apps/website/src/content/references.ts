@@ -197,7 +197,7 @@ const EXAMPLES: Readonly<Record<RefusalCode, Refusal>> = {
     ],
   }),
   'rate-limited': refuse.rateLimited({
-    risk_id: 'notion.content-append',
+    risk_id: 'notion.page-create',
     limit: { max: 10, window_seconds: 60 },
     retry_after_seconds: 12,
   }),

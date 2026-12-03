@@ -20,7 +20,8 @@ page and is sometimes empty, from a copy months old. A test on the operator's wo
 
 A Notion resource is one teamspace the person has joined, or "Private". A call goes ahead only when
 Notion's own answers place its pages in a teamspace or in Private of the mission: the search
-filtered by teamspace, the private page list, the chain of parents when Notion gives one. This is a
+filtered by teamspace, the private page list, the chain of parents when Notion gives one. A page
+Notion does not place, or places elsewhere, is refused. This is a
 filter fed by Notion's search index, not a proof. The owner accepted it on 2026-12-03 (« go mcp,
 si c'est eventually secure ça suffit je pense ») and wants no mechanism beyond what the filter
 needs.

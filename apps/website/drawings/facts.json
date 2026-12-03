@@ -2,7 +2,7 @@
   "totals": {
     "services": 27,
     "planes": 35,
-    "permissions": 318,
+    "permissions": 317,
     "macroActions": 104
   },
   "services": {
@@ -863,7 +863,7 @@
     },
     "notion": {
       "name": "Notion",
-      "permissions": 14,
+      "permissions": 13,
       "planes": [
         "content"
       ],
@@ -908,7 +908,7 @@
         {
           "id": "comment",
           "label": "Comment",
-          "description": "Leave comments.",
+          "description": "Leave, edit and resolve comments.",
           "entries": [
             {
               "id": "notion.comment-create",
@@ -919,13 +919,23 @@
               "trusting": "auto",
               "autonomous": "auto",
               "envs": null
+            },
+            {
+              "id": "notion.comment-edit",
+              "row": 3,
+              "reason": "costly-to-undo",
+              "quota": 50,
+              "careful": "approval",
+              "trusting": "approval",
+              "autonomous": "auto",
+              "envs": null
             }
           ]
         },
         {
           "id": "write",
           "label": "Write",
-          "description": "Create and edit pages, their content and database entries.",
+          "description": "Create and edit pages, databases and their entries.",
           "entries": [
             {
               "id": "notion.page-create",
@@ -939,31 +949,21 @@
             },
             {
               "id": "notion.page-update",
-              "row": 1,
-              "reason": null,
-              "quota": 300,
-              "careful": "auto",
-              "trusting": "auto",
-              "autonomous": "auto",
-              "envs": null
-            },
-            {
-              "id": "notion.content-append",
-              "row": 1,
-              "reason": null,
-              "quota": 500,
-              "careful": "auto",
-              "trusting": "auto",
-              "autonomous": "auto",
-              "envs": null
-            },
-            {
-              "id": "notion.block-update",
               "row": 3,
               "reason": "costly-to-undo",
-              "quota": 300,
+              "quota": 500,
               "careful": "approval",
               "trusting": "approval",
+              "autonomous": "auto",
+              "envs": null
+            },
+            {
+              "id": "notion.database-create",
+              "row": 1,
+              "reason": null,
+              "quota": 20,
+              "careful": "auto",
+              "trusting": "auto",
               "autonomous": "auto",
               "envs": null
             },
@@ -976,31 +976,21 @@
               "trusting": "auto",
               "autonomous": "auto",
               "envs": null
-            },
-            {
-              "id": "notion.entry-update",
-              "row": 1,
-              "reason": null,
-              "quota": 500,
-              "careful": "auto",
-              "trusting": "auto",
-              "autonomous": "auto",
-              "envs": null
             }
           ]
         },
         {
           "id": "reorganize",
           "label": "Reorganize",
-          "description": "Delete blocks, move to the trash and restore.",
+          "description": "Move, trash and restore pages; change database columns.",
           "entries": [
             {
-              "id": "notion.block-delete",
-              "row": 3,
-              "reason": "costly-to-undo",
-              "quota": 50,
+              "id": "notion.page-move",
+              "row": 2,
+              "reason": "in-bulk",
+              "quota": 20,
               "careful": "approval",
-              "trusting": "approval",
+              "trusting": "auto",
               "autonomous": "auto",
               "envs": null
             },
@@ -1025,10 +1015,10 @@
               "envs": null
             },
             {
-              "id": "notion.root-trash",
+              "id": "notion.database-update",
               "row": 3,
               "reason": "costly-to-undo",
-              "quota": 50,
+              "quota": 20,
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",

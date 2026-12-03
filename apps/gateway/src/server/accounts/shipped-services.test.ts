@@ -70,7 +70,9 @@ describe('shipped plugins through the generic connect driver', () => {
     // Outlook's broker answers `/revoke` without calling Microsoft, which has no endpoint for
     // one refresh token (ADR outlook-through-the-oauth-broker-microsoft-provider): the call
     // still goes to the broker, which owns that answer.
+    // Notion's MCP authorization server documents RFC 7009 revocation at its token endpoint.
     expect(Object.fromEntries(declared)).toEqual({
+      notion: { url: 'https://mcp.notion.com/token', format: 'token-form' },
       'google-calendar': 'broker',
       outlook: 'broker',
       'google-drive': 'broker',
@@ -97,7 +99,6 @@ describe('shipped plugins through the generic connect driver', () => {
       'gmail',
       'meta-ads',
       'mux',
-      'notion',
       'posthog',
       'railway',
       'resend',
@@ -122,13 +123,15 @@ describe('shipped plugins through the generic connect driver', () => {
     expect(ways).toContain('ssh-key');
     expect(ways).not.toContain('app-install');
     // Miro offers no key a person can use (its REST token needs an app an organisation may
-    // refuse, docs/handbook/services/miro.md): the one OAuth way shipped, with a
+    // refuse, docs/handbook/services/miro.md), and Notion's MCP acts as the person (ADR
+    // notion-resource-is-a-teamspace-filtered-not-proven): both OAuth, with a
     // client the gateway registers itself (ADR oauth-client-registered-by-the-gateway). Gmail
     // connects with an app password (ADR gmail-over-imap-with-an-app-password). Google
     // Calendar's client is an OAuth broker's (ADR google-calendar-through-an-oauth-broker):
     // without a broker configured it is listed as not configured, with the reason.
     expect(before.filter((p) => p.kind === 'oauth2').map((p) => p.id)).toEqual([
       'miro',
+      'notion',
       'google-calendar',
       'outlook',
       'google-drive',

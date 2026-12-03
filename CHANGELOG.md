@@ -11,6 +11,18 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **Notion connects as the person, through Notion's MCP server, one resource per teamspace**
+  (Notion plugin 0.3.0; ADR notion-resource-is-a-teamspace-filtered-not-proven): the person signs
+  in at Notion and chooses a workspace; nothing to create or paste. A resource is a teamspace they
+  joined (the first ten Notion lists) or Private, and a teamspace joined later can join a mission.
+  The plugin rewraps 16 of Notion's MCP tools (search, fetch, database queries, pages, databases,
+  comments) plus `list_spaces`. Before each call, every page it names is placed in the call's space
+  from Notion's own answers; a page Notion does not place there is refused. This is a filter, not a
+  proof: a page just moved out of a teamspace can still be reached until Notion's search catches up
+  (accepted by the owner, threat model A49). Moving, trashing and changing a database's columns are
+  permissions of their own; the risk catalog is new (catalog 7). **Upgrade step: a Notion account
+  connected with an internal connection token reaches nothing and says it was connected a way Notion
+  no longer offers. Its owner reconnects it, and its missions pick the new teamspaces again.**
 - **A Fly account's allowed images are a setting of the account, not of its key** (Fly plugin
   0.5.0, Plugin SDK 1.2.0; ADR account-settings-live-outside-the-key): the owner changes "Images
   machines may run" in the Settings section of the account's page, without pasting the token again

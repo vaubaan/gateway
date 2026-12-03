@@ -2,82 +2,96 @@
 title: Notion plugin
 tracks:
   - plugins/notion/src/
+  - plugins/notion/scripts/
   - plugins/notion/README.md
 last_reviewed: 2026-12-03
 ---
 
 # Notion plugin — handbook
 
-`@vaubaan/plugin-notion`: pages, blocks, databases and comments under the top-level pages and
-databases shared with one internal connection (Notion's word for what it called an integration). No administration, no file upload.
+`@vaubaan/plugin-notion`: a rewrap of Notion's MCP server (`https://mcp.notion.com/mcp`,
+[rewrap-official-mcps](../../decisions/rewrap-official-mcps.md)), connected as the person who signs
+in, with a client the gateway registers itself
+([oauth-client-registered-by-the-gateway](../../decisions/oauth-client-registered-by-the-gateway.md),
+amendment 2026-12-03 of
+[one-place-to-authorize-services-token-first](../../decisions/one-place-to-authorize-services-token-first.md)).
+One resource per **space**: a teamspace the person joined, or `private`, their Private section.
+Rules common to every plugin: [services README](README.md).
 
 ## Start here
 
-- [`src/ancestry.ts`](../../../plugins/notion/src/ancestry.ts) — the walk proving a call is under its root.
-- [`src/classify.ts`](../../../plugins/notion/src/classify.ts) and
-  [`src/content.ts`](../../../plugins/notion/src/content.ts) — one reader (`readCall`) turns
-  arguments into a typed call; JSON values checked there.
-- [`src/execute.ts`](../../../plugins/notion/src/execute.ts) — walk, then requests from the typed call.
-- [`src/discovery.ts`](../../../plugins/notion/src/discovery.ts) — what counts as a root.
+- [`src/place.ts`](../../../plugins/notion/src/place.ts) — the filter that keeps a call in its
+  space.
+- [`src/call.ts`](../../../plugins/notion/src/call.ts) — `readNotionCall`, shared by classify and
+  execute: the space, the ids each argument names, what is forwarded.
+- [`src/identity.ts`](../../../plugins/notion/src/identity.ts) — offered and left-out tools.
+- [`src/discovery.ts`](../../../plugins/notion/src/discovery.ts) — teamspaces and Private.
+- [`scripts/capture-upstream-tools.ts`](../../../plugins/notion/scripts/capture-upstream-tools.ts)
+  — recaptures `src/upstream-tools.json`.
 
 ## Invariants
 
-- **The classifier never infers the root from an id**: every content tool takes `root` (or the
-  single Notion resource), and all slices are emitted under `root[R]`. The data model is flat under
-  the root because a slice cannot say "any depth below"; `execute` proves the real depth.
-- **`execute` walks every id to `R` before anything leaves**, reads included (the mission is a
-  confidentiality boundary): the target, a new page's parent, an entry's data source,
-  `after_block_id`, relation targets, page/database mentions and `link_to_page` in written content,
-  a synced copy's original. Refused on a `workspace` / `agent_id` parent, an unknown parent type, an
-  ancestor `404`, a cycle, an answer whose `id` differs, or more than `MAX_ANCESTRY_DEPTH` levels.
-- **Walk first, checks after**: an object outside the root is refused only as "not under the shared
-  root", never by its type or parent, so nothing about another root leaks.
-- Memo within one call only; pages move at any time, so every call pays its walk. Secondary walks
-  share bounded budgets (`MAX_*` in `execute.ts`) and decline the call when spent.
-- Search results not proven under the root are **dropped silently**, never counted: a count would
-  reveal other roots' titles.
-- `delete_block` never trashes a page or database: the target is refused if it is one, and its
-  descendants are scanned (unless `has_children: false`) and refused on any `child_page` /
-  `child_database` or an exhausted budget. Synced copies are not scanned (their children belong to
-  the original).
-- Undeclared arguments are refused in classify and execute, **and** requests are built field by
-  field, because `properties`, `children`, `filter`, `rich_text`… are forwarded as checked JSON.
-  Deliberately never sent: `erase_content`, `is_archived`, a free `parent`, comment `display_name`
-  (would let the agent sign as anybody).
-- Writes send `notifications: { mode: "silent" }` where the endpoint accepts it; `notifications` is
-  not an argument. `update_block` and comments have no silent mode, so a mention there notifies.
-- Ids go through `notionId` (`src/ids.ts`) in canonical dashed lower case, both in classify and
-  execute ([ADR](../../decisions/plugin-identifiers-one-grammar-for-classify-and-execute.md)).
+- **A filter, not a proof**
+  ([ADR](../../decisions/notion-resource-is-a-teamspace-filtered-not-proven.md), threat model A49,
+  accepted by the owner on 2026-12-03). Before a call leaves, every page, database or comment it
+  names is placed in the call's space from Notion's own answers, again on every call (no cache):
+  Private when its top ancestor (`<ancestor-path>` of `notion-fetch`, the page itself when empty)
+  is in `notion-list-private-pages`; teamspace R when `notion-search` in R for its title returns
+  its id. Anything else is refused, never inferred.
+- **The classifier never infers the space from an id**: every tool takes `space` (or the single
+  Notion space of the mission), and all slices are emitted under `space[S]`. The model is flat
+  under the space.
+- A data source (`collection://…`) is placed through its database: the call names the database,
+  which is placed, and its `notion-fetch` must list the data source in a `<data-source>` tag.
+- A search in a teamspace is sent with `teamspace_id`, and its results are what Notion's index
+  says; a search in Private fetches and places each result, and drops the others without counting
+  them.
+- A move is refused unless the pages and the new parent are all in the mission; it is its own risk
+  (`page-move`): who can open a page changes with its place.
+- The account acts as the person (A50): no silent mode, so a mention in written content may
+  notify; mentions are not filtered.
+- Undeclared arguments are refused in classify and execute; Notion's `teamspace_id` and
+  `filters.teamspace_ids` are never the agent's: the gateway writes `teamspace_id` from `space`.
 
 ## Traps
 
-- `Notion-Version: 2026-03-11` is a constant (`api.ts`): a database is a container of data sources;
-  schema and rows live on the data source, access on the database. `archived` is gone (`in_trash`),
-  append takes `position`.
-- A rollup over another root's database carries its aggregates in; accepted.
-- Accepted: a page moved between walk and write is written in its new place.
-- Synced originals: rewriting or deleting one changes copies possibly under another root; the API
-  cannot list copies, so it is not refused (the `block-delete` reason warns).
-- Notion's rate limit (180 req/min per account, 600 on Business) counts requests; one tool call
-  fans out to 1-~100. No retry: a `503` may follow a saved write.
-- Unverified (check before 1.0): internal token expiry; trashing takes the subtree; `GET` answers on
-  trashed pages; two-way relation writes.
+- `notion-fetch`'s `<ancestor-path>` can be empty for a deep page, from a copy months old
+  (observed 2026-12-03): such a page is not placed in Private, and only a search places it in a
+  teamspace.
+- `notion-fetch` documents a `visibility` field; it was absent from every answer on 2026-12-03.
+- A page just created, moved or renamed reaches Notion's search late: it is refused in a teamspace
+  until then. A page with a common title may fall out of the first results and be refused too.
+- `notion-get-teams` lists at most ten joined teamspaces: the others are not discovered, and
+  discovery logs `Notion lists at most ten joined teamspaces`.
+- Each refresh rotates the refresh token, and a retired one sent again revokes the grant: the host
+  refreshes one account at a time. A refresh token lives 180 days at most: the person signs in
+  again.
+- Notion's rate limit (180 requests per minute, 600 on Business and Enterprise) counts the placing
+  requests too: a call costs 2 to 3 requests, a Private search one per result.
 
 ## Outside the repo
 
-- Only the **API token of an internal connection** fits (one workspace, reaches what is shared
-  with it). `verify` refuses OAuth and personal access tokens (they act as a person, across
-  everything they can open).
-- Created as Workspace Owner from Notion's Settings › Developer › "Open developer tools" (the
-  Developer portal, `app.notion.com/developers/connections`) › Developer connections ›
-  New connection, Authentication method "API token"; "No user information"; capabilities Read /
-  Insert / Update content, Read / Insert comments; share only the top-level pages the agents need.
-- Trap: Settings › Developer also shows "Personal access tokens (PATs)" › "New token", the most
-  visible button; the guide says not to use it.
-- Notion's words (connection, Developer connections, Add connection) stay Notion's in the guide;
-  only our own vocabulary says "account". The renaming #222 rewrote them by mistake once.
+- The person signs in at Notion and chooses one workspace on the consent page; a second workspace
+  is a second account. Guests cannot connect.
+- A workspace admin can block MCP clients that are not on Notion's approved list, or limit the
+  tools an MCP client may call; the gateway then sees Notion's refusal.
+- Withdrawing the grant: the gateway revokes it at `https://mcp.notion.com/token`; otherwise in
+  Notion, the Settings menu, Connections, remove "Vaubaan Gateway".
+- Accounts connected with an internal connection token before 0.3.0 reach nothing: the account page
+  says the way is no longer offered, and the owner reconnects.
+
+## Procedures
+
+- **The tool list captured**: recapture with a Notion account,
+  `npm run capture-upstream-tools --workspace @vaubaan/plugin-notion` (throw-away client, loopback
+  redirect, PKCE; reads `tools/list` only, revokes the grant, the token never leaves the process;
+  prints the differences). Then run the tests, align `identity.ts`, `call.ts`, `classify.ts`, bump
+  the version. Notion's list depends on the plan and the admin: a `gone` tool is kept unless
+  `--drop-gone`.
 
 ## Debug
 
-- A page just shared is missing → search indexing lags; it appears at the next discovery refresh.
-- `403 restricted_resource` → a capability is not ticked on the account.
+- A page refused "Notion does not place …" → check the `space` named, wait for Notion's search to
+  index a new or moved page, or give the page a distinctive title.
+- A teamspace missing from the account → not joined by the person, in the trash, or beyond the
+  first ten.

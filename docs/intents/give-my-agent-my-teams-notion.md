@@ -19,9 +19,9 @@ creates: account, resource
 spec: ../spec/vaubaan-gateway-02-domain.md#22-definitions
 acceptance:
 
-- The Notion connect page opens Notion's own sign-in; nothing is created or pasted at Notion, and the account is named after the person and the workspace they chose there.
-- The account's resources are the teamspaces the person has joined, each named as Notion names it, plus one resource "Private" for their private pages.
-- After the upgrade, no Notion account connected with an internal connection token remains, and the Notion page asks to connect again.
+- The Notion connect page opens Notion's own sign-in; nothing is created or pasted at Notion, and the account is named as the person names it on the connect page, as for Miro.
+- The account's resources are the teamspaces the person has joined (the first ten Notion lists), each named as Notion names it, plus one resource "Private" for their private pages.
+- After the upgrade, a Notion account connected with an internal connection token reaches nothing and says it was connected a way Notion no longer offers; its owner reconnects it.
 - The connect page says that the agent acts as the person in Notion and that the teamspace limit is a filter, not a proof.
 
 ## Choose a mission's Notion pages by teamspace or Private

@@ -1,19 +1,19 @@
 /**
  * Data model of the `notion` service.
  *
- * Spec     : docs/spec/gateway-risk-model.md §2.
+ * Spec     : docs/spec/gateway-risk-model.md §2, §7.3.
  * Handbook : docs/handbook/services/notion.md.
  *
- * One plane, `content`. Notion's tree is recursive (pages hold blocks, blocks
- * hold blocks and sub-pages, to any depth) and a slice cannot say "any depth
- * below", so the model is **flat under the resource** : every page, block,
- * database and data source of a root is a direct child of `root` in the
- * slice, whatever its real depth. The real depth is proven at run time by
- * the executor (the ancestry walk, `ancestry.ts`).
+ * One plane, `content`. The resource is a **space** : a teamspace the person
+ * has joined, or their Private section. Notion's tree is recursive and a
+ * slice cannot say "any depth below", so the model is **flat under the
+ * space** : every page, database and comment of a space is a direct child of
+ * `space` in the slice, whatever its real depth. Which space a page is in is
+ * not proven : the executor filters it through Notion's answers (`place.ts`,
+ * ADR notion-resource-is-a-teamspace-filtered-not-proven).
  *
- * No entity carries an environment (product owner, 2026-10-16) : a root is
- * written whatever its owner's label, and the destructive operations are
- * gated by their row instead.
+ * No entity carries an environment : Notion has none, and the destructive
+ * operations are gated by their row instead.
  */
 
 import type { DataModel } from '@vaubaan/plugin-sdk';
@@ -33,60 +33,47 @@ export const notionDataModel: DataModel = {
     {
       slug: 'content',
       description:
-        'The pages and databases shared with the account, their content, entries and comments.',
+        'The pages and databases of the teamspaces the person joined and of their Private section, with their comments.',
       entities: [
         {
-          name: 'root',
+          name: 'space',
           parent: null,
-          cardinalities: ['one'],
+          cardinalities: ['one', 'bounded', 'unbounded'],
           description:
-            'The resource : one top-level page or database shared with the account, and everything under it.',
+            'The resource : one teamspace the person joined, or "private", their Private section ; and every page and database in it.',
         },
         {
           name: 'page',
-          parent: 'root',
+          parent: 'space',
           cardinalities: ['one', 'unbounded'],
-          description: 'Any page under the root, the root page itself included.',
+          description:
+            'Any page of the space (a database entry is a page too) ; absent for a new page at the top of the space.',
         },
         leaf('subpage', 'page', 'Verb leaf : create a page under this page.'),
-        leaf('properties', 'page', "Verb leaf : overwrite the page's title, icon or cover."),
+        leaf('duplicate', 'page', 'Verb leaf : copy the page, beside it.'),
+        leaf('move', 'page', 'Verb leaf : move the page under another parent of the mission.'),
         leaf('trash', 'page', 'Verb leaf : move the page, and everything under it, to the trash.'),
         leaf('restore', 'page', 'Verb leaf : bring the page back from the trash.'),
         {
-          name: 'block',
-          parent: 'root',
-          cardinalities: ['one'],
-          description:
-            'Any block under the root (a page id is a block id too). A write on the block itself overwrites its content.',
-        },
-        leaf('children', 'block', 'Verb leaf : append blocks under this block.'),
-        leaf('delete', 'block', 'Verb leaf : move the block to the trash.'),
-        {
           name: 'comment',
-          parent: 'block',
+          parent: 'page',
           cardinalities: ['one', 'unbounded'],
           description:
-            'Comments on a block or a page ; identified by its discussion id for a reply, absent for a new discussion.',
+            'The comments of a page ; identified by its discussion or comment id, absent for a new discussion.',
         },
         {
           name: 'database',
-          parent: 'root',
-          cardinalities: ['one'],
-          description: 'A database container under the root, or the root itself.',
-        },
-        {
-          name: 'data-source',
-          parent: 'root',
+          parent: 'space',
           cardinalities: ['one', 'unbounded'],
-          description: 'A data source (schema and entries) of a database under the root.',
+          description:
+            'A database of the space, with its data sources (schema) ; absent for a new database.',
         },
         {
           name: 'entry',
-          parent: 'data-source',
+          parent: 'database',
           cardinalities: ['one', 'unbounded'],
-          description: 'An entry (row) of a data source ; absent for a creation.',
+          description: 'The entries (rows) of a database ; absent for a new entry.',
         },
-        leaf('root-trash', 'root', 'Verb leaf : the shared root page itself goes to the trash.'),
       ],
     },
   ],

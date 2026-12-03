@@ -1,12 +1,16 @@
 /**
- * `@vaubaan/plugin-notion` — the Notion plugin.
+ * `@vaubaan/plugin-notion` — Notion, through Notion's MCP server, as the
+ * person who signs in.
  *
- * Spec     : docs/spec/vaubaan-gateway.md §5 (plugins) ; docs/spec/gateway-risk-model.md §7.
- * ADR      : docs/decisions/plugin-contract-and-credential-spec.md.
- * Handbook : docs/handbook/services/notion.md ; guide : plugins/README.md.
+ * Spec     : docs/spec/vaubaan-gateway.md §5 (plugins) ; docs/spec/gateway-risk-model.md §7.3.
+ * ADR      : docs/decisions/notion-resource-is-a-teamspace-filtered-not-proven.md ;
+ *            docs/decisions/rewrap-official-mcps.md.
+ * Handbook : docs/handbook/services/notion.md ; guide : plugins/notion/README.md.
  *
- * The plugin imports `@vaubaan/plugin-sdk` only. The YAML catalog is loaded
- * here, once, when the module is first imported (at gateway boot).
+ * Credential : `oauth2` against Notion's MCP authorization server, with a
+ * client the gateway registers itself. Discovery yields one resource per
+ * teamspace the person joined, and `private`. The YAML catalog is loaded
+ * here, once, at import.
  */
 
 import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
@@ -18,7 +22,7 @@ import { discoverNotionResources } from './discovery.ts';
 import { executeNotion } from './execute.ts';
 import { notionExamples } from './examples.ts';
 import { NOTION_ICON, NOTION_ICON_COLOR } from './icon.ts';
-import { SERVICE_ID } from './identity.ts';
+import { EXCLUDED_TOOLS, SERVICE_ID } from './identity.ts';
 import { notionToolTitles, notionTools } from './tools.ts';
 
 // A filesystem path next to this module (docs/handbook/plugin-sdk.md).
@@ -29,18 +33,20 @@ export const notionPlugin = definePlugin({
   displayName: 'Notion',
   icon: NOTION_ICON,
   iconColor: NOTION_ICON_COLOR,
-  resourceNoun: { one: 'page or database', other: 'pages and databases' },
+  // A teamspace, or the person's Private space : the `space` entity.
+  resourceNoun: { one: 'teamspace or private space', other: 'teamspaces and private space' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.2.2',
+  version: '0.3.0',
   description:
-    'Read and edit the pages, page content, databases and comments of the Notion pages shared with an internal connection.',
+    "Notion through Notion's own MCP server, as the person who signs in: search, read and edit pages, databases and comments — one resource per teamspace, and one for the private pages.",
   summary:
-    'One account is one internal connection of a Notion workspace, connected with its API token. One resource is one top-level page or database shared with that connection, with everything under it. Notion has no environments: moving a page to the trash and deleting a block are permissions of their own. Writes are sent silently, so Notion notifies nobody.',
+    "One account is one Notion workspace, as the person who signs in: every edit and comment carries their name, and a mention may notify. One resource is a teamspace they joined (Notion lists the first ten), or Private. Where a page is comes from Notion's search before each call: a filter, not a proof — a page just moved out can still be reached for a while, and a page Notion does not place is refused. Moving, trashing and changing a database's columns are permissions of their own. Sign in again every 180 days.",
   manualRevocation:
-    'In Notion, under Settings, Developer, Open developer tools, Developer connections, open the connection and refresh its API token on the Configuration tab, or remove the connection from the shared pages (••• menu, Connections).',
+    "In Notion, open the Settings menu, Connections, and remove 'Vaubaan Gateway'; its tokens stop working.",
   docsUrl: 'https://github.com/vaubaan/gateway/blob/main/docs/handbook/services/notion.md',
   tools: notionTools,
   toolTitles: notionToolTitles,
+  excludedTools: EXCLUDED_TOOLS,
   examples: notionExamples,
   dataModel: notionDataModel,
   catalog: notionCatalog.catalog,
@@ -51,20 +57,23 @@ export const notionPlugin = definePlugin({
   discoverResources: discoverNotionResources,
 });
 
+// The gateway registers a plugin through its default export.
 export default notionPlugin;
 
 export { classifyNotion, discoverNotionResources, executeNotion, notionDataModel, notionTools };
-export { readCall, slicesOf, undeclaredArgument } from './classify.ts';
-export { NOTION_API_BASE, NOTION_VERSION } from './api.ts';
-export { MAX_ANCESTRY_DEPTH } from './ancestry.ts';
-export { NOTION_CONNECTIONS_PAGE, verifyNotionToken } from './credential.ts';
-export { MAX_DISCOVERED_ROOTS, MAX_SEARCH_PAGES } from './discovery.ts';
-export {
-  MAX_BLOCKS_PER_CALL,
-  MAX_CHILD_REQUESTS,
-  MAX_REPLY_LOOKUP_PAGES,
-  MAX_SEARCH_VERIFY_REQUESTS,
-} from './execute.ts';
+export { REQUIRED_SCOPES, notionCredential } from './credential.ts';
+export { PRIVATE_NAME, PRIVATE_RESOURCE, joinedTeamspaces } from './discovery.ts';
 export { notionId } from './ids.ts';
-export { API_TOKEN_FIELD, SERVICE_ID, TOOL } from './identity.ts';
-export { EXAMPLE_DB_ROOT, EXAMPLE_PAGE_ROOT, notionExamples } from './examples.ts';
+export {
+  EXCLUDED_TOOLS,
+  LEFT_OUT_UPSTREAM_TOOLS,
+  NOTION_MCP_SERVER,
+  NOTION_MCP_URL,
+  NOTION_OAUTH,
+  PRIVATE_REF,
+  SERVICE_ID,
+  SPACE_ARGUMENT,
+  TOOL,
+  UPSTREAM_TOOL,
+} from './identity.ts';
+export { idOfUrl, placeIn, readFetched } from './place.ts';

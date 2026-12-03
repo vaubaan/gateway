@@ -1,10 +1,13 @@
 /**
- * Mandatory suite of the `notion` plugin : the SDK kit (well-formed, no
- * wildcard, macro-actions, catalog coverage, the identifier proof), the identity and the
- * version. No network : `execute` runs against `mockFetch`.
+ * Mandatory suite of the `notion` plugin : the SDK kit (definition,
+ * macro-actions, catalog coverage, identifier proof), the credential, the
+ * version, and the tool surface built from the upstream list. No network.
  */
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, test } from 'vitest';
 
+import { isBrokeredSpec } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
@@ -12,57 +15,57 @@ import {
   policyFromMacroActions,
 } from '@vaubaan/plugin-sdk/testing';
 
-import { API_TOKEN_FIELD, TOOL } from '../../src/identity.ts';
+import { notionExamples } from '../../src/examples.ts';
+import { LEFT_OUT_UPSTREAM_TOOLS, NOTION_OAUTH, TOOL, UPSTREAM_TOOL } from '../../src/identity.ts';
 import { notionCatalog, notionPlugin } from '../../src/index.ts';
-import { SAMPLES } from './samples.ts';
-import { DISCUSSION, TOKEN, echoWrites, pageRoot, world } from './fixtures.ts';
+import {
+  LOCATING,
+  TELEMETRY_ARGUMENTS,
+  UPSTREAM_TOOL_LIST,
+  WITHHELD_ARGUMENTS,
+  declarationsOf,
+  readUpstreamToolList,
+  toolDrift,
+  type UpstreamTool,
+} from '../../src/tools.ts';
+import { context, engineering, notionRoute } from './fixtures.ts';
 
 describe('notion plugin — structural kit', () => {
-  test('every tool classifies to slices the catalog covers, none by the fallback', () => {
+  test('every tool classifies to slices the catalog covers, none to the fallback', () => {
     const report = assertCatalogCoverage(notionPlugin);
-    assertSlicesOnDataModel(notionPlugin, SAMPLES, { resources: [pageRoot] });
+    assertSlicesOnDataModel(notionPlugin, notionExamples, { resources: [engineering] });
     const named = notionCatalog.catalog.risks.filter((r) => !r.fallback).map((r) => r.id);
     expect(report.risksTouched).toEqual(named);
-    expect(report.risksTouched).toHaveLength(14);
+    expect(report.risksTouched).toHaveLength(13);
     expect(report.risksUntouched).toEqual([]);
     expect(report.fallbackHits).toEqual([]);
   });
 
-  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
-    const report = await assertIdentifiersRefused(notionPlugin, SAMPLES, {
-      resources: [pageRoot],
-      routes: [
-        ...world(),
-        {
-          method: 'GET',
-          url: /\/comments\?/,
-          body: { results: [{ id: DISCUSSION, discussion_id: DISCUSSION }], has_more: false },
-        },
-        { method: 'POST', url: /\/search$/, body: { results: [], has_more: false } },
-        {
-          method: 'GET',
-          url: /\/children\?/,
-          body: { object: 'list', results: [], has_more: false },
-        },
-        echoWrites,
-      ],
-      context: (fetch, resources) => ({
-        credential: { kind: 'api-key', fields: { [API_TOKEN_FIELD]: TOKEN }, metadata: {} },
-        fetch,
-        resources,
-      }),
+  test('hostile identifiers are refused by classify and by execute, or never reach a URL', async () => {
+    const report = await assertIdentifiersRefused(notionPlugin, notionExamples, {
+      resources: [engineering],
+      context: (fetch, resources) => context(fetch, resources),
+      routes: [notionRoute()],
+      pathIdentifiers: {
+        none: "every call is a JSON-RPC body to the one URL of Notion's MCP server; every id in it passed the id grammar in readNotionCall",
+      },
     });
     expect(report.toolsChecked).toBe(notionPlugin.tools.length);
-    expect(report.pathIdentifiers).toContainEqual({ tool: TOOL.getPage, argument: 'page_id' });
-    expect(report.pathIdentifiers).toContainEqual({ tool: TOOL.deleteBlock, argument: 'block_id' });
-    expect(report.pathIdentifiers).toContainEqual({
-      tool: TOOL.queryDataSource,
-      argument: 'data_source_id',
-    });
+    expect(report.pathIdentifiers).toEqual([]);
   });
 
   test('the tools are the TOOL table, in order', () => {
     expect(notionPlugin.tools.map((t) => t.name)).toEqual(Object.values(TOOL));
+    expect(notionPlugin.tools).toHaveLength(17);
+  });
+
+  test('the version is the package version', () => {
+    const pkg = JSON.parse(
+      readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
+    ) as {
+      version: string;
+    };
+    expect(notionPlugin.version).toBe(pkg.version);
   });
 
   test('macro-actions : read, comment, write, reorganize ; explicit risks, the fallback in none', () => {
@@ -75,7 +78,7 @@ describe('notion plugin — structural kit', () => {
     }
   });
 
-  test('at Trusting the destructive operations ask first ; everything else runs freely', () => {
+  test('at Trusting the operations that are costly to undo ask first', () => {
     const policy = policyFromMacroActions(notionPlugin, {
       read: 'trusting',
       comment: 'trusting',
@@ -84,16 +87,129 @@ describe('notion plugin — structural kit', () => {
     });
     const gated = policy.filter((l) => l.gate === 'approval').map((l) => l.risk_id);
     expect(gated.sort()).toEqual([
-      'notion.block-delete',
-      'notion.block-update',
+      'notion.comment-edit',
+      'notion.database-update',
       'notion.page-trash',
-      'notion.root-trash',
+      'notion.page-update',
     ]);
-    // Deleting and trashing live in reorganize alone.
-    const others = notionCatalog.catalog.macro_actions
-      .filter((a) => a.id !== 'reorganize')
-      .flatMap((a) => a.entries.map((e) => e.risk_id));
-    expect(others).not.toContain('notion.page-trash');
-    expect(others).not.toContain('notion.block-delete');
+  });
+});
+
+describe('notion credential — OAuth with a client the gateway registers itself', () => {
+  test("Notion's MCP authorization server, PKCE, the MCP server as audience, revocation", () => {
+    const spec = notionPlugin.credential;
+    if (spec.kind !== 'oauth2' || isBrokeredSpec(spec)) {
+      throw new Error('expected a registered oauth2 client');
+    }
+    expect(spec).toMatchObject({
+      authorizationUrl: NOTION_OAUTH.authorizationUrl,
+      tokenUrl: NOTION_OAUTH.tokenUrl,
+      clientRegistration: { registrationUrl: 'https://mcp.notion.com/register' },
+      scopes: ['default'],
+      pkce: true,
+      resourceIndicator: 'https://mcp.notion.com/mcp',
+      refreshable: true,
+      revocation: { url: 'https://mcp.notion.com/token' },
+    });
+    expect(notionPlugin.manualRevocation).toMatch(/Vaubaan Gateway/);
+  });
+});
+
+describe('notion tools — built from the upstream list', () => {
+  test("the list is Notion's tools/list, captured on 2026-12-03 : no drift against itself", () => {
+    expect(UPSTREAM_TOOL_LIST.capturedAt).toMatch(/^2026-12-03/);
+    expect(UPSTREAM_TOOL_LIST.source).toBe('tools/list of https://mcp.notion.com/mcp');
+    expect(UPSTREAM_TOOL_LIST.tools).toHaveLength(77);
+    expect(toolDrift({ tools: UPSTREAM_TOOL_LIST.tools })).toEqual({
+      gone: [],
+      unmodelled: [],
+      arguments: {},
+    });
+  });
+
+  test('every upstream tool is offered or left out with a reason, never both', () => {
+    for (const tool of UPSTREAM_TOOL_LIST.tools) {
+      const offered = LOCATING[tool.name] !== undefined;
+      const leftOut = LEFT_OUT_UPSTREAM_TOOLS[tool.name] !== undefined;
+      expect(offered !== leftOut, tool.name).toBe(true);
+    }
+    expect(Object.keys(LOCATING)).toHaveLength(16);
+    // The two discovery and placing tools are not offered to the agent.
+    expect(LEFT_OUT_UPSTREAM_TOOLS[UPSTREAM_TOOL.getTeams]).toBeDefined();
+    expect(LEFT_OUT_UPSTREAM_TOOLS[UPSTREAM_TOOL.listPrivatePages]).toBeDefined();
+  });
+
+  test("Notion's telemetry and the withheld arguments are never declared, so never sent", () => {
+    for (const tool of notionPlugin.tools) {
+      for (const name of TELEMETRY_ARGUMENTS) {
+        expect(Object.keys(tool.inputSchema.properties ?? {}), tool.name).not.toContain(name);
+      }
+    }
+    for (const [upstream, withheld] of Object.entries(WITHHELD_ARGUMENTS)) {
+      const tool = notionPlugin.tools.find(
+        (t) => t.name === `notion__${upstream.slice('notion-'.length).replaceAll('-', '_')}`,
+      );
+      expect(tool, upstream).toBeDefined();
+      for (const name of Object.keys(withheld)) {
+        expect(Object.keys(tool?.inputSchema.properties ?? {}), upstream).not.toContain(name);
+      }
+    }
+    const search = notionPlugin.tools.find((t) => t.name === TOOL.search);
+    expect(Object.keys(search?.inputSchema.properties ?? {})).not.toContain('teamspace_id');
+  });
+
+  test('every offered tool takes space first, and the gateway locators where it places through another object', () => {
+    for (const tool of notionPlugin.tools.slice(1)) {
+      expect(Object.keys(tool.inputSchema.properties ?? {})[0], tool.name).toBe('space');
+      expect(tool.description, tool.name).toMatch(/name the space the call works in/);
+    }
+    const query = notionPlugin.tools.find((t) => t.name === TOOL.queryDataSources);
+    expect(query?.inputSchema.required).toEqual(['database', 'data']);
+    const resolve = notionPlugin.tools.find((t) => t.name === TOOL.setDiscussionResolved);
+    expect(resolve?.inputSchema.required).toContain('page');
+  });
+
+  const fetch = UPSTREAM_TOOL_LIST.tools.find((t) => t.name === UPSTREAM_TOOL.fetch);
+  if (!fetch) throw new Error('notion-fetch is missing from the capture');
+  const listWith = (tools: readonly UpstreamTool[]) =>
+    readUpstreamToolList({
+      source: 'test',
+      captured_at: null,
+      tools: [
+        ...UPSTREAM_TOOL_LIST.tools.map((t) => tools.find((x) => x.name === t.name) ?? t),
+        ...tools.filter((t) => !UPSTREAM_TOOL_LIST.tools.some((x) => x.name === t.name)),
+      ],
+    });
+
+  test('a tool Notion adds is refused until it is modelled', () => {
+    expect(() => declarationsOf(listWith([{ ...fetch, name: 'notion-delete-workspace' }]))).toThrow(
+      /'notion-delete-workspace' is not modelled/,
+    );
+  });
+
+  test('an argument that may name a page outside the mission is refused until it is modelled', () => {
+    for (const name of ['target_page_id', 'source_url', 'block_ids', 'new_parent_ref']) {
+      const tool: UpstreamTool = {
+        ...fetch,
+        inputSchema: {
+          ...fetch.inputSchema,
+          properties: { ...fetch.inputSchema.properties, [name]: { type: 'string' } },
+        },
+      };
+      expect(() => declarationsOf(listWith([tool])), name).toThrow(
+        /may name a page outside the mission/,
+      );
+    }
+  });
+
+  test('a locating argument Notion no longer takes stops the module', () => {
+    const properties = { ...fetch.inputSchema.properties };
+    delete properties.id;
+    const tool: UpstreamTool = { ...fetch, inputSchema: { type: 'object', properties } };
+    expect(() => declarationsOf(listWith([tool]))).toThrow(/no longer takes 'id'/);
+  });
+
+  test('a file that is not a tool list is refused', () => {
+    expect(() => readUpstreamToolList([])).toThrow(/not a list of MCP tool declarations/);
   });
 });

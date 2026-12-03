@@ -47,7 +47,7 @@ export const HERO_LOG: Readonly<Record<'dev' | 'consultant', readonly LogLine[]>
   consultant: [
     { outcome: 'runs', call: 'gmail · search from:acme.com', note: 'runs' },
     { outcome: 'runs', call: 'calendar · this week’s events', note: 'runs' },
-    { outcome: 'runs', call: 'notion · append to “Acme / Weekly notes”', note: 'runs' },
+    { outcome: 'runs', call: 'notion · create page “Acme / Weekly notes”', note: 'runs' },
     { outcome: 'refused', call: 'gmail · read “Invoice Q3” (Finance)', note: 'risk-not-accepted' },
     { outcome: 'waits', call: 'gmail · send the recap to jane@acme.com', note: 'waiting for you' },
   ],
