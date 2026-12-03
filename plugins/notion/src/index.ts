@@ -36,7 +36,7 @@ export const notionPlugin = definePlugin({
   // A teamspace, or the person's Private space : the `space` entity.
   resourceNoun: { one: 'teamspace or private space', other: 'teamspaces and private space' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.3.0',
+  version: '0.3.1',
   description:
     "Notion through Notion's own MCP server, as the person who signs in: search, read and edit pages, databases and comments — one resource per teamspace, and one for the private pages.",
   summary:

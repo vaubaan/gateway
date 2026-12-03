@@ -75,15 +75,18 @@ export const PAGES: readonly Page[] = [
 ];
 const PRIVATE_TOPS = [PRIVATE_TOP];
 
-/** The text `notion-fetch` answers for a page, in the shape observed on 2026-12-03. */
+/**
+ * The text `notion-fetch` answers for a page, in the shape observed on 2026-12-03 ;
+ * a database's data sources as Notion wrote them on 2026-12-03 (`{{collection://…}}`).
+ */
 export function fetchText(page: Page): string {
   const path = page.ancestors
     .map((a, i) => `<ancestor-${i + 2}-page url="${url(a)}" title=""/>`)
     .join('\n');
   const sources = (page.dataSources ?? [])
-    .map((d) => `<data-source url="collection://${d}">`)
+    .map((d) => `<data-source url="{{collection://${d}}}">\n</data-source>`)
     .join('\n');
-  return `Here is the result of "fetch" for the Page with URL ${url(page.id)}:\n<page url="${url(page.id)}">\n<ancestor-path>${path}</ancestor-path>\n${sources}\n<content>…</content>\n</page>`;
+  return `Here is the result of "fetch" for the Page with URL ${url(page.id)}:\n<page url="${url(page.id)}">\n<ancestor-path>${path}</ancestor-path>\n<data-sources>\n${sources}\n</data-sources>\n<content>…</content>\n</page>`;
 }
 
 /** The JSON-RPC request a recorded call carried. */

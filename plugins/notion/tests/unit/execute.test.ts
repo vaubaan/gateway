@@ -139,6 +139,17 @@ describe('placing before the call leaves', () => {
     expect(calledTools(other)).not.toContain('notion-query-data-sources');
   });
 
+  test('a page goes into a data source of its database, written as Notion writes it', async () => {
+    const fetch = worldFetch();
+    const result = await executeNotion(context(fetch), TOOL.createPages, {
+      database: DB,
+      parent: { data_source_id: DS },
+      pages: [{ properties: { title: 'Kick-off' } }],
+    });
+    expect(result.isError).toBeUndefined();
+    expect(lastCall(fetch)?.name).toBe('notion-create-pages');
+  });
+
   test("a comment must be one of its page's", async () => {
     const listing = (has: boolean) =>
       worldFetch((name) =>

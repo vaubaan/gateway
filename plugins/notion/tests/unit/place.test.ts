@@ -52,6 +52,21 @@ describe('reading an answer of notion-fetch', () => {
     ]);
   });
 
+  test("the shape of 2026-12-03 : a database's own data source in {{…}}, not its relations' targets", () => {
+    // From a notion-fetch of a database, as Fiabilis FWD's agent logged it on 2026-12-03.
+    const text = `<ancestor-path></ancestor-path>
+<data-sources>
+<data-source url="{{collection://42b2d243-92f8-81c1-982e-000b2b792fd7}}">
+<data-source-state>{"url":"collection://42b2d243-92f8-81c1-982e-000b2b792fd7","schema":{"Client":{"type":"relation","dataSourceUrl":"collection://42b2d243-92f8-8134-b9a9-000b45282933"},"Tâches":{"type":"relation","dataSourceUrl":"collection://42b2d243-92f8-8180-ba0b-000b58bc268a"}}}</data-source-state>
+<sqlite-table>CREATE TABLE IF NOT EXISTS "collection://42b2d243-92f8-81c1-982e-000b2b792fd7" (</sqlite-table>
+</data-source>
+</data-sources>
+<view url="{{view://42b2d243-92f8-8154-a0c0-000c4ff49886}}">{"dataSourceUrl":"{{collection://42b2d243-92f8-81c1-982e-000b2b792fd7}}"}</view>`;
+    expect(readFetched(ENG_TOP, textResult(text)).dataSources).toEqual([
+      '42b2d243-92f8-81c1-982e-000b2b792fd7',
+    ]);
+  });
+
   test('an answer without an ancestor path is Notion failing, not a page at the top', () => {
     expect(() => readFetched(ENG_TOP, textResult('<page url="x"></page>'))).toThrow(
       /ancestor path/,

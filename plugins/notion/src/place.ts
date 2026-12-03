@@ -86,7 +86,14 @@ export function idOrUrl(value: unknown): string | null {
 
 const ANCESTOR_PATH = /<ancestor-path>([\s\S]*?)<\/ancestor-path>/;
 const URL_ATTRIBUTE = /\burl="([^"]+)"/g;
-const DATA_SOURCE_TAG = /<data-source\b[^>]*\burl="(collection:\/\/[0-9a-fA-F-]{32,36})"/g;
+/**
+ * A database's own data source : `<data-source url="{{collection://…}}">`, the
+ * braces as Notion wrote them on 2026-12-03 (accepted without them too). The
+ * `collection://` URLs elsewhere in the answer (relation targets, views) are
+ * not the database's.
+ */
+const DATA_SOURCE_TAG =
+  /<data-source\b[^>]*\burl="(?:\{\{)?(collection:\/\/[0-9a-fA-F-]{32,36})(?:\}\})?"/g;
 
 /**
  * Reads an answer of `notion-fetch`. The ancestors are the page and database

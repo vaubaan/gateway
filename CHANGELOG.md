@@ -9,6 +9,13 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A Notion database's data source is recognized again** (Notion plugin 0.3.1): Notion writes a
+  database's data source as `{{collection://…}}`, which the gateway did not read, so every call
+  naming a data source (a page created in it, a query of its rows) was refused as "not a data
+  source of the database". Naming the database itself as the parent is no longer needed.
+
 ## [2.0.0-alpha.36] - 2026-12-03
 
 ### Changed

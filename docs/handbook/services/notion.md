@@ -59,6 +59,10 @@ Rules common to every plugin: [services README](README.md).
   (observed 2026-12-03): such a page is not placed in Private, and only a search places it in a
   teamspace.
 - `notion-fetch` documents a `visibility` field; it was absent from every answer on 2026-12-03.
+- `notion-fetch` of a database writes its data source as `<data-source url="{{collection://…}}">`
+  (braces included, 2026-12-03), while its schema and relations write `collection://…` bare: only
+  the tag names the database's own data sources. Reading only the bare form refused every data
+  source (Notion 0.3.0, fixed in 0.3.1).
 - A page just created, moved or renamed reaches Notion's search late: it is refused in a teamspace
   until then. A page with a common title may fall out of the first results and be refused too.
 - `notion-get-teams` lists at most ten joined teamspaces: the others are not discovered, and
