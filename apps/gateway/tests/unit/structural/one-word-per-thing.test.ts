@@ -105,8 +105,9 @@ const CONNECTION_ALLOWED: readonly Allowance[] = [
     why: 'a line that tells the rename R1 itself',
   },
   {
-    pattern: /internal connection|[Ii]ntegration connection/,
-    why: "Notion's own name for what its token belongs to, quoted as Notion's interface says it",
+    pattern:
+      /[Ii]nternal connection|[Ii]ntegration connection|public connection \(Notion's word\)|Developer connections|(New|Create|Add) connection|'Connections'|menu, Connections|developers\/connections|internal-connections|NOTION_CONNECTIONS_PAGE/,
+    why: "Notion's own name for what its token belongs to and its menu labels, quoted as Notion's interface says them",
   },
 ];
 

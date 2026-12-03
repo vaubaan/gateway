@@ -3,13 +3,13 @@ title: Notion plugin
 tracks:
   - plugins/notion/src/
   - plugins/notion/README.md
-last_reviewed: 2026-10-27
+last_reviewed: 2026-12-03
 ---
 
 # Notion plugin — handbook
 
 `@vaubaan/plugin-notion`: pages, blocks, databases and comments under the top-level pages and
-databases shared with one internal account. No administration, no file upload.
+databases shared with one internal connection (Notion's word for what it called an integration). No administration, no file upload.
 
 ## Start here
 
@@ -65,12 +65,17 @@ databases shared with one internal account. No administration, no file upload.
 
 ## Outside the repo
 
-- Only an **internal account** token fits (one workspace, reaches what is shared with it).
-  `verify` refuses OAuth and personal access tokens (they act as a person, across everything they
-  can open).
-- Created as Workspace Owner at `app.notion.com/developers/accounts`, "No user information";
-  capabilities Read / Insert / Update content, Read / Insert comments; share only the top-level
-  pages the agents need.
+- Only the **API token of an internal connection** fits (one workspace, reaches what is shared
+  with it). `verify` refuses OAuth and personal access tokens (they act as a person, across
+  everything they can open).
+- Created as Workspace Owner from Notion's Settings › Developer › "Open developer tools" (the
+  Developer portal, `app.notion.com/developers/connections`) › Developer connections ›
+  New connection, Authentication method "API token"; "No user information"; capabilities Read /
+  Insert / Update content, Read / Insert comments; share only the top-level pages the agents need.
+- Trap: Settings › Developer also shows "Personal access tokens (PATs)" › "New token", the most
+  visible button; the guide says not to use it.
+- Notion's words (connection, Developer connections, Add connection) stay Notion's in the guide;
+  only our own vocabulary says "account". The renaming #222 rewrote them by mistake once.
 
 ## Debug
 

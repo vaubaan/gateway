@@ -13,7 +13,7 @@ import { toolPrefixFor } from '@vaubaan/plugin-sdk';
 /** The service id. */
 export const SERVICE_ID = 'notion';
 
-/** Name of the secret field of the `api-key` credential : the internal account token. */
+/** Name of the secret field of the `api-key` credential : the API token of an internal connection. */
 export const API_TOKEN_FIELD = 'api_token';
 
 const prefix = toolPrefixFor(SERVICE_ID);

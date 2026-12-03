@@ -15,6 +15,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   provider table now lists Google's `drive` and Microsoft's delegated `Files.ReadWrite`, which the
   gateway has admitted since 2.0.0-alpha.33. A broker still on 0.5.0 answers `invalid_scope` to
   `/flows` for both plugins.
+- **Connecting Notion follows Notion's own screens again** (Notion plugin 0.2.2): the guide starts
+  in the Notion app (Settings › Developer › "Open developer tools"), warns not to use "New token"
+  (a personal access token is refused), then Developer connections › New connection with the "API
+  token" authentication method. Notion's words are back (connection, Add connection) where a
+  renaming had turned them into "account", along with the Developer portal and documentation links
+  it had broken.
 
 ## [2.0.0-alpha.35] - 2026-12-02
 

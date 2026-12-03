@@ -25,8 +25,8 @@ accounts are **sign-in accounts**.
 ## Consequences
 
 - A new name, field, code or page uses these words; the word connection is left only to its
-  unrelated senses (TLS, database, socket, SMTP/IMAP), and a guard test holds the human-facing
-  text to it.
+  unrelated senses (TLS, database, socket, SMTP/IMAP) and to another service's own labels
+  (Notion's internal connections), and a guard test holds the human-facing text to it.
 - Stored bytes never move with a word: ids, the AEAD associated data, the KDF context
   `vaubaan/connection-key/v1:`, token hashes. The callback `/connections/callback/<plugin>` keeps
   its path: it is registered at the services and at the brokers.
