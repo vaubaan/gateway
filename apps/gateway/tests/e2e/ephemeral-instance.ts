@@ -31,9 +31,11 @@
  *     (`DEVELOPER_TRUST_LEVELS`), for a user of their own, and its token), `share-scenario` (an owner with a
  *     GitHub account of their own, a beneficiary and the operator, for
  *     the share spec), `upstream` (what the mocked service
- *     received) and `seed-day` — the one fixture written below the door: a
+ *     received), `seed-day` — a fixture written below the door: a
  *     day of calls recorded through `root.budget` and the audit writer, with
- *     gated and exhausted risks, for the audit pages.
+ *     gated and exhausted risks, for the audit pages — and `long-data`, the
+ *     layout spec's user and their mission, account and open requests, every
+ *     name as long as a real one gets (`LONG_DATA`), seeded once.
  *
  * Run by Playwright's `webServer` (see `playwright.config.ts` next to this
  * file) after `next build`, with `tsx`, from the repository's sources: it
@@ -57,7 +59,7 @@ import { getRoot, type GatewayRoot } from '../../src/server/compose/root';
 import { serializeSecret } from '../../src/server/accounts';
 import { seedAccount } from '../support/missions/testing';
 import type { UserRecord } from '../../src/server/store/types';
-import { seedDayOfWork, type AuditRig } from '../integration/audit/support';
+import { seedDayOfWork, seedLongData, type AuditRig } from '../integration/audit/support';
 import { FakeGithub, routeFetch } from '../integration/auth/fake-github';
 import { FakeGithubHost } from '../integration/git/fake-github-host';
 import { FakeIdp } from '../integration/auth/fake-idp';
@@ -68,6 +70,7 @@ import {
   E2E_APPROVER_USER,
   E2E_AUDIT_USER,
   E2E_GIT,
+  E2E_LAYOUT_USER,
   E2E_OPERATOR,
   E2E_REFRESH_USER,
   E2E_SHARE_OWNER,
@@ -76,6 +79,7 @@ import {
   GITHUB_SIGN_IN_CLIENT,
   IDP_ISSUER,
   instancePort,
+  LONG_DATA,
   MOCK_GITHUB,
   MOCK_GITHUB_REFRESH,
   MOCK_VERCEL_PROJECT,
@@ -524,6 +528,8 @@ async function main(): Promise<void> {
   );
 
   // The control endpoints: the launcher's own listener, beside the app's port.
+  /** What `long-data` seeded, handed back to every later call. */
+  let longData: Record<string, string> | null = null;
   const control = createServer((req, res) => {
     void (async () => {
       const url = new URL(req.url ?? '/', `http://${LOOPBACK}:${controlPort()}`);
@@ -849,6 +855,35 @@ async function main(): Promise<void> {
           budget: root.budget,
         };
         sendJson(res, 200, await seedDayOfWork(rig));
+        return;
+      }
+      if (url.pathname === `${CONTROL_PREFIX}/long-data` && req.method === 'POST') {
+        // The layout spec's user, alone in their inbox, with a GitHub account of their own
+        // whose names and resource are as long as real ones get. Seeded once: a spec that
+        // asks again (a new worker after a failed test) gets the same data.
+        if (longData) {
+          sendJson(res, 200, longData);
+          return;
+        }
+        const user = await root.store.users.upsertFromIdp({
+          issuer: IDP_ISSUER,
+          subject: E2E_LAYOUT_USER.sub,
+          email: E2E_LAYOUT_USER.email,
+          displayName: E2E_LAYOUT_USER.name,
+        });
+        const account = await seedAccount(root.store, {
+          service: 'github',
+          owner: { kind: 'user', id: user.id },
+          displayName: LONG_DATA.account,
+          resources: [{ ref: LONG_DATA.repository }],
+        });
+        const rig: AuditRig = {
+          root,
+          seeded: { ...seeded, ada: user, github: account },
+          budget: root.budget,
+        };
+        longData = { ...(await seedLongData(rig, LONG_DATA)), account_id: account.account.id };
+        sendJson(res, 200, longData);
         return;
       }
       sendJson(res, 404, { error: 'not a control endpoint' });

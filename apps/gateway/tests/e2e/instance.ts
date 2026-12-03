@@ -114,6 +114,24 @@ export const E2E_SHARE_TARGET = {
   name: 'Joan',
 } as const;
 export const E2E_OPERATOR = { sub: 'idp|ops', email: 'ops@example.com', name: 'Ops' } as const;
+/**
+ * Who the layout spec signs in as, and the long data it is seeded with (`long-data`): every
+ * name as long as a real one gets, and identifiers with no break inside (a page id of 48
+ * characters). The other specs' data is short (`acme/app`, `Ada`): a page that only holds
+ * short text when it is checked never shows what a long one does to it.
+ */
+export const E2E_LAYOUT_USER = {
+  sub: 'idp|maximilienne',
+  email: 'maximilienne-alexandrine.de-montmorency-laval@subsidiary-holdings.example.com',
+  name: 'Maximilienne-Alexandrine de Montmorency-Laval',
+} as const;
+export const LONG_DATA = {
+  mission:
+    'Fiabilis FWD — migrate the billing workspace to the new ledger and keep the old exports readable',
+  account: 'acme-platform-infrastructure (production, Europe West, billing and ledger)',
+  repository: 'acme-platform-infrastructure/0942d24392f883d2ad61816f0680aa12f7c1e9b5a3d8c6e0',
+  agent: 'claude-code on maximilienne-macbook-pro-2026.local (worktree 261203-d7b7bf)',
+} as const;
 /** Who the platform-mission spec signs in as: what she connects changes no other spec's accounts. */
 export const E2E_PLATFORM_USER = {
   sub: 'idp|frances',

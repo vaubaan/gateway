@@ -7,11 +7,12 @@ tracks:
   - apps/gateway/tests/e2e/browser.ts
   - apps/gateway/tests/e2e/agent.ts
   - apps/gateway/tests/e2e/mission-pages.ts
+  - apps/gateway/tests/e2e/overflow.ts
   - apps/gateway/tests/manual/
   - deploy/docker/smoke.sh
   - .github/workflows/ci.yml
   - .github/workflows/release.yml
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-03
 ---
 
 # E2E test plan
@@ -40,7 +41,8 @@ last_reviewed: 2026-12-01
 - The app listens on `E2E_V5_PORT` (default 3105) and the control endpoints on the next port only (`controlUrl()`, under `/__e2e`; the app port answers 404 as the image does). Pick another pair when several checkouts run at once.
 - The IdP has no default user: each spec names its user with `signInAs` in `beforeEach`, never relies on nor restores another spec's user. Seeded users (`E2E_USER`, `E2E_AUDIT_USER`, `E2E_SHARE_OWNER`, …) are declared in `instance.ts`; a spec that connects accounts gets a user of its own there.
 - CI runs the specs in four shards (`--shard=i/4`), each against its own instance, one worker each: a spec file may land in any shard, after any other. So no test reads what another test left: it seeds what it reads (`seedDay`), and it counts calls in the mocked services' cumulative log from a count taken before its own calls (`upstreamLog(request).calls.length`). Several workers on one instance are not supported: `sign-in-accounts`, `sign-in-providers` and `recovery` change instance-wide settings.
-- Every executor call is HTTP on `/mcp` with a mission token through `agent.ts`, so it crosses the real door and budget. Only the `seed-day` control endpoint records below the door (a day of calls no mock answers).
+- Every executor call is HTTP on `/mcp` with a mission token through `agent.ts`, so it crosses the real door and budget. Only the `seed-day` and `long-data` control endpoints record below the door (calls no mock answers).
+- Layout is checked with long data, never with the short data of the other specs (`acme/app`, `Ada`), with which every page holds. `layout-long-data.spec.ts` signs in as `E2E_LAYOUT_USER`, whose data is `LONG_DATA` (`instance.ts`): a 100-character mission, an account name of 75, a repository whose name is an identifier of 48 characters with no break, a long agent label, a long name and address. The `long-data` endpoint seeds it once per instance (a mission, a call, two open approvals) and hands back the same ids to every later call. Each page is opened at 1440, 1024 and 390 px and checked with `expectNoOverflow` (`overflow.ts`): the innermost element whose content is wider than its box while its overflow is visible, or that scrolls with its scroll bar hidden, and the page's sideways scroll. The document's width alone (`shell.spec.ts`) misses a text pushed over its neighbour inside a grid. A new page of the console joins the spec's list; a new kind of free-length datum joins `LONG_DATA`. The check is soft: one run names every page that breaks. It failed on the code of 2026-12-03 before the layout fixes (Waiting for you, Reference on a phone, the setup kit, the path bar, the activity tables, the gallery) and passes after them.
 - No spec creates state in a real cloud: there is no dedicated test org and no sweeper; the state dies with the `:memory:` store.
 - The ephemeral instance reads no versions feed (`VAUBAAN_UPDATES_CHECK=false`, set in `ephemeral-instance.ts`): no spec reaches vaubaan.com, and Administration › Plugins shows no feed notice there; the notices are a unit test of the view.
 - `E2E_V5_SCREENSHOT_DIR=<folder>` keeps a screenshot per step.
@@ -60,4 +62,5 @@ last_reviewed: 2026-12-01
 - ⚠️ **Giving access to a team, approving a registered app, deactivating a person in a browser** (spec [§7.3](../spec/vaubaan-gateway-07-workflows.md#73-give-access)) — integration only.
 - ⚠️ **OAuth and SSH connect flows in a browser** (spec [§7.2](../spec/vaubaan-gateway-07-workflows.md#72-connect-an-account)) — only the pasted-token flow runs in a browser; the others are integration-only, and real accounts are checked by hand.
 - ⚠️ **A notification on a real phone** (spec [§4.2 bis](../spec/vaubaan-gateway-04-surfaces.md#42-bis-notifications)) — installing the interface on an iPhone or Android, the lock-screen notification and its click: by hand only, behind TLS.
+- ⚠️ **Layout beyond overflow** (`layout-long-data.spec.ts`) — the check measures what runs over its box, not what overlaps without overflowing, nor alignment: no screenshot is compared (a proposed intent). The dark theme, Firefox and Safari are not checked; the sign-in and first-install pages (`/login*`, `/welcome`, `/admin/bootstrap`, `/admin/recover`) and the dialogs other than the setup kit are not in its list.
 - ⚠️ **The application path inside the image** (spec [§4.3](../spec/vaubaan-gateway-04-surfaces.md#43-instance-configuration)) — covered only by the manual run.

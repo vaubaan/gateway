@@ -303,3 +303,20 @@ export async function openDisclosure(button: Locator): Promise<void> {
     await expect(button).toHaveAttribute('aria-expanded', 'true', { timeout: 1_000 });
   }).toPass();
 }
+
+export interface LongData {
+  readonly mission_id: string;
+  readonly account_id: string;
+  /** One of the two open requests of the mission (a merge waiting for an approval). */
+  readonly approval_id: string;
+}
+
+/**
+ * Seeds the layout spec's user (`E2E_LAYOUT_USER`) with `LONG_DATA`: a GitHub account, a
+ * mission, a call and two open requests whose every name is as long as a real one gets.
+ */
+export async function seedLongData(request: APIRequestContext): Promise<LongData> {
+  const response = await request.post(controlUrl('/long-data'));
+  if (!response.ok()) throw new Error(`long-data answered ${response.status()}`);
+  return (await response.json()) as LongData;
+}

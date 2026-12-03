@@ -220,6 +220,31 @@ export interface SeededDay {
  * the pull-request quota spent and a third one refused (a claim is open), a
  * protected merge awaiting approval. For the browser tests.
  */
+/**
+ * A mission whose every name is long (the layout spec, `tests/e2e/layout-long-data.spec.ts`): a
+ * call on the long resource by an agent with a long label, then two merges that wait for an
+ * approval, so the inbox lists one request beside another.
+ */
+export async function seedLongData(
+  rig: AuditRig,
+  names: { readonly mission: string; readonly repository: string; readonly agent: string },
+): Promise<{ readonly mission_id: string; readonly approval_id: string }> {
+  const mission = await issueMission(
+    rig,
+    rig.seeded.ada,
+    githubDraft(rig, { name: names.mission }),
+  );
+  const on = { agentLabel: names.agent, resourceRef: names.repository };
+  await seedCall(rig, mission, on);
+  const merge = { ...on, tool: 'github__merge_pull_request', risks: [MERGE] } as const;
+  const first = await seedCall(rig, mission, { ...merge, args: { pull_number: 4071 } });
+  await seedCall(rig, mission, { ...merge, args: { pull_number: 4072 } });
+  if (first.result.outcome !== 'refused' || !first.result.request_id) {
+    throw new Error('expected the merge to wait for an approval');
+  }
+  return { mission_id: mission.id, approval_id: first.result.request_id };
+}
+
 export async function seedDayOfWork(rig: AuditRig): Promise<SeededDay> {
   const mission = await issueMission(
     rig,
