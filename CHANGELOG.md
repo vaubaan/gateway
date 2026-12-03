@@ -30,6 +30,9 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   plugin 0.2.2): "the connection to imap.gmail.com was refused or reset" and "the server sends the
   connection to a host outside …", which the connection → account rename had turned into
   "account".
+- **Fly deploys again** (Fly plugin 0.4.4): `deploy_image` and `scale_machine`, which change a
+  machine under a lease, read the lease's nonce where Fly puts it (`data.nonce`), and no longer
+  fail with "a lease with a nonce: unexpected answer" before touching the machine.
 
 ## [2.0.0-alpha.35] - 2026-12-02
 

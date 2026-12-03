@@ -5,7 +5,7 @@ tracks:
   - plugins/fly/README.md
   - apps/gateway/src/server/config/self-resources.ts
   - apps/gateway/src/server/requests/masked-arguments.ts
-last_reviewed: 2026-10-27
+last_reviewed: 2026-12-03
 ---
 
 # Fly.io plugin — handbook
@@ -55,6 +55,8 @@ environment is the owner's label, never parsed from the name. Rules common to ev
 - `GET …/secrets?show_secrets=true` returns values (unlike `fly secrets list`).
 - After `create_app`, `org_slug` and `image_prefixes` arrive with the discovery that follows: a
   deploy before it is refused with "refresh the account's resources".
+- `POST …/lease` answers `{ status, data: { nonce, expires_at, owner, version } }`: the nonce is
+  under `data` (fly-go's `MachineLease`), never at the top.
 - Machines pick up new secrets only when next updated: `deploy_image` with the same image applies
   them.
 - The logs endpoint is "not officially supported for external use, but mostly stable": a change

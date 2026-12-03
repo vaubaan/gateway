@@ -177,7 +177,19 @@ describe('requests', () => {
         [
           appIdentityRoute(),
           machineRoute(config(OLD_IMAGE)),
-          { method: 'POST', url: (u) => u.endsWith('/lease'), body: { nonce: '' } },
+          { method: 'POST', url: (u) => u.endsWith('/lease'), body: { data: { nonce: '' } } },
+        ],
+        TOOL.deployImage,
+        { app: 'acme-gw', machine_id: 'm1', image: IMAGE },
+      ).result,
+    ).rejects.toThrow(/a lease with a nonce: unexpected answer/);
+    // The nonce sits under `data`, never at the top of Fly's answer.
+    await expect(
+      run(
+        [
+          appIdentityRoute(),
+          machineRoute(config(OLD_IMAGE)),
+          { method: 'POST', url: (u) => u.endsWith('/lease'), body: { nonce: 'n-1' } },
         ],
         TOOL.deployImage,
         { app: 'acme-gw', machine_id: 'm1', image: IMAGE },

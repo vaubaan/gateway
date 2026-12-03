@@ -88,7 +88,15 @@ export function machineRoute(machineConfig: unknown = config(OLD_IMAGE)): MockRo
 }
 
 export const leaseRoutes: readonly MockRoute[] = [
-  { method: 'POST', url: (url) => url.endsWith('/lease'), body: { nonce: 'n-1' } },
+  {
+    method: 'POST',
+    url: (url) => url.endsWith('/lease'),
+    body: {
+      // Fly's answer, as fly-go's MachineLease decodes it.
+      status: 'success',
+      data: { nonce: 'n-1', expires_at: 1796313600, owner: 'ops@acme.test', version: 'v1' },
+    },
+  },
   { method: 'DELETE', url: (url) => url.endsWith('/lease'), body: {} },
 ];
 

@@ -399,12 +399,15 @@ async function updateMachine(
   });
 }
 
+/** Fly's answer to `POST …/lease` : `{ status, data: { nonce, expires_at, owner, version } }`. */
 interface LeaseDto {
-  readonly nonce: string;
+  readonly data: { readonly nonce: string };
 }
 
 function isLease(x: unknown): x is LeaseDto {
-  return isRecord(x) && typeof x.nonce === 'string' && x.nonce.length > 0;
+  return (
+    isRecord(x) && isRecord(x.data) && typeof x.data.nonce === 'string' && x.data.nonce.length > 0
+  );
 }
 
 /** Read the config, change one field, write it back under a lease. */
@@ -429,7 +432,7 @@ async function replaceInConfig(
     ttl: LEASE_TTL_SECONDS,
     description: 'vaubaan gateway',
   });
-  const { nonce } = readShape(lease, isLease, `POST ${machine}/lease: a lease with a nonce`);
+  const { nonce } = readShape(lease, isLease, `POST ${machine}/lease: a lease with a nonce`).data;
   try {
     return await send(
       ctx,
