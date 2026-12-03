@@ -211,7 +211,7 @@ function humanize(err: unknown, account: GmailAccount): Error {
     return new Error(`gmail: ${GMAIL_IMAP_HOST} cannot be resolved.`);
   }
   if (/ECONNREFUSED|ECONNRESET/.test(message)) {
-    return new Error(`gmail: the account to ${GMAIL_IMAP_HOST} was refused or reset.`);
+    return new Error(`gmail: the connection to ${GMAIL_IMAP_HOST} was refused or reset.`);
   }
   if (/timeout|timed out|ETIMEDOUT/i.test(message) || e?.code === 'CONNECT_TIMEOUT') {
     return new Error(`gmail: ${GMAIL_IMAP_HOST} did not answer in time.`);
@@ -516,7 +516,7 @@ export function createImapflowTransport(
       });
       // An 'error' event without a listener would crash the process.
       client.on('error', (err: Error) => {
-        options.logger?.warn('gmail imap account error', { error_class: err.name });
+        options.logger?.warn('gmail imap connection error', { error_class: err.name });
       });
 
       let stop: ((err: Error) => void) | null = null;

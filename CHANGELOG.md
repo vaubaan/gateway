@@ -26,6 +26,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   connect page says it does not serve this service yet and that retrying will not help, instead
   of "Retry in a moment". A test fails when the provider table changes without a new broker
   version (`apps/oauth-broker/provider-table-releases.json`).
+- **Gmail and CalDAV say "connection" again for a network connection** (Gmail plugin 2.0.2, CalDAV
+  plugin 0.2.2): "the connection to imap.gmail.com was refused or reset" and "the server sends the
+  connection to a host outside …", which the connection → account rename had turned into
+  "account".
 
 ## [2.0.0-alpha.35] - 2026-12-02
 

@@ -270,7 +270,7 @@ describe('doc hints: every target says where one is, in a few words', () => {
       'API token': 'an',
       'access token': 'an',
       'app password': 'an',
-      'internal account token': 'an',
+      'internal connection API token': 'an',
       'personal access token': 'a',
       'fine-grained personal access token': 'a',
       'secret key': 'a',

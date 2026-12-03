@@ -213,7 +213,7 @@ const signInRefused = (account: DavAccount): CredentialRefusal =>
 
 const outside = (account: DavAccount): CredentialRefusal =>
   new CredentialRefusal(
-    `the server sends the account to a host outside ${account.server.host}: give the CalDAV address that server documents instead.`,
+    `the server sends the connection to a host outside ${account.server.host}: give the CalDAV address that server documents instead.`,
   );
 
 type Ctx = Pick<AccountContext, 'fetch' | 'signal'>;
