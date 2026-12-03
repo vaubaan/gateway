@@ -50,6 +50,28 @@ A client secret common to every instance, held by Vaubaan.
 Static endpoints in the plugin are reviewed and tested; a provider moving them changes its plugin
 anyway.
 
+## Amendment 2026-12-03: one refresh at a time per account
+
+### Context
+
+Notion MCP rotates its refresh token at every refresh and treats a retired one, sent again, as
+stolen: it revokes the whole grant. Two refreshes of one account at once would end the account.
+Microsoft rotates too.
+
+### Decision
+
+The host refreshes an account's credential once at a time: a refresh asked while another runs for
+the same account waits for it and takes its result, and reads the stored credential again inside
+that single flight. The instance stays one process
+([pivot-v4-to-v5-on-prem-mission-tokens](pivot-v4-to-v5-on-prem-mission-tokens.md)); several
+replicas would need the single flight in the store.
+
+### Consequences
+
+- A plugin never refreshes a credential itself for a rotating service; it declares
+  `refreshable: true` and the host refreshes.
+- `invalid_grant` on a refresh turns the account `expired`: the person signs in again.
+
 ## History
 
 - 2026-11-05: "an administrator registers the client by hand" stays rejected where the service

@@ -323,3 +323,46 @@ the person who limits it to two projects is refused for being careful.
 
 One more permission for a name on the account page, and Supabase may refuse it to a token limited
 to projects: the projects already name the account.
+
+## Amendment 2026-12-03: Notion signs in as the person, through Notion MCP
+
+### Context
+
+Notion's internal connection is a key a Workspace Owner makes, and it reaches only the pages
+someone shared with it, one by one. The operator wants a mission to take whole teamspaces, or the
+person's private pages. Notion's REST API cannot say which teamspace a page is in, for any kind of
+token: a page at the top of a teamspace and a private page both have a `workspace` parent. Only
+Notion's MCP server (`mcp.notion.com`) knows teamspaces, and it serves a person who signed in with
+OAuth, not a key.
+
+### Decision
+
+The Notion plugin has one way to connect: the person signs in at Notion MCP with a client the
+gateway registers itself
+([oauth-client-registered-by-the-gateway](oauth-client-registered-by-the-gateway.md)), and the
+plugin rewraps that server ([rewrap-official-mcps](rewrap-official-mcps.md)). The internal
+connection token is dropped, even though it still works: this is the one exception to "a key
+whenever one works". The owner (Renaud Pelissier) decided it on 2026-12-03: « go mcp, si c'est
+eventually secure ça suffit je pense ».
+
+### Consequences
+
+- Every action is the person's at Notion. Notion no longer limits what the account reaches to a few
+  pages; the gateway's filter does
+  ([notion-resource-is-a-teamspace-filtered-not-proven](notion-resource-is-a-teamspace-filtered-not-proven.md)).
+- Notion accounts connected with an internal connection token are deleted and connected again; no
+  alias, no migration of their roots.
+- Notion caps a refresh token at 180 days: the person signs in again at least twice a year.
+- A workspace administrator can block the gateway's client, or limit its tools, in Notion's
+  settings.
+
+### Rejected alternatives
+
+#### Keep the internal connection, one top-level page per group
+
+Provable with the ancestry walk, at no code cost, but the person sorts their Notion around the
+gateway, and a Workspace Owner still shares each page.
+
+#### A public OAuth connection or a personal access token on the REST API
+
+They act as the person, as MCP does, and still cannot tell a teamspace from Private.

@@ -361,6 +361,18 @@ their union, all required.
    no read preset, decided by what the SQL names; a query the classifier cannot read with confidence
    touches it too.
 
+### 7.3 A resource placed by a filter
+
+When the call itself does not say where an object lives (an id that names no parent), the plugin proves,
+before anything leaves, that the object is under the resource the call was classified on, and
+refuses the call otherwise. **One exception, accepted by the owner on
+2026-12-03:** Notion signed in as a person, where a resource is a teamspace or Private and the
+service gives nothing to prove a page's teamspace. There the call goes ahead only when the
+service's own answers place its pages in the mission's resources; that filter can be wrong for a
+while after a page moves (threat model A49,
+[ADR](../decisions/notion-resource-is-a-teamspace-filtered-not-proven.md)). Another plugin admits a
+filter only by an ADR of its own.
+
 ## 8. The decision
 
 | Situation                                                                   | Outcome                                                 |
