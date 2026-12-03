@@ -315,7 +315,7 @@ export function PermissionRow({
       {why && (
         <tr data-why="" hidden={!open}>
           <td colSpan={columnCount(layout)} id={panelId}>
-            <div className="grid gap-2 text-small text-muted-foreground">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-2 text-small text-muted-foreground">
               <div className="max-w-(--measure)">
                 {why.reason}
                 {why.referenceHref && (

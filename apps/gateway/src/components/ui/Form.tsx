@@ -30,9 +30,10 @@ export function FormWithRail({
       {/*
         The rail stays in view: the summary and the one action are never a scroll away. It is
         shorter than the window by what stands above the form (the header of the page), and its
-        box keeps its head and its foot (the action) while what is between scrolls.
+        box keeps its head and its foot (the action) while its body scrolls: the rail is a `Card`,
+        and each part is named by its slot, not by its rank.
       */}
-      <aside className="sticky top-6 flex max-h-[calc(100vh-168px)] min-w-0 max-[1100px]:static max-[1100px]:block max-[1100px]:max-h-none [&>*]:flex [&>*]:min-h-0 [&>*]:w-full [&>*]:flex-col [&>*>*]:flex-none [&>*>:not(:first-child):not(:last-child)]:min-h-0 [&>*>:not(:first-child):not(:last-child)]:flex-auto [&>*>:not(:first-child):not(:last-child)]:overflow-y-auto">
+      <aside className="sticky top-6 flex max-h-[calc(100vh-168px)] min-w-0 max-[1100px]:static max-[1100px]:block max-[1100px]:max-h-none [&>[data-slot=card]]:flex [&>[data-slot=card]]:min-h-0 [&>[data-slot=card]]:w-full [&>[data-slot=card]]:flex-col [&_[data-slot=card]>*]:flex-none [&_[data-slot=card-content]]:min-h-0 [&_[data-slot=card-content]]:flex-auto [&_[data-slot=card-content]]:overflow-y-auto">
         {rail}
       </aside>
     </div>
@@ -63,8 +64,8 @@ export function FormStep({
       aria-labelledby={headingId}
       data-testid={testId}
     >
-      <div className="mb-2.5 flex items-center gap-2.5 [&>:first-child]:size-5">
-        <StepMark n={n} />
+      <div className="mb-2.5 flex items-center gap-2.5">
+        <StepMark n={n} className="size-5" />
         <h2 className="m-0 flex-none text-body font-semibold whitespace-nowrap" id={headingId}>
           {title}
         </h2>

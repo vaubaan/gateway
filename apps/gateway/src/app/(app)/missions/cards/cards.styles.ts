@@ -18,7 +18,8 @@ const styles: Readonly<Record<string, string>> = {
   row: 'vb-cards-row [&_td]:[padding:8px_16px] [&_td]:border-t [&_td]:border-t-border [&_td]:[vertical-align:middle] max-[641px]:grid max-[641px]:[grid-template-columns:auto_minmax(0,_1fr)] max-[641px]:border-t max-[641px]:border-t-border max-[641px]:[&_td]:[border-top:0]',
   rowOff: 'vb-cards-rowOff',
   what: 'vb-cards-what [.vb-cards-rowOff_&]:text-muted-foreground min-w-0',
-  tick: 'vb-cards-tick w-[1px] pr-0!',
+  // `w-[1px]` shrinks a table cell to its content; in the grid of a phone it would be 1 px wide.
+  tick: 'vb-cards-tick w-[1px] pr-0! max-[641px]:w-auto',
   actionName:
     'vb-cards-actionName block text-foreground font-semibold [.vb-cards-rowOff_&]:text-muted-foreground [.vb-cards-rowOff_&]:font-normal',
   actionDescription: 'vb-cards-actionDescription block text-muted-foreground text-caption',

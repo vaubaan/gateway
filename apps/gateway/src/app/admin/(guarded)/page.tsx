@@ -576,6 +576,7 @@ export default async function SetupPage({ searchParams }: Props) {
         ) : (
           <form method="post" action={INSTANCE_NAME_ACTION} className={styles.lineForm}>
             <Field
+              className={styles.lineField}
               label="Name of this gateway"
               shape={`up to ${INSTANCE_NAME_MAX_LENGTH} characters`}
               optional
@@ -623,6 +624,7 @@ export default async function SetupPage({ searchParams }: Props) {
         ) : (
           <form method="post" action={SESSION_LIFETIME_ACTION} className={styles.lineForm}>
             <Field
+              className={styles.lineField}
               label="Sign in again after"
               shape={`${SESSION_LIFETIME_MIN_HOURS} to ${SESSION_LIFETIME_MAX_HOURS} hours`}
               htmlFor="session-lifetime-field"

@@ -270,9 +270,11 @@ export function KeyMark({ children }: { children: React.ReactNode }) {
 
 /** The label an agent sent about itself. It never authorises anything. */
 export function AgentLabel({ children }: { children: React.ReactNode }) {
+  // The label is what the agent chose to send, of any length: it wraps, inside a word when a
+  // word is wider than the line (`claude-code on a-very-long-host.local`).
   return (
     <span
-      className="inline-flex items-center gap-1 whitespace-nowrap text-caption text-muted-foreground before:size-[5px] before:rounded-full before:bg-faint before:content-['']"
+      className="inline-flex max-w-full items-baseline gap-1 text-caption text-muted-foreground [overflow-wrap:anywhere] before:size-[5px] before:flex-none before:self-center before:rounded-full before:bg-faint before:content-['']"
       title="What the agent said about itself; not verified"
     >
       {children}

@@ -36,12 +36,23 @@ const styles: Readonly<Record<string, string>> = {
   bar: 'vb-shell-bar sticky top-0 [z-index:30] flex flex-none items-center gap-3 h-[var(--bar-height)] [padding:0_20px_0_16px] border-b border-b-border bg-background max-[641px]:[padding:0_12px]',
   path: 'vb-shell-path flex flex-1 items-center min-w-0 [overflow-x:auto] [scrollbar-width:none]',
   pathList:
-    'vb-shell-pathList flex items-center gap-0.5 m-0 p-0 text-muted-foreground text-body list-none whitespace-nowrap',
-  pathItem: 'vb-shell-pathItem inline-flex items-center gap-0.5',
+    'vb-shell-pathList flex items-center gap-0.5 min-w-0 m-0 p-0 text-muted-foreground text-body list-none whitespace-nowrap',
+  // Each step of the path gives up room before the bar overflows, down to a few letters and
+  // an ellipsis; the steps before the page first (8 to 1), the page last. A shrink factor under 1
+  // would take only that share of the excess once the others are at their minimum. On a phone
+  // the path is the gateway's mark, then the page.
+  pathItem:
+    'vb-shell-pathItem inline-flex items-center gap-0.5 min-w-[4.5rem] max-w-[14rem] shrink-[8] max-[641px]:hidden',
+  pathItemFirst:
+    'vb-shell-pathItemFirst inline-flex items-center gap-0.5 min-w-[4.5rem] max-w-[14rem] shrink-[8] max-[641px]:min-w-0 max-[641px]:flex-none',
+  pathItemLast: 'vb-shell-pathItemLast inline-flex items-center gap-0.5 min-w-[6rem]',
+  pathText: 'vb-shell-pathText min-w-0 overflow-hidden [text-overflow:ellipsis]',
+  pathTextFirst:
+    'vb-shell-pathTextFirst min-w-0 overflow-hidden [text-overflow:ellipsis] max-[641px]:sr-only',
   pathLink:
-    'vb-shell-pathLink inline-flex items-center gap-[7px] h-[26px] [padding:0_6px] [border-radius:var(--radius-sm)] text-muted-foreground hover:bg-muted hover:text-foreground hover:no-underline',
+    'vb-shell-pathLink inline-flex items-center gap-[7px] min-w-0 h-[26px] [padding:0_6px] [border-radius:var(--radius-sm)] text-muted-foreground hover:bg-muted hover:text-foreground hover:no-underline',
   pathCurrent:
-    'vb-shell-pathCurrent inline-flex items-center gap-[7px] h-[26px] [padding:0_6px] [border-radius:var(--radius-sm)] text-foreground font-semibold',
+    'vb-shell-pathCurrent inline-flex items-center gap-[7px] min-w-0 h-[26px] [padding:0_6px] [border-radius:var(--radius-sm)] text-foreground font-semibold',
   pathSep: 'vb-shell-pathSep flex-none text-faint',
   pathMark:
     'vb-shell-pathMark grid [place-items:center] flex-none w-[18px] h-[18px] [border-radius:var(--radius-sm)] bg-primary text-primary-foreground text-caption font-semibold [line-height:1]',

@@ -57,7 +57,7 @@ export {
   type ServiceMarkIcon,
   type StackMember,
 } from './Avatar.tsx';
-export { Mono } from './Mono.tsx';
+export { breakable, Mono } from './Mono.tsx';
 export { RowChip, GateMark, WhyCells } from './Marks.tsx';
 export { Icon, type IconName } from './Icon.tsx';
 export { TraceMark, TRACE } from './TraceMark.tsx';

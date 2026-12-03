@@ -86,7 +86,7 @@ export function InboxItem({
         data-testid={testId}
       >
         <span className="mt-px inline-flex">{who}</span>
-        <span className="grid min-w-0 gap-0.5">
+        <span className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5">
           <span className="leading-[1.35] font-semibold [overflow-wrap:anywhere]">{title}</span>
           {context && (
             <span className="text-muted-foreground [overflow-wrap:anywhere]">{context}</span>

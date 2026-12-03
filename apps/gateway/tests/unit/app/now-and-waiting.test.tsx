@@ -778,7 +778,7 @@ describe('the home, when something waits', () => {
     ]);
     // The head is the plugin's title of the tool, not the name of the permission.
     expect(html).toMatch(
-      /data-testid="call-headline"[^>]*>Merge a pull request[^<]*<span class="vbn-nowrap">acme-org\/app/,
+      /data-testid="call-headline"[^>]*>Merge a pull request[^<]*<span class="inline-block max-w-full \[overflow-wrap:anywhere\]">acme-<wbr\/>org\/<wbr\/>app/,
     );
     expect(text(html)).toContain('5,000 of 5,000');
     expect(text(html)).toContain('An agent with the machine key nightly · stopped on it');

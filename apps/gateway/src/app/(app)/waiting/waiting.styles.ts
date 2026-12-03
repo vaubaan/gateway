@@ -20,8 +20,11 @@ const styles: Readonly<Record<string, string>> = {
   consequences:
     'vb-waiting-consequences grid [grid-template-columns:max-content_minmax(0,_1fr)] [gap:6px_16px] max-w-[760px] m-0 text-small [&_>_div]:contents [&_dt]:text-foreground [&_dt]:font-semibold [&_dd]:m-0 [&_dd]:text-muted-foreground max-[641px]:[grid-template-columns:minmax(0,_1fr)] max-[641px]:gap-0.5 max-[641px]:[&_>_div_+_div_dt]:mt-2',
   unavailable: 'vb-waiting-unavailable text-foreground',
-  alternative: 'vb-waiting-alternative ml-auto max-[641px]:ml-0',
-  choices: 'vb-waiting-choices grid gap-2 max-w-[620px] min-w-0 m-0 p-0 border-0',
+  // Follows the two answers, set apart by its own quiet look only: pushed to the end (`ml-auto`)
+  // it sat alone at the right edge once the row wrapped, and a margin indents it on its own line.
+  alternative: 'vb-waiting-alternative',
+  choices:
+    'vb-waiting-choices grid grid-cols-[minmax(0,1fr)] gap-2 max-w-[620px] min-w-0 m-0 p-0 border-0',
   choiceInput:
     'vb-waiting-choiceInput flex flex-wrap items-center gap-2 [margin:8px_0_0_37px] text-small',
   amount: 'vb-waiting-amount w-[96px]',

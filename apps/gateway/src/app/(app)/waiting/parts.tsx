@@ -4,7 +4,7 @@
  * mission, what is left. Server components and pure helpers; the sentences are
  * the vocabulary's.
  */
-import { Avatar, InboxItem, InboxList, Mono } from '@/components/ui';
+import { Avatar, breakable, InboxItem, InboxList, Mono } from '@/components/ui';
 import {
   agoSentence,
   asker,
@@ -68,6 +68,14 @@ export function permissionsOf(request: RequestSummary): string {
  * protocol spells it. The permission the call needs is said right under it,
  * by the page.
  */
+/**
+ * The resource, a reference a person may quote (`acme-org/app`, a page id): whole on its line
+ * when it fits, else broken between its words, and inside one only when a word alone is wider
+ * than the column. Never `nowrap`: a long id would push the column it sits in (the inbox list)
+ * over the item beside it.
+ */
+const RESOURCE = 'inline-block max-w-full [overflow-wrap:anywhere]';
+
 export function CallHeadline({ call }: { call: RequestCall }) {
   return (
     <span data-testid="call-headline">
@@ -75,7 +83,7 @@ export function CallHeadline({ call }: { call: RequestCall }) {
       {call.resource && (
         <>
           {' '}
-          · <span className="vbn-nowrap">{call.resource}</span>
+          · <span className={RESOURCE}>{breakable(call.resource)}</span>
         </>
       )}
     </span>

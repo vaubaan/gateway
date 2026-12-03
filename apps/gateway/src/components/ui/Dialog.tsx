@@ -297,7 +297,7 @@ export function ConfirmDialog({
       }
     >
       {options && options.length > 0 && (
-        <div role="radiogroup" aria-label="How" className="grid gap-2">
+        <div role="radiogroup" aria-label="How" className="grid grid-cols-[minmax(0,1fr)] gap-2">
           {options.map((option) => (
             <OptionCard
               key={option.value}

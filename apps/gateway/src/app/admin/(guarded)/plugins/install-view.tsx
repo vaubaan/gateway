@@ -164,7 +164,11 @@ function Activation({ version, view }: { version: PluginVersionRecord; view: Act
       ) : (
         <form method="post" action={PLUGIN_ACTIONS.activate} className={styles.lineForm}>
           <input type="hidden" name={DIGEST_FIELD} value={version.digest} />
-          <Field label={INSTALL_WORDS.typeToConfirm(version.pluginId)} htmlFor={fieldId}>
+          <Field
+            label={INSTALL_WORDS.typeToConfirm(version.pluginId)}
+            htmlFor={fieldId}
+            className={styles.lineField}
+          >
             <Input
               id={fieldId}
               name={CONFIRM_FIELD}
@@ -282,6 +286,7 @@ export function Signers({ signers }: { signers: NonNullable<InstallView['signers
                   <input type="hidden" name={SIGNER_ID_FIELD} value={signer.keyId} />
                   <input type="hidden" name={FROM_FIELD} value="catalog" />
                   <Input
+                    className={styles.lineField}
                     name={CONFIRM_FIELD}
                     aria-label={INSTALL_WORDS.typeToConfirm(signer.name)}
                     placeholder={INSTALL_WORDS.typeToConfirm(signer.name)}

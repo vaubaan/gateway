@@ -39,7 +39,7 @@ export function PathBar({
           <span className={styles.pathMark} aria-hidden="true">
             {instance.label.slice(0, 1).toUpperCase()}
           </span>
-          {instance.label}
+          <span className={styles.pathTextFirst}>{instance.label}</span>
         </>
       ),
       href: NAV.now.href,
@@ -51,6 +51,10 @@ export function PathBar({
     (item, index) => index === 0 || textOf(item.label) !== textOf(items[index - 1]?.label),
   );
 
+  // A step that is text is cut with an ellipsis; the first one cuts its own text, after its mark.
+  const textual = (label: React.ReactNode) =>
+    typeof label === 'string' ? <span className={styles.pathText}>{label}</span> : label;
+
   return (
     <div className={styles.bar} data-testid="path-bar">
       <nav className={styles.path} aria-label="Path">
@@ -58,15 +62,20 @@ export function PathBar({
           {path.map((item, index) => {
             const last = index === path.length - 1;
             return (
-              <li key={index} className={styles.pathItem}>
+              <li
+                key={index}
+                className={
+                  last ? styles.pathItemLast : index === 0 ? styles.pathItemFirst : styles.pathItem
+                }
+              >
                 {index > 0 && <Icon name="chevron" size={12} className={styles.pathSep} />}
                 {last || !item.href ? (
                   <span className={styles.pathCurrent} aria-current={last ? 'page' : undefined}>
-                    {item.label}
+                    {textual(item.label)}
                   </span>
                 ) : (
                   <Link href={item.href} className={styles.pathLink}>
-                    {item.label}
+                    {textual(item.label)}
                   </Link>
                 )}
               </li>

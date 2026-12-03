@@ -228,7 +228,7 @@ function ReplaceKeySpecimen({ theme }: { theme: string }) {
           }
           hint={WAITING.recorded}
         >
-          <div className="grid gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
             <OptionCard
               name={`preview-${theme}`}
               value="now"
@@ -309,7 +309,7 @@ function ToastSpecimen() {
   const toast = useToast();
   return (
     <Pile>
-      <div className="grid max-w-[360px] gap-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] max-w-[360px] gap-2">
         <ToastCard title="Copied" />
         <ToastCard
           tone="ok"

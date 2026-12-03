@@ -58,12 +58,17 @@ export function Row({
 }) {
   return (
     <li
-      className="flex items-center gap-3.5 border-b border-border py-(--row-y) text-body max-[720px]:flex-wrap"
+      className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 border-b border-border py-(--row-y) text-body"
       data-muted={muted || undefined}
       data-testid={testId}
     >
       {lead && <span className="inline-flex flex-none">{lead}</span>}
-      <div className="min-w-0 flex-1">
+      {/*
+        The text keeps a basis: when the row has less room than it and the end, the end goes
+        under it instead of squeezing it to a word per line. Both may shrink to the row, and a
+        word wider than the row (an identifier in the facts) breaks rather than run out of it.
+      */}
+      <div className="min-w-0 flex-[1_1_16rem] [overflow-wrap:anywhere]">
         <div className={muted ? 'font-normal text-muted-foreground' : 'font-semibold'}>
           {href ? (
             <Link href={href} className="hover:underline">
@@ -87,7 +92,7 @@ export function Row({
       {end && (
         <div
           className={cn(
-            'ml-auto flex flex-none items-center gap-2 tabular-nums text-muted-foreground',
+            'ml-auto flex max-w-full flex-none flex-wrap items-center justify-end gap-2 tabular-nums text-muted-foreground',
           )}
         >
           {end}

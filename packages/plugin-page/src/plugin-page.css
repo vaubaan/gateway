@@ -901,6 +901,10 @@
 
 .plugin-page table.pp-grid {
   width: calc(100% + 12px);
+  /* The columns share the width whatever they hold (`table-layout: fixed`): under 900px a chip
+     is too narrow for a word of its label, and the map scrolls in its wrapper instead, as it
+     does on a phone. */
+  min-width: 900px;
   margin: 0 -6px;
   border-collapse: separate;
   border-spacing: 6px;
@@ -1066,6 +1070,9 @@
   font-size: var(--pp-text-sm);
   font-weight: var(--pp-weight-strong);
   line-height: 1.35;
+  /* A chip can be narrower than one word of its label (`(.github/workflows/*.yml)`): the word
+     breaks rather than run over the chip's edge. */
+  overflow-wrap: anywhere;
 }
 
 .plugin-page .pp-cv {
@@ -1080,7 +1087,6 @@
   color: var(--pp-ink-3);
   font-size: 12px;
   font-weight: var(--pp-weight-regular);
-  white-space: nowrap;
 }
 
 .plugin-page .pp-empty {

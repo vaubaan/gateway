@@ -178,6 +178,7 @@ export function Field({
   optional = false,
   hint,
   error,
+  className,
   children,
 }: {
   label?: React.ReactNode;
@@ -189,6 +190,8 @@ export function Field({
   hint?: React.ReactNode;
   /** What is wrong and what to do; replaces the hint. */
   error?: React.ReactNode;
+  /** Sizes the field in the row that holds it (`flex-1`…). */
+  className?: string;
   children: React.ReactNode;
 }) {
   const labelId = useId();
@@ -215,7 +218,7 @@ export function Field({
       : children;
   return (
     <div
-      className="flex min-w-0 flex-col gap-[5px]"
+      className={cn('flex min-w-0 flex-col gap-[5px]', className)}
       role={grouped ? 'group' : undefined}
       aria-labelledby={grouped ? labelId : undefined}
     >

@@ -22,15 +22,15 @@ const styles: Readonly<Record<string, string>> = {
   versionChanges:
     'vb-missions-versionChanges [margin:8px_0_0] pl-4 text-muted-foreground text-small',
   noteText: 'vb-missions-noteText min-w-0',
-  keyChoice: 'vb-missions-keyChoice grid gap-2 mb-3',
+  keyChoice: 'vb-missions-keyChoice grid grid-cols-[minmax(0,1fr)] gap-2 mb-3',
   rowActions: 'vb-missions-rowActions inline-flex gap-1.5',
   openUntil: 'vb-missions-openUntil ml-1.5 text-muted-foreground text-caption',
   permissionLine: 'vb-missions-permissionLine block [.vb-missions-permissionLine_+_&]:mt-1',
   rowLinks: 'vb-missions-rowLinks inline-flex flex-wrap [gap:4px_12px] [&_a]:text-primary',
   pager:
     'vb-missions-pager flex gap-4 [margin:12px_0_0] text-muted-foreground text-small [&_a]:text-primary',
-  reveal: 'vb-missions-reveal grid gap-5',
-  kit: 'vb-missions-kit grid gap-4.5 min-w-0',
+  reveal: 'vb-missions-reveal grid grid-cols-[minmax(0,1fr)] gap-5',
+  kit: 'vb-missions-kit grid grid-cols-[minmax(0,1fr)] gap-4.5 min-w-0',
   kitStep: 'vb-missions-kitStep min-w-0 [&_pre]:max-h-[232px]',
   kitHead: 'vb-missions-kitHead flex items-center gap-2.5 mb-2 max-[641px]:flex-wrap',
   // On the mark itself: an alternative ("Or…") has none, and its title comes first.
@@ -42,23 +42,20 @@ const styles: Readonly<Record<string, string>> = {
   nameRow:
     'vb-missions-nameRow grid [grid-template-columns:minmax(0,_1fr)_auto_auto] gap-2 items-center max-[901px]:[grid-template-columns:minmax(0,_1fr)]',
   startFrom: 'vb-missions-startFrom w-[190px] max-[901px]:w-full',
-  proposal: 'vb-missions-proposal grid gap-2 mt-3',
+  proposal: 'vb-missions-proposal grid grid-cols-[minmax(0,1fr)] gap-2 mt-3',
   issueList: 'vb-missions-issueList [margin:4px_0_0] pl-4.5',
   accounts: 'vb-missions-accounts border-b border-b-border',
   account: 'vb-missions-account [padding:12px_0_14px] border-t border-t-border',
   accountOff: 'vb-missions-accountOff text-muted-foreground',
   accountHead:
     'vb-missions-accountHead flex items-center gap-3 min-h-[var(--control-sm)] text-small max-[901px]:flex-wrap',
-  accountName: 'vb-missions-accountName text-body font-semibold whitespace-nowrap',
-  accountHint: 'vb-missions-accountHint text-muted-foreground whitespace-nowrap',
   resourceNames:
     'vb-missions-resourceNames min-w-0 overflow-hidden [text-overflow:ellipsis] whitespace-nowrap',
-  resourceCount: 'vb-missions-resourceCount flex-none text-muted-foreground whitespace-nowrap',
   figure: 'vb-missions-figure tabular-nums',
   accountResources:
     'vb-missions-accountResources flex items-center justify-end gap-2 min-w-0 ml-auto text-muted-foreground text-right [.vb-missions-accountOff_&]:text-muted-foreground max-[901px]:w-full max-[901px]:ml-[27px] max-[901px]:[justify-content:flex-start] max-[901px]:text-left',
   resourceScope:
-    'vb-missions-resourceScope grid gap-1.5 [margin:10px_0_0_27px] text-small [&_p]:max-w-[var(--measure)] [&_p]:m-0',
+    'vb-missions-resourceScope grid grid-cols-[minmax(0,1fr)] gap-1.5 [margin:10px_0_0_27px] text-small [&_p]:max-w-[var(--measure)] [&_p]:m-0',
   resources:
     'vb-missions-resources grid [grid-template-columns:repeat(auto-fill,_minmax(260px,_1fr))] [gap:6px_16px] [margin:10px_0_0_27px] [padding:10px_12px] [border-radius:var(--radius-md)] bg-sidebar text-small',
   resource: 'vb-missions-resource inline-flex flex-wrap items-center gap-1.5',
@@ -118,11 +115,10 @@ const styles: Readonly<Record<string, string>> = {
   resourceSet: 'vb-missions-resourceSet mt-3 pt-2 border-t border-t-border',
   resourceSetHead:
     'vb-missions-resourceSetHead flex flex-wrap items-center [gap:8px_12px] min-h-[var(--control-sm)] text-small',
-  resourceSetTitle: 'vb-missions-resourceSetTitle font-semibold whitespace-nowrap',
   resourceSetScope: 'vb-missions-resourceSetScope w-auto',
   addResourceSet:
     'vb-missions-addResourceSet block w-full mt-3 [padding:8px_12px] border border-border-strong border-dashed [border-radius:var(--radius-md)] [background:none] text-muted-foreground [font:inherit] text-small text-left cursor-pointer hover:border-primary hover:text-primary',
-  trustRaises: 'vb-missions-trustRaises grid gap-2',
+  trustRaises: 'vb-missions-trustRaises grid grid-cols-[minmax(0,1fr)] gap-2',
   listFilter: 'vb-missions-listFilter [margin:-6px_0_18px]',
 };
 

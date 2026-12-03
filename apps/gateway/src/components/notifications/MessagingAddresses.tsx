@@ -58,7 +58,7 @@ function AddForm() {
           autoComplete="off"
         />
       </Field>
-      <Field label={WORDS.url} htmlFor="address-url">
+      <Field label={WORDS.url} htmlFor="address-url" className={styles.lineField}>
         <Input
           id="address-url"
           name={ADDRESS_FIELDS.url}

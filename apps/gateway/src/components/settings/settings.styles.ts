@@ -16,8 +16,10 @@ const styles: Readonly<Record<string, string>> = {
   form: 'vb-settings-form flex flex-col gap-3.5 max-w-[560px]',
   formActions: 'vb-settings-formActions flex flex-wrap items-center gap-2 mt-1',
   formHint: 'vb-settings-formHint text-muted-foreground text-caption',
-  lineForm:
-    'vb-settings-lineForm flex flex-wrap items-end gap-2 max-w-[560px] [&_>_:first-child]:flex-1 [&_>_:first-child]:min-w-[220px]',
+  lineForm: 'vb-settings-lineForm flex flex-wrap items-end gap-2 max-w-[560px]',
+  // On the field of a line form that takes the room left: named on it, never "the first child"
+  // (a hidden input comes first in some of these forms).
+  lineField: 'vb-settings-lineField flex-1 min-w-[min(220px,100%)]',
   claims:
     'vb-settings-claims grid [grid-template-columns:repeat(3,_minmax(0,_1fr))] gap-2 max-[721px]:[grid-template-columns:minmax(0,_1fr)]',
   inlineForm: 'vb-settings-inlineForm inline',
