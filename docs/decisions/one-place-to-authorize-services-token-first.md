@@ -282,7 +282,7 @@ covers every such tool with one call per account; the merge stays a proposed int
 
 An agent would act on the wrong repository without being told.
 
-## Amendment 2026-12-02 (proposed): a Supabase token over chosen projects
+## Amendment 2026-12-02: a Supabase token over chosen projects
 
 ### Context
 
@@ -294,8 +294,8 @@ Organizations permission. A token limited to two projects was refused there with
 
 ### Decision
 
-Pending the owner's confirmation: the Supabase guide applies the 2026-11-13 amendment, as GitHub
-does. It asks for Resource access › Project with the projects the missions will use, the Full
+The owner (Renaud Pelissier) accepts it: the Supabase guide applies the 2026-11-13 amendment, as
+GitHub does. It asks for Resource access › Project with the projects the missions will use, the Full
 access preset (each mission narrows) and Projects (account-wide) at Read only. The check at paste
 lists the projects the token reaches and names the account after them, or after its organizations
 when Supabase lets it read them; a token that reaches no project is refused, saying what to choose.
@@ -309,8 +309,9 @@ Discovery names a project's organization when it can and leaves it out on a 403.
   Supabase (or a new one) and a reconnect.
 - A project's display name loses its `Organization / ` prefix when the organizations cannot be
   read: `project_ref` then matches the bare project name.
-- To be confirmed with a real token: that `GET /v1/projects` lists the chosen projects to a token
-  without Organizations. If it does not, the projects' refs are typed at connect instead.
+- Confirmed on 2026-12-03 with a real token limited to two projects (plugin 6.5.0):
+  `GET /v1/projects` lists the chosen projects to a token without Organizations, so no project ref
+  is typed at connect.
 
 ### Rejected alternatives
 
