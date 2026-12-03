@@ -31,9 +31,9 @@ export const notionPlugin = definePlugin({
   iconColor: NOTION_ICON_COLOR,
   resourceNoun: { one: 'page or database', other: 'pages and databases' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.2.2',
+  version: '0.3.0',
   description:
-    'Read and edit the pages, page content, databases and comments of the Notion pages shared with an internal connection.',
+    'Read and edit the pages, page content, databases and comments of the Notion pages shared with an internal connection, and build databases there: their properties and views.',
   summary:
     'One account is one internal connection of a Notion workspace, connected with its API token. One resource is one top-level page or database shared with that connection, with everything under it. Notion has no environments: moving a page to the trash and deleting a block are permissions of their own. Writes are sent silently, so Notion notifies nobody.',
   manualRevocation:

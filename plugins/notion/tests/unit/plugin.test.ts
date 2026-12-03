@@ -23,7 +23,7 @@ describe('notion plugin — structural kit', () => {
     assertSlicesOnDataModel(notionPlugin, SAMPLES, { resources: [pageRoot] });
     const named = notionCatalog.catalog.risks.filter((r) => !r.fallback).map((r) => r.id);
     expect(report.risksTouched).toEqual(named);
-    expect(report.risksTouched).toHaveLength(14);
+    expect(report.risksTouched).toHaveLength(18);
     expect(report.risksUntouched).toEqual([]);
     expect(report.fallbackHits).toEqual([]);
   });
@@ -65,9 +65,9 @@ describe('notion plugin — structural kit', () => {
     expect(notionPlugin.tools.map((t) => t.name)).toEqual(Object.values(TOOL));
   });
 
-  test('macro-actions : read, comment, write, reorganize ; explicit risks, the fallback in none', () => {
+  test('macro-actions : read, comment, write, build, reorganize ; explicit risks, the fallback in none', () => {
     const { risks, macro_actions: actions } = notionCatalog.catalog;
-    expect(actions.map((a) => a.id)).toEqual(['read', 'comment', 'write', 'reorganize']);
+    expect(actions.map((a) => a.id)).toEqual(['read', 'comment', 'write', 'build', 'reorganize']);
     const fallback = risks.find((r) => r.fallback)?.id;
     for (const entry of actions.flatMap((a) => a.entries)) {
       expect(entry.risk_id).not.toMatch(/[*?[\]]/);
@@ -80,6 +80,7 @@ describe('notion plugin — structural kit', () => {
       read: 'trusting',
       comment: 'trusting',
       write: 'trusting',
+      build: 'trusting',
       reorganize: 'trusting',
     });
     const gated = policy.filter((l) => l.gate === 'approval').map((l) => l.risk_id);
@@ -88,6 +89,7 @@ describe('notion plugin — structural kit', () => {
       'notion.block-update',
       'notion.page-trash',
       'notion.root-trash',
+      'notion.schema-delete',
     ]);
     // Deleting and trashing live in reorganize alone.
     const others = notionCatalog.catalog.macro_actions
@@ -95,5 +97,18 @@ describe('notion plugin — structural kit', () => {
       .flatMap((a) => a.entries.map((e) => e.risk_id));
     expect(others).not.toContain('notion.page-trash');
     expect(others).not.toContain('notion.block-delete');
+    expect(others).not.toContain('notion.schema-delete');
+  });
+
+  test('at Careful a database and a view are created without a yes ; a schema change waits for one', () => {
+    const policy = policyFromMacroActions(notionPlugin, {
+      build: 'careful',
+      reorganize: 'careful',
+    });
+    const gate = (risk: string) => policy.find((l) => l.risk_id === risk)?.gate;
+    expect(gate('notion.database-create')).toBe('auto');
+    expect(gate('notion.view-create')).toBe('auto');
+    expect(gate('notion.schema-update')).toBe('approval');
+    expect(gate('notion.schema-delete')).toBe('approval');
   });
 });

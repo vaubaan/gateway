@@ -19,9 +19,13 @@
 # no risk, pattern or macro-action changed.
 # catalog_version 6 (2026-11-14) : wording only, one word per thing (ADR
 #   one-word-per-thing-account-service-plugin).
+# catalog_version 7 (2026-12-03) : databases built by the agent — four entries
+#   (database-create, schema-update, schema-delete, view-create) and the
+#   macro-action `build` ; schema-delete goes to `reorganize`. No existing
+#   risk or pattern changed.
 service: notion
-catalog_version: 6
-catalog_date: 2026-11-14
+catalog_version: 7
+catalog_date: 2026-12-03
 
 risks:
   # ─── Reads ─────────────────────────────────────────────────────────────────
@@ -222,6 +226,66 @@ risks:
       data: data
       cost: free
       visibility: team
+  # ─── Writes — databases, their schema and views ────────────────────────────
+
+  - id: notion.database-create
+    label: 'Create a database under a page'
+    reason: >-
+      Adds an empty database, with its properties, under an existing page of
+      the selected roots. Additive and visible to everyone who can see the
+      parent page; removed by moving it to the trash in Notion.
+    matches: 'notion.root[**].page[*].new-database.W'
+    infra_limits: { calls_per_minute_max: 10 }
+    vector:
+      reversibility: reversible
+      blast: single
+      data: data
+      cost: free
+      visibility: team
+  - id: notion.schema-update
+    label: "Add or change a database's properties"
+    reason: >-
+      Adds properties and options to a database, renames or describes them,
+      or renames the database. Every entry and every view shows the change at
+      once, and a renamed option or property reads differently everywhere. A
+      two-way relation adds a property to the database it points to as well.
+    matches: 'notion.root[**].data-source[*].schema.W'
+    infra_limits: { calls_per_minute_max: 30 }
+    vector:
+      reversibility: reversible
+      blast: bulk
+      data: data
+      cost: free
+      visibility: team
+  - id: notion.schema-delete
+    label: "Remove a database's properties or options"
+    reason: >-
+      A removed property takes its value out of every entry; a removed option
+      is cleared from every entry that held it. Notion keeps a removed
+      property for a while in the database's own menu, not the agent; a
+      removed option is gone.
+    matches: 'notion.root[**].data-source[*].schema-delete.W'
+    infra_limits: { calls_per_minute_max: 10 }
+    vector:
+      reversibility: costly
+      blast: bulk
+      data: data
+      cost: free
+      visibility: team
+  - id: notion.view-create
+    label: 'Add a view to a database'
+    reason: >-
+      Adds a tab to a database — a table, a board, a timeline… — with its
+      filter and layout. Changes nothing in the entries; seen by everyone who
+      opens the database, and removed in Notion.
+    matches: 'notion.root[**].database[*].view.W'
+    infra_limits: { calls_per_minute_max: 30 }
+    vector:
+      reversibility: reversible
+      blast: single
+      data: data
+      cost: free
+      visibility: team
   # ─── Writes — comments ─────────────────────────────────────────────────────
 
   - id: notion.comment-create
@@ -314,14 +378,33 @@ macro_actions:
       - risk_id: notion.entry-update
         quota: 500
         rate_limit: { max: 15, window_seconds: 60 }
+  - id: build
+    label: 'Build databases'
+    description: 'Create databases, shape their properties, add views.'
+    narrative: >-
+      Creating databases under the shared pages, adding and renaming their properties and options,
+      and laying out views such as a board or a timeline. A new database and a new view are easy
+      to undo; a change of properties shows at once in every entry and view, and a two-way
+      relation changes the database it points to as well. Removing properties or options is
+      under Reorganize, because it empties them in every entry.
+    entries:
+      - risk_id: notion.database-create
+        quota: 50
+        rate_limit: { max: 5, window_seconds: 60 }
+      - risk_id: notion.schema-update
+        quota: 200
+        rate_limit: { max: 10, window_seconds: 60 }
+      - risk_id: notion.view-create
+        quota: 100
+        rate_limit: { max: 10, window_seconds: 60 }
   - id: reorganize
     label: 'Reorganize'
-    description: 'Delete blocks, move to the trash and restore.'
+    description: 'Delete blocks and properties, move to the trash and restore.'
     narrative: >-
-      Deleting blocks, moving pages to the trash and bringing them back. A block or a page moved
-      to the trash disappears for everyone, and only a person can restore it from Notion.
-      Trashing a whole shared root is held apart, because it takes the resource away from every
-      person and every mission.
+      Deleting blocks, removing database properties and options, moving pages to the trash and
+      bringing them back. What is deleted disappears for everyone, and only a person can restore
+      it from Notion. Trashing a whole shared root is held apart, because it takes the resource
+      away from every person and every mission.
     entries:
       - risk_id: notion.block-delete
         quota: 50
@@ -332,6 +415,9 @@ macro_actions:
       - risk_id: notion.page-restore
         quota: 20
         rate_limit: { max: 2, window_seconds: 60 }
+      - risk_id: notion.schema-delete
+        quota: 50
+        rate_limit: { max: 5, window_seconds: 60 }
       - risk_id: notion.root-trash
         quota: 50
         rate_limit: { max: 10, window_seconds: 60 }

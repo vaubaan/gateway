@@ -74,6 +74,27 @@ export function dataSource(sourceId: string, databaseId: string, databaseParent:
     parent: { type: 'database_id', database_id: databaseId },
     database_parent: databaseParent,
     title: [{ plain_text: 'Tasks' }],
+    properties: {
+      Name: { id: 'title', name: 'Name', type: 'title', title: {} },
+      Status: {
+        id: 'stat',
+        name: 'Status',
+        type: 'status',
+        status: { options: [{ id: 's1', name: 'To do', color: 'gray' }] },
+      },
+      Tag: {
+        id: 'tag',
+        name: 'Tag',
+        type: 'select',
+        select: {
+          options: [
+            { id: 'o1', name: 'Old', color: 'gray' },
+            { id: 'o2', name: 'New', color: 'blue' },
+          ],
+        },
+      },
+      Notes: { id: 'note', name: 'Notes', type: 'rich_text', rich_text: {} },
+    },
   };
 }
 

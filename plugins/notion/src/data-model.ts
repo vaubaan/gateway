@@ -52,6 +52,7 @@ export const notionDataModel: DataModel = {
         leaf('properties', 'page', "Verb leaf : overwrite the page's title, icon or cover."),
         leaf('trash', 'page', 'Verb leaf : move the page, and everything under it, to the trash.'),
         leaf('restore', 'page', 'Verb leaf : bring the page back from the trash.'),
+        leaf('new-database', 'page', 'Verb leaf : create a database under this page.'),
         {
           name: 'block',
           parent: 'root',
@@ -74,12 +75,23 @@ export const notionDataModel: DataModel = {
           cardinalities: ['one'],
           description: 'A database container under the root, or the root itself.',
         },
+        leaf('view', 'database', 'Verb leaf : add a view to this database.'),
         {
           name: 'data-source',
           parent: 'root',
           cardinalities: ['one', 'unbounded'],
           description: 'A data source (schema and entries) of a database under the root.',
         },
+        leaf(
+          'schema',
+          'data-source',
+          'Verb leaf : add, rename or describe properties and options.',
+        ),
+        leaf(
+          'schema-delete',
+          'data-source',
+          'Verb leaf : remove properties or options, with their values in every entry.',
+        ),
         {
           name: 'entry',
           parent: 'data-source',

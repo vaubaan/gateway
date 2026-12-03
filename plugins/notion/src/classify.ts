@@ -18,6 +18,7 @@
 
 import {
   declaredArgumentsOf,
+  isRecord,
   parseSlice,
   undeclaredArgumentDenial,
   type ClassifyOutcome,
@@ -47,7 +48,14 @@ import {
 } from './ids.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
 import type { Json } from './json.ts';
-import { notionTools } from './tools.ts';
+import {
+  checkNames,
+  checkNewSchema,
+  checkPropertyConfig,
+  noSchemaRefs,
+  type SchemaRefs,
+} from './schema.ts';
+import { VIEW_TYPES, notionTools } from './tools.ts';
 
 const DECLARED = declaredArgumentsOf(notionTools);
 
@@ -177,6 +185,40 @@ export type NotionCall =
       readonly references: References;
       readonly icon: unknown;
     }
+  | {
+      readonly op: 'createDatabase';
+      readonly root: ResolvedRoot;
+      readonly parentPageId: string;
+      readonly title: string;
+      readonly description: string | null;
+      readonly isInline: boolean | null;
+      readonly properties: Json | null;
+      readonly schema: SchemaRefs;
+      readonly icon: unknown;
+      readonly cover: unknown;
+    }
+  | {
+      readonly op: 'updateDataSource';
+      readonly root: ResolvedRoot;
+      readonly dataSourceId: string;
+      readonly title: string | null;
+      readonly icon: unknown;
+      readonly properties: Json;
+      readonly removeProperties: readonly string[];
+      readonly removeOptions: Readonly<Record<string, readonly string[]>>;
+      readonly schema: SchemaRefs;
+    }
+  | {
+      readonly op: 'createView';
+      readonly root: ResolvedRoot;
+      readonly databaseId: string;
+      readonly dataSourceId: string;
+      readonly name: string;
+      readonly type: ViewType;
+      readonly filter: unknown;
+      readonly sorts: unknown;
+      readonly configuration: unknown;
+    }
   | ({
       readonly op: 'listComments';
       readonly root: ResolvedRoot;
@@ -190,6 +232,11 @@ export type NotionCall =
       readonly discussionId: string | null;
       readonly references: References;
     };
+
+export type ViewType = (typeof VIEW_TYPES)[number];
+
+/** The call of one op. */
+export type CallOf<Op extends NotionCall['op']> = Extract<NotionCall, { op: Op }>;
 
 type Read = NotionCall | { readonly denied: string };
 type Args = Readonly<Record<string, unknown>>;
@@ -469,6 +516,12 @@ function readOrThrow(tool: string, args: Args, resources: readonly Resource[]): 
         references,
       };
     }
+    case 'createDatabase':
+      return readCreateDatabase(args, root);
+    case 'updateDataSource':
+      return readUpdateDataSource(args, root);
+    case 'createView':
+      return readCreateView(args, root);
     case 'listComments':
       return {
         op,
@@ -493,6 +546,115 @@ function readOrThrow(tool: string, args: Args, resources: readonly Resource[]): 
       };
     }
   }
+}
+
+function readCreateDatabase(args: Args, root: ResolvedRoot): CallOf<'createDatabase'> {
+  const schema = noSchemaRefs();
+  if (args.properties !== undefined) checked(checkNewSchema(args.properties, schema));
+  if (args.is_inline !== undefined && typeof args.is_inline !== 'boolean') {
+    return deny('is_inline: expected true or false');
+  }
+  return {
+    op: 'createDatabase',
+    root,
+    parentPageId: idArg(args, 'parent_page_id'),
+    title: title(args.title, 'title'),
+    description: args.description === undefined ? null : title(args.description, 'description'),
+    isInline: args.is_inline ?? null,
+    properties: isRecord(args.properties) ? args.properties : null,
+    schema,
+    icon: optional(args.icon, checkIcon),
+    cover: optional(args.cover, checkCover),
+  };
+}
+
+function readUpdateDataSource(args: Args, root: ResolvedRoot): CallOf<'updateDataSource'> {
+  const dataSourceId = idArg(args, 'data_source_id');
+  const schema = noSchemaRefs();
+  const properties = args.properties ?? {};
+  if (!isRecord(properties)) return deny('properties: expected an object keyed by property name');
+  for (const [key, config] of Object.entries(properties)) {
+    const path = `properties.${JSON.stringify(key)}`;
+    if (config === null) return deny(`${path}: remove a property with remove_properties`);
+    checked(checkPropertyConfig(config, path, schema, 'update'));
+  }
+  let removeProperties: readonly string[] = [];
+  if (args.remove_properties !== undefined) {
+    checked(checkNames(args.remove_properties, 'remove_properties'));
+    removeProperties = args.remove_properties as readonly string[];
+  }
+  for (const name of removeProperties) {
+    if (name in properties) {
+      return deny(`remove_properties: '${name}' is also changed in properties — one or the other`);
+    }
+  }
+  const removeOptions: Record<string, readonly string[]> = {};
+  if (args.remove_options !== undefined) {
+    if (!isRecord(args.remove_options) || Object.keys(args.remove_options).length === 0) {
+      return deny('remove_options: expected an object of option names keyed by property');
+    }
+    for (const [key, names] of Object.entries(args.remove_options)) {
+      checked(checkNames(names, `remove_options.${JSON.stringify(key)}`));
+      if (removeProperties.includes(key)) {
+        return deny(`remove_options: '${key}' is removed whole by remove_properties`);
+      }
+      removeOptions[key] = names as readonly string[];
+    }
+  }
+  const updated = {
+    op: 'updateDataSource' as const,
+    root,
+    dataSourceId,
+    title: args.title === undefined ? null : title(args.title, 'title'),
+    icon: optional(args.icon, checkIcon),
+    properties,
+    removeProperties,
+    removeOptions,
+    schema,
+  };
+  const changes =
+    Object.keys(properties).length +
+    removeProperties.length +
+    Object.keys(removeOptions).length +
+    (updated.title === null ? 0 : 1) +
+    (updated.icon === undefined ? 0 : 1);
+  return changes > 0
+    ? updated
+    : deny(
+        'update_data_source: give a title, an icon, properties, remove_properties or remove_options',
+      );
+}
+
+function readCreateView(args: Args, root: ResolvedRoot): CallOf<'createView'> {
+  const type = VIEW_TYPES.find((t) => t === args.type);
+  if (!type) return deny(`type: one of ${VIEW_TYPES.map((t) => `'${t}'`).join(', ')}`);
+  const configuration = optional(args.configuration, (v) => {
+    if (!isRecord(v)) return 'configuration: expected an object';
+    if (v.type !== type) return `configuration.type: must be '${type}', the type of the view`;
+    return checkJson(v, 'configuration');
+  });
+  return {
+    op: 'createView',
+    root,
+    databaseId: idArg(args, 'database_id'),
+    dataSourceId: idArg(args, 'data_source_id'),
+    name: title(args.name, 'name'),
+    type,
+    filter: optional(args.filter, (v) =>
+      isRecord(v) ? checkJson(v, 'filter') : 'filter: expected an object',
+    ),
+    sorts: optional(args.sorts, (v) =>
+      Array.isArray(v) ? checkJson(v, 'sorts') : 'sorts: expected an array',
+    ),
+    configuration,
+  };
+}
+
+/** A two-way relation adds a property to its target : a schema change there. */
+function twoWayTargets(schema: SchemaRefs, except: string | null): string[] {
+  return schema.relations
+    .filter((r) => r.twoWay && r.dataSourceId !== except)
+    .map((r) => r.dataSourceId);
 }
 
 /** The slices of a call that was read. */
@@ -544,6 +706,24 @@ export function slicesOf(call: NotionCall, resources: readonly Resource[]): Slic
       return [s(`${R}.data-source[${call.dataSourceId}].entry.W`)];
     case 'updateEntry':
       return [s(`${R}.data-source[${call.dataSourceId}].entry[${call.pageId}].W`)];
+    case 'createDatabase':
+      return [
+        s(`${R}.page[${call.parentPageId}].new-database.W`),
+        ...twoWayTargets(call.schema, null).map((t) => s(`${R}.data-source[${t}].schema.W`)),
+      ];
+    case 'updateDataSource': {
+      const removes =
+        call.removeProperties.length > 0 || Object.keys(call.removeOptions).length > 0;
+      return [
+        s(`${R}.data-source[${call.dataSourceId}].schema.W`),
+        ...(removes ? [s(`${R}.data-source[${call.dataSourceId}].schema-delete.W`)] : []),
+        ...twoWayTargets(call.schema, call.dataSourceId).map((t) =>
+          s(`${R}.data-source[${t}].schema.W`),
+        ),
+      ];
+    }
+    case 'createView':
+      return [s(`${R}.database[${call.databaseId}].view.W`)];
     case 'listComments':
       return [s(`${R}.block[${call.blockId}].comment[*].R`)];
     case 'createComment':

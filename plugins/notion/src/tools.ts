@@ -55,6 +55,11 @@ const cover = {
   description: 'Page cover: { type: "external", external: { url } } (https).',
 };
 
+const schemaProperties = (description: string) => ({ type: 'object', description });
+
+/** The view types `TOOL.createView` adds (forms, charts, maps and dashboards are not offered). */
+export const VIEW_TYPES = ['table', 'board', 'list', 'calendar', 'timeline', 'gallery'] as const;
+
 const SILENT =
   ' Sent silently: Notion notifies nobody of the change (database automations still run).';
 
@@ -292,6 +297,89 @@ export const notionTools: readonly McpToolDeclaration[] = [
     },
   },
   {
+    name: TOOL.createDatabase,
+    description:
+      'Create a database under an existing page of the root: its title, icon and properties. A relation names a data source under the same root; a two-way relation also adds a property to that database.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...root,
+        parent_page_id: id('The page the new database goes under.'),
+        title: { type: 'string', description: 'Title of the database (at most 2000 characters).' },
+        description: {
+          type: 'string',
+          description: 'Description shown under the title (at most 2000 characters).',
+        },
+        is_inline: {
+          type: 'boolean',
+          description: 'true: shown inside the parent page; false (default): a full-page database.',
+        },
+        properties: schemaProperties(
+          'The schema, keyed by property name: { "Name": { title: {} }, "Stage": { select: { options: [{ name: "Draft" }] } }, "Project": { relation: { data_source_id, type: "dual_property", dual_property: {} } } }. Types: title, rich_text, number, select, multi_select, status, date, people, files, checkbox, url, email, phone_number, formula, relation, rollup, created_time, created_by, last_edited_time, last_edited_by, unique_id. Without a title property Notion adds one.',
+        ),
+        icon,
+        cover,
+      },
+      required: ['parent_page_id', 'title'],
+    },
+  },
+  {
+    name: TOOL.updateDataSource,
+    description:
+      "Change a database's schema (its data source): add properties, rename or describe them, add or change options, remove properties or options, rename the data source. Options given for an existing property are added to its own; none is removed unless named in remove_options. A property's type is not changed: remove it and add a new one. Entry values are changed with notion__update_entry.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...root,
+        data_source_id: id('The data source (notion__get_database lists those of a database).'),
+        title: { type: 'string', description: 'New title of the data source.' },
+        icon,
+        properties: schemaProperties(
+          'Keyed by the property name or id. A new property gives its type: { "Due": { date: {} } }; an existing one is renamed with { name }, described with { description }, or given options with { select: { options: [{ name, color }] } }. A two-way relation also adds a property to the related database.',
+        ),
+        remove_properties: {
+          type: 'array',
+          description:
+            'Names or ids of properties to remove, with their values in every entry. Not the title property.',
+          items: { type: 'string' },
+        },
+        remove_options: {
+          type: 'object',
+          description:
+            'Options to remove, keyed by property name or id: { "Stage": ["Draft"] }. The entries holding them lose that value.',
+        },
+      },
+      required: ['data_source_id'],
+    },
+  },
+  {
+    name: TOOL.createView,
+    description:
+      'Add a view to a database of the root: a table, board, list, calendar, timeline or gallery, with an optional filter, sorts and layout. A board groups by a property, a timeline lays out on a date property: give their property ids (notion__get_data_source) in configuration.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...root,
+        database_id: id('The database the view is added to.'),
+        data_source_id: id('The data source of that database the view shows.'),
+        name: { type: 'string', description: 'Name of the view tab.' },
+        type: {
+          type: 'string',
+          enum: [...VIEW_TYPES],
+          description: 'The kind of view.',
+        },
+        filter: { type: 'object', description: 'Notion filter object.' },
+        sorts: { type: 'array', description: 'Notion sort objects.', items: { type: 'object' } },
+        configuration: {
+          type: 'object',
+          description:
+            'Layout, with the same type as the view: { type: "board", group_by: { type: "select", property_id } } or { type: "timeline", date_property_id, end_date_property_id }.',
+        },
+      },
+      required: ['database_id', 'data_source_id', 'name', 'type'],
+    },
+  },
+  {
     name: TOOL.listComments,
     description: 'Read the open (unresolved) comments on a page or a block.',
     inputSchema: {
@@ -340,6 +428,9 @@ export const notionToolTitles: Readonly<Record<string, string>> = {
   [TOOL.restorePage]: 'Bring a page back from the trash',
   [TOOL.createEntry]: 'Add a database entry',
   [TOOL.updateEntry]: 'Update a database entry',
+  [TOOL.createDatabase]: 'Create a database',
+  [TOOL.updateDataSource]: "Change a database's properties",
+  [TOOL.createView]: 'Add a view to a database',
   [TOOL.listComments]: 'Read comments',
   [TOOL.createComment]: 'Add a comment',
 };

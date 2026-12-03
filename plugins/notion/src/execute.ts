@@ -41,11 +41,12 @@ import {
 
 import { Ancestry, type WalkBudget } from './ancestry.ts';
 import { request } from './api.ts';
-import { readCall, undeclaredArgument, type NotionCall } from './classify.ts';
+import { readCall, undeclaredArgument, type CallOf, type NotionCall } from './classify.ts';
 import { CONTAINER_BLOCK_TYPES, type References } from './content.ts';
 import { cursor, notionId } from './ids.ts';
+import { createDatabase, createView, updateDataSource } from './databases.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
-import { isResultList, type Json, type ResultList } from './json.ts';
+import { given, isResultList, type Json, type ResultList } from './json.ts';
 
 /** Extra requests a search may spend proving its results under the root. */
 export const MAX_SEARCH_VERIFY_REQUESTS = 25;
@@ -61,8 +62,6 @@ export const MAX_REFERENCE_WALK_REQUESTS = 50;
 export const MAX_DELETE_SCAN_REQUESTS = 20;
 
 const SILENT = { mode: 'silent' } as const;
-
-type CallOf<Op extends NotionCall['op']> = Extract<NotionCall, { op: Op }>;
 
 function paging(pageSize: number, startCursor: string | null): Record<string, unknown> {
   return { page_size: pageSize, ...(startCursor ? { start_cursor: startCursor } : {}) };
@@ -82,13 +81,6 @@ function commentQuery(
   const query = new URLSearchParams({ block_id: blockId });
   for (const [key, value] of pagingQuery(pageSize, startCursor)) query.set(key, value);
   return query;
-}
-
-/** Only the fields the agent gave : an absent value is not sent. */
-function given(fields: Readonly<Record<string, unknown>>): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(fields).filter(([, value]) => value !== undefined && value !== null),
-  );
 }
 
 function titleProperty(title: string): Json {
@@ -268,6 +260,12 @@ async function run(
         body: { properties: call.properties, ...given({ icon: call.icon }), notifications: SILENT },
       });
     }
+    case 'createDatabase':
+      return createDatabase(ctx, walk, call);
+    case 'updateDataSource':
+      return updateDataSource(ctx, walk, call);
+    case 'createView':
+      return createView(ctx, walk, call);
     case 'listComments':
       await walk.prove('block', call.blockId);
       return request(ctx, 'GET', '/comments', anyJson, {

@@ -9,6 +9,20 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Added
+
+- **An agent builds Notion databases** (Notion plugin 0.3.0, catalog version 7):
+  `notion__create_database` creates a database under a page of the root with its properties
+  (relations one-way or two-way to a data source of the same root); `notion__update_data_source`
+  adds, renames or describes properties and options, removes properties (`remove_properties`) or
+  options (`remove_options`), and never changes a property's type; `notion__create_view` adds a
+  table, board, list, calendar, timeline or gallery view. Four new permissions under a new
+  macro-action **Build databases** (`notion.database-create`, `notion.schema-update`,
+  `notion.view-create`) and Reorganize (`notion.schema-delete`): at Careful a database or a view
+  is created without a yes, a schema change waits for one. A two-way relation also touches
+  `notion.schema-update` on the database it points to. Existing missions get none of them until
+  their creator ticks the macro-action.
+
 ### Changed
 
 - **A Fly account's allowed images are a setting of the account, not of its key** (Fly plugin

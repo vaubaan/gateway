@@ -2,8 +2,8 @@
   "totals": {
     "services": 27,
     "planes": 35,
-    "permissions": 318,
-    "macroActions": 104
+    "permissions": 322,
+    "macroActions": 105
   },
   "services": {
     "github": {
@@ -863,7 +863,7 @@
     },
     "notion": {
       "name": "Notion",
-      "permissions": 14,
+      "permissions": 18,
       "planes": [
         "content"
       ],
@@ -990,9 +990,46 @@
           ]
         },
         {
+          "id": "build",
+          "label": "Build databases",
+          "description": "Create databases, shape their properties, add views.",
+          "entries": [
+            {
+              "id": "notion.database-create",
+              "row": 1,
+              "reason": null,
+              "quota": 50,
+              "careful": "auto",
+              "trusting": "auto",
+              "autonomous": "auto",
+              "envs": null
+            },
+            {
+              "id": "notion.schema-update",
+              "row": 2,
+              "reason": "in-bulk",
+              "quota": 200,
+              "careful": "approval",
+              "trusting": "auto",
+              "autonomous": "auto",
+              "envs": null
+            },
+            {
+              "id": "notion.view-create",
+              "row": 1,
+              "reason": null,
+              "quota": 100,
+              "careful": "auto",
+              "trusting": "auto",
+              "autonomous": "auto",
+              "envs": null
+            }
+          ]
+        },
+        {
           "id": "reorganize",
           "label": "Reorganize",
-          "description": "Delete blocks, move to the trash and restore.",
+          "description": "Delete blocks and properties, move to the trash and restore.",
           "entries": [
             {
               "id": "notion.block-delete",
@@ -1026,6 +1063,16 @@
             },
             {
               "id": "notion.root-trash",
+              "row": 3,
+              "reason": "costly-to-undo",
+              "quota": 50,
+              "careful": "approval",
+              "trusting": "approval",
+              "autonomous": "auto",
+              "envs": null
+            },
+            {
+              "id": "notion.schema-delete",
               "row": 3,
               "reason": "costly-to-undo",
               "quota": 50,

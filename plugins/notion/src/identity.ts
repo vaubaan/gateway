@@ -36,6 +36,9 @@ export const TOOL = {
   restorePage: `${prefix}restore_page`,
   createEntry: `${prefix}create_entry`,
   updateEntry: `${prefix}update_entry`,
+  createDatabase: `${prefix}create_database`,
+  updateDataSource: `${prefix}update_data_source`,
+  createView: `${prefix}create_view`,
   listComments: `${prefix}list_comments`,
   createComment: `${prefix}create_comment`,
 } as const;

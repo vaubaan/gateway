@@ -102,6 +102,66 @@ export const notionExamples: ToolSamples = samplesOn([EXAMPLE_PAGE_ROOT], {
       resources: [EXAMPLE_DB_ROOT],
     },
   ],
+  [TOOL.createDatabase]: [
+    {
+      args: {
+        root: ROOT,
+        parent_page_id: PAGE,
+        title: 'Projects',
+        properties: {
+          Name: { title: {} },
+          Stage: { select: { options: [{ name: 'Draft' }, { name: 'Live' }] } },
+          Due: { date: {} },
+        },
+      },
+    },
+    // A two-way relation : the related database gains a property, a schema change there.
+    {
+      args: {
+        root: DB,
+        parent_page_id: ENTRY,
+        title: 'Milestones',
+        properties: {
+          Name: { title: {} },
+          Task: { relation: { data_source_id: DS, type: 'dual_property', dual_property: {} } },
+        },
+      },
+      resources: [EXAMPLE_DB_ROOT],
+    },
+  ],
+  [TOOL.updateDataSource]: [
+    {
+      args: {
+        root: DB,
+        data_source_id: DS,
+        properties: { Tag: { select: { options: [{ name: 'Urgent', color: 'red' }] } } },
+      },
+      resources: [EXAMPLE_DB_ROOT],
+    },
+    // A removal : `schema-update` and `schema-delete`.
+    {
+      args: { root: DB, data_source_id: DS, remove_properties: ['Notes'] },
+      resources: [EXAMPLE_DB_ROOT],
+    },
+    {
+      args: { root: DB, data_source_id: DS, properties: { Notes: null } },
+      resources: [EXAMPLE_DB_ROOT],
+      expectDenied: true,
+    },
+  ],
+  [TOOL.createView]: [
+    {
+      args: {
+        root: DB,
+        database_id: DB,
+        data_source_id: DS,
+        name: 'By status',
+        type: 'board',
+        configuration: { type: 'board', group_by: { type: 'status', property_id: 'stat' } },
+      },
+      resources: [EXAMPLE_DB_ROOT],
+    },
+  ],
   [TOOL.listComments]: [{ args: { root: ROOT, block_id: PAGE } }],
   [TOOL.createComment]: [
     { args: { root: ROOT, block_id: PAGE, rich_text: text('Looks good') } },

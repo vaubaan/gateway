@@ -8,8 +8,9 @@ last_reviewed: 2026-12-03
 
 # Notion plugin — handbook
 
-`@vaubaan/plugin-notion`: pages, blocks, databases and comments under the top-level pages and
-databases shared with one internal connection (Notion's word for what it called an integration). No administration, no file upload.
+`@vaubaan/plugin-notion`: pages, blocks, databases (their schema and views included) and comments
+under the top-level pages and databases shared with one internal connection (Notion's word for what
+it called an integration). No administration, no file upload.
 
 ## Start here
 
@@ -18,6 +19,9 @@ databases shared with one internal connection (Notion's word for what it called 
   [`src/content.ts`](../../../plugins/notion/src/content.ts) — one reader (`readCall`) turns
   arguments into a typed call; JSON values checked there.
 - [`src/execute.ts`](../../../plugins/notion/src/execute.ts) — walk, then requests from the typed call.
+- [`src/schema.ts`](../../../plugins/notion/src/schema.ts) and
+  [`src/databases.ts`](../../../plugins/notion/src/databases.ts) — database creation, schema
+  changes and views: property configurations checked, options merged against Notion's answer.
 - [`src/discovery.ts`](../../../plugins/notion/src/discovery.ts) — what counts as a root.
 
 ## Invariants
@@ -46,6 +50,22 @@ databases shared with one internal connection (Notion's word for what it called 
   (would let the agent sign as anybody).
 - Writes send `notifications: { mode: "silent" }` where the endpoint accepts it; `notifications` is
   not an argument. `update_block` and comments have no silent mode, so a mention there notifies.
+- **A database the agent creates is in scope with no new resource**: its parent is a page of the
+  root, so the walk proves it on every later call. Discovery never lists it (only top-level shared
+  pages are roots). A relation targets a `data_source_id` (never a `database_id`) proven under the
+  same root; databases to link must share a root.
+- **Schema changes are priced by what they do**: every `update_data_source` touches
+  `schema-update`; a removal (`remove_properties`, `remove_options`) adds `schema-delete`; a
+  two-way relation adds `schema-update` on the target data source (Notion adds a property there),
+  from `create_database` too. A `null` property is refused: removal only through
+  `remove_properties`, so classify sees it.
+- **Options are never removed by omission**: `execute` reads the data source and sends, for an
+  existing select / multi-select / status, its own options less `remove_options`, each given one
+  merged by id or name, new ones appended. Properties are sent under their id. A change of type is
+  refused (the conversion can lose values): remove, then add.
+- `create_view` proves the database and the data source, then that the data source's parent is
+  that database. Offered types: table, board, list, calendar, timeline, gallery (not form, chart,
+  map, dashboard).
 - Ids go through `notionId` (`src/ids.ts`) in canonical dashed lower case, both in classify and
   execute ([ADR](../../decisions/plugin-identifiers-one-grammar-for-classify-and-execute.md)).
 
@@ -61,7 +81,11 @@ databases shared with one internal connection (Notion's word for what it called 
 - Notion's rate limit (180 req/min per account, 600 on Business) counts requests; one tool call
   fans out to 1-~100. No retry: a `503` may follow a saved write.
 - Unverified (check before 1.0): internal token expiry; trashing takes the subtree; `GET` answers on
-  trashed pages; two-way relation writes.
+  trashed pages; two-way relation writes; whether `PATCH /data_sources` drops the options a
+  property's `options` leaves out (the merge sends them all, so either reading is safe); whether a
+  status's options can be removed through the API.
+- Notion documents no `notifications` field on `POST /databases`, `PATCH /data_sources` and
+  `POST /views`: none is sent.
 
 ## Outside the repo
 
@@ -71,7 +95,7 @@ databases shared with one internal connection (Notion's word for what it called 
 - Created as Workspace Owner from Notion's Settings › Developer › "Open developer tools" (the
   Developer portal, `app.notion.com/developers/connections`) › Developer connections ›
   New connection, Authentication method "API token"; "No user information"; capabilities Read /
-  Insert / Update content, Read / Insert comments; share only the top-level pages the agents need.
+  Insert / Update content (databases and views need Insert, schema changes Update), Read / Insert comments; share only the top-level pages the agents need.
 - Trap: Settings › Developer also shows "Personal access tokens (PATs)" › "New token", the most
   visible button; the guide says not to use it.
 - Notion's words (connection, Developer connections, Add connection) stay Notion's in the guide;

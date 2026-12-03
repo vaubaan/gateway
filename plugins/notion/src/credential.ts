@@ -116,7 +116,13 @@ export const notionCredential: ApiKeyCredentialSpec = {
       {
         name: 'Insert content',
         access: 'read-write',
-        tools: [TOOL.createPage, TOOL.appendBlocks, TOOL.createEntry],
+        tools: [
+          TOOL.createPage,
+          TOOL.appendBlocks,
+          TOOL.createEntry,
+          TOOL.createDatabase,
+          TOOL.createView,
+        ],
       },
       {
         name: 'Update content',
@@ -128,6 +134,7 @@ export const notionCredential: ApiKeyCredentialSpec = {
           TOOL.trashPage,
           TOOL.restorePage,
           TOOL.updateEntry,
+          TOOL.updateDataSource,
         ],
       },
       { name: 'Read comments', access: 'read', tools: [TOOL.listComments] },

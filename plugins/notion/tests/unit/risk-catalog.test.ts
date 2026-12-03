@@ -49,6 +49,10 @@ describe('notion catalog', () => {
       'notion.entry-create': 'notion.root[r].data-source[s].entry.W',
       'notion.entry-update': 'notion.root[r].data-source[s].entry[e].W',
       'notion.comment-create': 'notion.root[r].block[b].comment.W',
+      'notion.database-create': 'notion.root[r].page[p].new-database.W',
+      'notion.schema-update': 'notion.root[r].data-source[s].schema.W',
+      'notion.schema-delete': 'notion.root[r].data-source[s].schema-delete.W',
+      'notion.view-create': 'notion.root[r].database[d].view.W',
     };
     expect(Object.keys(probe).sort()).toEqual(writes.map((r) => r.id).sort());
     for (const [risk, slice] of Object.entries(probe)) {

@@ -1,9 +1,9 @@
 {
   "name": "@vaubaan/plugin-notion",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Notion plugin for Vaubaan Gateway — pages, page content, databases and comments under the pages shared with an internal connection",
+  "description": "Notion plugin for Vaubaan Gateway — pages, page content, databases (their schema and views included) and comments under the pages shared with an internal connection",
   "license": "Apache-2.0",
   "exports": {
     ".": "./src/index.ts"
