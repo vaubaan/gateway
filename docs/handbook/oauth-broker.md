@@ -4,10 +4,11 @@ tracks:
   - apps/oauth-broker/src/
   - apps/oauth-broker/Dockerfile
   - apps/oauth-broker/package.json
+  - apps/oauth-broker/provider-table-releases.json
   - apps/oauth-broker/tests/
   - packages/oauth-providers/
   - .github/workflows/oauth-broker-image.yml
-last_reviewed: 2026-11-05
+last_reviewed: 2026-12-03
 ---
 
 # OAuth broker — handbook
@@ -165,6 +166,11 @@ seeing every token that passes; the gateways say the broker is not attested.
 
 ### Releasing
 
+0. A change to the provider table (`packages/oauth-providers` and its copy) is a broker release:
+   the gateway admits the new scopes at once, and every enrolled broker answers them
+   `invalid_scope` until it runs the new image. `apps/oauth-broker/provider-table-releases.json`
+   records the table's SHA-256 per broker version; `provider-table-released.test.ts` fails until a
+   new entry names the bumped version and the new digest (its message gives the digest).
 1. Bump `apps/oauth-broker/package.json` `version` and the CHANGELOG in a PR; once merged, push tag
    `oauth-broker-v<version>` (the workflow builds twice and compares, pushes, signs with cosign,
    publishes a non-latest release with the digest).
