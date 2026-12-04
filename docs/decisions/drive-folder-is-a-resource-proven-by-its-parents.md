@@ -1,6 +1,6 @@
 ---
 title: A Drive folder named by the owner is a resource, and every call is proven under it by its parents
-status: proposed
+status: accepted
 date: 2026-12-04
 author: Renaud Pelissier (product owner), drafted with Claude
 ---
