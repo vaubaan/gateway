@@ -9,6 +9,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+## [2.0.0-alpha.37] - 2026-12-04
+
 ### Added
 
 - **A Google Drive or OneDrive account can be limited to folders** (Google Drive and OneDrive
@@ -23,6 +25,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Fixed
 
+- **Long names, identifiers and labels stay inside their box**, at 1440, 1024 and 390 px: a long
+  resource no longer runs over the request beside it in Waiting for you, an agent's label wraps in
+  the feed and the activity tables, a service's description no longer breaks a word per line on a
+  phone (Reference), the path bar shortens its steps down to an ellipsis, and the setup kit keeps
+  its titles whole. Every console page is now checked with long data at the three widths.
 - **A Notion database's data source is recognized again** (Notion plugin 0.3.1): Notion writes a
   database's data source as `{{collection://…}}`, which the gateway did not read, so every call
   naming a data source (a page created in it, a query of its rows) was refused as "not a data
@@ -3768,7 +3775,8 @@ permission Workflows …`, with nothing sent to GitHub (it used to be stored at 
   package with a review date, and an audit that printed nothing is a broken gate, not a
   pass.
 
-[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.36...HEAD
+[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.37...HEAD
+[2.0.0-alpha.37]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.36...v2.0.0-alpha.37
 [2.0.0-alpha.36]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.35...v2.0.0-alpha.36
 [2.0.0-alpha.35]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.34...v2.0.0-alpha.35
 [2.0.0-alpha.34]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.33...v2.0.0-alpha.34
