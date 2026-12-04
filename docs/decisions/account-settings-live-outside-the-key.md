@@ -31,8 +31,9 @@ onto its resources.
 - A setting is never secret: it is shown to whoever may see the account and written in the audit.
 - A setting is read where it is used, at call time; a plugin that wants it in `classify` reads
   `ClassifyAccount.settings`, never a resource's metadata.
-- Changing a setting reaches no service and runs no key check; its shape is the plugin's `pattern`,
-  checked on save.
+- Changing a setting runs no key check; its shape is the plugin's `pattern`, checked on save. Saving
+  runs the account's discovery, since a setting may shape what it finds (the folders of a drive,
+  ADR [drive-folder-is-a-resource-proven-by-its-parents](drive-folder-is-a-resource-proven-by-its-parents.md)).
 
 ## Rejected alternatives
 
