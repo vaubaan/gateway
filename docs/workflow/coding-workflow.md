@@ -89,7 +89,8 @@ v4 documents are deleted; git and the tag `v4-final` are the archive.
 
 ## Env variants
 
-- Local: `npm run dev`, or `npm run demo` (simulated services). e2e: the built app, `:memory:`
+- Local: `npm run dev`, or `npm run demo` (simulated services); `npm run capture` takes a
+  read-only picture of every screen of a gateway (handbook screen-capture). e2e: the built app, `:memory:`
   store, simulated identity provider, mocked services. No test reaches a real service.
 - Deployed instances run the released image on their operators' hosts
   ([`deploy/README.md`](../../deploy/README.md)). The commit they report comes from

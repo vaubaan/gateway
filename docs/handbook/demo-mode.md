@@ -43,6 +43,7 @@ deployed.
 ## Procedures
 
 - **Add a simulated endpoint**: one route in `services.ts`, the URL read off the plugin that calls it.
+- **A picture of every screen** of the running demo: `npm run capture -- --demo alice` (handbook [screen-capture](screen-capture.md)).
 - The browser tests' ephemeral instance ([`ephemeral-instance.ts`](../../apps/gateway/tests/e2e/ephemeral-instance.ts)) is the same construction on the standalone `server.js`; keep the two in step.
 
 ## Debug

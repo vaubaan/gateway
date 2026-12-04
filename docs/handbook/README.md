@@ -24,6 +24,7 @@ minutes.
 - [first-install](first-install.md) — the acceptance run of a first installation, and reading a refusal.
 - [import-from-v4](import-from-v4.md) — the one-shot import of a v4 organization.
 - [demo-mode](demo-mode.md) — `npm run demo`: the real app with a simulated IdP and services.
+- [screen-capture](screen-capture.md) — `npm run capture`: a read-only picture of every screen of a gateway, real or demo.
 - [threat-model](threat-model.md) — what the gateway defends, against whom, with which control and proof.
 - [known-limitations](known-limitations.md) — what has not been done and what is not there (published on the website).
 - [website](website.md) — the public site, generated from the repository.
