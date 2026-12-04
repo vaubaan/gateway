@@ -20,6 +20,17 @@ export const EXAMPLE_OTHER_DRIVE: Resource = {
   metadata: { account_email: 'bob@contoso.example' },
 };
 
+/** A folder of Alice's OneDrive the owner named in the account's Folders setting. */
+export const EXAMPLE_FOLDER: Resource = {
+  service: SERVICE_ID,
+  ref: 'alice~contoso.example/01BYE5RZ6QN3ZWBTUFOFD3GSPGOHDJD36K',
+  displayName: 'OneDrive / Clients / Acme (alice@contoso.example)',
+  metadata: {
+    account_email: 'alice@contoso.example',
+    folder_id: '01BYE5RZ6QN3ZWBTUFOFD3GSPGOHDJD36K',
+  },
+};
+
 export const oneDriveExamples: ToolSamples = samplesOn([EXAMPLE_DRIVE], {
   [TOOL.listFolder]: [
     { args: {} },
@@ -31,7 +42,11 @@ export const oneDriveExamples: ToolSamples = samplesOn([EXAMPLE_DRIVE], {
       expectDenied: true,
     },
   ],
-  [TOOL.searchFiles]: [{ args: { query: 'quarterly report' } }],
+  [TOOL.searchFiles]: [
+    { args: { query: 'quarterly report' } },
+    // A folder of the drive: the search is kept under it.
+    { args: { query: 'quarterly report' }, resources: [EXAMPLE_FOLDER] },
+  ],
   [TOOL.readFile]: [
     { args: { fileId: 'D4648F06C91D9D3D!54927' } },
     {

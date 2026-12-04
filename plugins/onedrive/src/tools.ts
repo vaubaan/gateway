@@ -21,7 +21,7 @@ const driveArg = {
   [DRIVE_ARGUMENT]: {
     type: 'string',
     description:
-      'The drive: a ref of the mission (alice~acme.com) or its account address. Optional when the mission holds one drive.',
+      'The drive or folder: a ref of the mission, a whole drive (alice~contoso.com) or a folder (alice~contoso.com/01BYE5RZ…). Optional when the mission holds one.',
   },
 };
 const pageArgs = {
@@ -46,14 +46,19 @@ export const oneDriveTools: readonly McpToolDeclaration[] = [
       type: 'object',
       properties: {
         ...driveArg,
-        folderId: { type: 'string', description: "A folder item id, or 'root' (the default)." },
+        folderId: {
+          type: 'string',
+          description:
+            "A folder item id; by default the resource's folder, or 'root' for a whole drive.",
+        },
         ...pageArgs,
       },
     },
   },
   {
     name: TOOL.searchFiles,
-    description: 'Search the drive by name and by content: id, name, size, last change, link.',
+    description:
+      'Search the resource by name and by content: id, name, size, last change, link. On a folder, only what lies under it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -90,7 +95,11 @@ export const oneDriveTools: readonly McpToolDeclaration[] = [
           description:
             'A text type: text/plain (the default), text/markdown, text/csv, application/json…',
         },
-        folderId: { type: 'string', description: "The folder item id, or 'root' (the default)." },
+        folderId: {
+          type: 'string',
+          description:
+            "The folder item id; by default the resource's folder, or 'root' for a whole drive.",
+        },
       },
       required: ['name', 'content'],
     },
@@ -105,7 +114,8 @@ export const oneDriveTools: readonly McpToolDeclaration[] = [
         name: { type: 'string', description: 'The folder name.' },
         parentId: {
           type: 'string',
-          description: "The parent folder item id, or 'root' (the default).",
+          description:
+            "The parent folder item id; by default the resource's folder, or 'root' for a whole drive.",
         },
       },
       required: ['name'],

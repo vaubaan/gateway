@@ -20,7 +20,7 @@ export function AccountSettingsSection({
   return (
     <Section
       title="Settings"
-      note="Not part of the key: changing them asks for no new key, and the next call reads them."
+      note="Not part of the key: changing them asks for no new key, the next call reads them, and saving refreshes the account."
       testId="account-settings"
     >
       <AccountSettingsForm action={action} settings={settings} />

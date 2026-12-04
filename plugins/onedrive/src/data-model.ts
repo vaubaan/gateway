@@ -28,7 +28,7 @@ export const oneDriveDataModel: DataModel = {
           parent: null,
           cardinalities: ['one', 'unbounded'],
           description:
-            'The resource an account exposes: its OneDrive. Its identifier is the ref (alice~contoso.com); an address the slice grammar cannot carry is written [*].',
+            'The resource an account exposes: its OneDrive, or one folder of it and what lies under it. Its identifier is the ref (alice~contoso.com, alice~contoso.com/01BYE5RZ…, a `!` written `.`); an address the slice grammar cannot carry is written [*].',
         },
         {
           name: 'folder',

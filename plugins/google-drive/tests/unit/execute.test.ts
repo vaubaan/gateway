@@ -50,7 +50,7 @@ describe('read a file', () => {
     const fetch = mockFetch([
       {
         method: 'GET',
-        url: `${DRIVE_API_BASE}/files/${DOC_ID}?fields=id%2Cname%2CmimeType%2Csize%2CmodifiedTime%2CwebViewLink&supportsAllDrives=true`,
+        url: `${DRIVE_API_BASE}/files/${DOC_ID}?fields=id%2Cname%2CmimeType%2Csize%2CmodifiedTime%2CwebViewLink%2Cparents&supportsAllDrives=true`,
         body: { id: DOC_ID, name: 'Plan', mimeType: 'application/vnd.google-apps.document' },
       },
       { method: 'GET', url: /\/export\?mimeType=text%2Fmarkdown$/, body: '# Plan\n' },

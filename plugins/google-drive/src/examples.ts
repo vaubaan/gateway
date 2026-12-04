@@ -20,6 +20,14 @@ export const EXAMPLE_OTHER_DRIVE: Resource = {
   metadata: { account_email: 'bob@acme.example' },
 };
 
+/** A folder of Alice's drive the owner named in the account's Folders setting. */
+export const EXAMPLE_FOLDER: Resource = {
+  service: SERVICE_ID,
+  ref: 'alice~acme.example/1FoLdEr_x-2',
+  displayName: 'My Drive / Clients / Acme (alice@acme.example)',
+  metadata: { account_email: 'alice@acme.example', folder_id: '1FoLdEr_x-2' },
+};
+
 export const googleDriveExamples: ToolSamples = samplesOn([EXAMPLE_DRIVE], {
   [TOOL.listFolder]: [
     { args: {} },
@@ -31,9 +39,17 @@ export const googleDriveExamples: ToolSamples = samplesOn([EXAMPLE_DRIVE], {
       expectDenied: true,
     },
   ],
-  [TOOL.searchFiles]: [{ args: { query: 'quarterly report' } }],
+  [TOOL.searchFiles]: [
+    { args: { query: 'quarterly report' } },
+    // A folder of the drive: the search is kept under it.
+    { args: { query: 'quarterly report' }, resources: [EXAMPLE_FOLDER] },
+  ],
   [TOOL.readFile]: [
     { args: { fileId: '1AbCdEfGh_ijk-LmN' } },
+    {
+      args: { drive: 'alice~acme.example/1FoLdEr_x-2', fileId: '1AbCdEfGh_ijk-LmN' },
+      resources: [EXAMPLE_DRIVE, EXAMPLE_FOLDER],
+    },
     { args: { drive: 'carol~acme.example', fileId: '1AbCdEfGh_ijk-LmN' }, expectDenied: true },
   ],
   [TOOL.uploadFile]: [

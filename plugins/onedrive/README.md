@@ -3,6 +3,8 @@
 OneDrive for Vaubaan Gateway, personal or for work or school, through **Microsoft Graph v1.0**
 (`https://graph.microsoft.com/v1.0/me/drive`), with tools of its own: list a folder, search, read a
 text file, upload a text file and create a folder. Nothing is shared, deleted or re-permissioned.
+The account's owner may limit it to some folders: each becomes a resource, and every call is
+proven under its folder.
 The access token comes from the client that serves Microsoft on the instance: Vaubaan's own client
 on an instance on this computer, a broker or a client of the instance's own elsewhere.
 

@@ -5,9 +5,10 @@
  * Spec     : docs/spec/gateway-risk-model.md §2.
  * Handbook : docs/handbook/services/google-drive.md.
  *
- * One plane, rooted at `drive`: the drive of one Google account, whose
- * identifier is the resource ref (the account's address with `@` written
- * `~`). `folder` and `file` are named by their Drive id, or without one for
+ * One plane, rooted at `drive`: the resource, the drive of one Google
+ * account or one folder of it, whose identifier is the resource ref (the
+ * account's address with `@` written `~`, then `/` and the folder id for a
+ * folder). `folder` and `file` are named by their Drive id, or without one for
  * a creation; `content` is a verb leaf, reading what a file holds rather than
  * what it is called.
  */
@@ -28,7 +29,7 @@ export const googleDriveDataModel: DataModel = {
           parent: null,
           cardinalities: ['one', 'unbounded'],
           description:
-            'The resource an account exposes: what the account can open in Drive. Its identifier is the ref (alice~acme.com); an address the slice grammar cannot carry is written [*].',
+            'The resource an account exposes: what the account can open in Drive, or one folder of it and what lies under it. Its identifier is the ref (alice~acme.com, alice~acme.com/1A2b3C); an address the slice grammar cannot carry is written [*].',
         },
         {
           name: 'folder',

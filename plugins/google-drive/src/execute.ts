@@ -13,10 +13,15 @@
  *     through `readBoundedText` after `upstreamFailure` for a failed status,
  *     so the bound and the 401 / 403 rule are the transport's;
  *   - a token Google issued without the `drive` scope is refused before any
- *     request.
+ *     request;
+ *   - on a folder's resource, every item the call names is proven under the
+ *     folder (`place.ts`) before anything is sent or returned, and a folder the
+ *     account's setting no longer names is refused (ADR
+ *     drive-folder-is-a-resource-proven-by-its-parents).
  */
 
 import {
+  accountSettingOf,
   CredentialRefusal,
   ExecutorRefusal,
   UpstreamAnswerTooLarge,
@@ -26,6 +31,7 @@ import {
   expectCredentialKind,
   httpJson,
   isRecord,
+  isUpstreamHttpError,
   jsonResult,
   queryString,
   readBoundedText,
@@ -40,6 +46,7 @@ import {
 
 import { readDriveCall, type DriveCall } from './call.ts';
 import { SCOPES_NOT_GRANTED, missingScopes } from './credential.ts';
+import { FOLDERS_SETTING, allowedFolders, folderRefOf, readFolders } from './folders.ts';
 import { accountAddress, driveRefOf, isTextType, pathSegment } from './identifiers.ts';
 import {
   DRIVE_API_BASE,
@@ -49,6 +56,7 @@ import {
   SERVICE_ID,
   TOOL,
 } from './identity.ts';
+import { MAX_FOLDER_DEPTH, Placer, isParents, readingOrMissing, type Parents } from './place.ts';
 import { MAX_READ_BYTES } from './tools.ts';
 
 /** The fields of a file Drive answers for a listing, a search or a read. */
@@ -138,19 +146,76 @@ export function queryLiteral(value: string): string {
   return `'${value.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`;
 }
 
-interface FileMeta {
-  readonly id: string;
+interface FileMeta extends Parents {
   readonly name: string;
   readonly mimeType: string;
   readonly size?: string;
 }
 
 const isFileMeta: Guard<FileMeta> = (x): x is FileMeta =>
+  isParents(x) &&
   isRecord(x) &&
-  typeof x.id === 'string' &&
   typeof x.name === 'string' &&
   typeof x.mimeType === 'string' &&
   (x.size === undefined || typeof x.size === 'string');
+
+/** A page of `files.list`, as far as the proof reads it. */
+interface FilePage {
+  readonly files: readonly Parents[];
+  readonly nextPageToken?: string;
+}
+
+const isFilePage: Guard<FilePage> = (x): x is FilePage =>
+  isRecord(x) &&
+  Array.isArray(x.files) &&
+  x.files.every(isParents) &&
+  (x.nextPageToken === undefined || typeof x.nextPageToken === 'string');
+
+/** What an agent reads when an item is not under the call's folder: nothing about the item. */
+export function outsideFolder(id: string): string {
+  return `'${id}' is not under the folder of this call's resource: it is refused.`;
+}
+
+/**
+ * The prover of a call on a folder's resource, or `null` for the whole drive.
+ * The setting is read now: a folder it no longer names, or the whole drive
+ * while it names folders, is refused before any request.
+ */
+function placerOf(ctx: AccountContext, call: DriveCall): Placer | null {
+  const allowed = allowedFolders(ctx);
+  if (call.scope === null) {
+    if (allowed.length > 0) {
+      const refs = allowed.map((f) => folderRefOf(call.drive.ref, f)).join(', ');
+      throw new ExecutorRefusal(
+        `The account's owner limited it to folders (${refs}): the whole drive is not reachable.`,
+      );
+    }
+    return null;
+  }
+  if (!allowed.includes(call.scope)) {
+    throw new ExecutorRefusal(
+      `The account's owner no longer allows the folder of '${call.drive.ref}': it is refused.`,
+    );
+  }
+  return new Placer(
+    call.scope,
+    readingOrMissing((id) =>
+      drive(
+        ctx,
+        'GET',
+        fileUrl(id, queryString({ fields: 'id,parents', supportsAllDrives: true })),
+        isParents,
+      ),
+    ),
+  );
+}
+
+/** Refuses the call unless `id` is the folder of its resource or under it. */
+async function expectPlaced(placer: Placer | null, id: string): Promise<void> {
+  if (placer !== null && !(await placer.holds(id))) {
+    throw new ExecutorRefusal(outsideFolder(id));
+  }
+}
 
 function pageQuery(call: DriveCall): Query {
   return {
@@ -185,8 +250,10 @@ export function multipartBody(
 }
 
 async function run(ctx: ExecuteContext, call: DriveCall): Promise<McpToolResult> {
+  const placer = placerOf(ctx, call);
   switch (call.tool) {
     case TOOL.listFolder: {
+      await expectPlaced(placer, call.folder!);
       const q = `${queryLiteral(call.folder!)} in parents and trashed = false`;
       const url = `${DRIVE_API_BASE}/files${queryString({ q, orderBy: 'folder,name', ...pageQuery(call) })}`;
       return jsonResult(await drive(ctx, 'GET', url, anyJson));
@@ -194,16 +261,36 @@ async function run(ctx: ExecuteContext, call: DriveCall): Promise<McpToolResult>
     case TOOL.searchFiles: {
       const text = queryLiteral(call.query!);
       const q = `(name contains ${text} or fullText contains ${text}) and trashed = false`;
-      const url = `${DRIVE_API_BASE}/files${queryString({ q, ...pageQuery(call) })}`;
-      return jsonResult(await drive(ctx, 'GET', url, anyJson));
+      if (placer === null) {
+        const url = `${DRIVE_API_BASE}/files${queryString({ q, ...pageQuery(call) })}`;
+        return jsonResult(await drive(ctx, 'GET', url, anyJson));
+      }
+      // On a folder: each result proven, the others dropped without being counted.
+      const url = `${DRIVE_API_BASE}/files${queryString({
+        q,
+        ...pageQuery(call),
+        fields: `nextPageToken,files(${FILE_FIELDS},parents)`,
+      })}`;
+      const page = await drive(ctx, 'GET', url, isFilePage);
+      const files: Parents[] = [];
+      for (const file of page.files) {
+        placer.know(file);
+        if (await placer.holds(file.id)) files.push(file);
+      }
+      return jsonResult({ ...page, files });
     }
     case TOOL.readFile: {
       const meta = await drive(
         ctx,
         'GET',
-        `${fileUrl(call.file!)}${queryString({ fields: FILE_FIELDS, supportsAllDrives: true })}`,
+        `${fileUrl(call.file!)}${queryString({ fields: `${FILE_FIELDS},parents`, supportsAllDrives: true })}`,
         isFileMeta,
       );
+      if (placer !== null) {
+        if (meta.id !== call.file) throw new ExecutorRefusal(outsideFolder(call.file!));
+        placer.know(meta);
+        await expectPlaced(placer, meta.id);
+      }
       if (meta.mimeType === FOLDER_MIME_TYPE) {
         throw new ExecutorRefusal(`'${meta.name}' is a folder: list it with ${TOOL.listFolder}.`);
       }
@@ -227,9 +314,11 @@ async function run(ctx: ExecuteContext, call: DriveCall): Promise<McpToolResult>
           `'${meta.name}' (${meta.mimeType}) is not text: only Google Docs, Sheets, Slides and text files are read.`,
         );
       }
-      return jsonResult({ ...meta, ...(exportAs ? { exportedAs: exportAs } : {}), content });
+      const { parents: _parents, ...described } = meta;
+      return jsonResult({ ...described, ...(exportAs ? { exportedAs: exportAs } : {}), content });
     }
     case TOOL.uploadFile: {
+      await expectPlaced(placer, call.folder!);
       const { body, boundary } = multipartBody(
         { name: call.name, mimeType: call.mimeType, parents: [call.folder] },
         call.content!,
@@ -248,6 +337,7 @@ async function run(ctx: ExecuteContext, call: DriveCall): Promise<McpToolResult>
       );
     }
     case TOOL.createFolder: {
+      await expectPlaced(placer, call.folder!);
       const url = `${DRIVE_API_BASE}/files${queryString({
         fields: `${FILE_FIELDS},parents`,
         supportsAllDrives: true,
@@ -289,7 +379,96 @@ const isAbout: Guard<About> = (x): x is About =>
 // eslint-disable-next-line no-control-regex -- control characters are what this removes
 const CONTROL = /[\u0000-\u001f\u007f]/g;
 
-/** One resource per account: its drive, named by the account's address. */
+const clean = (text: string): string => text.replace(CONTROL, '').trim();
+
+interface FolderMeta extends Parents {
+  readonly name: string;
+  readonly mimeType: string;
+  readonly driveId?: string;
+}
+
+const isFolderMeta: Guard<FolderMeta> = (x): x is FolderMeta =>
+  isParents(x) &&
+  isRecord(x) &&
+  typeof x.name === 'string' &&
+  typeof x.mimeType === 'string' &&
+  (x.driveId === undefined || typeof x.driveId === 'string');
+
+const isNamed: Guard<{ readonly name: string }> = (x): x is { readonly name: string } =>
+  isRecord(x) && typeof x.name === 'string';
+
+/** What the owner reads when an entry of the setting names no folder the account opens. */
+function folderRefused(entry: string, why: string): CredentialRefusal {
+  return new CredentialRefusal(
+    `Folders: '${entry}' ${why}. Fix the account's Folders setting.`,
+    403,
+  );
+}
+
+/**
+ * A folder of the setting as a resource, named by its path from the highest
+ * parent the account can open ("My Drive / Clients / Acme"; a shared drive by
+ * its name).
+ */
+async function folderResource(
+  ctx: AccountContext,
+  driveRef: string,
+  address: string,
+  folder: string,
+): Promise<Resource> {
+  const get = async (id: string): Promise<FolderMeta | null> => {
+    try {
+      return await drive(
+        ctx,
+        'GET',
+        fileUrl(
+          id,
+          queryString({ fields: 'id,name,mimeType,parents,driveId', supportsAllDrives: true }),
+        ),
+        isFolderMeta,
+      );
+    } catch (err) {
+      if (isUpstreamHttpError(err) && err.status === 404) return null;
+      throw err;
+    }
+  };
+  const meta = await get(folder);
+  if (meta === null || meta.id !== folder) {
+    throw folderRefused(folder, 'is no folder this account can open');
+  }
+  if (meta.mimeType !== FOLDER_MIME_TYPE) {
+    throw folderRefused(folder, "is not a folder (a shortcut? paste the folder's own link)");
+  }
+  const names = [clean(meta.name)];
+  let top = meta;
+  for (let depth = 0; depth < MAX_FOLDER_DEPTH && top.parents?.length === 1; depth += 1) {
+    const parent = await get(top.parents[0]!);
+    if (parent === null) break;
+    names.unshift(clean(parent.name));
+    top = parent;
+  }
+  const driveSegment = top.driveId === top.id ? pathSegment(top.id) : null;
+  if (driveSegment !== null) {
+    const shared = await drive(
+      ctx,
+      'GET',
+      `${DRIVE_API_BASE}/drives/${driveSegment}${queryString({ fields: 'name' })}`,
+      isNamed,
+    );
+    names[0] = clean(shared.name);
+  }
+  return {
+    service: SERVICE_ID,
+    ref: folderRefOf(driveRef, folder),
+    displayName: `${names.join(' / ')} (${address})`,
+    metadata: { account_email: address, folder_id: folder },
+  };
+}
+
+/**
+ * The account's resources: its drive, named by the account's address; or,
+ * while the Folders setting names some, one resource per folder and no drive.
+ */
 export async function discoverGoogleDriveResources(
   ctx: AccountContext,
 ): Promise<readonly Resource[]> {
@@ -304,12 +483,24 @@ export async function discoverGoogleDriveResources(
   if (address === null) {
     throw new UpstreamProtocolError(`${SERVICE_ID}: Google names the account by no address`);
   }
-  const name = about.user.displayName?.replace(CONTROL, '').trim() || null;
+  const driveRef = driveRefOf(address);
+  const folders = readFolders(accountSettingOf(ctx, FOLDERS_SETTING));
+  if (folders.invalid.length > 0) {
+    throw folderRefused(folders.invalid[0]!, 'is neither a Drive folder link nor a folder id');
+  }
+  if (folders.ids.length > 0) {
+    const resources: Resource[] = [];
+    for (const folder of folders.ids) {
+      resources.push(await folderResource(ctx, driveRef, address, folder));
+    }
+    return resources;
+  }
+  const name = about.user.displayName ? clean(about.user.displayName) : '';
   return [
     {
       service: SERVICE_ID,
-      ref: driveRefOf(address),
-      displayName: name === null ? address : `${name} <${address}>`,
+      ref: driveRef,
+      displayName: name === '' ? address : `${name} <${address}>`,
       metadata: { account_email: address },
     },
   ];

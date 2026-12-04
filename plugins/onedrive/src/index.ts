@@ -9,7 +9,9 @@
  *
  * Credential : `oauth2` whose client is the instance's source for
  * `microsoft` (`broker: { provider: 'microsoft' }`). Discovery yields one
- * resource per account: its drive. The YAML catalog is loaded here, once.
+ * resource per account, its drive, or one per folder the owner names in the
+ * `folders` setting (ADR drive-folder-is-a-resource-proven-by-its-parents).
+ * The YAML catalog is loaded here, once.
  */
 
 import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
@@ -19,6 +21,7 @@ import { oneDriveCredential } from './credential.ts';
 import { oneDriveDataModel } from './data-model.ts';
 import { oneDriveExamples } from './examples.ts';
 import { discoverOneDriveResources, executeOneDrive } from './execute.ts';
+import { oneDriveAccountSettings } from './folders.ts';
 import { ONEDRIVE_ICON, ONEDRIVE_ICON_COLOR } from './icon.ts';
 import { EXCLUDED_TOOLS, SERVICE_ID } from './identity.ts';
 import { oneDriveToolTitles, oneDriveTools } from './tools.ts';
@@ -32,13 +35,13 @@ export const oneDrivePlugin = definePlugin({
   displayName: 'OneDrive',
   icon: ONEDRIVE_ICON,
   iconColor: ONEDRIVE_ICON_COLOR,
-  resourceNoun: { one: 'drive', other: 'drives' },
+  resourceNoun: { one: 'drive or folder', other: 'drives or folders' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.1.0',
+  version: '0.2.0',
   description:
     'OneDrive through Microsoft Graph: list folders, search and read text files, upload new files and create folders. No sharing, no deletion.',
   summary:
-    "One account is one Microsoft account, personal or for work or school, signed in at Microsoft with nothing to create or paste; one resource is its OneDrive. A mission reads what files are called and what they hold as two permissions, and creating folders and uploading files as two more; nothing is shared or deleted. An organisation's policy may ask an administrator to consent to the app first.",
+    "One account is one Microsoft account, personal or for work or school, signed in at Microsoft with nothing to create or paste; one resource is its OneDrive or, once the owner names folders in the account's settings, one resource per folder, every call proven under it. A mission reads what files are called and what they hold as two permissions, and creating folders and uploading files as two more; nothing is shared or deleted. An organisation's policy may ask an administrator to consent to the app first.",
   manualRevocation:
     'At account.microsoft.com (personal) or myapps.microsoft.com (work or school), open the apps you gave access to and remove the app this gateway signed you in with.',
   docsUrl: 'https://github.com/vaubaan/gateway/blob/main/docs/handbook/services/onedrive.md',
@@ -49,6 +52,7 @@ export const oneDrivePlugin = definePlugin({
   dataModel: oneDriveDataModel,
   catalog: oneDriveCatalog.catalog,
   credential: oneDriveCredential,
+  accountSettings: oneDriveAccountSettings,
   classify: classifyOneDrive,
   execute: executeOneDrive,
   discoverResources: discoverOneDriveResources,
@@ -65,13 +69,29 @@ export {
   missingScopes,
   oneDriveCredential,
 } from './credential.ts';
-export { EXAMPLE_DRIVE, EXAMPLE_OTHER_DRIVE, oneDriveExamples } from './examples.ts';
+export {
+  EXAMPLE_DRIVE,
+  EXAMPLE_FOLDER,
+  EXAMPLE_OTHER_DRIVE,
+  oneDriveExamples,
+} from './examples.ts';
+export {
+  FOLDERS_SETTING,
+  allowedFolders,
+  folderOfEntry,
+  folderRefOf,
+  oneDriveAccountSettings,
+  readFolders,
+  splitRef,
+} from './folders.ts';
+export { MAX_FOLDER_DEPTH, Placer } from './place.ts';
 export {
   ITEM_FIELDS,
   NO_ADDRESS,
   PROFILE_REFUSED,
   discoverOneDriveResources,
   executeOneDrive,
+  outsideFolder,
 } from './execute.ts';
 export {
   accountAddress,

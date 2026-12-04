@@ -3,7 +3,7 @@ title: OneDrive plugin
 tracks:
   - plugins/onedrive/src/
   - plugins/onedrive/package.json
-last_reviewed: 2026-11-27
+last_reviewed: 2026-12-04
 ---
 
 # OneDrive plugin — handbook
@@ -13,7 +13,8 @@ OneDrive and OneDrive for work or school alike, with an access token from the cl
 `microsoft` on the instance: Vaubaan's installed-app client on a local instance
 ([local-instance-carries-installed-oauth-clients](../../decisions/local-instance-carries-installed-oauth-clients.md)),
 a broker or an own client elsewhere ([broker contract](../oauth-broker-contract.md)). One resource
-per account, its drive; no environment. Rules common to every plugin: [services README](README.md).
+per account, its drive, or one per folder the owner names; no environment. Rules common to every
+plugin: [services README](README.md).
 
 ## Start here
 
@@ -38,6 +39,25 @@ per account, its drive; no environment. Rules common to every plugin: [services 
   (`DOWNLOAD_HOST_SUFFIXES`), else the read fails as a protocol error.
 - A next page is Graph's own `@odata.nextLink`, handed to the agent as `nextPageToken` and followed
   only when it is the same path on Graph: an agent cannot point the token anywhere else.
+
+## Folders
+
+Same model as [Google Drive](google-drive.md#folders)
+([ADR](../../decisions/drive-folder-is-a-resource-proven-by-its-parents.md)), in
+[`src/folders.ts`](../../../plugins/onedrive/src/folders.ts) and
+[`src/place.ts`](../../../plugins/onedrive/src/place.ts). What differs:
+
+- An entry is an item id, or the folder's address as OneDrive shows it: personal OneDrive carries
+  the item id (`?id=…%21…`), OneDrive for work or school a path (`?id=/personal/<who>/Documents/a/b`),
+  resolved at Graph (`/me/drive/root:/a/b`) at discovery and again at each call to check the
+  setting still names the folder. A share link (`1drv.ms`, `:f:/g/…`) names nothing. A path follows
+  the folder's name: renamed, it no longer resolves and the folder leaves.
+- The ref writes the id's `!` as `.` (`alice~contoso.com/D4648F06C91D9D3D.54927`), which the slice
+  grammar carries; an agent may write either.
+- The walk reads `parentReference.id` (`$select=id,parentReference,remoteItem`); the top of the drive
+  has none. An item with a `remoteItem` (another drive's, shared with the person) is refused, at
+  discovery too. Ids are compared without their case.
+- A search on a folder runs `items/{folder}/search(q=…)`, and each result is proven anyway.
 
 ## Traps
 

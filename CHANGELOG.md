@@ -9,6 +9,18 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Added
+
+- **A Google Drive or OneDrive account can be limited to folders** (Google Drive and OneDrive
+  plugins 0.2.0; ADR drive-folder-is-a-resource-proven-by-its-parents): the owner pastes folder
+  links or ids in the account's new Folders setting. Each folder becomes a resource named by its
+  path, ticked in a mission like any other, and the whole drive is no longer one. Before anything
+  is sent or returned, every item a call names is proven under the folder by walking its parents
+  (one request per level): an id from elsewhere, a shortcut's target outside, an item shared with
+  the person, an item with several parents or the top of the drive is refused, and a search answers
+  only what lies under the folder. A folder removed from the setting is refused from the next call.
+  Saving an account's settings now refreshes its resources at once.
+
 ### Fixed
 
 - **A Notion database's data source is recognized again** (Notion plugin 0.3.1): Notion writes a

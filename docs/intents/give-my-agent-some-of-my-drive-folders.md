@@ -1,6 +1,6 @@
 ---
 title: Give my agent some of my Drive folders
-status: proposed
+status: implemented
 actors: [developer, consultant, team-lead]
 spec: ../spec/vaubaan-gateway.md
 last_reviewed: 2026-12-04
@@ -16,39 +16,25 @@ Drive" and "Reach my OneDrive" in [Run Vaubaan on my computer](run-vaubaan-on-my
 
 ## Name the folders a Drive account reaches
 
-status: proposed
+status: implemented
+anchors: plugins/google-drive/src/folders.ts, plugins/onedrive/src/folders.ts, apps/gateway/src/server/accounts/handlers.ts, apps/gateway/tests/integration/accounts/connect-flow.test.ts, plugins/google-drive/tests/unit/folders.test.ts, plugins/onedrive/tests/unit/folders.test.ts
 requires: account
 creates: resource
 delivers: each-hand-gives-less
 spec: ../spec/vaubaan-gateway-02-domain.md#22-definitions
-acceptance:
-
-- On a Google Drive or OneDrive account page, the owner pastes folder links or ids in the "Folders" setting; saving refreshes the account at once.
-- Each folder becomes a resource of the account, named by its path ("My Drive / Clients / Acme"); a link that names no folder the account can open fails the refresh with that link named.
-- While the setting names at least one folder, the whole drive is no longer a resource of the account, and a mission that held it is refused on its next call.
-- With the setting empty, the account's one resource is its whole drive, as before.
 
 ## Choose a mission's Drive folders
 
-status: proposed
+status: implemented
+anchors: plugins/google-drive/src/execute.ts, plugins/onedrive/src/execute.ts, apps/gateway/src/app/(app)/missions/cards/account-picker.tsx
 requires: mission, account, resource
 delivers: each-hand-gives-less
 spec: ../spec/vaubaan-gateway-02-domain.md#22-definitions
-acceptance:
-
-- The mission's account picker lists the account's folders, each ticked as a whole, like any other resource.
-- A file created or moved into a chosen folder, at any depth, is reached without editing the mission.
 
 ## Let my agent work only under the mission's folders
 
-status: proposed
+status: implemented
+anchors: plugins/google-drive/src/place.ts, plugins/onedrive/src/place.ts, plugins/google-drive/tests/unit/folders.test.ts, plugins/onedrive/tests/unit/folders.test.ts
 requires: mission, resource
 creates: event
 spec: ../spec/gateway-risk-model.md#73-a-resource-placed-by-a-filter
-acceptance:
-
-- Listing, reading, uploading or creating a folder with the id of an item outside the mission's folders is refused and changes nothing in the drive, whatever the id was learned from.
-- A search answers only the items under the mission's folders; the others are dropped without being counted.
-- A shortcut is never followed: its target is reached only when it is itself under a mission's folder.
-- An item whose chain of parents does not reach the folder (an item shared with the person, an item with several parents, the drive's top) is refused.
-- A folder removed from the account's setting is refused from the next call, even before the refresh.

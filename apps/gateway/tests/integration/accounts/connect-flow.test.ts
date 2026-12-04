@@ -101,6 +101,21 @@ describe('accounts: registered client, connect, resources, revoke', () => {
             ],
           }),
           fixturePlugin({ id: 'sshco', credential: SSH_KEY_SPEC }),
+          // Its resources follow a setting, as the folders of a drive do.
+          fixturePlugin({
+            id: 'setco',
+            credential: API_KEY_SPEC,
+            accountSettings: [{ name: 'spaces', label: 'Spaces' }],
+            discoverResources: async (ctx) => {
+              const spaces = ctx.settings?.spaces;
+              if (spaces === 'broken') throw new Error('no such space');
+              return (spaces ?? 'all').split(' ').map((ref) => ({
+                service: 'setco',
+                ref,
+                displayName: ref,
+              }));
+            },
+          }),
         ]),
       serviceFetch: service,
       ...memoryStoreDeps,
@@ -363,6 +378,51 @@ describe('accounts: registered client, connect, resources, revoke', () => {
     // The key was typed; it is in nothing that is kept between the two requests.
     expect(JSON.stringify(notice)).not.toContain(API_KEY);
     expect(await root.store.accounts.list()).toEqual([]);
+  });
+
+  it('saving the settings refreshes the account at once: what discovery finds follows them', async () => {
+    const alice = await signIn('alice@example.com');
+    const handlers = root.accounts.handlers;
+    const connected = await handlers.connect(
+      post('/accounts/connect/setco', alice, {
+        'field.token': API_KEY,
+        'field.team_id': 'team_acme',
+      }),
+      'setco',
+    );
+    const id = location(connected).searchParams.get('account')!;
+    const live = async () =>
+      (await root.store.accounts.listResources(id))
+        .filter((r) => r.staleSince === null)
+        .map((r) => r.ref);
+    expect(await live()).toEqual(['all']);
+
+    agePastStaleGrace(root.store, id);
+    const saved = await handlers.setSettings(
+      post(`/accounts/${id}/settings`, alice, { 'setting.spaces': 'alpha beta' }),
+      id,
+    );
+    expect(await noticeOf(saved, alice)).toMatchObject({
+      tone: 'success',
+      title: 'Settings saved',
+      lines: [expect.stringContaining('2 resources found')],
+    });
+    expect(await live()).toEqual(['alpha', 'beta']);
+
+    const failed = await handlers.setSettings(
+      post(`/accounts/${id}/settings`, alice, { 'setting.spaces': 'broken' }),
+      id,
+    );
+    expect(await noticeOf(failed, alice)).toMatchObject({
+      tone: 'warning',
+      title: 'Settings saved, refresh failed',
+      lines: [
+        expect.stringContaining('the service call failed'),
+        expect.stringContaining('found before are unchanged'),
+      ],
+    });
+    expect((await root.store.accounts.getById(id))?.settings).toEqual({ spaces: 'broken' });
+    expect(await live()).toEqual(['alpha', 'beta']);
   });
 
   it('stores an API key and an SSH private key encrypted, and marks plugin-set labels', async () => {

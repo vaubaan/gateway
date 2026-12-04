@@ -21,7 +21,7 @@ const driveArg = {
   [DRIVE_ARGUMENT]: {
     type: 'string',
     description:
-      'The drive: a ref of the mission (alice~acme.com) or its account address. Optional when the mission holds one drive.',
+      'The drive or folder: a ref of the mission, a whole drive (alice~acme.com) or a folder (alice~acme.com/1A2b3C). Optional when the mission holds one.',
   },
 };
 const pageArgs = {
@@ -38,12 +38,16 @@ export const googleDriveTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.listFolder,
     description:
-      'List the files and folders inside a folder (not in the trash): id, name, type, size, last change, link. Without folderId, the top of My Drive.',
+      'List the files and folders inside a folder (not in the trash): id, name, type, size, last change, link. Without folderId, the folder of the resource, or the top of My Drive for a whole drive.',
     inputSchema: {
       type: 'object',
       properties: {
         ...driveArg,
-        folderId: { type: 'string', description: "A folder id, or 'root' (the default)." },
+        folderId: {
+          type: 'string',
+          description:
+            "A folder id; by default the resource's folder, or 'root' for a whole drive.",
+        },
         ...pageArgs,
       },
     },
@@ -51,7 +55,7 @@ export const googleDriveTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.searchFiles,
     description:
-      'Search the files the account can open, by name and by content (not in the trash): id, name, type, size, last change, link.',
+      'Search the files the resource holds, by name and by content (not in the trash): id, name, type, size, last change, link. On a folder, only what lies under it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -85,7 +89,11 @@ export const googleDriveTools: readonly McpToolDeclaration[] = [
           description:
             'A text type: text/plain (the default), text/markdown, text/csv, application/json…',
         },
-        folderId: { type: 'string', description: "The folder id, or 'root' (the default)." },
+        folderId: {
+          type: 'string',
+          description:
+            "The folder id; by default the resource's folder, or 'root' for a whole drive.",
+        },
       },
       required: ['name', 'content'],
     },
@@ -98,7 +106,11 @@ export const googleDriveTools: readonly McpToolDeclaration[] = [
       properties: {
         ...driveArg,
         name: { type: 'string', description: 'The folder name.' },
-        parentId: { type: 'string', description: "The parent folder id, or 'root' (the default)." },
+        parentId: {
+          type: 'string',
+          description:
+            "The parent folder id; by default the resource's folder, or 'root' for a whole drive.",
+        },
       },
       required: ['name'],
     },

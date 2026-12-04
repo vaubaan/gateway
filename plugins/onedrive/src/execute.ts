@@ -15,10 +15,15 @@
  *     `readBoundedText` after `upstreamFailure`;
  *   - a next page is Graph's own `@odata.nextLink`, followed only when it is
  *     the same listing of the same drive;
- *   - a token without `Files.ReadWrite` is refused before any request.
+ *   - a token without `Files.ReadWrite` is refused before any request;
+ *   - on a folder's resource, every item the call names is proven under the
+ *     folder (`place.ts`) before anything is sent or returned, and a folder the
+ *     account's setting no longer names is refused (ADR
+ *     drive-folder-is-a-resource-proven-by-its-parents).
  */
 
 import {
+  accountSettingOf,
   CredentialRefusal,
   ExecutorRefusal,
   UpstreamAnswerTooLarge,
@@ -29,6 +34,7 @@ import {
   expectCredentialKind,
   httpJson,
   isRecord,
+  isUpstreamHttpError,
   jsonResult,
   queryString,
   readBoundedText,
@@ -43,6 +49,14 @@ import {
 import { readDriveCall, type DriveCall } from './call.ts';
 import { SCOPES_NOT_GRANTED, missingScopes } from './credential.ts';
 import {
+  FOLDERS_SETTING,
+  allowedFolders,
+  folderRefOf,
+  readFolders,
+  sameItem,
+  type FolderEntry,
+} from './folders.ts';
+import {
   accountAddress,
   downloadUrl,
   driveRefOf,
@@ -51,6 +65,7 @@ import {
   pathSegment,
 } from './identifiers.ts';
 import { GRAPH_API_BASE, ROOT_FOLDER, SERVICE_ID, TOOL } from './identity.ts';
+import { PARENT_FIELDS, Placer, isPlaced, readingOrMissing, type Placed } from './place.ts';
 import { MAX_READ_BYTES } from './tools.ts';
 
 /** The fields of an item Graph answers for a listing or a search. */
@@ -184,19 +199,120 @@ async function downloadText(ctx: AccountContext, address: URL): Promise<string> 
   }
 }
 
+/** What an agent reads when an item is not under the call's folder: nothing about the item. */
+export function outsideFolder(id: string): string {
+  return `'${id}' is not under the folder of this call's resource: it is refused.`;
+}
+
+/** The path of an item by a path from the top of the drive (`/me/drive/root:/a/b`). */
+function pathItemPath(path: readonly string[]): string {
+  return `/me/drive/root:/${path.map((s) => segment(s, 'folder path')).join('/')}`;
+}
+
+/** Whether an entry of the setting names the folder `id`: by its id, or by a path Graph resolves now. */
+async function entryNames(ctx: AccountContext, entry: FolderEntry, id: string): Promise<boolean> {
+  if ('id' in entry) return sameItem(entry.id, id);
+  try {
+    const item = await graph(
+      ctx,
+      'GET',
+      `${GRAPH_API_BASE}${pathItemPath(entry.path)}${queryString({ $select: 'id' })}`,
+      isPlaced,
+    );
+    return sameItem(item.id, id);
+  } catch (err) {
+    if (isUpstreamHttpError(err) && err.status === 404) return false;
+    throw err;
+  }
+}
+
+/**
+ * The prover of a call on a folder's resource, or `null` for the whole drive.
+ * The setting is read now: a folder it no longer names, or the whole drive
+ * while it names folders, is refused before the call's own request.
+ */
+async function placerOf(ctx: AccountContext, call: DriveCall): Promise<Placer | null> {
+  const allowed = allowedFolders(ctx);
+  if (call.scope === null) {
+    if (allowed.length > 0) {
+      throw new ExecutorRefusal(
+        "The account's owner limited it to folders: the whole drive is not reachable; name a folder of the mission.",
+      );
+    }
+    return null;
+  }
+  const scope = call.scope;
+  let named = allowed.some((e) => 'id' in e && sameItem(e.id, scope));
+  for (const entry of allowed) {
+    if (named) break;
+    if ('path' in entry) named = await entryNames(ctx, entry, scope);
+  }
+  if (!named) {
+    throw new ExecutorRefusal(
+      `The account's owner no longer allows the folder of '${call.drive.ref}': it is refused.`,
+    );
+  }
+  return new Placer(
+    scope,
+    readingOrMissing((id) =>
+      graph(
+        ctx,
+        'GET',
+        `${GRAPH_API_BASE}${itemPath(id)}${queryString({ $select: PARENT_FIELDS })}`,
+        isPlaced,
+      ),
+    ),
+  );
+}
+
+/** Refuses the call unless `id` is the folder of its resource or under it. */
+async function expectPlaced(placer: Placer | null, id: string): Promise<void> {
+  if (placer !== null && !(await placer.holds(id))) {
+    throw new ExecutorRefusal(outsideFolder(id));
+  }
+}
+
 async function run(ctx: ExecuteContext, call: DriveCall): Promise<McpToolResult> {
+  const placer = await placerOf(ctx, call);
   switch (call.tool) {
     case TOOL.listFolder: {
+      await expectPlaced(placer, call.folder!);
       const url = pageUrl(call, `${itemPath(call.folder!)}/children`, { $select: ITEM_FIELDS });
       return jsonResult(page(await graph(ctx, 'GET', url, anyJson)));
     }
     case TOOL.searchFiles: {
-      const path = `/me/drive/root/search(q=${encodeURIComponent(odataString(call.query!))})`;
-      const url = pageUrl(call, path, { $select: ITEM_FIELDS });
-      return jsonResult(page(await graph(ctx, 'GET', url, anyJson)));
+      const q = encodeURIComponent(odataString(call.query!));
+      if (placer === null) {
+        const url = pageUrl(call, `/me/drive/root/search(q=${q})`, { $select: ITEM_FIELDS });
+        return jsonResult(page(await graph(ctx, 'GET', url, anyJson)));
+      }
+      // On a folder: searched under it, and each result proven, the others dropped
+      // without being counted.
+      const url = pageUrl(call, `${itemPath(call.scope!)}/search(q=${q})`, {
+        $select: `${ITEM_FIELDS},parentReference,remoteItem`,
+      });
+      const answer = page(await graph(ctx, 'GET', url, anyJson));
+      if (!isRecord(answer) || !Array.isArray(answer.items) || !answer.items.every(isPlaced)) {
+        throw new UpstreamProtocolError(
+          `${SERVICE_ID}: Microsoft Graph answered a search of no items`,
+        );
+      }
+      const items: Placed[] = [];
+      for (const item of answer.items) {
+        placer.know(item);
+        if (await placer.holds(item.id)) items.push(item);
+      }
+      return jsonResult({ ...answer, items });
     }
     case TOOL.readFile: {
       const meta = await graph(ctx, 'GET', `${GRAPH_API_BASE}${itemPath(call.file!)}`, isItemMeta);
+      if (placer !== null) {
+        if (!isPlaced(meta) || !sameItem(meta.id, call.file!)) {
+          throw new ExecutorRefusal(outsideFolder(call.file!));
+        }
+        placer.know(meta);
+        await expectPlaced(placer, meta.id);
+      }
       if (meta.folder !== undefined) {
         throw new ExecutorRefusal(`'${meta.name}' is a folder: list it with ${TOOL.listFolder}.`);
       }
@@ -225,6 +341,7 @@ async function run(ctx: ExecuteContext, call: DriveCall): Promise<McpToolResult>
       });
     }
     case TOOL.uploadFile: {
+      await expectPlaced(placer, call.folder!);
       const name = segment(call.name!, 'name');
       const target =
         call.folder === ROOT_FOLDER
@@ -239,6 +356,7 @@ async function run(ctx: ExecuteContext, call: DriveCall): Promise<McpToolResult>
       );
     }
     case TOOL.createFolder: {
+      await expectPlaced(placer, call.folder!);
       const url = `${GRAPH_API_BASE}${itemPath(call.folder!)}/children`;
       return jsonResult(
         await graph(ctx, 'POST', url, anyJson, {
@@ -285,7 +403,89 @@ const CONTROL = /[\u0000-\u001f\u007f]/g;
 export const NO_ADDRESS =
   'Microsoft names this account by no e-mail address (neither mail nor userPrincipalName is one): its drive cannot be named.';
 
-/** One resource per account: its OneDrive, named by the account's address. */
+interface FolderMeta extends Placed {
+  readonly name: string;
+  readonly folder?: unknown;
+  readonly parentReference?: { readonly id?: string; readonly path?: string };
+}
+
+const isFolderMeta: Guard<FolderMeta> = (x): x is FolderMeta => {
+  if (!isRecord(x) || !isPlaced(x) || typeof x.name !== 'string') return false;
+  const parent: unknown = x.parentReference;
+  const path = isRecord(parent) ? parent.path : undefined;
+  return path === undefined || typeof path === 'string';
+};
+
+/** What the owner reads when an entry of the setting names no folder the account opens. */
+function folderRefused(entry: string, why: string): CredentialRefusal {
+  return new CredentialRefusal(
+    `Folders: '${entry}' ${why}. Fix the account's Folders setting.`,
+    403,
+  );
+}
+
+const clean = (text: string): string => text.replace(CONTROL, '').trim();
+
+/** The names of the folders above an item, from Graph's `parentReference.path` (`/drive/root:/a/b`). */
+function namesAbove(path: string | undefined): readonly string[] {
+  const at = path?.indexOf('root:') ?? -1;
+  if (path === undefined || at === -1) return [];
+  return path
+    .slice(at + 'root:'.length)
+    .split('/')
+    .filter((s) => s !== '')
+    .map((s) => {
+      try {
+        return clean(decodeURIComponent(s));
+      } catch {
+        return clean(s);
+      }
+    });
+}
+
+/** A folder of the setting as a resource, named by its path ("OneDrive / Clients / Acme"). */
+async function folderResource(
+  ctx: AccountContext,
+  driveRef: string,
+  address: string,
+  entry: FolderEntry,
+): Promise<Resource> {
+  const shown = 'id' in entry ? entry.id : entry.entry;
+  const target = 'id' in entry ? itemPath(entry.id) : pathItemPath(entry.path);
+  let meta: FolderMeta;
+  try {
+    meta = await graph(
+      ctx,
+      'GET',
+      `${GRAPH_API_BASE}${target}${queryString({ $select: 'id,name,folder,parentReference,remoteItem' })}`,
+      isFolderMeta,
+    );
+  } catch (err) {
+    if (isUpstreamHttpError(err) && err.status === 404) {
+      throw folderRefused(shown, 'is no folder of this OneDrive');
+    }
+    throw err;
+  }
+  if (meta.remoteItem !== undefined) {
+    throw folderRefused(
+      shown,
+      'lives in another drive (shared with you): only folders of your own OneDrive',
+    );
+  }
+  if (meta.folder === undefined) throw folderRefused(shown, 'is not a folder');
+  const names = ['OneDrive', ...namesAbove(meta.parentReference?.path), clean(meta.name)];
+  return {
+    service: SERVICE_ID,
+    ref: folderRefOf(driveRef, meta.id),
+    displayName: `${names.join(' / ')} (${address})`,
+    metadata: { account_email: address, folder_id: meta.id },
+  };
+}
+
+/**
+ * The account's resources: its OneDrive, named by the account's address; or,
+ * while the Folders setting names some, one resource per folder and no drive.
+ */
 export async function discoverOneDriveResources(ctx: AccountContext): Promise<readonly Resource[]> {
   expectRequiredScopes(ctx);
   let me: Me;
@@ -304,12 +504,28 @@ export async function discoverOneDriveResources(ctx: AccountContext): Promise<re
   }
   const address = accountAddress(me.mail) ?? accountAddress(me.userPrincipalName);
   if (address === null) throw new CredentialRefusal(NO_ADDRESS, 403);
-  const name = me.displayName?.replace(CONTROL, '').trim() || null;
+  const driveRef = driveRefOf(address);
+  const folders = readFolders(accountSettingOf(ctx, FOLDERS_SETTING));
+  if (folders.invalid.length > 0) {
+    throw folderRefused(
+      folders.invalid[0]!,
+      "is neither a OneDrive folder's address nor an item id",
+    );
+  }
+  if (folders.folders.length > 0) {
+    const resources: Resource[] = [];
+    for (const entry of folders.folders) {
+      const resource = await folderResource(ctx, driveRef, address, entry);
+      if (!resources.some((r) => r.ref === resource.ref)) resources.push(resource);
+    }
+    return resources;
+  }
+  const name = me.displayName ? clean(me.displayName) : '';
   return [
     {
       service: SERVICE_ID,
-      ref: driveRefOf(address),
-      displayName: name === null ? address : `${name} <${address}>`,
+      ref: driveRef,
+      displayName: name === '' ? address : `${name} <${address}>`,
       metadata: { account_email: address },
     },
   ];

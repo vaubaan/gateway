@@ -3,7 +3,7 @@ title: Google Drive plugin
 tracks:
   - plugins/google-drive/src/
   - plugins/google-drive/package.json
-last_reviewed: 2026-11-27
+last_reviewed: 2026-12-04
 ---
 
 # Google Drive plugin — handbook
@@ -13,7 +13,8 @@ last_reviewed: 2026-11-27
 the client serving `google` on the instance: Vaubaan's installed-app client on a local instance
 ([local-instance-carries-installed-oauth-clients](../../decisions/local-instance-carries-installed-oauth-clients.md)),
 a broker or an own client elsewhere ([broker contract](../oauth-broker-contract.md)). One resource
-per account, its drive; no environment. Rules common to every plugin: [services README](README.md).
+per account, its drive, or one per folder the owner names; no environment. Rules common to every
+plugin: [services README](README.md).
 
 ## Start here
 
@@ -22,6 +23,9 @@ per account, its drive; no environment. Rules common to every plugin: [services 
   undeclared arguments refused.
 - [`src/execute.ts`](../../../plugins/google-drive/src/execute.ts) — one request per tool (two for
   `read_file`: the metadata, then the export or the bytes), discovery from `GET /about`.
+- [`src/folders.ts`](../../../plugins/google-drive/src/folders.ts) and
+  [`src/place.ts`](../../../plugins/google-drive/src/place.ts) — the Folders setting, and the proof
+  that an item lies under a folder.
 - [`src/risk-catalog.yaml`](../../../plugins/google-drive/src/risk-catalog.yaml) — four risks in two
   macro-actions: `read` (`file-list`, `file-read`) and `write` (`folder-create`, `file-upload`).
 
@@ -39,6 +43,28 @@ per account, its drive; no environment. Rules common to every plugin: [services 
 - Identifiers: a file or folder id is `[A-Za-z0-9_-]{1,128}` (`root` included), percent-encoded
   into the path after `pathSegment` refused `/ ? # %`; it lands in `q` as a quoted literal
   (`queryLiteral` escapes `\` and `'`). The plugin builds each request field by field.
+
+## Folders
+
+([ADR](../../decisions/drive-folder-is-a-resource-proven-by-its-parents.md)) The account setting
+`folders` takes folder links (`…/folders/<id>`, `?id=<id>`) or ids, separated by spaces or commas,
+case kept. While it names one, discovery returns one resource per folder, ref
+`<drive ref>/<folder id>`, named by its path ("My Drive / Clients / Acme", a shared drive by its
+name), and no whole-drive resource; an entry that names no folder fails the refresh with a
+`CredentialRefusal` that names it.
+
+- **Proof, not filter**: before anything is sent or returned, `execute` walks `parents`
+  (`files.get?fields=id,parents`, one request per level, at most 50) from every item the call names
+  (the folder listed or written into, the file read, each search result) until it meets the folder.
+  An item Drive does not find, with no parent the account can open (shared with the person, the top
+  of My Drive or of a shared drive), with several parents, or met twice is refused; search results
+  are dropped without being counted. `root` is never under a folder.
+- **Shortcuts are never followed**: their target is an id like any other, proven when the agent names it.
+- **The setting is read at each call**: a folder it no longer names, or the whole drive while it
+  names folders, is refused before any request, even before the refresh stales the resource.
+- A call on a folder without `folderId` / `parentId` acts on the folder itself.
+- Memo within one call only: a search of 50 results in one folder costs the search plus one
+  request per distinct parent on the way up.
 
 ## Traps
 

@@ -9,6 +9,7 @@
 
 import type { Resource } from '@vaubaan/plugin-sdk';
 
+import { splitRef } from './folders.ts';
 import { driveRefFromArgument, fileId, itemName, searchText, textMimeType } from './identifiers.ts';
 import { DRIVE_ARGUMENT, ROOT_FOLDER, SERVICE_ID, TOOL } from './identity.ts';
 import { MAX_PAGE_SIZE, MAX_UPLOAD_BYTES, googleDriveTools } from './tools.ts';
@@ -17,7 +18,12 @@ import { MAX_PAGE_SIZE, MAX_UPLOAD_BYTES, googleDriveTools } from './tools.ts';
 export interface DriveCall {
   readonly tool: string;
   readonly drive: Resource;
-  /** The folder listed, uploaded into, or created in (`root` by default). */
+  /**
+   * The folder the resource is, read from its ref; `null` for the whole drive.
+   * Every item the call names is proven under it before anything leaves.
+   */
+  readonly scope: string | null;
+  /** The folder listed, uploaded into, or created in (the resource's folder, else `root`, by default). */
   readonly folder: string | null;
   /** The file read. */
   readonly file: string | null;
@@ -35,7 +41,7 @@ const DEFAULT_MIME_TYPE = 'text/plain';
 // eslint-disable-next-line no-control-regex -- control characters are what this refuses
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
-/** The drive a call targets: the one named, or the mission's only one. */
+/** The resource a call targets, a whole drive or a folder: the one named, or the mission's only one. */
 export function resolveDrive(
   value: unknown,
   resources: readonly Resource[],
@@ -46,17 +52,19 @@ export function resolveDrive(
     return drives.length === 1
       ? { drive: drives[0]! }
       : {
-          denied: `${DRIVE_ARGUMENT}: the mission holds ${drives.length} drives; name one (alice~acme.com).`,
+          denied: `${DRIVE_ARGUMENT}: the mission holds ${drives.length} drives or folders; name one (${drives.map((d) => d.ref).join(', ')}).`,
         };
   }
   const ref = driveRefFromArgument(value);
   if (ref === null) {
-    return { denied: `${DRIVE_ARGUMENT}: expected a drive ref (alice~acme.com) or an address.` };
+    return {
+      denied: `${DRIVE_ARGUMENT}: expected a ref of the mission (alice~acme.com, or alice~acme.com/<folder id>).`,
+    };
   }
   const drive = drives.find((d) => d.ref === ref);
   return drive
     ? { drive }
-    : { denied: `${DRIVE_ARGUMENT}: drive '${ref}' is not a drive of this mission.` };
+    : { denied: `${DRIVE_ARGUMENT}: '${ref}' is not a drive or folder of this mission.` };
 }
 
 export function readDriveCall(
@@ -75,12 +83,16 @@ export function readDriveCall(
   }
   const resolved = resolveDrive(args[DRIVE_ARGUMENT], resources);
   if ('denied' in resolved) return resolved;
+  const scope = splitRef(resolved.drive.ref).folder;
+  if (scope !== null && (fileId(scope) === null || scope === ROOT_FOLDER)) {
+    return { denied: `${DRIVE_ARGUMENT}: '${resolved.drive.ref}' names no folder.` };
+  }
 
   const folderArg = tool === TOOL.createFolder ? 'parentId' : 'folderId';
   let folder: string | null = null;
   if (tool === TOOL.listFolder || tool === TOOL.uploadFile || tool === TOOL.createFolder) {
     const raw = args[folderArg];
-    folder = raw === undefined ? ROOT_FOLDER : fileId(raw);
+    folder = raw === undefined ? (scope ?? ROOT_FOLDER) : fileId(raw);
     if (folder === null) return { denied: `${folderArg}: expected a folder id or 'root'.` };
   }
   let file: string | null = null;
@@ -131,6 +143,7 @@ export function readDriveCall(
     call: {
       tool,
       drive: resolved.drive,
+      scope,
       folder,
       file,
       query,

@@ -64,14 +64,25 @@ export function driveRefOf(address: string): string {
   return address.replace('@', '~');
 }
 
-/** A drive ref as an agent writes it: the ref itself, or the account's address. */
+/**
+ * A resource ref as an agent writes it: the drive's ref or the account's
+ * address, then for a folder `/` and its item id, its `!` written `.` or not
+ * (alice~contoso.com/D4648F06C91D9D3D.54927). Answered in the ref's spelling.
+ */
 export function driveRefFromArgument(value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  if (value.includes('@')) {
-    const address = accountAddress(value);
-    return address === null ? null : driveRefOf(address);
+  const slash = value.indexOf('/');
+  const account = slash === -1 ? value : value.slice(0, slash);
+  let ref: string | null;
+  if (account.includes('@')) {
+    const address = accountAddress(account);
+    ref = address === null ? null : driveRefOf(address);
+  } else {
+    ref = isAddressLike(account, '~') ? account : null;
   }
-  return isAddressLike(value, '~') ? value : null;
+  if (ref === null || slash === -1) return ref;
+  const folder = itemId(value.slice(slash + 1).replaceAll('.', '!'));
+  return folder === null || folder === 'root' ? null : `${ref}/${folder.replaceAll('!', '.')}`;
 }
 
 // eslint-disable-next-line no-control-regex -- control characters are what this refuses

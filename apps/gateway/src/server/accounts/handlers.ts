@@ -618,11 +618,29 @@ export function createAccountHandlers(deps: AccountHandlerDeps): AccountHandlers
       if (!form) return notAFormResponse();
       try {
         await deps.accounts.setSettings(who.actor, accountId, prefixedFields(form, SETTING_PREFIX));
-        return await redirectWithNotice(who.principal, accountPath(accountId), {
-          tone: 'success',
-          title: 'Settings saved',
-          lines: ['They apply from the next call; nothing to refresh, no key to paste again.'],
-        });
+        // A setting may shape what discovery finds (the folders of a drive, ADR
+        // drive-folder-is-a-resource-proven-by-its-parents): the account is refreshed at once.
+        const discovery = await deps.accounts.discover(who.actor, accountId);
+        return await redirectWithNotice(
+          who.principal,
+          accountPath(accountId),
+          discovery.ok
+            ? {
+                tone: 'success',
+                title: 'Settings saved',
+                lines: [
+                  `They apply from the next call, with no key to paste again. ${countLabel(discovery.count)} found.`,
+                ],
+              }
+            : {
+                tone: 'warning',
+                title: 'Settings saved, refresh failed',
+                lines: [
+                  discovery.error ?? 'The service gave no reason.',
+                  'The next call reads the new settings; the resources found before are unchanged.',
+                ],
+              },
+        );
       } catch (err) {
         const missing = err instanceof ConnectError && err.code === 'not-found';
         return redirectWithNotice(

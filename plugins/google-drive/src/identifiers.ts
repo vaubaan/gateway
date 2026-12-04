@@ -60,14 +60,24 @@ export function driveRefOf(address: string): string {
   return address.replace('@', '~');
 }
 
-/** A drive ref as an agent writes it: the ref itself, or the account's address. */
+/**
+ * A resource ref as an agent writes it: the drive's ref or the account's
+ * address, then for a folder `/` and its id (alice~acme.com/1A2b3C).
+ */
 export function driveRefFromArgument(value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  if (value.includes('@')) {
-    const address = accountAddress(value);
-    return address === null ? null : driveRefOf(address);
+  const slash = value.indexOf('/');
+  const account = slash === -1 ? value : value.slice(0, slash);
+  let ref: string | null;
+  if (account.includes('@')) {
+    const address = accountAddress(account);
+    ref = address === null ? null : driveRefOf(address);
+  } else {
+    ref = isAddressLike(account, '~') ? account : null;
   }
-  return isAddressLike(value, '~') ? value : null;
+  if (ref === null || slash === -1) return ref;
+  const folder = fileId(value.slice(slash + 1));
+  return folder === null || folder === 'root' ? null : `${ref}/${folder}`;
 }
 
 // eslint-disable-next-line no-control-regex -- control characters are what this refuses

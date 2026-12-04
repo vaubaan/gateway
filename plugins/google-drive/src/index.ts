@@ -8,7 +8,9 @@
  *
  * Credential : `oauth2` whose client is the instance's source for `google`
  * (`broker: { provider: 'google' }`). Discovery yields one resource per
- * account: its drive. The YAML catalog is loaded here, once, at import.
+ * account, its drive, or one per folder the owner names in the `folders`
+ * setting (ADR drive-folder-is-a-resource-proven-by-its-parents). The YAML
+ * catalog is loaded here, once, at import.
  */
 
 import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
@@ -18,6 +20,7 @@ import { googleDriveCredential } from './credential.ts';
 import { googleDriveDataModel } from './data-model.ts';
 import { googleDriveExamples } from './examples.ts';
 import { discoverGoogleDriveResources, executeGoogleDrive } from './execute.ts';
+import { googleDriveAccountSettings } from './folders.ts';
 import { GOOGLE_DRIVE_ICON, GOOGLE_DRIVE_ICON_COLOR } from './icon.ts';
 import { EXCLUDED_TOOLS, SERVICE_ID } from './identity.ts';
 import { googleDriveToolTitles, googleDriveTools } from './tools.ts';
@@ -31,13 +34,13 @@ export const googleDrivePlugin = definePlugin({
   displayName: 'Google Drive',
   icon: GOOGLE_DRIVE_ICON,
   iconColor: GOOGLE_DRIVE_ICON_COLOR,
-  resourceNoun: { one: 'drive', other: 'drives' },
+  resourceNoun: { one: 'drive or folder', other: 'drives or folders' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.1.0',
+  version: '0.2.0',
   description:
     "Google Drive through Google's Drive API: list folders, search and read files (Docs, Sheets and Slides as text), upload new files and create folders. No sharing, no deletion.",
   summary:
-    "One account is one Google account, signed in at Google with nothing to create or paste; one resource is its drive: everything the account can open. A mission reads what files are called and what they hold as two permissions, and creating folders and uploading files as two more; nothing is shared or deleted. Until Google reviews Vaubaan's access to Drive, Google's consent screen warns that the app is unverified.",
+    "One account is one Google account, signed in at Google with nothing to create or paste; one resource is its drive, everything the account can open, or, once the owner names folders in the account's settings, one resource per folder, every call proven under it. A mission reads what files are called and what they hold as two permissions, and creating folders and uploading files as two more; nothing is shared or deleted. Until Google reviews Vaubaan's access to Drive, Google's consent screen warns that the app is unverified.",
   manualRevocation:
     "In your Google account, open Security, then 'Third-party apps with account access', and remove the app this gateway signed you in with.",
   docsUrl: 'https://github.com/vaubaan/gateway/blob/main/docs/handbook/services/google-drive.md',
@@ -48,6 +51,7 @@ export const googleDrivePlugin = definePlugin({
   dataModel: googleDriveDataModel,
   catalog: googleDriveCatalog.catalog,
   credential: googleDriveCredential,
+  accountSettings: googleDriveAccountSettings,
   classify: classifyGoogleDrive,
   execute: executeGoogleDrive,
   discoverResources: discoverGoogleDriveResources,
@@ -59,12 +63,28 @@ export default googleDrivePlugin;
 export { classifyGoogleDrive, googleDriveDataModel, googleDriveTools, googleDriveToolTitles };
 export { NO_DRIVE, readDriveCall, resolveDrive, type DriveCall } from './call.ts';
 export { REQUIRED_SCOPES, googleDriveCredential, missingScopes } from './credential.ts';
-export { EXAMPLE_DRIVE, EXAMPLE_OTHER_DRIVE, googleDriveExamples } from './examples.ts';
+export {
+  FOLDERS_SETTING,
+  allowedFolders,
+  folderIdOfEntry,
+  folderRefOf,
+  googleDriveAccountSettings,
+  readFolders,
+  splitRef,
+} from './folders.ts';
+export { MAX_FOLDER_DEPTH, Placer } from './place.ts';
+export {
+  EXAMPLE_DRIVE,
+  EXAMPLE_FOLDER,
+  EXAMPLE_OTHER_DRIVE,
+  googleDriveExamples,
+} from './examples.ts';
 export {
   FILE_FIELDS,
   discoverGoogleDriveResources,
   executeGoogleDrive,
   multipartBody,
+  outsideFolder,
   queryLiteral,
 } from './execute.ts';
 export {
