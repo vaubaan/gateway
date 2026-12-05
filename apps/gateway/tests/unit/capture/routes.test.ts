@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { LEFT_OUT, matchRoute, ROUTES, screenKey } from '../../capture/routes';
+import { LEFT_OUT, matchRoute, mayRequest, ROUTES, screenKey } from '../../capture/routes';
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), '../../../src/app');
 
@@ -69,6 +69,29 @@ describe('the capture opens the console pages and nothing else', () => {
       '/api/requests',
     ]) {
       expect(matchRoute(path), path).toBeNull();
+    }
+  });
+
+  it('lets a page load its static files and other pages, and refuses every other GET', () => {
+    for (const path of [
+      '/_next/static/chunks/app.js',
+      '/favicon.ico',
+      '/missions',
+      '/accounts/abc',
+    ]) {
+      expect(mayRequest(path), path).toBe(true);
+    }
+    for (const path of [
+      '/auth/logout',
+      '/connections/callback/github',
+      '/oauth/loopback',
+      '/r/abc',
+      '/missions/abc/claude-desktop.mcpb',
+      '/admin/identity-provider/idp/test',
+      '/api/requests',
+      '/api/accounts/refresh',
+    ]) {
+      expect(mayRequest(path), path).toBe(false);
     }
   });
 

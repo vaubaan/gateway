@@ -4,8 +4,10 @@
  *
  * Read-only is held by the browser, not by good intentions: every request but a GET or a
  * HEAD is refused before it leaves (the refused ones are written in the index, so a page that
- * tries to write on load is named), a request to another origin is refused, and the crawler
- * follows only the paths of `ROUTES`. What a page's own server code does on a GET is the
+ * tries to write on load is named), a request to another origin is refused, a GET that is
+ * neither a console page nor a static file is refused (`mayRequest`), and the crawler follows
+ * only the paths of `ROUTES`. The controls of each page are opened by `controls.ts`, under the
+ * same refusals. What a page's own server code does on a GET is the
  * gateway's: no page of the console writes on a read (checked against the demo's store,
  * handbook screen-capture).
  */
@@ -14,14 +16,8 @@ import { join } from 'node:path';
 
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 
-import {
-  DIALOGS,
-  matchRoute,
-  ROUTES,
-  screenKey,
-  type DialogOpener,
-  type RoutePattern,
-} from './routes';
+import { explore, type ControlNote } from './controls';
+import { matchRoute, mayRequest, ROUTES, screenKey, type RoutePattern } from './routes';
 
 export type Theme = 'light' | 'dark';
 
@@ -38,6 +34,8 @@ export interface CaptureOptions {
   readonly video: boolean;
   /** Only the patterns that match (a substring of the pattern), for a quick run. */
   readonly only: string | null;
+  /** The pages alone, without opening their controls. */
+  readonly pagesOnly: boolean;
   readonly log: (line: string) => void;
 }
 
@@ -52,7 +50,10 @@ export interface Shot {
   readonly landed: string;
   readonly status: number | null;
   readonly title: string;
-  readonly dialog: string | null;
+  /** The control this picture shows (`dialog: Setup kit`, `select: Environment`); null for the page. */
+  readonly control: string | null;
+  /** The options the control offers, the selected one marked `●`. */
+  readonly options: readonly string[];
   readonly width: number;
   readonly theme: Theme;
   readonly audience: RoutePattern['audience'];
@@ -96,6 +97,12 @@ async function readOnlyContext(
   await context.addCookies([
     { name: 'vaubaan_theme', value: theme, url: origin.origin, sameSite: 'Lax' },
   ]);
+  // Every page starts as a first visit: a choice a control made in the browser (a section
+  // remembered open) does not follow into the next pictures.
+  passTheme.set(context, theme);
+  await context.addInitScript(
+    'try { localStorage.clear(); sessionStorage.clear(); } catch { /* opaque origin */ }',
+  );
   await context.route('**/*', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -111,13 +118,28 @@ async function readOnlyContext(
       await route.abort('blockedbyclient');
       return;
     }
+    if (sameOrigin && !mayRequest(url.pathname)) {
+      refused.push(`${method} ${url.pathname} (not a page)`);
+      await route.abort('blockedbyclient');
+      return;
+    }
     await route.continue();
   });
   return context;
 }
 
+/** The theme of each pass's browser, set again before each page. */
+const passTheme = new WeakMap<BrowserContext, Theme>();
+
 /** Opens a path and waits until it is drawn with its fonts. */
 async function open(page: Page, origin: string, path: string): Promise<number | null> {
+  // The pass's theme again: a theme picked by a control stays in the browser otherwise.
+  const theme = passTheme.get(page.context());
+  if (theme) {
+    await page
+      .context()
+      .addCookies([{ name: 'vaubaan_theme', value: theme, url: origin, sameSite: 'Lax' }]);
+  }
   const response = await page.goto(new URL(path, origin).href, { waitUntil: 'load' });
   await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => undefined);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -202,37 +224,6 @@ async function discover(
   return targets;
 }
 
-/**
- * Presses the button that opens `dialog`, takes the dialog and leaves it open for the caller to
- * close. Only a button whose name is exactly the opener's, and never a submit button.
- */
-async function openDialog(
-  page: Page,
-  options: CaptureOptions,
-  folder: string,
-  name: string,
-  dialog: DialogOpener,
-): Promise<{ file: string; title: string; dialog: string } | null> {
-  const button = page.getByRole('button', { name: dialog.button, exact: true }).first();
-  if ((await button.count()) === 0 || !(await button.isVisible())) return null;
-  if ((await button.getAttribute('type')) === 'submit') {
-    throw new Error(`"${dialog.button}" is a submit button: not pressed`);
-  }
-  await button.click({ timeout: 5_000 });
-  const shown = page.getByRole('dialog').first();
-  await shown.waitFor({ state: 'visible', timeout: 5_000 });
-  await page.waitForTimeout(300);
-  const file = join(folder, `${name}--${dialog.name}.png`);
-  // The window only: a dialog and its backdrop are fixed to it, not to the page.
-  await page.screenshot({ path: join(options.outDir, file) });
-  const heading = await shown
-    .getByRole('heading')
-    .first()
-    .innerText({ timeout: 2_000 })
-    .catch(() => dialog.name);
-  return { file, title: heading.trim(), dialog: dialog.name };
-}
-
 /** Takes every target at one width and theme; returns what it took. */
 async function pass(
   browser: Browser,
@@ -241,7 +232,7 @@ async function pass(
   targets: readonly Target[] | null,
   width: number,
   theme: Theme,
-): Promise<{ shots: Shot[]; targets: readonly Target[] }> {
+): Promise<{ shots: Shot[]; notes: ControlNote[]; targets: readonly Target[] }> {
   const folder = `${audience}-${width}-${theme}`;
   const dir = join(options.outDir, folder);
   mkdirSync(dir, { recursive: true });
@@ -263,6 +254,9 @@ async function pass(
 
   const list = targets ?? (await discover(page, options, audience));
   const shots: Shot[] = [];
+  const notes: ControlNote[] = [];
+  // The controls already taken, by pattern: twelve missions show one Setup kit.
+  const seen = new Map<string, Set<string>>();
   for (const target of list) {
     refused.length = 0;
     errors.length = 0;
@@ -291,7 +285,8 @@ async function pass(
         landed,
         status,
         title,
-        dialog: null,
+        control: null,
+        options: [],
         refused: [...refused],
         errors: [...errors],
       });
@@ -306,44 +301,58 @@ async function pass(
         landed,
         status,
         title,
-        dialog: null,
+        control: null,
+        options: [],
         refused: [...refused],
         errors: [...errors, 'not captured'],
       });
       continue;
     }
-    for (const dialog of DIALOGS.filter((d) => d.pattern === target.route.pattern)) {
-      refused.length = 0;
-      try {
-        const shot = await openDialog(page, options, folder, name, dialog);
-        if (shot)
-          shots.push({
-            ...base,
-            ...shot,
-            landed,
-            status,
-            refused: [...refused],
-            errors: [...errors],
-          });
-      } catch (err) {
-        options.log(
-          `  ${target.key} (${dialog.name}): ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`,
-        );
+    // A page that sent the browser elsewhere has no control of its own to open.
+    if (options.pagesOnly || landed !== target.key || status !== 200) continue;
+    refused.length = 0;
+    errors.length = 0;
+    const taken = seen.get(target.route.pattern) ?? new Set<string>();
+    seen.set(target.route.pattern, taken);
+    try {
+      const found = await explore({
+        page,
+        outDir: options.outDir,
+        folder,
+        name,
+        path: target.key,
+        pattern: target.route.pattern,
+        reload: async () => {
+          await open(page, options.origin, target.key);
+        },
+        refused,
+        seen: taken,
+      });
+      notes.push(...found.notes);
+      for (const shot of found.shots) {
+        shots.push({ ...base, ...shot, landed, status, errors: [...errors] });
       }
-      await page.keyboard.press('Escape').catch(() => undefined);
+    } catch (err) {
+      options.log(
+        `  ${target.key} (controls): ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`,
+      );
     }
   }
   await context.close();
-  return { shots, targets: list };
+  return { shots, notes, targets: list };
 }
 
 /** Runs every pass and writes the index (`index.json`, `index.md`). */
-export async function capture(browser: Browser, options: CaptureOptions): Promise<Shot[]> {
+export async function capture(
+  browser: Browser,
+  options: CaptureOptions,
+): Promise<{ shots: Shot[]; notes: PassNote[] }> {
   mkdirSync(options.outDir, { recursive: true });
   const audiences: RoutePattern['audience'][] = options.storageState
     ? ['public', 'signed-in']
     : ['public'];
   const shots: Shot[] = [];
+  const notes: PassNote[] = [];
   for (const audience of audiences) {
     let targets: readonly Target[] | null = null;
     for (const theme of options.themes) {
@@ -352,19 +361,30 @@ export async function capture(browser: Browser, options: CaptureOptions): Promis
         const done = await pass(browser, options, audience, targets, width, theme);
         targets = done.targets;
         shots.push(...done.shots);
+        notes.push(...done.notes.map((note) => ({ ...note, width, theme })));
         // Written after each pass: a run stopped halfway keeps what it took.
-        writeIndex(options, shots);
+        writeIndex(options, shots, notes);
       }
     }
   }
-  writeIndex(options, shots);
-  return shots;
+  writeIndex(options, shots, notes);
+  return { shots, notes };
 }
 
-function writeIndex(options: CaptureOptions, shots: readonly Shot[]): void {
+/** A control as the index lists it, with the pass it was opened in. */
+export interface PassNote extends ControlNote {
+  readonly width: number;
+  readonly theme: Theme;
+}
+
+function writeIndex(
+  options: CaptureOptions,
+  shots: readonly Shot[],
+  notes: readonly PassNote[],
+): void {
   writeFileSync(
     join(options.outDir, 'index.json'),
-    `${JSON.stringify({ origin: options.origin, taken_at: new Date().toISOString(), shots }, null, 2)}\n`,
+    `${JSON.stringify({ origin: options.origin, taken_at: new Date().toISOString(), shots, controls: notes }, null, 2)}\n`,
   );
   const cell = (text: string): string => text.replace(/\|/g, '\\|').replace(/\n/g, ' ');
   const lines = [
@@ -372,7 +392,7 @@ function writeIndex(options: CaptureOptions, shots: readonly Shot[]): void {
     '',
     `${shots.length} pictures, taken ${new Date().toISOString()}.`,
     '',
-    '| Picture | Page | Path | Linked from | Dialog | Width | Theme | Landed | Status | Refused | Errors |',
+    '| Picture | Page | Path | Linked from | Control | Width | Theme | Landed | Status | Refused | Errors |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     ...shots
       .map((s) =>
@@ -381,7 +401,7 @@ function writeIndex(options: CaptureOptions, shots: readonly Shot[]): void {
           `\`${s.pattern}\``,
           `\`${cell(s.path)}\``,
           s.from ? `\`${cell(s.from)}\`` : '',
-          s.dialog ?? '',
+          cell(s.control ?? ''),
           String(s.width),
           s.theme,
           s.landed === s.path ? '' : `\`${cell(s.landed)}\``,
@@ -391,6 +411,19 @@ function writeIndex(options: CaptureOptions, shots: readonly Shot[]): void {
         ].join(' | '),
       )
       .map((row) => `| ${row} |`),
+    '',
+    '## Controls',
+    '',
+    `${notes.length} controls opened or left, with what each gave.`,
+    '',
+    '| Path | Kind | Control | Options | Result | Width | Theme |',
+    '| --- | --- | --- | --- | --- | --- | --- |',
+    ...notes.map(
+      (n) =>
+        `| \`${cell(n.path)}\` | ${cell(n.kind)} | ${cell(n.name)} | ${cell(n.options.join(' · '))} | ${
+          n.file ? `[${cell(n.outcome)}](${n.file})` : cell(n.outcome)
+        } | ${n.width} | ${n.theme} |`,
+    ),
     '',
   ];
   writeFileSync(join(options.outDir, 'index.md'), lines.join('\n'));

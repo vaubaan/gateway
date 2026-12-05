@@ -139,22 +139,20 @@ export const LEFT_OUT: Readonly<Record<string, string>> = {
   '/sign-in-account/reset': 'reachable only with the link of a reset mail',
 };
 
-/**
- * Dialogs opened on top of a page: a button that opens one and posts nothing. The capture
- * presses it, takes the dialog, then presses Escape. Any request but a read is refused by the
- * browser all along anyway (`capture.ts`).
- */
-export interface DialogOpener {
-  readonly pattern: string;
-  /** The accessible name of the button that opens it, exactly. */
-  readonly button: string;
-  readonly name: string;
-}
+/** Static files a page loads: the build's bundles, fonts and pictures. */
+const STATIC_FILE = /\.(css|js|mjs|map|woff2?|ttf|png|svg|ico|jpe?g|webp|gif|avif|webmanifest)$/;
 
-export const DIALOGS: readonly DialogOpener[] = [
-  { pattern: '/missions/:id', button: 'Setup kit', name: 'setup-kit' },
-  { pattern: '/missions/new', button: '+ Add an account', name: 'add-an-account' },
-];
+/**
+ * Whether a page may make a same-origin `GET` to `pathname`: a console page of `ROUTES` (a
+ * document, or its React Server Components payload), or a static file. Anything else, an API,
+ * a route handler that acts on a `GET` (sign-in, an OAuth callback, `/r/*`, a download), is
+ * refused by the capture's browser, whatever pressed it.
+ */
+export function mayRequest(pathname: string): boolean {
+  if (pathname.startsWith('/_next/')) return true;
+  if (STATIC_FILE.test(pathname)) return true;
+  return matchRoute(pathname) !== null;
+}
 
 /** The pattern a path matches, or null when the tool must not open it. */
 export function matchRoute(pathname: string): RoutePattern | null {

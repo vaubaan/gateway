@@ -11,6 +11,7 @@
  *   --themes light,dark        default light
  *   --only <text>              only the page patterns containing it (`/missions`)
  *   --video                    keep a video of each pass, for a demo
+ *   --pages-only               the pages alone, without opening their controls
  *
  * Without a session it takes the public pages only. Lives under `tests/`: never in the image.
  */
@@ -45,6 +46,7 @@ async function main(): Promise<void> {
       themes: { type: 'string' },
       only: { type: 'string' },
       video: { type: 'boolean', default: false },
+      'pages-only': { type: 'boolean', default: false },
     },
   });
   if (!values.origin || !values.out) {
@@ -80,7 +82,7 @@ async function main(): Promise<void> {
       sessionFromCookie(origin, values['session-cookie'], statePath);
       storageState = statePath;
     }
-    const shots = await capture(browser, {
+    const { shots, notes } = await capture(browser, {
       origin,
       storageState,
       widths,
@@ -88,11 +90,12 @@ async function main(): Promise<void> {
       outDir,
       video: values.video ?? false,
       only: values.only ?? null,
+      pagesOnly: values['pages-only'] ?? false,
       log: say,
     });
     const refused = shots.filter((s) => s.refused.length > 0).length;
     const away = shots.filter((s) => s.landed !== s.path).length;
-    say(`${shots.length} pictures in ${outDir} (index.md).`);
+    say(`${shots.length} pictures in ${outDir} (index.md), ${notes.length} controls listed.`);
     if (refused > 0) say(`${refused} pictures of pages that tried to write: see "Refused".`);
     if (away > 0) say(`${away} pages sent the browser elsewhere: see "Landed".`);
   } finally {
