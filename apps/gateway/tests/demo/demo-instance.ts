@@ -62,6 +62,8 @@ export interface DemoOptions {
   readonly keepStore?: boolean;
   /** Progress lines while the instance starts. */
   readonly progress?: (line: string) => void;
+  /** Nobody signed up, nothing seeded: the gateway as at its first start (`DEMO_EMPTY=1`). */
+  readonly empty?: boolean;
 }
 
 export interface RunningDemo {
@@ -75,7 +77,8 @@ export interface RunningDemo {
   readonly kept: boolean;
   readonly root: GatewayRoot;
   readonly services: DemoServices;
-  readonly seeded: SeedSummary;
+  /** `null` on an empty demo. */
+  readonly seeded: SeedSummary | null;
   close(): Promise<void>;
 }
 
@@ -252,8 +255,12 @@ export async function startDemo(options: DemoOptions): Promise<RunningDemo> {
     // people sign in without the gateway's code — Alice, an administrator, gives it
     // (ADR administrators-live-in-the-instance §7).
     await root.auth.signInProviders.setWaiver('idp', 'always');
-    progress('seeding people, accounts, missions and calls');
-    const seeded = await seedDemo({ root, idp, services });
+    let seeded: SeedSummary | null = null;
+    if (options.empty) progress('nobody signed up, nothing seeded (DEMO_EMPTY=1)');
+    else {
+      progress('seeding people, accounts, missions and calls');
+      seeded = await seedDemo({ root, idp, services });
+    }
     // The seed answered Alice's second factor with a secret nobody keeps: she enrols her
     // own at her first sign-in in the browser.
     for (const user of await root.store.users.list())

@@ -17,7 +17,7 @@ deployed.
 
 ## Start here
 
-- [`main.ts`](../../apps/gateway/tests/demo/main.ts) — the command: guards, build, global `fetch` guard, start, tour (`DEMO_PORT`, `DEMO_KEEP`, `DEMO_SKIP_BUILD`).
+- [`main.ts`](../../apps/gateway/tests/demo/main.ts) — the command: guards, build, global `fetch` guard, start, tour (`DEMO_PORT`, `DEMO_KEEP`, `DEMO_SKIP_BUILD`, `DEMO_EMPTY`).
 - [`demo-instance.ts`](../../apps/gateway/tests/demo/demo-instance.ts) — `startDemo()`: in-memory configuration, the composition root through its existing `RootDeps`, seed, then Next.
 - [`services.ts`](../../apps/gateway/tests/demo/services.ts) — every simulated service route.
 - [`seed.ts`](../../apps/gateway/tests/demo/seed.ts), [`people.ts`](../../apps/gateway/tests/demo/people.ts), [`tour.ts`](../../apps/gateway/tests/demo/tour.ts) — who signs in, what exists, what the command prints.
@@ -43,6 +43,7 @@ deployed.
 ## Procedures
 
 - **Add a simulated endpoint**: one route in `services.ts`, the URL read off the plugin that calls it.
+- **The gateway at its first start**: `DEMO_EMPTY=1 npm run demo` seeds nothing: nobody signed up, no account, no mission. Alice stays named administrator by the configuration, so the first one to sign in as her meets the empty lists and the administration with only her in it.
 - **A picture of every screen** of the running demo: `npm run capture -- --demo alice` (handbook [screen-capture](screen-capture.md)).
 - The browser tests' ephemeral instance ([`ephemeral-instance.ts`](../../apps/gateway/tests/e2e/ephemeral-instance.ts)) is the same construction on the standalone `server.js`; keep the two in step.
 

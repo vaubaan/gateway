@@ -14,7 +14,8 @@ export interface TourInput {
   readonly port: number;
   /** Name of this machine, for the `ssh -L` line. */
   readonly host: string;
-  readonly seeded: SeedSummary;
+  /** `null` on an empty demo (`DEMO_EMPTY=1`). */
+  readonly seeded: SeedSummary | null;
   readonly directory: string;
   readonly kept: boolean;
 }
@@ -73,8 +74,31 @@ export function whoseTokenCommand(origin: string, variable: string): string {
   return `curl -sS ${origin}/mcp/catalog -H "Authorization: Bearer $${variable}"`;
 }
 
+/** The tour of an empty demo: nobody signed up yet, so only where to start. */
+function emptyTourText(input: TourInput): string {
+  const { origin, port } = input;
+  return `
+${frame(DEMO_BANNER)}
+
+Open        ${origin}
+            Chrome and Firefox accept the session cookie (marked Secure) on
+            http://localhost. Safari does not: use Chrome or Firefox.
+From another machine, forward the port and open the same URL there:
+            ssh -L ${port}:localhost:${port} ${input.host}
+
+Empty (DEMO_EMPTY=1): nobody has signed up, nothing is connected, no mission
+exists. The first person to sign in on the sign-in page meets every list empty;
+${DEMO_PEOPLE[0]?.name ?? 'Alice'} is named administrator by the configuration.
+
+Data        ${input.directory}
+            ${input.kept ? 'kept on exit (DEMO_KEEP=1).' : 'deleted on exit (DEMO_KEEP=1 keeps it).'}
+Stop        Ctrl-C
+`;
+}
+
 export function tourText(input: TourInput): string {
   const { origin, port, seeded } = input;
+  if (seeded === null) return emptyTourText(input);
   const accounts = DEMO_PEOPLE.map(
     (person) => `  ${person.name.padEnd(6)} ${person.tagline}\n         sees ${person.sees}`,
   ).join('\n');

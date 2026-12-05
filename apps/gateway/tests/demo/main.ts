@@ -5,6 +5,7 @@
  *   DEMO_PORT=<port>      listen on another port (default 3210)
  *   DEMO_KEEP=1           keep the SQLite file and the log on exit
  *   DEMO_SKIP_BUILD=1     serve the existing build as it is, whatever it was built from
+ *   DEMO_EMPTY=1          nobody signed up, nothing seeded: the gateway at its first start
  *
  * The application is built on the first start and again only when a file a
  * build reads has changed since (`build-stamp.ts`).
@@ -100,6 +101,7 @@ async function main(): Promise<void> {
     demo = await startDemo({
       port,
       keepStore: process.env.DEMO_KEEP === '1',
+      empty: process.env.DEMO_EMPTY === '1',
       progress: (line) => say(`  … ${line}`),
     });
   } catch (err) {
