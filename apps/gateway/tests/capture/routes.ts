@@ -7,6 +7,8 @@
  * A new page of the console joins this list (`capture-routes.test.ts` holds it against the
  * pages of the app).
  */
+import { LOGIN_ERROR_CODES } from '../../src/server/auth/errors';
+import { INSTALL_WORDS } from '../../src/lib/vocabulary/settings';
 
 /** One console page. `:x` stands for one path segment. */
 export interface RoutePattern {
@@ -20,7 +22,17 @@ export interface RoutePattern {
   readonly keep?: readonly string[];
   /** Opened directly, without a link leading there: a static page, or a public one. */
   readonly seed?: string;
+  /**
+   * States the page draws from its address: a form's result the server writes in its redirect
+   * (`error=login-expired`). Each is opened once, on the first path of the pattern; its
+   * parameters are kept.
+   */
+  readonly states?: readonly string[];
 }
+
+/** Each code, as the search string `<name>=<code>`. */
+const each = (name: string, codes: readonly string[]): string[] =>
+  codes.map((code) => `${name}=${code}`);
 
 const EACH = Number.POSITIVE_INFINITY;
 /** Missions, accounts, requests: enough to see their states without capturing hundreds. */
@@ -30,7 +42,15 @@ export const ROUTES: readonly RoutePattern[] = [
   // Signed in.
   { pattern: '/', audience: 'signed-in', limit: 1, seed: '/' },
   { pattern: '/waiting', audience: 'signed-in', limit: 1, seed: '/waiting' },
-  { pattern: '/waiting/:id', audience: 'signed-in', limit: SOME },
+  {
+    pattern: '/waiting/:id',
+    audience: 'signed-in',
+    limit: SOME,
+    states: [
+      'decided=1',
+      ...each('problem', ['invalid-amount', 'invalid-expiry', 'mission-expired', 'limit-reached']),
+    ],
+  },
   { pattern: '/missions', audience: 'signed-in', limit: 1, seed: '/missions' },
   { pattern: '/missions/new', audience: 'signed-in', limit: 1, seed: '/missions/new' },
   { pattern: '/missions/:id', audience: 'signed-in', limit: SOME },
@@ -38,7 +58,13 @@ export const ROUTES: readonly RoutePattern[] = [
   { pattern: '/missions/:id/activity', audience: 'signed-in', limit: SOME },
   { pattern: '/accounts', audience: 'signed-in', limit: 1, seed: '/accounts' },
   { pattern: '/accounts/new', audience: 'signed-in', limit: 1, seed: '/accounts/new' },
-  { pattern: '/accounts/new/:service', audience: 'signed-in', limit: EACH },
+  {
+    pattern: '/accounts/new/:service',
+    audience: 'signed-in',
+    limit: EACH,
+    // `INSTALL_PROBLEM_PARAM` of `server/plugins/handlers.ts`, a module too heavy to import here.
+    states: each('install_problem', ['archive-invalid']),
+  },
   { pattern: '/accounts/:id', audience: 'signed-in', limit: EACH },
   { pattern: '/accounts/:id/share', audience: 'signed-in', limit: SOME },
   { pattern: '/activity', audience: 'signed-in', limit: 1, seed: '/activity' },
@@ -70,15 +96,28 @@ export const ROUTES: readonly RoutePattern[] = [
     audience: 'signed-in',
     limit: 1,
     seed: '/admin/identity-provider',
+    // The name of a sign-in provider: what the server writes after the act.
+    states: ['saved=1', 'enabled=example', 'disabled=example', 'removed=example&people=2'],
   },
   {
     pattern: '/admin/identity-provider/new',
     audience: 'signed-in',
-    limit: 1,
+    limit: EACH,
+    // One form per kind of provider: Google, Entra ID, GitHub, any OpenID Connect, local.
+    keep: ['kind'],
     seed: '/admin/identity-provider/new',
   },
   { pattern: '/admin/identity-provider/:id', audience: 'signed-in', limit: SOME },
-  { pattern: '/admin/plugins', audience: 'signed-in', limit: 1, seed: '/admin/plugins' },
+  {
+    pattern: '/admin/plugins',
+    audience: 'signed-in',
+    limit: 1,
+    seed: '/admin/plugins',
+    states: [
+      ...each('done', Object.keys(INSTALL_WORDS.done)),
+      ...each('problem', Object.keys(INSTALL_WORDS.problems)),
+    ],
+  },
   {
     pattern: '/admin/plugins/catalog',
     audience: 'signed-in',
@@ -102,13 +141,20 @@ export const ROUTES: readonly RoutePattern[] = [
   },
 
   // Anybody: opened in a browser that holds no session.
-  { pattern: '/login', audience: 'public', limit: 1, seed: '/login' },
+  {
+    pattern: '/login',
+    audience: 'public',
+    limit: 1,
+    seed: '/login',
+    states: each('error', LOGIN_ERROR_CODES),
+  },
   {
     pattern: '/login/elsewhere',
     audience: 'public',
     limit: 1,
     keep: ['outcome'],
     seed: '/login/elsewhere?outcome=done',
+    states: each('outcome', ['pending', 'expired', 'not-invited']),
   },
   {
     pattern: '/sign-in-account/create',
@@ -176,7 +222,11 @@ export function matchRoute(pathname: string): RoutePattern | null {
 /** The path and the kept search parameters: what makes a screen distinct. */
 export function screenKey(url: URL, route: RoutePattern): string {
   const kept = new URLSearchParams();
-  for (const name of route.keep ?? []) {
+  const names = new Set([
+    ...(route.keep ?? []),
+    ...(route.states ?? []).flatMap((state) => [...new URLSearchParams(state).keys()]),
+  ]);
+  for (const name of names) {
     const value = url.searchParams.get(name);
     if (value !== null) kept.set(name, value);
   }

@@ -208,16 +208,40 @@ async function discover(
     targets.push({ key, route, from });
     queue.push(key);
   };
+  // The states a page draws from its address, on the first path of its pattern only: they
+  // lead nowhere new.
+  const withStates = new Set<string>();
+  const addStates = (key: string, route: RoutePattern): void => {
+    if (withStates.has(route.pattern)) return;
+    withStates.add(route.pattern);
+    const path = new URL(key, options.origin).pathname;
+    for (const state of route.states ?? []) {
+      const stateKey = screenKey(new URL(`${path}?${state}`, options.origin), route);
+      if (seen.has(stateKey)) continue;
+      seen.add(stateKey);
+      targets.push({ key: stateKey, route, from: key });
+    }
+  };
 
   for (const route of ROUTES) {
     if (route.seed) consider(new URL(route.seed, options.origin), null);
   }
   // Public pages are not crawled: their links lead to a sign-in.
-  if (audience === 'public') return targets;
+  if (audience === 'public') {
+    for (const target of [...targets]) addStates(target.key, target.route);
+    return targets;
+  }
 
   while (queue.length > 0) {
     const key = queue.shift()!;
-    await open(page, options.origin, key);
+    const route = matchRoute(new URL(key, options.origin).pathname)!;
+    const status = await open(page, options.origin, key);
+    // Only where the person sees the page: not "You do not administer this gateway".
+    const shown =
+      status === 200 &&
+      new URL(page.url()).pathname === new URL(key, options.origin).pathname &&
+      (await page.locator('[data-testid="not-administrator"]').count()) === 0;
+    if (shown && route.states) addStates(key, route);
     for (const url of await linksOf(page, options.origin)) consider(url, key);
   }
   options.log(`  ${targets.length} screens found`);

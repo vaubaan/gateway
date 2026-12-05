@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { LOGIN_ERROR_CODES } from '../../../src/server/auth/errors';
 import { LEFT_OUT, matchRoute, mayRequest, ROUTES, screenKey } from '../../capture/routes';
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), '../../../src/app');
@@ -108,5 +109,17 @@ describe('the capture opens the console pages and nothing else', () => {
     );
     const home = matchRoute('/')!;
     expect(screenKey(new URL('https://g.example/?notice=x'), home)).toBe('/');
+  });
+
+  it('keeps the parameters of a state written in the address, and opens every sign-in error', () => {
+    const login = matchRoute('/login')!;
+    expect(screenKey(new URL('https://g.example/login?error=login-expired&x=1'), login)).toBe(
+      '/login?error=login-expired',
+    );
+    expect(login.states).toEqual(LOGIN_ERROR_CODES.map((code) => `error=${code}`));
+    const removed = matchRoute('/admin/identity-provider')!;
+    expect(
+      screenKey(new URL('https://g.example/admin/identity-provider?removed=a&people=2'), removed),
+    ).toBe('/admin/identity-provider?removed=a&people=2');
   });
 });

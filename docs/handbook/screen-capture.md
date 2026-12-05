@@ -39,12 +39,13 @@ signed-in person, on a real gateway (with that person's session) or on demo mode
 
 - **Each page starts as a first visit.** Before every page the browser's storage is emptied and the pass's theme cookie is set again: a theme picked or a section remembered open by a control does not follow into the next pictures.
 - **A page drawn with its dialog open** (Share an account) is explored through its dialog: the page behind cannot be reached.
+- **A state written in the address is opened directly.** A form's result that the server puts in its redirect (`?error=` of a sign-in, `?problem=` of an answer to a request, `?done=`/`?problem=` of a plugin install, the notices of the sign-in providers' page) is a plain `GET`: a route's `states` lists those search strings, each opened once on the first path of the pattern that the person sees (not on "You do not administer this gateway"), its parameters kept in the screen's name. Only codes the page knows are listed; the codes are imported from the code that defines them when it is a plain module.
 
 ## What read-only does not reach
 
 What only exists after the server has acted is not in the pictures; demo mode, or a person doing it by hand, shows it:
 
-- what a form gives once sent: a notice, a server-side error, the key shown once at the end of a new mission, the result of Check now;
+- what a form gives once sent when the server keeps it rather than writing it in the address: a notice taken once from the session (`takeNotice`: the accounts, missions, settings and administration notices), the key shown once at the end of a new mission, the result of Check now;
 - the last step of a picker (Add, Save, Apply in a dialog's footer), so a new mission's cards and their trust levels are taken on an existing mission's edit page instead;
 - the sign-in pages that follow a provider (code, second factor, password reset with its token), an identity provider's test, the OAuth sign-in at a service when an account is added (another origin), and a download (the setup kit's `.mcpb`, refused);
 - a stale account's refresh (refused: the page shows what is stored), the browser's own windows (a push permission, a native select's list, drawn instead as a box of its options), and the desktop app.
