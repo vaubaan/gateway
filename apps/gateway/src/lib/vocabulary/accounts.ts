@@ -29,6 +29,7 @@ export const ACCOUNT_ACTIONS = {
   connect: 'Connect',
   save: 'Save',
   rename: 'Rename',
+  renameByDoubleClick: 'Double-click to rename',
   /** On the Vaubaan account: the prefilled creation (ADR platform-management-is-a-plugin-on-the-execution-door). */
   createPlatformMission: 'Create the platform management mission',
 } as const;

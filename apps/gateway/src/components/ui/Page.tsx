@@ -96,6 +96,7 @@ export function Crumbs({ items }: { items: readonly Crumb[] }) {
 
 export function PageHeader({
   title,
+  titleText,
   lede,
   crumbs,
   mark,
@@ -108,6 +109,8 @@ export function PageHeader({
   level = 1,
 }: {
   title: React.ReactNode;
+  /** The title as text, for the shell's path bar, when `title` is not a string (a control). */
+  titleText?: string;
   /** One sentence. A page explains itself in its title and its content, not in a paragraph. */
   lede?: React.ReactNode;
   crumbs?: readonly Crumb[];
@@ -129,7 +132,7 @@ export function PageHeader({
   level?: 1 | 2;
 }) {
   const Title = level === 1 ? 'h1' : 'h2';
-  const label = title;
+  const label = titleText ?? title;
   const hasActions = Boolean(primary) || Boolean(secondary) || Boolean(more);
   return (
     <header className={S.header} data-page-width={level === 1 ? width : undefined}>

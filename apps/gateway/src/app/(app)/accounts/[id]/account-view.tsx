@@ -39,8 +39,6 @@ import {
   Hint,
   Input,
   KeyValue,
-  MenuItem,
-  MoreMenu,
   Mono,
   PageHeader,
   Row,
@@ -105,6 +103,7 @@ import { ownResourceEnv } from '@/server/store/resource-env';
 import type { ValidationStatus } from '@/server/telemetry';
 
 import { RemoveAccess, TransferOwnership } from './account-actions';
+import { AccountTitle } from './account-title';
 import { AccountSettingsSection, DefaultEnvForm } from './account-edit-forms';
 import styles from '../accounts.styles';
 import { MS_PER_DAY } from '@vaubaan/shared/time';
@@ -744,6 +743,7 @@ export function AccountView({
 
   const details = <DetailToggle key="details" />;
   const renaming = unfolded.rename && !revoked;
+  const renameHref = revoked ? null : `${base}?${ACCOUNT_PARAMS.rename}=1`;
   const reconnect = (
     <ButtonLink
       href={`${NEW_ACCOUNT_PATH}/${encodeURIComponent(account.service)}?account=${encodeURIComponent(account.id)}`}
@@ -761,7 +761,8 @@ export function AccountView({
           { label: account.displayName },
         ]}
         mark={<ServiceMark name={detail.service_label} icon={detail.service_icon} size="lg" />}
-        title={account.displayName}
+        titleText={account.displayName}
+        title={<AccountTitle name={account.displayName} renameHref={renameHref} />}
         status={
           ACCOUNT_STATES[account.status].tone !== null || revoked ? (
             <AccountState status={account.status} />
@@ -769,15 +770,6 @@ export function AccountView({
         }
         lede={lede}
         secondary={ownerActs ? [details, reconnect] : [details]}
-        more={
-          revoked ? undefined : (
-            <MoreMenu testId="account-more">
-              <MenuItem href={`${base}?${ACCOUNT_PARAMS.rename}=1`}>
-                {ACCOUNT_ACTIONS.rename}
-              </MenuItem>
-            </MoreMenu>
-          )
-        }
         primary={
           ownerActs ? (
             <ButtonLink href={sharePath(account.id)} variant="primary">

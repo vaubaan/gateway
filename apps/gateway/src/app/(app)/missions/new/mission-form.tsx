@@ -103,7 +103,7 @@ import {
   periodOf,
   removeCard,
   replaceCard,
-  setActionLevel,
+  setActionLevels,
   setCardResources,
   type CardState,
   type ExpiryChoice,
@@ -687,8 +687,8 @@ export function MissionForm({
                 planes={planes[account.service] ?? null}
                 limitLabel={limitLabel}
                 issues={issuesOfCard(issues, state, card).map((i) => issueSentence(i, context))}
-                onLevel={(actionId, level) =>
-                  patchCard(card, (c) => setActionLevel(c, card, actionId, level))
+                onLevel={(actionIds, level) =>
+                  patchCard(card, (c) => setActionLevels(c, card, actionIds, level))
                 }
                 onCustom={(actionId) => setCustom({ cardKey: card.key, actionId })}
                 onChange={() => setPicking({ kind: 'change', card })}
@@ -815,7 +815,7 @@ export function MissionForm({
               : null;
             patchCard(customCard, (c) =>
               level
-                ? setActionLevel(c, customCard, custom.actionId, level)
+                ? setActionLevels(c, customCard, [custom.actionId], level)
                 : applyCustom(c, customCard, custom.actionId, applied, from),
             );
           }}

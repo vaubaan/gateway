@@ -13,7 +13,13 @@ import type { RiskId } from '@vaubaan/shared';
 
 import { Button, ButtonLink, Checkbox, DocHint, EnvTag, Meter, ServiceMark } from '@/components/ui';
 import type { ServiceMarkIcon } from '@/components/ui';
-import { CARD_WORDS, DOC_PAGES, formatNumber, TRUST_LEVEL_HINTS } from '@/lib/vocabulary';
+import {
+  CARD_WORDS,
+  DOC_PAGES,
+  formatNumber,
+  TRUST_LEVEL_HINTS,
+  TRUST_LEVEL_LABELS,
+} from '@/lib/vocabulary';
 import {
   DEFAULT_TRUST_LEVEL,
   TRUST_LEVEL_BUDGET_FACTOR,
@@ -90,13 +96,15 @@ export function MissionCard({
   today?: CardToday | null;
   /** A card with future resources on the mission page: "checked … · ↻ Check now". */
   checked?: React.ReactNode;
-  onLevel?: (actionId: string, level: TrustLevel | null) => void;
+  /** One row's level (`[row]`), or "Set every ticked row to" (every ticked row). */
+  onLevel?: (actionIds: readonly string[], level: TrustLevel | null) => void;
   onCustom?: (actionId: string) => void;
   onChange?: () => void;
   onRemove?: () => void;
 }) {
   const rows = actionRows(account, card);
   const digest = cardDigest(rows);
+  const ticked = rows.filter((row) => row.level !== null && !row.empty).map((row) => row.id);
   const label = accountLabel(account);
   const where = card.env && showsEnv(account) ? `${label} (${card.env})` : label;
   return (
@@ -177,14 +185,34 @@ export function MissionCard({
               limitLabel={limitLabel}
               readOnly={readOnly}
               today={today}
-              onLevel={(level) => onLevel?.(row.id, level)}
+              onLevel={(level) => onLevel?.([row.id], level)}
               onCustom={() => onCustom?.(row.id)}
             />
           ))}
         </tbody>
       </table>
-      <div className={styles.foot} data-testid="card-digest">
-        {CARD_WORDS.digest(digest.total, digest.free, digest.asks)}
+      <div className={styles.foot}>
+        <span data-testid="card-digest">
+          {CARD_WORDS.digest(digest.total, digest.free, digest.asks)}
+        </span>
+        {!readOnly && onLevel && ticked.length > 1 && (
+          <span className={styles.setAll} data-testid="card-set-all">
+            {CARD_WORDS.setAll}
+            {TRUST_LEVELS.map((level) => (
+              <Button
+                key={level}
+                type="button"
+                size="sm"
+                variant="ghost"
+                title={TRUST_LEVEL_HINTS[level]}
+                aria-label={CARD_WORDS.setAllTo(TRUST_LEVEL_LABELS[level], where)}
+                onClick={() => onLevel(ticked, level)}
+              >
+                {TRUST_LEVEL_LABELS[level]}
+              </Button>
+            ))}
+          </span>
+        )}
       </div>
     </section>
   );

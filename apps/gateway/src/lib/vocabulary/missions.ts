@@ -176,6 +176,10 @@ export const CARD_WORDS = {
   noAccountLeft: 'You may use no account yet: connect one, or ask its owner to share it.',
   whatItCanDo: 'What it can do',
   trust: 'Trust',
+  /** The foot of a card with two ticked rows or more: one level for all of them. */
+  setAll: 'Set every ticked row to',
+  setAllTo: (level: string, account: string): string =>
+    `Set every ticked row of ${account} to ${level}`,
   removeCard: (account: string): string => `Remove ${account}`,
   changeResources: (account: string): string => `Change the resources of ${account}`,
   /** The foot of a card. */

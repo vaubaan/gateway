@@ -27,7 +27,8 @@ const styles: Readonly<Record<string, string>> = {
     'vb-cards-trust w-[1px] whitespace-nowrap max-[641px]:[grid-column:1_/_-1] max-[641px]:w-auto max-[641px]:min-w-0 max-[641px]:pt-0! max-[641px]:[white-space:normal]',
   today:
     'vb-cards-today w-[1px] min-w-[8rem] whitespace-nowrap max-[721px]:min-w-0 max-[641px]:[grid-column:1_/_-1] max-[641px]:w-auto max-[641px]:min-w-0 max-[641px]:pt-0! max-[641px]:[white-space:normal]',
-  foot: 'vb-cards-foot [padding:8px_16px] border-t border-t-border text-muted-foreground text-caption',
+  foot: 'vb-cards-foot flex flex-wrap items-center justify-between gap-2 [padding:8px_16px] border-t border-t-border text-muted-foreground text-caption',
+  setAll: 'vb-cards-setAll inline-flex flex-wrap items-center gap-1',
   segments:
     'vb-cards-segments inline-flex m-0 p-0 border border-border-strong [border-radius:var(--radius-md)] overflow-hidden [vertical-align:middle]',
   segment:

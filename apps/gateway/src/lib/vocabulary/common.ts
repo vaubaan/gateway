@@ -173,6 +173,7 @@ export const ACTIONS = {
   copy: 'Copy',
   copied: 'Copied',
   cancel: 'Cancel',
+  back: 'Back',
   signOut: 'Sign out',
   signOutEverywhere: 'Sign out everywhere',
 } as const;

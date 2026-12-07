@@ -3,7 +3,7 @@ title: Give one mission several accounts of a service
 status: proposed
 actors: [developer, consultant]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-07
 ---
 
 # Give one mission several accounts of a service
@@ -37,10 +37,10 @@ spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
 
 status: implemented
 requires: account
-anchors: apps/gateway/src/server/accounts/account-settings.ts, apps/gateway/src/app/(app)/accounts/[id]/account-view.tsx, apps/gateway/src/app/(app)/accounts/[id]/rename/route.ts, apps/gateway/src/server/accounts/service.test.ts
+anchors: apps/gateway/src/server/accounts/account-settings.ts, apps/gateway/src/app/(app)/accounts/[id]/account-view.tsx, apps/gateway/src/app/(app)/accounts/[id]/account-title.tsx, apps/gateway/src/app/(app)/accounts/[id]/rename/route.ts, apps/gateway/src/server/accounts/service.test.ts, apps/gateway/tests/unit/app/account-title.test.tsx
 acceptance:
 
-- An owner renames an account from its page; the new name reads in the lists, the mission cards and the activity
+- An owner renames an account from its page, by a double-click on its name or the pencil beside it; the new name reads in the lists, the mission cards and the activity
 - A blank name, another person's account or a disconnected one is refused; the rename is recorded with the name before and after
 
 ## Let a tool that names no resource answer every account

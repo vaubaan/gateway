@@ -223,13 +223,9 @@ function ResourceStep({
           >
             {editing ? CARD_WORDS.saveCard : CARD_WORDS.addCard}
           </Button>
-          {onBack && (
-            <Button type="button" variant="ghost" onClick={onBack}>
-              Back
-            </Button>
-          )}
-          <Button type="button" variant="ghost" onClick={onCancel}>
-            {ACTIONS.cancel}
+          {/* Two choices: adding, Back leads to the accounts (Escape still closes); changing, Cancel. */}
+          <Button type="button" variant="ghost" onClick={onBack ?? onCancel}>
+            {onBack ? ACTIONS.back : ACTIONS.cancel}
           </Button>
         </>
       }

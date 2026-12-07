@@ -3,7 +3,7 @@ title: Let my agent work alone on a mission
 status: proposed
 actors: [developer, consultant]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-07
 ---
 
 # Let my agent work alone on a mission
@@ -21,6 +21,13 @@ creates: mission, mission-token
 anchors: apps/gateway/src/server/missions/mission-issuance.ts, apps/gateway/tests/integration/missions/mission-lifecycle.test.ts, apps/gateway/tests/integration/missions/permissions.test.ts
 relieves: a-token-that-can-do-anything
 delivers: never-handing-over-a-credential
+spec: ../spec/vaubaan-gateway-07-workflows.md#74-create-a-mission
+
+### Give every ticked macro-action one trust level at once
+
+status: implemented
+requires: mission, macro-action
+anchors: apps/gateway/src/app/(app)/missions/cards/mission-card.tsx, apps/gateway/src/app/(app)/missions/new/form-state.ts, apps/gateway/src/app/(app)/missions/new/form-state.test.ts
 spec: ../spec/vaubaan-gateway-07-workflows.md#74-create-a-mission
 
 ### See which environment a permission needs while I create the mission

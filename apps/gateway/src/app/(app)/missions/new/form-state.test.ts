@@ -19,6 +19,7 @@ import {
   raiseMacroAction,
   removeCard,
   setActionLevel,
+  setActionLevels,
   setCardResources,
   type CardState,
   type FormState,
@@ -90,6 +91,26 @@ describe('mission screen — a card and its macro-actions', () => {
     expect(custom.trustLevels.read).toBe('careful');
     const back = setActionLevel(acme, custom, 'read', 'trusting');
     expect(levelOf(back, 'read')).toBe('trusting');
+  });
+
+  it('sets every ticked row to one trust level at once, custom ones included', () => {
+    let c = setActionLevel(acme, card(['res-app-staging'], 'staging'), 'read', 'careful');
+    c = setActionLevel(acme, c, 'administer', 'careful');
+    const line = c.entries['acme.read'];
+    if (!line) throw new Error('no line');
+    c = applyCustom(acme, c, 'read', { 'acme.read': { ...line, quota: '7' } }, 'careful');
+    expect(levelOf(c, 'read')).toBe('custom');
+    const all = setActionLevels(acme, c, ['read', 'administer'], 'autonomous');
+    expect(levelOf(all, 'read')).toBe('autonomous');
+    expect(levelOf(all, 'administer')).toBe('autonomous');
+    expect(all).toEqual(
+      setActionLevel(
+        acme,
+        setActionLevel(acme, c, 'read', 'autonomous'),
+        'administer',
+        'autonomous',
+      ),
+    );
   });
 
   it('unticks a macro-action when Custom leaves every line out, and keeps the other lines', () => {

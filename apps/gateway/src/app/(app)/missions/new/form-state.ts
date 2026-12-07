@@ -271,6 +271,16 @@ export function setActionLevel<C extends CardState>(
   return { ...withActionEntries(account, card, actionId, lines), trustLevels };
 }
 
+/** One row's level, or "Set every ticked row to": the same level on each of `actionIds`. */
+export function setActionLevels<C extends CardState>(
+  account: IssuanceAccount,
+  card: C,
+  actionIds: readonly string[],
+  level: TrustLevel | null,
+): C {
+  return actionIds.reduce((c, actionId) => setActionLevel(account, c, actionId, level), card);
+}
+
 /**
  * "Apply" of the Custom modal: the macro-action's lines are the ones the modal holds
  * (`null` = left out). Its level is the one Custom started from; with no line left the
