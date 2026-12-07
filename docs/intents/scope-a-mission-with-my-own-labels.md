@@ -78,7 +78,17 @@ status: proposed
 requires: account, mission
 acceptance:
 
-- After the upgrade, Vercel's production, preview and development and a Supabase preview branch's `preview` are service labels; every other environment label of today is a user label of the same name.
-- Each account that had environments gains the rule "no two environments in one mission", and each mission scoped by environment is scoped by that label, with the same trust level per label as before.
-- A Gmail account's Internal becomes a correspondent label matching the mailbox's domain, its Allow-list a label given by hand to its current addresses, and External the correspondents with no label; each mission's permissions keep the same effect.
-- A mission that ran before the upgrade gets the same answer to the same call after it.
+- The upgrade applies these defaults, listed in the CHANGELOG of its release; the team adapts what they do not fit, and a call may get another answer than before.
+- Vercel's production, preview and development and a Supabase preview branch's `preview` become service labels; every other environment of today becomes a user label of the same name, given by hand to the items that carried it.
+- The default environment of an account goes: an item without an environment of its own gets no label.
+- Each account with two environments or more gains one "Never in the same mission" rule keeping those labels apart, shown like any rule the user wrote.
+- A mission scoped by environment is scoped by that label, now and later, with the trust level it had; a mission that named items keeps those items.
+
+## Keep my Gmail permissions through the change
+
+status: proposed
+requires: account, mission
+acceptance:
+
+- With the correspondent labels of Gmail, a Gmail account's Internal becomes a label matching the mailbox's domain by pattern, its Allow-list a label given by hand to its current addresses, and External the correspondents with no label.
+- Each Gmail mission's permissions are written on those labels, with the trust level each had; the CHANGELOG of that release lists it.
