@@ -196,12 +196,12 @@ export function connectHint(service: string, way: ConnectWay, keyName?: string |
   switch (way) {
     case 'api-key': {
       const key = keyName ?? 'key';
-      return `You create ${articleFor(key)} ${key} at ${service} and paste it once. It is checked, stored encrypted and never shown to an agent; each mission narrows what it reaches.`;
+      return `You create ${articleFor(key)} ${key} at ${service} and paste it once.`;
     }
     case 'oauth2':
-      return `You sign in at ${service} and allow this gateway: nothing to create or paste. Each mission narrows what the account reaches.`;
+      return `You sign in at ${service} and allow this gateway: nothing to create or paste.`;
     case 'ssh-key':
-      return 'This gateway makes a key pair and keeps the private key; you install the public key on the host. Each mission narrows what it reaches.';
+      return 'This gateway makes a key pair; you install the public key on the host.';
     case 'host':
       return 'Your own place on this gateway, in one click. A mission on it lets an agent prepare missions in your name, within what you hold.';
   }

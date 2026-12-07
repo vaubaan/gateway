@@ -188,15 +188,17 @@ export function TokenGuide({
   return (
     <div className={styles.guide} data-testid="token-guide">
       <FormStep n={1} title={TOKEN_CONNECT.stepsTitle(serviceName)}>
-        <Callout
-          tone="info"
-          title={TOKEN_CONNECT.reachTitle(guide.reach.what, guide.reach.grant)}
-          testId="token-reach"
-        >
-          {guide.reach.why}
-        </Callout>
-        {service.alternatives.length > 0 && (
+        {/* With alternatives, the choice itself says how wide: the note would repeat it. */}
+        {service.alternatives.length > 0 ? (
           <AlternativeChoice alternatives={service.alternatives} chosen={chosen} formId={formId} />
+        ) : (
+          <Callout
+            tone="info"
+            title={TOKEN_CONNECT.reachTitle(guide.reach.what, guide.reach.grant)}
+            testId="token-reach"
+          >
+            {guide.reach.why}
+          </Callout>
         )}
         <Steps steps={panelSteps(service.alternatives, guide.steps)} service={serviceName} />
         {service.createUrl && (

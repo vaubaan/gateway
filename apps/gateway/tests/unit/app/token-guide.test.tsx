@@ -180,6 +180,10 @@ describe('the token guide of a key with alternatives', () => {
     expect(html.indexOf('type="radio"')).toBeLessThan(html.indexOf('Copy the Team ID.'));
   });
 
+  it('says the scope once: the choice, without the note that would repeat it', () => {
+    expect(html).not.toContain('data-testid="token-reach"');
+  });
+
   it("puts each alternative's steps in its panel, before the shared steps", () => {
     expect(html).toMatch(/<li data-alternative-panel="0">Copy the Team ID\./);
     expect(html).toMatch(/<li data-alternative-panel="1">Copy the Project ID\./);
