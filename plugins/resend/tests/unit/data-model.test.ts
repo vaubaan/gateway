@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
+import { grantWord, labelledLevels } from '@vaubaan/plugin-sdk';
 
-import { resendDataModel } from '../../src/index.ts';
+import { resendDataModel, resendPaths } from '../../src/index.ts';
 
 const entities = resendDataModel.planes[0]!.entities;
 const entity = (name: string) => entities.find((e) => e.name === name)!;
@@ -20,8 +21,13 @@ describe('resendDataModel', () => {
     ).toEqual(['contact', 'domain', 'email', 'segment']);
   });
 
-  test('domain and segment are the env-scopable entities — the resources the owner labels', () => {
-    expect(entities.filter((e) => e.envScopable).map((e) => e.name)).toEqual(['domain', 'segment']);
+  test('domain and segment are the granted levels — the resources the owner labels', () => {
+    expect(resendPaths.grant).toEqual(['domain', 'segment']);
+    expect(labelledLevels(resendPaths)).toEqual(['domain', 'segment']);
+    expect(grantWord(resendPaths)).toEqual({
+      one: 'domain or segment',
+      other: 'domains and segments',
+    });
   });
 
   test('the sending markers hang under the domain, membership and broadcasts under the segment', () => {

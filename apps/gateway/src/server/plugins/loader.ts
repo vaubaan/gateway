@@ -13,7 +13,10 @@
  *
  * Every refusal stops the boot as an invalid key does (`ConfigError`, exit 78), with
  * the directory in the message: a pin is the operator's deliberate choice, never
- * skipped silently. Nothing here downloads anything.
+ * skipped silently. One exception: a pin this gateway's SDK has outgrown
+ * (`SdkRangeRefusal`) is reported to the caller, which starts without it and shows its
+ * accounts as not served (intent install-a-plugin-on-my-gateway). Nothing here
+ * downloads anything.
  */
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -80,6 +83,41 @@ function issueAt(path: string, message: string): ConfigIssue {
 
 function refuse(path: string, message: string): never {
   throw new ConfigError([issueAt(path, message)]);
+}
+
+/**
+ * A plugin built for an SDK range this gateway no longer runs: the one refusal a start
+ * survives (the version is left out, its accounts are shown as not served). Carries what
+ * the start names it by.
+ */
+export class SdkRangeRefusal extends ConfigError {
+  constructor(
+    path: string,
+    message: string,
+    /** `name` of its `package.json`. */
+    readonly packageName: string,
+    readonly version: string,
+    readonly sdkRange: string,
+  ) {
+    super([issueAt(path, message)]);
+    this.name = 'SdkRangeRefusal';
+  }
+}
+
+/** A pin left out of the start because this gateway's SDK outgrew it. */
+export interface OutgrownPin {
+  /** The plugin id its package name gives (`@vaubaan/plugin-<id>`, `<scope>/vaubaan-plugin-<id>`). */
+  readonly id: string;
+  readonly version: string;
+  readonly sdkRange: string;
+  readonly path: string;
+}
+
+/** The plugin id a package name gives, or `null` when it follows no known naming. Pure. */
+export function pluginIdOfPackage(name: string): string | null {
+  const bare = name.replace(/^@[^/]+\//, '');
+  const match = /^(?:vaubaan-)?plugin-([a-z][a-z0-9-]*)$/.exec(bare);
+  return match?.[1] ?? null;
 }
 
 /** The entry a manifest names: `exports["."]` (a string, or its `import` / `default`), else `main`. */
@@ -229,9 +267,12 @@ export async function readPluginDirectory(
 async function readPin(path: string, options: PinReadOptions): Promise<PinnedPlugin> {
   const manifest = await readManifest(path);
   if (!sdkInRange(options.sdkVersion, manifest.sdkRange)) {
-    refuse(
+    throw new SdkRangeRefusal(
       path,
       `${manifest.name} ${manifest.version} was built for ${SDK_PACKAGE} ${manifest.sdkRange}; this gateway runs ${options.sdkVersion}: pin a build of the plugin for this gateway, or remove the directory`,
+      manifest.name,
+      manifest.version,
+      manifest.sdkRange,
     );
   }
   const entry = resolve(path, manifest.entry);
@@ -291,15 +332,26 @@ async function readPin(path: string, options: PinReadOptions): Promise<PinnedPlu
 /**
  * Every pinned plugin of `dir`, in the order of their directory names. Throws a
  * `ConfigError` at the first directory refused, or when two directories hold the same
- * plugin id (both paths named).
+ * plugin id (both paths named). With `outgrown`, a pin refused for its SDK range alone
+ * is handed to it and left out instead, when its package name gives its id.
  */
 export async function readPinnedPlugins(
   dir: string,
-  options: PinReadOptions,
+  options: PinReadOptions & { readonly outgrown?: (pin: OutgrownPin) => void },
 ): Promise<PinnedPlugin[]> {
   const root = resolve(dir);
   const pins: PinnedPlugin[] = [];
-  for (const path of await pinDirectories(root)) pins.push(await readPin(path, options));
+  for (const path of await pinDirectories(root)) {
+    try {
+      pins.push(await readPin(path, options));
+    } catch (err) {
+      const id = err instanceof SdkRangeRefusal ? pluginIdOfPackage(err.packageName) : null;
+      if (options.outgrown === undefined || !(err instanceof SdkRangeRefusal) || id === null) {
+        throw err;
+      }
+      options.outgrown({ id, version: err.version, sdkRange: err.sdkRange, path });
+    }
+  }
   const seen = new Map<string, string>();
   const duplicates: ConfigIssue[] = [];
   for (const pin of pins) {

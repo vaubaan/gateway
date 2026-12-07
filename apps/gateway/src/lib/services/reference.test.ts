@@ -76,28 +76,35 @@ describe('describePattern', () => {
 });
 
 describe('dataModelTrees', () => {
-  it('nests entities under their parent and marks the carrier of the environment', () => {
-    const [plane] = dataModelTrees({
-      service: 'acme',
-      planes: [
-        {
-          slug: 'store',
-          description: 'Things in spaces.',
-          entities: [
-            { name: 'space', parent: null, cardinalities: ['one'], description: 'A space.' },
-            {
-              name: 'thing',
-              parent: 'space',
-              cardinalities: ['one', 'unbounded'],
-              description: 'A thing.',
-              envScopable: true,
-            },
-            { name: 'note', parent: 'thing', cardinalities: ['bounded'], description: 'A note.' },
-            { name: 'settings', parent: 'space', cardinalities: ['one'], description: 'Settings.' },
-          ],
-        },
-      ],
-    });
+  it('nests entities under their parent and marks the entities labels sit on', () => {
+    const [plane] = dataModelTrees(
+      {
+        service: 'acme',
+        planes: [
+          {
+            slug: 'store',
+            description: 'Things in spaces.',
+            entities: [
+              { name: 'space', parent: null, cardinalities: ['one'], description: 'A space.' },
+              {
+                name: 'thing',
+                parent: 'space',
+                cardinalities: ['one', 'unbounded'],
+                description: 'A thing.',
+              },
+              { name: 'note', parent: 'thing', cardinalities: ['bounded'], description: 'A note.' },
+              {
+                name: 'settings',
+                parent: 'space',
+                cardinalities: ['one'],
+                description: 'Settings.',
+              },
+            ],
+          },
+        ],
+      },
+      new Set(['thing']),
+    );
     expect(plane).toMatchObject({
       slug: 'store',
       description: 'Things in spaces.',
@@ -106,9 +113,9 @@ describe('dataModelTrees', () => {
     expect(plane?.roots.map((node) => node.name)).toEqual(['space']);
     const [space] = plane?.roots ?? [];
     expect(space?.children.map((node) => node.name)).toEqual(['thing', 'settings']);
-    expect(space?.children[0]).toMatchObject({ carries_env: true });
+    expect(space?.children[0]).toMatchObject({ carries_labels: true });
     expect(space?.children[0]?.children.map((node) => node.name)).toEqual(['note']);
-    expect(space?.carries_env).toBe(false);
+    expect(space?.carries_labels).toBe(false);
   });
 });
 
@@ -193,15 +200,15 @@ describe('the reference of the shipped plugins', () => {
     expect(referenceOf('vercel').environment).toMatchObject({ source: 'call' });
     expect(referenceOf('supabase').environment.source).toBe('resource-label');
     expect(referenceOf('supabase').environment.envs).toContain('staging');
-    // GitHub marks the branch as the carrier in its model, and has no env-scoped risk.
+    // GitHub's owner labels repositories (`paths.userLabels`), and has no env-scoped risk.
     expect(referenceOf('github').environment).toMatchObject({
       source: 'none',
       envs: [],
-      carriers: ['repo.branch'],
+      carriers: ['repo.repo'],
     });
     expect(referenceOf('cloudflare-dns').environment).toMatchObject({
       source: 'none',
-      carriers: [],
+      carriers: ['dns.zone'],
     });
   });
 

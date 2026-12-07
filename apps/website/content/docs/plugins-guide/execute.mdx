@@ -55,15 +55,15 @@ return streamToolResult(ctx, textParts(response.body));
 
 ## Environment in the call
 
-When the environment is part of the call rather than a label on the resource (Vercel's `env[prod]` segment), declare `envOf: envFromSliceSegment('env')` in `definePlugin`, or a pure function of your own. Its three answers are read differently:
+When the environment is part of the call rather than a label on the resource (Vercel's `env[prod]` segment), give it a level in `paths` and declare each environment the service has as a service label read on the path: `{ name: 'prod', word: 'production', level: 'env', readFrom: 'path', effect: '…' }`. The gateway reads the identifier at that level of each slice (`serviceLabelOnPath`):
 
-| `envOf` returns | When                                                                                    | The gateway                                                              |
-| --------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| a label         | the slice touches that one environment                                                  | qualifies the permissions touched with it                                |
-| `undefined`     | the slice says nothing about its environment                                            | falls back to the owner's label on the resource                          |
-| `NO_SINGLE_ENV` | the slice names its environment but not exactly one: a wildcard, a list, an unknown one | resolves no environment: every permission that depends on one is refused |
+| The slice names at that level                               | The gateway                                                              |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------ |
+| one declared label                                          | qualifies the permissions touched with it                                |
+| nothing: the level is absent, or another entity follows it  | falls back to the owner's label on the resource                          |
+| a wildcard, a list, or a word the declaration does not give | resolves no environment: every permission that depends on one is refused |
 
-Never answer `undefined` for the third case: the owner's label would price a call that reaches production as whatever the resource happens to be labelled. `envFromSliceSegment` already answers `NO_SINGLE_ENV` there.
+Emit `[*]` there only for slices no environment-scoped permission matches: the owner's label never prices a call that reaches several environments.
 
 ## Wire it (`src/index.ts`)
 
@@ -76,6 +76,7 @@ export default definePlugin({
   version: '0.1.0', // equal to the version in package.json
   tools: acmeTools,
   dataModel: acmeDataModel,
+  paths: acmePaths, // src/paths.ts: levels, what a mission ticks, labels
   catalog: acmeCatalog.catalog,
   credential: acmeCredential,
   classify: classifyAcme,

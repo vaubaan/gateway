@@ -26,6 +26,7 @@ SDK handbook: [`docs/handbook/plugin-sdk.md`](../../docs/handbook/plugin-sdk.md)
 | `src/classify.ts`           | `(tool, args, resources) → slices`. The security-critical part: pure, fails closed, tested branch by branch.                                                   |
 | `src/credential.ts`         | The `CredentialSpec`: the token page, the guide (steps, how wide to grant and why, permissions, expiry) and `verify`, the check at paste.                      |
 | `src/execute.ts`            | The calls to the service through the SDK's `httpJson`, with the credential the gateway hands over, and `discoverResources`.                                    |
+| `src/paths.ts`              | The levels of the paths in the service's words, what a mission ticks, where labels go and what a rule may name (SDK 3.0).                                      |
 | `src/index.ts`              | `definePlugin({...})`: the wiring, the default export the gateway registers.                                                                                   |
 | `tests/unit/plugin.test.ts` | The SDK kit (well-formed, coverage, slices on the data model, no wildcard), a mission from macro-actions, the classifier cases, `execute` against `mockFetch`. |
 
@@ -34,7 +35,7 @@ SDK handbook: [`docs/handbook/plugin-sdk.md`](../../docs/handbook/plugin-sdk.md)
 One plane, `workspace`:
 
 ```
-workspace[<workspace id>]      the resource; labelled staging / prod by its owner (envScopable)
+workspace[<workspace id>]      the resource a mission ticks; labelled staging / prod by its owner
   └─ widget[<widget id>]
        └─ delete               verb leaf: the deletion, a write with its own risk
 ```

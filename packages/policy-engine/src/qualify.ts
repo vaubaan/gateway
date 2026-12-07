@@ -105,7 +105,7 @@ export function unqualifyRiskId(qualifiedId: RiskId): RiskId {
  *
  * The runtime depends on this interface, not on a resource list, so the
  * host may resolve environments any way it likes : from the plugin's
- * `envOf` hook composed with the mission's resources (`envResolverFor`,
+ * service labels read on the call's path, composed with the mission's resources (`envResolverFor`,
  * the default), from the resources alone (`resourceEnvResolver`), or from
  * a fixture in tests.
  */
@@ -194,7 +194,7 @@ export const NO_SINGLE_ENV: unique symbol = Symbol.for('@vaubaan/policy-engine/n
  * segment for Vercel, the only shipped plugin with one. Returns `undefined` (or
  * `null`) when the slice carries no environment of its own, so the
  * resource label applies, and `NO_SINGLE_ENV` when it names several. Mirrors
- * `ServicePlugin.envOf` in the SDK without importing it (the SDK depends on
+ * `serviceLabelOnPath` of the SDK without importing it (the SDK depends on
  * this package, not the reverse).
  */
 export type EnvDeriver = (
@@ -208,7 +208,7 @@ export type EnvDeriver = (
  * services where the environment lives in the arguments, the plugin
  * derives it") :
  *
- *   1. the plugin's `envOf(slice, resources)` when given and non-empty —
+ *   1. the service label the slice names on its path (`serviceLabelOnPath` of the SDK) —
  *      the environment is a slice segment or an argument (Vercel) ;
  *      `NO_SINGLE_ENV` ends the resolution there with `null` : the slice
  *      names several environments and no label may replace them ;
@@ -218,7 +218,7 @@ export type EnvDeriver = (
  *   3. else `null` : the risk stays unqualified.
  *
  * Hosts build it once per call with the plugin's hook :
- * `envResolverFor(missionResources, plugin.envOf?.bind(plugin))`.
+ * `envResolverFor(missionResources, serviceLabelOnPath(plugin.paths))`.
  */
 export function envResolverFor(
   resources: ReadonlyArray<Resource>,

@@ -191,6 +191,7 @@ export class AccountReads {
       service_grant: this.serviceGrantOf(account).grant,
       credential_kind: kind,
       way_retired: registered ? isRetiredWay(kind, registered.plugin.credential.kind) : false,
+      plugin_not_served: this.deps.notServed?.get(account.service) ?? null,
       token_account: accountSaid && typeof metadata.account === 'string' ? metadata.account : null,
       oauth_broker: this.oauthBrokerOf(metadata),
       token_expires_at: pasted ? account.credentialExpiresAt : null,

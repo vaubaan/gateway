@@ -24,7 +24,7 @@ import type {
 
 import type { AccountSetting, AccountSettingValues } from './account-settings.ts';
 import type { CredentialSecret, CredentialSpec } from './credential.ts';
-import type { EnvOf } from './env-of.ts';
+import type { PathsDeclaration } from './paths.ts';
 import type { ToolSamples } from './samples.ts';
 import type { GitRemoteCapability } from './git/remote.ts';
 import type { ToolResultPartSink } from './streaming.ts';
@@ -120,12 +120,6 @@ export interface ExecuteContext extends AccountContext {
   readonly emitPart?: ToolResultPartSink;
 }
 
-/** The singular and plural of what one resource of a service is called (`ServicePlugin.resourceNoun`). */
-export interface ResourceNoun {
-  readonly one: string;
-  readonly other: string;
-}
-
 export interface ServicePlugin {
   /** Service id : lowercase slug (`github`, `cloudflare-dns`). Prefixes every tool name. */
   readonly id: string;
@@ -164,14 +158,15 @@ export interface ServicePlugin {
    */
   readonly summary?: string;
   /**
-   * What one resource of this service is called in the interface, singular
-   * and plural (`{ one: 'board', other: 'boards' }`) : the noun of what
-   * `discoverResources` returns, so a page reads "3 boards" rather than
-   * "3 resources". Lowercase, a word or two ; the interface capitalises it
-   * where a sentence starts. For people only : the host decides nothing from
-   * it. Optional ; without it the gateway says "resource" / "resources".
+   * What the plugin declares on the paths its classifier produces (SDK 3.0, ADR
+   * a-plugin-declares-levels-labels-and-rule-names-on-its-paths): the levels a person
+   * reads, each in the service's word; the levels a mission ticks; the words the service
+   * itself gives some items; where a person labels items their own way; what a "Never in
+   * the same mission" rule may name; and what the plugin suggests, never applied. The
+   * host derives its screens from it, and the environment of a call from the service
+   * labels read on the path. Checked against `dataModel` by `definePlugin`.
    */
-  readonly resourceNoun?: ResourceNoun;
+  readonly paths: PathsDeclaration;
   /**
    * What each tool does, in a few words a person reads at a glance : a verb
    * and its object, sentence case, no final period (`github__merge_pull_request`
@@ -293,7 +288,7 @@ export interface ServicePlugin {
   /**
    * Classify a concrete call into the slices it touches. Pure : no IO, no
    * credential. `resources` are the mission's resources on this account,
-   * so the classifier can derive the environment and refuse refs the
+   * so the classifier can read their labels and refuse refs the
    * arguments do not identify. A call touching several entities returns
    * several slices. `account` carries the account's public form
    * fields (`ClassifyAccount`), so a slice can name what the account
@@ -345,24 +340,6 @@ export interface ServicePlugin {
     args: Readonly<Record<string, unknown>>,
     result: McpToolResult,
   ): readonly Resource[];
-
-  /**
-   * Derive the environment a slice falls under when the service carries
-   * it in the call itself rather than on the resource : the `env[<label>]`
-   * segment for Vercel, the only shipped plugin that declares the hook
-   * (spec vaubaan-gateway §0 "Resource"). Pure. Return `undefined` when the slice carries no
-   * environment of its own ; the host then falls back to the owner's label
-   * on the matching resource (`envResolverFor` in `@vaubaan/policy-engine`).
-   * Return `NO_SINGLE_ENV` when the slice names its environment but not
-   * exactly one (a wildcard, a list, a value outside the service's closed
-   * set) : the host then resolves no environment at all and refuses every
-   * env-scoped risk the slice touches — the label never stands in for a
-   * slice that reaches several environments.
-   * Absent when the environment always lives on the resource label
-   * (Supabase, Railway, Stripe's per-mode resources). `envFromSliceSegment`
-   * builds the common segment-lookup implementation.
-   */
-  envOf?(slice: Slice, resources: readonly Resource[]): ReturnType<EnvOf>;
 
   /**
    * Override of the credential refresh for a non-standard flow (a re-minted

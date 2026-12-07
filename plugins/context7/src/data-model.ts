@@ -9,7 +9,7 @@
  * global at Context7 (`/vercel/next.js` is the same for everyone) ; what a
  * key reaches is decided by its teamspace's policies, which no answer of
  * Context7 names. Nothing is written, so there is no verb leaf, and Context7
- * has no notion of environment, so no entity is `envScopable`.
+ * has no notion of environment, so no risk is env-scoped.
  */
 
 import type { DataModel } from '@vaubaan/plugin-sdk';

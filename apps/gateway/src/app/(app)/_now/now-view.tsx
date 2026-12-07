@@ -20,6 +20,7 @@ import {
   AvatarStack,
   Button,
   ButtonLink,
+  Callout,
   DetailOnly,
   DetailScope,
   DetailToggle,
@@ -314,6 +315,26 @@ function TrustRaisesSection({ view }: { view: View }) {
   );
 }
 
+/**
+ * The reader's accounts no plugin serves at this start (a plugin the gateway's SDK
+ * outgrew), each naming the plugin and why; nothing when every account is served.
+ */
+function NotServedAccounts({ view }: { view: View }) {
+  if (view.not_served_accounts.length === 0) return null;
+  return (
+    <Callout tone="bad" title="Some accounts are not served" testId="now-not-served">
+      <ul>
+        {view.not_served_accounts.map((account) => (
+          <li key={account.account_id}>
+            <Link href={`${ROUTES.accounts}/${account.account_id}`}>{account.name}</Link> (
+            {account.service}): {account.reason}
+          </li>
+        ))}
+      </ul>
+    </Callout>
+  );
+}
+
 export function NowView({
   view,
   viewerId,
@@ -338,6 +359,7 @@ export function NowView({
         primary={somethingWaits ? undefined : <NewMission primary />}
         secondary={somethingWaits ? [<NewMission key="new" primary={false} />] : undefined}
       />
+      <NotServedAccounts view={view} />
       {somethingWaits ? (
         <>
           <WaitingSection view={view} viewerId={viewerId} now={now} />

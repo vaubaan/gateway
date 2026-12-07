@@ -238,14 +238,16 @@ describe('1 · the model', () => {
     for (const entity of github.dataModel.planes.flatMap((p) => p.entities)) {
       expect(model, entity.name).toContain(`${entity.name}`);
     }
-    expect(model).toMatch(/class="pp-bx res[^"]*"><div class="pp-hd"><b>repo<\/b>/);
+    // The repository is ticked and labelled by a person: highlighted, its outline dashed (no
+    // permission of GitHub names a label), no tag.
+    expect(model).toMatch(/class="pp-bx res envlike[^"]*"><div class="pp-hd"><b>repo<\/b>/);
     expect(model).toContain('<span class="pp-lbl">Resource</span>');
     // search is a root beside the resource, not inside it.
     expect(model).toMatch(
       /<div class="pp-root"><div class="pp-bx[^"]*"><div class="pp-hd"><b>search<\/b>/,
     );
-    // GitHub's branch carries the environment in the model only: dashed outline, no tag.
-    expect(model).toMatch(/class="pp-bx envlike[^"]*"><div class="pp-hd"><b>branch<\/b>/);
+    // The branch carries no label until branches become a level of their own.
+    expect(model).toMatch(/class="pp-bx"><div class="pp-hd"><b>branch<\/b>/);
     expect(words(model)).toContain('carries the environment, in the model only');
   });
 
@@ -291,24 +293,13 @@ describe('1 · the model', () => {
     expect(summaryParts(null)).toEqual({ account: null, resource: null, environment: [] });
   });
 
-  it('finds the resource entity from the resource noun', () => {
-    expect(isResourceEntity('repo', { one: 'repository', other: 'repositories' })).toBe(true);
-    expect(isResourceEntity('index', { one: 'library index', other: 'library indexes' })).toBe(
-      true,
-    );
-    expect(isResourceEntity('library', { one: 'library index', other: 'library indexes' })).toBe(
-      false,
-    );
-    expect(isResourceEntity('page', { one: 'page or database', other: 'pages or databases' })).toBe(
-      true,
-    );
-    expect(isResourceEntity('repo-settings', { one: 'repository', other: 'repositories' })).toBe(
-      false,
-    );
-    expect(isResourceEntity('repo', null)).toBe(false);
-    for (const plugin of plugins.filter((p) => p.resourceNoun)) {
+  it('finds the resource entity from the levels a mission ticks', () => {
+    expect(isResourceEntity('repo', ['repo'])).toBe(true);
+    expect(isResourceEntity('repo-settings', ['repo'])).toBe(false);
+    expect(isResourceEntity('list', ['domain', 'list'])).toBe(true);
+    for (const plugin of plugins) {
       const found = plugin.dataModel.planes.some((p) =>
-        p.entities.some((e) => isResourceEntity(e.name, plugin.resourceNoun)),
+        p.entities.some((e) => isResourceEntity(e.name, plugin.grantLevels)),
       );
       expect(found, plugin.id).toBe(true);
     }

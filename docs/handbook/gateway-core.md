@@ -29,7 +29,7 @@ and the call pipeline whose stages the application fills
 
 - **The barrel names the public API** (`src/index.ts`, no `export *`, **[inv: named-package-barrels]**): a name the other packages need is added there on purpose; the package's own tests import from the module.
 - No transport, store or service here: the package depends only on
-  `@vaubaan/shared`, `@vaubaan/policy-engine` and `classify` / `envOf` of the
+  `@vaubaan/shared`, `@vaubaan/policy-engine` and `classify` / `paths` of the
   plugin SDK. Domain types are defined once in `@vaubaan/shared`.
 - The policy's `risk_id`s are the accepted risks: no separate field that could
   diverge.

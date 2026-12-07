@@ -16,6 +16,7 @@ import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugi
 import { classifyMiro } from './classify.ts';
 import { miroCredential } from './credential.ts';
 import { miroDataModel } from './data-model.ts';
+import { miroPaths } from './paths.ts';
 import { createdMiroResources } from './created.ts';
 import { discoverMiroResources, executeMiro } from './execute.ts';
 import { MIRO_ICON, MIRO_ICON_COLOR } from './icon.ts';
@@ -33,9 +34,8 @@ export const miroPlugin = definePlugin({
   displayName: 'Miro',
   icon: MIRO_ICON,
   iconColor: MIRO_ICON_COLOR,
-  resourceNoun: { one: 'board', other: 'boards' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.5.5',
+  version: '0.6.0',
   description:
     "Miro boards through Miro's own MCP server: read and draw on boards, tables, comments, prototypes — one resource per board.",
   summary:
@@ -48,6 +48,7 @@ export const miroPlugin = definePlugin({
   excludedTools: EXCLUDED_TOOLS,
   examples: miroExamples,
   dataModel: miroDataModel,
+  paths: miroPaths,
   catalog: miroCatalog.catalog,
   credential: miroCredential,
   classify: classifyMiro,
@@ -63,7 +64,7 @@ export const miroPlugin = definePlugin({
 // The gateway registers a plugin through its default export.
 export default miroPlugin;
 
-export { classifyMiro, miroDataModel, miroTools, miroToolTitles };
+export { classifyMiro, miroDataModel, miroPaths, miroTools, miroToolTitles };
 export {
   NO_MIRO_BOARD,
   readMiroCall,

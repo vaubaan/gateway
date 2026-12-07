@@ -1,6 +1,6 @@
 {
   "name": "@vaubaan/plugin-posthog",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Vaubaan Gateway plugin for PostHog — product analytics and feature flags over the REST API, personal API key",

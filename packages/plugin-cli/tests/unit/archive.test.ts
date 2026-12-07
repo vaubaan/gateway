@@ -55,12 +55,12 @@ describe('buildArchive', () => {
   });
 
   it('builds the plugin and reads its id from the bundle', () => {
-    expect(result).toMatchObject({ id: 'template', version: '0.2.0' });
+    expect(result).toMatchObject({ id: 'template', version: '0.3.0' });
   });
 
   it('packs the same files into the archive an administrator uploads', () => {
     const archive = readArchive(readFileSync(join(out, 'template.tgz')));
-    expect(archive.manifest).toMatchObject({ id: 'template', version: '0.2.0' });
+    expect(archive.manifest).toMatchObject({ id: 'template', version: '0.3.0' });
     expect([...archive.files.keys()].sort()).toEqual(
       [...filesOf(join(out, 'template')).keys()].sort(),
     );
@@ -70,7 +70,7 @@ describe('buildArchive', () => {
     const pkg = JSON.parse(readFileSync(join(out, 'template', 'package.json'), 'utf8')) as unknown;
     expect(pkg).toEqual({
       name: '@vaubaan/plugin-template',
-      version: '0.2.0',
+      version: '0.3.0',
       description: expect.any(String) as string,
       type: 'module',
       exports: { '.': './index.js' },
@@ -139,7 +139,7 @@ describe('buildArchive', () => {
       error: (line) => lines.push(line),
     });
     expect(code).toBe(0);
-    expect(lines).toEqual([`built template 0.2.0 → ${join(out, 'cli')}.tgz`]);
+    expect(lines).toEqual([`built template 0.3.0 → ${join(out, 'cli')}.tgz`]);
   });
 });
 
@@ -150,7 +150,7 @@ describe('archive helpers', () => {
       version: '1.0.0',
       type: 'module',
       exports: { '.': './index.js' },
-      peerDependencies: { '@vaubaan/plugin-sdk': '^0.9.4 || ^1.0.0' },
+      peerDependencies: { '@vaubaan/plugin-sdk': '^1.0.0' },
       license: 'UNLICENSED',
     });
   });

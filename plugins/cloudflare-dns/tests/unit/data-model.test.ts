@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
+import { grantWord, labelledLevels } from '@vaubaan/plugin-sdk';
 
-import { cloudflareDnsDataModel } from '../../src/index.ts';
+import { cloudflareDnsDataModel, cloudflareDnsPaths } from '../../src/index.ts';
 
 const entities = () => cloudflareDnsDataModel.planes[0]!.entities;
 
@@ -10,10 +11,10 @@ describe('cloudflareDnsDataModel — referential integrity', () => {
     expect(cloudflareDnsDataModel.planes[0]!.slug).toBe('dns');
   });
 
-  test('no entity has envScopable (DNS has no test/live mode)', () => {
-    for (const entity of entities()) {
-      expect(entity.envScopable, `entity '${entity.name}' should NOT be envScopable`).toBeFalsy();
-    }
+  test('no service label (DNS has no test/live mode); the owner labels zones', () => {
+    expect(cloudflareDnsPaths.serviceLabels).toBeUndefined();
+    expect(labelledLevels(cloudflareDnsPaths)).toEqual(['zone']);
+    expect(grantWord(cloudflareDnsPaths)).toEqual({ one: 'zone', other: 'zones' });
   });
 
   test('account is the plane root (parent === null)', () => {

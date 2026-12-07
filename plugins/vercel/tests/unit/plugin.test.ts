@@ -11,12 +11,12 @@ import { describe, expect, test } from 'vitest';
 import {
   catalogPathIssues,
   CredentialKindMismatch,
-  type EnvOf,
   type ExecuteContext,
   NO_SINGLE_ENV,
   parseSlice,
   type Resource,
   serializeSlice,
+  serviceLabelOnPath,
   UpstreamHttpError,
   UpstreamProtocolError,
 } from '@vaubaan/plugin-sdk';
@@ -40,7 +40,6 @@ import {
   TOOL,
   vercelAuth,
   vercelCredential,
-  vercelEnvOf,
   vercelPlugin,
   VERCEL_API_BASE,
   VERCEL_MCP_URL,
@@ -49,6 +48,9 @@ import {
 const app: Resource = { service: 'vercel', ref: 'prj_abc', displayName: 'app' };
 const site: Resource = { service: 'vercel', ref: 'prj_site', displayName: 'site' };
 const foreign: Resource = { service: 'github', ref: 'acme/app', displayName: 'acme/app' };
+
+/** The environment a slice names, as the host reads it from the declaration. */
+const vercelEnvOf = serviceLabelOnPath(vercelPlugin.paths)!;
 
 const credential = {
   kind: 'api-key' as const,
@@ -172,7 +174,7 @@ describe('vercel plugin — structural kit', () => {
       for (const { args } of calls) {
         const out = classifyVercel(tool, args, [app]);
         if ('denied' in out) continue;
-        for (const slice of out.slices.filter((s) => vercelEnvOf(s) === NO_SINGLE_ENV)) {
+        for (const slice of out.slices.filter((s) => vercelEnvOf(s, []) === NO_SINGLE_ENV)) {
           anyEnv += 1;
           const touched = risksTouchedBy(slice, catalog);
           expect(
@@ -318,26 +320,39 @@ describe('classifyVercel — project resolution against mission resources', () =
   });
 });
 
-describe('vercelEnvOf — the environment a slice touches', () => {
-  test('reads the env[<label>] segment, null when env-less', () => {
-    expect(vercelEnvOf(parseSlice('vercel.project[prj_abc].env[prod].deployment.W'))).toBe('prod');
-    expect(vercelEnvOf(parseSlice('vercel.project[prj_abc].env[preview].env-var[K].W'))).toBe(
-      'preview',
-    );
-    expect(vercelEnvOf(parseSlice('vercel.project[prj_abc].project-settings.W'))).toBeNull();
-    expect(vercelEnvOf(parseSlice('vercel.account.team[*].R'))).toBeNull();
-    expect(vercelEnvOf(parseSlice('github.repo[a/b].branch[main].W'))).toBeNull();
+describe("the environment a slice touches: Vercel's service labels, read on the path", () => {
+  test('production, preview and development are the service labels of the env level', () => {
+    expect(vercelPlugin.paths.serviceLabels?.map((l) => [l.name, l.level, l.readFrom])).toEqual([
+      ['prod', 'env', 'path'],
+      ['preview', 'env', 'path'],
+      ['development', 'env', 'path'],
+    ]);
+    expect(vercelPlugin.paths.serviceLabels?.[0]?.word).toBe('production');
   });
 
-  test('the plugin declares it as envOf ; the host composes it before the resource label', () => {
-    const envOf: EnvOf = vercelPlugin.envOf;
-    expect(envOf(parseSlice('vercel.project[prj_abc].env[prod].env-var[K].W'), [app])).toBe('prod');
-    expect(envOf(parseSlice('vercel.project[prj_abc].domain[x].W'), [app])).toBeUndefined();
+  test('reads the env[<label>] segment, nothing when env-less', () => {
+    expect(vercelEnvOf(parseSlice('vercel.project[prj_abc].env[prod].deployment.W'), [])).toBe(
+      'prod',
+    );
+    expect(vercelEnvOf(parseSlice('vercel.project[prj_abc].env[preview].env-var[K].W'), [])).toBe(
+      'preview',
+    );
+    expect(
+      vercelEnvOf(parseSlice('vercel.project[prj_abc].project-settings.W'), []),
+    ).toBeUndefined();
+    expect(vercelEnvOf(parseSlice('vercel.account.team[*].R'), [])).toBeUndefined();
+  });
+
+  test('the host composes it before the resource label', () => {
+    expect(vercelEnvOf(parseSlice('vercel.project[prj_abc].env[prod].env-var[K].W'), [app])).toBe(
+      'prod',
+    );
+    expect(vercelEnvOf(parseSlice('vercel.project[prj_abc].domain[x].W'), [app])).toBeUndefined();
 
     // `envResolverFor` : the slice's own env wins over an owner label that
     // disagrees ; an env-less slice falls back to that label.
     const labelledStaging: Resource = { ...app, env: 'staging' };
-    const resolver = envResolverFor([labelledStaging], envOf);
+    const resolver = envResolverFor([labelledStaging], vercelEnvOf);
     expect(resolver.resolveEnv(parseSlice('vercel.project[prj_abc].env[prod].env-var[K].W'))).toBe(
       'prod',
     );
@@ -355,9 +370,9 @@ describe('vercelEnvOf — the environment a slice touches', () => {
   ])(
     '%s names no single environment of the triad: none is resolved, the label is not used',
     (s) => {
-      expect(vercelEnvOf(parseSlice(s))).toBe(NO_SINGLE_ENV);
+      expect(vercelEnvOf(parseSlice(s), [])).toBe(NO_SINGLE_ENV);
       const labelledStaging: Resource = { ...app, env: 'staging' };
-      const resolver = envResolverFor([labelledStaging], vercelPlugin.envOf);
+      const resolver = envResolverFor([labelledStaging], vercelEnvOf);
       expect(resolver.resolveEnv(parseSlice(s))).toBeNull();
     },
   );
@@ -366,13 +381,13 @@ describe('vercelEnvOf — the environment a slice touches', () => {
     // `upsert_env_var` without a target reaches all three: one slice per environment.
     const out = classifyVercel('vercel__upsert_env_var', { key: 'K', value: 'v' }, [app]);
     if (!('slices' in out)) throw new Error('expected slices');
-    expect(out.slices.map((s) => vercelEnvOf(s))).not.toContain(NO_SINGLE_ENV);
+    expect(out.slices.map((s) => vercelEnvOf(s, []))).not.toContain(NO_SINGLE_ENV);
   });
 
   test('an env-var listing names no single environment (env[*])', () => {
     const out = classifyVercel('vercel__list_env_vars', { projectId: 'prj_abc' }, [app]);
     if (!('slices' in out)) throw new Error('expected slices');
-    expect(out.slices.map((s) => vercelEnvOf(s))).toEqual([NO_SINGLE_ENV]);
+    expect(out.slices.map((s) => vercelEnvOf(s, []))).toEqual([NO_SINGLE_ENV]);
   });
 });
 

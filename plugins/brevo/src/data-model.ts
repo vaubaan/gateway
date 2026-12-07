@@ -26,7 +26,6 @@ export const brevoDataModel: DataModel = {
           name: 'domain',
           parent: null,
           cardinalities: ['one', 'bounded'],
-          envScopable: true,
           description:
             'A sending domain, a mission resource labelled by its owner; its metadata holds the recipient zone lists.',
         },
@@ -47,7 +46,6 @@ export const brevoDataModel: DataModel = {
           name: 'list',
           parent: null,
           cardinalities: ['one', 'bounded'],
-          envScopable: true,
           description: 'A contact list campaigns target, a mission resource labelled by its owner.',
         },
         {

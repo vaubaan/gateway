@@ -12,7 +12,12 @@
  * only on the fallback (a missing catalog entry), when no catalog entry
  * matches it, or when `classify` refuses a sample that did not expect it.
  */
-import type { ServicePlugin, Resource, SampleCall } from '@vaubaan/plugin-sdk';
+import {
+  serviceLabelOnPath,
+  type ServicePlugin,
+  type Resource,
+  type SampleCall,
+} from '@vaubaan/plugin-sdk';
 import {
   envResolverFor,
   evaluateCall,
@@ -213,7 +218,7 @@ function decide(
   slices: readonly Slice[],
   resources: readonly Resource[],
 ): WorkedDecision {
-  const resolver = envResolverFor(resources, (slice, r) => plugin.envOf?.(slice, r));
+  const resolver = envResolverFor(resources, serviceLabelOnPath(plugin.paths));
   const mission = expand(
     plugin,
     envsOf(slices, resources, (s) => resolver.resolveEnv(s)),
@@ -246,7 +251,7 @@ function atCareful(
   resources: readonly Resource[],
 ): CarefulDecision {
   const byId = new Map(plugin.catalog.risks.map((r) => [r.id, r]));
-  const resolver = envResolverFor(resources, (slice, r) => plugin.envOf?.(slice, r));
+  const resolver = envResolverFor(resources, serviceLabelOnPath(plugin.paths));
   const decision = evaluateCall({
     executed_slices: slices,
     accepted_risks: new Set(),

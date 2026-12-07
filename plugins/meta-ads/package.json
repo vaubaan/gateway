@@ -1,6 +1,6 @@
 {
   "name": "@vaubaan/plugin-meta-ads",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Vaubaan Gateway plugin for Meta Ads — Marketing API with a pasted System User token, budget ceilings set by the owner",

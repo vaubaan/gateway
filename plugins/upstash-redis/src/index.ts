@@ -41,6 +41,7 @@ import {
 } from './credential.ts';
 import { createdUpstashRedisResources } from './created.ts';
 import { upstashRedisDataModel } from './data-model.ts';
+import { upstashRedisPaths } from './paths.ts';
 import {
   buildCommand,
   discoverUpstashRedisResources,
@@ -69,8 +70,7 @@ export const upstashRedisPlugin = definePlugin({
   displayName: 'Upstash Redis',
   icon: UPSTASH_REDIS_ICON,
   iconColor: UPSTASH_REDIS_ICON_COLOR,
-  resourceNoun: { one: 'database', other: 'databases' },
-  version: '4.1.1',
+  version: '4.2.0',
   description:
     'Serverless Redis plane — databases through the Management API, key-value data through each database REST endpoint.',
   summary:
@@ -88,6 +88,7 @@ export const upstashRedisPlugin = definePlugin({
   // (ADR created-resources-join-the-mission).
   createdResources: createdUpstashRedisResources,
   dataModel: upstashRedisDataModel,
+  paths: upstashRedisPaths,
   catalog: upstashRedisCatalog.catalog,
   credential: upstashRedisCredential,
   classify: classifyUpstashRedis,
@@ -114,6 +115,7 @@ export {
   upstashAuth,
   upstashRedisCredential,
   upstashRedisDataModel,
+  upstashRedisPaths,
   upstashRedisTools,
   KNOWN_ADMIN,
   KNOWN_ARBITRARY,

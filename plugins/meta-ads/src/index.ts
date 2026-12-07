@@ -12,6 +12,7 @@ import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugi
 import { classifyMetaAds } from './classify.ts';
 import { metaAdsCredential } from './credential.ts';
 import { metaAdsDataModel } from './data-model.ts';
+import { metaAdsPaths } from './paths.ts';
 import { metaAdsExamples } from './examples.ts';
 import { discoverMetaAdsResources, executeMetaAds } from './execute.ts';
 import { META_ADS_ICON, META_ADS_ICON_COLOR } from './icon.ts';
@@ -27,9 +28,8 @@ export const metaAdsPlugin = definePlugin({
   displayName: 'Meta Ads',
   icon: META_ADS_ICON,
   iconColor: META_ADS_ICON_COLOR,
-  resourceNoun: { one: 'ad account', other: 'ad accounts' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.1.0',
+  version: '0.2.0',
   description:
     'Meta ads through the Marketing API: read campaigns, ad sets, ads and results, pause, change a daily budget or a bid within the ceiling the owner sets, create paused campaigns, and activate.',
   summary:
@@ -41,6 +41,7 @@ export const metaAdsPlugin = definePlugin({
   toolTitles: metaAdsToolTitles,
   examples: metaAdsExamples,
   dataModel: metaAdsDataModel,
+  paths: metaAdsPaths,
   catalog: metaAdsCatalog.catalog,
   credential: metaAdsCredential,
   classify: classifyMetaAds,
@@ -52,7 +53,7 @@ export const metaAdsPlugin = definePlugin({
 // The gateway registers a plugin through its default export.
 export default metaAdsPlugin;
 
-export { classifyMetaAds, metaAdsDataModel, metaAdsTools, metaAdsToolTitles };
+export { classifyMetaAds, metaAdsDataModel, metaAdsPaths, metaAdsTools, metaAdsToolTitles };
 export { readCall, resolveAccount, type MetaAdsCall } from './call.ts';
 export { META_SYSTEM_USERS_PAGE, metaAdsCredential, verifyMetaAdsToken } from './credential.ts';
 export {

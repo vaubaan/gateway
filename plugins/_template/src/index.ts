@@ -16,6 +16,7 @@ import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugi
 import { classifyTemplate } from './classify.ts';
 import { templateCredential } from './credential.ts';
 import { templateDataModel } from './data-model.ts';
+import { templatePaths } from './paths.ts';
 import { discoverTemplateResources, executeTemplate } from './execute.ts';
 import { templateExamples } from './examples.ts';
 import { _TEMPLATE_ICON, _TEMPLATE_ICON_COLOR } from './icon.ts';
@@ -33,10 +34,8 @@ export const templatePlugin = definePlugin({
   displayName: 'Template service',
   icon: _TEMPLATE_ICON,
   iconColor: _TEMPLATE_ICON_COLOR,
-  // What one resource is called in the interface ("3 workspaces"); optional.
-  resourceNoun: { one: 'workspace', other: 'workspaces' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.2.0',
+  version: '0.3.0',
   description: 'Scaffold plugin. Copy it to start a real one.',
   // The paragraph of the service reference (`/services/<id>`), in plain words: what one
   // account is, what one resource is, where the environment of a call comes from.
@@ -56,6 +55,9 @@ export const templatePlugin = definePlugin({
   // and the site classifies to show worked calls.
   examples: templateExamples,
   dataModel: templateDataModel,
+  // The levels of the paths the classifier emits, in the service's words, what a mission
+  // ticks and where labels go (`paths.ts`); checked against the data model.
+  paths: templatePaths,
   catalog: templateCatalog.catalog,
   // How an account of this service is obtained : the one way, the
   // simplest the service offers — a key a person makes by hand whenever the
@@ -66,10 +68,6 @@ export const templatePlugin = definePlugin({
   // An `api-key` way carries its guide and its check at paste (`credential.ts`).
   credential: templateCredential,
   classify: classifyTemplate,
-  // The environment of a `template` call is the owner's label on the
-  // workspace resource, so no `envOf` hook is needed. A service whose data
-  // model names the environment in the slice (`vercel.project[p].env[prod]…`)
-  // declares `envOf: envFromSliceSegment('env')` here instead.
   execute: executeTemplate,
   discoverResources: discoverTemplateResources,
 });
@@ -78,7 +76,7 @@ export const templatePlugin = definePlugin({
 // (apps/gateway/src/server/compose/shipped-plugins.ts).
 export default templatePlugin;
 
-export { classifyTemplate, templateDataModel, templateTools };
+export { classifyTemplate, templateDataModel, templatePaths, templateTools };
 export { MALFORMED_WIDGET_ID, PATH_IDENT, pathIdent, resolveWorkspace } from './classify.ts';
 export {
   TEMPLATE_KEYS_PAGE,

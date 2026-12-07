@@ -8,7 +8,7 @@
  * the `account` the Management API key belongs to, and every data operation
  * is scoped to a `database`. The **database** is the resource an account
  * exposes and a mission selects (`ref` = Upstash database id) ; it carries
- * the environment label the owner sets, hence `envScopable`.
+ * the environment label the owner sets (`paths.ts` declares the labels).
  *
  * Two API layers walk the same graph : the Management API
  * (`account.database[*]`, `database[D].stats`, `database[D].credentials`)
@@ -43,7 +43,6 @@ export const upstashRedisDataModel: DataModel = {
           name: 'database',
           parent: 'account',
           cardinalities: ['bounded'],
-          envScopable: true,
           description:
             'An Upstash Redis database — the resource discovered when the account is connected (database id ' +
             'ref), labelled with an environment by the owner, selected by a mission.',

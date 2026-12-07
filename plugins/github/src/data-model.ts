@@ -58,7 +58,6 @@ export const githubDataModel: DataModel = {
           name: 'branch',
           parent: 'repo',
           cardinalities: ['one', 'bounded', 'unbounded'],
-          envScopable: true,
           description:
             'A named ref (branch). Acts as the *env* for files and commits ' +
             '(risk-model spec §2.3) : `branch[main]` ≠ `branch[feature/x]`. Cardinality ' +

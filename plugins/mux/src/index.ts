@@ -11,6 +11,7 @@ import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugi
 import { classifyMux } from './classify.ts';
 import { muxCredential } from './credential.ts';
 import { muxDataModel } from './data-model.ts';
+import { muxPaths } from './paths.ts';
 import { muxExamples } from './examples.ts';
 import { discoverMuxResources, executeMux } from './execute.ts';
 import { MUX_ICON, MUX_ICON_COLOR } from './icon.ts';
@@ -26,9 +27,8 @@ export const muxPlugin = definePlugin({
   displayName: 'Mux',
   icon: MUX_ICON,
   iconColor: MUX_ICON_COLOR,
-  resourceNoun: { one: 'environment', other: 'environments' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.1.0',
+  version: '0.2.0',
   description:
     'Mux video through its REST API: list and read videos and live streams, import a video from a URL, publish or withdraw it, delete it, run live streams, and read playback metrics. Stream keys are never shown.',
   summary:
@@ -40,6 +40,7 @@ export const muxPlugin = definePlugin({
   toolTitles: muxToolTitles,
   examples: muxExamples,
   dataModel: muxDataModel,
+  paths: muxPaths,
   catalog: muxCatalog.catalog,
   credential: muxCredential,
   classify: classifyMux,
@@ -51,7 +52,7 @@ export const muxPlugin = definePlugin({
 // The gateway registers a plugin through its default export.
 export default muxPlugin;
 
-export { classifyMux, muxDataModel, muxTools, muxToolTitles };
+export { classifyMux, muxDataModel, muxPaths, muxTools, muxToolTitles };
 export { METRICS, readCall, resolveEnvironment, type MuxCall } from './call.ts';
 export {
   MUX_TOKENS_PAGE,

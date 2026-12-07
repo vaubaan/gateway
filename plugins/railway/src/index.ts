@@ -15,6 +15,7 @@ import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugi
 
 import { classifyRailway, environmentsOf, isProjectScopedTool } from './classify.ts';
 import { railwayDataModel } from './data-model.ts';
+import { railwayPaths } from './paths.ts';
 import { RAILWAY_AGENT_HINT, discoverRailwayResources, executeRailway } from './execute.ts';
 import { createdRailwayResources } from './created.ts';
 import { railwayExamples } from './examples.ts';
@@ -40,9 +41,8 @@ export const railwayPlugin = definePlugin({
   displayName: 'Railway',
   icon: RAILWAY_ICON,
   iconColor: RAILWAY_ICON_COLOR,
-  resourceNoun: { one: 'project', other: 'projects' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '6.1.2',
+  version: '6.2.0',
   description:
     'Deploy, redeploy, read logs and manage variables of Railway projects through the official Railway MCP server and GraphQL API.',
   summary:
@@ -60,6 +60,7 @@ export const railwayPlugin = definePlugin({
   // (ADR created-resources-join-the-mission).
   createdResources: createdRailwayResources,
   dataModel: railwayDataModel,
+  paths: railwayPaths,
   catalog: railwayCatalog.catalog,
   credential: railwayCredential,
   // Railway's agent takes a free-text request and acts with the whole
@@ -91,6 +92,7 @@ export {
   isProjectScopedTool,
   railwayCredential,
   railwayDataModel,
+  railwayPaths,
   railwayTools,
   toUpstreamName,
 };

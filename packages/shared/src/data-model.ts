@@ -44,25 +44,12 @@ export interface DataModelPlane {
  *                         (at least one). `one` = identifier ; `bounded` =
  *                         finite list / glob ; `unbounded` = wildcard.
  *   - `description`     : one-liner shown in tooltips / handbook diagrams.
- *   - `envScopable`     : when true, this entity is the carrier of the
- *                         service's "env" layer (risk-model spec §2.3 + §4 : env is a
- *                         per-datum layer, not an orthogonal axis). The exact
- *                         convention is service-specific :
- *                           - github : `branch` carries the env layer ;
- *                           - vercel : `env` entity ({prod, preview, dev}) ;
- *                           - supabase : `project` (one project_ref per env) ;
- *                           - railway : `environment` (Railway-native node) +
- *                                       `project` (resource-level slug) ;
- *                           - ssh : `host` (one resource = one host = one env).
- *                         Rendered as a small `env` tag next to the entity
- *                         name in the data-model diagram & per-plane lists.
  */
 export interface DataModelEntity {
   readonly name: string;
   readonly parent: string | null;
   readonly cardinalities: readonly DataModelCardinality[];
   readonly description: string;
-  readonly envScopable?: boolean;
 }
 
 export type DataModelCardinality = 'one' | 'bounded' | 'unbounded';

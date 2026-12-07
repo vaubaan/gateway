@@ -1,5 +1,5 @@
 import githubPlugin from '@vaubaan/plugin-github';
-import type { ServicePlugin } from '@vaubaan/plugin-sdk';
+import { readsLabelsOnPath, type ServicePlugin } from '@vaubaan/plugin-sdk';
 import supabasePlugin from '@vaubaan/plugin-supabase';
 import vercelPlugin from '@vaubaan/plugin-vercel';
 import { describe, expect, it } from 'vitest';
@@ -20,7 +20,7 @@ function accountOf(plugin: ServicePlugin, authority?: readonly string[]): Transl
   const risks = enumerateCatalog(plugin.catalog);
   return {
     risks,
-    derives_env: typeof plugin.envOf === 'function',
+    derives_env: readsLabelsOnPath(plugin.paths),
     macro_actions: macroActionsOf(plugin.catalog),
     authority: authority ?? risks.map((r) => r.risk_id),
   };

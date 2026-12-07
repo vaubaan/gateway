@@ -67,6 +67,7 @@ function render(view: Partial<InstallView>): string {
           report: null,
           failure: null,
           install,
+          outgrown: { replaced: [], notServed: new Map() },
         }}
       />
       <CatalogPage view={{ offer: [], install }} />

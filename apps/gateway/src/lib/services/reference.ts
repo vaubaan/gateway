@@ -10,7 +10,14 @@
  * community validation status.
  */
 import { parseSlice } from '@vaubaan/policy-engine';
-import type { PluginRegistry, RegisteredPlugin, ServiceIcon } from '@vaubaan/plugin-sdk';
+import {
+  labelledLevels,
+  readsLabelsOnPath,
+  type PluginRegistry,
+  type RegisteredPlugin,
+  type ServiceIcon,
+  type ServicePlugin,
+} from '@vaubaan/plugin-sdk';
 import type {
   CredentialKind,
   DataModel,
@@ -136,8 +143,8 @@ export interface EntityNode {
   readonly name: string;
   readonly description: string;
   readonly cardinalities: readonly DataModelCardinality[];
-  /** This entity carries the service's environment (risk model §2.3). */
-  readonly carries_env: boolean;
+  /** A label sits on this entity, the service's or a person's (`paths`). */
+  readonly carries_labels: boolean;
   readonly children: readonly EntityNode[];
 }
 
@@ -148,24 +155,33 @@ export interface PlaneTree {
   readonly entity_count: number;
 }
 
-function nodeOf(entity: DataModelEntity, all: readonly DataModelEntity[]): EntityNode {
+function nodeOf(
+  entity: DataModelEntity,
+  all: readonly DataModelEntity[],
+  labelled: ReadonlySet<string>,
+): EntityNode {
   return {
     name: entity.name,
     description: entity.description,
     cardinalities: entity.cardinalities,
-    carries_env: entity.envScopable === true,
-    children: all.filter((e) => e.parent === entity.name).map((child) => nodeOf(child, all)),
+    carries_labels: labelled.has(entity.name),
+    children: all
+      .filter((e) => e.parent === entity.name)
+      .map((child) => nodeOf(child, all, labelled)),
   };
 }
 
-/** Each plane as a containment tree, declaration order kept among siblings. */
-export function dataModelTrees(model: DataModel): PlaneTree[] {
+/**
+ * Each plane as a containment tree, declaration order kept among siblings; `labelled`
+ * names the entities a label sits on (`labelledLevels` of the plugin's `paths`).
+ */
+export function dataModelTrees(model: DataModel, labelled: ReadonlySet<string>): PlaneTree[] {
   return model.planes.map((plane) => ({
     slug: plane.slug,
     description: plane.description ?? null,
     roots: plane.entities
       .filter((entity) => entity.parent === null)
-      .map((entity) => nodeOf(entity, plane.entities)),
+      .map((entity) => nodeOf(entity, plane.entities, labelled)),
     entity_count: plane.entities.length,
   }));
 }
@@ -185,7 +201,7 @@ export interface EnvironmentReference {
   readonly source: EnvironmentSource;
   /** Every environment an entry of the catalog can be accepted in, catalog order. */
   readonly envs: readonly string[];
-  /** `plane.entity` of each entity the data model marks as the carrier. */
+  /** `plane.entity` of each level a label sits on (`paths`: service and user labels). */
   readonly carriers: readonly string[];
   /** The rule in one or two sentences. */
   readonly explanation: string;
@@ -198,16 +214,22 @@ const ENVIRONMENT_EXPLANATIONS: Readonly<Record<EnvironmentSource, string>> = {
   none: 'No permission of this service depends on an environment: each is held once, whatever the resource.',
 };
 
+/** `plane.entity` of each level the plugin's labels sit on, service's or person's. */
+function labelCarriers(plugin: ServicePlugin): string[] {
+  const labelled = new Set(labelledLevels(plugin.paths));
+  return plugin.dataModel.planes.flatMap((plane) =>
+    plane.entities.filter((e) => labelled.has(e.name)).map((e) => `${plane.slug}.${e.name}`),
+  );
+}
+
 function environmentOf({ plugin }: RegisteredPlugin): EnvironmentReference {
   const envs = catalogEnvs(plugin.catalog.risks);
   const source: EnvironmentSource =
-    envs.length === 0 ? 'none' : plugin.envOf ? 'call' : 'resource-label';
+    envs.length === 0 ? 'none' : readsLabelsOnPath(plugin.paths) ? 'call' : 'resource-label';
   return {
     source,
     envs,
-    carriers: plugin.dataModel.planes.flatMap((plane) =>
-      plane.entities.filter((e) => e.envScopable === true).map((e) => `${plane.slug}.${e.name}`),
-    ),
+    carriers: labelCarriers(plugin),
     explanation: ENVIRONMENT_EXPLANATIONS[source],
   };
 }
@@ -562,7 +584,7 @@ export function serviceReferenceOf(registered: RegisteredPlugin): ServiceReferen
     docs_url: plugin.docsUrl ?? null,
     catalog_version: plugin.catalog.catalog_version ?? null,
     catalog_date: plugin.catalog.catalog_date ?? null,
-    planes: dataModelTrees(model),
+    planes: dataModelTrees(model, new Set(labelledLevels(plugin.paths))),
     plane_filters: planeFiltersOf(model, riskGroups, tools),
     environment: environmentOf(registered),
     risk_groups: riskGroups,
@@ -616,6 +638,6 @@ export function riskExplainer(registry: PluginRegistry): (riskId: RiskId) => Cat
  */
 export function needsEnvLabels(registry: PluginRegistry, service: string): boolean {
   const plugin = registry.get(service)?.plugin;
-  if (!plugin || typeof plugin.envOf === 'function') return false;
+  if (!plugin || readsLabelsOnPath(plugin.paths)) return false;
   return enumerateCatalog(plugin.catalog).some((risk) => risk.env !== null);
 }

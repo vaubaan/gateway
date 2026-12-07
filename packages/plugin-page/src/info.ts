@@ -29,6 +29,10 @@ import {
   type ScreenshotLicence,
   type TokenExpiry,
   type TokenReach,
+  grantWord,
+  labelledLevels,
+  readsLabelsOnPath,
+  type ServiceWord,
 } from '@vaubaan/plugin-sdk';
 import {
   ANYTHING_ELSE_MACRO_ACTION,
@@ -341,8 +345,8 @@ export interface ModelEntityInfo {
   readonly parent: string | null;
   readonly cardinalities: readonly DataModelCardinality[];
   readonly description: string;
-  /** `envScopable`: this entity carries the service's environment. */
-  readonly carriesEnv: boolean;
+  /** A label sits on this entity, the service's or a person's (`labelledLevels` of `paths`). */
+  readonly carriesLabels: boolean;
   /** True when a slice of a classified example names it: some tool touches it. */
   readonly touched: boolean;
 }
@@ -355,7 +359,7 @@ export interface ModelPlaneInfo {
 
 /**
  * Where the environment of a call comes from (risk model §6), as the gateway's
- * service reference says it: the call itself (the plugin declares `envOf`), the
+ * service reference says it: the call itself (a service label read on the path), the
  * label the owner puts on the resource, or nowhere (no catalog entry names one).
  */
 export type EnvironmentSource = 'call' | 'resource-label' | 'none';
@@ -364,7 +368,7 @@ export interface EnvironmentInfo {
   readonly source: EnvironmentSource;
   /** Every environment an entry of the catalog can be accepted in, in the order the catalog first names them. */
   readonly envs: readonly string[];
-  /** `plane.entity` of each entity the data model marks as the carrier. */
+  /** `plane.entity` of each entity a label sits on. */
   readonly carriers: readonly string[];
 }
 
@@ -380,7 +384,10 @@ export interface PluginInfo {
   readonly summary: string | null;
   readonly icon: string | null;
   readonly iconColor: string | null;
-  readonly resourceNoun: { readonly one: string; readonly other: string } | null;
+  /** The word of what a mission ticks (`grantWord` of `paths`): "repository" / "repositories". */
+  readonly grantWord: ServiceWord;
+  /** The entities a mission ticks (`paths.grant`): what a resource of an account is. */
+  readonly grantLevels: readonly string[];
   /** Tools of the service the plugin deliberately leaves out, each with its reason. */
   readonly excludedTools: readonly ExcludedToolInfo[];
   readonly docsUrl: string | null;
@@ -637,7 +644,11 @@ function touchedEntities(examples: readonly ExampleInfo[]): Set<string> {
   return names;
 }
 
-function dataModelInfo(model: DataModel, touched: ReadonlySet<string>): PluginInfo['dataModel'] {
+function dataModelInfo(
+  model: DataModel,
+  touched: ReadonlySet<string>,
+  labelled: ReadonlySet<string>,
+): PluginInfo['dataModel'] {
   return {
     planes: model.planes.map((plane) => ({
       slug: plane.slug,
@@ -647,7 +658,7 @@ function dataModelInfo(model: DataModel, touched: ReadonlySet<string>): PluginIn
         parent: entity.parent,
         cardinalities: [...entity.cardinalities],
         description: entity.description,
-        carriesEnv: entity.envScopable === true,
+        carriesLabels: labelled.has(entity.name),
         touched: touched.has(entity.name),
       })),
     })),
@@ -656,12 +667,14 @@ function dataModelInfo(model: DataModel, touched: ReadonlySet<string>): PluginIn
 
 /** Where the environment comes from, as the gateway's service reference decides it. */
 function environmentInfo(plugin: ServicePlugin): EnvironmentInfo {
+  const labelled = new Set(labelledLevels(plugin.paths));
   const envs = [...new Set(plugin.catalog.risks.flatMap((r) => r.acceptable_in_envs ?? []))];
   return {
-    source: envs.length === 0 ? 'none' : plugin.envOf ? 'call' : 'resource-label',
+    source:
+      envs.length === 0 ? 'none' : readsLabelsOnPath(plugin.paths) ? 'call' : 'resource-label',
     envs,
     carriers: plugin.dataModel.planes.flatMap((plane) =>
-      plane.entities.filter((e) => e.envScopable === true).map((e) => `${plane.slug}.${e.name}`),
+      plane.entities.filter((e) => labelled.has(e.name)).map((e) => `${plane.slug}.${e.name}`),
     ),
   };
 }
@@ -706,9 +719,8 @@ export function pluginInfo(plugin: ServicePlugin, context: ServicePageContext): 
     summary: plugin.summary ?? null,
     icon: plugin.icon ?? null,
     iconColor: plugin.iconColor ?? null,
-    resourceNoun: plugin.resourceNoun
-      ? { one: plugin.resourceNoun.one, other: plugin.resourceNoun.other }
-      : null,
+    grantWord: grantWord(plugin.paths),
+    grantLevels: [...plugin.paths.grant],
     excludedTools,
     docsUrl: plugin.docsUrl ?? null,
     manualRevocation: plugin.manualRevocation ?? null,
@@ -735,7 +747,11 @@ export function pluginInfo(plugin: ServicePlugin, context: ServicePageContext): 
     workedMission: workedMission(plugin),
     credentials: [credentialInfo(plugin, context.figureSrc)],
     gitRemote: plugin.gitRemote !== undefined,
-    dataModel: dataModelInfo(plugin.dataModel, touchedEntities(examples)),
+    dataModel: dataModelInfo(
+      plugin.dataModel,
+      touchedEntities(examples),
+      new Set(labelledLevels(plugin.paths)),
+    ),
     environment: environmentInfo(plugin),
     examplesSource: context.examplesSource ?? null,
   };

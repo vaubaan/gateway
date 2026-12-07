@@ -11,6 +11,7 @@ import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugi
 
 import { classifyFly } from './classify.ts';
 import { flyDataModel } from './data-model.ts';
+import { flyPaths } from './paths.ts';
 import { createdFlyResources } from './created.ts';
 import { flyExamples } from './examples.ts';
 import { discoverFlyResources, executeFly } from './execute.ts';
@@ -29,8 +30,7 @@ export const flyPlugin = definePlugin({
   displayName: 'Fly.io',
   icon: FLY_ICON,
   iconColor: FLY_ICON_COLOR,
-  resourceNoun: { one: 'app', other: 'apps' },
-  version: '0.5.1',
+  version: '0.6.0',
   description:
     'Apps on Fly.io: machines, images, volumes and snapshots, secrets, IP addresses and ' +
     'certificates — one resource per app.',
@@ -50,6 +50,7 @@ export const flyPlugin = definePlugin({
   // (ADR created-resources-join-the-mission).
   createdResources: createdFlyResources,
   dataModel: flyDataModel,
+  paths: flyPaths,
   catalog: flyCatalog.catalog,
   credential: flyCredential,
   accountSettings: flyAccountSettings,
@@ -61,7 +62,7 @@ export const flyPlugin = definePlugin({
 
 export default flyPlugin;
 
-export { classifyFly, flyDataModel, flyTools };
+export { classifyFly, flyDataModel, flyPaths, flyTools };
 export { EXAMPLE_CANARY_APP, EXAMPLE_PROD_APP, flyExamples } from './examples.ts';
 export { readFlyCall, resolveApp } from './call.ts';
 export { createdFlyResources } from './created.ts';

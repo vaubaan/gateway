@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
+import { labelledLevels } from '@vaubaan/plugin-sdk';
 
-import { gmailDataModel } from '../../src/index.ts';
+import { gmailDataModel, gmailPaths } from '../../src/index.ts';
 
 describe('gmailDataModel — referential integrity', () => {
   test('declares exactly one plane (mailbox)', () => {
@@ -8,10 +9,11 @@ describe('gmailDataModel — referential integrity', () => {
     expect(gmailDataModel.planes[0]!.slug).toBe('mailbox');
   });
 
-  test('mailbox is the envScopable entity (plane root)', () => {
+  test('mailbox is the plane root, the level a mission ticks and the owner labels', () => {
     const mailbox = gmailDataModel.planes[0]!.entities.find((e) => e.name === 'mailbox');
-    expect(mailbox).toBeDefined();
-    expect(mailbox!.envScopable).toBe(true);
+    expect(mailbox?.parent).toBe('account');
+    expect(gmailPaths.grant).toEqual(['mailbox']);
+    expect(labelledLevels(gmailPaths)).toEqual(['mailbox']);
   });
 
   test('declares the 4 synthetic risk-zone markers under mailbox', () => {

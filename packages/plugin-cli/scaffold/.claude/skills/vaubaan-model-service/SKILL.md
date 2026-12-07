@@ -30,12 +30,15 @@ The plugin's id is fixed: `SERVICE_ID` in `src/identity.ts`. Do not change it.
    zone, a workspace, a repository). It is the root entity of the model and what
    `discoverResources` will return. Use the service's stable id for it, never a name that can
    change.
-3. Decide where a call's **environment** comes from:
-   - the owner labels each resource `staging` / `prod` → mark the root entity `envScopable: true`
-     (the common case);
-   - the environment is part of the call (an `env` argument, a live and a test mode) → an entity for
-     it in the model, and `envOf: envFromSliceSegment('<entity>')` in `src/index.ts`;
-   - the service has no notion of environment → neither.
+3. Decide the **levels and labels** (`src/paths.ts`, `ServicePlugin.paths`):
+   - `levels`: the entities a person reads, top down, each in the service's word (`{ one, other }`);
+   - `grant`: the level a mission ticks (the resource);
+   - `serviceLabels`: words the service itself gives some items, with their effect (Vercel's
+     production / preview, read on the path as `env[prod]`, or given by the discovery);
+   - `userLabels`: where a person labels items their own way, by pattern and/or by hand (the
+     common case: the resource, by name and by hand);
+   - `ruleCanName`: the levels a "Never in the same mission" rule may name; `suggest`: shown, never
+     applied. `definePlugin` checks it against the data model.
 4. List the entities below the resource, each with its `parent` and `cardinalities`: `one` (one
    id, or none: a creation), `bounded` (an explicit list), `unbounded` (`[*]`, all of them: a list
    call). One **plane** per independent area of the service; most services have one.
@@ -54,8 +57,8 @@ The plugin's id is fixed: `SERVICE_ID` in `src/identity.ts`. Do not change it.
    no final period, 60 characters at most). A tool of the service left out on purpose and worth
    explaining goes in `excludedTools` in `src/index.ts`, one sentence.
 9. In `src/index.ts` set `displayName`, `description`, `summary` (≤ 600 characters: what one
-   account is, what one resource is, where the environment comes from), `resourceNoun`
-   (`{ one: 'project', other: 'projects' }`) and `manualRevocation`. In `src/icon.ts` put the
+   account is, what one resource is, where the environment comes from), `paths` (step 3) and
+   `manualRevocation`. In `src/icon.ts` put the
    service's mark (a Simple Icons path, CC0, naming the slug in the comment, or one drawn on a
    24×24 grid) and its colour. In `src/execute.ts` set the API base URL constant to the real one.
 10. Make the project compile without the imaginary service's tool names. Later skills rewrite each

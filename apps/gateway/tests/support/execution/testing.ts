@@ -112,6 +112,12 @@ export function depotPlugin(): DepotPlugin {
       tool('create_space', 'Create a space.'),
     ],
     resourceCreatingTools: [`${DEPOT}__create_space`],
+    paths: {
+      levels: [{ entity: 'space', word: { one: 'space', other: 'spaces' } }],
+      grant: ['space'],
+      userLabels: [{ level: 'space', byHand: true }],
+      ruleCanName: ['space'],
+    },
     dataModel: {
       service: DEPOT,
       planes: [
@@ -123,7 +129,6 @@ export function depotPlugin(): DepotPlugin {
               parent: null,
               cardinalities: ['one'],
               description: 'A space.',
-              envScopable: true,
             },
             {
               name: 'item',

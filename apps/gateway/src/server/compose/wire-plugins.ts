@@ -21,6 +21,7 @@ import {
   loadInstalled,
   loadPlugins,
   type LoadedPlugins,
+  type OutgrownVersion,
   type PinnedPlugin,
   type PluginInventory,
   type PluginInventoryEntry,
@@ -65,6 +66,11 @@ export interface PluginsDeps {
    * an instance without a plugin, to install it at a first connection.
    */
   readonly bundled?: readonly ServicePlugin[];
+  /**
+   * The SDK version this start runs as (`SDK_VERSION` by default). Tests: an older one, to
+   * install a version a later start outgrows.
+   */
+  readonly sdkVersion?: string;
 }
 
 /**
@@ -101,6 +107,7 @@ export function wirePluginInstall(input: {
   readonly knownCatalogVersions: ReadonlyMap<string, KnownCatalogVersion>;
   readonly catalogFetch: typeof fetch | undefined;
   readonly late: PluginInstallLate;
+  readonly sdkVersion: string;
 }): PluginInstallService {
   const {
     config,
@@ -118,7 +125,7 @@ export function wirePluginInstall(input: {
   return createPluginInstallService({
     versions: store.pluginVersions,
     dir: installedDir,
-    sdkVersion: SDK_VERSION,
+    sdkVersion: input.sdkVersion,
     allowUnsigned: new Set(config.plugins.allowUnsigned),
     signers: store.pluginSigners,
     // The notifications module is wired below; a signer is added once the root runs.
@@ -188,6 +195,7 @@ export function wirePluginInstall(input: {
         versions: store.pluginVersions,
         admit: await installedAdmission(config, store, bundled),
         logger,
+        sdkVersion: input.sdkVersion,
       }),
     catalog: (pluginId, version) => {
       // The digest the index or this release gives for that very version, if any.
@@ -239,7 +247,8 @@ async function installedAdmission(
 /**
  * The plugins of this start: the image's, the installed versions the store marks
  * (`startInstalledPlugins`) and the operator's pins (`loadPlugins`); or an injected
- * registry alone.
+ * registry alone. Also the installed versions and the pins left out because this
+ * gateway's SDK outgrew them (`replaceOutgrownPlugins`).
  */
 export async function buildPlugins(
   config: InstanceConfig,
@@ -247,13 +256,21 @@ export async function buildPlugins(
   store: Store,
   buildRegistry: PluginsDeps['buildRegistry'],
   bundled: readonly ServicePlugin[] = SHIPPED_PLUGINS,
-): Promise<LoadedPlugins & { readonly installedDir: string | null }> {
+  sdkVersion: string = SDK_VERSION,
+): Promise<
+  LoadedPlugins & {
+    readonly installedDir: string | null;
+    readonly outgrownInstalled: readonly OutgrownVersion[];
+  }
+> {
   if (buildRegistry) {
     const registry = await buildRegistry(config, logger);
     return {
       registry,
       inventory: { dir: null, entries: bundledInventory(registry.all().map((r) => r.plugin)) },
       installedDir: installedDirFor(config.store.path),
+      outgrownPins: [],
+      outgrownInstalled: [],
     };
   }
   const installed = await startInstalledPlugins({
@@ -263,13 +280,14 @@ export async function buildPlugins(
     audit: store.auditWriter,
     clock: systemClock,
     logger,
-    sdkVersion: SDK_VERSION,
+    sdkVersion,
   });
   const loaded = await loadPlugins(config, logger, {
     bundled,
     installed: installed.plugins,
+    sdkVersion,
   });
-  return { ...loaded, installedDir: installed.dir };
+  return { ...loaded, installedDir: installed.dir, outgrownInstalled: installed.outgrown };
 }
 
 /**
@@ -347,6 +365,7 @@ async function activatePluginNow(
     readonly versions: Store['pluginVersions'];
     readonly admit: InstalledAdmission;
     readonly logger: Logger;
+    readonly sdkVersion: string;
   },
 ): Promise<LiveActivation> {
   const { config, registry, dir } = input;
@@ -368,7 +387,7 @@ async function activatePluginNow(
         trust: version.trust,
       },
     ],
-    { sdkVersion: SDK_VERSION, logger: input.logger, admit: input.admit },
+    { sdkVersion: input.sdkVersion, logger: input.logger, admit: input.admit },
   );
   const outcome = loaded.outcomes[0];
   const pin = loaded.plugins[0];

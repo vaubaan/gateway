@@ -18,7 +18,7 @@
  *              `revoke` (stopped for good).
  *
  * The account itself carries no resource: a call names no resource of the
- * mission, so nothing is `envScopable`, and the gateway has no environment.
+ * mission, and the gateway has no environment; `paths.ts` declares the levels.
  */
 
 import type { DataModel } from '@vaubaan/plugin-sdk';

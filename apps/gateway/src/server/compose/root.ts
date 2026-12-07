@@ -16,7 +16,7 @@
  * This file never imports `next`; the root is host-agnostic so a hosted
  * deployment can build the same root from another HTTP host.
  */
-import type { PluginRegistry } from '@vaubaan/plugin-sdk';
+import { SDK_VERSION, type PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import {
   buildInfoFromEnv,
@@ -58,6 +58,7 @@ import { loadBootConfig } from './boot-config';
 import { SHIPPED_PLUGINS } from './shipped-plugins';
 import { openEmbeddedStore, type StoreContext } from './store';
 import { wireModules, type Closer, type ModulesDeps, type RootModules } from './wire-modules';
+import { replaceOutgrownPlugins, type OutgrownPluginsReport } from './outgrown-plugins';
 import {
   buildPlugins,
   missionsOnService,
@@ -95,6 +96,11 @@ export interface GatewayRoot extends RootModules {
     readonly dir: string | null;
     /** Holds each call's service against a swap of its plugin's version (`plugins/call-gate.ts`). */
     readonly calls: PluginCallGate;
+    /**
+     * What this start did about the plugins the gateway's SDK outgrew: the ones replaced
+     * from the catalog, and the services left unserved with why (`outgrown-plugins.ts`).
+     */
+    readonly outgrown: OutgrownPluginsReport;
   };
   readonly build: BuildInfo;
   readonly startedAt: Date;
@@ -168,13 +174,9 @@ export async function buildRoot(deps: RootDeps = {}): Promise<GatewayRoot> {
   const bundled = deps.bundled ?? SHIPPED_PLUGINS;
   const knownCatalogVersions = deps.knownCatalogVersions ?? KNOWN_CATALOG_VERSIONS;
   try {
-    const { registry, inventory, installedDir } = await buildPlugins(
-      config,
-      logger,
-      store,
-      deps.buildRegistry,
-      bundled,
-    );
+    const sdkVersion = deps.sdkVersion ?? SDK_VERSION;
+    const { registry, inventory, installedDir, outgrownInstalled, outgrownPins } =
+      await buildPlugins(config, logger, store, deps.buildRegistry, bundled, sdkVersion);
     checkSelfResources(config, registry);
     checkBrokeredPlugins(registry);
     checkHostToolNames(registry);
@@ -204,27 +206,44 @@ export async function buildRoot(deps: RootDeps = {}): Promise<GatewayRoot> {
       knownCatalogVersions,
       catalogFetch: deps.catalogFetch,
       late,
+      sdkVersion,
     });
+    // A plugin this gateway's SDK outgrew (intent install-a-plugin-on-my-gateway): replaced
+    // from the catalog, else left unserved, never a stopped start. A refused pin is never replaced.
+    const outgrown = await replaceOutgrownPlugins({
+      install: pluginInstall,
+      installed: outgrownInstalled,
+      pinned: outgrownPins,
+      nameOf: (id) => knownCatalogVersions.get(id)?.name ?? id,
+      logger,
+    });
+    const served = (services: ReturnType<typeof unservedServices>) =>
+      services.filter(({ service }) => !outgrown.notServed.has(service));
     // A plugin the accounts need and no image carries (ADR plugins-installed-when-first-needed):
     // installed from the catalog before anything reads the accounts — an upgrade from an
     // image that compiled it, or a store restored elsewhere. What cannot be installed stops
     // the boot below, naming it.
     await restoreNeededPlugins(
       pluginInstall,
-      unservedServices(
-        await store.accounts.countByService(),
-        new Set(registry.ids),
-        inventory.entries,
+      served(
+        unservedServices(
+          await store.accounts.countByService(),
+          new Set(registry.ids),
+          inventory.entries,
+        ),
       ),
       logger,
     );
     // Accounts of a service no registered plugin serves stop the boot (ADR
     // plugins-bundled-or-pinned-by-the-operator): a plugin disabled, or one not installed.
+    // The ones an outgrown plugin leaves are shown as not served instead.
     checkAccountsServed(
-      unservedServices(
-        await store.accounts.countByService(),
-        new Set(registry.ids),
-        inventory.entries,
+      served(
+        unservedServices(
+          await store.accounts.countByService(),
+          new Set(registry.ids),
+          inventory.entries,
+        ),
       ),
     );
     await checkSealedKeys(store, config, logger);
@@ -240,6 +259,7 @@ export async function buildRoot(deps: RootDeps = {}): Promise<GatewayRoot> {
         pluginEntries: inventory.entries,
         pluginInstall,
         callGate,
+        notServed: outgrown.notServed,
       },
       deps,
       opened,
@@ -286,6 +306,7 @@ export async function buildRoot(deps: RootDeps = {}): Promise<GatewayRoot> {
         service: pluginInstall,
         dir: installedDir,
         calls: callGate,
+        outgrown,
         handlers: createPluginHandlers({
           publicUrl: config.publicUrl,
           authenticator: modules.auth.authenticator,

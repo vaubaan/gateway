@@ -158,6 +158,11 @@ export interface RootBase {
   readonly pluginInstall: PluginInstallService;
   /** Holds each call's service against a swap of its plugin's version. */
   readonly callGate: PluginCallGate;
+  /**
+   * Services whose plugin this start left out because the gateway's SDK outgrew it, with
+   * why (`outgrown-plugins.ts`): their accounts and calls say it.
+   */
+  readonly notServed: ReadonlyMap<string, string>;
 }
 
 /**
@@ -279,6 +284,7 @@ export async function wireModules(
     store,
     registry,
     pluginEntries,
+    notServed: base.notServed,
     sessions,
     rateLimiter,
     authenticator: auth.authenticator,
@@ -452,6 +458,7 @@ export async function wireModules(
     hostExecutes: vaubaan.hostExecutes,
     notifications: notifications.events,
     callGate: base.callGate,
+    notServed: base.notServed,
   });
   // A discovery the door scheduled after a creating call finishes before the store closes.
   opened.push(() => accounts.discoveryAfterCall.stop());

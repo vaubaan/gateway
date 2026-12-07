@@ -19,6 +19,7 @@ import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugi
 import { classifyOneDrive } from './classify.ts';
 import { oneDriveCredential } from './credential.ts';
 import { oneDriveDataModel } from './data-model.ts';
+import { oneDrivePaths } from './paths.ts';
 import { oneDriveExamples } from './examples.ts';
 import { discoverOneDriveResources, executeOneDrive } from './execute.ts';
 import { oneDriveAccountSettings } from './folders.ts';
@@ -35,9 +36,8 @@ export const oneDrivePlugin = definePlugin({
   displayName: 'OneDrive',
   icon: ONEDRIVE_ICON,
   iconColor: ONEDRIVE_ICON_COLOR,
-  resourceNoun: { one: 'drive or folder', other: 'drives or folders' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.2.1',
+  version: '0.3.0',
   description:
     'OneDrive through Microsoft Graph: list folders, search and read text files, upload new files and create folders. No sharing, no deletion.',
   summary:
@@ -50,6 +50,7 @@ export const oneDrivePlugin = definePlugin({
   excludedTools: EXCLUDED_TOOLS,
   examples: oneDriveExamples,
   dataModel: oneDriveDataModel,
+  paths: oneDrivePaths,
   catalog: oneDriveCatalog.catalog,
   credential: oneDriveCredential,
   accountSettings: oneDriveAccountSettings,
@@ -61,7 +62,7 @@ export const oneDrivePlugin = definePlugin({
 // The gateway registers a plugin through its default export.
 export default oneDrivePlugin;
 
-export { classifyOneDrive, oneDriveDataModel, oneDriveTools, oneDriveToolTitles };
+export { classifyOneDrive, oneDriveDataModel, oneDrivePaths, oneDriveTools, oneDriveToolTitles };
 export { NO_DRIVE, readDriveCall, resolveDrive, type DriveCall } from './call.ts';
 export { REQUIRED_PERMISSIONS, missingScopes, oneDriveCredential } from './credential.ts';
 export {

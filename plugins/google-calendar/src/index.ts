@@ -17,6 +17,7 @@ import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugi
 import { classifyGoogleCalendar } from './classify.ts';
 import { googleCalendarCredential } from './credential.ts';
 import { googleCalendarDataModel } from './data-model.ts';
+import { googleCalendarPaths } from './paths.ts';
 import { discoverGoogleCalendarResources, executeGoogleCalendar } from './execute.ts';
 import { GOOGLE_CALENDAR_ICON, GOOGLE_CALENDAR_ICON_COLOR } from './icon.ts';
 import { googleCalendarExamples } from './examples.ts';
@@ -33,9 +34,8 @@ export const googleCalendarPlugin = definePlugin({
   displayName: 'Google Calendar',
   icon: GOOGLE_CALENDAR_ICON,
   iconColor: GOOGLE_CALENDAR_ICON_COLOR,
-  resourceNoun: { one: 'calendar', other: 'calendars' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.4.4',
+  version: '0.5.0',
   description:
     "Google Calendar through Google's Calendar API: read the agenda, suggest a time, create, change and delete events, answer invitations — one resource per calendar.",
   summary:
@@ -47,6 +47,7 @@ export const googleCalendarPlugin = definePlugin({
   toolTitles: googleCalendarToolTitles,
   examples: googleCalendarExamples,
   dataModel: googleCalendarDataModel,
+  paths: googleCalendarPaths,
   catalog: googleCalendarCatalog.catalog,
   credential: googleCalendarCredential,
   classify: classifyGoogleCalendar,
@@ -57,7 +58,12 @@ export const googleCalendarPlugin = definePlugin({
 // The gateway registers a plugin through its default export.
 export default googleCalendarPlugin;
 
-export { classifyGoogleCalendar, googleCalendarDataModel, googleCalendarTools };
+export {
+  classifyGoogleCalendar,
+  googleCalendarDataModel,
+  googleCalendarPaths,
+  googleCalendarTools,
+};
 export { googleCalendarToolTitles };
 export {
   NO_CALENDAR,

@@ -1,7 +1,7 @@
 /**
  * The whole decision, not the classifier alone : real catalog, real
  * classifier, and the engine's `evaluateCall` with the resolver the gateway
- * builds (`envResolverFor(mission resources, plugin.envOf)` — the exact
+ * builds (`envResolverFor(mission resources, serviceLabelOnPath(plugin.paths))` — the exact
  * composition of `evaluateCallForMission` in `@vaubaan/gateway-core`).
  *
  * Pins what the per-slice tests cannot see :
@@ -15,13 +15,18 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import type { ServicePlugin, Resource, RiskId } from '@vaubaan/plugin-sdk';
+import {
+  serviceLabelOnPath,
+  type ServicePlugin,
+  type Resource,
+  type RiskId,
+} from '@vaubaan/plugin-sdk';
 import { envResolverFor, evaluateCall, policyFromMacroActions } from '@vaubaan/plugin-sdk/testing';
 
 import { supabaseCatalog, supabasePlugin } from '../../src/index.ts';
 
 const { catalog, indexed } = supabaseCatalog;
-/** Through the contract type : `envOf` is optional and Supabase does not implement it. */
+/** Through the contract type : Supabase reads no label on the path, so the resource's applies. */
 const plugin: ServicePlugin = supabasePlugin;
 
 const STAGING = 'stagingprojectrefxxx';
@@ -68,7 +73,7 @@ function decide(
     executed_slices: outcome.slices,
     accepted_risks: new Set(accepted),
     catalog: indexed,
-    envResolver: envResolverFor(mission, plugin.envOf?.bind(plugin)),
+    envResolver: envResolverFor(mission, serviceLabelOnPath(plugin.paths)),
   });
 }
 

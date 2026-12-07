@@ -43,7 +43,6 @@ export const flyDataModel: DataModel = {
           description:
             'A Fly app, named by its app name — the resource, labelled staging / prod by its owner. ' +
             'Without an id : the collection, written by a creation.',
-          envScopable: true,
         },
         {
           name: 'app-destroy',

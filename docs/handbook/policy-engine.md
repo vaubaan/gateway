@@ -56,7 +56,7 @@ last_reviewed: 2026-11-13
 - The mode comes from `envResolver` alone: any `EnvResolver` (even `noEnvResolver`) qualifies risks
   and never drops an env-scoped one (it appears in `missing_risks`); `'unqualified'` is for tooling
   and tests only. New code names the mode.
-- Environment of a slice: the plugin's `envOf` first, then the resource's label, else none.
+- Environment of a slice: the service label its path names (`serviceLabelOnPath` of the plugin's `paths`) first, then the resource's label, else none.
   `NO_SINGLE_ENV` (not `null`) for a wildcard or list, so the label is not consulted. No service
   `switch` here or in gateway-core.
 
@@ -80,5 +80,5 @@ last_reviewed: 2026-11-13
 - **Denied although accepted** → qualification: is the resource labelled, does the slice carry
   its ref, is the entry env-scoped?
 - **Env-scoped risk refused on a labelled resource** → the slice names resources with different
-  labels, or `envOf` answered `NO_SINGLE_ENV`.
+  labels, or the path named no single service label (`NO_SINGLE_ENV`).
 - Tests: `npx vitest run packages/policy-engine`.

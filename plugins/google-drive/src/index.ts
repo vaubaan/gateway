@@ -18,6 +18,7 @@ import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugi
 import { classifyGoogleDrive } from './classify.ts';
 import { googleDriveCredential } from './credential.ts';
 import { googleDriveDataModel } from './data-model.ts';
+import { googleDrivePaths } from './paths.ts';
 import { googleDriveExamples } from './examples.ts';
 import { discoverGoogleDriveResources, executeGoogleDrive } from './execute.ts';
 import { googleDriveAccountSettings } from './folders.ts';
@@ -34,9 +35,8 @@ export const googleDrivePlugin = definePlugin({
   displayName: 'Google Drive',
   icon: GOOGLE_DRIVE_ICON,
   iconColor: GOOGLE_DRIVE_ICON_COLOR,
-  resourceNoun: { one: 'drive or folder', other: 'drives or folders' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.2.1',
+  version: '0.3.0',
   description:
     "Google Drive through Google's Drive API: list folders, search and read files (Docs, Sheets and Slides as text), upload new files and create folders. No sharing, no deletion.",
   summary:
@@ -49,6 +49,7 @@ export const googleDrivePlugin = definePlugin({
   excludedTools: EXCLUDED_TOOLS,
   examples: googleDriveExamples,
   dataModel: googleDriveDataModel,
+  paths: googleDrivePaths,
   catalog: googleDriveCatalog.catalog,
   credential: googleDriveCredential,
   accountSettings: googleDriveAccountSettings,
@@ -60,7 +61,13 @@ export const googleDrivePlugin = definePlugin({
 // The gateway registers a plugin through its default export.
 export default googleDrivePlugin;
 
-export { classifyGoogleDrive, googleDriveDataModel, googleDriveTools, googleDriveToolTitles };
+export {
+  classifyGoogleDrive,
+  googleDriveDataModel,
+  googleDrivePaths,
+  googleDriveTools,
+  googleDriveToolTitles,
+};
 export { NO_DRIVE, readDriveCall, resolveDrive, type DriveCall } from './call.ts';
 export { REQUIRED_SCOPES, googleDriveCredential, missingScopes } from './credential.ts';
 export {

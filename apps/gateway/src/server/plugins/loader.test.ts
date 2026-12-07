@@ -17,7 +17,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ConfigError } from '../config';
 import { createLogger } from '../logging';
 import { loadPlugins } from './index';
-import { readPinManifest, readPinnedPlugins, sdkInRange } from './loader';
+import {
+  pluginIdOfPackage,
+  readPinManifest,
+  readPinnedPlugins,
+  sdkInRange,
+  type OutgrownPin,
+} from './loader';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const ACME = join(REPO, 'packages/plugin-sdk/tests/fixtures/acme');
@@ -165,6 +171,28 @@ describe('readPinnedPlugins', () => {
     expect(message).toContain('plugins.dir');
   });
 
+  it('hands a pin refused for its SDK range alone to the start, which goes on without it', async () => {
+    const dir = freshDir('outgrown');
+    const path = pin(dir, 'acme', { range: '^2.0.0' });
+    pin(dir, 'other-acme', { manifest: { name: '@vaubaan/plugin-acme-two' }, code: bundle });
+    const outgrown: OutgrownPin[] = [];
+    const pins = await readPinnedPlugins(dir, {
+      sdkVersion: SDK,
+      outgrown: (left) => outgrown.push(left),
+    });
+    expect(outgrown).toEqual([{ id: 'acme', version: '1.2.4', sdkRange: '^2.0.0', path }]);
+    expect(pins.map((p) => p.path)).toEqual([join(dir, 'other-acme')]);
+  });
+
+  it('still stops the start for a refused pin whose package name gives no plugin id', async () => {
+    const dir = freshDir('outgrown-unnamed');
+    pin(dir, 'acme', { range: '^2.0.0', manifest: { name: 'some-package' } });
+    const message = await refusal(() =>
+      readPinnedPlugins(dir, { sdkVersion: SDK, outgrown: () => undefined }),
+    );
+    expect(message).toContain('^2.0.0');
+  });
+
   it('refuses two directories that pin the same plugin id', async () => {
     const dir = freshDir('dup');
     pin(dir, 'acme');
@@ -279,6 +307,15 @@ describe('loadPlugins', () => {
   });
 });
 
+describe('pluginIdOfPackage', () => {
+  it('reads the id from the names plugins are published under, and nothing else', () => {
+    expect(pluginIdOfPackage('@vaubaan/plugin-google-drive')).toBe('google-drive');
+    expect(pluginIdOfPackage('@acme/vaubaan-plugin-acme')).toBe('acme');
+    expect(pluginIdOfPackage('plugin-acme')).toBe('acme');
+    expect(pluginIdOfPackage('some-package')).toBeNull();
+  });
+});
+
 describe('readPinManifest', () => {
   const base = {
     name: '@vaubaan/plugin-acme',
@@ -322,18 +359,21 @@ describe('sdkInRange', () => {
     expect(sdkInRange('0.6.1-beta.1', '^0.6.0')).toBe(true);
   });
 
-  it('runs on a 1.x host a build of the 0.9.4 contract, never an earlier one nor a later SDK', () => {
-    // ADR plugin-sdk-1-0-keeps-the-0-9-4-contract.
-    expect(sdkInRange('1.0.0', '^0.9.4')).toBe(true);
-    expect(sdkInRange('1.3.0', '^0.9.5')).toBe(true);
-    expect(sdkInRange('1.0.0', '^0.9.4 || ^1.0.0')).toBe(true);
-    expect(sdkInRange('0.9.4', '^0.9.4 || ^1.0.0')).toBe(true);
-    expect(sdkInRange('1.0.0', '^0.9.3')).toBe(false);
-    expect(sdkInRange('1.0.0', '^1.1.0')).toBe(false);
-    expect(sdkInRange('2.0.0', '^0.9.4', '2.0.0')).toBe(false);
-    // Amendment 2026-12-07: a 2.x host runs a 1.x build, a 1.x host a 2.x one.
-    expect(sdkInRange('2.0.0', '^0.9.4 || ^1.2.0')).toBe(true);
-    expect(sdkInRange('1.2.0', '^0.9.4 || ^1.0.0 || ^2.0.0')).toBe(true);
+  it('runs on a host a build of the contract it keeps, never an earlier one nor a later SDK', () => {
+    // ADR plugin-sdk-1-0-keeps-the-0-9-4-contract, with the contract the host gives.
+    expect(sdkInRange('1.0.0', '^0.9.4', '0.9.4')).toBe(true);
+    expect(sdkInRange('1.3.0', '^0.9.5', '0.9.4')).toBe(true);
+    expect(sdkInRange('1.0.0', '^0.9.3', '0.9.4')).toBe(false);
+    expect(sdkInRange('1.0.0', '^1.1.0', '0.9.4')).toBe(false);
     expect(sdkInRange('1.0.0', 'not a range')).toBe(false);
+  });
+
+  it('refuses on a 3.x host every build of SDK 1.x or 2.x: 3.0 starts a new contract', () => {
+    // ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths: a host reads `paths`.
+    expect(sdkInRange('3.0.0', '^0.9.4 || ^1.0.0 || ^2.0.0')).toBe(false);
+    expect(sdkInRange('3.0.0', '^0.9.4 || ^1.2.0')).toBe(false);
+    expect(sdkInRange('3.0.0', '^3.0.0')).toBe(true);
+    expect(sdkInRange('3.4.0', '^3.1.0')).toBe(true);
+    expect(sdkInRange('3.0.0', '^3.1.0')).toBe(false);
   });
 });

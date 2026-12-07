@@ -35,6 +35,7 @@ export {
   type NowHolder,
   type NowView,
   type RunningMission,
+  type NotServedAccount,
   type SharedAccount,
   type SharedMission,
   type StoppedMission,

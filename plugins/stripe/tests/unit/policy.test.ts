@@ -13,7 +13,13 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { parseSlice, type ServicePlugin, type Resource, type RiskId } from '@vaubaan/plugin-sdk';
+import {
+  parseSlice,
+  serviceLabelOnPath,
+  type ServicePlugin,
+  type Resource,
+  type RiskId,
+} from '@vaubaan/plugin-sdk';
 import {
   envResolverFor,
   evaluateCall,
@@ -66,7 +72,7 @@ function decide(
     executed_slices: classified.slices,
     accepted_risks: new Set(accepted),
     catalog: stripeCatalog.indexed,
-    envResolver: envResolverFor(resources, plugin.envOf?.bind(plugin)),
+    envResolver: envResolverFor(resources, serviceLabelOnPath(plugin.paths)),
   });
   return decision.outcome === 'allowed'
     ? { kind: 'allow', touched: decision.risks_touched }

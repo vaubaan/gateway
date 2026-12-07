@@ -4,8 +4,8 @@
  * Spec : docs/spec/gateway-risk-model.md §2.
  *
  * One plane : Stripe Connect / Terminal / Identity / Issuing are out of
- * scope. The distinctive feature is the **`mode` (test/live) layer** marked
- * `envScopable` : a Stripe API key speaks to exactly one mode, the two
+ * scope. The distinctive feature is the **`mode` (test/live) layer**, the level
+ * a mission ticks (`paths.ts`) : a Stripe API key speaks to exactly one mode, the two
  * namespaces are disjoint upstream (`cus_*`, `prod_*`, `ch_*` never cross),
  * and the account exposes one resource per mode (`acct_123/test`,
  * `acct_123/live`) whose `env` is that mode. The runtime qualifies
@@ -53,10 +53,9 @@ export const stripeDataModel: DataModel = {
           name: 'mode',
           parent: 'account',
           cardinalities: ['bounded'],
-          envScopable: true,
           description:
             'Test / live namespace, bounded pair. One resource per mode, pinned by the ' +
-            'key prefix (`sk_test_*` / `sk_live_*`). Cardinal envScopable axis : Stripe ids ' +
+            'key prefix (`sk_test_*` / `sk_live_*`). The environment axis : Stripe ids ' +
             '(cus_*, prod_*, ch_*) are disjoint between modes ; no cross-mode addressing is ' +
             'possible upstream. The runtime qualifies env-scoped risks as ' +
             '`stripe[live].refund-create` etc.',

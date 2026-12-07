@@ -9,7 +9,13 @@ import { STARTUP_ACTOR_ID } from '@vaubaan/gateway-core';
 
 import type { InstanceConfig } from '../config';
 import type { Logger } from '../logging';
-import { installedDirFor, loadInstalled, type PinnedPlugin, type PinReadOptions } from '../plugins';
+import {
+  installedDirFor,
+  loadInstalled,
+  type OutgrownVersion,
+  type PinnedPlugin,
+  type PinReadOptions,
+} from '../plugins';
 import type { InstalledAdmission } from '../plugins/installed';
 import type { Store } from '../store';
 import { toIso, type Clock } from '../store/clock';
@@ -18,6 +24,8 @@ export interface InstalledPluginsStart {
   /** `<data dir>/plugins`; `null` for a store in memory. */
   readonly dir: string | null;
   readonly plugins: readonly PinnedPlugin[];
+  /** The plugins left out because this gateway's SDK outgrew every version of them. */
+  readonly outgrown: readonly OutgrownVersion[];
 }
 
 export async function startInstalledPlugins(input: {
@@ -32,13 +40,13 @@ export async function startInstalledPlugins(input: {
   readonly admit?: InstalledAdmission;
 }): Promise<InstalledPluginsStart> {
   const dir = installedDirFor(input.config.store.path);
-  if (dir === null) return { dir, plugins: [] };
+  if (dir === null) return { dir, plugins: [], outgrown: [] };
   if (input.config.plugins.safeMode) {
     input.logger.warn('plugins.safe_mode: installed plugins are not loaded this start');
-    return { dir, plugins: [] };
+    return { dir, plugins: [], outgrown: [] };
   }
   const versions = await input.store.pluginVersions.forStart();
-  if (versions.length === 0) return { dir, plugins: [] };
+  if (versions.length === 0) return { dir, plugins: [], outgrown: [] };
   const loaded = await loadInstalled(
     dir,
     versions.map((v) => ({
@@ -85,5 +93,5 @@ export async function startInstalledPlugins(input: {
       });
     }
   }
-  return { dir, plugins: loaded.plugins };
+  return { dir, plugins: loaded.plugins, outgrown: loaded.outgrown };
 }

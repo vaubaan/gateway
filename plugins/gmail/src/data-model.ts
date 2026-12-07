@@ -14,9 +14,9 @@
  * NOT real Gmail entities, they are markers emitted by the classifier when
  * a call's args reveal a zone.
  *
- * Cardinalities follow the handbook table. `envScopable` is
- * set on the plane root (`mailbox`) : a Gmail mailbox resource can carry an
- * `env` label (e.g. `prod` for the company-wide mailbox vs `staging` for a
+ * Cardinalities follow the handbook table. The plane root
+ * (`mailbox`) is the level a person labels (`paths.ts`) : a Gmail mailbox
+ * resource can carry an `env` label (e.g. `prod` for the company-wide mailbox vs `staging` for a
  * test mailbox), even though Gmail itself has no native env concept.
  *
  * This data-model is the canonical source for :
@@ -55,7 +55,6 @@ export const gmailDataModel: DataModel = {
           name: 'mailbox',
           parent: 'account',
           cardinalities: ['one'],
-          envScopable: true,
           description:
             'Singleton implicit per account — Gmail does not expose multiple "mailboxes" ' +
             'per account. Carries the env label of the resource (e.g. a company may want ' +

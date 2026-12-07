@@ -5,9 +5,9 @@
  *
  * One plane, `dns` : the zones a token reaches and the DNS management under
  * them (records, zone settings, DNSSEC, CDN cache, BIND import / export).
- * WAF, Workers, R2, Pages are out of scope. No entity is `envScopable` :
- * DNS has no test/live namespace, the owner may label zones but no catalog
- * risk is env-scoped.
+ * WAF, Workers, R2, Pages are out of scope. DNS has no test/live
+ * namespace : the owner may label zones (`paths.ts`) but no catalog risk is
+ * env-scoped.
  *
  * Synthetic entities exist for classification only :
  *   - `record.critical` — overlay emitted next to a record write when the

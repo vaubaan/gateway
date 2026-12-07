@@ -104,9 +104,8 @@ describe('context7 plugin — structural kit', () => {
 
   test('no environment anywhere', () => {
     expect('envOf' in context7Plugin).toBe(false);
-    for (const plane of context7Plugin.dataModel.planes) {
-      expect(plane.entities.some((e) => e.envScopable)).toBe(false);
-    }
+    expect(context7Plugin.paths.serviceLabels).toBeUndefined();
+    expect(context7Plugin.paths.grant).toEqual(['index']);
     for (const risk of context7Catalog.catalog.risks) {
       expect(risk.acceptable_in_envs).toBeUndefined();
     }

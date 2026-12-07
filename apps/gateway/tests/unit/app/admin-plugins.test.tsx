@@ -94,6 +94,7 @@ function view(overrides: Partial<PluginsView> = {}): PluginsView {
     report: QUIET,
     failure: null,
     install: INSTALL,
+    outgrown: { replaced: [], notServed: new Map() },
     ...overrides,
   };
 }
@@ -362,6 +363,29 @@ describe('Administration › Plugins', () => {
     expect(failure).toContain('The last read failed');
     expect(failure).toContain('the feed answered with an error status (HTTP 503)');
     expect(failure).toContain('what is shown is from the last read that succeeded');
+  });
+
+  it('shows what a gateway update replaced at this start, from which version to which, and what it left unserved', () => {
+    const html = render(
+      view({
+        outgrown: {
+          replaced: [{ id: 'notion', name: 'Notion', from: '0.2.0', to: '0.3.0' }],
+          notServed: new Map([
+            ['linear', 'The Linear plugin 2.0.0 is not loaded: SDK too old, catalog unreachable.'],
+          ]),
+        },
+      }),
+    );
+    expect(html).toContain('data-testid="plugins-replaced"');
+    const words = text(html);
+    expect(words).toContain('Replaced at this start: built for an older SDK');
+    expect(words).toMatch(/Notion 0\.2\.0 → 0\.3\.0, from the catalog/);
+    expect(html).toContain('data-testid="plugins-not-served"');
+    expect(words).toContain('SDK too old, catalog unreachable');
+    // A start that outgrew nothing says nothing.
+    const quiet = render(view());
+    expect(quiet).not.toContain('plugins-replaced');
+    expect(quiet).not.toContain('plugins-not-served');
   });
 });
 

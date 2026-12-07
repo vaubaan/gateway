@@ -70,6 +70,8 @@ export interface ExecutionModuleDeps {
   readonly telemetry?: TelemetrySink;
   /** Holds a call's service against a swap of its plugin's version; absent: nothing held. */
   readonly callGate?: PluginCallGate;
+  /** Services whose plugin this start could not load, with why; absent: none. */
+  readonly notServed?: ReadonlyMap<string, string>;
   /** The `execute` of each plugin the host composes itself (`compose/vaubaan.ts`), by plugin id. */
   readonly hostExecutes?: ReadonlyMap<string, HostComposedExecute>;
   /** Told of a permission request the agent opened (spec §4.2 bis); default: nobody. */
@@ -118,6 +120,7 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
     resources: createResourceStage({
       registry: deps.registry,
       accounts: deps.store.accounts,
+      notServed: deps.notServed ?? new Map(),
     }),
     risks: createRiskStage({ registry: deps.registry }),
     budget: createBudgetStage({ service: deps.budget, missions: deps.store.missions }),

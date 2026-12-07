@@ -52,7 +52,7 @@ import {
   type PluginRegistry,
   type ServicePlugin,
 } from '@vaubaan/plugin-sdk';
-import type { Slice } from '@vaubaan/shared';
+import { splitToolName, type Slice } from '@vaubaan/shared';
 
 import { isRetiredWay, retiredWayReason } from '../accounts/mapping';
 import type { AccountsRepo } from '../store';
@@ -61,6 +61,11 @@ import { missionResourceOf } from './mission-context';
 export interface ResourceStageDeps {
   readonly registry: PluginRegistry;
   readonly accounts: Pick<AccountsRepo, 'listResources'>;
+  /**
+   * Services whose plugin this start could not load, with why
+   * (`compose/outgrown-plugins.ts`): a call of one is refused with that sentence.
+   */
+  readonly notServed?: ReadonlyMap<string, string>;
 }
 
 /** The refs of `known` that appear as identifiers in the slices, in slice order. */
@@ -243,6 +248,9 @@ export function createResourceStage(deps: ResourceStageDeps): ResourceStage {
     async resolve(ctx: MissionContext, call: CallRequest): Promise<ResourceResolution> {
       const registered = deps.registry.serviceForTool(call.tool);
       if (!registered) {
+        const service = splitToolName(call.tool)?.serviceId;
+        const notServed = service === undefined ? undefined : deps.notServed?.get(service);
+        if (notServed !== undefined) return { ok: false, reason: notServed };
         return {
           ok: false,
           reason: `unknown tool '${call.tool}': no service of this instance declares it.`,

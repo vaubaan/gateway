@@ -22,6 +22,7 @@ import {
 
 import { classifyCaldav } from './classify.ts';
 import { caldavDataModel } from './data-model.ts';
+import { caldavPaths } from './paths.ts';
 import { caldavExamples } from './examples.ts';
 import { createCaldavRuntime, type CaldavRuntimeOptions } from './execute.ts';
 import { CALDAV_ICON, CALDAV_ICON_COLOR } from './icon.ts';
@@ -40,7 +41,6 @@ export function createCaldavPlugin(options: CaldavRuntimeOptions = {}): ServiceP
     displayName: 'CalDAV Calendar',
     icon: CALDAV_ICON,
     iconColor: CALDAV_ICON_COLOR,
-    resourceNoun: { one: 'calendar', other: 'calendars' },
     version: CALDAV_PLUGIN_VERSION,
     description:
       'Calendars on any CalDAV server (iCloud, Fastmail, Nextcloud…), connected with an app password: list calendars and events, read, create, change and delete events, under risks zoned by who the attendees are. Not for Google Calendar.',
@@ -53,6 +53,7 @@ export function createCaldavPlugin(options: CaldavRuntimeOptions = {}): ServiceP
     toolTitles: caldavToolTitles,
     examples: caldavExamples,
     dataModel: caldavDataModel,
+    paths: caldavPaths,
     catalog: caldavCatalog.catalog,
     credential: runtime.credential,
     classify: classifyCaldav,
@@ -85,6 +86,7 @@ export {
   normalizeServerUrl,
 } from './credential.ts';
 export { caldavDataModel } from './data-model.ts';
+export { caldavPaths } from './paths.ts';
 export { caldavExamples, EXAMPLE_HOME_CALENDAR, EXAMPLE_WORK_CALENDAR } from './examples.ts';
 export { isAllowedTarget, parseMultistatus } from './dav.ts';
 export type { DavAccount } from './dav.ts';

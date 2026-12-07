@@ -91,6 +91,14 @@ requires: plugin, administrator
 anchors: apps/gateway/src/app/admin/(guarded)/plugins/plugins-view.tsx, apps/gateway/src/app/admin/(guarded)/plugins/update/route.ts, apps/gateway/src/server/plugins/install-service.ts, apps/gateway/tests/integration/plugins/install-from-catalog.test.ts, apps/gateway/tests/integration/plugins/install-over-http.test.ts, apps/gateway/tests/unit/app/admin-plugins.test.tsx, apps/gateway/tests/unit/app/admin-plugins-install.test.tsx
 spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
 
+### Keep my services served when a gateway update outgrows an installed plugin
+
+status: implemented
+relieves: an-update-that-breaks-on-a-monday
+requires: plugin, account
+anchors: apps/gateway/src/server/compose/outgrown-plugins.ts, apps/gateway/src/server/compose/root.ts, apps/gateway/src/server/plugins/loader.ts, apps/gateway/src/server/plugins/installed.ts, apps/gateway/src/server/execution/resource-stage.ts, apps/gateway/src/app/admin/(guarded)/plugins/outgrown-notices.tsx, apps/gateway/src/app/(app)/accounts/[id]/not-served.tsx, apps/gateway/src/app/(app)/_now/now-view.tsx, apps/gateway/tests/integration/plugins/outgrown-at-start.test.ts, apps/gateway/src/server/compose/outgrown-plugins.test.ts, apps/gateway/tests/unit/app/admin-plugins.test.tsx
+spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
+
 ### Roll back a plugin to a kept version
 
 status: implemented

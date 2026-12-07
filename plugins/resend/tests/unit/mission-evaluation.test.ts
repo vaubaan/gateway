@@ -13,7 +13,12 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import type { ServicePlugin, Resource, RiskId } from '@vaubaan/plugin-sdk';
+import {
+  serviceLabelOnPath,
+  type ServicePlugin,
+  type Resource,
+  type RiskId,
+} from '@vaubaan/plugin-sdk';
 import { envResolverFor, evaluateCall, policyFromMacroActions } from '@vaubaan/plugin-sdk/testing';
 
 import { resendCatalog, resendPlugin } from '../../src/index.ts';
@@ -78,7 +83,7 @@ function evaluate(
     executed_slices: outcome.slices,
     accepted_risks: new Set(accepted),
     catalog: indexed,
-    envResolver: envResolverFor(resources, plugin.envOf?.bind(plugin)),
+    envResolver: envResolverFor(resources, serviceLabelOnPath(plugin.paths)),
   });
   return decision.outcome === 'allowed'
     ? { kind: 'allow', touched: decision.risks_touched }

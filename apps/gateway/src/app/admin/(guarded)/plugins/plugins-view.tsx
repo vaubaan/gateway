@@ -30,6 +30,7 @@ import {
 } from '@/components/ui';
 import { servicePath } from '@/lib/services/links';
 import { DOC_PAGES, PLUGIN_WORDS, SETTINGS_PAGES } from '@/lib/vocabulary';
+import type { OutgrownPluginsReport } from '@/server/compose/outgrown-plugins';
 import type { PluginInventoryEntry } from '@/server/plugins';
 import {
   DIGEST_FIELD,
@@ -52,6 +53,7 @@ import type { PluginVersionRecord } from '@/server/store/repositories/plugin-ver
 import { isOlder } from '@/server/updates/compare';
 
 import { Flash, InstallNotices, VersionRow, type InstallView } from './install-view';
+import { OutgrownNotices } from './outgrown-notices';
 
 /** One plugin of the inventory, with what the page reads beside it. */
 export interface PluginLine {
@@ -73,6 +75,8 @@ export interface PluginsView {
   readonly report: UpdatesReport | null;
   readonly failure: UpdatesFailure | null;
   readonly install: InstallView;
+  /** What this start did about the plugins the gateway's SDK outgrew. */
+  readonly outgrown: OutgrownPluginsReport;
 }
 
 /** The plugin's display name, or its id when the inventory does not know it. */
@@ -400,6 +404,7 @@ export function PluginsPage({ view }: { view: PluginsView }) {
       />
       <Flash flash={install.flash} />
       <InstallNotices view={install} restart={restart} />
+      <OutgrownNotices report={view.outgrown} />
       {report && <Advisories advisories={report.advisories} lines={lines} />}
       {report?.gateway.behind === true && (
         <Callout tone="info" title={PLUGIN_WORDS.gatewayBehind} testId="update-gateway">

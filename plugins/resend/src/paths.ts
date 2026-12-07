@@ -1,0 +1,21 @@
+/**
+ * What the `resend` plugin declares on its paths (SDK 3.0, ADR
+ * a-plugin-declares-levels-labels-and-rule-names-on-its-paths).
+ *
+ * A mission ticks sending domains and segments, the two resources of an account; the owner
+ * labels each by pattern or by hand.
+ */
+import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
+
+export const resendPaths: PathsDeclaration = {
+  levels: [
+    { entity: 'domain', word: { one: 'domain', other: 'domains' } },
+    { entity: 'segment', word: { one: 'segment', other: 'segments' } },
+  ],
+  grant: ['domain', 'segment'],
+  userLabels: [
+    { level: 'domain', pattern: { on: 'identifier', example: '*.acme.com' }, byHand: true },
+    { level: 'segment', pattern: { on: 'name', example: 'newsletter-*' }, byHand: true },
+  ],
+  ruleCanName: ['domain', 'segment'],
+};

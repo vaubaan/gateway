@@ -8,7 +8,7 @@
  * (spec §4.1 bis). Types and pure helpers only: this file is safe to import from a
  * client component.
  */
-import type { ResourceNoun } from '@vaubaan/plugin-sdk';
+import type { ServiceWord } from '@vaubaan/plugin-sdk';
 import type { Reason, RiskKind, Row, TrustLevel } from '@vaubaan/policy-engine';
 import type {
   Gate,
@@ -216,12 +216,12 @@ export interface IssuanceAccount {
   readonly service: string;
   readonly service_label: string;
   /** What one resource of this service is called (`resourceNounOf`): "board" / "boards". */
-  readonly resource_noun: ResourceNoun;
+  readonly resource_noun: ServiceWord;
   readonly display_name: string;
   readonly status: string;
   /**
-   * True when the plugin derives the environment from the call itself
-   * (`ServicePlugin.envOf`, e.g. Vercel's `env[prod]` segment): its
+   * True when the plugin reads a service label on the call's path
+   * (`readsLabelsOnPath`, e.g. Vercel's `env[prod]` segment): its
    * env-qualified risks need no labelled resource to be reachable.
    */
   readonly derives_env: boolean;

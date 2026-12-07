@@ -103,6 +103,16 @@ export interface SharedAccount {
   readonly owner: string;
 }
 
+/** An account of the reader that no plugin serves at this start, and why. */
+export interface NotServedAccount {
+  readonly account_id: string;
+  readonly name: string;
+  /** The service's name, or its id when no plugin of it is loaded. */
+  readonly service: string;
+  /** One sentence naming the plugin and why it is not loaded. */
+  readonly reason: string;
+}
+
 /** A mission shared with the reader, and whether they hold a key of it yet. */
 export interface SharedMission {
   readonly id: string;
@@ -134,6 +144,11 @@ export interface NowView {
   /** The reader created no mission yet: the home explains the model and the steps. */
   readonly first_run: boolean;
   readonly shared_accounts: readonly SharedAccount[];
+  /**
+   * The reader's accounts no plugin serves at this start, each with why: a plugin the
+   * gateway's SDK outgrew and the catalog could not replace, or a refused pin.
+   */
+  readonly not_served_accounts: readonly NotServedAccount[];
   readonly shared_missions: readonly SharedMission[];
   /**
    * Trust-raise proposals of the running missions the reader created (risk model §4.7),
@@ -302,6 +317,19 @@ export async function readNow(deps: NowDeps, actor: Actor): Promise<NowView> {
     });
   }
 
+  const notServed = owned.flatMap((view) =>
+    view.plugin_not_served === null
+      ? []
+      : [
+          {
+            account_id: view.account.id,
+            name: view.account.displayName,
+            service: view.service_label,
+            reason: view.plugin_not_served,
+          },
+        ],
+  );
+
   return {
     at: toIso(now),
     waiting,
@@ -317,6 +345,7 @@ export async function readNow(deps: NowDeps, actor: Actor): Promise<NowView> {
     },
     first_run: !overviews.some((overview) => overview.role === 'creator'),
     shared_accounts: [...sharedAccounts.values()],
+    not_served_accounts: notServed,
     shared_missions: sharedMissions,
     trust_raises: await deps.missions.trustRaisesFor(actor.user),
   };

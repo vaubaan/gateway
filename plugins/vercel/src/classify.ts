@@ -28,7 +28,7 @@
  *     reads and the bypass-token mint name none (`env[*]`), except
  *     `get_runtime_logs` when its `environment` filter does : no env-scoped
  *     risk matches those slices, so the `NO_SINGLE_ENV` of `env[*]` changes
- *     no decision ;
+ *     no decision (`paths.ts` reads the segment as Vercel's service label) ;
  *   - an identifier that reaches a request path (project, env var id,
  *     domain, deployment) is read by one grammar per kind — `pathIdent`,
  *     `domainName`, `readDeploymentTargets` — which `execute` calls too : a
@@ -53,7 +53,6 @@
 
 import {
   ANY_IDENT,
-  NO_SINGLE_ENV,
   declaredArgumentsOf,
   undeclaredArgumentDenial,
   type ClassifyOutcome,
@@ -198,34 +197,6 @@ export function toVercelEnv(target: unknown): VercelEnv | null {
   if (target === 'production' || target === 'prod') return 'prod';
   if (target === 'preview') return 'preview';
   if (target === 'development') return 'development';
-  return null;
-}
-
-/**
- * The environment a Vercel slice touches, read from its `env[<label>]`
- * segment. `null` for env-less slices (account, project settings, domains,
- * firewall, env-less deployment reads). Offered to the host as the resolver
- * for env-qualified Vercel risks : the project resource's owner label does
- * **not** carry the Vercel environment, the arguments do.
- *
- * `NO_SINGLE_ENV` for a slice whose `env` segment is followed by anything but
- * one label of the triad (`env[*]`, `env[prod,preview]`, `env[staging]`) :
- * such a slice reaches several environments, or one the service does not
- * have. No env-scoped risk can be priced on it, and the owner's label must
- * not stand in — the host refuses. This classifier emits `env[*]` only on
- * slices no env-scoped risk matches (the deployment and env-var reads, the
- * bypass-token mint) ; elsewhere the rule keeps a future slice from failing open.
- */
-export function vercelEnvOf(slice: Slice): VercelEnv | null | typeof NO_SINGLE_ENV {
-  if (slice.service !== SERVICE_ID) return null;
-  for (let i = 0; i < slice.path.length - 1; i++) {
-    const seg = slice.path[i]!;
-    if (seg.kind !== 'name' || seg.value !== 'env') continue;
-    const next = slice.path[i + 1]!;
-    if (next.kind === 'name') return null;
-    const env = next.kind === 'ident' ? toVercelEnv(next.value) : null;
-    return env ?? NO_SINGLE_ENV;
-  }
   return null;
 }
 

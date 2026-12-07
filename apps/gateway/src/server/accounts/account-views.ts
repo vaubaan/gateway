@@ -10,7 +10,7 @@ import type {
   CredentialField,
   GuideStep,
   PluginRegistry,
-  ResourceNoun,
+  ServiceWord,
   ServiceIcon,
   TokenExpiry,
   TokenPermission,
@@ -95,7 +95,7 @@ export interface ConnectableService {
   /** The service's mark, path and colour (`serviceIconOf`); `null` when the plugin declares no icon. */
   readonly icon: ServiceIcon | null;
   /** What one resource of this service is called (`resourceNounOf`): "board" / "boards". */
-  readonly resource_noun: ResourceNoun;
+  readonly resource_noun: ServiceWord;
   readonly kind: CredentialKind;
   /**
    * The service signs the person in itself (`oauth2`): the connect page sends
@@ -202,7 +202,7 @@ export interface AccountView {
   readonly account: AccountRecord;
   readonly service_label: string;
   /** What one resource of this service is called (`resourceNounOf`); the fallback when the plugin is gone. */
-  readonly resource_noun: ResourceNoun;
+  readonly resource_noun: ServiceWord;
   /** The service's mark, path and colour (`serviceIconOf`); `null` when the plugin declares no icon or is gone. */
   readonly service_icon: ServiceIcon | null;
   readonly service_grant: ServiceGrantView;
@@ -213,6 +213,12 @@ export interface AccountView {
    * it runs nothing until its owner reconnects it.
    */
   readonly way_retired: boolean;
+  /**
+   * Why no plugin serves the account at this start (its plugin was outgrown by the
+   * gateway's SDK and could not be replaced, or is a refused pin), one sentence; `null`
+   * when it is served.
+   */
+  readonly plugin_not_served: string | null;
   /** What the service said the pasted token acts as, at connect time (`octocat`); `null` when not said. */
   readonly token_account: string | null;
   /**
@@ -378,6 +384,11 @@ export interface AccountServiceDeps {
   readonly futureResources?: Pick<FutureResources, 'snapshot' | 'settle'>;
   /** How an owner group is named to a person (`root.groupNames`). */
   readonly groupNames: Pick<GroupNames, 'text'>;
+  /**
+   * Services whose plugin this start could not load, with why (`compose/outgrown-plugins.ts`):
+   * their accounts are shown as not served. Absent: none.
+   */
+  readonly notServed?: ReadonlyMap<string, string>;
 }
 
 /** What "check now" on a mission found (`AccountService.checkForMission`). */

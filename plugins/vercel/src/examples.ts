@@ -5,7 +5,7 @@
  * plugin-contract-and-credential-spec, amendment 2026-11-05).
  *
  * Every sample runs on one project ; the environment of a call comes from the
- * slice (`envOf`), so preview and production writes are both sampled. The
+ * slice (the service labels of `paths.ts`), so preview and production writes are both sampled. The
  * thread-addressed toolbar writes are refused : a thread cannot be bound to a
  * project.
  */

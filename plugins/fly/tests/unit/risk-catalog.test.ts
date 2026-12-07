@@ -5,10 +5,10 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { validateDataModel } from '@vaubaan/plugin-sdk';
+import { grantWord, labelledLevels, validateDataModel } from '@vaubaan/plugin-sdk';
 import { policyFromMacroActions } from '@vaubaan/plugin-sdk/testing';
 
-import { flyCatalog, flyDataModel, flyPlugin } from '../../src/index.ts';
+import { flyCatalog, flyDataModel, flyPaths, flyPlugin } from '../../src/index.ts';
 
 const ENVS = { envs: ['staging', 'prod'] } as const;
 const macroActions = flyCatalog.catalog.macro_actions;
@@ -83,8 +83,7 @@ describe('fly catalog', () => {
     expect(validateDataModel(flyDataModel)).toEqual([]);
     const names = flyDataModel.planes.flatMap((p) => p.entities.map((e) => e.name));
     expect(new Set(names).size).toBe(names.length);
-    expect(
-      flyDataModel.planes[0]!.entities.filter((e) => e.envScopable).map((e) => e.name),
-    ).toEqual(['app']);
+    expect(labelledLevels(flyPaths)).toEqual(['app']);
+    expect(grantWord(flyPaths)).toEqual({ one: 'app', other: 'apps' });
   });
 });

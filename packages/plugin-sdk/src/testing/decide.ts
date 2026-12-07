@@ -9,6 +9,7 @@
 import { envResolverFor, evaluateCall, type IndexedRiskCatalog } from '@vaubaan/policy-engine';
 import type { Resource, RiskDecision, RiskId } from '@vaubaan/shared';
 
+import { serviceLabelOnPath } from '../paths.ts';
 import type { ClassifyAccount, ServicePlugin } from '../plugin.ts';
 import { PluginRegistry } from '../registry.ts';
 
@@ -54,7 +55,8 @@ export type CallDecision =
 /**
  * Decide `call` as the gateway's risk step does : the plugin classifies it,
  * then the engine intersects the touched risks — qualified by the
- * environment `envResolverFor(resources, plugin.envOf)` resolves — with the
+ * environment the host resolves — the service label the call's path names
+ * (`serviceLabelOnPath(plugin.paths)`), else the resource's label — with the
  * accepted ones. Neither the budget nor the gate is applied : a test of what
  * a mission allows, not of how much.
  */
@@ -65,6 +67,6 @@ export function decideCall(plugin: ServicePlugin, call: CallUnderTest): CallDeci
     executed_slices: classified.slices,
     accepted_risks: new Set(call.accepted),
     catalog: call.catalog ?? new PluginRegistry([plugin]).catalogOf(plugin.id),
-    envResolver: envResolverFor(call.resources, plugin.envOf?.bind(plugin)),
+    envResolver: envResolverFor(call.resources, serviceLabelOnPath(plugin.paths)),
   });
 }

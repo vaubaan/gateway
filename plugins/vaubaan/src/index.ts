@@ -20,6 +20,7 @@ import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugi
 
 import { classifyVaubaan } from './classify.ts';
 import { vaubaanDataModel } from './data-model.ts';
+import { vaubaanPaths } from './paths.ts';
 import { vaubaanExamples } from './examples.ts';
 import { discoverVaubaanResources, executeOutsideTheHost } from './execute.ts';
 import { VAUBAAN_ICON, VAUBAAN_ICON_COLOR } from './icon.ts';
@@ -36,7 +37,7 @@ export const vaubaanPlugin = definePlugin({
   icon: VAUBAAN_ICON,
   iconColor: VAUBAAN_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.7.1',
+  version: '0.8.0',
   description:
     'Let an agent prepare missions for other agents: read your accounts and the catalogs, preview, issue, rename, change, rotate and revoke missions in your name.',
   summary:
@@ -44,12 +45,11 @@ export const vaubaanPlugin = definePlugin({
   manualRevocation:
     'Nothing to remove anywhere else: disconnecting the Vaubaan account in Accounts stops every mission on it.',
   docsUrl: 'https://github.com/vaubaan/gateway/blob/main/docs/handbook/services/vaubaan.md',
-  // The account lists none; the word is what a mission reaches on it.
-  resourceNoun: { one: 'account', other: 'accounts' },
   tools: vaubaanTools,
   toolTitles: vaubaanToolTitles,
   examples: vaubaanExamples,
   dataModel: vaubaanDataModel,
+  paths: vaubaanPaths,
   catalog: vaubaanCatalog.catalog,
   // A host account: one button, no secret, created by the host alone.
   credential: { kind: 'host' },
@@ -72,6 +72,7 @@ export {
   MAX_ID_LENGTH,
 } from './classify.ts';
 export { vaubaanDataModel } from './data-model.ts';
+export { vaubaanPaths } from './paths.ts';
 export { EXAMPLE_DRAFT, EXAMPLE_MISSION_ID, vaubaanExamples } from './examples.ts';
 export {
   createVaubaanExecute,

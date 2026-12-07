@@ -167,9 +167,10 @@ export interface ModelNode {
   readonly name: string;
   readonly description: string;
   readonly marks: readonly string[];
-  /** The entity a resource of an account is (named by the plugin's `resourceNoun`). */
+  /** The entity a resource of an account is (a level of the plugin's `paths.grant`). */
   readonly resource: boolean;
-  readonly carriesEnv: boolean;
+  /** A label sits on it, the service's or a person's. */
+  readonly carriesLabels: boolean;
   /** False when no classified example touches it: drawn dashed. */
   readonly touched: boolean;
   readonly children: readonly ModelNode[];
@@ -202,23 +203,9 @@ export interface ModelView {
   readonly someUntouched: boolean;
 }
 
-/**
- * The entities a resource of the service is, from the plugin's `resourceNoun`:
- * each noun of it ("page or database" is two) names the entity spelled the
- * same, the entity its last word names ("library index" → `index`), or the
- * entity a one-word noun starts with ("repository" → `repo`). None without a noun.
- */
-export function isResourceEntity(name: string, noun: PluginInfo['resourceNoun']): boolean {
-  if (noun === null) return false;
-  return noun.one.split(' or ').some((candidate) => {
-    const words = candidate.trim().split(' ');
-    return (
-      name === candidate ||
-      name === words.join('-') ||
-      name === words[words.length - 1] ||
-      (words.length === 1 && name.length >= 3 && candidate.startsWith(name) && !name.includes('-'))
-    );
-  });
+/** Whether the entity is what a resource of the service is: a level its missions tick. */
+export function isResourceEntity(name: string, grantLevels: PluginInfo['grantLevels']): boolean {
+  return grantLevels.includes(name);
 }
 
 /**
@@ -248,16 +235,16 @@ export function summaryParts(summary: string | null): {
 function nodeOf(
   entity: ModelEntityInfo,
   all: readonly ModelEntityInfo[],
-  noun: PluginInfo['resourceNoun'],
+  grantLevels: PluginInfo['grantLevels'],
 ): ModelNode {
   return {
     name: entity.name,
     description: entity.description,
     marks: entity.cardinalities.map((c) => CARDINALITY_MARKS[c]),
-    resource: isResourceEntity(entity.name, noun),
-    carriesEnv: entity.carriesEnv,
+    resource: isResourceEntity(entity.name, grantLevels),
+    carriesLabels: entity.carriesLabels,
     touched: entity.touched,
-    children: all.filter((e) => e.parent === entity.name).map((e) => nodeOf(e, all, noun)),
+    children: all.filter((e) => e.parent === entity.name).map((e) => nodeOf(e, all, grantLevels)),
   };
 }
 
@@ -267,7 +254,7 @@ export function modelOf(plugin: PluginInfo): ModelView {
     description: plane.description,
     roots: plane.entities
       .filter((e) => e.parent === null)
-      .map((e) => nodeOf(e, plane.entities, plugin.resourceNoun)),
+      .map((e) => nodeOf(e, plane.entities, plugin.grantLevels)),
   }));
   const things = plugin.dataModel.planes.reduce((n, p) => n + p.entities.length, 0);
   const parts = summaryParts(plugin.summary);
@@ -512,7 +499,7 @@ export function mapOf(plugin: PluginInfo): MapView {
       notes.push(`Held once per environment: ${held.map((c) => c.label).join('; ')}.`);
     } else if (once.length > 0) {
       notes.push(
-        `Held once, whatever the ${plugin.resourceNoun?.one ?? 'resource'}: ${once.map((c) => c.label).join('; ')}. Every other permission is held once per environment.`,
+        `Held once, whatever the ${plugin.grantWord.one}: ${once.map((c) => c.label).join('; ')}. Every other permission is held once per environment.`,
       );
     }
     for (const env of envs) {

@@ -18,6 +18,7 @@ import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugi
 import { classifyNotion } from './classify.ts';
 import { notionCredential } from './credential.ts';
 import { notionDataModel } from './data-model.ts';
+import { notionPaths } from './paths.ts';
 import { discoverNotionResources } from './discovery.ts';
 import { executeNotion } from './execute.ts';
 import { notionExamples } from './examples.ts';
@@ -34,9 +35,8 @@ export const notionPlugin = definePlugin({
   icon: NOTION_ICON,
   iconColor: NOTION_ICON_COLOR,
   // A teamspace, or the person's Private space : the `space` entity.
-  resourceNoun: { one: 'teamspace or private space', other: 'teamspaces and private space' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.3.2',
+  version: '0.4.0',
   description:
     "Notion through Notion's own MCP server, as the person who signs in: search, read and edit pages, databases and comments — one resource per teamspace, and one for the private pages.",
   summary:
@@ -49,6 +49,7 @@ export const notionPlugin = definePlugin({
   excludedTools: EXCLUDED_TOOLS,
   examples: notionExamples,
   dataModel: notionDataModel,
+  paths: notionPaths,
   catalog: notionCatalog.catalog,
   credential: notionCredential,
   classify: classifyNotion,
@@ -60,7 +61,14 @@ export const notionPlugin = definePlugin({
 // The gateway registers a plugin through its default export.
 export default notionPlugin;
 
-export { classifyNotion, discoverNotionResources, executeNotion, notionDataModel, notionTools };
+export {
+  classifyNotion,
+  discoverNotionResources,
+  executeNotion,
+  notionDataModel,
+  notionPaths,
+  notionTools,
+};
 export { notionCredential } from './credential.ts';
 export { PRIVATE_NAME, PRIVATE_RESOURCE, joinedTeamspaces } from './discovery.ts';
 export { notionId } from './ids.ts';

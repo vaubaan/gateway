@@ -32,6 +32,7 @@ import {
   readPinManifest,
   readPluginDirectory,
   sdkInRange,
+  SdkRangeRefusal,
   SDK_PACKAGE,
   type PinnedPlugin,
   type PinReadOptions,
@@ -274,11 +275,21 @@ export type InstalledOutcome =
   | { readonly digest: string; readonly outcome: 'loaded' }
   | { readonly digest: string; readonly outcome: 'failed'; readonly failure: string };
 
+/** A plugin none of whose versions loaded because this gateway's SDK outgrew them. */
+export interface OutgrownVersion {
+  readonly id: string;
+  /** The version that served until this start. */
+  readonly version: string;
+  readonly sdkRange: string;
+}
+
 export interface InstalledLoad {
   /** The versions loaded, one per plugin id, sorted by id. */
   readonly plugins: readonly PinnedPlugin[];
   /** One per version tried, for the store to record. */
   readonly outcomes: readonly InstalledOutcome[];
+  /** The plugins left out only because their SDK range is too old, sorted by id. */
+  readonly outgrown: readonly OutgrownVersion[];
 }
 
 /** Whether this start admits a version, given its manifest and signature files (`trust.ts`). */
@@ -303,7 +314,7 @@ async function tryLoad(
   dir: string,
   row: InstalledVersion,
   options: PinReadOptions & { readonly admit?: InstalledAdmission },
-): Promise<{ ok: true; pin: PinnedPlugin } | { ok: false; failure: string }> {
+): Promise<{ ok: true; pin: PinnedPlugin } | { ok: false; failure: string; sdkRange?: string }> {
   const path = join(/* turbopackIgnore: true */ dir, row.digest);
   const problem = await installedFolderProblem(path);
   if (problem !== null) return { ok: false, failure: problem };
@@ -321,7 +332,9 @@ async function tryLoad(
         : err instanceof Error
           ? err.message
           : String(err);
-    return { ok: false, failure: message };
+    return err instanceof SdkRangeRefusal
+      ? { ok: false, failure: message, sdkRange: err.sdkRange }
+      : { ok: false, failure: message };
   }
   if (pin.id !== row.pluginId || pin.version !== row.version) {
     return {
@@ -353,6 +366,7 @@ export async function loadInstalled(
   }
   const plugins: PinnedPlugin[] = [];
   const outcomes: InstalledOutcome[] = [];
+  const outgrown: OutgrownVersion[] = [];
   for (const id of [...byId.keys()].sort()) {
     const { trial, active } = byId.get(id) as {
       trial?: InstalledVersion;
@@ -392,8 +406,11 @@ export async function loadInstalled(
           digest: active.digest,
           failure: loaded.failure,
         });
+        if (loaded.sdkRange !== undefined) {
+          outgrown.push({ id, version: active.version, sdkRange: loaded.sdkRange });
+        }
       }
     }
   }
-  return { plugins, outcomes };
+  return { plugins, outcomes, outgrown };
 }

@@ -35,6 +35,7 @@ import {
   sshTarget,
 } from './credential.ts';
 import { sshDataModel } from './data-model.ts';
+import { sshPaths } from './paths.ts';
 import { sshExamples } from './examples.ts';
 import { createSshRuntime, DISCOVERY_PROBE, hostResource } from './execute.ts';
 import { SSH_ICON, SSH_ICON_COLOR } from './icon.ts';
@@ -65,8 +66,7 @@ export function createSshPlugin(options: SshRuntimeOptions = {}): ServicePlugin 
     displayName: 'SSH (bash)',
     icon: SSH_ICON,
     iconColor: SSH_ICON_COLOR,
-    resourceNoun: { one: 'host', other: 'hosts' },
-    version: '2.0.6',
+    version: '2.1.0',
     description:
       'Shell commands on a host over SSH — inspection on a read allow-list, writes priced by class (destructive, package, service, sudo), lines that cannot be classified priced as all of them.',
     summary:
@@ -78,6 +78,7 @@ export function createSshPlugin(options: SshRuntimeOptions = {}): ServicePlugin 
     toolTitles: sshToolTitles,
     examples: sshExamples,
     dataModel: sshDataModel,
+    paths: sshPaths,
     catalog: sshCatalog.catalog,
     credential: sshCredential,
     classify: classifySsh,
@@ -102,6 +103,7 @@ export {
   ssh2Transport,
   sshCredential,
   sshDataModel,
+  sshPaths,
   sshTarget,
   sshTools,
   SshHostKeyMismatchError,

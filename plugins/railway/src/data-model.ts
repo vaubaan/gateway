@@ -70,7 +70,6 @@ export const railwayDataModel: DataModel = {
           name: 'environment',
           parent: 'project',
           cardinalities: ['one'],
-          envScopable: true,
           description:
             'The environment segment of a slice carries the owner label of the project ' +
             '(`prod`, `staging`…), not the Railway-native environment name.',

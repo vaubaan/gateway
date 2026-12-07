@@ -17,6 +17,7 @@ import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugi
 import { classifyOutlook } from './classify.ts';
 import { outlookCredential } from './credential.ts';
 import { outlookDataModel } from './data-model.ts';
+import { outlookPaths } from './paths.ts';
 import { discoverOutlookResources, executeOutlook } from './execute.ts';
 import { outlookExamples } from './examples.ts';
 import { OUTLOOK_ICON, OUTLOOK_ICON_COLOR } from './icon.ts';
@@ -33,9 +34,8 @@ export const outlookPlugin = definePlugin({
   displayName: 'Outlook',
   icon: OUTLOOK_ICON,
   iconColor: OUTLOOK_ICON_COLOR,
-  resourceNoun: { one: 'mailbox', other: 'mailboxes' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.1.4',
+  version: '0.2.0',
   description:
     'Mail and calendar of a Microsoft 365 or Outlook.com account, through Microsoft Graph',
   summary:
@@ -48,6 +48,7 @@ export const outlookPlugin = definePlugin({
   excludedTools: EXCLUDED_TOOLS,
   examples: outlookExamples,
   dataModel: outlookDataModel,
+  paths: outlookPaths,
   catalog: outlookCatalog.catalog,
   credential: outlookCredential,
   classify: classifyOutlook,
@@ -83,5 +84,5 @@ export {
   TOOL,
 } from './identity.ts';
 export { parseQuery, type ParsedQuery } from './q-parser.ts';
-export { outlookDataModel, outlookToolTitles, outlookTools };
+export { outlookDataModel, outlookPaths, outlookToolTitles, outlookTools };
 export { EXAMPLE_MAILBOX, outlookExamples } from './examples.ts';

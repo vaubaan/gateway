@@ -11,27 +11,30 @@
  * checks it) : bump both together (docs/handbook/plugin-sdk.md "Versions of
  * the SDK").
  */
-export const SDK_VERSION = '2.0.0';
+export const SDK_VERSION = '3.0.0';
 
 /**
  * The first SDK whose run-time contract this one keeps (ADR
  * plugin-sdk-1-0-keeps-the-0-9-4-contract): a host of this SDK also loads a build whose
- * range lies between this version and its own. 2.0 refuses more at `definePlugin` and
- * adds optional fields the host reads when present (a guide's `noPermissionChoice`, an
- * `oauth2` way's `scopeUses`): what a host reads of a build is unchanged (amendment
- * 2026-12-07).
+ * range lies between this version and its own. 3.0 breaks the contract: a host reads a
+ * build's `paths` declaration (its levels, its service labels) where 2.x read
+ * `resourceNoun` and `envOf`, so a 3.x host loads 3.x builds only (ADR
+ * a-plugin-declares-levels-labels-and-rule-names-on-its-paths).
  */
-export const SDK_CONTRACT_SINCE = '0.9.4';
+export const SDK_CONTRACT_SINCE = '3.0.0';
 
 /**
  * The range a plugin built with the SDK `sdkVersion` declares
- * (`peerDependencies["@vaubaan/plugin-sdk"]`): from 1.0 a build also names the 0.9.4
- * contract and every earlier major that keeps it, so a gateway still on one of them loads
- * it. Pure.
+ * (`peerDependencies["@vaubaan/plugin-sdk"]`): from `SDK_CONTRACT_SINCE` on, the majors of
+ * the contract up to its own, so a host of an earlier major of the same contract loads
+ * it; `^<sdkVersion>` alone before 1.0 or when its major starts the contract. Pure.
  */
 export function sdkBuildRange(sdkVersion: string): string {
   const major = Number.parseInt(sdkVersion, 10);
-  if (!(major >= 1)) return `^${sdkVersion}`;
-  const earlier = Array.from({ length: major - 1 }, (_, i) => `^${i + 1}.0.0`);
-  return [`^${SDK_CONTRACT_SINCE}`, ...earlier, `^${sdkVersion}`].join(' || ');
+  const since = Number.parseInt(SDK_CONTRACT_SINCE, 10);
+  if (!(major >= 1) || major <= since) return `^${sdkVersion}`;
+  const earlier = Array.from({ length: major - since }, (_, i) =>
+    i === 0 ? `^${SDK_CONTRACT_SINCE}` : `^${since + i}.0.0`,
+  );
+  return [...earlier, `^${sdkVersion}`].join(' || ');
 }

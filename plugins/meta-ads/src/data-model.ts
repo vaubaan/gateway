@@ -26,7 +26,6 @@ export const metaAdsDataModel: DataModel = {
           name: 'account',
           parent: null,
           cardinalities: ['one', 'bounded'],
-          envScopable: true,
           description:
             'The resource: a Meta ad account, with its currency and the ceilings its owner set.',
         },

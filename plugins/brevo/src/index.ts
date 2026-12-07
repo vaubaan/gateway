@@ -11,6 +11,7 @@ import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugi
 import { classifyBrevo } from './classify.ts';
 import { brevoCredential } from './credential.ts';
 import { brevoDataModel } from './data-model.ts';
+import { brevoPaths } from './paths.ts';
 import { brevoExamples } from './examples.ts';
 import { discoverBrevoResources, executeBrevo } from './execute.ts';
 import { BREVO_ICON, BREVO_ICON_COLOR } from './icon.ts';
@@ -26,9 +27,8 @@ export const brevoPlugin = definePlugin({
   displayName: 'Brevo',
   icon: BREVO_ICON,
   iconColor: BREVO_ICON_COLOR,
-  resourceNoun: { one: 'domain or list', other: 'domains and lists' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.1.1',
+  version: '0.2.0',
   description:
     'Brevo email through its API v3: transactional emails held by who they go to, batches, contact lists and their contacts, and email campaigns drafted then sent. No SMS, no WhatsApp.',
   summary:
@@ -40,6 +40,7 @@ export const brevoPlugin = definePlugin({
   toolTitles: brevoToolTitles,
   examples: brevoExamples,
   dataModel: brevoDataModel,
+  paths: brevoPaths,
   catalog: brevoCatalog.catalog,
   credential: brevoCredential,
   classify: classifyBrevo,
@@ -51,7 +52,7 @@ export const brevoPlugin = definePlugin({
 // The gateway registers a plugin through its default export.
 export default brevoPlugin;
 
-export { brevoDataModel, brevoTools, brevoToolTitles, classifyBrevo };
+export { brevoDataModel, brevoPaths, brevoTools, brevoToolTitles, classifyBrevo };
 export { MAX_RECIPIENTS, MAX_VERSIONS, readCall, type BrevoCall } from './call.ts';
 export { BREVO_KEYS_PAGE, brevoCredential, verifyBrevoKey } from './credential.ts';
 export {

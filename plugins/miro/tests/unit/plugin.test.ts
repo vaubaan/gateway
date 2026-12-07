@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { isBrokeredSpec } from '@vaubaan/plugin-sdk';
+import { grantWord, isBrokeredSpec, readsLabelsOnPath } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
@@ -63,9 +63,10 @@ describe('miro plugin — structural kit', () => {
     expect(miroPlugin.resourceCreatingTools).toEqual([TOOL.boardCreate]);
   });
 
-  test('no environment anywhere : no envScopable entity, no env-scoped risk', () => {
-    const entities = miroPlugin.dataModel.planes.flatMap((p) => p.entities);
-    expect(entities.some((e) => e.envScopable === true)).toBe(false);
+  test('no environment anywhere : no service label, no env-scoped risk', () => {
+    expect(miroPlugin.paths.serviceLabels).toBeUndefined();
+    expect(readsLabelsOnPath(miroPlugin.paths)).toBe(false);
+    expect(grantWord(miroPlugin.paths)).toEqual({ one: 'board', other: 'boards' });
     for (const risk of miroCatalog.catalog.risks) {
       expect(risk.acceptable_in_envs, risk.id).toBeUndefined();
     }

@@ -7,6 +7,7 @@
  * `mission-trust-raises.ts`, `mission-edits.ts`) read them here; this module imports none
  * of them.
  */
+import { readsLabelsOnPath } from '@vaubaan/plugin-sdk';
 import type { Iso8601, MacroAction, PolicyLineKey } from '@vaubaan/shared';
 
 import type { Subject, InspectedMission, LostPart } from '../authority';
@@ -119,7 +120,7 @@ export class MissionLookups {
       ...accountSummaryOf(account),
       service_label: plugin.displayName,
       resource_noun: resourceNounOf(plugin),
-      derives_env: typeof plugin.envOf === 'function',
+      derives_env: readsLabelsOnPath(plugin.paths),
       default_env: account.defaultEnv,
       basis: authority.basis,
       resources: resources.map((r) => toIssuanceResource(r, this.isSelf(account.service, r))),

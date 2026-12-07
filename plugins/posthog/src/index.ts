@@ -12,6 +12,7 @@ import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugi
 import { classifyPosthog } from './classify.ts';
 import { posthogCredential } from './credential.ts';
 import { posthogDataModel } from './data-model.ts';
+import { posthogPaths } from './paths.ts';
 import { posthogExamples } from './examples.ts';
 import { discoverPosthogResources, executePosthog } from './execute.ts';
 import { POSTHOG_ICON, POSTHOG_ICON_COLOR } from './icon.ts';
@@ -27,9 +28,8 @@ export const posthogPlugin = definePlugin({
   displayName: 'PostHog',
   icon: POSTHOG_ICON,
   iconColor: POSTHOG_ICON_COLOR,
-  resourceNoun: { one: 'project', other: 'projects' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.1.0',
+  version: '0.2.0',
   description:
     'PostHog product analytics through its REST API: read dashboards, insights, experiments and errors, query events in SQL, save analyses, and change feature flags.',
   summary:
@@ -41,6 +41,7 @@ export const posthogPlugin = definePlugin({
   toolTitles: posthogToolTitles,
   examples: posthogExamples,
   dataModel: posthogDataModel,
+  paths: posthogPaths,
   catalog: posthogCatalog.catalog,
   credential: posthogCredential,
   classify: classifyPosthog,
@@ -52,7 +53,7 @@ export const posthogPlugin = definePlugin({
 // The gateway registers a plugin through its default export.
 export default posthogPlugin;
 
-export { classifyPosthog, posthogDataModel, posthogTools, posthogToolTitles };
+export { classifyPosthog, posthogDataModel, posthogPaths, posthogTools, posthogToolTitles };
 export { issueId, numericId, readCall, resolveProject, type PosthogCall } from './call.ts';
 export {
   POSTHOG_KEYS_PAGE,

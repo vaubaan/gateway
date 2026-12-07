@@ -21,7 +21,7 @@ const LINE_BUDGET = 800;
 
 /** Over the budget on 2026-11-28; each number may only go down. */
 const FILE_SIZE_BASELINE: Readonly<Record<string, number>> = {
-  'apps/gateway/src/app/(app)/accounts/[id]/account-view.tsx': 1130,
+  'apps/gateway/src/app/(app)/accounts/[id]/account-view.tsx': 1121,
   'apps/gateway/src/app/(app)/missions/new/mission-form.tsx': 934,
   'apps/gateway/src/app/(app)/waiting/request-view.tsx': 1049,
   'apps/gateway/src/lib/missions/mission-edit.ts': 999,
@@ -35,7 +35,7 @@ const FILE_SIZE_BASELINE: Readonly<Record<string, number>> = {
   'apps/gateway/src/server/vaubaan/acts.ts': 843,
   'packages/gateway-core/src/pipeline.ts': 1079,
   'packages/plugin-page/src/ServicePage.tsx': 1260,
-  'packages/plugin-page/src/page-data.ts': 836,
+  'packages/plugin-page/src/page-data.ts': 823,
   'plugins/gmail/src/execute.ts': 854,
   'plugins/stripe/src/tools.ts': 825,
   'plugins/supabase/src/classify.ts': 804,

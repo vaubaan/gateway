@@ -77,9 +77,8 @@ describe('vaubaan plugin — structural kit', () => {
 
   test('no environment anywhere', () => {
     expect('envOf' in vaubaanPlugin).toBe(false);
-    for (const plane of vaubaanPlugin.dataModel.planes) {
-      expect(plane.entities.some((e) => e.envScopable)).toBe(false);
-    }
+    expect(vaubaanPlugin.paths.serviceLabels).toBeUndefined();
+    expect(vaubaanPlugin.paths.grant).toEqual(['account']);
     for (const risk of vaubaanCatalog.catalog.risks) {
       expect(risk.acceptable_in_envs).toBeUndefined();
     }

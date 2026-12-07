@@ -12,8 +12,8 @@
  *
  * Environments are resolved through the policy engine's `EnvResolver`
  * (ADR plugin-contract-and-credential-spec D3, fallback-risk-only-when-
- * uncategorized D4): by default `envResolverFor(resources, adapter.envOf)`
- * — the plugin's own derivation first (Vercel's `env[prod]` segment), the
+ * uncategorized D4): by default `envResolverFor(resources, serviceLabelOnPath(adapter.paths))`
+ * — the service label the call's path names first (Vercel's `env[prod]` segment), the
  * owner's label on the matching resource next, unqualified last — so a
  * mission that accepted `supabase[staging].bulk-row-write` matches an
  * executed `supabase.bulk-row-write` on the staging resource, and one that
@@ -23,7 +23,12 @@
  */
 
 import type { RefusalCode, Resource, RiskDecision, RiskId, Slice } from '@vaubaan/shared';
-import type { ClassifyAccount, ClassifyOutcome, ServicePlugin } from '@vaubaan/plugin-sdk';
+import {
+  serviceLabelOnPath,
+  type ClassifyAccount,
+  type ClassifyOutcome,
+  type ServicePlugin,
+} from '@vaubaan/plugin-sdk';
 
 import {
   envResolverFor,
@@ -75,10 +80,16 @@ export type CallVerdict =
 
 /**
  * The classification half of the plugin contract: `classify(tool, args,
- * resources)` plus the optional `envOf` derivation. A `ServicePlugin`
- * satisfies it as-is; tests pass a stub.
+ * resources)`, and the `paths` declaration whose service labels read on the path
+ * qualify the touched risks by environment. A `ServicePlugin` satisfies it as-is;
+ * tests pass a stub, without `paths` when no label is read on the path.
  */
-export type Classifier = Pick<ServicePlugin, 'classify' | 'envOf'>;
+export type Classifier = Pick<ServicePlugin, 'classify'> & Partial<Pick<ServicePlugin, 'paths'>>;
+
+/** The default resolver of a call: the label its path names, else the resource's label. */
+function defaultEnvResolver(resources: readonly Resource[], adapter: Classifier): EnvResolver {
+  return envResolverFor(resources, adapter.paths ? serviceLabelOnPath(adapter.paths) : undefined);
+}
 
 /**
  * Pure: classify a call into slices, intersect with the service catalog,
@@ -94,7 +105,8 @@ export function evaluateCallForMission(input: {
   args: Readonly<Record<string, unknown>>;
   /** The mission's resources on the account the call targets. Handed to
    *  the classifier and, unless `envResolver` is given, composed with the
-   *  adapter's `envOf` to qualify the touched risks by environment. */
+   *  service labels the adapter reads on the path to qualify the touched risks
+   *  by environment. */
   resources: readonly Resource[];
   /** The public form fields of that account, handed to the classifier
    *  (`ClassifyAccount`); absent outside a host. */
@@ -102,7 +114,7 @@ export function evaluateCallForMission(input: {
   mission: AcceptedRisksSnapshot;
   adapter: Classifier;
   catalog: IndexedRiskCatalog | undefined;
-  /** Defaults to `envResolverFor(resources, adapter.envOf)`. A resolver
+  /** Defaults to the label the path names, else the resource's. A resolver
    *  replaces the default; `'unqualified'` asks for the engine's mode
    *  without env qualification (catalog tooling and tests, never a host). */
   envResolver?: EnvResolver | typeof UNQUALIFIED;
@@ -122,7 +134,7 @@ export function evaluateCallForMission(input: {
     executed_slices: classified.slices,
     accepted_risks: new Set(mission.accepted_risks),
     catalog,
-    envResolver: input.envResolver ?? envResolverFor(resources, adapter.envOf?.bind(adapter)),
+    envResolver: input.envResolver ?? defaultEnvResolver(resources, adapter),
   });
 
   if (decision.outcome === 'allowed') {
@@ -227,7 +239,7 @@ export function evaluateCallForResourceSets(input: {
 
   const slices = classified.slices;
   const candidates = candidateResourceSets(slices, sets);
-  const envResolver = input.envResolver ?? envResolverFor(resources, adapter.envOf?.bind(adapter));
+  const envResolver = input.envResolver ?? defaultEnvResolver(resources, adapter);
   const decisions = candidates.map((set) => ({
     set,
     decision: evaluateCall({

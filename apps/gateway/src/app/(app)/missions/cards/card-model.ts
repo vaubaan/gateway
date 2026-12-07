@@ -4,7 +4,7 @@
  * resource-set-is-one-environment-with-optional-future-resources).
  *
  * Every word a card prints comes from a field every plugin declares or from a
- * generic word of the gateway: the plugin's `resourceNoun` ("boards", else
+ * generic word of the gateway: the word of the level its plugin grants ("boards", else
  * "resources"), the catalog's macro-action and risk labels, the data model's plane
  * slugs, the resources' environment labels, the trust level labels, and "Custom",
  * "never in <env>", "future", "Check now". Nothing here is written for one service.
@@ -12,7 +12,7 @@
  * The creation/edit screen and the mission page draw the same cards from these
  * functions: the page is the screen frozen, plus the use of the period.
  */
-import type { ResourceNoun } from '@vaubaan/plugin-sdk';
+import type { ServiceWord } from '@vaubaan/plugin-sdk';
 import type { Gate, RiskId } from '@vaubaan/shared';
 
 import { isResolvable } from '@/lib/missions/catalog-view';
@@ -53,7 +53,7 @@ export function levelLabel(level: CardLevel): string {
 }
 
 /** "2 boards", "1 board". */
-export function nounCount(n: number, noun: ResourceNoun): string {
+export function nounCount(n: number, noun: ServiceWord): string {
   return `${formatNumber(n)} ${n === 1 ? noun.one : noun.other}`;
 }
 
@@ -67,7 +67,7 @@ export function resourceName(r: Pick<IssuanceResource, 'display_name' | 'ref'>):
  * boards", or "the account itself" for an account that lists no resource.
  */
 export function resourcesLine(
-  noun: ResourceNoun,
+  noun: ServiceWord,
   resources: readonly Pick<IssuanceResource, 'display_name' | 'ref'>[],
   future: boolean,
   accountItself = false,

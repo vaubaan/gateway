@@ -16,6 +16,7 @@ import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugi
 import { classifyAxonaut } from './classify.ts';
 import { axonautCredential } from './credential.ts';
 import { axonautDataModel } from './data-model.ts';
+import { axonautPaths } from './paths.ts';
 import { discoverAxonautResources, executeAxonaut } from './execute.ts';
 import { axonautExamples } from './examples.ts';
 import { AXONAUT_ICON, AXONAUT_ICON_COLOR } from './icon.ts';
@@ -31,8 +32,7 @@ export const axonautPlugin = definePlugin({
   displayName: 'Axonaut',
   icon: AXONAUT_ICON,
   iconColor: AXONAUT_ICON_COLOR,
-  resourceNoun: { one: 'account', other: 'accounts' },
-  version: '0.1.2',
+  version: '0.2.0',
   description:
     'CRM and sales of an Axonaut account: companies, contacts, pipeline, quotations, ' +
     'invoices, payments, projects, tasks and tickets.',
@@ -44,6 +44,7 @@ export const axonautPlugin = definePlugin({
   toolTitles: axonautToolTitles,
   examples: axonautExamples,
   dataModel: axonautDataModel,
+  paths: axonautPaths,
   catalog: axonautCatalog.catalog,
   credential: axonautCredential,
   classify: classifyAxonaut,
@@ -53,7 +54,7 @@ export const axonautPlugin = definePlugin({
 
 export default axonautPlugin;
 
-export { axonautDataModel, axonautTools, classifyAxonaut };
+export { axonautDataModel, axonautPaths, axonautTools, classifyAxonaut };
 export { readCall, resolveAccount, type AxonautCall, type AxonautRequest } from './call.ts';
 export {
   AXONAUT_API_DOCS,

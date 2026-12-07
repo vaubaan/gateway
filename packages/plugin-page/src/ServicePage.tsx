@@ -237,7 +237,7 @@ function Entity({
   envLive: boolean;
 }) {
   const info = <Info label={node.name} text={node.description} />;
-  const carrier = node.carriesEnv ? (envLive ? 'carrier' : 'envlike') : '';
+  const carrier = node.carriesLabels ? (envLive ? 'carrier' : 'envlike') : '';
   const ghost = node.touched ? '' : 'ghost';
   if (node.children.length === 0 && depth > 0) {
     return (
@@ -257,7 +257,7 @@ function Entity({
         <b>{node.name}</b>
         <Marks marks={node.marks} />
         {node.resource && <span className="pp-lbl">Resource</span>}
-        {node.carriesEnv && envLive && <EnvTags envs={envs} />}
+        {node.carriesLabels && envLive && <EnvTags envs={envs} />}
         {info}
       </div>
       {leaves.length > 0 && (

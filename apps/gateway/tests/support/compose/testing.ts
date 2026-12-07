@@ -137,6 +137,12 @@ export function fakePlugin(): ServicePlugin {
         inputSchema: { type: 'object', properties: { space: { type: 'string' } } },
       },
     ],
+    paths: {
+      levels: [{ entity: 'space', word: { one: 'space', other: 'spaces' } }],
+      grant: ['space'],
+      userLabels: [{ level: 'space', byHand: true }],
+      ruleCanName: ['space'],
+    },
     dataModel: {
       service: 'acme',
       planes: [
@@ -148,7 +154,6 @@ export function fakePlugin(): ServicePlugin {
               parent: null,
               cardinalities: ['one'],
               description: 'A space.',
-              envScopable: true,
             },
             {
               name: 'thing',

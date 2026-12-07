@@ -12,6 +12,7 @@ import { EXCLUDED_LIST_PROJECTS } from './call.ts';
 import { classifyGithubProjects } from './classify.ts';
 import { githubProjectsCredential } from './credential.ts';
 import { githubProjectsDataModel } from './data-model.ts';
+import { githubProjectsPaths } from './paths.ts';
 import { discoverGithubProjectsResources, executeGithubProjects } from './execute.ts';
 import { githubProjectsExamples } from './examples.ts';
 import { GITHUB_PROJECTS_ICON, GITHUB_PROJECTS_ICON_COLOR } from './icon.ts';
@@ -25,8 +26,7 @@ export const githubProjectsPlugin = definePlugin({
   displayName: 'GitHub Projects',
   icon: GITHUB_PROJECTS_ICON,
   iconColor: GITHUB_PROJECTS_ICON_COLOR,
-  resourceNoun: { one: 'project', other: 'projects' },
-  version: '0.1.1',
+  version: '0.2.0',
   description: "An organization's GitHub Projects board: its fields, views and items.",
   summary:
     "One account is one project of a GitHub organization, opened with a fine-grained personal access token; it is the account's one resource. A mission reads the board, adds cards, changes their fields, removes them, or creates fields and views. No environment: projects carry none.",
@@ -38,6 +38,7 @@ export const githubProjectsPlugin = definePlugin({
   excludedTools: { [EXCLUDED_TOOL.listProjects]: EXCLUDED_LIST_PROJECTS },
   examples: githubProjectsExamples,
   dataModel: githubProjectsDataModel,
+  paths: githubProjectsPaths,
   catalog: githubProjectsCatalog.catalog,
   credential: githubProjectsCredential,
   classify: classifyGithubProjects,
@@ -47,7 +48,12 @@ export const githubProjectsPlugin = definePlugin({
 
 export default githubProjectsPlugin;
 
-export { classifyGithubProjects, githubProjectsDataModel, githubProjectsTools };
+export {
+  classifyGithubProjects,
+  githubProjectsDataModel,
+  githubProjectsPaths,
+  githubProjectsTools,
+};
 export * from './call.ts';
 export * from './credential.ts';
 export { GITHUB_API_BASE } from './api.ts';

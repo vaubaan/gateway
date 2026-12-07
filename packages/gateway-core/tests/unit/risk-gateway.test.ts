@@ -2,14 +2,16 @@
  * Unit tests for the decision core.
  *
  * Stubs the `Classifier` (the `classify` half of the plugin contract, plus
- * the optional `envOf`) so we can drive specific slice outputs without a
- * real plugin. The catalog is built in memory from a minimal
- * `RiskCatalog`; environments are resolved from the plugin's `envOf` first,
- * then from the mission's resources.
+ * the optional `paths` declaration) so we can drive specific slice outputs
+ * without a real plugin. The catalog is built in memory from a minimal
+ * `RiskCatalog`; environments are resolved from the service labels the
+ * declaration reads on the path first, then from the mission's resources.
  */
 import { describe, expect, test } from 'vitest';
 import type { Resource, RiskCatalog, Slice } from '@vaubaan/shared';
 import { indexCatalog, noEnvResolver } from '@vaubaan/policy-engine';
+
+import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 
 import {
   evaluateCallForMission,
@@ -79,7 +81,21 @@ const indexed = indexCatalog(catalog);
 
 const resources: Resource[] = [{ service: 'supabase', ref: 'prj_x', displayName: 'prj_x' }];
 
-function makeAdapter(outcome: 'read' | 'bulk' | 'deny'): Classifier {
+/** A declaration whose service labels `labels` are read on the path at `level`. */
+function pathsReading(level: string, labels: readonly string[]): PathsDeclaration {
+  return {
+    levels: [
+      { entity: 'project', word: { one: 'project', other: 'projects' } },
+      { entity: level, word: { one: level, other: `${level}s` } },
+    ],
+    grant: ['project'],
+    serviceLabels: labels.map((name) => ({ name, level, readFrom: 'path', effect: 'Real.' })),
+    userLabels: [{ level: 'project', byHand: true }],
+    ruleCanName: [],
+  };
+}
+
+function makeAdapter(outcome: 'read' | 'bulk' | 'deny', schema = 'public'): Classifier {
   return {
     classify: () => {
       if (outcome === 'deny') return { denied: 'bad args' };
@@ -91,7 +107,7 @@ function makeAdapter(outcome: 'read' | 'bulk' | 'deny'): Classifier {
           { kind: 'name', value: 'project' },
           { kind: 'ident', value: 'prj_x' },
           { kind: 'name', value: 'schema' },
-          { kind: 'ident', value: 'public' },
+          { kind: 'ident', value: schema },
           { kind: 'name', value: 'table' },
           { kind: 'ident', value: 'users' },
           { kind: 'name', value: 'row' },
@@ -194,31 +210,34 @@ describe('evaluateCallForMission', () => {
       expect(verdict.risks_touched).toEqual(['supabase[staging].bulk-row-write']);
     }
 
-    // The adapter's `envOf` wins over the resource label (plugin-first,
+    // A service label the path names wins over the resource label (plugin-first,
     // ADR fallback-risk-only-when-uncategorized D4) : the slice says prod,
     // the owner labelled the resource staging, the call is a prod write.
     const prodToken: AcceptedRisksSnapshot = {
       id: 'tok4',
       accepted_risks: ['supabase[prod].bulk-row-write'],
     };
-    const envOfAdapter: Classifier = {
-      ...makeAdapter('bulk'),
-      envOf: (slice) => (slice.action === 'W' ? 'prod' : undefined),
+    const pathAdapter: Classifier = {
+      ...makeAdapter('bulk', 'prod'),
+      paths: pathsReading('schema', ['prod', 'staging']),
     };
     const derived = evaluateCallForMission({
       tool: 'supabase__bulk_update',
       args: {},
       resources: [staging],
       mission: prodToken,
-      adapter: envOfAdapter,
+      adapter: pathAdapter,
       catalog: envCatalog,
     });
     expect(derived.kind).toBe('allow');
     if (derived.kind === 'allow') {
       expect(derived.risks_touched).toEqual(['supabase[prod].bulk-row-write']);
     }
-    // ...and an `envOf` that abstains falls back to the label.
-    const abstaining: Classifier = { ...makeAdapter('bulk'), envOf: () => undefined };
+    // ...and a path that does not name the level falls back to the label.
+    const abstaining: Classifier = {
+      ...makeAdapter('bulk'),
+      paths: pathsReading('branch', ['prod']),
+    };
     const labelled = evaluateCallForMission({
       tool: 'supabase__bulk_update',
       args: {},

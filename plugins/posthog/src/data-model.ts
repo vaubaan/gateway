@@ -26,7 +26,6 @@ export const posthogDataModel: DataModel = {
           parent: null,
           cardinalities: ['one'],
           description: 'The resource: one PostHog project, labelled prod / staging by its owner.',
-          envScopable: true,
         },
         {
           name: 'dashboard',

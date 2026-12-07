@@ -1,21 +1,21 @@
 /**
- * What one resource of a service is called on a page: the plugin's
- * `resourceNoun` ("board" / "boards"), or the gateway's own word when the
- * plugin declares none. Every view model that carries it is filled from here,
- * so a page never meets a service without a noun.
+ * What one resource of a service is called on a page: the word of the level a mission
+ * ticks, as the plugin declares it on its paths (`grantWord` of `paths.grant`;
+ * "repository" / "repositories"), or the gateway's own word for a plugin that is gone.
+ * Every view model that carries it is filled from here, so a page never meets a service
+ * without a noun.
  *
- * Pure and browser-safe: the plugin is read through its type only.
+ * Pure; read by the server modules that fill the view models.
  */
-import type { ServicePlugin, ResourceNoun } from '@vaubaan/plugin-sdk';
+import { grantWord, type ServicePlugin, type ServiceWord } from '@vaubaan/plugin-sdk';
 
-/** The noun of a service whose plugin declares none. */
-export const RESOURCE_NOUN_FALLBACK: ResourceNoun = Object.freeze({
+/** The noun of a service whose plugin is gone. */
+export const RESOURCE_NOUN_FALLBACK: ServiceWord = Object.freeze({
   one: 'resource',
   other: 'resources',
 });
 
-/** The plugin's noun, else `RESOURCE_NOUN_FALLBACK`; `null` (a plugin that is gone) gives the fallback. */
-export function resourceNounOf(plugin: Pick<ServicePlugin, 'resourceNoun'> | null): ResourceNoun {
-  const noun = plugin?.resourceNoun;
-  return noun ? { one: noun.one, other: noun.other } : RESOURCE_NOUN_FALLBACK;
+/** The word of the plugin's granted level, else `RESOURCE_NOUN_FALLBACK` (a plugin that is gone). */
+export function resourceNounOf(plugin: Pick<ServicePlugin, 'paths'> | null): ServiceWord {
+  return plugin ? grantWord(plugin.paths) : RESOURCE_NOUN_FALLBACK;
 }

@@ -17,7 +17,12 @@ import type { InstanceConfig } from '../config';
 import type { Logger } from '../logging';
 import { KNOWN_CATALOG_VERSIONS } from './catalog';
 import { composePlugins, type PluginInventoryEntry } from './inventory';
-import { readPinnedPlugins, type PinnedPlugin, type PinReadOptions } from './loader';
+import {
+  readPinnedPlugins,
+  type OutgrownPin,
+  type PinnedPlugin,
+  type PinReadOptions,
+} from './loader';
 
 export {
   bundledInventory,
@@ -40,9 +45,12 @@ export {
   importEntryFile,
   PINNED_CATALOG_FILE,
   readPinManifest,
+  pluginIdOfPackage,
   readPinnedPlugins,
   SDK_PACKAGE,
   sdkInRange,
+  SdkRangeRefusal,
+  type OutgrownPin,
   type PinManifest,
   type PinnedPlugin,
   type PinReadOptions,
@@ -60,6 +68,12 @@ export interface PluginInventory {
 export interface LoadedPlugins {
   readonly registry: PluginRegistry;
   readonly inventory: PluginInventory;
+  /**
+   * The pins this gateway's SDK outgrew: left out, never replaced, and neither the image's
+   * nor an installed version of the same id stands in; the start shows their accounts as
+   * not served.
+   */
+  readonly outgrownPins: readonly OutgrownPin[];
 }
 
 export interface LoadPluginsOptions {
@@ -86,23 +100,33 @@ export async function loadPlugins(
   options: LoadPluginsOptions,
 ): Promise<LoadedPlugins> {
   const { dir, enabled } = config.plugins;
+  const outgrownPins: OutgrownPin[] = [];
   const pinned =
     dir === null
       ? []
       : await readPinnedPlugins(dir, {
           sdkVersion: options.sdkVersion ?? SDK_VERSION,
           importEntry: options.importEntry,
+          outgrown: (pin) => outgrownPins.push(pin),
         });
+  for (const pin of outgrownPins) {
+    logger.error(
+      `plugin ${pin.id} is pinned at ${pin.version}, built for ${pin.sdkRange}, which this gateway no longer loads: its accounts are not served`,
+      { plugin: pin.id, version: pin.version, path: pin.path },
+    );
+  }
+  // A refused pin is never replaced: neither the image's version nor an installed one serves.
+  const left = new Set(outgrownPins.map((pin) => pin.id));
   const set = composePlugins({
-    bundled: options.bundled,
+    bundled: options.bundled.filter((plugin) => !left.has(plugin.id)),
     pinned,
-    installed: options.installed ?? [],
-    enabled,
+    installed: (options.installed ?? []).filter((version) => !left.has(version.id)),
+    enabled: enabled === null ? null : enabled.filter((id) => !left.has(id)),
     installable: options.installable ?? new Set(KNOWN_CATALOG_VERSIONS.keys()),
   });
   const registry = createRegistry(set.plugins);
   logInventory(logger, set.inventory);
-  return { registry, inventory: { dir, entries: set.inventory } };
+  return { registry, inventory: { dir, entries: set.inventory }, outgrownPins };
 }
 
 /** One line per pin and one for the plugins left out: a pin is never silent (ADR). */
@@ -144,5 +168,6 @@ export {
   type InstalledOutcome,
   type InstalledVersion,
   type InstallRefusalCode,
+  type OutgrownVersion,
   type StoredArchive,
 } from './installed';

@@ -53,7 +53,7 @@ export interface EvaluateCallInput {
    *     (`supabase.bulk-row-write` → `supabase[staging].bulk-row-write`)
    *     and an env-scoped risk touched outside its `acceptable_in_envs`
    *     refuses the call. Build one with
-   *     `envResolverFor(mission resources, plugin.envOf)`. ANY resolver
+   *     `envResolverFor(mission resources, serviceLabelOnPath(plugin.paths))`. ANY resolver
    *     object selects this mode — including one that answers `null` for
    *     every slice (`noEnvResolver`), which means "no resource carries an
    *     environment" and therefore refuses every env-scoped risk ;
@@ -75,7 +75,7 @@ export interface EvaluateCallInput {
  *     executed_slices: outcome.slices,
  *     accepted_risks: new Set(acceptedRisksOf(mission)),
  *     catalog: registry.catalogOf(service),
- *     envResolver: envResolverFor(missionResources, plugin.envOf),
+ *     envResolver: envResolverFor(missionResources, serviceLabelOnPath(plugin.paths)),
  *   });
  *   if (decision.outcome === 'allowed') { budget, gate, execute } else { refuse }
  */

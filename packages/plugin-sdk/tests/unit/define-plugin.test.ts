@@ -99,43 +99,12 @@ describe('definePlugin', () => {
     ]);
   });
 
-  test('resourceNoun is optional, and two lowercase nouns when present', () => {
-    const noun = (one: unknown, other: unknown) =>
-      pluginIssues({
-        ...acmePlugin,
-        resourceNoun: { one, other } as ServicePlugin['resourceNoun'],
-      });
-    expect(noun('board', 'boards')).toEqual([]);
-    expect(noun('library index', 'library indexes')).toEqual([]);
-    expect(noun('sub-account', 'sub-accounts')).toEqual([]);
-    expect(noun('', 'boards')).toEqual(['resourceNoun.one: expected a non-empty string']);
-    expect(noun('board', '   ')).toEqual(['resourceNoun.other: expected a non-empty string']);
-    expect(noun('board', undefined)).toEqual(['resourceNoun.other: expected a non-empty string']);
-    expect(noun('x'.repeat(41), 'boards')).toEqual([
-      'resourceNoun.one: expected at most 40 characters',
+  test('paths is required: SDK 3.0 replaces resourceNoun and envOf with it', () => {
+    const { paths: _paths, ...withoutPaths } = acmePlugin;
+    expect(pluginIssues(withoutPaths as ServicePlugin)).toEqual([
+      'paths: expected { levels, grant, userLabels, ruleCanName } (SDK 3.0: it replaces resourceNoun and envOf)',
     ]);
-    for (const bad of [
-      'Board',
-      ' board',
-      'board ',
-      'two  spaces',
-      'line\nbreak',
-      'board.',
-      '<b>',
-    ]) {
-      expect(noun(bad, 'boards')).toEqual([
-        expect.stringMatching(/^resourceNoun\.one: expected a lowercase noun/),
-      ]);
-    }
-    expect(
-      pluginIssues({
-        ...acmePlugin,
-        resourceNoun: 'board' as unknown as ServicePlugin['resourceNoun'],
-      }),
-    ).toEqual(['resourceNoun: expected { one, other } when present']);
-    expect(() =>
-      definePlugin({ ...acmePlugin, resourceNoun: { one: 'Board', other: 'boards' } }),
-    ).toThrow(PluginDefinitionError);
+    expect(() => definePlugin(withoutPaths as ServicePlugin)).toThrow(PluginDefinitionError);
   });
 
   test('secretArguments is optional; it names declared arguments of declared tools', () => {
@@ -501,9 +470,12 @@ describe('definePlugin', () => {
   });
 
   test('optional hooks must be functions when present', () => {
-    const bad = { ...acmePlugin, envOf: 'prod' } as unknown as ServicePlugin;
-    expect(pluginIssues(bad)).toEqual(['envOf: expected a function when present']);
-    const good: ServicePlugin = { ...acmePlugin, envOf: () => undefined };
+    const bad = { ...acmePlugin, refresh: 'now' } as unknown as ServicePlugin;
+    expect(pluginIssues(bad)).toEqual(['refresh: expected a function when present']);
+    const good: ServicePlugin = {
+      ...acmePlugin,
+      refresh: (ctx) => Promise.resolve(ctx.credential),
+    };
     expect(pluginIssues(good)).toEqual([]);
   });
 

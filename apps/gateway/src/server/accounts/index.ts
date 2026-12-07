@@ -42,6 +42,8 @@ export interface AccountsModuleDeps {
    * guide's screenshots are read from. Absent (tests): every plugin bundled and enabled.
    */
   readonly pluginEntries?: readonly PluginInventoryEntry[];
+  /** Services whose plugin this start could not load, with why; absent: none. */
+  readonly notServed?: ReadonlyMap<string, string>;
   readonly sessions: SessionStore;
   readonly rateLimiter: RateLimiter;
   readonly authenticator: Authenticator;
@@ -164,6 +166,7 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     ceilings: deps.ceilings,
     futureResources,
     groupNames: deps.groupNames,
+    notServed: deps.notServed ?? new Map(),
   });
   const notices = new NoticeStore(deps.sessions);
   const refresher = new AccountRefresher({

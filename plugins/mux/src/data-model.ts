@@ -28,7 +28,6 @@ export const muxDataModel: DataModel = {
           parent: null,
           cardinalities: ['one'],
           description: "The resource: the Mux environment the account's token works in.",
-          envScopable: true,
         },
         {
           name: 'asset',

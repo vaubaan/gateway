@@ -707,6 +707,7 @@ function model(overrides: Partial<NowModel> = {}): NowModel {
     },
     first_run: false,
     shared_accounts: [],
+    not_served_accounts: [],
     shared_missions: [],
     trust_raises: [],
     ...overrides,

@@ -10,6 +10,7 @@ import { describe, expect, test } from 'vitest';
 import {
   UpstreamProtocolError,
   serializeSlice,
+  serviceLabelOnPath,
   type AccountContext,
   type ExecuteContext,
   type ServicePlugin,
@@ -449,9 +450,9 @@ describe('plugin declaration', () => {
     expect(stripePlugin.docsUrl).toMatch(/\/docs\/handbook\/services\/stripe\.md$/);
   });
 
-  test('no envOf hook : the environment is the label discovery wrote, checked against the mode', () => {
+  test('no label read on the path : the environment is the label discovery wrote, checked against the mode', () => {
     const contract: ServicePlugin = stripePlugin;
-    expect(contract.envOf).toBeUndefined();
+    expect(serviceLabelOnPath(contract.paths)).toBeUndefined();
   });
 });
 

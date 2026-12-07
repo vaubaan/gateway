@@ -102,6 +102,7 @@ import type { ValidationStatus } from '@/server/telemetry';
 
 import { RemoveAccess, TransferOwnership } from './account-actions';
 import { AccountTitle } from './account-title';
+import { AccountNotRunning } from './not-served';
 import { AccountSettingsSection, DefaultEnvForm } from './account-edit-forms';
 import styles from '../accounts.styles';
 import { MS_PER_DAY } from '@vaubaan/shared/time';
@@ -810,17 +811,7 @@ export function AccountView({
               it.
             </Callout>
           )}
-          {detail.way_retired && !revoked && (
-            <Callout
-              tone="bad"
-              title="This account needs reconnecting"
-              testId="account-way-retired"
-            >
-              It was connected a way {detail.service_label} no longer offers on this gateway. Every
-              call of the missions that use it is refused until an owner reconnects it; reconnecting
-              keeps the account, its resources and who has access.
-            </Callout>
-          )}
+          <AccountNotRunning detail={detail} revoked={revoked} />
           {account.status === 'unowned' && (
             <Callout tone="warn" title="This account has no owner" testId="account-unowned">
               Nobody can reconnect or share it until an administrator names a new owner. The

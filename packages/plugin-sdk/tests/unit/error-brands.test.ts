@@ -19,6 +19,7 @@ import {
   isUpstreamHttpError,
   isUpstreamProtocolError,
   sdkBuildRange,
+  SDK_CONTRACT_SINCE,
   SDK_VERSION,
   UpstreamAnswerTooLarge,
   UpstreamAuthError,
@@ -105,12 +106,13 @@ describe('SDK_VERSION', () => {
     };
     expect(SDK_VERSION).toBe(manifest.version);
   });
-  it('builds a 1.x plugin for the 0.9.4 contract too, another major for itself only', () => {
-    // ADR plugin-sdk-1-0-keeps-the-0-9-4-contract.
-    expect(sdkBuildRange('1.0.0')).toBe('^0.9.4 || ^1.0.0');
-    expect(sdkBuildRange('1.2.3')).toBe('^0.9.4 || ^1.2.3');
-    expect(sdkBuildRange('0.9.4')).toBe('^0.9.4');
-    // Amendment 2026-12-07: 2.0 keeps the contract, so its builds name every major since.
-    expect(sdkBuildRange('2.0.0')).toBe('^0.9.4 || ^1.0.0 || ^2.0.0');
+  it('builds a 3.x plugin for 3.x hosts only: 3.0 starts a new run-time contract', () => {
+    // ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths: a host reads `paths`.
+    expect(SDK_CONTRACT_SINCE).toBe('3.0.0');
+    expect(sdkBuildRange('3.0.0')).toBe('^3.0.0');
+    expect(sdkBuildRange('3.2.1')).toBe('^3.2.1');
+    // A later major that keeps the contract still names every major since 3.0.
+    expect(sdkBuildRange('4.1.0')).toBe('^3.0.0 || ^4.1.0');
+    expect(sdkBuildRange('5.0.0')).toBe('^3.0.0 || ^4.0.0 || ^5.0.0');
   });
 });

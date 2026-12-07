@@ -16,6 +16,7 @@ import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugi
 import { classifyCloudflareDns } from './classify.ts';
 import { cloudflareDnsCredential } from './credential.ts';
 import { cloudflareDnsDataModel } from './data-model.ts';
+import { cloudflareDnsPaths } from './paths.ts';
 import { discoverCloudflareDnsResources, executeCloudflareDns } from './execute.ts';
 import { cloudflareDnsExamples } from './examples.ts';
 import { CLOUDFLARE_DNS_ICON, CLOUDFLARE_DNS_ICON_COLOR } from './icon.ts';
@@ -32,8 +33,7 @@ export const cloudflareDnsPlugin = definePlugin({
   displayName: 'Cloudflare DNS',
   icon: CLOUDFLARE_DNS_ICON,
   iconColor: CLOUDFLARE_DNS_ICON_COLOR,
-  resourceNoun: { one: 'zone', other: 'zones' },
-  version: '4.1.1',
+  version: '4.2.0',
   description:
     'DNS zones and records on Cloudflare : records, BIND import / export, zone settings, ' +
     'DNSSEC and cache purge — one resource per zone.',
@@ -46,6 +46,7 @@ export const cloudflareDnsPlugin = definePlugin({
   toolTitles: cloudflareDnsToolTitles,
   examples: cloudflareDnsExamples,
   dataModel: cloudflareDnsDataModel,
+  paths: cloudflareDnsPaths,
   catalog: cloudflareDnsCatalog.catalog,
   credential: cloudflareDnsCredential,
   classify: classifyCloudflareDns,
@@ -55,7 +56,7 @@ export const cloudflareDnsPlugin = definePlugin({
 
 export default cloudflareDnsPlugin;
 
-export { classifyCloudflareDns, cloudflareDnsDataModel, cloudflareDnsTools };
+export { classifyCloudflareDns, cloudflareDnsDataModel, cloudflareDnsPaths, cloudflareDnsTools };
 export { cloudflareDnsExamples, EXAMPLE_ZONE } from './examples.ts';
 export {
   CLOUDFLARE_TOKENS_PAGE,

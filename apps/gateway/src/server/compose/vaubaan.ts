@@ -20,7 +20,7 @@
  * risks, its resources, its budget and gates, the audit.
  */
 import { createVaubaanExecute, SERVICE_ID, type VaubaanPorts } from '@vaubaan/plugin-vaubaan';
-import type { PluginRegistry } from '@vaubaan/plugin-sdk';
+import { readsLabelsOnPath, type PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import type { HostComposedExecute } from '../execution';
 import type { Logger } from '../logging';
@@ -96,7 +96,7 @@ export function vaubaanCatalogOf(registry: PluginRegistry): VaubaanCatalog {
     const catalog = Object.freeze({
       service: id,
       service_label: plugin.displayName,
-      derives_env: typeof plugin.envOf === 'function',
+      derives_env: readsLabelsOnPath(plugin.paths),
       risks: enumerateCatalog(plugin.catalog),
       macro_actions: macroActionsOf(plugin.catalog),
     });

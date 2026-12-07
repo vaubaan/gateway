@@ -31,7 +31,7 @@ environment is a slice segment, not a resource label.
 ## Invariants
 
 - **Environment axis**: the project spans three environments, so the owner's label is meaningless;
-  the plugin declares `envOf` (`vercelEnvOf`), asked before the label
+  the plugin declares prod, preview and development as service labels read on the path (`paths.ts`), asked before the label
   ([plugin SDK](../plugin-sdk.md)). An `env` segment followed by anything but one triad label
   (`env[*]`, `env[staging]`) answers `NO_SINGLE_ENV`: every env-scoped risk refused, so a
   multi-env write cannot fail open. A host resolving from the label alone would qualify every

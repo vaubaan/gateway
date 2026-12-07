@@ -31,7 +31,7 @@ project; no environment. Rules common to every plugin: [services README](README.
 One plane, `work`: `project` (the resource; `one`, `bounded` for `list_projects`) → `section`
 (`one`, `unbounded`) and `task` (`one`, `unbounded`) → `comment` (`one`, `unbounded`), and the verb
 leaves `rewrite` and `delete` under `task`. A subtask is a `task` under the project it belongs to through its
-ancestors. No entity carries an environment (Asana has none); no `envOf`.
+ancestors. No entity carries an environment (Asana has none); no service label.
 
 ## 2. Tool → slice mapping
 
@@ -110,7 +110,7 @@ No tool reaches the fallback (`fallbackHits` is empty in `plugin.test.ts`).
   only, so a 403 on one task leaves the account connected.
 - **`me` as assignee** is passed to Asana as the literal `me`, the connected account. Any other
   assignee is a user gid: the classifier never parses an email address.
-- **No environment**: no entity is `envScopable`, no risk is env-scoped, no `envOf`. A resource's
+- **No environment**: no service label, no risk is env-scoped. A resource's
   label, if its owner sets one, prices nothing.
 - **Comments**: `GET /tasks/{t}/stories` is asked with `resource_subtype=comment_added`, and the
   answer is filtered on that subtype again, since stories also carry system events.

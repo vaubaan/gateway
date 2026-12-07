@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
+import { labelledLevels, readsLabelsOnPath } from '@vaubaan/plugin-sdk';
 
-import { stripeDataModel } from '../../src/index.ts';
+import { stripeDataModel, stripePaths } from '../../src/index.ts';
 
 describe('stripeDataModel — referential integrity', () => {
   test('declares exactly one plane (billing)', () => {
@@ -8,10 +9,12 @@ describe('stripeDataModel — referential integrity', () => {
     expect(stripeDataModel.planes[0]!.slug).toBe('billing');
   });
 
-  test('mode is the envScopable entity (test/live calque)', () => {
+  test('mode is the granted level (test/live calque), with no label read on the path', () => {
     const mode = stripeDataModel.planes[0]!.entities.find((e) => e.name === 'mode');
     expect(mode).toBeDefined();
-    expect(mode!.envScopable).toBe(true);
+    expect(stripePaths.grant).toEqual(['mode']);
+    expect(labelledLevels(stripePaths)).toEqual(['mode']);
+    expect(readsLabelsOnPath(stripePaths)).toBe(false);
     expect(mode!.parent).toBe('account');
     expect(mode!.cardinalities).toContain('bounded');
   });

@@ -35,7 +35,30 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   reconnection, and so does a refused git push. Check runs and their annotations are not read: a
   fine-grained token cannot call GitHub's Checks API.
 
+- **A gateway update that outgrows a plugin degrades, it never stops the start** (intent
+  install-a-plugin-on-my-gateway, "Keep my services served when a gateway update outgrows an
+  installed plugin"): an installed plugin whose SDK range the gateway refuses is replaced at the
+  start by the catalog version this release knows, downloaded, verified and activated as the
+  start (audited); Administration › Plugins shows what was replaced, from which version to which.
+  When the catalog cannot give it (unreachable, not listed, signature refused, its version too old
+  as well), the gateway starts without it: its accounts say why on their page and on Now ("The
+  Notion plugin 0.2.0 is not loaded: SDK too old, catalog unreachable"), each call through them is
+  refused with that sentence, and every other service serves. A pin refused for its SDK range is
+  never replaced and no longer stops the start (exit 78): its accounts read "pinned at <version>,
+  which this gateway no longer loads: unpin or update". Every other pin refusal still stops it.
+
 ### Changed
+
+- **Plugin SDK 3.0: a plugin declares levels, labels and rule names on its paths** (ADR
+  a-plugin-declares-levels-labels-and-rule-names-on-its-paths). **Breaking for plugin authors and
+  for every installed or pinned plugin**: `resourceNoun`, `envOf` and the data model's
+  `envScopable` are gone; `paths` replaces them (below). A 3.x gateway loads only 3.x builds
+  (`SDK_CONTRACT_SINCE` 3.0.0): a 0.9.4–2.x build is refused (and replaced or left unserved, see
+  Added). Moved to 3.0: the template (0.3.0), Vercel (4.5.0, its environments are the service
+  labels production, preview and development read on the path), Supabase (6.6.0, `preview`
+  given by the discovery), GitHub (5.7.0); `@vaubaan/plugin-cli` 0.5.0 writes `^3.0.0`. What a
+  person sees is unchanged: the noun of a service is the word of the level a mission ticks, and a
+  Vercel call's environment is the label its path names, as before.
 
 - **Each plugin asks exactly the permissions its tools use** (intent
   connect-a-service-with-a-key-i-make-there; ADR one-place-to-authorize-services-token-first,
@@ -47,6 +70,19 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   Brevo, CalDAV, Context7, Fly, Gmail, Railway, Vercel) says so on the connect page.
 
 ### Plugin SDK
+
+- **3.0.0 — the paths declaration** (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths).
+  New required `paths: { levels, grant, serviceLabels?, userLabels, ruleCanName, suggest? }`:
+  the levels of the paths in the service's own word, the levels a mission ticks, the words the
+  service gives some items with their effect and where they are read (`path` or `discovery`),
+  where a person labels items (by pattern on the identifier or the name, by hand, or both), the
+  levels a "Never in the same mission" rule may name, and suggestions shown, never applied.
+  `definePlugin` checks it against the data model (`pathsIssues`), each issue naming the field
+  and why. New: `PathsDeclaration`, `PathLevel`, `ServiceWord`, `PathServiceLabel`,
+  `UserLabelLevel`, `PathSuggestion`, `grantWord`, `labelledLevels`, `serviceLabelOnPath`,
+  `readsLabelsOnPath`, `pathsIssues`. Removed: `resourceNoun`, `ResourceNoun`, `envOf`,
+  `EnvOf`, `envFromSliceSegment`, and `envScopable` of `@vaubaan/shared`'s data model.
+  **Contract break**: `SDK_CONTRACT_SINCE` is 3.0.0 and `sdkBuildRange('3.0.0')` is `^3.0.0`.
 
 - **2.0.0 — a credential asks exactly what the tools use** (ADR
   plugin-sdk-1-0-keeps-the-0-9-4-contract, amendment 2026-12-07). `definePlugin` refuses a

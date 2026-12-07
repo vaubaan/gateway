@@ -31,7 +31,6 @@ export const templateDataModel: DataModel = {
           parent: null,
           cardinalities: ['one'],
           description: 'The resource an account exposes ; labelled prod / staging by its owner.',
-          envScopable: true,
         },
         {
           name: 'widget',

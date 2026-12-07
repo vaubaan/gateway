@@ -49,6 +49,7 @@ import {
   type GmailAccount,
 } from './credential.ts';
 import { gmailDataModel } from './data-model.ts';
+import { gmailPaths } from './paths.ts';
 import { buildDraft, encodeHeaderValue, withoutBccHeader } from './draft.ts';
 import {
   createGmailRuntime,
@@ -84,7 +85,7 @@ import {
 // filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
 export const gmailCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
-export const GMAIL_PLUGIN_VERSION = '2.0.3';
+export const GMAIL_PLUGIN_VERSION = '2.1.0';
 
 export function createGmailPlugin(options: GmailRuntimeOptions = {}): ServicePlugin {
   const runtime = createGmailRuntime(options);
@@ -93,7 +94,6 @@ export function createGmailPlugin(options: GmailRuntimeOptions = {}): ServicePlu
     displayName: 'Gmail',
     icon: GMAIL_ICON,
     iconColor: GMAIL_ICON_COLOR,
-    resourceNoun: { one: 'mailbox', other: 'mailboxes' },
     version: GMAIL_PLUGIN_VERSION,
     description:
       'Search, read (HTML and attachments included), draft, label and create labels in a Gmail mailbox over IMAP, and send messages and drafts over SMTP, with an app password, under risks zoned by who the sender or the recipient is.',
@@ -105,6 +105,7 @@ export function createGmailPlugin(options: GmailRuntimeOptions = {}): ServicePlu
     toolTitles: gmailToolTitles,
     examples: gmailExamples,
     dataModel: gmailDataModel,
+    paths: gmailPaths,
     catalog: gmailCatalog.catalog,
     credential: runtime.credential,
     classify: classifyGmail,
@@ -148,6 +149,7 @@ export {
   gmailClassifiedToolDeclarations,
   gmailCredentialFields,
   gmailDataModel,
+  gmailPaths,
   gmailGuide,
   gmailId,
   gmailToolTitles,

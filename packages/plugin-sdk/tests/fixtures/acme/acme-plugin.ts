@@ -14,6 +14,7 @@ import {
 
 import { expectCredentialKind } from '../../../src/credential.ts';
 import { definePlugin } from '../../../src/define-plugin.ts';
+import type { PathsDeclaration } from '../../../src/paths.ts';
 import { loadCatalogFile } from '../../../src/catalog-loader.ts';
 import { catalogPathNextTo } from '../../../src/catalog-path.ts';
 import { apiKeyCredentialFixture } from '../../../src/testing/guide.ts';
@@ -39,7 +40,6 @@ export const acmeDataModel: DataModel = {
           parent: null,
           cardinalities: ['one'],
           description: 'A space.',
-          envScopable: true,
         },
         {
           name: 'thing',
@@ -56,6 +56,17 @@ export const acmeDataModel: DataModel = {
       ],
     },
   ],
+};
+
+/** A space is what a mission ticks; its owner labels it, by name or by hand. */
+export const acmePaths: PathsDeclaration = {
+  levels: [
+    { entity: 'space', word: { one: 'space', other: 'spaces' } },
+    { entity: 'thing', word: { one: 'thing', other: 'things' } },
+  ],
+  grant: ['space'],
+  userLabels: [{ level: 'space', pattern: { on: 'name', example: 'prod-*' }, byHand: true }],
+  ruleCanName: ['space'],
 };
 
 export const acmeTools: readonly McpToolDeclaration[] = [
@@ -128,6 +139,7 @@ export const acmePlugin: ServicePlugin = definePlugin({
   description: 'Fixture service.',
   tools: acmeTools,
   dataModel: acmeDataModel,
+  paths: acmePaths,
   catalog: acmeCatalog.catalog,
   credential: apiKeyCredentialFixture([{ name: 'api_key', label: 'API key', secret: true }]),
   classify: classifyAcme,

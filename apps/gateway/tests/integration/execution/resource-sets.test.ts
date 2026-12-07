@@ -72,6 +72,12 @@ function twinPlugin(): ServicePlugin {
       tool('fork', 'Fork a space into a new one.'),
     ],
     resourceCreatingTools: [`${TWIN}__fork`],
+    paths: {
+      levels: [{ entity: 'space', word: { one: 'space', other: 'spaces' } }],
+      grant: ['space'],
+      userLabels: [{ level: 'space', byHand: true }],
+      ruleCanName: ['space'],
+    },
     dataModel: {
       service: TWIN,
       planes: [
@@ -83,7 +89,6 @@ function twinPlugin(): ServicePlugin {
               parent: null,
               cardinalities: ['one'],
               description: 'A space.',
-              envScopable: true,
             },
             {
               name: 'item',

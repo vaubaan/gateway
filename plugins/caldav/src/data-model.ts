@@ -43,7 +43,6 @@ export const caldavDataModel: DataModel = {
           name: 'calendar',
           parent: 'account',
           cardinalities: ['bounded'],
-          envScopable: true,
           description:
             'A calendar collection of the home that stores events (VEVENT). One mission ' +
             'resource per calendar ; the ref is the last segment of its address. Carries the ' +

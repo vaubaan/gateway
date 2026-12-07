@@ -15,6 +15,7 @@ import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugi
 import { classifySupabase, SUPABASE_CLASSIFIED_TOOLS, SUPABASE_TOOL_PLANES } from './classify.ts';
 import { supabaseCredential } from './credential.ts';
 import { supabaseDataModel } from './data-model.ts';
+import { supabasePaths } from './paths.ts';
 import { discoverSupabaseResources, executeSupabase } from './execute.ts';
 import { SUPABASE_ICON, SUPABASE_ICON_COLOR } from './icon.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
@@ -31,8 +32,7 @@ export const supabasePlugin = definePlugin({
   displayName: 'Supabase',
   icon: SUPABASE_ICON,
   iconColor: SUPABASE_ICON_COLOR,
-  resourceNoun: { one: 'project', other: 'projects' },
-  version: '6.5.0',
+  version: '6.6.0',
   description:
     'Postgres, storage, auth and edge functions of Supabase projects, through the Management API.',
   summary:
@@ -44,6 +44,7 @@ export const supabasePlugin = definePlugin({
   toolTitles: supabaseToolTitles,
   examples: supabaseExamples,
   dataModel: supabaseDataModel,
+  paths: supabasePaths,
   catalog: supabaseCatalog.catalog,
   credential: supabaseCredential,
   classify: classifySupabase,
@@ -60,6 +61,7 @@ export {
   classifySupabase,
   supabaseCredential,
   supabaseDataModel,
+  supabasePaths,
   supabaseTools,
   SUPABASE_CLASSIFIED_TOOLS,
   SUPABASE_TOOL_PLANES,

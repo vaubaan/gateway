@@ -29,7 +29,6 @@ export const sshDataModel: DataModel = {
           name: 'host',
           parent: null,
           cardinalities: ['one'],
-          envScopable: true,
           description:
             'The resource : the host of the account, referenced by its hostname or IP (`host[vps-1.example.com]`). Labelled dev / staging / prod by its owner ; the label qualifies the write risks.',
         },

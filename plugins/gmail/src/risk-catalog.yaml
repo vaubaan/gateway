@@ -11,8 +11,8 @@
 #
 # 20 named risks + 1 fallback = 21. Ids are never renamed or deleted
 # (deprecate instead). Gmail has no native environment : the `mailbox`
-# entity is `envScopable` so an owner may still label a mailbox resource, but
-# no risk is env-scoped today.
+# level carries the owner's labels (`paths.ts`) so an owner may still label a
+# mailbox resource, but no risk is env-scoped today.
 #
 # Three guarantees live in the classifier (`classify.ts`), not here : a draft
 # to a recipient outside the internal domains and the allowlists is refused

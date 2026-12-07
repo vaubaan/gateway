@@ -14,6 +14,7 @@ import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugi
 import { classifyAsana } from './classify.ts';
 import { asanaCredential } from './credential.ts';
 import { asanaDataModel } from './data-model.ts';
+import { asanaPaths } from './paths.ts';
 import { discoverAsanaResources } from './discovery.ts';
 import { executeAsana } from './execute.ts';
 import { asanaExamples } from './examples.ts';
@@ -29,9 +30,8 @@ export const asanaPlugin = definePlugin({
   displayName: 'Asana',
   icon: ASANA_ICON,
   iconColor: ASANA_ICON_COLOR,
-  resourceNoun: { one: 'project', other: 'projects' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.1.2',
+  version: '0.2.0',
   description:
     'Read the projects, sections, tasks and comments of an Asana account; create, change, comment on and delete tasks.',
   summary:
@@ -43,6 +43,7 @@ export const asanaPlugin = definePlugin({
   toolTitles: asanaToolTitles,
   examples: asanaExamples,
   dataModel: asanaDataModel,
+  paths: asanaPaths,
   catalog: asanaCatalog.catalog,
   credential: asanaCredential,
   classify: classifyAsana,
@@ -53,7 +54,14 @@ export const asanaPlugin = definePlugin({
 
 export default asanaPlugin;
 
-export { classifyAsana, discoverAsanaResources, executeAsana, asanaDataModel, asanaTools };
+export {
+  classifyAsana,
+  discoverAsanaResources,
+  executeAsana,
+  asanaDataModel,
+  asanaPaths,
+  asanaTools,
+};
 export { readCall, resolveProject } from './call.ts';
 export { slicesOf } from './classify.ts';
 export { ASANA_API_BASE } from './api.ts';

@@ -12,13 +12,7 @@
 
 import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
 
-import {
-  classifyVercel,
-  toVercelEnv,
-  vercelEnvOf,
-  VERCEL_ENVS,
-  type VercelEnv,
-} from './classify.ts';
+import { classifyVercel, toVercelEnv, VERCEL_ENVS, type VercelEnv } from './classify.ts';
 import {
   vercelAuth,
   vercelCredential,
@@ -27,6 +21,7 @@ import {
   VERCEL_TOKENS_URL,
 } from './credential.ts';
 import { vercelDataModel } from './data-model.ts';
+import { vercelPaths } from './paths.ts';
 import {
   DISCOVERY_MAX_PAGES,
   DISCOVERY_PAGE_SIZE,
@@ -56,8 +51,7 @@ export const vercelPlugin = definePlugin({
   displayName: 'Vercel',
   icon: VERCEL_ICON,
   iconColor: VERCEL_ICON_COLOR,
-  resourceNoun: { one: 'project', other: 'projects' },
-  version: '4.4.2',
+  version: '4.5.0',
   description:
     'Runtime hosting plane — projects, deployments, logs, env vars, custom domains, firewall, preview comments.',
   summary:
@@ -68,14 +62,15 @@ export const vercelPlugin = definePlugin({
   toolTitles: vercelToolTitles,
   examples: vercelExamples,
   dataModel: vercelDataModel,
+  // Vercel's production, preview and development are service labels read on the
+  // `env[<label>]` segment of the slice, not the owner's label on the project
+  // (ADR fallback-risk-only-when-uncategorized D4).
+  paths: vercelPaths,
   catalog: vercelCatalog.catalog,
   credential: vercelCredential,
   classify: classifyVercel,
   execute: executeVercel,
   discoverResources: discoverVercelResources,
-  // The environment is the `env[<label>]` segment of the slice, not the
-  // owner's label on the project resource (ADR fallback-risk-only-when-uncategorized D4).
-  envOf: (slice) => vercelEnvOf(slice) ?? undefined,
 });
 
 export default vercelPlugin;
@@ -89,7 +84,7 @@ export {
   vercelCredential,
   verifyVercelToken,
   vercelDataModel,
-  vercelEnvOf,
+  vercelPaths,
   vercelTools,
   DISCOVERY_MAX_PAGES,
   DISCOVERY_PAGE_SIZE,

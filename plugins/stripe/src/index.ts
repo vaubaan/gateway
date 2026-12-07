@@ -17,6 +17,7 @@ import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugi
 import { classifyStripe } from './classify.ts';
 import { stripeCredential } from './credential.ts';
 import { stripeDataModel } from './data-model.ts';
+import { stripePaths } from './paths.ts';
 import { discoverStripeResources, executeStripe } from './execute.ts';
 import { SERVICE_ID } from './identity.ts';
 import { STRIPE_ICON, STRIPE_ICON_COLOR } from './icon.ts';
@@ -33,8 +34,7 @@ export const stripePlugin = definePlugin({
   displayName: 'Stripe',
   icon: STRIPE_ICON,
   iconColor: STRIPE_ICON_COLOR,
-  resourceNoun: { one: 'mode', other: 'modes' },
-  version: '0.5.4',
+  version: '0.6.0',
   description:
     'Billing operations on a Stripe account : catalog, customers, subscriptions, invoices, ' +
     'refunds, payouts, webhooks — test and live modes as separate resources.',
@@ -47,6 +47,7 @@ export const stripePlugin = definePlugin({
   toolTitles: stripeToolTitles,
   examples: stripeExamples,
   dataModel: stripeDataModel,
+  paths: stripePaths,
   catalog: stripeCatalog.catalog,
   credential: stripeCredential,
   classify: classifyStripe,
@@ -56,7 +57,7 @@ export const stripePlugin = definePlugin({
 
 export default stripePlugin;
 
-export { classifyStripe, stripeDataModel, stripeTools };
+export { classifyStripe, stripeDataModel, stripePaths, stripeTools };
 export { STRIPE_KEYS_PAGE, stripeCredential, verifyStripeKeys } from './credential.ts';
 export { SERVICE_ID, STRIPE_API_BASE, TOOL, TOOL_PREFIX } from './identity.ts';
 export {

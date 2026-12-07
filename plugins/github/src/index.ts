@@ -15,6 +15,7 @@ import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugi
 import { classifyGithub } from './classify.ts';
 import { githubCredential } from './credential.ts';
 import { githubDataModel } from './data-model.ts';
+import { githubPaths } from './paths.ts';
 import { discoverGithubResources, executeGithub } from './execute.ts';
 import { githubGitRemoteOf } from './git-remote.ts';
 import { githubExamples } from './examples.ts';
@@ -37,8 +38,7 @@ export const githubPlugin = definePlugin({
   displayName: 'GitHub',
   icon: GITHUB_ICON,
   iconColor: GITHUB_ICON_COLOR,
-  resourceNoun: { one: 'repository', other: 'repositories' },
-  version: '5.6.0',
+  version: '5.7.0',
   description:
     'Repositories, branches, files, pull requests, issues, releases and workflows a fine-grained token reaches.',
   summary:
@@ -54,6 +54,7 @@ export const githubPlugin = definePlugin({
   excludedTools: EXCLUDED_TOOLS,
   examples: githubExamples,
   dataModel: githubDataModel,
+  paths: githubPaths,
   catalog: githubCatalog.catalog,
   credential: githubCredential,
   classify: classifyGithub,
@@ -63,7 +64,7 @@ export const githubPlugin = definePlugin({
 
 export default githubPlugin;
 
-export { classifyGithub, githubCredential, githubDataModel, githubTools };
+export { classifyGithub, githubCredential, githubDataModel, githubPaths, githubTools };
 export {
   expiryOf,
   GITHUB_REPOSITORY_FIELD,

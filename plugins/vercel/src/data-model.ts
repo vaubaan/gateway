@@ -105,7 +105,6 @@ export const vercelDataModel: DataModel = {
           name: 'env',
           parent: 'project',
           cardinalities: ['bounded'],
-          envScopable: true,
           description:
             'The triad of Vercel environments `{prod, preview, development}`. Closed set — ' +
             'Vercel does not accept custom env slugs at this layer. The ident of this segment ' +

@@ -9,6 +9,5 @@ describe('context7DataModel — referential integrity', () => {
     const parentOf = new Map(docs!.entities.map((e) => [e.name, e.parent]));
     expect(parentOf.get('index')).toBeNull();
     expect(parentOf.get('library')).toBe('index');
-    expect(docs!.entities.some((e) => e.envScopable)).toBe(false);
   });
 });

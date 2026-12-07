@@ -19,6 +19,7 @@ import { classifyResend } from './classify.ts';
 import { createdResendResources } from './created.ts';
 import { resendCredential } from './credential.ts';
 import { resendDataModel } from './data-model.ts';
+import { resendPaths } from './paths.ts';
 import { resendExamples } from './examples.ts';
 import { discoverResendResources, executeResend } from './execute.ts';
 import { RESEND_ICON, RESEND_ICON_COLOR } from './icon.ts';
@@ -35,8 +36,7 @@ export const resendPlugin = definePlugin({
   displayName: 'Resend',
   icon: RESEND_ICON,
   iconColor: RESEND_ICON_COLOR,
-  resourceNoun: { one: 'domain or segment', other: 'domains and segments' },
-  version: '0.6.3',
+  version: '0.7.0',
   description:
     'Outbound email : transactional sends classified by recipient zone, segments and contacts, ' +
     'broadcast campaigns, sending domains — one resource per domain and per segment.',
@@ -54,6 +54,7 @@ export const resendPlugin = definePlugin({
   // (ADR created-resources-join-the-mission).
   createdResources: createdResendResources,
   dataModel: resendDataModel,
+  paths: resendPaths,
   catalog: resendCatalog.catalog,
   credential: resendCredential,
   classify: classifyResend,
@@ -63,7 +64,7 @@ export const resendPlugin = definePlugin({
 
 export default resendPlugin;
 
-export { classifyResend, resendDataModel, resendTools };
+export { classifyResend, resendDataModel, resendPaths, resendTools };
 export { SERVICE_ID, TOOL, TOOL_PREFIX } from './identity.ts';
 export { BATCH_MAX_EMAILS } from './classify.ts';
 export { RESEND_API_KEYS_PAGE, resendCredential, verifyResendKey } from './credential.ts';

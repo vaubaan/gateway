@@ -18,7 +18,7 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import type { ServicePlugin, Resource } from '@vaubaan/plugin-sdk';
+import { serviceLabelOnPath, type ServicePlugin, type Resource } from '@vaubaan/plugin-sdk';
 import {
   envResolverFor,
   evaluateCall,
@@ -86,7 +86,7 @@ function decide(
     executed_slices: outcome.slices,
     accepted_risks: accepted,
     catalog: indexed,
-    envResolver: envResolverFor(resources, plugin.envOf?.bind(plugin)),
+    envResolver: envResolverFor(resources, serviceLabelOnPath(plugin.paths)),
   });
 }
 

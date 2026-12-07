@@ -76,7 +76,7 @@ import {
 import { enumerateCatalog } from '@/lib/missions/catalog-view';
 import { macroActionsOf } from '@/lib/missions/macro-actions';
 import { riskPlanesOf } from '@/lib/services/planes';
-import { serviceIconOf } from '@vaubaan/plugin-sdk';
+import { readsLabelsOnPath, serviceIconOf } from '@vaubaan/plugin-sdk';
 import { missionGitViews } from '@/server/missions/git-view';
 import { shortId } from '@/server/missions/short-id';
 import { explainLostAccount, explainOrphan } from '@/server/missions/orphan-reason';
@@ -223,7 +223,7 @@ export default async function MissionPage({ params, searchParams }: Props) {
       ? {
           risks: enumerateCatalog(plugin.catalog),
           macro_actions: macroActionsOf(plugin.catalog),
-          derives_env: typeof plugin.envOf === 'function',
+          derives_env: readsLabelsOnPath(plugin.paths),
         }
       : null;
   });

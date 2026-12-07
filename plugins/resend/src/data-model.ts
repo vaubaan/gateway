@@ -8,11 +8,11 @@
  * selects, so the default env resolver finds the ref as the first ident of
  * the path :
  *
- *   domain[<name>]         envScopable — sending surface ; carries the recipient
+ *   domain[<name>]         resource — sending surface ; carries the recipient
  *     ├─ dns-record[*]       zone configuration in its metadata
  *     ├─ to-zone[Z]        ★ synthetic : internal | allowlist | external-unbounded
  *     └─ recipient-count[C]★ synthetic : batch (emitted by a batch send only)
- *   segment[<id>]          envScopable — a contact list (Resend's former "audience")
+ *   segment[<id>]          resource — a contact list (Resend's former "audience")
  *     ├─ member[<contact>] ★ synthetic : a contact's membership of the segment
  *     └─ broadcast[<id>]     a campaign targeting the segment (draft → sent)
  *   contact[<id>]          account-level, PII ; belongs to zero or more segments
@@ -40,7 +40,6 @@ export const resendDataModel: DataModel = {
           name: 'domain',
           parent: null,
           cardinalities: ['bounded'],
-          envScopable: true,
           description:
             'A verified sending domain — a mission resource, labelled with an environment by ' +
             'the owner. Every send is rooted at the domain of its from address. The recipient ' +
@@ -75,7 +74,6 @@ export const resendDataModel: DataModel = {
           name: 'segment',
           parent: null,
           cardinalities: ['bounded'],
-          envScopable: true,
           description:
             'A named contact list broadcasts target (Resend renamed audiences to segments in ' +
             'November 2025). A mission resource ; the owner may label it with an environment.',

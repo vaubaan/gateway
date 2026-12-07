@@ -7,8 +7,8 @@
  * One plane, `work` : the project (the resource a mission selects), its
  * sections, its tasks and the comments of a task, plus two verb leaves under the
  * task, `rewrite` and `delete`. A subtask is a task : it is named under the project it
- * belongs to through its ancestors. Asana has no environment : no entity is
- * `envScopable`, no risk is env-scoped.
+ * belongs to through its ancestors. Asana has no environment : no risk is env-scoped ;
+ * the levels a person labels are declared in `paths.ts`.
  */
 
 import type { DataModel } from '@vaubaan/plugin-sdk';

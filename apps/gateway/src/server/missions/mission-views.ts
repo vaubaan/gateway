@@ -3,7 +3,7 @@
  * and the API read (`mission-service.ts` re-exports every one). Types only.
  */
 import type { TokenHolder } from '@vaubaan/gateway-core';
-import type { PluginRegistry, ResourceNoun } from '@vaubaan/plugin-sdk';
+import type { PluginRegistry, ServiceWord } from '@vaubaan/plugin-sdk';
 import type { Gate, Iso8601, MissionPolicyEntry, RateLimit, RiskId } from '@vaubaan/shared';
 import type {
   AuthorityService,
@@ -420,7 +420,7 @@ export interface MissionDetailAccount {
   readonly service: string;
   readonly service_label: string;
   /** What one resource of this service is called (`resourceNounOf`): "board" / "boards". */
-  readonly resource_noun: ResourceNoun;
+  readonly resource_noun: ServiceWord;
   readonly display_name: string;
   readonly status: string;
   /** What the mission reaches now (`reachedResources`). */

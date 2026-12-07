@@ -165,7 +165,7 @@ function entityLines(node: ModelNode, depth: number, envs: readonly string[]): s
   const facts = [
     node.marks.join(' '),
     ...(node.resource ? ['the resource'] : []),
-    ...(node.carriesEnv
+    ...(node.carriesLabels
       ? [
           envs.length > 0
             ? `carries the environment (${envs.join(', ')})`

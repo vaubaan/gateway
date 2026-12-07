@@ -8,7 +8,6 @@ import { parseSlice } from '@vaubaan/plugin-sdk';
 import { risksTouchedBy } from '@vaubaan/plugin-sdk/testing';
 
 import { classifyNotion } from '../../src/classify.ts';
-import { notionDataModel } from '../../src/data-model.ts';
 import { notionExamples } from '../../src/examples.ts';
 import { notionCatalog, notionPlugin } from '../../src/index.ts';
 import { engineering } from './fixtures.ts';
@@ -69,9 +68,8 @@ describe('notion catalog', () => {
     }
   });
 
-  test('no environment : no env-scoped entity, risk, override or hook', () => {
-    const entities = notionDataModel.planes.flatMap((p) => p.entities);
-    expect(entities.some((e) => e.envScopable)).toBe(false);
+  test('no environment : no service label, env-scoped risk, override or hook', () => {
+    expect(notionPlugin.paths.serviceLabels).toBeUndefined();
     for (const risk of notionCatalog.catalog.risks) {
       expect(risk.acceptable_in_envs, risk.id).toBeUndefined();
       expect(risk.vector_overrides, risk.id).toBeUndefined();

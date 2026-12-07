@@ -39,7 +39,6 @@ export const supabaseDataModel: DataModel = {
           name: 'project',
           parent: null,
           cardinalities: ['one'],
-          envScopable: true,
           description:
             'A Supabase project (project_ref). Root of every plane ; one project per ' +
             'environment — staging and prod are distinct projects.',
@@ -158,7 +157,6 @@ export const supabaseDataModel: DataModel = {
           name: 'project',
           parent: null,
           cardinalities: ['one'],
-          envScopable: true,
           description: 'A Supabase project (root of this plane).',
         },
         {
@@ -209,7 +207,6 @@ export const supabaseDataModel: DataModel = {
           name: 'project',
           parent: null,
           cardinalities: ['one'],
-          envScopable: true,
           description: 'A Supabase project (root of this plane).',
         },
         {
@@ -282,7 +279,6 @@ export const supabaseDataModel: DataModel = {
           name: 'project',
           parent: null,
           cardinalities: ['one'],
-          envScopable: true,
           description: 'A Supabase project (root of this plane).',
         },
         {

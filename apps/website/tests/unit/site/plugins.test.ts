@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import type { ServicePlugin } from '@vaubaan/plugin-sdk';
+import { labelledLevels, readsLabelsOnPath, type ServicePlugin } from '@vaubaan/plugin-sdk';
 import {
   ANYTHING_ELSE_BASE_BUDGET,
   budgetAtTrustLevel,
@@ -200,7 +200,7 @@ describe('the plugin catalog of the site', () => {
     const github = byId('github');
     expect(github.icon).not.toBeNull();
     expect(github.iconColor).toMatch(/^#[0-9A-Fa-f]{6}$/);
-    expect(github.resourceNoun).not.toBeNull();
+    expect(github.grantWord).toEqual({ one: 'repository', other: 'repositories' });
     expect(github.excludedTools.length).toBeGreaterThan(0);
     for (const tool of github.excludedTools) {
       expect(github.tools.map((t) => t.name)).not.toContain(tool.name);
@@ -543,7 +543,7 @@ describe('the data model of a plugin page', () => {
             parent: e.parent,
             cardinalities: e.cardinalities,
             description: e.description,
-            carriesEnv: e.carriesEnv,
+            carriesLabels: e.carriesLabels,
           })),
         })),
         plugin.id,
@@ -556,7 +556,7 @@ describe('the data model of a plugin page', () => {
             parent: e.parent,
             cardinalities: [...e.cardinalities],
             description: e.description,
-            carriesEnv: e.envScopable === true,
+            carriesLabels: labelledLevels(plugin.paths).includes(e.name),
           })),
         })),
       );
@@ -588,10 +588,10 @@ describe('the data model of a plugin page', () => {
     expect(byId('github').environment).toEqual({
       source: 'none',
       envs: [],
-      carriers: ['repo.branch'],
+      carriers: ['repo.repo'],
     });
     const vercel = await importPlugin(REPO_ROOT, 'plugins/vercel');
-    expect(typeof vercel.envOf).toBe('function');
+    expect(readsLabelsOnPath(vercel.paths)).toBe(true);
   });
 
   it('points at the file that declares the examples', () => {
