@@ -1,5 +1,5 @@
 /**
- * The activity of a mission, the Activity's Timeline and Record in a browser, against an
+ * The activity of a mission and the Activity's Record in a browser, against an
  * ephemeral instance (spec §4.2, §8: "a day of
  * calls per mission with the remaining budget per call").
  *
@@ -52,45 +52,24 @@ test('a day of calls: the mission, its activity, then the record of the mission'
   await expect(page.getByTestId('mission-cards')).toContainText('Limit reached');
   await snap(page, 'mission-waiting');
 
-  // ── From the mission to its timeline, in Activity ─────────────────────────
+  // ── From the mission to its record, in Activity ───────────────────────────
   await page.getByRole('link', { name: 'Everything this mission did' }).click();
-  await expect(page).toHaveURL(new RegExp(`/activity/timeline\\?mission=${day.mission_id}$`));
+  await expect(page).toHaveURL(new RegExp(`/activity/record\\?mission=${day.mission_id}$`));
   await expect(page.getByLabel('Mission', { exact: true })).toHaveValue(day.mission_id);
-
-  // Timeline, newest first: the merge that asked first is on top.
-  const timeline = page.getByTestId('timeline-table').locator('table');
-  await expect(timeline.locator('tbody tr')).toHaveCount(8); // 6 calls + 2 requests
-  await expect(timeline.locator('tbody tr').first()).toContainText('asked first');
-  await expect(timeline.locator('tbody tr').first()).toContainText('approval-required');
-  await expect(timeline.locator('tbody tr').last()).toContainText('github__get_file');
-  await expect(timeline.locator('tbody tr').last()).toContainText('github.read-code');
-  await expect(timeline.locator('tbody tr').last()).toContainText('4 left');
-  // The refused call and the request it opened both lead to the page that answers it.
-  await expect(timeline.locator(`a[href="/waiting/${day.claim_id}"]`)).toHaveCount(2);
-  await expect(timeline.locator(`a[href="/waiting/${day.claim_id}"]`).first()).toHaveText(
-    'Review and answer',
-  );
+  // Newest first: the merge that asked first is on top; six calls and the creation of the
+  // mission, each request the line of the call that opened it.
+  const record = page.getByTestId('audit-table');
+  const entries = record.locator('tbody tr[data-row]');
+  await expect(entries).toHaveCount(7);
+  await expect(entries.first()).toContainText('github__merge_pull_request');
   await expect(page.locator('body')).not.toContainText(ARGUMENT_MARKER);
-  // The timeline is kept as long as the record, and the page says so.
-  await expect(page.getByText('kept 90 days')).toBeVisible();
-  await snap(page, 'mission-timeline');
-  // Every column at 1280 px: the last cell wraps, so the outcome of every event stays on
-  // screen, its detail ending inside the window.
-  const timelineBox = await page
-    .getByTestId('timeline-table')
-    .evaluate((el) => ({ content: el.scrollWidth, box: el.clientWidth }));
-  expect(timelineBox.content).toBeLessThanOrEqual(timelineBox.box);
-  const eventDetail = await page.getByTestId('event-detail').first().boundingBox();
-  expect(eventDetail).not.toBeNull();
-  expect((eventDetail?.x ?? 0) + (eventDetail?.width ?? 0)).toBeLessThanOrEqual(1280);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
+  await snap(page, 'mission-record');
 
   // ── The activity of the mission: what waits, who called, what was used ────
-  await page.getByRole('link', { name: 'what waits, who called and what was used' }).click();
-  await expect(page).toHaveURL(new RegExp(`/missions/${day.mission_id}/activity$`));
+  await page.goto(`/missions/${day.mission_id}/activity`);
   await expect(page.getByRole('heading', { name: /^Activity of /, level: 1 })).toBeVisible();
-  // Its events are the Timeline's: no second list here.
-  await expect(page.getByTestId('timeline')).toHaveCount(0);
+  // Its events are the Record's: no second list here.
+  await expect(page.getByTestId('audit-table')).toHaveCount(0);
   await expect(page.getByTestId('mission-state')).toHaveText('Waiting for you');
 
   // What waits: one row each, answered by link only.
@@ -138,32 +117,30 @@ test('a day of calls: the mission, its activity, then the record of the mission'
   await expect(labelRow('planner').locator('td').nth(1)).toHaveText('1');
   await expect(labelRow('planner').locator('td').nth(2)).toHaveText('0');
 
-  await expect(page.getByTestId('timeline-retention')).toContainText('kept 90 days');
+  await expect(page.getByTestId('activity-retention')).toContainText('kept 90 days');
   await snap(page, 'mission-activity');
 
-  // The timeline of one label: the Timeline, filtered on the mission and the label.
-  await labelRow('planner').getByRole('link', { name: 'in the timeline' }).click();
+  // The calls of one label: the Record, filtered on the mission and the label.
+  await labelRow('planner').getByRole('link', { name: 'in the record' }).click();
   await expect(page).toHaveURL(
-    new RegExp(`/activity/timeline\\?mission=${day.mission_id}&agent=planner$`),
+    new RegExp(`/activity/record\\?mission=${day.mission_id}&agent=planner$`),
   );
-  await expect(page.getByLabel('Agent label, exact')).toHaveValue('planner');
-  await expect(timeline.locator('tbody tr')).toHaveCount(1);
-  await expect(timeline.locator('tbody tr').first()).toContainText('github__get_file');
-  await expect(timeline.locator('tbody tr').first()).toContainText('planner');
-  await snap(page, 'mission-timeline-one-label');
-  // Clearing the label, typed, applies on Enter: the whole timeline of the mission again.
-  await page.getByLabel('Agent label, exact').fill('');
-  await page.getByLabel('Agent label, exact').press('Enter');
-  await expect(page).toHaveURL(new RegExp(`/activity/timeline\\?mission=${day.mission_id}$`));
-  await expect(timeline.locator('tbody tr')).toHaveCount(8);
+  await expect(page.getByLabel(/^Agent/)).toHaveValue('planner');
+  await expect(entries).toHaveCount(1);
+  await expect(entries.first()).toContainText('github__get_file');
+  await expect(entries.first()).toContainText('planner');
+  await snap(page, 'mission-record-one-label');
+  // Clearing the label, typed, applies on Enter: the whole record of the mission again.
+  await page.getByLabel(/^Agent/).fill('');
+  await page.getByLabel(/^Agent/).press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/activity/record\\?mission=${day.mission_id}$`));
+  await expect(entries).toHaveCount(7);
 
   // ── The audit of this mission ─────────────────────────────────────────────
   await page.goto(`/missions/${day.mission_id}/activity`);
   await page.getByRole('link', { name: 'Full record', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Activity', level: 1 })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/activity/record\\?mission=${day.mission_id}$`));
-  const record = page.getByTestId('audit-table');
-  const entries = record.locator('tbody tr[data-row]');
   // Six calls and the creation of the mission.
   await expect(entries).toHaveCount(7);
   await expect(page.getByLabel('Mission', { exact: true })).toHaveValue(day.mission_id);

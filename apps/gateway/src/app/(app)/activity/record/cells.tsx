@@ -1,0 +1,134 @@
+/**
+ * The cells of a line of the Record (`page.tsx`): who, what they did, on what,
+ * and the permission a call touched. Pure renderers over an `AuditEntryView`.
+ */
+import { AgentLabel, Avatar, Mono } from '@/components/ui';
+import { ACT_WORDS, ACTIVITY_WORDS, formatNumber } from '@/lib/vocabulary';
+import type { CatalogRisk } from '@/lib/missions/model';
+import type { AuditEntryView } from '@/server/audit';
+
+import styles from '../activity.styles';
+
+export type Explain = (riskId: string) => CatalogRisk | null;
+
+export function Who({ entry }: { entry: AuditEntryView }) {
+  if (entry.kind === 'admin') {
+    return (
+      <span className={styles.who}>
+        <Avatar name={entry.actor.label} size="xs" />
+        <span className={styles.whoText}>
+          <span>{entry.actor.label}</span>
+          {entry.via_mission ? (
+            <span className={styles.sub}>
+              through mission {entry.via_mission.name ?? <Mono quiet>{entry.via_mission.id}</Mono>}
+            </span>
+          ) : (
+            entry.delegated_client_id && (
+              <span className={styles.sub}>
+                through an app <Mono quiet>{entry.delegated_client_id}</Mono>
+              </span>
+            )
+          )}
+        </span>
+      </span>
+    );
+  }
+  if (!entry.token) {
+    return (
+      <span className={styles.quiet} title="Recorded before a call said whose key it used">
+        {ACTIVITY_WORDS.notAttributed}
+      </span>
+    );
+  }
+  const machine = entry.token.kind === 'named';
+  return (
+    <span className={styles.who} data-testid="audit-holder">
+      <Avatar name={entry.token.label} kind={machine ? 'machine' : 'person'} size="xs" />
+      <span className={styles.whoText}>
+        <span>
+          {entry.token.label}
+          {machine && <span className={styles.quiet}> · {ACTIVITY_WORDS.machineKey}</span>}
+        </span>
+        {entry.agent_label && <AgentLabel>{entry.agent_label}</AgentLabel>}
+      </span>
+    </span>
+  );
+}
+
+export function Action({ entry }: { entry: AuditEntryView }) {
+  if (entry.kind === 'call') return <Mono>{entry.tool}</Mono>;
+  if (entry.act === 'resources-discovered' && causeOf(entry.after) === 'after-a-call') {
+    return (
+      <span>
+        {ACT_WORDS[entry.act]}
+        <span className={styles.quiet}> · {ACTIVITY_WORDS.afterCreatingCall}</span>
+      </span>
+    );
+  }
+  if (
+    entry.act === 'resources-discovered' &&
+    (causeOf(entry.after) === 'scheduled' || causeOf(entry.after) === 'on-open')
+  ) {
+    return (
+      <span>
+        {ACT_WORDS[entry.act]}
+        <span className={styles.quiet}> · {ACTIVITY_WORDS.refreshedOnItsOwn}</span>
+      </span>
+    );
+  }
+  if (
+    entry.act === 'mission-resources-added' &&
+    causeOf(entry.after) === 'created-by-the-mission'
+  ) {
+    return (
+      <span>
+        {ACT_WORDS[entry.act]}
+        <span className={styles.quiet}> · {ACTIVITY_WORDS.createdByTheMission}</span>
+      </span>
+    );
+  }
+  return <span>{ACT_WORDS[entry.act]}</span>;
+}
+
+/**
+ * `after.cause` of an entry: `by-owner`, `after-a-call`, `check-now`, `scheduled` or
+ * `on-open` for `resources-discovered`,
+ * `created-by-the-mission` for `mission-resources-added`.
+ */
+function causeOf(after: unknown): unknown {
+  return typeof after === 'object' && after !== null
+    ? (after as { cause?: unknown }).cause
+    : undefined;
+}
+
+export function On({ entry }: { entry: AuditEntryView }) {
+  if (entry.kind === 'admin') {
+    return (
+      <span className={styles.onText}>
+        {entry.object.label ?? <Mono quiet>{entry.object.id}</Mono>}
+      </span>
+    );
+  }
+  const account = entry.account ? (entry.account.display_name ?? entry.account.id) : null;
+  if (!account && !entry.resource_ref) return <span className={styles.quiet}>—</span>;
+  return (
+    <span className={styles.onText}>
+      {entry.resource_ref && <Mono>{entry.resource_ref}</Mono>}
+      {account && <span className={styles.sub}>{account}</span>}
+    </span>
+  );
+}
+
+export function Permission({ entry, explain }: { entry: AuditEntryView; explain: Explain }) {
+  if (entry.kind !== 'call' || entry.risks_touched.length === 0) {
+    return <span className={styles.quiet}>—</span>;
+  }
+  const [firstId, ...others] = entry.risks_touched;
+  const label = firstId ? (explain(firstId)?.label ?? firstId) : '';
+  return (
+    <span className={styles.permission} title={entry.risks_touched.join(', ')}>
+      {label}
+      {others.length > 0 && <span className={styles.quiet}> +{formatNumber(others.length)}</span>}
+    </span>
+  );
+}

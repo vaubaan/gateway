@@ -811,7 +811,7 @@ describe('approval gate: refusal, decision, replay', () => {
       });
     });
 
-    it('a decision that arrives after the expiry decides nothing, and erases the blob', async () => {
+    it('a decision that arrives after the expiry decides nothing, erases the blob, and records the expiry', async () => {
       const first = refused(await call());
       f.clock.advance(REQUEST_EXPIRY_SECONDS * 1000);
       expect(await requests.decide(creator(), first.request_id, { resolution: 'grant' })).toEqual({
@@ -821,7 +821,10 @@ describe('approval gate: refusal, decision, replay', () => {
       });
       expect(stored(first.request_id)).toMatchObject({ state: 'expired', args_blob: null });
       expect(await f.store.approvals.listActive(mission.id)).toEqual([]);
-      expect(await adminEntries()).toEqual([]);
+      // The one line of the Record: the request expired unanswered, on the gateway's schedule.
+      expect((await adminEntries()).map((e) => [e.act, e.user_id, e.object])).toEqual([
+        ['request-expired', 'schedule', { type: 'request', id: first.request_id }],
+      ]);
     });
 
     it('a decision refused on its rules writes nothing: the request stays open, the blob sealed', async () => {

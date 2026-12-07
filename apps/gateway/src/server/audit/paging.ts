@@ -1,5 +1,5 @@
 /**
- * The pages of the Activity (its Record and its Timeline): fixed pages, newest
+ * The pages of the Activity's Record: fixed pages, newest
  * first, reached by keyset from the address. Pure: no store, no `next`.
  *
  *   - `?cursor=<position>`: the page strictly older than a position (the last

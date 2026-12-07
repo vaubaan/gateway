@@ -16,7 +16,6 @@ export const ROUTES = {
   activity: '/activity',
   /** The Activity's tabs: the audit record, and the mission log events of every mission. */
   activityRecord: '/activity/record',
-  activityTimeline: '/activity/timeline',
   reference: '/reference',
   settings: '/settings',
   notifications: '/settings/notifications',
@@ -132,7 +131,7 @@ export const PAGES = {
   },
   activity: {
     title: 'Activity',
-    lede: 'Every call an agent made and every change a person made. This is the audit record.',
+    lede: 'Every call an agent made, every change a person made and every event of a mission. This is the audit record.',
   },
   reference: {
     title: 'Reference',

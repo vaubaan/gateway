@@ -347,27 +347,20 @@ test('a gated action of the developer trust levels: refused, approved by its cre
   const gateNow = permissionRow(hedy.getByTestId('session-permissions'), GATED);
   await expect(gateNow).toContainText('ask me first');
   await expect(gateNow).not.toContainText('runs freely until');
-  // The decisions are on the timeline of the mission, without the arguments.
-  await hedy.getByRole('link', { name: 'Timeline', exact: true }).click();
-  await expect(hedy).toHaveURL(new RegExp(`/activity/timeline\\?mission=${issued.mission_id}$`));
-  const timeline = hedy.getByTestId('timeline-table');
-  const events = (outcome: string) =>
-    timeline.locator('tbody tr').filter({ has: hedy.getByText(outcome, { exact: true }) });
-  // Each event says what it did, in the words of the interface.
-  await expect(events('runs freely')).toHaveCount(1);
-  await expect(events('runs freely')).toContainText('without asking until');
-  await expect(events('set to “ask me first”')).toHaveCount(1);
-  await expect(events('allowed')).toHaveCount(3);
-  await expect(events('approved')).toContainText('one call, usable until');
-  await expect(events('allowed').filter({ hasText: 'after the creator’s yes' })).toHaveCount(1);
-  await expect(events('refused by the creator')).toHaveCount(1);
-  // The widest details of a timeline are on this one: the last column is on screen.
+  // The decisions are in the Record of the mission, without the arguments.
+  await hedy.getByRole('link', { name: 'Full record', exact: true }).click();
+  await expect(hedy).toHaveURL(new RegExp(`/activity/record\\?mission=${issued.mission_id}$`));
+  const lines = hedy.getByTestId('audit-table').locator('tbody tr[data-row]');
+  await expect(lines.filter({ hasText: 'approved a call' })).toHaveCount(1);
+  await expect(lines.filter({ hasText: 'refused a request' })).toHaveCount(1);
+  // The widest lines of a mission are on this one: the last column is on screen.
   const table = await hedy
-    .getByTestId('timeline-table')
-    .evaluate((el) => ({ content: el.scrollWidth, box: el.clientWidth }));
+    .getByTestId('audit-table')
+    .locator('table')
+    .evaluate((el) => ({ content: el.scrollWidth, box: (el.parentElement ?? el).clientWidth }));
   expect(table.content).toBeLessThanOrEqual(table.box);
   expect(await hedy.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
-  await snap(hedy, 'activity-timeline-details');
+  await snap(hedy, 'activity-record-events');
   expect(await hedy.content()).not.toContain(MARKER);
   await hedy.context().close();
 });

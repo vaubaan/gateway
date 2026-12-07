@@ -68,6 +68,13 @@ anchors: apps/gateway/src/server/audit/mission-log-view.ts, apps/gateway/tests/i
 delivers: my-agent-works-alone-on-real-things
 spec: ../spec/vaubaan-gateway-08-audit.md#8-audit
 
+### Read everything that happened in one place
+
+status: implemented
+requires: audit, mission-log
+anchors: apps/gateway/src/app/(app)/activity/record/page.tsx, apps/gateway/src/server/audit/filters.ts, apps/gateway/src/server/audit/query-service.ts, apps/gateway/src/server/store/repositories/audit-sql.ts, apps/gateway/src/server/requests/request-service.ts, apps/gateway/src/server/requests/expiry.ts, apps/gateway/src/app/(app)/missions/[id]/activity/record-links.ts, apps/gateway/tests/integration/audit/record-mission-events.test.ts, apps/gateway/tests/e2e/activity-pages.spec.ts
+delivers: my-agent-works-alone-on-real-things
+
 ## Answer when it reaches what I kept
 
 ### Hear on my phone that a yes waits for me

@@ -1,8 +1,9 @@
 /**
  * `/activity/record` — the audit record (spec §4.2 "Activity", §7.9, §8): one line per
- * call, allowed or refused, and per change a person made, newest first, with
+ * call, allowed or refused, per change a person made and per event of a
+ * mission (a request that expired unanswered included), newest first, with
  * filters by period, mission, account, tool, decision, person, key holder,
- * agent and kind.
+ * agent label or none, and kind: calls, changes, or a mission's events.
  *
  * Who reads what is the service's (`AuditQueryService`): a person reads the
  * missions they created, the ones shared with them and the accounts they own;
@@ -26,8 +27,6 @@ import Link from 'next/link';
 
 import { isOperatorPrincipal } from '@/components/auth/principal';
 import {
-  AgentLabel,
-  Avatar,
   Button,
   Callout,
   CodeBlock,
@@ -51,7 +50,7 @@ import {
 import { requirePrincipal } from '@/lib/auth/session';
 import {
   ACCOUNT_WORDS,
-  ACT_WORDS,
+  ACTIVITY_KINDS,
   ACTIVITY_PERIODS,
   ACTIVITY_SCOPE,
   ACTIVITY_WORDS,
@@ -78,7 +77,6 @@ import {
   type AuditEntryView,
   type ParsedAuditQuery,
 } from '@/server/audit';
-import type { CatalogRisk } from '@/lib/missions/model';
 import { riskReferencePath } from '@/lib/services/links';
 import { riskExplainer } from '@/lib/services/reference';
 
@@ -88,6 +86,7 @@ import { FilterForm } from '../filter-form';
 import { linesWords, neighboursOf, setPage, type PageLink } from '../page-links';
 import { Pager } from '../pager';
 import { When } from '../when';
+import { Action, On, Permission, Who, type Explain } from './cells';
 import { MS_PER_DAY } from '@vaubaan/shared/time';
 
 export const dynamic = 'force-dynamic';
@@ -100,7 +99,6 @@ interface Props {
 }
 
 type Raw = ParsedAuditQuery['raw'];
-type Explain = (riskId: string) => CatalogRisk | null;
 
 function first(value: string | string[] | undefined): string | null {
   return Array.isArray(value) ? (value[0] ?? null) : (value ?? null);
@@ -170,128 +168,6 @@ function isAsk(entry: AuditEntryView): boolean {
 function toneOf(entry: AuditEntryView): RowTone | undefined {
   if (entry.kind !== 'call' || entry.decision === 'allowed') return undefined;
   return isAsk(entry) ? 'warn' : 'bad';
-}
-
-function Who({ entry }: { entry: AuditEntryView }) {
-  if (entry.kind === 'admin') {
-    return (
-      <span className={styles.who}>
-        <Avatar name={entry.actor.label} size="xs" />
-        <span className={styles.whoText}>
-          <span>{entry.actor.label}</span>
-          {entry.via_mission ? (
-            <span className={styles.sub}>
-              through mission {entry.via_mission.name ?? <Mono quiet>{entry.via_mission.id}</Mono>}
-            </span>
-          ) : (
-            entry.delegated_client_id && (
-              <span className={styles.sub}>
-                through an app <Mono quiet>{entry.delegated_client_id}</Mono>
-              </span>
-            )
-          )}
-        </span>
-      </span>
-    );
-  }
-  if (!entry.token) {
-    return (
-      <span className={styles.quiet} title="Recorded before a call said whose key it used">
-        {ACTIVITY_WORDS.notAttributed}
-      </span>
-    );
-  }
-  const machine = entry.token.kind === 'named';
-  return (
-    <span className={styles.who} data-testid="audit-holder">
-      <Avatar name={entry.token.label} kind={machine ? 'machine' : 'person'} size="xs" />
-      <span className={styles.whoText}>
-        <span>
-          {entry.token.label}
-          {machine && <span className={styles.quiet}> · {ACTIVITY_WORDS.machineKey}</span>}
-        </span>
-        {entry.agent_label && <AgentLabel>{entry.agent_label}</AgentLabel>}
-      </span>
-    </span>
-  );
-}
-
-function Action({ entry }: { entry: AuditEntryView }) {
-  if (entry.kind === 'call') return <Mono>{entry.tool}</Mono>;
-  if (entry.act === 'resources-discovered' && causeOf(entry.after) === 'after-a-call') {
-    return (
-      <span>
-        {ACT_WORDS[entry.act]}
-        <span className={styles.quiet}> · {ACTIVITY_WORDS.afterCreatingCall}</span>
-      </span>
-    );
-  }
-  if (
-    entry.act === 'resources-discovered' &&
-    (causeOf(entry.after) === 'scheduled' || causeOf(entry.after) === 'on-open')
-  ) {
-    return (
-      <span>
-        {ACT_WORDS[entry.act]}
-        <span className={styles.quiet}> · {ACTIVITY_WORDS.refreshedOnItsOwn}</span>
-      </span>
-    );
-  }
-  if (
-    entry.act === 'mission-resources-added' &&
-    causeOf(entry.after) === 'created-by-the-mission'
-  ) {
-    return (
-      <span>
-        {ACT_WORDS[entry.act]}
-        <span className={styles.quiet}> · {ACTIVITY_WORDS.createdByTheMission}</span>
-      </span>
-    );
-  }
-  return <span>{ACT_WORDS[entry.act]}</span>;
-}
-
-/**
- * `after.cause` of an entry: `by-owner`, `after-a-call`, `check-now`, `scheduled` or
- * `on-open` for `resources-discovered`,
- * `created-by-the-mission` for `mission-resources-added`.
- */
-function causeOf(after: unknown): unknown {
-  return typeof after === 'object' && after !== null
-    ? (after as { cause?: unknown }).cause
-    : undefined;
-}
-
-function On({ entry }: { entry: AuditEntryView }) {
-  if (entry.kind === 'admin') {
-    return (
-      <span className={styles.onText}>
-        {entry.object.label ?? <Mono quiet>{entry.object.id}</Mono>}
-      </span>
-    );
-  }
-  const account = entry.account ? (entry.account.display_name ?? entry.account.id) : null;
-  if (!account && !entry.resource_ref) return <span className={styles.quiet}>—</span>;
-  return (
-    <span className={styles.onText}>
-      {entry.resource_ref && <Mono>{entry.resource_ref}</Mono>}
-      {account && <span className={styles.sub}>{account}</span>}
-    </span>
-  );
-}
-
-function Permission({ entry, explain }: { entry: AuditEntryView; explain: Explain }) {
-  if (entry.kind !== 'call' || entry.risks_touched.length === 0) {
-    return <span className={styles.quiet}>—</span>;
-  }
-  const [firstId, ...others] = entry.risks_touched;
-  const label = firstId ? (explain(firstId)?.label ?? firstId) : '';
-  return (
-    <span className={styles.permission} title={entry.risks_touched.join(', ')}>
-      {label}
-      {others.length > 0 && <span className={styles.quiet}> +{formatNumber(others.length)}</span>}
-    </span>
-  );
 }
 
 function Decision({
@@ -581,7 +457,8 @@ export default async function ActivityPage({ searchParams }: Props) {
   const around = neighboursOf(page, here, page.entries.length, AUDIT_PAGE_SIZE);
   const problems = [...query.problems, ...at.problems];
   const filtered = Object.keys(raw).length > 0;
-  const moreSet = Boolean(raw.user ?? raw.holder ?? raw.agent ?? raw.kind) || current === null;
+  const moreSet =
+    Boolean(raw.user ?? raw.holder ?? raw.agent ?? raw.unlabelled ?? raw.kind) || current === null;
 
   const calls = page.entries.filter((entry): entry is AuditCallView => entry.kind === 'call');
   const refused = calls.filter((entry) => entry.decision === 'refused' && !isAsk(entry)).length;
@@ -783,6 +660,15 @@ export default async function ActivityPage({ searchParams }: Props) {
                 autoComplete="off"
               />
             </Field>
+            <label className={styles.check}>
+              <input
+                type="checkbox"
+                name={AUDIT_PARAMS.unlabelled}
+                value="1"
+                defaultChecked={query.filters.unlabelled}
+              />
+              {ACTIVITY_WORDS.unlabelled}
+            </label>
             <Field label="Kind" htmlFor="activity-kind">
               <Select
                 id="activity-kind"
@@ -793,7 +679,7 @@ export default async function ActivityPage({ searchParams }: Props) {
                 <option value="">Calls and changes</option>
                 {AUDIT_KINDS.map((k) => (
                   <option key={k} value={k}>
-                    {k === 'call' ? 'Calls only' : 'Changes only'}
+                    {ACTIVITY_KINDS[k]}
                   </option>
                 ))}
               </Select>

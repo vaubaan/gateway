@@ -2,7 +2,7 @@
  * The Overview of Activity (`/activity`, spec §4.2 "Activity"): one block per
  * mission with its calls, waiting requests and bytes; its accounts, use per
  * action and key holders behind a disclosure; a period chosen by links; and
- * every number opening the Record or the Timeline filtered on it.
+ * every number opening the Record filtered on it.
  *
  * A day of work for the audit user (`seedDayOfWork`): two reads and two pull
  * requests allowed, a third pull request and a protected merge refused, each
@@ -36,7 +36,7 @@ test('the Overview sums a mission and every number opens the lines it counts', a
   await signIn(page, '/activity');
   await expect(page).toHaveURL(/\/activity$/);
   const tabs = page.getByRole('navigation', { name: 'Activity' });
-  await expect(tabs.getByRole('link')).toHaveText(['Overview', 'Record', 'Timeline']);
+  await expect(tabs.getByRole('link')).toHaveText(['Overview', 'Record']);
   await expect(tabs.getByRole('link', { name: 'Overview' })).toHaveAttribute(
     'aria-current',
     'page',
@@ -71,17 +71,14 @@ test('the Overview sums a mission and every number opens the lines it counts', a
   await expect(page).toHaveURL(/[?&]decision=refused(&|$)/);
   await expect(page.getByTestId('audit-table').locator('tbody tr[data-row]')).toHaveCount(2);
 
-  // The mission's timeline, from its block.
+  // The mission's whole record, from its block, where its timeline used to open.
   await page.goBack();
-  await page.getByTestId(`overview-timeline-${day.mission_id}`).click();
-  await expect(page).toHaveURL(new RegExp(`/activity/timeline\\?mission=${day.mission_id}$`));
-  await expect(page.getByTestId('timeline-table').locator('tbody tr').first()).toBeVisible();
+  await page.getByTestId(`overview-record-${day.mission_id}`).click();
+  await expect(page).toHaveURL(new RegExp(`/activity/record\\?mission=${day.mission_id}$`));
+  await expect(page.getByTestId('audit-table').locator('tbody tr[data-row]').first()).toBeVisible();
 });
 
-test('the period is a link, and an older address of the Record still opens the Record', async ({
-  page,
-  request,
-}) => {
+test('the period is a link', async ({ page, request }) => {
   const day = await seedDay(request);
   await signIn(page, '/activity');
   const period = page.getByRole('group', { name: 'Period' });

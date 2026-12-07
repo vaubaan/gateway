@@ -33,20 +33,19 @@
  *     audit entries — NOT a budget: the quota is per risk and shared by every
  *     agent, so these numbers neither add up to it (a call touching two risks
  *     is one call) nor bound anyone;
- *   - a filter of the Activity's Timeline (`timeline.ts`): the call events of
- *     one label, or the unlabelled ones, on the `events.agent_label` column
- *     (migration 0008).
+ *   - a filter of the Activity's Record (`agent`, `unlabelled`): the calls of
+ *     one label, or the unlabelled ones, on the `audit.agent_label` column.
  *
  * Token holders (spec §8 "the token used and its holder"). Unlike a label, the
  * holder of a call is authenticated: it is the member, or the named token,
  * whose token the call presented. The same two reads exist per holder —
  * `holder_activity` (calls of the current period per holder, NOT a budget: all
- * the tokens of a mission draw from one) and a Timeline filter on the
- * `events.token_kind` / `events.token_holder` columns (migration 0010). A call
+ * the tokens of a mission draw from one) and a Record filter on the
+ * `audit.token_kind` / `audit.token_holder` columns. A call
  * stored before tokens had a holder is listed as unattributed.
  *
- * The whole timeline, paged and filtered, is the Activity's (`timeline.ts`);
- * this view keeps the latest events, which the mission page shows.
+ * The whole history, paged and filtered, is the Activity's Record; this view
+ * keeps the latest events, which the mission page shows.
  */
 import {
   isMissionTokenKind,
@@ -261,7 +260,7 @@ export interface MissionLogView {
   readonly risks: readonly MissionLogRiskRow[];
   /** The current period first (when the mission is active), then the past ones. */
   readonly periods: readonly MissionLogPeriodRow[];
-  /** The latest `LATEST_EVENTS` events, newest first; the rest is the Activity's Timeline. */
+  /** The latest `LATEST_EVENTS` events, newest first; the whole history is the Activity's Record. */
   readonly events: readonly MissionLogEventView[];
   readonly open_requests: readonly MissionLogOpenRequest[];
   /** Every label seen on the mission's calls still in the audit, most recent first. */

@@ -202,21 +202,7 @@ describe('execution door: one mission, several token holders', () => {
       exhausted: true,
     });
 
-    // The timeline of one holder, and the audit search by holder.
-    const bobs = await instance.root.audit.timeline.search(
-      { kind: 'user', user: ada, groups: [], isOperator: false },
-      {
-        missionId: mission.mission.id,
-        holder: `member:${bob.id}`,
-        agentLabel: null,
-        unlabelled: false,
-      },
-    );
-    expect(bobs.events.map((e) => [e.kind, e.holder?.label])).toEqual([
-      ['call-refused', bob.email],
-      ['call-allowed', bob.email],
-      ['call-allowed', bob.email],
-    ]);
+    // The Record of one holder, by the exact form the mission's page links with, and as typed.
     const viewer = { kind: 'user', user: ada, groups: [], isOperator: false } as const;
     const NONE = {
       missionId: null,
@@ -226,10 +212,23 @@ describe('execution door: one mission, several token holders', () => {
       decision: null,
       agentLabel: null,
       tokenHolder: null,
+      unlabelled: false,
       kind: null,
       since: null,
       until: null,
     } as const;
+    const bobs = await instance.root.audit.query.search(viewer, {
+      ...NONE,
+      missionId: mission.mission.id,
+      tokenHolder: `member:${bob.id}`,
+    });
+    expect(
+      bobs.entries.map((e) => (e.kind === 'call' ? [e.decision, e.token?.label] : [])),
+    ).toEqual([
+      ['refused', bob.email],
+      ['allowed', bob.email],
+      ['allowed', bob.email],
+    ]);
     const searched = async (tokenHolder: string) =>
       (await instance.root.audit.query.search(viewer, { ...NONE, tokenHolder })).entries.flatMap(
         (e) => (e.kind === 'call' ? [e.token] : []),

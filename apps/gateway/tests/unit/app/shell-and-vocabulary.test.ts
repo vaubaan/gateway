@@ -114,9 +114,9 @@ describe('the side navigation', () => {
     );
   });
 
-  it('gives Activity its tabs, Overview then Record then Timeline, each a page under Activity', () => {
+  it('gives Activity two tabs, Overview and Record, each a page under Activity', () => {
     const items = activityNav().flatMap((group) => group.items);
-    expect(items.map((item) => item.label)).toEqual(['Overview', 'Record', 'Timeline']);
+    expect(items.map((item) => item.label)).toEqual(['Overview', 'Record']);
     for (const item of items) {
       expect(served(item.href), item.href).toBe(true);
       expect(sectionOf(item.href), item.href).toBe('activity');
@@ -268,7 +268,7 @@ describe('the words of the accounts, reference, activity and settings pages', ()
     expect(ROW_WORDS[3]).toBe('Repairable, at a price');
     expect(REASON_WORDS['personal-data']).toBe('personal data');
     expect(activityLede(90)).toBe(
-      'Every call an agent made and every change a person made, kept 90 days. This is the audit record.',
+      'Every call an agent made, every change a person made and every event of a mission, kept 90 days. This is the audit record.',
     );
     expect(activityLede(1)).toContain('kept 1 day.');
     expect(stepsDone(3, 5)).toBe('3 of 5 done');

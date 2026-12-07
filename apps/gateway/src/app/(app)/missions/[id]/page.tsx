@@ -73,7 +73,6 @@ import {
   waitingFor,
   WAITING,
 } from '@/lib/vocabulary';
-import { TIMELINE_PARAMS } from '@/server/audit';
 import { enumerateCatalog } from '@/lib/missions/catalog-view';
 import { macroActionsOf } from '@/lib/missions/macro-actions';
 import { riskPlanesOf } from '@/lib/services/planes';
@@ -94,6 +93,7 @@ import { LostAccountCard, type LostAccountView } from '../cards/lost-account-car
 import { MissionCard } from '../cards/mission-card';
 import { createdBy, missionMark } from '../mission-view';
 import { ActivityTable } from './activity-table';
+import { missionRecordHref } from './activity/record-links';
 import { CheckNow } from './check-now';
 import { HistoryList } from './history-list';
 import {
@@ -255,8 +255,8 @@ export default async function MissionPage({ params, searchParams }: Props) {
     .map((entry) => entry.last_seen_at)
     .sort()
     .at(-1);
-  // Everything it did: the Activity's Timeline, filtered on this mission.
-  const activityPath = `${ROUTES.activityTimeline}?${TIMELINE_PARAMS.mission}=${encodeURIComponent(mission.id)}`;
+  // Everything it did: the Activity's Record, filtered on this mission.
+  const activityPath = missionRecordHref(mission.id);
   const stoppable = isCreator && state.kind !== 'revoked';
   const editable = isCreator && detail.limits_editable;
   const needsMyKey = team.issuable && !team.my_token;

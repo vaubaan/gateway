@@ -59,7 +59,7 @@ export const DOC_PAGES = {
   missionActivity: {
     label: 'The activity of a mission',
     path: 'missions#the-activity-of-a-mission',
-    hint: 'What waits for an answer, who called in the current period, per key holder and per agent label, the timeline of its calls and changes, and what each permission used, this period and before.',
+    hint: 'What waits for an answer, who called in the current period, per key holder and per agent label, each a link to its lines in the Record, and what each permission used, this period and before.',
   },
   accounts: {
     label: PAGES.accounts.title,
@@ -84,17 +84,12 @@ export const DOC_PAGES = {
   activity: {
     label: PAGES.activity.title,
     path: 'interface#activity',
-    hint: 'The record of every call, allowed or refused, and of every change a person made, newest first. Filter it, and open a line for its key, the permissions it touched and what is left.',
+    hint: 'The record of every call, allowed or refused, of every change a person made and of every event of a mission, newest first. Filter it, and open a line for its key, the permissions it touched and what is left.',
   },
   activityOverview: {
     label: 'The overview',
     path: 'interface#the-overview',
-    hint: 'Each mission at a glance over today, 7 or 30 days: calls allowed, refused and waiting, bytes sent and received, use per action, who holds the keys, and what stops working soon. Every number opens the Record or the Timeline.',
-  },
-  activityTimeline: {
-    label: 'The timeline',
-    path: 'interface#the-timeline',
-    hint: 'What happened in each mission, newest first, in the words of its own page: calls, requests and their answers, resets, limits and keys. Filter by mission, key holder or agent label.',
+    hint: 'Each mission at a glance over today, 7 or 30 days: calls allowed, refused and waiting, bytes sent and received, use per action, who holds the keys, and what stops working soon. Every number opens the Record.',
   },
   reference: {
     label: PAGES.reference.title,

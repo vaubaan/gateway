@@ -38,7 +38,6 @@ const styles: Readonly<Record<string, string>> = {
   mission:
     'vb-activity-mission block overflow-hidden max-w-[18ch] text-muted-foreground text-caption [text-overflow:ellipsis] whitespace-nowrap',
   check: 'vb-activity-check inline-flex items-center gap-1.5 text-muted-foreground text-small',
-  missionLinks: 'vb-activity-missionLinks m-0 text-muted-foreground text-small [&_a]:text-primary',
 };
 
 export default styles;

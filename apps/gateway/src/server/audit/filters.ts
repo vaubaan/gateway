@@ -18,6 +18,7 @@ export const AUDIT_PARAMS = {
   tool: 'tool',
   decision: 'decision',
   agent: 'agent',
+  unlabelled: 'unlabelled',
   holder: 'holder',
   kind: 'kind',
   from: 'from',
@@ -27,7 +28,8 @@ export const AUDIT_PARAMS = {
 export type AuditParam = keyof typeof AUDIT_PARAMS;
 
 export const AUDIT_DECISIONS = ['allowed', 'refused'] as const satisfies readonly AuditDecision[];
-export const AUDIT_KINDS = ['call', 'admin'] as const;
+/** `mission`: the changes and the refusals that are a mission's events (`audit-sql.ts`). */
+export const AUDIT_KINDS = ['call', 'admin', 'mission'] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 
 export interface AuditFilters {
@@ -40,6 +42,8 @@ export interface AuditFilters {
   readonly decision: AuditDecision | null;
   /** Exact agent label, as typed: what a caller declared, not an identity. */
   readonly agentLabel: string | null;
+  /** The calls that carried no agent label (`unlabelled=1`). Never with `agentLabel`. */
+  readonly unlabelled: boolean;
   /**
    * The holder of the token a call presented, as typed: a member's email, the
    * name of a named token, or the exact form `member:<user id>` /
@@ -141,7 +145,12 @@ export function parseAuditQuery(query: RawQuery): ParsedAuditQuery {
   const kindRaw = read('kind');
   const kind =
     oneOf(AUDIT_KINDS, kindRaw) ??
-    (kindRaw === null ? null : drop('kind', 'kind: expected call or admin'));
+    (kindRaw === null ? null : drop('kind', 'kind: expected call, admin or mission'));
+  const agentLabel = read('agent');
+  // "No label" and a label exclude each other: the label wins.
+  const unlabelledRaw = read('unlabelled');
+  const unlabelled = unlabelledRaw === '1' && agentLabel === null;
+  if (unlabelledRaw !== null && !unlabelled) delete raw.unlabelled;
 
   const fromRaw = read('from');
   let since = fromRaw === null ? null : parseInstant(fromRaw, false);
@@ -163,7 +172,8 @@ export function parseAuditQuery(query: RawQuery): ParsedAuditQuery {
       accountId: read('account'),
       tool: read('tool'),
       decision,
-      agentLabel: read('agent'),
+      agentLabel,
+      unlabelled,
       tokenHolder: read('holder'),
       kind,
       since,

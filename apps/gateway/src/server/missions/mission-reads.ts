@@ -180,7 +180,7 @@ export class MissionReads {
 
   /**
    * A stored mission as it stands now, for a reader the caller already scoped (the
-   * Overview of Activity reads the missions of the Timeline's scope): its derived status
+   * Overview of Activity reads the missions of a reader's scope): its derived status
    * (`orphaned` while its authority is missing) and its state with the period's
    * remaining budget. Reads only; no authority check of the reader here.
    */

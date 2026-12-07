@@ -3,12 +3,12 @@
  * reached by Newer and Older; the position is in the address (`cursor`,
  * `after`, `at`), the filters and an open detail survive paging, a filter
  * applies as soon as it is chosen, and without JavaScript the pager is plain
- * links. The Timeline tab pages the same way.
+ * links. The Record is the one log: `/activity/timeline` answers not found.
  *
  * Nine days of work for the audit user: at least 63 lines in the record (each
- * day is the creation of a mission and six calls) and 72 mission log events (six
- * calls and two requests a day). Each test seeds the days it reads, so none
- * depends on another having run first.
+ * day is the creation of a mission and six calls, two of them refused, each
+ * opening a request). Each test seeds the days it reads, so none depends on
+ * another having run first.
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -42,7 +42,7 @@ test('the record in pages of 50: Older, Newer, Newest, the filters and the open 
   for (let day = 0; day < DAYS; day += 1) await seedDay(request);
   await signIn(page, '/activity/record');
   const tabs = page.getByRole('navigation', { name: 'Activity' });
-  await expect(tabs.getByRole('link')).toHaveText(['Overview', 'Record', 'Timeline']);
+  await expect(tabs.getByRole('link')).toHaveText(['Overview', 'Record']);
   await expect(tabs.getByRole('link', { name: 'Record' })).toHaveAttribute('aria-current', 'page');
 
   const entries = page.getByTestId('audit-table').locator('tbody tr[data-row]');
@@ -124,35 +124,21 @@ test('a position typed in the address opens the record there', async ({ page, re
   await expect(page.getByRole('link', { name: 'Newer' })).toBeVisible();
 });
 
-test('the Timeline pages the events of every mission the same way', async ({ page, request }) => {
-  for (let day = 0; day < DAYS; day += 1) await seedDay(request);
-  await signIn(page, '/activity/timeline');
-  const tabs = page.getByRole('navigation', { name: 'Activity' });
-  await expect(tabs.getByRole('link', { name: 'Timeline' })).toHaveAttribute(
-    'aria-current',
-    'page',
-  );
-  const events = page.getByTestId('timeline-table').locator('tbody tr[data-row]');
-  await expect(events).toHaveCount(PAGE);
-  // Every event says its mission when the missions are mixed.
-  await expect(events.first().getByTestId('event-mission')).toBeVisible();
-  const pager = page.getByTestId('pager');
-  await expect(pager.getByTestId('lines-shown')).toHaveText('Lines 1–50');
-  await pager.getByRole('link', { name: 'Older' }).click();
-  await expect(page).toHaveURL(/\/activity\/timeline\?cursor=[^&]+&at=51$/);
-  await expect.poll(() => events.count()).toBeGreaterThan(0);
-  await pager.getByRole('link', { name: 'Newer' }).click();
-  await expect(pager.getByTestId('lines-shown')).toHaveText('Lines 1–50');
+test('the Timeline is gone: its address answers not found, the Record lists a mission’s events', async ({
+  page,
+  request,
+}) => {
+  const day = await seedDay(request);
+  await signIn(page, '/activity/record');
+  const gone = await page.goto(`/activity/timeline?mission=${day.mission_id}`);
+  expect(gone?.status()).toBe(404);
 
-  // The mission filter applies at once; its events no longer name the mission.
-  await expect(page.locator('form[data-live="true"]')).toHaveCount(1);
-  const mission = page.getByLabel('Mission', { exact: true });
-  const firstMission = await mission.locator('option').nth(1).getAttribute('value');
-  await mission.selectOption(firstMission ?? '');
-  await expect(page).toHaveURL(new RegExp(`[?&]mission=${firstMission}(&|$)`));
-  await expect(events).toHaveCount(8); // six calls and two requests
-  await expect(page.getByTestId('event-mission')).toHaveCount(0);
-  await expect(page.getByTestId('pager-older')).toHaveAttribute('aria-disabled', 'true');
+  // The mission events of the day: the two refused calls, each the line of the request it opened.
+  await page.goto(`/activity/record?mission=${day.mission_id}&kind=mission`);
+  await expect(page.getByLabel('Kind')).toHaveValue('mission');
+  const table = page.getByTestId('audit-table');
+  await expect(table.locator('[data-decision="refused"], [data-decision="asked"]')).toHaveCount(2);
+  await expect(table.locator('[data-decision="allowed"]')).toHaveCount(0);
 });
 
 test('without JavaScript, the pager is links and the filters wait for a button', async ({

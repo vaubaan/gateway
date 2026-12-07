@@ -213,6 +213,9 @@ export type AdminAct =
   | 'mission-changed'
   | 'approval-granted'
   | 'request-refused'
+  /** A request nobody answered before its expiry, closed by the instance on its schedule
+   *  (`SCHEDULE_ACTOR_ID`). Object: the request; `after` carries `mission_id`, `risk_ids`. */
+  | 'request-expired'
   /** History (the management door was retired on 2026-11-14): a user authorized an app. */
   | 'delegation-granted'
   /** History. A delegation ended: by its user, by its client, by an operator disabling
@@ -380,11 +383,14 @@ export const RECOVERY_ACTOR_ID = 'recovery';
 /** How a recovery is named wherever an actor is shown. */
 export const RECOVERY_ACTOR_LABEL = 'Recovery with the master key';
 
-/** The `user_id` of entries the scheduled backup writes: the instance, on its schedule. */
+/**
+ * The `user_id` of entries the instance writes on its schedule: the scheduled backup, a
+ * request that expired unanswered.
+ */
 export const SCHEDULE_ACTOR_ID = 'schedule';
 
-/** How the scheduled backup is named wherever an actor is shown. */
-export const SCHEDULE_ACTOR_LABEL = 'The backup schedule';
+/** How the instance's schedule is named wherever an actor is shown. */
+export const SCHEDULE_ACTOR_LABEL = 'The gateway’s schedule';
 
 /**
  * The `user_id` of entries the gateway's own discovery writes: the hourly discovery of

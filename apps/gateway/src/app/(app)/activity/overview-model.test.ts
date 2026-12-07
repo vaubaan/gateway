@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { CatalogRisk } from '@/lib/missions/model';
 import { formatBytes, percentOf } from '@/lib/vocabulary';
 
-import { actionUsages, overviewHref, recordHref, timelineHref } from './overview-model';
+import { actionUsages, missionRecordHref, overviewHref, recordHref } from './overview-model';
 
 function risk(riskId: string, baseId: string, label: string): CatalogRisk {
   return { risk_id: riskId, base_id: baseId, label } as CatalogRisk;
@@ -121,11 +121,8 @@ describe('the links of the Overview', () => {
     });
   });
 
-  it('opens the Timeline of a mission, and of one key holder', () => {
-    expect(timelineHref('mis_1')).toBe('/activity/timeline?mission=mis_1');
-    expect(timelineHref('mis_1', { kind: 'member', key: 'usr_1', label: 'a@b.c' })).toBe(
-      '/activity/timeline?mission=mis_1&holder=member%3Ausr_1',
-    );
+  it('opens the Record of a mission where the Timeline opened, never the Timeline', () => {
+    expect(missionRecordHref('mis_1')).toBe('/activity/record?mission=mis_1');
     expect(overviewHref('30d')).toBe('/activity?period=30d');
   });
 });

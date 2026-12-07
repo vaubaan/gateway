@@ -348,13 +348,14 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
   await snap(ines, 'team-creator-after-calls');
 
   await ines.getByRole('link', { name: 'Everything this mission did' }).click();
-  await expect(ines).toHaveURL(/\/activity\/timeline\?mission=/);
-  // The timeline names the holder and, separately, the label each caller declared.
-  const timeline = ines.getByTestId('timeline-table');
-  await expect(timeline.getByRole('row').filter({ hasText: 'joan-laptop' }).first()).toContainText(
+  await expect(ines).toHaveURL(/\/activity\/record\?mission=/);
+  // The record names the holder and, separately, the label each caller declared.
+  const record = ines.getByTestId('audit-table');
+  await expect(record.getByRole('row').filter({ hasText: 'joan-laptop' }).first()).toContainText(
     E2E_SHARE_TARGET.email,
   );
-  await ines.getByRole('link', { name: 'what waits, who called and what was used' }).click();
+  const missionId = new URL(ines.url()).searchParams.get('mission') ?? '';
+  await ines.goto(`/missions/${missionId}/activity`);
   await expect(
     ines.getByRole('heading', { name: `Activity of ${MISSION}`, level: 1 }),
   ).toBeVisible();
@@ -378,21 +379,21 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
   await perHolder
     .getByRole('row')
     .filter({ hasText: E2E_SHARE_TARGET.email })
-    .getByRole('link', { name: 'in the timeline' })
+    .getByRole('link', { name: 'in the record' })
     .click();
-  // The Timeline of the mission, filtered on the holder's key.
-  await expect(ines).toHaveURL(/\/activity\/timeline\?mission=[^&]+&holder=member%3A/);
-  await expect(timeline.getByTestId('event-holder')).toHaveCount(2);
-  await expect(timeline.getByTestId('event-holder')).toContainText([
+  // The Record of the mission, filtered on the holder's key.
+  await expect(ines).toHaveURL(/\/activity\/record\?mission=[^&]+&holder=member%3A/);
+  await expect(record.getByTestId('audit-holder')).toHaveCount(2);
+  await expect(record.getByTestId('audit-holder')).toContainText([
     E2E_SHARE_TARGET.email,
     E2E_SHARE_TARGET.email,
   ]);
-  // One form for a date, whatever the browser's locale (en-US here): "14 Oct, 01:48:59",
-  // never "10/14/2026, 1:48:59 AM".
+  // One form for a time, whatever the browser's locale (en-US here): "01:48:59" over
+  // "14 Oct", never "10/14/2026, 1:48:59 AM".
   const times = await ines.locator('main time').allInnerTexts();
   expect(times.length).toBeGreaterThan(0);
   for (const text of times) {
-    expect(text).toMatch(/^\d{1,2} [A-Z][a-z]{2}(?: \d{4})?(?:, \d\d:\d\d(?::\d\d)?)?$/);
+    expect(text).toMatch(/^\d\d:\d\d:\d\d\s+\d{1,2} [A-Z][a-z]{2}(?: \d{4})?$/);
   }
   expect(await ines.getByRole('main').innerText()).not.toMatch(/\d{1,2}\/\d{1,2}\/\d{4}|\b[AP]M\b/);
 
@@ -418,13 +419,12 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
   await snap(ines, 'audit-by-holder');
 
   // ── Joan reads the activity too; the answers stay the creator's ─────────
-  await joan.getByRole('link', { name: 'Everything this mission did' }).click();
-  await expect(joan.getByTestId('timeline-table')).toContainText(E2E_SHARE_OWNER.email);
-  // A member reads the audit of a mission shared with them (spec §4.2): every call of
+  // A member reads the record of a mission shared with them (spec §4.2): every call of
   // it, whoever made it, and never the fingerprint of the arguments.
-  await joan.getByRole('link', { name: 'its record' }).click();
+  await joan.getByRole('link', { name: 'Everything this mission did' }).click();
   await expect(joan.getByRole('heading', { name: 'Activity', level: 1 })).toBeVisible();
   const memberAudit = joan.getByTestId('audit-table');
+  await expect(memberAudit).toContainText(E2E_SHARE_OWNER.email);
   await expect(memberAudit.getByTestId('audit-holder').first()).toBeVisible();
   await expect(memberAudit).toContainText(CI);
   // The detail of a call says its arguments were never stored, and that their fingerprint
@@ -443,8 +443,7 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
   await snap(joan, 'audit-member');
   // Opening the detail was a navigation of its own.
   await joan.goBack();
-  await joan.goBack();
-  await expect(joan.getByTestId('timeline-table')).toBeVisible();
+  await expect(joan.getByTestId('audit-table')).toBeVisible();
   await joan.goBack();
 
   // ── A key stops on its own ──────────────────────────────────────────────

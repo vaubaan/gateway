@@ -23,7 +23,8 @@ One entry per call, allowed or refused, and per administrative act.
   and, when it came through the `vaubaan` plugin (§4.1 bis), the mission whose key made the call
   (that call is also in the mission's own activity, like any call). Acts include every change of
   account, share, mission (issuance, edit, extension, reset, approval, rotation, a lost or
-  regained account naming the human whose act did it, orphaned or restored), member,
+  regained account naming the human whose act did it, orphaned or restored), request (asked,
+  refused, or expired unanswered — written by the gateway on its schedule), member,
   administrator, admin rule, sign-in provider, second factor, master-key recovery and configuration.
   Entries written by the retired management door keep naming its client (history).
 - **Who reads what**: a user reads the entries of missions they created, of missions they are a
@@ -32,7 +33,7 @@ One entry per call, allowed or refused, and per administrative act.
   administrative entries and no call. Nobody reads arguments; their fingerprint is shown only to who
   answers for the call (the mission's creator, an owner of its account).
 - **Retention** is configured, 90 days by default; no cold archive. It also purges mission log history
-  (timeline events, counters of periods ended longer ago) and never what the current period rests on
+  (mission log events, counters of periods ended longer ago) and never what the current period rests on
   (its counters, gates opened until it ends, credits given back by granted claims). A one-off
   mission's counters stay as long as the mission. The versions of a mission's configuration
   (§4.2 "History") are not audit: retention never purges them; they stay as long as the mission

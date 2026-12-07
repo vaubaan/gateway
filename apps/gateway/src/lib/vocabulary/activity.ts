@@ -1,8 +1,8 @@
 import { ROUTES, count } from './common';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Activity (`/activity`: the Record, the audit; the Timeline, the session
-// events). Protocol names: audit entry, call, administrative act, decision,
+// Activity (`/activity`: the Overview, and the Record — the audit, with the
+// events of every mission). Protocol names: audit entry, call, administrative act, decision,
 // refusal code, token holder, agent label, mission log event.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -10,7 +10,6 @@ import { ROUTES, count } from './common';
 export const ACTIVITY_TABS = {
   overview: { label: 'Overview', href: ROUTES.activity, exact: true },
   record: { label: 'Record', href: ROUTES.activityRecord },
-  timeline: { label: 'Timeline', href: ROUTES.activityTimeline },
 } as const;
 
 /** The Overview's spans, as its segments name them. Keyed by `OverviewPeriod`. */
@@ -24,7 +23,7 @@ export const OVERVIEW_PERIODS = {
 export const OVERVIEW_LEDE =
   'What each mission did: calls, bytes to and from the services, who holds its keys, and what expires soon.';
 
-/** Whose missions the Overview sums, said once above them (the Timeline's scope). */
+/** Whose missions the Overview sums, said once above them (`eventScopeOf`). */
 export const OVERVIEW_SCOPE = {
   administrator: 'As an administrator you read every mission.',
   person:
@@ -49,7 +48,6 @@ export const OVERVIEW_WORDS = {
   receivedWord: 'received',
   notAttributed: 'Calls before keys had a holder',
   record: 'its record',
-  timeline: 'its timeline',
   expiringTitle: (days: number) =>
     `Stops working within ${count(days, { one: 'day', many: 'days' })}`,
   /** No mission to show in the span. */
@@ -93,11 +91,6 @@ export const EXPIRY_WORDS = {
   ownerFixes: 'its owner reconnects it',
 } as const;
 
-/** What the Timeline holds, said under its title. */
-export function timelineLede(retentionDays: number): string {
-  return `What happened in each mission: calls, requests and their answers, limits, gates and keys, kept ${count(retentionDays, { one: 'day', many: 'days' })}.`;
-}
-
 export const ACTIVITY_WORDS = {
   time: 'Time',
   who: 'Who',
@@ -127,6 +120,8 @@ export const ACTIVITY_WORDS = {
   refreshedOnItsOwn: 'refreshed on its own',
   /** Beside "added resources to a mission" when the mission created them itself. */
   createdByTheMission: 'created by the mission',
+  /** The filter of the calls that carried no agent label. */
+  unlabelled: 'Calls without a label',
   argumentsNeverStored: 'never stored',
   fingerprintHidden:
     'never stored · their fingerprint is shown to the creator of the mission and to the owners of the account only',
@@ -134,7 +129,7 @@ export const ACTIVITY_WORDS = {
 
 /** "kept 90 days" — the lede of the record names its retention. */
 export function activityLede(retentionDays: number): string {
-  return `Every call an agent made and every change a person made, kept ${count(retentionDays, { one: 'day', many: 'days' })}. This is the audit record.`;
+  return `Every call an agent made, every change a person made and every event of a mission, kept ${count(retentionDays, { one: 'day', many: 'days' })}. This is the audit record.`;
 }
 
 /** Who reads what, said once above the record. */
@@ -145,12 +140,11 @@ export const ACTIVITY_SCOPE = {
   installer: 'Until someone signs in, the record holds the changes made while installing.',
 } as const;
 
-/** Whose mission logs the Timeline lists, said once above it. */
-export const TIMELINE_SCOPE = {
-  administrator: 'As an administrator you read the mission log of every mission.',
-  person:
-    'You read the mission logs of the missions you created and of those shared with you; the calls through the accounts you own are in the Record.',
-  installer: 'The setup token reads no mission log: sign in as a person.',
+/** The kinds of line the record filters on. Keyed by `AuditKind`. */
+export const ACTIVITY_KINDS = {
+  call: 'Calls only',
+  admin: 'Changes only',
+  mission: 'Mission events only',
 } as const;
 
 /** The periods of the record, as the segments name them. */
@@ -209,6 +203,7 @@ export const ACT_WORDS = {
   'gate-changed': 'changed “ask me first”',
   'approval-granted': 'approved a call',
   'request-refused': 'refused a request',
+  'request-expired': 'closed a request nobody answered',
   // History: the management door and its delegations were retired on 2026-11-14.
   'delegation-granted': 'connected an app',
   'delegation-revoked': 'disconnected an app',

@@ -182,11 +182,12 @@ Things to try
      ${whoseTokenCommand(origin, 'VAUBAAN_CI_TOKEN')}
      Sign in as Alice: "Keys" lists Bob and "${seeded.team.named.name}" with what
      each key did today; "Everything this mission did" has "Who called", and each
-     call of the timeline names its holder. Remove Bob (you type his address):
+     call of the Record names its holder. Remove Bob (you type his address):
      his key is refused at once (401, reason "holder-removed"), the others keep
      working.
- 12. Activity: every call and every change a person made, with filters (period,
-     mission, account, decision, key holder, agent). "detail" on a line shows the
+ 12. Activity: every call, every change a person made and every event of a
+     mission, with filters (period, mission, account, decision, key holder, agent,
+     kind). "detail" on a line shows the
      key, the permissions touched and what is left. On a mission, "Everything this
      mission did" shows the calls of the current period per key holder and per
      agent label ("planner", "coder").

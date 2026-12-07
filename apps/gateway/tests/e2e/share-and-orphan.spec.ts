@@ -247,12 +247,11 @@ test('share the account, issue on it, revoke the share: the mission is orphaned;
   ).toBeVisible();
   // The activity kept its history across the gap: the two calls served are still there.
   await joan.getByRole('link', { name: 'Everything this mission did' }).click();
-  await expect(joan).toHaveURL(/\/activity\/timeline\?mission=/);
-  const timeline = joan.getByTestId('timeline-table');
-  await expect(timeline.locator('tbody tr').filter({ hasText: 'allowed' })).toHaveCount(2);
+  await expect(joan).toHaveURL(/\/activity\/record\?mission=/);
+  const record = joan.getByTestId('audit-table');
+  await expect(record.locator('[data-decision="allowed"]')).toHaveCount(2);
   await snap(joan, 'mission-restored-activity');
   // Both acts of the owner are in the creator's record.
-  await joan.getByRole('link', { name: 'its record' }).click();
   await expect(joan.getByText('left a mission without an owner').first()).toBeVisible();
   await expect(joan.getByText('brought a mission back').first()).toBeVisible();
 

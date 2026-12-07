@@ -7,9 +7,9 @@
  * the account's catalog, and the gauge follows the line closest to its limit
  * (`gaugeOf`, the mission cards' own rule) — never an average.
  *
- * Every number leads to the Record or the Timeline filtered on what it counts:
- * the mission, its account or key holder, its decision, and the start of the
- * span (`from`), so that "12 refused" opens those twelve lines.
+ * Every number leads to the Record filtered on what it counts: the mission,
+ * its account or key holder, its decision, and the start of the span
+ * (`from`), so that "12 refused" opens those twelve lines.
  */
 import type { MacroAction, RiskId } from '@vaubaan/shared';
 
@@ -19,7 +19,6 @@ import {
   AUDIT_PARAMS,
   holderParam,
   OVERVIEW_PARAMS,
-  TIMELINE_PARAMS,
   type OverviewAccount,
   type OverviewHolder,
 } from '@/server/audit';
@@ -94,12 +93,10 @@ export function recordHref(focus: RecordFocus): string {
   return `${ROUTES.activityRecord}?${params.toString()}`;
 }
 
-/** The Timeline of one mission, and of one of its key holders. */
-export function timelineHref(mission: string, holder?: OverviewHolder['holder']): string {
-  const params = new URLSearchParams();
-  params.set(TIMELINE_PARAMS.mission, mission);
-  if (holder) params.set(TIMELINE_PARAMS.holder, holderParam(holder));
-  return `${ROUTES.activityTimeline}?${params.toString()}`;
+/** The whole Record of one mission: its calls, its changes and its events, at any date. */
+export function missionRecordHref(mission: string): string {
+  const params = new URLSearchParams({ [AUDIT_PARAMS.mission]: mission });
+  return `${ROUTES.activityRecord}?${params.toString()}`;
 }
 
 /** The Overview over another span. */

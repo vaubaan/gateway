@@ -24,6 +24,7 @@ const EMPTY = {
   decision: null,
   agentLabel: null,
   tokenHolder: null,
+  unlabelled: false,
   kind: null,
   since: null,
   until: null,
@@ -59,6 +60,7 @@ describe('parseAuditQuery', () => {
       decision: 'refused',
       agentLabel: 'planner',
       tokenHolder: 'bob@example.com',
+      unlabelled: false,
       kind: 'call',
       since: '2026-10-01T00:00:00.000Z',
       until: '2026-10-14T00:00:00.000Z',
@@ -78,8 +80,24 @@ describe('parseAuditQuery', () => {
     expect(parsed.raw).toEqual({ tool: 't' });
     expect(parsed.problems).toEqual([
       'decision: expected allowed or refused',
-      'kind: expected call or admin',
+      'kind: expected call, admin or mission',
     ]);
+  });
+
+  it('offers the mission events as a kind of its own', () => {
+    expect(parseAuditQuery({ kind: 'mission' }).filters).toEqual({ ...EMPTY, kind: 'mission' });
+  });
+
+  it('reads "no agent label" as 1 only, and drops it beside a label, which wins', () => {
+    expect(parseAuditQuery({ unlabelled: '1' })).toEqual({
+      filters: { ...EMPTY, unlabelled: true },
+      raw: { unlabelled: '1' },
+      problems: [],
+    });
+    expect(parseAuditQuery({ unlabelled: 'yes' }).filters).toEqual(EMPTY);
+    const both = parseAuditQuery({ unlabelled: '1', agent: 'coder' });
+    expect(both.filters).toEqual({ ...EMPTY, agentLabel: 'coder' });
+    expect(both.raw).toEqual({ agent: 'coder' });
   });
 
   it('drops an unreadable date instead of guessing', () => {

@@ -91,6 +91,7 @@ import {
 import { toolTitleOf } from '../services/tool-titles';
 import { askedBy, REFUSED_CALL_KIND } from './asker';
 import { eventLineOf, type MissionLogEventLine } from './events';
+import { auditExpired, notOpen } from './expiry';
 import { effectiveState } from './state';
 import { requestUrl } from './url';
 
@@ -586,12 +587,7 @@ export class RequestService {
             return { state: 'refused', decision: { resolution: 'refuse' } };
           },
         );
-        if (result.status === 'not-open')
-          return {
-            ok: false,
-            reason: 'not-open',
-            state: effectiveState(result.request, this.deps.clock.now()),
-          };
+        if (result.status === 'not-open') return notOpen(this.deps, result);
         await this.deps.store.auditWriter.write({
           kind: 'admin',
           ts: toIso(this.deps.clock.now()),
@@ -672,9 +668,7 @@ export class RequestService {
       if (err instanceof NotFoundError) return { ok: false, reason: 'forbidden' };
       throw err;
     }
-    if (result.status === 'not-open') {
-      return { ok: false, reason: 'not-open', state: effectiveState(result.request, now) };
-    }
+    if (result.status === 'not-open') return notOpen(this.deps, result);
 
     const { outcome, request } = result;
     await this.deps.store.auditWriter.write({
@@ -765,9 +759,7 @@ export class RequestService {
       if (err instanceof NotFoundError) return { ok: false, reason: 'forbidden' };
       throw err;
     }
-    if (result.status === 'not-open') {
-      return { ok: false, reason: 'not-open', state: effectiveState(result.request, now) };
-    }
+    if (result.status === 'not-open') return notOpen(this.deps, result);
 
     const { outcome, request } = result;
     await this.deps.store.auditWriter.write({
@@ -793,9 +785,11 @@ export class RequestService {
    * Flips every open request past its expiry to `expired` (spec §2.3
    * "unanswered after a configured delay"). A claim that expires changes
    * nothing else: the risk stays exhausted until the next period (§3.4).
+   * Each one leaves a `request-expired` line in the audit (`expiry.ts`).
    */
   async sweep(): Promise<number> {
     const expired = await this.deps.store.requests.sweepExpired();
+    await auditExpired(this.deps, expired);
     if (expired.length > 0) {
       this.deps.logger.info('requests expired', {
         count: expired.length,

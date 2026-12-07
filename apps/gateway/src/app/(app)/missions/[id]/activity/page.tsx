@@ -4,11 +4,10 @@
  * and per agent label —, then, one click away, what each permission used and
  * the counters of the earlier periods.
  *
- * Its events are the Activity's Timeline filtered on the mission
- * (`/activity/timeline?mission=<id>`, and `&holder=` / `&agent=` /
- * `&unlabelled=1` from the rows of who called); its audit is the Record
- * filtered on it. What a row says of an event is `eventWords`
- * (`event-words.ts`).
+ * Its calls, changes and events are the Activity's Record filtered on the
+ * mission (`/activity/record?mission=<id>`, and `&holder=` / `&agent=` /
+ * `&unlabelled=1` from the rows of who called). What a row says of an event
+ * is `eventWords` (`event-words.ts`).
  *
  * A key holder is authenticated: it is whose key the call presented (spec
  * §8). An agent label is what a caller said about itself (spec §0, §7.9): the
@@ -54,18 +53,13 @@ import {
   usage,
   waitingFor,
 } from '@/lib/vocabulary';
-import {
-  AUDIT_PARAMS,
-  holderParam,
-  TIMELINE_PARAMS,
-  type MissionLogView,
-  type MissionLogHolderView,
-} from '@/server/audit';
+import { holderParam, type MissionLogView, type MissionLogHolderView } from '@/server/audit';
 import { riskExplainer } from '@/lib/services/reference';
 
 import styles from '../../missions.styles';
 import { missionMark } from '../../mission-view';
 import { PermissionsUsage } from '../permissions-usage';
+import { missionRecordHref, type RecordNarrowing } from './record-links';
 
 export const dynamic = 'force-dynamic';
 
@@ -102,20 +96,17 @@ export default async function MissionLogPage({ params }: Props) {
   const { mission, state } = view;
   const now = new Date();
   const base = `${ROUTES.missions}/${encodeURIComponent(mission.id)}`;
-  const ofMission = encodeURIComponent(mission.id);
-  const timelineOfMission = `${ROUTES.activityTimeline}?${TIMELINE_PARAMS.mission}=${ofMission}`;
-  const recordOfMission = `${ROUTES.activityRecord}?${AUDIT_PARAMS.mission}=${ofMission}`;
+  const recordOfMission = missionRecordHref(mission.id);
   const isCreator = view.viewer_role === 'creator';
   const creatorName = isCreator ? null : (detail.creator.email ?? 'the creator');
   const mark = missionMark(state, view.open_requests.length, creatorName);
   const periodSeconds = detail.period.kind === 'recurring' ? detail.period.length_seconds : null;
   const period = periodWord(periodSeconds);
   const labels = new Map(view.risks.map((risk) => [risk.risk_id, risk.label]));
-  /** The rows of one holder or one label, in the Timeline and in the Record of the mission. */
-  const showLinks = (timelineParam: string, recordParam: string | null) => (
+  /** The lines of one holder or one label, in the Record of the mission. */
+  const showLinks = (narrowing: RecordNarrowing) => (
     <span className={styles.rowLinks}>
-      <Link href={`${timelineOfMission}&${timelineParam}`}>in the timeline</Link>
-      {recordParam && <Link href={`${recordOfMission}&${recordParam}`}>in the full record</Link>}
+      <Link href={missionRecordHref(mission.id, narrowing)}>in the record</Link>
     </span>
   );
 
@@ -132,13 +123,7 @@ export default async function MissionLogPage({ params }: Props) {
     {
       id: 'show',
       header: 'Show',
-      cell: (a) =>
-        a.holder
-          ? showLinks(
-              `${TIMELINE_PARAMS.holder}=${encodeURIComponent(holderParam(a.holder))}`,
-              `${AUDIT_PARAMS.holder}=${encodeURIComponent(holderParam(a.holder))}`,
-            )
-          : '—',
+      cell: (a) => (a.holder ? showLinks({ holder: a.holder }) : '—'),
     },
   ];
   const labelColumns: Column<LabelActivity>[] = [
@@ -163,13 +148,7 @@ export default async function MissionLogPage({ params }: Props) {
     {
       id: 'show',
       header: 'Show',
-      cell: (a) =>
-        a.label === null
-          ? showLinks(`${TIMELINE_PARAMS.unlabelled}=1`, null)
-          : showLinks(
-              `${TIMELINE_PARAMS.agent}=${encodeURIComponent(a.label)}`,
-              `${AUDIT_PARAMS.agent}=${encodeURIComponent(a.label)}`,
-            ),
+      cell: (a) => showLinks({ agent: a.label }),
     },
   ];
   const periodColumns: Column<PeriodRow>[] = [
@@ -234,15 +213,12 @@ export default async function MissionLogPage({ params }: Props) {
           ) : undefined
         }
         lede={
-          <span data-testid="timeline-retention">
+          <span data-testid="activity-retention">
             Every call made with a key of this mission and every change to it, kept{' '}
             {root.config.retentionDays} days.
           </span>
         }
         secondary={[
-          <ButtonLink key="timeline" href={timelineOfMission}>
-            Timeline
-          </ButtonLink>,
           <ButtonLink key="record" href={recordOfMission}>
             Full record
           </ButtonLink>,
@@ -345,7 +321,7 @@ export default async function MissionLogPage({ params }: Props) {
       <Section
         title={SECTIONS.permissionsAndUsage}
         count={view.risks.length}
-        note={`${limitsResetEvery(periodSeconds)}; a limit you raised or reset shows in the timeline.`}
+        note={`${limitsResetEvery(periodSeconds)}; a limit you raised or reset shows in the record.`}
         testId="session-permissions"
       >
         <Disclosure

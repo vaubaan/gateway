@@ -29,6 +29,16 @@ import {
   type Slice,
 } from '@vaubaan/shared';
 import { withImmediateTransaction } from '../db.ts';
+import {
+  anyOf,
+  EVERYTHING,
+  inSet,
+  kindPiece,
+  missionScopePiece,
+  NOTHING,
+  type AuditSearchKind,
+  type SqlPiece,
+} from './audit-sql.ts';
 import type { EventScope } from './mission-logs.ts';
 import { InvariantError } from '../errors.ts';
 import type { Iso, Principal, RiskId } from '../types.ts';
@@ -149,7 +159,10 @@ export interface AuditSearch {
     readonly kind: MissionTokenKind;
     readonly holders: readonly string[];
   };
-  readonly kind?: 'call' | 'admin';
+  /** The calls that carried no agent label. Not with `agentLabel`. */
+  readonly unlabelled?: boolean;
+  /** `mission`: the administrative acts and refusals that are a mission's events (`audit-sql.ts`). */
+  readonly kind?: AuditSearchKind;
   /** `ts >= since`. */
   readonly since?: Iso;
   /** `ts < until`. */
@@ -219,7 +232,7 @@ export interface CallTotalsRow {
 }
 
 export interface CallTotalsQuery {
-  /** The missions whose calls are summed: the Timeline's scope (`EventScope`). */
+  /** The missions whose calls are summed: the Overview's scope (`EventScope`). */
   readonly scope: EventScope;
   /** Inclusive lower bound of `ts`. */
   readonly since: Iso;
@@ -527,33 +540,6 @@ const REQUESTS_OF_MISSION = 'SELECT id FROM requests WHERE mission_id';
 const SHARES_OF_ACCOUNT = 'SELECT id FROM shares WHERE account_id';
 
 /**
- * The WHERE clause of `search`: the scope first (what the viewer may see at all), then
- * the filters, then the keyset position. Plain subqueries and `IN` lists only, so the
- * statement is the same on Postgres.
- */
-/** A piece of SQL with the values of its own placeholders, in order. */
-export interface SqlPiece {
-  readonly sql: string;
-  readonly params: readonly string[];
-}
-
-/** `column IN (<subquery>)`: the subquery's values travel with it, wherever it is placed. */
-function inSet(column: string, set: SqlPiece): SqlPiece {
-  return { sql: `${column} IN (${set.sql})`, params: set.params };
-}
-
-/** Pieces joined by `OR`, between parentheses; their values in the same order. */
-function anyOf(pieces: readonly SqlPiece[]): SqlPiece {
-  return {
-    sql: `(${pieces.map((piece) => piece.sql).join(' OR ')})`,
-    params: pieces.flatMap((piece) => piece.params),
-  };
-}
-
-const NOTHING: SqlPiece = { sql: '1 = 0', params: [] };
-const EVERYTHING: SqlPiece = { sql: '1 = 1', params: [] };
-
-/**
  * The visibility rule, as one predicate over `audit` (spec §4.2 "Audit", §8;
  * docs/spec/vaubaan-gateway.md). An entry is in the scope when:
  *
@@ -623,27 +609,9 @@ function scopePredicate(scope: AuditScope): SqlPiece {
 }
 
 /**
- * `<column> IN` the missions of a Timeline scope (`EventScope`): created by the user,
- * of which they are a current member, or every mission. An empty scope matches nothing.
+ * The WHERE clause of `search`: the scope first (what the viewer may see at all), then
+ * the filters, then the keyset position.
  */
-export function missionScopePiece(column: string, scope: EventScope): SqlPiece {
-  const pieces: SqlPiece[] = [];
-  if (scope.allMissions) pieces.push(EVERYTHING);
-  if (scope.missionCreatorUserId !== null) {
-    pieces.push({
-      sql: `${column} IN (SELECT id FROM missions WHERE creator_user_id = ?)`,
-      params: [scope.missionCreatorUserId],
-    });
-  }
-  if (scope.missionMemberUserId !== null) {
-    pieces.push({
-      sql: `${column} IN (SELECT mission_id FROM mission_members WHERE user_id = ? AND removed_at IS NULL)`,
-      params: [scope.missionMemberUserId],
-    });
-  }
-  return pieces.length === 0 ? NOTHING : anyOf(pieces);
-}
-
 function searchStatement(query: AuditSearch): { sql: string; params: (string | number)[] } {
   const where: string[] = [];
   const params: (string | number)[] = [];
@@ -688,6 +656,7 @@ function searchStatement(query: AuditSearch): { sql: string; params: (string | n
   if (query.tool) add('tool = ?', query.tool);
   if (query.decision) add('decision = ?', query.decision);
   if (query.agentLabel) add("kind = 'call' AND agent_label = ?", query.agentLabel);
+  else if (query.unlabelled) add("kind = 'call' AND agent_label IS NULL");
   if (query.tokenHolders) {
     const { kind, holders } = query.tokenHolders;
     if (holders.length === 0) add('1 = 0');
@@ -699,7 +668,10 @@ function searchStatement(query: AuditSearch): { sql: string; params: (string | n
       );
     }
   }
-  if (query.kind) add('kind = ?', query.kind);
+  if (query.kind) {
+    const piece = kindPiece(query.kind);
+    add(piece.sql, ...piece.params);
+  }
   if (query.since) add('ts >= ?', query.since);
   if (query.until) add('ts < ?', query.until);
   if (query.before && query.after) {

@@ -6,9 +6,8 @@
  * holder, the use of each permission in the mission's current period; and,
  * across those missions, what expires soon.
  *
- * Scope: the Timeline's (`eventScopeOf`) — the missions the reader created or
- * is a current member of, every mission for an operator, none for the
- * bootstrap token. An account's owner reads its calls in the Record, not the
+ * Scope: `eventScopeOf` — the missions the reader created or is a current
+ * member of, every mission for an operator, none for the bootstrap token. An account's owner reads its calls in the Record, not the
  * missions that carry it (handbook audit.md). The scope is applied in SQL by
  * each read, never by filtering rows here.
  *
@@ -41,11 +40,10 @@ import { MS_PER_DAY } from '@vaubaan/shared/time';
 import { accountCredentialKind } from '../accounts/mapping';
 import type { MissionState } from '../budget';
 import type { MissionService } from '../missions';
-import type { AccountRecord, CallTotalsRow, MissionRecord, Store } from '../store';
+import type { AccountRecord, CallTotalsRow, EventScope, MissionRecord, Store } from '../store';
 import type { Clock } from '../store/clock';
 import type { AuditViewer } from './query-service';
 import { HolderNames, type MissionLogHolderView } from './mission-log-view';
-import { eventScopeOf } from './timeline';
 
 /** What "expires soon" means, in days, for a mission's end and an account's key. */
 export const EXPIRING_SOON_DAYS = 7;
@@ -439,4 +437,16 @@ export class ActivityOverviewService {
       accountCredentialKind(account, this.deps.credentialKindOf(account.service)) === 'api-key'
     );
   }
+}
+
+/** The missions a viewer reads here: those they created or are a member of; all for an operator. */
+export function eventScopeOf(viewer: AuditViewer): EventScope {
+  if (viewer.kind === 'bootstrap') {
+    return { missionCreatorUserId: null, missionMemberUserId: null, allMissions: false };
+  }
+  return {
+    missionCreatorUserId: viewer.user.id,
+    missionMemberUserId: viewer.user.id,
+    allMissions: viewer.isOperator,
+  };
 }

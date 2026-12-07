@@ -262,7 +262,6 @@ describe.skipIf(!hasBuild())('npm run demo', () => {
     ['/accounts', 'Acme app'],
     ['/waiting', 'Nightly dependency audit'],
     ['/activity/record', 'github__list_pull_requests'],
-    ['/activity/timeline', 'github__list_pull_requests'],
     // What a colleague gave access to is a region of Accounts; so is her Vaubaan account.
     ['/accounts', 'Acme billing'],
     ['/missions', 'Platform management'],
@@ -274,6 +273,14 @@ describe.skipIf(!hasBuild())('npm run demo', () => {
     const html = readable(await response.text());
     expect(html).toContain(ALICE.email);
     expect(html).toContain(seeded);
+  });
+
+  it('answers not found on /activity/timeline: the Record is the one log', async () => {
+    for (const path of ['/activity/timeline', '/activity/timeline?mission=any']) {
+      const response = await browser.get(path);
+      await response.text();
+      expect(response.status, path).toBe(404);
+    }
   });
 
   it('sums the seeded calls on the Overview, bytes included', async () => {

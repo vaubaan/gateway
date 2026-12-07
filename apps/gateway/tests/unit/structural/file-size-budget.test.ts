@@ -22,7 +22,6 @@ const LINE_BUDGET = 800;
 /** Over the budget on 2026-11-28; each number may only go down. */
 const FILE_SIZE_BASELINE: Readonly<Record<string, number>> = {
   'apps/gateway/src/app/(app)/accounts/[id]/account-view.tsx': 1130,
-  'apps/gateway/src/app/(app)/activity/record/page.tsx': 874,
   'apps/gateway/src/app/(app)/missions/new/mission-form.tsx': 934,
   'apps/gateway/src/app/(app)/waiting/request-view.tsx': 1049,
   'apps/gateway/src/lib/missions/mission-edit.ts': 999,
@@ -31,9 +30,8 @@ const FILE_SIZE_BASELINE: Readonly<Record<string, number>> = {
   'apps/gateway/src/server/auth/local-handlers.ts': 836,
   'apps/gateway/src/server/auth/sign-in-providers.ts': 893,
   'apps/gateway/src/server/import-v4/importer.ts': 1095,
-  'apps/gateway/src/server/requests/request-service.ts': 1398,
-  'apps/gateway/src/server/store/repositories/audit.ts': 1186,
-  'apps/gateway/src/server/store/repositories/mission-logs.ts': 865,
+  'apps/gateway/src/server/requests/request-service.ts': 1392,
+  'apps/gateway/src/server/store/repositories/audit.ts': 1158,
   'apps/gateway/src/server/vaubaan/acts.ts': 843,
   'packages/gateway-core/src/pipeline.ts': 1079,
   'packages/plugin-page/src/ServicePage.tsx': 1260,

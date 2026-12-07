@@ -109,8 +109,8 @@ test('the creator edits a running mission, the same key sees it at its next call
   // Same key: a rollback replaces no key, and the repository is the mission's again.
   expect(await readApp()).toMatchObject({ outcome: 'allowed' });
 
-  // The mission's timeline says the change in words.
-  await page.goto(`/activity/timeline?mission=${issued.mission_id}`);
-  await expect(page.getByText('changed the mission').first()).toBeVisible();
+  // The mission's record says the change in words.
+  await page.goto(`/activity/record?mission=${issued.mission_id}`);
+  await expect(page.getByText('changed a mission').first()).toBeVisible();
   await context.close();
 });

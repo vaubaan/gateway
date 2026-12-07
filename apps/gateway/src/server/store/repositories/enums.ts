@@ -110,6 +110,7 @@ export const ADMIN_ACTS = membersOf<AdminAct>({
   'permission-requested': true,
   'approval-granted': true,
   'request-refused': true,
+  'request-expired': true,
   'delegation-granted': true,
   'delegation-revoked': true,
   'group-created': true,

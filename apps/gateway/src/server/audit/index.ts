@@ -16,12 +16,10 @@ import { AuditQueryService } from './query-service';
 import { AuditRetentionSweeper, type SweepTimers } from './retention';
 import { MissionLogViewService } from './mission-log-view';
 import { ActivityOverviewService } from './overview';
-import { ActivityTimelineService } from './timeline';
 
 export interface AuditModule {
   readonly query: AuditQueryService;
   readonly missionLogs: MissionLogViewService;
-  readonly timeline: ActivityTimelineService;
   readonly overview: ActivityOverviewService;
   readonly retention: AuditRetentionSweeper;
 }
@@ -47,7 +45,6 @@ export function createAuditModule(deps: AuditModuleDeps): AuditModule {
       missions: deps.missions,
       clock,
     }),
-    timeline: new ActivityTimelineService({ store: deps.store, clock }),
     overview: new ActivityOverviewService({
       store: deps.store,
       missions: deps.missions,
@@ -115,23 +112,8 @@ export {
   type ParsedPage,
 } from './paging';
 export {
-  ActivityTimelineService,
-  eventScopeOf,
-  NO_TIMELINE_FILTER,
-  parseTimelineQuery,
-  TIMELINE_PAGE_SIZE,
-  TIMELINE_PARAMS,
-  timelineQueryString,
-  type ActivityTimelineDeps,
-  type ParsedTimelineQuery,
-  type TimelineEventView,
-  type TimelineFilters,
-  type TimelineMissionRef,
-  type TimelineOpenRequest,
-  type TimelinePage,
-} from './timeline';
-export {
   ActivityOverviewService,
+  eventScopeOf,
   DEFAULT_OVERVIEW_PERIOD,
   EXPIRING_SOON_DAYS,
   OVERVIEW_PARAMS,

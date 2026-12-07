@@ -204,6 +204,7 @@ export const NO_FILTER = {
   decision: null,
   agentLabel: null,
   tokenHolder: null,
+  unlabelled: false,
   kind: null,
   since: null,
   until: null,

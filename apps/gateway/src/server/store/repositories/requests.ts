@@ -32,7 +32,7 @@ import {
   type RiskEventQuery,
 } from './mission-logs.ts';
 import { createVersionPrimitives } from './mission-versions.ts';
-import { missionScopePiece } from './audit.ts';
+import { missionScopePiece } from './audit-sql.ts';
 
 /**
  * Approval-request arguments sealed ahead of a transaction. The request id is fixed
@@ -126,8 +126,11 @@ export interface RequestDecisionOutcome {
 
 export type RequestDecisionResult<R extends RequestDecisionOutcome> =
   | { readonly status: 'decided'; readonly request: RequestRecord; readonly outcome: R }
-  /** Already granted, refused or expired (an overdue open request is expired here). */
-  | { readonly status: 'not-open'; readonly request: RequestRecord };
+  /**
+   * Already granted, refused or expired. An overdue open request is expired here:
+   * `expired` says this decision is the one that closed it.
+   */
+  | { readonly status: 'not-open'; readonly request: RequestRecord; readonly expired?: true };
 
 export type ClaimDecisionOutcome = RequestDecisionOutcome;
 export type ClaimDecisionResult<R extends ClaimDecisionOutcome> = RequestDecisionResult<R>;
@@ -176,7 +179,7 @@ export interface RequestsRepo extends PermissionRequestsRepo {
   listForMission(missionId: string): Promise<RequestRecord[]>;
   /**
    * How many requests still wait for an answer (open and not past their expiry at
-   * `now`) per mission of a Timeline scope, for Activity's Overview. A mission with
+   * `now`) per mission of a reader's scope, for Activity's Overview. A mission with
    * none has no entry.
    */
   countOpenInScope(scope: EventScope, now: Iso): Promise<Map<string, number>>;
@@ -659,7 +662,9 @@ export function createRequestsRepo(ctx: RepoContext): RequestsRepo {
       throw new InvariantError(`request ${id} is not of kind '${kind}' (kind '${request.kind}')`);
     }
     if (request.state !== 'open') return { status: 'not-open', request };
-    if (request.expiresAt <= now) return { status: 'not-open', request: expireSync(request, now) };
+    if (request.expiresAt <= now) {
+      return { status: 'not-open', request: expireSync(request, now), expired: true };
+    }
     const outcome = apply(request, missionLogs.missionLogOfMission(request.missionId));
     decideOpen.run(outcome.state, now, decidedByUserId, toJson(outcome.decision), id);
     return {

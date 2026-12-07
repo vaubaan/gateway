@@ -1,6 +1,6 @@
 /**
  * `ActivityOverviewService` on an ephemeral instance (spec §4.2 "Activity",
- * Overview): the missions of the Timeline's scope, scoped in SQL, with their
+ * Overview): the missions the reader created or is a member of, scoped in SQL, with their
  * calls, bytes, accounts, key holders, use of the period and what expires
  * soon; and the bytes of a call as the store keeps them (migration 0038).
  */

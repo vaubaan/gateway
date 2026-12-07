@@ -1,16 +1,16 @@
 /**
  * `MissionLogViewService` on an ephemeral instance (spec §4.2 "Mission
  * mission log", §3.3): counters per risk and per period with what is left, gate
- * per risk, open requests by link only, agent labels seen, the timeline.
+ * per risk, open requests by link only, agent labels seen, the latest events;
+ * the whole history, filtered by key holder or agent label, is the Record's.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  AUDIT_PAGE_SIZE,
   LATEST_EVENTS,
-  NO_TIMELINE_FILTER,
-  TIMELINE_PAGE_SIZE,
-  type PagePosition,
-  type TimelineFilters,
+  type AuditEntryView,
+  type AuditFilters,
 } from '../../../src/server/audit';
 import type { MissionRecord } from '../../../src/server/store/types';
 import {
@@ -34,6 +34,12 @@ function fail(): never {
   throw new Error('expected a neighbouring page');
 }
 
+/** A call line of the Record as `[decision, tool, holder, agent label]`; any other line as its act. */
+function lineOf(entry: AuditEntryView): readonly unknown[] {
+  if (entry.kind === 'admin') return [entry.act];
+  return [entry.decision, entry.tool, entry.token?.label ?? null, entry.agent_label];
+}
+
 const byRisk = (a: readonly unknown[], b: readonly unknown[]) =>
   String(a[0]).localeCompare(String(b[0]));
 
@@ -55,6 +61,16 @@ describe('mission log view', () => {
   afterEach(async () => {
     await rig.root.close();
   });
+
+  /** The Record of one mission, as a user reads it. */
+  const record = async (user: typeof rig.seeded.ada, filters: Partial<AuditFilters>) =>
+    (
+      await rig.root.audit.query.search(userViewer(user), {
+        ...NO_FILTER,
+        missionId: mission.id,
+        ...filters,
+      })
+    ).entries;
 
   const view = async (user = rig.seeded.ada, id = mission.id) => {
     const found = await rig.root.audit.missionLogs.get(user, id);
@@ -117,24 +133,18 @@ describe('mission log view', () => {
     // Arguments are shown to nobody.
     expect(JSON.stringify(asBob)).not.toContain(ARGUMENT_MARKER);
 
-    // The Timeline of one holder; a holder with no call lists nothing.
-    const of = async (holder: string) =>
-      rig.root.audit.timeline.search(userViewer(bob), {
-        ...NO_TIMELINE_FILTER,
-        missionId: mission.id,
-        holder,
-      });
-    const ciOnly = await of('named:CI runner');
-    expect(ciOnly.events.map((e) => [e.kind, e.holder?.label])).toEqual([
-      ['call-refused', 'CI runner'],
+    // The Record of one holder; a holder with no call lists nothing.
+    const of = (holder: string) => record(bob, { tokenHolder: holder });
+    expect((await of('named:CI runner')).map(lineOf)).toEqual([
+      ['refused', 'github__create_pull_request', 'CI runner', null],
     ]);
     // A machine key by its name, a member by their email or by the exact form.
-    expect((await of('CI runner')).events).toHaveLength(1);
-    expect((await of(bob.email)).events).toHaveLength(1);
-    expect((await of(`member:${bob.id}`)).events).toHaveLength(1);
-    expect((await of('member:nobody')).events).toEqual([]);
+    expect(await of('CI runner')).toHaveLength(1);
+    expect(await of(bob.email)).toHaveLength(1);
+    expect(await of(`member:${bob.id}`)).toHaveLength(1);
+    expect(await of('member:nobody')).toEqual([]);
     // A name spelled like a member's id is another holder.
-    expect((await of(`named:${bob.id}`)).events).toEqual([]);
+    expect(await of(`named:${bob.id}`)).toEqual([]);
 
     // Removed, the mission is gone for him again.
     await rig.root.missions.team.removeMember(ada, mission.id, bob.id);
@@ -427,7 +437,7 @@ describe('mission log view', () => {
       expect(revoked.label_activity).toEqual([]);
     });
 
-    it('filters the timeline to the calls of one label, or to the unlabelled ones', async () => {
+    it('filters the Record to the calls of one label, or to the calls with no label', async () => {
       await seedCall(rig, mission, { now: t(0), agentLabel: 'planner' });
       await seedCall(rig, mission, { now: t(1), agentLabel: 'coder' });
       await seedCall(rig, mission, { now: t(2) });
@@ -436,116 +446,22 @@ describe('mission log view', () => {
       await seedCall(rig, mission, { ...pr, now: t(4) });
       await seedCall(rig, mission, { ...pr, now: t(5) }); // refused, opens a claim
       await rig.root.missions.service.rotate(rig.seeded.ada, mission.id);
+      const ada = rig.seeded.ada;
 
-      const filtered = async (filters: Partial<TimelineFilters>) =>
-        rig.root.audit.timeline.search(userViewer(rig.seeded.ada), {
-          ...NO_TIMELINE_FILTER,
-          missionId: mission.id,
-          ...filters,
-        });
-
-      const all = await view();
-      expect(all.events.map((e) => e.kind)).toContain('rotation');
-      expect(all.events.map((e) => e.kind)).toContain('request');
-      const whole = await filtered({});
-      expect(whole.events.map((e) => e.id)).toEqual(all.events.map((e) => e.id));
-
-      const coder = await filtered({ agentLabel: 'coder' });
-      expect(coder.events.map((e) => [e.kind, e.tool, e.agent_label])).toEqual([
-        ['call-refused', 'github__create_pull_request', 'coder'],
-        ['call-allowed', 'github__create_pull_request', 'coder'],
-        ['call-allowed', 'github__create_pull_request', 'coder'],
-        ['call-allowed', 'github__get_file', 'coder'],
+      expect((await record(ada, {})).map(lineOf)).toContainEqual(['mission-rotated']);
+      expect((await record(ada, { agentLabel: 'coder' })).map(lineOf)).toEqual([
+        ['refused', 'github__create_pull_request', ada.email, 'coder'],
+        ['allowed', 'github__create_pull_request', ada.email, 'coder'],
+        ['allowed', 'github__create_pull_request', ada.email, 'coder'],
+        ['allowed', 'github__get_file', ada.email, 'coder'],
       ]);
-      expect(coder.older).toBeNull();
-
-      const unlabelled = await filtered({ unlabelled: true });
-      // The request and the rotation carry no label either, but they are not calls.
-      expect(unlabelled.events.map((e) => [e.kind, e.agent_label])).toEqual([
-        ['call-allowed', null],
+      // The rotation carries no label either, but it is not a call.
+      expect((await record(ada, { unlabelled: true })).map(lineOf)).toEqual([
+        ['allowed', 'github__get_file', ada.email, null],
       ]);
-
-      const nobody = await filtered({ agentLabel: 'reviewer' });
-      expect(nobody.events).toEqual([]);
-    });
-
-    it('pages the calls of one label among thousands of events of other labels, in the timeline’s order', async () => {
-      const policy = [{ risk_id: READ, quota: 500, rate_limit: { max: 500, window_seconds: 60 } }];
-      const busy = await issueMission(
-        rig,
-        rig.seeded.ada,
-        githubDraft(rig, {
-          name: 'Busy',
-          accounts: [{ account_id: rig.seeded.github.account.id, policy }],
-        }),
-      );
-      // The mission log is born with a real call; the bulk goes straight through the
-      // repository, which is what fills the label column.
-      const born = await seedCall(rig, busy, { agentLabel: 'scout' });
-      const missionLogId = born.result.mission_log_id;
-      const { missionLogs } = rig.root.store;
-      const bornEvent = (await missionLogs.listRecentEvents(missionLogId, { limit: 1 }))[0];
-      const call = (label: string | null) =>
-        missionLogs.recordEvent(missionLogId, {
-          kind: 'call-allowed',
-          riskId: READ,
-          details: {
-            tool: 'github__get_file',
-            fingerprint: 'sha256:0',
-            risk_ids: [READ],
-            agent_label: label,
-            remaining: {},
-            approval_ids: [],
-          },
-        });
-      // Oldest first: 1 call of `scout` (above), 2 100 calls of others (more than the
-      // 2 000 events the batch scan used to stop at), then a page and two of `scout`
-      // interleaved with other events.
-      const others = 2100;
-      for (let i = 0; i < others; i++) await call(i % 2 === 0 ? 'other' : null);
-      const recent = TIMELINE_PAGE_SIZE + 2;
-      const scoutIds: string[] = [bornEvent?.id ?? ''];
-      for (let i = 0; i < recent; i++) {
-        scoutIds.push((await call('scout')).id);
-        await call('other');
-        await missionLogs.recordEvent(missionLogId, {
-          kind: 'rotation',
-          details: { token_prefix: 'x' },
-        });
-      }
-      const newestFirst = [...scoutIds].reverse();
-      const scout = { ...NO_TIMELINE_FILTER, missionId: busy.id, agentLabel: 'scout' };
-      const ada = userViewer(rig.seeded.ada);
-      const read = (position: PagePosition | null) =>
-        rig.root.audit.timeline.search(ada, scout, position);
-
-      const first = await read(null);
-      expect(first.events).toHaveLength(TIMELINE_PAGE_SIZE);
-      expect(first.events.map((e) => e.id)).toEqual(newestFirst.slice(0, TIMELINE_PAGE_SIZE));
-      expect(first.events.every((e) => e.agent_label === 'scout')).toBe(true);
-      expect(first.older).not.toBeNull();
-
-      // "Older" is the rest, the call the mission log was born with included: nothing is
-      // skipped behind the 2 100 events of other labels, and nothing is listed twice.
-      const second = await read({ direction: 'older', from: first.older ?? fail() });
-      expect(second.events.map((e) => e.id)).toEqual(newestFirst.slice(TIMELINE_PAGE_SIZE));
-      expect(second.events).toHaveLength(3);
-      expect(second.older).toBeNull();
-      // "Newer" from there is the first page again.
-      const back = await read({ direction: 'newer', from: second.newer ?? fail() });
-      expect(back.events.map((e) => e.id)).toEqual(first.events.map((e) => e.id));
-      expect(back.newer).toBeNull();
-
-      // The unlabelled calls are a filter of their own; the rotations are not calls.
-      const unlabelled = await rig.root.audit.timeline.search(ada, {
-        ...NO_TIMELINE_FILTER,
-        missionId: busy.id,
-        unlabelled: true,
-      });
-      expect(unlabelled.events).toHaveLength(TIMELINE_PAGE_SIZE);
-      expect(unlabelled.events.every((e) => e.kind === 'call-allowed' && !e.agent_label)).toBe(
-        true,
-      );
+      // A label wins over "no label": the two exclude each other.
+      expect(await record(ada, { agentLabel: 'planner', unlabelled: false })).toHaveLength(1);
+      expect(await record(ada, { agentLabel: 'reviewer' })).toEqual([]);
     });
   });
 
@@ -667,7 +583,7 @@ describe('mission log view', () => {
     expect(JSON.stringify(events)).not.toContain(ARGUMENT_MARKER);
   });
 
-  it('keeps the latest events, and pages the whole timeline in the Activity by keyset', async () => {
+  it('keeps the latest events; the whole history is the Record of the mission', async () => {
     const policy = [{ risk_id: READ, quota: 500, rate_limit: { max: 500, window_seconds: 60 } }];
     const busy = await issueMission(
       rig,
@@ -677,28 +593,23 @@ describe('mission log view', () => {
         accounts: [{ account_id: rig.seeded.github.account.id, policy }],
       }),
     );
-    const total = TIMELINE_PAGE_SIZE + 5;
+    const total = AUDIT_PAGE_SIZE + 5;
     for (let i = 0; i < total; i++) await seedCall(rig, busy);
 
     const latest = await view(rig.seeded.ada, busy.id);
     expect(latest.events).toHaveLength(Math.min(total, LATEST_EVENTS));
 
     const ada = userViewer(rig.seeded.ada);
-    const filters = { ...NO_TIMELINE_FILTER, missionId: busy.id };
-    const first = await rig.root.audit.timeline.search(ada, filters);
-    expect(first.events).toHaveLength(TIMELINE_PAGE_SIZE);
-    expect(first.events).toEqual(
-      latest.events
-        .slice(0, TIMELINE_PAGE_SIZE)
-        .map((e) => ({ ...e, mission: { id: busy.id, name: busy.name } })),
-    );
-    const second = await rig.root.audit.timeline.search(ada, filters, {
+    const filters = { ...NO_FILTER, missionId: busy.id, kind: 'call' as const };
+    const first = await rig.root.audit.query.search(ada, filters);
+    expect(first.entries).toHaveLength(AUDIT_PAGE_SIZE);
+    const second = await rig.root.audit.query.search(ada, filters, {
       direction: 'older',
       from: first.older ?? fail(),
     });
-    expect(second.events).toHaveLength(5);
+    expect(second.entries).toHaveLength(5);
     expect(second.older).toBeNull();
-    const ids = [...first.events, ...second.events].map((e) => e.id);
+    const ids = [...first.entries, ...second.entries].map((e) => e.id);
     expect(new Set(ids).size).toBe(total);
   });
 

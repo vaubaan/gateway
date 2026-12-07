@@ -22,19 +22,15 @@ Only the mission's creator answers; a teammate sees whose answer it waits for. T
 
 ## Activity
 
-Three tabs: the Overview, the Record and the Timeline.
+Two tabs: the Overview and the Record.
 
 ### The overview
 
-The home of Activity, one block per mission, over today, the last 7 days or the last 30 days (days in UTC): the calls allowed and refused, the requests waiting for an answer, and the bytes sent to the services and received from them. Open a mission's block for the requests per account, the use of each action against its limit in the mission's current period, and who holds its keys with their share of the calls. Above them, what stops working within 7 days: a mission's end, an account whose pasted key ends, an account the service refused — each with where it is fixed. Every number opens the Record or the Timeline filtered on it. You read the missions you created or are a teammate of; an administrator reads every one. Bytes are counted from the version that introduced the Overview: older calls show none.
+The home of Activity, one block per mission, over today, the last 7 days or the last 30 days (days in UTC): the calls allowed and refused, the requests waiting for an answer, and the bytes sent to the services and received from them. Open a mission's block for the requests per account, the use of each action against its limit in the mission's current period, and who holds its keys with their share of the calls. Above them, what stops working within 7 days: a mission's end, an account whose pasted key ends, an account the service refused — each with where it is fixed. Every number opens the Record filtered on it. You read the missions you created or are a teammate of; an administrator reads every one. Bytes are counted from the version that introduced the Overview: older calls show none.
 
 ### The record
 
-The audit record: one line per call, allowed or refused, and per change a person made, newest first. Filter by period, mission, account, tool, decision, person, key holder, agent and kind; open a line for its key, the permissions it touched and what is left, the fingerprint of its arguments and what the agent was told. You read the missions you created, the ones shared with you and the accounts you own; an administrator reads everything. Arguments are never stored, only their fingerprint. How long lines are kept is the instance's [retention](/docs/operations#audit-retention).
-
-### The timeline
-
-What happened in each mission, newest first, in the words of the mission's own page: calls, requests and their answers, resets, limits, gates and keys. Filter by mission, key holder or agent label (or the calls without one); filters apply as soon as you choose them. You read the missions you created or are a teammate of; an administrator reads every one. Events are kept as long as the record.
+Everything that happened, in one place, newest first: one line per call, allowed or refused, per change a person made, and per event of a mission's life — requests and their answers, a request that expired unanswered, resets, raised limits, gates, keys. A request an agent's call opened is that call's own line, marked asked first or limit reached. Filter by period, mission, account, tool, decision, person, key holder, agent label or the calls without one, and kind — calls, changes or mission events; filters apply as soon as you choose them; open a line for its key, the permissions it touched and what is left, the fingerprint of its arguments and what the agent was told. You read the missions you created, the ones shared with you and the accounts you own; an administrator reads everything. Arguments are never stored, only their fingerprint. How long lines are kept is the instance's [retention](/docs/operations#audit-retention).
 
 ## Reference
 

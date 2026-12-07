@@ -1,6 +1,6 @@
 /**
- * `eventView`, the projection of a mission log event the mission log and the timeline
- * show (spec §4.2 "Mission log"): the named fields of its details and nothing else, so
+ * `eventView`, the projection of a mission log event the activity of a mission
+ * shows (spec §4.2 "Mission log"): the named fields of its details and nothing else, so
  * no argument ever reaches a page; an event with no or malformed details reads without
  * throwing.
  */

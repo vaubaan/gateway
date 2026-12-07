@@ -263,6 +263,7 @@ export class AuditQueryService {
       ...(filters.tool ? { tool: filters.tool } : {}),
       ...(filters.decision ? { decision: filters.decision } : {}),
       ...(filters.agentLabel ? { agentLabel: filters.agentLabel } : {}),
+      ...(filters.unlabelled ? { unlabelled: true } : {}),
       ...(tokenHolders ? { tokenHolders } : {}),
       ...(filters.kind ? { kind: filters.kind } : {}),
       ...(filters.since ? { since: filters.since } : {}),
@@ -370,7 +371,7 @@ async function userIdsOf(users: UserLookup, typed: string): Promise<string[]> {
 }
 
 /**
- * The holder filter as typed, for the Record and the Timeline alike. The exact
+ * The holder filter as typed, as the Record reads it. The exact
  * form (`member:<user id>`, `named:<name>`) is taken as it is. Otherwise an
  * email names a member — a token name never contains `@` (`parseTokenName`) —
  * and anything else the name of a named token. An unknown email yields

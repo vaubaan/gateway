@@ -2,7 +2,7 @@ import { withImmediateTransaction } from '../../db.ts';
 import { NotFoundError } from '../../errors.ts';
 import type { MissionIssuerRecord } from '../../types.ts';
 import { nowIso, type RepoContext } from '../context.ts';
-import { missionScopePiece } from '../audit.ts';
+import { missionScopePiece } from '../audit-sql.ts';
 import type { MissionCore } from './core.ts';
 import { COLUMNS, trustLevelsJsonOf, type IssuerRow, type MissionRow } from './rows.ts';
 import type { MissionsRepo } from './types.ts';

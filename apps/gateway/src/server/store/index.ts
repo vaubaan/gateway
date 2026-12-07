@@ -356,8 +356,6 @@ export type {
   ListEventsOptions,
   EventHolder,
   EventScope,
-  EventSearch,
-  MissionEventRecord,
   RiskEventQuery,
   MissionLogsRepo,
   StoredLimits,

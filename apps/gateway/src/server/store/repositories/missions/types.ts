@@ -226,7 +226,7 @@ export interface MissionsRepo {
   listForMember(userId: string): Promise<MissionRecord[]>;
   listForAccount(accountId: string): Promise<MissionRecord[]>;
   /**
-   * The missions of a Timeline scope (`EventScope`: created, current member of, or all)
+   * The missions of a reader's scope (`EventScope`: created, current member of, or all)
    * that Activity's Overview shows: stored `active`, or with a call entry at or after
    * `calledSince`. Oldest first.
    */

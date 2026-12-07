@@ -317,30 +317,23 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   expect(auditHtml).not.toContain(upstream.account_token);
   await snap(page, 'cutover-audit');
 
-  // ── 9. …and in the timeline of the mission ────────────────────────────────
+  // ── 9. …and in the record of the mission, from its page ───────────────────
   await page.goto(`/missions/${missionId}`);
   // The mission says its limit is reached on the gauge of Read (its title says the claim waits).
   await expect(cardOf(page, `GitHub · ${ACCOUNT}`).getByTestId('gauge-read')).toContainText(
     'Limit reached',
   );
   await page.getByRole('link', { name: 'Everything this mission did' }).click();
-  await expect(page).toHaveURL(new RegExp(`/activity/timeline\\?mission=${missionId}$`));
-  const timeline = page.getByTestId('timeline-table').locator('table');
-  const outcome = (words: string) =>
-    timeline.locator('tbody tr').filter({ has: page.getByText(words, { exact: true }) });
-  // The activity holds what was counted: three allowed calls with what was left
-  // after each, the two refusals, and the creator's decision.
-  await expect(outcome('allowed')).toHaveCount(3);
-  await expect(outcome('allowed').last()).toContainText(READ_CODE);
-  await expect(outcome('allowed').last()).toContainText('1 left');
-  await expect(outcome('limit reached')).toHaveCount(2);
-  await expect(outcome('limit reached').first()).toContainText('budget-exhausted');
-  await expect(timeline.locator('tr', { hasText: '+1 given back' })).toContainText(
-    E2E_CUTOVER_USER.email,
-  );
-  // The last refusal opened a claim of its own: the first one is closed.
-  await expect(timeline.getByRole('link', { name: 'Review and answer' }).first()).toBeVisible();
-  await snap(page, 'cutover-timeline');
+  await expect(page).toHaveURL(new RegExp(`/activity/record\\?mission=${missionId}$`));
+  // Its events only: the two refusals on the limit, each the line of the claim it opened,
+  // and the creator's answer that gave one call back.
+  await page.getByRole('button', { name: 'More filters' }).click();
+  await page.getByLabel('Kind').selectOption('mission');
+  await expect(page).toHaveURL(/[?&]kind=mission(&|$)/);
+  await expect(entries.filter({ hasText: 'limit reached' })).toHaveCount(2);
+  await expect(entries.filter({ hasText: 'raised a limit' })).toContainText(E2E_CUTOVER_USER.email);
+  await expect(entries.filter({ hasText: 'created a mission' })).toHaveCount(0);
+  await snap(page, 'cutover-mission-events');
 
   // The activity of the mission: what each permission used, who called.
   await page.goto(`/missions/${missionId}/activity`);

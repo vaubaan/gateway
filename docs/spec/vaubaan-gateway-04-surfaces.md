@@ -253,8 +253,9 @@ the (i) itself never leaves the page.
   not list the creator's requests.
 - **The activity of a mission** — its mission log: what waits, who called this period per key holder and
   per agent label (self-declared, and the page says so), what each permission used, earlier
-  periods' counters. Its events are the Activity's Timeline filtered on the mission, its audit the
-  Record filtered on it; both are linked from it and from the mission.
+  periods' counters. Its events and its audit are the Activity's Record filtered on the mission,
+  linked from it and from the mission; each row of who called links to the Record filtered on that
+  key holder, that agent label, or the calls without one.
 - **Accounts** — mine (alone or through an owning team) with their state; "Shared with you" with each
   account shared with me, whole; the services I can connect. **On an account**, for its owners
   only: who has access; its resources and environment labels; every mission that
@@ -286,19 +287,23 @@ the (i) itself never leaves the page.
   remote for the service. Every permission (`#risk-<id>`) and macro-action (`#macro-<id>`) has an
   anchor, and every permission shown elsewhere links there. The list of services shows each with
   its mark and its plugin's one-line description.
-- **Activity** — three tabs. **Overview**, its home (`/activity`): one block per mission the reader
-  reads on the Timeline, over today, 7 or 30 days — calls allowed and refused, requests waiting,
+- **Activity** — two tabs. **Overview**, its home (`/activity`): one block per mission the reader
+  created or is a teammate of — every mission for an administrator —, over today, 7 or 30 days —
+  calls allowed and refused, requests waiting,
   bytes sent to the services and received from them (counted on every forwarded call, MCP and git;
   older calls carry none); behind each block, the requests per account, the use of each action
   against its limit in the mission's current period (the permission closest to its limit), and the
   key holders with their share of the calls; above them, what stops working within 7 days — a
   mission's end, an account's pasted key ending, an account its service refused — each linked to
-  where it is fixed. Every number opens the Record or the Timeline filtered on it. **Record**: the audit, filtered by period, mission, account, tool,
-  decision, person, key holder, agent label and kind; each line has a detail at its own address;
-  who reads what: §8. **Timeline**: the mission log events (calls, requests and their answers, resets,
-  limits, gates, keys) of the missions I created or am a teammate of — of every mission for an
-  administrator; an account's owner reads its calls in the Record, not the mission logs of the missions
-  that carry it —, filtered by mission, key holder and agent label. Both list newest first, in pages
+  where it is fixed. Every number opens the Record filtered on it. **Record**: the one log — every
+  call, allowed or refused, every change a person made, and every event of a mission's life:
+  requests and their answers, a request that expired unanswered, resets, raised limits, gates,
+  keys, resources a mission created. Each happening is one line: a request an agent's call opened
+  is that refused call's own line ("asked first", "limit reached"). Filtered by period, mission,
+  account, tool, decision, person, key holder, agent label or the calls without one, and kind —
+  calls, changes, or a mission's events; each line has a detail at its own address; who reads
+  what: §8 (a teammate reads a mission's events there; an account's owner reads its calls, not the
+  events of the missions that carry it). Newest first, in pages
   of 50 reached by Newer and Older, the page in the address; a filter applies as soon as it is
   chosen.
 - **Settings** — for everyone: theme; the second factor (enrol, replace, remove after a fresh

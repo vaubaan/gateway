@@ -7,12 +7,10 @@
  * with their share. Above them, what stops working within
  * `EXPIRING_SOON_DAYS`, each with where it is fixed.
  *
- * Who reads what is the service's (`ActivityOverviewService`): the Timeline's
- * scope. Every number links to the Record or the Timeline filtered on it
- * (`overview-model.ts`): the Overview is the entry, the tabs the detail.
- *
- * An older address of `/activity` that carries the Record's filters (when this
- * address was the Record) still opens them on the Record.
+ * Who reads what is the service's (`ActivityOverviewService`): the missions
+ * the reader created or is a member of, all for an administrator. Every number
+ * links to the Record filtered on it (`overview-model.ts`): the Overview is the
+ * entry, the Record the detail.
  */
 import Link from 'next/link';
 
@@ -68,8 +66,8 @@ import ov from './overview.styles';
 import {
   actionUsages,
   overviewHref,
+  missionRecordHref,
   recordHref,
-  timelineHref,
   type OverviewCatalog,
 } from './overview-model';
 
@@ -198,8 +196,9 @@ function MissionBlock({
   const missionPath = `${ROUTES.missions}/${encodeURIComponent(mission.id)}`;
   const state = mission.status === 'orphaned' ? 'orphaned' : mission.state;
   const word = MISSION_STATES[state];
-  // Waiting requests are answered by the creator on their page; a teammate reads them in the timeline.
-  const waitingHref = mission.created_by_viewer ? ROUTES.waiting : timelineHref(mission.id);
+  // Waiting requests are answered by the creator on their page; a teammate reads them in the Record.
+  const missionRecord = missionRecordHref(mission.id);
+  const waitingHref = mission.created_by_viewer ? ROUTES.waiting : missionRecord;
   const accounts = mission.accounts;
   const usePeriod = periodWord(mission.period_seconds);
   return (
@@ -374,12 +373,8 @@ function MissionBlock({
           )}
 
           <p className={ov.links}>
-            <Link href={recordHref({ mission: mission.id, from: since })}>
+            <Link href={missionRecord} data-testid={`overview-record-${mission.id}`}>
               {OVERVIEW_WORDS.record}
-            </Link>
-            {' · '}
-            <Link href={timelineHref(mission.id)} data-testid={`overview-timeline-${mission.id}`}>
-              {OVERVIEW_WORDS.timeline}
             </Link>
           </p>
         </div>
