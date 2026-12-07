@@ -113,9 +113,11 @@ describe('dataModelTrees', () => {
 });
 
 describe('the reference of the shipped plugins', () => {
-  it('has one card per plugin of the registry, in registration order', () => {
+  it('has one card per plugin of the registry, alphabetical by name', () => {
     const cards = serviceCards(registry);
-    expect(cards.map((card) => card.id)).toEqual([...registry.ids]);
+    expect(cards.map((card) => card.id).sort()).toEqual([...registry.ids].sort());
+    const names = cards.map((card) => card.name.toLowerCase());
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'en')));
     for (const card of cards) {
       expect(card.counts.risks).toBeGreaterThan(0);
       expect(card.counts.macro_actions).toBeGreaterThan(0);

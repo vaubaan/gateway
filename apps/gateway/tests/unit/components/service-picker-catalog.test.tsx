@@ -21,20 +21,24 @@ const github = {
 } as unknown as ConnectableService;
 
 describe('the connect picker and the catalog', () => {
-  it('offers the catalog’s plugins not installed here, after the installed ones', () => {
+  it('offers the catalog’s plugins not installed here, in one alphabetical list with the installed ones', () => {
     const html = renderToStaticMarkup(
       <ServicePicker
         services={[github]}
         available={[
           { id: 'notion', released: '0.2.0', name: 'Notion' },
           { id: 'github', released: '5.3.1' },
+          { id: 'asana', released: '0.1.0', name: 'Asana' },
         ]}
       />,
     );
     expect(html).toContain('data-testid="catalog-service-notion"');
     expect(html).toContain('href="/accounts/new/notion"');
     expect(html).not.toContain('catalog-service-github');
-    expect(html.indexOf('service-github')).toBeLessThan(html.indexOf('catalog-service-notion'));
+    const order = [...html.matchAll(/data-testid="(?:catalog-)?service-([a-z]+)"/g)]
+      .map((m) => m[1])
+      .filter((id) => id !== 'picker');
+    expect(order).toEqual(['asana', 'github', 'notion']);
   });
 
   it('draws a catalog plugin with its own mark before it is installed, else its letter', () => {

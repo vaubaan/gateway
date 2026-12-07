@@ -1,11 +1,12 @@
 /**
  * The services an account can be connected to, as a grid of choices: the
  * mark, the name, and how the account is connected in a few words. The list is
- * the plugin registry's (`AccountService.services()`); nothing is
- * enumerated here. A service waits for no administrator, except one connected
+ * the plugin registry's (`AccountService.services()`) and the catalog's, in one
+ * alphabetical list; nothing is enumerated here. A service waits for no administrator, except one connected
  * through an OAuth broker none is configured for: it says it is not configured.
  */
 import { PickCard, PickGrid, ServiceMark, type ServiceMarkIcon } from '@/components/ui';
+import { alphabetical } from '@/lib/alphabetical';
 import { ACCOUNT_WORDS, INSTALL_WORDS } from '@/lib/vocabulary';
 import { NEW_ACCOUNT_PATH, type ConnectableService } from '@/server/accounts';
 
@@ -51,34 +52,48 @@ export function ServicePicker({
   returnTo?: string | null;
 }) {
   const suffix = returnTo ? `?return_to=${encodeURIComponent(returnTo)}` : '';
+  const hrefOf = (id: string) => `${NEW_ACCOUNT_PATH}/${encodeURIComponent(id)}${suffix}`;
+  // One list, installed or from the catalog, alphabetical: a name is found where it is expected.
+  const cards = alphabetical(
+    [
+      ...services.map((service) => ({
+        name: service.displayName,
+        card: (
+          <PickCard
+            key={service.id}
+            href={hrefOf(service.id)}
+            lead={<ServiceMark name={service.displayName} icon={service.icon} />}
+            title={service.displayName}
+            description={
+              service.unavailable !== null
+                ? `${howToConnect(service)} · ${ACCOUNT_WORDS.notConfigured}`
+                : howToConnect(service)
+            }
+            testId={`service-${service.id}`}
+          />
+        ),
+      })),
+      ...available
+        .filter((plugin) => !services.some((service) => service.id === plugin.id))
+        .map((plugin) => ({
+          name: plugin.name ?? plugin.id,
+          card: (
+            <PickCard
+              key={plugin.id}
+              href={hrefOf(plugin.id)}
+              lead={<ServiceMark name={plugin.name ?? plugin.id} icon={plugin.icon ?? null} />}
+              title={plugin.name ?? plugin.id}
+              description={INSTALL_WORDS.fromCatalog}
+              testId={`catalog-service-${plugin.id}`}
+            />
+          ),
+        })),
+    ],
+    (entry) => entry.name,
+  );
   return (
     <PickGrid label="Services" testId="service-picker">
-      {services.map((service) => (
-        <PickCard
-          key={service.id}
-          href={`${NEW_ACCOUNT_PATH}/${encodeURIComponent(service.id)}${suffix}`}
-          lead={<ServiceMark name={service.displayName} icon={service.icon} />}
-          title={service.displayName}
-          description={
-            service.unavailable !== null
-              ? `${howToConnect(service)} · ${ACCOUNT_WORDS.notConfigured}`
-              : howToConnect(service)
-          }
-          testId={`service-${service.id}`}
-        />
-      ))}
-      {available
-        .filter((plugin) => !services.some((service) => service.id === plugin.id))
-        .map((plugin) => (
-          <PickCard
-            key={plugin.id}
-            href={`${NEW_ACCOUNT_PATH}/${encodeURIComponent(plugin.id)}${suffix}`}
-            lead={<ServiceMark name={plugin.name ?? plugin.id} icon={plugin.icon ?? null} />}
-            title={plugin.name ?? plugin.id}
-            description={INSTALL_WORDS.fromCatalog}
-            testId={`catalog-service-${plugin.id}`}
-          />
-        ))}
+      {cards.map((entry) => entry.card)}
     </PickGrid>
   );
 }

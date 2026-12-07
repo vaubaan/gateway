@@ -43,6 +43,7 @@ import {
 } from '../missions/macro-actions';
 import { RISK_KINDS, type RiskKind } from '@vaubaan/policy-engine';
 
+import { alphabetical } from '../alphabetical';
 import { type CatalogRisk } from '../missions/model';
 import { macroActionAnchor, riskAnchor } from './links';
 import { hasSeveralPlanes, OTHER_PLANE, planesOfPatterns, planesOfToolName } from './planes';
@@ -110,11 +111,14 @@ function cardOf(registered: RegisteredPlugin, risks: readonly CatalogRisk[]): Se
   };
 }
 
-/** The shipped plugins, registration order. */
+/** The shipped plugins, alphabetical by name. */
 export function serviceCards(registry: PluginRegistry): ServiceCard[] {
-  return registry
-    .all()
-    .map((registered) => cardOf(registered, enumerateCatalog(registered.plugin.catalog)));
+  return alphabetical(
+    registry
+      .all()
+      .map((registered) => cardOf(registered, enumerateCatalog(registered.plugin.catalog))),
+    (card) => card.name,
+  );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

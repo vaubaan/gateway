@@ -24,6 +24,7 @@ import {
   ServiceMark,
 } from '@/components/ui';
 import type { ServiceMarkIcon } from '@/components/ui';
+import { alphabetical } from '@/lib/alphabetical';
 import { ACTIONS, CARD_WORDS, DOC_PAGES, ROUTES } from '@/lib/vocabulary';
 import type { IssuanceAccount } from '@/lib/missions/model';
 
@@ -68,10 +69,13 @@ export function AccountPicker({
   if (!account) {
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
     // Any account may join, two of one service included (spec §3.1).
-    const offered = context.filter((c) => {
-      const text = `${c.service_label} ${c.display_name}`.toLowerCase();
-      return terms.every((term) => text.includes(term));
-    });
+    const offered = alphabetical(
+      context.filter((c) => {
+        const text = `${c.service_label} ${c.display_name}`.toLowerCase();
+        return terms.every((term) => text.includes(term));
+      }),
+      accountLabel,
+    );
     return (
       <Dialog
         open
