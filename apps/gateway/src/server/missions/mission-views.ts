@@ -185,10 +185,6 @@ export interface MissionOnAccount {
   readonly resource_ids: readonly string[];
   /** True when a set of it takes the resources that later appear in its environment. */
   readonly future: boolean;
-  /** Accepted risks that belong to this account's service. */
-  readonly permissions: number;
-  /** How many of them wait for the creator's approval. */
-  readonly asks_first: number;
   /** Whether the reader may open the mission's own page: its creator, a current member. */
   readonly readable: boolean;
   readonly created_at: Iso8601;

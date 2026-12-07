@@ -432,7 +432,6 @@ function missionFacts(
         : reached.length <= 2
           ? reached.join(', ')
           : count(reached.length, TERMS.resource),
-    `${count(mission.permissions, TERMS.risk)}${mission.asks_first > 0 ? ` · ${formatNumber(mission.asks_first)} ask first` : ''}`,
   ];
   if (mission.state === 'orphaned' && mission.orphan_cause) {
     facts.push(ORPHAN_WORDS[mission.orphan_cause]);

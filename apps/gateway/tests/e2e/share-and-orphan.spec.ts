@@ -237,6 +237,8 @@ test('share two risks, issue within them, revoke the share: the mission is orpha
   await expect(missions).toContainText('Read ines-org');
   await expect(missions).toContainText(E2E_SHARE_TARGET.email);
   await expect(missions.getByRole('link', { name: 'Read ines-org' })).toHaveCount(0);
+  // No permission count or "ask first" tally: the line says who, where and in what state.
+  await expect(missions).not.toContainText(/\d+ permissions?\b|ask first/);
   // Removing is asked first, and says what stops.
   await removeAccess(ines, 1);
   await expect(ines.getByText('Access removed', { exact: true })).toBeVisible();

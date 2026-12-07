@@ -51,8 +51,6 @@ describe('what an owner reads about an account', () => {
         state: 'active',
         exhausted: 0,
         orphan_cause: null,
-        permissions: 2,
-        asks_first: 1,
         readable: true,
       });
       // Bob's mission: named, but its own page is not the owner's to open.
@@ -60,8 +58,6 @@ describe('what an owner reads about an account', () => {
         name: 'Bob reads',
         creator: { id: rig.bob.id, label: 'bob@example.com' },
         state: 'active',
-        permissions: 1,
-        asks_first: 0,
         readable: false,
       });
       // The resources are the explicit ids stored at issuance, all of this account's.

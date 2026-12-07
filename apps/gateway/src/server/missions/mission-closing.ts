@@ -68,9 +68,6 @@ export class MissionClosing {
       const creator = await this.deps.store.users.getById(mission.creatorUserId);
       const membership = await this.lookups.membershipOf(mission, user.id);
       const selection = mission.accounts.find((c) => c.accountId === accountId);
-      // The lines of this account's sets: another account of its service has its own.
-      const sets = new Set(selection?.resourceSets.map((set) => set.id) ?? []);
-      const accepted = mission.policy.filter((entry) => sets.has(entry.resourceSetId));
       listed.push({
         id: mission.id,
         name: mission.name,
@@ -82,8 +79,6 @@ export class MissionClosing {
         part_lost: lost.find((part) => part.accountId === accountId)?.cause ?? null,
         resource_ids: selection?.resourceSets.flatMap((set) => [...set.resourceIds]) ?? [],
         future: selection ? takesFutureResources(selection) : false,
-        permissions: accepted.length,
-        asks_first: accepted.filter((entry) => entry.gate === 'approval').length,
         readable: membership === 'creator' || membership === 'member',
         created_at: mission.createdAt,
       });

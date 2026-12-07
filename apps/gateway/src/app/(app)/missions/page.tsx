@@ -36,7 +36,6 @@ import {
   DOC_PAGES,
   ACTIONS,
   capitalize,
-  count,
   formatNumber,
   issuerName,
   MISSION_LIST_FILTERS,
@@ -95,11 +94,11 @@ function columnsFor(shared: boolean, now: Date): Column<ListedMission>[] {
         mark.tone ? <StatusMark tone={mark.tone}>{mark.label}</StatusMark> : mark.label,
     },
     {
-      id: 'allows',
-      header: 'Allows',
+      id: 'accounts',
+      header: capitalize(TERMS.account.many),
       nowrap: true,
-      cell: ({ mission }) =>
-        `${count(mission.policy.length, TERMS.risk)} · ${count(mission.accounts.length, TERMS.account)}`,
+      // How many accounts it reaches; a count of permissions says nothing at a glance.
+      cell: ({ mission }) => formatNumber(mission.accounts.length),
     },
     {
       id: 'expires',
