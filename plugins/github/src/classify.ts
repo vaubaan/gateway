@@ -187,10 +187,16 @@ function repoSlices(call: Extract<GithubCall, { target: unknown }>): Slice[] {
       return [build(`${repo}.${tail}`)];
     }
     // A run is named by its id alone : its workflow is "any". A job likewise : its run too.
+    case TOOL.getWorkflowRun:
+      return [build(`${repo}.workflow[${ANY}].workflow-run[${call.runId}].R`)];
     case TOOL.listWorkflowJobs:
       return [build(`${repo}.workflow[${ANY}].workflow-run[${call.runId}].job.R`)];
     case TOOL.getJobLogs:
       return [build(`${repo}.workflow[${ANY}].workflow-run[${ANY}].job[${call.jobId}].log.R`)];
+    // Statuses sit under the repository, never under `commit[…]` : `read-code`
+    // spans the subtree of a commit, and they are metadata.
+    case TOOL.listCommitStatuses:
+      return [build(`${repo}.commit-status[${identOrAny(call.ref)}].R`)];
     case TOOL.getBranchProtection:
       return [build(`${repo}.branch-protection[${identOrAny(call.branch)}].R`)];
 

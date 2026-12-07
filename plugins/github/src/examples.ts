@@ -107,7 +107,13 @@ export const githubExamples: ToolSamples = samplesOn([EXAMPLE_REPOSITORY], {
     { args: { ...repo, issue_number: 1, issue_title: 't' }, expectDenied: true },
   ],
   [TOOL.listWorkflows]: [{ args: { ...repo } }],
-  [TOOL.listWorkflowRuns]: [{ args: { ...repo } }, { args: { ...repo, workflow_id: 'ci.yml' } }],
+  [TOOL.listWorkflowRuns]: [
+    { args: { ...repo } },
+    { args: { ...repo, workflow_id: 'ci.yml' } },
+    { args: { ...repo, head_sha: 'a'.repeat(40), event: 'push', branch: 'main' } },
+    { args: { ...repo, head_sha: 'HEAD' }, expectDenied: true },
+  ],
+  [TOOL.getWorkflowRun]: [{ args: { ...repo, run_id: 7 } }],
   [TOOL.listWorkflowJobs]: [
     { args: { ...repo, run_id: 7 } },
     { args: { ...repo, run_id: 7, filter: 'all' } },
@@ -116,6 +122,7 @@ export const githubExamples: ToolSamples = samplesOn([EXAMPLE_REPOSITORY], {
     { args: { ...repo, job_id: 9 } },
     { args: { ...repo, job_id: 9, max_bytes: 1024, tail: true } },
   ],
+  [TOOL.listCommitStatuses]: [{ args: { ...repo, ref: 'a'.repeat(40) } }],
   [TOOL.getBranchProtection]: [{ args: { ...repo, branch: 'main' } }],
   [TOOL.mergePullRequest]: [
     { args: { ...repo, pull_number: 1 } },

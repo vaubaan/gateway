@@ -264,31 +264,43 @@ export async function dispatchGithubTool(
       return data;
     }
     case TOOL.listWorkflowRuns: {
-      const { workflowId, branch } = call;
-      if (workflowId !== undefined) {
-        const { data } = await octokit.rest.actions.listWorkflowRuns({
-          ...repo,
-          workflow_id: workflowId,
-          branch,
-          per_page: perPageOf(args),
-        });
-        return data;
-      }
-      const { data } = await octokit.rest.actions.listWorkflowRunsForRepo({
+      const { workflowId } = call;
+      const filters = {
         ...repo,
-        branch,
-        per_page: perPageOf(args),
-      });
-      return data;
+        branch: call.branch,
+        head_sha: call.headSha,
+        event: call.event,
+        per_page: call.perPage,
+        page: call.page,
+      };
+      const { data } =
+        workflowId !== undefined
+          ? await octokit.rest.actions.listWorkflowRuns({ ...filters, workflow_id: workflowId })
+          : await octokit.rest.actions.listWorkflowRunsForRepo(filters);
+      return runListing(data);
+    }
+    case TOOL.getWorkflowRun: {
+      const { data } = await octokit.rest.actions.getWorkflowRun({ ...repo, run_id: call.runId });
+      return isRecord(data) ? workflowRun(data) : data;
     }
     case TOOL.listWorkflowJobs: {
       const { data } = await octokit.rest.actions.listJobsForWorkflowRun({
         ...repo,
         run_id: call.runId,
         filter: call.filter,
-        per_page: perPageOf(args),
+        per_page: call.perPage,
+        page: call.page,
       });
       return jobListing(data);
+    }
+    case TOOL.listCommitStatuses: {
+      const { data } = await octokit.rest.repos.getCombinedStatusForRef({
+        ...repo,
+        ref: call.ref,
+        per_page: call.perPage,
+        page: call.page,
+      });
+      return combinedStatus(data);
     }
     case TOOL.getBranchProtection: {
       const { data } = await octokit.rest.repos.getBranchProtection({
@@ -426,6 +438,64 @@ function jobListing(data: unknown): unknown {
         status: step.status,
         conclusion: step.conclusion,
       })),
+    })),
+  };
+}
+
+/*
+ * Runs and statuses, cut down to what tells why a run failed and what
+ * chains the next call (ids, the pages). GitHub's payloads carry the repository twice, the actor's profile
+ * and a dozen URLs per item. Read field by field.
+ */
+
+/** GitHub's listing of workflow runs, each cut down as `get_workflow_run` answers it. */
+function runListing(data: unknown): unknown {
+  const body = isRecord(data) ? data : {};
+  return {
+    total_count: body.total_count,
+    workflow_runs: recordsOf(body.workflow_runs).map(workflowRun),
+  };
+}
+
+/** A workflow run : its workflow, attempt, trigger, outcome, head, times and page. */
+function workflowRun(run: Record<string, unknown>): unknown {
+  const head = isRecord(run.head_commit) ? run.head_commit : {};
+  return {
+    id: run.id,
+    name: run.name,
+    display_title: run.display_title,
+    workflow_id: run.workflow_id,
+    path: run.path,
+    run_number: run.run_number,
+    run_attempt: run.run_attempt,
+    event: run.event,
+    status: run.status,
+    conclusion: run.conclusion,
+    head_branch: run.head_branch,
+    head_sha: run.head_sha,
+    head_commit: { id: head.id, message: head.message },
+    pull_requests: recordsOf(run.pull_requests).map((pull) => pull.number),
+    created_at: run.created_at,
+    run_started_at: run.run_started_at,
+    updated_at: run.updated_at,
+    html_url: run.html_url,
+  };
+}
+
+/** The combined status of a commit and the latest status of each context. */
+function combinedStatus(data: unknown): unknown {
+  const body = isRecord(data) ? data : {};
+  return {
+    state: body.state,
+    sha: body.sha,
+    total_count: body.total_count,
+    statuses: recordsOf(body.statuses).map((status) => ({
+      context: status.context,
+      state: status.state,
+      description: status.description,
+      target_url: status.target_url,
+      created_at: status.created_at,
+      updated_at: status.updated_at,
     })),
   };
 }

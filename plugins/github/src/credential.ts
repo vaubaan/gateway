@@ -42,6 +42,7 @@ import {
   type ApiKeyCredentialSpec,
   type AccountContext,
   type CredentialCheck,
+  type TokenPermission,
 } from '@vaubaan/plugin-sdk';
 
 import { GITHUB_API_BASE, githubApiHeaders } from './api.ts';
@@ -60,6 +61,52 @@ export const GITHUB_REPOSITORY_PATTERN = '^[A-Za-z0-9_-]{1,39}/[A-Za-z0-9._-]{1,
 
 /** Where a person manages their fine-grained tokens at GitHub. */
 export const GITHUB_TOKENS_PAGE = 'https://github.com/settings/personal-access-tokens';
+
+/**
+ * The key of each permission in GitHub's link that opens a new fine-grained
+ * token pre-filled (`/settings/personal-access-tokens/new?contents=write…`).
+ * `null` : Metadata, which GitHub adds to every token by itself. A permission
+ * of `permissions.ts` without an entry here makes `newTokenUrl` throw.
+ */
+const TEMPLATE_KEYS: Readonly<Record<string, string | null>> = {
+  Actions: 'actions',
+  Administration: 'administration',
+  'Commit statuses': 'statuses',
+  Contents: 'contents',
+  Issues: 'issues',
+  Metadata: null,
+  'Pull requests': 'pull_requests',
+  Workflows: 'workflows',
+};
+
+/** The name the pre-filled token is given at GitHub (at most 40 characters there). */
+const NEW_TOKEN_NAME = 'Vaubaan';
+const NEW_TOKEN_DESCRIPTION = 'Vaubaan gateway: one repository, the permissions its tools use';
+
+/**
+ * GitHub's page for a new fine-grained token, its name, description and
+ * permissions already set from `permissions` (`read` → `read`, `read-write` →
+ * `write`). The repository cannot be pre-set : GitHub has no parameter for it.
+ */
+export function newTokenUrl(permissions: readonly TokenPermission[]): string {
+  const params = [
+    `name=${encodeURIComponent(NEW_TOKEN_NAME)}`,
+    `description=${encodeURIComponent(NEW_TOKEN_DESCRIPTION)}`,
+  ];
+  for (const permission of permissions) {
+    const key = TEMPLATE_KEYS[permission.name];
+    if (key === undefined) {
+      throw new Error(
+        `github: no key of GitHub's token link for the permission '${permission.name}'`,
+      );
+    }
+    if (key !== null) params.push(`${key}=${permission.access === 'read' ? 'read' : 'write'}`);
+  }
+  return `${GITHUB_TOKENS_PAGE}/new?${params.join('&')}`;
+}
+
+/** The pre-filled new-token page for the permissions the tools use. */
+export const GITHUB_NEW_TOKEN_URL = newTokenUrl(GITHUB_TOKEN_PERMISSIONS);
 
 /** Response header carrying a personal access token's expiry, when GitHub sends it. */
 export const GITHUB_TOKEN_EXPIRATION_HEADER = 'github-authentication-token-expiration';
@@ -88,12 +135,12 @@ export const githubCredential: ApiKeyCredentialSpec = {
       help: 'The one repository of this account, as in its address on GitHub. One account per repository.',
     },
   ],
-  createUrl: GITHUB_TOKENS_PAGE,
+  createUrl: GITHUB_NEW_TOKEN_URL,
   guide: {
     steps: [
       { do: 'Sign in to GitHub as the account the agents will act as.' },
       {
-        do: 'Open the page and start a new fine-grained token.',
+        do: 'Open the link: a new fine-grained token at GitHub, already named and described.',
         path: [
           'Settings',
           'Developer settings',
@@ -101,7 +148,7 @@ export const githubCredential: ApiKeyCredentialSpec = {
           'Fine-grained tokens',
           'Generate new token',
         ],
-        url: GITHUB_TOKENS_PAGE,
+        url: GITHUB_NEW_TOKEN_URL,
       },
       {
         do: 'Choose the organization or the user that owns the repository.',
@@ -112,7 +159,7 @@ export const githubCredential: ApiKeyCredentialSpec = {
         path: ['Repository access', 'Only select repositories'],
       },
       {
-        do: 'Tick every permission below at the access shown; GitHub adds Metadata (read) by itself.',
+        do: 'Check the permissions: the link opens with every one below already set at the access shown. GitHub adds Metadata (read) by itself.',
         path: ['Permissions', 'Repository permissions'],
       },
       {

@@ -36,7 +36,6 @@ const FILE_SIZE_BASELINE: Readonly<Record<string, number>> = {
   'packages/gateway-core/src/pipeline.ts': 1079,
   'packages/plugin-page/src/ServicePage.tsx': 1260,
   'packages/plugin-page/src/page-data.ts': 836,
-  'plugins/github/src/call.ts': 817,
   'plugins/gmail/src/execute.ts': 854,
   'plugins/stripe/src/tools.ts': 825,
   'plugins/supabase/src/classify.ts': 804,

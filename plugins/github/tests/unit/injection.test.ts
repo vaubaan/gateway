@@ -54,6 +54,8 @@ type Kind =
   | 'optBranch'
   | 'segment'
   | 'label'
+  | 'optSha'
+  | 'optEvent'
   | 'number';
 
 /** The hostile values that are legitimate at a position of each kind ; every other one must be refused. */
@@ -72,6 +74,9 @@ const ACCEPTED: Readonly<Record<Kind, readonly string[]>> = {
   segment: ['%2e%2e', '%2f', '..%2f', 'a?x=1#y', ''],
   // A label name : sent in the body, never in a path ; blank, overlong or multi-line refused.
   label: ['..', '.', 'a/../b', 'a/b', '%2e%2e', '%2f', '..%2f', 'a?x=1#y'],
+  // A full commit SHA, an event name : a closed shape ; only "not given" passes.
+  optSha: [''],
+  optEvent: [''],
   number: [],
 };
 
@@ -167,6 +172,27 @@ const POSITIONS: readonly Position[] = [
     args: (v) => ({ ...base, branch: v }),
     paths: () => [`${R}/actions/runs`],
     sent: (v, requests) => expect(requests[0]!.query).toEqual(v === '' ? {} : { branch: v }),
+  },
+  {
+    name: 'list_workflow_runs.head_sha',
+    kind: 'optSha',
+    tool: 'github__list_workflow_runs',
+    args: (v) => ({ ...base, head_sha: v }),
+    paths: () => [`${R}/actions/runs`],
+  },
+  {
+    name: 'list_workflow_runs.event',
+    kind: 'optEvent',
+    tool: 'github__list_workflow_runs',
+    args: (v) => ({ ...base, event: v }),
+    paths: () => [`${R}/actions/runs`],
+  },
+  {
+    name: 'list_commit_statuses.ref',
+    kind: 'revision',
+    tool: 'github__list_commit_statuses',
+    args: (v) => ({ ...base, ref: v }),
+    paths: (v) => [`${R}/commits/${enc(v)}/status`],
   },
   {
     name: 'get_branch_protection.branch',
@@ -327,6 +353,7 @@ const POSITIONS: readonly Position[] = [
       ['github__reply_to_pull_request_comment', 'pull_number', { comment_id: 2, body: 'b' }],
       ['github__reply_to_pull_request_comment', 'comment_id', { pull_number: 1, body: 'b' }],
       ['github__delete_release', 'release_id', {}],
+      ['github__get_workflow_run', 'run_id', {}],
     ] as const
   ).map(([tool, key, extra]): Position => ({
     name: `${tool.slice('github__'.length)}.${key}`,
@@ -456,6 +483,7 @@ describe('identifier positions — numbers', () => {
       for (const [tool, key] of [
         ['github__list_workflow_jobs', 'run_id'],
         ['github__get_job_logs', 'job_id'],
+        ['github__get_workflow_run', 'run_id'],
       ] as const) {
         const at = `${key} ${label(value)}`;
         const args = { ...base, [key]: value };
@@ -472,6 +500,8 @@ describe('identifier positions — numbers', () => {
     expect(sentTo(jobs.fetch).map((r) => r.path)).toEqual([`${R}/actions/runs/42/jobs`]);
     const logs = await run('github__get_job_logs', { ...base, job_id: 7 });
     expect(sentTo(logs.fetch).map((r) => r.path)).toEqual([`${R}/actions/jobs/7/logs`]);
+    const one = await run('github__get_workflow_run', { ...base, run_id: 42 });
+    expect(sentTo(one.fetch).map((r) => r.path)).toEqual([`${R}/actions/runs/42`]);
   });
 });
 

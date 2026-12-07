@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { serializeSlice } from '@vaubaan/plugin-sdk';
 import { mockFetch, refusalText } from '@vaubaan/plugin-sdk/testing';
 
-import { JOB_LOG_DEFAULT_BYTES, JOB_LOG_MAX_BYTES } from '../../src/call.ts';
+import { JOB_LOG_DEFAULT_BYTES, JOB_LOG_MAX_BYTES } from '../../src/ci-call.ts';
 import { classifyGithub } from '../../src/classify.ts';
 import { githubPlugin } from '../../src/index.ts';
 import { readLogWindow } from '../../src/job-logs.ts';

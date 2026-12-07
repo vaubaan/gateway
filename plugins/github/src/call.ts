@@ -25,6 +25,7 @@
 
 import { isList, type Resource } from '@vaubaan/plugin-sdk';
 
+import { isCiTool, readCiCall, type CiCall } from './ci-call.ts';
 import { EXCLUDED_TOOLS, SERVICE_ID, TOOL } from './identity.ts';
 
 /** Tools retired by the risk-model spec §7.2 #1. Refused explicitly, even if a client still names them. */
@@ -284,7 +285,7 @@ export interface PageRequest {
 }
 
 /** `per_page` and `page` of a paginated read, or the refusal's wording. */
-function readPage(args: Readonly<Record<string, unknown>>): PageRequest | string {
+export function readPage(args: Readonly<Record<string, unknown>>): PageRequest | string {
   const perPage = optional(args.per_page, (v) => {
     const n = positiveInteger(v);
     return n !== null && n <= MAX_PER_PAGE ? n : null;
@@ -302,24 +303,6 @@ export const MAX_COMMENT_BODY_LENGTH = 65536;
 function commentBody(value: unknown): string | null {
   if (typeof value !== 'string' || value.trim().length === 0) return null;
   return value.length <= MAX_COMMENT_BODY_LENGTH ? value : null;
-}
-
-/** Default of `max_bytes` on `get_job_logs` : 64 KiB, enough for the end of a failed step. */
-export const JOB_LOG_DEFAULT_BYTES = 64 * 1024;
-/** Most bytes of a job log one call returns (1 MiB). */
-export const JOB_LOG_MAX_BYTES = 1024 * 1024;
-
-/** `max_bytes` of `get_job_logs` : an integer from 1 to `JOB_LOG_MAX_BYTES`, or `null`. */
-export function logByteCount(value: unknown): number | null {
-  const n = positiveInteger(value);
-  return n !== null && n <= JOB_LOG_MAX_BYTES ? n : null;
-}
-
-/** The `filter` of `list_workflow_jobs` : the latest attempt of the run, or every attempt. */
-export type JobFilter = 'latest' | 'all';
-
-function jobFilter(value: unknown): JobFilter | null {
-  return value === 'latest' || value === 'all' ? value : null;
 }
 
 export interface FileEntry {
@@ -358,7 +341,10 @@ function isFileEntry(item: unknown): item is FileEntry {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** A repository-scoped call : `target` is one of the mission's repositories. */
-export type RepoCall = { readonly target: RepoTarget } & (
+export type RepoCall = CiCall | NonCiCall;
+
+/** A repository-scoped call other than a CI read (`ci-call.ts`). */
+type NonCiCall = { readonly target: RepoTarget } & (
   | {
       readonly tool:
         | typeof TOOL.listBranches
@@ -416,26 +402,6 @@ export type RepoCall = { readonly target: RepoTarget } & (
       readonly body: string | undefined;
       /** The issue type by name, `null` to remove it ; unchanged when absent. */
       readonly type: string | null | undefined;
-    }
-  | {
-      readonly tool: typeof TOOL.listWorkflowRuns;
-      readonly workflowId: string | number | undefined;
-      /** Filter of the listing, sent in the query string ; not a slice segment. */
-      readonly branch: string | undefined;
-    }
-  | {
-      readonly tool: typeof TOOL.listWorkflowJobs;
-      readonly runId: number;
-      /** Which attempts of the run, sent in the query string ; not a slice segment. */
-      readonly filter: JobFilter | undefined;
-    }
-  | {
-      readonly tool: typeof TOOL.getJobLogs;
-      readonly jobId: number;
-      /** Most bytes of the log returned. */
-      readonly maxBytes: number;
-      /** Keep the end of the log rather than its beginning. */
-      readonly tail: boolean;
     }
   | {
       readonly tool: typeof TOOL.getBranchProtection | typeof TOOL.updateBranchProtection;
@@ -525,6 +491,7 @@ export function readGithubCall(
   // Every other tool needs `owner` + `repo` and must resolve to a resource.
   const target = resolveRepo(args, missionRepos);
   if ('denied' in target) return target;
+  if (isCiTool(tool)) return readCiCall(tool, args, target);
 
   switch (tool) {
     case TOOL.listBranches:
@@ -636,39 +603,6 @@ export function readGithubCall(
       }
       return { tool, target, issueNumber, title, body, type };
     }
-    case TOOL.listWorkflowRuns: {
-      const workflowId = optional(args.workflow_id, workflowRef);
-      if (workflowId === null) {
-        return denied(tool, "'workflow_id' must be a workflow id or a workflow file name");
-      }
-      const branch = optional(args.branch, branchName);
-      if (branch === null) return denied(tool, notABranch(args.branch));
-      return { tool, target, workflowId, branch };
-    }
-    case TOOL.listWorkflowJobs: {
-      const runId = positiveInteger(args.run_id);
-      if (runId === null) return denied(tool, "requires 'run_id', a positive integer");
-      const filter = optional(args.filter, jobFilter);
-      if (filter === null) return denied(tool, "'filter' must be 'latest' or 'all'");
-      return { tool, target, runId, filter };
-    }
-    case TOOL.getJobLogs: {
-      const jobId = positiveInteger(args.job_id);
-      if (jobId === null) return denied(tool, "requires 'job_id', a positive integer");
-      const maxBytes = optional(args.max_bytes, logByteCount);
-      if (maxBytes === null) {
-        return denied(tool, `'max_bytes' must be an integer from 1 to ${JOB_LOG_MAX_BYTES}`);
-      }
-      const tail = optional(args.tail, (v) => (typeof v === 'boolean' ? v : null));
-      if (tail === null) return denied(tool, "'tail' must be true or false");
-      return {
-        tool,
-        target,
-        jobId,
-        maxBytes: maxBytes ?? JOB_LOG_DEFAULT_BYTES,
-        tail: tail ?? false,
-      };
-    }
     case TOOL.getBranchProtection:
     case TOOL.updateBranchProtection: {
       if (!isGiven(args.branch)) return denied(tool, "requires 'branch'");
@@ -775,7 +709,7 @@ function resolveRepo(
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** An argument the caller filled in : `undefined`, `null` and `''` all mean "not given". */
-function isGiven(value: unknown): boolean {
+export function isGiven(value: unknown): boolean {
   return value !== undefined && value !== null && value !== '';
 }
 
@@ -784,7 +718,10 @@ function isGiven(value: unknown): boolean {
  * it fits its grammar, `null` when it was given and does not. A value of the
  * wrong type is not "absent" : it is refused.
  */
-function optional<T>(value: unknown, grammar: (value: unknown) => T | null): T | undefined | null {
+export function optional<T>(
+  value: unknown,
+  grammar: (value: unknown) => T | null,
+): T | undefined | null {
   return isGiven(value) ? grammar(value) : undefined;
 }
 
@@ -801,17 +738,17 @@ function notACanonicalPath(path: unknown): string {
   return `path '${quoted(path)}' must be relative, with no empty, '.' or '..' segment and no backslash`;
 }
 
-function notABranch(branch: unknown): string {
+export function notABranch(branch: unknown): string {
   if (typeof branch === 'string' && isRefSpelling(branch) && refName(branch) !== null) {
     return `branch '${quoted(branch)}' must be a branch name such as 'main', not a ref`;
   }
   return `branch '${quoted(branch)}' is not a branch name`;
 }
 
-function notARevision(key: string, value: unknown): string {
+export function notARevision(key: string, value: unknown): string {
   return `${key} '${quoted(value)}' is not a branch, a tag or a commit`;
 }
 
-function denied(tool: string, message: string): Denied {
+export function denied(tool: string, message: string): Denied {
   return { denied: `tool '${tool}' ${message}` };
 }

@@ -203,6 +203,15 @@ export const githubDataModel: DataModel = {
             'what a step printed, secrets masked by GitHub.',
         },
         {
+          name: 'commit-status',
+          parent: 'repo',
+          cardinalities: ['one', 'unbounded'],
+          description:
+            "A commit's statuses and their combined state, as an external CI or a " +
+            'deployment posted them (`list_commit_statuses`, slice `commit-status[<ref>].R`). ' +
+            'Read-only via tools.',
+        },
+        {
           name: 'branch-protection',
           parent: 'repo',
           cardinalities: ['one', 'bounded'],

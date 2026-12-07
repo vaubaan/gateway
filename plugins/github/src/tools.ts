@@ -326,20 +326,40 @@ export const githubTools: readonly McpToolDeclaration[] = [
   },
   {
     name: TOOL.listWorkflowRuns,
-    description:
-      'List recent workflow runs on the repository (optionally filtered by branch or workflow id).',
+    description: `List recent workflow runs on the repository, newest first, optionally filtered by workflow, branch, head commit or event. Each run gives its id, attempt, event, status, conclusion, head branch and head commit; pass its \`id\` to \`${TOOL.listWorkflowJobs}\`.`,
     inputSchema: {
       type: 'object',
       properties: {
         ...repoArgs,
-        branch: { type: 'string', description: 'Filter to runs on this branch.' },
         workflow_id: {
           type: ['string', 'number'],
           description: 'Filter to runs of a specific workflow (numeric id or filename slug).',
         },
-        per_page: { type: 'number' },
+        branch: { type: 'string', description: 'Filter to runs on this branch.' },
+        head_sha: {
+          type: 'string',
+          description: 'Filter to runs of this commit (its full SHA, 40 hex characters).',
+        },
+        event: {
+          type: 'string',
+          description:
+            'Filter to runs triggered by this event (`push`, `pull_request`, `workflow_dispatch`, `schedule`…).',
+        },
+        ...pageArgs,
       },
       required: ['owner', 'repo'],
+    },
+  },
+  {
+    name: TOOL.getWorkflowRun,
+    description: `Get one workflow run: its workflow, attempt, event, status, conclusion, head branch, head commit, times and page. Pass its \`id\` to \`${TOOL.listWorkflowJobs}\`.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...repoArgs,
+        run_id: { type: 'number', description: 'The workflow run id (from `list_workflow_runs`).' },
+      },
+      required: ['owner', 'repo', 'run_id'],
     },
   },
   {
@@ -355,7 +375,7 @@ export const githubTools: readonly McpToolDeclaration[] = [
           enum: ['latest', 'all'],
           description: 'Jobs of the latest attempt of the run (default) or of every attempt.',
         },
-        per_page: { type: 'number' },
+        ...pageArgs,
       },
       required: ['owner', 'repo', 'run_id'],
     },
@@ -379,6 +399,21 @@ export const githubTools: readonly McpToolDeclaration[] = [
         },
       },
       required: ['owner', 'repo', 'job_id'],
+    },
+  },
+  // Read - statuses of a commit
+  {
+    name: TOOL.listCommitStatuses,
+    description:
+      "List a commit's statuses — the latest of each context, as an external CI or a deployment posted it — and their combined state (`success`, `pending`, `failure`).",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...repoArgs,
+        ref: { type: 'string', description: 'The commit: a SHA, a branch or a tag.' },
+        ...pageArgs,
+      },
+      required: ['owner', 'repo', 'ref'],
     },
   },
   // Read - rules (branch protection)

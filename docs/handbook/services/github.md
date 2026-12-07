@@ -3,12 +3,13 @@ title: GitHub plugin
 tracks:
   - plugins/github/src/
   - plugins/github/README.md
-last_reviewed: 2026-11-25
+last_reviewed: 2026-12-07
 ---
 
 # GitHub plugin — handbook
 
 `@vaubaan/plugin-github`: repositories, pull requests, issues, releases, workflow runs and logs,
+commit statuses,
 and the instance's git remote ([git-remote](../git-remote.md),
 [gateway-as-git-remote](../../decisions/gateway-as-git-remote.md)). One account is one
 repository and a fine-grained personal access token made for it
@@ -19,7 +20,8 @@ env-scoped. Rules common to every plugin: [services README](README.md).
 ## Start here
 
 - [`src/call.ts`](../../../plugins/github/src/call.ts) — every grammar and `readGithubCall`, shared
-  by classify and the dispatcher.
+  by classify and the dispatcher; the CI reads (runs, jobs, logs, statuses) in
+  [`src/ci-call.ts`](../../../plugins/github/src/ci-call.ts).
 - [`src/octokit-dispatch.ts`](../../../plugins/github/src/octokit-dispatch.ts) — checked call →
   Octokit; the merge-base guard.
 - [`src/permissions.ts`](../../../plugins/github/src/permissions.ts) — the one list of token
@@ -44,7 +46,8 @@ env-scoped. Rules common to every plugin: [services README](README.md).
 - **Slices walk the data model** (`data-model.ts`, held by `catalogPathIssues` and
   `assertSlicesOnDataModel`): a job through its run and workflow,
   `workflow[*].workflow-run[<run>].job.R` and `workflow[*].workflow-run[*].job[<job>].log.R`
-  (`[*]`: not in the arguments); the global search under its own root entity `search`
+  (`[*]`: not in the arguments); a commit's statuses under the repository, never under
+  `commit[…]`, which `read-code` spans: `commit-status[<ref>].R` (`read-meta`); the global search under its own root entity `search`
   (`search.code.R`, `search.issues.R`), which is not a resource. An identifier outside the slice
   grammar (`feature/ü`) is `[*]`, never repaired: a branch so written touches both
   `feature-branch-write` and `merge-protected`.
@@ -96,6 +99,14 @@ env-scoped. Rules common to every plugin: [services README](README.md).
 - **Fine-grained token** only: a classic `ghp_` token is refused by the field pattern (it reaches
   every repo with coarse scopes). Permissions to grant: `src/permissions.ts`; they are the hard
   ceiling at GitHub, which matters where a private repo on a free plan has no branch protection.
+  The guide's link (`GITHUB_NEW_TOKEN_URL`) opens GitHub's new-token page with the name, the
+  description and every permission already set, read off `permissions.ts` (`TEMPLATE_KEYS` maps
+  each name to GitHub's key; a name without one fails at load); the repository cannot be set
+  there, the person picks it.
+- **The Checks API takes no fine-grained token**: no check-run, check-suite or annotation endpoint
+  is in GitHub's lists for fine-grained tokens, and the token form has no Checks permission. Check
+  runs and annotations stay out until another way of connecting (a GitHub App); a run's jobs,
+  steps and logs, and a commit's statuses, are read instead.
 - **One repository per account** (ADR one-place-to-authorize-services-token-first, amendment
   2026-11-16): the connect form asks the token and the repository (`repository` field,
   `owner/repo`); the guide asks for **Only select repositories**, that one. The check at paste
@@ -133,15 +144,18 @@ Why the form names the repository. Applies as written only to accounts without o
   `{ scope: 'all' }`; a mission that already names it keeps it (reach is the stored lists). The
   alternative — probing each public repository with a write-shaped call — would cost one request
   per repository per refresh and still prove nothing for read-only grants.
-- The gateway cannot change a token's permissions or revoke it: create a new token and reconnect;
-  delete the old one on GitHub's token settings page.
+- The gateway cannot change a token's permissions or revoke it. Its owner edits a fine-grained
+  token at GitHub (Settings › Developer settings › Fine-grained tokens › the token › Edit): a
+  permission added there serves the next call, same token, no reconnection. Revoking is deleting it
+  there, then connecting a new one.
 
 ## Debug
 
 - "Not connected — GitHub rejected the token" → revoked, expired, or a classic `ghp_` token.
 - "connected a way GitHub no longer offers" → a former GitHub App account: reconnect it with a token
   (same id, same missions).
-- 403 "Resource not accessible by personal access token" → a missing permission; only a git-remote
-  ref move names which.
+- 403 "Resource not accessible by personal access token" → a missing permission: the refused
+  call names the permissions of its tool, read off `permissions.ts`, to add to the same token
+  (`missingPermissionSentence`); a git-remote ref move names those of the push.
 - A merge declined although accepted → the PR targets another branch: call again with its base.
 - Write refused on `github.uncategorized-write` → neither a working prefix nor a protected name.

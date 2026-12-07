@@ -9,6 +9,20 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Added
+
+- **An agent debugs a failing run without leaving its mission** (GitHub plugin 5.6.0; intent
+  let-my-agent-build-and-debug-my-ci): `get_workflow_run` reads one run with its attempt, head
+  branch, head commit, event and conclusion; `list_workflow_runs` also filters by head commit
+  (`head_sha`) and event, pages with `page`, and answers each run cut down the same way;
+  `list_commit_statuses` reads a commit's statuses and their combined state. Each is a read under
+  `github.read-meta` (catalog 18): a mission that reads runs reads them too. The token guide asks
+  Commit statuses (read), and its link opens GitHub's new-token page with the name and every
+  permission already set (the person still picks the repository); a call GitHub refuses for a
+  permission the token lacks names the permission to add to the same token at GitHub, no
+  reconnection, and so does a refused git push. Check runs and their annotations are not read: a
+  fine-grained token cannot call GitHub's Checks API.
+
 ### Changed
 
 - **Each plugin asks exactly the permissions its tools use** (intent

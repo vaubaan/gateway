@@ -10,19 +10,27 @@
 
 import type { TokenPermission } from '@vaubaan/plugin-sdk';
 
+import { HTTP_FORBIDDEN } from './api.ts';
 import { TOOL } from './identity.ts';
 
 export const GITHUB_TOKEN_PERMISSIONS: readonly TokenPermission[] = [
   {
     name: 'Actions',
     access: 'read',
-    tools: [TOOL.listWorkflows, TOOL.listWorkflowRuns, TOOL.listWorkflowJobs, TOOL.getJobLogs],
+    tools: [
+      TOOL.listWorkflows,
+      TOOL.listWorkflowRuns,
+      TOOL.getWorkflowRun,
+      TOOL.listWorkflowJobs,
+      TOOL.getJobLogs,
+    ],
   },
   {
     name: 'Administration',
     access: 'read-write',
     tools: [TOOL.getBranchProtection, TOOL.updateBranchProtection],
   },
+  { name: 'Commit statuses', access: 'read', tools: [TOOL.listCommitStatuses] },
   {
     name: 'Contents',
     access: 'read-write',
@@ -80,3 +88,37 @@ export const GITHUB_TOKEN_PERMISSIONS: readonly TokenPermission[] = [
     tools: [TOOL.createOrUpdateFile, TOOL.pushFiles, TOOL.deleteFile, TOOL.gitPush],
   },
 ];
+
+/**
+ * GitHub's words for a token that lacks a permission: the REST API's
+ * "Resource not accessible by personal access token", and the git push's
+ * "refusing to allow a Personal Access Token to create or update workflow …
+ * without `workflows` permission".
+ */
+const MISSING_PERMISSION_WORDS =
+  /Resource not accessible by personal access token|without [`'"]?workflows[`'"]? permission|refusing to allow a Personal Access Token/i;
+
+/** Whether GitHub refused a call for a permission the token lacks. A 403 for any other reason is not this. */
+export function isMissingPermissionRefusal(status: number | null, message: string): boolean {
+  return (status === null || status === HTTP_FORBIDDEN) && MISSING_PERMISSION_WORDS.test(message);
+}
+
+/** Longest part of GitHub's message the refusal quotes. */
+const MAX_QUOTED_GITHUB_MESSAGE = 200;
+
+/**
+ * What a REST call refused for a missing permission tells: the permissions
+ * of `tool` as GitHub's token page words them (`Commit statuses: Read-only`), to add
+ * to the same token. A fine-grained token is edited in place at GitHub: no
+ * new token, no reconnection.
+ */
+export function missingPermissionSentence(tool: string, githubSaid: string): string {
+  const said = (githubSaid.split('\n')[0] ?? '').slice(0, MAX_QUOTED_GITHUB_MESSAGE);
+  const words = GITHUB_TOKEN_PERMISSIONS.filter((p) => p.tools.includes(tool)).map(
+    (p) =>
+      `${p.name}: ${p.access === 'read' ? 'Read-only' : 'Read and write'}` +
+      (p.name === 'Workflows' ? ' for a change under .github/workflows/' : ''),
+  );
+  const add = words.length > 0 ? words.join(', and ') : 'the permission this call needs';
+  return `${tool} was refused by GitHub for a permission the account's token lacks (GitHub: “${said}”). Add ${add} to the token at GitHub — Settings › Developer settings › Fine-grained tokens › the token › Edit — then call again: the same token keeps working, no reconnection.`;
+}

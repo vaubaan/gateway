@@ -9,6 +9,9 @@ import { describe, expect, test } from 'vitest';
 import { CredentialRefusal, UpstreamAuthError, UpstreamProtocolError } from '@vaubaan/plugin-sdk';
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 
+import { GITHUB_NEW_TOKEN_URL, newTokenUrl } from '../../src/credential.ts';
+import { GITHUB_TOKEN_PERMISSIONS } from '../../src/permissions.ts';
+
 import githubPlugin, {
   expiryOf,
   GITHUB_REPOSITORY_FIELD,
@@ -27,6 +30,40 @@ import {
 const APP_REPO_URL = 'https://api.github.com/repos/acme/app';
 
 describe('github token — the declaration', () => {
+  test('the link opens a new token at GitHub with every permission of the tools already set', () => {
+    const url = new URL(GITHUB_NEW_TOKEN_URL);
+    expect(`${url.origin}${url.pathname}`).toBe(
+      'https://github.com/settings/personal-access-tokens/new',
+    );
+    const params = Object.fromEntries(url.searchParams);
+    expect(params.name).toBe('Vaubaan');
+    expect(params.name!.length).toBeLessThanOrEqual(40);
+    expect(params.description).toMatch(/^Vaubaan gateway/);
+    expect(params).toMatchObject({
+      actions: 'read',
+      administration: 'write',
+      statuses: 'read',
+      contents: 'write',
+      issues: 'write',
+      pull_requests: 'write',
+      workflows: 'write',
+    });
+    // Metadata : GitHub adds it to every token, the link does not name it.
+    expect(params).not.toHaveProperty('metadata');
+    // Every permission of the guide but Metadata is in the link.
+    expect(Object.keys(params)).toHaveLength(2 + GITHUB_TOKEN_PERMISSIONS.length - 1);
+    expect(githubCredential.createUrl).toBe(GITHUB_NEW_TOKEN_URL);
+    expect(githubCredential.guide?.steps.find((s) => s.url !== undefined)?.url).toBe(
+      GITHUB_NEW_TOKEN_URL,
+    );
+  });
+
+  test("a permission without its key in GitHub's link fails the link", () => {
+    expect(() =>
+      newTokenUrl([...GITHUB_TOKEN_PERMISSIONS, { name: 'Checks', access: 'read', tools: [] }]),
+    ).toThrow(/no key of GitHub's token link for the permission 'Checks'/);
+  });
+
   test('the plugin connects with a fine-grained token, the one way', () => {
     expect(githubPlugin.credential).toBe(githubCredential);
     expect(githubCredential.kind).toBe('api-key');

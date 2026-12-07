@@ -37,28 +37,13 @@ import {
 
 import { githubRepoRefs } from './call.ts';
 import { GIT_FETCH_TOOL, GIT_PUSH_TOOL, readGitCall, type GitCall } from './git-call.ts';
-import { HTTP_FORBIDDEN } from './api.ts';
 import { upstream } from './git-credential.ts';
-import { GITHUB_TOKEN_PERMISSIONS } from './permissions.ts';
+import { GITHUB_TOKEN_PERMISSIONS, isMissingPermissionRefusal } from './permissions.ts';
 import { GithubRest, HTTP_UNAUTHORIZED, HTTP_UNPROCESSABLE, refPath } from './git-rest.ts';
 
 /** What the gateway calls itself in the capabilities it sends GitHub. */
 const GIT_AGENT = 'vaubaan-gateway';
 const HTTP_SERVER_ERROR = 500;
-
-/**
- * GitHub's words for a token that lacks a permission: the REST API's
- * "Resource not accessible by personal access token", and the git push's
- * "refusing to allow a Personal Access Token to create or update workflow …
- * without `workflows` permission".
- */
-const MISSING_PERMISSION_WORDS =
-  /Resource not accessible by personal access token|without [`'"]?workflows[`'"]? permission|refusing to allow a Personal Access Token/i;
-
-/** Whether GitHub refused a move for a permission the token lacks. A 403 for any other reason is not this. */
-export function isMissingPermissionRefusal(status: number | null, message: string): boolean {
-  return (status === null || status === HTTP_FORBIDDEN) && MISSING_PERMISSION_WORDS.test(message);
-}
 
 /** Longest part of GitHub's message a refusal quotes. */
 const MAX_QUOTED_GITHUB_MESSAGE = 200;
@@ -66,7 +51,7 @@ const MAX_QUOTED_GITHUB_MESSAGE = 200;
 /** The ref's error when GitHub refused its move for a permission the token lacks. */
 export function refusedForPermissionSentence(githubSaid: string): string {
   const said = (githubSaid.split('\n')[0] ?? '').slice(0, MAX_QUOTED_GITHUB_MESSAGE);
-  return `${GIT_PUSH_TOOL} was refused by GitHub for a permission the account's token lacks (GitHub: “${said}”). The token needs ${pushPermissionWords()}: create a token with them at GitHub and reconnect the account.`;
+  return `${GIT_PUSH_TOOL} was refused by GitHub for a permission the account's token lacks (GitHub: “${said}”). The token needs ${pushPermissionWords()}: add them to the token at GitHub — Settings › Developer settings › Fine-grained tokens › the token › Edit — then push again: the same token keeps working, no reconnection.`;
 }
 
 /** "Contents (read and write), and Workflows (read and write) for a change under .github/workflows/", read off the one declaration. */

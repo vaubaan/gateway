@@ -36,6 +36,7 @@ import { executeGit } from './git-remote.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
 import { readJobLogs } from './job-logs.ts';
 import { dispatchGithubTool, type OctokitLike } from './octokit-dispatch.ts';
+import { isMissingPermissionRefusal, missingPermissionSentence } from './permissions.ts';
 
 /** Repositories per page and page cap of `discoverResources` (GitHub maxes `per_page` at 100). */
 export const DISCOVERY_PAGE_SIZE = 100;
@@ -67,7 +68,7 @@ async function executeRead(
   try {
     return await send(ctx, call, args, githubTokenOf(ctx));
   } catch (e: unknown) {
-    throw asAuthError(e);
+    throw asAuthError(e, call.tool);
   }
 }
 
@@ -97,9 +98,16 @@ function messageOf(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** 401 / 403 from GitHub → `UpstreamAuthError` ; anything else as it is. */
-function asAuthError(e: unknown): unknown {
+/**
+ * 401 / 403 from GitHub → `UpstreamAuthError` ; anything else as it is. A 403
+ * for a permission the token lacks names the permissions of `tool` to add to
+ * the token at GitHub.
+ */
+function asAuthError(e: unknown, tool: string): unknown {
   const status = statusOf(e);
+  if (status === HTTP_FORBIDDEN && isMissingPermissionRefusal(status, messageOf(e))) {
+    return new UpstreamAuthError(missingPermissionSentence(tool, messageOf(e)), status);
+  }
   if (status === 401 || status === HTTP_FORBIDDEN) {
     return new UpstreamAuthError(`github rejected the credential: ${messageOf(e)}`, status);
   }
