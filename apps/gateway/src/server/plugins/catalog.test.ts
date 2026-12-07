@@ -22,8 +22,8 @@ function answering(
 
 describe('the catalog archive of a version', () => {
   it('is the release asset <id>-v<version>.tgz of the catalog repository', () => {
-    expect(catalogArchiveUrl(CATALOG_RELEASES_URL, 'notion', '0.2.0')?.href).toBe(
-      'https://github.com/vaubaan/gateway-plugins/releases/download/notion-v0.2.0/notion-v0.2.0.tgz',
+    expect(catalogArchiveUrl(CATALOG_RELEASES_URL, 'notion', '0.4.0')?.href).toBe(
+      'https://github.com/vaubaan/gateway-plugins/releases/download/notion-v0.4.0/notion-v0.4.0.tgz',
     );
   });
 
@@ -40,7 +40,7 @@ describe('the catalog archive of a version', () => {
 
   it('downloads it with a generic user agent and no credentials', async () => {
     const { fetchImpl, calls } = answering(200, new Uint8Array([1, 2, 3]));
-    const result = await fetchCatalogArchive('notion', '0.2.0', { fetch: fetchImpl });
+    const result = await fetchCatalogArchive('notion', '0.4.0', { fetch: fetchImpl });
     expect(result).toMatchObject({ ok: true, bytes: new Uint8Array([1, 2, 3]) });
     const [call] = calls;
     expect(new Headers(call?.init.headers).get('user-agent')).toBe('vaubaan-gateway');
@@ -52,12 +52,12 @@ describe('the catalog archive of a version', () => {
       await fetchCatalogArchive('notion', '9.9.9', { fetch: answering(404).fetchImpl }),
     ).toMatchObject({ ok: false, code: 'not-in-catalog' });
     expect(
-      await fetchCatalogArchive('notion', '0.2.0', { fetch: answering(503).fetchImpl }),
+      await fetchCatalogArchive('notion', '0.4.0', { fetch: answering(503).fetchImpl }),
     ).toMatchObject({ ok: false, code: 'catalog-unreachable' });
     const throwing = (async () => {
       throw new TypeError('fetch failed');
     }) as typeof fetch;
-    expect(await fetchCatalogArchive('notion', '0.2.0', { fetch: throwing })).toMatchObject({
+    expect(await fetchCatalogArchive('notion', '0.4.0', { fetch: throwing })).toMatchObject({
       ok: false,
       code: 'catalog-unreachable',
     });
@@ -65,7 +65,7 @@ describe('the catalog archive of a version', () => {
 
   it('stops reading past the largest archive a plugin may be', async () => {
     const { fetchImpl } = answering(200, '', { 'content-length': String(17 * 1024 * 1024) });
-    expect(await fetchCatalogArchive('notion', '0.2.0', { fetch: fetchImpl })).toMatchObject({
+    expect(await fetchCatalogArchive('notion', '0.4.0', { fetch: fetchImpl })).toMatchObject({
       ok: false,
       code: 'catalog-unreachable',
     });

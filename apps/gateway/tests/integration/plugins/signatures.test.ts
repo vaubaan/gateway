@@ -2,7 +2,7 @@
  * Who signed a plugin decides whether an instance installs it (ADR
  * plugin-signature-sets-the-trust-level), end to end on a store file:
  *
- *   - an archive the catalog published (`notion-v0.2.0.tgz`, signed by the release workflow of
+ *   - an archive the catalog published (`notion-v0.4.0.tgz`, signed by the release workflow of
  *     vaubaan/gateway-plugins) is "Vaubaan", verified offline, and may replace the image's own;
  *   - an unsigned archive never takes an id of the image, whatever `plugins.allow_unsigned` says;
  *   - a company key's signature is refused until an administrator trusts the key, then shown by
@@ -33,7 +33,7 @@ import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const ACME = join(REPO, 'packages/plugin-sdk/tests/fixtures/acme');
-const NOTION = readFileSync(new URL('../../fixtures/sigstore/notion-v0.2.0.tgz', import.meta.url));
+const NOTION = readFileSync(new URL('../../fixtures/sigstore/notion-v0.4.0.tgz', import.meta.url));
 const ADMIN = { userId: 'user-ops' };
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 
@@ -130,7 +130,7 @@ describe('signatures decide what an instance installs', () => {
     const next = await start();
     expect(next.plugins.entries.find((e) => e.id === 'notion')).toMatchObject({
       origin: 'installed',
-      version: '0.2.0',
+      version: '0.4.0',
       trust: 'vaubaan',
     });
   });
@@ -195,7 +195,7 @@ describe('signatures decide what an instance installs', () => {
     // A new manifest over the changed files: the catalog's signature no longer covers it.
     const { ARCHIVE_MANIFEST_FILE: m } = { ARCHIVE_MANIFEST_FILE };
     const rest = new Map([...files].filter(([path]) => !path.startsWith('vaubaan-manifest')));
-    files.set(m, encode(JSON.stringify(manifestOfFiles(rest, 'notion', '0.2.0'))));
+    files.set(m, encode(JSON.stringify(manifestOfFiles(rest, 'notion', '0.4.0'))));
     expect(await r.pluginInstall.service.upload(packArchive(files), ADMIN)).toMatchObject({
       ok: false,
       code: 'signature-invalid',

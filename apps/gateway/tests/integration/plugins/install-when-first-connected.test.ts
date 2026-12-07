@@ -1,7 +1,7 @@
 /**
  * A catalog plugin installed when a person first connects its service (ADR
  * plugins-installed-when-first-needed), end to end on a store file. The instance starts
- * without notion; the versions feed names notion 0.2.0 and the catalog serves the archive
+ * without notion; the versions feed names notion 0.4.0 and the catalog serves the archive
  * its release workflow signed:
  *
  *   - any person's first connection installs it and loads it at once, no restart: the
@@ -22,13 +22,13 @@ import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
 import { loadInstanceConfig } from '../../../src/server/config';
 import { validEnv } from '../../support/config/testing';
 
-const NOTION = readFileSync(new URL('../../fixtures/sigstore/notion-v0.2.0.tgz', import.meta.url));
+const NOTION = readFileSync(new URL('../../fixtures/sigstore/notion-v0.4.0.tgz', import.meta.url));
 const PERSON = { userId: 'user-ada' };
 const FEED = {
   schema: 1,
   generated_at: '2026-11-18T10:00:00Z',
   gateway: { latest: '2.0.0', prerelease: false },
-  plugins: { notion: { latest: '0.2.0' } },
+  plugins: { notion: { latest: '0.4.0' } },
   advisories: [],
 };
 
@@ -85,9 +85,9 @@ describe('a catalog plugin installed at its first connection', () => {
     const result = await r.pluginInstall.service.installForConnection('notion', PERSON);
     expect(result).toMatchObject({
       ok: true,
-      installed: { pluginId: 'notion', version: '0.2.0', state: 'active', trust: 'vaubaan' },
+      installed: { pluginId: 'notion', version: '0.4.0', state: 'active', trust: 'vaubaan' },
     });
-    expect(r.registry.get('notion')?.plugin.version).toBe('0.2.0');
+    expect(r.registry.get('notion')?.plugin.version).toBe('0.4.0');
     expect((await r.accounts.service.services()).map((s) => s.id)).toContain('notion');
     expect(r.plugins.entries.find((e) => e.id === 'notion')).toMatchObject({
       origin: 'installed',
@@ -110,7 +110,7 @@ describe('a catalog plugin installed at its first connection', () => {
     });
 
     const next = await start();
-    expect(next.registry.get('notion')?.plugin.version).toBe('0.2.0');
+    expect(next.registry.get('notion')?.plugin.version).toBe('0.4.0');
     expect(next.plugins.entries.find((e) => e.id === 'notion')?.origin).toBe('installed');
   });
 
@@ -123,7 +123,7 @@ describe('a catalog plugin installed at its first connection', () => {
         plugins: {
           notion: {
             name: 'Notion',
-            version: '0.2.0',
+            version: '0.4.0',
             sha256: 'a'.repeat(64),
             icon: 'M4 4h16v16H4z',
             iconColor: '#000000',
@@ -134,7 +134,7 @@ describe('a catalog plugin installed at its first connection', () => {
     expect(r.registry.has('notion')).toBe(false);
     expect(r.pluginInstall.service.catalogOffer().find((p) => p.id === 'notion')).toEqual({
       id: 'notion',
-      released: '0.2.0',
+      released: '0.4.0',
       name: 'Notion',
       icon: { path: 'M4 4h16v16H4z', color: '#000000' },
     });

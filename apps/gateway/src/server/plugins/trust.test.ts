@@ -57,16 +57,16 @@ function cosignIdentity(san: string): CatalogIdentity {
 
 describe('the trust level of an archive', () => {
   it('recognises an archive the catalog published as signed by Vaubaan, offline', () => {
-    // notion 0.2.0, as the release workflow of vaubaan/gateway-plugins published it.
-    const archive = readArchive(readFileSync(new URL('notion-v0.2.0.tgz', FIXTURES)));
-    expect(archive.manifest).toMatchObject({ id: 'notion', version: '0.2.0' });
+    // notion 0.4.0, as the release workflow of vaubaan/gateway-plugins published it.
+    const archive = readArchive(readFileSync(new URL('notion-v0.4.0.tgz', FIXTURES)));
+    expect(archive.manifest).toMatchObject({ id: 'notion', version: '0.4.0' });
     expect(trustOf(archive.files, { trustedKeys: [] })).toEqual({ level: 'vaubaan' });
   });
 
   it('refuses the catalog’s signature over a manifest changed since', () => {
-    const files = new Map(readArchive(readFileSync(new URL('notion-v0.2.0.tgz', FIXTURES))).files);
+    const files = new Map(readArchive(readFileSync(new URL('notion-v0.4.0.tgz', FIXTURES))).files);
     const manifest = Buffer.from(files.get(ARCHIVE_MANIFEST_FILE) as Uint8Array).toString('utf8');
-    files.set(ARCHIVE_MANIFEST_FILE, Buffer.from(manifest.replace('0.2.0', '0.2.1')));
+    files.set(ARCHIVE_MANIFEST_FILE, Buffer.from(manifest.replace('0.4.0', '0.4.1')));
     expect(trustOf(files, { trustedKeys: [] })).toMatchObject({ level: 'invalid' });
   });
 

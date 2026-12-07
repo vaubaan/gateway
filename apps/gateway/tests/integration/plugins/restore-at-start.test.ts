@@ -19,7 +19,7 @@ import { validEnv } from '../../support/config/testing';
 import { WITH_NOTION_FIXTURE } from '../../support/plugins/catalog-fixture';
 import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
 
-const NOTION = readFileSync(new URL('../../fixtures/sigstore/notion-v0.2.0.tgz', import.meta.url));
+const NOTION = readFileSync(new URL('../../fixtures/sigstore/notion-v0.4.0.tgz', import.meta.url));
 const WITHOUT_NOTION = REPOSITORY_PLUGINS.filter((plugin) => plugin.id !== 'notion');
 
 describe('a plugin the accounts need, restored at a start', () => {
@@ -83,9 +83,9 @@ describe('a plugin the accounts need, restored at a start', () => {
       return new Response(Buffer.from(NOTION));
     });
     expect(requested).toEqual([
-      'https://github.com/vaubaan/gateway-plugins/releases/download/notion-v0.2.0/notion-v0.2.0.tgz',
+      'https://github.com/vaubaan/gateway-plugins/releases/download/notion-v0.4.0/notion-v0.4.0.tgz',
     ]);
-    expect(r.registry.get('notion')?.plugin.version).toBe('0.2.0');
+    expect(r.registry.get('notion')?.plugin.version).toBe('0.4.0');
     expect(r.plugins.entries.find((e) => e.id === 'notion')).toMatchObject({
       origin: 'installed',
       trust: 'vaubaan',
@@ -103,7 +103,7 @@ describe('a plugin the accounts need, restored at a start', () => {
     const r = await start(WITHOUT_NOTION, async () => new Response(Buffer.from(NOTION)), {
       VAUBAAN_PLUGINS_ENABLED: 'notion',
     });
-    expect(r.registry.get('notion')?.plugin.version).toBe('0.2.0');
+    expect(r.registry.get('notion')?.plugin.version).toBe('0.4.0');
     expect(r.registry.has('github')).toBe(false);
   });
 
