@@ -7,6 +7,7 @@
  * endpoints on RFC 2606 hosts. `accountsHarness()` assembles the
  * module over the `:memory:` store, in-memory ports and a `mockFetch`.
  */
+import { createGroupNames } from '../../../src/server/groups/group-names';
 import {
   createRegistry,
   definePlugin,
@@ -355,6 +356,7 @@ export function accountsHarness(options: HarnessOptions): AccountsHarness {
     fetch: outbound,
     clock: test.clock,
     logger: silentLogger,
+    groupNames: createGroupNames({ signInProviders: async () => [], clock: test.clock }),
   });
   return {
     ...test,

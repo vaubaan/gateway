@@ -11,6 +11,7 @@
  */
 import Link from 'next/link';
 
+import { GroupName } from '@/components/groups/GroupName';
 import styles from '@/components/settings/settings.styles';
 import { NoticeBanner } from '@/components/accounts/parts';
 import {
@@ -123,6 +124,12 @@ export default async function TeamsPage({ searchParams }: { searchParams: PageSe
   const params = await searchParams;
   const notice = await takeNotice(root, principal.sessionId, params);
   const groups = await root.groups.service.list();
+  const namings = new Map(
+    (await root.groupNames.namings(groups.map((view) => view.group))).map((naming, index) => [
+      groups[index]?.group.id,
+      naming,
+    ]),
+  );
   // Local teams first: they are the ones an administrator keeps by hand.
   const ordered = [
     ...groups.filter((view) => view.group.source === 'local'),
@@ -137,21 +144,28 @@ export default async function TeamsPage({ searchParams }: { searchParams: PageSe
       cell: (view) => {
         const open = opened === view.group.id;
         const query = open ? '' : `?${TEAM_PARAM}=${encodeURIComponent(view.group.id)}`;
+        const naming = namings.get(view.group.id);
         return (
           <span className={styles.named}>
-            <Avatar name={view.group.name} kind="team" />
-            {view.group.source === 'local' ? (
+            <Avatar name={naming?.label ?? view.group.name} kind="team" />
+            {view.group.source === 'local' || !naming ? (
               <span className={styles.name}>{view.group.name}</span>
             ) : (
-              <Link
-                href={`${GROUPS_PAGE}${query}`}
-                scroll={false}
-                aria-expanded={open}
-                className={styles.name}
-                data-testid={`team-link-${view.group.name}`}
-              >
-                {view.group.name}
-              </Link>
+              <span className={styles.name}>
+                <GroupName
+                  naming={naming}
+                  wrap={(label) => (
+                    <Link
+                      href={`${GROUPS_PAGE}${query}`}
+                      scroll={false}
+                      aria-expanded={open}
+                      data-testid={`team-link-${view.group.name}`}
+                    >
+                      {label}
+                    </Link>
+                  )}
+                />
+              </span>
             )}
           </span>
         );

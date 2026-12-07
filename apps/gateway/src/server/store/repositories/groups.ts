@@ -1,6 +1,12 @@
 import { withImmediateTransaction } from '../db.ts';
 import { NotFoundError } from '../errors.ts';
-import type { GroupRecord, GroupSource, UserRecord } from '../types.ts';
+import {
+  GROUP_NAME_STATES,
+  type DirectoryNamesRead,
+  type GroupRecord,
+  type GroupSource,
+  type UserRecord,
+} from '../types.ts';
 import { nowIso, parseEnum, placeholders, requireRow, type RepoContext } from './context.ts';
 import { GROUP_SOURCES } from './enums.ts';
 import { userColumns, userRowToRecord, type UserRow } from './users.ts';
@@ -32,13 +38,27 @@ export interface GroupsRepo {
    * everything as it was. Local groups are never touched: a name held by a
    * local group is skipped and returned in `skipped`, and so is a name held by a
    * group another sign-in provider claimed — a group belongs to its sign-in provider.
-   * `provider` is the sign-in provider of the user.
+   * `provider` is the sign-in provider of the user. Every group kept is marked seen now
+   * (`lastSeenAt`).
    */
   syncIdpMemberships(
     userId: string,
     names: readonly string[],
     signInProvider: string,
   ): Promise<{ skipped: string[] }>;
+  /**
+   * Writes what the directory said of the names of the groups `claimed` carries, for the
+   * IdP groups of `signInProvider` only: a group the claim does not carry, or that another
+   * sign-in provider or the operator holds, is never touched, and none is created.
+   * `answered`: a group returned with a name is `read`, one returned without is
+   * `not-readable`, one not returned stays as it was. `refused`: the claimed groups
+   * whose name is still unknown become `not-readable`; a name already read stays.
+   */
+  recordDirectoryNames(
+    signInProvider: string,
+    claimed: readonly string[],
+    read: DirectoryNamesRead,
+  ): Promise<void>;
   /** Idempotent. `true` when the membership was added, `false` when it already existed. */
   addMember(groupId: string, userId: string): Promise<boolean>;
   removeMember(groupId: string, userId: string): Promise<boolean>;
@@ -60,9 +80,25 @@ interface GroupRow {
   source: string;
   sign_in_provider: string | null;
   created_at: string;
+  display_name: string | null;
+  name_read_at: string | null;
+  name_state: string | null;
+  last_seen_at: string | null;
 }
 
-const COLUMNS = 'id, name, source, sign_in_provider, created_at';
+const COLUMN_NAMES = [
+  'id',
+  'name',
+  'source',
+  'sign_in_provider',
+  'created_at',
+  'display_name',
+  'name_read_at',
+  'name_state',
+  'last_seen_at',
+] as const;
+const COLUMNS = COLUMN_NAMES.join(', ');
+const G_COLUMNS = COLUMN_NAMES.map((c) => `g.${c}`).join(', ');
 const USER_COLUMNS = userColumns('u');
 
 function toRecord(row: GroupRow): GroupRecord {
@@ -72,6 +108,12 @@ function toRecord(row: GroupRow): GroupRecord {
     source: parseEnum(GROUP_SOURCES, row.source, 'groups.source'),
     signInProvider: row.sign_in_provider,
     createdAt: row.created_at,
+    ...(row.display_name !== null ? { displayName: row.display_name } : {}),
+    ...(row.name_read_at !== null ? { nameReadAt: row.name_read_at } : {}),
+    ...(row.name_state !== null
+      ? { nameState: parseEnum(GROUP_NAME_STATES, row.name_state, 'groups.name_state') }
+      : {}),
+    ...(row.last_seen_at !== null ? { lastSeenAt: row.last_seen_at } : {}),
   };
 }
 
@@ -100,8 +142,22 @@ export function createGroupsRepo(ctx: RepoContext): GroupsRepo {
     'SELECT COUNT(*) AS n FROM group_members WHERE group_id = ?',
   );
   const ofUser = db.prepare<[string], GroupRow>(
-    `SELECT g.id, g.name, g.source, g.sign_in_provider, g.created_at FROM group_members gm
+    `SELECT ${G_COLUMNS} FROM group_members gm
      JOIN groups g ON g.id = gm.group_id WHERE gm.user_id = ? ORDER BY g.name`,
+  );
+
+  const seen = db.prepare<[string, string]>('UPDATE groups SET last_seen_at = ? WHERE id = ?');
+  // Only an IdP group of this sign-in provider that the claim carries is ever named.
+  const ownGroup = `name = ? AND source = 'idp' AND sign_in_provider = ?`;
+  const named = db.prepare<[string, string, string, string]>(
+    `UPDATE groups SET display_name = ?, name_state = 'read', name_read_at = ? WHERE ${ownGroup}`,
+  );
+  const unnamed = db.prepare<[string, string, string]>(
+    `UPDATE groups SET name_state = 'not-readable', name_read_at = ? WHERE ${ownGroup}`,
+  );
+  const refused = db.prepare<[string, string, string]>(
+    `UPDATE groups SET name_state = 'not-readable', name_read_at = ?
+     WHERE ${ownGroup} AND (name_state IS NULL OR name_state = 'not-readable')`,
   );
 
   function requireGroup(id: string): GroupRecord {
@@ -142,6 +198,7 @@ export function createGroupsRepo(ctx: RepoContext): GroupsRepo {
             continue;
           }
           addMemberStmt.run(group.id, userId, now);
+          seen.run(now, group.id);
           kept.push(group.id);
         }
         const stale = kept.length > 0 ? ` AND group_id NOT IN (${placeholders(kept.length)})` : '';
@@ -150,6 +207,21 @@ export function createGroupsRepo(ctx: RepoContext): GroupsRepo {
              AND group_id IN (SELECT id FROM groups WHERE source = 'idp')${stale}`,
         ).run(userId, ...kept);
         return { skipped };
+      });
+    },
+    async recordDirectoryNames(signInProvider, claimed, read) {
+      const now = nowIso(ctx);
+      withImmediateTransaction(db, () => {
+        for (const name of new Set(claimed)) {
+          if (read.kind === 'refused') {
+            refused.run(now, name, signInProvider);
+            continue;
+          }
+          if (!read.names.has(name)) continue;
+          const displayName = read.names.get(name) ?? null;
+          if (displayName === null) unnamed.run(now, name, signInProvider);
+          else named.run(displayName, now, name, signInProvider);
+        }
       });
     },
     async getById(id) {

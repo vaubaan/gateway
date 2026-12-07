@@ -82,8 +82,9 @@ in the interface, the code, the store and the protocol:
 - **User** — a human authenticated by a sign-in provider, identified by (issuer, subject), displayed
   by email. **Identities never merge by email**: one person through two sign-in providers is two users.
 - **Group** — a named set of users, from sign-in provider claims or else a local table kept by the operator;
-  names are unique across both sources, and a group is never deleted. Can own an account and be
-  the target of a share; never creates a mission.
+  names are unique across both sources, and a group is never deleted. A group from Microsoft
+  Entra ID shows the name its directory gives, read at a member's sign-in. Can own an account and
+  be the target of a share; never creates a mission.
 - **Principal** — a user or a group, where a rule applies to both.
 - **Vaubaan account** — a user's own account of the `vaubaan` plugin, the gateway's management
   tools as a service: created in one click, holding no secret, owned by that user alone and never

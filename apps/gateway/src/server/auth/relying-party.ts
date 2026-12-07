@@ -16,8 +16,10 @@
 import * as oidc from 'openid-client';
 
 import { errorMessage } from '../config/errors';
-import { issuerKey, type OidcSignInProvider } from '../config/sign-in';
+import { entraTenantOf, issuerKey, type OidcSignInProvider } from '../config/sign-in';
+import type { DirectoryNamesRead } from '../store/types';
 import type { RawClaims } from './claims';
+import { readEntraGroupNames } from './entra-group-names';
 import { LoginError } from './errors';
 
 export const CALLBACK_PATH = '/auth/callback';
@@ -62,6 +64,12 @@ export interface FinishedLogin {
   readonly userinfoFailed: boolean;
   /** Problems for the server log (the userinfo failure and its cause). */
   readonly warnings: readonly string[];
+  /**
+   * An Entra ID issuer: what Microsoft Graph said of the names of the person's groups,
+   * read with the sign-in's access token (`entra-group-names.ts`). Absent: another issuer,
+   * or Graph never answered.
+   */
+  readonly directoryNames?: DirectoryNamesRead;
 }
 
 export interface OidcRelyingParty {
@@ -96,6 +104,16 @@ export function callbackUrl(publicUrl: URL, signInProviderId: string): URL {
 }
 
 export function createRelyingPartyFactory(options: RelyingPartyOptions): RelyingPartyFactory {
+  // The Graph read of an Entra sign-in goes the way the relying party's requests go.
+  const graphFetch: CustomFetch =
+    options.fetch ??
+    ((url, init) =>
+      fetch(url, {
+        method: init.method,
+        headers: init.headers,
+        redirect: init.redirect,
+        signal: init.signal,
+      }));
   // single-process only — a discovery cache; every replica rediscovers for itself.
   const configurations = new Map<string, Promise<oidc.Configuration>>();
 
@@ -179,8 +197,21 @@ export function createRelyingPartyFactory(options: RelyingPartyOptions): Relying
               warnings.push(`userinfo request failed: ${errorMessage(err)}`);
             }
           }
+          // An Entra ID group is an object id in the claim: its name is read with the
+          // token the sign-in just got, which goes no further than this call.
+          let directoryNames: DirectoryNamesRead | undefined;
+          if (entraTenantOf(settings.issuer) !== null) {
+            const names = await readEntraGroupNames(tokens.access_token, graphFetch);
+            directoryNames = names.read;
+            warnings.push(...names.warnings);
+          }
           // ID token claims win: they are signed by the issuer and bound to the nonce.
-          return { claims: { ...userinfo, ...idToken }, userinfoFailed, warnings };
+          return {
+            claims: { ...userinfo, ...idToken },
+            userinfoFailed,
+            warnings,
+            ...(directoryNames ? { directoryNames } : {}),
+          };
         },
       };
     },

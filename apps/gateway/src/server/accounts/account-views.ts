@@ -2,6 +2,7 @@
  * What the account service takes and returns: its inputs, results and the views the pages and
  * the API read (`service.ts` re-exports every one). Types only.
  */
+import type { GroupNames } from '../groups/group-names';
 import type { CredentialKind } from '@vaubaan/shared';
 import type {
   AccountSetting,
@@ -375,6 +376,8 @@ export interface AccountServiceDeps {
    * joins or leaves a mission (tests of the connect flows alone).
    */
   readonly futureResources?: Pick<FutureResources, 'snapshot' | 'settle'>;
+  /** How an owner group is named to a person (`root.groupNames`). */
+  readonly groupNames: Pick<GroupNames, 'text'>;
 }
 
 /** What "check now" on a mission found (`AccountService.checkForMission`). */

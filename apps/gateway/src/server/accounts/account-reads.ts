@@ -220,9 +220,12 @@ export class AccountReads {
   }
 
   private async ownerLabel(account: AccountRecord): Promise<string> {
+    if (account.owner.kind === 'group') {
+      const group = await this.deps.store.groups.getById(account.owner.id);
+      return group ? `group ${await this.deps.groupNames.text(group)}` : 'unknown group';
+    }
     const owner = await accountOwnerOf(this.deps.store, account);
-    if (owner.kind === 'user') return owner.name ?? 'unknown user';
-    return owner.name === null ? 'unknown group' : `group ${owner.name}`;
+    return owner.name ?? 'unknown user';
   }
 }
 

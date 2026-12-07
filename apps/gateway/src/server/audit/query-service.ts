@@ -15,6 +15,7 @@
  * owner of its account — and to nobody who reads the entry only as a
  * member or as an operator (`standingOn`).
  */
+import type { GroupNames } from '../groups/group-names';
 import {
   BOOTSTRAP_ACTOR_ID,
   BOOTSTRAP_ACTOR_LABEL,
@@ -157,6 +158,8 @@ export interface AuditQueryDeps {
     Store,
     'audit' | 'missions' | 'accounts' | 'users' | 'shares' | 'groups' | 'requests'
   >;
+  /** How a group is named to a person (`root.groupNames`). */
+  readonly groupNames: Pick<GroupNames, 'text'>;
 }
 
 /** The store scope of a viewer. Exported for the tests of the rule itself. */
@@ -271,7 +274,7 @@ export class AuditQueryService {
       ...keysetOf(position),
     });
     const { shown, older, newer } = pageOf(records, pageSize, position);
-    const names = new NameCache(this.deps.store);
+    const names = new NameCache(this.deps.store, this.deps.groupNames);
     const entries: AuditEntryView[] = [];
     for (const record of shown) entries.push(await toView(record, names, viewer));
     return { entries, older, newer };
@@ -309,7 +312,7 @@ export class AuditQueryService {
    * names them. Called for the one line a person opened, not for a page of lines.
    */
   async changeNames(entry: AuditAdminView): Promise<Readonly<Record<string, string>>> {
-    const names = new NameCache(this.deps.store);
+    const names = new NameCache(this.deps.store, this.deps.groupNames);
     const found: Record<string, string> = {};
     const put = (id: unknown, name: string | null | undefined): void => {
       if (typeof id === 'string' && name) found[id] = name;
@@ -396,7 +399,10 @@ class NameCache {
   private readonly emails = new Map<string, Promise<string | null>>();
   private readonly labels = new Map<string, Promise<string | null>>();
 
-  constructor(private readonly store: AuditQueryDeps['store']) {}
+  constructor(
+    private readonly store: AuditQueryDeps['store'],
+    private readonly groupNames: AuditQueryDeps['groupNames'],
+  ) {}
 
   /** The mission row, or `null` when it no longer exists. */
   missionRecord(id: string): Promise<MissionRecord | null> {
@@ -445,11 +451,10 @@ class NameCache {
   }
 
   group(id: string): Promise<string | null> {
-    return memo(
-      this.labels,
-      `group:${id}`,
-      async () => (await this.store.groups.getById(id))?.name ?? null,
-    );
+    return memo(this.labels, `group:${id}`, async () => {
+      const group = await this.store.groups.getById(id);
+      return group ? this.groupNames.text(group) : null;
+    });
   }
 
   /** A resource of an account, as its owner named it; else its ref. */

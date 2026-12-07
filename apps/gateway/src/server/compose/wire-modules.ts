@@ -22,6 +22,7 @@ import type { PasswordHasher } from '../crypto/password';
 import { createExecutionModule, type ExecutionModule } from '../execution';
 import { createGitModule, gitRemoteUrl, type GitModule } from '../git';
 import { createGroupsModule, type GroupsModule } from '../groups';
+import { createGroupNames, type GroupNames } from '../groups/group-names';
 import { createInstanceModule, type InstanceModule } from '../instance';
 import { collectOpsStats, createInstanceLimits, type InstanceLimits } from '../limits';
 import { createMasterKeyModule, type MasterKeyModule } from '../master-key';
@@ -44,7 +45,7 @@ import { createSharesModule, type SharesModule } from '../shares';
 import { createUsersModule, type UsersModule } from '../users';
 import { createTelemetryModule, type TelemetryModule } from '../telemetry';
 import type { Store } from '../store';
-import type { Clock } from '../store/clock';
+import { systemClock, type Clock } from '../store/clock';
 import type { CacheClient, RateLimiter, SessionStore } from './ports';
 import { vaubaanPluginsOf, wireVaubaanPlugin, type VaubaanPluginModule } from './vaubaan';
 
@@ -102,6 +103,8 @@ export interface RootModules {
   readonly shares: SharesModule;
   /** Local groups kept by the operator. */
   readonly groups: GroupsModule;
+  /** How a group is named to a person: an Entra ID group by the name its directory gives. */
+  readonly groupNames: GroupNames;
   /** Missions: authority, preview / issue / rotate / revoke, bootstrap kit. */
   readonly missions: MissionsModule;
   /** Requests to the creator: inbox, claim decisions, expiry sweeper, request URL. */
@@ -253,6 +256,10 @@ export async function wireModules(
     },
   });
   await settleAdministrators(auth, config);
+  const groupNames = createGroupNames({
+    signInProviders: () => auth.signInProviders.views(),
+    clock: deps.clock ?? systemClock,
+  });
   const missions = createMissionsModule({
     config,
     store,
@@ -282,6 +289,7 @@ export async function wireModules(
     notifications: notifications.events,
     refreshTimers: deps.refreshTimers,
     reach: authority.service,
+    groupNames,
   });
   // The accounts refresh themselves, hourly and when a page shows one stale; stopped
   // before the store closes (the refreshes in progress finish).
@@ -297,6 +305,7 @@ export async function wireModules(
     authenticator: auth.authenticator,
     sessions,
     logger,
+    groupNames,
   });
   const groups = createGroupsModule({
     config,
@@ -329,6 +338,7 @@ export async function wireModules(
     missions: missions.service,
     credentialKindOf: (service) => registry.get(service)?.plugin.credential.kind ?? null,
     logger,
+    groupNames,
   });
   opened.push(() => audit.retention.stop());
   await audit.retention.start();
@@ -475,6 +485,7 @@ export async function wireModules(
     authority,
     shares,
     groups,
+    groupNames,
     missions,
     requests,
     audit,

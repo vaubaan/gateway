@@ -11,6 +11,7 @@ import type { AuthorityService, MissionGrounds } from '../authority';
 import type { SessionStore } from '../compose/ports';
 import type { InstanceConfig } from '../config/types';
 import type { AccountsModule } from '../accounts';
+import type { GroupNames } from '../groups/group-names';
 import type { Logger } from '../logging';
 import type { Store } from '../store';
 import { systemClock, type Clock } from '../store/clock';
@@ -30,6 +31,8 @@ export interface SharesModuleDeps {
   readonly sessions: SessionStore;
   readonly logger: Logger;
   readonly clock?: Clock;
+  /** How a group is named to a person (`root.groupNames`). */
+  readonly groupNames: Pick<GroupNames, 'text' | 'namings'>;
 }
 
 export interface SharesModule {
@@ -49,6 +52,7 @@ export function createSharesModule(deps: SharesModuleDeps): SharesModule {
     audit: deps.store.auditWriter,
     clock: deps.clock ?? systemClock,
     logger,
+    groupNames: deps.groupNames,
   });
   const pending = new PendingShareStore(deps.sessions);
   const handlers = createShareHandlers({

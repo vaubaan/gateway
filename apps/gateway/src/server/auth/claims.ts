@@ -24,6 +24,7 @@
  * with a message for the operator; nothing is written.
  */
 import type { IdpClaimMapping } from '../config/types';
+import type { DirectoryNamesRead } from '../store/types';
 import { LoginError } from './errors';
 
 export type RawClaims = Readonly<Record<string, unknown>>;
@@ -53,6 +54,12 @@ export interface IdentityClaims {
    * any: `mfa` says the sign-in provider asked a second factor. Absent: it says nothing.
    */
   readonly amr?: readonly string[];
+  /**
+   * Entra ID: what Microsoft Graph said of the names of the groups, read at this sign-in
+   * (`entra-group-names.ts`); the sign-in writes it for the groups of `groups` only.
+   * Absent: another sign-in provider, or Graph never answered.
+   */
+  readonly directoryNames?: DirectoryNamesRead;
 }
 
 const GROUP_DELIMITERS = /[\s,;]+/;

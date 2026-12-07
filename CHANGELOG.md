@@ -11,6 +11,18 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Added
 
+- **A team from Microsoft Entra ID shows its name, not its object id** (intent
+  bring-my-team-onto-vaubaan, "See my directory's teams by their names"; migration 0047): at
+  each member's sign-in through an Entra ID tenant, the gateway reads the names of the groups the
+  claim carries from Microsoft Graph, with the access token the sign-in already gets: no new
+  scope, nothing to configure. The share dialog, an account's owner, the administrators' group,
+  the Teams page, the activity and the sign-in page name the group by that name, its id in the
+  tooltip. A group Graph gives no name for (the tenant has not granted GroupMember.Read.All)
+  shows its id with "name not readable" and a link to the handbook step that grants it; one no
+  member has signed in with since shows "name not read yet"; one no member carried at sign-in
+  for 30 days says "not seen at sign-in since <date>". A Graph read that fails is a warning in
+  the log: the sign-in goes on and the last name read stays. Untested against a real tenant yet
+  (handbook authentication, "Entra ID group names").
 - **An agent debugs a failing run without leaving its mission** (GitHub plugin 5.6.0; intent
   let-my-agent-build-and-debug-my-ci): `get_workflow_run` reads one run with its attempt, head
   branch, head commit, event and conclusion; `list_workflow_runs` also filters by head commit

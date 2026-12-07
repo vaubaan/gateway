@@ -102,6 +102,31 @@ export async function syncIdpGroups(
   }
 }
 
+/**
+ * Names the claimed groups with what the directory said of them (Entra ID, read at this
+ * sign-in). Only the groups of the claim, never another: a failure is logged and the
+ * sign-in goes on, with the names as they were.
+ */
+async function recordDirectoryNames(
+  deps: Pick<LoginDeps, 'store' | 'logger'>,
+  claims: IdentityClaims,
+  signInProviderId: string,
+): Promise<void> {
+  if (!claims.directoryNames) return;
+  try {
+    await deps.store.groups.recordDirectoryNames(
+      signInProviderId,
+      claims.groups,
+      claims.directoryNames,
+    );
+  } catch (err) {
+    deps.logger.warn('could not record the names of the directory groups', {
+      sign_in_provider: signInProviderId,
+      err,
+    });
+  }
+}
+
 /** What the sign-in knows besides the identity: which sign-in provider, and who administers. */
 export interface LoginContext {
   readonly signInProviderId: string;
@@ -167,6 +192,7 @@ export async function completeLogin(
     settleFailed(err);
   }
   await syncIdpGroups(deps.store, user.id, claims.groups, deps.logger, context.signInProviderId);
+  await recordDirectoryNames(deps, claims, context.signInProviderId);
   try {
     await membershipsChanged?.();
   } catch (err) {

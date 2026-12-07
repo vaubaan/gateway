@@ -35,6 +35,9 @@ acceptance:
 
 ## Share accounts without handing over a token
 
+The names of Entra ID groups are untested against a real tenant: a Graph refusal leaves them shown
+as "name not readable", and the sign-in goes on.
+
 ### Share an account with a teammate
 
 status: implemented
@@ -52,6 +55,13 @@ anchors: apps/gateway/src/server/missions/mission-closing.ts, apps/gateway/src/a
 relieves: a-mission-on-production-i-know-nothing-about
 delivers: every-mission-on-my-account-named
 spec: ../spec/vaubaan-gateway-02-domain.md#22-definitions
+
+### See my directory's teams by their names
+
+status: implemented
+requires: group, sign-in-provider-idp
+anchors: apps/gateway/src/server/auth/entra-group-names.ts, apps/gateway/src/server/auth/relying-party.ts, apps/gateway/src/server/store/repositories/groups.ts, apps/gateway/src/lib/groups/group-naming.ts, apps/gateway/src/components/groups/GroupName.tsx, apps/gateway/src/server/groups/group-names.ts, apps/gateway/tests/integration/auth/entra-group-names.test.ts, apps/gateway/tests/integration/store/directory-group-names.test.ts
+relieves: teams-i-cannot-recognise
 
 ## Welcome my teammates
 

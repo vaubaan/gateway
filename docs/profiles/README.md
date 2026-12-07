@@ -94,6 +94,7 @@ Pains, most severe first:
 - **My security reviewer says no** (`my-security-reviewer-says-no`) — [Hand my security reviewer one document](../intents/believe-what-the-site-says.md), [Read a third-party security review](../intents/trust-the-gateway-with-my-credentials.md)
 - **Someone who left stays active** (`someone-who-left-stays-active`) — [Stop whoever leaves the company's directory](../intents/bring-my-team-onto-vaubaan.md)
 - **Teammates who land on a mute page** (`teammates-who-land-on-a-mute-page`) — [Welcome an invited teammate](../intents/bring-my-team-onto-vaubaan.md)
+- **Teams I cannot recognise** (`teams-i-cannot-recognise`) — [See my directory's teams by their names](../intents/bring-my-team-onto-vaubaan.md)
 
 Gains:
 

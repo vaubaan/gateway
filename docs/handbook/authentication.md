@@ -7,7 +7,7 @@ tracks:
   - apps/gateway/src/server/crypto/password.ts
   - apps/gateway/src/server/backup/copy.ts
   - apps/gateway/src/app/admin/
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-07
 ---
 
 # Authentication — handbook
@@ -140,7 +140,8 @@ navigate`, a page left open past its session): 303 to `/login?return_to=<the ref
   unknown scopes). Unreadable groups (userinfo failed, claim absent from the
   ID token) refuse the sign-in: syncing "no group" would strip groups, the
   accounts they own and administrator groups. An Entra overage pointer is
-  refused, never followed; Entra sends group object ids.
+  refused, never followed; Entra sends group object ids, named from Graph at sign-in
+  ([Entra ID group names](#entra-id-group-names)).
 - `readCookie` matches the name exactly (no `trim()`: ` __Host-…` is another
   cookie a sibling may plant); a name present twice reads as none.
 - 50 wrong bootstrap tokens revoke the token for good: anyone can close the
@@ -163,6 +164,47 @@ navigate`, a page left open past its session): 303 to `/login?return_to=<the ref
   sign-in provider set up for another host: register the new callback, then
   test.
 - Sign-in buttons are never prefetched: a prefetch starts a sign-in.
+
+## Entra ID group names
+
+Untested against a real tenant: that the sign-in's Graph token can read the groups follows from
+how Entra treats consented permissions; if Graph refuses, the sign-in goes on and the groups show
+"name not readable". Remove this line once a real tenant has confirmed it.
+
+Entra ID's `groups` claim carries object ids, so an Entra group's `name` (what the claims, the
+shares and the admin rule match on) is a GUID. Its name is read by default, at each member's
+sign-in through a sign-in provider whose issuer is an Entra tenant (`entraTenantOf`), with the
+permissions the app registration already has. Nothing to configure on the gateway.
+
+- **How.** `relying-party.ts` hands the access token of the code exchange to
+  `readEntraGroupNames` (`auth/entra-group-names.ts`) and drops it: never logged, never kept. No
+  scope is added: for `openid profile email` Entra returns a Microsoft Graph token carrying the
+  delegated permissions consented for the app (User.Read is on every new registration). The read
+  is `GET /v1.0/me/transitiveMemberOf/microsoft.graph.group?$select=id,displayName&$top=999&$count=true`
+  with `ConsistencyLevel: eventual` (the cast needs both), `@odata.nextLink` followed on Graph
+  only, 20 pages at most, 4 s a page.
+- **What is written** (`GroupsRepo.recordDirectoryNames`, migration 0047): only for the groups of
+  the claim, of this sign-in provider; a group is never created from Graph. A name →
+  `display_name`, `name_state = read`. A group returned without a name → `not-readable`. A 401 or
+  403 → the claimed groups whose name is still unknown become `not-readable`. No token, a timeout,
+  a 5xx or a network error → a `sign-in warning` in the log and nothing written: the last name
+  read stays. A sign-in never fails because of this read.
+- **What a person sees** (`lib/groups/group-naming.ts`, `<GroupName>`, `root.groupNames`): the
+  name, the id in the tooltip; else the id with "name not readable" (linked to the step below) or
+  "name not read yet" (no member signed in since); non-Entra and local groups as before.
+- **Not seen at sign-in.** `last_seen_at` is set by `syncIdpMemberships` whenever a member's
+  claim carries the group. Past 30 days without, the group adds "not seen at sign-in since
+  <date>": nobody who signs in belongs to it any more, or it left the claim (deleted at Entra,
+  or no longer assigned to the application). The gateway never deletes a group.
+
+### Let Graph give the names
+
+With User.Read alone Graph may return the groups without names ("limited information"). In the
+Entra admin center: App registrations › the app › API permissions › Add a permission › Microsoft
+Graph › Delegated permissions › GroupMember.Read.All › Add, then Grant admin consent for
+<tenant>. The names appear at each member's next sign-in. If User.Read was removed from the
+registration, add it back the same way (Delegated › User.Read): without it Graph answers 401 or
+403 and every group shows "name not readable".
 
 ## Outside the repo
 

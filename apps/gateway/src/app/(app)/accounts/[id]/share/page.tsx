@@ -21,6 +21,7 @@ import {
   takeNotice,
   type PageSearchParams,
 } from '@/lib/accounts/session';
+import { groupNamingText } from '@/lib/groups/group-naming';
 import { holderWords } from '@/lib/vocabulary';
 import { accountPath, isConnectError, type Actor } from '@/server/accounts';
 import type { GatewayRoot } from '@/server/compose';
@@ -103,7 +104,11 @@ export default async function SharePage({
       closeHref={closeHref}
       account={account.displayName}
       fields={SHARE_FIELDS}
-      teams={context.groups.map((group) => ({ id: group.id, name: group.name }))}
+      teams={context.groups.map((group, index) => {
+        const naming = context.groupNamings[index];
+        return { id: group.id, name: naming ? groupNamingText(naming) : group.name };
+      })}
+      teamsHelp={context.groupNamings.find((naming) => naming.help !== null)?.help ?? null}
       initial={initialOf(pending, context)}
       restore={
         pending && forecast && forecast.restores.length > 0

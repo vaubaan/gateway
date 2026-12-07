@@ -9,7 +9,7 @@
  */
 import type { GroupsRepo } from '../store/repositories/groups';
 import type { UsersRepo } from '../store/repositories/users';
-import type { Principal, UserRecord } from '../store/types';
+import type { GroupRecord, Principal, UserRecord } from '../store/types';
 
 export type UserLookup =
   | { readonly found: true; readonly user: UserRecord }
@@ -33,14 +33,18 @@ export async function findActiveUserByEmail(
   return { found: true, user: first };
 }
 
-/** What a human reads for a principal: the user's email, or `group <name>`. */
+/**
+ * What a human reads for a principal: the user's email, or `group <name>`, the group
+ * named by `groupText` (`root.groupNames`: an Entra ID group by its directory's name).
+ */
 export async function principalLabel(
   store: { users: Pick<UsersRepo, 'getById'>; groups: Pick<GroupsRepo, 'getById'> },
   principal: Principal,
+  groupText: (group: GroupRecord) => Promise<string>,
 ): Promise<string> {
   if (principal.kind === 'user') {
     return (await store.users.getById(principal.id))?.email ?? 'unknown user';
   }
   const group = await store.groups.getById(principal.id);
-  return group ? `group ${group.name}` : 'unknown group';
+  return group ? `group ${await groupText(group)}` : 'unknown group';
 }

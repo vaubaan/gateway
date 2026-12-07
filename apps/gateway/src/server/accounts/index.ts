@@ -5,6 +5,7 @@
  * HTTP handlers. Built once by the composition root as `root.accounts`.
  * Handbook: docs/handbook/accounts.md.
  */
+import type { GroupNames } from '../groups/group-names';
 import { loopbackRedirectUri } from '../auth/loopback-uri';
 import { InstalledClientBroker } from './installed-broker';
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
@@ -61,6 +62,8 @@ export interface AccountsModuleDeps {
    * to refresh. Absent (tests): the ones they own.
    */
   readonly reach?: Pick<AuthorityService, 'accountsOf'>;
+  /** How an owner group is named to a person (`root.groupNames`). */
+  readonly groupNames: Pick<GroupNames, 'text'>;
 }
 
 export interface AccountsModule {
@@ -160,6 +163,7 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     logger,
     ceilings: deps.ceilings,
     futureResources,
+    groupNames: deps.groupNames,
   });
   const notices = new NoticeStore(deps.sessions);
   const refresher = new AccountRefresher({

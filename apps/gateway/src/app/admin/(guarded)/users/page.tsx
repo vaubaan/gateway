@@ -20,6 +20,7 @@
  * refused. When the configuration's admin rule changed since it was applied, the
  * section says so and offers to apply it: the configuration grants nothing by itself.
  */
+import { GroupName } from '@/components/groups/GroupName';
 import styles from '@/components/settings/settings.styles';
 import { NoticeBanner } from '@/components/accounts/parts';
 import {
@@ -38,6 +39,7 @@ import {
   type Column,
 } from '@/components/ui';
 import { requireOperator } from '@/lib/auth/session';
+import { groupNaming, type GroupNaming } from '@/lib/groups/group-naming';
 import { takeNotice, type PageSearchParams } from '@/lib/accounts/session';
 import {
   DOC_PAGES,
@@ -50,7 +52,9 @@ import {
   shortDate,
 } from '@/lib/vocabulary';
 import { isOperator } from '@/server/auth';
+import type { GatewayRoot } from '@/server/compose';
 import { issuerKey } from '@/server/config';
+import { entraSignInProviderIds } from '@/server/groups/group-names';
 import type { Designation } from '@/server/store';
 import { USERS_PAGE, type InvitationView, type UserView } from '@/server/users';
 import { MS_PER_DAY } from '@vaubaan/shared/time';
@@ -80,6 +84,11 @@ export default async function PeoplePage({ searchParams }: { searchParams: PageS
     root.notifications.channelCounts(),
   ]);
   const emailOfUser = new Map(users.map((view) => [view.user.id, view.user.email]));
+  const designatedGroups = await designatedGroupNamings(
+    root,
+    administrators.designations,
+    entraSignInProviderIds(signInProviders),
+  );
   const groupSignInProviders = signInProviders.filter((p) => p.kind !== 'local');
   const local = signInProviders.find((p) => p.kind === 'local') ?? null;
   const sendsMail = root.auth.sendsMail;
@@ -380,7 +389,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: PageS
         ) : (
           <DataTable
             caption="Administrators of this gateway"
-            columns={designationColumns(emailOfUser)}
+            columns={designationColumns(emailOfUser, designatedGroups)}
             rows={[...administrators.designations]}
             rowKey={(d) => d.id}
             actions={(d) =>
@@ -502,9 +511,38 @@ export default async function PeoplePage({ searchParams }: { searchParams: PageS
   );
 }
 
+/**
+ * How each designated group is named (`root.groupNames`), by its designation's group
+ * name: a group of the store, else, before any member signed in, by its sign-in provider
+ * alone (an Entra ID tenant's says its name is not read yet).
+ */
+async function designatedGroupNamings(
+  root: GatewayRoot,
+  designations: readonly Designation[],
+  entra: ReadonlySet<string>,
+): Promise<ReadonlyMap<string, GroupNaming>> {
+  const out = new Map<string, GroupNaming>();
+  for (const d of designations) {
+    if (d.kind !== 'group') continue;
+    const group = await root.store.groups.getByName(d.groupName);
+    if (group && (d.signInProvider === null || group.signInProvider === d.signInProvider)) {
+      out.set(d.groupName, await root.groupNames.naming(group));
+    } else {
+      const fromEntra = d.signInProvider !== null && entra.has(d.signInProvider);
+      out.set(d.groupName, groupNaming({ name: d.groupName }, fromEntra, new Date()));
+    }
+  }
+  return out;
+}
+
+function DesignatedGroup({ name, naming }: { name: string; naming: GroupNaming | undefined }) {
+  return naming ? <GroupName naming={naming} /> : <Mono>{name}</Mono>;
+}
+
 /** One designation per row: who, through what, since when. */
 function designationColumns(
   emailOfUser: ReadonlyMap<string, string>,
+  groupNamings: ReadonlyMap<string, GroupNaming>,
 ): readonly Column<Designation>[] {
   return [
     {
@@ -522,7 +560,7 @@ function designationColumns(
           </span>
         ) : (
           <span>
-            members of <Mono>{d.groupName}</Mono>
+            members of <DesignatedGroup name={d.groupName} naming={groupNamings.get(d.groupName)} />
             {d.signInProvider ? <span className={styles.quiet}> of {d.signInProvider}</span> : null}
           </span>
         ),

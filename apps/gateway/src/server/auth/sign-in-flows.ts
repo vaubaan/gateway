@@ -108,7 +108,12 @@ export function createSignInFlows(deps: SignInFlowsDeps): SignInFlows {
               `the ID token was issued by ${identity.issuer}, not by the issuer of sign-in provider '${signInProvider.id}' (${issuerKey(signInProvider.issuer)})`,
             );
           }
-          return { identity, warnings: finished.warnings };
+          return {
+            identity: finished.directoryNames
+              ? { ...identity, directoryNames: finished.directoryNames }
+              : identity,
+            warnings: finished.warnings,
+          };
         },
       };
     },

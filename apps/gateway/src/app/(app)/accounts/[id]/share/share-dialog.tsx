@@ -19,6 +19,9 @@ import { ACTIONS, formatNumber } from '@/lib/vocabulary';
 
 import styles from '../../accounts.styles';
 
+/** The link beside the teams when one of them shows its id instead of a name. */
+const TEAM_WITHOUT_NAME = 'Why a team shows an id';
+
 export interface ShareInitial {
   readonly targetKind: 'user' | 'group';
   readonly email: string;
@@ -49,6 +52,7 @@ export function ShareDialog({
   account,
   fields,
   teams,
+  teamsHelp,
   initial,
   restore,
 }: {
@@ -58,7 +62,13 @@ export function ShareDialog({
   closeHref: string;
   account: string;
   fields: ShareFields;
+  /** Each team as one line (`groupNamingText`): an option holds no link. */
   teams: readonly { readonly id: string; readonly name: string }[];
+  /**
+   * Where the handbook explains a team shown by its id (Entra ID, `GroupNaming.help`);
+   * `null` when every team shows a name.
+   */
+  teamsHelp: string | null;
   initial: ShareInitial;
   restore: ShareRestore | null;
 }) {
@@ -182,7 +192,19 @@ export function ShareDialog({
             <Field
               label="Team"
               htmlFor={`${formId}-team`}
-              hint="Every member of the team, now and later, holds this account."
+              hint={
+                <>
+                  Every member of the team, now and later, holds this account.
+                  {teamsHelp !== null && (
+                    <>
+                      {' '}
+                      <a href={teamsHelp} rel="noreferrer noopener" target="_blank">
+                        {TEAM_WITHOUT_NAME}
+                      </a>
+                    </>
+                  )}
+                </>
+              }
             >
               <Select id={`${formId}-team`} name={fields.group} defaultValue={initial.groupId}>
                 {teams.map((team) => (

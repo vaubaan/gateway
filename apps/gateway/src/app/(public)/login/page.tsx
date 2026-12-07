@@ -26,6 +26,7 @@ import { isOperatorPrincipal } from '@/components/auth/principal';
 import { BuildFooter } from '@/components/shell/BuildFooter';
 import { Avatar, Button, ButtonLink, Callout, StatusMark } from '@/components/ui';
 import { currentPrincipal } from '@/lib/auth/session';
+import { groupNamingText } from '@/lib/groups/group-naming';
 import { ACTIONS, ROLE_WORDS, ROUTES } from '@/lib/vocabulary';
 import { setUpElsewhere } from '@/server/auth';
 import {
@@ -48,7 +49,7 @@ function first(value: string | string[] | undefined): string | null {
 }
 
 /** Who is signed in, and what they are here when it is more than a person. */
-function SignedIn({ principal }: { principal: Principal }) {
+function SignedIn({ principal, teams }: { principal: Principal; teams: readonly string[] }) {
   const user = principal.kind === 'user' ? principal.user : null;
   const name = user ? (user.displayName ?? user.email) : 'Bootstrap token';
   return (
@@ -68,9 +69,7 @@ function SignedIn({ principal }: { principal: Principal }) {
           {principal.kind === 'user' ? (
             <>
               {user?.displayName && <>{user.email} · </>}
-              {principal.groups.length === 0
-                ? 'in no team'
-                : `in ${principal.groups.map((group) => group.name).join(', ')}`}
+              {principal.groups.length === 0 ? 'in no team' : `in ${teams.join(', ')}`}
             </>
           ) : (
             'The bootstrap token sets up sign-in and owns nothing: connect your identity provider, then sign in through it.'
@@ -158,7 +157,14 @@ export default async function LoginPage({ searchParams }: Props) {
       )}
 
       {principal ? (
-        <SignedIn principal={principal} />
+        <SignedIn
+          principal={principal}
+          teams={
+            principal.kind === 'user'
+              ? (await root.groupNames.namings(principal.groups)).map(groupNamingText)
+              : []
+          }
+        />
       ) : signInProviders.length > 0 ? (
         <>
           {local && (

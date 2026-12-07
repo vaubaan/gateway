@@ -28,6 +28,8 @@
  *     (`forecast`): the dialog lists them and the owner confirms that list
  *     (spec §2.3; `handlers.ts` holds the confirmation).
  */
+import type { GroupNaming } from '../../lib/groups/group-naming';
+import type { GroupNames } from '../groups/group-names';
 import type { AuditWriter } from '@vaubaan/gateway-core';
 import { type PluginRegistry, type ServiceIcon, serviceIconOf } from '@vaubaan/plugin-sdk';
 
@@ -83,6 +85,8 @@ export interface ShareContext {
   readonly basis: HoldBasis;
   /** Every group of the instance: a share may target any of them. */
   readonly groups: readonly GroupRecord[];
+  /** How each of `groups` is named to a person, in their order. */
+  readonly groupNamings: readonly GroupNaming[];
   /** The active shares of the account. */
   readonly shares: readonly ShareView[];
   /** Why `share` would refuse this account whatever is asked; `null` when it can be shared. */
@@ -206,10 +210,17 @@ export interface ShareServiceDeps {
   readonly audit: AuditWriter;
   readonly clock: Clock;
   readonly logger: Logger;
+  /** How a group is named to a person (`root.groupNames`). */
+  readonly groupNames: Pick<GroupNames, 'text' | 'namings'>;
 }
 
 export class ShareService {
   constructor(private readonly deps: ShareServiceDeps) {}
+
+  /** A principal as a human reads it (`principalLabel`), its group named. */
+  private label(principal: Principal): Promise<string> {
+    return principalLabel(this.deps.store, principal, (group) => this.deps.groupNames.text(group));
+  }
 
   /** Whoever holds the account. The possible group targets, the current shares. */
   async contextFor(actor: Actor, accountId: string): Promise<ShareContext> {
@@ -218,11 +229,13 @@ export class ShareService {
     const shares = (await this.deps.store.shares.listForAccount(account.id)).filter(
       (share) => share.status === 'active',
     );
+    const groups = await this.deps.store.groups.list();
     return {
       account,
       serviceLabel: detail.serviceLabel,
       basis: detail.basis,
-      groups: await this.deps.store.groups.list(),
+      groups,
+      groupNamings: await this.deps.groupNames.namings(groups),
       shares: await Promise.all(shares.map((share) => this.view(share))),
       unshareable: unshareableReason(account),
     };
@@ -245,14 +258,11 @@ export class ShareService {
       restores.push({
         id: mission.id,
         name: mission.name,
-        creatorLabel: await principalLabel(this.deps.store, {
-          kind: 'user',
-          id: mission.creatorUserId,
-        }),
+        creatorLabel: await this.label({ kind: 'user', id: mission.creatorUserId }),
       });
     }
     return {
-      targetLabel: await principalLabel(this.deps.store, target),
+      targetLabel: await this.label(target),
       restores,
     };
   }
@@ -276,7 +286,7 @@ export class ShareService {
       target,
       createdByUserId: actor.user.id,
     });
-    const targetLabel = await principalLabel(this.deps.store, share.target);
+    const targetLabel = await this.label(share.target);
     if (!created) return { share, targetLabel, basis, created, restored: 0 };
     // The share is stored: what it did to the missions is settled whether or not its
     // own entry could be written (the failure, if any, still reaches the caller).
@@ -315,7 +325,7 @@ export class ShareService {
     const share = await this.deps.store.shares.get({ accountId, shareId });
     if (!share) throw new ShareError('not-found');
     const { basis } = await this.held(actor, share.accountId);
-    const targetLabel = await principalLabel(this.deps.store, share.target);
+    const targetLabel = await this.label(share.target);
     if (share.status === 'revoked') return { share, targetLabel, basis, orphaned: 0, partsLost: 0 };
 
     const watch = await this.deps.grounds.watchAccount(share.accountId);
@@ -439,7 +449,7 @@ export class ShareService {
     return {
       kind: 'group',
       id: group.id,
-      name: group.name,
+      name: await this.deps.groupNames.text(group),
       email: null,
       you: people.some((person) => person.you),
       people,
@@ -467,11 +477,8 @@ export class ShareService {
         account,
         serviceLabel: registered?.plugin.displayName ?? account.service,
         serviceIcon: registered ? serviceIconOf(registered.plugin) : null,
-        ownerLabel: await principalLabel(this.deps.store, account.owner),
-        via:
-          share.target.kind === 'user'
-            ? 'you'
-            : await principalLabel(this.deps.store, share.target),
+        ownerLabel: await this.label(account.owner),
+        via: share.target.kind === 'user' ? 'you' : await this.label(share.target),
       });
     }
     return received;
@@ -531,7 +538,7 @@ export class ShareService {
   }
 
   private async view(share: ShareRecord): Promise<ShareView> {
-    return { share, targetLabel: await principalLabel(this.deps.store, share.target) };
+    return { share, targetLabel: await this.label(share.target) };
   }
 
   private nowIso(): string {

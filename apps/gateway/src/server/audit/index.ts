@@ -8,6 +8,7 @@ import { MissionLogRetention } from '../budget/retention';
 import type { CredentialKind } from '@vaubaan/shared';
 
 import type { InstanceConfig } from '../config';
+import type { GroupNames } from '../groups/group-names';
 import type { Logger } from '../logging';
 import type { MissionService } from '../missions';
 import type { Store } from '../store';
@@ -34,12 +35,14 @@ export interface AuditModuleDeps {
   readonly clock?: Clock;
   readonly sweepIntervalMs?: number;
   readonly timers?: SweepTimers;
+  /** How a group is named to a person (`root.groupNames`). */
+  readonly groupNames: Pick<GroupNames, 'text'>;
 }
 
 export function createAuditModule(deps: AuditModuleDeps): AuditModule {
   const clock = deps.clock ?? systemClock;
   return {
-    query: new AuditQueryService({ store: deps.store }),
+    query: new AuditQueryService({ store: deps.store, groupNames: deps.groupNames }),
     missionLogs: new MissionLogViewService({
       store: deps.store,
       missions: deps.missions,

@@ -4,7 +4,7 @@ status: hypothesis
 evidence:
   - ../research/2026-11-19-personas.md
   - ../research/2026-11-20-facade.md
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-07
 ---
 
 # A team lead who runs Vaubaan for a team and shares its accounts
@@ -26,6 +26,7 @@ platform team splits them; revisit this profile then, with interviews.
 - **My security reviewer says no** — without their yes, nothing gets installed.
 - **Someone who left stays active** — nothing comes from the sign-in provider; their missions turn orphaned only once an administrator notices.
 - **Teammates who land on a mute page** — an invited teammate reaches a sign-in page that says nothing of what Vaubaan is.
+- **Teams I cannot recognise** — the company directory hands its groups to the gateway as ids; I share an account to a string I cannot match to a team.
 
 ## Gains
 

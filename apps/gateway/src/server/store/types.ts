@@ -85,7 +85,32 @@ export interface GroupRecord {
    */
   readonly signInProvider: string | null;
   readonly createdAt: Iso;
+  /**
+   * The name the directory last gave (migration 0047): read from Microsoft Graph at a
+   * member's sign-in through Entra ID, whose claim carries object ids. Absent: never read.
+   */
+  readonly displayName?: string;
+  /** When Graph last answered for this group. */
+  readonly nameReadAt?: Iso;
+  /** `read`: a name came back; `not-readable`: Graph answered without one, or refused. */
+  readonly nameState?: GroupNameState;
+  /** The last sign-in at which a member carried the group in the claim. */
+  readonly lastSeenAt?: Iso;
 }
+
+/** What the last read of a directory group's name gave (`groups.name_state`). */
+export const GROUP_NAME_STATES = ['read', 'not-readable'] as const;
+export type GroupNameState = (typeof GROUP_NAME_STATES)[number];
+
+/**
+ * What the directory said of the names of a member's groups at a sign-in
+ * (`GroupsRepo.recordDirectoryNames`). `answered`: the name of each group it returned
+ * (`null`: returned without a name). `refused`: it denied the read (401, 403). A read that
+ * never got an answer is no `DirectoryNamesRead`: nothing is written.
+ */
+export type DirectoryNamesRead =
+  | { readonly kind: 'answered'; readonly names: ReadonlyMap<string, string | null> }
+  | { readonly kind: 'refused' };
 
 // --- accounts, resources, shares -------------------------------------------------
 
