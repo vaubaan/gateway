@@ -56,12 +56,12 @@ import { accountPath, type Actor, type AccountView } from '@/server/accounts';
 import type { MissionOnAccount } from '@/server/missions/mission-service';
 import { SERVICES_PATH } from '@/lib/services/links';
 import { needsEnvLabels } from '@/lib/services/reference';
-import type { ReceivedShare } from '@/server/shares';
+import { sharePath, SHARED_WITH_YOU, unshareableReason, type ReceivedShare } from '@/server/shares';
 
 export const dynamic = 'force-dynamic';
 
 const CONNECT_ANCHOR = 'connect';
-const SHARED_ANCHOR = 'shared-with-you';
+const SHARED_ANCHOR = SHARED_WITH_YOU;
 
 /** One account the person owns, with what the list says about it. */
 interface OwnedRow {
@@ -224,6 +224,20 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pag
       align: 'right',
       nowrap: true,
       cell: (row) => <AccountState status={row.account.status} />,
+    },
+    {
+      // Holding the account is enough to share it on: one level of rights.
+      id: 'share',
+      header: <span className="vbn-sr-only">{ACTIONS.share}</span>,
+      label: null,
+      align: 'right',
+      nowrap: true,
+      cell: (row) =>
+        unshareableReason(row.account) ? null : (
+          <ButtonLink href={sharePath(row.account.id)} size="sm" data-testid="share-on">
+            {ACTIONS.share}
+          </ButtonLink>
+        ),
     },
   ];
 

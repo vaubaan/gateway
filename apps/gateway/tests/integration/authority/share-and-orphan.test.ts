@@ -456,20 +456,25 @@ describe('share → issue → revoke → orphaned', () => {
     expect(await actsSeenBy(rig.operator, true)).toHaveLength(5);
   });
 
-  describe('only the owner shares (spec §11.2: no transitive sharing)', () => {
-    it('answers "not found" to a beneficiary who tries to share, list or revoke', async () => {
-      const { share } = await shareToBob();
-      const bob = await rig.actor(rig.bob);
-      const asBob = rig.root.shares.service;
+  describe('whoever holds the account shares (one level of rights)', () => {
+    it('answers "not found" to someone who does not hold it, and shares on for a beneficiary', async () => {
+      const ops = await rig.actor(rig.operator);
+      const service = rig.root.shares.service;
       await expect(
-        asBob.share(bob, rig.account.id, {
-          target: { kind: 'user', email: 'ops@example.com' },
+        service.share(ops, rig.account.id, {
+          target: { kind: 'user', email: 'bob@example.com' },
         }),
       ).rejects.toMatchObject({ code: 'not-found' });
-      await expect(asBob.contextFor(bob, rig.account.id)).rejects.toBeInstanceOf(ShareError);
-      await expect(asBob.revoke(bob, share.id, share.accountId)).rejects.toMatchObject({
+      await expect(service.contextFor(ops, rig.account.id)).rejects.toBeInstanceOf(ShareError);
+      const { share } = await shareToBob();
+      await expect(service.revoke(ops, share.id, share.accountId)).rejects.toMatchObject({
         code: 'not-found',
       });
+      const bob = await rig.actor(rig.bob);
+      const onward = await service.share(bob, rig.account.id, {
+        target: { kind: 'user', email: 'ops@example.com' },
+      });
+      expect(onward).toMatchObject({ created: true, basis: 'share' });
       expect(
         (await rig.root.store.shares.get({ accountId: share.accountId, shareId: share.id }))
           ?.status,

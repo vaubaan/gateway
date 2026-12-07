@@ -194,7 +194,7 @@ export const TEAMS: ProductPage = {
       drawing: 'alone-then-team',
       body: [
         '- **Sign-in**: OpenID Connect (Google and Entra ID run live), GitHub, or accounts kept by the instance with a second factor.',
-        '- **Shared accounts, not shared credentials**: an account’s owner gives a person or a team the permissions they may use in a mission; the credential stays encrypted on the instance.',
+        '- **Shared accounts, not shared credentials**: whoever holds an account gives a person or a team the whole of it, to use in their missions and share on; the credential stays encrypted on the instance.',
         '- **One key per person**: a teammate working on your mission holds a key of their own; replace or stop it alone.',
         '- **The yes from a phone**: install the instance as a web app and answer what waits for you; the mission’s creator answers.',
         '- **Who did what**: Activity lists every call and every change, by mission, account, decision and key holder.',

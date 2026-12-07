@@ -19,7 +19,8 @@ The rules above are settled; their reasons live in the ADRs they link, and in
 telemetry decision linked from §9. A question an ADR settles leaves §11.2.
 
 - **What a share carries.** The account and its beneficiary, nothing else: no risks, quantities,
-  gate or resources — those live in the mission
+  gate or resources — those live in the mission; whoever holds the account shares it on, and each
+  share stands on its own
   ([a-share-gives-the-whole-connection](../decisions/a-share-gives-the-whole-connection.md)).
 
 ### 11.2 Open questions
@@ -28,7 +29,6 @@ Not decided, or a v1 assumption usage may overturn.
 
 - **Local groups.** Without sign-in provider groups, may any user create a group? v1: operator only.
 - **Transfer to a group one is not a member of?** v1: no; the operator can through `unowned`.
-- **Transitive sharing.** v1: no, only the owner shares.
 - **Answering from a notification.** v1: none, not even a refusal. Revisit if creators ask to
   refuse from the lock screen without opening the interface.
 - **Notification digest.** v1: one notification per event. A daily mail digest for alerts?

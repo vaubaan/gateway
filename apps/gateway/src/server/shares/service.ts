@@ -1,16 +1,18 @@
 /**
  * Shares (spec §0 "Share"; §2.3; §3.1; §7.3; §7.8).
  *
- * A share is `(account, target)`: the owner of an account lets a user or a
- * group use it in their missions, the whole of it, as the owner does (ADR
- * a-share-gives-the-whole-connection). The beneficiary only uses it:
- * reconnecting, sharing further, transferring and deleting stay the owner's.
+ * A share is `(account, target)`: whoever holds an account lets a user or a
+ * group use it in their missions, the whole of it, as they do (ADR
+ * a-share-gives-the-whole-connection). There is one level of rights: a person
+ * who holds the account through a share shares it on, and revokes, as its
+ * owner does.
  *
  * Rules held here (spec §11.2 v1 assumptions):
  *
- *   - only an owner shares (no transitive sharing): every write starts from
- *     `AccountService.get(actor, …)`, which answers "not found" to anyone
- *     who does not own the account now;
+ *   - whoever holds the account now shares and revokes (`held`): its owner,
+ *     or anyone `authorityOf` answers `share` for; anyone else reads "not
+ *     found". A share stands on its own: revoking the giver's share leaves
+ *     the shares they made in place;
  *   - never to someone who owns the account now — its owner, or a current
  *     member of the group that owns it: such a share grants nothing today and
  *     would only outlive the membership (see
@@ -65,9 +67,20 @@ export interface ShareView {
 }
 
 /** What the Share dialog of one account needs. */
+/** How the actor holds the account: as its owner, or through a share. Same rights either way. */
+export type HoldBasis = 'owner' | 'share';
+
+interface HeldAccount {
+  readonly account: AccountRecord;
+  readonly serviceLabel: string;
+  readonly basis: HoldBasis;
+}
+
 export interface ShareContext {
   readonly account: AccountRecord;
   readonly serviceLabel: string;
+  /** How the actor holds it: a holder through a share has no account page to go back to. */
+  readonly basis: HoldBasis;
   /** Every group of the instance: a share may target any of them. */
   readonly groups: readonly GroupRecord[];
   /** The active shares of the account. */
@@ -96,6 +109,7 @@ export function unshareableReason(
 export interface ShareOutcome {
   readonly share: ShareRecord;
   readonly targetLabel: string;
+  readonly basis: HoldBasis;
   /** False when the target held an active share of the account already: nothing changed. */
   readonly created: boolean;
   /**
@@ -123,6 +137,7 @@ export interface ShareForecast {
 export interface RevokeOutcome {
   readonly share: ShareRecord;
   readonly targetLabel: string;
+  readonly basis: HoldBasis;
   /** Missions that had nothing else to serve with: every call is refused. */
   readonly orphaned: number;
   /** Missions that lost this account and keep serving through their others. */
@@ -131,7 +146,7 @@ export interface RevokeOutcome {
 
 export interface ReceivedShare {
   readonly share: ShareRecord;
-  readonly account: Pick<AccountRecord, 'id' | 'displayName' | 'service' | 'status'>;
+  readonly account: Pick<AccountRecord, 'id' | 'displayName' | 'service' | 'status' | 'metadata'>;
   readonly serviceLabel: string;
   /** The service's mark, path and colour (`serviceIconOf`); `null` when the plugin declares no icon or is gone. */
   readonly serviceIcon: ServiceIcon | null;
@@ -196,16 +211,17 @@ export interface ShareServiceDeps {
 export class ShareService {
   constructor(private readonly deps: ShareServiceDeps) {}
 
-  /** Owner only. The possible group targets, the current shares. */
+  /** Whoever holds the account. The possible group targets, the current shares. */
   async contextFor(actor: Actor, accountId: string): Promise<ShareContext> {
-    const detail = await this.owned(actor, accountId);
+    const detail = await this.held(actor, accountId);
     const { account } = detail;
     const shares = (await this.deps.store.shares.listForAccount(account.id)).filter(
       (share) => share.status === 'active',
     );
     return {
       account,
-      serviceLabel: detail.service_label,
+      serviceLabel: detail.serviceLabel,
+      basis: detail.basis,
       groups: await this.deps.store.groups.list(),
       shares: await Promise.all(shares.map((share) => this.view(share))),
       unshareable: unshareableReason(account),
@@ -218,7 +234,7 @@ export class ShareService {
    * again with the token their agent holds, so the owner reads their names first).
    */
   async forecast(actor: Actor, accountId: string, input: ShareInput): Promise<ShareForecast> {
-    const { account } = await this.owned(actor, accountId);
+    const { account } = await this.held(actor, accountId);
     const unshareable = unshareableReason(account);
     if (unshareable) throw new ShareError(unshareable);
     if (!this.deps.registry.get(account.service)) throw new ShareError('service-unknown');
@@ -248,7 +264,7 @@ export class ShareService {
    * can share … until the operator reassigns an owner").
    */
   async share(actor: Actor, accountId: string, input: ShareInput): Promise<ShareOutcome> {
-    const { account } = await this.owned(actor, accountId);
+    const { account, basis } = await this.held(actor, accountId);
     const unshareable = unshareableReason(account);
     if (unshareable) throw new ShareError(unshareable);
     if (!this.deps.registry.get(account.service)) throw new ShareError('service-unknown');
@@ -261,7 +277,7 @@ export class ShareService {
       createdByUserId: actor.user.id,
     });
     const targetLabel = await principalLabel(this.deps.store, share.target);
-    if (!created) return { share, targetLabel, created, restored: 0 };
+    if (!created) return { share, targetLabel, basis, created, restored: 0 };
     // The share is stored: what it did to the missions is settled whether or not its
     // own entry could be written (the failure, if any, still reaches the caller).
     // A share made again may ground missions that an earlier revocation orphaned.
@@ -286,7 +302,7 @@ export class ShareService {
       target_kind: target.kind,
       missions_restored: restored.length,
     });
-    return { share, targetLabel, created, restored: restored.length };
+    return { share, targetLabel, basis, created, restored: restored.length };
   }
 
   /**
@@ -298,9 +314,9 @@ export class ShareService {
     // The route names the account in its URL: a share of another account is not there.
     const share = await this.deps.store.shares.get({ accountId, shareId });
     if (!share) throw new ShareError('not-found');
-    await this.owned(actor, share.accountId);
+    const { basis } = await this.held(actor, share.accountId);
     const targetLabel = await principalLabel(this.deps.store, share.target);
-    if (share.status === 'revoked') return { share, targetLabel, orphaned: 0, partsLost: 0 };
+    if (share.status === 'revoked') return { share, targetLabel, basis, orphaned: 0, partsLost: 0 };
 
     const watch = await this.deps.grounds.watchAccount(share.accountId);
     let revoked: ShareRecord;
@@ -314,7 +330,7 @@ export class ShareService {
           ? await this.deps.store.shares.get({ accountId, shareId: share.id })
           : null;
       if (current?.status !== 'revoked') throw err;
-      return { share: current, targetLabel, orphaned: 0, partsLost: 0 };
+      return { share: current, targetLabel, basis, orphaned: 0, partsLost: 0 };
     }
     // The revocation is stored: the missions it orphaned are settled whether or not
     // its own entry could be written (the failure, if any, still reaches the caller).
@@ -342,6 +358,7 @@ export class ShareService {
     return {
       share: revoked,
       targetLabel,
+      basis,
       orphaned: orphaned.length,
       partsLost: partsLost.length,
     };
@@ -349,10 +366,10 @@ export class ShareService {
 
   /**
    * Who holds the account: its owner and every active share, each with the people
-   * behind it. Owner only. Read-only: nothing here decides — `authorityOf` does.
+   * behind it. Whoever holds the account. Read-only: nothing here decides — `authorityOf` does.
    */
   async holders(actor: Actor, accountId: string): Promise<AccountHolders> {
-    const { account } = await this.owned(actor, accountId);
+    const { account } = await this.held(actor, accountId);
     const shares = (await this.deps.store.shares.listForAccount(account.id)).filter(
       (share) => share.status === 'active',
     );
@@ -460,15 +477,28 @@ export class ShareService {
     return received;
   }
 
-  /** The account when the actor owns it now; anyone else reads "not found". */
-  private async owned(actor: Actor, accountId: string) {
+  /**
+   * The account when the actor holds it now, and how: its owner (through
+   * `AccountService.get`, the owner's own reading) or through a share, as
+   * `authorityOf` answers it at every call. Anyone else reads "not found".
+   */
+  private async held(actor: Actor, accountId: string): Promise<HeldAccount> {
     try {
-      return await this.deps.accounts.get(actor, accountId);
+      const detail = await this.deps.accounts.get(actor, accountId);
+      return { account: detail.account, serviceLabel: detail.service_label, basis: 'owner' };
     } catch (err) {
-      if (err instanceof ConnectError && err.code === 'not-found')
-        throw new ShareError('not-found');
-      throw err;
+      if (!(err instanceof ConnectError && err.code === 'not-found')) throw err;
     }
+    const account = await this.deps.store.accounts.getById(accountId);
+    if (account) {
+      const { basis } = await this.deps.authority.authorityOf({ id: actor.user.id }, account);
+      if (basis === 'share') {
+        const serviceLabel =
+          this.deps.registry.get(account.service)?.plugin.displayName ?? account.service;
+        return { account, serviceLabel, basis };
+      }
+    }
+    throw new ShareError('not-found');
   }
 
   private async targetOf(account: AccountRecord, input: ShareTargetInput): Promise<Principal> {

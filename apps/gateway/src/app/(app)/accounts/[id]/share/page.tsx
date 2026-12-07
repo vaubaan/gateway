@@ -1,8 +1,10 @@
 /**
  * `/accounts/<id>/share` — "Share" (spec §4.2 "Accounts", §7.3), as a dialog
- * over the page of the account. Owner only: anyone else reads "not found". A
- * share gives the whole account; there is nothing to edit in one, only to
- * remove.
+ * over the page of the account. Whoever holds the account opens it: its owner
+ * over the account page, a holder through a share (who has no account page)
+ * over nothing, closing back to their row under "Shared with you"; anyone else
+ * reads "not found". A share gives the whole account; there is nothing to edit
+ * in one, only to remove.
  *
  * With `?confirm=<id>` the dialog comes back from a post that would bring
  * stopped missions back (spec §2.3): it lists them, and the account is shared
@@ -10,6 +12,7 @@
  */
 import { notFound } from 'next/navigation';
 
+import { NoticeBanner } from '@/components/accounts/parts';
 import { NeedsUser } from '@/components/auth/NeedsUser';
 import { Callout } from '@/components/ui';
 import {
@@ -19,8 +22,10 @@ import {
   type PageSearchParams,
 } from '@/lib/accounts/session';
 import { holderWords } from '@/lib/vocabulary';
-import { accountPath, isConnectError } from '@/server/accounts';
+import { accountPath, isConnectError, type Actor } from '@/server/accounts';
+import type { GatewayRoot } from '@/server/compose';
 import {
+  heldPath,
   isShareError,
   SHARE_CONFIRM_PARAM,
   SHARE_ERROR_MESSAGES,
@@ -58,18 +63,20 @@ export default async function SharePage({
   if (!session) return <NeedsUser />;
   const { root, principal, actor } = session;
   const { id } = await params;
-  let data: AccountData;
+  let data: AccountData | null = null;
   try {
     data = await loadAccount(root, actor, id);
   } catch (err) {
-    if (isConnectError(err, 'not-found') || isShareError(err, 'not-found')) notFound();
-    throw err;
+    if (!isConnectError(err, 'not-found') && !isShareError(err, 'not-found')) throw err;
   }
+  // Not the owner: a holder through a share shares on as the owner does (one level of rights).
+  const context = data ? data.context : await heldContext(root, actor, id);
+  if (!context) notFound();
   const query = await searchParams;
   const notice = await takeNotice(root, principal.sessionId, query);
-  const { context } = data;
   const { account } = context;
   const base = accountPath(account.id);
+  const closeHref = heldPath(account.id, context.basis);
   // A share posted from this session that waits for its confirmation, read again now:
   // the list is the one of this instant, not the one of the post.
   const stored = await root.shares.pending.read(
@@ -90,6 +97,41 @@ export default async function SharePage({
     }
   }
 
+  const dialog = context.unshareable ? undefined : (
+    <ShareDialog
+      action={`${base}/shares`}
+      closeHref={closeHref}
+      account={account.displayName}
+      fields={SHARE_FIELDS}
+      teams={context.groups.map((group) => ({ id: group.id, name: group.name }))}
+      initial={initialOf(pending, context)}
+      restore={
+        pending && forecast && forecast.restores.length > 0
+          ? {
+              holder: holderWords(forecast.targetLabel),
+              missions: forecast.restores.map((mission) => ({
+                id: mission.id,
+                name: mission.name,
+                creator: mission.creatorLabel,
+              })),
+            }
+          : null
+      }
+    />
+  );
+  if (!data) {
+    return context.unshareable ? (
+      <Callout tone="bad" title="This account cannot be shared">
+        {SHARE_ERROR_MESSAGES[context.unshareable]}
+      </Callout>
+    ) : (
+      <>
+        <NoticeBanner notice={notice} />
+        {dialog}
+      </>
+    );
+  }
+
   return (
     <AccountView
       data={data}
@@ -103,30 +145,21 @@ export default async function SharePage({
           </Callout>
         ) : undefined
       }
-      overlay={
-        context.unshareable ? undefined : (
-          <ShareDialog
-            action={`${base}/shares`}
-            closeHref={base}
-            account={account.displayName}
-            fields={SHARE_FIELDS}
-            teams={context.groups.map((group) => ({ id: group.id, name: group.name }))}
-            initial={initialOf(pending, context)}
-            restore={
-              pending && forecast && forecast.restores.length > 0
-                ? {
-                    holder: holderWords(forecast.targetLabel),
-                    missions: forecast.restores.map((mission) => ({
-                      id: mission.id,
-                      name: mission.name,
-                      creator: mission.creatorLabel,
-                    })),
-                  }
-                : null
-            }
-          />
-        )
-      }
+      overlay={dialog}
     />
   );
+}
+
+/** The share context of an account the actor holds through a share, or `null`. */
+async function heldContext(
+  root: GatewayRoot,
+  actor: Actor,
+  accountId: string,
+): Promise<ShareContext | null> {
+  try {
+    return await root.shares.service.contextFor(actor, accountId);
+  } catch (err) {
+    if (isShareError(err, 'not-found')) return null;
+    throw err;
+  }
 }

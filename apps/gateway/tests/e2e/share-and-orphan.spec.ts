@@ -130,10 +130,13 @@ test('share the account, issue on it, revoke the share: the mission is orphaned;
   await snap(joan, 'shares-received');
   // The account is not hers: she owns none, and its own page does not exist for her.
   await expect(joan.getByTestId('accounts-yours')).toHaveCount(0);
-  for (const path of [`/accounts/${accountId}`, `/accounts/${accountId}/share`]) {
-    const foreign = await joan.goto(path);
-    expect(foreign?.status(), path).toBe(404);
-  }
+  const foreign = await joan.goto(`/accounts/${accountId}`);
+  expect(foreign?.status()).toBe(404);
+  // Holding it is enough to share it on: Share on her row opens the dialog, closing back to it.
+  await joan.goto('/accounts');
+  await received.getByTestId('share-on').click();
+  await expect(joan.getByTestId('share-dialog')).toBeVisible();
+  await joan.goto('/accounts');
 
   // ── …and issues a mission on it ─────────────────────────────────────────
   await joan.goto('/missions/new');

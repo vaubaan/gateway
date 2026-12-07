@@ -6,7 +6,10 @@
  *   POST /accounts/<id>/shares                    share the whole account with a person or a team
  *   POST /accounts/<id>/shares/<shareId>/revoke   revoke (terminal)
  *
- * Every one requires a user session and passes the origin check (spec §6).
+ * Every one requires a user session and passes the origin check (spec §6), and
+ * answers to whoever holds the account, its owner or a holder through a share:
+ * there is one level of rights. A holder has no account page, so each answer
+ * sends them back to their row under "Shared with you" (`heldPath`).
  * The form names the target and nothing else: a share gives the whole account.
  *
  * A share that would bring orphaned missions back is not made on the first
@@ -22,7 +25,7 @@ import type { Logger } from '../logging';
 import { createNoticeRedirect, type Notice, type NoticeStore } from '../notices';
 import { SHARE_ERROR_MESSAGES, ShareError } from './errors';
 import { SHARE_CONFIRM_PARAM, type PendingShareStore } from './pending';
-import type { ShareInput, ShareService, ShareTargetInput } from './service';
+import type { HoldBasis, ShareInput, ShareService, ShareTargetInput } from './service';
 
 /** Form field names of the Share dialog. */
 export const SHARE_FIELDS = {
@@ -58,6 +61,14 @@ export interface ShareHandlers {
 /** The Share dialog of an account. */
 export function sharePath(accountId: string): string {
   return `${accountPath(accountId)}/share`;
+}
+
+/** The anchor of the accounts a person holds through a share, on the accounts page. */
+export const SHARED_WITH_YOU = 'shared-with-you';
+
+/** Where the account is read by whoever holds it: the owner's page, or the "Shared with you" row. */
+export function heldPath(accountId: string, basis: HoldBasis): string {
+  return basis === 'owner' ? accountPath(accountId) : `${ACCOUNTS_PATH}#${SHARED_WITH_YOU}`;
 }
 
 export function createShareHandlers(deps: ShareHandlerDeps): ShareHandlers {
@@ -97,17 +108,17 @@ export function createShareHandlers(deps: ShareHandlerDeps): ShareHandlers {
         const outcome = await deps.shares.share(actor, accountId, input);
         const holder = holderOf(outcome.targetLabel);
         if (!outcome.created) {
-          return await redirectWithNotice(principal.sessionId, accountPath(accountId), {
+          return await redirectWithNotice(principal.sessionId, heldPath(accountId, outcome.basis), {
             tone: 'info',
             title: 'Already shared',
             lines: [`${holder} already holds this account. Nothing changed.`],
           });
         }
         const lines = [
-          `${holder} may now use this account in their missions, as you do. Reconnecting, sharing, transferring and disconnecting it stay yours.`,
+          `${holder} may now use this account in their missions, and share it on, as you do.`,
         ];
         if (outcome.restored > 0) lines.push(restoredLine(outcome.restored));
-        return await redirectWithNotice(principal.sessionId, accountPath(accountId), {
+        return await redirectWithNotice(principal.sessionId, heldPath(accountId, outcome.basis), {
           tone: 'success',
           title: 'Account shared',
           lines,
@@ -136,7 +147,8 @@ export function createShareHandlers(deps: ShareHandlerDeps): ShareHandlers {
         if (outcome.orphaned === 0 && outcome.partsLost === 0) {
           lines.push('No running mission depended on it.');
         }
-        return await redirectWithNotice(principal.sessionId, accountPath(outcome.share.accountId), {
+        const back = heldPath(outcome.share.accountId, outcome.basis);
+        return await redirectWithNotice(principal.sessionId, back, {
           tone: 'success',
           title: 'Share removed',
           lines,
@@ -145,7 +157,7 @@ export function createShareHandlers(deps: ShareHandlerDeps): ShareHandlers {
         const missing = err instanceof ShareError && err.code === 'not-found';
         return redirectWithNotice(
           principal.sessionId,
-          missing ? ACCOUNTS_PATH : accountPath(accountId),
+          missing ? ACCOUNTS_PATH : sharePath(accountId),
           failure(err, 'Share not removed'),
         );
       }

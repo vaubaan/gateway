@@ -79,7 +79,7 @@ export const DOC_PAGES = {
   share: {
     label: 'Share',
     path: 'accounts#share-an-account',
-    hint: 'Let a person or a team use this whole account in their missions, as you do. Each mission still holds only what is written in it; reconnecting, sharing and disconnecting stay yours.',
+    hint: 'Let a person or a team use this whole account in their missions, as you do. They may share it on in turn. Each mission still holds only what is written in it; reconnecting and disconnecting stay the owner’s.',
   },
   activity: {
     label: PAGES.activity.title,

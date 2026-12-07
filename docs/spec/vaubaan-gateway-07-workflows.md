@@ -45,9 +45,10 @@ on the account's page.
 
 ### 7.3 Share an account
 
-The owner picks a person or team; the account is shared whole, and the target sees it under "Shared
-with you". When the share would ground orphaned missions again, it is made only once the owner
-confirmed their list. Sharing again to someone who already holds the account changes nothing.
+Whoever holds the account, its owner or a person it is shared with, picks a person or team; the
+account is shared whole, and the target sees it under "Shared with you", from where they may share
+it on. When the share would ground orphaned missions again, it is made only once the person
+sharing confirmed their list. Sharing again to someone who already holds the account changes nothing.
 
 ### 7.4 Create a mission
 

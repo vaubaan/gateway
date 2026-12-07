@@ -183,15 +183,14 @@ describe('what an owner reads about an account', () => {
       expect(view.shares[0]?.holder).toMatchObject({ kind: 'user', inactive: true });
     });
 
-    it('is the owner’s alone: anyone else reads "not found"', async () => {
+    it('is read by whoever holds the account; anyone else reads "not found"', async () => {
       await shareToBob();
-      for (const user of [rig.bob, rig.operator]) {
-        const refusal = await holders(user).then(
-          () => null,
-          (err: unknown) => err,
-        );
-        expect(isShareError(refusal, 'not-found')).toBe(true);
-      }
+      expect((await holders(rig.bob)).shares).toHaveLength(1);
+      const refusal = await holders(rig.operator).then(
+        () => null,
+        (err: unknown) => err,
+      );
+      expect(isShareError(refusal, 'not-found')).toBe(true);
     });
   });
 });

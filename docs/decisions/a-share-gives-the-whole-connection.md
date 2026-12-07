@@ -18,13 +18,16 @@ use the connection; every narrowing worth having already happens in the mission.
 ## Decision
 
 A share names an account and a beneficiary, nothing else. Through it the beneficiary may ground
-missions on the connection's live catalog exactly as its owner does, and may do nothing else with
-it: reconnecting, sharing further, transferring and deleting stay the owner's. Shares carry no
-risk list, and none is stored. Authority narrows once, from the holder to the mission.
+missions on the connection's live catalog exactly as its owner does, and share it further and
+revoke its shares as its owner does: holding an account is one level of rights, never two.
+Reconnecting, transferring and deleting stay the owner's. Shares carry no risk list, and none is
+stored. Authority narrows once, from the holder to the mission.
 
 ## Consequences
 
-- A share has no restriction, no partial edit and no "narrowed" state. It is given or revoked.
+- A share has no restriction, no partial edit, no "narrowed" state and no "may re-share" flag.
+  It is given or revoked, and it stands on its own: revoking the giver's share leaves the shares
+  they made in place.
   `share_restrictions` and every reader of it go away.
 - Holding a connection, as owner or through a share, grounds the same missions. Losing the share
   is the only share-related orphan cause (`access-withdrawn`).
@@ -54,7 +57,12 @@ narrowed-orphan cause, with all their code and tests.
 Only shares that were not already whole would end. The owner chose widening: nobody loses access
 they had, and the owner can still revoke a share by hand.
 
-### Make the beneficiary a co-owner
+### Keep sharing to the owner
 
-Letting them reconnect, share further or delete the account would hand over the owner's control
-of the credential and of who else holds it. A beneficiary only uses the connection.
+Only the owner could share further. It made two levels of rights on one account, and a team
+member who holds it had to find the owner to bring a colleague in. The operator chose one level.
+
+### Revoke the shares a person made when theirs is revoked
+
+A cascade would stop missions of people who did nothing, through a chain nobody sees on screen.
+Each share is listed under "Who has access" with its giver, and is revoked on its own.

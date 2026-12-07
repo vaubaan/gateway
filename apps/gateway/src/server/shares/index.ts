@@ -69,7 +69,14 @@ export {
   ShareError,
   type ShareErrorCode,
 } from './errors';
-export { createShareHandlers, SHARE_FIELDS, sharePath, type ShareHandlers } from './handlers';
+export {
+  createShareHandlers,
+  heldPath,
+  SHARE_FIELDS,
+  SHARED_WITH_YOU,
+  sharePath,
+  type ShareHandlers,
+} from './handlers';
 export {
   PendingShareStore,
   SHARE_CONFIRM_PARAM,
@@ -93,5 +100,6 @@ export {
   type HeldShare,
   type HolderPerson,
   type HolderView,
+  type HoldBasis,
   type UnshareableReason,
 } from './service';

@@ -116,8 +116,28 @@ describe('ShareService', () => {
       expect(await rig.adminEntries('share-revoked')).toEqual([]);
     });
 
-    it('is the owner’s only: someone it is shared with cannot share it further', async () => {
+    it('shares on: someone it is shared with shares it as the owner does, named as its giver', async () => {
+      const toOps: ShareInput = { target: { kind: 'user', email: 'ops@example.com' } };
       await share(toBob);
+      const bob = await rig.actor(rig.bob);
+      const service = rig.root.shares.service;
+      expect(await service.contextFor(bob, rig.account.id)).toMatchObject({ basis: 'share' });
+      const outcome = await service.share(bob, rig.account.id, toOps);
+      expect(outcome).toMatchObject({ created: true, basis: 'share' });
+      expect(outcome.share.createdByUserId).toBe(rig.bob.id);
+      // The target holds the account exactly as through the owner: the whole catalog.
+      const [context] = await rig.root.missions.service.issuanceContext(rig.operator);
+      const [own] = await rig.root.missions.service.issuanceContext(rig.ada);
+      expect(context?.authority).toEqual(own?.authority);
+      const { shares } = await service.holders(ada, rig.account.id);
+      expect(shares.map((held) => [held.holder.name, held.givenBy])).toEqual(
+        expect.arrayContaining([[expect.stringMatching(/ops/i), expect.any(String)]]),
+      );
+      expect(shares).toHaveLength(2);
+      expect(await rig.adminEntries('share-created')).toHaveLength(2);
+    });
+
+    it('answers not-found to someone who holds the account neither as owner nor through a share', async () => {
       const bob = await rig.actor(rig.bob);
       await expect(
         rig.root.shares.service.share(bob, rig.account.id, {
@@ -127,7 +147,27 @@ describe('ShareService', () => {
       await expect(rig.root.shares.service.contextFor(bob, rig.account.id)).rejects.toMatchObject({
         code: 'not-found',
       });
-      expect((await stored()).map((s) => s.target)).toEqual([{ kind: 'user', id: rig.bob.id }]);
+      expect(await stored()).toEqual([]);
+    });
+
+    it('keeps the shares a person made when theirs is revoked: each share stands on its own', async () => {
+      const { share: toBobShare } = await share(toBob);
+      const bob = await rig.actor(rig.bob);
+      const service = rig.root.shares.service;
+      const { share: toOpsShare } = await service.share(bob, rig.account.id, {
+        target: { kind: 'user', email: 'ops@example.com' },
+      });
+      await service.revoke(ada, toBobShare.id, rig.account.id);
+      const byId = new Map((await stored()).map((s) => [s.id, s.status]));
+      expect(byId.get(toBobShare.id)).toBe('revoked');
+      expect(byId.get(toOpsShare.id)).toBe('active');
+      // Bob holds the account no more: he shares nothing further, and removes nothing.
+      await expect(service.contextFor(bob, rig.account.id)).rejects.toMatchObject({
+        code: 'not-found',
+      });
+      await expect(service.revoke(bob, toOpsShare.id, rig.account.id)).rejects.toMatchObject({
+        code: 'not-found',
+      });
     });
 
     it('refuses to share a revoked account', async () => {
@@ -198,6 +238,17 @@ describe('ShareService', () => {
       await expect(
         rig.root.shares.service.revoke(ada, granted.id, 'another-account'),
       ).rejects.toMatchObject({ code: 'not-found' });
+    });
+
+    it('is open to someone who holds the account through a share, as to its owner', async () => {
+      await share(toBob);
+      const bob = await rig.actor(rig.bob);
+      const { share: toOps } = await rig.root.shares.service.share(bob, rig.account.id, {
+        target: { kind: 'user', email: 'ops@example.com' },
+      });
+      const outcome = await rig.root.shares.service.revoke(bob, toOps.id, rig.account.id);
+      expect(outcome).toMatchObject({ share: { status: 'revoked' }, basis: 'share' });
+      expect(await rig.adminEntries('share-revoked')).toHaveLength(1);
     });
 
     it('answers not-found for a share that is not of the account the route names', async () => {

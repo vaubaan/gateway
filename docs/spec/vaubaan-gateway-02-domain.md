@@ -31,8 +31,9 @@ Instance                          (one company, one trust domain)
   membership is resolved at each sign-in, or kept locally.
 - Several accounts may exist for one service.
 - A share gives the target the whole account, as its owner holds it, for what their missions may
-  accept; it carries no list of risks. The target uses the account only: reconnecting, sharing it
-  further, transferring and disconnecting stay the owner's. The owner revokes it. There is one
+  accept; it carries no list of risks. The target shares it further and revokes its shares as the
+  owner does; reconnecting, transferring and disconnecting stay the owner's. A share stands on its
+  own: revoking the giver's share leaves the shares they made. There is one
   active share per account and target: sharing again to the same target changes nothing. A
   share to a user who owns the account now (owner, or current member of the owner group) is
   refused (`target-is-owner`); a share to a group, or to a former member, is ordinary.

@@ -4,13 +4,12 @@
  * "Share" (spec §4.2, §7.3), as a dialog over the account page: a person by
  * email, or a team. A share gives the whole account (ADR
  * a-share-gives-the-whole-connection): the person or the team uses it in their
- * missions as its owner does, and each mission still holds only what is written
- * in it. Reconnecting, sharing further, transferring and disconnecting stay the
- * owner's.
+ * missions and shares it on as its owner does, and each mission still holds only
+ * what is written in it. The dialog opens for whoever holds the account.
  *
  * When the share would bring stopped missions back (spec §2.3), the dialog
  * comes back from the first post with their names: the account is shared by a
- * second post that carries exactly the missions the owner was shown.
+ * second post that carries exactly the missions the person sharing was shown.
  */
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
@@ -131,9 +130,8 @@ export function ShareDialog({
       title={`Share ${account}`}
       description={
         <>
-          They will be able to use the whole account in their missions, as you do; each mission
-          holds only what is written in it. Reconnecting, sharing, transferring and disconnecting
-          stay yours.
+          They will be able to use the whole account in their missions and share it on, as you do;
+          each mission holds only what is written in it.
         </>
       }
       footer={

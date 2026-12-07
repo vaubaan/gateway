@@ -77,12 +77,35 @@ describe('share, transfer, groups and reassignment over HTTP', () => {
       expect(path).toBe(`/accounts/${rig.account.id}`);
       expect(notice).toMatchObject({ tone: 'success', title: 'Account shared' });
       expect(notice?.lines[0]).toContain(
-        'bob@example.com may now use this account in their missions, as you do',
+        'bob@example.com may now use this account in their missions, and share it on, as you do.',
       );
       const shares = await rig.root.store.shares.listForAccount(rig.account.id);
       expect(shares.map((share) => [share.target, share.status])).toEqual([
         [{ kind: 'user', id: rig.bob.id }, 'active'],
       ]);
+    });
+
+    it('shares on from someone it is shared with, and lands them on "Shared with you"', async () => {
+      const share = (session: string, email: string) =>
+        rig.root.shares.handlers.share(
+          form(sharesPath(), session, [
+            [SHARE_FIELDS.targetKind, 'user'],
+            [SHARE_FIELDS.email, email],
+          ]),
+          rig.account.id,
+        );
+      await share(await sessionOf(rig.ada), 'bob@example.com');
+      const bob = await sessionOf(rig.bob);
+      const response = await share(bob, 'ops@example.com');
+      const location = new URL(response.headers.get('location') ?? '', PUBLIC_URL);
+      expect(location.hash).toBe('#shared-with-you');
+      const { path, notice } = await landing(response, bob);
+      expect(path).toBe('/accounts');
+      expect(notice).toMatchObject({ tone: 'success', title: 'Account shared' });
+      const shares = await rig.root.store.shares.listForAccount(rig.account.id);
+      expect(shares.map((share) => [share.target.id, share.createdByUserId])).toEqual(
+        expect.arrayContaining([[rig.operator.id, rig.bob.id]]),
+      );
     });
 
     it('shares with a team; sharing again with it changes nothing and says so', async () => {

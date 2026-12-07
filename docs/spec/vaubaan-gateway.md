@@ -132,9 +132,10 @@ in the interface, the code, the store and the protocol:
   the account's default environment for resources without their own. An env-scoped risk is
   accepted per environment and resolved, per slice, from the call or the resources it names
   ([gateway-risk-model](./gateway-risk-model.md) §4.4, §6).
-- **Share** — the owner gives a target (user or group) the whole account: the target may accept in
-  their missions anything the owner may, and nothing of the account's management (reconnect, share
-  further, transfer, disconnect). A share carries no list; it is made or revoked.
+- **Share** — whoever holds an account gives a target (user or group) the whole account: the
+  target may accept in their missions anything the owner may, and share it further, but nothing
+  else of the account's management (reconnect, transfer, disconnect). A share carries no list; it
+  is made or revoked.
 - **RiskId** — identifier of an entry in a service's risk catalog (`github.merge-protected`);
   [gateway-risk-model](./gateway-risk-model.md) §4.
 
