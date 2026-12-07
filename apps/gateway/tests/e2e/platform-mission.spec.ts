@@ -34,11 +34,11 @@ test('connect Vaubaan in one click, create the platform mission, and its key rea
   await expect(page.getByRole('textbox')).toHaveCount(0);
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
 
-  // The account page: hers alone, no "Give access", the platform mission offered.
+  // The account page: hers alone, no "Share", the platform mission offered.
   await expect(page).toHaveURL(/\/accounts\/[^/]+$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Vaubaan$/);
   await expect(page.getByTestId('account-personal')).toContainText('yours alone');
-  await expect(page.getByRole('link', { name: 'Give access' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Share', exact: true })).toHaveCount(0);
   await page.getByRole('link', { name: 'Create the platform management mission' }).click();
 
   // The creation form, prefilled: the person sees it and may change it.

@@ -1,7 +1,6 @@
 /**
  * Errors of the share acts. A `ShareError` carries a closed code (what the
- * interface keys its sentence on), an HTTP status and an optional `detail`
- * that is safe to show to the owner (the unknown ids they sent).
+ * interface keys its sentence on) and an HTTP status.
  */
 export const SHARE_ERROR_CODES = [
   'not-found',
@@ -12,28 +11,23 @@ export const SHARE_ERROR_CODES = [
   'target-unknown',
   'target-ambiguous',
   'target-is-owner',
-  'restriction-empty',
-  'risk-unknown',
 ] as const;
 
 export type ShareErrorCode = (typeof SHARE_ERROR_CODES)[number];
 
 export const SHARE_ERROR_MESSAGES: Readonly<Record<ShareErrorCode, string>> = {
-  'not-found': 'This account or this access does not exist, or the account is not yours.',
-  'account-revoked': 'This account is disconnected; nobody can be given access to it.',
+  'not-found': 'This account or this share does not exist, or the account is not yours.',
+  'account-revoked': 'This account is disconnected; it cannot be shared.',
   'account-unowned':
-    'This account has no owner any more: nobody can give access to it until an administrator names a new owner.',
-  'account-personal':
-    'This account is its owner’s own place on the gateway: nobody else can be given access to it.',
+    'This account has no owner any more: nobody can share it until an administrator names a new owner.',
+  'account-personal': 'This account is its owner’s own place on the gateway: it cannot be shared.',
   'service-unknown': 'The service of this account is not available on this gateway.',
   'target-unknown':
     'Nobody matches. A person is known to the gateway once they have signed in; a team must exist.',
   'target-ambiguous':
-    'Several people carry this email. Ask an administrator for a team, and give access to the team instead.',
+    'Several people carry this email. Ask an administrator for a team, and share with the team instead.',
   'target-is-owner':
-    'They already own this account — as its owner, or as a member of the team that owns it — and need no access.',
-  'restriction-empty': 'Tick at least one permission: an access with none allows nothing.',
-  'risk-unknown': "Some permissions are not in this service's catalog; no access was given.",
+    'They already own this account — as its owner, or as a member of the team that owns it — and need no share.',
 };
 
 const STATUS_BY_CODE: Readonly<Record<ShareErrorCode, number>> = {
@@ -45,8 +39,6 @@ const STATUS_BY_CODE: Readonly<Record<ShareErrorCode, number>> = {
   'target-unknown': 400,
   'target-ambiguous': 409,
   'target-is-owner': 400,
-  'restriction-empty': 400,
-  'risk-unknown': 400,
 };
 
 /**
@@ -62,11 +54,8 @@ export function isShareError(err: unknown, code: ShareErrorCode): boolean {
 export class ShareError extends Error {
   readonly status: number;
 
-  constructor(
-    readonly code: ShareErrorCode,
-    readonly detail: string | null = null,
-  ) {
-    super(detail ? `${code}: ${detail}` : code);
+  constructor(readonly code: ShareErrorCode) {
+    super(code);
     this.name = 'ShareError';
     this.status = STATUS_BY_CODE[code];
   }

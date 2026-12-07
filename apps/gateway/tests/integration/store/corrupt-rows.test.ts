@@ -105,7 +105,6 @@ describe('store rows with a value outside a closed set', () => {
     const share = await store.shares.create({
       accountId,
       target: { kind: 'user', id: userId },
-      restriction: [RISK],
       createdByUserId: userId,
     });
     corrupt('shares', 'status', 'id', share.id);

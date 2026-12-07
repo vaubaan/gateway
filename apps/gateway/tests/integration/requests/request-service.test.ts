@@ -172,7 +172,6 @@ describe('RequestService', () => {
       await f.store.shares.create({
         accountId: f.accountId,
         target: { kind: 'user', id: bob.id },
-        restriction: [READ, WRITE, MERGE],
         createdByUserId: f.creatorId,
       });
       expect(await requests.view(bob, id)).toEqual({ outcome: 'forbidden' });

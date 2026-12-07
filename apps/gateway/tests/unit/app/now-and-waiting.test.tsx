@@ -859,7 +859,7 @@ describe('the first run', () => {
     expect(html).not.toContain('href="/missions/new"');
   });
 
-  it('with an account someone gave access to, the next step is the mission', () => {
+  it('with an account someone shared, the next step is the mission', () => {
     const html = renderToStaticMarkup(
       <FirstRun
         view={model({
@@ -870,7 +870,6 @@ describe('the first run', () => {
               name: 'acme',
               service: 'GitHub',
               owner: 'Bob',
-              permissions: 12,
             },
           ],
           shared_missions: [
@@ -890,7 +889,7 @@ describe('the first run', () => {
     );
     expect(text(html)).toContain('Welcome');
     expect(text(html)).toContain('An account you can use');
-    expect(text(html)).toContain('Bob gave you access to GitHub · acme (12 permissions)');
+    expect(text(html)).toContain('Bob shared GitHub · acme with you.');
     expect(html.match(/data-variant="primary"/g)).toHaveLength(1);
     expect(html).toMatch(
       /data-variant="primary"[^>]*href="\/missions\/new"|href="\/missions\/new"[^>]*data-variant="primary"/,

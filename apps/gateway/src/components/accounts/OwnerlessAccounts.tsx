@@ -1,7 +1,7 @@
 /**
  * The accounts whose owners all left (spec §2.3), as the last region of the
  * Accounts page for an administrator. They keep serving their missions, but
- * nobody can give access to them or reconnect them until an administrator
+ * nobody can share them or reconnect them until an administrator
  * names a new owner here: the administrator's only act on an account. Nothing
  * else of it — its credential, who has access, its missions — is reachable.
  *

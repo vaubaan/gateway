@@ -211,13 +211,9 @@ describe('a revoked account removes only its part of a mission', () => {
 
   it('a share withdrawn on one account takes that part only, and gives it back when shared again', async () => {
     const owner = await actorOf(instance.ada);
-    for (const [account, risk] of [
-      [instance.account, DEPOT_READ],
-      [acme, ACME_READ],
-    ] as const) {
+    for (const account of [instance.account, acme]) {
       await instance.root.shares.service.share(owner, account.id, {
         target: { kind: 'user', email: 'bob@example.com' },
-        riskIds: [risk],
       });
     }
     const mission = await issueBoth(bob);
@@ -241,7 +237,6 @@ describe('a revoked account removes only its part of a mission', () => {
 
     const again = await instance.root.shares.service.share(owner, instance.account.id, {
       target: { kind: 'user', email: 'bob@example.com' },
-      riskIds: [DEPOT_READ],
     });
     expect(again.restored).toBe(1);
     expect(

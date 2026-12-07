@@ -89,15 +89,6 @@ export function explainLostAccount(
 const REVOKE_AND_REISSUE =
   'Nothing brings it back: stop this mission and create a new one on an account you can use.';
 
-/** Longest list of risk ids quoted in full. */
-const RISKS_SHOWN = 6;
-
-function quoted(ids: readonly RiskId[]): string {
-  const shown = ids.slice(0, RISKS_SHOWN).join(', ');
-  const more = ids.length - RISKS_SHOWN;
-  return more > 0 ? `${shown} and ${more} more` : shown;
-}
-
 export function explainOrphan(
   orphan: OrphanExplanationInput,
   accounts: readonly { readonly id: string; readonly display_name: string }[],
@@ -133,10 +124,10 @@ export function explainOrphan(
     case 'authority-lost':
       return {
         reversible: true,
-        title: 'Needs an owner: you may no longer allow what this mission allows',
+        title: 'Needs an owner: you no longer hold the accounts this mission uses',
         lines: [
-          `On ${account} you may no longer allow ${orphan.uncovered.length === 1 ? 'this permission' : 'these permissions'}: ${quoted(orphan.uncovered)}. Every call is refused while it is so.`,
-          'The mission serves calls again as soon as you may allow them again: the owner gives you access to the account again, or your next sign-in carries the team that held it.',
+          `You no longer hold ${account}: it is no longer shared with you, or you left the team that held it. Every call is refused while it is so.`,
+          'The mission serves calls again as soon as you hold the account again: its owner shares it with you again, or your next sign-in carries the team that held it.',
           KEPT,
         ],
       };

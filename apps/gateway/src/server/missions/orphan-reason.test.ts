@@ -60,7 +60,7 @@ describe('explainOrphan', () => {
     }
   });
 
-  it('says a lost authority can come back, names the account and the risks, and that its activity is kept', () => {
+  it('says a lost authority can come back, names the account, and that its activity is kept', () => {
     const explanation = explainOrphan(
       {
         cause: 'authority-lost',
@@ -71,8 +71,8 @@ describe('explainOrphan', () => {
     );
     expect(explanation.reversible).toBe(true);
     const text = explanation.lines.join(' ');
-    expect(text).toContain('the account “Depot”');
-    expect(text).toContain('acme.read-things, acme[staging].thing-write');
+    expect(text).toContain('You no longer hold the account “Depot”');
+    expect(text).toContain('shares it with you again');
     expect(text).toContain('serves calls again');
     expect(text).toContain('its activity and what it counted are kept');
   });
@@ -87,14 +87,11 @@ describe('explainOrphan', () => {
     expect(explanation.lines.join(' ')).not.toContain('serves calls again');
   });
 
-  it('cuts a long list of risks and survives an unknown account', () => {
-    const uncovered = Array.from({ length: 9 }, (_, i) => `acme.risk-${i}`);
+  it('survives an unknown account', () => {
     const explanation = explainOrphan(
-      { cause: 'authority-lost', account_id: 'gone', uncovered },
+      { cause: 'authority-lost', account_id: 'gone', uncovered: ['acme.read-things'] },
       ACCOUNTS,
     );
     expect(explanation.lines[0]).toContain('one of its accounts');
-    expect(explanation.lines[0]).toContain('acme.risk-5 and 3 more');
-    expect(explanation.lines[0]).not.toContain('acme.risk-6');
   });
 });

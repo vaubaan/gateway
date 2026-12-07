@@ -1,6 +1,6 @@
 /**
- * `POST /accounts/<id>/shares` — shares the account to a user or a group, or
- * replaces the restriction that target already holds.
+ * `POST /accounts/<id>/shares` — shares the whole account with a user or a
+ * group; a target that holds it already keeps it as it is.
  * One-line adapter over the host-agnostic handler.
  */
 import { getRoot } from '@/server/compose';

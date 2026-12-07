@@ -32,7 +32,7 @@ platform team splits them; revisit this profile then, with interviews.
 - **One command, then forget** — install, then nothing to tend but what asks for me.
 - **The instance is mine** — finishing the setup revokes the setup link; nobody else holds it.
 - **Nobody holds a token** — each person has their own key and the activity says who did what.
-- **Each hand gives less** — I share an account permission by permission, never "everything".
+- **Each mission gets less** — I share an account whole with a teammate; each mission narrows it to what its agent needs, never "everything".
 - **Every mission on my account, named** — the account's page lists each mission that carries it.
 - **My security said yes** — the reviewer read what they needed and agreed.
 - **Moving from my computer to the team server** — what I set up alone carries over.

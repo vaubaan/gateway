@@ -80,9 +80,9 @@ test('from a first account to the first governed call in four actions, six with 
 
   // The connection leads to the mission, filled in: no way back to find.
   await expect(page.getByTestId('starter-mission')).toContainText(ACCOUNT);
-  // Nothing one person does not need: no environment to label, no access to give.
+  // Nothing one person does not need: no environment to label, nobody to share with.
   await expect(page.getByTestId('starter-mission')).not.toContainText(/label|environment/i);
-  await expect(page.getByText(/give access/i)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Share', exact: true })).toHaveCount(0);
 
   // ── 4. Create the mission ────────────────────────────────────────────────
   actions.push('create the mission');

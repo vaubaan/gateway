@@ -20,7 +20,7 @@ status: implemented
 anchors: plugins/google-drive/src/folders.ts, plugins/onedrive/src/folders.ts, apps/gateway/src/server/accounts/handlers.ts, apps/gateway/tests/integration/accounts/connect-flow.test.ts, plugins/google-drive/tests/unit/folders.test.ts, plugins/onedrive/tests/unit/folders.test.ts
 requires: account
 creates: resource
-delivers: each-hand-gives-less
+delivers: each-mission-gets-less
 spec: ../spec/vaubaan-gateway-02-domain.md#22-definitions
 
 ## Choose a mission's Drive folders
@@ -28,7 +28,7 @@ spec: ../spec/vaubaan-gateway-02-domain.md#22-definitions
 status: implemented
 anchors: plugins/google-drive/src/execute.ts, plugins/onedrive/src/execute.ts, apps/gateway/src/app/(app)/missions/cards/account-picker.tsx
 requires: mission, account, resource
-delivers: each-hand-gives-less
+delivers: each-mission-gets-less
 spec: ../spec/vaubaan-gateway-02-domain.md#22-definitions
 
 ## Let my agent work only under the mission's folders

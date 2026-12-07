@@ -195,7 +195,7 @@ export function StateSections() {
                 title="This account needs an owner"
                 action={<Button size="sm">Name an owner</Button>}
               >
-                Its missions keep running, but nobody can give access or reconnect it.
+                Its missions keep running, but nobody can share or reconnect it.
               </Callout>
               <Callout tone="bad" title="Needs reconnecting">
                 Bob’s Stripe credential expired at 10:10; only an owner can reconnect it.

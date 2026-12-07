@@ -586,7 +586,7 @@ describe('the rest', () => {
   it('gives a callout the role of a note and a tone it also says with an icon', () => {
     const html = renderToStaticMarkup(
       <Callout tone="warn" title="This account needs an owner">
-        Nobody can give access.
+        Nobody can share it.
       </Callout>,
     );
     expect(html).toContain('role="note"');

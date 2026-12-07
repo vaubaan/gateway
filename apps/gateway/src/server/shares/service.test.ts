@@ -11,12 +11,8 @@ import {
 } from '../../../tests/integration/authority/support';
 import type { Actor } from '../accounts';
 import type { ShareInput } from './service';
-import { labellingOf } from './service';
 
-const toBob = (riskIds: readonly string[]): ShareInput => ({
-  target: { kind: 'user', email: 'bob@example.com' },
-  riskIds,
-});
+const toBob: ShareInput = { target: { kind: 'user', email: 'bob@example.com' } };
 
 describe('ShareService', () => {
   let rig: AuthorityRig;
@@ -32,99 +28,67 @@ describe('ShareService', () => {
 
   const share = (input: ShareInput) => rig.root.shares.service.share(ada, rig.account.id, input);
   const stored = () => rig.root.store.shares.listForAccount(rig.account.id);
-  const restrictionRows = () =>
-    rig.root.store.db
-      .prepare<[], { risk_id: string }>('SELECT risk_id FROM share_restrictions ORDER BY risk_id')
-      .all()
-      .map((row) => row.risk_id);
 
   describe('share', () => {
-    it('stores the restriction as one row per risk, in catalog order, and audits it', async () => {
-      const outcome = await share(toBob([WRITE_STAGING, READ, READ]));
-      expect(outcome.share).toMatchObject({
+    it('stores the account and the target, nothing else, and audits it', async () => {
+      const outcome = await share(toBob);
+      expect(outcome.share).toEqual({
+        id: outcome.share.id,
         accountId: rig.account.id,
         target: { kind: 'user', id: rig.bob.id },
-        restriction: [READ, WRITE_STAGING],
         status: 'active',
         createdByUserId: rig.ada.id,
+        createdAt: outcome.share.createdAt,
+        revokedAt: null,
       });
-      expect(outcome).toMatchObject({
-        replaced: null,
-        orphaned: 0,
-        targetLabel: 'bob@example.com',
-      });
-      expect(restrictionRows()).toEqual([WRITE_STAGING, READ].sort());
-      expect(await rig.adminEntries('share-created')).toMatchObject([
-        {
+      expect(outcome).toMatchObject({ created: true, restored: 0, targetLabel: 'bob@example.com' });
+      expect(await rig.adminEntries('share-created')).toEqual([
+        expect.objectContaining({
           user_id: rig.ada.id,
           object: { type: 'share', id: outcome.share.id },
           before: null,
-          after: {
-            account_id: rig.account.id,
-            target: { kind: 'user', id: rig.bob.id },
-            restriction: [READ, WRITE_STAGING],
-          },
-        },
+          after: { account_id: rig.account.id, target: { kind: 'user', id: rig.bob.id } },
+        }),
       ]);
     });
 
+    it('gives the whole catalog: Bob may accept what the owner may', async () => {
+      await share(toBob);
+      const [context] = await rig.root.missions.service.issuanceContext(rig.bob);
+      const [own] = await rig.root.missions.service.issuanceContext(rig.ada);
+      expect(context?.authority).toEqual(own?.authority);
+      expect(context?.authority).toEqual(
+        expect.arrayContaining([READ, WRITE_STAGING, WRITE_PROD, PURGE, PROFILE]),
+      );
+    });
+
     it('finds the target whatever the case of the email', async () => {
-      const outcome = await share({
-        target: { kind: 'user', email: '  Bob@Example.COM ' },
-        riskIds: [READ],
-      });
+      const outcome = await share({ target: { kind: 'user', email: '  Bob@Example.COM ' } });
       expect(outcome.share.target).toEqual({ kind: 'user', id: rig.bob.id });
     });
 
     it('shares to a group: every current member receives it', async () => {
       const team = await rig.root.groups.service.create(rig.operator.id, 'team');
-      const outcome = await share({ target: { kind: 'group', groupId: team.id }, riskIds: [READ] });
+      const outcome = await share({ target: { kind: 'group', groupId: team.id } });
       expect(outcome.targetLabel).toBe('group team');
       expect(await rig.root.shares.service.received(await rig.actor(rig.bob))).toEqual([]);
       await rig.root.groups.service.addMember(rig.operator.id, team.id, 'bob@example.com');
       const received = await rig.root.shares.service.received(await rig.actor(rig.bob));
-      expect(received.map((r) => [r.via, r.risks.map((x) => x.risk_id)])).toEqual([
-        ['group team', [READ]],
-      ]);
-    });
-
-    it.each([
-      ['a wildcard', ['*']],
-      ['a service wildcard', ['depot.*']],
-      ['the base id of an env-scoped entry', ['depot.write']],
-      ['an env the entry is not acceptable in', ['depot[dev].write']],
-      ['a risk of another service', ['github.code-read']],
-      ['a preset reference', ['reader']],
-    ])(
-      'refuses %s and stores nothing: a restriction is explicit ids of this catalog',
-      async (_n, ids) => {
-        await expect(share(toBob([READ, ...ids]))).rejects.toMatchObject({
-          code: 'risk-unknown',
-          detail: ids.join(', '),
-        });
-        expect(await stored()).toEqual([]);
-        expect(restrictionRows()).toEqual([]);
-        expect(await rig.adminEntries('share-created')).toEqual([]);
-      },
-    );
-
-    it('refuses an empty restriction rather than storing a share that authorizes nothing', async () => {
-      await expect(share(toBob([]))).rejects.toMatchObject({ code: 'restriction-empty' });
-      expect(await stored()).toEqual([]);
+      expect(received.map((r) => [r.via, r.account.id])).toEqual([['group team', rig.account.id]]);
     });
 
     it('refuses a target nobody knows, and a share to the owner itself', async () => {
       await expect(
-        share({ target: { kind: 'user', email: 'ghost@example.com' }, riskIds: [READ] }),
+        share({ target: { kind: 'user', email: 'ghost@example.com' } }),
+      ).rejects.toMatchObject({ code: 'target-unknown' });
+      await expect(share({ target: { kind: 'user', email: '' } })).rejects.toMatchObject({
+        code: 'target-unknown',
+      });
+      await expect(
+        share({ target: { kind: 'group', groupId: 'no-such-group' } }),
       ).rejects.toMatchObject({ code: 'target-unknown' });
       await expect(
-        share({ target: { kind: 'user', email: '' }, riskIds: [READ] }),
-      ).rejects.toMatchObject({ code: 'target-unknown' });
-      await expect(
-        share({ target: { kind: 'group', groupId: 'no-such-group' }, riskIds: [READ] }),
-      ).rejects.toMatchObject({ code: 'target-unknown' });
-      await expect(
-        share({ target: { kind: 'user', email: 'ada@example.com' }, riskIds: [READ] }),
+        share({ target: { kind: 'user', email: 'ada@example.com' } }),
       ).rejects.toMatchObject({ code: 'target-is-owner' });
       expect(await stored()).toEqual([]);
     });
@@ -135,35 +99,40 @@ describe('ShareService', () => {
         subject: 'idp|bob-2',
         email: 'bob@example.com',
       });
-      await expect(share(toBob([READ]))).rejects.toMatchObject({ code: 'target-ambiguous' });
+      await expect(share(toBob)).rejects.toMatchObject({ code: 'target-ambiguous' });
       await rig.root.store.users.markRemoved(rig.operator.id);
       await expect(
-        share({ target: { kind: 'user', email: 'ops@example.com' }, riskIds: [READ] }),
+        share({ target: { kind: 'user', email: 'ops@example.com' } }),
       ).rejects.toMatchObject({ code: 'target-unknown' });
     });
 
-    it('replaces the restriction a target already holds: one active share per target', async () => {
-      const first = await share(toBob([READ, WRITE_STAGING]));
-      const second = await share(toBob([READ, PROFILE]));
-      expect(second.replaced?.id).toBe(first.share.id);
-      expect((await stored()).map((s) => [s.id, s.status])).toEqual([
-        [first.share.id, 'revoked'],
-        [second.share.id, 'active'],
-      ]);
-      expect(await rig.adminEntries('share-revoked')).toMatchObject([
-        { object: { id: first.share.id }, after: { replaced_by: second.share.id } },
-      ]);
-      expect((await rig.adminEntries('share-created')).at(-1)).toMatchObject({
-        before: { share_id: first.share.id, restriction: [READ, WRITE_STAGING] },
+    it('shares once: sharing again with a target that holds it changes nothing', async () => {
+      const first = await share(toBob);
+      const again = await share(toBob);
+      expect(again).toMatchObject({ created: false, restored: 0 });
+      expect(again.share.id).toBe(first.share.id);
+      expect((await stored()).map((s) => [s.id, s.status])).toEqual([[first.share.id, 'active']]);
+      expect(await rig.adminEntries('share-created')).toHaveLength(1);
+      expect(await rig.adminEntries('share-revoked')).toEqual([]);
+    });
+
+    it('is the owner’s only: someone it is shared with cannot share it further', async () => {
+      await share(toBob);
+      const bob = await rig.actor(rig.bob);
+      await expect(
+        rig.root.shares.service.share(bob, rig.account.id, {
+          target: { kind: 'user', email: 'ops@example.com' },
+        }),
+      ).rejects.toMatchObject({ code: 'not-found' });
+      await expect(rig.root.shares.service.contextFor(bob, rig.account.id)).rejects.toMatchObject({
+        code: 'not-found',
       });
-      // Bob holds the new restriction only, not the union with the replaced one.
-      const [context] = await rig.root.missions.service.issuanceContext(rig.bob);
-      expect(context?.authority).toEqual([READ, PROFILE]);
+      expect((await stored()).map((s) => s.target)).toEqual([{ kind: 'user', id: rig.bob.id }]);
     });
 
     it('refuses to share a revoked account', async () => {
       await rig.root.accounts.service.revoke(ada, rig.account.id);
-      await expect(share(toBob([READ]))).rejects.toMatchObject({ code: 'account-revoked' });
+      await expect(share(toBob)).rejects.toMatchObject({ code: 'account-revoked' });
     });
 
     it('refuses to share an unowned account, even for a member who joined the emptied owner group again', async () => {
@@ -176,7 +145,7 @@ describe('ShareService', () => {
       // until the operator reassigns it (spec §2.3).
       expect((await rig.root.store.accounts.getById(rig.account.id))?.status).toBe('unowned');
       await expect(
-        rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, toBob([READ])),
+        rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, toBob),
       ).rejects.toMatchObject({ code: 'account-unowned', status: 409 });
       expect(await stored()).toEqual([]);
     });
@@ -185,7 +154,7 @@ describe('ShareService', () => {
       // A plugin removed from the build after the account was made: simulated in the registry.
       const get = vi.spyOn(rig.root.registry, 'get').mockImplementation(() => undefined);
       try {
-        await expect(share(toBob([READ]))).rejects.toMatchObject({ code: 'service-unknown' });
+        await expect(share(toBob)).rejects.toMatchObject({ code: 'service-unknown' });
       } finally {
         get.mockRestore();
       }
@@ -193,13 +162,13 @@ describe('ShareService', () => {
     });
 
     it('settles a share even when its own entry cannot be written', async () => {
-      const { share: granted } = await share(toBob([READ]));
+      const { share: granted } = await share(toBob);
       const mission = await rig.issueFor(rig.bob, [READ]);
       await rig.root.shares.service.revoke(ada, granted.id, granted.accountId);
       expect(await rig.statusOf(mission)).toBe('orphaned');
 
       vi.spyOn(rig.root.store.auditWriter, 'write').mockRejectedValueOnce(new Error('audit down'));
-      await expect(share(toBob([READ]))).rejects.toThrow('audit down');
+      await expect(share(toBob)).rejects.toThrow('audit down');
       // The share is stored and the mission it grounds again has its entry.
       expect(await rig.statusOf(mission)).toBe('active');
       expect(await rig.adminEntries('share-created')).toHaveLength(1);
@@ -211,7 +180,7 @@ describe('ShareService', () => {
 
   describe('revoke', () => {
     it('is terminal, audited, and idempotent', async () => {
-      const { share: granted } = await share(toBob([READ]));
+      const { share: granted } = await share(toBob);
       const first = await rig.root.shares.service.revoke(ada, granted.id, granted.accountId);
       expect(first).toMatchObject({
         share: { status: 'revoked' },
@@ -232,7 +201,7 @@ describe('ShareService', () => {
     });
 
     it('answers not-found for a share that is not of the account the route names', async () => {
-      const { share: granted } = await share(toBob([READ]));
+      const { share: granted } = await share(toBob);
       await expect(
         rig.root.shares.service.revoke(ada, granted.id, 'another-account'),
       ).rejects.toMatchObject({ code: 'not-found' });
@@ -242,7 +211,7 @@ describe('ShareService', () => {
     });
 
     it('answers like a repeat when another revocation won between the read and the write', async () => {
-      const { share: granted } = await share(toBob([READ]));
+      const { share: granted } = await share(toBob);
       const { shares } = rig.root.store;
       const get = vi.spyOn(shares, 'get');
       // The first read still sees the share active; the other revocation lands right after.
@@ -259,7 +228,7 @@ describe('ShareService', () => {
     });
 
     it('settles a revocation even when its own entry cannot be written', async () => {
-      const { share: granted } = await share(toBob([READ]));
+      const { share: granted } = await share(toBob);
       const mission = await rig.issueFor(rig.bob, [READ]);
       vi.spyOn(rig.root.store.auditWriter, 'write').mockRejectedValueOnce(new Error('audit down'));
       await expect(
@@ -273,67 +242,29 @@ describe('ShareService', () => {
   });
 
   describe('contextFor — the Share dialog', () => {
-    it('gives the catalog as explicit ids, the groups, the active shares and the env labelling', async () => {
+    it('gives the groups and the active shares', async () => {
       const team = await rig.root.groups.service.create(rig.operator.id, 'team');
-      const { share: granted } = await share(toBob([READ]));
-      const revoked = await share({
-        target: { kind: 'group', groupId: team.id },
-        riskIds: [PURGE],
-      });
+      const { share: granted } = await share(toBob);
+      const revoked = await share({ target: { kind: 'group', groupId: team.id } });
       await rig.root.shares.service.revoke(ada, revoked.share.id, revoked.share.accountId);
 
       const context = await rig.root.shares.service.contextFor(ada, rig.account.id);
       expect(context.serviceLabel).toBe('Depot');
-      expect(context.risks.map((r) => r.risk_id)).toEqual([
-        READ,
-        WRITE_STAGING,
-        WRITE_PROD,
-        PURGE,
-        PROFILE,
-        'depot.uncategorized-write',
-      ]);
       expect(context.groups.map((g) => g.name)).toEqual(['team']);
       expect(context.shares.map((v) => [v.share.id, v.targetLabel])).toEqual([
         [granted.id, 'bob@example.com'],
       ]);
-      // The seeded spaces: app-staging, app-prod, and `scratch` (staging).
-      expect(context.labelling).toEqual({
-        derivesEnv: false,
-        labelledEnvs: ['prod', 'staging'],
-        unlabelledResources: 0,
-      });
-    });
-
-    it('ignores stale resources when it reads the labelling', () => {
-      expect(
-        labellingOf(
-          [
-            { env: 'prod', staleSince: '2026-10-01T00:00:00.000Z' },
-            { env: null, staleSince: '2026-10-01T00:00:00.000Z' },
-            { env: 'staging', staleSince: null },
-          ],
-          false,
-        ),
-      ).toEqual({ derivesEnv: false, labelledEnvs: ['staging'], unlabelledResources: 0 });
+      expect(context.unshareable).toBeNull();
     });
   });
 
   describe('received', () => {
-    it('flags a risk the catalog dropped since the share was made, and skips revoked shares', async () => {
-      const { share: granted } = await share(toBob([READ, PURGE]));
-      // The catalog loses `depot.purge` after the fact (a plugin upgrade): simulated in the store.
-      rig.root.store.db
-        .prepare("UPDATE share_restrictions SET risk_id = 'depot.retired' WHERE risk_id = ?")
-        .run(PURGE);
-      const [received] = await rig.root.shares.service.received(await rig.actor(rig.bob));
-      expect(received?.risks.map((risk) => [risk.risk_id, risk.label, risk.known])).toEqual([
-        [READ, 'Read items', true],
-        ['depot.retired', 'depot.retired', false],
+    it('lists the shared account with its owner, and skips revoked shares', async () => {
+      const { share: granted } = await share(toBob);
+      const received = await rig.root.shares.service.received(await rig.actor(rig.bob));
+      expect(received).toMatchObject([
+        { account: { id: rig.account.id }, ownerLabel: 'ada@example.com', via: 'you' },
       ]);
-      expect(received?.risks.map((risk) => risk.row === null)).toEqual([false, true]);
-      // A dropped risk is not part of the authority any more.
-      const [context] = await rig.root.missions.service.issuanceContext(rig.bob);
-      expect(context?.authority).toEqual([READ]);
 
       await rig.root.shares.service.revoke(ada, granted.id, granted.accountId);
       expect(await rig.root.shares.service.received(await rig.actor(rig.bob))).toEqual([]);

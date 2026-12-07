@@ -129,7 +129,6 @@ describe('GroupService — local groups kept by the operator', () => {
       const group = await groups().create(op(), 'platform');
       await rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
         target: { kind: 'group', groupId: group.id },
-        riskIds: [READ],
       });
       await groups().addMember(op(), group.id, 'bob@example.com');
       const mission = await rig.issueFor(rig.bob, [READ]);
@@ -178,7 +177,6 @@ describe('GroupService — local groups kept by the operator', () => {
       await groups().addMember(op(), group.id, 'bob@example.com');
       await rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
         target: { kind: 'group', groupId: group.id },
-        riskIds: [READ],
       });
       const mission = await rig.issueFor(rig.bob, [READ]);
 

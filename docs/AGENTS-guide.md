@@ -51,7 +51,7 @@ The order is fixed: **understand** the docs of the area → **fill the gaps** �
 Checked by tests or review; the reasons are in the linked documents.
 
 - **English only**: code, comments, docs, commits.
-- **Never an "everything"**: accepted risks, share restrictions and presets are explicit `RiskId`
+- **Never an "everything"**: accepted risks and presets are explicit `RiskId`
   lists; nothing stored holds a wildcard, a sentinel or a preset reference.
 - **Two sets of words**: the protocol (spec, code, API, catalogs, store) and the interface
   ([spec](spec/vaubaan-gateway.md) §0 bis). `apps/gateway/src/lib/vocabulary/` is the one bridge;

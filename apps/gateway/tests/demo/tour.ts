@@ -162,11 +162,11 @@ Things to try
      with its arguments (${seeded.openApprovalUrl}).
      Approve it, then replay the call with exactly the same arguments:
      ${approvalReplayCommand(origin, seeded)}
-  9. Give access to Bob: Accounts -> "${seeded.sharedAccount.name}" -> Give access. Bob
-     already holds one ("Who has access"); sign out, sign in as Bob: Accounts ->
+  9. Share with Bob: Accounts -> "${seeded.sharedAccount.name}" -> Share. Bob
+     already holds it ("Who has access"); sign out, sign in as Bob: Accounts ->
      "Shared with you", and his mission.
- 10. As Alice, remove that access ("Who has access" -> Remove); as Bob, his
-     mission is stopped and every call with its key is refused. Give access
+ 10. As Alice, remove that share ("Who has access" -> Remove); as Bob, his
+     mission is stopped and every call with its key is refused. Share it
      again as Alice: the dialog names the mission it brings back — same key,
      same limits.
  11. Work on a mission as a team. Alice added Bob as a teammate on
@@ -199,8 +199,7 @@ Things to try
      reference (/design).
  14. Sign in as Carol: she sees the GitHub account owned by the team
      "GitHub admins", which Alice transferred to it, and her own Stripe account
-     (test and live mode as two resources), on which she gave Alice access to
-     the test mode.
+     (test and live mode as two resources), which she shared with Alice.
 
 Data        ${input.directory}
             ${input.kept ? 'kept on exit (DEMO_KEEP=1)' : 'deleted on exit (DEMO_KEEP=1 keeps it)'}; gateway.log there is the instance log.

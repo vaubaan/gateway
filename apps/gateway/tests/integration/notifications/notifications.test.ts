@@ -175,7 +175,6 @@ describe('notifications', () => {
     // Bob creates a mission on Ada's account through a share; Ada's own mission is on it too.
     await root.shares.service.share({ user: seeded.ada, groups: [] }, seeded.github.account.id, {
       target: { kind: 'user', email: seeded.bob.email },
-      riskIds: [READ, MERGE],
     });
     const bobs = await root.store.missions.create({
       name: 'Bob reads',

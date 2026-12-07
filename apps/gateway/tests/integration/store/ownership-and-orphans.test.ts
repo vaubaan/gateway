@@ -240,68 +240,26 @@ describe('ownership and orphan states in the store', () => {
   });
 
   describe('shares: one active share per target', () => {
-    it('replaceForTarget revokes the active share of the same target and creates the new one atomically', async () => {
+    it('createUnlessHeld keeps the active share of the same target, and touches no other', async () => {
       const c = await connect({ kind: 'user', id: ada });
       const target: Principal = { kind: 'user', id: bob };
       const input = { accountId: c.id, target, createdByUserId: ada };
-      const first = await store.shares.replaceForTarget({
-        ...input,
-        restriction: ['github.code-read', 'github.merge-protected'],
-      });
-      expect(first.replaced).toBeNull();
-      // Another target and another account are not touched by a replacement.
-      const toGroup = await store.shares.create({
-        ...input,
-        target: { kind: 'group', id: group },
-        restriction: ['github.code-read'],
-      });
+      const first = await store.shares.createUnlessHeld(input);
+      expect(first.created).toBe(true);
+      const toGroup = await store.shares.create({ ...input, target: { kind: 'group', id: group } });
       const elsewhere = await connect({ kind: 'user', id: ada });
-      const other = await store.shares.create({
-        ...input,
-        accountId: elsewhere.id,
-        restriction: ['github.code-read'],
-      });
+      const other = await store.shares.create({ ...input, accountId: elsewhere.id });
 
-      const second = await store.shares.replaceForTarget({
-        ...input,
-        restriction: ['github.code-read'],
-      });
+      const second = await store.shares.createUnlessHeld(input);
 
-      expect(second.replaced?.id).toBe(first.created.id);
-      expect(
-        (
-          await store.shares.get({
-            accountId: first.created.accountId,
-            shareId: first.created.id,
-          })
-        )?.status,
-      ).toBe('revoked');
-      expect(second.created).toMatchObject({ status: 'active', restriction: ['github.code-read'] });
-      expect(
-        (await store.shares.get({ accountId: toGroup.accountId, shareId: toGroup.id }))?.status,
-      ).toBe('active');
+      expect(second).toEqual({ share: first.share, created: false });
+      expect((await store.shares.listForAccount(c.id)).map((s) => [s.id, s.status])).toEqual([
+        [first.share.id, 'active'],
+        [toGroup.id, 'active'],
+      ]);
       expect(
         (await store.shares.get({ accountId: other.accountId, shareId: other.id }))?.status,
       ).toBe('active');
-    });
-
-    it('replaceForTarget writes nothing when a risk is unknown: the previous share stays active', async () => {
-      const c = await connect({ kind: 'user', id: ada });
-      const input = {
-        accountId: c.id,
-        target: { kind: 'user', id: bob } as const,
-        createdByUserId: ada,
-      };
-      const first = await store.shares.replaceForTarget({
-        ...input,
-        restriction: ['github.code-read'],
-      });
-      await expect(
-        store.shares.replaceForTarget({ ...input, restriction: ['github.*'] }),
-      ).rejects.toThrow();
-      expect((await store.shares.listForAccount(c.id)).map((s) => [s.id, s.status])).toEqual([
-        [first.created.id, 'active'],
-      ]);
     });
 
     it('listActiveForTargets narrows to one account when asked', async () => {
@@ -312,7 +270,6 @@ describe('ownership and orphan states in the store', () => {
         await store.shares.create({
           accountId: c.id,
           target,
-          restriction: ['github.code-read'],
           createdByUserId: ada,
         });
       }

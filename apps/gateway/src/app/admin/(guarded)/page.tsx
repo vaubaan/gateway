@@ -355,7 +355,7 @@ export default async function SetupPage({ searchParams }: Props) {
             counted: false,
             state: 'todo' as const,
             title: SETTINGS_PAGES.ownerless.title,
-            description: `${count(ownerless.length, TERMS.account)} ${ownerless.length === 1 ? 'has' : 'have'} no owner left: nobody can reconnect ${ownerless.length === 1 ? 'it' : 'them'} or give access.`,
+            description: `${count(ownerless.length, TERMS.account)} ${ownerless.length === 1 ? 'has' : 'have'} no owner left: nobody can reconnect ${ownerless.length === 1 ? 'it' : 'them'} or share ${ownerless.length === 1 ? 'it' : 'them'}.`,
             action: { label: SETTINGS_ACTIONS.nameOwner, href: OWNERLESS_ACCOUNTS_PAGE },
           },
         ]

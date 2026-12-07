@@ -34,8 +34,6 @@ import {
   type VaubaanRig,
 } from '../vaubaan/support';
 
-const SHARED = ['github.read-code', 'github.read-meta'];
-
 /** The clock is the system's: a session opened in the very millisecond of a deactivation is refused. */
 const nextMillisecond = () => new Promise((resolve) => setTimeout(resolve, 5));
 
@@ -61,7 +59,7 @@ describe('deactivating a user: sessions end, member keys are revoked, missions f
     await rig.root.shares.service.share(
       await rig.actor(rig.seeded.ada),
       rig.seeded.github.account.id,
-      { target: { kind: 'user', email: bob.email }, riskIds: SHARED },
+      { target: { kind: 'user', email: bob.email } },
     );
     // A web session, a platform mission with its agent, a mission that agent issued.
     bobBrowser = rig.browser();
@@ -161,7 +159,6 @@ describe('deactivating a user: sessions end, member keys are revoked, missions f
     await expect(
       rig.root.shares.service.share(await rig.actor(rig.seeded.ada), rig.seeded.github.account.id, {
         target: { kind: 'user', email: bob.email },
-        riskIds: ['github.read-meta'],
       }),
     ).rejects.toMatchObject({ code: 'target-unknown' });
 
@@ -233,7 +230,6 @@ describe('deactivating a user: sessions end, member keys are revoked, missions f
     await expect(
       rig.root.shares.service.share(await rig.actor(bob), ownAccountId, {
         target: { kind: 'user', email: ADA.email },
-        riskIds: ['github.read-code'],
       }),
     ).rejects.toMatchObject({ code: 'account-unowned' });
 

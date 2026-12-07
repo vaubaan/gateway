@@ -869,9 +869,9 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
 });
 
 describe('views', () => {
-  it('an account shows its exact restriction and which env-qualified ids are usable', () => {
+  it('an account shows its authority and which env-qualified ids are usable', () => {
     const owner = accountView(acmeAccount());
-    expect(owner.authority).toMatchObject({ basis: 'owner', whole_catalog: true });
+    expect(owner.authority).toMatchObject({ basis: 'owner' });
     expect(owner.env_qualified_risks).toEqual({
       derives_env: false,
       default_env: null,
@@ -883,7 +883,7 @@ describe('views', () => {
     expect(owner.macro_actions.every((action) => action.unavailable.length === 0)).toBe(true);
 
     const shared = accountView(acmeAccount({ basis: 'share', authority: SHARED }));
-    expect(shared.authority).toEqual({ basis: 'share', risk_ids: SHARED, whole_catalog: false });
+    expect(shared.authority).toEqual({ basis: 'share', risk_ids: SHARED });
     const actions = Object.fromEntries(shared.macro_actions.map((action) => [action.id, action]));
     expect(actions.read?.unavailable).toEqual([]);
     expect(actions.change?.unavailable).toEqual(['acme[prod].write', 'acme[staging].bulk-delete']);

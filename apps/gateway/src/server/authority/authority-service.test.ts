@@ -63,13 +63,8 @@ describe('AccountAuthorityService', () => {
     return store.accounts.create({ service, owner, displayName: 'Acme', credential: null });
   }
 
-  function share(account: AccountRecord, target: Principal, restriction: string[]) {
-    return store.shares.create({
-      accountId: account.id,
-      target,
-      restriction,
-      createdByUserId: ada.id,
-    });
+  function share(account: AccountRecord, target: Principal) {
+    return store.shares.create({ accountId: account.id, target, createdByUserId: ada.id });
   }
 
   describe('owner', () => {
@@ -126,45 +121,43 @@ describe('AccountAuthorityService', () => {
   });
 
   describe('shares', () => {
-    it('gives the beneficiary exactly the restriction, in catalog order', async () => {
+    it('gives the beneficiary the whole catalog, as the owner holds it', async () => {
       const account = await connect({ kind: 'user', id: ada.id });
-      await share(account, { kind: 'user', id: bob.id }, [WRITE_STAGING, READ]);
+      await share(account, { kind: 'user', id: bob.id });
       expect(await authority.authorityOf(bob, account)).toEqual({
         accountId: account.id,
         service: 'acme',
         basis: 'share',
-        riskIds: [READ, WRITE_STAGING],
+        riskIds: ACME_FULL,
       });
     });
 
-    it('unions a direct share and the shares made to the groups of the user', async () => {
+    it('reaches the user directly or through one of their groups, and no one else', async () => {
       const account = await connect({ kind: 'user', id: ada.id });
       const team = await store.groups.getOrCreate('team', 'local', null);
       const other = await store.groups.getOrCreate('other', 'local', null);
       await store.groups.addMember(team.id, bob.id);
-      await share(account, { kind: 'user', id: bob.id }, [READ]);
-      await share(account, { kind: 'group', id: team.id }, [WRITE_STAGING]);
-      // A group bob is not in adds nothing.
-      await share(account, { kind: 'group', id: other.id }, [WRITE_PROD]);
-
-      const held = await authority.authorityOf(bob, account);
-      expect(held.basis).toBe('share');
-      expect(held.riskIds).toEqual([READ, WRITE_STAGING]);
+      await share(account, { kind: 'group', id: other.id });
+      expect((await authority.authorityOf(bob, account)).basis).toBe('none');
+      await share(account, { kind: 'group', id: team.id });
+      expect(await authority.authorityOf(bob, account)).toMatchObject({
+        basis: 'share',
+        riskIds: ACME_FULL,
+      });
     });
 
     it('keeps the shares of each account apart', async () => {
       const first = await connect({ kind: 'user', id: ada.id });
       const second = await connect({ kind: 'user', id: ada.id });
-      await share(first, { kind: 'user', id: bob.id }, [READ]);
-      await share(second, { kind: 'user', id: bob.id }, [WRITE_PROD]);
-      expect((await authority.authorityOf(bob, first)).riskIds).toEqual([READ]);
-      expect((await authority.authorityOf(bob, second)).riskIds).toEqual([WRITE_PROD]);
+      await share(first, { kind: 'user', id: bob.id });
+      expect((await authority.authorityOf(bob, first)).riskIds).toEqual(ACME_FULL);
+      expect((await authority.authorityOf(bob, second)).basis).toBe('none');
     });
 
     it('drops a revoked share from the next answer', async () => {
       const account = await connect({ kind: 'user', id: ada.id });
-      const direct = await share(account, { kind: 'user', id: bob.id }, [READ, WRITE_PROD]);
-      expect((await authority.authorityOf(bob, account)).riskIds).toEqual([READ, WRITE_PROD]);
+      const direct = await share(account, { kind: 'user', id: bob.id });
+      expect((await authority.authorityOf(bob, account)).riskIds).toEqual(ACME_FULL);
       await store.shares.revoke({ accountId: direct.accountId, shareId: direct.id });
       expect(await authority.authorityOf(bob, account)).toMatchObject({
         basis: 'none',
@@ -175,18 +168,18 @@ describe('AccountAuthorityService', () => {
     it('is recomputed from the current membership, never from a snapshot', async () => {
       const account = await connect({ kind: 'user', id: ada.id });
       const team = await store.groups.getOrCreate('team', 'local', null);
-      await share(account, { kind: 'group', id: team.id }, [READ]);
+      await share(account, { kind: 'group', id: team.id });
       // The same service instance, asked three times around two membership changes.
       expect((await authority.authorityOf(bob, account)).riskIds).toEqual([]);
       await store.groups.addMember(team.id, bob.id);
-      expect((await authority.authorityOf(bob, account)).riskIds).toEqual([READ]);
+      expect((await authority.authorityOf(bob, account)).riskIds).toEqual(ACME_FULL);
       await store.groups.removeMember(team.id, bob.id);
       expect((await authority.authorityOf(bob, account)).riskIds).toEqual([]);
     });
 
     it('lets the owner keep the full catalog whatever is shared', async () => {
       const account = await connect({ kind: 'user', id: ada.id });
-      await share(account, { kind: 'user', id: bob.id }, [READ]);
+      await share(account, { kind: 'user', id: bob.id });
       expect((await authority.authorityOf(ada, account)).riskIds).toEqual(ACME_FULL);
     });
 
@@ -200,13 +193,11 @@ describe('AccountAuthorityService', () => {
       await store.shares.create({
         accountId: shared.id,
         target: { kind: 'user', id: ada.id },
-        restriction: [READ],
         createdByUserId: bob.id,
       });
       await store.shares.create({
         accountId: shared.id,
         target: { kind: 'group', id: group.id },
-        restriction: [WRITE_PROD],
         createdByUserId: bob.id,
       });
       const mine = await authority.accountsOf(ada);
@@ -269,25 +260,29 @@ describe('AccountAuthorityService', () => {
       expect(groupReads).toBe(1);
     });
 
-    it('names, per account, what a share does not cover', async () => {
-      const covered = await connect({ kind: 'user', id: ada.id });
-      const partial = await connect({ kind: 'user', id: ada.id });
+    it('finds no gap where a share reaches the user, and names every id where none does', async () => {
+      const shared = await connect({ kind: 'user', id: ada.id });
       const unshared = await connect({ kind: 'user', id: ada.id });
-      await share(covered, { kind: 'user', id: bob.id }, [READ, WRITE_STAGING]);
-      await share(partial, { kind: 'user', id: bob.id }, [READ]);
+      await share(shared, { kind: 'user', id: bob.id });
       expect(
         await authority.gapsOf(bob, [
-          { account: covered, riskIds: [WRITE_STAGING, READ] },
-          { account: partial, riskIds: [WRITE_PROD, READ, WRITE_STAGING] },
-          { account: unshared, riskIds: [READ] },
+          { account: shared, riskIds: [WRITE_PROD, READ, WRITE_STAGING] },
+          { account: unshared, riskIds: [READ, WRITE_PROD] },
         ]),
       ).toEqual({
         subjectRemoved: false,
-        gaps: [
-          { accountId: partial.id, basis: 'share', uncovered: [WRITE_PROD, WRITE_STAGING] },
-          { accountId: unshared.id, basis: 'none', uncovered: [READ] },
-        ],
+        gaps: [{ accountId: unshared.id, uncovered: [READ, WRITE_PROD] }],
       });
+    });
+
+    it('counts a supposed share as made, for its target only', async () => {
+      const account = await connect({ kind: 'user', id: ada.id });
+      const question = [{ account, riskIds: [READ] }];
+      const toBob = { accountId: account.id, target: { kind: 'user', id: bob.id } } as const;
+      expect((await authority.gapsOf(bob, question, toBob)).gaps).toEqual([]);
+      expect((await authority.gapsOf(bob, question)).gaps).toHaveLength(1);
+      const elsewhere = { ...toBob, accountId: 'another-account' };
+      expect((await authority.gapsOf(bob, question, elsewhere)).gaps).toHaveLength(1);
     });
 
     it('asks nothing of an account on which nothing was accepted', async () => {
@@ -300,7 +295,7 @@ describe('AccountAuthorityService', () => {
       await store.users.markRemoved(ada.id);
       expect(await authority.gapsOf(ada, [{ account, riskIds: [READ] }])).toEqual({
         subjectRemoved: true,
-        gaps: [{ accountId: account.id, basis: 'none', uncovered: [READ] }],
+        gaps: [{ accountId: account.id, uncovered: [READ] }],
       });
     });
 

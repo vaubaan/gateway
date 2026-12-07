@@ -3,13 +3,11 @@
  * `next`). The Next route handlers under `src/app/(app)/accounts/[id]/shares/**`
  * are one-line adapters over these.
  *
- *   POST /accounts/<id>/shares                    share, or replace the target's restriction
+ *   POST /accounts/<id>/shares                    share the whole account with a person or a team
  *   POST /accounts/<id>/shares/<shareId>/revoke   revoke (terminal)
  *
  * Every one requires a user session and passes the origin check (spec §6).
- * The form carries the restriction as one `risk` value per ticked risk: the
- * browser resolves "select all" to that list, the server never receives
- * "all".
+ * The form names the target and nothing else: a share gives the whole account.
  *
  * A share that would bring orphaned missions back is not made on the first
  * post (spec §2.3): the dialog comes back with their names, and the share is
@@ -31,7 +29,6 @@ export const SHARE_FIELDS = {
   targetKind: 'target_kind',
   email: 'target_email',
   group: 'target_group',
-  risk: 'risk',
   /** One value per orphaned mission the owner was shown and agrees to bring back. */
   restore: 'restore',
 } as const;
@@ -68,9 +65,7 @@ export function createShareHandlers(deps: ShareHandlerDeps): ShareHandlers {
 
   function failure(err: unknown, title: string): Notice {
     if (err instanceof ShareError) {
-      const lines = [SHARE_ERROR_MESSAGES[err.code]];
-      if (err.detail) lines.push(err.detail);
-      return { tone: 'danger', title, lines };
+      return { tone: 'danger', title, lines: [SHARE_ERROR_MESSAGES[err.code]] };
     }
     deps.logger.error('shares: unexpected failure', {
       detail: err instanceof Error ? err.message : String(err),
@@ -89,10 +84,7 @@ export function createShareHandlers(deps: ShareHandlerDeps): ShareHandlers {
       const { principal } = guard;
       const form = await readForm(request);
       if (!form) return notAFormResponse();
-      const input: ShareInput = {
-        target: targetOf(form),
-        riskIds: values(form, SHARE_FIELDS.risk),
-      };
+      const input: ShareInput = { target: targetOf(form) };
       try {
         const actor = actorOf(principal);
         // The same refusals as the share itself, then what it would bring back.
@@ -103,16 +95,21 @@ export function createShareHandlers(deps: ShareHandlerDeps): ShareHandlers {
           return confirmationRedirect(accountId, id);
         }
         const outcome = await deps.shares.share(actor, accountId, input);
-        const count = outcome.share.restriction.length;
+        const holder = holderOf(outcome.targetLabel);
+        if (!outcome.created) {
+          return await redirectWithNotice(principal.sessionId, accountPath(accountId), {
+            tone: 'info',
+            title: 'Already shared',
+            lines: [`${holder} already holds this account. Nothing changed.`],
+          });
+        }
         const lines = [
-          `${holderOf(outcome.targetLabel)} may now allow ${count} ${count === 1 ? 'permission' : 'permissions'} of this account in their missions, and nothing else.`,
+          `${holder} may now use this account in their missions, as you do. Reconnecting, sharing, transferring and disconnecting it stay yours.`,
         ];
-        if (outcome.replaced) lines.push('This replaces what they held before.');
-        if (outcome.orphaned > 0) lines.push(orphanedLine(outcome.orphaned));
         if (outcome.restored > 0) lines.push(restoredLine(outcome.restored));
         return await redirectWithNotice(principal.sessionId, accountPath(accountId), {
           tone: 'success',
-          title: outcome.replaced ? 'Access updated' : 'Access given',
+          title: 'Account shared',
           lines,
         });
       } catch (err) {
@@ -120,7 +117,7 @@ export function createShareHandlers(deps: ShareHandlerDeps): ShareHandlers {
         return redirectWithNotice(
           principal.sessionId,
           missing ? ACCOUNTS_PATH : sharePath(accountId),
-          failure(err, 'Access not given'),
+          failure(err, 'Not shared'),
         );
       }
     },
@@ -132,7 +129,7 @@ export function createShareHandlers(deps: ShareHandlerDeps): ShareHandlers {
       try {
         const outcome = await deps.shares.revoke(actorOf(principal), shareId, accountId);
         const lines = [
-          `${holderOf(outcome.targetLabel)} can no longer write missions on this account.`,
+          `${holderOf(outcome.targetLabel)} can no longer use this account in their missions.`,
         ];
         if (outcome.partsLost > 0) lines.push(partsLostLine(outcome.partsLost));
         if (outcome.orphaned > 0) lines.push(orphanedLine(outcome.orphaned));
@@ -141,7 +138,7 @@ export function createShareHandlers(deps: ShareHandlerDeps): ShareHandlers {
         }
         return await redirectWithNotice(principal.sessionId, accountPath(outcome.share.accountId), {
           tone: 'success',
-          title: 'Access removed',
+          title: 'Share removed',
           lines,
         });
       } catch (err) {
@@ -149,7 +146,7 @@ export function createShareHandlers(deps: ShareHandlerDeps): ShareHandlers {
         return redirectWithNotice(
           principal.sessionId,
           missing ? ACCOUNTS_PATH : accountPath(accountId),
-          failure(err, 'Access not removed'),
+          failure(err, 'Share not removed'),
         );
       }
     },
@@ -173,11 +170,11 @@ function values(form: FormData, name: string): string[] {
 }
 
 function orphanedLine(count: number): string {
-  return `${count} ${count === 1 ? 'mission that depended on it is' : 'missions that depended on it are'} stopped and ${count === 1 ? 'refuses' : 'refuse'} every call, until an access covers ${count === 1 ? 'it' : 'them'} again.`;
+  return `${count} ${count === 1 ? 'mission that depended on it is' : 'missions that depended on it are'} stopped and ${count === 1 ? 'refuses' : 'refuse'} every call, until the account is shared again.`;
 }
 
 function partsLostLine(count: number): string {
-  return `${count} ${count === 1 ? 'mission' : 'missions'} no longer ${count === 1 ? 'uses' : 'use'} this account and ${count === 1 ? 'keeps' : 'keep'} running on ${count === 1 ? 'its' : 'their'} other accounts, until an access covers ${count === 1 ? 'it' : 'them'} again.`;
+  return `${count} ${count === 1 ? 'mission' : 'missions'} no longer ${count === 1 ? 'uses' : 'use'} this account and ${count === 1 ? 'keeps' : 'keep'} running on ${count === 1 ? 'its' : 'their'} other accounts, until the account is shared again.`;
 }
 
 function restoredLine(count: number): string {

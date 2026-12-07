@@ -168,7 +168,7 @@ export default tseslint.config(
   // careless import would carry the store into the bundle (packages audit 2026-10-31, F6;
   // structural invariant client-imports-no-server-value). Types are erased at build.
   {
-    files: ['apps/gateway/src/lib/{authority,missions,services,shares}/**/*.{ts,tsx}'],
+    files: ['apps/gateway/src/lib/{authority,missions,services}/**/*.{ts,tsx}'],
     ignores: ['**/*.test.{ts,tsx}'],
     rules: {
       '@typescript-eslint/no-restricted-imports': [

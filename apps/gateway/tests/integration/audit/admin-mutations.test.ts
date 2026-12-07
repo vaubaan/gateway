@@ -1115,7 +1115,6 @@ const RULES: Readonly<Record<string, Rule>> = {
     drive: (rig, account: AccountRecord) =>
       rig.root.shares.service.share(rig.alice, account.id, {
         target: { kind: 'user', email: 'bob@example.com' },
-        riskIds: ['keyco.read-things'],
       }),
     writes: { act: 'share-created', object: 'share', actor: 'alice' },
   },
@@ -1127,7 +1126,6 @@ const RULES: Readonly<Record<string, Rule>> = {
       const account = await rig.connectByKey();
       const { share } = await rig.root.shares.service.share(rig.alice, account.id, {
         target: { kind: 'user', email: 'bob@example.com' },
-        riskIds: ['keyco.read-things'],
       });
       return { shareId: share.id, accountId: account.id };
     },

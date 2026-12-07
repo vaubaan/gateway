@@ -182,9 +182,9 @@ export const TEAMS: ProductPage = {
   path: '/teams',
   title: 'Vaubaan for teams',
   description:
-    'Run Vaubaan on a server for your team: the same missions behind your sign-in, accounts shared permission by permission, one key per person, every call recorded.',
+    'Run Vaubaan on a server for your team: the same missions behind your sign-in, accounts shared with a teammate or a team, each mission holding only what its agent needs, one key per person, every call recorded.',
   heading: 'Then your team',
-  lede: 'A team runs the same Vaubaan on a server: people sign in through your identity provider, GitHub or the instance’s own accounts, accounts are shared permission by permission, each person holds their own keys, and every call says whose key made it.',
+  lede: 'A team runs the same Vaubaan on a server: people sign in through your identity provider, GitHub or the instance’s own accounts, accounts are shared with a teammate or a team, each mission holding only what its agent needs, each person holds their own keys, and every call says whose key made it.',
   primary: { label: 'Install with your coding agent', href: INSTALL_WITH_AGENT },
   secondary: { label: 'Every step', href: '/docs/install' },
   sections: [

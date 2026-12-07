@@ -50,7 +50,6 @@ describe.skipIf(!process.env.VAUBAAN_BENCH)('latency of the authority re-check',
     const readers = (await store.groups.getByName('readers'))!;
     await shares.service.share(await rig.actor(rig.ada), rig.account.id, {
       target: { kind: 'group', groupId: readers.id },
-      riskIds: [READ],
     });
     shapes.push({
       name: 'share (via a group)',

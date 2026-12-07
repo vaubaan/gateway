@@ -1,7 +1,7 @@
 /**
- * Shares (spec §0 "Share", "Restriction"; §3.1; §4.2 "Shares received"; §7.3;
- * §7.8): the owner of an account grants a user or a group an explicit list
- * of `RiskId`s. Built once by the composition root as `root.shares`.
+ * Shares (spec §0 "Share"; §3.1; §4.2 "Shared with you"; §7.3; §7.8): the
+ * owner of an account lets a user or a group use the whole of it in their
+ * missions. Built once by the composition root as `root.shares`.
  * Handbook: docs/handbook/authority.md.
  */
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
@@ -77,19 +77,8 @@ export {
   type PendingShare,
 } from './pending';
 export {
-  envNotes,
-  groupByRow,
-  selectAllIds,
-  ROW_ORDER,
-  summarizeRestriction,
-  type EnvLabelling,
-  type RowGroup,
-} from '../../lib/shares/restriction';
-export {
-  labellingOf,
   ShareService,
   unshareableReason,
-  type ReceivedRisk,
   type ReceivedShare,
   type RestoredMission,
   type RevokeOutcome,

@@ -1,11 +1,11 @@
 /**
  * `/accounts` — the accounts a person can use (spec §4.2 "Accounts",
- * "Shares received"): the ones they own, alone or through a team, the ones a
- * colleague gave them access to, and the services they can connect.
+ * "Shared with you"): the ones they own, alone or through a team, the ones a
+ * colleague shared with them, and the services they can connect.
  *
- * An account is an account; an access is a share. What was a page of its own
- * ("Shares received") is the second region here: one place answers "which
- * accounts can my missions use, and how far". For an administrator, the
+ * What was a page of its own ("Shares received") is the second region here: one
+ * place answers "which accounts can my missions use". A shared account is
+ * shared whole. For an administrator, the
  * accounts whose owners all left are the last region, when there are any
  * (docs/handbook/web-app.md).
  *
@@ -20,7 +20,6 @@ import styles from '@/components/accounts/account.styles';
 import { AutoRefresh } from '@/components/accounts/AutoRefresh';
 import { OwnerlessAccounts } from '@/components/accounts/OwnerlessAccounts';
 import { AccountState, NoticeBanner } from '@/components/accounts/parts';
-import { PermissionList } from '@/components/accounts/PermissionList';
 import { ServicePicker } from '@/components/accounts/ServicePicker';
 import {
   ButtonLink,
@@ -34,12 +33,7 @@ import {
   StatusMark,
   type Column,
 } from '@/components/ui';
-import {
-  currentActor,
-  firstParam,
-  takeNotice,
-  type PageSearchParams,
-} from '@/lib/accounts/session';
+import { currentActor, takeNotice, type PageSearchParams } from '@/lib/accounts/session';
 import {
   DOC_PAGES,
   ACCOUNT_PAGES,
@@ -51,10 +45,8 @@ import {
   count,
   formatNumber,
   holderWords,
-  mayAllow,
   ownership,
   PAGES,
-  ROUTES,
   SECTIONS,
   shortDate,
   TERMS,
@@ -63,13 +55,11 @@ import type { GatewayRoot } from '@/server/compose';
 import { accountPath, type Actor, type AccountView } from '@/server/accounts';
 import type { MissionOnAccount } from '@/server/missions/mission-service';
 import { SERVICES_PATH } from '@/lib/services/links';
-import { serviceCards } from '@/lib/services/reference';
-import type { ReceivedRisk, ReceivedShare } from '@/server/shares';
+import { needsEnvLabels } from '@/lib/services/reference';
+import type { ReceivedShare } from '@/server/shares';
 
 export const dynamic = 'force-dynamic';
 
-/** The query parameter that unfolds the permissions of one shared account. */
-const ACCESS_PARAM = 'access';
 const CONNECT_ANCHOR = 'connect';
 const SHARED_ANCHOR = 'shared-with-you';
 
@@ -106,12 +96,8 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pag
   const rows = await Promise.all(owned.map((view) => ownedRow(root, actor, view)));
   const yours = rows.filter((row) => row.view.account.status !== 'revoked');
   const disconnected = rows.filter((row) => row.view.account.status === 'revoked');
-  const totals = new Map(
-    serviceCards(root.registry).map((card) => [card.id, card.counts.risk_ids] as const),
-  );
   const shared = sharedRows(
     received,
-    totals,
     (accountId) =>
       mine.filter(
         (overview) =>
@@ -125,7 +111,6 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pag
     ...yours.map((row) => row.view.account.id),
     ...shared.map((row) => row.account.id),
   ]);
-  const unfolded = firstParam(params[ACCESS_PARAM]);
   const stopped = shared.filter((row) => row.account.status !== 'active');
 
   const yourColumns: readonly Column<OwnedRow>[] = [
@@ -215,26 +200,6 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pag
           </span>
         </span>
       ),
-    },
-    {
-      id: 'allow',
-      header: ACCOUNT_WORDS.youMayAllow,
-      nowrap: true,
-      cell: (row) => {
-        const open = unfolded === row.account.id;
-        const query = open ? '' : `?${ACCESS_PARAM}=${encodeURIComponent(row.account.id)}`;
-        return (
-          <Link
-            href={`${ROUTES.accounts}${query}#${SHARED_ANCHOR}`}
-            scroll={false}
-            aria-expanded={open}
-            className={styles.reveal}
-            data-testid={`allowed-${row.account.id}`}
-          >
-            {mayAllow(row.permissions.length, row.total)}
-          </Link>
-        );
-      },
     },
     {
       id: 'given',
@@ -332,24 +297,10 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pag
           testId="shared-with-you"
         >
           <DataTable
-            caption="The accounts a colleague gave you access to"
+            caption="The accounts a colleague shared with you"
             columns={sharedColumns}
             rows={shared}
             rowKey={(row) => row.account.id}
-            rowDetail={(row) =>
-              unfolded === row.account.id ? (
-                <PermissionList
-                  testId="allowed-permissions"
-                  head={`What you may allow in your missions on ${row.account.displayName}, and nothing beyond.`}
-                  permissions={row.permissions.map((risk) => ({
-                    id: risk.risk_id,
-                    label: risk.label,
-                    row: risk.row,
-                    known: risk.known,
-                  }))}
-                />
-              ) : null
-            }
           />
           {stopped.length > 0 && (
             <Hint>
@@ -390,40 +341,35 @@ async function ownedRow(root: GatewayRoot, actor: Actor, view: AccountView): Pro
     account.owner.kind === 'group'
       ? actor.groups.find((group) => group.id === account.owner.id)?.name
       : undefined;
+  const reachable = detail.resources.filter((resource) => resource.staleSince === null);
   // A label matters only where a permission depends on one and the plugin does not read it from the call.
-  const needsLabels =
-    !context.labelling.derivesEnv && context.risks.some((risk) => risk.env !== null);
+  const needsLabels = needsEnvLabels(root.registry, account.service);
   return {
     view,
     ownership: ownership({ you: true, team }),
-    resources: detail.resources.filter((resource) => resource.staleSince === null).length,
-    unlabelled: needsLabels ? context.labelling.unlabelledResources : 0,
+    resources: reachable.length,
+    unlabelled: needsLabels ? reachable.filter((resource) => resource.env === null).length : 0,
     holders: context.shares.length,
     teamOwned: account.owner.kind === 'group',
     missions,
   };
 }
 
-/** One account shared with the person: every access to it added up. */
+/** One account shared with the person, however many shares reach them. */
 interface SharedRow {
   readonly account: ReceivedShare['account'];
   readonly serviceLabel: string;
   readonly serviceIcon: ReceivedShare['serviceIcon'];
   readonly givenBy: string;
-  /** Through which teams the access reaches the person; empty when it was given to them. */
+  /** Through which teams the account reaches the person; empty when it was shared with them. */
   readonly through: readonly string[];
   readonly since: string;
-  /** The union of the permissions of every access, each id once. */
-  readonly permissions: readonly ReceivedRisk[];
-  /** How many explicit permissions the service has in all. */
-  readonly total: number;
   /** The person's own missions on this account that still run. */
   readonly missions: number;
 }
 
 function sharedRows(
   received: readonly ReceivedShare[],
-  totals: ReadonlyMap<string, number>,
   missionsOn: (accountId: string) => number,
 ): SharedRow[] {
   const rows = new Map<string, SharedRow>();
@@ -438,18 +384,14 @@ function sharedRows(
         givenBy: holderWords(item.ownerLabel),
         through,
         since: item.share.createdAt,
-        permissions: item.risks,
-        total: totals.get(item.account.service) ?? item.risks.length,
         missions: missionsOn(item.account.id),
       });
       continue;
     }
-    const held = new Set(known.permissions.map((risk) => risk.risk_id));
     rows.set(item.account.id, {
       ...known,
       through: [...new Set([...known.through, ...through])],
       since: item.share.createdAt < known.since ? item.share.createdAt : known.since,
-      permissions: [...known.permissions, ...item.risks.filter((risk) => !held.has(risk.risk_id))],
     });
   }
   return [...rows.values()];

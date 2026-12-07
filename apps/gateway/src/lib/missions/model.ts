@@ -233,8 +233,8 @@ export interface IssuanceAccount {
   readonly default_env: string | null;
   /**
    * Why the creator holds authority here (spec §3.1): `owner` — theirs, or their
-   * group's — or `share`, the union of the shares they receive. `authority` is
-   * the exact restriction either way.
+   * group's — or `share`, an account shared with them. `authority` is the
+   * whole catalog either way.
    */
   readonly basis: 'owner' | 'share';
   readonly resources: readonly IssuanceResource[];

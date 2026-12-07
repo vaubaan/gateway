@@ -64,7 +64,7 @@ export const DOC_PAGES = {
   accounts: {
     label: PAGES.accounts.title,
     path: 'accounts',
-    hint: 'The accounts at a service plugged into this gateway: yours, alone or with a team, and the parts of colleagues’ accounts shared with you. Agents reach an account only through a mission.',
+    hint: 'The accounts at a service plugged into this gateway: yours, alone or with a team, and the accounts colleagues shared with you. Agents reach an account only through a mission.',
   },
   connect: {
     label: ACCOUNT_PAGES.connect.title,
@@ -76,10 +76,10 @@ export const DOC_PAGES = {
     path: 'accounts#an-account',
     hint: 'Its state, its resources, who has access and the missions that use it. Reconnect replaces the key without touching the missions; Disconnect stops them all and deletes nothing at the service.',
   },
-  giveAccess: {
-    label: 'Give access',
-    path: 'accounts#give-access',
-    hint: 'Let a person or a team create missions on this account, within the permissions you tick and never beyond. What is kept is that explicit list, never “everything”.',
+  share: {
+    label: 'Share',
+    path: 'accounts#share-an-account',
+    hint: 'Let a person or a team use this whole account in their missions, as you do. Each mission still holds only what is written in it; reconnecting, sharing and disconnecting stay yours.',
   },
   activity: {
     label: PAGES.activity.title,

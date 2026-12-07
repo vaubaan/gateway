@@ -69,7 +69,7 @@ each: [known limitations](docs/handbook/known-limitations.md); what comes next:
 ## Run it for a team
 
 The same instance on a server: sign-in through your identity provider, GitHub or local accounts
-with a second factor; accounts shared permission by permission; one key per person. Docker
+with a second factor; accounts shared with a teammate or a team; one key per person. Docker
 Compose or Railway, a DNS name and ports 80 and 443: [install](https://vaubaan.com/docs/install),
 or paste one block into your coding agent:
 [install with your coding agent](https://vaubaan.com/docs/install/with-your-coding-agent).

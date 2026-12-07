@@ -29,7 +29,7 @@ export const SETTINGS_PAGES = {
   },
   ownerless: {
     title: 'Accounts without owner',
-    lede: 'An account whose owners all left keeps serving its missions, but nobody can reconnect it or give access until you name an owner.',
+    lede: 'An account whose owners all left keeps serving its missions, but nobody can reconnect or share it until you name an owner.',
   },
   telemetry: {
     title: 'Telemetry',

@@ -538,7 +538,7 @@ export function createAccountHandlers(deps: AccountHandlerDeps): AccountHandlers
           tone: 'success',
           title: group ? `Transferred to the ${group.name} team` : 'Transferred',
           lines: [
-            'Every member of this team, now and later, is a full owner: they may give access, reconnect, transfer or disconnect.',
+            'Every member of this team, now and later, is a full owner: they may share, reconnect, transfer or disconnect it.',
             'The accesses already given are unchanged.',
           ],
         });
@@ -571,7 +571,7 @@ export function createAccountHandlers(deps: AccountHandlerDeps): AccountHandlers
           lines: [
             reassigned.status === 'expired'
               ? 'The account needs reconnecting: its new owner must reconnect it.'
-              : 'The account takes an owner’s acts again: its new owner may give access, reconnect, transfer or disconnect it.',
+              : 'The account takes an owner’s acts again: its new owner may share, reconnect, transfer or disconnect it.',
           ],
         });
       } catch (err) {

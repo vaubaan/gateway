@@ -28,14 +28,7 @@ const styles: Readonly<Record<string, string>> = {
   key: 'vb-accounts-key max-w-[760px]',
   target:
     'vb-accounts-target grid [grid-template-columns:150px_minmax(0,_1fr)] gap-3 items-start max-[561px]:[grid-template-columns:minmax(0,_1fr)]',
-  starts:
-    'vb-accounts-starts flex flex-wrap items-center gap-1.5 mt-4 text-muted-foreground text-small',
-  startsEnd: 'vb-accounts-startsEnd inline-flex gap-2 ml-auto',
-  checklist: 'vb-accounts-checklist mt-2 border-t border-t-border border-b border-b-border',
-  macroActionOn:
-    'vb-accounts-macroActionOn border-foreground [box-shadow:inset_0_0_0_1px_var(--foreground)]',
   summary: 'vb-accounts-summary [margin:12px_0_0] text-muted-foreground text-small',
-  dialogNotes: 'vb-accounts-dialogNotes flex flex-col gap-2 mt-3',
   restores: 'vb-accounts-restores [margin:8px_0_0] pl-5 text-small [&_li_+_li]:mt-1',
   guided:
     "vb-accounts-guided flex flex-col gap-8 [&:has([data-alternative-choice='0']:checked)_[data-alternative-panel]:not([data-alternative-panel='0'])]:hidden [&:has([data-alternative-choice='1']:checked)_[data-alternative-panel]:not([data-alternative-panel='1'])]:hidden [&:has([data-alternative-choice='2']:checked)_[data-alternative-panel]:not([data-alternative-panel='2'])]:hidden [&:has([data-alternative-choice='3']:checked)_[data-alternative-panel]:not([data-alternative-panel='3'])]:hidden",

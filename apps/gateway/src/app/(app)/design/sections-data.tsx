@@ -554,9 +554,12 @@ export function PermissionSections() {
             </PermissionTable>
           )}
         </Specimen>
-        <Specimen name="Pick" note="the ceiling given with an access: tick, permission, row">
+        <Specimen name="Pick" note="a list to pick permissions from: tick, permission, row">
           {(theme) => (
-            <PermissionTable variant="pick" caption={`Give access to GitHub · acme (${theme})`}>
+            <PermissionTable
+              variant="pick"
+              caption={`Pick permissions on GitHub · acme (${theme})`}
+            >
               <PermissionGroup
                 title="Reads"
                 note="2 of 2"

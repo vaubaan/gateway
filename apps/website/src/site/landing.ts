@@ -126,9 +126,9 @@ const THEN_YOUR_TEAM: Section = {
   heading: 'Then your team',
   drawing: 'alone-then-team',
   body: {
-    dev: 'The same instance, behind your identity provider or GitHub sign-in: accounts shared permission by permission, a key per person, the yes given from a phone, and Activity saying who did what.',
+    dev: 'The same instance, behind your identity provider or GitHub sign-in: accounts shared with a teammate or a team, each mission holding only what its agent needs, a key per person, the yes given from a phone, and Activity saying who did what.',
     consultant:
-      'The same instance for your firm, behind your Google or Microsoft sign-in: accounts shared permission by permission, a key per person, the yes given from a phone, and Activity saying who did what.',
+      'The same instance for your firm, behind your Google or Microsoft sign-in: accounts shared with a teammate or a team, each mission holding only what its agent needs, a key per person, the yes given from a phone, and Activity saying who did what.',
   },
   link: { label: 'Vaubaan for teams', href: '/teams' },
 };

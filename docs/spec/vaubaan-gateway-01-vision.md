@@ -62,9 +62,9 @@ The rules that follow:
 1. **Credentials stay inside the company**, on its network, behind its identity provider.
 2. **A token is issued for an objective, not a person.** A policy says what the agent may risk, how
    many times and how fast; a looping agent stops on its own budget.
-3. **Authority narrows with every hand.** The owner has everything and shares less; the beneficiary
-   issues narrower missions; nothing is inherited. The chain stops at the mission: no
-   machine-to-machine delegation.
+3. **Authority narrows at the mission.** Whoever holds an account — its owner, or someone it is
+   shared with, whole — issues missions narrower than the account; nothing is inherited. The chain
+   stops at the mission: no machine-to-machine delegation.
 4. **The executor cannot enlarge itself.** A refusal is structured, says what to do and points to
    the creator.
 5. **An agent may prepare missions; a human remains the creator** and alone answers requests.

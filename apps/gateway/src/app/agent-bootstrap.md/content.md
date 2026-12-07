@@ -303,7 +303,7 @@ What these tools change and what they do not:
   stopped through its own key (`self-not-allowed`);
 - these tools can **never** answer a request (more room after a limit, a yes
   before an action), let a permission run freely, raise a limit, reset a
-  count, connect an account, give access to one or disconnect it, or call a
+  count, connect an account, share one or disconnect it, or call a
   tool of another service. These stay with the human, in the web interface;
 - so holding a Vaubaan account is not a way around a refusal of §5: hand the
   URL to the human. Creating yourself a wider mission to get past a refusal is

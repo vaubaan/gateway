@@ -9,10 +9,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SESSION_COOKIE } from '../../../src/server/auth';
 import { NOTICE_PARAM } from '../../../src/server/accounts';
 import type { Notice } from '../../../src/server/notices';
-import { enumerateCatalog } from '../../../src/server/missions';
-import { selectAllIds, SHARE_FIELDS } from '../../../src/server/shares';
+import { SHARE_FIELDS } from '../../../src/server/shares';
 import type { UserRecord } from '../../../src/server/store/types';
-import { authorityRig, PURGE, READ, WRITE_STAGING, type AuthorityRig } from './support';
+import { authorityRig, READ, type AuthorityRig } from './support';
 
 const PUBLIC_URL = 'https://gateway.example.com';
 
@@ -35,7 +34,7 @@ describe('share, transfer, groups and reassignment over HTTP', () => {
     return session.id;
   }
 
-  /** A same-origin form POST; `fields` may repeat a name (the ticked risks). */
+  /** A same-origin form POST; `fields` may repeat a name (the missions confirmed). */
   function form(path: string, sessionId: string, fields: readonly (readonly [string, string])[]) {
     return new Request(`${PUBLIC_URL}${path}`, {
       method: 'POST',
@@ -65,69 +64,61 @@ describe('share, transfer, groups and reassignment over HTTP', () => {
   const sharesPath = () => `/accounts/${rig.account.id}/shares`;
 
   describe('POST /accounts/<id>/shares', () => {
-    it('stores what "select all" resolved to: one `risk` field per ticked risk, never "all"', async () => {
+    it('shares the whole account with a person: the form names who, nothing else', async () => {
       const ada = await sessionOf(rig.ada);
-      const catalog = enumerateCatalog(rig.depot.plugin.catalog);
-      const ticked = selectAllIds(catalog);
       const response = await rig.root.shares.handlers.share(
         form(sharesPath(), ada, [
           [SHARE_FIELDS.targetKind, 'user'],
           [SHARE_FIELDS.email, 'bob@example.com'],
-          ...ticked.map((id) => [SHARE_FIELDS.risk, id] as const),
         ]),
         rig.account.id,
       );
       const { path, notice } = await landing(response, ada);
       expect(path).toBe(`/accounts/${rig.account.id}`);
-      expect(notice).toMatchObject({ tone: 'success', title: 'Access given' });
-      expect(notice?.lines[0]).toContain('bob@example.com may now allow 5 permissions');
-
-      const [share] = await rig.root.store.shares.listForAccount(rig.account.id);
-      expect(share?.restriction).toEqual([...ticked].sort());
-      expect(share?.restriction).not.toContain('depot.uncategorized-write');
-      // A risk the catalog gains later is not covered: the rows are the list, not a rule.
-      const rows = rig.root.store.db
-        .prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM share_restrictions')
-        .get();
-      expect(rows?.n).toBe(ticked.length);
+      expect(notice).toMatchObject({ tone: 'success', title: 'Account shared' });
+      expect(notice?.lines[0]).toContain(
+        'bob@example.com may now use this account in their missions, as you do',
+      );
+      const shares = await rig.root.store.shares.listForAccount(rig.account.id);
+      expect(shares.map((share) => [share.target, share.status])).toEqual([
+        [{ kind: 'user', id: rig.bob.id }, 'active'],
+      ]);
     });
 
-    it('shares to a group, then updates the same target with a narrower list', async () => {
+    it('shares with a team; sharing again with it changes nothing and says so', async () => {
       const ada = await sessionOf(rig.ada);
       const team = await rig.root.groups.service.create(rig.operator.id, 'team');
-      const post = (risks: readonly string[]) =>
+      const post = () =>
         rig.root.shares.handlers.share(
           form(sharesPath(), ada, [
             [SHARE_FIELDS.targetKind, 'group'],
             [SHARE_FIELDS.group, team.id],
-            ...risks.map((id) => [SHARE_FIELDS.risk, id] as const),
           ]),
           rig.account.id,
         );
-      expect((await landing(await post([READ, PURGE]), ada)).notice?.title).toBe('Access given');
-      const updated = await landing(await post([READ]), ada);
-      expect(updated.notice).toMatchObject({ title: 'Access updated' });
-      expect(updated.notice?.lines).toContain('This replaces what they held before.');
+      expect((await landing(await post(), ada)).notice?.title).toBe('Account shared');
+      const again = await landing(await post(), ada);
+      expect(again.notice).toMatchObject({ tone: 'info', title: 'Already shared' });
+      expect(again.notice?.lines).toEqual([
+        'The team team already holds this account. Nothing changed.',
+      ]);
+      expect(await rig.root.store.shares.listForAccount(rig.account.id)).toHaveLength(1);
+      expect(await rig.adminEntries('share-created')).toHaveLength(1);
     });
 
-    it.each([
-      ['nothing ticked', [], 'Tick at least one permission'],
-      ['the literal "all"', ['all'], 'not in this service'],
-      ['a wildcard', ['depot.*'], 'not in this service'],
-    ])('refuses %s and lands back on the dialog', async (_case, risks, sentence) => {
+    it('refuses a target nobody knows and lands back on the dialog', async () => {
       const ada = await sessionOf(rig.ada);
       const response = await rig.root.shares.handlers.share(
         form(sharesPath(), ada, [
           [SHARE_FIELDS.targetKind, 'user'],
-          [SHARE_FIELDS.email, 'bob@example.com'],
-          ...risks.map((id) => [SHARE_FIELDS.risk, id] as const),
+          [SHARE_FIELDS.email, 'ghost@example.com'],
         ]),
         rig.account.id,
       );
       const { path, notice } = await landing(response, ada);
       expect(path).toBe(`/accounts/${rig.account.id}/share`);
-      expect(notice).toMatchObject({ tone: 'danger', title: 'Access not given' });
-      expect(notice?.lines.join(' ')).toContain(sentence);
+      expect(notice).toMatchObject({ tone: 'danger', title: 'Not shared' });
+      expect(notice?.lines.join(' ')).toContain('Nobody matches');
       expect(await rig.root.store.shares.listForAccount(rig.account.id)).toEqual([]);
     });
 
@@ -137,7 +128,6 @@ describe('share, transfer, groups and reassignment over HTTP', () => {
         form(sharesPath(), bob, [
           [SHARE_FIELDS.targetKind, 'user'],
           [SHARE_FIELDS.email, 'ops@example.com'],
-          [SHARE_FIELDS.risk, READ],
         ]),
         rig.account.id,
       );
@@ -153,7 +143,7 @@ describe('share, transfer, groups and reassignment over HTTP', () => {
     const { share } = await rig.root.shares.service.share(
       await rig.actor(rig.ada),
       rig.account.id,
-      { target: { kind: 'user', email: 'bob@example.com' }, riskIds: [READ, WRITE_STAGING] },
+      { target: { kind: 'user', email: 'bob@example.com' } },
     );
     await rig.issueFor(rig.bob, [READ]);
     const response = await rig.root.shares.handlers.revoke(
@@ -163,7 +153,7 @@ describe('share, transfer, groups and reassignment over HTTP', () => {
     );
     const { path, notice } = await landing(response, ada);
     expect(path).toBe(`/accounts/${rig.account.id}`);
-    expect(notice).toMatchObject({ tone: 'success', title: 'Access removed' });
+    expect(notice).toMatchObject({ tone: 'success', title: 'Share removed' });
     expect(notice?.lines.join(' ')).toContain('1 mission that depended on it is stopped');
   });
 

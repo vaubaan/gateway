@@ -2,9 +2,9 @@
  * Shares and the `orphaned` state end to end (spec §3.1, §2.3, §7.3, §7.8;
  * §10 "Integration … share, issuance, … revocation flows, `orphaned`
  * states"), on the real composition root with the `:memory:` store: the
- * owner shares a restriction, the beneficiary issues within it, exceeding it
- * is refused with the uncovered list, and while the authority is missing the
- * mission is `orphaned` and every call is refused `mission-inactive`. The
+ * owner shares the account, the beneficiary issues on it as the owner may,
+ * and while the authority is missing the mission is `orphaned` and every
+ * call is refused `mission-inactive`. The
  * state is derived, never stored: when the authority comes back the same
  * token serves again, with its mission log and counters (feature P2.2b).
  */
@@ -15,15 +15,7 @@ import { formatUtc } from '../../../src/server/requests';
 import { ShareError } from '../../../src/server/shares';
 import { line, type RpcBody } from '../../support/execution/testing';
 import { NO_FILTER } from '../audit/support';
-import {
-  authorityRig,
-  PROFILE,
-  PURGE,
-  READ,
-  WRITE_PROD,
-  WRITE_STAGING,
-  type AuthorityRig,
-} from './support';
+import { authorityRig, PURGE, READ, WRITE_STAGING, type AuthorityRig } from './support';
 
 function inactive(body: RpcBody): Record<string, unknown> {
   expect(body.error?.code).toBe(REFUSAL_RPC_CODE);
@@ -31,7 +23,7 @@ function inactive(body: RpcBody): Record<string, unknown> {
   return body.error?.data ?? {};
 }
 
-describe('share → issue within the restriction → exceed → revoke → orphaned', () => {
+describe('share → issue → revoke → orphaned', () => {
   let rig: AuthorityRig;
 
   beforeEach(async () => {
@@ -41,42 +33,30 @@ describe('share → issue within the restriction → exceed → revoke → orpha
     await rig.close();
   });
 
-  const shareToBob = async (riskIds: readonly string[]) =>
+  const shareToBob = async () =>
     rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
       target: { kind: 'user', email: 'bob@example.com' },
-      riskIds,
     });
 
-  it('runs the whole chain: the beneficiary is bounded by R1, and loses the mission with the share', async () => {
+  it('runs the whole chain: the beneficiary holds the whole account, and loses the mission with the share', async () => {
     // Before any share, Bob holds nothing on Ada's account.
     expect(await rig.root.missions.service.issuanceContext(rig.bob)).toEqual([]);
 
-    // The owner shares R1.
-    const shared = await shareToBob([READ, WRITE_STAGING]);
-    expect(shared.share.restriction).toEqual([READ, WRITE_STAGING]);
-    expect(shared.targetLabel).toBe('bob@example.com');
+    // The owner shares the account.
+    const shared = await shareToBob();
+    expect(shared).toMatchObject({ created: true, targetLabel: 'bob@example.com' });
 
-    // The beneficiary sees it under "Shares received", with the exact restriction.
+    // The beneficiary sees it under "Shared with you".
     const received = await rig.root.shares.service.received(await rig.actor(rig.bob));
     expect(received).toHaveLength(1);
     expect(received[0]).toMatchObject({ ownerLabel: 'ada@example.com', via: 'you' });
-    expect(received[0]?.risks.map((r) => r.risk_id)).toEqual([READ, WRITE_STAGING]);
 
-    // …and issues within R1.
+    // …and may accept on it what the owner may.
     const context = await rig.root.missions.service.issuanceContext(rig.bob);
-    expect(context.map((c) => [c.id, c.authority])).toEqual([
-      [rig.account.id, [READ, WRITE_STAGING]],
-    ]);
-    const mission = await rig.issueFor(rig.bob, [READ, WRITE_STAGING]);
+    const [held] = await rig.root.missions.service.issuanceContext(rig.ada);
+    expect(context.map((c) => [c.id, c.authority])).toEqual([[rig.account.id, held?.authority]]);
+    const mission = await rig.issueFor(rig.bob, [PURGE, READ, WRITE_STAGING]);
     expect((await rig.read(mission)).result).toBeDefined();
-
-    // Exceeding R1 is refused at issuance, with the explicit uncovered list.
-    const beyond = await rig.tryIssue(rig.bob, [READ, PURGE, WRITE_PROD]);
-    expect(beyond.ok).toBe(false);
-    if (beyond.ok || beyond.reason !== 'refused') throw new Error('expected a refusal');
-    const exceeded = beyond.preview.issues.find((i) => i.code === 'exceeds-authority');
-    expect(exceeded?.risk_ids).toEqual([PURGE, WRITE_PROD]);
-    expect(beyond.preview.accounts[0]?.exceeds).toEqual([PURGE, WRITE_PROD]);
 
     // The owner revokes the share: the mission is orphaned at once…
     const revoked = await rig.root.shares.service.revoke(
@@ -98,7 +78,7 @@ describe('share → issue within the restriction → exceed → revoke → orpha
         status: 'orphaned',
         cause: 'authority-lost',
         account_id: rig.account.id,
-        uncovered: [READ, WRITE_STAGING],
+        uncovered: [PURGE, READ, WRITE_STAGING],
       },
     });
 
@@ -131,56 +111,26 @@ describe('share → issue within the restriction → exceed → revoke → orpha
     expect((await rig.read(owners)).result).toBeDefined();
   });
 
-  it('narrowing a share orphans only the missions that exceed the new restriction', async () => {
-    await shareToBob([READ, WRITE_STAGING, PROFILE]);
-    const reader = await rig.issueFor(rig.bob, [READ], 'Reader');
-    const writer = await rig.issueFor(rig.bob, [READ, WRITE_STAGING], 'Writer');
-
-    const narrowed = await shareToBob([READ, PROFILE]);
-    expect(narrowed.replaced?.status).toBe('active'); // the record as it was before the replacement
-    expect(narrowed.orphaned).toBe(1);
-
-    expect(await rig.statusOf(reader)).toBe('active');
-    expect(await rig.statusOf(writer)).toBe('orphaned');
-    expect((await rig.read(reader)).result).toBeDefined();
-    expect(inactive(await rig.read(writer)).status).toBe('orphaned');
-    expect((await rig.adminEntries('mission-orphaned'))[0]?.after).toMatchObject({
-      uncovered: [WRITE_STAGING],
-    });
-    // One active share per target: the previous one is revoked, not kept beside.
-    const shares = await rig.root.store.shares.listForAccount(rig.account.id);
-    expect(shares.map((s) => s.status).sort()).toEqual(['active', 'revoked']);
-  });
-
-  it('holds the union of a direct share and a share made to a group of the user', async () => {
+  it('needs one share only: leaving a group that also received it changes nothing', async () => {
     const team = await rig.root.groups.service.create(rig.operator.id, 'depot-team');
     await rig.root.groups.service.addMember(rig.operator.id, team.id, 'bob@example.com');
-    await shareToBob([READ]);
+    await shareToBob();
     await rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
       target: { kind: 'group', groupId: team.id },
-      riskIds: [WRITE_STAGING],
     });
-
-    const [context] = await rig.root.missions.service.issuanceContext(rig.bob);
-    expect(context?.authority).toEqual([READ, WRITE_STAGING]);
     const mission = await rig.issueFor(rig.bob, [READ, WRITE_STAGING]);
     const received = await rig.root.shares.service.received(await rig.actor(rig.bob));
     expect(received.map((r) => r.via).sort()).toEqual(['group depot-team', 'you']);
 
-    // The operator removes Bob from the group: the half the group share grounded is gone.
+    // The operator removes Bob from the group: the direct share still gives the whole account.
     const removal = await rig.root.groups.service.removeMember(
       rig.operator.id,
       team.id,
       rig.bob.id,
     );
-    expect(removal.orphaned).toBe(1);
-    expect(await rig.statusOf(mission)).toBe('orphaned');
-    expect((await rig.adminEntries('mission-orphaned'))[0]).toMatchObject({
-      user_id: rig.operator.id,
-      after: { cause: 'authority-lost', uncovered: [WRITE_STAGING] },
-    });
-    // What the direct share still grounds can be issued again.
-    expect((await rig.read(await rig.issueFor(rig.bob, [READ]))).result).toBeDefined();
+    expect(removal.orphaned).toBe(0);
+    expect(await rig.statusOf(mission)).toBe('active');
+    expect((await rig.read(mission)).result).toBeDefined();
   });
 
   it('is seen by the door itself when nobody watched: authority is never snapshotted in a mission', async () => {
@@ -188,7 +138,6 @@ describe('share → issue within the restriction → exceed → revoke → orpha
     await rig.root.store.groups.addMember(team.id, rig.bob.id);
     await rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
       target: { kind: 'group', groupId: team.id },
-      riskIds: [READ],
     });
     const mission = await rig.issueFor(rig.bob, [READ]);
     expect((await rig.read(mission)).result).toBeDefined();
@@ -220,7 +169,7 @@ describe('share → issue within the restriction → exceed → revoke → orpha
     };
 
     it('lose → refused → regain: the same token serves the next call, with the same mission log and counters', async () => {
-      const first = await shareToBob([READ]);
+      const first = await shareToBob();
       const mission = await rig.issueFor(rig.bob, [READ]);
       expect((await rig.read(mission)).result).toBeDefined();
       expect((await rig.read(mission)).result).toBeDefined();
@@ -244,8 +193,8 @@ describe('share → issue within the restriction → exceed → revoke → orpha
       expect(await rig.storedStatusOf(mission)).toBe('active');
 
       // Regained: the owner shares again.
-      const again = await shareToBob([READ]);
-      expect(again).toMatchObject({ replaced: null, orphaned: 0, restored: 1 });
+      const again = await shareToBob();
+      expect(again).toMatchObject({ created: true, restored: 1 });
       expect(await rig.statusOf(mission)).toBe('active');
 
       // The very same Bearer, the very same mission log, the counters where they were.
@@ -288,36 +237,11 @@ describe('share → issue within the restriction → exceed → revoke → orpha
       ]);
     });
 
-    it('is restored only when the new share covers every accepted risk of the mission', async () => {
-      const first = await shareToBob([READ, WRITE_STAGING]);
-      const mission = await rig.issueFor(rig.bob, [READ, WRITE_STAGING]);
-      await rig.root.shares.service.revoke(
-        await rig.actor(rig.ada),
-        first.share.id,
-        first.share.accountId,
-      );
-
-      // Narrower than what the mission accepted: still orphaned, and it says why.
-      expect(await shareToBob([READ])).toMatchObject({ restored: 0 });
-      expect(inactive(await rig.read(mission)).status).toBe('orphaned');
-      const detail = await rig.root.missions.service.get(rig.bob, mission.mission.id);
-      expect(detail?.orphan).toEqual({
-        cause: 'authority-lost',
-        account_id: rig.account.id,
-        uncovered: [WRITE_STAGING],
-      });
-
-      expect(await shareToBob([READ, WRITE_STAGING])).toMatchObject({ restored: 1 });
-      expect((await rig.read(mission)).result).toBeDefined();
-      expect((await rig.root.missions.service.get(rig.bob, mission.mission.id))?.orphan).toBeNull();
-    });
-
     it('is detected by the door in both directions without any administrative entry', async () => {
       const team = await rig.root.store.groups.getOrCreate('depot-team', 'local', null);
       await rig.root.store.groups.addMember(team.id, rig.bob.id);
       await rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
         target: { kind: 'group', groupId: team.id },
-        riskIds: [READ],
       });
       const mission = await rig.issueFor(rig.bob, [READ]);
       expect((await rig.read(mission)).result).toBeDefined();
@@ -338,7 +262,6 @@ describe('share → issue within the restriction → exceed → revoke → orpha
       await rig.root.groups.service.addMember(rig.operator.id, team.id, 'bob@example.com');
       await rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
         target: { kind: 'group', groupId: team.id },
-        riskIds: [READ],
       });
       const mission = await rig.issueFor(rig.bob, [READ]);
 
@@ -358,20 +281,19 @@ describe('share → issue within the restriction → exceed → revoke → orpha
     });
 
     it('a revoked account never comes back: its missions stay orphaned whatever is shared afterwards', async () => {
-      await shareToBob([READ]);
+      await shareToBob();
       const bobs = await rig.issueFor(rig.bob, [READ]);
       const adas = await rig.issueFor(rig.ada, [READ]);
       await rig.root.accounts.service.revoke(await rig.actor(rig.ada), rig.account.id);
 
       // The service refuses to share a revoked account…
-      await expect(shareToBob([READ, PURGE])).rejects.toMatchObject({
+      await expect(shareToBob()).rejects.toMatchObject({
         code: 'account-revoked',
       });
       // …and a share written behind its back grounds nothing either.
       await rig.root.store.shares.create({
         accountId: rig.account.id,
         target: { kind: 'user', id: rig.bob.id },
-        restriction: [READ, PURGE],
         createdByUserId: rig.ada.id,
       });
       for (const mission of [bobs, adas]) {
@@ -387,7 +309,7 @@ describe('share → issue within the restriction → exceed → revoke → orpha
     });
 
     it('a revoked mission and an expired mission are unaffected by the authority coming or going', async () => {
-      const first = await shareToBob([READ]);
+      const first = await shareToBob();
       const revokedMission = await rig.issueFor(rig.bob, [READ], 'Revoked');
       const expiredMission = await rig.issueFor(rig.bob, [READ], 'Expired');
       await rig.root.missions.service.revoke(rig.bob, revokedMission.mission.id);
@@ -402,7 +324,7 @@ describe('share → issue within the restriction → exceed → revoke → orpha
       expect(await rig.statusOf(expiredMission)).toBe('expired');
       expect(inactive(await rig.read(expiredMission)).status).toBe('expired');
 
-      expect(await shareToBob([READ])).toMatchObject({ restored: 0 });
+      expect(await shareToBob()).toMatchObject({ restored: 0 });
       expect(await rig.statusOf(revokedMission)).toBe('revoked');
       expect(inactive(await rig.read(revokedMission)).status).toBe('revoked');
       expect(inactive(await rig.read(expiredMission)).status).toBe('expired');
@@ -412,7 +334,7 @@ describe('share → issue within the restriction → exceed → revoke → orpha
     });
 
     it('while orphaned: no gate edit, no rotation, no decision on a claim; all of them are back with the authority', async () => {
-      const first = await shareToBob([READ]);
+      const first = await shareToBob();
       const mission = await rig.issueFor(rig.bob, [READ], 'Tight', (id) => line(id, 1));
       expect((await rig.read(mission)).result).toBeDefined();
       // The quota is spent: the next call opens a claim.
@@ -452,7 +374,7 @@ describe('share → issue within the restriction → exceed → revoke → orpha
       ).toMatchObject({ ok: false, reason: 'invalid', problem: { code: 'mission-closed' } });
 
       // The authority is back: the same claim is granted, and the mission serves again.
-      await shareToBob([READ]);
+      await shareToBob();
       expect(
         await rig.root.requests.service.decide(rig.bob, claim.id, { resolution: 'reset-period' }),
       ).toMatchObject({ ok: true });
@@ -465,7 +387,7 @@ describe('share → issue within the restriction → exceed → revoke → orpha
   });
 
   it('lets the creator close an orphaned mission for good: no gate edit, the creator revokes', async () => {
-    const { share } = await shareToBob([READ]);
+    const { share } = await shareToBob();
     const mission = await rig.issueFor(rig.bob, [READ]);
     await rig.root.shares.service.revoke(await rig.actor(rig.ada), share.id, share.accountId);
 
@@ -482,19 +404,19 @@ describe('share → issue within the restriction → exceed → revoke → orpha
     expect(inactive(await rig.read(mission)).status).toBe('revoked');
     expect(await rig.storedStatusOf(mission)).toBe('revoked');
     // Revoked is stored and terminal: the authority coming back changes nothing.
-    expect(await shareToBob([READ])).toMatchObject({ restored: 0 });
+    expect(await shareToBob()).toMatchObject({ restored: 0 });
     expect(await rig.statusOf(mission)).toBe('revoked');
   });
 
   it('orphans the missions of a creator the IdP removed', async () => {
-    await shareToBob([READ]);
+    await shareToBob();
     const mission = await rig.issueFor(rig.bob, [READ]);
     await rig.root.store.users.markRemoved(rig.bob.id);
     expect(inactive(await rig.read(mission)).status).toBe('orphaned');
   });
 
   it('orphans every mission of an account its owner revokes, the owner’s own included', async () => {
-    await shareToBob([READ]);
+    await shareToBob();
     const bobs = await rig.issueFor(rig.bob, [READ]);
     const adas = await rig.issueFor(rig.ada, [READ, PURGE]);
 
@@ -511,7 +433,7 @@ describe('share → issue within the restriction → exceed → revoke → orpha
   });
 
   it('shows each side its own half in the Audit: share acts to the owner, the orphaning to the creator', async () => {
-    const { share } = await shareToBob([READ]);
+    const { share } = await shareToBob();
     const mission = await rig.issueFor(rig.bob, [READ]);
     await rig.root.shares.service.revoke(await rig.actor(rig.ada), share.id, share.accountId);
 
@@ -536,13 +458,12 @@ describe('share → issue within the restriction → exceed → revoke → orpha
 
   describe('only the owner shares (spec §11.2: no transitive sharing)', () => {
     it('answers "not found" to a beneficiary who tries to share, list or revoke', async () => {
-      const { share } = await shareToBob([READ, WRITE_STAGING]);
+      const { share } = await shareToBob();
       const bob = await rig.actor(rig.bob);
       const asBob = rig.root.shares.service;
       await expect(
         asBob.share(bob, rig.account.id, {
           target: { kind: 'user', email: 'ops@example.com' },
-          riskIds: [READ],
         }),
       ).rejects.toMatchObject({ code: 'not-found' });
       await expect(asBob.contextFor(bob, rig.account.id)).rejects.toBeInstanceOf(ShareError);
@@ -564,7 +485,7 @@ describe('share → issue within the restriction → exceed → revoke → orpha
       const outcome = await rig.root.shares.service.share(
         await rig.actor(rig.operator),
         rig.account.id,
-        { target: { kind: 'user', email: 'bob@example.com' }, riskIds: [READ] },
+        { target: { kind: 'user', email: 'bob@example.com' } },
       );
       expect(outcome.share.createdByUserId).toBe(rig.operator.id);
     });
@@ -592,10 +513,9 @@ describe('a request on an orphaned mission still expires on the normal delay', (
     vi.useRealTimers();
   });
 
-  const shareToBob = async (riskIds: readonly string[]) =>
+  const shareToBob = async () =>
     rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
       target: { kind: 'user', email: 'bob@example.com' },
-      riskIds,
     });
   const requestEvents = async (missionId: string) => {
     const missionLog = await rig.root.store.missionLogs.getByMission(missionId);
@@ -606,7 +526,7 @@ describe('a request on an orphaned mission still expires on the normal delay', (
   };
 
   it('a claim: orphaned, swept past its expiry, not-open once the authority is back, and the replay opens a new one', async () => {
-    const first = await shareToBob([READ]);
+    const first = await shareToBob();
     const mission = await rig.issueFor(rig.bob, [READ], 'Tight', (id) => line(id, 1));
     expect((await rig.read(mission)).result).toBeDefined();
     expect((await rig.read(mission)).error?.data?.code).toBe('budget-exhausted');
@@ -640,7 +560,7 @@ describe('a request on an orphaned mission still expires on the normal delay', (
     });
 
     // The authority is back: the expired claim is not granted any more…
-    expect(await shareToBob([READ])).toMatchObject({ restored: 1 });
+    expect(await shareToBob()).toMatchObject({ restored: 1 });
     expect(
       await rig.root.requests.service.decide(rig.bob, claim.id, { resolution: 'reset-period' }),
     ).toEqual({ ok: false, reason: 'not-open', state: 'expired' });
@@ -660,7 +580,7 @@ describe('a request on an orphaned mission still expires on the normal delay', (
   });
 
   it('an approval request: its sealed arguments are erased at the expiry, never held until the authority returns', async () => {
-    const first = await shareToBob([PURGE]);
+    const first = await shareToBob();
     const mission = await rig.issueFor(rig.bob, [PURGE], 'Gated', (id) =>
       line(id, 5, { gate: 'approval' }),
     );
@@ -719,7 +639,7 @@ describe('a request on an orphaned mission still expires on the normal delay', (
     });
 
     // The authority is back: nothing is left to grant on the expired request…
-    expect(await shareToBob([PURGE])).toMatchObject({ restored: 1 });
+    expect(await shareToBob()).toMatchObject({ restored: 1 });
     expect(
       await rig.root.requests.service.decide(rig.bob, request.id, { resolution: 'grant' }),
     ).toEqual({ ok: false, reason: 'not-open', state: 'expired' });

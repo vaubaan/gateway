@@ -14,7 +14,7 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
   Stateless scope caps are not enforced: shipped risk catalogs declare none
   ([scope-caps-amplification-axis](../decisions/scope-caps-amplification-axis.md)). Where that
   document says binding, project policy or project-scoped root token, read: resource of an
-  account, share restriction, mission.
+  account, share (of the whole account), mission.
 - **Plugins** — one per service: classify `(tool, arguments) → slices` and execute with an
   ephemeral credential. Each declares its one way of connecting (a pasted key with its form, check
   and guide; a key pair the instance generates; or the service's sign-in), how to withdraw the grant

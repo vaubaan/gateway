@@ -96,7 +96,7 @@ export interface RootModules {
   readonly auth: AuthModule;
   /** Connect flows, resources, credential broker with the generic OAuth refresh. */
   readonly accounts: AccountsModule;
-  /** Authority: owner or union of shares, mission grounds (`orphaned`, derived), membership settlement. */
+  /** Authority: owner or share, mission grounds (`orphaned`, derived), membership settlement. */
   readonly authority: AuthorityModule;
   /** Shares of an account to a user or a group, and the shares a user received. */
   readonly shares: SharesModule;

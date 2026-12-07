@@ -50,7 +50,6 @@ export default async function AccountPage({
       actor={actor}
       notice={notice}
       unfolded={{
-        access: firstParam(query[ACCOUNT_PARAMS.access]),
         resource: firstParam(query[ACCOUNT_PARAMS.resource]),
         rename: firstParam(query[ACCOUNT_PARAMS.rename]) !== null,
       }}

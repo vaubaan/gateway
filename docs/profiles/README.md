@@ -99,8 +99,8 @@ Gains:
 
 - **One command, then forget** (`one-command-then-forget`) — [Receive security patches automatically](../intents/install-a-plugin-on-my-gateway.md)
 - **The instance is mine** (`the-instance-is-mine`) — [Take over my instance and its master key](../intents/bring-my-team-onto-vaubaan.md)
-- **Nobody holds a token** (`nobody-holds-a-token`) — [Give access to an account, permission by permission](../intents/bring-my-team-onto-vaubaan.md)
-- **Each hand gives less** (`each-hand-gives-less`) — [Give access to an account, permission by permission](../intents/bring-my-team-onto-vaubaan.md), [Choose a mission's Notion pages by teamspace or Private](../intents/give-my-agent-my-teams-notion.md), [Name the folders a Drive account reaches](../intents/give-my-agent-some-of-my-drive-folders.md), [Choose a mission's Drive folders](../intents/give-my-agent-some-of-my-drive-folders.md)
+- **Nobody holds a token** (`nobody-holds-a-token`) — [Share an account with a teammate](../intents/bring-my-team-onto-vaubaan.md)
+- **Each mission gets less** (`each-mission-gets-less`) — [Share an account with a teammate](../intents/bring-my-team-onto-vaubaan.md), [Choose a mission's Notion pages by teamspace or Private](../intents/give-my-agent-my-teams-notion.md), [Name the folders a Drive account reaches](../intents/give-my-agent-some-of-my-drive-folders.md), [Choose a mission's Drive folders](../intents/give-my-agent-some-of-my-drive-folders.md)
 - **Every mission on my account, named** (`every-mission-on-my-account-named`) — [See every mission that carries my account](../intents/bring-my-team-onto-vaubaan.md)
 - **My security said yes** (`my-security-said-yes`) — [Read a third-party security review](../intents/trust-the-gateway-with-my-credentials.md)
 - **Moving from my computer to the team server** (`moving-from-my-computer-to-the-team-server`) — [Move my missions from my computer to a team server](../intents/bring-my-team-onto-vaubaan.md)

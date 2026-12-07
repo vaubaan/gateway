@@ -138,9 +138,9 @@ export function FirstRun({
                   `You own ${count(view.totals.accounts, TERMS.account)}.`
                 ) : shared ? (
                   <>
-                    {shared.owner} gave you access to <b>{shared.service}</b> · {shared.name} (
-                    {count(shared.permissions, TERMS.risk)}). You can also{' '}
-                    <Link href={`${ROUTES.accounts}/new`}>connect an account</Link> of your own.
+                    {shared.owner} shared <b>{shared.service}</b> · {shared.name} with you. You can
+                    also <Link href={`${ROUTES.accounts}/new`}>connect an account</Link> of your
+                    own.
                   </>
                 ) : null
               ) : (

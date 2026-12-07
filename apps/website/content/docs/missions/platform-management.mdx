@@ -34,6 +34,6 @@ An agent of a mission holding your Vaubaan account can connect a plugin account 
 
 ## What it cannot do
 
-Answer a request (more of a limit, an approval), open a gate, extend a limit, reset a period, give access, reconnect, share or remove an account, connect one that signs in rather than taking a key, or call another service's tool. A mission it issues never holds a Vaubaan account, and it never replaces the key of its own mission nor stops it. Only your own key or a machine key you made calls these tools; a teammate's is refused. Those answers stay with you, in the interface.
+Answer a request (more of a limit, an approval), open a gate, extend a limit, reset a period, reconnect, share or remove an account, connect one that signs in rather than taking a key, or call another service's tool. A mission it issues never holds a Vaubaan account, and it never replaces the key of its own mission nor stops it. Only your own key or a machine key you made calls these tools; a teammate's is refused. Those answers stay with you, in the interface.
 
 Before 2026-11-14 agents used a second endpoint, `/mcp/manage`, authorized through OAuth; it now answers 404 with a hint, and an instance that still sets the `oauth.*` configuration keys does not start until they are removed. More: the [Vaubaan plugin handbook](https://github.com/vaubaan/gateway/blob/main/docs/handbook/services/vaubaan.md).

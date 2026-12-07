@@ -43,11 +43,11 @@ A person who has created no mission yet lands, once the account is connected, on
 filled in for it (§7.4, the starter mission), whichever way the account signs in; anyone else lands
 on the account's page.
 
-### 7.3 Give access
+### 7.3 Share an account
 
-The owner picks a person or team and ticks permissions; the target sees the account under "Shared
-with you". When the access would ground orphaned missions again, it is given only once the owner
-confirmed their list.
+The owner picks a person or team; the account is shared whole, and the target sees it under "Shared
+with you". When the share would ground orphaned missions again, it is made only once the owner
+confirmed their list. Sharing again to someone who already holds the account changes nothing.
 
 ### 7.4 Create a mission
 

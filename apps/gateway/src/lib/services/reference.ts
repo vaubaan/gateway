@@ -609,3 +609,13 @@ export function riskExplainer(registry: PluginRegistry): (riskId: RiskId) => Cat
     return rows.get(riskId) ?? null;
   };
 }
+
+/**
+ * Whether a resource of this service needs an environment label: its catalog names
+ * environments and its plugin does not read the environment from the call itself.
+ */
+export function needsEnvLabels(registry: PluginRegistry, service: string): boolean {
+  const plugin = registry.get(service)?.plugin;
+  if (!plugin || typeof plugin.envOf === 'function') return false;
+  return enumerateCatalog(plugin.catalog).some((risk) => risk.env !== null);
+}

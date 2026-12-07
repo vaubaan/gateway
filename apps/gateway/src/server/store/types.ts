@@ -185,9 +185,8 @@ export interface DiscoveredResource {
 export interface ShareRecord {
   readonly id: string;
   readonly accountId: string;
+  /** The beneficiary: they hold the whole account, for their missions, as its owner does. */
   readonly target: Principal;
-  /** Explicit enumeration, one row per risk in the store. Never a wildcard. */
-  readonly restriction: readonly RiskId[];
   readonly status: ShareStatus;
   readonly createdByUserId: string;
   readonly createdAt: Iso;

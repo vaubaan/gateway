@@ -1,7 +1,6 @@
-import { assertKnownRiskIds } from '../catalog-index.ts';
 import { withImmediateTransaction } from '../db.ts';
 import { InvariantError, NotFoundError } from '../errors.ts';
-import type { Principal, RiskId, ShareRecord } from '../types.ts';
+import type { Principal, ShareRecord } from '../types.ts';
 import {
   nowIso,
   parseEnum,
@@ -15,8 +14,6 @@ import { SHARE_STATUSES } from './enums.ts';
 export interface CreateShareInput {
   readonly accountId: string;
   readonly target: Principal;
-  /** Explicit enumeration; every id must exist in the loaded catalog. Empty authorizes nothing. */
-  readonly restriction: readonly RiskId[];
   readonly createdByUserId: string;
 }
 
@@ -45,14 +42,12 @@ export interface SharesRepo {
     accountId?: string,
   ): Promise<ShareRecord[]>;
   /**
-   * The share of an account to a target, replaced: the active share of the same
-   * `(account, target)`, if any, is revoked and the new one created, in one
-   * transaction, so a target never holds two active shares of one account and never
-   * holds none in between.
+   * The share of an account to a target, made once: when the target already holds an
+   * active share of that account, it is returned and nothing is written (`created`
+   * false). Checked and written in one transaction, so a target never holds two
+   * active shares of one account.
    */
-  replaceForTarget(
-    input: CreateShareInput,
-  ): Promise<{ created: ShareRecord; replaced: ShareRecord | null }>;
+  createUnlessHeld(input: CreateShareInput): Promise<{ share: ShareRecord; created: boolean }>;
   /**
    * Revokes an active share of that account. `NotFoundError` for an unknown share or
    * another account's; `InvariantError` when it is already revoked.
@@ -91,15 +86,6 @@ export function createSharesRepo(ctx: RepoContext): SharesRepo {
        created_by_user_id, created_at)
      VALUES (?, ?, ?, ?, ?, 'active', ?, ?)`,
   );
-  const insertRisk = db.prepare<[string, string]>(
-    'INSERT INTO share_restrictions (share_id, risk_id) VALUES (?, ?)',
-  );
-  const risksOf = db.prepare<[string], { risk_id: string }>(
-    'SELECT risk_id FROM share_restrictions WHERE share_id = ? ORDER BY risk_id',
-  );
-  const revokeActive = db.prepare<[string, string]>(
-    `UPDATE shares SET status = 'revoked', revoked_at = ? WHERE id = ? AND status = 'active'`,
-  );
   const revokeActiveOfAccount = db.prepare<[string, string, string]>(
     `UPDATE shares SET status = 'revoked', revoked_at = ?
      WHERE account_id = ? AND id = ? AND status = 'active'`,
@@ -127,7 +113,6 @@ export function createSharesRepo(ctx: RepoContext): SharesRepo {
       id: row.id,
       accountId: row.account_id,
       target: principalFromColumns(row.target_kind, row.target_user_id, row.target_group_id),
-      restriction: risksOf.all(row.id).map((r) => r.risk_id),
       status: parseEnum(SHARE_STATUSES, row.status, 'shares.status'),
       createdByUserId: row.created_by_user_id,
       createdAt: row.created_at,
@@ -141,8 +126,7 @@ export function createSharesRepo(ctx: RepoContext): SharesRepo {
     return toRecord(row);
   }
 
-  /** Inside a transaction: the share row and one restriction row per risk. */
-  function insertShare(id: string, input: CreateShareInput, risks: readonly RiskId[], now: string) {
+  function insertShare(id: string, input: CreateShareInput, now: string) {
     const target = principalColumns(input.target);
     insert.run(
       id,
@@ -153,37 +137,30 @@ export function createSharesRepo(ctx: RepoContext): SharesRepo {
       input.createdByUserId,
       now,
     );
-    for (const riskId of risks) insertRisk.run(id, riskId);
   }
 
   return {
     async create(input) {
-      const unique = [...new Set(input.restriction)];
-      assertKnownRiskIds(ctx.catalog, unique);
       const id = ctx.newId();
-      const now = nowIso(ctx);
-      withImmediateTransaction(db, () => insertShare(id, input, unique, now));
+      insertShare(id, input, nowIso(ctx));
       return requireShare(id);
     },
-    async replaceForTarget(input) {
-      const unique = [...new Set(input.restriction)];
-      assertKnownRiskIds(ctx.catalog, unique);
-      const id = ctx.newId();
-      const now = nowIso(ctx);
+    async createUnlessHeld(input) {
       const pred = principalPredicate([input.target], 'target_user_id', 'target_group_id');
-      const replaced = withImmediateTransaction(db, () => {
-        const previous = db
+      const outcome = withImmediateTransaction(db, () => {
+        const active = db
           .prepare<string[], ShareRow>(
             `SELECT ${COLUMNS} FROM shares
              WHERE status = 'active' AND account_id = ? AND ${pred.sql} ORDER BY created_at`,
           )
-          .all(input.accountId, ...pred.params)
-          .map(toRecord);
-        for (const share of previous) revokeActive.run(now, share.id);
-        insertShare(id, input, unique, now);
-        return previous;
+          .get(input.accountId, ...pred.params);
+        if (active) return { held: active, id: active.id };
+        const id = ctx.newId();
+        insertShare(id, input, nowIso(ctx));
+        return { held: null, id };
       });
-      return { created: requireShare(id), replaced: replaced.at(-1) ?? null };
+      if (outcome.held) return { share: toRecord(outcome.held), created: false };
+      return { share: requireShare(outcome.id), created: true };
     },
     async get({ accountId, shareId }) {
       const row = byKey.get(accountId, shareId);

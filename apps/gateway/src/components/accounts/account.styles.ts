@@ -14,11 +14,6 @@ const styles: Readonly<Record<string, string>> = {
   sub: 'vb-account-sub text-muted-foreground text-caption',
   fact: 'vb-account-fact whitespace-nowrap',
   factNote: "vb-account-factNote text-muted-foreground before:[content:'_·_']",
-  permissions:
-    'vb-account-permissions grid [grid-template-columns:repeat(auto-fill,_minmax(320px,_1fr))] [gap:4px_24px] m-0 p-0 list-none text-small',
-  permission: 'vb-account-permission flex flex-col min-w-0 [padding:4px_0]',
-  permissionLabel: 'vb-account-permissionLabel inline-flex flex-wrap items-baseline gap-2',
-  detailHead: 'vb-account-detailHead [margin:0_0_8px] text-muted-foreground text-caption',
   reveal: 'vb-account-reveal text-primary hover:underline',
   headWithDoc: 'vb-account-headWithDoc inline-flex items-center gap-1',
 };

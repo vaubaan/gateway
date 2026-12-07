@@ -21,6 +21,7 @@ when its creator is removed or no longer covers it. Each connection is a part of
 on its own (`connection-revoked`, `connection-missing` final; `access-withdrawn` until a share or
 membership grounds it again); the mission is orphaned as a whole only when every part is lost or a
 share is narrowed under one.
+Amended by [a-share-gives-the-whole-connection](a-share-gives-the-whole-connection.md) (2026-12-07): no share is narrowed any more.
 
 ## Consequences
 

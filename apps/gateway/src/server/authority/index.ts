@@ -1,6 +1,6 @@
 /**
  * Authority (spec §3.1, §2.3 "orphaned" / "unowned"): what a user may accept on
- * an account (owner, or the union of the shares they receive), whether a
+ * an account (as owner, or through a share: the whole account either way), whether a
  * mission is grounded right now (`orphaned` is that answer, derived on every
  * read and never stored), and what a membership change settles. Built
  * once by the composition root as `root.authority`.

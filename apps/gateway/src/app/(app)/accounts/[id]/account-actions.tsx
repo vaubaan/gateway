@@ -79,8 +79,8 @@ export function TransferOwnership({
         consequence={
           <>
             Every member of {chosen ? `the ${chosen.name} team` : 'the team'}, now and later,
-            becomes a full owner: they may give access, reconnect, transfer or disconnect it. The
-            accesses already given are kept. You stay an owner as long as you belong to the team.
+            becomes a full owner: they may share, reconnect, transfer or disconnect it. The accesses
+            already given are kept. You stay an owner as long as you belong to the team.
           </>
         }
         confirmLabel={ACCOUNT_ACTIONS.transfer}

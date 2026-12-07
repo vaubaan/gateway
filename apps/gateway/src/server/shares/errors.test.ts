@@ -28,7 +28,7 @@ describe('errors recognised by shape, for the pages', () => {
   });
 
   it('answers false for another code, another error, or a value that is not an error', () => {
-    expect(isShareError(new ShareError('risk-unknown', 'x'), 'not-found')).toBe(false);
+    expect(isShareError(new ShareError('target-unknown'), 'not-found')).toBe(false);
     expect(isShareError(fromAnotherGraph('ConnectError', 'not-found'), 'not-found')).toBe(false);
     expect(isShareError(new Error('not-found'), 'not-found')).toBe(false);
     expect(isShareError({ name: 'ShareError', code: 'not-found' }, 'not-found')).toBe(false);
@@ -52,6 +52,6 @@ describe('errors recognised by shape, for the pages', () => {
       expect(status).toBeGreaterThanOrEqual(400);
       expect(status).toBeLessThan(500);
     }
-    expect(new ShareError('risk-unknown', 'a, b').message).toBe('risk-unknown: a, b');
+    expect(new ShareError('target-unknown').message).toBe('target-unknown');
   });
 });

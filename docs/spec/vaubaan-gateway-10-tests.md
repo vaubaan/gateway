@@ -12,7 +12,7 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
 - **Unit, mandatory**, on:
   - each plugin's classifier, against recorded or doc-built service responses (a classification
     error is a security hole);
-  - authority composition (§3.1): monotonicity, union of shares, partition per account, resource
+  - authority composition (§3.1): monotonicity, a share giving the whole account, partition per account, resource
     selection and `resource-not-in-mission`, environment resolution against labels;
   - the budget (§3.2, §3.3): multi-risk decrement, rollover on read, atomicity on the last credit,
     concurrent agents on one token;
@@ -58,7 +58,7 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
     identifier travels with the instance profile only;
   - mission log counters agree with the audit;
   - no configuration value is hard-coded;
-  - every persisted restriction and `accepted_risks` is an enumerated list, never a wildcard, never
+  - every persisted `accepted_risks` is an enumerated list, never a wildcard, never
     a preset reference;
   - every risk catalog groups each of its risks but the fallback in exactly one macro-action, and no
     risk catalog ships presets;

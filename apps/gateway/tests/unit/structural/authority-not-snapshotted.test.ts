@@ -83,7 +83,6 @@ describe('authority is recomputed, never snapshotted', () => {
       teamId = team.id;
       await rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
         target: { kind: 'group', groupId: teamId },
-        riskIds: [READ],
       });
     });
     afterEach(async () => {
@@ -98,7 +97,7 @@ describe('authority is recomputed, never snapshotted', () => {
     it('issuance follows the membership on the very next question', async () => {
       expect(await held()).toEqual([]);
       await join_();
-      expect(await held()).toEqual([READ]);
+      expect(await held()).toContain(READ);
       await leave();
       expect(await held()).toEqual([]);
       expect((await rig.tryIssue(rig.bob, [READ])).ok).toBe(false);

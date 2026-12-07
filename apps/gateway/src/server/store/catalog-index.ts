@@ -1,10 +1,10 @@
 /**
  * CatalogIndex — "does this RiskId exist in the loaded catalogs?"
  *
- * The store checks every risk id it is asked to persist in `share_restrictions` and
- * `mission_policy` against this index at write time, so that no unknown id, and
- * therefore no wildcard or sentinel, ever reaches a row (spec §10, structural test
- * "every persisted restriction is an enumerated list"). The catalogs themselves are
+ * The store checks every risk id it is asked to persist in `mission_policy` against
+ * this index at write time, so that no unknown id, and therefore no wildcard or
+ * sentinel, ever reaches a row (spec §10, structural test "every persisted
+ * restriction is an enumerated list"). The catalogs themselves are
  * loaded from the plugin registry by the application; the store depends only on
  * this interface.
  */

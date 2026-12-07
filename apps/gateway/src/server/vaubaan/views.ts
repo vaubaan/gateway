@@ -5,10 +5,10 @@
  * ones the retired management door published, but for `issued_via`, which now
  * names the issuing mission.
  *
- * **The exact restriction** of an account is the `authority` list of its
- * issuance context — the full catalog for an owner, the union of the shares
- * otherwise — together with whether its env-qualified ids can be touched at
- * all with the resources the account has.
+ * **The authority** on an account is the `authority` list of its issuance
+ * context — the full catalog, for an owner as for someone it is shared with
+ * (ADR a-share-gives-the-whole-connection) — together with whether its
+ * env-qualified ids can be touched at all with the resources the account has.
  *
  * A mission's state is the mission service's: `orphaned` is derived there
  * from the creator's current authority at every read (spec §2.3), with the
@@ -126,12 +126,10 @@ export interface AccountView {
   /** `active`, or `expired`: missions on it fail until an owner reconnects it. */
   readonly status: string;
   readonly authority: {
-    /** `owner`: the user's own account or their group's. `share`: what they were shared. */
+    /** `owner`: the user's own account or their group's. `share`: an account shared with them. */
     readonly basis: 'owner' | 'share';
-    /** The exact restriction: every RiskId a mission of this user may accept here. Nothing else passes. */
+    /** Every RiskId a mission of this user may accept here: the whole catalog. Nothing else passes. */
     readonly risk_ids: readonly RiskId[];
-    /** True when `risk_ids` is the service's whole catalog. */
-    readonly whole_catalog: boolean;
   };
   readonly resources: readonly ResourceView[];
   readonly env_qualified_risks: EnvUsabilityView;
@@ -206,7 +204,6 @@ export function accountView(account: IssuanceAccount): AccountView {
     authority: {
       basis: account.basis,
       risk_ids: account.authority,
-      whole_catalog: account.authority.length === account.risks.length,
     },
     resources: selectable(account).map((r) => ({
       ref: r.ref,

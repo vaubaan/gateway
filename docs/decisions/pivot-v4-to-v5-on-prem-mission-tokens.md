@@ -22,6 +22,7 @@ under an instance master key), people signing in through the company's IdP, conn
 users and shared as explicit risk lists. Agents act with mission tokens: a named goal whose
 accepted risks each carry a budget (quota per period, rate limit) and a gate (`auto` or
 `approval`), with anything beyond answered by the creator alone. Apache-2.0, in English.
+Amended by [a-share-gives-the-whole-connection](a-share-gives-the-whole-connection.md) (2026-12-07): a share now carries no risk list.
 
 ## Consequences
 

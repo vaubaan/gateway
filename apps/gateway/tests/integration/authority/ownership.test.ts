@@ -64,7 +64,6 @@ describe('ownership: transfer, unowned, operator reassignment', () => {
     const shareAs = async (actor: UserRecord, email: string) =>
       rig.root.shares.service.share(await rig.actor(actor), rig.account.id, {
         target: { kind: 'user', email },
-        riskIds: [READ, PURGE],
       });
 
     beforeEach(async () => {
@@ -122,7 +121,7 @@ describe('ownership: transfer, unowned, operator reassignment', () => {
       const outcome = await rig.root.shares.service.share(
         await rig.actor(rig.bob),
         rig.account.id,
-        { target: { kind: 'group', groupId: team.id }, riskIds: [READ] },
+        { target: { kind: 'group', groupId: team.id } },
       );
       expect(outcome.targetLabel).toBe('group team');
     });
@@ -153,7 +152,6 @@ describe('ownership: transfer, unowned, operator reassignment', () => {
     // Bob holds a share; Ada (owner through the group) has a mission of her own.
     await rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
       target: { kind: 'user', email: 'bob@example.com' },
-      riskIds: [READ],
     });
     await transferToAdmins();
     const bobs = await rig.issueFor(rig.bob, [READ], 'Shared');
@@ -336,7 +334,6 @@ describe('a sign-in that changes the IdP groups settles what the lost membership
     expect(readers.source).toBe('idp');
     await rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
       target: { kind: 'group', groupId: readers.id },
-      riskIds: [READ],
     });
     const mission = await rig.issueFor(rig.bob, [READ]);
 
@@ -357,7 +354,6 @@ describe('a sign-in that changes the IdP groups settles what the lost membership
     const readers = (await rig.root.store.groups.getByName('depot-readers'))!;
     await rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
       target: { kind: 'group', groupId: readers.id },
-      riskIds: [READ],
     });
     const mission = await rig.issueFor(rig.bob, [READ]);
     expect((await rig.read(mission)).result).toBeDefined();
@@ -420,20 +416,20 @@ describe('a sign-in that changes the IdP groups settles what the lost membership
     const ada = await rig.actor(rig.ada);
     await rig.root.shares.service.share(ada, rig.account.id, {
       target: { kind: 'group', groupId: idpGroup.id },
-      riskIds: [READ],
     });
     await rig.root.shares.service.share(ada, rig.account.id, {
       target: { kind: 'group', groupId: local.id },
-      riskIds: [PURGE],
     });
     const mission = await rig.issueFor(rig.bob, [READ, PURGE]);
 
     // The claims change; the local membership stays, the IdP one goes.
     await signIn(bobClaims(['local-team']));
     expect(await names()).toEqual(['local:local-team']);
-    // The claim that collides with the local group granted nothing new; the IdP half is gone.
+    // The claim that collides with the local group granted nothing new; the local share
+    // alone still gives the whole account.
+    expect(await rig.statusOf(mission)).toBe('active');
+    await rig.root.groups.service.removeMember(rig.operator.id, local.id, rig.bob.id);
     expect(await rig.statusOf(mission)).toBe('orphaned');
-    const [context] = await rig.root.missions.service.issuanceContext(rig.bob);
-    expect(context?.authority).toEqual([PURGE]);
+    expect(await rig.root.missions.service.issuanceContext(rig.bob)).toEqual([]);
   });
 });

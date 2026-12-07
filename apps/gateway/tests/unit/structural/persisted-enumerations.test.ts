@@ -1,13 +1,11 @@
 /**
- * Structural test (spec §10): "every persisted restriction and
- * `accepted_risks` is an enumerated list, never a wildcard, never a preset
- * reference" — the part the schema itself holds, whatever the code above it
- * does.
+ * Structural test (spec §10): "every persisted `accepted_risks` is an
+ * enumerated list, never a wildcard, never a preset reference" — the part the
+ * schema itself holds, whatever the code above it does.
  *
- *   - the two tables that persist an authority (`share_restrictions`, the
- *     restriction of a share; `mission_policy`, the accepted risks of a
- *     mission) store one row per risk, and their `risk_id` column refuses the
- *     empty string and any `*`;
+ *   - the table that persists an authority (`mission_policy`, the accepted
+ *     risks of a mission; a share carries none) stores one row per risk, and
+ *     its `risk_id` column refuses the empty string and any `*`;
  *   - no table of the store has a column that could hold a preset: a preset is
  *     expanded at issuance and leaves no trace but the rows it produced;
  *   - `missions.status` cannot hold `orphaned` (spec §2.3: derived, never
@@ -15,7 +13,7 @@
  *     a real row is `tests/integration/store/ownership-and-orphans.test.ts`.
  *
  * The behaviour above the schema is tested where it lives: the catalog check
- * of every write (`tests/integration/store/accounts-shares.test.ts`), the
+ * of every write (`tests/integration/store/missions.test.ts`), the
  * issuance through a preset (`tests/integration/missions/mission-lifecycle.test.ts`).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -52,41 +50,37 @@ describe('the schema persists authorities as explicit rows', () => {
       )
       .all();
 
-  it.each(['share_restrictions', 'mission_policy'])(
-    '%s: one row per risk, and the column refuses "" and any wildcard',
-    (table) => {
-      const sql = tableSql(table);
-      expect(sql).toContain("risk_id <> ''");
-      expect(sql).toContain("risk_id NOT LIKE '%*%'");
-      // One risk per row: the id is part of the primary key, never a list in a cell.
-      expect(sql).toMatch(/PRIMARY KEY \([^)]*risk_id[^)]*\)/);
+  it('mission_policy: one row per risk, and the column refuses "" and any wildcard', () => {
+    const sql = tableSql('mission_policy');
+    expect(sql).toContain("risk_id <> ''");
+    expect(sql).toContain("risk_id NOT LIKE '%*%'");
+    // One risk per row: the id is part of the primary key, never a list in a cell.
+    expect(sql).toMatch(/PRIMARY KEY \([^)]*risk_id[^)]*\)/);
+  });
+
+  it('a share persists no risk at all: it gives the whole account', () => {
+    expect(tableSql('share_restrictions')).toBe('');
+    expect(
+      columns().filter(
+        ({ table_name, column_name }) => table_name === 'shares' && /risk/i.test(column_name),
+      ),
+    ).toEqual([]);
+  });
+
+  it.each(['*', 'github[*].read-code', ''])(
+    'mission_policy refuses the risk id %j at the database, behind every repository',
+    (riskId) => {
+      const insert = () =>
+        store.db
+          .prepare(
+            `INSERT INTO mission_policy
+               (mission_id, resource_set_id, risk_id, quota, rate_limit, rate_window_seconds, gate)
+             VALUES (?, ?, ?, 1, 1, 60, 'auto')`,
+          )
+          .run('no-such-mission', 'no-such-set', riskId);
+      expect(insert).toThrow(/CHECK constraint failed/);
     },
   );
-
-  it.each([
-    ['share_restrictions', '*'],
-    ['share_restrictions', 'github.*'],
-    ['share_restrictions', ''],
-    ['mission_policy', '*'],
-    ['mission_policy', 'github[*].read-code'],
-    ['mission_policy', ''],
-  ])('%s refuses the risk id %j at the database, behind every repository', (table, riskId) => {
-    const insert =
-      table === 'share_restrictions'
-        ? () =>
-            store.db
-              .prepare('INSERT INTO share_restrictions (share_id, risk_id) VALUES (?, ?)')
-              .run('no-such-share', riskId)
-        : () =>
-            store.db
-              .prepare(
-                `INSERT INTO mission_policy
-                   (mission_id, resource_set_id, risk_id, quota, rate_limit, rate_window_seconds, gate)
-                 VALUES (?, ?, ?, 1, 1, 60, 'auto')`,
-              )
-              .run('no-such-mission', 'no-such-set', riskId);
-    expect(insert).toThrow(/CHECK constraint failed/);
-  });
 
   it('no table has a column that could hold a preset', () => {
     const all = columns();

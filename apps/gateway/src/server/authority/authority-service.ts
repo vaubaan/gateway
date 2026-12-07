@@ -2,15 +2,17 @@
  * `AuthorityService` — what a user may accept in a mission on one account
  * (spec §3.1 "The chain").
  *
- * Two bases, one interface:
+ * Two bases, one interface, one answer:
  *
  *   owner   the user who owns the account, or any *current* member of the
- *           group that owns it: the service's full catalog, as an explicit
- *           enumeration. "The owner needs no share."
- *   share   everyone else: the union of the restrictions of the active shares
- *           of that account whose target is the user or one of their
- *           current groups (spec §3.1 "Union of shares"), kept to the ids the
- *           catalog still knows, in catalog order.
+ *           group that owns it. "The owner needs no share."
+ *   share   everyone else reached by an active share of that account, made
+ *           to the user or to one of their current groups.
+ *
+ * Either way the user holds the service's full catalog, as an explicit
+ * enumeration: a share gives the whole account (ADR
+ * a-share-gives-the-whole-connection). Authority narrows once, from the holder
+ * to each mission.
  *
  * Nothing is cached, in a session, in a mission or here: every answer reads
  * the user's status, their group memberships and the active shares from the
@@ -28,7 +30,7 @@ import type { GroupsRepo } from '../store/repositories/groups';
 import type { SharesRepo } from '../store/repositories/shares';
 import type { UsersRepo } from '../store/repositories/users';
 import type { AccountRecord, Principal } from '../store/types';
-import { fullCatalogRiskIds, uncoveredRisks } from '../../lib/authority/catalog-authority';
+import { fullCatalogRiskIds } from '../../lib/authority/catalog-authority';
 
 /** Why the user holds this authority. */
 export type AuthorityBasis = 'owner' | 'share' | 'none';
@@ -68,12 +70,10 @@ export interface AuthorityQuestion {
   readonly riskIds: readonly RiskId[];
 }
 
-/** One account on which the user no longer covers what was asked. */
+/** One account on which the user holds nothing any more: every id asked is uncovered. */
 export interface AuthorityGap {
   readonly accountId: string;
-  /** What the user still holds there: `share` (a narrower one) or `none`. */
-  readonly basis: Exclude<AuthorityBasis, 'owner'>;
-  /** The ids asked that the authority does not cover, in the order asked. */
+  /** The ids asked, in the order asked. */
   readonly uncovered: readonly RiskId[];
 }
 
@@ -84,15 +84,12 @@ export interface AuthorityGaps {
 }
 
 /**
- * A share that is not stored: "what would this user hold if it were made?". It stands
- * in place of the active share its target already holds on that account, the way
- * `SharesRepo.replaceForTarget` would store it. Only a forecast passes one; the
- * execution door never does.
+ * A share that is not stored: "what would this user hold if it were made?". Only a
+ * forecast passes one; the execution door never does.
  */
 export interface SupposedShare {
   readonly accountId: string;
   readonly target: Principal;
-  readonly restriction: readonly RiskId[];
 }
 
 /**
@@ -133,11 +130,8 @@ export class AccountAuthorityService implements AuthorityService, AuthorityReche
     if (await this.owns(account, user, principals)) {
       return { ...base, basis: 'owner', riskIds: catalog };
     }
-    const shared = await this.sharedOn(account, principals);
-    if (shared === null) return none;
-    // A risk the catalog dropped since the share was made cannot be accepted any more.
-    const held = new Set(shared);
-    return { ...base, basis: 'share', riskIds: catalog.filter((id) => held.has(id)) };
+    if (!(await this.sharedOn(account, principals))) return none;
+    return { ...base, basis: 'share', riskIds: catalog };
   }
 
   async accountsOf(user: Subject): Promise<AccountRecord[]> {
@@ -159,7 +153,8 @@ export class AccountAuthorityService implements AuthorityService, AuthorityReche
    * and only when an account is not owned in the user's name; the shares
    * only when the user is not an owner at all. No catalog is enumerated: the
    * question is whether the authority that grounded these ids vanished, not
-   * whether the catalog still lists them.
+   * whether the catalog still lists them. A share covers what an owner covers,
+   * so an account is either held whole or not at all.
    */
   async gapsOf(
     user: Subject,
@@ -171,7 +166,6 @@ export class AccountAuthorityService implements AuthorityService, AuthorityReche
         subjectRemoved: true,
         gaps: questions.map((q) => ({
           accountId: q.account.id,
-          basis: 'none',
           uncovered: q.riskIds,
         })),
       };
@@ -181,14 +175,8 @@ export class AccountAuthorityService implements AuthorityService, AuthorityReche
     for (const { account, riskIds } of questions) {
       if (riskIds.length === 0) continue;
       if (await this.owns(account, user, principals)) continue;
-      const shared = await this.sharedOn(account, principals, supposing);
-      const uncovered = shared === null ? riskIds : uncoveredRisks({ riskIds: shared }, riskIds);
-      if (uncovered.length === 0) continue;
-      gaps.push({
-        accountId: account.id,
-        basis: shared === null ? 'none' : 'share',
-        uncovered,
-      });
+      if (await this.sharedOn(account, principals, supposing)) continue;
+      gaps.push({ accountId: account.id, uncovered: riskIds });
     }
     return { subjectRemoved: false, gaps };
   }
@@ -222,29 +210,22 @@ export class AccountAuthorityService implements AuthorityService, AuthorityReche
   }
 
   /**
-   * The union of the active shares of the account to the user, or `null` without any.
-   * With `supposing` on this account: the stored share of the same target is left
-   * out (it would be replaced) and the supposed one counts when it reaches the user.
+   * Whether an active share of the account reaches the user. With `supposing` on
+   * this account, the supposed share counts as made.
    */
   private async sharedOn(
     account: AccountRecord,
     principals: Principals,
     supposing?: SupposedShare,
-  ): Promise<RiskId[] | null> {
+  ): Promise<boolean> {
     const reached = await principals();
-    const stored = await this.deps.shares.listActiveForTargets(reached, account.id);
-    if (!supposing || supposing.accountId !== account.id) {
-      if (stored.length === 0) return null;
-      return stored.flatMap((share) => share.restriction);
+    if (
+      supposing?.accountId === account.id &&
+      reached.some((principal) => samePrincipal(principal, supposing.target))
+    ) {
+      return true;
     }
-    const restrictions: (readonly RiskId[])[] = stored
-      .filter((share) => !samePrincipal(share.target, supposing.target))
-      .map((share) => share.restriction);
-    if (reached.some((principal) => samePrincipal(principal, supposing.target))) {
-      restrictions.push(supposing.restriction);
-    }
-    if (restrictions.length === 0) return null;
-    return restrictions.flat();
+    return (await this.deps.shares.listActiveForTargets(reached, account.id)).length > 0;
   }
 }
 

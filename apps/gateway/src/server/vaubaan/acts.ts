@@ -9,8 +9,8 @@
  *             `rotateMissionToken`, `revokeMission`
  *
  * Authority is never decided here. `previewDraft` (missions) says what a draft
- * may accept from the user's *current* authority — owner, or the union of their
- * shares — and `issue` re-checks it; this class passes the user's id and the
+ * may accept from the user's *current* authority — as owner, or through a share
+ * of the whole account — and `issue` re-checks it; this class passes the user's id and the
  * calling mission along and words the answers. A mission issued here has the
  * user as creator, records the issuing mission (`issued_via`) and leaves a
  * `mission-issued` entry naming it; `rotate` and `revoke` leave theirs the same
@@ -254,7 +254,7 @@ function draftRefusal(preview: PreviewView): ActRefusal {
       ? 'The draft accepts risks outside the user’s authority. Nothing was issued.'
       : 'The draft cannot be issued as written. Nothing was issued.',
     hint: beyond
-      ? 'Remove the ids listed in `uncovered` (or ask the user to obtain a wider share from the account’s owner in the interface), fix the other `issues` if any, then call `vaubaan__preview_policy` until it answers `ok: true`.'
+      ? 'Remove the ids listed in `uncovered` (they are not in the account’s catalog, or the user no longer holds the account), fix the other `issues` if any, then call `vaubaan__preview_policy` until it answers `ok: true`.'
       : 'Fix every entry of `issues`, then call `vaubaan__preview_policy` until it answers `ok: true`.',
     uncovered,
     issues: preview.issues,
@@ -345,7 +345,7 @@ function editRefusal(
       ? 'The edit accepts risks outside the user’s authority. Nothing was changed.'
       : 'The edit cannot be applied as written. Nothing was changed.',
     hint: beyond
-      ? 'Remove the ids listed in `uncovered` (or ask the user to obtain a wider share from the account’s owner in the interface), fix the other `issues` if any, then call `vaubaan__preview_policy` with `mission_id` until it answers `ok: true`.'
+      ? 'Remove the ids listed in `uncovered` (they are not in the account’s catalog, or the user no longer holds the account), fix the other `issues` if any, then call `vaubaan__preview_policy` with `mission_id` until it answers `ok: true`.'
       : 'Fix every entry of `issues`, then call `vaubaan__preview_policy` with `mission_id` until it answers `ok: true`.',
     mission_id: missionId,
     uncovered,
@@ -410,8 +410,8 @@ export class VaubaanActs {
 
   /**
    * The accounts the user may build a mission from — the ones they own and
-   * the ones shared with them, directly or through a group — each with its
-   * exact restriction, its resources and its macro-actions.
+   * the ones shared with them, directly or through a group — each with what a
+   * mission may accept there, its resources and its macro-actions.
    */
   async listMyAccounts(caller: VaubaanCaller): Promise<ActOutcome<AccountsAnswer>> {
     const context = await this.deps.missions.issuanceContext({ id: caller.userId });

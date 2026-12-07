@@ -13,6 +13,7 @@ running their own agents, or an operator preparing a break-glass mission, wants 
 hold", which meant typing every RiskId (87 lines over five connections on a real instance). The
 invariant stays: no wildcard, no sentinel, no "everything" in a share, a mission, a token or the
 audit.
+Amended by [a-share-gives-the-whole-connection](a-share-gives-the-whole-connection.md) (2026-12-07): a share now carries no risk list.
 
 ## Decision
 

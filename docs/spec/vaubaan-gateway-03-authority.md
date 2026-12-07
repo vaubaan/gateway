@@ -1,22 +1,22 @@
 ---
-title: Vaubaan Gateway spec §3 — Authority — composing restrictions
+title: Vaubaan Gateway spec §3 — Authority — the chain
 status: draft
 ---
 
-# Vaubaan Gateway spec — §3 Authority — composing restrictions
+# Vaubaan Gateway spec — §3 Authority — the chain
 
 Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the ones the code and the docs cite ("spec §3").
 
-## 3. Authority — composing restrictions
+## 3. Authority — the chain
 
 ### 3.1 The chain
 
 ```
 Account owner              authority = the service's full risk catalog
-   │ share (restriction R1)
+   │ share (the whole account)
    ▼
-Beneficiary (user or group)   authority = R1
-   │ issues a mission (accepted_risks A1 ⊆ R1)
+Beneficiary (user or group)   authority = the same full risk catalog
+   │ issues a mission (accepted_risks A1 ⊆ the catalog)
    ▼
 Mission                       authority = A1, budget B1
    │ presented by every agent of the mission
@@ -24,13 +24,14 @@ Mission                       authority = A1, budget B1
 Executor(s)                   same token, same budget, optional agent label
 ```
 
-- **Monotonicity.** Each stage is a subset of the one above; exceeding it is refused at issuance
-  with the explicit list of uncovered `RiskId`s.
-- **Enumeration.** No stage says "everything". "Select all" and `everything-i-hold` record the list
-  resolved at the click or at issuance; a risk added to the risk catalog, or a widened authority, later
+- **Monotonicity.** Authority narrows once, from the holder to the mission: a mission is a subset
+  of the account's catalog; exceeding it is refused at issuance with the explicit list of uncovered
+  `RiskId`s. A share passes the account on whole: it narrows nothing.
+- **Enumeration.** No mission says "everything". "Select all" and `everything-i-hold` record the
+  list resolved at the click or at issuance; a risk added to the risk catalog, or a widened authority, later
   does not widen the mission.
-- **Union of shares.** Several shares on one account (direct and through groups) give the union
-  of the restrictions.
+- **One share is enough.** Several shares on one account (direct and through groups) give the
+  same whole account as one.
 - **The owner needs no share** to issue missions on their account.
 - **Several accounts of one service in a mission**, each checked against the creator's authority
   there, each with its own resources, sets and budget. A call runs with **the account holding the

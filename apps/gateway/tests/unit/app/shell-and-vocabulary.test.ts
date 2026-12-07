@@ -16,14 +16,12 @@ import { activityNav } from '../../../src/components/shell/activity-nav';
 import { ADMIN_PAGES, settingsNav } from '../../../src/components/shell/settings-nav';
 import { nextTheme, parseTheme, themeAttribute, themeCookie } from '../../../src/lib/theme';
 import {
-  accessGiven,
   ACT_WORDS,
   activityLede,
   ago,
   asksFirst,
   besidesOwners,
   count,
-  giveAccessLabel,
   holderWords,
   ownedBy,
   ROW_WORDS,
@@ -35,7 +33,6 @@ import {
   gateWordOf,
   keyOf,
   limitsReset,
-  mayAllow,
   MISSION_STATES,
   NAV,
   NAV_ORDER,
@@ -183,9 +180,6 @@ describe('the vocabulary', () => {
     expect(usage(1860, 3000)).toBe('1,860 / 3,000');
     expect(roomLeft(49, 50)).toBe('49 of 50 left today');
     expect(limitsReset('day')).toBe('limits reset every day');
-    expect(mayAllow(15, 15)).toBe('all 15');
-    expect(mayAllow(12, 15)).toBe('12 of 15');
-    expect(accessGiven('Bob', 12, 17)).toBe('access given by Bob · 12 of 17');
   });
 
   it('says the gate by what happens', () => {
@@ -262,11 +256,6 @@ describe('the words of the accounts, reference, activity and settings pages', ()
     expect(besidesOwners(3)).toBe('3 besides owners');
     expect(holderWords('group GitHub admins')).toBe('the GitHub admins team');
     expect(holderWords('bob@example.com')).toBe('bob@example.com');
-  });
-
-  it('names the confirming button of "Give access" after what it gives', () => {
-    expect(giveAccessLabel(10, false)).toBe('Give access · 10 permissions');
-    expect(giveAccessLabel(1, true)).toBe('Update access · 1 permission');
   });
 
   it('writes a short date without the year when it is this year', () => {

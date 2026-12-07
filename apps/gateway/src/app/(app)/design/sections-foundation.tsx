@@ -226,7 +226,7 @@ export function PageFrameSections({ icons }: { icons: GalleryIcons }) {
               mark={<ServiceMark name="GitHub" icon={icons.github} size="lg" />}
               title="GitHub · acme"
               lede="GitHub App on the acme organisation · owned by the Platform team · checked 2 min ago"
-              primary={<Button variant="primary">{ACTIONS.giveAccess}</Button>}
+              primary={<Button variant="primary">{ACTIONS.share}</Button>}
             />
           )}
         </Specimen>

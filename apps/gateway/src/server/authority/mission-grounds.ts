@@ -16,9 +16,8 @@
  * part is refused `account-revoked`. The whole mission is ORPHANED when:
  *
  *   creator-removed      the creator is unknown or was removed from the IdP
- *   authority-lost       the creator still holds an account but no longer
- *                        covers some of its accepted risks (a share narrowed),
- *                        or every part is lost and one of them may come back
+ *   authority-lost       every part is lost and one of them may come back
+ *                        (an access withdrawn)
  *   account-revoked   every part is lost for good (revoked accounts)
  *   account-missing   idem, the first lost part being a missing account
  *
@@ -44,8 +43,7 @@
  *                        back, so that the owner reads them before confirming.
  *                        Reads only.
  *   watch*(…)            the services, around a human act that may remove or
- *                        return an authority (a share made, replaced or
- *                        revoked, an account revoked, transferred or
+ *                        return an authority (a share made or revoked, an account revoked, transferred or
  *                        reassigned, a membership added or removed, a sign-in
  *                        that changed the user's groups): the verdicts are
  *                        taken before the act and again by `settle(actorId)`
@@ -101,7 +99,7 @@ export interface OrphanReason {
   readonly cause: OrphanCause;
   /** The first account the cause was met on; `null` when the creator is gone. */
   readonly accountId: string | null;
-  /** The accepted risks the creator no longer covers (empty unless `authority-lost`). */
+  /** The accepted risks of the parts that may come back (empty unless `authority-lost`). */
   readonly uncovered: readonly RiskId[];
 }
 
@@ -217,26 +215,14 @@ export class MissionGrounds {
       supposing,
     );
     if (subjectRemoved) return ungrounded('creator-removed', null, [], inOrder());
-    const narrowed: (typeof gaps)[number][] = [];
+    // A gap is an account the creator holds nothing on any more. Its part is lost
+    // like a revoked one, but it comes back with the access.
     for (const gap of gaps) {
-      // `none`: the creator holds nothing on this account any more. Its part is
-      // lost like a revoked one, but it comes back with the access.
-      if (gap.basis === 'none') {
-        lost.set(gap.accountId, {
-          accountId: gap.accountId,
-          cause: 'access-withdrawn',
-          uncovered: gap.uncovered,
-        });
-      } else narrowed.push(gap);
-    }
-    const [first] = narrowed;
-    if (first) {
-      return ungrounded(
-        'authority-lost',
-        first.accountId,
-        narrowed.flatMap((gap) => gap.uncovered),
-        inOrder(),
-      );
+      lost.set(gap.accountId, {
+        accountId: gap.accountId,
+        cause: 'access-withdrawn',
+        uncovered: gap.uncovered,
+      });
     }
     // A part serves while its account is not lost and carries an accepted risk.
     const serving = questions.some((q) => q.riskIds.length > 0 && !lost.has(q.account.id));

@@ -1,11 +1,10 @@
 /**
- * Accounts (encrypted credentials, resources) and shares (enumerated restrictions
- * checked against the catalog at write time). Spec §2.2, §6, §10 structural rule
- * "every persisted restriction is an enumerated list, never a wildcard".
+ * Accounts (encrypted credentials, resources) and shares (an account and a target,
+ * nothing else). Spec §2.2, §6.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { NotFoundError, UnknownRiskIdError, type Store } from '../../../src/server/store/index.ts';
+import { NotFoundError, type Store } from '../../../src/server/store/index.ts';
 import { makeUnowned, openTestStore, type TestStore } from '../../support/store/testing.ts';
 
 describe('accounts repository', () => {
@@ -458,77 +457,43 @@ describe('shares repository', () => {
   });
   afterEach(() => store.close());
 
-  it('stores the restriction as one row per risk', async () => {
-    const share = await store.shares.create({
+  it('stores the account and the target, and makes a share once per target', async () => {
+    const input = {
       accountId: account,
-      target: { kind: 'user', id: target },
-      restriction: ['github.write-feature-branch', 'github.code-read', 'github.code-read'],
+      target: { kind: 'user' as const, id: target },
       createdByUserId: owner,
-    });
-    expect(share.restriction).toEqual(['github.code-read', 'github.write-feature-branch']);
-    const rows = store.db
-      .prepare<[string], { risk_id: string }>(
-        'SELECT risk_id FROM share_restrictions WHERE share_id = ? ORDER BY risk_id',
-      )
-      .all(share.id);
-    expect(rows).toHaveLength(2);
-  });
-
-  it('refuses a risk id that is not in the loaded catalog (no wildcard can be persisted)', async () => {
-    for (const bad of [['*'], ['github.*'], ['github.unknown-risk'], ['github.code-read', '']]) {
-      await expect(
-        store.shares.create({
-          accountId: account,
-          target: { kind: 'user', id: target },
-          restriction: bad,
-          createdByUserId: owner,
-        }),
-      ).rejects.toThrow(UnknownRiskIdError);
-    }
-    expect(await store.shares.listForAccount(account)).toEqual([]);
-  });
-
-  it('the schema itself rejects a wildcard even if the catalog check were bypassed', () => {
-    store.db
-      .prepare(
-        `INSERT INTO shares (id, account_id, target_kind, target_user_id, status, created_by_user_id, created_at)
-         VALUES ('s1', ?, 'user', ?, 'active', ?, '2026-10-13T00:00:00.000Z')`,
-      )
-      .run(account, target, owner);
-    expect(() =>
-      store.db
-        .prepare('INSERT INTO share_restrictions (share_id, risk_id) VALUES (?, ?)')
-        .run('s1', '*'),
-    ).toThrow(/CHECK/);
-    expect(() =>
-      store.db
-        .prepare('INSERT INTO share_restrictions (share_id, risk_id) VALUES (?, ?)')
-        .run('s1', ''),
-    ).toThrow(/CHECK/);
-  });
-
-  it('an empty restriction is valid and authorizes nothing', async () => {
-    const share = await store.shares.create({
+    };
+    const first = await store.shares.createUnlessHeld(input);
+    expect(first.created).toBe(true);
+    expect(first.share).toMatchObject({
       accountId: account,
+      target: input.target,
+      status: 'active',
+    });
+    const again = await store.shares.createUnlessHeld(input);
+    expect(again).toEqual({ share: first.share, created: false });
+    // Another target is another share; a revoked one is made anew.
+    const toGroup = await store.shares.createUnlessHeld({
+      ...input,
       target: { kind: 'group', id: group },
-      restriction: [],
-      createdByUserId: owner,
     });
-    expect(share.restriction).toEqual([]);
-    expect(share.target).toEqual({ kind: 'group', id: group });
+    expect(toGroup.created).toBe(true);
+    await store.shares.revoke({ accountId: account, shareId: first.share.id });
+    const remade = await store.shares.createUnlessHeld(input);
+    expect(remade.created).toBe(true);
+    expect(remade.share.id).not.toBe(first.share.id);
+    expect(await store.shares.listForAccount(account)).toHaveLength(3);
   });
 
   it('lists active shares for a user and their groups, and revokes', async () => {
     const direct = await store.shares.create({
       accountId: account,
       target: { kind: 'user', id: target },
-      restriction: ['github.code-read'],
       createdByUserId: owner,
     });
     const viaGroup = await store.shares.create({
       accountId: account,
       target: { kind: 'group', id: group },
-      restriction: ['github.merge-protected'],
       createdByUserId: owner,
     });
     const principals = [

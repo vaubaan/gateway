@@ -199,13 +199,13 @@ load (`persistence`, retired on 2026-11-13, included).
 - The catalog stores the unqualified id (`railway.deploy`); an env-scoped entry is offered, accepted
   and compared qualified, one id per listed environment (`railway[staging].deploy`).
 - An environment label is a lowercase slug.
-- An entry listing `[preview, staging]` has no `[prod]` form: it cannot enter a share or mission for
+- An entry listing `[preview, staging]` has no `[prod]` form: it cannot enter a mission for
   production, and a call touching it there is refused (§8).
 
 ### 4.5 Versioning and deprecation
 
 - The catalog changes by pull request, with a `catalog_version` raised on every reviewed change.
-- **Adding** an entry: calls it matches are refused for existing missions and shares until the
+- **Adding** an entry: calls it matches are refused for existing missions until the
   creator accepts it. A new risk is never accepted by default.
 - **Renaming or removing** an id is forbidden. An entry that must go is `deprecated`: it still
   matches, so missions holding it keep working; "select all" skips it; a macro-action listing it is
@@ -405,7 +405,6 @@ catalog ceiling). Any finding blocks issuance, reported with its risks.
 - A macro-action at a trust level is expanded into lines first, then checked like any line.
 - Macro-actions at a trust level are intersected with what the creator holds: risks exceeding authority
   or unresolvable are left out and reported, not findings.
-- A share's restriction is the same kind of list, each id valid by §4.4.
 
 ## 10. After the risk decision — budget and gate
 
@@ -426,7 +425,7 @@ replayed; decision with code and hint, or reason. No field for scope caps.
 
 ## 13. Reading older documents
 
-In decisions written before v5: binding → resource; project policy → share restriction; root or
+In decisions written before v5: binding → resource; project policy → share restriction, gone since 2026-12-07 (a share gives the whole account); root or
 project-scoped token → mission; child token, delegation chain, denied risks, escalation channel →
 none; mint → issue; gates `allow` / `confirm` / `deny` → accepted or not, then `auto` / `approval`.
 In documents written before 2026-11-13: tier → row (same numbers, now read by the tree of §4.6);

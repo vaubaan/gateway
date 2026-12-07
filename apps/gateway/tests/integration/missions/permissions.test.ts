@@ -158,12 +158,11 @@ describe('creator permission edits and deliberate agent requests', () => {
       subject: 'limited-creator',
       email: 'limited@example.com',
     });
-    const share = (riskIds: readonly string[]) =>
-      rig.root.shares.service.share({ user: rig.ada, groups: [] }, rig.account.id, {
-        target: { kind: 'user', email: bob.email },
-        riskIds,
-      });
-    await share([READ, WRITE]);
+    const { share } = await rig.root.shares.service.share(
+      { user: rig.ada, groups: [] },
+      rig.account.id,
+      { target: { kind: 'user', email: bob.email } },
+    );
     const issued = await rig.root.missions.service.issue(bob, {
       name: 'Limited creator',
       accounts: [
@@ -177,13 +176,13 @@ describe('creator permission edits and deliberate agent requests', () => {
       expires_at: null,
     });
     if (!issued.ok) throw new Error(JSON.stringify(issued));
-    await share([READ]);
+    await rig.root.shares.service.revoke({ user: rig.ada, groups: [] }, share.id, rig.account.id);
     expect(
       await rig.root.missions.service.changePermissions(bob, issued.mission.id, {
         expected_policy: [line(READ, 3)],
         policy: [line(READ, 3), line(WRITE)],
       }),
-    ).toMatchObject({ ok: false, reason: 'refused', issues: [{ code: 'exceeds-authority' }] });
+    ).toMatchObject({ ok: false });
     expect(
       (await rig.root.store.missions.getById(issued.mission.id))?.policy.map((p) => p.riskId),
     ).toEqual([READ]);

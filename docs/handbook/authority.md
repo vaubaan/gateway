@@ -3,14 +3,13 @@ title: Authority — owners, shares, groups, orphaned missions, unowned accounts
 tracks:
   - apps/gateway/src/server/authority/
   - apps/gateway/src/server/shares/
-  - apps/gateway/src/lib/shares/
   - apps/gateway/src/lib/authority/
   - apps/gateway/src/server/groups/
   - apps/gateway/src/server/accounts/ownership.ts
   - apps/gateway/src/server/execution/admission.ts
   - apps/gateway/src/server/auth/login.ts
   - apps/gateway/tests/unit/structural/authority-not-snapshotted.test.ts
-last_reviewed: 2026-11-20
+last_reviewed: 2026-12-07
 ---
 
 # Authority — handbook
@@ -20,7 +19,8 @@ when the answer changes. Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §2
 §11.2. ADRs:
 [orphaned-missions-and-ownerless-connections](../decisions/orphaned-missions-and-ownerless-connections.md),
 [operator-deactivates-a-user](../decisions/operator-deactivates-a-user.md),
-[mission-members-and-per-holder-tokens](../decisions/mission-members-and-per-holder-tokens.md).
+[mission-members-and-per-holder-tokens](../decisions/mission-members-and-per-holder-tokens.md),
+[a-share-gives-the-whole-connection](../decisions/a-share-gives-the-whole-connection.md).
 
 ## Start here
 
@@ -43,8 +43,13 @@ when the answer changes. Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §2
   stored status. A new reader goes through `grounds.inspect` / `derive` and is classified in
   `MISSION_READERS`, or the structural test fails.
 - A new basis of authority goes into both `authorityOf` and `gapsOf`.
-- The ids a page shows, a share may carry and an authority returns are one list
-  (`explicitRiskIdsOf`); "Select all" is resolved in the browser, the server never receives "all".
+- A share carries no risk list: through any active share the beneficiary holds the account's
+  full live catalog, as its owner does (`authorityOf` basis `share`); `gapsOf` only asks whether an
+  owner basis or an active share reaches the creator. So a share lost is the only share-related
+  orphan cause (`access-withdrawn`); there is no "narrowed" verdict. Sharing again to a target that
+  already holds an active share stores and audits nothing.
+- The beneficiary only uses the account: reconnect, share further, transfer and disconnect go
+  through the owner checks of `AccountService`, which answer a beneficiary "not found".
 - The verdict is about the creator alone: a member's own shares or groups never orphan or
   restore a mission.
 - `ownerActRefusal` is the one statement of "a revoked or unowned account takes no owner act".
@@ -76,7 +81,7 @@ when the answer changes. Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §2
 
 - **`mission-inactive` / `orphaned`** → `/missions/<id>` shows cause, account and uncovered
   risks; the `missions` row says `active`, do not look there. `mission-orphaned` names the act.
-- **Should be back and is not** → a share must cover every accepted risk on that account; a
+- **Should be back and is not** → an active share of that account must reach the creator; a
   group reaches the creator only once `groupsOf` lists it (IdP groups change at sign-in).
   `account-revoked` never ends.
 - **An account vanished from its owners' list** → it is `unowned` (log

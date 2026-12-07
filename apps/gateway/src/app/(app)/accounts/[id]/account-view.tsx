@@ -1,11 +1,11 @@
 /**
  * The page of one account, as its owner reads it (spec §0 "Account",
- * "Resource", "Share"; §4.2; §7.2; §7.3): who has access and up to what, what
+ * "Resource", "Share"; §4.2; §7.2; §7.3): who has access, what
  * the account reaches, which missions use it.
  *
  * `loadAccount` gathers what the page shows; `AccountView` draws it. Both are
  * used by `/accounts/<id>` and by `/accounts/<id>/share`, which draws the same
- * page under the "Give access" dialog.
+ * page under the "Share" dialog.
  *
  * A control shown here follows a rule the services state, read from what the
  * page already loads: `ShareContext.unshareable` (no owner act on a
@@ -18,7 +18,6 @@ import { AutoRefresh } from '@/components/accounts/AutoRefresh';
 import { CloseOrphanedMission } from '@/components/accounts/CloseOrphanedMission';
 import shared from '@/components/accounts/account.styles';
 import { AccountState, credentialKindLabel, NoticeBanner } from '@/components/accounts/parts';
-import { PermissionList } from '@/components/accounts/PermissionList';
 import { RevokeAccount } from '@/components/accounts/RevokeAccount';
 import { ValidationBadge } from '@/components/telemetry/ValidationBadge';
 import {
@@ -63,7 +62,6 @@ import {
   capitalize,
   count,
   formatNumber,
-  mayAllow,
   MISSION_STATES,
   ORPHAN_WORDS,
   PART_LOSS_WORDS,
@@ -88,9 +86,9 @@ import {
 import type { Notice } from '@/server/notices';
 import { serviceGrantForecast, serviceGrantReport } from '@/server/accounts/service-grant';
 import type { MissionOnAccount } from '@/server/missions/mission-service';
-import type { CatalogRisk } from '@/lib/missions/model';
 import { toolTitleOf } from '@/server/services/tool-titles';
 import { servicePath } from '@/lib/services/links';
+import { needsEnvLabels } from '@/lib/services/reference';
 import {
   sharePath,
   type AccountHolders,
@@ -109,7 +107,7 @@ import styles from '../accounts.styles';
 import { MS_PER_DAY } from '@vaubaan/shared/time';
 
 /** The query parameters that unfold one row of the page. */
-export const ACCOUNT_PARAMS = { access: 'access', resource: 'resource', rename: 'rename' } as const;
+export const ACCOUNT_PARAMS = { resource: 'resource', rename: 'rename' } as const;
 const RESOURCES_ANCHOR = 'resources';
 const ACCESS_ANCHOR = 'who-has-access';
 /** One day, for the token expiry notice. */
@@ -124,6 +122,8 @@ const MAX_NAME_LENGTH = 80;
 export interface AccountData {
   readonly detail: AccountDetail;
   readonly context: ShareContext;
+  /** The service's catalog names environments and its plugin does not derive them from a call. */
+  readonly envQualified: boolean;
   readonly holders: AccountHolders;
   readonly missions: readonly MissionOnAccount[];
   /** Empty when the account takes no owner act. */
@@ -175,6 +175,7 @@ export async function loadAccount(
   return {
     detail,
     context,
+    envQualified: needsEnvLabels(root.registry, detail.account.service),
     holders,
     missions,
     transferTargets: root.accounts.service.transferTargets(actor, detail.account),
@@ -196,7 +197,7 @@ export async function loadAccount(
 
 // ── Who has access ───────────────────────────────────────────────────────────
 
-/** One line of "Who has access": the owner, or an access given. */
+/** One line of "Who has access": the owner, or a share. */
 interface AccessRow {
   readonly key: string;
   readonly holder: HolderView;
@@ -257,10 +258,6 @@ function HolderCell({ row, now }: { row: AccessRow; now: Date }) {
       </span>
     </span>
   );
-}
-
-function readOnly(restriction: readonly string[], catalog: ReadonlyMap<string, CatalogRisk>) {
-  return restriction.length > 0 && restriction.every((id) => catalog.get(id)?.kind === 'read');
 }
 
 // ── Resources ────────────────────────────────────────────────────────────────
@@ -504,16 +501,14 @@ export function AccountView({
   data: AccountData;
   actor: Actor;
   notice: Notice | null;
-  /** What the query string asks to unfold: the permissions of one access, the form of one
-   *  resource, the account's rename form. */
+  /** What the query string asks to unfold: the form of one resource, the account's rename form. */
   unfolded: {
-    readonly access: string | null;
     readonly resource: string | null;
     readonly rename: boolean;
   };
   /** One more note above the lists (why the dialog did not open). */
   note?: React.ReactNode;
-  /** The dialog drawn over the page ("Give access"). */
+  /** The dialog drawn over the page ("Share"). */
   overlay?: React.ReactNode;
 }) {
   const { detail, context, holders, missions, transferTargets, selfRefs } = data;
@@ -521,12 +516,10 @@ export function AccountView({
   const now = new Date();
   const base = accountPath(account.id);
   const revoked = account.status === 'revoked';
-  // Give access, reconnect: the rule is the services' (`ownerActRefusal`, spec §2.3).
+  // Share, reconnect: the rule is the services' (`ownerActRefusal`, spec §2.3).
   const ownerActs = context.unshareable === null;
   // The Vaubaan account: its person's own, never shared; it offers the platform mission.
   const personal = context.unshareable === 'account-personal';
-  const catalog = new Map(context.risks.map((risk) => [risk.risk_id, risk] as const));
-  const total = context.risks.length;
   // The missions this account still serves: a disconnection would take it from them.
   const running = missions.filter(
     (mission) => mission.state === 'active' && mission.part_lost === null,
@@ -569,33 +562,6 @@ export function AccountView({
       cell: (row) => <HolderCell row={row} now={now} />,
     },
     {
-      id: 'allow',
-      header: ACCOUNT_WORDS.mayAllow,
-      nowrap: true,
-      cell: (row) => {
-        if (!row.share) return `all ${formatNumber(total)}`;
-        const { share } = row.share;
-        const open = unfolded.access === share.id;
-        const query = open ? '' : `?${ACCOUNT_PARAMS.access}=${encodeURIComponent(share.id)}`;
-        return (
-          <span className={shared.fact}>
-            <Link
-              href={`${base}${query}#${ACCESS_ANCHOR}`}
-              scroll={false}
-              aria-expanded={open}
-              className={shared.reveal}
-              data-testid={`allowed-${share.id}`}
-            >
-              {mayAllow(share.restriction.length, total)}
-            </Link>
-            {readOnly(share.restriction, catalog) && (
-              <span className={shared.factNote}>read only</span>
-            )}
-          </span>
-        );
-      },
-    },
-    {
       id: 'missions',
       header: ACCOUNT_WORDS.missions,
       cell: (row) => formatNumber(row.missions),
@@ -618,9 +584,7 @@ export function AccountView({
   const reachable = resources.filter(
     (resource) => resource.staleSince === null && !selfRefs.has(resource.ref),
   );
-  const showsEnvironment =
-    resources.some((resource) => resource.env !== null) ||
-    (!context.labelling.derivesEnv && context.risks.some((risk) => risk.env !== null));
+  const showsEnvironment = resources.some((resource) => resource.env !== null) || data.envQualified;
   // A mission reaches its lists only: a resource found later is written into them.
   const missionsOn = (resource: AccountResourceRecord) =>
     running.filter((mission) => mission.resource_ids.includes(resource.id)).length;
@@ -773,7 +737,7 @@ export function AccountView({
         primary={
           ownerActs ? (
             <ButtonLink href={sharePath(account.id)} variant="primary">
-              {ACTIONS.giveAccess}
+              {ACTIONS.share}
             </ButtonLink>
           ) : personal && !revoked ? (
             <ButtonLink
@@ -806,10 +770,10 @@ export function AccountView({
               title="Your own account on this gateway"
               testId="account-personal"
             >
-              It holds no secret and is yours alone: nobody can be given access to it. A mission on
-              it lets an agent read your accounts and missions and prepare, re-key or stop missions
-              in your name, within what you hold and what the mission allows. Disconnecting it stops
-              every mission that uses it.
+              It holds no secret and is yours alone: it cannot be shared. A mission on it lets an
+              agent read your accounts and missions and prepare, re-key or stop missions in your
+              name, within what you hold and what the mission allows. Disconnecting it stops every
+              mission that uses it.
             </Callout>
           )}
           {tokenExpiresSoon && detail.token_expires_at && (
@@ -859,8 +823,8 @@ export function AccountView({
           )}
           {account.status === 'unowned' && (
             <Callout tone="warn" title="This account has no owner" testId="account-unowned">
-              Nobody can reconnect it or give access to it until an administrator names a new owner.
-              The missions that use it keep running meanwhile.
+              Nobody can reconnect or share it until an administrator names a new owner. The
+              missions that use it keep running meanwhile.
             </Callout>
           )}
           {revoked && grant && !grantSaid && (
@@ -982,7 +946,7 @@ export function AccountView({
       <Section
         title={SECTIONS.whoHasAccess}
         count={accessRows.length}
-        note={`${ACCOUNT_PAGES.whoHasAccess} Owners hold all ${count(total, TERMS.risk)} and can give access.`}
+        note={`${ACCOUNT_PAGES.whoHasAccess} Owners also share it.`}
         id={ACCESS_ANCHOR}
         first={!(detail.public_key && !revoked)}
         testId="who-has-access"
@@ -1006,41 +970,13 @@ export function AccountView({
             const who =
               row.holder.kind === 'group' ? `the ${row.holder.name} team` : row.holder.name;
             return (
-              <>
-                {ownerActs && (
-                  <ButtonLink
-                    href={`${sharePath(account.id)}?share=${encodeURIComponent(share.id)}`}
-                    size="sm"
-                    aria-label={`Edit the access of ${who}`}
-                  >
-                    {ACCOUNT_ACTIONS.editAccess}
-                  </ButtonLink>
-                )}{' '}
-                <RemoveAccess
-                  action={`${base}/shares/${encodeURIComponent(share.id)}/revoke`}
-                  who={who}
-                  missions={row.missions}
-                />
-              </>
+              <RemoveAccess
+                action={`${base}/shares/${encodeURIComponent(share.id)}/revoke`}
+                who={who}
+                missions={row.missions}
+              />
             );
           }}
-          rowDetail={(row) =>
-            row.share && unfolded.access === row.share.share.id ? (
-              <PermissionList
-                testId="access-permissions"
-                head={`What ${row.holder.name} may allow in missions on this account, and nothing beyond.`}
-                permissions={row.share.share.restriction.map((id) => {
-                  const risk = catalog.get(id);
-                  return {
-                    id,
-                    label: risk?.label ?? id,
-                    row: risk?.row ?? null,
-                    known: risk !== undefined,
-                  };
-                })}
-              />
-            ) : null
-          }
           testId="access-table"
         />
       </Section>

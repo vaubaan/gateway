@@ -28,7 +28,7 @@ acceptance:
 
 status: proposed
 requires: mission, account, resource
-delivers: each-hand-gives-less
+delivers: each-mission-gets-less
 spec: ../spec/vaubaan-gateway-02-domain.md#22-definitions
 acceptance:
 

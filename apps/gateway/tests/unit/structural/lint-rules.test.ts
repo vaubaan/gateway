@@ -86,7 +86,7 @@ describe('the invariants ESLint holds', { timeout: LINT_TIMEOUT_MS }, () => {
 
   it('the pure rules of src/lib import no value from src/server', async () => {
     const rule = '@typescript-eslint/no-restricted-imports';
-    for (const dir of ['authority', 'missions', 'services', 'shares']) {
+    for (const dir of ['authority', 'missions', 'services']) {
       const file = `apps/gateway/src/lib/${dir}/planted.ts`;
       expect(
         await reported(

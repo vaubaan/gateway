@@ -73,7 +73,7 @@ every macro-action at Careful, in the creation form — and hands its key to an 
 other; the tools then act **in the name of the mission's creator**, within their current authority.
 
 - **Read** (`vaubaan__list_my_accounts`, `vaubaan__get_catalog`, `vaubaan__list_my_missions`): my
-  accounts and those shared with me, with the exact restriction; each service's risk catalog with its
+  accounts and those shared with me, whole; each service's risk catalog with its
   macro-actions, each risk's row and its reason, and the trust level table; my missions, policy,
   mission log, remaining budget and who prepared each.
 - **Preview** (`vaubaan__preview_policy`) a draft `RiskId → (budget, gate)` on some accounts:
@@ -255,9 +255,9 @@ the (i) itself never leaves the page.
   per agent label (self-declared, and the page says so), what each permission used, earlier
   periods' counters. Its events are the Activity's Timeline filtered on the mission, its audit the
   Record filtered on it; both are linked from it and from the mission.
-- **Accounts** — mine (alone or through an owning team) with their state; "Shared with you" with the
-  exact permissions of each access; the services I can connect. **On an account**, for its owners
-  only: who has access and up to what; its resources and environment labels; every mission that
+- **Accounts** — mine (alone or through an owning team) with their state; "Shared with you" with each
+  account shared with me, whole; the services I can connect. **On an account**, for its owners
+  only: who has access; its resources and environment labels; every mission that
   carries it, whoever created it — name, creator, state and who holds it, only this account's part,
   nothing of the mission's other accounts; removing an access or disconnecting says how many
   missions stop. Its resources and its key's rights read "Updated 12 min ago" and refresh themselves
@@ -265,11 +265,12 @@ the (i) itself never leaves the page.
   updated in place. **Its settings**, when its plugin declares some (a Fly account's images its
   machines may run): what the account allows apart from its key, changed and saved there without the
   key nor a refresh, applied from the next call, each change in the Record; the connect form asks
-  only for the key. **"Give access"**: a person or team, then the permission checklist with "select
-  all", each with its row and reason; it lists the orphaned missions the access would bring back.
+  only for the key. **"Share"**: a person (by email) or a team, no permission to pick — the account is shared
+  whole; it lists the orphaned missions the share would bring back before it is made, and sharing
+  again to someone who already holds it changes nothing.
   Ownerless accounts are the last region for an administrator, who names a new owner there.
   **The Vaubaan service** is among the services: "Connect" is one click, no field; its account page
-  names the missions that use it, offers no "Give access", and offers **Create the platform
+  names the missions that use it, offers no "Share", and offers **Create the platform
   management mission** — the creation form prefilled with that account, every macro-action at
   Careful, the form's default period and end, which the person may change before creating it.
 - **Reference** — for every registered plugin, read-only, for any signed-in user: **the

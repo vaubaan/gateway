@@ -1,18 +1,17 @@
 /**
- * "Give access, then remove it" in a browser, against an ephemeral instance
- * with a simulated IdP (spec §7.3, §7.8, §4.2 "Accounts" / "Shares
- * received" / "Administration", §2.3 "orphaned" / "unowned").
+ * "Share, then remove it" in a browser, against an ephemeral instance with a
+ * simulated IdP (spec §7.3, §7.8, §4.2 "Accounts" / "Shared with you" /
+ * "Administration", §2.3 "orphaned" / "unowned").
  *
- * Ines owns a GitHub account (an account). She gives Joan access to two of
- * its permissions through the "Give access" dialog; Joan finds it under
- * "Shared with you" on her Accounts page, issues a mission on it — her
- * creation screen offers nothing beyond what she was given — and an MCP
- * client holding that mission's token reads a file through the door. Ines
- * removes the access, which is asked first: the same client is refused
- * `mission-inactive` (orphaned), and Joan sees why her mission stopped. Ines
- * gives access again: the dialog names the mission it brings back; the state
- * was derived, never stored, so the same client with the same token is served
- * again and Joan's mission reads active.
+ * Ines owns a GitHub account. She shares it with Joan through the "Share"
+ * dialog: who, nothing else, the whole account. Joan finds it under "Shared
+ * with you" on her Accounts page, issues a mission on it, and an MCP client
+ * holding that mission's token reads a file through the door. Ines removes the
+ * share, which is asked first: the same client is refused `mission-inactive`
+ * (orphaned), and Joan sees why her mission stopped. Ines shares again: the
+ * dialog names the mission it brings back; the state was derived, never
+ * stored, so the same client with the same token is served again and Joan's
+ * mission reads active.
  *
  * The second test is the ownership loop through its dialogs and forms: transfer
  * to a team, the team empties, the administrator names an owner. The rules are
@@ -29,18 +28,9 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { connectAgent, type Agent } from './agent';
 import { passSecondFactor, routeToInstance, seedShareScenario, signInAs } from './browser';
 import { controlUrl, E2E_OPERATOR, E2E_SHARE_OWNER, E2E_SHARE_TARGET } from './instance';
-import { addAccount, allowOnly, cardOf, createMission, permissionRow } from './mission-pages';
-import { githubPlugin } from '@vaubaan/plugin-github';
-
-/** Every permission of the GitHub catalog: what an owner holds, the share dialog's denominator. */
-const GITHUB_PERMISSIONS = githubPlugin.catalog.risks.length;
-/** What "Select all" ticks: every permission but the retired ones and "anything not named". */
-const GITHUB_SELECT_ALL = githubPlugin.catalog.risks.filter(
-  (risk) => !risk.deprecated && risk.id !== 'github.uncategorized-write',
-).length;
+import { addAccount, allowOnly, createMission } from './mission-pages';
 
 const READ_CODE = 'github.read-code';
-const READ_META = 'github.read-meta';
 type User = typeof E2E_SHARE_OWNER | typeof E2E_SHARE_TARGET | typeof E2E_OPERATOR;
 
 /** Keeps a screenshot of a step when `E2E_V5_SCREENSHOT_DIR` names a folder (design review). */
@@ -89,7 +79,7 @@ async function browserOf(
   return page;
 }
 
-test('share two risks, issue within them, revoke the share: the mission is orphaned; share again: it is restored', async ({
+test('share the account, issue on it, revoke the share: the mission is orphaned; share again: it is restored', async ({
   browser,
   request,
 }) => {
@@ -99,109 +89,44 @@ test('share two risks, issue within them, revoke the share: the mission is orpha
   // ── The owner shares ────────────────────────────────────────────────────
   const ines = await browserOf(browser, request, E2E_SHARE_OWNER, `/accounts/${accountId}`);
   await expect(ines.getByRole('heading', { name: accountName, level: 1 })).toBeVisible();
-  // Nobody but its owner holds it yet: one line, "all <every permission>".
+  // Nobody but its owner holds it yet.
   const access = ines.getByTestId('who-has-access');
   await expect(access.getByRole('row')).toHaveCount(2);
-  await expect(access).toContainText(`all ${GITHUB_PERMISSIONS}`);
-  await ines.getByRole('link', { name: 'Give access', exact: true }).click();
-  const dialog = ines.getByTestId('give-access-dialog');
-  await expect(
-    dialog.getByRole('heading', { name: `Give access to ${accountName}` }),
-  ).toBeVisible();
+  await ines.getByRole('link', { name: 'Share', exact: true }).click();
+  const dialog = ines.getByTestId('share-dialog');
+  await expect(dialog.getByRole('heading', { name: `Share ${accountName}` })).toBeVisible();
   // The page of the account stays under the dialog (hidden from assistive technology while
   // the modal dialog is open).
   await expect(
     ines.getByRole('heading', { name: accountName, level: 1, includeHidden: true }),
   ).toBeAttached();
-
-  // The dialog is who, starting points, the checklist with a "why?" per line, and a one-line summary.
-  const summary = dialog.getByTestId('restriction-summary');
-  const submit = dialog.getByRole('button', { name: /^Give access · / });
-  await expect(summary).toHaveText('Nothing ticked: this access would allow nothing.');
-  await expect(submit).toHaveText('Give access · 0 permissions');
-  await expect(submit).toBeDisabled();
-  await expect(dialog.getByLabel(`Give ${READ_CODE}`)).toBeVisible();
-  // What it allows in words, its id, its row; the reason behind "why?" (the five facts are the
-  // Reference's alone).
-  const readCode = dialog.locator(`tr[data-permission="${READ_CODE}"]`);
-  await expect(readCode).toContainText('Read code, branches, commits, files');
-  await expect(readCode).toContainText(READ_CODE);
-  await expect(readCode).toContainText('Harmless');
-  await expect(dialog.getByText('Reads may leak secrets')).toBeHidden();
-  await readCode.getByRole('button', { name: 'why?' }).click();
-  await expect(dialog.getByText('Reads may leak secrets')).toBeVisible();
-  await expect(dialog.getByText('Blast radius')).toHaveCount(0);
-  await expect(dialog.getByRole('link', { name: 'Full entry in the reference' })).toHaveAttribute(
-    'href',
-    `/reference/github#risk-${READ_CODE}`,
-  );
-  // What "select all" leaves out is said in the dialog, with no click.
-  await expect(
-    dialog.getByText('a permission added to the catalog later is not included until you tick it'),
-  ).toBeVisible();
+  // The dialog asks who, and nothing else: a share gives the whole account.
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+  await expect(dialog).toContainText('use the whole account in their missions');
   await snap(ines, 'share-dialog');
 
   await dialog.getByLabel('Email').fill(E2E_SHARE_TARGET.email);
-  // "Select all" ticks the boxes one by one: every permission but "anything not named".
-  await dialog.getByRole('button', { name: `Select all ${GITHUB_SELECT_ALL}` }).click();
-  await expect(summary).toContainText(`${GITHUB_SELECT_ALL} of ${GITHUB_PERMISSIONS} permissions`);
-  await expect(dialog.getByLabel('Give github.uncategorized-write')).not.toBeChecked();
-  await expect(dialog.getByLabel('Give github.merge-protected')).toBeChecked();
-  await snap(ines, 'share-dialog-select-all');
-  // A macro-action is a toggle over its own explicit list; "Select all" holds Read whole.
-  const readAction = dialog.getByRole('button', { name: 'Read', exact: true });
-  await expect(readAction).toHaveAttribute('aria-pressed', 'true');
-  // "Clear", then Read alone: its two reads, nothing else (the global search is a
-  // macro-action of its own).
-  await dialog.getByRole('button', { name: 'Clear' }).click();
-  await expect(submit).toBeDisabled();
-  await expect(readAction).toHaveAttribute('aria-pressed', 'false');
-  await readAction.click();
-  await expect(readAction).toHaveAttribute('aria-pressed', 'true');
-  await expect(dialog.getByLabel(`Give ${READ_CODE}`)).toBeChecked();
-  await expect(dialog.getByLabel(`Give ${READ_META}`)).toBeChecked();
-  await expect(dialog.getByLabel('Give github.search-global')).not.toBeChecked();
-  await expect(dialog.getByLabel('Give github.merge-protected')).not.toBeChecked();
-  await expect(summary).toContainText(`2 of ${GITHUB_PERMISSIONS} permissions`);
-  // One box ticked and one unticked by hand: Read is no longer whole, and the list posted is
-  // the one ticked.
-  await dialog.getByLabel('Give github.search-global').check();
-  await dialog.getByLabel(`Give ${READ_META}`).uncheck();
-  await expect(readAction).toHaveAttribute('aria-pressed', 'false');
-  await expect(summary).toContainText(`2 of ${GITHUB_PERMISSIONS} permissions`);
-  await expect(submit).toHaveText('Give access · 2 permissions');
-  await submit.click();
+  await dialog.getByRole('button', { name: 'Share', exact: true }).click();
 
   await expect(ines).toHaveURL(new RegExp(`/accounts/${accountId}\\?notice=`));
-  await expect(ines.getByText('Access given', { exact: true })).toBeVisible();
+  await expect(ines.getByText('Account shared', { exact: true })).toBeVisible();
   await expect(
-    ines.getByText(`${E2E_SHARE_TARGET.email} may now allow 2 permissions of this account`),
+    ines.getByText(`${E2E_SHARE_TARGET.email} may now use this account in their missions`),
   ).toBeVisible();
-  // "Who has access" lists her; the count unfolds the explicit list.
+  // "Who has access" lists her, with no permission count.
   const shareRow = access.getByRole('row').filter({ hasText: E2E_SHARE_TARGET.name });
-  await expect(shareRow).toContainText(`2 of ${GITHUB_PERMISSIONS}`);
-  await expect(shareRow).toContainText('read only');
-  await shareRow.getByRole('link', { name: `2 of ${GITHUB_PERMISSIONS}` }).click();
-  const held = ines.getByTestId('access-permissions');
-  await expect(held).toContainText(READ_CODE);
-  await expect(held).toContainText('github.search-global');
-  await expect(held).not.toContainText(READ_META);
-  await expect(held).not.toContainText('github.merge-protected');
+  await expect(shareRow).toBeVisible();
+  await expect(access).not.toContainText(/\d+ of \d+/);
   await snap(ines, 'account-shares');
 
   // ── The beneficiary reads what she received ─────────────────────────────
-  // What she received is a region of Accounts.
+  // What she received is a region of Accounts: the account, whole.
   const joan = await browserOf(browser, request, E2E_SHARE_TARGET, '/accounts');
   await expect(joan.getByRole('heading', { name: /^Shared with you/ })).toBeVisible();
   const shared = joan.getByTestId('shared-with-you');
   const received = shared.getByRole('row').filter({ hasText: accountName });
   await expect(received).toContainText(E2E_SHARE_OWNER.email);
-  await expect(received).toContainText(`2 of ${GITHUB_PERMISSIONS}`);
-  // The exact list, on demand.
-  await expect(joan.getByTestId('allowed-permissions')).toHaveCount(0);
-  await received.getByRole('link', { name: `2 of ${GITHUB_PERMISSIONS}` }).click();
-  await expect(joan.getByTestId('allowed-permissions')).toContainText(READ_CODE);
-  await expect(joan.getByTestId('allowed-permissions')).toContainText('github.search-global');
+  await expect(received).not.toContainText(/\d+ of \d+/);
   await snap(joan, 'shares-received');
   // The account is not hers: she owns none, and its own page does not exist for her.
   await expect(joan.getByTestId('accounts-yours')).toHaveCount(0);
@@ -210,18 +135,12 @@ test('share two risks, issue within them, revoke the share: the mission is orpha
     expect(foreign?.status(), path).toBe(404);
   }
 
-  // ── …and issues a mission within it ─────────────────────────────────────
+  // ── …and issues a mission on it ─────────────────────────────────────────
   await joan.goto('/missions/new');
   await joan.getByLabel('Mission name').fill('Read ines-org');
   await addAccount(joan, `GitHub · ${accountName}`);
-  // A macro-action she may allow nothing of cannot be ticked; its (i) says why, permission
-  // by permission, with no behaviour to choose.
-  const card = cardOf(joan, `GitHub · ${accountName}`);
-  await expect(joan.getByLabel(`Ship on GitHub · ${accountName}`)).toBeDisabled();
-  await card.getByRole('button', { name: 'About Ship' }).hover();
-  const merge = permissionRow(card.getByTestId('info-ship'), 'github.merge-protected');
-  await expect(merge).toContainText('outside what you may allow');
-  await expect(merge.getByRole('radio')).toHaveCount(0);
+  // She may allow what its owner may: nothing is held back.
+  await expect(joan.getByLabel(`Ship on GitHub · ${accountName}`)).toBeEnabled();
   await allowOnly(joan, `GitHub · ${accountName}`, 'Read', [READ_CODE]);
   const token = await createMission(joan);
 
@@ -241,10 +160,10 @@ test('share two risks, issue within them, revoke the share: the mission is orpha
   await expect(missions).not.toContainText(/\d+ permissions?\b|ask first/);
   // Removing is asked first, and says what stops.
   await removeAccess(ines, 1);
-  await expect(ines.getByText('Access removed', { exact: true })).toBeVisible();
+  await expect(ines.getByText('Share removed', { exact: true })).toBeVisible();
   await expect(
     ines.getByText(
-      '1 mission that depended on it is stopped and refuses every call, until an access covers it again.',
+      '1 mission that depended on it is stopped and refuses every call, until the account is shared again.',
     ),
   ).toBeVisible();
   await expect(access.getByRole('row')).toHaveCount(2);
@@ -269,12 +188,10 @@ test('share two risks, issue within them, revoke the share: the mission is orpha
   await expect(joan.getByTestId('mission-state')).toHaveText('Needs an owner');
   const orphaned = joan.getByTestId('orphan-callout');
   await expect(orphaned).toContainText(
-    'Needs an owner: you may no longer allow what this mission allows',
+    'Needs an owner: you no longer hold the accounts this mission uses',
   );
-  await expect(orphaned).toContainText(
-    /you may no longer allow this permission: github\.read-code/,
-  );
-  await expect(orphaned).toContainText(/serves calls again as soon as you may allow them again/);
+  await expect(orphaned).toContainText(`You no longer hold the account “${accountName}”`);
+  await expect(orphaned).toContainText(/serves calls again as soon as you hold the account again/);
   // She can still stop it; nothing that would be refused is offered (no key can be made now).
   await joan.getByTestId('mission-menu').click();
   await expect(joan.getByRole('menuitem', { name: 'Stop the mission' })).toBeVisible();
@@ -288,26 +205,24 @@ test('share two risks, issue within them, revoke the share: the mission is orpha
   // ── The owner shares again: the mission is restored ─────────────────────
   // The stopped mission is on the page of the account, with why.
   await expect(missions).toContainText('Needs an owner');
-  await ines.getByRole('link', { name: 'Give access', exact: true }).click();
+  await ines.getByRole('link', { name: 'Share', exact: true }).click();
   await dialog.getByLabel('Email').fill(E2E_SHARE_TARGET.email);
-  await dialog.getByLabel(`Give ${READ_CODE}`).check();
-  await dialog.getByRole('button', { name: 'Give access · 1 permission' }).click();
-  // Nothing is given yet: the dialog names the mission the access would bring back.
-  const confirm = ines.getByTestId('give-access-confirm');
+  await dialog.getByRole('button', { name: 'Share', exact: true }).click();
+  // Nothing is shared yet: the dialog names the mission the share would bring back.
+  const confirm = ines.getByTestId('share-confirm');
   await expect(
-    confirm.getByRole('heading', { name: 'Give access and bring a stopped mission back?' }),
+    confirm.getByRole('heading', { name: 'Share and bring a stopped mission back?' }),
   ).toBeVisible();
   await expect(ines.getByTestId('share-restores')).toContainText('Read ines-org');
   await expect(ines.getByTestId('share-restores')).toContainText(E2E_SHARE_TARGET.email);
   expect(await read()).toMatchObject({ outcome: 'refused' });
   await snap(ines, 'share-dialog-restores');
-  // She may still change what she gives: the checklist is as she posted it.
-  await confirm.getByRole('button', { name: 'Change the permissions' }).click();
-  await expect(dialog.getByLabel(`Give ${READ_CODE}`)).toBeChecked();
-  await expect(dialog.getByLabel(`Give ${READ_META}`)).not.toBeChecked();
-  await dialog.getByRole('button', { name: 'Give access · 1 permission' }).click();
-  await confirm.getByRole('button', { name: 'Give access and bring it back' }).click();
-  await expect(ines.getByText('Access given', { exact: true })).toBeVisible();
+  // She may still change who: the dialog is as she posted it.
+  await confirm.getByRole('button', { name: 'Change who' }).click();
+  await expect(dialog.getByLabel('Email')).toHaveValue(E2E_SHARE_TARGET.email);
+  await dialog.getByRole('button', { name: 'Share', exact: true }).click();
+  await confirm.getByRole('button', { name: 'Share and bring it back' }).click();
+  await expect(ines.getByText('Account shared', { exact: true })).toBeVisible();
   await expect(
     ines.getByText(
       '1 mission is covered again on this account and serves calls through it from now on, with its limits as they were.',
@@ -343,10 +258,10 @@ test('share two risks, issue within them, revoke the share: the mission is orpha
   await expect(missions).toContainText('Read ines-org');
   await expect(missions).not.toContainText('Needs an owner');
   await removeAccess(ines, 1);
-  await expect(ines.getByText('Access removed', { exact: true })).toBeVisible();
+  await expect(ines.getByText('Share removed', { exact: true })).toBeVisible();
   await expect(missions).toContainText('Needs an owner');
   await expect(missions).toContainText(E2E_SHARE_TARGET.email);
-  await expect(missions).toContainText('its creator no longer holds the permissions it uses');
+  await expect(missions).toContainText('its creator no longer holds the accounts it uses');
   await snap(ines, 'account-orphaned-missions');
   await missions.getByRole('button', { name: 'Close mission Read ines-org' }).click();
   const closing = ines.getByRole('dialog').filter({ hasText: 'Close Read ines-org?' });
@@ -361,12 +276,11 @@ test('share two risks, issue within them, revoke the share: the mission is orpha
   expect(await read()).toMatchObject({ outcome: 'refused' });
   await joan.goto(missionUrl);
   await expect(joan.getByTestId('mission-state')).toHaveText('stopped');
-  await ines.getByRole('link', { name: 'Give access', exact: true }).click();
+  await ines.getByRole('link', { name: 'Share', exact: true }).click();
   await dialog.getByLabel('Email').fill(E2E_SHARE_TARGET.email);
-  await dialog.getByLabel(`Give ${READ_CODE}`).check();
-  await dialog.getByRole('button', { name: 'Give access · 1 permission' }).click();
-  await expect(ines.getByText('Access given', { exact: true })).toBeVisible();
-  await expect(ines.getByTestId('give-access-confirm')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Share', exact: true }).click();
+  await expect(ines.getByText('Account shared', { exact: true })).toBeVisible();
+  await expect(ines.getByTestId('share-confirm')).toHaveCount(0);
   expect(await read()).toMatchObject({ outcome: 'refused' });
 
   // ── Disconnecting the account says what becomes of the access at the service ──
@@ -398,7 +312,7 @@ test('share two risks, issue within them, revoke the share: the mission is orpha
   await expect(ines.getByTestId('service-grant')).toContainText(/Delete the token at GitHub/);
   await expect(byHand).toHaveCount(1);
   // A disconnected account takes no owner act any more.
-  await expect(ines.getByRole('link', { name: 'Give access', exact: true })).toHaveCount(0);
+  await expect(ines.getByRole('link', { name: 'Share', exact: true })).toHaveCount(0);
   await expect(ines.getByRole('link', { name: 'Reconnect' })).toHaveCount(0);
   // The list of accounts keeps it, out of the way: under the table, closed, one click from sight.
   await ines.goto('/accounts');

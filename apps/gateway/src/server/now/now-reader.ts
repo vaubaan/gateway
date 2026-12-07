@@ -95,14 +95,12 @@ export interface StoppedMission {
   readonly since: Iso8601 | null;
 }
 
-/** An account someone gave the reader access to: enough to start a mission on. */
+/** An account someone shared with the reader: enough to start a mission on. */
 export interface SharedAccount {
   readonly account_id: string;
   readonly name: string;
   readonly service: string;
   readonly owner: string;
-  /** How many permissions the reader may allow on it. */
-  readonly permissions: number;
 }
 
 /** A mission shared with the reader, and whether they hold a key of it yet. */
@@ -292,14 +290,10 @@ export async function readNow(deps: NowDeps, actor: Actor): Promise<NowView> {
     (view) => view.account.status !== 'revoked',
   );
   const received = await deps.shares.received(actor);
-  const sharedPermissions = new Map<string, Set<RiskId>>();
-  const sharedAccounts = new Map<string, Omit<SharedAccount, 'permissions'>>();
+  // Several shares of one account reach the reader as one: each gives the whole account.
+  const sharedAccounts = new Map<string, SharedAccount>();
   for (const share of received) {
     if (share.account.status === 'revoked') continue;
-    // Several shares of one account add up: the reader holds the union.
-    const permissions = sharedPermissions.get(share.account.id) ?? new Set<RiskId>();
-    for (const risk of share.risks) permissions.add(risk.risk_id);
-    sharedPermissions.set(share.account.id, permissions);
     sharedAccounts.set(share.account.id, {
       account_id: share.account.id,
       name: share.account.displayName,
@@ -322,10 +316,7 @@ export async function readNow(deps: NowDeps, actor: Actor): Promise<NowView> {
       accounts_to_reconnect: owned.filter((view) => view.account.status === 'expired').length,
     },
     first_run: !overviews.some((overview) => overview.role === 'creator'),
-    shared_accounts: [...sharedAccounts.values()].map((account) => ({
-      ...account,
-      permissions: sharedPermissions.get(account.account_id)?.size ?? 0,
-    })),
+    shared_accounts: [...sharedAccounts.values()],
     shared_missions: sharedMissions,
     trust_raises: await deps.missions.trustRaisesFor(actor.user),
   };

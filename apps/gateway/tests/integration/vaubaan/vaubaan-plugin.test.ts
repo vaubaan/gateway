@@ -38,8 +38,7 @@ import {
   type VaubaanRig,
 } from './support';
 
-const SHARED = ['github.read-code', 'github.read-meta', 'github.create-pr'] as const;
-const NOT_SHARED = 'github.feature-branch-write';
+const FEATURE_BRANCH = 'github.feature-branch-write';
 const VAUBAAN_TOOLS = [
   'vaubaan__list_my_accounts',
   'vaubaan__get_catalog',
@@ -66,11 +65,10 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
   });
   afterEach(() => rig.close());
 
-  /** Ada shares her GitHub account with Bob, limited to `SHARED`. */
-  async function shareWithBob(riskIds: readonly string[] = SHARED) {
+  /** Ada shares her GitHub account with Bob: the whole account. */
+  async function shareWithBob() {
     return rig.root.shares.service.share(await rig.actor(rig.seeded.ada), github, {
       target: { kind: 'user', email: rig.seeded.bob.email },
-      riskIds,
     });
   }
 
@@ -143,7 +141,6 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
     await expect(
       rig.root.shares.service.share(actor, started.account.id, {
         target: { kind: 'user', email: rig.seeded.bob.email },
-        riskIds: ['vaubaan.read-setup'],
       }),
     ).rejects.toMatchObject({ code: 'account-personal' });
     expect(rig.root.accounts.service.transferTargets(actor, started.account)).toEqual([]);
@@ -161,19 +158,25 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
         'vercel',
       ]);
       const gh = data.accounts.find((c) => c.account_id === github)!;
-      expect(gh.authority).toMatchObject({ basis: 'owner', whole_catalog: true });
-      expect(gh.authority.risk_ids).toContain(NOT_SHARED);
+      expect(gh.authority).toMatchObject({ basis: 'owner' });
+      expect(gh.authority.risk_ids).toContain(FEATURE_BRANCH);
       expect(gh.resources.map((r) => r.ref).sort()).toEqual(['acme/app', 'acme/infra', 'acme/web']);
       await agent.close();
     });
 
-    it('a beneficiary sees the shared account with the exact restriction, and nothing else of the owner', async () => {
+    it('a beneficiary sees the shared account whole, and nothing else of the owner', async () => {
       await shareWithBob();
       const agent = await rig.agentOf(BOB);
       const { data } = await agent.call<AccountsAnswer>('list_my_accounts');
       expect(data.accounts.map((c) => c.service).sort()).toEqual(['github', 'vaubaan']);
       const gh = data.accounts.find((c) => c.service === 'github')!;
-      expect(gh.authority).toEqual({ basis: 'share', risk_ids: [...SHARED], whole_catalog: false });
+      const ada = await rig.agentOf(ADA);
+      const owned = (await ada.call<AccountsAnswer>('list_my_accounts')).data.accounts.find(
+        (c) => c.account_id === github,
+      )!;
+      expect(gh.authority).toEqual({ basis: 'share', risk_ids: owned.authority.risk_ids });
+      expect(gh.authority.risk_ids).toContain(FEATURE_BRANCH);
+      await ada.close();
       await agent.close();
     });
 
@@ -195,7 +198,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       const before = await rig.root.store.missions.listForCreator(rig.seeded.ada.id);
       const { data, isError } = await agent.call<PreviewView>(
         'preview_policy',
-        draftOn(github, ['github.read-code', NOT_SHARED]),
+        draftOn(github, ['github.read-code', FEATURE_BRANCH]),
       );
       expect(isError).toBe(false);
       expect(data).toMatchObject({ ok: true, issues: [], uncovered: [] });
@@ -272,19 +275,16 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       await agent.close();
     });
 
-    it('refuses a draft beyond the authority, whole, with the uncovered list — and issues nothing', async () => {
-      await shareWithBob();
+    it('refuses a draft on an account the user does not hold, whole — and issues nothing', async () => {
+      // Bob holds nothing of Ada's account: it is not shared with him.
       const agent = await rig.agentOf(BOB);
       const before = (await rig.root.store.missions.listForCreator(rig.seeded.bob.id)).length;
       const answer = await agent.call<Refused>(
         'issue_mission',
-        draftOn(github, ['github.read-code', NOT_SHARED]),
+        draftOn(github, ['github.read-code', FEATURE_BRANCH]),
       );
       expect(answer.isError).toBe(true);
-      expect(answer.data.error).toMatchObject({
-        code: 'draft-refused',
-        uncovered: [{ account_id: github, service: 'github', risk_ids: [NOT_SHARED] }],
-      });
+      expect(answer.data.error).toMatchObject({ code: 'draft-refused' });
       expect(await rig.root.store.missions.listForCreator(rig.seeded.bob.id)).toHaveLength(before);
       await agent.close();
     });
@@ -354,7 +354,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       await agent.close();
     });
 
-    it('edits from the stored draft, previewed first; beyond the authority it is refused whole', async () => {
+    it('edits from the stored draft, previewed first; a draft that cannot pass is refused whole', async () => {
       await shareWithBob();
       const agent = await rig.agentOf(BOB);
       const issued = await issue(agent, draftOn(github, ['github.read-code']));
@@ -369,24 +369,18 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       });
       const policy = account.policy as unknown[];
 
-      // ── Beyond Bob's share: refused whole, nothing written ──
+      // ── A risk the catalog does not hold: refused whole, nothing written ──
       const wider = {
         ...draft,
-        accounts: [{ ...account, policy: [...policy, line(NOT_SHARED)] }],
+        accounts: [{ ...account, policy: [...policy, line('github.invented')] }],
       };
       const previewed = await agent.call<EditPreviewAnswer>('preview_policy', {
         ...wider,
         mission_id: id,
       });
       expect(previewed.data).toMatchObject({ mission_id: id, ok: false });
-      expect(previewed.data.uncovered).toEqual([
-        { account_id: github, service: 'github', risk_ids: [NOT_SHARED] },
-      ]);
       const refused = await agent.call<Refused>('edit_mission', { ...wider, mission_id: id });
-      expect(refused.data.error).toMatchObject({
-        code: 'draft-refused',
-        uncovered: [{ account_id: github, service: 'github', risk_ids: [NOT_SHARED] }],
-      });
+      expect(refused.data.error).toMatchObject({ code: 'draft-refused' });
       expect(await rig.root.store.missionVersions.list(id)).toHaveLength(1);
 
       // ── Within it: previewed ok, applied as one version by the calling mission ──
@@ -479,7 +473,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
     it('rotates only what this mission issued: the user’s own mission and another mission’s are refused, their keys keep working', async () => {
       const human = await rig.root.missions.service.issue(
         rig.seeded.ada,
-        draftOn(github, ['github.read-code', NOT_SHARED]) as never,
+        draftOn(github, ['github.read-code', FEATURE_BRANCH]) as never,
       );
       if (!human.ok) throw new Error('the human issuance was refused');
       const first = await rig.agentOf(ADA);

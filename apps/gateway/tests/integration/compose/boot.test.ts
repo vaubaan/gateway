@@ -52,11 +52,11 @@ describe('composition root over the embedded SQLite store', () => {
 
     expect(existsSync(path)).toBe(true);
     expect(root.store.kind).toBe('sqlite');
-    expect(root.store.schemaVersion).toBe(45);
+    expect(root.store.schemaVersion).toBe(46);
     expect(
       root.store.db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM schema_migrations').get()
         ?.n,
-    ).toBe(45);
+    ).toBe(46);
     await expect(root.store.ping()).resolves.toBeUndefined();
     expect(root.registry.size).toBe(REPOSITORY_PLUGINS.length);
 
@@ -69,7 +69,7 @@ describe('composition root over the embedded SQLite store', () => {
 
     const log = lines.join('\n');
     expect(log).toContain('"msg":"store opened"');
-    expect(log).toContain('"schema_version":45');
+    expect(log).toContain('"schema_version":46');
     expect(log).toContain('"msg":"composition root ready"');
   });
 
@@ -89,12 +89,12 @@ describe('composition root over the embedded SQLite store', () => {
 
     // Same master key (validEnv is stable per process), same file: the secret opens.
     const second = await boot(path);
-    expect(second.store.schemaVersion).toBe(45);
+    expect(second.store.schemaVersion).toBe(46);
     expect(
       second.store.db
         .prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM schema_migrations')
         .get()?.n,
-    ).toBe(45);
+    ).toBe(46);
     await expect(second.store.config.getSecret('sign_in.company.client_secret')).resolves.toBe(
       's3cret-value',
     );
@@ -114,11 +114,12 @@ describe('composition root over the embedded SQLite store', () => {
       credential: null,
     });
     await expect(
-      root.store.shares.create({
-        accountId: account.id,
-        target: { kind: 'user', id: owner.id },
-        restriction: ['acme.read-things'],
-        createdByUserId: owner.id,
+      root.store.missions.create({
+        name: 'Unknown risk',
+        creatorUserId: owner.id,
+        periodSeconds: 86_400,
+        accounts: [{ accountId: account.id, resourceIds: [] }],
+        policy: [{ riskId: 'acme.*', quota: 1, rateLimit: 1, rateWindowSeconds: 60, gate: 'auto' }],
       }),
     ).rejects.toBeInstanceOf(UnknownRiskIdError);
   });

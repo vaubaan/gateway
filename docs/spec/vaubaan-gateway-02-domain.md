@@ -18,7 +18,7 @@ Instance                          (one company, one trust domain)
 ├── Groups[]                      (sign-in provider claims or local table)
 ├── Accounts[]                 (owner: User | Group; 1 service; encrypted credentials)
 │     ├── Resources[]             (ref; environment label)
-│     └── Shares[]                (target: User | Group; restriction: RiskId[])
+│     └── Shares[]                (target: User | Group)
 ├── Missions[]                    (creator: User; resources per account; (budget, gate) per RiskId; period; expires_at?)
 │     ├── Members[], Mission tokens[]  (one per member who generated theirs, plus named tokens)
 │     └── Mission log?            (events[]; counters per RiskId) ── Requests[]
@@ -30,8 +30,10 @@ Instance                          (one company, one trust domain)
 - A user may own accounts, belong to owner groups, receive shares and create missions; group
   membership is resolved at each sign-in, or kept locally.
 - Several accounts may exist for one service.
-- A share lets the target accept, in their missions, a subset of its restriction; the owner revokes
-  it. There is one active share per account and target: sharing again replaces its restriction. A
+- A share gives the target the whole account, as its owner holds it, for what their missions may
+  accept; it carries no list of risks. The target uses the account only: reconnecting, sharing it
+  further, transferring and disconnecting stay the owner's. The owner revokes it. There is one
+  active share per account and target: sharing again to the same target changes nothing. A
   share to a user who owns the account now (owner, or current member of the owner group) is
   refused (`target-is-owner`); a share to a group, or to a former member, is ordinary.
 - A mission is the leaf of the authority chain: no parent or child mission.
@@ -69,7 +71,7 @@ account loses its part there, reversibly: it returns when an access covers it ag
   with the claim URL, others pass.
 - `expired` — `expires_at` passed. Terminal unless the creator extends it.
 - `orphaned` — none of its accounts serves it (each revoked, or the creator's access withdrawn),
-  a share was narrowed under it, or the creator was deactivated. Every call is refused. **Derived
+  or the creator was deactivated. Every call is refused. **Derived
   from the creator's current authority, never stored**: when the authority returns, the mission
   serves again, mission log and counters intact. A share that would bring orphaned missions back names
   them to the owner first (§7.3). An orphaned mission may be closed by its creator or, while

@@ -152,7 +152,7 @@ export const ACTIONS = {
   newMission: 'New mission',
   createMission: 'Create mission',
   connectAccount: 'Connect an account',
-  giveAccess: 'Give access',
+  share: 'Share',
   removeAccess: 'Remove',
   replaceKey: 'Replace key',
   revokeKey: 'Revoke',
@@ -305,18 +305,6 @@ export function qualifiers(words: readonly (string | null | undefined | false)[]
 export function ownership(owner: { you: boolean; name?: string; team?: string }): string {
   if (owner.you) return owner.team ? `you own it with ${owner.team}` : 'you own it';
   return `${owner.name ?? 'someone else'} owns it`;
-}
-
-/** "access given by Bob · 12 of 17" */
-export function accessGiven(by: string, allowed: number, total: number): string {
-  return `access given by ${by} · ${mayAllow(allowed, total)}`;
-}
-
-/** "all 15", "12 of 15" — the ceiling a person holds on an account. */
-export function mayAllow(allowed: number, total: number): string {
-  return allowed >= total
-    ? `all ${formatNumber(total)}`
-    : `${formatNumber(allowed)} of ${formatNumber(total)}`;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

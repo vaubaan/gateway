@@ -1,39 +1,36 @@
 /**
- * Shares (spec §0 "Share", "Restriction"; §2.3; §3.1; §7.3; §7.8).
+ * Shares (spec §0 "Share"; §2.3; §3.1; §7.3; §7.8).
  *
- * A share is `(account, target, restriction)`: the owner of an account
- * grants a user or a group the right to accept, in their missions, a subset
- * of an explicit list of `RiskId`s of the service's catalog.
+ * A share is `(account, target)`: the owner of an account lets a user or a
+ * group use it in their missions, the whole of it, as the owner does (ADR
+ * a-share-gives-the-whole-connection). The beneficiary only uses it:
+ * reconnecting, sharing further, transferring and deleting stay the owner's.
  *
  * Rules held here (spec §11.2 v1 assumptions):
  *
  *   - only an owner shares (no transitive sharing): every write starts from
  *     `AccountService.get(actor, …)`, which answers "not found" to anyone
  *     who does not own the account now;
- *   - a restriction carries risks only: no quantity, no gate, no resource;
- *   - never a wildcard: the ids are checked one by one against the service's
- *     catalog, and an empty list is refused rather than stored;
  *   - never to someone who owns the account now — its owner, or a current
  *     member of the group that owns it: such a share grants nothing today and
  *     would only outlive the membership (see
  *     docs/spec/vaubaan-gateway.md);
- *   - one active share per `(account, target)`: sharing again to the same
- *     target replaces the previous restriction (that is how it is edited);
- *   - a share that is revoked or narrowed leaves the missions it grounded
- *     `orphaned`, at once; a share made again brings them back. The state
- *     is derived (`MissionGrounds`): this service only watches the missions
- *     of the account around its act, so that each change is audited;
+ *   - one active share per `(account, target)`: sharing again to a target
+ *     that holds it already changes nothing and writes nothing;
+ *   - a share that is revoked leaves the missions it grounded without that
+ *     account, `orphaned` when they had nothing else, at once; a share made
+ *     again brings them back. The state is derived (`MissionGrounds`): this
+ *     service only watches the missions of the account around its act, so
+ *     that each change is audited;
  *   - a share that would bring orphaned missions back names them first
  *     (`forecast`): the dialog lists them and the owner confirms that list
  *     (spec §2.3; `handlers.ts` holds the confirmation).
  */
 import type { AuditWriter } from '@vaubaan/gateway-core';
 import { type PluginRegistry, type ServiceIcon, serviceIconOf } from '@vaubaan/plugin-sdk';
-import type { RiskId } from '@vaubaan/shared';
 
 import {
   findActiveUserByEmail,
-  fullCatalogRiskIds,
   principalLabel,
   type AuthorityService,
   type GroundsShift,
@@ -41,21 +38,17 @@ import {
 } from '../authority';
 import { ConnectError, ownerActRefusal, type Actor, type AccountService } from '../accounts';
 import type { Logger } from '../logging';
-import { enumerateCatalog } from '../../lib/missions/catalog-view';
-import type { CatalogRisk } from '../../lib/missions/model';
 import type { Store } from '../store';
 import { toIso, type Clock } from '../store/clock';
 import { InvariantError } from '../store/errors';
 import type {
   AccountRecord,
-  AccountResourceRecord,
   GroupRecord,
   Principal,
   ShareRecord,
   UserRecord,
 } from '../store/types';
 import { ShareError, type ShareErrorCode } from './errors';
-import type { EnvLabelling } from '../../lib/shares/restriction';
 
 /** Who a share is made to, as the owner names them: a user by email, or a group. */
 export type ShareTargetInput =
@@ -64,8 +57,6 @@ export type ShareTargetInput =
 
 export interface ShareInput {
   readonly target: ShareTargetInput;
-  /** Explicit ids, as ticked. Never "all". */
-  readonly riskIds: readonly RiskId[];
 }
 
 export interface ShareView {
@@ -77,11 +68,8 @@ export interface ShareView {
 export interface ShareContext {
   readonly account: AccountRecord;
   readonly serviceLabel: string;
-  /** The whole catalog as explicit ids, catalog order. */
-  readonly risks: readonly CatalogRisk[];
   /** Every group of the instance: a share may target any of them. */
   readonly groups: readonly GroupRecord[];
-  readonly labelling: EnvLabelling;
   /** The active shares of the account. */
   readonly shares: readonly ShareView[];
   /** Why `share` would refuse this account whatever is asked; `null` when it can be shared. */
@@ -108,10 +96,8 @@ export function unshareableReason(
 export interface ShareOutcome {
   readonly share: ShareRecord;
   readonly targetLabel: string;
-  /** The share this one replaced, when the target already held one. */
-  readonly replaced: ShareRecord | null;
-  /** Missions that lost their grounds because the restriction shrank. */
-  readonly orphaned: number;
+  /** False when the target held an active share of the account already: nothing changed. */
+  readonly created: boolean;
   /**
    * Missions this share makes serve again: orphaned ones it grounds, and ones whose part
    * on this account it brings back (their other accounts kept serving meanwhile).
@@ -130,8 +116,6 @@ export interface RestoredMission {
 /** What a share would do, before it is made. */
 export interface ShareForecast {
   readonly targetLabel: string;
-  /** The restriction as it would be stored: catalog order, each id once. */
-  readonly restriction: readonly RiskId[];
   /** Orphaned missions the share would ground again, oldest first. */
   readonly restores: readonly RestoredMission[];
 }
@@ -145,14 +129,6 @@ export interface RevokeOutcome {
   readonly partsLost: number;
 }
 
-/** One risk of a received restriction; `known` is false when the catalog dropped it since. */
-export interface ReceivedRisk {
-  readonly risk_id: RiskId;
-  readonly label: string;
-  readonly row: CatalogRisk['row'] | null;
-  readonly known: boolean;
-}
-
 export interface ReceivedShare {
   readonly share: ShareRecord;
   readonly account: Pick<AccountRecord, 'id' | 'displayName' | 'service' | 'status'>;
@@ -162,8 +138,6 @@ export interface ReceivedShare {
   readonly ownerLabel: string;
   /** How it reaches the user: `you`, or the group it was made to. */
   readonly via: string;
-  /** The exact restriction, catalog order. */
-  readonly risks: readonly ReceivedRisk[];
 }
 
 /**
@@ -222,20 +196,17 @@ export interface ShareServiceDeps {
 export class ShareService {
   constructor(private readonly deps: ShareServiceDeps) {}
 
-  /** Owner only. The catalog, the possible group targets, the current shares. */
+  /** Owner only. The possible group targets, the current shares. */
   async contextFor(actor: Actor, accountId: string): Promise<ShareContext> {
     const detail = await this.owned(actor, accountId);
     const { account } = detail;
-    const registered = this.deps.registry.get(account.service);
     const shares = (await this.deps.store.shares.listForAccount(account.id)).filter(
       (share) => share.status === 'active',
     );
     return {
       account,
       serviceLabel: detail.service_label,
-      risks: registered ? enumerateCatalog(registered.plugin.catalog) : [],
       groups: await this.deps.store.groups.list(),
-      labelling: labellingOf(detail.resources, typeof registered?.plugin.envOf === 'function'),
       shares: await Promise.all(shares.map((share) => this.view(share))),
       unshareable: unshareableReason(account),
     };
@@ -250,13 +221,9 @@ export class ShareService {
     const { account } = await this.owned(actor, accountId);
     const unshareable = unshareableReason(account);
     if (unshareable) throw new ShareError(unshareable);
-    const restriction = this.restrictionOf(account, input.riskIds);
+    if (!this.deps.registry.get(account.service)) throw new ShareError('service-unknown');
     const target = await this.targetOf(account, input.target);
-    const restored = await this.deps.grounds.forecastShare({
-      accountId: account.id,
-      target,
-      restriction,
-    });
+    const restored = await this.deps.grounds.forecastShare({ accountId: account.id, target });
     const restores: RestoredMission[] = [];
     for (const mission of restored) {
       restores.push({
@@ -270,71 +237,56 @@ export class ShareService {
     }
     return {
       targetLabel: await principalLabel(this.deps.store, target),
-      restriction,
       restores,
     };
   }
 
   /**
-   * Shares the account to a target, or replaces the restriction the target
-   * already holds. Refused on an account that is revoked or has no owner
-   * (spec §2.3: "nobody can share … until the operator reassigns an owner").
+   * Shares the account to a target. A target that holds an active share of it
+   * already keeps it: nothing is stored, nothing audited (`created: false`).
+   * Refused on an account that is revoked or has no owner (spec §2.3: "nobody
+   * can share … until the operator reassigns an owner").
    */
   async share(actor: Actor, accountId: string, input: ShareInput): Promise<ShareOutcome> {
     const { account } = await this.owned(actor, accountId);
     const unshareable = unshareableReason(account);
     if (unshareable) throw new ShareError(unshareable);
-    const restriction = this.restrictionOf(account, input.riskIds);
+    if (!this.deps.registry.get(account.service)) throw new ShareError('service-unknown');
     const target = await this.targetOf(account, input.target);
 
     const watch = await this.deps.grounds.watchAccount(account.id);
-    const { created, replaced } = await this.deps.store.shares.replaceForTarget({
+    const { share, created } = await this.deps.store.shares.createUnlessHeld({
       accountId: account.id,
       target,
-      restriction,
       createdByUserId: actor.user.id,
     });
+    const targetLabel = await principalLabel(this.deps.store, share.target);
+    if (!created) return { share, targetLabel, created, restored: 0 };
     // The share is stored: what it did to the missions is settled whether or not its
-    // own entries could be written (the failure, if any, still reaches the caller).
-    // A replacement may have narrowed the restriction under missions already issued;
-    // a share made again may ground missions that an earlier revocation orphaned.
+    // own entry could be written (the failure, if any, still reaches the caller).
+    // A share made again may ground missions that an earlier revocation orphaned.
     let settled: GroundsShift;
     try {
-      if (replaced) await this.auditRevoked(actor, replaced, { replaced_by: created.id });
       await this.deps.audit.write({
         kind: 'admin',
         ts: this.nowIso(),
         user_id: actor.user.id,
         act: 'share-created',
-        object: { type: 'share', id: created.id },
-        before: replaced ? { share_id: replaced.id, restriction: replaced.restriction } : null,
-        after: {
-          account_id: account.id,
-          target: created.target,
-          restriction: created.restriction,
-        },
+        object: { type: 'share', id: share.id },
+        before: null,
+        after: { account_id: account.id, target: share.target },
       });
     } finally {
       settled = await watch.settle(actor.user.id);
     }
-    const { orphaned } = settled;
     const restored = [...settled.restored, ...settled.partsRestored];
     this.deps.logger.info('account shared', {
       account_id: account.id,
-      share_id: created.id,
+      share_id: share.id,
       target_kind: target.kind,
-      risks: created.restriction.length,
-      replaced: replaced?.id ?? null,
-      missions_orphaned: orphaned.length,
       missions_restored: restored.length,
     });
-    return {
-      share: created,
-      targetLabel: await principalLabel(this.deps.store, created.target),
-      replaced,
-      orphaned: orphaned.length,
-      restored: restored.length,
-    };
+    return { share, targetLabel, created, restored: restored.length };
   }
 
   /**
@@ -368,7 +320,15 @@ export class ShareService {
     // its own entry could be written (the failure, if any, still reaches the caller).
     let settled: GroundsShift;
     try {
-      await this.auditRevoked(actor, share, null);
+      await this.deps.audit.write({
+        kind: 'admin',
+        ts: this.nowIso(),
+        user_id: actor.user.id,
+        act: 'share-revoked',
+        object: { type: 'share', id: share.id },
+        before: { account_id: share.accountId, target: share.target },
+        after: { status: 'revoked' },
+      });
     } finally {
       settled = await watch.settle(actor.user.id);
     }
@@ -472,8 +432,8 @@ export class ShareService {
   }
 
   /**
-   * "Shares received" (spec §4.2): the active shares made to the user or to a
-   * group they belong to now, each with its exact restriction.
+   * "Shared with you" (spec §4.2): the active shares made to the user or to a
+   * group they belong to now, each giving the whole account.
    */
   async received(actor: Actor): Promise<ReceivedShare[]> {
     const principals: Principal[] = [
@@ -485,7 +445,6 @@ export class ShareService {
       const account = await this.deps.store.accounts.getById(share.accountId);
       if (!account) continue;
       const registered = this.deps.registry.get(account.service);
-      const rows = registered ? enumerateCatalog(registered.plugin.catalog) : [];
       received.push({
         share,
         account,
@@ -496,7 +455,6 @@ export class ShareService {
           share.target.kind === 'user'
             ? 'you'
             : await principalLabel(this.deps.store, share.target),
-        risks: receivedRisks(share.restriction, rows),
       });
     }
     return received;
@@ -511,22 +469,6 @@ export class ShareService {
         throw new ShareError('not-found');
       throw err;
     }
-  }
-
-  /** The ids as a restriction: non-empty, each one an explicit id of the service's catalog. */
-  private restrictionOf(account: AccountRecord, riskIds: readonly RiskId[]): RiskId[] {
-    const registered = this.deps.registry.get(account.service);
-    if (!registered) throw new ShareError('service-unknown');
-    const asked = [...new Set(riskIds)];
-    if (asked.length === 0) throw new ShareError('restriction-empty');
-    // The authority's own enumeration: what a share may carry and what an authority
-    // may return are one list (`authorityOf` filters a share by the same function).
-    const catalog = fullCatalogRiskIds(registered.plugin.catalog);
-    const known = new Set(catalog);
-    const unknown = asked.filter((id) => !known.has(id));
-    if (unknown.length > 0) throw new ShareError('risk-unknown', unknown.join(', '));
-    const chosen = new Set(asked);
-    return catalog.filter((id) => chosen.has(id));
   }
 
   private async targetOf(account: AccountRecord, input: ShareTargetInput): Promise<Principal> {
@@ -562,26 +504,6 @@ export class ShareService {
     return { share, targetLabel: await principalLabel(this.deps.store, share.target) };
   }
 
-  private async auditRevoked(
-    actor: Actor,
-    share: ShareRecord,
-    extra: Record<string, unknown> | null,
-  ): Promise<void> {
-    await this.deps.audit.write({
-      kind: 'admin',
-      ts: this.nowIso(),
-      user_id: actor.user.id,
-      act: 'share-revoked',
-      object: { type: 'share', id: share.id },
-      before: {
-        account_id: share.accountId,
-        target: share.target,
-        restriction: share.restriction,
-      },
-      after: { status: 'revoked', ...extra },
-    });
-  }
-
   private nowIso(): string {
     return toIso(this.deps.clock.now());
   }
@@ -590,34 +512,4 @@ export class ShareService {
 /** What a page prints for a person: the name the identity provider gave, else the email. */
 function nameOf(user: Pick<UserRecord, 'displayName' | 'email'>): string {
   return user.displayName?.trim() || user.email;
-}
-
-/** What the reachable resources of an account say about environments. */
-export function labellingOf(
-  resources: readonly Pick<AccountResourceRecord, 'env' | 'staleSince'>[],
-  derivesEnv: boolean,
-): EnvLabelling {
-  const reachable = resources.filter((resource) => resource.staleSince === null);
-  return {
-    derivesEnv,
-    labelledEnvs: [
-      ...new Set(reachable.flatMap((resource) => (resource.env === null ? [] : [resource.env]))),
-    ].sort(),
-    unlabelledResources: reachable.filter((resource) => resource.env === null).length,
-  };
-}
-
-function receivedRisks(
-  restriction: readonly RiskId[],
-  rows: readonly CatalogRisk[],
-): ReceivedRisk[] {
-  const held = new Set(restriction);
-  const known = rows
-    .filter((row) => held.has(row.risk_id))
-    .map((row) => ({ risk_id: row.risk_id, label: row.label, row: row.row, known: true }));
-  const listed = new Set(known.map((risk) => risk.risk_id));
-  const dropped = restriction
-    .filter((id) => !listed.has(id))
-    .map((id) => ({ risk_id: id, label: id, row: null, known: false }));
-  return [...known, ...dropped];
 }

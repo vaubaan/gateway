@@ -408,13 +408,11 @@ describe('audit search: visibility, filters, paging', () => {
     const toUser = await store.shares.create({
       accountId: account.id,
       target: { kind: 'user', id: rig.seeded.bob.id },
-      restriction: [READ],
       createdByUserId: rig.seeded.ada.id,
     });
     const toGroup = await store.shares.create({
       accountId: account.id,
       target: { kind: 'group', id: group.id },
-      restriction: [READ],
       createdByUserId: rig.seeded.ada.id,
     });
     for (let i = 0; i < 2; i++) await seedCall(rig, mission, { risks: [PR] });

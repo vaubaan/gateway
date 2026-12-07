@@ -13,7 +13,7 @@
  * | `editor` | tick · permission · risk · per day · per minute · ask me first | the granular editor of a mission |
  * | `read`   | permission · risk · per day · per minute · gate                | what a mission holds             |
  * | `usage`  | permission · used today · per minute · gate                    | a mission, today                 |
- * | `pick`   | tick · permission · risk                                       | the ceiling given with an access |
+ * | `pick`   | tick · permission · risk                                       | a list to pick permissions from  |
  *
  * The list is always explicit: a row is a permission that is there, or one
  * that is shown as not included. Nothing here ever stands for "all".

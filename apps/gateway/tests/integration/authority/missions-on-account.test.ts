@@ -24,17 +24,16 @@ describe('what an owner reads about an account', () => {
     await rig.close();
   });
 
-  const shareToBob = async (riskIds: readonly string[]) =>
+  const shareToBob = async () =>
     rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
       target: { kind: 'user', email: 'bob@example.com' },
-      riskIds,
     });
   const onAccount = (user: { id: string }) =>
     rig.root.missions.service.onAccount(user, rig.account.id);
 
   describe('MissionService.onAccount', () => {
     it('lists the missions of everyone on the account, newest first, with what each uses here', async () => {
-      await shareToBob([READ]);
+      await shareToBob();
       const mine = await rig.issueFor(rig.ada, [READ, WRITE_STAGING], 'Ada writes', (riskId) =>
         riskId === WRITE_STAGING ? { ...line(riskId), gate: 'approval' } : line(riskId),
       );
@@ -70,7 +69,7 @@ describe('what an owner reads about an account', () => {
     });
 
     it('says a mission stopped for want of an owner, and why; a closed one reads stopped', async () => {
-      const { share } = await shareToBob([READ]);
+      const { share } = await shareToBob();
       const mission = await rig.issueFor(rig.bob, [READ], 'Bob reads');
       await rig.root.shares.service.revoke(await rig.actor(rig.ada), share.id, share.accountId);
 
@@ -85,7 +84,7 @@ describe('what an owner reads about an account', () => {
     });
 
     it('answers nothing to whoever does not own the account now', async () => {
-      await shareToBob([READ]);
+      await shareToBob();
       await rig.issueFor(rig.bob, [READ]);
       await rig.issueFor(rig.ada, [READ]);
 
@@ -115,10 +114,9 @@ describe('what an owner reads about an account', () => {
     it('names the owner and each active share with the people behind it', async () => {
       const team = await rig.root.groups.service.create(rig.operator.id, 'finance');
       await rig.root.groups.service.addMember(rig.operator.id, team.id, rig.operator.email);
-      await shareToBob([READ]);
+      await shareToBob();
       await rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
         target: { kind: 'group', groupId: team.id },
-        riskIds: [READ, WRITE_STAGING],
       });
 
       const view = await holders(rig.ada);
@@ -141,7 +139,7 @@ describe('what an owner reads about an account', () => {
           you: false,
           people: [{ id: rig.bob.id, name: 'Bob', you: false }],
         },
-        share: { restriction: [READ] },
+        share: { target: { kind: 'user', id: rig.bob.id } },
       });
       expect(first?.givenBy).toBe(rig.ada.displayName ?? rig.ada.email);
       expect(second).toMatchObject({
@@ -152,7 +150,7 @@ describe('what an owner reads about an account', () => {
           you: false,
           people: [{ id: rig.operator.id, name: 'Ops' }],
         },
-        share: { restriction: [READ, WRITE_STAGING] },
+        share: { target: { kind: 'group', id: team.id } },
       });
     });
 
@@ -160,7 +158,7 @@ describe('what an owner reads about an account', () => {
       const team = await rig.root.groups.service.create(rig.operator.id, 'depot-owners');
       await rig.root.groups.service.addMember(rig.operator.id, team.id, rig.ada.email);
       await rig.root.groups.service.addMember(rig.operator.id, team.id, rig.operator.email);
-      const { share } = await shareToBob([READ]);
+      const { share } = await shareToBob();
       await rig.root.accounts.service.transfer(await rig.actor(rig.ada), rig.account.id, team.id);
       await rig.root.shares.service.revoke(await rig.actor(rig.ada), share.id, share.accountId);
 
@@ -176,7 +174,7 @@ describe('what an owner reads about an account', () => {
     });
 
     it('says a person who was deactivated', async () => {
-      await shareToBob([READ]);
+      await shareToBob();
       await rig.root.users.service.deactivate(
         { actorId: rig.operator.id, userId: rig.operator.id },
         rig.bob.id,
@@ -186,7 +184,7 @@ describe('what an owner reads about an account', () => {
     });
 
     it('is the owner’s alone: anyone else reads "not found"', async () => {
-      await shareToBob([READ]);
+      await shareToBob();
       for (const user of [rig.bob, rig.operator]) {
         const refusal = await holders(user).then(
           () => null,

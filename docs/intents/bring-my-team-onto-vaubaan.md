@@ -35,14 +35,14 @@ acceptance:
 
 ## Share accounts without handing over a token
 
-### Give access to an account, permission by permission
+### Share an account with a teammate
 
 status: implemented
 requires: account
-creates: share, restriction
-anchors: apps/gateway/src/server/shares/service.ts, apps/gateway/tests/integration/authority/share-and-orphan.test.ts
-delivers: each-hand-gives-less, nobody-holds-a-token
-spec: ../spec/vaubaan-gateway-07-workflows.md#73-give-access
+creates: share
+anchors: apps/gateway/src/server/shares/service.ts, apps/gateway/src/app/(app)/accounts/[id]/share/share-dialog.tsx, apps/gateway/tests/integration/authority/share-and-orphan.test.ts
+delivers: each-mission-gets-less, nobody-holds-a-token
+spec: ../spec/vaubaan-gateway-07-workflows.md#73-share-an-account
 
 ### See every mission that carries my account
 

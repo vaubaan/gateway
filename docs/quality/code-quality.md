@@ -36,7 +36,7 @@ request: the agent that writes the change checks these rules itself, then merges
     no `export *` (`no-restricted-syntax`, invariant `named-package-barrels`);
   - `vi.mock` / `vi.doMock` only in the isolated project of `vitest.config.ts`,
     `apps/*/tests/unit/app/**` (`no-restricted-properties`, invariant `module-mocks-isolated`);
-  - the pure rules of `src/lib/{authority,missions,services,shares}` import no value from
+  - the pure rules of `src/lib/{authority,missions,services}` import no value from
     `src/server` (`@typescript-eslint/no-restricted-imports` with `allowTypeImports`, invariant
     `client-imports-no-server-value`).
 - **Prettier** — `.prettierrc` (100 columns, single quotes, trailing commas); `npm run format:check`.
@@ -58,7 +58,7 @@ request: the agent that writes the change checks these rules itself, then merges
   - `no-arguments-in-logs` — no logger call carries call arguments in clear (wider than the
     Semgrep rule: `.child`, a `logger.warn.bind(…)` alias, carriers handed whole, a refusal reason);
   - `no-hardcoded-config` — no literal URL, secret or project reference in server code;
-  - `persisted-enumerations` — persisted restrictions are closed lists, never wildcards;
+  - `persisted-enumerations` — persisted mission policies are closed lists, never wildcards;
   - `one-word-per-thing`, `no-french-vocabulary` — the words of
     ADR [one-word-per-thing-account-service-plugin](../decisions/one-word-per-thing-account-service-plugin.md);
   - `plugin-transport`, `plugin-names-declared-once`, `plugin-identifier-tests`,

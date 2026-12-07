@@ -383,7 +383,7 @@ export default async function ConnectOneAccountPage({
       {!reconnect && service.kind !== 'host' && (
         <Section title="After connecting">
           <Hint>
-            You own it. Give access to a colleague from the account page; a mission can use it right
+            You own it. Share it with a colleague from the account page; a mission can use it right
             away. What an agent can do on {name}, permission by permission, is in the{' '}
             <Link href={servicePath(service.id)}>{name} reference</Link>.
           </Hint>

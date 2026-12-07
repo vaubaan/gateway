@@ -1,12 +1,11 @@
 /**
  * Structural: what the browser runs never pulls a server module (packages audit
  * 2026-10-31, F6). The rules a form shows before it posts — the mission preview,
- * the catalog views, the macro-actions, the share restriction, the reference's
- * links — are pure and live under `src/lib/`; `src/server/` holds what touches the
+ * the catalog views, the macro-actions, the reference's links — are pure and live under `src/lib/`; `src/server/` holds what touches the
  * store, the root or the network. So a `'use client'` file imports values from
  * `@/lib/`, `@/components/` and the packages' browser-safe subpaths, and from
  * `@/server/` types only (erased at build). The pure rules under `src/lib/`
- * (`authority`, `missions`, `services`, `shares`) import no value from
+ * (`authority`, `missions`, `services`) import no value from
  * `src/server/` either: ESLint holds that half (`eslint.config.js`, proven in
  * `lint-rules.test.ts`). The client half stays here: ESLint picks files by
  * path, not by their `'use client'` line.

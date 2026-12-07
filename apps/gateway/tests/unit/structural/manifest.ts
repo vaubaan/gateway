@@ -139,23 +139,17 @@ export const INVARIANTS: readonly Invariant[] = [
   {
     id: 'enumerations-persisted',
     statement:
-      'Every persisted restriction and every accepted-risk list is one row per explicit RiskId of the loaded catalog: never a wildcard, never a preset reference.',
-    source: 'spec §3.1 "Enumeration", §10; pivot ADR D3',
-    specBullet: 'every persisted restriction and `accepted_risks` is an enumerated',
+      'Every accepted-risk list is one row per explicit RiskId of the loaded catalog: never a wildcard, never a preset reference. A share persists no risk: it gives the whole account.',
+    source: 'spec §3.1 "Enumeration", §10; pivot ADR D3; ADR a-share-gives-the-whole-connection',
+    specBullet: 'every persisted `accepted_risks` is an enumerated',
     proofs: [
       {
         file: `${STRUCTURAL}/persisted-enumerations.test.ts`,
         tests: [
-          'one row per risk, and the column refuses "" and any wildcard',
-          'refuses the risk id %j at the database, behind every repository',
+          'mission_policy: one row per risk, and the column refuses "" and any wildcard',
+          'mission_policy refuses the risk id %j at the database, behind every repository',
+          'a share persists no risk at all: it gives the whole account',
           'no table has a column that could hold a preset',
-        ],
-      },
-      {
-        file: `${INTEGRATION}/store/accounts-shares.test.ts`,
-        tests: [
-          'refuses a risk id that is not in the loaded catalog (no wildcard can be persisted)',
-          'the schema itself rejects a wildcard even if the catalog check were bypassed',
         ],
       },
       {
@@ -163,10 +157,6 @@ export const INVARIANTS: readonly Invariant[] = [
         tests: [
           'persists the explicit enumeration: resource ids, policy entries, no preset reference',
         ],
-      },
-      {
-        file: `${SERVER}/shares/service.test.ts`,
-        tests: ['and stores nothing: a restriction is explicit ids of this catalog'],
       },
     ],
   },
@@ -1152,7 +1142,7 @@ export const INVARIANTS: readonly Invariant[] = [
   {
     id: 'client-imports-no-server-value',
     statement:
-      'A client component imports no value from src/server (types only), and the pure rules the forms run (src/lib/authority, missions, services, shares) import no value from src/server.',
+      'A client component imports no value from src/server (types only), and the pure rules the forms run (src/lib/authority, missions, services) import no value from src/server.',
     source:
       'Packages audit 2026-10-31, F6; handbook web-app; eslint.config.js (@typescript-eslint/no-restricted-imports)',
     proofs: [

@@ -19,7 +19,7 @@
  *                     a fresh mission with a small limit for the tour.
  *   Bob               the share received and a mission issued within it.
  *   Carol             member of "GitHub admins"; a Stripe account of her own
- *                     (test and live), its test mode shared to Alice.
+ *                     (test and live), shared with Alice.
  *
  * Everything runs in the process, on the root's host-agnostic handlers
  * (`Request → Response`): no browser and no HTTP round trip to the pages.
@@ -357,8 +357,8 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     [stagingCache.database_id]: 'staging',
   });
 
-  // The production sending domain keeps no label: the mission form and the
-  // share dialog warn that environment-scoped risks are refused on it.
+  // The production sending domain keeps no label: the mission form warns that
+  // environment-scoped risks are refused on it.
   const resend = await seeder.connectWithKey(alice.user, 'resend', 'Acme transactional mail', {
     api_key: 're_demo_AcmeTransactionalMail',
   });
@@ -368,30 +368,18 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     api_token: 'demo-cloudflare-token-0123456789',
   });
 
-  // ── Carol: a Stripe account of her own, its test mode shared to Alice ──────
+  // ── Carol: a Stripe account of her own, shared with Alice ──────────────────
   const stripe = await seeder.connectWithKey(carol.user, 'stripe', 'Acme billing', {
     test_key: 'sk_test_demoAcmeBilling',
     live_key: 'sk_live_demoAcmeBilling',
   });
   await root.shares.service.share(await seeder.actor(carol.user), stripe.id, {
     target: { kind: 'user', email: alice.user.email },
-    riskIds: [
-      'stripe[test].read-catalog',
-      'stripe[test].read-billing-history',
-      'stripe[test].catalog-write',
-    ],
   });
 
-  // ── A share to Bob, restricted to five risks of the GitHub catalog ─────────
+  // ── Alice's GitHub account, shared with Bob ────────────────────────────────
   await root.shares.service.share(await seeder.actor(alice.user), github.id, {
     target: { kind: 'user', email: bob.user.email },
-    riskIds: [
-      'github.read-code',
-      'github.read-meta',
-      'github.feature-branch-write',
-      'github.create-pr',
-      'github.comment-write',
-    ],
   });
 
   // ── Alice's missions ───────────────────────────────────────────────────────

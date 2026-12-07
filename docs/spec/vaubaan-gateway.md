@@ -132,9 +132,9 @@ in the interface, the code, the store and the protocol:
   the account's default environment for resources without their own. An env-scoped risk is
   accepted per environment and resolved, per slice, from the call or the resources it names
   ([gateway-risk-model](./gateway-risk-model.md) §4.4, §6).
-- **Share** — the owner grants a target (user or group) a **restriction** on the account.
-- **Restriction** — an explicit enumeration of `RiskId`s of the service's risk catalog: the upper bound
-  of what the target may accept in their missions. Never a wildcard; empty authorizes nothing.
+- **Share** — the owner gives a target (user or group) the whole account: the target may accept in
+  their missions anything the owner may, and nothing of the account's management (reconnect, share
+  further, transfer, disconnect). A share carries no list; it is made or revoked.
 - **RiskId** — identifier of an entry in a service's risk catalog (`github.merge-protected`);
   [gateway-risk-model](./gateway-risk-model.md) §4.
 
@@ -227,7 +227,7 @@ its own words; §4.2, §4.4 and §7 use them:
 
 | The interface says                               | The protocol and this spec say                                                     |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| access — "Who has access", "Give access"         | share; the list of permissions an access holds is its restriction                  |
+| access — "Who has access", "Share"               | share                                                                              |
 | "Shared with you"                                | shares received; missions one is a member of                                       |
 | permission (its id stays visible, in mono)       | risk, `RiskId`                                                                     |
 | limits, per period and per minute                | budget: quota and rate limit                                                       |
@@ -256,7 +256,7 @@ One file per section; the numbers are the ones the code and the docs cite (`spec
 
 - [§1 Vision](vaubaan-gateway-01-vision.md)
 - [§2 Domain](vaubaan-gateway-02-domain.md)
-- [§3 Authority — composing restrictions](vaubaan-gateway-03-authority.md)
+- [§3 Authority — the chain](vaubaan-gateway-03-authority.md)
 - [§4 Format / Layout](vaubaan-gateway-04-surfaces.md)
 - [§5 Composition](vaubaan-gateway-05-composition.md)
 - [§6 Security](vaubaan-gateway-06-security.md)

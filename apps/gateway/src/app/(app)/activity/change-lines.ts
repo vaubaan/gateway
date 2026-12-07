@@ -66,6 +66,7 @@ const KEY_LABELS: Readonly<Record<string, string>> = {
   status: 'State',
   owner: 'Owner',
   target: 'Given to',
+  // Share entries before migration 0046 record the list of risks the share carried.
   restriction: 'May allow',
   expires_at: 'Ends',
   period: 'Limits',

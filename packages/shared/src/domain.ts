@@ -121,16 +121,13 @@ export interface AccountResource extends Resource {
   readonly discovered_at: Iso8601;
 }
 
-/** Explicit enumeration of RiskIds ; the upper bound of what a target may accept. */
-export type Restriction = readonly RiskId[];
-
 export type ShareStatus = 'active' | 'revoked';
 
 export interface Share {
   readonly id: string;
   readonly account_id: string;
+  /** Who holds the account through it: they use it in their missions as its owner does. */
   readonly target: Principal;
-  readonly restriction: Restriction;
   readonly status: ShareStatus;
   readonly created_by: string;
   readonly created_at: Iso8601;

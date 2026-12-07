@@ -18,20 +18,20 @@ The rules above are settled; their reasons live in the ADRs they link, and in
 [gmail-over-imap-with-an-app-password](../decisions/gmail-over-imap-with-an-app-password.md) and the
 telemetry decision linked from §9. A question an ADR settles leaves §11.2.
 
+- **What a share carries.** The account and its beneficiary, nothing else: no risks, quantities,
+  gate or resources — those live in the mission
+  ([a-share-gives-the-whole-connection](../decisions/a-share-gives-the-whole-connection.md)).
+
 ### 11.2 Open questions
 
 Not decided, or a v1 assumption usage may overturn.
 
 - **Local groups.** Without sign-in provider groups, may any user create a group? v1: operator only.
 - **Transfer to a group one is not a member of?** v1: no; the operator can through `unowned`.
-- **Quantities in shares.** Should a share carry a budget ceiling per risk? v1: no; revisit if
-  beneficiaries grant themselves unreasonable budgets.
 - **Transitive sharing.** v1: no, only the owner shares.
 - **Answering from a notification.** v1: none, not even a refusal. Revisit if creators ask to
   refuse from the lock screen without opening the interface.
 - **Notification digest.** v1: one notification per event. A daily mail digest for alerts?
-- **Gate in shares**, approved by the account owner? v1: no, the gate lives in the mission.
-- **Resources in shares.** v1: no; a beneficiary may touch any resource within the shared risks.
 - **Agent label.** How a client transmits it, and whether an orchestrator imposes it on sub-agents.
 - **Scope of the management tools.** Missions only in v1; sharing stays a human gesture.
 - **Per-tool discovery.** Should plugins declare per tool the risks it can touch, so a mission lists
