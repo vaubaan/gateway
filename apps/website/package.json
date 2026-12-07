@@ -19,18 +19,18 @@
     "@vaubaan/telemetry": "*",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
-    "fumadocs-core": "16.17.9",
-    "fumadocs-mdx": "15.4.10",
-    "geist": "1.8.2",
+    "fumadocs-core": "16.19.8",
+    "fumadocs-mdx": "15.6.4",
+    "geist": "1.9.2",
     "next": "16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "tailwind-merge": "3.7.0"
+    "tailwind-merge": "3.7.3"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.5",
     "@types/mdx": "2.0.14",
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vaubaan/plugin-sdk": "*",
     "tailwindcss": "4.3.5"
