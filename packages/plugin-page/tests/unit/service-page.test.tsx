@@ -518,11 +518,14 @@ describe('8 · connecting an account', () => {
     expect(section(html('github'), 'connect')).not.toContain('key-shape');
   });
 
-  it('draws each step’s menu path as chips, and the screenshot with its provenance line', () => {
+  it('draws each step’s menu path as a bar after the service’s name, and the screenshot with its provenance line', () => {
     const connect = section(html('github'), 'connect');
-    const chips = [...connect.matchAll(/class="path-seg">([^<]*)</g)].map((m) => m[1]);
-    expect(chips).toEqual(expect.arrayContaining(['Settings', 'Developer settings']));
-    expect(connect).toContain('aria-label="Where to click at GitHub"');
+    const bars = [...connect.matchAll(/<ol class="path"[^>]*>(.*?)<\/ol>/g)].map((m) => m[1] ?? '');
+    const menus = bars.flatMap((bar) => [...bar.matchAll(/<li>([^<]*)<\/li>/g)].map((m) => m[1]));
+    expect(menus).toEqual(expect.arrayContaining(['Settings', 'Developer settings']));
+    expect(connect).toContain(
+      '<ol class="path" aria-label="Where to click at GitHub"><li>GitHub</li>',
+    );
     const cloudflare = section(html('cloudflare-dns'), 'connect');
     const figures = [...cloudflare.matchAll(/<figure class="shot">(.*?)<\/figure>/g)];
     expect(figures).toHaveLength(1);

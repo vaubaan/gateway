@@ -36,7 +36,7 @@ const FILE_SIZE_BASELINE: Readonly<Record<string, number>> = {
   'apps/gateway/src/server/store/repositories/mission-logs.ts': 865,
   'apps/gateway/src/server/vaubaan/acts.ts': 843,
   'packages/gateway-core/src/pipeline.ts': 1079,
-  'packages/plugin-page/src/ServicePage.tsx': 1261,
+  'packages/plugin-page/src/ServicePage.tsx': 1260,
   'packages/plugin-page/src/page-data.ts': 836,
   'plugins/github/src/call.ts': 817,
   'plugins/gmail/src/execute.ts': 854,

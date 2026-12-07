@@ -1,7 +1,7 @@
 /**
  * The token guide of the connect page (`TokenGuide`), rendered to static
  * markup from a `ConnectableService`: how wide to grant and why, the steps
- * with their menu path, page, command and screenshot, the documentation, the
+ * with their menu path drawn as a bar, page, command and screenshot, the documentation, the
  * expiry by who knows it; the permissions by name and access, without the
  * tools they serve.
  */
@@ -81,14 +81,25 @@ describe('the token guide of the connect page', () => {
     );
   });
 
-  it('puts the menu path before the sentence, as highlighted chips', () => {
+  it("draws the menus as one bar that starts with the service's name, before the sentence", () => {
     const segments = [...html.matchAll(/data-testid="guide-path-segment">([^<]*)</g)].map(
       (m) => m[1],
     );
     expect(segments).toEqual(['Settings', 'Developer settings', 'Tokens']);
-    expect(html).toContain('aria-label="Where to click at Acme"');
+    expect(html).toMatch(
+      /<ol class="path [^"]*" aria-label="Where to click at Acme"><li[^>]*>Acme<\/li>/,
+    );
     expect(html.indexOf('Developer settings')).toBeLessThan(html.indexOf('Open the tokens page.'));
     expect(html).toContain('›');
+  });
+
+  it('makes the last menu, where to click, stand out from the plain ones', () => {
+    expect(html).toMatch(
+      /class="vb-tokenguide-pathTarget[^"]*" data-testid="guide-path-segment">Tokens</,
+    );
+    expect(html).toMatch(
+      /class="vb-tokenguide-pathSegment[^"]*" data-testid="guide-path-segment">Settings</,
+    );
   });
 
   it('shows a screenshot under its step, with its provenance, and none elsewhere', () => {
@@ -190,6 +201,6 @@ describe('the token guide of a key with alternatives', () => {
     expect(html.indexOf('Copy the Project ID.')).toBeLessThan(
       html.indexOf('Open the tokens page.'),
     );
-    expect(html).toMatch(/<li><span class="path [^"]*"[^>]*>.*?<\/span>Open the tokens page\./);
+    expect(html).toMatch(/<li><ol class="path [^"]*"[^>]*>.*?<\/ol>Open the tokens page\./);
   });
 });

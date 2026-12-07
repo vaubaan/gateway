@@ -14,10 +14,11 @@ const styles: Readonly<Record<string, string>> = {
   alternativesLegend:
     'vb-tokenguide-alternativesLegend mb-2 text-foreground text-small font-semibold',
   alternative: 'vb-tokenguide-alternative flex flex-col gap-1 max-w-[22rem]',
-  path: 'vb-tokenguide-path flex flex-wrap items-center gap-1 mb-1 text-caption',
+  path: 'vb-tokenguide-path flex flex-wrap items-center gap-1 w-fit max-w-full list-none m-0 mb-1 [padding:2px_10px] border border-border [border-radius:var(--radius-sm)] bg-muted text-caption text-muted-foreground [line-height:1.6]',
+  pathService: 'vb-tokenguide-pathService text-muted-foreground',
   pathItem: 'vb-tokenguide-pathItem inline-flex items-center gap-1',
-  pathSegment:
-    'vb-tokenguide-pathSegment [padding:0_8px] [border-radius:var(--radius-sm)] bg-approval-border text-foreground font-semibold [line-height:1.6]',
+  pathSegment: 'vb-tokenguide-pathSegment text-muted-foreground',
+  pathTarget: 'vb-tokenguide-pathTarget text-foreground font-semibold',
   pathSeparator: 'vb-tokenguide-pathSeparator text-muted-foreground',
   shot: 'vb-tokenguide-shot [margin:8px_0_0] max-w-full [&_img]:block [&_img]:max-w-full [&_img]:h-auto [&_img]:border [&_img]:border-border [&_img]:[border-radius:var(--radius-sm)] [&_figcaption]:mt-1 [&_figcaption]:text-muted-foreground [&_figcaption]:text-caption',
 };

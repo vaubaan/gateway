@@ -3,7 +3,7 @@ title: Connect a service with a key I make there
 status: implemented
 actors: [developer, team-lead]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-07
 ---
 
 # Connect a service with a key I make there
@@ -27,4 +27,12 @@ status: implemented
 requires: service, plugin
 delivers: my-first-governed-call-in-minutes
 anchors: plugins/supabase/src/credential.ts, plugins/supabase/tests/unit/credential.test.ts
+spec: ../spec/vaubaan-gateway-07-workflows.md#72-connect-an-account
+
+## See where to click at the service as a drawn path
+
+status: implemented
+requires: service, plugin
+delivers: my-first-governed-call-in-minutes
+anchors: apps/gateway/src/components/accounts/TokenGuide.tsx, packages/plugin-page/src/ServicePage.tsx, apps/gateway/tests/unit/app/token-guide.test.tsx, packages/plugin-page/tests/unit/service-page.test.tsx
 spec: ../spec/vaubaan-gateway-07-workflows.md#72-connect-an-account

@@ -1305,19 +1305,33 @@
   margin-top: 10px;
 }
 
+/* The menus to follow at the service, drawn as the bar of its console. */
 .plugin-page .connect .path {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
-  margin-right: var(--pp-space-2);
-  font-size: var(--pp-text-sm);
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 var(--pp-space-1);
+  padding: 2px 10px;
+  list-style: none;
+  border: 1px solid var(--pp-path-line);
+  border-radius: var(--pp-radius-sm);
+  background: var(--pp-path-bg);
+  color: var(--pp-ink-2);
+  font-size: var(--pp-text-xs);
 }
 
-.plugin-page .connect .path-seg {
-  padding: 0 var(--pp-space-2);
-  border: 1px solid var(--pp-path-line);
-  border-radius: var(--pp-radius-md);
-  background: var(--pp-path-bg);
+/* The separator is drawn, and read by nobody: the list already says the order. */
+.plugin-page .connect .path li + li::before {
+  content: '›' / '';
+  margin-right: 4px;
+  color: var(--pp-ink-2);
+  font-weight: var(--pp-weight-regular);
+}
+
+.plugin-page .connect .path li:last-child {
   color: var(--pp-path-ink);
   font-weight: var(--pp-weight-strong);
 }

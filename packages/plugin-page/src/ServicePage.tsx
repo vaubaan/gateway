@@ -900,16 +900,15 @@ function Scopes({ scopes }: { scopes: readonly string[] }) {
   );
 }
 
-/** The menus to follow at the service, as highlighted chips: "Settings", "Developer settings". */
+/** The menus to follow, drawn as the service's console bar; the last, where to click, stands out. */
 function GuidePath({ path, service }: { path: readonly string[]; service: string }) {
   return (
-    <span className="path" aria-label={`Where to click at ${service}`}>
+    <ol className="path" aria-label={`Where to click at ${service}`}>
+      <li>{service}</li>
       {path.map((segment, i) => (
-        <span key={`${i}:${segment}`} className="path-seg">
-          {segment}
-        </span>
+        <li key={`${i}:${segment}`}>{segment}</li>
       ))}
-    </span>
+    </ol>
   );
 }
 

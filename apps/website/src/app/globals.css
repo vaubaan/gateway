@@ -277,9 +277,9 @@
   --pp-ok: var(--allowed-fg);
   --pp-paper: var(--background);
   --pp-paper-side: var(--sidebar);
-  --pp-path-bg: var(--primary-soft);
-  --pp-path-ink: var(--primary-ink);
-  --pp-path-line: var(--approval-border);
+  --pp-path-bg: var(--muted);
+  --pp-path-ink: var(--foreground);
+  --pp-path-line: var(--border);
   --pp-radius-lg: var(--radius-xl);
   --pp-radius-md: var(--radius-md);
   --pp-radius-sm: var(--radius-sm);

@@ -73,23 +73,29 @@ export function panelSteps(
   ];
 }
 
-/** The menus to follow at the service, as highlighted chips: "Settings › Developer settings". */
+/**
+ * The menus to follow at the service, drawn as the bar of its console: the service's
+ * name, then "Settings › Developer settings › Tokens", the last one (where to click)
+ * standing out. An ordered list, so it is read as the way there.
+ */
 export function GuidePath({ path, service }: { path: readonly string[]; service: string }) {
   return (
-    <span className={`path ${styles.path}`} aria-label={TOKEN_CONNECT.pathLabel(service)}>
+    <ol className={`path ${styles.path}`} aria-label={TOKEN_CONNECT.pathLabel(service)}>
+      <li className={styles.pathService}>{service}</li>
       {path.map((segment, i) => (
-        <span key={`${i}:${segment}`} className={styles.pathItem}>
-          {i > 0 && (
-            <span className={styles.pathSeparator} aria-hidden="true">
-              {TOKEN_CONNECT.pathSeparator}
-            </span>
-          )}
-          <span className={styles.pathSegment} data-testid="guide-path-segment">
+        <li key={`${i}:${segment}`} className={styles.pathItem}>
+          <span className={styles.pathSeparator} aria-hidden="true">
+            {TOKEN_CONNECT.pathSeparator}
+          </span>
+          <span
+            className={i === path.length - 1 ? styles.pathTarget : styles.pathSegment}
+            data-testid="guide-path-segment"
+          >
             {segment}
           </span>
-        </span>
+        </li>
       ))}
-    </span>
+    </ol>
   );
 }
 
