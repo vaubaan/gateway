@@ -5,9 +5,11 @@
  * alphabetical list; nothing is enumerated here. A service waits for no administrator, except one connected
  * through an OAuth broker none is configured for: it says it is not configured.
  */
-import { PickCard, PickGrid, ServiceMark, type ServiceMarkIcon } from '@/components/ui';
+import type { CredentialKind } from '@vaubaan/shared';
+
+import { Finder, PickCard, ServiceMark, type ServiceMarkIcon } from '@/components/ui';
 import { alphabetical } from '@/lib/alphabetical';
-import { ACCOUNT_WORDS, INSTALL_WORDS } from '@/lib/vocabulary';
+import { ACCOUNT_WORDS, INSTALL_WORDS, SERVICE_FINDER_WORDS } from '@/lib/vocabulary';
 import { NEW_ACCOUNT_PATH, type ConnectableService } from '@/server/accounts';
 
 /** "Access token" → "access token"; "API key" stays: an acronym keeps its capitals. */
@@ -30,6 +32,27 @@ export function howToConnect(service: ConnectableService): string {
       return 'one click, nothing to paste';
   }
 }
+
+/** The chip an installed service sits under: how its account is connected. */
+export type ConnectWay = keyof typeof SERVICE_FINDER_WORDS.way;
+
+export function connectWay(kind: CredentialKind): ConnectWay {
+  switch (kind) {
+    case 'oauth2':
+      return 'sign-in';
+    case 'ssh-key':
+      return 'ssh';
+    case 'api-key':
+      return 'key';
+    case 'host':
+      return 'one-click';
+  }
+}
+
+export const CONNECT_WAYS = Object.entries(SERVICE_FINDER_WORDS.way).map(([value, label]) => ({
+  value,
+  label,
+}));
 
 /** A catalog plugin the instance does not have yet: installed when first connected. */
 export interface CatalogService {
@@ -58,6 +81,8 @@ export function ServicePicker({
     [
       ...services.map((service) => ({
         name: service.displayName,
+        description: howToConnect(service),
+        facet: connectWay(service.kind),
         card: (
           <PickCard
             key={service.id}
@@ -77,6 +102,8 @@ export function ServicePicker({
         .filter((plugin) => !services.some((service) => service.id === plugin.id))
         .map((plugin) => ({
           name: plugin.name ?? plugin.id,
+          description: INSTALL_WORDS.fromCatalog,
+          facet: 'catalog',
           card: (
             <PickCard
               key={plugin.id}
@@ -92,8 +119,20 @@ export function ServicePicker({
     (entry) => entry.name,
   );
   return (
-    <PickGrid label="Services" testId="service-picker">
-      {cards.map((entry) => entry.card)}
-    </PickGrid>
+    <Finder
+      items={cards.map((entry) => ({
+        key: entry.card.key ?? entry.name,
+        text: `${entry.name} ${entry.description}`,
+        facets: [entry.facet],
+        node: entry.card,
+      }))}
+      searchLabel={SERVICE_FINDER_WORDS.search}
+      facets={CONNECT_WAYS}
+      facetsLabel={SERVICE_FINDER_WORDS.ways}
+      empty={SERVICE_FINDER_WORDS.empty}
+      layout="cards"
+      listLabel="Services"
+      testId="service-picker"
+    />
   );
 }

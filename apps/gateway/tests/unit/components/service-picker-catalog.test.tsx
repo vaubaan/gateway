@@ -58,7 +58,9 @@ describe('the connect picker and the catalog', () => {
     );
     expect(html).toContain('d="M1 2z"');
     expect(html).toContain('#123456');
-    expect(html.match(/<path /g) ?? []).toHaveLength(1);
+    // One mark drawn among the cards (the search field above them draws its own icon).
+    const cards = html.slice(html.indexOf('data-testid="service-picker"'));
+    expect(cards.match(/<path /g) ?? []).toHaveLength(1);
   });
 
   it('installs by a form that posts, and says why an installation failed', () => {

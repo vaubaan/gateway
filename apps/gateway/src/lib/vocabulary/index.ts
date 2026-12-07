@@ -89,7 +89,7 @@ export {
   PART_LOSS_WORDS,
   LOST_ACCOUNT_WORDS,
 } from './accounts';
-export { REFERENCE_WORDS, TRUST_LEVEL_CUSTOM } from './reference';
+export { REFERENCE_WORDS, SERVICE_FINDER_WORDS, TRUST_LEVEL_CUSTOM } from './reference';
 export {
   ACTIVITY_TABS,
   OVERVIEW_PERIODS,

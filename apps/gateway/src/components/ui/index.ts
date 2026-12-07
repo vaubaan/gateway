@@ -117,6 +117,7 @@ export { Code, CodeBlock, CodeTone } from './Code.tsx';
 
 // Added with the pages (R2c): accounts, activity, settings
 export { PickGrid, PickCard } from './Pick.tsx';
+export { Finder, findItems, foldForSearch, type FinderItem } from './Finder.tsx';
 export { ConfirmSubmit } from './ConfirmSubmit.tsx';
 
 // What is running, the inbox and one open request (the home, "Waiting for you")

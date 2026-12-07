@@ -80,8 +80,10 @@ test('Supabase: the token is the way, guided, checked, never shown back', async 
   request,
 }) => {
   await signIn(page);
-  // The picker says how: a token to paste.
+  // The picker says how: a token to paste. Typing part of its name leaves it alone in the list.
   await page.goto('/accounts/new');
+  await page.getByRole('searchbox', { name: 'Search services' }).fill('supa');
+  await expect(page.getByTestId('service-github')).toHaveCount(0);
   const card = page.getByTestId('service-supabase');
   await expect(card).toContainText('paste: personal access token');
   await card.click();
