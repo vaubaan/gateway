@@ -219,13 +219,22 @@ export const PLUGIN_WORDS = {
   updateAllTitle: (n: number) => `Update ${formatNumber(n)} plugins?`,
   updateAllConsequence:
     'Each one gets the version the Vaubaan catalog built and signed, and starts on trial: one that does not load keeps its current version.',
-  stop: 'Stop',
-  stopTitle: (name: string) => `Stop ${name}?`,
-  stopConsequence: (name: string, accounts: number) =>
-    accounts > 0
-      ? `From the next start, the version installed here no longer runs: the image’s version of ${name} serves its ${formatNumber(accounts)} ${accounts === 1 ? 'account' : 'accounts'} if it has one. Accounts with no plugin to serve them must be disconnected first.`
-      : `From the next start, the version installed here no longer runs; ${name} stays in the catalog, to install again.`,
-  stopConfirm: 'Stop',
+  uninstall: 'Uninstall',
+  uninstallTitle: (name: string) => `Uninstall ${name}?`,
+  /** The button's tooltip: what serves once the version installed here is gone. */
+  uninstallTip: (imageVersion: string | null) =>
+    imageVersion !== null
+      ? `From the next start, the image’s ${imageVersion} serves instead of the version installed here.`
+      : 'From the next start, the version installed here no longer runs; the plugin stays in the catalog.',
+  uninstallConsequence: (name: string, accounts: number, imageVersion: string | null) => {
+    const count = `${formatNumber(accounts)} ${accounts === 1 ? 'account' : 'accounts'}`;
+    if (imageVersion !== null)
+      return `From the next start, the version installed here no longer runs: the image’s ${name} ${imageVersion} serves ${accounts > 0 ? `its ${count}` : 'instead'}.`;
+    return accounts > 0
+      ? `The image has no ${name}: nothing would serve its ${count}. Disconnect them first.`
+      : `From the next start, the version installed here no longer runs; ${name} stays in the catalog, to install again.`;
+  },
+  uninstallConfirm: 'Uninstall',
   recorded: 'Recorded in the activity, like every change.',
   leftOut: (n: number) =>
     `${formatNumber(n)} more ${n === 1 ? 'plugin is' : 'plugins are'} left out by plugins.enabled:`,

@@ -17,6 +17,7 @@ import {
   type PluginsView,
 } from '@/app/admin/(guarded)/plugins/plugins-view';
 import { PIN_A_PLUGIN_DOC } from '@/lib/project-docs';
+import { PLUGIN_WORDS } from '@/lib/vocabulary';
 import { PLUGIN_ACTIONS } from '@/server/plugins/handlers';
 import type { PluginInventoryEntry } from '@/server/plugins';
 import type { UpdatesReport } from '@/server/updates';
@@ -126,7 +127,7 @@ describe('Administration › Plugins', () => {
     expect(html).toContain('href="/admin/plugins/catalog"');
   });
 
-  it('offers Update behind a dialog on a plugin behind the catalog, and Stop on one installed here', () => {
+  it('offers Update behind a dialog on a plugin behind the catalog, and Uninstall on one installed here', () => {
     const html = render(view({ report: BEHIND }));
     expect(html).toContain('data-testid="update-plugin-github"');
     expect(html).toContain('value="github@5.1.0"');
@@ -135,10 +136,28 @@ describe('Administration › Plugins', () => {
     // Nothing to type: the confirmation is a dialog, opened by a button that is not a submit.
     expect(html).not.toContain('name="confirm"');
     expect(html).toMatch(/<button[^>]*type="button"[^>]*data-testid="update-plugin-github"/);
-    // Stop is on the row of a version installed here, never on a bundled one.
-    expect(html).toContain('data-testid="stop-plugin-linear"');
-    expect(html).not.toContain('data-testid="stop-plugin-github"');
+    // Uninstall is on the row of a version installed here, never on a bundled one, and its
+    // tooltip says what serves after it, before any click.
+    expect(html).toContain('data-testid="uninstall-plugin-linear"');
+    expect(html).not.toContain('data-testid="uninstall-plugin-github"');
+    expect(html).not.toMatch(/>Stop</);
+    expect(text(html)).toContain('Uninstall');
+    expect(html).toMatch(
+      /title="From the next start, [^"]*"[^>]*data-testid="uninstall-plugin-linear"/,
+    );
     expect(html).toContain(`action="${PLUGIN_ACTIONS.followImage}"`);
+  });
+
+  it('says, before uninstalling, what serves the plugin’s accounts afterwards', () => {
+    expect(PLUGIN_WORDS.uninstallConsequence('Linear', 2, '1.9.0')).toContain(
+      'the image’s Linear 1.9.0 serves its 2 accounts',
+    );
+    expect(PLUGIN_WORDS.uninstallConsequence('Linear', 2, null)).toContain(
+      'The image has no Linear: nothing would serve its 2 accounts. Disconnect them first.',
+    );
+    expect(PLUGIN_WORDS.uninstallConsequence('Linear', 0, null)).toContain(
+      'Linear stays in the catalog',
+    );
   });
 
   it('offers Update all once two plugins or more are behind, and no Update where nothing installs', () => {

@@ -25,6 +25,7 @@ export function ConfirmSubmit({
   fields = {},
   label,
   ariaLabel,
+  tooltip,
   variant = 'secondary',
   size = 'sm',
   title,
@@ -43,6 +44,8 @@ export function ConfirmSubmit({
   label: React.ReactNode;
   /** Names the button when its words alone do not say on what it acts. */
   ariaLabel?: string;
+  /** One line shown on hover, before any click: what the act does. */
+  tooltip?: string;
   variant?: ButtonVariant;
   size?: ButtonSize;
   /** The question: "Deactivate Bob?" */
@@ -72,6 +75,7 @@ export function ConfirmSubmit({
         variant={variant}
         size={size}
         aria-label={ariaLabel}
+        title={tooltip}
         onClick={() => setOpen(true)}
         data-testid={testId}
       >

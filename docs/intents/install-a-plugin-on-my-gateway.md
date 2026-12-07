@@ -99,6 +99,13 @@ requires: plugin, mission
 anchors: apps/gateway/src/app/admin/(guarded)/plugins/plugins-view.tsx, apps/gateway/src/server/plugins/install-service.ts, apps/gateway/src/server/compose/registry.ts, apps/gateway/tests/unit/app/admin-plugins.test.tsx, apps/gateway/tests/integration/plugins/install-on-trial.test.ts, apps/gateway/tests/unit/server/compose/kept-catalog-index.test.ts
 spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
 
+### Uninstall a plugin installed here, knowing what serves after
+
+status: implemented
+requires: plugin, account
+anchors: apps/gateway/src/app/admin/(guarded)/plugins/plugins-view.tsx, apps/gateway/src/components/ui/ConfirmSubmit.tsx, apps/gateway/tests/unit/app/admin-plugins.test.tsx
+spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
+
 ### Receive security patches automatically
 
 status: proposed

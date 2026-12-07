@@ -225,7 +225,7 @@ function PluginRow({
   olderPin: string | null;
 }) {
   const { entry } = line;
-  const stoppable = entry.origin === 'installed';
+  const uninstallable = entry.origin === 'installed';
   return (
     <Row
       testId={`plugin-${entry.id}`}
@@ -254,7 +254,7 @@ function PluginRow({
           )}
         </>
       }
-      {...(released !== null || rollback !== null || stoppable
+      {...(released !== null || rollback !== null || uninstallable
         ? {
             end: (
               <span className={styles.inline}>
@@ -302,18 +302,23 @@ function PluginRow({
                     )}
                   </ConfirmSubmit>
                 )}
-                {stoppable && (
+                {uninstallable && (
                   <ConfirmSubmit
                     action={PLUGIN_ACTIONS.followImage}
                     fields={{ [PLUGIN_FIELD]: entry.id }}
-                    label={PLUGIN_WORDS.stop}
-                    ariaLabel={PLUGIN_WORDS.stopTitle(entry.name)}
-                    title={PLUGIN_WORDS.stopTitle(entry.name)}
-                    consequence={PLUGIN_WORDS.stopConsequence(entry.name, line.accounts)}
-                    confirmLabel={PLUGIN_WORDS.stopConfirm}
+                    label={PLUGIN_WORDS.uninstall}
+                    ariaLabel={PLUGIN_WORDS.uninstallTitle(entry.name)}
+                    tooltip={PLUGIN_WORDS.uninstallTip(entry.replaces)}
+                    title={PLUGIN_WORDS.uninstallTitle(entry.name)}
+                    consequence={PLUGIN_WORDS.uninstallConsequence(
+                      entry.name,
+                      line.accounts,
+                      entry.replaces,
+                    )}
+                    confirmLabel={PLUGIN_WORDS.uninstallConfirm}
                     tone="danger"
                     hint={PLUGIN_WORDS.recorded}
-                    testId={`stop-plugin-${entry.id}`}
+                    testId={`uninstall-plugin-${entry.id}`}
                   />
                 )}
               </span>
