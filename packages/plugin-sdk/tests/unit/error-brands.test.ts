@@ -110,6 +110,7 @@ describe('SDK_VERSION', () => {
     expect(sdkBuildRange('1.0.0')).toBe('^0.9.4 || ^1.0.0');
     expect(sdkBuildRange('1.2.3')).toBe('^0.9.4 || ^1.2.3');
     expect(sdkBuildRange('0.9.4')).toBe('^0.9.4');
-    expect(sdkBuildRange('2.0.0')).toBe('^2.0.0');
+    // Amendment 2026-12-07: 2.0 keeps the contract, so its builds name every major since.
+    expect(sdkBuildRange('2.0.0')).toBe('^0.9.4 || ^1.0.0 || ^2.0.0');
   });
 });

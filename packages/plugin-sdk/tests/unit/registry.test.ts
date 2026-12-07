@@ -129,7 +129,16 @@ describe('PluginRegistry — derivations', () => {
 
   test('brokerProviderOf / brokerProviders: the OAuth brokers the plugins need', () => {
     const brokered = (id: string) =>
-      cloneAs(id, { credential: { kind: 'oauth2', broker: { provider: 'google' }, scopes: [] } });
+      cloneAs(id, {
+        credential: {
+          kind: 'oauth2',
+          broker: { provider: 'google' },
+          scopes: ['all'],
+          scopeUses: [
+            { name: 'all', access: 'read-write', tools: [...cloneAs(id).tools.map((t) => t.name)] },
+          ],
+        },
+      });
     const withBrokers = createRegistry([acmePlugin, brokered('gamma'), brokered('delta')]);
     expect(withBrokers.brokerProviderOf('acme')).toBeNull();
     expect(withBrokers.brokerProviderOf('gamma')).toBe('google');

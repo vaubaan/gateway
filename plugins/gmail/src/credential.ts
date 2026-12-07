@@ -60,6 +60,8 @@ export const gmailGuide: TokenGuide = {
     },
   ],
   permissions: [],
+  noPermissionChoice:
+    'An app password has no scopes to choose: it opens the whole mailbox over IMAP.',
   reach: {
     what: 'App password',
     grant: 'The whole mailbox over IMAP: an app password has no scopes to choose',

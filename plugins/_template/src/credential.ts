@@ -29,9 +29,11 @@ export const TEMPLATE_KEYS_PAGE = 'https://example.com/settings/api-keys';
 
 /**
  * The permissions of a key, as the service's page names them, each with the
- * tools it serves. Every tool is served by one (`definePlugin` checks), and
- * the connect page lists them with the tool titles. A service whose keys
- * carry no permission choice lists none, and `reach` says what a key opens.
+ * tools it serves: exactly what the tools use. Every tool is served by one,
+ * each serves at least one tool, and `read-write` names a tool that writes
+ * (`definePlugin` checks, from the tools' `examples`). A service whose keys
+ * carry no permission choice says so instead: no permission, and the
+ * guide's `noPermissionChoice: '<sentence>'`.
  */
 export const TEMPLATE_KEY_PERMISSIONS: readonly TokenPermission[] = [
   { name: 'Widgets', access: 'read', tools: [TOOL.listWidgets, TOOL.getWidget] },

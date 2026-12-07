@@ -74,7 +74,7 @@ describe('miro plugin — structural kit', () => {
 
 describe('miro credential — OAuth with a client the gateway registers itself', () => {
   test("Miro's MCP authorization server, PKCE, the MCP server as audience, two scopes", () => {
-    expect(miroPlugin.credential).toEqual({
+    expect(miroPlugin.credential).toMatchObject({
       kind: 'oauth2',
       authorizationUrl: MIRO_OAUTH.authorizationUrl,
       tokenUrl: MIRO_OAUTH.tokenUrl,

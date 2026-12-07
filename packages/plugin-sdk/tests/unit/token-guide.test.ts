@@ -51,8 +51,9 @@ describe('the token guide of an api-key credential', () => {
     expect(pluginIssues(withCredential(TOKEN))).toEqual([]);
   });
 
-  test('the guide covers every tool of the plugin, and only real ones', () => {
-    expect(pluginIssues(withGuide({ ...GUIDE, permissions: [GUIDE.permissions[0]] }))).toContain(
+  test('each permission names the tools that need it, and a tool no asked permission serves fails', () => {
+    const [list] = GUIDE.permissions;
+    expect(pluginIssues(withGuide({ ...GUIDE, permissions: [list] }))).toContain(
       "credential.guide.permissions: no permission serves 'acme__update_thing'",
     );
     const issues = pluginIssues(
@@ -71,8 +72,66 @@ describe('the token guide of an api-key credential', () => {
     );
   });
 
-  test('a service whose tokens carry no permission choice lists none', () => {
-    expect(pluginIssues(withGuide({ ...GUIDE, permissions: [] }))).toEqual([]);
+  test('a permission no tool uses is not asked', () => {
+    const permissions = [...GUIDE.permissions, { name: 'Billing', access: 'read', tools: [] }];
+    expect(pluginIssues(withGuide({ ...GUIDE, permissions }))).toEqual([
+      'credential.guide.permissions[2].tools: expected at least one tool: a permission no tool uses is not asked',
+    ]);
+  });
+
+  test('read-write only where a tool it names writes, as its samples classify', () => {
+    const examples = {
+      acme__list_things: [{ args: { space: 'blue' } }],
+      acme__update_thing: [{ args: { space: 'blue', thing_id: 't1', name: 'x' } }],
+    };
+    const readWriteForAReader = {
+      ...GUIDE,
+      permissions: [
+        { name: 'Things', access: 'read-write', tools: ['acme__list_things'] },
+        { name: 'Things', access: 'read-write', tools: ['acme__update_thing'] },
+      ],
+    };
+    expect(pluginIssues({ ...withGuide(readWriteForAReader), examples })).toEqual([
+      "credential.guide.permissions[0].access: 'read-write' but every tool it names only reads (their samples classify to no W slice): ask 'read'",
+    ]);
+    // One writing tool is enough to ask read-write; a tool without a sample is not judged.
+    const mixed = {
+      ...GUIDE,
+      permissions: [
+        {
+          name: 'Things',
+          access: 'read-write',
+          tools: ['acme__list_things', 'acme__update_thing'],
+        },
+      ],
+    };
+    expect(pluginIssues({ ...withGuide(mixed), examples })).toEqual([]);
+    expect(pluginIssues(withGuide(readWriteForAReader))).toEqual([]);
+  });
+
+  test('a service whose tokens carry no permission choice says so in so many words', () => {
+    const noPermissionChoice = 'A Railway token opens every project of its workspace.';
+    expect(pluginIssues(withGuide({ ...GUIDE, permissions: [], noPermissionChoice }))).toEqual([]);
+  });
+
+  test('an empty list of permissions is refused, and so is a no-choice without its sentence', () => {
+    expect(pluginIssues(withGuide({ ...GUIDE, permissions: [] }))).toEqual([
+      'credential.guide.permissions: expected the permissions the tools use, or noPermissionChoice saying the service offers none',
+    ]);
+    expect(pluginIssues(withGuide({ ...GUIDE, permissions: [], noPermissionChoice: ' ' }))).toEqual(
+      [
+        "credential.guide.noPermissionChoice: expected one sentence saying the service's token offers no choice",
+      ],
+    );
+    expect(
+      pluginIssues(withGuide({ ...GUIDE, noPermissionChoice: 'The key opens the whole account.' })),
+    ).toEqual(['credential.guide.noPermissionChoice: set only when the guide asks no permission']);
+  });
+
+  test('an installed 1.x build with an empty list and no sentence still loads; definePlugin refuses it', () => {
+    const built = withGuide({ ...GUIDE, permissions: [] });
+    expect(pluginIssues(built, 'load')).toEqual([]);
+    expect(pluginIssues(built)).toHaveLength(1);
   });
 
   test('every step is a sentence to act on, its page https, its command not empty', () => {

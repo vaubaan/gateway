@@ -35,7 +35,7 @@ export const outlookPlugin = definePlugin({
   iconColor: OUTLOOK_ICON_COLOR,
   resourceNoun: { one: 'mailbox', other: 'mailboxes' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.1.3',
+  version: '0.1.4',
   description:
     'Mail and calendar of a Microsoft 365 or Outlook.com account, through Microsoft Graph',
   summary:
@@ -61,7 +61,6 @@ export default outlookPlugin;
 export { classifyOutlook, slicesOf } from './classify.ts';
 export { NO_MAILBOX, readOutlookCall, resolveMailbox, type OutlookCall } from './call.ts';
 export {
-  REQUESTED_SCOPES,
   REQUIRED_PERMISSIONS,
   missingScopes,
   outlookCredential,

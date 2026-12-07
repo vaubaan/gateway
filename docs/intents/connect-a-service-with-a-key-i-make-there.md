@@ -36,3 +36,10 @@ requires: service, plugin
 delivers: my-first-governed-call-in-minutes
 anchors: apps/gateway/src/components/accounts/TokenGuide.tsx, packages/plugin-page/src/ServicePage.tsx, apps/gateway/tests/unit/app/token-guide.test.tsx, packages/plugin-page/tests/unit/service-page.test.tsx
 spec: ../spec/vaubaan-gateway-07-workflows.md#72-connect-an-account
+
+## Grant exactly the permissions the plugin's tools use
+
+status: implemented
+requires: service, plugin
+relieves: a-token-that-can-do-anything
+anchors: packages/plugin-sdk/src/credential-issues.ts, packages/plugin-sdk/src/define-plugin.ts, packages/plugin-sdk/tests/unit/token-guide.test.ts, packages/plugin-sdk/tests/unit/oauth-scopes.test.ts, plugins/supabase/src/credential.ts

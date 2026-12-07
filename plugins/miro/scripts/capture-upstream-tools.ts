@@ -31,7 +31,7 @@ import { mcpRequest } from '@vaubaan/plugin-sdk';
 import { toolDrift } from '../src/execute.ts';
 import { UPSTREAM_TOOL_LIST } from '../src/tools.ts';
 import { MIRO_MCP_SERVER, MIRO_MCP_URL, MIRO_OAUTH } from '../src/identity.ts';
-import { REQUIRED_SCOPES } from '../src/credential.ts';
+import { miroCredential } from '../src/credential.ts';
 
 const OUTPUT = new URL('../src/upstream-tools.json', import.meta.url);
 const WAIT_FOR_BROWSER_MS = 5 * 60_000;
@@ -105,7 +105,7 @@ async function main(): Promise<void> {
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
       token_endpoint_auth_method: 'client_secret_post',
-      scope: REQUIRED_SCOPES.join(' '),
+      scope: miroCredential.scopes.join(' '),
     });
     const clientId = String(client.client_id);
     const clientSecret = String(client.client_secret);
@@ -116,7 +116,7 @@ async function main(): Promise<void> {
       response_type: 'code',
       client_id: clientId,
       redirect_uri: redirectUri,
-      scope: REQUIRED_SCOPES.join(' '),
+      scope: miroCredential.scopes.join(' '),
       state,
       code_challenge: createHash('sha256').update(verifier).digest('base64url'),
       code_challenge_method: 'S256',

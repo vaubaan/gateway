@@ -24,19 +24,23 @@
  * 2026-12-03 of the registered-client ADR).
  */
 
-import type { OAuth2RegisteredClientSpec } from '@vaubaan/plugin-sdk';
+import type { OAuth2RegisteredClientSpec, OAuth2ScopeUse } from '@vaubaan/plugin-sdk';
 
-import { NOTION_OAUTH } from './identity.ts';
+import { NOTION_OAUTH, TOOL } from './identity.ts';
 
-/** The one scope Notion's MCP server offers to any client. */
-export const REQUIRED_SCOPES = ['default'] as const;
+/** What each scope asked is for: the tools it serves, or the sign-in. */
+const SCOPE_USES: readonly OAuth2ScopeUse[] = [
+  { name: 'default', access: 'read-write', tools: Object.values(TOOL) },
+];
 
 export const notionCredential: OAuth2RegisteredClientSpec = {
   kind: 'oauth2',
   authorizationUrl: NOTION_OAUTH.authorizationUrl,
   tokenUrl: NOTION_OAUTH.tokenUrl,
   clientRegistration: { registrationUrl: NOTION_OAUTH.registrationUrl },
-  scopes: REQUIRED_SCOPES,
+  // Notion offers no other scope: the consent page grants the person's whole workspace access.
+  scopes: SCOPE_USES.map((use) => use.name),
+  scopeUses: SCOPE_USES,
   pkce: true,
   // RFC 8707 : the MCP server is the audience of the token (MCP authorization, 2025-06-18).
   resourceIndicator: NOTION_OAUTH.resource,

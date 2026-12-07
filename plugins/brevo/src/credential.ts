@@ -22,7 +22,6 @@ import {
 
 import { request } from './execute.ts';
 import { API_KEY_FIELD } from './identity.ts';
-import { brevoTools } from './tools.ts';
 
 /** Where a person creates and deletes API keys. */
 export const BREVO_KEYS_PAGE = 'https://app.brevo.com/settings/keys/api';
@@ -56,7 +55,8 @@ export const brevoCredential: ApiKeyCredentialSpec = {
       grant: 'A v3 API key of the account',
       why: 'A Brevo API key reaches the whole account; this gateway holds each send by who it goes to, and each campaign behind its own permission.',
     },
-    permissions: [{ name: 'API key', access: 'read-write', tools: brevoTools.map((t) => t.name) }],
+    permissions: [],
+    noPermissionChoice: 'A Brevo API key has no permission to choose: it opens the whole account.',
     expiry: {
       kind: 'none',
       reason:

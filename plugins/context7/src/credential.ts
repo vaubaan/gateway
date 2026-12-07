@@ -62,6 +62,8 @@ export const context7CredentialSpec: ApiKeyCredentialSpec = {
       { do: 'Copy the key and paste it here.' },
     ],
     permissions: [],
+    noPermissionChoice:
+      "A Context7 API key has no permission to choose: it reaches what the teamspace's policies allow.",
     reach: {
       what: 'API key',
       grant:

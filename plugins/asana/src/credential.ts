@@ -76,8 +76,9 @@ export const asanaCredential: ApiKeyCredentialSpec = {
       },
       { do: 'Copy the token and paste it here; Asana shows it only once.' },
     ],
-    // A PAT has no scopes: it opens what the account opens.
     permissions: [],
+    noPermissionChoice:
+      'An Asana personal access token has no scopes: it opens what the account opens.',
     reach: {
       what: 'Projects',
       grant: 'Everything this Asana account can see; a personal access token has no scopes',

@@ -32,13 +32,27 @@ import { isList, isRecord } from './guards.ts';
 export const CREDENTIAL_SENTENCE_MAX_LENGTH = 300;
 
 /**
+ * What each tool does at the service, as its samples classify: `true` when one
+ * of them yields a `W` slice, `false` when they all only read. A tool absent
+ * from the map (no sample, or none that classifies) is not judged.
+ */
+export type ToolWrites = ReadonlyMap<string, boolean>;
+
+/**
  * Every issue of a plugin's `CredentialSpec`. `tools` are the tool names the
  * plugin answers for, its git remote's included (`declaredToolNames`) : the
- * permissions of a token guide must serve each of them.
+ * permissions of a token guide, and the scopes of an `oauth2` way, serve each
+ * of them and nothing else; `writes` says which tools write, so that a
+ * `read-write` grant is asked only for a tool that writes.
  */
-export function credentialSpecIssues(spec: CredentialSpec, tools: ReadonlySet<unknown>): string[] {
+export function credentialSpecIssues(
+  spec: CredentialSpec,
+  tools: ReadonlySet<unknown>,
+  writes: ToolWrites = new Map(),
+  rules: 'build' | 'load' = 'build',
+): string[] {
   const at = 'credential';
-  const issues = kindSpecIssues(spec);
+  const issues = kindSpecIssues(spec, tools, writes, rules);
   if (!isRecord(spec) || typeof spec.kind !== 'string') return issues;
   // The instructions are part of the contract (ADR
   // one-place-to-authorize-services-token-first, amended 2026-10-31).
@@ -52,7 +66,7 @@ export function credentialSpecIssues(spec: CredentialSpec, tools: ReadonlySet<un
     if (!isHttpsUrl(spec.createUrl)) {
       issues.push(`${at}.createUrl: expected the https URL of the token page`);
     }
-    issues.push(...guideIssues(spec.guide, tools, `${at}.guide`));
+    issues.push(...guideIssues(spec.guide, tools, writes, `${at}.guide`, rules));
     if (spec.alternatives !== undefined) {
       issues.push(...alternativesIssues(spec.alternatives, spec.fields, `${at}.alternatives`));
     }
@@ -214,7 +228,13 @@ function alternativesIssues(
  * this way of connecting can run: the page derives the permissions to grant
  * from it, so a tool nobody asked a permission for would fail at the service.
  */
-function guideIssues(guide: unknown, tools: ReadonlySet<unknown>, at: string): string[] {
+function guideIssues(
+  guide: unknown,
+  tools: ReadonlySet<unknown>,
+  writes: ToolWrites,
+  at: string,
+  rules: 'build' | 'load',
+): string[] {
   if (!isRecord(guide)) {
     return [`${at}: expected { steps, reach, permissions, expiry, docsUrl }`];
   }
@@ -223,7 +243,7 @@ function guideIssues(guide: unknown, tools: ReadonlySet<unknown>, at: string): s
     ...reachIssues(guide.reach, `${at}.reach`),
     ...expiryIssues(guide.expiry, `${at}.expiry`),
     ...(isHttpsUrl(guide.docsUrl) ? [] : [`${at}.docsUrl: expected an https URL`]),
-    ...permissionIssues(guide.permissions, tools, `${at}.permissions`),
+    ...permissionIssues(guide.permissions, guide.noPermissionChoice, tools, writes, at, rules),
   ];
 }
 
@@ -283,37 +303,150 @@ function expiryIssues(expiry: unknown, at: string): string[] {
   return [];
 }
 
-function permissionIssues(permissions: unknown, tools: ReadonlySet<unknown>, at: string): string[] {
+/**
+ * A guide asks exactly what the tools use (ADR
+ * one-place-to-authorize-services-token-first, amendment 2026-12-07): a list
+ * of permissions that serve every tool and nothing else, or, when the
+ * service's token carries no choice, no permission and `noPermissionChoice`
+ * saying so. An empty list alone says nothing and is refused.
+ */
+function permissionIssues(
+  permissions: unknown,
+  noChoice: unknown,
+  tools: ReadonlySet<unknown>,
+  writes: ToolWrites,
+  at: string,
+  rules: 'build' | 'load',
+): string[] {
   if (!isList(permissions)) {
-    return [`${at}: expected a list (empty when the token carries no choice)`];
+    return [`${at}.permissions: expected the permissions the tools use`];
   }
-  // A service whose tokens carry no permission choice (Railway) lists none.
-  if (permissions.length === 0) return [];
+  // A 1.x build listed none for a token without choice, and said nothing more.
+  if (rules === 'load' && permissions.length === 0) return [];
+  if (noChoice !== undefined) {
+    if (!isSentence(noChoice, CREDENTIAL_SENTENCE_MAX_LENGTH)) {
+      return [
+        `${at}.noPermissionChoice: expected one sentence saying the service's token offers no choice`,
+      ];
+    }
+    return permissions.length === 0
+      ? []
+      : [`${at}.noPermissionChoice: set only when the guide asks no permission`];
+  }
+  if (permissions.length === 0) {
+    return [
+      `${at}.permissions: expected the permissions the tools use, or noPermissionChoice saying the service offers none`,
+    ];
+  }
+  return grantIssues(permissions, tools, writes, `${at}.permissions`, 'permission', false);
+}
+
+/**
+ * The scopes of an `oauth2` way: a list of scope strings, each asked once,
+ * and `scopeUses` saying what each is for, one entry per scope: the tools it
+ * serves (`TokenPermission`'s shape) or the sign-in, with its reason
+ * (`SignInScope`); together they serve every tool.
+ */
+function scopeIssues(
+  scopes: unknown,
+  uses: unknown,
+  tools: ReadonlySet<unknown>,
+  writes: ToolWrites,
+): string[] {
+  if (!isList(scopes) || scopes.length === 0 || !scopes.every(isName)) {
+    return ['credential.scopes: expected the scopes the tools use, at least one'];
+  }
+  if (new Set(scopes).size !== scopes.length) {
+    return ['credential.scopes: a scope is asked twice'];
+  }
+  if (!isList(uses) || uses.length === 0) {
+    return [
+      'credential.scopeUses: expected what each scope is for, with its tools or its sign-in reason',
+    ];
+  }
+  const issues = grantIssues(uses, tools, writes, 'credential.scopeUses', 'scope', true);
+  const said = uses.map((use) => (isRecord(use) ? use.name : undefined));
+  for (const scope of scopes) {
+    if (!said.includes(scope))
+      issues.push(`credential.scopeUses: nothing says what '${scope}' is for`);
+  }
+  for (const name of said) {
+    if (typeof name === 'string' && !scopes.includes(name)) {
+      issues.push(`credential.scopeUses: '${name}' is not a scope of credential.scopes`);
+    }
+  }
+  return issues;
+}
+
+/**
+ * What a list of permissions or scopes holds: each names real tools in the
+ * closed access set (or, for a scope, why the sign-in needs it), `read-write`
+ * only when one of its tools writes, no tool left unserved.
+ */
+function grantIssues(
+  grants: readonly unknown[],
+  tools: ReadonlySet<unknown>,
+  writes: ToolWrites,
+  at: string,
+  what: 'permission' | 'scope',
+  signInAllowed: boolean,
+): string[] {
   const issues: string[] = [];
   const served = new Set<unknown>();
-  permissions.forEach((permission, i) => {
+  const names = new Set<string>();
+  grants.forEach((grant, i) => {
     const where = `${at}[${i}]`;
-    if (!isRecord(permission)) {
+    if (!isRecord(grant)) {
       issues.push(`${where}: expected { name, access, tools }`);
       return;
     }
-    if (!isName(permission.name)) issues.push(`${where}.name: expected the service's name`);
-    if (!(TOKEN_PERMISSION_ACCESS as readonly unknown[]).includes(permission.access)) {
-      issues.push(`${where}.access: expected one of ${TOKEN_PERMISSION_ACCESS.join(' | ')}`);
-    }
-    if (!isList(permission.tools) || permission.tools.length === 0) {
-      issues.push(`${where}.tools: expected at least one tool`);
+    if (!isName(grant.name)) issues.push(`${where}.name: expected the service's name`);
+    if (signInAllowed && grant.signIn !== undefined) {
+      if (typeof grant.name === 'string' && names.has(grant.name)) {
+        issues.push(`${where}.name: '${grant.name}' is asked twice`);
+      }
+      if (typeof grant.name === 'string') names.add(grant.name);
+      if (grant.tools !== undefined || grant.access !== undefined) {
+        issues.push(`${where}: a sign-in scope names no tool and no access`);
+      }
+      if (!isSentence(grant.signIn, CREDENTIAL_SENTENCE_MAX_LENGTH)) {
+        issues.push(`${where}.signIn: expected one sentence saying what the sign-in needs it for`);
+      }
       return;
     }
-    for (const tool of permission.tools) {
-      if (!tools.has(tool))
+    if (what === 'scope' && typeof grant.name === 'string') {
+      if (names.has(grant.name)) issues.push(`${where}.name: '${grant.name}' is asked twice`);
+      names.add(grant.name);
+    }
+    if (!(TOKEN_PERMISSION_ACCESS as readonly unknown[]).includes(grant.access)) {
+      issues.push(`${where}.access: expected one of ${TOKEN_PERMISSION_ACCESS.join(' | ')}`);
+    }
+    if (!isList(grant.tools) || grant.tools.length === 0) {
+      issues.push(
+        signInAllowed
+          ? `${where}.tools: expected at least one tool, or { name, signIn } for a scope the sign-in needs`
+          : `${where}.tools: expected at least one tool: a ${what} no tool uses is not asked`,
+      );
+      return;
+    }
+    for (const tool of grant.tools) {
+      if (!tools.has(tool)) {
         issues.push(`${where}.tools: '${String(tool)}' is not a tool of this plugin`);
+      }
       served.add(tool);
+    }
+    if (
+      grant.access === 'read-write' &&
+      grant.tools.every((tool) => typeof tool === 'string' && writes.get(tool) === false)
+    ) {
+      issues.push(
+        `${where}.access: 'read-write' but every tool it names only reads (their samples classify to no W slice): ask 'read'`,
+      );
     }
   });
   for (const tool of tools) {
     if (typeof tool === 'string' && !served.has(tool)) {
-      issues.push(`${at}: no permission serves '${tool}'`);
+      issues.push(`${at}: no ${what} serves '${tool}'`);
     }
   }
   return issues;
@@ -323,7 +456,12 @@ export function isSentence(x: unknown, max: number): x is string {
   return typeof x === 'string' && x.trim().length > 0 && x.length <= max;
 }
 
-function kindSpecIssues(spec: CredentialSpec): string[] {
+function kindSpecIssues(
+  spec: CredentialSpec,
+  tools: ReadonlySet<unknown>,
+  writes: ToolWrites,
+  rules: 'build' | 'load',
+): string[] {
   if (!spec || typeof spec !== 'object') return ['credential: missing CredentialSpec'];
   if (typeof spec.kind !== 'string' || !isCredentialKind(spec.kind)) {
     return [`credential.kind: expected one of ${CREDENTIAL_KINDS.join(' | ')}`];
@@ -337,7 +475,7 @@ function kindSpecIssues(spec: CredentialSpec): string[] {
         issues.push('credential.fields: an api-key spec needs at least one secret field');
       break;
     case 'oauth2':
-      issues.push(...oauth2Issues(spec));
+      issues.push(...oauth2Issues(spec, tools, writes, rules));
       break;
     case 'ssh-key':
       if (spec.algorithm !== 'ed25519')
@@ -380,7 +518,12 @@ const REGISTERED_CLIENT_ONLY_FIELDS = [
  * google-calendar-through-an-oauth-broker D3): `clientRegistration` (the gateway
  * registers itself) or `broker` (the client is an OAuth broker's).
  */
-function oauth2Issues(spec: OAuth2CredentialSpec): string[] {
+function oauth2Issues(
+  spec: OAuth2CredentialSpec,
+  tools: ReadonlySet<unknown>,
+  writes: ToolWrites,
+  rules: 'build' | 'load',
+): string[] {
   const record = spec as unknown as Record<string, unknown>;
   const hasBroker = record.broker !== undefined;
   const hasRegistration = record.clientRegistration !== undefined;
@@ -388,7 +531,9 @@ function oauth2Issues(spec: OAuth2CredentialSpec): string[] {
     return ['credential: declare one client source, clientRegistration or broker, not both'];
   }
   const issues: string[] = [];
-  if (!Array.isArray(spec.scopes)) issues.push('credential.scopes: expected a list (may be empty)');
+  // A 1.x build lists its scopes and says nothing of what each is for.
+  if (rules === 'build') issues.push(...scopeIssues(spec.scopes, record.scopeUses, tools, writes));
+  else if (!Array.isArray(spec.scopes)) issues.push('credential.scopes: expected a list');
   if (hasBroker) {
     const broker: unknown = record.broker;
     if (

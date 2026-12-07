@@ -118,7 +118,7 @@ No tool reaches the fallback (`fallbackHits` is empty in `plugin.test.ts`).
 ## 6. Credential, discovery, execution, tests
 
 - **Credential**: `api-key`, field `personal_access_token`, pattern `^\S{20,512}$` (Asana: treat
-  tokens as opaque). `permissions: []` (a PAT has no scopes); expiry `none` (PATs are "persistent by
+  tokens as opaque). `permissions: []` with `noPermissionChoice` (a PAT has no scopes); expiry `none` (PATs are "persistent by
   default"). `verify` reads `GET /users/me?opt_fields=name,email,workspaces.name`: account
   `name (email)`, a `CredentialRefusal` when the account belongs to no workspace. Revocation by the
   gateway: none (a pasted token); `manualRevocation` names the developer console.

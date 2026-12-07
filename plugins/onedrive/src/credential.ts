@@ -11,27 +11,35 @@
  * and never sees the refresh token.
  */
 
-import type { OAuth2BrokeredSpec } from '@vaubaan/plugin-sdk';
+import type { OAuth2BrokeredSpec, OAuth2ScopeUse } from '@vaubaan/plugin-sdk';
 
-import { BROKER_PROVIDER, SCOPES } from './identity.ts';
+import { BROKER_PROVIDER, SCOPES, TOOL } from './identity.ts';
 
-/** Every scope asked, in the order the consent screen lists them. */
-export const REQUESTED_SCOPES = [
-  SCOPES.openid,
-  SCOPES.email,
-  SCOPES.profile,
-  SCOPES.offlineAccess,
-  SCOPES.userRead,
-  SCOPES.filesReadWrite,
-] as const;
-
-/** The Graph permissions the tools need; the OpenID scopes are not compared. */
+/** The Graph permissions `missingScopes` compares; the OpenID scopes are not compared. */
 export const REQUIRED_PERMISSIONS = [SCOPES.userRead, SCOPES.filesReadWrite] as const;
+
+/** What each scope asked is for: the tools it serves, or the sign-in. */
+const SCOPE_USES: readonly OAuth2ScopeUse[] = [
+  { name: SCOPES.openid, signIn: 'Microsoft answers an ID token, which names the account.' },
+  { name: SCOPES.email, signIn: 'The ID token names the account by its e-mail address.' },
+  {
+    name: SCOPES.profile,
+    signIn: 'The ID token carries the sign-in name, which names an account without an address.',
+  },
+  { name: SCOPES.offlineAccess, signIn: 'Microsoft answers a refresh token only for it.' },
+  { name: SCOPES.userRead, signIn: 'GET /me names the drive the account connects.' },
+  {
+    name: SCOPES.filesReadWrite,
+    access: 'read-write',
+    tools: [TOOL.listFolder, TOOL.searchFiles, TOOL.readFile, TOOL.uploadFile, TOOL.createFolder],
+  },
+];
 
 export const oneDriveCredential: OAuth2BrokeredSpec = {
   kind: 'oauth2',
   broker: { provider: BROKER_PROVIDER },
-  scopes: REQUESTED_SCOPES,
+  scopes: SCOPE_USES.map((use) => use.name),
+  scopeUses: SCOPE_USES,
 };
 
 const GRAPH_RESOURCE_PREFIX = 'https://graph.microsoft.com/';

@@ -30,8 +30,8 @@ export function guideText(
 }
 
 /**
- * A complete `api-key` way over `fields` : a guide without permission choice
- * (so it covers any tool list) and a check at paste that names no account
+ * A complete `api-key` way over `fields` : a guide whose service offers no
+ * permission choice (so it covers any tool list) and a check at paste that names no account
  * and reads no expiry. For fixtures only; a shipped plugin writes its own.
  */
 export function apiKeyCredentialFixture(
@@ -51,6 +51,7 @@ export function apiKeyCredentialFixture(
         why: 'Each mission narrows what an agent may do.',
       },
       permissions: [],
+      noPermissionChoice: 'The key opens the whole account: the service offers no narrower one.',
       expiry: { kind: 'none', reason: 'Delete the key at the service to end the account.' },
       docsUrl: 'https://service.example.com/docs/keys',
     },

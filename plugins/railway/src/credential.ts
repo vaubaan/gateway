@@ -90,6 +90,8 @@ export const railwayCredential: ApiKeyCredentialSpec = {
       { do: 'Copy the token and paste it here. Railway shows it once.' },
     ],
     permissions: [],
+    noPermissionChoice:
+      'A Railway workspace token has no permission to choose: it opens everything its workspace allows.',
     reach: {
       what: 'Workspace',
       grant:

@@ -28,7 +28,7 @@ export const brevoPlugin = definePlugin({
   iconColor: BREVO_ICON_COLOR,
   resourceNoun: { one: 'domain or list', other: 'domains and lists' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.1.0',
+  version: '0.1.1',
   description:
     'Brevo email through its API v3: transactional emails held by who they go to, batches, contact lists and their contacts, and email campaigns drafted then sent. No SMS, no WhatsApp.',
   summary:

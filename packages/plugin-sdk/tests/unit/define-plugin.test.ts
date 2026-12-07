@@ -11,12 +11,20 @@ import {
   CredentialKindMismatch,
   expectCredentialKind,
   isBrokeredSpec,
+  type OAuth2ScopeUse,
 } from '../../src/credential.ts';
 import { PluginRegistry, PluginRegistryError } from '../../src/registry.ts';
 import { RETIRED_PRESETS_ISSUE } from '../../src/catalog-rules.ts';
 import { PluginAssertionError, assertPluginWellFormed } from '../../src/testing/assertions.ts';
 import { apiKeyCredentialFixture } from '../../src/testing/guide.ts';
 import { acmePlugin } from '../fixtures/acme/acme-plugin.ts';
+
+/** The scopes an oauth2 Acme asks: one per tool, as the scope rules want. */
+const ACME_SCOPE_USES: readonly OAuth2ScopeUse[] = [
+  { name: 'things:read', access: 'read', tools: ['acme__list_things'] },
+  { name: 'things:write', access: 'read-write', tools: ['acme__update_thing'] },
+];
+const ACME_SCOPES = ACME_SCOPE_USES.map((use) => use.name);
 
 describe('definePlugin', () => {
   test('the fixture is well-formed and frozen', () => {
@@ -298,7 +306,8 @@ describe('definePlugin', () => {
         kind: 'oauth2',
         authorizationUrl: 'https://auth.example/authorize',
         tokenUrl: 'https://auth.example/token',
-        scopes: ['read'],
+        scopes: ACME_SCOPES,
+        scopeUses: ACME_SCOPE_USES,
         pkce: true,
         clientAuthMethod: 'client_secret_basic',
         refreshable: true,
@@ -339,7 +348,8 @@ describe('definePlugin', () => {
           kind: 'oauth2',
           authorizationUrl: 'https://auth.example/authorize',
           tokenUrl: 'https://auth.example/token',
-          scopes: ['read'],
+          scopes: ACME_SCOPES,
+          scopeUses: ACME_SCOPE_USES,
           pkce: true,
           clientAuthMethod: 'client_secret_basic',
           refreshable: true,
@@ -359,7 +369,12 @@ describe('definePlugin', () => {
     const brokered = (credential: Record<string, unknown>): ServicePlugin =>
       ({
         ...acmePlugin,
-        credential: { kind: 'oauth2', scopes: ['read'], ...credential },
+        credential: {
+          kind: 'oauth2',
+          scopes: ACME_SCOPES,
+          scopeUses: ACME_SCOPE_USES,
+          ...credential,
+        },
       }) as unknown as ServicePlugin;
     expect(pluginIssues(brokered({ broker: { provider: 'google' } }))).toEqual([]);
     expect(pluginIssues(brokered({ broker: { provider: 'Google' } }))).toEqual([
@@ -389,9 +404,9 @@ describe('definePlugin', () => {
       'credential.tokenUrl: a brokered spec leaves it to the broker',
       'credential.refreshable: a brokered spec leaves it to the broker',
     ]);
-    expect(isBrokeredSpec({ kind: 'oauth2', broker: { provider: 'google' }, scopes: [] })).toBe(
-      true,
-    );
+    expect(
+      isBrokeredSpec({ kind: 'oauth2', broker: { provider: 'google' }, scopes: [], scopeUses: [] }),
+    ).toBe(true);
   });
 
   test('a plugin that still declares tokenHandouts is refused: no tool hands a token', () => {
@@ -541,7 +556,8 @@ describe('definePlugin', () => {
         kind: 'oauth2',
         authorizationUrl: 'http://insecure.example/authorize',
         tokenUrl: 'https://auth.example/token',
-        scopes: ['read'],
+        scopes: ACME_SCOPES,
+        scopeUses: ACME_SCOPE_USES,
         pkce: false,
         clientAuthMethod: 'none',
         refreshable: true,

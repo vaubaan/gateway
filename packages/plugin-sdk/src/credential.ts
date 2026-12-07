@@ -51,8 +51,12 @@ export type TokenPermissionAccess = (typeof TOKEN_PERMISSION_ACCESS)[number];
 
 /**
  * One permission (GitHub "Contents", Supabase "Database") the person ticks
- * when they create the token, with the tools of the plugin it serves. The
- * connect page lists these; nothing about permissions is written in the page.
+ * when they create the token, or one OAuth scope the sign-in asks, with the
+ * tools of the plugin it serves. The connect page lists these; nothing about
+ * permissions is written in the page. A plugin asks exactly what its tools
+ * use (`definePlugin`): no permission without a tool, no tool without a
+ * permission, and `read-write` only when one of its tools writes (a sample
+ * of `examples` classifies to a `W` slice).
  */
 export interface TokenPermission {
   /** The permission's name as the service's token page shows it. */
@@ -60,6 +64,29 @@ export interface TokenPermission {
   readonly access: TokenPermissionAccess;
   /** Tools of the plugin that need it ; at least one. */
   readonly tools: readonly string[];
+}
+
+/**
+ * An OAuth scope no tool calls with, that the sign-in itself needs
+ * (`offline_access`: the refresh token; `openid`, `email`: the ID token that
+ * names the account; Microsoft's `User.Read`: the `/me` that names the
+ * mailbox). `signIn` says what for, in one sentence.
+ */
+export interface SignInScope {
+  readonly name: string;
+  readonly signIn: string;
+}
+
+/**
+ * What one scope of an `oauth2` way is for: the tools it serves at the access
+ * they need (`TokenPermission`), or what the sign-in needs it for
+ * (`SignInScope`). `scopeUses` holds one per scope of `scopes`.
+ */
+export type OAuth2ScopeUse = TokenPermission | SignInScope;
+
+/** Whether a scope serves the sign-in rather than a tool. */
+export function isSignInScope(use: OAuth2ScopeUse): use is SignInScope {
+  return 'signIn' in use;
 }
 
 /**
@@ -169,14 +196,17 @@ export function screenshotSourceHost(screenshot: Pick<Screenshot, 'source'>): st
 
 /**
  * How wide the grant is at the service (ADR
- * one-place-to-authorize-services-token-first, amendment 2026-10-31): the
- * person grants the widest the service offers for what this account
- * connects, once, and each mission narrows it — except where the token picks
- * the resources it reaches
- * (amendment 2026-11-13: GitHub asks for the repositories the missions will
- * use), and where the key has alternatives, listed narrowest first
- * (amendment 2026-11-14: a key per project keeps a leak or a mistake inside
- * it). The connect page shows it above the steps.
+ * one-place-to-authorize-services-token-first, amendments 2026-10-31 and
+ * 2026-12-07): over resources, the person grants the widest the service
+ * offers for what this account connects (every zone, every project), once,
+ * and each mission narrows it — except where the token picks the resources
+ * it reaches (amendment 2026-11-13: GitHub asks for the repositories the
+ * missions will use), and where the key has alternatives, listed narrowest
+ * first (amendment 2026-11-14: a key per project keeps a leak or a mistake
+ * inside it). Over permissions, never wider than the tools use: the guide's
+ * `permissions`, best effort: where the narrow grant means ticking permissions one
+ * by one, the coarser grant the service offers, said in one line. The connect page
+ * shows it above the steps.
  */
 export interface TokenReach {
   /** What the token reaches, in the service's words: "Repository access", "Zone Resources". */
@@ -219,12 +249,19 @@ export interface TokenGuide {
   /** How wide to grant, and why wide. */
   readonly reach: TokenReach;
   /**
-   * The permissions to grant. Every tool of the plugin that this way of
-   * connecting can run is served by at least one of them (`definePlugin`).
-   * Empty when the service's token carries no permission choice (`reach`
-   * then says what it opens).
+   * The permissions to grant, exactly what the tools use: every tool of the
+   * plugin that this way of connecting can run is served by at least one of
+   * them, and each serves at least one tool (`definePlugin`). Empty only
+   * with `noPermissionChoice`.
    */
   readonly permissions: readonly TokenPermission[];
+  /**
+   * Set, with empty `permissions`, when the service's token carries no
+   * permission choice (a Railway token, a Gmail app password): said in so
+   * many words, never by an empty list alone. The sentence the guide shows:
+   * what the token opens, and that the service offers nothing narrower.
+   */
+  readonly noPermissionChoice?: string;
   readonly expiry: TokenExpiry;
   /** The service's documentation of this kind of token (https). */
   readonly docsUrl: string;
@@ -353,8 +390,10 @@ export interface OAuth2BrokeredSpec {
   readonly broker: OAuth2Broker;
   /** Never set on this variant: one client source per spec. */
   readonly clientRegistration?: never;
-  /** The scopes the broker asks the service for: the narrowest the tools need. */
+  /** The scopes the broker asks the service for: exactly what the tools use. */
   readonly scopes: readonly string[];
+  /** What each scope of `scopes` is for: the tools it serves, or the sign-in (`definePlugin`). */
+  readonly scopeUses: readonly OAuth2ScopeUse[];
 }
 
 /**
@@ -394,7 +433,10 @@ export interface OAuth2RegisteredClientSpec {
   readonly clientRegistration: OAuth2ClientRegistration;
   /** Never set on this variant: one client source per spec. */
   readonly broker?: never;
+  /** The scopes asked: exactly what the tools use. */
   readonly scopes: readonly string[];
+  /** What each scope of `scopes` is for: the tools it serves, or the sign-in (`definePlugin`). */
+  readonly scopeUses: readonly OAuth2ScopeUse[];
   /** RFC 7636. Always true for a public client (`clientAuthMethod: 'none'`). */
   readonly pkce: boolean;
   /**

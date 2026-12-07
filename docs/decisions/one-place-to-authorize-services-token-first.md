@@ -367,3 +367,18 @@ gateway, and a Workspace Owner still shares each page.
 #### A public OAuth connection or a personal access token on the REST API
 
 They act as the person, as MCP does, and still cannot tell a teamspace from Private.
+
+## Amendment 2026-12-07: exactly the permissions the tools use
+
+The 2026-10-31 amendment asked for the widest grant, permissions included ("every permission the
+plugin's tools use, a secret key rather than a restricted one"). The owner narrows it: breadth over
+what the account reaches (every repository, zone or project the person picks) stays whole, each
+mission being the narrowing; a plugin asks no permission its tools do not use, read or read-write
+as the tools' samples classify. Best effort, never a chore for the person who connects: where the
+narrow grant means ticking permissions one by one (a Stripe restricted key, Supabase's rows), the
+guide asks the coarser grant the service offers and says why in one line, and a creation link the
+service can pre-fill is used. `definePlugin` refuses a permission or scope no tool uses, a tool no
+permission serves, a `read-write` no writing tool needs, and an empty list: a service without choice
+says so (`noPermissionChoice`); an OAuth scope the sign-in alone needs gives its reason (`signIn`). These rules bind a
+build; a host loads an installed 1.x plugin under the rules of its own SDK until the catalog is
+rebuilt on SDK 3.0, whose close-out removes that tolerance.

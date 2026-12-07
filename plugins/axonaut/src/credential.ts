@@ -67,8 +67,9 @@ export const axonautCredential: ApiKeyCredentialSpec = {
       grant: 'The whole Axonaut account, as this user, with every right of the user in Axonaut',
       why: 'An Axonaut key has no scope to choose; this gateway gives a mission only the permissions it names, call by call, and a mission reaches only this account.',
     },
-    // An Axonaut key carries no permission choice: it opens what its user may do.
     permissions: [],
+    noPermissionChoice:
+      'An Axonaut API key has no permission to choose: it opens what its user may do.',
     expiry: {
       kind: 'none',
       reason:

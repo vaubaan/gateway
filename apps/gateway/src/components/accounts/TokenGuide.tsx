@@ -3,7 +3,8 @@
  * declaration (`ConnectableService.guide`): how wide to grant and why, the
  * steps with their menu paths (highlighted chips), pages, commands and
  * screenshots (a figure with its provenance line), the token page, who knows the expiry
- * and the service's documentation (step 1); the permissions to tick, each with
+ * and the service's documentation (step 1), or the plugin's sentence when the
+ * service's token offers no permission choice; the permissions to tick, each with
  * its access (step 2) — not the tools they serve: the person is configuring a
  * service here, not reading the detail of what each permission is for. The connect page adds the last step, the
  * form. Nothing about a service is written here; the frame's words are
@@ -205,6 +206,12 @@ export function TokenGuide({
           >
             {guide.reach.why}
           </Callout>
+        )}
+        {/* A service whose token offers no permission choice says so, in the plugin's words. */}
+        {guide.noChoice && (
+          <Hint>
+            <span data-testid="token-no-choice">{guide.noChoice}</span>
+          </Hint>
         )}
         <Steps steps={panelSteps(service.alternatives, guide.steps)} service={serviceName} />
         {service.createUrl && (

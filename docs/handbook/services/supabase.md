@@ -108,7 +108,7 @@ labelled `preview` by the plugin.
 
 - A Management API **personal access token** (`sbp_…`), scoped (a "Legacy" token has full account
   access). The guide asks for Resource access › Project with the projects the missions will use and
-  the Full access preset; the person picks Expires in, which the gateway cannot read back. Each
+  only the permissions listed, each at its access; the person picks Expires in, which the gateway cannot read back. Each
   permission carries Supabase's own name (token screen and personal-access-tokens guide, read
   2026-12-02): Projects (account-wide) (discovery's `GET /v1/projects`), Project settings, API keys,
   API key secrets (the data plane reads the service role key), Database, Migrations, Development

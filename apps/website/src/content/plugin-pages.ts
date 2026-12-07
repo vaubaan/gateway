@@ -348,6 +348,7 @@ function connectMarkdown(plugin: PluginInfo, c: CredentialInfo): string[] {
   } else if (c.steps.length > 0) {
     lines.push(...c.steps.flatMap((step, i) => stepMarkdown(step, i + 1)), '');
   }
+  if (c.noChoice) lines.push(text(c.noChoice), '');
   if (c.permissions.length > 0) {
     lines.push(
       markdownTable(

@@ -251,6 +251,7 @@ describe('gmail credential spec — an app password over IMAP', () => {
     expect(text).toMatch(/IMAP is on/);
     expect(text).toMatch(/no scopes/);
     expect(spec.guide.permissions).toEqual([]);
+    expect(spec.guide.noPermissionChoice).toMatch(/no scopes to choose/);
     expect(spec.guide.expiry.kind).toBe('none');
   });
 

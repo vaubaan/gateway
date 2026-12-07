@@ -331,6 +331,9 @@ describe('sdkInRange', () => {
     expect(sdkInRange('1.0.0', '^0.9.3')).toBe(false);
     expect(sdkInRange('1.0.0', '^1.1.0')).toBe(false);
     expect(sdkInRange('2.0.0', '^0.9.4', '2.0.0')).toBe(false);
+    // Amendment 2026-12-07: a 2.x host runs a 1.x build, a 1.x host a 2.x one.
+    expect(sdkInRange('2.0.0', '^0.9.4 || ^1.2.0')).toBe(true);
+    expect(sdkInRange('1.2.0', '^0.9.4 || ^1.0.0 || ^2.0.0')).toBe(true);
     expect(sdkInRange('1.0.0', 'not a range')).toBe(false);
   });
 });

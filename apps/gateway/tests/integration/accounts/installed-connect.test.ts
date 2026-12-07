@@ -34,11 +34,13 @@ const CALENDAR: OAuth2BrokeredSpec = {
     'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
     'https://www.googleapis.com/auth/calendar.events',
   ],
+  scopeUses: [],
 };
 const OUTLOOK: OAuth2BrokeredSpec = {
   kind: 'oauth2',
   broker: { provider: 'microsoft' },
   scopes: ['User.Read', 'Mail.ReadWrite', 'Calendars.ReadWrite'],
+  scopeUses: [],
 };
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
 const GOOGLE_REVOKE = 'https://oauth2.googleapis.com/revoke';

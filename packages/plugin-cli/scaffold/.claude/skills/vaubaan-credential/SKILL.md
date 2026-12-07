@@ -31,7 +31,10 @@ environment, never sees an OAuth client secret. One way of connecting per plugin
      - `steps`: `{ do, path?, url?, code? }`, one imperative sentence each, in order, the last one at
        the paste; the menus to follow in `path`, in the service's own labels;
      - `reach: { what, grant, why }`: the grant the human chose and why (each mission narrows it);
-     - `permissions`: `{ name, access, tools }` as the service's page names them, every tool in one;
+     - `permissions`: `{ name, access, tools }` as the service's page names them, exactly what the
+       tools use: every tool in one, none without a tool, `read-write` only for a tool whose
+       samples write; `[]` with `noPermissionChoice: '<sentence>'` beside it when the service's
+       token offers no choice;
      - `expiry`: `{ kind: 'service-reports' }` when `verify` reads it, `{ kind: 'person-types',
        recommendedDays }` when the person picks it, `{ kind: 'none', reason }` otherwise;
      - `docsUrl`: the service's page on this kind of token.
@@ -40,8 +43,9 @@ environment, never sees an OAuth client secret. One way of connecting per plugin
      the missions first, and says why in `reach.why`.
    - `oauth2`: only when the service has no key a person can make **and** registers clients
      dynamically (`clientRegistration.registrationUrl`), or through an OAuth broker the instance is
-     enrolled with (`broker: { provider }` and `scopes`, nothing else). Set `refreshable: true` when
-     the token endpoint issues refresh tokens.
+     enrolled with (`broker: { provider }`, `scopes` and `scopeUses`, nothing else). `scopeUses`
+     says what each scope is for: `{ name, access, tools }`, or `{ name, signIn: '<what for>' }` for
+     one the sign-in alone needs (`offline_access`). Set `refreshable: true` when the token endpoint issues refresh tokens.
 4. Write `verify(ctx)`: one call to the service's "who am I" endpoint through the same `request`
    helper `execute` uses (in `src/execute.ts`; set its authentication header to what the service
    expects). Return `{ account, expiresAt }`: the name the token acts as, the expiry when the
@@ -65,9 +69,10 @@ Show the human, in a few lines:
 
 - the kinds of credential the service offers, and the one you propose (the simplest a person can
   make, never an OAuth app or a service account when a pasted key does the job);
-- the grant you propose: the widest the service offers for what the account connects, since every
-  mission narrows it; or, where a key can be confined to one project, the narrow one first;
-- the permissions to tick, each with the tools it serves;
+- the grant you propose: every resource the service offers for what the account connects, since
+  every mission narrows it; or, where a key can be confined to one project, the narrow one first;
+- the permissions to tick, exactly what the tools use, each with the tools it serves (a restricted
+  key when the service offers one that covers every tool);
 - the expiry you recommend.
 
 Ask them to choose. Write what they chose. Never ask for, store or print a real token.

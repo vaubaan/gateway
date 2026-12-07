@@ -35,7 +35,7 @@ export const miroPlugin = definePlugin({
   iconColor: MIRO_ICON_COLOR,
   resourceNoun: { one: 'board', other: 'boards' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.5.4',
+  version: '0.5.5',
   description:
     "Miro boards through Miro's own MCP server: read and draw on boards, tables, comments, prototypes — one resource per board.",
   summary:
@@ -74,7 +74,7 @@ export {
 export { slicesOf } from './classify.ts';
 export { EXAMPLE_BOARD, EXAMPLE_OTHER_BOARD, miroExamples } from './examples.ts';
 export { createdMiroResources } from './created.ts';
-export { REQUIRED_SCOPES, miroCredential } from './credential.ts';
+export { miroCredential } from './credential.ts';
 export {
   DISCOVERY_PAGE_SIZE,
   MAX_DISCOVERED_BOARDS,

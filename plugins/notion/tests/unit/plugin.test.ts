@@ -111,6 +111,10 @@ describe('notion credential — OAuth with a client the gateway registers itself
       refreshable: true,
       revocation: { url: 'https://mcp.notion.com/token' },
     });
+    // The one scope Notion offers, serving every tool.
+    expect(spec.scopeUses).toEqual([
+      { name: 'default', access: 'read-write', tools: notionPlugin.tools.map((t) => t.name) },
+    ]);
     expect(notionPlugin.manualRevocation).toMatch(/Vaubaan Gateway/);
   });
 });

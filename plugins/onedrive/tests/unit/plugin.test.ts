@@ -68,7 +68,7 @@ describe('onedrive plugin — structural kit', () => {
 
 describe('onedrive credential', () => {
   test('signed in at "microsoft": the OpenID scopes, offline access, User.Read and Files.ReadWrite', () => {
-    expect(oneDrivePlugin.credential).toEqual({
+    expect(oneDrivePlugin.credential).toMatchObject({
       kind: 'oauth2',
       broker: { provider: 'microsoft' },
       scopes: [

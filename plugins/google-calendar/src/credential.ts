@@ -12,17 +12,38 @@
  * Calendar scopes are "sensitive", not "restricted", at Google.
  */
 
-import type { OAuth2BrokeredSpec } from '@vaubaan/plugin-sdk';
+import type { OAuth2BrokeredSpec, OAuth2ScopeUse } from '@vaubaan/plugin-sdk';
 
-import { BROKER_PROVIDER, SCOPES } from './identity.ts';
+import { BROKER_PROVIDER, SCOPES, TOOL } from './identity.ts';
 
 /** The two scopes the tools need, and nothing else (never the full `calendar` scope). */
 export const REQUIRED_SCOPES = [SCOPES.calendarListRead, SCOPES.events] as const;
 
+/** What each scope asked is for: the tools it serves, or the sign-in. */
+const SCOPE_USES: readonly OAuth2ScopeUse[] = [
+  { name: SCOPES.calendarListRead, access: 'read', tools: [TOOL.listCalendars] },
+  {
+    name: SCOPES.events,
+    access: 'read-write',
+    tools: [
+      TOOL.listEvents,
+      TOOL.searchEvents,
+      TOOL.getEvent,
+      // Google's free/busy query accepts the events scope.
+      TOOL.suggestTime,
+      TOOL.createEvent,
+      TOOL.updateEvent,
+      TOOL.deleteEvent,
+      TOOL.respondToEvent,
+    ],
+  },
+];
+
 export const googleCalendarCredential: OAuth2BrokeredSpec = {
   kind: 'oauth2',
   broker: { provider: BROKER_PROVIDER },
-  scopes: REQUIRED_SCOPES,
+  scopes: SCOPE_USES.map((use) => use.name),
+  scopeUses: SCOPE_USES,
 };
 
 /** What a person reads for each required scope, on Google's consent screen terms. */

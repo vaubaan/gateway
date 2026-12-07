@@ -57,7 +57,7 @@ export const vercelPlugin = definePlugin({
   icon: VERCEL_ICON,
   iconColor: VERCEL_ICON_COLOR,
   resourceNoun: { one: 'project', other: 'projects' },
-  version: '4.4.1',
+  version: '4.4.2',
   description:
     'Runtime hosting plane — projects, deployments, logs, env vars, custom domains, firewall, preview comments.',
   summary:

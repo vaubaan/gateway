@@ -41,3 +41,12 @@ have moved, and an instance cannot choose its gateway's upgrade date.
 
 It carries the former `provider` words into a stable contract for pins no catalog version needs:
 every catalog version is built at 0.9.4 or later.
+
+## Amendment 2026-12-07: 2.0 keeps the contract
+
+SDK 2.0 is a major for plugin authors only: `definePlugin` refuses a permission or scope no tool
+uses, and an `oauth2` way needs `scopeUses` (intent connect-a-service-with-a-key-i-make-there,
+"Grant exactly the permissions the plugin's tools use"). What a host reads of a build stays: a
+guide's `permissions` stay a list (`noPermissionChoice` is added beside it) and `scopes` stay
+strings. `SDK_CONTRACT_SINCE` stays 0.9.4, and a 2.x build declares
+`^0.9.4 || ^1.0.0 || ^<its SDK>`: no flag day for the catalog or the gateways.

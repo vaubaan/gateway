@@ -92,7 +92,7 @@ describe('outlook plugin — structural kit', () => {
 
 describe('outlook credential — a client of the OAuth broker', () => {
   test('brokered at "microsoft", offline_access and the four delegated Graph permissions', () => {
-    expect(outlookPlugin.credential).toEqual({
+    expect(outlookPlugin.credential).toMatchObject({
       kind: 'oauth2',
       broker: { provider: 'microsoft' },
       scopes: [

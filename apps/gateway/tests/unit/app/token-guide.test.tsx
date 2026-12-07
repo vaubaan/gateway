@@ -41,6 +41,7 @@ const GUIDE: TokenGuideView = {
     { name: 'Contents', access: 'read-write' },
     { name: 'Metadata', access: 'read' },
   ],
+  noChoice: null,
   expiry: { kind: 'service-reports' },
   docsUrl: 'https://service.example.com/docs/tokens',
 };
@@ -138,6 +139,23 @@ describe('the token guide of the connect page', () => {
     expect(permissions).toContain('read and write');
     expect(permissions).toContain('>Metadata<');
     expect(permissions).not.toMatch(/\bfor [A-Z]/);
+  });
+
+  it('says nothing of a choice the service offers', () => {
+    expect(html).not.toContain('data-testid="token-no-choice"');
+  });
+
+  it("says in the plugin's words that the service's token offers no permission choice", () => {
+    const sentence = 'A Railway token has no permission to choose: it opens its whole workspace.';
+    const noChoice = renderToStaticMarkup(
+      <TokenGuide
+        serviceName="Acme"
+        service={service({ ...GUIDE, permissions: [], noChoice: sentence })}
+        formId="f"
+      />,
+    );
+    expect(noChoice).toContain(sentence);
+    expect(noChoice).not.toContain('data-testid="token-permissions"');
   });
 
   it('words the expiry by who knows it', () => {

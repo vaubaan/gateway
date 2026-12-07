@@ -68,7 +68,7 @@ describe('google-drive plugin — structural kit', () => {
 
 describe('google-drive credential', () => {
   test('signed in at "google" with the drive scope only', () => {
-    expect(googleDrivePlugin.credential).toEqual({
+    expect(googleDrivePlugin.credential).toMatchObject({
       kind: 'oauth2',
       broker: { provider: 'google' },
       scopes: [SCOPES.drive],

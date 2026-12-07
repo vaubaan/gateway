@@ -324,6 +324,8 @@ export interface CredentialInfo {
     readonly access: string;
     readonly tools: readonly string[];
   }[];
+  /** The service's token offers no permission choice: the plugin's sentence; `null` otherwise. */
+  readonly noChoice: string | null;
   readonly expiry: TokenExpiry | null;
   readonly docsUrl: string | null;
   /** The exact scopes an `oauth2` way asks for (the broker's, for a brokered way). */
@@ -614,6 +616,7 @@ function credentialInfo(
     permissions: guide
       ? guide.permissions.map((p) => ({ name: p.name, access: p.access, tools: [...p.tools] }))
       : [],
+    noChoice: guide?.noPermissionChoice ?? null,
     expiry: guide?.expiry ?? null,
     docsUrl: guide?.docsUrl ?? null,
     scopes: spec.kind === 'oauth2' ? [...spec.scopes] : [],

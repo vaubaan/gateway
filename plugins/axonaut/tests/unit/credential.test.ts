@@ -34,6 +34,7 @@ describe('the Axonaut key — the guide', () => {
     ]);
     expect(axonautCredential.guide.reach.grant).toMatch(/^The whole Axonaut account/);
     expect(axonautCredential.guide.permissions).toEqual([]);
+    expect(axonautCredential.guide.noPermissionChoice).toMatch(/no permission to choose/);
     expect(axonautCredential.guide.expiry).toMatchObject({ kind: 'none' });
   });
 

@@ -19,19 +19,61 @@
  * guide) ; their lifetime is not published (⚠).
  */
 
-import type { OAuth2RegisteredClientSpec } from '@vaubaan/plugin-sdk';
+import type { OAuth2RegisteredClientSpec, OAuth2ScopeUse } from '@vaubaan/plugin-sdk';
 
-import { MIRO_OAUTH } from './identity.ts';
+import { MIRO_OAUTH, TOOL } from './identity.ts';
 
-/** The two scopes the tools need, and nothing else (no `openid`, no `email`). */
-export const REQUIRED_SCOPES = ['boards:read', 'boards:write'] as const;
+/** What each scope asked is for: the tools it serves, or the sign-in. */
+const SCOPE_USES: readonly OAuth2ScopeUse[] = [
+  {
+    name: 'boards:read',
+    access: 'read',
+    tools: [
+      TOOL.listBoards,
+      TOOL.canvasSearch,
+      TOOL.canvasReadAsSvg,
+      TOOL.canvasComposerSkill,
+      TOOL.canvasFormatSkill,
+      TOOL.commentListComments,
+      TOOL.imageGetData,
+      TOOL.imageGetUrl,
+      TOOL.prototypeRead,
+      TOOL.tableListRows,
+      TOOL.tableUpdateHistory,
+      TOOL.boardGetSpace,
+      TOOL.contentItemListRoles,
+    ],
+  },
+  {
+    name: 'boards:write',
+    access: 'read-write',
+    tools: [
+      TOOL.boardCreate,
+      TOOL.canvasCreateFromSvg,
+      TOOL.canvasUpdateFromSvg,
+      TOOL.commentCreate,
+      TOOL.commentReply,
+      TOOL.commentResolve,
+      TOOL.imageCreate,
+      TOOL.prototypeCreate,
+      TOOL.tableCreate,
+      TOOL.tableSyncRows,
+      TOOL.tableUpdateView,
+      TOOL.boardUpdateMetadata,
+      TOOL.boardShare,
+      TOOL.boardRoleUpdate,
+      TOOL.createBoardcast,
+    ],
+  },
+];
 
 export const miroCredential: OAuth2RegisteredClientSpec = {
   kind: 'oauth2',
   authorizationUrl: MIRO_OAUTH.authorizationUrl,
   tokenUrl: MIRO_OAUTH.tokenUrl,
   clientRegistration: { registrationUrl: MIRO_OAUTH.registrationUrl },
-  scopes: REQUIRED_SCOPES,
+  scopes: SCOPE_USES.map((use) => use.name),
+  scopeUses: SCOPE_USES,
   pkce: true,
   // RFC 8707 : the MCP server is the audience of the token (MCP authorization, 2025-06-18).
   resourceIndicator: MIRO_OAUTH.resource,

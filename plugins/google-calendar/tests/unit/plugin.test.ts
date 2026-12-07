@@ -75,7 +75,7 @@ describe('google-calendar plugin — structural kit', () => {
 
 describe('google-calendar credential — a client of the OAuth broker', () => {
   test('brokered at "google", the two narrow scopes, never the full calendar scope', () => {
-    expect(googleCalendarPlugin.credential).toEqual({
+    expect(googleCalendarPlugin.credential).toMatchObject({
       kind: 'oauth2',
       broker: { provider: 'google' },
       scopes: [SCOPES.calendarListRead, SCOPES.events],

@@ -18,7 +18,7 @@ everywhere, and "Never in the same mission" rules built on them.
 
 ## Decision
 
-SDK 2.0 replaces `resourceNoun`, `envOf` and the environment fields with one declaration on the
+SDK 3.0 replaces `resourceNoun`, `envOf` and the environment fields with one declaration on the
 data model's paths: `levels` (each with the service's word), `grant` (the levels a mission
 ticks), `serviceLabels` (words that exist at the service with an effect), `userLabels` (on which
 level, by pattern or by hand), `ruleCanName` and `suggest`. The gateway derives every screen from
@@ -35,6 +35,8 @@ and later" is resolved against the call's path.
   no longer the whole repository. Where calls that name no branch (issues, pull requests,
   workflows, releases) sit on that path is settled with the CI/CD coverage of the GitHub plugin.
 - Nothing is labelled or ruled in advance; a plugin's `suggest` is shown, never applied.
+- The close-out comes once the catalog plugins are rebuilt on 3.0: the old shape goes, and so do
+  the host's `load` rules (a host then holds every build to its own SDK's rules).
 - On acceptance this replaces the ADRs connect-driver-and-resource-curation (its default
   environment), resource-set-is-one-environment-with-optional-future-resources and
   preview-branches-are-discovered-resources (the `preview` label becomes a service label).

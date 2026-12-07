@@ -9,6 +9,8 @@ import { join } from 'node:path';
 import * as esbuild from 'esbuild';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { sdkBuildRange } from '@vaubaan/plugin-sdk/version';
+
 import { readPinnedPlugins } from '../apps/gateway/src/server/plugins/loader.ts';
 import {
   BundleError,
@@ -51,7 +53,7 @@ describe('build-plugin-bundle', () => {
         version: result.version,
         type: 'module',
         exports: { '.': './index.js' },
-        peerDependencies: { '@vaubaan/plugin-sdk': `^0.9.4 || ^${SDK_VERSION}` },
+        peerDependencies: { '@vaubaan/plugin-sdk': sdkBuildRange(SDK_VERSION) },
         license: 'Apache-2.0',
       });
       expect(readFileSync(join(result.path, 'risk-catalog.yaml'), 'utf8')).toContain('risks');

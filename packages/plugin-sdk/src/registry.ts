@@ -78,7 +78,7 @@ export class PluginRegistry {
     plugin: ServicePlugin,
     { replacing = false }: { readonly replacing?: boolean } = {},
   ): { readonly registered: RegisteredPlugin } | { readonly issues: readonly string[] } {
-    const own = pluginIssues(plugin);
+    const own = pluginIssues(plugin, 'load');
     if (own.length > 0) return { issues: own.map((m) => `plugin '${String(plugin.id)}': ${m}`) };
     if (!replacing && this.byId.has(plugin.id)) {
       return { issues: [`plugin '${plugin.id}' is registered twice`] };

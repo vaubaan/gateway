@@ -92,6 +92,7 @@ describe('credential', () => {
       ['app_password', true],
     ]);
     expect(spec.guide?.permissions).toEqual([]);
+    expect(spec.guide?.noPermissionChoice).toMatch(/no scopes to choose/);
     expect(guideText(spec.guide)).toMatch(/caldav\.icloud\.com/);
     expect(guideText(spec.guide)).toMatch(/Google refuses app passwords/);
     expect(typeof spec.verify).toBe('function');

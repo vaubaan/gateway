@@ -37,7 +37,7 @@ export const oneDrivePlugin = definePlugin({
   iconColor: ONEDRIVE_ICON_COLOR,
   resourceNoun: { one: 'drive or folder', other: 'drives or folders' },
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.2.0',
+  version: '0.2.1',
   description:
     'OneDrive through Microsoft Graph: list folders, search and read text files, upload new files and create folders. No sharing, no deletion.',
   summary:
@@ -63,12 +63,7 @@ export default oneDrivePlugin;
 
 export { classifyOneDrive, oneDriveDataModel, oneDriveTools, oneDriveToolTitles };
 export { NO_DRIVE, readDriveCall, resolveDrive, type DriveCall } from './call.ts';
-export {
-  REQUESTED_SCOPES,
-  REQUIRED_PERMISSIONS,
-  missingScopes,
-  oneDriveCredential,
-} from './credential.ts';
+export { REQUIRED_PERMISSIONS, missingScopes, oneDriveCredential } from './credential.ts';
 export {
   EXAMPLE_DRIVE,
   EXAMPLE_FOLDER,

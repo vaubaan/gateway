@@ -9,6 +9,30 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Changed
+
+- **Each plugin asks exactly the permissions its tools use** (intent
+  connect-a-service-with-a-key-i-make-there; ADR one-place-to-authorize-services-token-first,
+  amendment 2026-12-07): every resource the person picks stays whole, each mission narrowing it,
+  but no permission is asked that no tool uses, and the person is never handed a long list to tick:
+  where the narrow grant means ticking permission after permission, the guide asks the coarser one
+  the service offers and says why in one line. Stripe keeps its secret key and says why (Stripe
+  plugin 0.5.4); Supabase keeps its Full access preset. A service whose token offers no choice (Asana, Axonaut,
+  Brevo, CalDAV, Context7, Fly, Gmail, Railway, Vercel) says so on the connect page.
+
+### Plugin SDK
+
+- **2.0.0 — a credential asks exactly what the tools use** (ADR
+  plugin-sdk-1-0-keeps-the-0-9-4-contract, amendment 2026-12-07). `definePlugin` refuses a
+  permission or an OAuth scope that names no tool, a tool none serves, a `read-write` grant whose
+  tools only read (as their `examples` classify), and an empty list of permissions without
+  `noPermissionChoice` (the guide's sentence when the service's token offers no choice). An `oauth2`
+  way adds `scopeUses`: for each scope, `{ name, access, tools }` or `{ name, signIn }`. New:
+  `noPermissionChoice`, `scopeUses`, `OAuth2ScopeUse`, `SignInScope`, `isSignInScope`, `toolWrites`.
+  **Breaking for authors only**: what a host reads of a build is unchanged, so `SDK_CONTRACT_SINCE`
+  stays 0.9.4 and a build declares `^0.9.4 || ^1.0.0 || ^2.0.0`: 1.x builds keep loading, and a 1.x
+  gateway loads 2.x builds (`@vaubaan/plugin-cli` 0.4.0 writes the range).
+
 ## [2.0.0-alpha.37] - 2026-12-04
 
 ### Added

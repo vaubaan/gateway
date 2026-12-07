@@ -72,6 +72,8 @@ export interface TokenGuideView {
   readonly steps: readonly GuideStepView[];
   readonly reach: TokenReach;
   readonly permissions: readonly TokenPermissionView[];
+  /** The service's token offers no permission choice: the sentence that says so; `null` otherwise. */
+  readonly noChoice: string | null;
   readonly expiry: TokenExpiry;
   readonly docsUrl: string;
 }

@@ -16,6 +16,7 @@ import {
   type CredentialSecret,
   type CredentialSpec,
   type OAuth2RegisteredClientSpec,
+  type OAuth2ScopeUse,
   type PluginRegistry,
   type ServicePlugin,
   type Resource,
@@ -48,6 +49,21 @@ import { AccountService, type Actor } from '../../../src/server/accounts/service
 export const PUBLIC_URL = new URL('https://gateway.example.com');
 
 /**
+ * What each scope of a fixture `oauth2` spec is for: `fixturePlugin` fills it,
+ * every scope serving the plugin's one tool (`<id>__list_things`), so one spec
+ * serves fixtures of any id.
+ */
+function servingFixtureTools(credential: CredentialSpec, id: string): CredentialSpec {
+  if (credential.kind !== 'oauth2') return credential;
+  const scopeUses: OAuth2ScopeUse[] = credential.scopes.map((name) => ({
+    name,
+    access: 'read',
+    tools: [`${id}__list_things`],
+  }));
+  return { ...credential, scopeUses };
+}
+
+/**
  * An `oauth2` way. Its client is one the gateway registers itself, the only kind
  * there is (ADR gmail-over-imap-with-an-app-password); a test that is not about
  * the registration seeds it with `AccountsHarness.seedClient`.
@@ -58,6 +74,7 @@ export const OAUTH_SPEC: OAuth2RegisteredClientSpec = {
   tokenUrl: 'https://service.example.com/oauth/token',
   clientRegistration: { registrationUrl: 'https://service.example.com/oauth/register' },
   scopes: ['read', 'write'],
+  scopeUses: [],
   pkce: true,
   clientAuthMethod: 'client_secret_basic',
   refreshable: true,
@@ -70,6 +87,7 @@ export const REGISTERED_OAUTH_SPEC: OAuth2RegisteredClientSpec = {
   tokenUrl: 'https://mcp.service.example.com/token',
   clientRegistration: { registrationUrl: 'https://mcp.service.example.com/register' },
   scopes: ['boards:read', 'boards:write'],
+  scopeUses: [],
   pkce: true,
   resourceIndicator: 'https://mcp.service.example.com/',
   clientAuthMethod: 'client_secret_post',
@@ -220,7 +238,7 @@ export function fixturePlugin(options: FixturePluginOptions): ServicePlugin {
           : []),
       ],
     },
-    credential: options.credential,
+    credential: servingFixtureTools(options.credential, id),
     ...(options.accountSettings ? { accountSettings: options.accountSettings } : {}),
     ...(options.toolTitles ? { toolTitles: options.toolTitles } : {}),
     classify(_tool, args) {

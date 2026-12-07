@@ -17,7 +17,7 @@ import { buildRoot } from './root';
 const EVENTS = 'https://www.googleapis.com/auth/calendar.events';
 
 function brokered(provider: string, scopes: readonly string[]): CredentialSpec {
-  return { kind: 'oauth2', broker: { provider }, scopes };
+  return { kind: 'oauth2', broker: { provider }, scopes, scopeUses: [] };
 }
 
 describe('brokered plugins against the OAuth provider table', () => {
@@ -43,7 +43,7 @@ describe('brokered plugins against the OAuth provider table', () => {
   });
 
   it('stops the boot, naming the plugin', async () => {
-    const plugin = fixturePlugin({ id: 'calco', credential: brokered('outlook', []) });
+    const plugin = fixturePlugin({ id: 'calco', credential: brokered('outlook', [EVENTS]) });
     const err = await buildRoot({
       loadConfig: () => loadInstanceConfig({ env: validEnv() }),
       logWrite: () => undefined,

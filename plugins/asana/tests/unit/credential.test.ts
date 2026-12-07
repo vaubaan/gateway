@@ -24,6 +24,7 @@ describe('the Asana personal access token — the guide', () => {
   test('links the developer console, says the token has no scopes and does not expire', () => {
     expect(asanaCredential.createUrl).toBe(ASANA_DEVELOPER_CONSOLE);
     expect(asanaCredential.guide.permissions).toEqual([]);
+    expect(asanaCredential.guide.noPermissionChoice).toMatch(/has no scopes/);
     expect(asanaCredential.guide.reach.grant).toMatch(/no scopes/);
     expect(asanaCredential.guide.expiry.kind).toBe('none');
     expect(asanaCredential.guide.steps.flatMap((step) => step.path ?? [])).toContain(

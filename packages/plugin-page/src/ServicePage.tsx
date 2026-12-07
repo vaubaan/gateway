@@ -993,7 +993,7 @@ function PastedKey({ plugin, credential: c }: { plugin: PluginInfo; credential: 
         <div className="pp-reach">
           <b>{c.reach.what}</b>
           <p>
-            <strong>{c.reach.grant}</strong>. {c.reach.why}
+            <strong>{c.reach.grant}</strong>. {c.reach.why} {c.noChoice}
           </p>
         </div>
       )}

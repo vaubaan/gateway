@@ -127,8 +127,9 @@ export const vercelCredential: ApiKeyCredentialSpec = {
       grant: 'One project, or the team with All Projects',
       why: 'A key per project keeps a leak or a mistake inside that project; one key for everything makes every mission depend on it. Choose the team when your missions span its projects.',
     },
-    // A Vercel token carries no permission choice beyond its scope.
     permissions: [],
+    noPermissionChoice:
+      'A Vercel token has no permission to choose: it opens what its team, or its one project, allows.',
     expiry: { kind: 'service-reports' },
     docsUrl: 'https://vercel.com/docs/accounts/access-tokens',
   },

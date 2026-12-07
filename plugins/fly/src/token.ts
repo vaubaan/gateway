@@ -87,6 +87,8 @@ export const flyCredential: ApiKeyCredentialSpec = {
       },
     ],
     permissions: [],
+    noPermissionChoice:
+      'Fly offers no narrower token that runs every tool: an organization token opens every app of its organization.',
     reach: {
       what: 'Organization',
       grant: 'One organization token for the organization the agents work in',

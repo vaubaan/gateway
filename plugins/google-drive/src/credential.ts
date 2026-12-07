@@ -12,17 +12,32 @@
  * of an unverified app.
  */
 
-import type { OAuth2BrokeredSpec } from '@vaubaan/plugin-sdk';
+import type { OAuth2BrokeredSpec, OAuth2ScopeUse } from '@vaubaan/plugin-sdk';
 
-import { BROKER_PROVIDER, SCOPES } from './identity.ts';
+import { BROKER_PROVIDER, SCOPES, TOOL } from './identity.ts';
 
 /** The one scope the tools need. */
 export const REQUIRED_SCOPES = [SCOPES.drive] as const;
 
+/** What each scope asked is for: the tools it serves, or the sign-in. */
+const SCOPE_USES: readonly OAuth2ScopeUse[] = [
+  {
+    name: SCOPES.drive,
+    access: 'read-write',
+    tools: [TOOL.listFolder, TOOL.searchFiles, TOOL.readFile, TOOL.uploadFile, TOOL.createFolder],
+  },
+];
+
+/**
+ * `drive` and nothing narrower: `drive.readonly` writes nothing, and
+ * `drive.file` reaches only the files this app created or was handed, so
+ * neither runs every tool over the folders a mission names.
+ */
 export const googleDriveCredential: OAuth2BrokeredSpec = {
   kind: 'oauth2',
   broker: { provider: BROKER_PROVIDER },
-  scopes: REQUIRED_SCOPES,
+  scopes: SCOPE_USES.map((use) => use.name),
+  scopeUses: SCOPE_USES,
 };
 
 /**

@@ -52,6 +52,7 @@ const BROKERED: OAuth2BrokeredSpec = {
   kind: 'oauth2',
   broker: { provider: 'google' },
   scopes: ['https://www.googleapis.com/auth/calendar.events.readonly'],
+  scopeUses: [],
 };
 
 let broker: FakeOAuthBroker;

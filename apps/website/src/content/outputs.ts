@@ -315,6 +315,7 @@ function pluginJson(p: PluginWithHealth): Record<string, unknown> {
       alternatives: c.alternatives,
       reach: c.reach,
       permissions: c.permissions,
+      no_choice: c.noChoice,
       expiry: c.expiry,
       docs_url: c.docsUrl,
       manual_revocation: c.manualRevocation,

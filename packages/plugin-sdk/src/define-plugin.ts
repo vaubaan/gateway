@@ -9,13 +9,14 @@
  * checks what spans several plugins (unique ids, unique tool names).
  */
 
-import { isServiceId, toolPrefixFor, validateDataModel } from '@vaubaan/shared';
+import { isServiceId, toolPrefixFor, validateDataModel, type Resource } from '@vaubaan/shared';
 
 import { semanticIssues } from './catalog-rules.ts';
 import {
   CREDENTIAL_SENTENCE_MAX_LENGTH,
   credentialSpecIssues,
   isSentence,
+  type ToolWrites,
 } from './credential-issues.ts';
 import { accountSettingsIssues } from './account-settings.ts';
 import { catalogPathIssues } from './data-model-paths.ts';
@@ -45,8 +46,19 @@ export class PluginDefinitionError extends Error {
   }
 }
 
+/**
+ * Which rules a definition is held to. `build`: every rule of this SDK, what
+ * `definePlugin` checks. `load`: what a host requires of a build it loads, which
+ * may come from an earlier SDK of the same contract (ADR
+ * plugin-sdk-1-0-keeps-the-0-9-4-contract): the permission and scope rules of 2.0
+ * (each grant used by a tool, `read-write` only for a writing tool, `noPermissionChoice`,
+ * `scopeUses`) bind the build, never an installed 1.x plugin. Temporary: the SDK 3.0
+ * close-out (labels L5) removes `load` once the catalog plugins are rebuilt on 3.0.
+ */
+export type PluginRules = 'build' | 'load';
+
 /** Every issue with a definition. Empty array = well-formed. Pure. */
-export function pluginIssues(plugin: ServicePlugin): string[] {
+export function pluginIssues(plugin: ServicePlugin, rules: PluginRules = 'build'): string[] {
   return [
     ...identityIssues(plugin),
     ...resourceNounIssues(plugin),
@@ -55,7 +67,12 @@ export function pluginIssues(plugin: ServicePlugin): string[] {
     ...secretArgumentIssues(plugin),
     ...dataModelIssues(plugin),
     ...catalogIssues(plugin),
-    ...credentialSpecIssues(plugin.credential, declaredToolNames(plugin)),
+    ...credentialSpecIssues(
+      plugin.credential,
+      declaredToolNames(plugin),
+      rules === 'build' ? toolWrites(plugin) : new Map(),
+      rules,
+    ),
     ...accountSettingsIssues(plugin.accountSettings),
     ...settingFieldClashes(plugin),
     ...hookIssues(plugin),
@@ -67,6 +84,50 @@ export function pluginIssues(plugin: ServicePlugin): string[] {
     ...excludedToolIssues(plugin),
     ...sampleIssues(plugin.examples, declaredToolNames(plugin)),
   ];
+}
+
+/**
+ * Which tools write, as their samples classify (`examples`): a tool writes
+ * when one of its samples yields a `W` slice, and only reads when its samples
+ * classify and none does. The git remote's push writes, its fetch reads. A
+ * tool without a sample that classifies is left out: nothing is said of it.
+ * A `read-write` grant whose tools all only read is refused on this.
+ */
+export function toolWrites(
+  plugin: Pick<ServicePlugin, 'examples' | 'classify' | 'gitRemote'>,
+): ToolWrites {
+  const writes = new Map<string, boolean>();
+  if (plugin.gitRemote) {
+    writes.set(plugin.gitRemote.fetchTool, false);
+    writes.set(plugin.gitRemote.pushTool, true);
+  }
+  if (!isRecord(plugin.examples) || typeof plugin.classify !== 'function') return writes;
+  for (const [tool, calls] of Object.entries(plugin.examples)) {
+    if (!isList(calls)) continue;
+    for (const call of calls) {
+      const slices = sampleSlices(plugin, tool, call);
+      if (slices === null) continue;
+      writes.set(tool, (writes.get(tool) ?? false) || slices.some((s) => s.action === 'W'));
+    }
+  }
+  return writes;
+}
+
+/** The slices one sample classifies to; `null` when it is refused or does not classify. */
+function sampleSlices(
+  plugin: Pick<ServicePlugin, 'classify'>,
+  tool: string,
+  call: unknown,
+): readonly { readonly action: string }[] | null {
+  if (!isRecord(call) || !isRecord(call.args)) return null;
+  const resources = isList(call.resources) ? (call.resources as Resource[]) : [];
+  try {
+    const outcome = plugin.classify(tool, call.args, resources);
+    return 'slices' in outcome ? outcome.slices : null;
+  } catch {
+    // expected: a sample the classifier throws on says nothing of what the tool does.
+    return null;
+  }
 }
 
 /** Every tool name a plugin answers for : its MCP tools and the two tools of its git remote. */

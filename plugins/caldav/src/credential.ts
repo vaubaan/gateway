@@ -76,8 +76,9 @@ export const caldavGuide: TokenGuide = {
       do: 'Type the server URL and the username (iCloud: the Apple Account e-mail; Fastmail: the full address), and paste the app password, never the account password.',
     },
   ],
-  // An app password carries no scope: `reach` says what it opens.
   permissions: [],
+  noPermissionChoice:
+    'An app password has no scopes to choose: it opens the whole calendar account.',
   reach: {
     what: 'App password',
     grant: 'The whole calendar account: an app password has no scopes to choose',

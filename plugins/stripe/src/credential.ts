@@ -65,8 +65,12 @@ export const stripeCredential: ApiKeyCredentialSpec = {
       grant: 'The secret key, which opens the whole account, not a restricted key',
       why: 'A restricted key fails tool by tool on what it lacks; this gateway holds live refunds, payouts and prices behind their own permissions, and a mission reaches only the modes and permissions it names.',
     },
-    // A secret key has no permission choice.
+    // A restricted key would be fourteen permissions ticked by hand at each connect: the
+    // coarser grant, said in one line (ADR one-place-to-authorize-services-token-first,
+    // amendment 2026-12-07).
     permissions: [],
+    noPermissionChoice:
+      'A secret key: a restricted key would mean ticking fourteen permissions by hand, and each mission already narrows what an agent may do.',
     expiry: {
       kind: 'none',
       reason:
