@@ -16,6 +16,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   gateway can run"): the first-connection page and the Catalog page read "<Service>: every
   published version is withdrawn by an advisory (<id>); nothing can be installed.", with no
   button, and a first connection answers `withdrawn-by-advisory` without downloading anything.
+  An advisory naming the version the release knows sets that floor aside: the newest version no
+  advisory names and this gateway runs is taken, even an older one, else the plugin is withdrawn.
+  An install or update asking for a version an advisory names is refused the same way, before
+  any download: "<Service> <version> is withdrawn by an advisory (<id>); it cannot be installed."
 - **A gateway installs the newest catalog version it can run** (intent
   install-a-plugin-on-my-gateway, "Install the newest catalog version my gateway can run"). The
   catalog's index lists each published version with the plugin SDK range it was built for; the

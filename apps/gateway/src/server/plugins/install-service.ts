@@ -56,7 +56,7 @@ export type UploadRefusalCode =
   | AdmissionCode
   | CatalogFetchCode
   | 'not-the-catalog-version'
-  | 'needs-newer-gateway';
+  | CatalogUnavailableCode;
 
 export type PluginActRefusalCode =
   | 'not-found'
@@ -145,7 +145,8 @@ export interface PluginInstallDeps {
   readonly missionsOf: (pluginId: string) => Promise<readonly { id: string; name: string }[]>;
   /**
    * The catalog version a connection installs (`catalogVersionFor`): the newest the index
-   * lists that this gateway runs, never below the one this release knows; `unavailable`,
+   * lists that this gateway runs and no advisory names, never below the one this release
+   * knows unless an advisory names it; `unavailable`,
    * the sentence the person reads when the index lists none it runs (the gateway to update
    * to) or advisories withdraw every listed version; `null` when neither the index nor this
    * release names the plugin.
@@ -157,10 +158,14 @@ export interface PluginInstallDeps {
     | { readonly code: CatalogUnavailableCode; readonly unavailable: string }
     | null;
   /**
-   * The sentence naming the gateway to update to, when the index lists that version for an
-   * SDK range this gateway does not run; `null` otherwise. Read before any download.
+   * Why that catalog version is refused, read before any download: an advisory of the feed
+   * names it (even the version this release knows), or the index lists it for an SDK range
+   * this gateway does not run (the sentence names the gateway to update to); `null` otherwise.
    */
-  readonly catalogNeeds: (pluginId: string, version: string) => string | null;
+  readonly catalogRefusal: (
+    pluginId: string,
+    version: string,
+  ) => { readonly code: CatalogUnavailableCode; readonly message: string } | null;
   /** The catalog's plugins this instance does not run, with the version a connection installs. */
   readonly catalogOffer: () => readonly CatalogOffer[];
   /** Why the instance may not run that plugin at all (`plugins.enabled`), or `null`. */
@@ -413,9 +418,10 @@ export function createPluginInstallService(deps: PluginInstallDeps): PluginInsta
         message: 'this instance reads no catalog',
       };
     }
-    // A version the index lists for an SDK this gateway does not run is never downloaded.
-    const needs = deps.catalogNeeds(pluginId, version);
-    if (needs !== null) return { ok: false, code: 'needs-newer-gateway', message: needs };
+    // A version an advisory names, or one the index lists for an SDK this gateway does not
+    // run, is never downloaded.
+    const refused = deps.catalogRefusal(pluginId, version);
+    if (refused !== null) return { ok: false, ...refused };
     const fetched = await deps.catalog(pluginId, version);
     if (!fetched.ok) return fetched;
     return admit(fetched.bytes, actor, { pluginId, version, source: fetched.url });
@@ -596,6 +602,9 @@ export function createPluginInstallService(deps: PluginInstallDeps): PluginInsta
     },
 
     async updateFromCatalog(pluginId, version, actor) {
+      // An advisory naming that version refuses it, even one already delivered here.
+      const refused = deps.catalogRefusal(pluginId, version);
+      if (refused?.code === 'withdrawn-by-advisory') return { ok: false, ...refused };
       // A version the catalog already delivered here (downloaded and left pending, or kept
       // to go back to) is activated as it is: its signature was checked when it came.
       const kept = (await deps.versions.list()).find(

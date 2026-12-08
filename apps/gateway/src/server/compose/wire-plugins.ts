@@ -39,6 +39,7 @@ import {
 } from '../plugins/install-service';
 import { fetchCatalogArchive, type KnownCatalogVersion } from '../plugins/catalog';
 import {
+  advisedBy,
   catalogVersionFor,
   listedRangeRefused,
   type CatalogVersionChoice,
@@ -189,17 +190,29 @@ export function wirePluginInstall(input: {
       inventory.entries.some((e) => e.id === pluginId && e.origin === 'pinned'),
     accountsOf: async (pluginId) => (await store.accounts.countByService())[pluginId] ?? 0,
     missionsOf: (pluginId) => late.activeMissionsOf(pluginId),
-    // The newest version the index lists that this SDK runs, never below the version this
-    // release knows (an unsigned index must not roll back); the known one alone at a start.
+    // The newest version the index lists that this SDK runs and no advisory names, never below
+    // the version this release knows unless an advisory names it; the known one alone at a start.
     catalogVersionOf: (pluginId) => {
       const choice = choiceOf(pluginId);
       if (choice === null) return null;
       return 'version' in choice ? { version: choice.version } : unavailableOf(pluginId, choice);
     },
-    catalogNeeds: (pluginId, version) => {
+    catalogRefusal: (pluginId, version) => {
+      // An advisory naming that very version refuses it, even the one this release knows.
+      const listed = late.catalogPlugins()[pluginId];
+      const advisories = advisedBy(listed?.advised ?? [], version);
+      if (advisories.length > 0) {
+        const message = INSTALL_WORDS.versionWithdrawnByAdvisory(
+          nameOf(pluginId),
+          version,
+          advisories,
+        );
+        return { code: 'withdrawn-by-advisory', message };
+      }
       if (knownCatalogVersions.get(pluginId)?.version === version) return null;
-      const range = listedRangeRefused(late.catalogPlugins()[pluginId], version, input.sdkVersion);
-      return range === null ? null : needsSentence(pluginId, version, range);
+      const range = listedRangeRefused(listed, version, input.sdkVersion);
+      if (range === null) return null;
+      return { code: 'needs-newer-gateway', message: needsSentence(pluginId, version, range) };
     },
     catalogOffer: (): readonly CatalogOffer[] => {
       const ids = new Set([...Object.keys(late.catalogPlugins()), ...knownCatalogVersions.keys()]);

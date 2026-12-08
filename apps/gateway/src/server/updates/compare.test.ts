@@ -278,4 +278,15 @@ describe('the update a gateway offers: the newest catalog version it can run', (
     expect(compare(quiet, input).pluginsBehind).toEqual(behind);
     expect(compare(quiet, { ...input, known: new Map() }).pluginsBehind).toEqual([]);
   });
+
+  it('never offers the version this release knows once an advisory names it', () => {
+    const known = new Map([['github', { version: '5.3.0', sha256: SHA }]]);
+    const input = { ...HERE, known, gatewayVersion: '2.0.0', inventory: [github('5.0.0')] };
+    const advised = { ...quiet, advisories: [{ ...FEED.advisories[0]!, affected: '5.3.0' }] };
+    expect(
+      compare(advised, input, indexOf({ github: [['5.1.0', '^3.0.0']] })).pluginsBehind,
+    ).toEqual([{ id: 'github', loaded: '5.0.0', released: '5.1.0' }]);
+    // No index: nothing else to offer.
+    expect(compare(advised, input).pluginsBehind).toEqual([]);
+  });
 });

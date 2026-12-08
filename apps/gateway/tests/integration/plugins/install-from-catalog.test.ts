@@ -73,6 +73,22 @@ const FEED = {
   advisories: [],
 };
 
+/** The feed once an advisory names notion 0.3.0 and 0.4.0, the version this release knows. */
+const ADVISED_FEED = {
+  ...FEED,
+  advisories: [
+    {
+      id: 'VBN-2026-011',
+      subject: 'plugin:notion',
+      affected: '>=0.3.0 <=0.4.0',
+      fixed: '0.4.1',
+      summary: 'Every page was shared with the workspace.',
+      url: 'https://vaubaan.com/advisories/VBN-2026-011',
+      date: '2026-12-08',
+    },
+  ],
+};
+
 /** The catalog's index: linear's only version is built for an SDK no gateway runs yet. */
 const INDEX = {
   schema: 1,
@@ -99,6 +115,8 @@ describe('installing a catalog version in one click', () => {
   /** What the fake catalog serves, by `<tag>/<tag>.tgz`; absent → 404. */
   const served = new Map<string, Uint8Array>();
   const requested: string[] = [];
+  /** The versions feed the instance reads at its next check. */
+  let feed: object = FEED;
   const catalogFetch = (async (url: URL | string) => {
     const path = new URL(String(url)).pathname.split('/').slice(-2).join('/');
     requested.push(String(url));
@@ -129,7 +147,7 @@ describe('installing a catalog version in one click', () => {
       updatesFetch: async (url) =>
         String(url).endsWith('/index.json')
           ? new Response(JSON.stringify(INDEX))
-          : new Response(JSON.stringify(FEED)),
+          : new Response(JSON.stringify(feed)),
       updatesTimers: { setTimeout: () => 'armed', clearTimeout: () => undefined },
     });
   }, 60_000);
@@ -266,6 +284,27 @@ describe('installing a catalog version in one click', () => {
       () => root!.pluginInstall.service.updateFromCatalog('linear', '1.0.0', ADMIN),
     ]) {
       expect(await act()).toEqual({ ok: false, code: 'needs-newer-gateway', message: sentence });
+    }
+    expect(requested.slice(before)).toEqual([]);
+  });
+
+  it('an explicit install or update of a version an advisory names answers withdrawn-by-advisory, and nothing is downloaded', async () => {
+    feed = ADVISED_FEED;
+    await root!.updates.refresh();
+    const before = requested.length;
+    served.set('notion-v0.3.0/notion-v0.3.0.tgz', unsignedNotion('0.3.0'));
+    for (const version of ['0.3.0', '0.4.0']) {
+      const sentence = `Notion ${version} is withdrawn by an advisory (VBN-2026-011); it cannot be installed.`;
+      for (const act of [
+        () => root!.pluginInstall.service.installFromCatalog('notion', version, ADMIN),
+        () => root!.pluginInstall.service.updateFromCatalog('notion', version, ADMIN),
+      ]) {
+        expect(await act()).toEqual({
+          ok: false,
+          code: 'withdrawn-by-advisory',
+          message: sentence,
+        });
+      }
     }
     expect(requested.slice(before)).toEqual([]);
   });

@@ -99,7 +99,8 @@ nothing told the person which gateway would.
 The index lists, per plugin, the SDK range of its declared version (`sdk`) and each version it
 published (`versions`: version, sha256, SDK range; newest first, at most 30). A gateway installs
 the newest listed version its SDK runs and no advisory names, never below the version its release
-knows; when none fits, it downloads nothing and names the gateway release to update to. A start
+knows unless an advisory names that one (the floor stops a downgrade to a flawed release; such an
+advisory says the known version is one); when none fits, it downloads nothing and names the gateway release to update to. A start
 reads no index: it installs the version its release knows.
 
 ### Consequences
@@ -109,7 +110,7 @@ reads no index: it installs the version its release knows.
 - The versions feed carries the SDK of the latest gateway (`gateway.sdk`), so a gateway too old
   for a version can name the release that runs it.
 - Without the index, or for an entry that lists no versions, a gateway offers the known version
-  alone. The new fields are additive: gateways released before read the index as they did.
+  alone, or nothing when an advisory names it. The new fields are additive: gateways released before read the index as they did.
 
 ### Rejected alternatives
 

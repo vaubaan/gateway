@@ -353,15 +353,17 @@ the (i) itself never leaves the page.
     the published versions feed the page says what is behind, what an advisory names with the
     version that fixes it, and offers to install a catalog version in one click.
     A plugin the instance does not have yet is installed **when a person first connects its
-    service**: the gateway takes the newest version the catalog lists for a plugin SDK it runs,
-    never below the version its release knows, keeps it only signed by Vaubaan, and loads it at
+    service**: the gateway takes the newest version the catalog lists for a plugin SDK it runs
+    and no advisory names, never below the version its release knows unless an advisory names
+    that one, keeps it only signed by Vaubaan, and loads it at
     once; any signed-in person may, and the installation is audited
     ([ADR](../decisions/plugins-installed-when-first-needed.md)). When the catalog lists no version
     this gateway runs, nothing is downloaded and the person reads which gateway release to update
     to ([ADR](../decisions/plugin-catalog-rebuilt-from-source.md), amendment 2026-12-08); when an
     advisory names every version it lists, nothing is downloaded and the person reads that every
     published version is withdrawn, by that advisory's id; a one-click
-    install and an update offer follow the same rule. Every other version — a newer
+    install and an update offer follow the same rule, and a version an advisory names is never
+    downloaded nor activated, whoever asks for it by name. Every other version — a newer
     version of a loaded plugin, a private or unsigned one — an administrator **uploads** or
     **installs** from the catalog; it stays **pending**, inert, until an administrator
     **activates** it, shown its signer and digest,
