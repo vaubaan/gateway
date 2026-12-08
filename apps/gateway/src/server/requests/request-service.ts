@@ -20,7 +20,7 @@ import type { MissionService } from '../missions/mission-service';
  * One decide entry point per request kind: `decideClaim` and
  * `decideApproval`; `decide()` dispatches on the kind of the request.
  */
-import { maskSecretArguments } from './masked-arguments';
+import { shownArguments } from './masked-arguments';
 import { servicePagesOf, type ServicePage } from './service-pages';
 import type { AdminAct } from '@vaubaan/gateway-core';
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
@@ -886,8 +886,8 @@ export class RequestService {
       call: {
         tool,
         fingerprint,
-        // Secret arguments (a secret's value) are shown as a fingerprint, never in clear.
-        arguments: maskSecretArguments(this.deps.registry, tool, openArguments),
+        // Secrets shown as a fingerprint, a value too long to read cut; the replay is whole.
+        arguments: shownArguments(this.deps.registry, tool, openArguments),
         arguments_erased: !open,
         slices: audited ? audited.slices_executed.map(serializeSlice) : null,
         risks,

@@ -93,6 +93,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **A long argument is cut on the approval page** (intent let-my-agent-work-alone-on-a-mission):
+  any value over 4096 characters, for every plugin, shows as its size, a short SHA-256 and its
+  first 200 characters (a GitHub release file no longer shows as 1.4 MB of base64); display
+  only, the replay after a yes sends the whole value.
 - **The screens of labels and rules** (intent scope-a-mission-with-my-own-labels, labels L3).
   - An account's page reads it in its service's words: its items are listed under the word of
     the level a mission ticks ("Repositories", "Projects"), each with a Label column (your

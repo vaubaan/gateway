@@ -39,6 +39,10 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
 - `approvalView()` is the only caller of `RequestsRepo.getArguments`, after
   `own()`; the arguments are in no summary, event, audit entry, log or
   `decision_json`.
+- The approval view shows `shownArguments()` (`masked-arguments.ts`): the plugin's
+  `secretArguments` masked first, then every string over `LONG_VALUE_CHARACTERS` (4096), at any
+  depth, cut to `[<size>, sha256:<12 hex>] <first 200 characters>…`. Never applied to what is
+  sealed, fingerprinted or replayed. No other view (inbox, permission request) shows arguments.
 - `requestUrl()` builds both the URL a refusal carries and the route that
   answers it.
 - `effectiveState()` reads an overdue request as `expired`: no reader depends

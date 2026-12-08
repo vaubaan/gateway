@@ -1,14 +1,24 @@
 /**
- * Secret arguments in the approval view (`maskSecretArguments`): the values a
- * plugin declares secret are shown as a fingerprint, the keys stay, every
- * other argument is shown as it is.
+ * Arguments in the approval view. Secret arguments (`maskSecretArguments`): the
+ * values a plugin declares secret are shown as a fingerprint, the keys stay.
+ * Long values (`cutLongValues`, `shownArguments`): a string over 4096
+ * characters, at any depth, is shown as its size, fingerprint and first 200
+ * characters; a secret is masked before, never cut.
  */
 import { createHash } from 'node:crypto';
 
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 import { describe, expect, it } from 'vitest';
 
-import { maskSecretArguments, maskedValue } from '../../../../src/server/requests/masked-arguments';
+import {
+  LONG_VALUE_CHARACTERS,
+  LONG_VALUE_PREFIX,
+  cutLongValues,
+  cutValue,
+  maskSecretArguments,
+  maskedValue,
+  shownArguments,
+} from '../../../../src/server/requests/masked-arguments';
 
 const registry = {
   get: (id: string) =>
@@ -58,5 +68,54 @@ describe('maskSecretArguments', () => {
     expect(maskSecretArguments(registry, 'nope__do', args)).toBe(args);
     expect(maskSecretArguments(registry, 'malformed', args)).toBe(args);
     expect(maskSecretArguments(registry, 'fly__set_secrets', null)).toBeNull();
+  });
+});
+
+describe('cutLongValues', () => {
+  const sha12 = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 12);
+
+  it('a value over 4096 characters shows its size, the start of its SHA-256 and its first 200 characters', () => {
+    const long = 'A'.repeat(LONG_VALUE_CHARACTERS + 1);
+    expect(LONG_VALUE_CHARACTERS).toBe(4096);
+    expect(cutValue(long)).toBe(`[4.1 KB, sha256:${sha12(long)}] ${'A'.repeat(200)}…`);
+    const file = 'aGk='.repeat(350_000);
+    const shown = String(cutLongValues(file));
+    expect(shown).toBe(`[1.4 MB, sha256:${sha12(file)}] ${file.slice(0, LONG_VALUE_PREFIX)}…`);
+    expect(shown).not.toContain('secret');
+  });
+
+  it('a value of 4096 characters or fewer is shown in full, other scalars as they are', () => {
+    const edge = 'b'.repeat(LONG_VALUE_CHARACTERS);
+    const args = { edge, short: 'x', n: 1, ok: true, none: null };
+    expect(cutLongValues(args)).toEqual(args);
+  });
+
+  it('cuts long strings at any depth and keeps the keys', () => {
+    const long = 'c'.repeat(5000);
+    expect(
+      cutLongValues({ files: [{ name: 'app.zip', content: long }], [long.slice(0, 10)]: 1 }),
+    ).toEqual({
+      files: [{ name: 'app.zip', content: cutValue(long) }],
+      cccccccccc: 1,
+    });
+  });
+
+  it('the size counts UTF-8 bytes, the prefix never ends on half a character', () => {
+    const long = `${'d'.repeat(199)}${'😀'.repeat(3000)}`;
+    const shown = cutValue(long);
+    expect(shown).toContain(`[12 KB, sha256:${sha12(long)}] `);
+    expect(shown.endsWith(`${'d'.repeat(199)}…`)).toBe(true);
+  });
+
+  it('a secret argument stays masked, never cut: secret masking comes first', () => {
+    const secret = 's'.repeat(10_000);
+    const big = 'e'.repeat(10_000);
+    const shown = shownArguments(registry, 'fly__set_secrets', {
+      app: big,
+      values: { KEY: secret },
+    }) as { app: string; values: { KEY: string } };
+    expect(shown.values.KEY).toBe(maskedValue(secret));
+    expect(shown.app).toBe(cutValue(big));
+    expect(JSON.stringify(shown)).not.toContain('s'.repeat(LONG_VALUE_PREFIX));
   });
 });

@@ -3,7 +3,7 @@ title: Let my agent work alone on a mission
 status: proposed
 actors: [developer, consultant]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-07
+last_reviewed: 2026-12-08
 ---
 
 # Let my agent work alone on a mission
@@ -94,6 +94,13 @@ creates: approval
 anchors: apps/gateway/src/server/requests/approval.ts, apps/gateway/tests/integration/requests/approval.test.ts, apps/gateway/tests/integration/execution/approval-door.test.ts
 relieves: a-mail-sent-to-a-client-without-me
 delivers: stopped-at-the-right-place, the-client-mail-stopped-and-shown-before-it-leaves
+spec: ../spec/vaubaan-gateway-03-authority.md#35-requests-to-the-creator--the-approval
+
+### Read a call whose argument is a whole file before I approve it
+
+status: implemented
+requires: request
+anchors: apps/gateway/src/server/requests/masked-arguments.ts, apps/gateway/tests/unit/server/requests/masked-arguments.test.ts, apps/gateway/tests/integration/execution/github-releases.test.ts
 spec: ../spec/vaubaan-gateway-03-authority.md#35-requests-to-the-creator--the-approval
 
 ### Reset or extend a limit my agent reached

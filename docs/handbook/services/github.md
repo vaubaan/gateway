@@ -252,8 +252,9 @@ repository and a fine-grained personal access token made for it
   tag pushed on an unheld commit.
 - The release is read, then edited, uploaded to or its file deleted: separate requests, not
   atomic; a release edited in between (its `target_commitish` changed) is not seen.
-- An upload's approval shows `content_base64` in clear, up to 1.4 MB of text: the request view
-  prints every argument.
+- An upload's approval shows `content_base64` cut, as for any value over 4096 characters: its
+  size, a short SHA-256 and its first 200 characters ([requests](../requests.md)); the replay
+  sends the whole file.
 - An **expired artifact** is still listed by GitHub (`expired: true`); reading it is declined
   before any download, GitHub keeps none of its files. `size_in_bytes` is the zip's size, not the
   files': a small zip may hold a file over 256 KiB, which is named, not returned.

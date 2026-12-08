@@ -7,8 +7,12 @@
  * publishing a draft, uploading a file and deleting one are each a permission of their own
  * in Ship, "Repairable, at a price": under Careful each asks first, under Autonomous each
  * runs, the file going to GitHub's upload host. A release cut from a branch the mission
- * does not hold is refused, as `create_release` is.
+ * does not hold is refused, as `create_release` is. A file asked first is cut on the approval
+ * page (its size, fingerprint and first characters, intent let-my-agent-work-alone-on-a-mission),
+ * and the replay after the yes uploads every byte.
  */
+import { createHash } from 'node:crypto';
+
 import { githubPlugin } from '@vaubaan/plugin-github';
 import { serializeSlice } from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
@@ -184,6 +188,47 @@ describe('Publish a release with its files through the door: reads under Read, t
       'POST uploads.github.com',
       'DELETE api.github.com',
     ]);
+  });
+
+  it('a 1 MiB file asked first: the approval page shows it cut, not as a secret; the replay uploads every byte', async () => {
+    rig = await openRig({ ship: 'careful' });
+    // 1 MiB of printable bytes, none repeating at a short period: the upload body reads as text.
+    const file = Buffer.from(
+      Array.from({ length: 1024 * 1024 }, (_, i) => 33 + ((i * 7919 + (i >> 9)) % 94)),
+    );
+    const content = file.toString('base64');
+    const args = { ...at, name: 'app.zip', content_base64: content };
+    const refusal = refusalOf(await rig.call(rig.mission, 'github__upload_release_asset', args));
+    expect(refusal).toMatchObject({
+      code: 'approval-required',
+      risk_id: 'github.release-asset-upload',
+    });
+    const url = String(refusal.approval_url);
+    const requestId = url.slice(url.lastIndexOf('/') + 1);
+    const viewed = await rig.root.requests.service.view(rig.ada, requestId);
+    if (viewed.outcome !== 'ok' || viewed.view.kind !== 'approval') {
+      throw new Error('expected the view of an approval request');
+    }
+    const sha = createHash('sha256').update(content).digest('hex');
+    expect(viewed.view.call.arguments).toMatchObject({ name: 'app.zip', release_id: 3 });
+    const shown = String(
+      (viewed.view.call.arguments as { content_base64: unknown }).content_base64,
+    );
+    expect(shown).toBe(`[1.4 MB, sha256:${sha.slice(0, 12)}] ${content.slice(0, 200)}…`);
+    expect(shown).not.toContain('secret');
+    const inbox = await rig.root.requests.service.inbox(rig.ada);
+    expect(JSON.stringify([viewed, inbox, refusal])).not.toContain(content.slice(0, 1000));
+
+    // The approval is bound to the whole call: replayed with the whole file, it runs.
+    await rig.root.requests.service.decide(rig.ada, requestId, { resolution: 'grant' });
+    const replay = await rig.call(rig.mission, 'github__upload_release_asset', { ...args });
+    expect(replay.error).toBeUndefined();
+    expect(replay.result?.isError ?? false).toBe(false);
+    const [upload] = writesOf(rig);
+    expect(writesOf(rig)).toHaveLength(1);
+    expect(new URL(String(upload?.url)).host).toBe('uploads.github.com');
+    expect(upload?.body?.length).toBe(file.length);
+    expect(upload?.body).toBe(file.toString('latin1'));
   });
 
   it('a release cut from a branch the mission does not hold is refused naming it; nothing leaves', async () => {

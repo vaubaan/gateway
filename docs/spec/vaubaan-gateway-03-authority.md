@@ -153,7 +153,10 @@ creator's inbox and puts its URL in the refusal. The executor or its human forwa
   ([one-approval-request-covers-the-call](../decisions/one-approval-request-covers-the-call.md)).
 - The request shows the tool, the **arguments in clear**, the slices touched, the remaining budget —
   an argument the plugin declares secret is shown as a short fingerprint
-  ([secret-arguments-masked-in-the-approval-view](../decisions/secret-arguments-masked-in-the-approval-view.md)).
+  ([secret-arguments-masked-in-the-approval-view](../decisions/secret-arguments-masked-in-the-approval-view.md)),
+  and any value too long to read (a few thousand characters, such as a whole file) is shown as its
+  size, a short fingerprint and its first characters: display only, the approval and the replay
+  bind the whole value.
   Arguments are kept encrypted for the request's lifetime, then erased; only their fingerprint stays
   in the audit.
 - A grant produces an approval bound to `(mission, tool, argument fingerprint)`, covering only the
