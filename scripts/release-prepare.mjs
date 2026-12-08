@@ -10,7 +10,8 @@
 //   package-lock.json   the two copies of that version
 //   apps/website/src/content/releases.json
 //                       the released versions the site serves in versions.json:
-//                       { gateway, prerelease, date, plugins: { <id>: <version> } },
+//                       { gateway, prerelease, date, sdk, plugins: { <id>: <version> } },
+//                       sdk: the plugin SDK this release runs (SDK_VERSION),
 //                       the catalog index's versions, and plugins/*/package.json for
 //                       the plugins the catalog does not publish (vaubaan, ssh)
 //   apps/website/content/docs/install/on-your-computer.mdx
@@ -18,7 +19,8 @@
 //   apps/gateway/src/server/plugins/catalog-versions.json
 //                       the catalog versions this release knows, read from the
 //                       catalog's index (--catalog-index <file or https URL>, by
-//                       default the published one)
+//                       default the published one); refused when one of them is
+//                       built for an SDK range this release's SDK does not run
 //
 // A plugin version is released by the catalog alone, never here (ADR
 // plugin-catalog-rebuilt-from-source, amendment 2026-11-19): a pull request on
@@ -28,6 +30,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { SDK_CONTRACT_SINCE, SDK_VERSION } from '@vaubaan/plugin-sdk/version';
 
 import {
   ReleaseError,
@@ -156,10 +160,12 @@ async function main() {
     await readCatalogIndex(catalogIndex),
     CATALOG_VERSIONS_COMMENT,
     COMPILED,
+    { version: SDK_VERSION, contractSince: SDK_CONTRACT_SINCE },
   );
   const releases = releasesData({
     gatewayVersion: next.raw,
     date,
+    sdk: SDK_VERSION,
     plugins: {
       ...pluginVersions(),
       ...Object.fromEntries(Object.entries(known.plugins).map(([id, p]) => [id, p.version])),
@@ -183,7 +189,7 @@ async function main() {
       `  CHANGELOG.md        "Unreleased" -> "[${next.raw}] - ${date}"`,
       `  package.json        ${current} -> ${next.raw}`,
       `  package-lock.json   ${current} -> ${next.raw}`,
-      `  ${RELEASES}   gateway ${next.raw}, ${Object.keys(releases.plugins).length} plugins`,
+      `  ${RELEASES}   gateway ${next.raw} (SDK ${SDK_VERSION}), ${Object.keys(releases.plugins).length} plugins`,
       `  ${CATALOG_VERSIONS}   ${Object.keys(known.plugins).length} catalog plugins, from ${catalogIndex}`,
       ...(runLocally !== null ? [`  ${RUN_LOCALLY_PAGE}   image ${next.raw}`] : []),
       '',

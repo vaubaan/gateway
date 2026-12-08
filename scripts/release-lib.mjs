@@ -5,6 +5,8 @@
 // Policy: docs/workflow/coding-workflow.md ("Release") and the amendment
 // "Release" of docs/decisions/repository-layout-and-contribution-workflow.md.
 
+import semver from 'semver';
+
 /** A problem the release scripts report by its message, without a stack trace. */
 export class ReleaseError extends Error {
   /** @param {string} message */
@@ -508,16 +510,17 @@ export const PLUGIN_TEMPLATE = '_template';
  * @property {string} gateway the released gateway version
  * @property {boolean} prerelease
  * @property {string} date YYYY-MM-DD of the gateway release
+ * @property {string} [sdk] the plugin SDK the gateway runs (`SDK_VERSION`)
  * @property {Record<string, string>} plugins the released version of each plugin, by id
  */
 
 /**
- * The released versions at a gateway release: its version and every plugin's, sorted
- * by id (the template left out).
- * @param {{ gatewayVersion: string, date: string, plugins: Record<string, string> }} input
+ * The released versions at a gateway release: its version, the SDK it runs, and every
+ * plugin's, sorted by id (the template left out).
+ * @param {{ gatewayVersion: string, date: string, plugins: Record<string, string>, sdk?: string }} input
  * @returns {ReleasesData}
  */
-export function releasesData({ gatewayVersion, date, plugins }) {
+export function releasesData({ gatewayVersion, date, plugins, sdk }) {
   const version = parseVersion(gatewayVersion);
   if (!ISO_DATE.test(date)) throw new ReleaseError(`"${date}" is not a date (YYYY-MM-DD)`);
   /** @type {Record<string, string>} */
@@ -526,19 +529,45 @@ export function releasesData({ gatewayVersion, date, plugins }) {
     if (id === PLUGIN_TEMPLATE) continue;
     sorted[id] = parseVersion(plugins[id] ?? '').raw;
   }
-  return { gateway: version.raw, prerelease: version.prerelease !== null, date, plugins: sorted };
+  const runs = sdk === undefined ? {} : { sdk: parseVersion(sdk).raw };
+  return {
+    gateway: version.raw,
+    prerelease: version.prerelease !== null,
+    date,
+    ...runs,
+    plugins: sorted,
+  };
+}
+
+const PRERELEASES = { includePrerelease: true };
+
+/**
+ * Whether a host of the SDK `sdkVersion` runs a build that declares `range`: the gateway
+ * loader's `sdkInRange` (apps/gateway/src/server/plugins/loader.ts), the run-time contract
+ * kept since `contractSince` included.
+ * @param {string} sdkVersion
+ * @param {string} range
+ * @param {string} contractSince
+ */
+export function sdkRunsRange(sdkVersion, range, contractSince) {
+  if (semver.validRange(range) === null || semver.valid(sdkVersion) === null) return false;
+  if (semver.satisfies(sdkVersion, range, PRERELEASES)) return true;
+  return semver.subset(range, `>=${contractSince} <=${sdkVersion}`, PRERELEASES);
 }
 
 /**
  * `catalog-versions.json` of a gateway release, from the catalog's index of that day (ADR
- * plugin-catalog-rebuilt-from-source, amendment 2026-11-19): every plugin the catalog
- * published, its name, version and archive sha256, sorted by id. The compiled plugins
- * (`compiled`) are never listed. Throws on an index that is not one.
+ * plugin-catalog-rebuilt-from-source, amendments 2026-11-19 and 2026-12-08): every plugin
+ * the catalog published, its name, version and archive sha256, sorted by id. The compiled
+ * plugins (`compiled`) are never listed. Throws on an index that is not one, and on a
+ * version whose SDK range the release's own SDK (`sdk`) does not run: a version the release
+ * knows is the floor a gateway installs, so it must run there.
  * @param {unknown} index
  * @param {string} comment
  * @param {readonly string[]} compiled
+ * @param {{ version: string, contractSince: string }} sdk
  */
-export function catalogVersionsFrom(index, comment, compiled) {
+export function catalogVersionsFrom(index, comment, compiled, sdk) {
   const isRecord = (x) => typeof x === 'object' && x !== null && !Array.isArray(x);
   if (!isRecord(index) || index.schema !== 1 || !isRecord(index.plugins)) {
     throw new ReleaseError('the catalog index is not { schema: 1, plugins }');
@@ -556,6 +585,12 @@ export function catalogVersionsFrom(index, comment, compiled) {
       !/^[0-9a-f]{64}$/.test(String(entry.sha256))
     ) {
       throw new ReleaseError(`the catalog index entry '${id}' is not { name, version, sha256 }`);
+    }
+    const range = typeof entry.sdk === 'string' ? entry.sdk : '(none)';
+    if (!sdkRunsRange(sdk.version, range, sdk.contractSince)) {
+      throw new ReleaseError(
+        `the catalog's ${id} ${String(entry.version)} is built for the SDK ${range}; this release runs the SDK ${sdk.version}: publish a ${id} built for it in the catalog first`,
+      );
     }
     // The service's mark, when the archive declared one (ADR service-icons-declared-by-the-
     // plugin, amendment 2026-11-26): kept only as definePlugin accepts it, else left out.
@@ -598,16 +633,20 @@ export function parseReleasesData(text) {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     throw new ReleaseError('releases.json is not an object');
   }
-  const { gateway, date, plugins } = /** @type {Record<string, unknown>} */ (raw);
+  const { gateway, date, plugins, sdk } = /** @type {Record<string, unknown>} */ (raw);
   if (typeof gateway !== 'string' || typeof date !== 'string') {
     throw new ReleaseError('releases.json has no "gateway" version or no "date"');
   }
   if (typeof plugins !== 'object' || plugins === null || Array.isArray(plugins)) {
     throw new ReleaseError('releases.json has no "plugins" object');
   }
+  if (sdk !== undefined && typeof sdk !== 'string') {
+    throw new ReleaseError('releases.json "sdk" is not a version');
+  }
   return releasesData({
     gatewayVersion: gateway,
     date,
+    ...(sdk !== undefined ? { sdk } : {}),
     plugins: /** @type {Record<string, string>} */ (plugins),
   });
 }

@@ -2,7 +2,8 @@
  * The first connection of a service the instance has no plugin for (ADR
  * plugins-installed-when-first-needed): what installing it means, and the one button that
  * installs the catalog's version and goes on to the connection. A POST, never a page that
- * installs on its own.
+ * installs on its own. When no version the catalog lists runs on this gateway, the sentence
+ * that names the gateway to update to, and no button.
  */
 import { Button, Callout, Mono, PageHeader, Section } from '@/components/ui';
 import { ACCOUNT_PAGES, INSTALL_WORDS, PAGES, ROUTES } from '@/lib/vocabulary';
@@ -13,6 +14,7 @@ export function InstallFirst({
   version,
   problem,
   detail,
+  needs = null,
 }: {
   serviceId: string;
   /** The service's name, when this release knows it. */
@@ -20,6 +22,8 @@ export function InstallFirst({
   version: string;
   problem: string | null;
   detail: string | null;
+  /** The sentence naming the gateway to update to, when this gateway runs no listed version. */
+  needs?: string | null;
 }) {
   const problems = INSTALL_WORDS.problems as Readonly<Record<string, string>>;
   return (
@@ -32,26 +36,33 @@ export function InstallFirst({
         title={INSTALL_WORDS.firstInstallTitle(name)}
         lede={INSTALL_WORDS.firstInstallLede}
       />
-      {problem !== null && (
+      {needs !== null && (
+        <Callout tone="bad" title={INSTALL_WORDS.firstInstallFailed} testId="install-needs">
+          {needs}
+        </Callout>
+      )}
+      {needs === null && problem !== null && (
         <Callout tone="bad" title={INSTALL_WORDS.firstInstallFailed} testId="install-problem">
           {problems[problem] ?? problem}
           {detail ? `: ${detail}` : '.'}
         </Callout>
       )}
-      <Section first>
-        <form
-          method="post"
-          action={`${ROUTES.accounts}/new/${encodeURIComponent(serviceId)}/install`}
-          data-testid="install-first"
-        >
-          <p>
-            <Mono>{serviceId}</Mono> <Mono>{version}</Mono>
-          </p>
-          <Button type="submit" variant="primary" data-testid="install-and-connect">
-            {INSTALL_WORDS.firstInstall}
-          </Button>
-        </form>
-      </Section>
+      {needs === null && (
+        <Section first>
+          <form
+            method="post"
+            action={`${ROUTES.accounts}/new/${encodeURIComponent(serviceId)}/install`}
+            data-testid="install-first"
+          >
+            <p>
+              <Mono>{serviceId}</Mono> <Mono>{version}</Mono>
+            </p>
+            <Button type="submit" variant="primary" data-testid="install-and-connect">
+              {INSTALL_WORDS.firstInstall}
+            </Button>
+          </form>
+        </Section>
+      )}
     </>
   );
 }

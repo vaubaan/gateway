@@ -380,6 +380,7 @@ export const INSTALL_WORDS = {
     'name-invalid': 'Give the signer a name of 1 to 80 characters',
     'already-trusted': 'This key or this name is already trusted',
     'not-in-catalog': 'The catalog has not published this version yet',
+    'needs-newer-gateway': 'This gateway is too old for that version',
     'catalog-unreachable': 'The catalog did not answer; nothing was installed',
     'not-the-catalog-version': 'The catalog served another plugin or version; nothing was kept',
     'not-enabled': 'This instance runs only the plugins its configuration names',
@@ -387,6 +388,11 @@ export const INSTALL_WORDS = {
     'update-failed': 'Not everything was updated',
   },
   installFromCatalog: (version: string) => `Install ${version}`,
+  /** A catalog version built for an SDK this gateway does not run: what to update to. */
+  needsNewerGateway: (service: string, version: string, gateway: string) =>
+    `${service} ${version} needs a newer gateway: update to ${gateway}.`,
+  needsUnreleasedGateway: (service: string, sdk: string) =>
+    `${service} needs a gateway not released yet (SDK ${sdk}); nothing was downloaded.`,
   activateTitle: (id: string) => `Activate ${id}?`,
   activateConsequence:
     'This version, signed by Vaubaan, starts on trial: if it does not load, what runs now keeps serving.',

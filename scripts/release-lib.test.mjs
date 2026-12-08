@@ -2,10 +2,19 @@
 // preparation on a fixture, then the two command-line scripts end to end in a
 // throwaway copy of the files they touch (no git, no network).
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SDK_VERSION } from '@vaubaan/plugin-sdk/version';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -30,7 +39,9 @@ import {
   unreleasedNotes,
   versionOfTag,
   catalogVersionsFrom,
+  sdkRunsRange,
 } from './release-lib.mjs';
+import { sdkInRange } from '../apps/gateway/src/server/plugins/loader.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURE = readFileSync(join(HERE, 'fixtures/CHANGELOG.fixture.md'), 'utf8');
@@ -339,6 +350,26 @@ describe('released versions for the versions feed', () => {
     plugins: { notion: '0.2.0', github: '5.0.0', _template: '0.2.0' },
   });
 
+  it('records the plugin SDK the gateway runs, when given', () => {
+    const withSdk = releasesData({
+      gatewayVersion: '2.0.0',
+      date: '2026-12-08',
+      plugins: {},
+      sdk: '3.3.0',
+    });
+    expect(withSdk).toEqual({
+      gateway: '2.0.0',
+      prerelease: false,
+      date: '2026-12-08',
+      sdk: '3.3.0',
+      plugins: {},
+    });
+    expect(parseReleasesData(serializeReleasesData(withSdk))).toEqual(withSdk);
+    expect(() =>
+      releasesData({ gatewayVersion: '2.0.0', date: '2026-12-08', plugins: {}, sdk: 'three' }),
+    ).toThrow(ReleaseError);
+  });
+
   it('records the gateway and every plugin but the template, sorted', () => {
     expect(data).toEqual({
       gateway: '2.0.0-alpha.17',
@@ -362,6 +393,8 @@ describe('the command-line scripts', () => {
     for (const script of ['release-lib.mjs', 'release-prepare.mjs', 'release-plan.mjs']) {
       cpSync(join(HERE, script), join(sandbox, 'scripts', script));
     }
+    // The scripts read the SDK version and semver from the repository's packages.
+    symlinkSync(join(HERE, '../node_modules'), join(sandbox, 'node_modules'), 'dir');
     const manifest = { name: '@acme/gateway', version: '2.1.0' };
     writeFileSync(join(sandbox, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     writeFileSync(
@@ -374,7 +407,9 @@ describe('the command-line scripts', () => {
       JSON.stringify({
         schema: 1,
         generated_at: '2026-12-01T08:00:00Z',
-        plugins: { vercel: { name: 'Vercel', version: '4.2.2', sha256: 'b'.repeat(64) } },
+        plugins: {
+          vercel: { name: 'Vercel', version: '4.2.2', sha256: 'b'.repeat(64), sdk: '^3.0.0' },
+        },
       }),
     );
     for (const [id, version] of [
@@ -421,6 +456,7 @@ describe('the command-line scripts', () => {
       gateway: '2.2.0',
       prerelease: false,
       date: '2026-12-01',
+      sdk: SDK_VERSION,
       plugins: { notion: '0.2.0', vercel: '4.2.2' },
     });
     expect(
@@ -439,6 +475,25 @@ describe('the command-line scripts', () => {
     const result = run('release-prepare.mjs', ['2.2.0', '--catalog-index', 'nowhere.json']);
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('no catalog index at nowhere.json');
+    expect(read('package.json')).toBe(before);
+  });
+
+  it('release:prepare refuses a catalog version its SDK cannot run and writes nothing', () => {
+    writeFileSync(
+      join(sandbox, 'catalog-index.json'),
+      JSON.stringify({
+        schema: 1,
+        plugins: {
+          vercel: { name: 'Vercel', version: '9.0.0', sha256: 'b'.repeat(64), sdk: '^99.0.0' },
+        },
+      }),
+    );
+    const before = read('package.json');
+    const result = run('release-prepare.mjs', ['2.2.0', ...INDEX]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(
+      `the catalog's vercel 9.0.0 is built for the SDK ^99.0.0; this release runs the SDK ${SDK_VERSION}`,
+    );
     expect(read('package.json')).toBe(before);
   });
 
@@ -569,18 +624,19 @@ describe('the repository', () => {
 
 describe('the catalog versions a gateway release knows, from the catalog index', () => {
   const SHA = 'a'.repeat(64);
+  const SDK = { version: '3.3.0', contractSince: '3.0.0' };
   const index = {
     schema: 1,
     generated_at: '2026-11-19T17:00:00Z',
     plugins: {
-      vercel: { name: 'Vercel', version: '4.2.2', sha256: SHA },
-      asana: { name: 'Asana', version: '0.1.0', sha256: SHA },
+      vercel: { name: 'Vercel', version: '4.2.2', sha256: SHA, sdk: '^3.3.0' },
+      asana: { name: 'Asana', version: '0.1.0', sha256: SHA, sdk: '^3.0.0' },
       ssh: { name: 'SSH', version: '2.0.5', sha256: SHA },
     },
   };
 
   it('lists every catalog plugin with its name, version and digest, sorted, never a compiled one', () => {
-    expect(catalogVersionsFrom(index, 'why', ['vaubaan', 'ssh'])).toEqual({
+    expect(catalogVersionsFrom(index, 'why', ['vaubaan', 'ssh'], SDK)).toEqual({
       $comment: 'why',
       plugins: {
         asana: { name: 'Asana', version: '0.1.0', sha256: SHA },
@@ -600,6 +656,7 @@ describe('the catalog versions a gateway release knows, from the catalog index',
           sha256: SHA,
           icon: 'M24 22.5H0L12 1.5z',
           iconColor: '#000000',
+          sdk: '^3.0.0',
         },
         asana: {
           name: 'Asana',
@@ -607,11 +664,19 @@ describe('the catalog versions a gateway release knows, from the catalog index',
           sha256: SHA,
           icon: '<svg/>',
           iconColor: '#F06A6A',
+          sdk: '^3.0.0',
         },
-        fly: { name: 'Fly.io', version: '1.0.0', sha256: SHA, icon: 'M0 0z', iconColor: 'purple' },
+        fly: {
+          name: 'Fly.io',
+          version: '1.0.0',
+          sha256: SHA,
+          icon: 'M0 0z',
+          iconColor: 'purple',
+          sdk: '^3.0.0',
+        },
       },
     };
-    expect(catalogVersionsFrom(marked, 'why', []).plugins).toEqual({
+    expect(catalogVersionsFrom(marked, 'why', [], SDK).plugins).toEqual({
       asana: { name: 'Asana', version: '0.1.0', sha256: SHA },
       fly: { name: 'Fly.io', version: '1.0.0', sha256: SHA, icon: 'M0 0z' },
       vercel: {
@@ -625,14 +690,35 @@ describe('the catalog versions a gateway release knows, from the catalog index',
   });
 
   it('refuses an index that is not one', () => {
-    expect(() => catalogVersionsFrom({ schema: 2, plugins: {} }, '', [])).toThrow(ReleaseError);
+    expect(() => catalogVersionsFrom({ schema: 2, plugins: {} }, '', [], SDK)).toThrow(
+      ReleaseError,
+    );
     expect(() =>
       catalogVersionsFrom(
         { schema: 1, plugins: { vercel: { name: 'Vercel', version: '4.2.2', sha256: 'x' } } },
         '',
         [],
+        SDK,
       ),
     ).toThrow(/vercel/);
+  });
+
+  it('refuses a version the release’s own SDK cannot run, naming the plugin, version, range and SDK', () => {
+    const outgrown = (sdk) => ({
+      schema: 1,
+      plugins: { notion: { name: 'Notion', version: '0.5.0', sha256: SHA, ...sdk } },
+    });
+    expect(() => catalogVersionsFrom(outgrown({ sdk: '^3.4.0' }), '', [], SDK)).toThrow(
+      "the catalog's notion 0.5.0 is built for the SDK ^3.4.0; this release runs the SDK 3.3.0",
+    );
+    expect(() => catalogVersionsFrom(outgrown({}), '', [], SDK)).toThrow(/SDK \(none\)/);
+    // The run-time contract since 3.0.0: a 4.0 release runs a 3.x build.
+    expect(() =>
+      catalogVersionsFrom(outgrown({ sdk: '^3.0.0' }), '', [], {
+        version: '4.0.0',
+        contractSince: '3.0.0',
+      }),
+    ).not.toThrow();
   });
 });
 
@@ -655,4 +741,26 @@ describe('bumpImageReferences', () => {
   it('refuses a version that is not one', () => {
     expect(() => bumpImageReferences('x', 'two')).toThrow(ReleaseError);
   });
+});
+
+describe('sdkRunsRange', () => {
+  // The copy release:prepare runs under plain Node must answer as the gateway's loader does:
+  // a known catalog version it lets through is one the release can load.
+  const hosts = ['1.2.0', '3.0.0', '3.3.0', '3.4.0-rc.1', '4.0.0'];
+  const ranges = [
+    '^3.3.0',
+    '^3.0.0',
+    '^0.9.4 || ^1.1.0',
+    '^3.0.0 || ^3.3.0',
+    '^99.0.0',
+    '^3.3.0-rc.0',
+    'not a range',
+  ];
+  for (const host of hosts) {
+    for (const range of ranges) {
+      it(`answers as the loader's sdkInRange for SDK ${host} and ${range}`, () => {
+        expect(sdkRunsRange(host, range, '3.0.0')).toBe(sdkInRange(host, range, '3.0.0'));
+      });
+    }
+  }
 });

@@ -1,4 +1,4 @@
-import { PluginRegistry } from '@vaubaan/plugin-sdk';
+import { PluginRegistry, SDK_VERSION } from '@vaubaan/plugin-sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ConfigError, loadInstanceConfig } from '../config';
@@ -245,14 +245,25 @@ describe('buildRoot and the versions check', () => {
       build: { version: '2.0.0-alpha.16', commit: 'abc' },
       updatesFetch: async (input: RequestInfo | URL) => {
         seen.push(String(input));
+        // The catalog's index lists github 99.0.0 for an SDK this gateway runs.
+        const sha256 = 'a'.repeat(64);
+        const github = { version: '99.0.0', sha256, sdk: `^${SDK_VERSION}` };
         return new Response(
-          JSON.stringify({
-            schema: 1,
-            generated_at: '2026-11-05T10:00:00Z',
-            gateway: { latest: '2.0.0-alpha.17', prerelease: true },
-            plugins: { github: { latest: '99.0.0' } },
-            advisories: [],
-          }),
+          JSON.stringify(
+            String(input).endsWith('/index.json')
+              ? {
+                  schema: 1,
+                  generated_at: '2026-11-05T10:00:00Z',
+                  plugins: { github: { name: 'GitHub', ...github, versions: [github] } },
+                }
+              : {
+                  schema: 1,
+                  generated_at: '2026-11-05T10:00:00Z',
+                  gateway: { latest: '2.0.0-alpha.17', prerelease: true },
+                  plugins: { github: { latest: '99.0.0' } },
+                  advisories: [],
+                },
+          ),
         );
       },
       updatesTimers: { setTimeout: () => 'armed', clearTimeout: () => undefined },

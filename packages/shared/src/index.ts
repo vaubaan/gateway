@@ -40,10 +40,16 @@ export {
   CATALOG_INDEX_LIMITS,
   CATALOG_INDEX_SCHEMA,
   catalogMarkOf,
+  catalogVersionsOf,
   isCatalogIndex,
   isCatalogIndexEntry,
 } from './catalog-index.ts';
-export type { CatalogIndex, CatalogIndexEntry, CatalogMark } from './catalog-index.ts';
+export type {
+  CatalogIndex,
+  CatalogIndexEntry,
+  CatalogIndexVersion,
+  CatalogMark,
+} from './catalog-index.ts';
 export type {
   JsonRpcError,
   JsonRpcSuccess,

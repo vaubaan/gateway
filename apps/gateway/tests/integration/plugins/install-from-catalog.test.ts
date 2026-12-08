@@ -10,7 +10,9 @@
  *   - an update activates in one act, with no id typed, a version already downloaded
  *     without fetching it again, and activates nothing when the download is refused;
  *   - once the versions feed names a catalog id, an archive of that id the catalog did not
- *     sign is refused at upload, even one the configuration allows unsigned.
+ *     sign is refused at upload, even one the configuration allows unsigned;
+ *   - a version the catalog's index lists for an SDK this gateway does not run is never
+ *     downloaded: the administrator reads which gateway to update to.
  */
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -71,6 +73,26 @@ const FEED = {
   advisories: [],
 };
 
+/** The catalog's index: linear's only version is built for an SDK no gateway runs yet. */
+const INDEX = {
+  schema: 1,
+  generated_at: '2026-12-08T10:00:00Z',
+  plugins: {
+    linear: {
+      name: 'Linear',
+      version: '1.0.0',
+      sha256: 'e'.repeat(64),
+      sdk: '^99.0.0',
+      versions: [{ version: '1.0.0', sha256: 'e'.repeat(64), sdk: '^99.0.0' }],
+    },
+    notion: {
+      name: 'Notion',
+      version: '0.4.0',
+      sha256: 'd820f1e5708919ac349acb7158eb568c4dbe3462a0b4a2fc3fb68aa0f564d0de',
+    },
+  },
+};
+
 describe('installing a catalog version in one click', () => {
   let dir: string;
   let root: GatewayRoot | null = null;
@@ -104,7 +126,10 @@ describe('installing a catalog version in one click', () => {
       requestRestart: () => undefined,
       knownCatalogVersions: WITH_NOTION_FIXTURE,
       catalogFetch,
-      updatesFetch: async () => new Response(JSON.stringify(FEED)),
+      updatesFetch: async (url) =>
+        String(url).endsWith('/index.json')
+          ? new Response(JSON.stringify(INDEX))
+          : new Response(JSON.stringify(FEED)),
       updatesTimers: { setTimeout: () => 'armed', clearTimeout: () => undefined },
     });
   }, 60_000);
@@ -226,5 +251,22 @@ describe('installing a catalog version in one click', () => {
     expect(
       await root!.pluginInstall.service.installFromCatalog('notion', '9.9.9', ADMIN),
     ).toMatchObject({ ok: false, code: 'not-in-catalog' });
+  });
+
+  it('when no listed version fits, the person reads which gateway version to update to, and nothing is downloaded', async () => {
+    await root!.updates.refresh();
+    const before = requested.length;
+    const sentence =
+      'Linear needs a gateway not released yet (SDK ^99.0.0); nothing was downloaded.';
+    expect(root!.pluginInstall.service.catalogOffer().find((p) => p.id === 'linear')).toMatchObject(
+      { released: '1.0.0', needs: sentence },
+    );
+    for (const act of [
+      () => root!.pluginInstall.service.installFromCatalog('linear', '1.0.0', ADMIN),
+      () => root!.pluginInstall.service.updateFromCatalog('linear', '1.0.0', ADMIN),
+    ]) {
+      expect(await act()).toEqual({ ok: false, code: 'needs-newer-gateway', message: sentence });
+    }
+    expect(requested.slice(before)).toEqual([]);
   });
 });

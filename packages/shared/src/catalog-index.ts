@@ -4,8 +4,10 @@ import { isRecord } from './guards.ts';
  * plugin-catalog-rebuilt-from-source, amendment 2026-11-19): every plugin the catalog
  * published, its service's name, its latest version, the sha256 of that version's
  * archive and, when its archive's manifest declares one, its service's mark (ADR
- * service-icons-declared-by-the-plugin, amendment 2026-11-26). Written by the catalog's release workflow after each release, read by an
- * instance at its versions check and by `npm run release:prepare` at a gateway release.
+ * service-icons-declared-by-the-plugin, amendment 2026-11-26); and each version it published,
+ * with the SDK range each was built for (amendment 2026-12-08). Written by the catalog's
+ * release workflow after each release, read by an instance at its versions check and by
+ * `npm run release:prepare` at a gateway release.
  *
  * Untrusted on the reading side, like the versions feed: every string is bounded, and an
  * archive is kept only once the catalog's signature verifies and names the id and version
@@ -16,6 +18,15 @@ import { isRecord } from './guards.ts';
 
 /** The only schema an instance reads; an index of another schema is ignored. */
 export const CATALOG_INDEX_SCHEMA = 1;
+
+/** One published version of a plugin, as the index lists it. */
+export interface CatalogIndexVersion {
+  readonly version: string;
+  /** The sha256 of that version's archive, lowercase hex. */
+  readonly sha256: string;
+  /** The SDK range that version was built for (`peerDependencies["@vaubaan/plugin-sdk"]`). */
+  readonly sdk: string;
+}
 
 export interface CatalogIndexEntry {
   /** The service's name, as its declaration gives it (`Vercel`). */
@@ -28,6 +39,13 @@ export interface CatalogIndexEntry {
   readonly icon?: string;
   /** The colour the icon is drawn in, `#RRGGBB`. */
   readonly iconColor?: string;
+  /** The SDK range of `version`. */
+  readonly sdk?: string;
+  /**
+   * The versions the catalog published, newest first, at most `CATALOG_INDEX_LIMITS.versions`,
+   * never above `version`: read through `catalogVersionsOf`.
+   */
+  readonly versions?: readonly CatalogIndexVersion[];
 }
 
 export interface CatalogIndex {
@@ -39,7 +57,13 @@ export interface CatalogIndex {
 }
 
 /** Bounds of an untrusted index: anything beyond is not an index this instance reads. */
-export const CATALOG_INDEX_LIMITS = { plugins: 500, name: 80, short: 200, icon: 8192 } as const;
+export const CATALOG_INDEX_LIMITS = {
+  plugins: 500,
+  name: 80,
+  short: 200,
+  icon: 8192,
+  versions: 30,
+} as const;
 
 const PLUGIN_ID = /^[a-z][a-z0-9-]*$/;
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/;
@@ -75,6 +99,43 @@ export function catalogMarkOf(entry: {
     path: icon,
     color: typeof iconColor === 'string' && HEX_COLOUR.test(iconColor) ? iconColor : null,
   };
+}
+
+function isListedVersion(x: unknown): x is CatalogIndexVersion {
+  if (!isRecord(x)) return false;
+  const { version, sha256, sdk } = x;
+  return (
+    typeof version === 'string' &&
+    version.length <= CATALOG_INDEX_LIMITS.short &&
+    // nosemgrep: detect-redos -- the length is capped just above; the pattern is semver's
+    SEMVER.test(version) &&
+    typeof sha256 === 'string' &&
+    SHA256.test(sha256) &&
+    typeof sdk === 'string' &&
+    sdk.trim() !== '' &&
+    sdk.length <= CATALOG_INDEX_LIMITS.short
+  );
+}
+
+/**
+ * The published versions an index entry lists, as it orders them, or `null` when it lists
+ * none an instance reads: absent, not an array, beyond `CATALOG_INDEX_LIMITS.versions`, or
+ * one item malformed. A malformed list drops the list, never the entry or the index: the
+ * gateway then takes the version its release knows.
+ */
+export function catalogVersionsOf(entry: {
+  readonly versions?: unknown;
+}): readonly CatalogIndexVersion[] | null {
+  const { versions } = entry;
+  if (
+    !Array.isArray(versions) ||
+    versions.length === 0 ||
+    versions.length > CATALOG_INDEX_LIMITS.versions ||
+    !versions.every(isListedVersion)
+  ) {
+    return null;
+  }
+  return versions.map(({ version, sha256, sdk }) => ({ version, sha256, sdk }));
 }
 
 /** Whether `x` is one entry of the index. */

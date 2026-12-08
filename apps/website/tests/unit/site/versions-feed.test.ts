@@ -45,6 +45,13 @@ describe('the versions feed', () => {
     expect(isVersionsFeed(feed)).toBe(true);
   });
 
+  it('says the plugin SDK the released gateway runs, when the release names it', () => {
+    const feed = buildVersionsFeed({ ...RELEASES, sdk: '3.3.0' }, [], AT);
+    expect(feed.gateway).toEqual({ latest: '2.0.0-alpha.16', prerelease: true, sdk: '3.3.0' });
+    expect(isVersionsFeed(feed)).toBe(true);
+    expect(() => buildVersionsFeed({ ...RELEASES, sdk: 'latest' }, [], AT)).toThrow();
+  });
+
   it('is built from the committed data files', () => {
     const feed = buildVersionsFeed(
       readContent('releases.json'),

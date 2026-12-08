@@ -55,7 +55,8 @@ export type UploadRefusalCode =
   | 'no-data-directory'
   | AdmissionCode
   | CatalogFetchCode
-  | 'not-the-catalog-version';
+  | 'not-the-catalog-version'
+  | 'needs-newer-gateway';
 
 export type PluginActRefusalCode =
   | 'not-found'
@@ -140,10 +141,19 @@ export interface PluginInstallDeps {
   /** The active missions on an account of the service, by name. */
   readonly missionsOf: (pluginId: string) => Promise<readonly { id: string; name: string }[]>;
   /**
-   * The catalog's latest version of a plugin the instance has no version of (the versions
-   * feed's), or `null` when the catalog does not offer it or the feed was not read.
+   * The catalog version a connection installs (`catalogVersionFor`): the newest the index
+   * lists that this gateway runs, never below the one this release knows; `needs`, the
+   * sentence that names the gateway to update to when the index lists none it runs; `null`
+   * when neither the index nor this release names the plugin.
    */
-  readonly catalogVersionOf: (pluginId: string) => string | null;
+  readonly catalogVersionOf: (
+    pluginId: string,
+  ) => { readonly version: string } | { readonly needs: string } | null;
+  /**
+   * The sentence naming the gateway to update to, when the index lists that version for an
+   * SDK range this gateway does not run; `null` otherwise. Read before any download.
+   */
+  readonly catalogNeeds: (pluginId: string, version: string) => string | null;
   /** The catalog's plugins this instance does not run, with the version a connection installs. */
   readonly catalogOffer: () => readonly CatalogOffer[];
   /** Why the instance may not run that plugin at all (`plugins.enabled`), or `null`. */
@@ -196,7 +206,7 @@ export interface PluginInstallService {
   installFromCatalog(pluginId: string, version: string, actor: PluginActor): Promise<UploadResult>;
   /**
    * The first connection of a service the instance has no plugin for (ADR
-   * plugins-installed-when-first-needed): downloads the catalog's latest version, keeps it
+   * plugins-installed-when-first-needed): downloads the newest catalog version it runs, keeps it
    * only signed by the catalog, records it active and loads it at once. Any signed-in
    * person may. A plugin already registered answers `ok` at once. `replacing`: the outgrown
    * version a start replaces this way, named in the audit entry.
@@ -234,8 +244,13 @@ export interface PluginInstallService {
 /** A catalog plugin this instance does not run: what the connect picker and the catalog page show. */
 export interface CatalogOffer {
   readonly id: string;
-  /** The version a connection or a click installs. */
+  /**
+   * The version a connection or a click installs; with `needs`, the newest the index lists,
+   * which this gateway does not run.
+   */
   readonly released: string;
+  /** Why it is not installed here: the sentence naming the gateway to update to. */
+  readonly needs?: string;
   /** The service's name, from the catalog's index or this release's known versions. */
   readonly name?: string;
   /** The service's mark from the same source, `null` when it gives none (lettered fallback). */
@@ -388,6 +403,9 @@ export function createPluginInstallService(deps: PluginInstallDeps): PluginInsta
         message: 'this instance reads no catalog',
       };
     }
+    // A version the index lists for an SDK this gateway does not run is never downloaded.
+    const needs = deps.catalogNeeds(pluginId, version);
+    if (needs !== null) return { ok: false, code: 'needs-newer-gateway', message: needs };
     const fetched = await deps.catalog(pluginId, version);
     if (!fetched.ok) return fetched;
     return admit(fetched.bytes, actor, { pluginId, version, source: fetched.url });
@@ -460,14 +478,17 @@ export function createPluginInstallService(deps: PluginInstallDeps): PluginInsta
       if (deps.running(pluginId) !== null) return { ok: true, installed: null };
       const refusal = deps.loadRefusal(pluginId);
       if (refusal !== null) return { ok: false, code: 'not-enabled', message: refusal };
-      const version = deps.catalogVersionOf(pluginId);
-      if (version === null) {
+      const choice = deps.catalogVersionOf(pluginId);
+      if (choice === null) {
         return {
           ok: false,
           code: 'not-in-catalog',
           message: `${pluginId} is not a plugin of the catalog this instance read`,
         };
       }
+      if ('needs' in choice)
+        return { ok: false, code: 'needs-newer-gateway', message: choice.needs };
+      const { version } = choice;
       const installed = await fromCatalog(pluginId, version, actor);
       if (!installed.ok) return installed;
       const record = installed.version;

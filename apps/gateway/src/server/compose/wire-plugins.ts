@@ -13,6 +13,7 @@ import {
   type ServicePlugin,
 } from '@vaubaan/plugin-sdk';
 
+import { INSTALL_WORDS } from '../../lib/vocabulary';
 import type { InstanceConfig } from '../config';
 import type { Logger } from '../logging';
 import {
@@ -20,6 +21,7 @@ import {
   installedDirFor,
   loadInstalled,
   loadPlugins,
+  sdkInRange,
   type LoadedPlugins,
   type OutgrownVersion,
   type PinnedPlugin,
@@ -35,7 +37,7 @@ import {
   type PluginInstallService,
 } from '../plugins/install-service';
 import { fetchCatalogArchive, type KnownCatalogVersion } from '../plugins/catalog';
-import { catalogVersionFloor } from '../plugins/catalog-floor';
+import { catalogVersionFor, listedRangeRefused } from '../plugins/catalog-floor';
 import type { InstalledAdmission } from '../plugins/installed';
 import { admissionProblem, trustOf } from '../plugins/trust';
 import type { UpdatesComparison } from '../updates';
@@ -84,13 +86,13 @@ export interface PluginInstallLate {
   activeMissionsOf: (pluginId: string) => Promise<readonly { id: string; name: string }[]>;
   /** The versions check is built below; until its first read, the catalog's ids are unknown. */
   catalogIds: () => readonly string[];
-  catalogVersions: () => readonly {
-    id: string;
-    released: string;
-    name?: string;
-  }[];
-  /** The catalog's index of the last read (names, versions, digests); `{}` before it. */
+  /**
+   * The catalog's index of the last read (names, versions with their SDK ranges, digests);
+   * `{}` before it: a start installs the versions this release knows.
+   */
   catalogPlugins: () => UpdatesComparison['catalog'];
+  /** The latest gateway release and the SDK it runs, as the feed of the last read says. */
+  gatewayRelease: () => { readonly latest: string; readonly latestSdk?: string } | null;
 }
 
 /** The install service of Administration › Plugins and the `vaubaan` tools, over this start's plugins. */
@@ -122,6 +124,24 @@ export function wirePluginInstall(input: {
     knownCatalogVersions,
     late,
   } = input;
+  const choiceOf = (id: string) => {
+    const listed = late.catalogPlugins()[id];
+    return catalogVersionFor(
+      listed,
+      knownCatalogVersions.get(id),
+      input.sdkVersion,
+      listed?.advised,
+    );
+  };
+  // What the person reads when no listed version runs here: the release to update to, when
+  // the feed says the latest one runs that range; else that none is released yet.
+  const needsSentence = (id: string, version: string, range: string): string => {
+    const name = late.catalogPlugins()[id]?.name ?? knownCatalogVersions.get(id)?.name ?? id;
+    const release = late.gatewayRelease();
+    return release?.latestSdk !== undefined && sdkInRange(release.latestSdk, range)
+      ? INSTALL_WORDS.needsNewerGateway(name, version, release.latest)
+      : INSTALL_WORDS.needsUnreleasedGateway(name, range);
+  };
   return createPluginInstallService({
     versions: store.pluginVersions,
     dir: installedDir,
@@ -150,32 +170,43 @@ export function wirePluginInstall(input: {
       inventory.entries.some((e) => e.id === pluginId && e.origin === 'pinned'),
     accountsOf: async (pluginId) => (await store.accounts.countByService())[pluginId] ?? 0,
     missionsOf: (pluginId) => late.activeMissionsOf(pluginId),
-    // The versions feed's latest, else the version this release was tested with; and
-    // never below the version this release knows (an unsigned feed must not roll back).
-    catalogVersionOf: (pluginId) =>
-      catalogVersionFloor(
-        late.catalogVersions().find((available) => available.id === pluginId)?.released,
-        knownCatalogVersions.get(pluginId),
-      ),
+    // The newest version the index lists that this SDK runs, never below the version this
+    // release knows (an unsigned index must not roll back); the known one alone at a start.
+    catalogVersionOf: (pluginId) => {
+      const choice = choiceOf(pluginId);
+      if (choice === null) return null;
+      return 'none' in choice
+        ? { needs: needsSentence(pluginId, choice.none.newest, choice.none.sdk) }
+        : { version: choice.version };
+    },
+    catalogNeeds: (pluginId, version) => {
+      if (knownCatalogVersions.get(pluginId)?.version === version) return null;
+      const range = listedRangeRefused(late.catalogPlugins()[pluginId], version, input.sdkVersion);
+      return range === null ? null : needsSentence(pluginId, version, range);
+    },
     catalogOffer: (): readonly CatalogOffer[] => {
-      const offered = new Map<string, string>();
-      for (const p of late.catalogVersions()) {
-        const version = catalogVersionFloor(p.released, knownCatalogVersions.get(p.id));
-        if (version !== null) offered.set(p.id, version);
-      }
-      for (const [id, known] of knownCatalogVersions) {
-        if (!offered.has(id)) offered.set(id, known.version);
-      }
-      return [...offered]
-        .filter(([id]) => !registry.has(id))
-        .map(([id, released]) => {
+      const ids = new Set([...Object.keys(late.catalogPlugins()), ...knownCatalogVersions.keys()]);
+      return [...ids]
+        .filter((id) => !registry.has(id))
+        .flatMap((id): CatalogOffer[] => {
+          const choice = choiceOf(id);
+          if (choice === null) return [];
           const indexed = late.catalogPlugins()[id];
           const known = knownCatalogVersions.get(id);
           const name = indexed?.name ?? known?.name;
           // The index's mark, else the one this release knows (no index read, or an
           // archive built before archives carried their mark).
           const icon = indexed?.mark ?? (known ? catalogMarkOf(known) : null);
-          return name === undefined ? { id, released, icon } : { id, released, name, icon };
+          const offer =
+            'none' in choice
+              ? {
+                  id,
+                  released: choice.none.newest,
+                  icon,
+                  needs: needsSentence(id, choice.none.newest, choice.none.sdk),
+                }
+              : { id, released: choice.version, icon };
+          return [name === undefined ? offer : { ...offer, name }];
         })
         .sort((a, b) => (a.name ?? a.id).localeCompare(b.name ?? b.id));
     },
@@ -198,15 +229,14 @@ export function wirePluginInstall(input: {
         sdkVersion: input.sdkVersion,
       }),
     catalog: (pluginId, version) => {
-      // The digest the index or this release gives for that very version, if any.
+      // The digest this release pins for that very version, else the one the index lists.
       const indexed = late.catalogPlugins()[pluginId];
       const known = knownCatalogVersions.get(pluginId);
       const sha256 =
-        indexed?.version === version && indexed.sha256 !== undefined
-          ? indexed.sha256
-          : known?.version === version
-            ? known.sha256
-            : undefined;
+        known?.version === version
+          ? known.sha256
+          : (indexed?.versions?.find((v) => v.version === version)?.sha256 ??
+            (indexed?.version === version ? indexed.sha256 : undefined));
       return fetchCatalogArchive(pluginId, version, {
         fetch: input.catalogFetch ?? fetch,
         ...(sha256 !== undefined ? { sha256 } : {}),
@@ -448,7 +478,7 @@ async function activatePluginNow(
 
 /**
  * Installs, from the catalog, each plugin the store holds accounts for and no registered
- * plugin serves, at the version the versions feed or this release names; audited as the
+ * plugin serves, at the version this release knows (no index is read before a start); audited as the
  * start. A plugin the configuration disables is left to `checkAccountsServed`.
  */
 export async function restoreNeededPlugins(

@@ -21,6 +21,8 @@ export interface ReleasesData {
   readonly prerelease: boolean;
   readonly date: string;
   readonly plugins: Readonly<Record<string, string>>;
+  /** The plugin SDK that gateway runs (`SDK_VERSION`), absent from a release written before. */
+  readonly sdk?: string;
 }
 
 function isReleasesData(x: unknown): x is ReleasesData {
@@ -31,6 +33,7 @@ function isReleasesData(x: unknown): x is ReleasesData {
     typeof r['gateway'] === 'string' &&
     typeof r['prerelease'] === 'boolean' &&
     typeof r['date'] === 'string' &&
+    (r['sdk'] === undefined || typeof r['sdk'] === 'string') &&
     typeof plugins === 'object' &&
     plugins !== null &&
     !Array.isArray(plugins) &&
@@ -50,7 +53,11 @@ export function buildVersionsFeed(
   const feed = {
     schema: VERSIONS_FEED_SCHEMA,
     generated_at: generatedAt.toISOString(),
-    gateway: { latest: releases.gateway, prerelease: releases.prerelease },
+    gateway: {
+      latest: releases.gateway,
+      prerelease: releases.prerelease,
+      ...(releases.sdk !== undefined ? { sdk: releases.sdk } : {}),
+    },
     plugins: Object.fromEntries(
       Object.entries(releases.plugins).map(([id, latest]) => [id, { latest }]),
     ),

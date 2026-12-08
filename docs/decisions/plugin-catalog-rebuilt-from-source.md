@@ -85,3 +85,44 @@ fallback when the index cannot be read. A plugin version is the catalog's pull r
 
 A site deployment per plugin release, and the site's host between the catalog and every
 instance.
+
+## Amendment 2026-12-08: the index lists each version with its SDK range
+
+### Context
+
+The index named one version per plugin, the newest. Once the catalog published a version built
+for a newer SDK, a gateway still on the older SDK downloaded an archive it could not run, and
+nothing told the person which gateway would.
+
+### Decision
+
+The index lists, per plugin, the SDK range of its declared version (`sdk`) and each version it
+published (`versions`: version, sha256, SDK range; newest first, at most 30). A gateway installs
+the newest listed version its SDK runs and no advisory names, never below the version its release
+knows; when none fits, it downloads nothing and names the gateway release to update to. A start
+reads no index: it installs the version its release knows.
+
+### Consequences
+
+- `npm run release:prepare` refuses a known catalog version its own SDK does not run: the floor a
+  gateway falls back on always runs there.
+- The versions feed carries the SDK of the latest gateway (`gateway.sdk`), so a gateway too old
+  for a version can name the release that runs it.
+- Without the index, or for an entry that lists no versions, a gateway offers the known version
+  alone. The new fields are additive: gateways released before read the index as they did.
+
+### Rejected alternatives
+
+#### SDK ranges in the versions feed
+
+The feed moves only at gateway releases; a plugin version published between two would go unseen.
+
+#### Download, then fall back on failure
+
+Each attempt fetches an archive the gateway cannot run, and the person learns nothing about which
+gateway would.
+
+#### One index per SDK
+
+A file per SDK line for the catalog to keep in step, and a gateway still has to guess which one
+the next release reads.

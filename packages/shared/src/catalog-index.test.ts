@@ -1,6 +1,19 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
-import { catalogMarkOf, isCatalogIndex } from './catalog-index.ts';
+import {
+  catalogMarkOf,
+  catalogVersionsOf,
+  isCatalogIndex,
+  isCatalogIndexEntry,
+  CATALOG_INDEX_LIMITS,
+} from './catalog-index.ts';
+
+/** Three entries of the index the catalog published on 2026-12-08, as it wrote them. */
+const PUBLISHED = JSON.parse(
+  readFileSync(new URL('./catalog-index.fixture.json', import.meta.url), 'utf8'),
+) as { plugins: Record<string, Record<string, unknown>> };
 
 const SHA = 'a03544c0fdf5b307329c687a397176fde9ccf437c68b1cfad8b1ac7087a90bed';
 const index = (plugins: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
@@ -67,5 +80,49 @@ describe('the mark of a catalog plugin, before it is installed', () => {
 
   it('drops a colour that is not #RRGGBB, keeping the icon in the ink', () => {
     expect(catalogMarkOf({ icon: ICON, iconColor: 'red;}' })).toEqual({ path: ICON, color: null });
+  });
+});
+
+describe('the versions the catalog published', () => {
+  it('lists, for each catalog plugin, its published versions with the SDK range each was built for', () => {
+    expect(isCatalogIndex(PUBLISHED)).toBe(true);
+    const notion = PUBLISHED.plugins['notion']!;
+    const versions = catalogVersionsOf(notion);
+    expect(versions?.[0]).toEqual({
+      version: notion['version'],
+      sha256: notion['sha256'],
+      sdk: notion['sdk'],
+    });
+    expect(versions?.map((v) => v.sdk)).toContain('^3.0.0');
+    for (const entry of Object.values(PUBLISHED.plugins)) {
+      expect(catalogVersionsOf(entry)?.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('a gateway that reads the index before this change still reads it', () => {
+    // The guard of an entry is the one an older gateway runs: the new fields are extra ones.
+    for (const entry of Object.values(PUBLISHED.plugins)) {
+      const { name, version, sha256 } = entry;
+      expect(isCatalogIndexEntry(entry)).toBe(true);
+      expect(isCatalogIndexEntry({ name, version, sha256 })).toBe(true);
+    }
+  });
+
+  it('drops a malformed list of versions, never the entry or the index', () => {
+    const entry = { name: 'Vercel', version: '4.2.1', sha256: SHA };
+    const one = { version: '4.2.1', sha256: SHA, sdk: '^3.0.0' };
+    for (const versions of [
+      'all',
+      [],
+      [{ ...one, sha256: 'nope' }],
+      [one, { ...one, sdk: '' }],
+      [{ ...one, version: 'latest' }],
+      Array.from({ length: CATALOG_INDEX_LIMITS.versions + 1 }, () => one),
+    ]) {
+      expect(isCatalogIndex(index({ vercel: { ...entry, versions } }))).toBe(true);
+      expect(catalogVersionsOf({ ...entry, versions })).toBeNull();
+    }
+    expect(catalogVersionsOf(entry as { versions?: unknown })).toBeNull();
+    expect(catalogVersionsOf({ versions: [{ ...one, extra: 1 }] })).toEqual([one]);
   });
 });

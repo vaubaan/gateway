@@ -27,6 +27,11 @@ describe('isVersionsFeed', () => {
     expect(isVersionsFeed({ ...FEED, advisories: [] })).toBe(true);
   });
 
+  it('reads the SDK the latest gateway runs when the feed says it, and a feed without it', () => {
+    expect(isVersionsFeed({ ...FEED, gateway: { ...FEED.gateway, sdk: '3.3.0' } })).toBe(true);
+    expect(isVersionsFeed({ ...FEED, gateway: { ...FEED.gateway, sdk: 'latest' } })).toBe(false);
+  });
+
   it('refuses another schema or a missing part', () => {
     expect(isVersionsFeed({ ...FEED, schema: 2 })).toBe(false);
     expect(isVersionsFeed({ ...FEED, generated_at: 'yesterday' })).toBe(false);

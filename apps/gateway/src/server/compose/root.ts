@@ -190,8 +190,8 @@ export async function buildRoot(deps: RootDeps = {}): Promise<GatewayRoot> {
       notifySignerAdded: () => undefined,
       activeMissionsOf: async () => [],
       catalogIds: () => [],
-      catalogVersions: () => [],
       catalogPlugins: () => ({}),
+      gatewayRelease: () => null,
     };
     const pluginInstall = wirePluginInstall({
       config,
@@ -273,6 +273,8 @@ export async function buildRoot(deps: RootDeps = {}): Promise<GatewayRoot> {
       config: config.updates,
       gatewayVersion: build.version,
       inventory: inventory.entries,
+      sdkVersion,
+      knownCatalogVersions,
       logger,
       ...(deps.catalogIndexUrl === null
         ? {}
@@ -282,8 +284,8 @@ export async function buildRoot(deps: RootDeps = {}): Promise<GatewayRoot> {
     });
     opened.push(() => updates.stop());
     late.catalogIds = () => updates.current()?.catalogIds ?? [];
-    late.catalogVersions = () => updates.current()?.pluginsAvailable ?? [];
     late.catalogPlugins = () => updates.current()?.catalog ?? {};
+    late.gatewayRelease = () => updates.current()?.gateway ?? null;
     updates.start();
     const closeRoot = () => closeAll(opened);
     const requestRestart = deps.requestRestart ?? defaultRestart;

@@ -36,6 +36,9 @@ function moduleWith(check: boolean, fakeFetch: typeof globalThis.fetch) {
   return createUpdatesModule({
     config: { check, feedUrl },
     gatewayVersion: '2.0.0-alpha.16',
+    sdkVersion: '3.3.0',
+    // The feed names no SDK range: the version this release knows is the one offered.
+    knownCatalogVersions: new Map([['github', { version: '5.1.0', sha256: 'a'.repeat(64) }]]),
     inventory: [
       {
         id: 'github',
@@ -126,8 +129,18 @@ describe('the catalog index, read beside the feed', () => {
     schema: 1,
     generated_at: '2026-11-19T17:00:00Z',
     plugins: {
-      github: { name: 'GitHub', version: '5.3.1', sha256: SHA },
-      vercel: { name: 'Vercel', version: '4.2.2', sha256: SHA },
+      github: {
+        name: 'GitHub',
+        version: '5.3.1',
+        sha256: SHA,
+        versions: [{ version: '5.3.1', sha256: SHA, sdk: '^3.0.0' }],
+      },
+      vercel: {
+        name: 'Vercel',
+        version: '4.2.2',
+        sha256: SHA,
+        versions: [{ version: '4.2.2', sha256: SHA, sdk: '^3.0.0' }],
+      },
     },
   };
 
@@ -137,6 +150,8 @@ describe('the catalog index, read beside the feed', () => {
     return createUpdatesModule({
       config: { check: true, feedUrl },
       gatewayVersion: '2.0.0-alpha.16',
+      sdkVersion: '3.3.0',
+      knownCatalogVersions: new Map(),
       inventory: [
         {
           id: 'github',
@@ -161,14 +176,20 @@ describe('the catalog index, read beside the feed', () => {
     expect(report?.catalogSource).toBe('index');
     expect(report?.pluginsBehind).toEqual([{ id: 'github', loaded: '5.0.0', released: '5.3.1' }]);
     expect(report?.pluginsAvailable).toEqual([{ id: 'vercel', released: '4.2.2', name: 'Vercel' }]);
-    expect(report?.catalog['vercel']).toEqual({ version: '4.2.2', name: 'Vercel', sha256: SHA });
+    expect(report?.catalog['vercel']).toEqual({
+      version: '4.2.2',
+      name: 'Vercel',
+      sha256: SHA,
+      versions: [{ version: '4.2.2', sha256: SHA, sdk: '^3.0.0' }],
+    });
     expect(report?.indexFailure).toBeNull();
   });
 
-  it('falls back on the feed when the index cannot be read', async () => {
+  it('falls back on the feed when the index cannot be read, offering only what this release knows', async () => {
     const report = await withIndex(() => new Response('gone', { status: 404 })).refresh();
     expect(report?.catalogSource).toBe('feed');
     expect(report?.indexFailure).toBe('http-status');
-    expect(report?.pluginsBehind).toEqual([{ id: 'github', loaded: '5.0.0', released: '5.1.0' }]);
+    // The feed names 5.1.0 without the SDK it was built for, and this release knows none.
+    expect(report?.pluginsBehind).toEqual([]);
   });
 });

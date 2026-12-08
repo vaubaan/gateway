@@ -72,4 +72,20 @@ describe('the connect picker and the catalog', () => {
     expect(html).toContain('data-testid="install-problem"');
     expect(html).toContain('boom');
   });
+
+  it('when no listed version fits, the first connection says which gateway to update to, with no button', () => {
+    const needs = 'Notion needs a gateway not released yet (SDK ^4.0.0); nothing was downloaded.';
+    const html = renderToStaticMarkup(
+      <InstallFirst
+        serviceId="notion"
+        version="0.3.0"
+        problem={null}
+        detail={null}
+        needs={needs}
+      />,
+    );
+    expect(html).toContain('data-testid="install-needs"');
+    expect(html).toContain('nothing was downloaded');
+    expect(html).not.toContain('method="post"');
+  });
 });

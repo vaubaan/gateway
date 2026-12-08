@@ -1,14 +1,17 @@
 /**
  * A catalog plugin installed when a person first connects its service (ADR
  * plugins-installed-when-first-needed), end to end on a store file. The instance starts
- * without notion; the versions feed names notion 0.4.0 and the catalog serves the archive
+ * without notion; this release knows notion 0.4.0 and the catalog serves the archive
  * its release workflow signed:
  *
  *   - any person's first connection installs it and loads it at once, no restart: the
  *     registry, the connect picker and the inventory have it, the version is active, both
  *     acts audited;
  *   - the next start loads it as an installed version;
- *   - `plugins.enabled` that does not name it refuses, and nothing is installed.
+ *   - `plugins.enabled` that does not name it refuses, and nothing is installed;
+ *   - the version taken is the newest the catalog's index lists for an SDK this gateway runs;
+ *     when it lists none, the person reads which gateway to update to, and nothing is
+ *     downloaded.
  */
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,6 +20,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildRoot, type GatewayRoot } from '../../../src/server/compose/root';
+import { KNOWN_CATALOG_VERSIONS } from '../../../src/server/plugins/catalog';
 import { WITH_NOTION_FIXTURE } from '../../support/plugins/catalog-fixture';
 import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
 import { loadInstanceConfig } from '../../../src/server/config';
@@ -35,9 +39,12 @@ const FEED = {
 describe('a catalog plugin installed at its first connection', () => {
   let dir: string;
   let root: GatewayRoot | null = null;
+  /** Every archive the catalog was asked for. */
+  let downloads: string[] = [];
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'vbn-first-connection-'));
+    downloads = [];
   });
 
   afterEach(async () => {
@@ -49,6 +56,7 @@ describe('a catalog plugin installed at its first connection', () => {
   async function start(
     env: Record<string, string> = {},
     index: unknown = null,
+    release: { feed?: unknown; known?: typeof WITH_NOTION_FIXTURE } = {},
   ): Promise<GatewayRoot> {
     await root?.close();
     root = await buildRoot({
@@ -68,10 +76,13 @@ describe('a catalog plugin installed at its first connection', () => {
       updatesFetch: async (url) =>
         String(url).endsWith('/index.json')
           ? new Response(JSON.stringify(index), { status: index === null ? 404 : 200 })
-          : new Response(JSON.stringify(FEED)),
+          : new Response(JSON.stringify(release.feed ?? FEED)),
       updatesTimers: { setTimeout: () => 'armed', clearTimeout: () => undefined },
-      knownCatalogVersions: WITH_NOTION_FIXTURE,
-      catalogFetch: async () => new Response(Buffer.from(NOTION)),
+      knownCatalogVersions: release.known ?? WITH_NOTION_FIXTURE,
+      catalogFetch: async (url) => {
+        downloads.push(String(url));
+        return new Response(Buffer.from(NOTION));
+      },
     });
     await root.updates.refresh();
     return root;
@@ -155,6 +166,72 @@ describe('a catalog plugin installed at its first connection', () => {
     expect(await r.pluginInstall.service.installForConnection('nope', PERSON)).toMatchObject({
       ok: false,
       code: 'not-in-catalog',
+    });
+  });
+
+  describe('the newest catalog version this gateway can run', () => {
+    // A release that does not know notion: only the catalog's index names it.
+    const UNKNOWN = new Map([...KNOWN_CATALOG_VERSIONS].filter(([id]) => id !== 'notion'));
+    const NOTION_SHA = WITH_NOTION_FIXTURE.get('notion')!.sha256;
+    const indexListing = (...versions: { version: string; sha256: string; sdk: string }[]) => ({
+      schema: 1,
+      generated_at: '2026-12-08T10:00:00Z',
+      plugins: {
+        notion: {
+          name: 'Notion',
+          version: versions[0]!.version,
+          sha256: versions[0]!.sha256,
+          sdk: versions[0]!.sdk,
+          versions,
+        },
+      },
+    });
+
+    it('takes the newest listed version whose SDK range this gateway runs', async () => {
+      const r = await start(
+        {},
+        indexListing(
+          { version: '0.5.0', sha256: 'e'.repeat(64), sdk: '^99.0.0' },
+          { version: '0.4.0', sha256: NOTION_SHA, sdk: '^3.0.0' },
+        ),
+        { known: UNKNOWN },
+      );
+      expect(r.pluginInstall.service.catalogOffer().find((p) => p.id === 'notion')).toMatchObject({
+        released: '0.4.0',
+      });
+      expect(await r.pluginInstall.service.installForConnection('notion', PERSON)).toMatchObject({
+        ok: true,
+        installed: { pluginId: 'notion', version: '0.4.0', state: 'active' },
+      });
+      expect(downloads).toEqual([expect.stringMatching(/notion-v0\.4\.0\.tgz$/)]);
+    });
+
+    it('when no listed version fits, the person reads which gateway version to update to, and nothing is downloaded', async () => {
+      const index = indexListing({ version: '0.5.0', sha256: 'e'.repeat(64), sdk: '^99.0.0' });
+      const feed = { ...FEED, gateway: { latest: '3.0.0', prerelease: false, sdk: '99.1.0' } };
+      const r = await start({}, index, { known: UNKNOWN, feed });
+      const sentence = 'Notion 0.5.0 needs a newer gateway: update to 3.0.0.';
+      expect(r.pluginInstall.service.catalogOffer().find((p) => p.id === 'notion')).toMatchObject({
+        released: '0.5.0',
+        needs: sentence,
+      });
+      expect(await r.pluginInstall.service.installForConnection('notion', PERSON)).toEqual({
+        ok: false,
+        code: 'needs-newer-gateway',
+        message: sentence,
+      });
+      expect(downloads).toEqual([]);
+      expect(await r.pluginInstall.service.list()).toEqual([]);
+
+      // No release runs that range yet: the person reads so.
+      const unreleased = await start({}, index, { known: UNKNOWN });
+      expect(
+        await unreleased.pluginInstall.service.installForConnection('notion', PERSON),
+      ).toMatchObject({
+        code: 'needs-newer-gateway',
+        message: 'Notion needs a gateway not released yet (SDK ^99.0.0); nothing was downloaded.',
+      });
+      expect(downloads).toEqual([]);
     });
   });
 });

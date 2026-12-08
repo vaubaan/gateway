@@ -5,13 +5,16 @@
  */
 import {
   catalogMarkOf,
+  catalogVersionsOf,
   type CatalogIndex,
+  type CatalogIndexVersion,
   type CatalogMark,
   type VersionsFeed,
 } from '@vaubaan/shared';
 import { lt, satisfies, valid, validRange } from 'semver';
 
 import type { PluginInventoryEntry } from '../plugins';
+import { catalogVersionFor, type KnownVersion } from '../plugins/catalog-floor';
 
 /** The gateway against the released one. */
 export interface GatewayVersionCheck {
@@ -21,9 +24,11 @@ export interface GatewayVersionCheck {
   readonly latestIsPrerelease: boolean;
   /** `current` is older than `latest`; `false` when `current` is not a release (`dev`). */
   readonly behind: boolean;
+  /** The plugin SDK `latest` runs, when the feed says it. */
+  readonly latestSdk?: string;
 }
 
-/** A plugin whose loaded version is older than the released one. */
+/** A plugin whose loaded version is older than the newest catalog version this gateway runs. */
 export interface PluginBehind {
   readonly id: string;
   readonly loaded: string;
@@ -46,6 +51,10 @@ export interface CatalogPlugin {
   readonly sha256?: string;
   /** The service's mark, when the index gives one an instance draws (`catalogMarkOf`). */
   readonly mark?: CatalogMark;
+  /** The published versions with their SDK ranges, when the index lists them (`catalogVersionsOf`). */
+  readonly versions?: readonly CatalogIndexVersion[];
+  /** The affected ranges of the feed's advisories about the plugin: never installed. */
+  readonly advised?: readonly string[];
 }
 
 /** An advisory whose affected range holds the version this instance runs. */
@@ -93,6 +102,10 @@ export interface UpdatesComparison {
 export interface CompareInput {
   readonly gatewayVersion: string;
   readonly inventory: readonly PluginInventoryEntry[];
+  /** The plugin SDK this gateway runs: a catalog version built for another is never offered. */
+  readonly sdkVersion: string;
+  /** The catalog versions this release knows (`catalog-versions.json`): the floor of an offer. */
+  readonly known: ReadonlyMap<string, KnownVersion>;
 }
 
 const PRERELEASES = { includePrerelease: true } as const;
@@ -111,7 +124,9 @@ function affects(range: string, version: string): boolean {
 /**
  * Compares the feed with the gateway version and every plugin the instance knows,
  * registered or not (a disabled plugin is still in the image). An advisory with a range
- * semver cannot read is ignored, never a hit.
+ * semver cannot read is ignored, never a hit. A plugin is behind, or available, at the
+ * newest catalog version this gateway runs (`catalogVersionFor`): no offer names an archive
+ * built for another SDK.
  */
 export function compare(
   feed: VersionsFeed,
@@ -119,25 +134,56 @@ export function compare(
   index: CatalogIndex | null = null,
 ): UpdatesComparison {
   const { gatewayVersion, inventory } = input;
+  const advised = new Map<string, string[]>();
+  for (const { subject, affected } of feed.advisories) {
+    if (subject === 'gateway') continue;
+    const id = subject.slice('plugin:'.length);
+    advised.set(id, [...(advised.get(id) ?? []), affected]);
+  }
+  const advisedOf = (id: string): Pick<CatalogPlugin, 'advised'> => {
+    const ranges = advised.get(id);
+    return ranges === undefined ? {} : { advised: ranges };
+  };
   const catalog: Record<string, CatalogPlugin> = index
     ? Object.fromEntries(
         Object.entries(index.plugins).map(([id, entry]) => {
           const { name, version, sha256 } = entry;
           const mark = catalogMarkOf(entry);
-          return [id, mark === null ? { version, name, sha256 } : { version, name, sha256, mark }];
+          const versions = catalogVersionsOf(entry);
+          return [
+            id,
+            {
+              version,
+              name,
+              sha256,
+              ...(mark === null ? {} : { mark }),
+              ...(versions === null ? {} : { versions }),
+              ...advisedOf(id),
+            },
+          ];
         }),
       )
     : Object.fromEntries(
-        Object.entries(feed.plugins).map(([id, { latest }]) => [id, { version: latest }]),
+        Object.entries(feed.plugins).map(([id, { latest }]) => [
+          id,
+          { version: latest, ...advisedOf(id) },
+        ]),
       );
+  /** The newest catalog version this gateway runs, never below the known one; else `null`. */
+  const offered = (id: string): string | null => {
+    const plugin = catalog[id];
+    if (plugin === undefined) return null;
+    const choice = catalogVersionFor(plugin, input.known.get(id), input.sdkVersion, plugin.advised);
+    return choice !== null && 'version' in choice ? choice.version : null;
+  };
   const pluginsBehind: PluginBehind[] = [];
   const olderPins: OlderPin[] = [];
   for (const entry of inventory) {
     // The feed speaks of the catalog's plugins: an installed version Vaubaan did not sign
     // shares, at most, an id with one of them (a private `crm`, a catalog `crm`).
     if (entry.origin === 'installed' && entry.trust !== 'vaubaan') continue;
-    const released = catalog[entry.id]?.version;
-    if (released !== undefined && isOlder(entry.version, released)) {
+    const released = offered(entry.id);
+    if (released !== null && isOlder(entry.version, released)) {
       pluginsBehind.push({ id: entry.id, loaded: entry.version, released });
     }
     if (
@@ -181,6 +227,7 @@ export function compare(
       latest: feed.gateway.latest,
       latestIsPrerelease: feed.gateway.prerelease,
       behind: isOlder(gatewayVersion, feed.gateway.latest),
+      ...(feed.gateway.sdk !== undefined ? { latestSdk: feed.gateway.sdk } : {}),
     },
     pluginsBehind,
     catalogIds: Object.keys(catalog).sort(),
@@ -188,9 +235,11 @@ export function compare(
     catalogSource: index ? 'index' : 'feed',
     pluginsAvailable: Object.entries(catalog)
       .filter(([id]) => !inventory.some((entry) => entry.id === id))
-      .map(([id, { version, name }]) =>
-        name === undefined ? { id, released: version } : { id, released: version, name },
-      )
+      .flatMap(([id, { name }]) => {
+        const released = offered(id);
+        if (released === null) return [];
+        return [name === undefined ? { id, released } : { id, released, name }];
+      })
       .sort((a, b) => a.id.localeCompare(b.id)),
     advisories,
     olderPins,

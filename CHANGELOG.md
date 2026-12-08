@@ -11,6 +11,20 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **A gateway installs the newest catalog version it can run** (intent
+  install-a-plugin-on-my-gateway, "Install the newest catalog version my gateway can run"). The
+  catalog's index lists each published version with the plugin SDK range it was built for; the
+  first connection of a service, the Catalog page's Install and the Update offers take the newest
+  listed version this gateway's SDK runs and no advisory names, never below the version the
+  release knows. When none fits, nothing is downloaded and the person reads "<Service> <version>
+  needs a newer gateway: update to <release>." (or that no released gateway runs it yet, naming
+  the SDK range). Without the index, only the version the release knows is offered: the versions
+  feed's plugin versions no longer name an update. A start still installs the version the release
+  knows, without reading the index.
+- **The versions feed names the plugin SDK of the latest gateway** (`gateway.sdk`), and
+  `npm run release:prepare` writes it and refuses a catalog version the release's own SDK cannot
+  run, naming the plugin, its version, its range and the SDK.
+
 - **A plugin version a gateway update replaced says so** (intent install-a-plugin-on-my-gateway,
   "Keep my services served when a gateway update outgrows an installed plugin"). On
   Administration › Plugins, an installed version the start replaced from the catalog reads

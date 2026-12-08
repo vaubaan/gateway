@@ -11,6 +11,7 @@
 import type { UpdatesConfig } from '../config';
 import type { Logger } from '../logging';
 import type { PluginInventoryEntry } from '../plugins';
+import type { KnownVersion } from '../plugins/catalog-floor';
 import { compare, type UpdatesComparison } from './compare';
 import { readCatalogIndex, readVersionsFeed, type FeedReadFailure } from './fetch-feed';
 export {
@@ -83,6 +84,9 @@ export interface UpdatesModuleDeps {
   /** The version this gateway runs (`BuildInfo.version`; `dev` outside a release). */
   readonly gatewayVersion: string;
   readonly inventory: readonly PluginInventoryEntry[];
+  /** The plugin SDK this gateway runs, and the catalog versions this release knows (`compare`). */
+  readonly sdkVersion: string;
+  readonly knownCatalogVersions: ReadonlyMap<string, KnownVersion>;
   readonly logger: Logger;
   /**
    * The catalog's index (`CATALOG_INDEX_URL`), read beside the feed for the plugins' versions
@@ -146,7 +150,12 @@ export function createUpdatesModule(deps: UpdatesModuleDeps): UpdatesModule {
       indexFailure: indexRead !== null && !indexRead.ok ? indexRead.failure : null,
       ...compare(
         result.feed,
-        { gatewayVersion: deps.gatewayVersion, inventory: deps.inventory },
+        {
+          gatewayVersion: deps.gatewayVersion,
+          inventory: deps.inventory,
+          sdkVersion: deps.sdkVersion,
+          known: deps.knownCatalogVersions,
+        },
         indexRead?.ok ? indexRead.index : null,
       ),
     };

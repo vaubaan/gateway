@@ -38,15 +38,10 @@ spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
 
 ### Install the newest catalog version my gateway can run
 
-status: proposed
+status: implemented
 requires: plugin
+anchors: packages/shared/src/catalog-index.ts, packages/shared/src/versions-feed.ts, apps/gateway/src/server/plugins/catalog-floor.ts, apps/gateway/src/server/compose/wire-plugins.ts, apps/gateway/src/server/plugins/install-service.ts, apps/gateway/src/server/updates/compare.ts, apps/gateway/src/app/(app)/accounts/new/[service]/install-first.tsx, apps/gateway/src/app/admin/(guarded)/plugins/catalog/catalog-view.tsx, apps/website/src/content/versions-feed.ts, scripts/release-lib.mjs, packages/shared/src/catalog-index.test.ts, apps/gateway/src/server/plugins/catalog-floor.test.ts, apps/gateway/src/server/updates/compare.test.ts, apps/gateway/tests/integration/plugins/install-when-first-connected.test.ts, apps/gateway/tests/integration/plugins/install-from-catalog.test.ts, scripts/release-lib.test.mjs
 spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
-acceptance:
-
-- The versions feed lists, for each catalog plugin, its published versions with the SDK range each was built for
-- Connecting a first account, installing from the catalog and reinstalling at start take the newest listed version whose SDK range this gateway's SDK accepts, never below the version this release knows
-- When no listed version fits, the person reads which gateway version to update to, and nothing is downloaded
-- A gateway that reads the feed before this change still reads it
 
 ### See every catalog service in the connect picker
 

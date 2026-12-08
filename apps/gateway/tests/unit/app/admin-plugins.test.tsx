@@ -436,6 +436,21 @@ describe('Administration › Plugins › Catalog', () => {
     expect(html).toContain('#654321');
   });
 
+  it('when no listed version fits, says which gateway version to update to, with no install button', () => {
+    const needs = 'Notion 1.2.0 needs a newer gateway: update to 3.0.0.';
+    const html = renderToStaticMarkup(
+      <CatalogPage
+        view={{
+          offer: [{ id: 'notion', released: '1.2.0', name: 'Notion', needs }],
+          install: INSTALL,
+        }}
+      />,
+    );
+    expect(html).toContain('data-testid="catalog-needs-notion"');
+    expect(text(html)).toContain(needs);
+    expect(html).not.toContain('install-catalog-notion');
+  });
+
   it('says when the gateway already runs the whole catalog', () => {
     const html = renderToStaticMarkup(<CatalogPage view={{ offer: [], install: INSTALL }} />);
     expect(text(html)).toContain('This gateway already runs every plugin of the catalog it read.');

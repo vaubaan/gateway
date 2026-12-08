@@ -43,6 +43,11 @@ export interface VersionsFeed {
     /** The latest released gateway version (`2.0.0-alpha.16`). */
     readonly latest: string;
     readonly prerelease: boolean;
+    /**
+     * The plugin SDK that release runs (`SDK_VERSION`): what a gateway too old for a catalog
+     * version reads to name the release to update to. Absent from a feed written before.
+     */
+    readonly sdk?: string;
   };
   /** The latest released version of each plugin, by plugin id. */
   readonly plugins: Readonly<Record<string, { readonly latest: string }>>;
@@ -119,6 +124,7 @@ export function isVersionsFeed(x: unknown): x is VersionsFeed {
   const gateway = x['gateway'];
   if (!isRecord(gateway) || !isSemverVersion(gateway['latest'])) return false;
   if (typeof gateway['prerelease'] !== 'boolean') return false;
+  if (gateway['sdk'] !== undefined && !isSemverVersion(gateway['sdk'])) return false;
   const plugins = x['plugins'];
   if (!isRecord(plugins)) return false;
   const entries = Object.entries(plugins);
