@@ -29,8 +29,8 @@ const NOW = new Date('2026-11-04T09:00:00.000Z');
 const acme = acmeAccount();
 const context = [acme];
 
-function card(resourceIds: readonly string[], env: string | null, key = 'c1', future = false) {
-  return newCard(acme.id, key, { resourceIds, future, env });
+function card(resourceIds: readonly string[], env: string | null, key = 'c1', nowAndLater = false) {
+  return newCard(acme.id, key, { resourceIds, label: nowAndLater ? env : null, env });
 }
 
 function withCards(...cards: CardState[]): FormState {
@@ -124,11 +124,11 @@ describe('mission screen — a card and its macro-actions', () => {
 
   it('rewrites the macro-actions at their level when the resources change, keeps Custom ones', () => {
     let c = setActionLevel(acme, card([], 'staging', 'c1', true), 'change', 'careful');
-    // A future-only card reaches no staging resource yet: the env-qualified lines wait.
+    // A card holding a label only reaches no staging item by name: the qualified lines wait.
     expect(Object.keys(c.entries)).toEqual([]);
     c = setCardResources(acme, c, {
       resourceIds: ['res-app-staging'],
-      future: true,
+      label: 'staging',
       env: 'staging',
     });
     expect(Object.keys(c.entries)).toEqual(['acme[staging].write']);
@@ -145,7 +145,11 @@ describe('mission screen — a card and its macro-actions', () => {
       },
       'careful',
     );
-    const moved = setCardResources(acme, custom, { resourceIds: [], future: true, env: 'staging' });
+    const moved = setCardResources(acme, custom, {
+      resourceIds: [],
+      label: 'staging',
+      env: 'staging',
+    });
     expect(moved.entries['acme[staging].write']?.quota).toBe('3');
   });
 
@@ -182,9 +186,9 @@ describe('mission screen — the draft', () => {
     expect(preview.resolved[0]?.holdings.map((s) => s.label)).toEqual(['staging', null]);
   });
 
-  it('a card of future resources only holds the label of its group', () => {
-    const future = setActionLevel(acme, card([], 'prod', 'a', true), 'read', 'careful');
-    const set = draftOf(context, withCards(future), NOW).accounts[0]?.holdings?.[0];
+  it('a card holding a label now and later sends that label and no item', () => {
+    const labelled = setActionLevel(acme, card([], 'prod', 'a', true), 'read', 'careful');
+    const set = draftOf(context, withCards(labelled), NOW).accounts[0]?.holdings?.[0];
     expect(set).toMatchObject({
       resources: { scope: 'selected', resource_ids: [] },
       label: 'prod',
@@ -195,7 +199,7 @@ describe('mission screen — the draft', () => {
     const bare = acmeAccount({ resources: [] });
     const c = setActionLevel(
       bare,
-      newCard(bare.id, 'a', { resourceIds: [], future: false, env: null }),
+      newCard(bare.id, 'a', { resourceIds: [], label: null, env: null }),
       'read',
       'careful',
     );
@@ -204,7 +208,7 @@ describe('mission screen — the draft', () => {
     expect(previewDraft({ accounts: [bare], now: NOW }, draft).ok).toBe(true);
   });
 
-  it('refuses a card that ticks nothing, and two cards that take the future of one environment', () => {
+  it('refuses a card that ticks nothing, and two cards that hold one label', () => {
     const empty = previewDraft(
       { accounts: context, now: NOW },
       draftOf(context, withCards(card(['res-app-staging'], 'staging')), NOW),
@@ -242,7 +246,7 @@ describe('mission screen — loading a mission', () => {
     gate: 'auto' as const,
   });
 
-  it('loads one card per set, with its lines, its level and its future', () => {
+  it('loads one card per holding, with its lines, its level and its label', () => {
     const state = loadResolved(context, initialFormState(), [
       {
         account_id: acme.id,
@@ -260,7 +264,7 @@ describe('mission screen — loading a mission', () => {
     ]);
     expect(state.cards).toHaveLength(1);
     const [only] = state.cards;
-    expect(only).toMatchObject({ key: 'set-1', id: 'set-1', future: true, env: 'staging' });
+    expect(only).toMatchObject({ key: 'set-1', id: 'set-1', label: 'staging', env: 'staging' });
     expect(only && levelOf(only, 'read')).toBe('careful');
   });
 

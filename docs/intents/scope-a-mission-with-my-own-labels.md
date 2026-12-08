@@ -26,15 +26,10 @@ acceptance:
 
 ## Label what an account holds
 
-status: proposed
+status: implemented
 requires: account, plugin
 relieves: a-permission-that-silently-needs-a-label
-acceptance:
-
-- Only the service labels a plugin declares are shown as coming from the service; nowhere else is a label shown that the user did not create.
-- The user's labels always add to the service's, on every plugin, at the level the plugin declares.
-- A label is given to every item matching a pattern, or by hand to the items ticked in the "+ New label" editor or in the Label cell of a row on the account page; the editor reads the result back ("customer = web, by hand") before saving.
-- The account page shows a Label column and one short line that reads the patterns and rules back, ending with "Change the rules".
+anchors: apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/page.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/label-editor.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.ts, apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.test.ts, apps/gateway/src/lib/labels/labels.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 
 ## Keep apart what never goes in the same mission
 

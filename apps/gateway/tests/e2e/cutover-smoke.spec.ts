@@ -110,8 +110,8 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await expect(page.getByRole('heading', { name: ACCOUNT, level: 1 })).toBeVisible();
   // The normal state is not labelled; the header says whose it is.
   await expect(page.getByText('you own it').first()).toBeVisible();
-  // The account's one repository is its one resource; what else the token reads is not listed.
-  const resourceRows = page.getByTestId('account-resources');
+  // The account's one repository is its one item; what else the token reads is not listed.
+  const resourceRows = page.getByTestId('account-items');
   await expect(resourceRows.getByRole('row', { name: new RegExp(REPOSITORY) })).toBeVisible();
   await expect(resourceRows.getByRole('row', { name: new RegExp(LEFT_OUT) })).toHaveCount(0);
   // No mission uses it yet, and nobody else holds it.

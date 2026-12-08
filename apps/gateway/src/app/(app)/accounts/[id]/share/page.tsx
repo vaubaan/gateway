@@ -142,7 +142,7 @@ export default async function SharePage({
       data={data}
       actor={actor}
       notice={notice}
-      unfolded={{ resource: null, rename: false }}
+      unfolded={{ item: null, label: null, rename: false }}
       note={
         context.unshareable ? (
           <Callout tone="bad" title="This account cannot be shared">

@@ -1,7 +1,7 @@
 /**
- * The page of one account, as its owner reads it (spec §0 "Account",
- * "Resource", "Share"; §4.2; §7.2; §7.3): who has access, what
- * the account reaches, which missions use it.
+ * The page of one account, as its owner reads it (spec §0 "Account", "Label", "Share";
+ * §4.2; §7.2; §7.3): who has access, the items it holds in the service's own words
+ * (`account-items.tsx`), which missions use it.
  *
  * `loadAccount` gathers what the page shows; `AccountView` draws it. Both are
  * used by `/accounts/<id>` and by `/accounts/<id>/share`, which draws the same
@@ -14,7 +14,6 @@
  */
 import Link from 'next/link';
 
-import { AutoRefresh } from '@/components/accounts/AutoRefresh';
 import { CloseOrphanedMission } from '@/components/accounts/CloseOrphanedMission';
 import shared from '@/components/accounts/account.styles';
 import { AccountState, credentialKindLabel, NoticeBanner } from '@/components/accounts/parts';
@@ -22,18 +21,15 @@ import { RevokeAccount } from '@/components/accounts/RevokeAccount';
 import { ValidationBadge } from '@/components/telemetry/ValidationBadge';
 import {
   Avatar,
-  DocHint,
   Button,
   ButtonLink,
   Callout,
-  Checkbox,
   CodeBlock,
   DataTable,
   DetailOnly,
   DetailScope,
   DetailToggle,
   Disclosure,
-  EnvTag,
   Field,
   Hint,
   Input,
@@ -45,8 +41,6 @@ import {
   Section,
   ServiceMark,
   StatusMark,
-  Tag,
-  Textarea,
   type Column,
 } from '@/components/ui';
 import {
@@ -57,7 +51,6 @@ import {
   ACCOUNT_WORDS,
   ACTIONS,
   ago,
-  agoSentence,
   expiresOn,
   capitalize,
   count,
@@ -71,24 +64,24 @@ import {
   SECTIONS,
   shortDate,
   TERMS,
+  LABEL_WORDS,
   TOKEN_CONNECT,
   TOKEN_EXPIRY_NOTICE_DAYS,
 } from '@/lib/vocabulary';
+import type { ServiceWord } from '@vaubaan/plugin-sdk';
 import type { GatewayRoot } from '@/server/compose';
 import {
   accountPath,
-  editableMetadataKeys,
-  METADATA_PREFIX,
   NEW_ACCOUNT_PATH,
   type Actor,
   type AccountDetail,
+  type AccountLabelsView,
 } from '@/server/accounts';
 import type { Notice } from '@/server/notices';
 import { serviceGrantForecast, serviceGrantReport } from '@/server/accounts/service-grant';
 import type { MissionOnAccount } from '@/server/missions/mission-service';
 import { toolTitleOf } from '@/server/services/tool-titles';
 import { servicePath } from '@/lib/services/links';
-import { needsEnvLabels } from '@/lib/services/reference';
 import {
   sharePath,
   type AccountHolders,
@@ -96,10 +89,11 @@ import {
   type HolderView,
   type ShareContext,
 } from '@/server/shares';
-import type { AccountResourceRecord, GroupRecord } from '@/server/store';
+import type { GroupRecord } from '@/server/store';
 import type { ValidationStatus } from '@/server/telemetry';
 
 import { RemoveAccess, TransferOwnership } from './account-actions';
+import { ITEM_PARAMS, ItemsSection, nounCount } from './account-items';
 import { AccountTitle } from './account-title';
 import { AccountNotRunning } from './not-served';
 import { AccountSettingsSection } from './account-edit-forms';
@@ -107,23 +101,17 @@ import styles from '../accounts.styles';
 import { MS_PER_DAY } from '@vaubaan/shared/time';
 
 /** The query parameters that unfold one row of the page. */
-export const ACCOUNT_PARAMS = { resource: 'resource', rename: 'rename' } as const;
-const RESOURCES_ANCHOR = 'resources';
+export const ACCOUNT_PARAMS = { ...ITEM_PARAMS, rename: 'rename' } as const;
 const ACCESS_ANCHOR = 'who-has-access';
-/** One day, for the token expiry notice. */
-
-/** Resources listed before "All N". */
-const RESOURCES_SHOWN = 10;
 /** A person who has not signed in for this long is worth a word beside their name. */
 const QUIET_SIGN_IN_DAYS = 21;
-const LABEL_HTML_PATTERN = '[a-z0-9][a-z0-9_\\-]*';
 const MAX_NAME_LENGTH = 80;
 
 export interface AccountData {
   readonly detail: AccountDetail;
   readonly context: ShareContext;
-  /** The service's catalog names environments and its plugin does not derive them from a call. */
-  readonly envQualified: boolean;
+  /** Its labels and rules, with what each touches today; `null` when its plugin is not loaded. */
+  readonly labels: AccountLabelsView | null;
   readonly holders: AccountHolders;
   readonly missions: readonly MissionOnAccount[];
   /** Empty when the account takes no owner act. */
@@ -161,11 +149,14 @@ export async function loadAccount(
   accountId: string,
 ): Promise<AccountData> {
   const detail = await root.accounts.service.get(actor, accountId);
-  const [context, holders, missions, validation] = await Promise.all([
+  const [context, holders, missions, validation, labels] = await Promise.all([
     root.shares.service.contextFor(actor, accountId),
     root.shares.service.holders(actor, accountId),
     root.missions.service.onAccount(actor.user, accountId),
     root.telemetry.stats.statusFor(detail.account.service),
+    root.accounts.service.labels.declarationOf(detail.account.service)
+      ? root.accounts.service.labels.overview(actor, accountId)
+      : null,
   ]);
   const selfRefs = new Set(
     root.config.selfResources
@@ -175,7 +166,7 @@ export async function loadAccount(
   return {
     detail,
     context,
-    envQualified: needsEnvLabels(root.registry, detail.account.service),
+    labels,
     holders,
     missions,
     transferTargets: root.accounts.service.transferTargets(actor, detail.account),
@@ -260,104 +251,6 @@ function HolderCell({ row, now }: { row: AccessRow; now: Date }) {
   );
 }
 
-// ── Resources ────────────────────────────────────────────────────────────────
-
-function listOf(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
-}
-
-/** The form of one resource, under its row: name, environment, hidden, the plugin's lists. */
-function ResourceEditor({
-  resource,
-  action,
-  cancelHref,
-}: {
-  resource: AccountResourceRecord;
-  action: string;
-  cancelHref: string;
-}) {
-  const formId = `resource-${resource.id}`;
-  const listKeys = editableMetadataKeys(resource.metadata);
-  // The owner's own label, the one given here by hand (a service label is not edited).
-  const own = resource.labels.find((label) => label !== resource.serviceLabel) ?? '';
-  return (
-    <form method="post" action={action} className={styles.editor} data-testid="resource-editor">
-      <input type="hidden" name="hidden_present" value="1" />
-      <Field label="Name" shape="how it appears in missions" htmlFor={`${formId}-name`}>
-        <Input
-          id={`${formId}-name`}
-          name="display_name"
-          defaultValue={resource.displayName}
-          maxLength={MAX_NAME_LENGTH}
-        />
-      </Field>
-      {resource.serviceLabel !== null && (
-        <Field
-          label={ACCOUNT_WORDS.serviceLabel}
-          hint="Given by the service; it is not edited here."
-        >
-          <span>
-            <EnvTag env={resource.serviceLabel} />
-          </span>
-        </Field>
-      )}
-      <Field
-        label={ACCOUNT_WORDS.label}
-        shape="lower-case letters, digits, dashes and underscores"
-        optional
-        htmlFor={`${formId}-label`}
-        hint="A label of your own: a mission that holds it reaches every resource that carries it, now and later."
-      >
-        <Input
-          id={`${formId}-label`}
-          name="label"
-          defaultValue={own}
-          placeholder="customer-a, staging…"
-          pattern={LABEL_HTML_PATTERN}
-          mono
-        />
-      </Field>
-      {listKeys.map((key) => (
-        <div key={key} className={styles.editorWide}>
-          <Field
-            label={key.replace(/_/g, ' ')}
-            htmlFor={`${formId}-${key}`}
-            hint="One entry per line, or separated by spaces or commas."
-          >
-            <Textarea
-              id={`${formId}-${key}`}
-              name={`${METADATA_PREFIX}${key}`}
-              rows={2}
-              spellCheck={false}
-              defaultValue={listOf(resource.metadata?.[key]).join('\n')}
-              mono
-            />
-          </Field>
-        </div>
-      ))}
-      <div className={styles.editorWide}>
-        <Checkbox name="hidden" defaultChecked={resource.hidden}>
-          Hide from new missions (the missions that already name it keep it)
-        </Checkbox>
-        {resource.hidden && !resource.hiddenEdited && (
-          <Hint>
-            Hidden when the account was refreshed: the key most likely may only read it. Untick to
-            offer it to new missions; a refresh then keeps your choice.
-          </Hint>
-        )}
-      </div>
-      <div className={styles.editorActions}>
-        <Button type="submit" variant="primary" size="sm">
-          {ACCOUNT_ACTIONS.save}
-        </Button>
-        <ButtonLink href={cancelHref} variant="ghost" size="sm">
-          {ACTIONS.cancel}
-        </ButtonLink>
-      </div>
-    </form>
-  );
-}
-
 /** The owner's name for the account, unfolded under the header by "Rename". */
 function RenameForm({
   action,
@@ -375,7 +268,7 @@ function RenameForm({
         label="Name"
         shape="how it reads in the lists, the missions and the activity"
         htmlFor={id}
-        hint="Only the name changes: the credential, the resources, who has access and the missions stay as they are."
+        hint="Only the name changes: the credential, what it holds, who has access and the missions stay as they are."
       >
         <Input
           id={id}
@@ -397,36 +290,33 @@ function RenameForm({
   );
 }
 
-/** The labels a resource carries now: the service's, then the owner's. */
-function ResourceLabels({ resource }: { resource: AccountResourceRecord }) {
-  if (resource.labels.length === 0) return <EnvTag env={null} />;
-  return (
-    <span>
-      {resource.labels.map((label) => (
-        <EnvTag key={label} env={label} />
-      ))}
-    </span>
-  );
-}
-
 // ── Missions ─────────────────────────────────────────────────────────────────
+
+/** How a mission's row names what it holds here: what a person reads on the account. */
+interface HeldWords {
+  readonly refs: ReadonlyMap<string, string>;
+  readonly noun: ServiceWord;
+  /** A label's word (the service's, else its name). */
+  readonly wordOf: (name: string) => string;
+}
 
 function missionFacts(
   mission: MissionOnAccount,
-  refs: ReadonlyMap<string, string>,
+  held: HeldWords,
   youId: string,
   now: Date,
 ): string {
-  const reached = mission.resource_ids.flatMap((id) => refs.get(id) ?? []);
+  const reached = mission.resource_ids.flatMap((id) => held.refs.get(id) ?? []);
+  const named =
+    reached.length === 0
+      ? []
+      : [reached.length <= 2 ? reached.join(', ') : nounCount(reached.length, held.noun)];
+  const labelled = mission.labels.map((name) =>
+    LABEL_WORDS.everyLabel(held.wordOf(name), held.noun.one).toLowerCase(),
+  );
   const facts = [
     mission.creator.id === youId ? 'you' : mission.creator.label,
-    mission.labels.length > 0 && reached.length === 0
-      ? `everything labelled ${mission.labels.join(' or ')} on this account`
-      : reached.length === 0
-        ? 'no resource of this account'
-        : reached.length <= 2
-          ? reached.join(', ')
-          : count(reached.length, TERMS.resource),
+    [...labelled, ...named].join(', ') || `no ${held.noun.one} of this account`,
   ];
   if (mission.state === 'orphaned' && mission.orphan_cause) {
     facts.push(ORPHAN_WORDS[mission.orphan_cause]);
@@ -441,12 +331,12 @@ function missionFacts(
 
 function MissionRow({
   mission,
-  refs,
+  held,
   youId,
   now,
 }: {
   mission: MissionOnAccount;
-  refs: ReadonlyMap<string, string>;
+  held: HeldWords;
   youId: string;
   now: Date;
 }) {
@@ -458,7 +348,7 @@ function MissionRow({
     <Row
       title={mission.name}
       href={mission.readable ? `${ROUTES.missions}/${encodeURIComponent(mission.id)}` : undefined}
-      description={missionFacts(mission, refs, youId, now)}
+      description={missionFacts(mission, held, youId, now)}
       muted={ended}
       aside={
         stopped ? (
@@ -500,9 +390,10 @@ export function AccountView({
   data: AccountData;
   actor: Actor;
   notice: Notice | null;
-  /** What the query string asks to unfold: the form of one resource, the account's rename form. */
+  /** What the query string asks to unfold: an item's label or settings, the rename form. */
   unfolded: {
-    readonly resource: string | null;
+    readonly item: string | null;
+    readonly label: string | null;
     readonly rename: boolean;
   };
   /** One more note above the lists (why the dialog did not open). */
@@ -529,7 +420,12 @@ export function AccountView({
   const ended = missions.filter(
     (mission) => mission.state === 'expired' || mission.state === 'revoked',
   );
-  const refs = new Map(resources.map((resource) => [resource.id, resource.ref] as const));
+  const words = new Map((data.labels?.labels ?? []).map((l) => [l.name, l.word] as const));
+  const held: HeldWords = {
+    refs: new Map(resources.map((item) => [item.id, item.ref] as const)),
+    noun: detail.resource_noun,
+    wordOf: (name) => words.get(name) ?? name,
+  };
 
   // What became of the access granted at the service: kept on the page for as long as the
   // account is listed. The note of the act itself says it once; it is not said twice.
@@ -579,110 +475,6 @@ export function AccountView({
       cell: (row) => shortDate(row.share ? row.share.share.createdAt : account.createdAt, now),
     },
   ];
-
-  const reachable = resources.filter(
-    (resource) => resource.staleSince === null && !selfRefs.has(resource.ref),
-  );
-  const showsEnvironment =
-    resources.some((resource) => resource.labels.length > 0) || data.envQualified;
-  // A mission reaches its lists only: a resource found later is written into them.
-  const missionsOn = (resource: AccountResourceRecord) =>
-    running.filter((mission) => mission.resource_ids.includes(resource.id)).length;
-
-  const resourceColumns: readonly Column<AccountResourceRecord>[] = [
-    {
-      id: 'resource',
-      header: capitalize(TERMS.resource.one),
-      // Takes what the other columns leave: they keep the width of what they hold.
-      width: '99%',
-      cell: (resource) => (
-        <span className={shared.namedText}>
-          <span>
-            <Mono>{resource.ref}</Mono>{' '}
-            {resource.hidden && (
-              <Tag>
-                {resource.hiddenEdited ? ACCOUNT_WORDS.hidden : ACCOUNT_WORDS.hiddenByDiscovery}
-              </Tag>
-            )}{' '}
-            {selfRefs.has(resource.ref) && <Tag tone="warn">{ACCOUNT_WORDS.self}</Tag>}{' '}
-            {resource.staleSince && (
-              <Tag tone="warn">
-                {ACCOUNT_WORDS.gone} since {shortDate(resource.staleSince, now)}
-              </Tag>
-            )}
-          </span>
-          {resource.displayName !== resource.ref && (
-            <span className={shared.sub}>{resource.displayName}</span>
-          )}
-        </span>
-      ),
-    },
-    ...(showsEnvironment
-      ? [
-          {
-            id: 'environment',
-            header: (
-              <span className={shared.headWithDoc}>
-                {ACCOUNT_WORDS.label}
-                <DocHint to={DOC_PAGES.environmentLabels} testId="doc-link-environment-labels" />
-              </span>
-            ),
-            label: ACCOUNT_WORDS.label,
-            nowrap: true,
-            cell: (resource: AccountResourceRecord) => <ResourceLabels resource={resource} />,
-          } satisfies Column<AccountResourceRecord>,
-        ]
-      : []),
-    {
-      id: 'missions',
-      header: ACCOUNT_WORDS.missions,
-      align: 'right',
-      nowrap: true,
-      width: '1%',
-      cell: (resource) => {
-        const n = missionsOn(resource);
-        return n === 0 ? <span className={shared.quiet}>no mission</span> : count(n, TERMS.mission);
-      },
-    },
-  ];
-
-  const resourceTable = (rows: readonly AccountResourceRecord[], headless: boolean) => (
-    <DataTable
-      caption={`What ${account.displayName} reaches`}
-      columns={resourceColumns}
-      rows={rows}
-      rowKey={(resource) => resource.id}
-      headless={headless}
-      rowTone={(resource) => (resource.staleSince ? 'quiet' : undefined)}
-      actions={
-        revoked
-          ? undefined
-          : (resource) => (
-              <ButtonLink
-                href={`${base}?${ACCOUNT_PARAMS.resource}=${encodeURIComponent(resource.id)}#${RESOURCES_ANCHOR}`}
-                size="sm"
-                aria-label={`Edit ${resource.ref}`}
-              >
-                Edit
-              </ButtonLink>
-            )
-      }
-      rowDetail={(resource) =>
-        !revoked && unfolded.resource === resource.id ? (
-          <ResourceEditor
-            resource={resource}
-            action={`${base}/resources/${encodeURIComponent(resource.id)}`}
-            cancelHref={`${base}#${RESOURCES_ANCHOR}`}
-          />
-        ) : null
-      }
-    />
-  );
-  // The resource being edited is always in the part that is shown.
-  const editing = resources.findIndex((resource) => resource.id === unfolded.resource);
-  const shown = Math.max(RESOURCES_SHOWN, editing + 1);
-  const firstResources = resources.slice(0, shown);
-  const moreResources = resources.slice(shown);
 
   const lede = [
     detail.service_label,
@@ -837,9 +629,9 @@ export function AccountView({
               title="This account can reach the project that hosts this gateway"
               testId="account-hosts-instance"
             >
-              That project is never a mission resource, and these tools are unavailable on this
-              account, because they act beyond one resource: {data.unboundTools.join(', ')}. Prefer
-              connecting a separate workspace that does not hold the gateway.
+              That project never goes in a mission, and these tools are unavailable on this account,
+              because they act beyond one {detail.resource_noun.one}: {data.unboundTools.join(', ')}
+              . Prefer connecting a separate workspace that does not hold the gateway.
             </Callout>
           )}
           {detail.discovery && !detail.discovery.ok && !revoked && (
@@ -904,7 +696,7 @@ export function AccountView({
                 value: detail.discovery
                   ? `${shortDate(detail.discovery.at, now)} · ${
                       detail.discovery.ok
-                        ? `${count(detail.discovery.count, TERMS.resource)} found`
+                        ? `${nounCount(detail.discovery.count, detail.resource_noun)} found`
                         : `failed: ${detail.discovery.error ?? 'no reason given'}`
                     }${
                       detail.discovery.afterCall
@@ -975,57 +767,17 @@ export function AccountView({
         <AccountSettingsSection action={`${base}/settings`} settings={detail.settings} />
       )}
 
-      <Section
-        title={capitalize(TERMS.resource.many)}
-        count={reachable.length}
-        id={RESOURCES_ANCHOR}
-        note={
-          revoked ? (
-            'What it reached when it was disconnected.'
-          ) : (
-            <>
-              <span data-testid="account-updated">
-                {detail.discovery
-                  ? `${ACCOUNT_WORDS.updated(agoSentence(detail.discovery.at, now))}${
-                      detail.discovery.afterCall
-                        ? `, ${ACCOUNT_WORDS.afterCallOf} ${detail.discovery.afterCall.tool}`
-                        : ''
-                    }.`
-                  : 'Nothing was looked for yet.'}
-              </span>
-              <AutoRefresh accountIds={data.stale ? [account.id] : []} />
-              {/* Small, for right after a key's scope changed at the service. */}
-              <form method="post" action={`${base}/discover`} className={styles.inlineForm}>
-                <button type="submit" className={styles.linkButton}>
-                  {ACCOUNT_ACTIONS.refresh}
-                </button>
-              </form>
-            </>
-          )
-        }
-        testId="account-resources"
-      >
-        {resources.length === 0 ? (
-          <Hint>
-            Nothing found yet.
-            {!revoked &&
-              ` Use “${ACCOUNT_ACTIONS.refresh}” once ${detail.service_label} is reachable.`}
-          </Hint>
-        ) : (
-          <>
-            {resourceTable(firstResources, false)}
-            {moreResources.length > 0 && (
-              <Disclosure
-                id="account:resources"
-                show={`All ${formatNumber(resources.length)}`}
-                hide={`Show the first ${formatNumber(shown)} only`}
-              >
-                {resourceTable(moreResources, true)}
-              </Disclosure>
-            )}
-          </>
-        )}
-      </Section>
+      <ItemsSection
+        detail={detail}
+        labels={data.labels}
+        running={running}
+        selfRefs={selfRefs}
+        stale={data.stale}
+        unfolded={{ item: unfolded.item, label: unfolded.label }}
+        base={base}
+        revoked={revoked}
+        now={now}
+      />
 
       <Section
         title="Missions using this account"
@@ -1044,7 +796,7 @@ export function AccountView({
                   <MissionRow
                     key={mission.id}
                     mission={mission}
-                    refs={refs}
+                    held={held}
                     youId={actor.user.id}
                     now={now}
                   />
@@ -1062,7 +814,7 @@ export function AccountView({
                     <MissionRow
                       key={mission.id}
                       mission={mission}
-                      refs={refs}
+                      held={held}
                       youId={actor.user.id}
                       now={now}
                     />

@@ -159,7 +159,7 @@ test('a day of calls: the mission, its activity, then the record of the mission'
     'Time',
     'Who',
     'Action',
-    'On',
+    'Where',
     'Permission',
     'Decision',
   ]);

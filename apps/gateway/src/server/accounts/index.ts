@@ -281,10 +281,14 @@ export {
   type FreshToken,
   type RedeemedGrant,
 } from './oauth-broker';
+export type { AccountLabelsView, LabelView, MissionRef, RuleView } from './account-labels';
 export {
   actorOf,
   connectPagePath,
+  accountLabelsPath,
   accountPath,
+  CONNECT_STEP_PARAM,
+  connectLabelsPath,
   ALTERNATIVE_FIELD,
   FIELD_PREFIX,
   METADATA_PREFIX,

@@ -241,16 +241,17 @@ export function createAccountHandlers(deps: AccountHandlerDeps): AccountHandlers
   /**
    * Where a connection lands (spec §7.2): the page it was asked to return to; else,
    * for someone who created no mission yet, the creation form filled in for the new
-   * account (its starter mission, spec §7.4); else the account's page. A reconnection,
-   * a Vaubaan account (its page offers the platform management mission) and an
-   * account whose resources could not be read yet land on the account's page.
+   * account (its starter mission, spec §7.4: the six actions to a first call); else the
+   * connect flow's two steps, the labels then the rules (`connectLabelsPath`). A
+   * reconnection, a Vaubaan account (its page offers the platform management mission)
+   * and an account whose items could not be read yet land on the account's page.
    */
   async function landingOf(actor: Actor, result: Connected): Promise<string> {
     if (result.returnTo) return result.returnTo;
     const own = accountPath(result.account.id);
     if (result.reconnected || !result.discovery?.ok) return own;
     if (result.account.service === VAUBAAN_SERVICE) return own;
-    if (await deps.hasCreatedMission(actor)) return own;
+    if (await deps.hasCreatedMission(actor)) return connectLabelsPath(result.account.id);
     return starterMissionPath(result.account.id);
   }
 
@@ -595,7 +596,7 @@ export function createAccountHandlers(deps: AccountHandlerDeps): AccountHandlers
         });
         return await redirectWithNotice(who.principal, accountPath(accountId), {
           tone: 'success',
-          title: 'Resource saved',
+          title: 'Saved',
           lines: [`${resource.ref} — your edits are kept when the account is refreshed.`],
         });
       } catch (err) {
@@ -603,7 +604,7 @@ export function createAccountHandlers(deps: AccountHandlerDeps): AccountHandlers
         return redirectWithNotice(
           who.principal,
           missing ? ACCOUNTS_PATH : accountPath(accountId),
-          failureNotice(err, 'Resource not saved'),
+          failureNotice(err, 'Not saved'),
         );
       }
     },
@@ -679,6 +680,19 @@ export function createAccountHandlers(deps: AccountHandlerDeps): AccountHandlers
 /** The creation form filled in for one account: its starter mission (spec §7.4). */
 export function starterMissionPath(accountId: string): string {
   return `/missions/new?account=${encodeURIComponent(accountId)}`;
+}
+
+/** The page of an account's labels and "Never in the same mission" rules. */
+export function accountLabelsPath(accountId: string): string {
+  return `${accountPath(accountId)}/labels`;
+}
+
+/** The query parameter of the connect flow's steps on that page: `labels`, then `rules`. */
+export const CONNECT_STEP_PARAM = 'connect';
+
+/** The first step of the connect flow after the credential: the account's labels. */
+export function connectLabelsPath(accountId: string): string {
+  return `${accountLabelsPath(accountId)}?${CONNECT_STEP_PARAM}=labels`;
 }
 
 export function accountPath(accountId: string): string {

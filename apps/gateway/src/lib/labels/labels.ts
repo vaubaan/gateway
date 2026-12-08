@@ -195,3 +195,52 @@ export function ruleCallRefusal(accountName: string, broken: BrokenRule): string
   const sentence = broken.sentence.charAt(0).toUpperCase() + broken.sentence.slice(1);
   return `${sentence}: this mission now holds on "${accountName}" what a rule of the account keeps apart (an item was labelled since it was saved). Every call on that account is refused until its creator changes the mission or the account's owner the labels.`;
 }
+
+/** "stable never with dev": a rule read back in one line, each label in the service's word. */
+export function ruleNever(
+  names: readonly string[],
+  labels: readonly Pick<LabelDefinition, 'name' | 'word'>[],
+): string {
+  const words = names.map((name) => {
+    const label = labels.find((l) => l.name === name);
+    return label ? labelWord(label) : name;
+  });
+  const [first = '', ...others] = words;
+  return `${first} never with ${others.join(' or ')}`;
+}
+
+/**
+ * How a user label is given, read back: "main, release-*" (its pattern), "by hand", or
+ * both. A service label is the service's: `null`.
+ */
+export function givenAs(
+  label: Pick<LabelDefinition, 'kind' | 'pattern' | 'itemIds'>,
+): string | null {
+  if (label.kind === 'service') return null;
+  const ways = [
+    ...(label.pattern ? [label.pattern.glob] : []),
+    ...(label.itemIds.length > 0 || label.pattern === null ? ['by hand'] : []),
+  ];
+  return ways.join(', ');
+}
+
+/**
+ * The one short line above an account's items that reads its patterns and rules back:
+ * "stable = main, release-* · dev = by hand · stable never with dev", "no rule" when
+ * there is none. The service's labels are not read back here: they are the service's.
+ * Pure.
+ */
+export function labelsReadBack(
+  labels: readonly Pick<LabelDefinition, 'name' | 'word' | 'kind' | 'pattern' | 'itemIds'>[],
+  rules: readonly Pick<RuleDefinition, 'labels'>[],
+): string {
+  const own = labels.flatMap((label) => {
+    const how = givenAs(label);
+    return how === null ? [] : [`${label.name} = ${how}`];
+  });
+  const kept = rules.map((rule) => ruleNever(rule.labels, labels));
+  return [
+    ...(own.length > 0 ? own : ['no label of yours']),
+    ...(kept.length > 0 ? kept : ['no rule']),
+  ].join(' · ');
+}

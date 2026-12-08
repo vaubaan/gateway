@@ -147,6 +147,15 @@ export const E2E_TOKEN_USER = {
   email: 'lise@example.com',
   name: 'Lise',
 } as const;
+/**
+ * Who the labels spec signs in as: she owns one GitHub account of her own (`labels-scenario`),
+ * labels it, writes its rules and a mission on it; no other spec meets her.
+ */
+export const E2E_LABELS_USER = {
+  sub: 'idp|hedwige',
+  email: 'hedwige@example.com',
+  name: 'Hedwige',
+} as const;
 /** Who the auto-refresh spec signs in as: her one GitHub account was last refreshed long ago. */
 export const E2E_REFRESH_USER = {
   sub: 'idp|katherine',

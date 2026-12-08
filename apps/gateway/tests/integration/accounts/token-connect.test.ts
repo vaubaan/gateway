@@ -304,6 +304,23 @@ describe('a GitHub account connected with a token', () => {
       `/accounts/${account!.id}`,
     );
 
+    // A new connection, now that she has a mission, opens the connect flow's two steps:
+    // the labels first (then the rules), before the account's page.
+    const second = await root.accounts.handlers.connect(
+      post('/accounts/connect/github', alice.cookie, {
+        name: 'GitHub second',
+        'field.token': PAT,
+        'field.repository': 'acme/app',
+      }),
+      'github',
+    );
+    const labelsStep = new URL(second.headers.get('location') ?? '', PUBLIC_URL);
+    const created = (await root.store.accounts.list()).find(
+      (a) => a.displayName === 'GitHub second',
+    );
+    expect(labelsStep.pathname).toBe(`/accounts/${created!.id}/labels`);
+    expect(labelsStep.searchParams.get('connect')).toBe('labels');
+
     // Removing it asks GitHub nothing and says where to delete the token.
     const calls = github.calls.length;
     const revoked = await root.accounts.service.revoke(

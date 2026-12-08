@@ -1,8 +1,9 @@
 'use client';
 
 /**
- * One card of a mission (spec §4.2): one account and the resources of one environment,
- * then a row per macro-action of the service — ticked or not, its trust level in four
+ * One card of a mission (spec §4.2): one account and what it holds there, read in its head
+ * as it was ticked, "now and later", then today's matches (`holdingLine`), then a row per
+ * macro-action of the service — ticked or not, its trust level in four
  * segments (Careful, Trusting, Autonomous, Custom), and an (i) that shows, on hover or
  * focus, the same content as the Custom modal, read-only.
  *
@@ -11,7 +12,7 @@
  */
 import type { RiskId } from '@vaubaan/shared';
 
-import { Button, ButtonLink, Checkbox, DocHint, EnvTag, Meter, ServiceMark } from '@/components/ui';
+import { Button, ButtonLink, Checkbox, DocHint, Meter, ServiceMark } from '@/components/ui';
 import type { ServiceMarkIcon } from '@/components/ui';
 import {
   CARD_WORDS,
@@ -29,7 +30,7 @@ import {
 import type { IssuanceAccount } from '@/lib/missions/model';
 import type { RiskPlanes } from '@/lib/services/planes';
 
-import { cardResources, type CardState } from '../new/form-state';
+import type { CardState } from '../new/form-state';
 import {
   accountLabel,
   actionRows,
@@ -39,7 +40,7 @@ import {
   gaugeOf,
   levelLabel,
   reachesAccountItself,
-  resourcesLine,
+  holdingLine,
   cardGroup,
   type ActionRow,
   type CardLevel,
@@ -94,7 +95,7 @@ export function MissionCard({
   /** The mission page: every control is frozen. */
   readOnly?: boolean;
   today?: CardToday | null;
-  /** A card with future resources on the mission page: "checked … · ↻ Check now". */
+  /** A card holding a label on the mission page: "checked … · ↻ Check now". */
   checked?: React.ReactNode;
   /** One row's level (`[row]`), or "Set every ticked row to" (every ticked row). */
   onLevel?: (actionIds: readonly string[], level: TrustLevel | null) => void;
@@ -113,19 +114,13 @@ export function MissionCard({
       className={styles.card}
       aria-label={where}
       data-testid={`card-${account.service}`}
-      data-env={card.env ?? undefined}
+      data-label={card.label ?? undefined}
     >
       <div className={styles.head}>
         <ServiceMark name={account.service_label} icon={icon} />
         <span className={styles.account}>{label}</span>
-        {group && <EnvTag env={group} />}
         <span className={styles.resources} data-testid="card-resources">
-          {resourcesLine(
-            account.resource_noun,
-            cardResources(account, card),
-            card.future,
-            reachesAccountItself(account, card),
-          )}
+          {holdingLine(account, card, reachesAccountItself(account, card))}
         </span>
         <span className={styles.headEnd}>
           {checked}
@@ -133,7 +128,7 @@ export function MissionCard({
             <Button
               type="button"
               size="sm"
-              aria-label={CARD_WORDS.changeResources(where)}
+              aria-label={CARD_WORDS.changeHolding(where)}
               onClick={onChange}
             >
               Change

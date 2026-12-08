@@ -28,10 +28,24 @@ export async function postJson(
   payload?: unknown,
   send: typeof fetch = fetch,
 ): Promise<PostAnswer> {
+  return sendJson('POST', url, payload, send);
+}
+
+/** DELETEs `url`; never throws. */
+export async function deleteJson(url: string, send: typeof fetch = fetch): Promise<PostAnswer> {
+  return sendJson('DELETE', url, undefined, send);
+}
+
+async function sendJson(
+  method: 'POST' | 'DELETE',
+  url: string,
+  payload: unknown,
+  send: typeof fetch,
+): Promise<PostAnswer> {
   let response: Response;
   try {
     response = await send(url, {
-      method: 'POST',
+      method,
       ...(payload === undefined
         ? {}
         : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }),

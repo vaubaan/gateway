@@ -153,22 +153,18 @@ export const CARD_WORDS = {
   pickAccount: 'Which account?',
   addCard: 'Add card',
   saveCard: 'Apply',
-  /** Step 2 of "+ Add an account": "Which boards?" */
-  whichResources: (other: string): string => `Which ${other}?`,
-  /** A resource another card of the mission holds: a resource is in one card only. */
+  /** An item or a label another card of the mission holds: each is in one card only. */
   inAnotherCard: 'in another card',
-  /** "+ future boards": the box of a group, and the tail of a card's resources. */
-  future: (other: string): string => `+ future ${other}`,
   /** A permission the catalog does not accept in that environment. */
   neverIn: (env: string): string => `never in ${env}`,
-  /** A card of an account that lists no resource. */
+  /** A card of an account that lists no item. */
   accountItself: 'the account itself',
-  /** The resources without an environment label, on a service that needs one. */
-  notSelectable: 'not selectable',
-  labelIt: 'Label it to add it',
-  /** Ticks every free listed resource of a group (never a hidden one). */
-  selectAll: 'Select all',
-  /** The collapsed list of a group's hidden resources: "Hidden from new missions (12)". */
+  /** The head of a card holding a label: "every preview project, now and later". */
+  everyLabel: (word: string, one: string): string => `every ${word} ${one}, now and later`,
+  noneToday: 'none today',
+  /** Beside a label of the picker: "2 branches today". */
+  todayCount: (count: string): string => `${count} today`,
+  /** The collapsed list of the items hidden from new missions: "Hidden from new missions (12)". */
   hiddenResources: (n: number): string => `Hidden from new missions (${formatNumber(n)})`,
   /** "2 of 4 boards free": what another card of the account may still take. */
   free: (free: number, total: number, other: string): string =>
@@ -181,7 +177,7 @@ export const CARD_WORDS = {
   setAllTo: (level: string, account: string): string =>
     `Set every ticked row of ${account} to ${level}`,
   removeCard: (account: string): string => `Remove ${account}`,
-  changeResources: (account: string): string => `Change the resources of ${account}`,
+  changeHolding: (account: string): string => `Change what ${account} holds`,
   /** The foot of a card. */
   digest: (total: number, free: number, asks: number): string =>
     `${formatNumber(total)} ${total === 1 ? 'permission' : 'permissions'} · ${formatNumber(free)} run freely · ${formatNumber(asks)} ask you`,
@@ -195,7 +191,7 @@ export const CARD_WORDS = {
   startFrom: 'Start from',
   thenSingleLines: 'then change single lines',
   allPlanes: 'all',
-  planesOnlyFilter: 'The plane chips only filter the list; the mission stores permissions.',
+  planesOnlyFilter: 'These chips only filter the list; the mission stores permissions.',
   apply: 'Apply',
   permission: 'Permission',
   behaviour: 'Behaviour',

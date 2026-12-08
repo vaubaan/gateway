@@ -61,7 +61,7 @@ test('the creator edits a running mission, the same key sees it at its next call
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
 
   await name.fill('Read the billing code, web only');
-  await page.getByRole('button', { name: /^Change the resources of GitHub/ }).click();
+  await page.getByRole('button', { name: /^Change what GitHub .* holds/ }).click();
   await pickResources(page, { resources: ['acme/web', 'acme/infra'] }, 'Apply');
   // The bar says what changed, before anything is saved.
   await expect(page.getByTestId('summary')).toContainText('Name changed');

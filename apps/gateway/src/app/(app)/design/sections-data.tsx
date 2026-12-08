@@ -25,7 +25,7 @@ import {
   DetailOnly,
   DetailScope,
   DetailToggle,
-  EnvTag,
+  LabelTag,
   GateMark,
   Hint,
   Input,
@@ -180,7 +180,7 @@ const CALL_COLUMNS: readonly Column<Call>[] = [
   { id: 'time', header: 'Time', cell: (c) => c.time, nowrap: true },
   { id: 'who', header: 'Who', cell: (c) => <KeyHolder name={c.who} size="xs" />, nowrap: true },
   { id: 'action', header: 'Action', cell: (c) => <Mono>{c.action}</Mono> },
-  { id: 'on', header: 'On', cell: (c) => <Mono>{c.on}</Mono> },
+  { id: 'on', header: 'Where', cell: (c) => <Mono>{c.on}</Mono> },
   { id: 'permission', header: 'Permission', cell: (c) => c.permission, nowrap: true },
   {
     id: 'decision',
@@ -512,7 +512,7 @@ export function PermissionSections() {
               <PermissionGroup title="Supabase · Acme" note="acme-staging">
                 <PermissionRow
                   label="Apply a migration"
-                  tag={<EnvTag env="staging" />}
+                  tag={<LabelTag name="staging" />}
                   id="supabase.migration-write"
                   row={2}
                   rowReason="personal-data"

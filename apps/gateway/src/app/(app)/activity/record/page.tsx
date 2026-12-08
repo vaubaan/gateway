@@ -489,7 +489,7 @@ export default async function ActivityPage({ searchParams }: Props) {
       width: '22%',
       cell: (entry) => <Action entry={entry} />,
     },
-    { id: 'on', header: ACTIVITY_WORDS.on, cell: (entry) => <On entry={entry} /> },
+    { id: 'where', header: ACTIVITY_WORDS.where, cell: (entry) => <On entry={entry} /> },
     {
       id: 'permission',
       header: ACTIVITY_WORDS.permission,

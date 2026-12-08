@@ -10,7 +10,7 @@
  */
 import { LocalDate } from '@/components/LocalDate';
 import {
-  EnvTag,
+  LabelTag,
   Meter,
   meterState,
   PermissionGroup,
@@ -92,7 +92,7 @@ export function PermissionsUsage({
         tag={
           risk?.env || entry.gate_open_until ? (
             <>
-              {risk?.env && <EnvTag env={risk.env} />}
+              {risk?.env && <LabelTag name={risk.env} />}
               {entry.gate_open_until && (
                 <span
                   className={styles.openUntil}

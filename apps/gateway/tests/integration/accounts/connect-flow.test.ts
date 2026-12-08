@@ -286,7 +286,7 @@ describe('accounts: registered client, connect, resources, revoke', () => {
       accountId,
       discovered[0]!.id,
     );
-    expect(await noticeOf(edited, alice)).toMatchObject({ title: 'Resource saved' });
+    expect(await noticeOf(edited, alice)).toMatchObject({ title: 'Saved' });
 
     upstream = [
       { service: 'oauthco', ref: 'proj-a', displayName: 'Project A (renamed upstream)' },

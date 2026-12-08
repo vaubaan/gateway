@@ -26,6 +26,10 @@ const styles: Readonly<Record<string, string>> = {
   closing:
     'vb-accounts-closing flex flex-wrap items-center gap-3 mt-[var(--section-gap)] text-muted-foreground text-small',
   key: 'vb-accounts-key max-w-[760px]',
+  readBack: 'vb-accounts-readBack flex flex-col gap-1 mb-3',
+  readBackLine: 'vb-accounts-readBackLine m-0 text-small text-muted-foreground',
+  labelCell:
+    'vb-accounts-labelCell inline-flex flex-wrap items-center gap-1 rounded-sm hover:underline focus-visible:outline-2',
   target:
     'vb-accounts-target grid [grid-template-columns:150px_minmax(0,_1fr)] gap-3 items-start max-[561px]:[grid-template-columns:minmax(0,_1fr)]',
   summary: 'vb-accounts-summary [margin:12px_0_0] text-muted-foreground text-small',

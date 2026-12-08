@@ -15,7 +15,7 @@ import type { CatalogRisk, IssuanceAccount } from '@/lib/missions/model';
 import type { MacroAction } from '@vaubaan/shared';
 import type { MissionDetail } from '@/server/missions';
 
-import { entriesOf, type CardState } from '../new/form-state';
+import { cardEnvOf, entriesOf, type CardState } from '../new/form-state';
 
 /** A service's catalog as the cards read it. */
 export interface CardCatalog {
@@ -89,9 +89,21 @@ export function detailCards(
           id: set.id,
           accountId: c.id,
           resourceIds: set.resources.map((r) => r.id),
-          // The form's card: "future" on a group is the label it holds now and later.
-          future: set.label !== null,
-          env: set.label ?? set.resources[0]?.env ?? null,
+          label: set.label,
+          // Without the account's labels (a member who is not its creator), the label held
+          // stands for the service label it may be: its qualified lines show as written.
+          env: own
+            ? cardEnvOf(
+                account,
+                set.label,
+                set.resources.map((r) => r.id),
+              )
+            : (set.label ??
+              cardEnvOf(
+                account,
+                null,
+                set.resources.map((r) => r.id),
+              )),
           trustLevels: knownTrustLevels(account, set.trust_levels),
           entries: entriesOf(lines),
         },

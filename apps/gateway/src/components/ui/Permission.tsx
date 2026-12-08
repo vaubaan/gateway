@@ -258,7 +258,7 @@ export function PermissionRow({
   gateControl?: React.ReactNode;
   why?: PermissionWhy;
   defaultWhyOpen?: boolean;
-  /** A fact after the label: the environment the permission applies to (an `EnvTag`). */
+  /** A fact after the label: the environment the permission applies to (a `LabelTag`). */
   tag?: React.ReactNode;
 }) {
   const layout = useContext(LayoutContext);

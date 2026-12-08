@@ -14,51 +14,44 @@ function escaped(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** What step 2 of "+ Add an account" picks: a group, exactly these resources, future ones. */
+/** What step 2 of "+ Add an account" picks: a label now and later, and items by name. */
 export interface CardPick {
-  /** The environment group to take (its radio), when the account has several. */
-  readonly env?: string;
+  /** The label to hold now and later ("Every staging repository, now and later"), by its word. */
+  readonly label?: string;
   /**
-   * Exactly these resources (refs) are ticked; absent, every listed one of the group
-   * ("Select all" when it has several: a group ticks only its one resource by itself).
+   * Exactly these items (refs) are ticked by name; absent, every listed one that can be
+   * (nothing is ticked in advance), unless a label is picked.
    */
   readonly resources?: readonly string[];
-  readonly future?: boolean;
 }
 
-/** Step 2 of "+ Add an account" (or "Change"): picks resources, then adds or applies. */
+/** Step 2 of "+ Add an account" (or "Change"): picks a label and items, then adds or applies. */
 export async function pickResources(page: Page, pick: CardPick, done: string): Promise<void> {
   const step = page.getByTestId('resource-picker');
   await expect(step).toBeVisible();
-  if (pick.env) await step.getByRole('radio', { name: `Environment ${pick.env}` }).check();
-  if (!pick.resources) {
-    const selectAll = pick.env
-      ? step.getByTestId(`select-all-${pick.env}`)
-      : step.getByRole('button', { name: /^Select all/ }).first();
-    if ((await selectAll.count()) > 0) await selectAll.click();
-  }
-  if (pick.resources) {
-    const boxes = step.getByRole('checkbox', { name: /^Resource / });
-    for (const box of await boxes.all()) {
-      const name = (await box.getAttribute('aria-label')) ?? '';
-      const wanted = pick.resources.includes(name.replace(/^Resource /, ''));
-      if (wanted && !(await box.isChecked())) await box.check();
-      if (!wanted && (await box.isChecked()) && (await box.isEnabled())) await box.uncheck();
-    }
-  }
-  if (pick.future) {
+  if (pick.label) {
     await step
-      .getByRole('checkbox', { name: new RegExp(`^\\+ future .* in ${escaped(pick.env ?? '')}`) })
-      .first()
+      .getByRole('checkbox', {
+        name: new RegExp(`^Every ${escaped(pick.label)} .*, now and later`),
+      })
       .check();
+  }
+  const wanted = pick.resources ?? (pick.label ? [] : null);
+  const boxes = step.getByTestId('pick-items').locator('input[data-ref]');
+  for (const box of await boxes.all()) {
+    if (!(await box.isEnabled())) continue;
+    const ref = (await box.getAttribute('data-ref')) ?? '';
+    const on = wanted === null ? await box.isVisible() : wanted.includes(ref);
+    if (on && !(await box.isChecked())) await box.check();
+    if (!on && (await box.isChecked())) await box.uncheck();
   }
   await step.getByRole('button', { name: done, exact: true }).click();
   await expect(step).toBeHidden();
 }
 
 /**
- * "+ Add an account": the account (`GitHub · acme-org`), then its resources. Without a
- * pick, the group the account offers alone is taken with what it ticks by itself.
+ * "+ Add an account": the account (`GitHub · acme-org`), then what its card holds. Without
+ * a pick, every listed item is ticked by name.
  */
 export async function addAccount(page: Page, account: string, pick: CardPick = {}): Promise<void> {
   await page.getByTestId('add-account').click();
@@ -72,7 +65,7 @@ export async function addAccount(page: Page, account: string, pick: CardPick = {
 /**
  * Adds a card for an account and ticks macro-actions at a trust level, by their labels:
  * `{ Read: 'Trusting', Propose: 'Careful' }`. `card` names the card as its controls do:
- * the account, and its environment in brackets when the card shows one.
+ * the account, and the word of the label it holds (or its items' service label) in brackets.
  */
 export async function includeWithTrustLevels(
   page: Page,

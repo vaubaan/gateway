@@ -20,6 +20,7 @@ import {
   brokenRules,
   LABEL_NAME_RE,
   LABEL_PATTERN_MAX,
+  labelsReadBack,
   labelWord,
   ruleSentence,
   type LabelPatternTarget,
@@ -86,13 +87,15 @@ export interface AccountLabelsView {
   readonly account_id: string;
   readonly labels: readonly LabelView[];
   readonly rules: readonly RuleView[];
+  /** The levels of the plugin's paths, each in the service's word. */
+  readonly levels: PathsDeclaration['levels'];
   /** Where the owner may give labels of their own, as the plugin declares. */
   readonly user_label_levels: PathsDeclaration['userLabels'];
   /** The levels whose labels a rule may name. */
   readonly rule_can_name: readonly string[];
   /** What the plugin suggests: shown, never applied. */
   readonly suggestions: readonly PathSuggestion[];
-  /** The one short line that reads the patterns and rules back. */
+  /** The one short line that reads the patterns and rules back (`labelsReadBack`). */
   readonly summary: string;
 }
 
@@ -371,20 +374,12 @@ export class AccountLabels {
     const rules = await Promise.all(
       this.deps.store.labels.rulesOf(account.id).map((rule) => this.ruleView(account, rule)),
     );
-    const patterns = views
-      .filter((l) => l.pattern !== null)
-      .map((l) => `${l.name} = ${l.pattern?.glob ?? ''}`);
-    const summary = [
-      patterns.length > 0 ? `Patterns: ${patterns.join('; ')}.` : 'No pattern.',
-      rules.length > 0
-        ? `Never in the same mission: ${rules.map((r) => r.labels.join(' / ')).join('; ')}.`
-        : 'No rule.',
-      'Change the rules',
-    ].join(' ');
+    const summary = labelsReadBack(labels, rules);
     return {
       account_id: account.id,
       labels: views,
       rules,
+      levels: paths?.levels ?? [],
       user_label_levels: paths?.userLabels ?? [],
       rule_can_name: paths?.ruleCanName ?? [],
       suggestions: paths?.suggest ?? [],

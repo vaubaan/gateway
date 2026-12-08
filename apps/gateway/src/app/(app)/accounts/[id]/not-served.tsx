@@ -19,14 +19,14 @@ export function AccountNotRunning({
       {detail.plugin_not_served !== null && (
         <Callout tone="bad" title="This account is not served" testId="account-not-served">
           {detail.plugin_not_served} Every call of the missions that use it is refused until then;
-          the account, its resources and who has access are kept.
+          the account, what it holds and who has access are kept.
         </Callout>
       )}
       {detail.way_retired && (
         <Callout tone="bad" title="This account needs reconnecting" testId="account-way-retired">
           It was connected a way {detail.service_label} no longer offers on this gateway. Every call
           of the missions that use it is refused until an owner reconnects it; reconnecting keeps
-          the account, its resources and who has access.
+          the account, what it holds and who has access.
         </Callout>
       )}
     </>

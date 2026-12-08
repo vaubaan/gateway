@@ -30,7 +30,8 @@
  *     composed from the GitHub plugin's macro-actions at their trust levels
  *     (`DEVELOPER_TRUST_LEVELS`), for a user of their own, and its token), `share-scenario` (an owner with a
  *     GitHub account of their own, a beneficiary and the operator, for
- *     the share spec), `upstream` (what the mocked service
+ *     the share spec), `labels-scenario` (the labels spec's owner and her GitHub
+ *     account), `upstream` (what the mocked service
  *     received), `seed-day` — a fixture written below the door: a
  *     day of calls recorded through `root.budget` and the audit writer, with
  *     gated and exhausted risks, for the audit pages — and `long-data`, the
@@ -73,6 +74,7 @@ import {
   E2E_LAYOUT_USER,
   E2E_OPERATOR,
   E2E_REFRESH_USER,
+  E2E_LABELS_USER,
   E2E_SHARE_OWNER,
   E2E_SHARE_TARGET,
   GITHUB_SIGN_IN_BASE,
@@ -717,6 +719,29 @@ async function main(): Promise<void> {
           ),
         );
         if (!owner) throw new Error('the share owner was not created');
+        const { account } = await seedAccount(root.store, {
+          service: 'github',
+          owner: { kind: 'user', id: owner.id },
+          displayName: name,
+          resources: MOCK_GITHUB.repositories.map((ref) => ({ ref })),
+        });
+        await root.store.accounts.reconnect(
+          account.id,
+          serializeSecret({ kind: 'api-key', fields: { token: MOCK_GITHUB.token }, metadata: {} }),
+        );
+        sendJson(res, 200, { account_id: account.id });
+        return;
+      }
+      if (url.pathname === `${CONTROL_PREFIX}/labels-scenario` && req.method === 'POST') {
+        // The labels spec's owner, known as after a first sign-in, with a GitHub account of
+        // her own on the mocked GitHub's repositories.
+        const { name } = JSON.parse(await readBody(req)) as { name: string };
+        const owner = await root.store.users.upsertFromIdp({
+          issuer: IDP_ISSUER,
+          subject: E2E_LABELS_USER.sub,
+          email: E2E_LABELS_USER.email,
+          displayName: E2E_LABELS_USER.name,
+        });
         const { account } = await seedAccount(root.store, {
           service: 'github',
           owner: { kind: 'user', id: owner.id },

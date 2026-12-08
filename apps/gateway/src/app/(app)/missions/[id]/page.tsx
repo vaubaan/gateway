@@ -331,7 +331,7 @@ export default async function MissionPage({ params, searchParams }: Props) {
               : null,
         }}
         checked={
-          card.future && !lost ? (
+          card.label !== null && !lost ? (
             <CheckNow
               missionId={mission.id}
               accountId={account.id}

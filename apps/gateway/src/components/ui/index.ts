@@ -40,7 +40,15 @@ export {
 export { Meter, meterState, NEAR_LIMIT, type MeterState } from './Meter.tsx';
 
 // Marks: state, who, what
-export { StatusMark, Dot, Tag, EnvTag, toneOfBadge, type BadgeTone, type Tone } from './Badge.tsx';
+export {
+  StatusMark,
+  Dot,
+  Tag,
+  LabelTag,
+  toneOfBadge,
+  type BadgeTone,
+  type Tone,
+} from './Badge.tsx';
 export {
   Avatar,
   AvatarStack,

@@ -32,7 +32,6 @@ import {
   accountWithoutResources,
   actionEntries,
   cardResources,
-  cardsOf,
   levelEntries,
   OUTSIDE_AUTHORITY,
   sameEntries,
@@ -62,23 +61,49 @@ export function resourceName(r: Pick<IssuanceResource, 'display_name' | 'ref'>):
   return r.display_name || r.ref;
 }
 
+/** How a person reads a label of the account: the service's word, else its name. */
+export function labelWordOn(account: Pick<IssuanceAccount, 'labels'>, name: string): string {
+  return account.labels.find((label) => label.name === name)?.word ?? name;
+}
+
 /**
- * What a card reaches, in one line: "2 boards: Unizic, Roadmap Q1", "+ future
- * boards", or "the account itself" for an account that lists no resource.
+ * The listed items a label reaches today: the ones carrying it, or every one for a label
+ * the plugin reads on the call's path (Vercel's preview is on every project). Pure.
  */
-export function resourcesLine(
-  noun: ServiceWord,
-  resources: readonly Pick<IssuanceResource, 'display_name' | 'ref'>[],
-  future: boolean,
+export function itemsWithLabel(
+  account: Pick<IssuanceAccount, 'labels' | 'resources'>,
+  name: string,
+): IssuanceResource[] {
+  const onPath = account.labels.some((label) => label.name === name && label.on_path);
+  return account.resources.filter(
+    (r) => !r.stale && !r.self && (onPath || r.labels.includes(name)),
+  );
+}
+
+/**
+ * What a card holds, in one line: what was ticked, "now and later", then today's matches
+ * ("every preview project, now and later · today web, api"); "2 boards: Unizic, Roadmap
+ * Q1" for items by name; "the account itself" for an account that lists no item.
+ */
+export function holdingLine(
+  account: Pick<IssuanceAccount, 'labels' | 'resources' | 'resource_noun'>,
+  card: Pick<CardState, 'label' | 'resourceIds'>,
   accountItself = false,
 ): string {
-  const tail = future ? CARD_WORDS.future(noun.other) : '';
-  if (resources.length === 0) {
-    if (future) return tail;
-    return accountItself ? CARD_WORDS.accountItself : nounCount(0, noun);
+  const noun = account.resource_noun;
+  const named = cardResources(account, card);
+  if (card.label === null) {
+    if (named.length === 0) return accountItself ? CARD_WORDS.accountItself : nounCount(0, noun);
+    return `${nounCount(named.length, noun)}: ${listed(named.map(resourceName), 3)}`;
   }
-  const head = `${nounCount(resources.length, noun)}: ${listed(resources.map(resourceName), 3)}`;
-  return future ? `${head} ${tail}` : head;
+  const head = CARD_WORDS.everyLabel(labelWordOn(account, card.label), noun.one);
+  const also = named.length > 0 ? `, and ${listed(named.map(resourceName), 3)}` : '';
+  const today = [...itemsWithLabel(account, card.label), ...named].filter(
+    (r, i, all) => all.findIndex((x) => x.id === r.id) === i,
+  );
+  return `${head}${also} · ${
+    today.length > 0 ? `today ${listed(today.map(resourceName), 3)}` : CARD_WORDS.noneToday
+  }`;
 }
 
 /**
@@ -91,15 +116,15 @@ export function showsEnv(account: Pick<IssuanceAccount, 'risks' | 'derives_env'>
 }
 
 /**
- * What a card names in its head beside the account: the label it holds, else its items'
- * label, so that two cards of one account never read the same; nothing where the plugin
- * reads the label on each call (the card then holds items of every label).
+ * What a card adds to the account's name where two cards of one account must read apart
+ * (an aria label): the word of the label it holds, else of its items' service label.
  */
 export function cardGroup(
-  account: Pick<IssuanceAccount, 'derives_env'>,
-  card: Pick<CardState, 'env'>,
+  account: Pick<IssuanceAccount, 'labels'>,
+  card: Pick<CardState, 'env' | 'label'>,
 ): string | null {
-  return account.derives_env ? null : card.env;
+  const name = card.label ?? card.env;
+  return name === null ? null : labelWordOn(account, name);
 }
 
 /** "Miro · Renaud Perso". */
@@ -151,7 +176,8 @@ export function unavailableOn(
   resources: readonly Pick<IssuanceResource, 'env'>[],
 ): string | null {
   if (!account.authority.includes(risk.risk_id)) return OUTSIDE_AUTHORITY;
-  if (!isResolvable(risk, account, resources)) return `no ${risk.env ?? ''} resource on the card`;
+  if (!isResolvable(risk, account, resources))
+    return `nothing labelled ${risk.env ?? ''} on the card`;
   return null;
 }
 
@@ -341,99 +367,9 @@ export function levelMatching(
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// "+ Add an account", step 2: the resources, grouped by environment
-// ─────────────────────────────────────────────────────────────────────────────
-
-export interface GroupResource {
-  readonly resource: IssuanceResource;
-  /** Held by another card of the mission: a resource is in one card only. */
-  readonly elsewhere: boolean;
-}
-
-export interface ResourceGroup {
-  /** The environment label, `null` for the resources without one. */
-  readonly env: string | null;
-  /** The resources listed: neither hidden from new missions nor stale nor the instance's own. */
-  readonly resources: readonly GroupResource[];
-  /**
-   * The resources hidden from new missions (by the owner, or by discovery: a public GitHub
-   * repository the token cannot act on), listed collapsed and never ticked by default — as
-   * "every resource known" leaves them out (`preview.ts`). One a card holds stays tickable.
-   */
-  readonly hidden: readonly GroupResource[];
-  /** Resources without a label do not enter a card where the service needs labels. */
-  readonly selectable: boolean;
-  /** Another card of this account already takes the future resources of this environment. */
-  readonly futureElsewhere: boolean;
-}
-
-/**
- * The resources of an account a card may pick, one group per environment (labelled
- * ones in the account's order, then the ones without a label), plus an empty group per
- * environment of the catalog no resource carries yet — a card of future resources only.
- * Stale resources and the instance's own never enter a mission and are not listed; hidden
- * ones are apart (`ResourceGroup.hidden`).
- */
-export function resourceGroups(
-  account: IssuanceAccount,
-  state: Pick<FormState, 'cards'>,
-  editingKey: string | null,
-): ResourceGroup[] {
-  const others = cardsOf(state, account.id).filter((card) => card.key !== editingKey);
-  const held = new Set(others.flatMap((card) => card.resourceIds));
-  const listedResources = account.resources.filter((r) => !r.stale && !r.self);
-  const labelled = needsEnvLabel(account);
-  const envs: (string | null)[] = [];
-  for (const r of listedResources) if (r.env !== null && !envs.includes(r.env)) envs.push(r.env);
-  if (labelled) {
-    for (const risk of account.risks) {
-      if (risk.env !== null && !envs.includes(risk.env)) envs.push(risk.env);
-    }
-  }
-  if (listedResources.some((r) => r.env === null) || (!labelled && envs.length === 0)) {
-    envs.push(null);
-  }
-  const of = (env: string | null, hidden: boolean) =>
-    listedResources
-      .filter((r) => r.env === env && r.hidden === hidden)
-      .map((resource) => ({ resource, elsewhere: held.has(resource.id) }));
-  return envs.map((env) => ({
-    env,
-    resources: of(env, false),
-    hidden: of(env, true),
-    selectable: env !== null || !labelled,
-    futureElsewhere: others.some((card) => card.future && card.env === env),
-  }));
-}
-
-/** "2 of 4 boards free": what another card of an account may still take. */
-export function freeResources(
-  account: IssuanceAccount,
-  state: Pick<FormState, 'cards'>,
-): { readonly free: number; readonly total: number } {
-  const groups = resourceGroups(account, state, null);
-  const all = groups.flatMap((g) => g.resources);
-  return { free: all.filter((r) => !r.elsewhere).length, total: all.length };
-}
-
-/** The listed resources of a group no other card holds: what "Select all" ticks. */
-export function freeIdsOf(group: ResourceGroup | undefined): string[] {
-  return (group?.resources ?? []).filter((r) => !r.elsewhere).map((r) => r.resource.id);
-}
-
-/**
- * What choosing a group ticks by itself: its one free listed resource, else nothing — a
- * person ticks what the mission needs, or "Select all". Hidden ones are never ticked.
- */
-export function defaultTicked(group: ResourceGroup | undefined): string[] {
-  const free = freeIdsOf(group);
-  return free.length === 1 ? free : [];
-}
-
-/** The account reached as itself: it lists no resource, and a card of it ticks none. */
+/** The account reached as itself: it lists no item, and a card of it holds none. */
 export function reachesAccountItself(account: IssuanceAccount, card: CardState): boolean {
-  return accountWithoutResources(account) && card.resourceIds.length === 0 && !card.future;
+  return accountWithoutResources(account) && card.resourceIds.length === 0 && card.label === null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -518,7 +454,7 @@ export function changeSummary(
       phrases.push(`${accountLabel(account)} added`);
       continue;
     }
-    if (!sameIds(old.resourceIds, card.resourceIds) || old.future !== card.future) {
+    if (!sameIds(old.resourceIds, card.resourceIds) || old.label !== card.label) {
       phrases.push(`${prefix(account)}${account.resource_noun.other} changed`);
     }
     const was = levelsOf(account, old);

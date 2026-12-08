@@ -36,7 +36,7 @@ export const notionPlugin = definePlugin({
   iconColor: NOTION_ICON_COLOR,
   // A teamspace, or the person's Private space : the `space` entity.
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.4.0',
+  version: '0.4.1',
   description:
     "Notion through Notion's own MCP server, as the person who signs in: search, read and edit pages, databases and comments — one resource per teamspace, and one for the private pages.",
   summary:

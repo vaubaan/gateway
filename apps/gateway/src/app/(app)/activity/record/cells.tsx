@@ -1,6 +1,6 @@
 /**
- * The cells of a line of the Record (`page.tsx`): who, what they did, on what,
- * and the permission a call touched. Pure renderers over an `AuditEntryView`.
+ * The cells of a line of the Record (`page.tsx`): who, what they did, where (the path:
+ * account › item), and the permission a call touched. Pure renderers over an `AuditEntryView`.
  */
 import { AgentLabel, Avatar, Mono } from '@/components/ui';
 import { ACT_WORDS, ACTIVITY_WORDS, formatNumber } from '@/lib/vocabulary';
@@ -109,12 +109,14 @@ export function On({ entry }: { entry: AuditEntryView }) {
       </span>
     );
   }
+  // Where a call landed, as a path: the account, then the item of it the call named.
   const account = entry.account ? (entry.account.display_name ?? entry.account.id) : null;
   if (!account && !entry.resource_ref) return <span className={styles.quiet}>—</span>;
   return (
-    <span className={styles.onText}>
+    <span className={styles.where} data-testid="audit-where">
+      {account}
+      {account && entry.resource_ref && ' › '}
       {entry.resource_ref && <Mono>{entry.resource_ref}</Mono>}
-      {account && <span className={styles.sub}>{account}</span>}
     </span>
   );
 }

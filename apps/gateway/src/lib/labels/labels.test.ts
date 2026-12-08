@@ -4,7 +4,9 @@ import {
   brokenRules,
   heldLabels,
   labelsOfItem,
+  labelsReadBack,
   matchesPattern,
+  ruleNever,
   ruleSentence,
   serviceLabelOfItem,
   type LabelDefinition,
@@ -99,5 +101,23 @@ describe('rules', () => {
       brokenRules({ labels: ['ops'], items: [item('i1', 'web-shop')] }, labels, rules),
     ).toEqual([{ ruleId: 'r1', held: ['ops', 'web'], sentence: 'you cannot mix ops and web' }]);
     expect(brokenRules({ labels: ['ops', 'prod'], items: [] }, labels, rules)).toEqual([]);
+  });
+});
+
+describe('the read-back line of an account', () => {
+  it('reads the patterns and rules back in one short line, the service’s words left to the service', () => {
+    const labels = [
+      label({ name: 'stable', pattern: { glob: 'main', on: 'identifier' } }),
+      label({ name: 'dev', itemIds: ['b'] }),
+      label({ name: 'both', pattern: { glob: 'web-*', on: 'name' }, itemIds: ['c'] }),
+      label({ name: 'prod', kind: 'service', word: 'production', readFrom: 'path' }),
+    ];
+    expect(
+      labelsReadBack(labels, [{ labels: ['stable', 'dev'] }, { labels: ['dev', 'prod'] }]),
+    ).toBe(
+      'stable = main · dev = by hand · both = web-*, by hand · stable never with dev · dev never with production',
+    );
+    expect(labelsReadBack([], [])).toBe('no label of yours · no rule');
+    expect(ruleNever(['a', 'b', 'c'], [])).toBe('a never with b or c');
   });
 });

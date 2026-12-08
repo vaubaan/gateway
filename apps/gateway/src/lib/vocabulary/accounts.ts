@@ -35,7 +35,8 @@ export const ACCOUNT_ACTIONS = {
 /** Column heads and short facts of the accounts pages. */
 export const ACCOUNT_WORDS = {
   account: 'Account',
-  resources: 'Resources',
+  /** The column of what each account holds, counted in its plugin's word. */
+  resources: 'Holds',
   missions: 'Missions',
   lastChecked: 'Updated',
   neverChecked: 'never checked',
@@ -62,7 +63,7 @@ export const ACCOUNT_WORDS = {
   self: "this instance's own project: never reachable by a mission",
   /** A service this instance cannot connect yet: an OAuth broker it needs is not configured. */
   notConfigured: 'not configured on this gateway',
-  noLabel: 'without an environment label',
+  noLabel: 'without a label',
 } as const;
 
 /** "the Platform team" — the server labels a group owner `group <name>`. */

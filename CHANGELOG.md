@@ -9,6 +9,35 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Changed
+
+- **The screens of labels and rules** (intent scope-a-mission-with-my-own-labels, labels L3).
+  - An account's page reads it in its service's words: its items are listed under the word of
+    the level a mission ticks ("Repositories", "Projects"), each with a Label column (your
+    labels, the service's own words beside them, marked as the service's) and a Missions count
+    that includes the missions holding one of its labels; one short line above them reads your
+    patterns and rules back ("stable = main · dev = by hand · stable never with dev") and ends
+    with "Change the rules". A Label cell gives the item a label by hand; "Edit" keeps its
+    name, hidden mark and the plugin's lists.
+  - `/accounts/<id>/labels`: "+ New label" gives a label to every item matching a pattern or by
+    hand to the items you tick, and reads it back with today's matches before saving; the rule
+    editor ("Never [a] with [b]") offers only the labels the plugin lets a rule name and reads
+    the rule back in plain words with what it touches today. A rule that running missions
+    break lists them and asks; written anyway, nothing in them changes and their calls on the
+    account are refused until each is changed.
+  - Connecting an account, for someone who already has a mission, goes on in two steps: the
+    labels, then the rules, nothing set in advance. A first account still leads to its starter
+    mission.
+  - The mission picker is titled in the service's word ("Which repositories may the agent
+    touch?") and offers a label now and later ("Every staging project, now and later") or items
+    by name; nothing is ticked in advance, an item a rule excludes is greyed with the rule in
+    plain words, and a line under it names the account's rules. A card holds one label: a
+    trust level per label is a card per label. The card's head reads what was ticked, "now and
+    later", then today's matches. "+ future <items>" and "Select all" are gone.
+  - The Activity record's "On" column is "Where": the account, then the item the call named.
+- **Notion 0.4.1**: its spaces read "teamspaces and private spaces" in the plural. Needs its
+  catalog entry.
+
 ## [2.0.0-alpha.39] - 2026-12-08
 
 ### Changed

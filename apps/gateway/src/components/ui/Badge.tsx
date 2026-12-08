@@ -91,7 +91,7 @@ export function Dot({ tone = 'neutral', label }: { tone?: Tone; label?: string }
   );
 }
 
-/** The environments the catalogs know; anything else is drawn neutral. */
+/** The words that say production or a test, whoever gave them; anything else is drawn neutral. */
 const ENVIRONMENT_TONE: Readonly<Record<string, Tone>> = {
   prod: 'bad',
   production: 'bad',
@@ -115,10 +115,13 @@ export function Tag({
   tone = 'neutral',
   mono = false,
   dashed = false,
+  service = false,
   children,
 }: {
   tone?: Tone;
   mono?: boolean;
+  /** A word the service gives (a label of the service): marked as the service's. */
+  service?: boolean;
   /** "Nothing here": a missing label, an option that is not available. */
   dashed?: boolean;
   children: React.ReactNode;
@@ -130,16 +133,32 @@ export function Tag({
         TAG[tone],
         mono && 'font-mono',
         dashed && 'border-dashed border-border-strong bg-transparent text-muted-foreground',
+        service && 'italic',
       )}
       data-tone={tone}
+      data-service={service ? '' : undefined}
     >
       {children}
     </span>
   );
 }
 
-/** An environment label: the word, with the tone production deserves. `null` → "no label". */
-export function EnvTag({ env }: { env: string | null | undefined }) {
-  if (!env) return <Tag dashed>no label</Tag>;
-  return <Tag tone={ENVIRONMENT_TONE[env.toLowerCase()] ?? 'neutral'}>{env}</Tag>;
+/**
+ * A label of an account: its word, with the tone production deserves (`prod`, `live` in
+ * red), dashed when it is the service's own (`service`). `null` → "no label".
+ */
+export function LabelTag({
+  name,
+  service = false,
+}: {
+  name: string | null | undefined;
+  /** A word of the service (Vercel's production), not one the person gave. */
+  service?: boolean;
+}) {
+  if (!name) return <Tag dashed>no label</Tag>;
+  return (
+    <Tag tone={ENVIRONMENT_TONE[name.toLowerCase()] ?? 'neutral'} service={service}>
+      {name}
+    </Tag>
+  );
 }

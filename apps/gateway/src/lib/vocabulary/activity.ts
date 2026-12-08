@@ -95,7 +95,8 @@ export const ACTIVITY_WORDS = {
   time: 'Time',
   who: 'Who',
   action: 'Action',
-  on: 'On',
+  /** Where a call landed: the path, account › item. */
+  where: 'Where',
   permission: 'Permission',
   decision: 'Decision',
   mission: 'Mission',

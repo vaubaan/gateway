@@ -1,11 +1,11 @@
 /**
  * `/accounts/<id>` — one account, for its owner (spec §0 "Account",
- * "Resource", "Share"; §4.2; §7.2; §7.3): who has access and up to what, what
+ * "Label", "Share"; §4.2; §7.2; §7.3): who has access and up to what, what
  * it reaches, the missions that use it. Anyone else reads "not found".
  *
  * `?access=<share id>` unfolds the exact permissions of one access;
- * `?resource=<id>` opens the form of one resource (name, environment label,
- * hidden); `?rename=1` the account's rename form. The page itself is `account-view.tsx`, shared with the "Give
+ * `?label=<id>` opens the Label cell of one item (a label given by hand), `?item=<id>`
+ * the item's other settings (name, hidden); `?rename=1` the account's rename form. The page itself is `account-view.tsx`, shared with the "Give
  * access" dialog (`share/page.tsx`).
  */
 import { notFound } from 'next/navigation';
@@ -50,7 +50,8 @@ export default async function AccountPage({
       actor={actor}
       notice={notice}
       unfolded={{
-        resource: firstParam(query[ACCOUNT_PARAMS.resource]),
+        item: firstParam(query[ACCOUNT_PARAMS.item]),
+        label: firstParam(query[ACCOUNT_PARAMS.label]),
         rename: firstParam(query[ACCOUNT_PARAMS.rename]) !== null,
       }}
     />

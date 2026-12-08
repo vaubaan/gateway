@@ -1,45 +1,39 @@
 'use client';
 
 /**
- * "+ Add an account" (spec §4.2): step 1 picks the account, step 2 its resources,
- * grouped by environment — one environment per card. Each group is a radio: choosing
- * one ticks its resource when it has exactly one, and nothing otherwise ("Select all"
- * ticks its free ones); switching unticks the previous group's. Resources are ticked one
- * by one, and "+ future <resources>" adds those that later appear in that environment.
- * Resources hidden from new missions are collapsed under "Hidden from new missions (n)",
- * never ticked by default. Resources without a label are listed but not selectable where
- * the service needs labels. "Change" on a card reopens step 2.
+ * "+ Add an account" (spec §4.2): step 1 picks the account, step 2 what the card holds
+ * there (`picker-model.ts`), titled in the service's word ("Which branches may the agent
+ * touch?"): a label of the account now and later ("Every dev branch, now and later"), or
+ * items by name. Nothing is ticked in advance. An item a rule of the account excludes is
+ * greyed with the rule in plain words, and a line under the picker names the account's
+ * rules, with "Change the rules" for its owner. Items hidden from new missions are
+ * collapsed under "Hidden from new missions (n)". "Change" on a card reopens step 2.
  */
 import Link from 'next/link';
 import { useState } from 'react';
 
-import {
-  Button,
-  Checkbox,
-  Dialog,
-  DocHint,
-  EnvTag,
-  Radio,
-  SearchField,
-  ServiceMark,
-} from '@/components/ui';
+import { Button, Checkbox, Dialog, LabelTag, SearchField, ServiceMark } from '@/components/ui';
 import type { ServiceMarkIcon } from '@/components/ui';
 import { alphabetical } from '@/lib/alphabetical';
-import { ACTIONS, CARD_WORDS, DOC_PAGES, ROUTES } from '@/lib/vocabulary';
+import { ACTIONS, CARD_WORDS, LABEL_WORDS, ROUTES } from '@/lib/vocabulary';
 import type { IssuanceAccount } from '@/lib/missions/model';
 
-import { cardsOf, type CardResources, type CardState, type FormState } from '../new/form-state';
 import {
-  accountLabel,
-  defaultTicked,
-  freeIdsOf,
-  freeResources,
-  nounCount,
-  resourceGroups,
-  resourceName,
-  showsEnv,
-  type ResourceGroup,
-} from './card-model';
+  cardEnvOf,
+  cardsOf,
+  type CardResources,
+  type CardState,
+  type FormState,
+} from '../new/form-state';
+import { accountLabel, nounCount, resourceName } from './card-model';
+import {
+  NOTHING_PICKED,
+  pickerView,
+  pickOf,
+  pickReady,
+  type PickerItem,
+  type Picked,
+} from './picker-model';
 import styles from './cards.styles';
 
 /** What the dialog edits: a new card (from step 1), or the resources of a card ("Change"). */
@@ -97,7 +91,13 @@ export function AccountPicker({
         <ul className={styles.accountList}>
           {offered.map((c) => {
             const has = cardsOf(state, c.id).length > 0;
-            const free = has ? freeResources(c, state) : null;
+            const all = has ? pickerView(c, state, null, NOTHING_PICKED).items : [];
+            const free = has
+              ? {
+                  free: all.filter((item) => item.blocked !== CARD_WORDS.inAnotherCard).length,
+                  total: all.length,
+                }
+              : null;
             return (
               <li key={c.id}>
                 <button
@@ -132,14 +132,37 @@ export function AccountPicker({
   );
 }
 
-/** The group a set of resources was ticked in; the first selectable one with free resources otherwise. */
-function startGroup(
-  groups: readonly ResourceGroup[],
-  editing: CardState | null,
-): string | null | undefined {
-  if (editing) return editing.env;
-  const selectable = groups.filter((g) => g.selectable);
-  return selectable.length === 1 ? selectable[0]?.env : undefined;
+/** The account's labels page, where its owner changes the labels and the rules. */
+function rulesHref(account: IssuanceAccount): string {
+  return `${ROUTES.accounts}/${encodeURIComponent(account.id)}/labels`;
+}
+
+function ItemBox({
+  item,
+  ticked,
+  onTick,
+}: {
+  item: PickerItem;
+  ticked: boolean;
+  onTick: (on: boolean) => void;
+}) {
+  const { resource, included, blocked } = item;
+  return (
+    <Checkbox
+      checked={ticked || included}
+      disabled={included || blocked !== null}
+      data-ref={resource.ref}
+      onChange={(e) => onTick(e.target.checked)}
+    >
+      {resourceName(resource)}{' '}
+      {resource.labels.map((name) => (
+        <LabelTag key={name} name={name} />
+      ))}
+      {(included || blocked) && (
+        <span className={styles.groupNote}> {included ? LABEL_WORDS.includedAbove : blocked}</span>
+      )}
+    </Checkbox>
+  );
 }
 
 function ResourceStep({
@@ -157,73 +180,64 @@ function ResourceStep({
   onCancel: () => void;
   onDone: (resources: CardResources) => void;
 }) {
-  const groups = resourceGroups(account, state, editing?.key ?? null);
-  const initial = startGroup(groups, editing);
-  // `undefined`: no group chosen yet.
-  const [env, setEnv] = useState<string | null | undefined>(initial);
-  const [ticked, setTicked] = useState<readonly string[]>(() =>
-    editing
-      ? editing.resourceIds
-      : initial === undefined
-        ? []
-        : defaultTicked(groups.find((g) => g.env === initial)),
+  // Nothing is ticked in advance: a new card starts empty, "Change" from the card.
+  const [pick, setPick] = useState<Picked>(editing ? pickOf(editing) : NOTHING_PICKED);
+  const [openHidden] = useState(() =>
+    (editing?.resourceIds ?? []).some((id) => account.resources.find((r) => r.id === id)?.hidden),
   );
-  const [future, setFuture] = useState(editing?.future ?? false);
-  // Open at first only where the card being changed holds a hidden resource; the person
-  // opens or closes it after that (a constant prop, so a tick never closes it).
-  const [openHidden] = useState(
-    () =>
-      new Set(
-        groups
-          .filter((g) => g.hidden.some((r) => editing?.resourceIds.includes(r.resource.id)))
-          .map((g) => g.env ?? 'no label'),
-      ),
-  );
+  const view = pickerView(account, state, editing?.key ?? null, pick);
   const noun = account.resource_noun;
-  const labelled = showsEnv(account);
-  const several = groups.filter((g) => g.selectable).length > 1;
-  const nothingListed = groups.every((g) => g.resources.length + g.hidden.length === 0);
+  const owner = account.basis === 'owner';
 
-  function choose(group: ResourceGroup) {
-    if (group.env === env) return;
-    setEnv(group.env);
-    setTicked(defaultTicked(group));
-    setFuture(false);
+  function tickLabel(name: string, on: boolean) {
+    // One label per card: another card holds another label.
+    setPick((p) => ({ ...p, label: on ? name : null }));
   }
-  function selectAll(group: ResourceGroup) {
-    if (group.env !== env) {
-      setEnv(group.env);
-      setFuture(false);
-    }
-    setTicked(freeIdsOf(group));
+  function tickItem(id: string, on: boolean) {
+    setPick((p) => ({
+      ...p,
+      resourceIds: on ? [...p.resourceIds, id] : p.resourceIds.filter((x) => x !== id),
+    }));
   }
-  function tick(group: ResourceGroup, id: string, on: boolean) {
-    if (group.env !== env) {
-      setEnv(group.env);
-      setFuture(false);
-      setTicked(on ? [id] : []);
-      return;
-    }
-    setTicked((current) => (on ? [...current, id] : current.filter((x) => x !== id)));
+  function done() {
+    // An item the label brings in is held by the label, not named twice.
+    const included = new Set(
+      view.items
+        .concat(view.hidden)
+        .filter((i) => i.included)
+        .map((i) => i.resource.id),
+    );
+    const resourceIds = account.resources
+      .filter((r) => pick.resourceIds.includes(r.id) && !included.has(r.id))
+      .map((r) => r.id);
+    onDone({ resourceIds, label: pick.label, env: cardEnvOf(account, pick.label, resourceIds) });
   }
 
-  const ready = env !== undefined && (ticked.length > 0 || future || (nothingListed && !labelled));
-  // One (i) for "resources found later", beside the first checkbox that offers them.
-  const firstFuture = groups.find((group) => group.selectable);
+  const box = (item: PickerItem) => (
+    <ItemBox
+      key={item.resource.id}
+      item={item}
+      ticked={pick.resourceIds.includes(item.resource.id)}
+      onTick={(on) => tickItem(item.resource.id, on)}
+    />
+  );
+
   return (
     <Dialog
       open
       onClose={onCancel}
       width="lg"
-      title={`${accountLabel(account)} · ${CARD_WORDS.whichResources(noun.other)}`}
+      title={LABEL_WORDS.whichItems(noun.other)}
+      description={accountLabel(account)}
       testId="resource-picker"
+      hint={LABEL_WORDS.itemsToday(nounCount(view.today, noun))}
       footer={
         <>
           <Button
             type="button"
             variant="primary"
-            disabled={!ready}
-            onClick={() => env !== undefined && onDone({ resourceIds: ticked, future, env })}
+            disabled={!pickReady(account, pick)}
+            onClick={done}
           >
             {editing ? CARD_WORDS.saveCard : CARD_WORDS.addCard}
           </Button>
@@ -234,124 +248,51 @@ function ResourceStep({
         </>
       }
     >
-      {groups.map((group) => {
-        const on = group.env === env;
-        const label = group.env ?? 'no label';
-        return (
-          <div
-            key={label}
-            className={[styles.group, on ? styles.groupOn : ''].join(' ')}
-            data-testid={`group-${label}`}
-          >
-            <div className={styles.groupHead}>
-              {several && group.selectable && (
-                <Radio
-                  name={`group-${account.id}`}
-                  checked={on}
-                  aria-label={`Environment ${label}`}
-                  onChange={() => choose(group)}
-                />
-              )}
-              {labelled || group.env !== null ? <EnvTag env={group.env} /> : null}
-              <span className={styles.groupCount}>
-                {group.selectable
-                  ? nounCount(group.resources.length, noun)
-                  : CARD_WORDS.notSelectable}
+      {view.labels.length > 0 && (
+        <div className={styles.group} data-testid="pick-labels">
+          {view.labels.map(({ label, today, blocked }) => (
+            <Checkbox
+              key={label.name}
+              checked={pick.label === label.name}
+              disabled={blocked !== null}
+              onChange={(e) => tickLabel(label.name, e.target.checked)}
+            >
+              {LABEL_WORDS.everyLabel(label.word, noun.one)}
+              <span className={styles.groupNote}>
+                {' '}
+                {blocked ?? CARD_WORDS.todayCount(nounCount(today, noun))}
               </span>
-              {group.selectable && freeIdsOf(group).length > 1 && (
-                <span className={styles.groupSelectAll}>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`${CARD_WORDS.selectAll} in ${label}`}
-                    onClick={() => selectAll(group)}
-                    data-testid={`select-all-${label}`}
-                  >
-                    {CARD_WORDS.selectAll}
-                  </Button>
-                </span>
-              )}
-            </div>
-            <div className={styles.groupBody}>
-              {group.resources.map(({ resource, elsewhere }) =>
-                group.selectable ? (
-                  <Checkbox
-                    key={resource.id}
-                    checked={on && ticked.includes(resource.id)}
-                    disabled={elsewhere}
-                    aria-label={`Resource ${resource.ref}`}
-                    onChange={(e) => tick(group, resource.id, e.target.checked)}
-                  >
-                    {resourceName(resource)}
-                    {elsewhere && (
-                      <span className={styles.groupNote}> {CARD_WORDS.inAnotherCard}</span>
-                    )}
-                  </Checkbox>
-                ) : (
-                  <span key={resource.id}>
-                    {resourceName(resource)}{' '}
-                    <Link
-                      href={`${ROUTES.accounts}/${account.id}`}
-                      className={styles.groupNote}
-                      target="_blank"
-                    >
-                      {CARD_WORDS.labelIt}
-                    </Link>
-                  </span>
-                ),
-              )}
-              {group.selectable && group.hidden.length > 0 && (
-                <details
-                  className={styles.groupHidden}
-                  open={openHidden.has(label)}
-                  data-testid={`hidden-${label}`}
-                >
-                  <summary>{CARD_WORDS.hiddenResources(group.hidden.length)}</summary>
-                  <div className={styles.groupHiddenList}>
-                    {group.hidden.map(({ resource, elsewhere }) => (
-                      <Checkbox
-                        key={resource.id}
-                        checked={on && ticked.includes(resource.id)}
-                        disabled={elsewhere}
-                        aria-label={`Hidden resource ${resource.ref}`}
-                        onChange={(e) => tick(group, resource.id, e.target.checked)}
-                      >
-                        {resourceName(resource)}
-                        {elsewhere && (
-                          <span className={styles.groupNote}> {CARD_WORDS.inAnotherCard}</span>
-                        )}
-                      </Checkbox>
-                    ))}
-                  </div>
-                </details>
-              )}
-              {group.selectable && (
-                <Checkbox
-                  checked={on && future}
-                  disabled={group.futureElsewhere}
-                  aria-label={`${CARD_WORDS.future(noun.other)} in ${label}`}
-                  onChange={(e) => {
-                    if (!on) {
-                      setEnv(group.env);
-                      setTicked([]);
-                    }
-                    setFuture(e.target.checked);
-                  }}
-                >
-                  {CARD_WORDS.future(noun.other)}
-                  {group.futureElsewhere && (
-                    <span className={styles.groupNote}> {CARD_WORDS.inAnotherCard}</span>
-                  )}
-                </Checkbox>
-              )}
-              {group === firstFuture && (
-                <DocHint to={DOC_PAGES.futureResources} testId="doc-link-future-resources" />
-              )}
-            </div>
-          </div>
-        );
-      })}
+            </Checkbox>
+          ))}
+        </div>
+      )}
+      <div className={styles.group} data-testid="pick-items">
+        {view.labels.length > 0 && (
+          <span className={styles.groupCount}>{LABEL_WORDS.orByName}</span>
+        )}
+        <div className={styles.groupBody}>
+          {view.items.map(box)}
+          {view.hidden.length > 0 && (
+            <details className={styles.groupHidden} open={openHidden} data-testid="hidden-items">
+              <summary>{CARD_WORDS.hiddenResources(view.hidden.length)}</summary>
+              <div className={styles.groupHiddenList}>{view.hidden.map(box)}</div>
+            </details>
+          )}
+        </div>
+      </div>
+      <p className={styles.groupNote} data-testid="pick-rules">
+        {view.rules.length > 0
+          ? LABEL_WORDS.rulesOfAccount(view.rules)
+          : LABEL_WORDS.noRuleOnAccount(noun.other)}
+        {owner && (
+          <>
+            {' · '}
+            <Link href={rulesHref(account)} target="_blank">
+              {view.rules.length > 0 ? LABEL_WORDS.changeTheRules : LABEL_WORDS.addARule}
+            </Link>
+          </>
+        )}
+      </p>
     </Dialog>
   );
 }

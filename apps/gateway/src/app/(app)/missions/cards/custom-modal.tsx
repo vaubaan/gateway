@@ -9,7 +9,7 @@
 import { useState } from 'react';
 import type { RiskId } from '@vaubaan/shared';
 
-import { Button, Dialog, EnvTag, FilterChips } from '@/components/ui';
+import { Button, Dialog, LabelTag, FilterChips } from '@/components/ui';
 import { ACTIONS, CARD_WORDS, TRUST_LEVEL_LABELS } from '@/lib/vocabulary';
 import { DEFAULT_TRUST_LEVEL, TRUST_LEVELS, type TrustLevel } from '@/lib/missions/macro-actions';
 import type { IssuanceAccount } from '@/lib/missions/model';
@@ -88,7 +88,7 @@ export function CustomModal({
           {card.env && (
             <>
               {' '}
-              <EnvTag env={card.env} />
+              <LabelTag name={card.env} />
             </>
           )}
         </>

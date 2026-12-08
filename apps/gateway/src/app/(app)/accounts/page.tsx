@@ -139,7 +139,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pag
           <span className={styles.quiet}>none found</span>
         ) : (
           <Fact
-            value={count(row.resources, TERMS.resource)}
+            value={`${formatNumber(row.resources)} ${row.resources === 1 ? row.view.resource_noun.one : row.view.resource_noun.other}`}
             note={
               row.unlabelled > 0
                 ? `${formatNumber(row.unlabelled)} ${ACCOUNT_WORDS.noLabel}`

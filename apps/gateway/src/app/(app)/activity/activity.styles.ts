@@ -18,6 +18,7 @@ const styles: Readonly<Record<string, string>> = {
   who: 'vb-activity-who inline-flex items-center gap-1.5 min-w-0',
   whoText: 'vb-activity-whoText flex flex-col min-w-0 [overflow-wrap:anywhere]',
   onText: 'vb-activity-onText flex flex-col min-w-0',
+  where: 'vb-activity-where min-w-0 break-words',
   permission:
     'vb-activity-permission [display:-webkit-box] overflow-hidden text-muted-foreground [-webkit-box-orient:vertical] [-webkit-line-clamp:2]',
   when: 'vb-activity-when inline-flex flex-col',

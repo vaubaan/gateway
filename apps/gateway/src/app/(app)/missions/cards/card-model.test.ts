@@ -1,12 +1,12 @@
 /**
- * What a mission card shows: its words come from generic fields only, its groups of
- * resources keep one environment per card, Custom lists the permissions of one
+ * What a mission card shows: its words come from generic fields only, its head reads what
+ * was ticked, "now and later", then today's matches, Custom lists the permissions of one
  * macro-action and the ones never accepted in the card's environment, the gauge follows
  * the permission closest to its limit, and the summary bar says what changed.
  */
 import { describe, expect, it } from 'vitest';
 
-import { ACME_RESOURCES, acmeAccount } from '../../../../../tests/support/missions/testing';
+import { acmeAccount } from '../../../../../tests/support/missions/testing';
 
 import {
   addCard,
@@ -22,15 +22,11 @@ import {
   cardDigest,
   changeSummary,
   customView,
-  defaultTicked,
-  freeIdsOf,
-  freeResources,
   gaugeOf,
+  holdingLine,
   levelLabel,
   levelMatching,
   reachesAccountItself,
-  resourceGroups,
-  resourcesLine,
   showsEnv,
   startFrom,
 } from './card-model';
@@ -38,27 +34,37 @@ import { detailCards } from './detail-cards';
 
 const acme = acmeAccount();
 const context = [acme];
-const noun = acme.resource_noun;
-
-function card(resourceIds: readonly string[], env: string | null, key = 'c1', future = false) {
-  return newCard(acme.id, key, { resourceIds, future, env });
+function card(resourceIds: readonly string[], env: string | null, key = 'c1', nowAndLater = false) {
+  return newCard(acme.id, key, { resourceIds, label: nowAndLater ? env : null, env });
 }
 function stateOf(...cards: CardState[]): FormState {
   return cards.reduce(addCard, initialFormState());
 }
 
 describe('a card’s words', () => {
-  it('names the resources with the plugin’s noun, and future ones', () => {
-    const two = [
-      { display_name: 'App (staging)', ref: 'app-staging' },
-      { display_name: '', ref: 'scratch' },
-    ];
-    expect(resourcesLine(noun, two, false)).toBe('2 things: App (staging), scratch');
-    expect(resourcesLine(noun, two, true)).toBe('2 things: App (staging), scratch + future things');
-    expect(resourcesLine(noun, [], true)).toBe('+ future things');
-    expect(resourcesLine(noun, [], false, true)).toBe('the account itself');
-    expect(resourcesLine({ one: 'resource', other: 'resources' }, two.slice(0, 1), false)).toBe(
-      '1 resource: App (staging)',
+  it('reads what was ticked, "now and later", then today’s matches, in the plugin’s noun', () => {
+    expect(holdingLine(acme, { label: 'staging', resourceIds: [] })).toBe(
+      'every staging thing, now and later · today App (staging)',
+    );
+    expect(holdingLine(acme, { label: 'staging', resourceIds: ['res-scratch'] })).toBe(
+      'every staging thing, now and later, and Scratch · today App (staging), Scratch',
+    );
+    const none = acmeAccount({ resources: [] });
+    expect(holdingLine(none, { label: 'prod', resourceIds: [] })).toBe(
+      'every prod thing, now and later · none today',
+    );
+    expect(
+      holdingLine(acme, { label: null, resourceIds: ['res-app-staging', 'res-scratch'] }),
+    ).toBe('2 things: App (staging), Scratch');
+    expect(holdingLine(none, { label: null, resourceIds: [] }, true)).toBe('the account itself');
+  });
+
+  it('reaches every item today with a label the plugin reads on the call’s path', () => {
+    const onPath = acmeAccount({
+      labels: [{ name: 'preview', word: 'preview', kind: 'service', level: 'env', on_path: true }],
+    });
+    expect(holdingLine(onPath, { label: 'preview', resourceIds: [] })).toBe(
+      'every preview thing, now and later · today App (staging), App (prod), Scratch',
     );
   });
 
@@ -90,66 +96,13 @@ describe('a card’s words', () => {
   });
 });
 
-describe('"+ Add an account": resources grouped by environment', () => {
-  it('groups by label, adds the catalog’s environments, and lists the unlabelled last, not selectable', () => {
-    const groups = resourceGroups(acme, stateOf(), null);
-    expect(groups.map((g) => [g.env, g.resources.map((r) => r.resource.id), g.selectable])).toEqual(
-      [
-        ['staging', ['res-app-staging'], true],
-        ['prod', ['res-app-prod'], true],
-        [null, ['res-scratch'], false],
-      ],
-    );
-  });
-
-  it('keeps hidden resources apart, and ticks by itself only a group’s one resource', () => {
-    const staging = (id: string, hidden: boolean) => ({
-      ...ACME_RESOURCES[0]!,
-      id,
-      ref: id,
-      env: 'staging',
-      hidden,
-    });
-    const many = acmeAccount({
-      resources: [staging('a', false), staging('b', false), staging('h', true)],
-    });
-    const [group] = resourceGroups(many, stateOf(), null);
-    expect(group?.resources.map((r) => r.resource.id)).toEqual(['a', 'b']);
-    expect(group?.hidden.map((r) => r.resource.id)).toEqual(['h']);
-    expect(defaultTicked(group)).toEqual([]);
-    expect(freeIdsOf(group)).toEqual(['a', 'b']);
-    const one = acmeAccount({ resources: [staging('a', false), staging('h', true)] });
-    expect(defaultTicked(resourceGroups(one, stateOf(), null)[0])).toEqual(['a']);
-    // Another card holds the only listed one: nothing is free, nothing ticked.
-    const held = stateOf(card(['a'], 'staging', 'x'));
-    expect(defaultTicked(resourceGroups(one, held, null)[0])).toEqual([]);
-  });
-
-  it('lets unlabelled resources in where the service reads the environment from the call', () => {
-    const vercelLike = acmeAccount({ derives_env: true });
-    const groups = resourceGroups(vercelLike, stateOf(), null);
-    expect(groups.find((g) => g.env === null)?.selectable).toBe(true);
-  });
-
-  it('marks what another card holds, and the future of an environment another card takes', () => {
-    const state = stateOf(card(['res-app-staging'], 'staging', 'a', true));
-    const groups = resourceGroups(acme, state, null);
-    const staging = groups.find((g) => g.env === 'staging');
-    expect(staging?.resources[0]?.elsewhere).toBe(true);
-    expect(staging?.futureElsewhere).toBe(true);
-    // The card itself, being changed, holds nothing "elsewhere".
-    expect(resourceGroups(acme, state, 'a').find((g) => g.env === 'staging')?.futureElsewhere).toBe(
-      false,
-    );
-    expect(freeResources(acme, state)).toEqual({ free: 2, total: 3 });
-  });
-
-  it('reaches an account without resources as itself', () => {
+describe('an account reached as itself', () => {
+  it('reaches an account without items as itself', () => {
     const bare = acmeAccount({ resources: [] });
     expect(
       reachesAccountItself(
         bare,
-        newCard(bare.id, 'a', { resourceIds: [], future: false, env: null }),
+        newCard(bare.id, 'a', { resourceIds: [], label: null, env: null }),
       ),
     ).toBe(true);
   });
@@ -229,7 +182,7 @@ describe('the gauge of a macro-action', () => {
             id: acme.id,
             service: 'acme',
             service_label: 'Acme',
-            resource_noun: noun,
+            resource_noun: acme.resource_noun,
             display_name: 'Acme main',
             status: 'active',
             resources: [],
@@ -256,7 +209,7 @@ describe('the gauge of a macro-action', () => {
     expect(cards[0]?.used).toEqual({ 'acme.read': 24 });
     // A gate opened for the period says until when: the gauge's hover offers to close it.
     expect(cards[0]?.openUntil).toEqual({ 'acme.read': '2026-11-05T00:00:00.000Z' });
-    expect(cards[0]?.card).toMatchObject({ id: 'set-1', env: 'staging', future: true });
+    expect(cards[0]?.card).toMatchObject({ id: 'set-1', env: 'staging', label: 'staging' });
     expect(cards[0]?.lastCheckedAt).toBe('2026-11-04T08:00:00.000Z');
   });
 });

@@ -11,7 +11,7 @@ import {
   Button,
   ButtonLink,
   Dot,
-  EnvTag,
+  LabelTag,
   GateMark,
   Hint,
   KeyHolder,
@@ -432,11 +432,11 @@ export function MarkSections({ icons }: { icons: GalleryIcons }) {
         <Specimen name="Tags" note="a fact that is not a state: an environment, a short code">
           {() => (
             <Line>
-              <EnvTag env="prod" />
-              <EnvTag env="live" />
-              <EnvTag env="staging" />
-              <EnvTag env="test" />
-              <EnvTag env={null} />
+              <LabelTag name="prod" />
+              <LabelTag name="live" />
+              <LabelTag name="staging" />
+              <LabelTag name="test" />
+              <LabelTag name={null} />
               <Tag>read only</Tag>
               <Tag mono>GH</Tag>
             </Line>

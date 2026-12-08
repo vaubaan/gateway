@@ -21,7 +21,7 @@ test('a stale account refreshes itself when its page opens', async ({ page, requ
   const { account_id: accountId } = (await seeded.json()) as { account_id: string };
 
   await page.goto(`/auth/login?return_to=/accounts/${accountId}`);
-  const resources = page.getByTestId('account-resources');
+  const resources = page.getByTestId('account-items');
   await expect(resources).toContainText(MOCK_GITHUB_REFRESH.known);
   // Rendered with what was stored: two hours old.
   await expect(page.getByTestId('account-updated')).toContainText('Updated 2 h ago');

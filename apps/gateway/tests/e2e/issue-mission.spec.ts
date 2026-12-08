@@ -76,16 +76,17 @@ test('create a mission card by card on one page, then replace its key and stop i
   await expect(picker.getByRole('button', { name: /^Gmail · ops mailbox/ })).toBeVisible();
   await expect(picker.getByText(/experimental/i)).toHaveCount(0);
   await picker.getByRole('button', { name: /^GitHub · acme-org/ }).click();
-  // Step 2: the repositories, none ticked by itself when there are several: ticked one by
-  // one, or "Select all"; no "All" scope.
+  // Step 2, titled in the service's word: a label now and later, or repositories by name;
+  // nothing ticked in advance, and no "All" scope.
   const step = page.getByTestId('resource-picker');
-  await expect(step).toContainText('Which repositories?');
-  await expect(step.getByRole('checkbox', { name: 'Resource acme/app' })).not.toBeChecked();
+  await expect(step).toContainText('Which repositories may the agent touch?');
+  await expect(step.locator('input[data-ref="acme/app"]')).not.toBeChecked();
   await expect(step.getByText(/^All$/)).toHaveCount(0);
-  await expect(step.getByRole('checkbox', { name: /^\+ future repositories/ })).not.toBeChecked();
   await expect(step.getByRole('button', { name: 'Add card' })).toBeDisabled();
-  await step.getByRole('button', { name: /^Select all/ }).click();
-  await expect(step.getByRole('checkbox', { name: 'Resource acme/app' })).toBeChecked();
+  for (const ref of ['acme/app', 'acme/infra', 'acme/web']) {
+    await step.locator(`input[data-ref="${ref}"]`).check();
+  }
+  await expect(step).toContainText('3 repositories today');
   await step.getByRole('button', { name: 'Add card' }).click();
 
   const github = 'GitHub · acme-org';
@@ -101,29 +102,33 @@ test('create a mission card by card on one page, then replace its key and stop i
   await pickTrustLevel(page, github, 'Propose', 'Careful');
   await pickTrustLevel(page, github, 'Ship', 'Careful');
 
-  // Supabase: one card per environment, the environment read from the projects' labels.
+  // Supabase: one card per label, each with its own trust levels, held now and later.
   await includeWithTrustLevels(
     page,
     'Supabase · Acme Supabase',
     { Query: 'Trusting', 'Change data': 'Careful' },
-    { env: 'staging' },
+    { label: 'staging' },
     'Supabase · Acme Supabase (staging)',
   );
+  await expect(
+    cardOf(page, 'Supabase · Acme Supabase (staging)').getByTestId('card-resources'),
+  ).toHaveText(/^every staging project, now and later · today /);
   await page.getByTestId('add-account').click();
   await expect(picker.getByRole('button', { name: /^Supabase · Acme Supabase/ })).toContainText(
     '1 of 2 projects free',
   );
   await picker.getByRole('button', { name: /^Supabase · Acme Supabase/ }).click();
-  // The staging project is in the other card; the prod group is the one left.
-  await expect(step.getByTestId('group-staging')).toContainText('in another card');
-  await step.getByRole('radio', { name: 'Environment prod' }).check();
-  await expect(step.getByRole('checkbox', { name: 'Resource prdprojectref' })).toBeChecked();
+  // The staging project is in the other card; the prod label is the one left.
+  await expect(step.getByTestId('pick-items')).toContainText('in another card');
+  await step.getByRole('checkbox', { name: /^Every prod project, now and later/ }).check();
+  await expect(step.locator('input[data-ref="prdprojectref"]')).toBeChecked();
+  await expect(step.getByTestId('pick-items')).toContainText('included above');
   await step.getByRole('button', { name: 'Add card' }).click();
   const prod = 'Supabase · Acme Supabase (prod)';
   await pickTrustLevel(page, prod, 'Query', 'Careful');
   await pickTrustLevel(page, prod, 'Change data', 'Careful');
-  await expect(cardOf(page, prod)).toHaveAttribute('data-env', 'prod');
-  // Vercel reads the environment from each call: no badge, unlabelled projects welcome.
+  await expect(cardOf(page, prod)).toHaveAttribute('data-label', 'prod');
+  // Vercel: projects by name; its environments are read from each call, so nothing is greyed.
   await includeWithTrustLevels(page, 'Vercel · Acme Vercel', {
     Watch: 'Careful',
     'Deploy and review': 'Careful',

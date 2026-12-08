@@ -22,7 +22,7 @@ import {
   DialogPanel,
   Disclosure,
   EmptyState,
-  EnvTag,
+  LabelTag,
   Field,
   FormStep,
   FormWithRail,
@@ -293,8 +293,8 @@ describe('marks', () => {
     expect(text(renderToStaticMarkup(<StatusMark tone="bad">Limit reached</StatusMark>))).toBe(
       'Limit reached',
     );
-    expect(text(renderToStaticMarkup(<EnvTag env="prod" />))).toBe('prod');
-    expect(text(renderToStaticMarkup(<EnvTag env={null} />))).toBe('no label');
+    expect(text(renderToStaticMarkup(<LabelTag name="prod" />))).toBe('prod');
+    expect(text(renderToStaticMarkup(<LabelTag name={null} />))).toBe('no label');
     expect(renderToStaticMarkup(<RowChip row={3} />)).toContain('data-row="3"');
     expect(text(renderToStaticMarkup(<RowChip row={3} />))).toBe('Repairable, at a price');
     expect(text(renderToStaticMarkup(<RowChip row={4} reason="irreversible" />))).toBe(

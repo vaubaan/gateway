@@ -67,6 +67,7 @@ export const ROUTES: readonly RoutePattern[] = [
   },
   { pattern: '/accounts/:id', audience: 'signed-in', limit: EACH },
   { pattern: '/accounts/:id/share', audience: 'signed-in', limit: SOME },
+  { pattern: '/accounts/:id/labels', audience: 'signed-in', limit: SOME },
   { pattern: '/activity', audience: 'signed-in', limit: 1, seed: '/activity' },
   {
     pattern: '/activity/record',

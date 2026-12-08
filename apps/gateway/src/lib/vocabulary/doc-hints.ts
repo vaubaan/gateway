@@ -39,12 +39,12 @@ export const DOC_PAGES = {
   missions: {
     label: PAGES.missions.title,
     path: 'missions',
-    hint: 'A mission is the key an agent works with: the accounts and resources it reaches, what it may do on each, and limits per period. Every call goes through this gateway and is checked against it.',
+    hint: 'A mission is the key an agent works with: the accounts it reaches, what it may touch and do on each, and limits per period. Every call goes through this gateway and is checked against it.',
   },
   newMission: {
     label: PAGES.newMission.title,
     path: 'missions#create-a-mission',
-    hint: 'Name the task, include the accounts it needs and select only the resources it uses, then tick what the agent may do at a trust level. The key is shown once, with the kit to hand to the agent.',
+    hint: 'Name the task, include the accounts it needs and pick only what it uses, by label or by name, then tick what the agent may do at a trust level. The key is shown once, with the kit to hand to the agent.',
   },
   mission: {
     label: 'A mission',
@@ -74,7 +74,7 @@ export const DOC_PAGES = {
   account: {
     label: 'An account',
     path: 'accounts#an-account',
-    hint: 'Its state, its resources, who has access and the missions that use it. Reconnect replaces the key without touching the missions; Disconnect stops them all and deletes nothing at the service.',
+    hint: 'Its state, what it holds and how you labelled it, who has access and the missions that use it. Reconnect replaces the key without touching the missions; Disconnect stops them all and deletes nothing at the service.',
   },
   share: {
     label: 'Share',

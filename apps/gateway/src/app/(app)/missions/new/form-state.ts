@@ -42,9 +42,9 @@ export interface EntryState {
 }
 
 /**
- * One card of the screen: one account, the resources of one environment it reaches
- * (and, with `future`, those that appear there later), and its policy. A card is a
- * resource set of the protocol (risk model §4.7); the screen never says "set".
+ * One card of the screen: one account, what it holds there — a label now and later, items
+ * by name, or both — and its policy. A card is a holding of the protocol (risk model
+ * §4.7); the screen never says "set".
  */
 export interface CardState {
   /** Tells the cards apart on the screen; the stored set id when there is one. */
@@ -52,11 +52,14 @@ export interface CardState {
   /** The stored set an edit keeps (its counters and requests follow it). */
   readonly id?: string;
   readonly accountId: string;
-  /** The resources ticked, in the account's order. */
+  /** The items ticked by name, in the account's order. */
   readonly resourceIds: readonly string[];
-  /** Resources that later appear in `env` join the card. */
-  readonly future: boolean;
-  /** The environment of its resources: never chosen, it is the group they were ticked in. */
+  /** The label it holds now and later ("every preview"), by name; `null` for none. */
+  readonly label: string | null;
+  /**
+   * The service label its qualified permissions read (`cardEnvOf`): never chosen, it
+   * follows what was ticked.
+   */
   readonly env: string | null;
   /**
    * The trust level of each ticked macro-action. A macro-action whose lines differ from
@@ -162,8 +165,25 @@ export function cardsOf(state: Pick<FormState, 'cards'>, accountId: string): Car
 /** What step 2 of "+ Add an account" (or "Change") picks for a card. */
 export interface CardResources {
   readonly resourceIds: readonly string[];
-  readonly future: boolean;
+  readonly label: string | null;
   readonly env: string | null;
+}
+
+/**
+ * The service label a card's qualified permissions read: the label it holds when that is
+ * a word of the service, else the one every item it names carries, else `null`. Pure.
+ */
+export function cardEnvOf(
+  account: Pick<IssuanceAccount, 'labels' | 'resources'>,
+  label: string | null,
+  resourceIds: readonly string[],
+): string | null {
+  if (label !== null) {
+    return account.labels.some((l) => l.name === label && l.kind === 'service') ? label : null;
+  }
+  const envs = new Set(cardResources(account, { resourceIds }).map((r) => r.env));
+  const [only] = [...envs];
+  return envs.size === 1 ? (only ?? null) : null;
 }
 
 /** A new card: its resources, nothing ticked yet. */
@@ -172,7 +192,7 @@ export function newCard(accountId: string, key: string, resources: CardResources
     key,
     accountId,
     resourceIds: [...resources.resourceIds],
-    future: resources.future,
+    label: resources.label,
     env: resources.env,
     trustLevels: {},
     entries: {},
@@ -316,7 +336,7 @@ export function setCardResources<C extends CardState>(
   let next: C = {
     ...card,
     resourceIds: [...resources.resourceIds],
-    future: resources.future,
+    label: resources.label,
     env: resources.env,
   };
   for (const actionId of atLevel) {
@@ -402,11 +422,11 @@ function draftCard(account: IssuanceAccount, card: CardState): DraftHolding {
     ...(card.id !== undefined ? { id: card.id } : {}),
     // An account that lists no resource is reached as itself: "all" of nothing.
     resources:
-      bare && !card.future && accountWithoutResources(account)
+      bare && card.label === null && accountWithoutResources(account)
         ? { scope: 'all' }
         : { scope: 'selected', resource_ids: card.resourceIds },
-    // "Future" on a labelled group: the card holds that label, now and later.
-    ...(card.future && card.env !== null ? { label: card.env } : {}),
+    // The label it holds, now and later.
+    ...(card.label !== null ? { label: card.label } : {}),
     // The persisted policy is the explicit enumeration: "Everything I hold" is not sent.
     everything_i_hold: false,
     // Kept with the mission to redraw this screen. Sent beside lines only: without
@@ -584,8 +604,12 @@ export function loadResolved(
         ...(set.id !== undefined ? { id: set.id } : {}),
         accountId: account.id,
         resourceIds: resources.map((r) => r.id),
-        future: set.label !== null,
-        env: set.label ?? resources[0]?.env ?? null,
+        label: set.label,
+        env: cardEnvOf(
+          account,
+          set.label,
+          resources.map((r) => r.id),
+        ),
         trustLevels,
         entries: entriesOf(set.policy),
       });
@@ -620,9 +644,13 @@ export const OUTSIDE_AUTHORITY = 'outside what you may allow';
  */
 export function issueSentence(
   issue: PreviewIssue,
-  context: readonly Pick<IssuanceAccount, 'id' | 'service_label' | 'display_name'>[],
+  context: readonly Pick<
+    IssuanceAccount,
+    'id' | 'service_label' | 'display_name' | 'resource_noun'
+  >[],
 ): string {
   const found = context.find((c) => c.id === issue.account_id);
+  const noun = found?.resource_noun ?? { one: 'item', other: 'items' };
   const account = found ? `${found.service_label} · ${found.display_name}` : null;
   const ids = quotedIds(issue.risk_ids);
   const refs = quotedIds(issue.resource_refs);
@@ -646,7 +674,7 @@ export function issueSentence(
     case 'duplicate-account':
       return `${account} is listed twice.`;
     case 'no-resource-selected':
-      return `${account}: tick at least one resource, or future ones.`;
+      return `${account}: tick a label, or at least one ${noun.one}.`;
     case 'no-accepted-risk':
       return `${account} allows nothing yet: tick a macro-action, or remove the card.`;
     case 'resource-stale':
@@ -658,7 +686,7 @@ export function issueSentence(
         ? `${account}: ${refs} is this instance's own hosting. A mission can never reach it.`
         : issue.message;
     case 'resource-sets-overlap':
-      return `${account}: a resource, or a label, is in two cards.`;
+      return `${account}: a ${noun.one}, or a label, is in two cards.`;
     case 'unknown-label':
       return `${account}: a card holds a label the account no longer has. Pick its items again.`;
     case 'rule-broken':
@@ -669,7 +697,7 @@ export function issueSentence(
         : issue.message;
     case 'unresolvable-env':
       return ids
-        ? `${account}: no resource of the card carries the environment of ${ids}.`
+        ? `${account}: no ${noun.one} of the card carries the label of ${ids}.`
         : issue.message;
     case 'missing-budget':
       return ids ? `${account}: give a limit to ${ids}.` : issue.message;

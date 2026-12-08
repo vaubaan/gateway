@@ -481,8 +481,8 @@ export function MissionForm({
             title={`Duplicating “${initial.sourceName}”`}
             testId="duplicating"
           >
-            Same accounts, resources, permissions and limits; the copy gets its own key and counts
-            on its own.
+            Same accounts, what each holds, permissions and limits; the copy gets its own key and
+            counts on its own.
             {initial.issues.length > 0 && (
               <ul className={styles.issueList}>
                 {initial.issues.map((i) => (

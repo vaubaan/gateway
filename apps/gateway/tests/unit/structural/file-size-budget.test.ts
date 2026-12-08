@@ -21,7 +21,7 @@ const LINE_BUDGET = 800;
 
 /** Over the budget on 2026-11-28; each number may only go down. */
 const FILE_SIZE_BASELINE: Readonly<Record<string, number>> = {
-  'apps/gateway/src/app/(app)/accounts/[id]/account-view.tsx': 1113,
+  'apps/gateway/src/app/(app)/accounts/[id]/account-view.tsx': 865,
   'apps/gateway/src/app/(app)/missions/new/mission-form.tsx': 934,
   'apps/gateway/src/app/(app)/waiting/request-view.tsx': 1049,
   'apps/gateway/src/lib/missions/mission-edit.ts': 978,

@@ -11,7 +11,7 @@ export const notionPaths: PathsDeclaration = {
   levels: [
     {
       entity: 'space',
-      word: { one: 'teamspace or private space', other: 'teamspaces and private space' },
+      word: { one: 'teamspace or private space', other: 'teamspaces and private spaces' },
     },
     { entity: 'page', word: { one: 'page', other: 'pages' } },
     { entity: 'database', word: { one: 'database', other: 'databases' } },

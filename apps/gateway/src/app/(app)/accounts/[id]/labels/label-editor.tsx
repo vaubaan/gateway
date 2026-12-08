@@ -1,0 +1,291 @@
+'use client';
+
+/**
+ * The labels of an account, the first step of the connect flow and the first half of
+ * its labels page (intent scope-a-mission-with-my-own-labels, "Label what an account
+ * holds"): the service's own words as they are, the owner's labels with how each is
+ * given, and "+ New label": a name, then "To every <item> matching a pattern" or "By
+ * hand, to the <items> I tick", read back with today's matches before it is saved.
+ * Nothing is chosen in advance. The server checks everything again
+ * (`AccountLabels.createLabel`).
+ */
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+
+import type { PathLevel, ServiceWord, UserLabelLevel } from '@vaubaan/plugin-sdk';
+
+import { Button, Checkbox, Field, Input, LabelTag, Radio } from '@/components/ui';
+import { deleteJson, useAction } from '@/lib/http/post-json';
+import { ACTIONS, LABEL_WORDS } from '@/lib/vocabulary';
+
+import {
+  draftMatches,
+  draftReadBack,
+  draftReady,
+  EMPTY_DRAFT,
+  itemName,
+  levelWordOf,
+  todayLine,
+  type ItemView,
+  type LabelDraft,
+  type LabelLine,
+} from './labels-model';
+import styles from './labels.styles';
+
+export function LabelsPanel({
+  labelsUrl,
+  serviceName,
+  noun,
+  items,
+  labels,
+  levels,
+  userLevels,
+}: {
+  /** `/api/accounts/<id>/labels`. */
+  labelsUrl: string;
+  serviceName: string;
+  /** The word of the items listed (the level a mission ticks). */
+  noun: ServiceWord;
+  items: readonly ItemView[];
+  labels: readonly LabelLine[];
+  levels: readonly PathLevel[];
+  userLevels: readonly UserLabelLevel[];
+}) {
+  const router = useRouter();
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const fromService = labels.filter((label) => label.kind === 'service');
+  const own = labels.filter((label) => label.kind === 'user');
+
+  async function remove(label: LabelLine) {
+    setError(null);
+    const answer = await deleteJson(`${labelsUrl}/${encodeURIComponent(label.id)}`);
+    if (!answer.ok) setError(answer.message);
+    else router.refresh();
+  }
+
+  return (
+    <div className={styles.panel} data-testid="labels-panel">
+      {fromService.length > 0 && (
+        <div className={styles.block} data-testid="labels-from-service">
+          <h3 className={styles.head}>{LABEL_WORDS.fromServiceTitle(serviceName)}</h3>
+          <ul className={styles.list}>
+            {fromService.map((label) => (
+              <li key={label.id} className={styles.line}>
+                <LabelTag name={label.word} service />
+                <span className={styles.quiet}>
+                  {label.read_from === 'path'
+                    ? LABEL_WORDS.onEveryLevel(
+                        levelWordOf(levels, label.level).one,
+                        noun.one,
+                        serviceName,
+                      )
+                    : LABEL_WORDS.givenBy(serviceName)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className={styles.block} data-testid="labels-yours">
+        <h3 className={styles.head}>{LABEL_WORDS.yourLabels}</h3>
+        {own.length === 0 ? (
+          <p className={styles.quiet}>{LABEL_WORDS.noLabelYet}</p>
+        ) : (
+          <ul className={styles.list}>
+            {own.map((label) => (
+              <li key={label.id} className={styles.line} data-testid={`label-${label.name}`}>
+                <LabelTag name={label.name} />
+                <span className={styles.lineText}>
+                  {[
+                    ...(label.pattern ? [`${LABEL_WORDS.matching} ${label.pattern.glob}`] : []),
+                    ...(label.by_hand.length > 0 || !label.pattern
+                      ? [
+                          `${LABEL_WORDS.byHandWord} ${
+                            items
+                              .filter((item) => label.by_hand.includes(item.id))
+                              .map(itemName)
+                              .join(', ') || ''
+                          }`.trim(),
+                        ]
+                      : []),
+                  ].join(' · ')}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`${LABEL_WORDS.remove} ${label.name}`}
+                  onClick={() => void remove(label)}
+                >
+                  {LABEL_WORDS.remove}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {error && (
+          <p role="alert" className={styles.error}>
+            {error}
+          </p>
+        )}
+        {editing ? (
+          <LabelEditor
+            labelsUrl={labelsUrl}
+            noun={noun}
+            items={items}
+            userLevels={userLevels}
+            onClose={() => setEditing(false)}
+          />
+        ) : (
+          userLevels.length > 0 && (
+            <div>
+              <Button type="button" size="sm" onClick={() => setEditing(true)}>
+                {LABEL_WORDS.newLabel}
+              </Button>
+            </div>
+          )
+        )}
+      </div>
+      <p className={styles.today} data-testid="labels-today">
+        <span className={styles.strong}>{LABEL_WORDS.today}</span>{' '}
+        {todayLine(items, labels, { none: LABEL_WORDS.none, unlabelled: LABEL_WORDS.unlabelled })}
+      </p>
+    </div>
+  );
+}
+
+function LabelEditor({
+  labelsUrl,
+  noun,
+  items,
+  userLevels,
+  onClose,
+}: {
+  labelsUrl: string;
+  noun: ServiceWord;
+  items: readonly ItemView[];
+  userLevels: readonly UserLabelLevel[];
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const { busy, error, run } = useAction();
+  const [draft, setDraft] = useState<LabelDraft>(EMPTY_DRAFT);
+  // The plugin's first level of labels of the person: the level of the items listed.
+  const where = userLevels[0];
+  const on = where?.pattern?.on ?? 'name';
+  const matched = draftMatches(items, draft, on);
+  const readBack = draftReadBack(draft, matched, LABEL_WORDS.nothingYet);
+  const set = (patch: Partial<LabelDraft>) => setDraft((d) => ({ ...d, ...patch }));
+
+  async function save() {
+    const name = draft.name.trim().toLowerCase();
+    const body =
+      draft.how === 'pattern'
+        ? { name, level: where?.level, pattern: draft.pattern.trim() }
+        : { name, level: where?.level, items: draft.ticked };
+    const answer = await run(labelsUrl, body);
+    if (answer.ok) {
+      onClose();
+      router.refresh();
+    }
+  }
+
+  return (
+    <div className={styles.editor} data-testid="label-editor">
+      <p className={styles.editorTitle}>{LABEL_WORDS.newLabelOn(noun.other)}</p>
+      <Field
+        label={LABEL_WORDS.name}
+        htmlFor="label-name"
+        shape="lower-case letters, digits, - and _"
+      >
+        <Input
+          id="label-name"
+          value={draft.name}
+          onChange={(e) => set({ name: e.target.value })}
+          mono
+          autoFocus
+        />
+      </Field>
+      <Field label={LABEL_WORDS.howGiven}>
+        <div className={styles.choices}>
+          {where?.pattern && (
+            <Radio
+              name="label-how"
+              checked={draft.how === 'pattern'}
+              onChange={() => set({ how: 'pattern' })}
+            >
+              {LABEL_WORDS.byPattern(noun.one)}
+            </Radio>
+          )}
+          {where?.byHand && (
+            <Radio
+              name="label-how"
+              checked={draft.how === 'hand'}
+              onChange={() => set({ how: 'hand' })}
+            >
+              {LABEL_WORDS.byHand(noun.other)}
+            </Radio>
+          )}
+        </div>
+      </Field>
+      {draft.how === 'pattern' && (
+        <Field label={LABEL_WORDS.pattern} htmlFor="label-pattern" shape={LABEL_WORDS.patternShape}>
+          <Input
+            id="label-pattern"
+            value={draft.pattern}
+            placeholder={where?.pattern?.example}
+            onChange={(e) => set({ pattern: e.target.value })}
+            mono
+          />
+        </Field>
+      )}
+      {draft.how === 'hand' && (
+        <div className={styles.ticks} data-testid="label-ticks">
+          {items.map((item) => (
+            <Checkbox
+              key={item.id}
+              checked={draft.ticked.includes(item.id)}
+              onChange={(e) =>
+                set({
+                  ticked: e.target.checked
+                    ? [...draft.ticked, item.id]
+                    : draft.ticked.filter((id) => id !== item.id),
+                })
+              }
+            >
+              {itemName(item)}
+            </Checkbox>
+          ))}
+        </div>
+      )}
+      {readBack && (
+        <p className={styles.readBack} data-testid="label-read-back">
+          <span className={styles.strong}>{LABEL_WORDS.reads}</span> {readBack}{' '}
+          {draft.how === 'hand'
+            ? LABEL_WORDS.byHandLater(noun.one)
+            : LABEL_WORDS.byPatternLater(noun.one)}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className={styles.error}>
+          {error}
+        </p>
+      )}
+      <div className={styles.actions}>
+        <Button
+          type="button"
+          variant="primary"
+          size="sm"
+          disabled={busy || !draftReady(draft)}
+          onClick={() => void save()}
+        >
+          {LABEL_WORDS.saveLabel}
+        </Button>
+        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+          {ACTIONS.cancel}
+        </Button>
+      </div>
+    </div>
+  );
+}
