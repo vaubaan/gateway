@@ -218,9 +218,14 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 - **The starter mission.** A person's first account no longer leads to a mission filled in for
   it: it goes through the labels, then the rules, like any other, and ends on the account's
-  page. The first mission starts from "New mission" (the home offers it to someone who has
-  none), on the blank form; `/missions/new?account=<id>` opens the blank form. Missions already
-  created from it are unchanged.
+  page. The first mission starts from "New mission": the account's page offers it under
+  "Missions using this account" while none does, and `/missions/new?account=<id>` opens the
+  blank form on step 2 of "+ Add an account" for that account (nothing ticked, no name, no
+  trust level), or the blank form with nothing picked for an account the person cannot use; the
+  home offers it to someone who has none. Missions already created from it are unchanged. The
+  intents counting the actions to the first call ("Count four actions from a first account to
+  the first call", "Count six actions from the download to the first call") are withdrawn with
+  it: the walk from a first account to its first mission is the criterion.
 - **What environments left behind** (labels L5). The registry holds every plugin it loads to
   the rules `definePlugin` applies: the lighter `load` rules kept for 1.x builds are gone, and
   every build the catalog publishes passes. The management door speaks of labels:

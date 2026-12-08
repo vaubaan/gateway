@@ -5,6 +5,7 @@ import { acmeAccount } from '../../../../../tests/support/missions/testing';
 
 import { actionRows } from '../cards/card-model';
 import {
+  accountToAdd,
   addCard,
   applyCustom,
   draftOf,
@@ -301,5 +302,19 @@ describe('mission screen — what stands in the way, in words', () => {
     expect(
       issueSentence({ code: 'unknown-risk', message: 'As the server said.', ...at }, context),
     ).toBe('As the server said.');
+  });
+});
+
+describe('mission screen — "New mission" from an account page', () => {
+  it('opens "+ Add an account" on the account the reader may put in a mission', () => {
+    expect(accountToAdd(context, acme.id)).toBe(acme.id);
+  });
+
+  it('opens the blank form, nothing selected, for an account the reader cannot use or that does not exist', () => {
+    // Not theirs, not shared with them, revoked: absent from what they may put in a mission.
+    expect(accountToAdd(context, 'someone-elses-account')).toBeNull();
+    expect(accountToAdd([], acme.id)).toBeNull();
+    expect(accountToAdd(context, '')).toBeNull();
+    expect(accountToAdd(context, null)).toBeNull();
   });
 });

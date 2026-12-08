@@ -172,9 +172,10 @@ acceptance:
 
 ## Reach my agent's first call in one path
 
-From the download to my agent's first governed call in six actions of mine, counted as in plate 7
-of the 2026-11-19 research: install, first access, connect an account, create the mission, add it
-to my agent, first call.
+From the download to my agent's first governed call in one path, each step offering the next:
+install, first access, connect an account, create the mission, add it to my agent, first call.
+
+Withdrawn with P424: a count kept true only by stretching what an action is; 'Be led from my first account to my first mission' and its e2e walk are the criterion.
 
 ### Start from a mission filled in for the account I just connected
 
@@ -193,7 +194,7 @@ requires: instance, account
 relieves: a-lost-evening-on-pre-release-software
 delivers: my-first-governed-call-in-minutes
 spec: ../spec/vaubaan-gateway-07-workflows.md#72-connect-an-account
-anchors: apps/gateway/src/app/(app)/accounts/[id]/labels/page.tsx, apps/gateway/src/app/(app)/_now/first-run.tsx, apps/gateway/tests/e2e/first-call-path.spec.ts
+anchors: apps/gateway/src/app/(app)/accounts/[id]/labels/page.tsx, apps/gateway/src/app/(app)/accounts/[id]/account-missions.tsx, apps/gateway/src/app/(app)/_now/first-run.tsx, apps/gateway/src/app/(app)/missions/new/page.tsx, apps/gateway/src/app/(app)/missions/cards/account-picker.tsx, apps/gateway/src/app/(app)/missions/new/form-state.test.ts, apps/gateway/tests/e2e/first-call-path.spec.ts
 
 ### See my agent's first call arrive
 
@@ -205,25 +206,12 @@ anchors: apps/gateway/src/app/(app)/missions/first-call-wait.tsx, apps/gateway/s
 
 ### Count four actions from a first account to the first call
 
-status: implemented
+status: deprecated
 requires: instance
 relieves: a-lost-evening-on-pre-release-software, four-copy-pastes-per-project
 delivers: my-first-governed-call-in-minutes
 anchors: apps/gateway/tests/e2e/first-call-path.spec.ts
 spec: ../spec/vaubaan-gateway-07-workflows.md#7-workflows
-
-### Count six actions from the download to the first call
-
-status: proposed
-requires: instance
-relieves: a-lost-evening-on-pre-release-software, four-copy-pastes-per-project
-delivers: my-first-governed-call-in-minutes
-spec: ../spec/vaubaan-gateway-07-workflows.md#7-workflows
-acceptance:
-
-- On a Mac, from the download to my agent's first governed call takes six actions of mine: install, first access, connect an account, create the mission, add it to my agent, first call
-- It holds with a service that takes a pasted key and with one that signs in (Google, Microsoft or GitHub), and with Claude Code, Codex and Claude Desktop
-- Walked by hand with the handbook's "Test the first-call path"; the four actions after the setup are held by a test
 
 ## Sign in and set up my instance without a doubt
 

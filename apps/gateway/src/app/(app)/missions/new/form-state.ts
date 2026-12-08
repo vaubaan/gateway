@@ -522,6 +522,23 @@ export function platformMissionDraft(account: IssuanceAccount): MissionDraft {
   };
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// "New mission" from an account's page
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The account `?account=<id>` opens "+ Add an account" on, at its step 2: the id when it
+ * is one the reader may put in a mission today (their `context`), else `null` and the
+ * form opens blank. An account that is not theirs, not shared with them, revoked or
+ * unknown is never named.
+ */
+export function accountToAdd(
+  context: readonly Pick<IssuanceAccount, 'id'>[],
+  raw: string | null,
+): string | null {
+  return raw !== null && context.some((c) => c.id === raw) ? raw : null;
+}
+
 /**
  * The draft the screen stands for: one account per account, its cards as
  * `holdings` in screen order, explicit entries only.
@@ -598,6 +615,20 @@ function quotedIds(ids: readonly string[] | undefined): string {
 
 /** Outside what the reader may allow on an account. */
 export const OUTSIDE_AUTHORITY = 'outside what you may allow';
+
+/** The issues of one card: about its account and its place among the account's cards. */
+export function issuesOfCard(
+  issues: readonly PreviewIssue[],
+  state: FormState,
+  card: CardState,
+): PreviewIssue[] {
+  const index = cardsOf(state, card.accountId).findIndex((c) => c.key === card.key);
+  return issues.filter(
+    (issue) =>
+      issue.account_id === card.accountId &&
+      (issue.holding_index === undefined ? index === 0 : issue.holding_index === index),
+  );
+}
 
 /**
  * One reason the draft cannot be created, said with the words a person reads.

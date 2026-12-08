@@ -55,7 +55,8 @@ owner to add or ignore.
 
 Every new connection goes through these two steps, a person's first account like any other; the
 last one leads to the account's page. Nothing fills a mission in for a connected account: the first
-mission starts, like any other, from "New mission" (the home offers it to someone who has none).
+mission starts, like any other, from "New mission": the account's page offers it, with that account
+picked and nothing else chosen, and the home offers it to someone who has none.
 
 ### 7.3 Share an account
 

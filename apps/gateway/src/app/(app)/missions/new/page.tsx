@@ -4,8 +4,10 @@
  * checked again against what they may allow today. `?platform=<account id>`
  * starts from the platform management mission on the reader's Vaubaan account
  * (`platformMissionDraft`): a prefill they see and may change, never issued by
- * itself. The header, the form and what follows the creation (the key, shown once)
- * are `MissionForm`.
+ * itself. `?account=<account id>` (the account page's "New mission") opens the blank
+ * form on step 2 of "+ Add an account" for that account, when the reader may use it
+ * (`accountToAdd`); otherwise the blank form. The header, the form and what follows
+ * the creation (the key, shown once) are `MissionForm`.
  */
 import { AutoRefresh } from '@/components/accounts/AutoRefresh';
 import { NeedsUser } from '@/components/auth/NeedsUser';
@@ -17,7 +19,7 @@ import { serviceIconOf } from '@vaubaan/plugin-sdk';
 import type { ServiceMarkIcon } from '@/components/ui';
 import { riskPlanesOf, type RiskPlanes } from '@/lib/services/planes';
 
-import { PLATFORM_SERVICE, platformMissionDraft } from './form-state';
+import { accountToAdd, PLATFORM_SERVICE, platformMissionDraft } from './form-state';
 import { MissionForm, type InitialDraft } from './mission-form';
 
 export const dynamic = 'force-dynamic';
@@ -33,6 +35,7 @@ export default async function NewMissionPage({ searchParams }: Props) {
   const params = await searchParams;
   const from = typeof params.from === 'string' ? params.from : null;
   const platform = typeof params.platform === 'string' ? params.platform : null;
+  const account = typeof params.account === 'string' ? params.account : null;
   const notice = await takeNotice(session.root, session.principal.sessionId, params);
 
   const context = await service.issuanceContext(session.user);
@@ -51,6 +54,9 @@ export default async function NewMissionPage({ searchParams }: Props) {
     if (riskPlanes) planes[service] = riskPlanes;
     icons[service] = plugin ? serviceIconOf(plugin) : null;
   }
+
+  // A copy or a prefill comes with its own accounts: `?account=` only opens the blank form.
+  const adding = from || platform ? null : accountToAdd(context, account);
 
   let initial: InitialDraft | null = null;
   if (from) {
@@ -90,10 +96,11 @@ export default async function NewMissionPage({ searchParams }: Props) {
       <NoticeBanner notice={notice} />
       <MissionForm
         // A copy of another mission is another form: its state starts again.
-        key={from ?? (platform ? `platform:${platform}` : 'new')}
+        key={from ?? (platform ? `platform:${platform}` : adding ? `account:${adding}` : 'new')}
         context={context}
         missions={mine.map((m) => ({ id: m.mission.id, name: m.mission.name }))}
         initial={initial}
+        adding={adding}
         planes={planes}
         icons={icons}
       />

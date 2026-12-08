@@ -7,7 +7,8 @@
  * items by name. Nothing is ticked in advance. An item a rule of the account excludes is
  * greyed with the rule in plain words, and a line under the picker names the account's
  * rules, with "Change the rules" for its owner. Items hidden from new missions are
- * collapsed under "Hidden from new missions (n)". "Change" on a card reopens step 2.
+ * collapsed under "Hidden from new missions (n)". "Change" on a card reopens step 2, and
+ * the account page's "New mission" opens step 2 on its account.
  */
 import Link from 'next/link';
 import { useState } from 'react';
@@ -37,8 +38,10 @@ import {
 import styles from './cards.styles';
 
 /** What the dialog edits: a new card (from step 1), or the resources of a card ("Change"). */
+/** Adding, `accountId` opens step 2 on that account (the account page's "New mission"). */
 export type Picking =
-  { readonly kind: 'add' } | { readonly kind: 'change'; readonly card: CardState };
+  | { readonly kind: 'add'; readonly accountId?: string }
+  | { readonly kind: 'change'; readonly card: CardState };
 
 export function AccountPicker({
   context,
@@ -56,7 +59,9 @@ export function AccountPicker({
   onDone: (accountId: string, resources: CardResources) => void;
 }) {
   const editing = picking.kind === 'change' ? picking.card : null;
-  const [accountId, setAccountId] = useState<string | null>(editing?.accountId ?? null);
+  const [accountId, setAccountId] = useState<string | null>(
+    editing?.accountId ?? (picking.kind === 'add' ? (picking.accountId ?? null) : null),
+  );
   const [query, setQuery] = useState('');
   const account = context.find((c) => c.id === accountId) ?? null;
 

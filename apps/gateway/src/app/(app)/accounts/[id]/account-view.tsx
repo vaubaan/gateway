@@ -14,7 +14,6 @@
  */
 import Link from 'next/link';
 
-import { CloseOrphanedMission } from '@/components/accounts/CloseOrphanedMission';
 import shared from '@/components/accounts/account.styles';
 import { AccountState, credentialKindLabel, NoticeBanner } from '@/components/accounts/parts';
 import { RevokeAccount } from '@/components/accounts/RevokeAccount';
@@ -28,16 +27,12 @@ import {
   DetailOnly,
   DetailScope,
   DetailToggle,
-  Disclosure,
   Hint,
   KeyValue,
   Mono,
   PageHeader,
-  Row,
-  Rows,
   Section,
   ServiceMark,
-  StatusMark,
   type Column,
 } from '@/components/ui';
 import {
@@ -52,20 +47,15 @@ import {
   capitalize,
   count,
   formatNumber,
-  MISSION_STATES,
-  ORPHAN_WORDS,
-  PART_LOSS_WORDS,
   ownedBy,
   PAGES,
   ROUTES,
   SECTIONS,
   shortDate,
   TERMS,
-  LABEL_WORDS,
   TOKEN_CONNECT,
   TOKEN_EXPIRY_NOTICE_DAYS,
 } from '@/lib/vocabulary';
-import type { ServiceWord } from '@vaubaan/plugin-sdk';
 import type { GatewayRoot } from '@/server/compose';
 import {
   accountPath,
@@ -91,6 +81,7 @@ import type { ValidationStatus } from '@/server/telemetry';
 
 import { RemoveAccess, TransferOwnership } from './account-actions';
 import { ITEM_PARAMS, ItemsSection, nounCount } from './account-items';
+import { MissionsSection, type HeldWords } from './account-missions';
 import { AccountTitle } from './account-title';
 import { AccountNotRunning } from './not-served';
 import { AccountSettingsSection, RenameForm } from './account-edit-forms';
@@ -247,93 +238,6 @@ function HolderCell({ row, now }: { row: AccessRow; now: Date }) {
   );
 }
 
-// ── Missions ─────────────────────────────────────────────────────────────────
-
-/** How a mission's row names what it holds here: what a person reads on the account. */
-interface HeldWords {
-  readonly refs: ReadonlyMap<string, string>;
-  readonly noun: ServiceWord;
-  /** A label's word (the service's, else its name). */
-  readonly wordOf: (name: string) => string;
-}
-
-function missionFacts(
-  mission: MissionOnAccount,
-  held: HeldWords,
-  youId: string,
-  now: Date,
-): string {
-  const reached = mission.resource_ids.flatMap((id) => held.refs.get(id) ?? []);
-  const named =
-    reached.length === 0
-      ? []
-      : [reached.length <= 2 ? reached.join(', ') : nounCount(reached.length, held.noun)];
-  const labelled = mission.labels.map((name) =>
-    LABEL_WORDS.everyLabel(held.wordOf(name), held.noun.one).toLowerCase(),
-  );
-  const facts = [
-    mission.creator.id === youId ? 'you' : mission.creator.label,
-    [...labelled, ...named].join(', ') || `no ${held.noun.one} of this account`,
-  ];
-  if (mission.state === 'orphaned' && mission.orphan_cause) {
-    facts.push(ORPHAN_WORDS[mission.orphan_cause]);
-  } else if (mission.part_lost) {
-    facts.push(PART_LOSS_WORDS[mission.part_lost]);
-  }
-  if (mission.state === 'expired' && mission.expires_at) {
-    facts.push(`expired ${shortDate(mission.expires_at, now)}`);
-  }
-  return facts.join(' · ');
-}
-
-function MissionRow({
-  mission,
-  held,
-  youId,
-  now,
-}: {
-  mission: MissionOnAccount;
-  held: HeldWords;
-  youId: string;
-  now: Date;
-}) {
-  const stopped = mission.state === 'orphaned';
-  const ended = mission.state === 'expired' || mission.state === 'revoked';
-  // Still running on its other accounts, not on this one.
-  const lostHere = !stopped && !ended && mission.part_lost !== null;
-  return (
-    <Row
-      title={mission.name}
-      href={mission.readable ? `${ROUTES.missions}/${encodeURIComponent(mission.id)}` : undefined}
-      description={missionFacts(mission, held, youId, now)}
-      muted={ended}
-      aside={
-        stopped ? (
-          <StatusMark tone={MISSION_STATES.orphaned.tone}>
-            {MISSION_STATES.orphaned.label}
-          </StatusMark>
-        ) : lostHere ? (
-          <StatusMark tone={MISSION_STATES.accountLost.tone}>
-            {MISSION_STATES.accountLost.label}
-          </StatusMark>
-        ) : mission.exhausted > 0 ? (
-          <StatusMark tone={MISSION_STATES.limitReached.tone}>
-            {MISSION_STATES.limitReached.label}
-          </StatusMark>
-        ) : undefined
-      }
-      end={
-        stopped ? (
-          <CloseOrphanedMission missionId={mission.id} name={mission.name} />
-        ) : ended ? (
-          MISSION_STATES[mission.state === 'expired' ? 'expired' : 'revoked'].label
-        ) : undefined
-      }
-      testId={stopped ? `orphaned-${mission.id}` : `mission-${mission.id}`}
-    />
-  );
-}
-
 // ── The page ─────────────────────────────────────────────────────────────────
 
 export function AccountView({
@@ -370,12 +274,6 @@ export function AccountView({
   // The missions this account still serves: a disconnection would take it from them.
   const running = missions.filter(
     (mission) => mission.state === 'active' && mission.part_lost === null,
-  );
-  const live = missions.filter(
-    (mission) => mission.state === 'active' || mission.state === 'orphaned',
-  );
-  const ended = missions.filter(
-    (mission) => mission.state === 'expired' || mission.state === 'revoked',
   );
   const words = new Map((data.labels?.labels ?? []).map((l) => [l.name, l.word] as const));
   const held: HeldWords = {
@@ -738,52 +636,13 @@ export function AccountView({
         now={now}
       />
 
-      <Section
-        title="Missions using this account"
-        count={live.length}
-        note={ACCOUNT_PAGES.missions}
-        id="missions"
-        testId="account-missions"
-      >
-        {missions.length === 0 ? (
-          <Hint>No mission uses this account yet.</Hint>
-        ) : (
-          <>
-            {live.length > 0 && (
-              <Rows>
-                {live.map((mission) => (
-                  <MissionRow
-                    key={mission.id}
-                    mission={mission}
-                    held={held}
-                    youId={actor.user.id}
-                    now={now}
-                  />
-                ))}
-              </Rows>
-            )}
-            {ended.length > 0 && (
-              <Disclosure
-                id="account:ended-missions"
-                show={`Show the ${formatNumber(ended.length)} that ended`}
-                hide="Hide the ones that ended"
-              >
-                <Rows>
-                  {ended.map((mission) => (
-                    <MissionRow
-                      key={mission.id}
-                      mission={mission}
-                      held={held}
-                      youId={actor.user.id}
-                      now={now}
-                    />
-                  ))}
-                </Rows>
-              </Disclosure>
-            )}
-          </>
-        )}
-      </Section>
+      <MissionsSection
+        missions={missions}
+        held={held}
+        youId={actor.user.id}
+        now={now}
+        accountId={revoked ? null : account.id}
+      />
 
       {!revoked && (
         <div className={styles.closing}>

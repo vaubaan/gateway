@@ -90,12 +90,12 @@ import { MissionCard } from '../cards/mission-card';
 import {
   addCard,
   applyCustom,
-  cardsOf,
   draftOf,
   EXPIRY_CHOICES,
   expiryOf,
   initialFormState,
   issueSentence,
+  issuesOfCard,
   loadResolved,
   newCard,
   PERIOD_CHOICES,
@@ -153,24 +153,11 @@ function startState(context: readonly IssuanceAccount[], initial: InitialDraft |
   };
 }
 
-/** The issues of one card: about its account and its place among the account's cards. */
-function issuesOfCard(
-  issues: readonly PreviewIssue[],
-  state: FormState,
-  card: CardState,
-): PreviewIssue[] {
-  const index = cardsOf(state, card.accountId).findIndex((c) => c.key === card.key);
-  return issues.filter(
-    (issue) =>
-      issue.account_id === card.accountId &&
-      (issue.holding_index === undefined ? index === 0 : issue.holding_index === index),
-  );
-}
-
 export function MissionForm({
   context,
   missions,
   initial,
+  adding = null,
   planes,
   icons,
   edit = null,
@@ -183,6 +170,8 @@ export function MissionForm({
   icons: Readonly<Record<string, ServiceMarkIcon | null>>;
   missions: readonly { id: string; name: string }[];
   initial: InitialDraft | null;
+  /** The account whose step 2 of "+ Add an account" the creation opens on (`?account=`). */
+  adding?: string | null;
   /** The mission this screen edits; `null` for a creation. */
   edit?: EditSource | null;
   /** The macro-action whose Custom modal the edit opens on. */
@@ -196,7 +185,9 @@ export function MissionForm({
       : { state: start, replaced: [] as readonly string[] };
   });
   const [state, setState] = useState<FormState>(opening.state);
-  const [picking, setPicking] = useState<Picking | null>(null);
+  const [picking, setPicking] = useState<Picking | null>(() =>
+    adding && !edit ? { kind: 'add', accountId: adding } : null,
+  );
   const [custom, setCustom] = useState<{ cardKey: string; actionId: string } | null>(() => {
     const card = openCustom
       ? opening.state.cards.find((c) => c.id === openCustom.holdingId)
