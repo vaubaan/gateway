@@ -7,7 +7,7 @@
  * And the per-mission bound on pushes in flight.
  */
 import { concatBytes, flushPkt, PktLineReader, pktLine, ZERO_OID } from '@vaubaan/plugin-sdk/git';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   ACCEPTED_PUSH_CAPABILITIES,
@@ -15,6 +15,9 @@ import {
 } from '../../../../src/server/git/command-list';
 import { MAX_PUSH_COMMANDS, MAX_REF_NAME_LENGTH } from '../../../../src/server/git/constants';
 import { inMemoryInFlightPushes } from '../../../../src/server/git/in-flight';
+
+// 3000 generated command lists: a loaded CI runner has gone past vitest's 5 s default.
+vi.setConfig({ testTimeout: 30_000 });
 
 /** Mulberry32: seeded, so a failing case can be replayed. */
 function prng(seed: number): () => number {

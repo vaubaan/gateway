@@ -10,7 +10,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { AuditCallRecord } from '../../../src/server/store';
 import type { IssuedMission } from '../../support/execution/testing';
@@ -21,6 +21,9 @@ import {
   type GitResult,
   type GitRig,
 } from './support';
+
+// Real git processes through the git remote: a loaded CI runner has gone past vitest's 5 s default.
+vi.setConfig({ testTimeout: 30_000 });
 
 const PUSH = 'github__git_push';
 /** More files than GitHub's comparison lists. */

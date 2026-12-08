@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createGithubAccount, syncGithubBranches } from '../../support/accounts/github';
 import type { AuditCallRecord } from '../../../src/server/store';
@@ -20,6 +20,9 @@ import {
   type GitResult,
   type GitRig,
 } from './support';
+
+// Real git processes through the git remote: a loaded CI runner has gone past vitest's 5 s default.
+vi.setConfig({ testTimeout: 30_000 });
 
 let rig: GitRig;
 
