@@ -139,7 +139,7 @@ describe('the page, in eight sections', () => {
     expect(hero).toContain('class="pp-svc"');
     expect(words(hero)).toContain(`GitHub ${github.version}`);
     expect(words(hero)).toContain(github.description);
-    expect(words(hero)).toMatch(/18 permissions · 5 macro-actions · \d+ tools and the git remote/);
+    expect(words(hero)).toMatch(/21 permissions · 6 macro-actions · \d+ tools and the git remote/);
   });
 
   it('never says "tier" nor "severity", for any plugin', () => {
@@ -351,7 +351,7 @@ describe('3 · the map', () => {
     const github = byId('github');
     const map = mapOf(github);
     const ids = new Set(map.rows.flatMap((r) => r.cells.flat().map((c) => c.riskId)));
-    expect(ids.size).toBe(18);
+    expect(ids.size).toBe(21);
     expect(ids.has('github.uncategorized-write')).toBe(false);
     for (const row of map.rows) {
       for (const chip of row.cells.flat()) {
@@ -466,7 +466,9 @@ describe('5–7 · anything else, tools, retired', () => {
     expect(page).toContain('data-risk-id="github.uncategorized-write"');
     expect(page).toMatch(/class="pp-rowtag r-\d"/);
     expect(page.match(/data-level=/g)).toHaveLength(3);
-    expect(words(page)).toContain('Left out on purpose');
+    // GitHub leaves no tool out since its CI acts (risk model §7.2bis) ; Google Drive does.
+    expect(words(page)).not.toContain('Left out on purpose');
+    expect(words(section(html('google-drive'), 'anything-else'))).toContain('Left out on purpose');
   });
 
   it('Tools: a scrolling, focusable, labelled box with a sticky header', () => {

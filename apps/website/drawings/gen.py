@@ -72,6 +72,8 @@ SHORT = {
  'github.merge-protected': 'Merge into main', 'github.create-release': 'Create a release',
  'github.delete-release': 'Delete a release', 'github.tag-write': 'Push a tag',
  'github.workflow-write-via-file': 'Workflow files', 'github.branch-protection-write': 'Branch protection',
+ 'github.workflow-start': 'Start a run', 'github.workflow-rerun': 'Re-run a run',
+ 'github.workflow-cancel': 'Cancel a run',
  'gmail.read-mailbox': 'Mailbox structure', 'gmail.read-from-zone-automated': 'Notifications',
  'gmail.read-from': 'From a label', 'gmail.read-drafts': 'Drafts',
  'gmail.read-sensitive-label': 'Sensitive labels', 'gmail.bulk-read': 'Bulk search',
@@ -215,8 +217,8 @@ DEV = dict(
          ('termMuted', ' ', 'waiting for your yes: https://vaubaan.example/waiting/r_8f2c…', '')]),
  map=dict(
   sid='github', title='GitHub, mapped', cols=GH_COLS, map=GH_MAP, reasons=reasons_of('github'),
-  widths=[140, 180, 240, 180, 170],
-  desc=f'The {GH["permissions"]} GitHub permissions placed in {len(GH_COLS)} verbs ({", ".join(GH_COLS)}) and four rows, from Cannot be repaired to Harmless. Most of the agent’s work sits in Harmless; what is costly to undo gathers in Ship and Administer.',
+  widths=[135, 175, 210, 150, 125, 155],
+  desc=f'The {GH["permissions"]} GitHub permissions placed in {len(GH_COLS)} verbs ({", ".join(GH_COLS)}) and four rows, from Cannot be repaired to Harmless. Most of the agent’s work sits in Harmless; what is costly to undo gathers in Ship, Run CI and Administer.',
   sub=f'{GH["permissions"]} permissions, {len(GH_COLS)} verbs, ordered by how hard each is to repair. The same for every service: {TOTALS["services"]} services, {TOTALS["permissions"]} permissions.'),
  ticks=dict(
   sid='github',

@@ -40,7 +40,8 @@ describe('github token — the declaration', () => {
     expect(params.name!.length).toBeLessThanOrEqual(40);
     expect(params.description).toMatch(/^Vaubaan gateway/);
     expect(params).toMatchObject({
-      actions: 'read',
+      // Write : starting, re-running and cancelling workflows.
+      actions: 'write',
       administration: 'write',
       statuses: 'read',
       contents: 'write',

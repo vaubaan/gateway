@@ -201,9 +201,12 @@ describe('the plugin catalog of the site', () => {
     expect(github.icon).not.toBeNull();
     expect(github.iconColor).toMatch(/^#[0-9A-Fa-f]{6}$/);
     expect(github.grantWord).toEqual({ one: 'branch', other: 'branches' });
-    expect(github.excludedTools.length).toBeGreaterThan(0);
-    for (const tool of github.excludedTools) {
-      expect(github.tools.map((t) => t.name)).not.toContain(tool.name);
+    // GitHub leaves no tool out since its CI acts (risk model §7.2bis) ; Google Drive does.
+    expect(github.excludedTools).toEqual([]);
+    const drive = byId('google-drive');
+    expect(drive.excludedTools.length).toBeGreaterThan(0);
+    for (const tool of drive.excludedTools) {
+      expect(drive.tools.map((t) => t.name)).not.toContain(tool.name);
       expect(tool.reason).not.toBe('');
     }
   });
@@ -349,10 +352,10 @@ describe('the plugin catalog of the site', () => {
     expect(deleteRelease?.atCareful.outcome).toBe('cannot');
   });
 
-  it('opens each page with the counts: 17 GitHub permissions, neither the fallback nor the retired', () => {
+  it('opens each page with the counts: 21 GitHub permissions, neither the fallback nor the retired', () => {
     const github = byId('github');
     expect(github.counts).toEqual({
-      permissions: 18,
+      permissions: 21,
       macroActions: github.macroActions.length,
       tools: github.tools.length,
       excludedTools: github.excludedTools.length,

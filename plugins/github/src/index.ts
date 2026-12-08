@@ -20,7 +20,7 @@ import { discoverGithubResources, executeGithub } from './execute.ts';
 import { githubGitRemoteOf } from './git-remote.ts';
 import { githubExamples } from './examples.ts';
 import { githubMissionCard } from './mission-card.ts';
-import { EXCLUDED_TOOLS, SERVICE_ID } from './identity.ts';
+import { SERVICE_ID } from './identity.ts';
 import { GITHUB_ICON, GITHUB_ICON_COLOR } from './icon.ts';
 import { githubToolTitles } from './tool-titles.ts';
 import { githubTools } from './tools.ts';
@@ -39,11 +39,11 @@ export const githubPlugin = definePlugin({
   displayName: 'GitHub',
   icon: GITHUB_ICON,
   iconColor: GITHUB_ICON_COLOR,
-  version: '6.0.0',
+  version: '6.1.0',
   description:
     'Repositories, branches, files, pull requests, issues, releases and workflows a fine-grained token reaches.',
   summary:
-    'One account is one repository and a fine-grained personal access token made at GitHub for it alone; another repository is another account. Its resources are the branches of the repository, which a mission picks by name or by a label held now and later (dev = feat/*, fix/*); issues, pull requests, workflows and releases belong to the repository, open to a mission holding one of its branches. Protected and working branches are told apart by two permissions, and the branches GitHub protects are suggested as a label.',
+    'One account is one repository and a fine-grained personal access token made at GitHub for it alone; another repository is another account. Its resources are the branches of the repository, which a mission picks by name or by a label held now and later (dev = feat/*, fix/*); issues, pull requests, workflows and releases belong to the repository, open to a mission holding one of its branches. Protected and working branches are told apart by two permissions, and the branches GitHub protects are suggested as a label. Running CI is a verb of its own, on a held branch.',
   manualRevocation:
     'Delete the token at GitHub, signed in as the account that created it: Settings, Developer settings, Personal access tokens, Fine-grained tokens.',
   docsUrl: 'https://github.com/vaubaan/gateway/blob/main/docs/handbook/services/github.md',
@@ -52,7 +52,6 @@ export const githubPlugin = definePlugin({
   gitRemote: githubGitRemote,
   tools: githubTools,
   toolTitles: githubToolTitles,
-  excludedTools: EXCLUDED_TOOLS,
   examples: githubExamples,
   dataModel: githubDataModel,
   paths: githubPaths,
@@ -75,7 +74,7 @@ export {
   verifyGithubToken,
 } from './credential.ts';
 export { GITHUB_TOKEN_PERMISSIONS } from './permissions.ts';
-export { EXCLUDED_TOOLS, SERVICE_ID, TOOL, TOOL_PREFIX } from './identity.ts';
+export { SERVICE_ID, TOOL, TOOL_PREFIX } from './identity.ts';
 export { EXAMPLE_BRANCHES, githubExamples } from './examples.ts';
 export { discoverGithubResources, executeGithub } from './execute.ts';
 export { GIT_FETCH_TOOL, GIT_PUSH_TOOL, readGitCall } from './git-call.ts';

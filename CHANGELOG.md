@@ -9,6 +9,27 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Added
+
+- **An agent re-runs, cancels and starts workflows** (GitHub plugin 6.1.0; intent
+  let-my-agent-build-and-debug-my-ci; risk model §7.2bis). `run_workflow` starts a workflow with
+  a `workflow_dispatch` trigger on a branch (the default branch when `ref` is omitted) with its
+  inputs; `rerun_workflow_run` and `rerun_failed_jobs` re-run a run, all of it or its failed
+  jobs; `cancel_workflow_run` cancels one. Three permissions (catalog 19):
+  `github.workflow-start`, `github.workflow-rerun` (both re-runs), `github.workflow-cancel`, each
+  "Repairable, at a price", in a new verb **Run CI** beside Read, Search, Propose, Ship and
+  Administer: it asks first under Careful and Trusting and runs freely under Autonomous. No
+  mission changes: Run CI is unticked until its creator ticks it. Each act must hit a branch the
+  mission holds: a start the branch it names, a re-run or a cancel the run's branch, which the
+  agent names (`branch`, the run's `head_branch`) and the plugin checks against the run before
+  acting. The tools `dispatch_workflow`, `cancel_workflow_run` and `rerun_workflow_run` are no
+  longer refused by name.
+- **The GitHub token asks Actions in read and write** (was read). The connect guide's link opens
+  the new token with it. **Operators: add Actions: Read and write to the token of each existing
+  GitHub account** (GitHub › Settings › Developer settings › Fine-grained tokens › the token ›
+  Edit; the same token keeps working, no reconnection). Until then every read keeps working and
+  every start, re-run or cancel is refused by GitHub, the refusal naming the permission to add.
+
 ### Changed
 
 - **The screens of labels and rules** (intent scope-a-mission-with-my-own-labels, labels L3).
@@ -155,10 +176,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   `allowlist_domains` and `allowlist_addresses`. `describe_zones` answers the labels. Needs its
   catalog entry once the catalog's toolchain moves to this release (a 3.3 build declares
   `^3.3.0`).
-- **Plugin GitHub 6.0.0** (built on SDK 3.2): the account's items are branches
+- **Plugin GitHub 6.1.0** (built on SDK 3.2): the account's items are branches
   (`owner/repo:branch`); the account listing of `GET /user/repos` and its hidden public
-  repositories are gone. Needs its catalog entry once the catalog's toolchain moves to this
-  release (a 3.2 build declares `^3.2.0`).
+  repositories are gone; the CI acts and the verb Run CI (above). Needs its catalog entry once
+  the catalog's toolchain moves to this release (a 3.2 build declares `^3.2.0`).
 
 ### Fixed
 

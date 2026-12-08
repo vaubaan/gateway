@@ -14,15 +14,20 @@ import { HTTP_FORBIDDEN } from './api.ts';
 import { TOOL } from './identity.ts';
 
 export const GITHUB_TOKEN_PERMISSIONS: readonly TokenPermission[] = [
+  // Write: starting, re-running and cancelling a run (risk model §7.2bis).
   {
     name: 'Actions',
-    access: 'read',
+    access: 'read-write',
     tools: [
       TOOL.listWorkflows,
       TOOL.listWorkflowRuns,
       TOOL.getWorkflowRun,
       TOOL.listWorkflowJobs,
       TOOL.getJobLogs,
+      TOOL.runWorkflow,
+      TOOL.rerunWorkflowRun,
+      TOOL.rerunFailedJobs,
+      TOOL.cancelWorkflowRun,
     ],
   },
   {

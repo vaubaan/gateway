@@ -408,14 +408,23 @@ their union, all required.
 
 ### 7.2 Tools deliberately left out
 
-1. **Dispatching, cancelling or re-running a CI workflow** is not exposed (it runs with the
-   repository's secrets); the classifier refuses it by name. A file write on a workflow definition
-   is a named risk.
-2. **Free-form SQL is read-only, guaranteed by the service**, not proven by the classifier; writes
+1. **Free-form SQL is read-only, guaranteed by the service**, not proven by the classifier; writes
    go through dedicated tools, migrations are read statement by statement and fail closed. **Reading
    schemas the service manages** (auth users, secret vault, storage internals) is a risk of its own in
    no read preset, decided by what the SQL names; a query the classifier cannot read with confidence
    touches it too.
+
+### 7.2bis Acting on CI
+
+Starting a workflow (`workflow_dispatch`), re-running a run or its failed jobs, and cancelling a
+run are exposed, each a risk of its own. They run with the repository's secrets and can deploy, so
+each is read **Repairable, at a price** at least (`reversibility: costly`, `data: secret`,
+`blast: account`): a mission asks first under Careful and Trusting and runs them freely only under
+Autonomous. They belong to a verb of their own, **Run CI**, never to Propose or Ship. Each must hit
+a branch the mission holds (§7.4): the ref given, or the default branch when omitted, for a start;
+the run's branch for a re-run or a cancel. Approving or rejecting a run waiting on an
+environment's review is a risk of its own in the same verb. A file write on a workflow definition
+stays a named risk under Administer.
 
 ### 7.3 A resource placed by a filter
 

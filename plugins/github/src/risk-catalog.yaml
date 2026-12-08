@@ -3,7 +3,7 @@
 # Spec : docs/spec/gateway-risk-model.md §4 (schema), §4.6 (macro-actions).
 # Handbook : docs/handbook/services/github.md.
 #
-# 18 fine-grained risks, 2 deprecated ones + 1 fallback (`github.uncategorized-write`). Each
+# 21 fine-grained risks, 2 deprecated ones + 1 fallback (`github.uncategorized-write`). Each
 # `matches` is one slice pattern or a list ; the risk is touched when at
 # least one pattern intersects the concrete slice the classifier emitted.
 # Bracket lists mix exact names and globs (`[main,master,release-*]`).
@@ -45,9 +45,14 @@
 # catalog_version 18 (2026-12-07) : the statuses of a commit (`commit-status[ref]`) : read under
 # `github.read-meta`, beside the runs ; under the repository, never under `commit[…]`, which
 # `github.read-code` spans.
+# catalog_version 19 (2026-12-08) : acting on CI (risk model §7.2bis) : `github.workflow-start`
+# (`run_workflow`), `github.workflow-rerun` (`rerun_workflow_run`, `rerun_failed_jobs`),
+# `github.workflow-cancel` (`cancel_workflow_run`), each on the branch it runs on
+# (`branch[B].workflow-dispatch[W]`, `branch[B].run-rerun[N]`, `branch[B].run-cancel[N]`), in a
+# new macro-action `run-ci`.
 service: github
-catalog_version: 18
-catalog_date: 2026-12-07
+catalog_version: 19
+catalog_date: 2026-12-08
 
 risks:
   # ---------------------------------------------------------------
@@ -168,8 +173,9 @@ risks:
       The CI YAML defines what runs with the repo's secrets. Modifying a
       workflow is a potential privilege-escalation vector (steal secrets
       via curl to attacker-controlled domain, `pull_request_target`).
-      `dispatch_workflow` was retired for this reason — but the attack
-      persists through file writes on the YAML itself.
+      Starting or re-running a workflow runs the YAML as it is ; writing
+      it decides what every later run does, which is why it stays apart
+      from Run CI.
     matches:
       - 'github.repo[**].branch[**].workflow-via-file.W'
       # A tag pushed through the git remote whose commits change a workflow :
@@ -181,6 +187,55 @@ risks:
       data: secret
       cost: free
       visibility: internal
+  # ---------------------------------------------------------------
+  # CI — start, re-run, cancel (risk model §7.2bis). Each on the branch it
+  # runs on : `branch[B]` is a segment the host checks against the mission.
+  # Re-running every job and re-running the failed ones are one risk : the
+  # same commit runs again with the same secrets, and either may deploy.
+  # ---------------------------------------------------------------
+  - id: github.workflow-start
+    label: 'Start a workflow on a branch (workflow_dispatch)'
+    reason: >-
+      Runs the workflow's YAML with the repository's secrets, with the inputs
+      the agent chose : a deploy workflow deploys, a release workflow
+      publishes. Undoing it means undoing what the run did, outside GitHub.
+      Uses Actions minutes.
+    matches:
+      - 'github.repo[**].branch[**].workflow-dispatch[**].W'
+    vector:
+      reversibility: costly
+      blast: account
+      data: secret
+      cost: moderate
+      visibility: team
+  - id: github.workflow-rerun
+    label: 'Re-run a workflow run, or only its failed jobs'
+    reason: >-
+      Runs the same commit again with the repository's secrets : a run that
+      deployed deploys again, a flaky failure is retried. Re-running only
+      the failed jobs is the same act on fewer jobs, so it is the same risk.
+    matches:
+      - 'github.repo[**].branch[**].run-rerun[**].W'
+    vector:
+      reversibility: costly
+      blast: account
+      data: secret
+      cost: moderate
+      visibility: team
+  - id: github.workflow-cancel
+    label: 'Cancel a workflow run'
+    reason: >-
+      Stops checks or a deployment someone started, possibly half-way : a
+      deploy cut in the middle can leave an environment between two
+      versions, and the run has to be started again.
+    matches:
+      - 'github.repo[**].branch[**].run-cancel[**].W'
+    vector:
+      reversibility: costly
+      blast: account
+      data: secret
+      cost: free
+      visibility: team
   # ---------------------------------------------------------------
   # WRITES — bulk multi-file push (push_files)
   # ---------------------------------------------------------------
@@ -534,6 +589,25 @@ macro_actions:
       - risk_id: github.delete-release
         quota: 5
         rate_limit: { max: 1, window_seconds: 60 }
+  - id: run-ci
+    label: 'Run CI'
+    description: 'Start workflows, re-run and cancel runs, on the branches of the mission.'
+    narrative: >-
+      Starting a workflow, re-running a run or its failed jobs, and cancelling one. Each runs
+      the workflow as it is written, with the repository's secrets, on a branch the mission
+      holds: a deploy workflow deploys, a release workflow publishes. Kept apart from Propose
+      and Ship because what a run does happens outside GitHub and is undone there, not by a
+      revert.
+    entries:
+      - risk_id: github.workflow-start
+        quota: 50
+        rate_limit: { max: 5, window_seconds: 60 }
+      - risk_id: github.workflow-rerun
+        quota: 50
+        rate_limit: { max: 5, window_seconds: 60 }
+      - risk_id: github.workflow-cancel
+        quota: 50
+        rate_limit: { max: 5, window_seconds: 60 }
   - id: administer
     label: 'Administer'
     description: 'Branch protection and workflow files.'

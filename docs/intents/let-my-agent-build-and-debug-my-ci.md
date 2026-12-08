@@ -3,7 +3,7 @@ title: Let my agent build and debug my CI
 status: implemented
 actors: [developer]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-07
+last_reviewed: 2026-12-08
 ---
 
 # Let my agent build and debug my CI
@@ -21,3 +21,63 @@ requires: mission, service, plugin
 relieves: an-agent-that-keeps-hitting-walls
 delivers: my-agent-works-alone-on-real-things
 anchors: plugins/github/src/tools.ts, plugins/github/src/ci-call.ts, plugins/github/src/octokit-dispatch.ts, plugins/github/src/permissions.ts, plugins/github/tests/unit/ci-reads.test.ts, plugins/github/tests/unit/risk-catalog.test.ts
+
+## Re-run, cancel and start my workflows
+
+status: implemented
+requires: mission, service, plugin
+relieves: an-agent-that-keeps-hitting-walls
+delivers: my-agent-works-alone-on-real-things
+anchors: plugins/github/src/ci-act.ts, plugins/github/src/ci-act-dispatch.ts, plugins/github/src/classify.ts, plugins/github/src/tools.ts, plugins/github/src/risk-catalog.yaml, plugins/github/src/permissions.ts, plugins/github/src/credential.ts, plugins/github/tests/unit/ci-acts.test.ts, plugins/github/tests/unit/risk-catalog.test.ts, plugins/github/tests/unit/plugin.test.ts, apps/gateway/tests/integration/execution/github-ci-acts.test.ts
+acceptance:
+
+- An agent can start a workflow (`workflow_dispatch`, with its inputs), re-run a run or only its failed jobs, and cancel a run, each a permission of its own under a new "Run CI" verb, never in Propose or Ship.
+- Each of these acts reads as "Repairable, at a price" (they run with the repository's secrets and can deploy): a mission asks first under Careful and Trusting, and runs them freely only under Autonomous.
+- Starting a workflow on a ref, or re-running or cancelling a run, must hit a branch the mission holds: the run's branch for a re-run or a cancel, the ref given (the default branch when omitted) for a start; a run on a branch it does not hold is refused with the branch named.
+- A key without the Actions write permission gets a refusal that names the permission to add, and the connect guide's token link asks for it.
+
+## Fetch what a run produced
+
+status: proposed
+requires: mission, service, plugin
+relieves: an-agent-that-keeps-hitting-walls
+acceptance:
+
+- An agent lists a run's artifacts (name, size, expiry) and reads one: the list of its files, and the text of a file up to a size limit stated in the tool's description; a binary or oversized file is named, not returned.
+- Deleting an artifact is a permission of its own, outside Read.
+- Reading an artifact follows the branch rule of reads: the run's branch must be held.
+
+## Follow my deployments and the environments they wait on
+
+status: proposed
+requires: mission, service, plugin
+relieves: an-agent-that-keeps-hitting-walls
+acceptance:
+
+- An agent lists the repository's deployments with their statuses, and its GitHub environments with their protection rules (required reviewers, wait timer, branch policy), as reads.
+- An agent can approve or reject a run waiting on an environment's review only when the key's owner is one of its reviewers; it is a permission of its own, "Repairable, at a price", in no verb below Run CI, and the activity names the environment.
+- GitHub's own word "environment" is used for these, as the service's word; it is not a label of the account.
+- No creation of deployments or deployment statuses: running a deploy workflow is starting a workflow.
+
+## Keep my repository's secrets and variables in order
+
+status: proposed
+requires: mission, service, plugin
+relieves: an-agent-that-keeps-hitting-walls
+acceptance:
+
+- An agent lists the names of the repository's and its environments' secrets (never a value: GitHub does not return them) and reads and lists variables.
+- Setting a secret (the value is sealed with the repository's public key before it leaves the gateway, and appears in no tool result, activity, log or refusal) and deleting one are permissions of their own under Administer, "Repairable, at a price".
+- Writing or deleting a variable is a permission of its own under Administer.
+
+## Publish a release with its files
+
+status: proposed
+requires: mission, service, plugin
+relieves: an-agent-that-keeps-hitting-walls
+delivers: my-agent-works-alone-on-real-things
+acceptance:
+
+- An agent reads a release by tag and the latest release, edits a release (notes, name, draft to published, prerelease), uploads a file to it and deletes one of its files.
+- Publishing a draft is a permission of its own, apart from editing a draft: it makes the release public.
+- These follow the branch rule of `create_release` (risk model §7.4): a release cut from a branch the mission does not hold is refused.

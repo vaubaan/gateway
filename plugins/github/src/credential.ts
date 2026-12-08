@@ -159,7 +159,7 @@ export const githubCredential: ApiKeyCredentialSpec = {
         path: ['Repository access', 'Only select repositories'],
       },
       {
-        do: 'Check the permissions: the link opens with every one below already set at the access shown. GitHub adds Metadata (read) by itself.',
+        do: 'Check the permissions: the link opens with every one below already set at the access shown, Actions in Read and write to start, re-run and cancel workflows. GitHub adds Metadata (read) by itself.',
         path: ['Permissions', 'Repository permissions'],
       },
       {

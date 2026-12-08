@@ -221,9 +221,9 @@ describe('the token guide asks Commit statuses read, mapped to its tool', () => 
     });
   });
 
-  test('Actions (read) serves one run as it serves the runs', () => {
+  test('Actions serves one run as it serves the runs (read and write since the CI acts)', () => {
     expect(permission('Actions')?.tools).toContain(TOOL.getWorkflowRun);
-    expect(permission('Actions')?.access).toBe('read');
+    expect(permission('Actions')?.access).toBe('read-write');
   });
 
   test('no permission is Checks : the Checks API takes no fine-grained token', () => {
@@ -252,7 +252,7 @@ describe('a token without the permission : the refused call names what to add, o
 
   test.each([
     [TOOL.listCommitStatuses, { ref: SHA }, `/commits/${SHA}/status`, 'Commit statuses: Read-only'],
-    [TOOL.getWorkflowRun, { run_id: 42 }, '/actions/runs/42', 'Actions: Read-only'],
+    [TOOL.getWorkflowRun, { run_id: 42 }, '/actions/runs/42', 'Actions: Read and write'],
   ])('%s → add %s', async (tool, args, path, permission) => {
     const refused = githubPlugin.execute(executeCtx(forbidden(path)), tool, { ...repo, ...args });
     await expect(refused).rejects.toMatchObject({ name: 'UpstreamAuthError', upstreamStatus: 403 });

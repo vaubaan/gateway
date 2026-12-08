@@ -6,13 +6,14 @@
  * repository-scoped tool takes `owner` + `repo` explicitly ; the classifier
  * checks `owner/repo` against the mission's resources.
  *
- * Retired tools (risk-model spec §7.2 #1) : `dispatch_workflow`,
- * `cancel_workflow_run`, `rerun_workflow_run` — not declared, and refused
- * by the classifier if a client still names them.
+ * The CI acts (`run_workflow`, `rerun_workflow_run`, `rerun_failed_jobs`,
+ * `cancel_workflow_run`, risk-model spec §7.2bis) run with the repository's
+ * secrets : each hits a branch the mission holds, in a verb of its own.
  */
 
 import type { McpToolDeclaration } from '@vaubaan/plugin-sdk';
 
+import { MAX_WORKFLOW_INPUTS } from './ci-act.ts';
 import {
   MAX_COMMENT_BODY_LENGTH,
   MAX_ISSUE_BODY_LENGTH,
@@ -399,6 +400,80 @@ export const githubTools: readonly McpToolDeclaration[] = [
         },
       },
       required: ['owner', 'repo', 'job_id'],
+    },
+  },
+  // Write - ci (start, re-run, cancel : each runs with the repository's secrets)
+  {
+    name: TOOL.runWorkflow,
+    description: `Start a workflow that has a \`workflow_dispatch\` trigger, on a branch, with its inputs. It runs with the repository's secrets. GitHub answers no run id: find the run with \`${TOOL.listWorkflowRuns}\` (event \`workflow_dispatch\`, the same branch).`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...repoArgs,
+        workflow_id: {
+          type: ['string', 'number'],
+          description: 'The workflow: its numeric id or its file name (`deploy.yml`).',
+        },
+        ref: {
+          type: 'string',
+          description:
+            'The branch to run it on (defaults to the default branch). A branch name: a tag or a commit is refused.',
+        },
+        inputs: {
+          type: 'object',
+          maxProperties: MAX_WORKFLOW_INPUTS,
+          additionalProperties: { type: ['string', 'number', 'boolean'] },
+          description: `The workflow's inputs by name (at most ${MAX_WORKFLOW_INPUTS}); an omitted one takes its default.`,
+        },
+      },
+      required: ['owner', 'repo', 'workflow_id'],
+    },
+  },
+  {
+    name: TOOL.rerunWorkflowRun,
+    description: `Re-run every job of a workflow run, as a new attempt of the same run (same commit, the repository's secrets). Pass \`branch\`, the run's \`head_branch\` from \`${TOOL.getWorkflowRun}\`: the call is checked on it and declined when the run is on another branch.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...repoArgs,
+        run_id: { type: 'number', description: 'The workflow run id.' },
+        branch: { type: 'string', description: "The run's branch (its `head_branch`)." },
+        enable_debug_logging: {
+          type: 'boolean',
+          description: "Turn on the runner's debug logging for this attempt (default false).",
+        },
+      },
+      required: ['owner', 'repo', 'run_id', 'branch'],
+    },
+  },
+  {
+    name: TOOL.rerunFailedJobs,
+    description: `Re-run only the failed and cancelled jobs of a workflow run, and the jobs that depend on them, as a new attempt. Pass \`branch\`, the run's \`head_branch\` from \`${TOOL.getWorkflowRun}\`: the call is checked on it and declined when the run is on another branch.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...repoArgs,
+        run_id: { type: 'number', description: 'The workflow run id.' },
+        branch: { type: 'string', description: "The run's branch (its `head_branch`)." },
+        enable_debug_logging: {
+          type: 'boolean',
+          description: "Turn on the runner's debug logging for this attempt (default false).",
+        },
+      },
+      required: ['owner', 'repo', 'run_id', 'branch'],
+    },
+  },
+  {
+    name: TOOL.cancelWorkflowRun,
+    description: `Cancel a queued or running workflow run; its jobs stop in the background. Pass \`branch\`, the run's \`head_branch\` from \`${TOOL.getWorkflowRun}\`: the call is checked on it and declined when the run is on another branch.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...repoArgs,
+        run_id: { type: 'number', description: 'The workflow run id.' },
+        branch: { type: 'string', description: "The run's branch (its `head_branch`)." },
+      },
+      required: ['owner', 'repo', 'run_id', 'branch'],
     },
   },
   // Read - statuses of a commit

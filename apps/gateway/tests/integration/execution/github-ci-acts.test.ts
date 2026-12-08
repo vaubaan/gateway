@@ -1,0 +1,177 @@
+/**
+ * Re-run, cancel and start my workflows through the real execution door (intent
+ * let-my-agent-build-and-debug-my-ci, risk model §7.2bis, §7.4): the real GitHub
+ * plugin, a mission holding `acme/app:main` only, a mocked upstream (never GitHub).
+ *
+ * Each act is a permission of the "Run CI" verb, never of Propose or Ship; under
+ * Careful it asks first, under Autonomous it runs. It must hit a branch the mission
+ * holds: a re-run declared on an unheld branch is refused naming it before anything
+ * leaves; one declared on `main` whose run is on another branch is declined after
+ * GitHub's run is read, naming the run's branch, and nothing is posted.
+ */
+import { githubPlugin } from '@vaubaan/plugin-github';
+import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { createGithubAccount } from '../../support/accounts/github';
+import {
+  executionInstance,
+  type ExecutionInstance,
+  type IssuedMission,
+  type RpcBody,
+} from '../../support/execution/testing';
+
+const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
+const API = 'https://api.github.com/repos/acme/app';
+const repo = { owner: 'acme', repo: 'app' };
+
+/** A run of `acme/app` as GitHub answers it, cut to what the plugin reads. */
+const runOn = (branch: string) => ({
+  id: 42,
+  head_branch: branch,
+  head_sha: 'a'.repeat(40),
+  head_repository: { full_name: 'acme/app' },
+});
+
+interface Rig extends ExecutionInstance {
+  readonly upstream: MockFetch;
+  readonly mission: IssuedMission;
+}
+
+async function openRig(
+  trustLevels: Readonly<Record<string, string>>,
+  runBranch = 'main',
+): Promise<Rig> {
+  const upstream = mockFetch([
+    { method: 'GET', url: `${API}/actions/runs/42`, body: runOn(runBranch) },
+    { method: 'GET', url: /\/git\/ref\/tags%2F/, status: 404, body: { message: 'Not Found' } },
+    { method: 'POST', url: /\/actions\//, status: 201 },
+  ]);
+  const instance = await executionInstance({
+    plugins: [githubPlugin],
+    deps: { serviceFetch: upstream },
+  });
+  const github = await createGithubAccount(instance.root.store, {
+    owner: { kind: 'user', id: instance.ada.id },
+    displayName: 'acme-org',
+    token: PAT,
+    repository: 'acme/app',
+    branches: ['main', 'feature/x'],
+  });
+  const issued = await instance.root.missions.service.issue(instance.ada, {
+    name: 'Keep the CI of acme/app green',
+    accounts: [
+      {
+        account_id: github.id,
+        resources: { scope: 'selected', resource_refs: ['acme/app:main'] },
+        trust_levels: trustLevels,
+      },
+    ],
+    period: { kind: 'recurring', length_seconds: 86_400 },
+    expires_at: null,
+  });
+  if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
+  return {
+    ...instance,
+    upstream,
+    mission: { mission: issued.mission, token: issued.token.secret, prefix: issued.token.prefix },
+  };
+}
+
+function refusalOf(body: RpcBody): Record<string, unknown> {
+  if (!body.error?.data) throw new Error(`expected a refusal, got ${JSON.stringify(body)}`);
+  return body.error.data;
+}
+
+const postsOf = (rig: Rig) => rig.upstream.calls.filter((c) => c.method === 'POST');
+
+describe('Run CI through the door: start, re-run and cancel on a branch the mission holds', () => {
+  let rig: Rig | undefined;
+  afterEach(async () => {
+    await rig?.close();
+    rig = undefined;
+  });
+
+  it('each act is a permission of Run CI that asks first under Careful and runs freely under Autonomous', async () => {
+    rig = await openRig({ read: 'careful', 'run-ci': 'careful' });
+    const gates = Object.fromEntries(rig.mission.mission.policy.map((e) => [e.riskId, e.gate]));
+    expect(gates).toMatchObject({
+      'github.workflow-start': 'approval',
+      'github.workflow-rerun': 'approval',
+      'github.workflow-cancel': 'approval',
+    });
+    const refusal = refusalOf(
+      await rig.call(rig.mission, 'github__rerun_failed_jobs', {
+        ...repo,
+        run_id: 42,
+        branch: 'main',
+      }),
+    );
+    expect(refusal).toMatchObject({ code: 'approval-required', risk_id: 'github.workflow-rerun' });
+    expect(rig.upstream.calls).toHaveLength(0);
+  });
+
+  it('a mission that ticked Propose and Ship but not Run CI is refused the act', async () => {
+    rig = await openRig({ read: 'autonomous', propose: 'autonomous', ship: 'autonomous' });
+    const refusal = refusalOf(
+      await rig.call(rig.mission, 'github__run_workflow', { ...repo, workflow_id: 'deploy.yml' }),
+    );
+    expect(refusal).toMatchObject({ code: 'risk-not-accepted' });
+    expect(refusal.missing_risks).toEqual(['github.workflow-start']);
+    expect(rig.upstream.calls).toHaveLength(0);
+  });
+
+  it('under Autonomous a start on the default branch and a re-run of a run on main reach GitHub', async () => {
+    rig = await openRig({ 'run-ci': 'autonomous' });
+    const started = await rig.call(rig.mission, 'github__run_workflow', {
+      ...repo,
+      workflow_id: 'deploy.yml',
+      inputs: { dry_run: true },
+    });
+    expect(started.error).toBeUndefined();
+    const rerun = await rig.call(rig.mission, 'github__rerun_workflow_run', {
+      ...repo,
+      run_id: 42,
+      branch: 'main',
+    });
+    expect(rerun.error).toBeUndefined();
+    expect(rerun.result?.isError ?? false).toBe(false);
+    const [dispatch, again] = postsOf(rig);
+    expect(dispatch?.url).toBe(`${API}/actions/workflows/deploy.yml/dispatches`);
+    expect(JSON.parse(String(dispatch?.body))).toEqual({
+      ref: 'refs/heads/main',
+      inputs: { dry_run: true },
+    });
+    expect(again?.url).toBe(`${API}/actions/runs/42/rerun`);
+  });
+
+  it('a re-run on a branch the mission does not hold is refused naming the branch; nothing leaves', async () => {
+    rig = await openRig({ 'run-ci': 'autonomous' }, 'feature/x');
+    const refusal = refusalOf(
+      await rig.call(rig.mission, 'github__cancel_workflow_run', {
+        ...repo,
+        run_id: 42,
+        branch: 'feature/x',
+      }),
+    );
+    expect(refusal).toMatchObject({
+      code: 'resource-not-in-mission',
+      cited_ref: 'acme/app:feature/x',
+    });
+    expect(rig.upstream.calls).toHaveLength(0);
+  });
+
+  it("a re-run declared on main whose run is on another branch is declined naming the run's branch", async () => {
+    rig = await openRig({ 'run-ci': 'autonomous' }, 'feature/x');
+    const body = await rig.call(rig.mission, 'github__rerun_workflow_run', {
+      ...repo,
+      run_id: 42,
+      branch: 'main',
+    });
+    expect(body.result?.isError).toBe(true);
+    expect(JSON.stringify(body.result)).toContain(
+      "run 42 is on the branch 'feature/x', not the declared branch 'main'",
+    );
+    expect(postsOf(rig)).toEqual([]);
+  });
+});

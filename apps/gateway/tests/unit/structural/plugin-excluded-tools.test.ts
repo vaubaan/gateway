@@ -10,14 +10,12 @@ import { describe, expect, it } from 'vitest';
 
 import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
 
-/** The tools spec §7.2 names, per service. */
-const LEFT_OUT_BY_THE_RISK_MODEL: Readonly<Record<string, readonly string[]>> = {
-  github: [
-    'github__dispatch_workflow',
-    'github__cancel_workflow_run',
-    'github__rerun_workflow_run',
-  ],
-};
+/**
+ * The tools spec §7.2 names, per service. None since 2026-12-08: GitHub's CI acts
+ * (dispatch, re-run, cancel) are declared tools now (§7.2bis); a tool the spec
+ * leaves out again is listed here.
+ */
+const LEFT_OUT_BY_THE_RISK_MODEL: Readonly<Record<string, readonly string[]>> = {};
 
 describe('tools left out on purpose', () => {
   it.each(Object.entries(LEFT_OUT_BY_THE_RISK_MODEL))(

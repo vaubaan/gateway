@@ -632,21 +632,6 @@ describe('classifyGithub — rules', () => {
   });
 });
 
-// ─── retired tools (risk-model spec §7.2 #1) ───────────────────────────────────────
-
-describe('classifyGithub — retired tools (risk-model spec §7.2 #1)', () => {
-  test.each([
-    ['github__dispatch_workflow', { ...baseArgs, workflow_id: 'ci.yml', ref: 'main' }],
-    ['github__cancel_workflow_run', { ...baseArgs, run_id: 1 }],
-    ['github__rerun_workflow_run', { ...baseArgs, run_id: 1 }],
-  ])('%s returns denied', (tool, args) => {
-    const r = classifyGithub(tool, args, resources);
-    expect(expectDenied(r)).toBe(
-      'tool retired: this gateway does not dispatch, cancel or re-run GitHub workflows — use the deployment tools of the service that hosts the service.',
-    );
-  });
-});
-
 // ─── structural denials ────────────────────────────────────────────────────
 
 describe('classifyGithub — structural denials', () => {

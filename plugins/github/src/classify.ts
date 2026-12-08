@@ -34,6 +34,11 @@
  *     targets `.github/workflows/*.yml`
  *   - `branch[X].files-bulk.W`        — secondary slice of `push_files`,
  *     distinguishing a multi-file commit from a single-file write
+ *   - `branch[X].workflow-dispatch[W].W` — `run_workflow` : workflow W started
+ *     on branch X (risk model §7.2bis)
+ *   - `branch[X].run-rerun[N].W`      — `rerun_workflow_run`, `rerun_failed_jobs`
+ *   - `branch[X].run-cancel[N].W`     — `cancel_workflow_run` ; X is the branch
+ *     the caller declares, the run's, checked by the dispatcher before acting
  *
  * "List all <entity>" reads emit the entity name without an identifier
  * (`repo[X].branch.R`) and the catalog's terminal `[**]` absorbs the missing
@@ -212,6 +217,20 @@ function repoSlices(call: Extract<GithubCall, { target: unknown }>): Slice[] {
       return [build(`${repo}.workflow[${ANY}].workflow-run[${call.runId}].job.R`)];
     case TOOL.getJobLogs:
       return [build(`${repo}.workflow[${ANY}].workflow-run[${ANY}].job[${call.jobId}].log.R`)];
+
+    // ── CI acts — on the branch they run on, which the mission must hold ───
+    case TOOL.runWorkflow:
+      return [
+        build(
+          `${repo}.branch[${identOrAny(call.branch)}].workflow-dispatch[${identOrAny(String(call.workflowId))}].W`,
+        ),
+      ];
+    case TOOL.rerunWorkflowRun:
+    case TOOL.rerunFailedJobs:
+      return [build(`${repo}.branch[${identOrAny(call.branch)}].run-rerun[${call.runId}].W`)];
+    case TOOL.cancelWorkflowRun:
+      return [build(`${repo}.branch[${identOrAny(call.branch)}].run-cancel[${call.runId}].W`)];
+
     // Statuses sit under the repository, never under `commit[…]` : `read-code`
     // spans the subtree of a commit, and they are metadata.
     case TOOL.listCommitStatuses:

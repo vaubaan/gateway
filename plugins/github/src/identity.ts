@@ -23,7 +23,7 @@ export const SERVICE_ID = 'github';
 export const TOOL_PREFIX = `${SERVICE_ID}__` as const;
 
 /**
- * The tool names : the 36 MCP tools in the order `tools.ts` declares them,
+ * The tool names : the 40 MCP tools in the order `tools.ts` declares them,
  * then the git remote's two, which are never in `tools/list` (the host's git
  * door calls them, spec §4.1 ter).
  */
@@ -55,6 +55,10 @@ export const TOOL = {
   getWorkflowRun: `${TOOL_PREFIX}get_workflow_run`,
   listWorkflowJobs: `${TOOL_PREFIX}list_workflow_jobs`,
   getJobLogs: `${TOOL_PREFIX}get_job_logs`,
+  runWorkflow: `${TOOL_PREFIX}run_workflow`,
+  rerunWorkflowRun: `${TOOL_PREFIX}rerun_workflow_run`,
+  rerunFailedJobs: `${TOOL_PREFIX}rerun_failed_jobs`,
+  cancelWorkflowRun: `${TOOL_PREFIX}cancel_workflow_run`,
   listCommitStatuses: `${TOOL_PREFIX}list_commit_statuses`,
   getBranchProtection: `${TOOL_PREFIX}get_branch_protection`,
   mergePullRequest: `${TOOL_PREFIX}merge_pull_request`,
@@ -67,18 +71,3 @@ export const TOOL = {
   gitFetch: `${TOOL_PREFIX}git_fetch`,
   gitPush: `${TOOL_PREFIX}git_push`,
 } as const;
-
-/**
- * Tools of GitHub the plugin deliberately leaves out (risk-model spec §7.2 #1),
- * each with the sentence its public page shows : declared nowhere, refused by
- * name if a client still calls them (`call.ts`), and the plugin's
- * `excludedTools`.
- */
-export const EXCLUDED_TOOLS: Readonly<Record<string, string>> = {
-  [`${TOOL_PREFIX}dispatch_workflow`]:
-    "Dispatching a workflow runs whatever it does with the repository's secrets; deployments go through the tools of the service that hosts the service.",
-  [`${TOOL_PREFIX}cancel_workflow_run`]:
-    'Cancelling a run stops checks or a deployment a person started; nothing an agent needs to do its work.',
-  [`${TOOL_PREFIX}rerun_workflow_run`]:
-    "Re-running a run executes it again with the repository's secrets, which is a dispatch by another name.",
-};

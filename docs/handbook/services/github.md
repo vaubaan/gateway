@@ -9,7 +9,7 @@ last_reviewed: 2026-12-08
 # GitHub plugin — handbook
 
 `@vaubaan/plugin-github`: repositories, pull requests, issues, releases, workflow runs and logs,
-commit statuses,
+commit statuses, starting, re-running and cancelling workflows (6.1.0, verb Run CI),
 and the instance's git remote ([git-remote](../git-remote.md),
 [gateway-as-git-remote](../../decisions/gateway-as-git-remote.md)). One account is one
 repository and a fine-grained personal access token made for it
@@ -24,7 +24,9 @@ repository and a fine-grained personal access token made for it
   sentence (`NOT_ONE_REPOSITORY`).
 - [`src/call.ts`](../../../plugins/github/src/call.ts) — every grammar and `readGithubCall`, shared
   by classify and the dispatcher; the CI reads (runs, jobs, logs, statuses) in
-  [`src/ci-call.ts`](../../../plugins/github/src/ci-call.ts).
+  [`src/ci-call.ts`](../../../plugins/github/src/ci-call.ts), the CI acts (start, re-run, cancel) in
+  [`src/ci-act.ts`](../../../plugins/github/src/ci-act.ts), sent and guarded by
+  [`src/ci-act-dispatch.ts`](../../../plugins/github/src/ci-act-dispatch.ts).
 - [`src/octokit-dispatch.ts`](../../../plugins/github/src/octokit-dispatch.ts) — checked call →
   Octokit; the merge-base guard.
 - [`src/permissions.ts`](../../../plugins/github/src/permissions.ts) — the one list of token
@@ -43,6 +45,17 @@ repository and a fine-grained personal access token made for it
 - **`merge_pull_request` is classified on the declared `base`** (the default branch when absent),
   which GitHub's endpoint does not take: the dispatcher reads the PR and declines when its real
   base differs.
+- **A CI act is classified on the branch it runs on** (risk model §7.2bis):
+  `branch[B].workflow-dispatch[W].W` (`run_workflow`, `ref` or the default branch),
+  `branch[B].run-rerun[N].W` (`rerun_workflow_run`, `rerun_failed_jobs`, one risk
+  `workflow-rerun`: the same commit runs again with the same secrets, failed jobs or all),
+  `branch[B].run-cancel[N].W` (`cancel_workflow_run`). A run id names no branch, so a re-run or a
+  cancel **requires `branch`** (the run's `head_branch`): the host checks it is held, then the
+  dispatcher reads the run and declines unless `head_repository` is this repository and
+  `head_branch` is that branch (merge-base pattern, §7.3). A start is sent as
+  `ref: refs/heads/<branch>`, so a tag of the same name never runs; a commit or a `refs/…`
+  spelling is refused (§7.4: no branch to check). All three risks are in the macro-action
+  `run-ci` (row 3, `costly`): approval under Careful and Trusting.
 - **A branch item's ref is `owner/repo:branch`** (`paths.levels` `branch` `qualifiedBy: 'repo'`,
   SDK 3.2): the host matches it on the slice `repo[owner/repo].branch[name]`. The classifier
   checks itself only what the slice cannot carry to the host: the branch of a protection call
@@ -105,12 +118,23 @@ repository and a fine-grained personal access token made for it
   answer of `get_pull_request_comments` cannot say it, and no tool resolves a thread. A comment
   whose `line` is `null` is on a line no longer in the diff (outdated); `original_line` says where
   it was.
-- `dispatch_workflow`, `cancel_workflow_run`, `rerun_workflow_run` are retired (risk model §7.2): the plugin's `excludedTools` (`EXCLUDED_TOOLS`, `identity.ts`), refused by name.
+- **GitHub gives a tag's run its tag as `head_branch`**: a re-run or cancel whose run's branch
+  name is also a tag (`GET /git/ref/tags/<name>` answers) is declined, the gateway cannot tell
+  which ran. The read of the run, the tag check and the act are three requests, not atomic: a tag
+  pushed in between is not seen.
+- GitHub's own refusal of an act (403 a run still running re-run, 409 a completed run
+  cancelled, 422 a workflow without `workflow_dispatch`) is **declined with GitHub's words**
+  (`asDeclinedByGithub`), never read as a rejected key; a missing permission still names it.
+- `run_workflow` answers no run id (GitHub's dispatch returns 204): the answer tells the agent to
+  find it with `list_workflow_runs` (`event: workflow_dispatch`, the branch).
 
 ## Outside the repo
 
 - **Fine-grained token** only: a classic `ghp_` token is refused by the field pattern (it reaches
-  every repo with coarse scopes). Permissions to grant: `src/permissions.ts`; they are the hard
+  every repo with coarse scopes). Permissions to grant: `src/permissions.ts` (Actions in **read
+  and write** since 6.1.0: a key made before it has Actions read only, and every CI act is
+  refused by GitHub, the refusal naming "Actions: Read and write"; its owner edits the same token
+  at GitHub, no reconnection); they are the hard
   ceiling at GitHub, which matters where a private repo on a free plan has no branch protection.
   The guide's link (`GITHUB_NEW_TOKEN_URL`) opens GitHub's new-token page with the name, the
   description and every permission already set, read off `permissions.ts` (`TEMPLATE_KEYS` maps
@@ -162,6 +186,8 @@ repository and a fine-grained personal access token made for it
   call names the permissions of its tool, read off `permissions.ts`, to add to the same token
   (`missingPermissionSentence`); a git-remote ref move names those of the push.
 - A merge declined although accepted → the PR targets another branch: call again with its base.
+- A re-run or cancel declined "run N is on the branch 'X', not the declared branch" → call again
+  with branch X; refused `resource-not-in-mission` then → the mission does not hold X.
 - Write refused on `github.uncategorized-write` → neither a working prefix nor a protected name.
 - "connected before an account named its one repository" → reconnect the account with its
   repository, refresh, then edit its missions to hold branches.

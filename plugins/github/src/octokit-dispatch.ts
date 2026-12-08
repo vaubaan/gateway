@@ -21,6 +21,7 @@ import type { Octokit as OctokitType } from '@octokit/rest';
 import { ExecutorRefusal, UpstreamProtocolError, isList, isRecord } from '@vaubaan/plugin-sdk';
 
 import { branchName, revisionOf, type GithubCall, type RepoCall } from './call.ts';
+import { dispatchCiAct } from './ci-act-dispatch.ts';
 import { TOOL } from './identity.ts';
 
 export type OctokitLike = Pick<OctokitType, 'rest' | 'request'>;
@@ -293,6 +294,11 @@ export async function dispatchGithubTool(
       });
       return jobListing(data);
     }
+    case TOOL.runWorkflow:
+    case TOOL.rerunWorkflowRun:
+    case TOOL.rerunFailedJobs:
+    case TOOL.cancelWorkflowRun:
+      return dispatchCiAct(octokit, call);
     case TOOL.listCommitStatuses: {
       const { data } = await octokit.rest.repos.getCombinedStatusForRef({
         ...repo,

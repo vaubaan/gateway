@@ -140,6 +140,19 @@ export const githubExamples: ToolSamples = samplesOn(EXAMPLE_BRANCHES, {
     { args: { ...repo, job_id: 9 } },
     { args: { ...repo, job_id: 9, max_bytes: 1024, tail: true } },
   ],
+  [TOOL.runWorkflow]: [
+    { args: { ...repo, workflow_id: 'deploy.yml' } },
+    { args: { ...repo, workflow_id: 7, ref: feature, inputs: { dry_run: true, target: 'x' } } },
+    { args: { ...repo, workflow_id: 'deploy.yml', ref: 'a'.repeat(40) }, expectDenied: true },
+  ],
+  [TOOL.rerunWorkflowRun]: [
+    { args: { ...repo, run_id: 7, branch: feature } },
+    { args: { ...repo, run_id: 7 }, expectDenied: true },
+  ],
+  [TOOL.rerunFailedJobs]: [
+    { args: { ...repo, run_id: 7, branch: 'main', enable_debug_logging: true } },
+  ],
+  [TOOL.cancelWorkflowRun]: [{ args: { ...repo, run_id: 7, branch: feature } }],
   [TOOL.listCommitStatuses]: [{ args: { ...repo, ref: 'a'.repeat(40) } }],
   [TOOL.getBranchProtection]: [{ args: { ...repo, branch: 'main' } }],
   [TOOL.mergePullRequest]: [

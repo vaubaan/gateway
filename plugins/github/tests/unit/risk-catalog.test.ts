@@ -247,6 +247,33 @@ const OTHER_WRITES: readonly Row[] = [
   ['update_branch_protection', 'of main', { ...repo, branch: 'main' }, ['branch-protection-write']],
 ];
 
+/**
+ * The CI acts (risk model §7.2bis) : each its own risk, whatever the branch — never a
+ * branch write, a merge or the fallback.
+ */
+const CI_ACTS: readonly Row[] = [
+  ['run_workflow', 'on the default branch', { ...repo, workflow_id: 'ci.yml' }, ['workflow-start']],
+  [
+    'run_workflow',
+    'on feature/*, with inputs',
+    { ...repo, workflow_id: 7, ref: 'feature/x', inputs: { dry_run: true } },
+    ['workflow-start'],
+  ],
+  ['rerun_workflow_run', 'on main', { ...repo, run_id: 7, branch: 'main' }, ['workflow-rerun']],
+  [
+    'rerun_failed_jobs',
+    'on an unconventional branch',
+    { ...repo, run_id: 7, branch: 'wip-x' },
+    ['workflow-rerun'],
+  ],
+  [
+    'cancel_workflow_run',
+    'on feature/*',
+    { ...repo, run_id: 7, branch: 'feature/x' },
+    ['workflow-cancel'],
+  ],
+];
+
 const OLD = 'a'.repeat(40);
 const NEW = 'b'.repeat(40);
 type Kind = 'create' | 'fast-forward' | 'force' | 'delete';
@@ -354,7 +381,13 @@ const GIT: readonly Row[] = [
   ],
 ];
 
-const ROWS: readonly Row[] = [...READS, ...BRANCH_AND_FILE_WRITES, ...OTHER_WRITES, ...GIT];
+const ROWS: readonly Row[] = [
+  ...READS,
+  ...BRANCH_AND_FILE_WRITES,
+  ...OTHER_WRITES,
+  ...CI_ACTS,
+  ...GIT,
+];
 
 const resources: readonly Resource[] = EXAMPLE_BRANCHES;
 const indexed = prepareCatalog(githubCatalog.catalog, { warn: () => undefined });

@@ -25,8 +25,9 @@
 
 import { isList } from '@vaubaan/plugin-sdk';
 
+import { isCiActTool, readCiActCall, type CiActCall } from './ci-act.ts';
 import { isCiTool, readCiCall, type CiCall } from './ci-call.ts';
-import { EXCLUDED_TOOLS, TOOL } from './identity.ts';
+import { TOOL } from './identity.ts';
 import {
   branchNotHeld,
   defaultBranchOf,
@@ -36,12 +37,6 @@ import {
   type Denied,
   type GithubScope,
 } from './scope.ts';
-
-/** Tools retired by the risk-model spec §7.2 #1. Refused explicitly, even if a client still names them. */
-const RETIRED_TOOLS: ReadonlySet<string> = new Set(Object.keys(EXCLUDED_TOOLS));
-
-const RETIRED_HINT =
-  'tool retired: this gateway does not dispatch, cancel or re-run GitHub workflows — use the deployment tools of the service that hosts the service.';
 
 /** Longest value a refusal quotes back. */
 const MAX_QUOTED_LENGTH = 80;
@@ -341,9 +336,9 @@ function isFileEntry(item: unknown): item is FileEntry {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** A repository-scoped call : `target` is one of the mission's repositories. */
-export type RepoCall = CiCall | NonCiCall;
+export type RepoCall = CiCall | CiActCall | NonCiCall;
 
-/** A repository-scoped call other than a CI read (`ci-call.ts`). */
+/** A repository-scoped call other than a CI read (`ci-call.ts`) or act (`ci-act.ts`). */
 type NonCiCall = { readonly target: RepoTarget } & (
   | {
       readonly tool:
@@ -472,8 +467,6 @@ export function readGithubCall(
   args: Readonly<Record<string, unknown>>,
   scope: GithubScope,
 ): GithubCall | Denied {
-  if (RETIRED_TOOLS.has(tool)) return { denied: RETIRED_HINT };
-
   // Global searches — not repo-scoped, so no resource lookup.
   if (tool === TOOL.searchCode || tool === TOOL.searchIssues) return { tool };
 
@@ -481,6 +474,7 @@ export function readGithubCall(
   const target = resolveRepo(args, scope);
   if ('denied' in target) return target;
   if (isCiTool(tool)) return readCiCall(tool, args, target);
+  if (isCiActTool(tool)) return readCiActCall(tool, args, target, scope);
 
   switch (tool) {
     case TOOL.listBranches:

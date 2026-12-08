@@ -26,6 +26,8 @@
  *   - `branch[X].workflow-via-file` : emitted when a `file[]` write targets
  *     a path under `.github/workflows/*.yml`
  *   - `branch[X].files-bulk`        : emitted by `push_files` with 2+ files
+ *   - `branch[X].workflow-dispatch[W]`, `branch[X].run-rerun[N]`,
+ *     `branch[X].run-cancel[N]` : the CI acts, on the branch they run on
  *   - `<ref>.push`, `<ref>.force`, `<ref>.delete` : emitted by the git remote
  *
  * Account-plane entities (`org`, organization-level collaborators…) are
@@ -182,9 +184,9 @@ export const githubDataModel: DataModel = {
           parent: 'workflow',
           cardinalities: ['one', 'unbounded'],
           description:
-            'A run instance of a workflow. Read-only via tools since the ' +
-            'risk-model spec §7.2 #1 retired `dispatch_workflow`, ' +
-            '`cancel_workflow_run`, `rerun_workflow_run`.',
+            'A run instance of a workflow, read here. Started, re-run and cancelled on the ' +
+            'branch it runs on (risk-model spec §7.2bis) : `branch[X].workflow-dispatch[W]`, ' +
+            '`branch[X].run-rerun[N]`, `branch[X].run-cancel[N]`, virtual leaves.',
         },
         {
           name: 'job',
