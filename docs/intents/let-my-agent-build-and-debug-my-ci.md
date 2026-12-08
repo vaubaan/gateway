@@ -77,12 +77,15 @@ Not in this lot: an environment's secrets and variables. They need the token's E
 
 ## Publish a release with its files
 
-status: proposed
+status: implemented
 requires: mission, service, plugin
 relieves: an-agent-that-keeps-hitting-walls
 delivers: my-agent-works-alone-on-real-things
+anchors: plugins/github/src/release-call.ts, plugins/github/src/release-dispatch.ts, plugins/github/src/release-tools.ts, plugins/github/src/classify.ts, plugins/github/src/risk-catalog.yaml, plugins/github/src/permissions.ts, plugins/github/tests/unit/releases.test.ts, plugins/github/tests/unit/risk-catalog.test.ts, plugins/github/tests/unit/plugin.test.ts, apps/gateway/tests/integration/execution/github-releases.test.ts
 acceptance:
 
 - An agent reads a release by tag and the latest release, edits a release (notes, name, draft to published, prerelease), uploads a file to it and deletes one of its files.
 - Publishing a draft is a permission of its own, apart from editing a draft: it makes the release public.
 - These follow the branch rule of `create_release` (risk model §7.4): a release cut from a branch the mission does not hold is refused.
+
+A file comes as base64 text of at most 1 MiB once decoded, the size an agent can send in one call; a larger build is uploaded by a workflow the agent starts. A published release is not made a draft again.

@@ -60,6 +60,13 @@ export const GITHUB_TOKEN_PERMISSIONS: readonly TokenPermission[] = [
       TOOL.mergePullRequest,
       TOOL.createRelease,
       TOOL.deleteRelease,
+      // A release read, edited or published, a file uploaded (at uploads.github.com) or
+      // deleted : Contents, as GitHub's fine-grained permission table lists them.
+      TOOL.getReleaseByTag,
+      TOOL.getLatestRelease,
+      TOOL.updateRelease,
+      TOOL.uploadReleaseAsset,
+      TOOL.deleteReleaseAsset,
       TOOL.gitPush,
     ],
   },

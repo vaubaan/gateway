@@ -2,13 +2,13 @@
   "totals": {
     "services": 27,
     "planes": 35,
-    "permissions": 320,
+    "permissions": 324,
     "macroActions": 108
   },
   "services": {
     "github": {
       "name": "GitHub",
-      "permissions": 27,
+      "permissions": 31,
       "planes": [
         "repo"
       ],
@@ -169,7 +169,7 @@
         {
           "id": "ship",
           "label": "Ship",
-          "description": "Merge on protected branches, tags and releases.",
+          "description": "Merge on protected branches, tags and releases with their files.",
           "entries": [
             {
               "id": "github.merge-protected",
@@ -201,6 +201,50 @@
               "careful": null,
               "trusting": "approval",
               "autonomous": "approval",
+              "envs": null,
+              "byLabel": null
+            },
+            {
+              "id": "github.release-edit",
+              "row": 3,
+              "reason": "costly-to-undo",
+              "quota": 50,
+              "careful": "approval",
+              "trusting": "approval",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            },
+            {
+              "id": "github.release-publish",
+              "row": 3,
+              "reason": "costly-to-undo",
+              "quota": 20,
+              "careful": "approval",
+              "trusting": "approval",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            },
+            {
+              "id": "github.release-asset-upload",
+              "row": 3,
+              "reason": "costly-to-undo",
+              "quota": 100,
+              "careful": "approval",
+              "trusting": "approval",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            },
+            {
+              "id": "github.release-asset-delete",
+              "row": 3,
+              "reason": "costly-to-undo",
+              "quota": 50,
+              "careful": "approval",
+              "trusting": "approval",
+              "autonomous": "auto",
               "envs": null,
               "byLabel": null
             },

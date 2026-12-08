@@ -30,6 +30,7 @@ import { isCiActTool, readCiActCall, type CiActCall } from './ci-act.ts';
 import { isCiTool, readCiCall, type CiCall } from './ci-call.ts';
 import { isDeploymentTool, readDeploymentCall, type DeploymentCall } from './deploy-call.ts';
 import { TOOL } from './identity.ts';
+import { isReleaseTool, readReleaseCall, type ReleaseCall } from './release-call.ts';
 import { isSecretsTool, readSecretsCall, type SecretsCall } from './secrets-call.ts';
 import {
   branchNotHeld,
@@ -339,12 +340,13 @@ function isFileEntry(item: unknown): item is FileEntry {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** A repository-scoped call : `target` is one of the mission's repositories. */
-export type RepoCall = CiCall | CiActCall | ArtifactCall | DeploymentCall | SecretsCall | NonCiCall;
+export type RepoCall =
+  CiCall | CiActCall | ArtifactCall | DeploymentCall | SecretsCall | ReleaseCall | NonCiCall;
 
 /**
  * A repository-scoped call other than a CI read (`ci-call.ts`), act (`ci-act.ts`),
- * artifact call (`artifact-call.ts`), deployment call (`deploy-call.ts`) or secret
- * and variable call (`secrets-call.ts`).
+ * artifact call (`artifact-call.ts`), deployment call (`deploy-call.ts`), secret
+ * and variable call (`secrets-call.ts`) or call on one release (`release-call.ts`).
  */
 type NonCiCall = { readonly target: RepoTarget } & (
   | {
@@ -485,6 +487,7 @@ export function readGithubCall(
   if (isArtifactTool(tool)) return readArtifactCall(tool, args, target);
   if (isDeploymentTool(tool)) return readDeploymentCall(tool, args, target);
   if (isSecretsTool(tool)) return readSecretsCall(tool, args, target);
+  if (isReleaseTool(tool)) return readReleaseCall(tool, args, target, scope);
 
   switch (tool) {
     case TOOL.listBranches:
@@ -732,7 +735,7 @@ export function optional<T>(
 }
 
 /** A refused value as a refusal quotes it : bounded, printable. */
-function quoted(value: unknown): string {
+export function quoted(value: unknown): string {
   if (typeof value !== 'string') return `<${typeof value}>`;
   const printable = value.replace(/[\p{Cc}\p{Cs}\u2028\u2029]/gu, '?');
   return printable.length > MAX_QUOTED_LENGTH

@@ -3,7 +3,7 @@
 # Spec : docs/spec/gateway-risk-model.md §4 (schema), §4.6 (macro-actions).
 # Handbook : docs/handbook/services/github.md.
 #
-# 27 fine-grained risks, 2 deprecated ones + 1 fallback (`github.uncategorized-write`). Each
+# 31 fine-grained risks, 2 deprecated ones + 1 fallback (`github.uncategorized-write`). Each
 # `matches` is one slice pattern or a list ; the risk is touched when at
 # least one pattern intersects the concrete slice the classifier emitted.
 # Bracket lists mix exact names and globs (`[main,master,release-*]`).
@@ -66,8 +66,14 @@
 # (`delete_secret`, `secret[S].delete`), `github.variable-write` (`set_variable`,
 # `variable[V].set`) and `github.variable-delete` (`delete_variable`, `variable[V].delete`) in
 # `administer`. Repository-level only : no environment's secrets or variables.
+# catalog_version 23 (2026-12-08) : one release read by its tag or the latest (`release`, under
+# `github.read-meta`) ; `github.release-edit` (`update_release`, `release[N].edit`),
+# `github.release-publish` (`update_release` with `draft: false` or `prerelease: false`,
+# `release[N].publish`), `github.release-asset-upload` (`upload_release_asset`,
+# `release[N].asset-upload[F]`) and `github.release-asset-delete` (`delete_release_asset`,
+# `release[N].asset-delete[A]`) in `ship`, beside `create-release` and `delete-release`.
 service: github
-catalog_version: 22
+catalog_version: 23
 catalog_date: 2026-12-08
 
 risks:
@@ -410,6 +416,73 @@ risks:
       data: metadata
       cost: free
       visibility: public
+  # One existing release, on the rule of `create-release` (risk model §7.4) :
+  # the branch it was cut from is declared and must be held.
+  - id: github.release-edit
+    label: 'Edit a release (notes, name, prerelease flag)'
+    reason: >-
+      Whoever opens the release reads the new notes and name. GitHub keeps
+      no former text : putting it back needs it read first, and a workflow
+      on `release: edited` has already run on the new one. Publishing is
+      not part of it.
+    matches:
+      - 'github.repo[**].release[**].edit.W'
+    vector:
+      reversibility: costly
+      blast: single
+      data: metadata
+      cost: free
+      visibility: public
+  - id: github.release-publish
+    label: 'Publish a draft release'
+    reason: >-
+      A draft only the repository's writers see becomes public : watchers
+      are notified, `on: release` workflows (`published`, `released`) run
+      with the repository's secrets and may push to package registries,
+      and whoever follows the latest release pulls it. Deleting it
+      afterwards calls none of that back. Graded like `create-release`,
+      which publishes in one step. A release that stops being a prerelease
+      becomes the latest one and fires `released` : it touches this too.
+    matches:
+      - 'github.repo[**].release[**].publish.W'
+    vector:
+      reversibility: costly
+      blast: env
+      data: metadata
+      cost: free
+      visibility: public
+  - id: github.release-asset-upload
+    label: 'Upload a file to a release'
+    reason: >-
+      On a published release the file is public at once, at the download
+      URL install scripts and package managers follow : a wrong or hostile
+      build reaches whoever downloads it before it is deleted. On a draft,
+      only the repository's writers see it until it is published.
+    matches:
+      - 'github.repo[**].release[**].asset-upload[**].W'
+    vector:
+      reversibility: costly
+      blast: env
+      data: data
+      cost: free
+      visibility: public
+  - id: github.release-asset-delete
+    label: 'Delete a file of a release'
+    reason: >-
+      GitHub keeps no copy : whoever links to the file gets a 404 until it
+      is uploaded again from its build. Repairable at a price, not lost for
+      good : the same name gives back the same download URL, so a mission
+      under Careful can still ask for it, and it is how a wrong file is
+      replaced (a release takes a name once). A build that does not
+      reproduce gives other bytes than the published checksums.
+    matches:
+      - 'github.repo[**].release[**].asset-delete[**].W'
+    vector:
+      reversibility: costly
+      blast: single
+      data: data
+      cost: free
+      visibility: public
   # ---------------------------------------------------------------
   # WRITES — branch protection (posture-shift)
   # ---------------------------------------------------------------
@@ -692,13 +765,13 @@ macro_actions:
         rate_limit: { max: 2, window_seconds: 60 }
   - id: ship
     label: 'Ship'
-    description: 'Merge on protected branches, tags and releases.'
+    description: 'Merge on protected branches, tags and releases with their files.'
     narrative: >-
       Getting work onto main, master or release-* and publishing it: merges and direct commits
-      there, tags and releases. Each reaches people outside the session (CI/CD runs on the
-      protected branch, watchers are notified, consumers pull the tag), so undoing one is
-      costly. Deleting a release sits here because its assets vanish for whoever already links
-      to them.
+      there, tags, releases and their files. Each reaches people outside the session (CI/CD
+      runs, watchers are notified, consumers pull the tag or download the file), so undoing one
+      is costly. Publishing a draft is kept apart from editing it: it makes the release public.
+      Deleting a release sits here because its assets vanish for whoever links to them.
     entries:
       - risk_id: github.merge-protected
         quota: 50
@@ -712,6 +785,18 @@ macro_actions:
       - risk_id: github.delete-release
         quota: 5
         rate_limit: { max: 1, window_seconds: 60 }
+      - risk_id: github.release-edit
+        quota: 50
+        rate_limit: { max: 5, window_seconds: 60 }
+      - risk_id: github.release-publish
+        quota: 20
+        rate_limit: { max: 2, window_seconds: 60 }
+      - risk_id: github.release-asset-upload
+        quota: 100
+        rate_limit: { max: 10, window_seconds: 60 }
+      - risk_id: github.release-asset-delete
+        quota: 50
+        rate_limit: { max: 5, window_seconds: 60 }
   - id: run-ci
     label: 'Run CI'
     description: 'Start workflows, re-run and cancel runs, review their deployments, delete their artifacts, on the branches of the mission.'

@@ -487,6 +487,15 @@ it, never silently.
   risk of writing a tag (the plugin has no other tool that creates a bare tag); a release, which
   creates its tag, checks the branch it is cut from, as above. Known limit: a tag pushed on a commit only an unheld branch carries publishes that commit
   under the tag.
+- **An existing release follows the rule of the release it was**: editing it, publishing it,
+  uploading a file to it or deleting one of its files declares where it was cut, as the service
+  answers it; the plugin holds it to the rule above (a branch the mission holds, or a commit) and
+  checks it against the release before anything is sent, declining otherwise. Reading a release,
+  by its tag or the latest, is repository-wide like listing them. Each act is a risk of its own
+  in the verb that creates and deletes releases, **Repairable, at a price**: publishing a draft
+  is kept apart from editing one, because it makes the release public, notifies, and runs what
+  listens to a release published, like creating a published release; deleting a file is
+  repaired by uploading it again from its build, under the same name and address.
 - **A branch made since the last discovery** is held when a label the mission holds matches its
   name by pattern; otherwise the call is refused until a discovery shows it. Never on the account
   of the repository that hosts the gateway.

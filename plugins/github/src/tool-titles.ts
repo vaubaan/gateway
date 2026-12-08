@@ -67,6 +67,11 @@ export const githubToolTitles: Readonly<Record<string, string>> = {
   [TOOL.listTags]: 'List tags',
   [TOOL.createRelease]: 'Create a release',
   [TOOL.deleteRelease]: 'Delete a release',
+  [TOOL.getReleaseByTag]: 'Read a release by its tag',
+  [TOOL.getLatestRelease]: 'Read the latest release',
+  [TOOL.updateRelease]: 'Edit or publish a release',
+  [TOOL.uploadReleaseAsset]: 'Upload a file to a release',
+  [TOOL.deleteReleaseAsset]: 'Delete a file of a release',
   // The two tools of the git remote : never in `tools/list`, shown on approval
   // requests and in the activity.
   [TOOL.gitFetch]: 'Clone or fetch with git',

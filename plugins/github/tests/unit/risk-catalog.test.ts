@@ -62,6 +62,8 @@ const READS: readonly Row[] = [
   ['get_pull_request_comments', 'one', { ...repo, pull_number: 1 }, ['read-meta']],
   ['get_pull_request_files', 'one', { ...repo, pull_number: 1 }, ['read-meta']],
   ['list_releases', 'all', repo, ['read-meta']],
+  ['get_release_by_tag', 'one', { ...repo, tag: 'v1.0.0' }, ['read-meta']],
+  ['get_latest_release', 'the latest', repo, ['read-meta']],
   ['list_workflows', 'all', repo, ['read-meta']],
   ['list_workflow_runs', 'of the repository', repo, ['read-meta']],
   ['list_workflow_runs', 'of a workflow', { ...repo, workflow_id: 'ci.yml' }, ['read-meta']],
@@ -344,6 +346,38 @@ const SECRETS_AND_VARIABLES: readonly Row[] = [
   ['delete_variable', 'one', { ...repo, name: 'REGION' }, ['variable-delete']],
 ];
 
+/**
+ * One existing release (risk model §7.4) : editing, publishing, uploading a file and deleting
+ * one are each their own risk ; never `delete-release`, never `create-release`, never the
+ * fallback. Publishing and editing in one call touch both.
+ */
+const at = { ...repo, release_id: 3, target_commitish: 'main' };
+const RELEASES: readonly Row[] = [
+  ['update_release', 'notes', { ...at, body: 'Fixed.' }, ['release-edit']],
+  ['update_release', 'marked prerelease', { ...at, prerelease: true }, ['release-edit']],
+  ['update_release', 'a draft published', { ...at, draft: false }, ['release-publish']],
+  ['update_release', 'no longer a prerelease', { ...at, prerelease: false }, ['release-publish']],
+  [
+    'update_release',
+    'notes and published',
+    { ...at, name: 'v1', draft: false },
+    ['release-edit', 'release-publish'],
+  ],
+  [
+    'upload_release_asset',
+    'one file',
+    { ...at, name: 'app.zip', content_base64: 'aGk=' },
+    ['release-asset-upload'],
+  ],
+  [
+    'upload_release_asset',
+    'a name the slice cannot carry',
+    { ...at, name: 'my app (x64).zip', content_base64: 'aGk=' },
+    ['release-asset-upload'],
+  ],
+  ['delete_release_asset', 'one file', { ...at, asset_id: 9 }, ['release-asset-delete']],
+];
+
 const OLD = 'a'.repeat(40);
 const NEW = 'b'.repeat(40);
 type Kind = 'create' | 'fast-forward' | 'force' | 'delete';
@@ -457,6 +491,7 @@ const ROWS: readonly Row[] = [
   ...OTHER_WRITES,
   ...CI_ACTS,
   ...SECRETS_AND_VARIABLES,
+  ...RELEASES,
   ...GIT,
 ];
 

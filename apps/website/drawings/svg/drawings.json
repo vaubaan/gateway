@@ -25,9 +25,9 @@
   },
   "the-map": {
     "w": 1200,
-    "h": 930,
+    "h": 988,
     "title": "GitHub, mapped",
-    "desc": "The 27 GitHub permissions placed in 6 verbs (Read, Search everywhere, Propose, Ship, Run CI, Administer) and four rows, from Cannot be repaired to Harmless. Most of the agent’s work sits in Harmless; what is costly to undo gathers in Ship, Run CI and Administer."
+    "desc": "The 31 GitHub permissions placed in 6 verbs (Read, Search everywhere, Propose, Ship, Run CI, Administer) and four rows, from Cannot be repaired to Harmless. Most of the agent’s work sits in Harmless; what is costly to undo gathers in Ship, Run CI and Administer."
   },
   "two-ticks": {
     "w": 1200,
@@ -91,7 +91,7 @@
   },
   "the-map-consultant": {
     "w": 1200,
-    "h": 697,
+    "h": 719,
     "title": "Gmail, mapped",
     "desc": "The 13 Gmail permissions placed in 7 verbs (Search the mail, Read, Draft to yourself, Draft, Send to yourself, Send, Tidy) and four rows, from Cannot be repaired to Harmless. Reading, sent from a label, and drafting to a label sit in Harmless; a draft to anyone not labelled is worth a look; a mail sent to anyone but yourself cannot be called back."
   },

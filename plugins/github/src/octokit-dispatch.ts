@@ -25,6 +25,7 @@ import { deleteArtifact, listRunArtifacts } from './artifact-dispatch.ts';
 import { dispatchCiAct } from './ci-act-dispatch.ts';
 import { dispatchDeployment } from './deploy-dispatch.ts';
 import { TOOL } from './identity.ts';
+import { dispatchRelease } from './release-dispatch.ts';
 import { dispatchSecrets } from './secrets-dispatch.ts';
 
 export type OctokitLike = Pick<OctokitType, 'rest' | 'request'>;
@@ -324,6 +325,12 @@ export async function dispatchGithubTool(
     case TOOL.setVariable:
     case TOOL.deleteVariable:
       return dispatchSecrets(octokit, call);
+    case TOOL.getReleaseByTag:
+    case TOOL.getLatestRelease:
+    case TOOL.updateRelease:
+    case TOOL.uploadReleaseAsset:
+    case TOOL.deleteReleaseAsset:
+      return dispatchRelease(octokit, call);
     case TOOL.listCommitStatuses: {
       const { data } = await octokit.rest.repos.getCombinedStatusForRef({
         ...repo,

@@ -114,7 +114,7 @@ async function assertOnDeclaredBranch(
 const HTTP_NOT_FOUND = 404;
 
 /** Whether the repository has a tag named `name` (`GET /git/ref/tags/<name>`, an exact match). */
-async function tagExists(
+export async function tagExists(
   octokit: OctokitLike,
   repo: { readonly owner: string; readonly repo: string },
   name: string,

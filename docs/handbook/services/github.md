@@ -12,7 +12,8 @@ last_reviewed: 2026-12-08
 commit statuses, starting, re-running and cancelling workflows (6.1.0, verb Run CI), a run's
 artifacts listed, read and deleted (6.2.0), deployments and environments read and a run waiting
 on an environment approved or rejected (6.3.0), the repository's Actions secrets and variables
-(6.4.0, under Administer), and the instance's git remote ([git-remote](../git-remote.md),
+(6.4.0, under Administer), one release read, edited, published and its files uploaded or
+deleted (6.5.0, under Ship), and the instance's git remote ([git-remote](../git-remote.md),
 [gateway-as-git-remote](../../decisions/gateway-as-git-remote.md)). One account is one
 repository and a fine-grained personal access token made for it
 ([token first](../../decisions/one-place-to-authorize-services-token-first.md), amendment
@@ -41,7 +42,12 @@ repository and a fine-grained personal access token made for it
   [`src/secrets-tools.ts`](../../../plugins/github/src/secrets-tools.ts), read in
   [`src/secrets-call.ts`](../../../plugins/github/src/secrets-call.ts) and answered by
   [`src/secrets-dispatch.ts`](../../../plugins/github/src/secrets-dispatch.ts), which seals a
-  secret's value in [`src/secrets-seal.ts`](../../../plugins/github/src/secrets-seal.ts).
+  secret's value in [`src/secrets-seal.ts`](../../../plugins/github/src/secrets-seal.ts). The
+  tools on one release are declared in
+  [`src/release-tools.ts`](../../../plugins/github/src/release-tools.ts), read in
+  [`src/release-call.ts`](../../../plugins/github/src/release-call.ts) and answered by
+  [`src/release-dispatch.ts`](../../../plugins/github/src/release-dispatch.ts), which reuses
+  `run-branch.ts`'s tag check; `create_release` and `delete_release` stay in `call.ts`.
 - [`src/octokit-dispatch.ts`](../../../plugins/github/src/octokit-dispatch.ts) — checked call →
   Octokit; the merge-base guard.
 - [`src/permissions.ts`](../../../plugins/github/src/permissions.ts) — the one list of token
@@ -119,6 +125,32 @@ repository and a fine-grained personal access token made for it
   grammar is described, never quoted) or error holds it; the plugin declares it in
   `secretArguments`, so an approval request shows `[secret · sha256:…]`. The audit keeps only the
   call's argument fingerprint, which the value is part of (threat model A9).
+- **An existing release is acted on where it was cut** (risk model §7.4, the rule of
+  `create_release`): `update_release`, `upload_release_asset` and `delete_release_asset` require
+  `target_commitish`, the release's as GitHub answers it. The reader holds it to `create_release`'s
+  rule (a branch the mission holds, or a full commit id, repository-wide); the dispatcher reads
+  `GET …/releases/{id}` and declines unless GitHub's `target_commitish` is the declared one (a
+  commit compared case aside), naming the real one; one that is neither a branch name nor a full
+  commit id (`HEAD~1`, a short id) is declined, and a branch a tag also names is declined as for
+  a run. Nothing is changed, uploaded or deleted before. `delete_release_asset` also finds the
+  file among the release's (`…/releases/{id}/assets`, pages of 100, at most 10: GitHub's 1000
+  files a release), an asset id naming no release.
+- **Editing and publishing are two verb leaves** of `update_release`: `release[N].edit.W`
+  (`release-edit`: name, notes, `prerelease: true`) and `release[N].publish.W`
+  (`release-publish`: `draft: false`, and `prerelease: false`, which makes a published release
+  the latest one and fires `release: released`); a call doing both touches both. `draft: true` is
+  refused: a published release is not made a draft again. A file is
+  `release[N].asset-upload[<name>].W`, its deletion `release[N].asset-delete[<id>].W`: never
+  `release[N].delete.W` nor `.asset[…].delete.W`, which `delete-release`'s
+  `release[**].delete.W` would span (`[**]` is any number of segments). The four risks are in
+  Ship beside `create-release` and `delete-release`, each row 3 (`costly`); reasons in the YAML.
+- **A file is uploaded to `uploads.github.com`**, Octokit's address for that one endpoint, with
+  the account's token: the plugin's `fetch` reaches the public internet (no per-plugin host
+  list), so nothing in the gateway lists the host. The file comes as `content_base64`, standard
+  padded base64, at most 1 MiB once decoded (`MAX_ASSET_BYTES`): the MCP request passes Next's
+  proxy, which cuts a body over 10 MB, and the request is stored whole while an approval is
+  open. `content_type` defaults to `application/octet-stream`. A name the release holds already
+  is GitHub's 422, declined with its words and the way out (delete the old file first).
 - **An artifact is read in memory, bounded** (`ARTIFACT_LIMITS`): the zip at most 32 MiB (refused
   before the download when GitHub's `size_in_bytes` is over, and the download read bounded), at
   most 1000 entries (read off the end of the central directory before any entry), and only the
@@ -213,6 +245,15 @@ repository and a fine-grained personal access token made for it
   tool's description tells the agent to read it first.
 - The seal is made with the public key GitHub gives at the call; a key rotated between the read
   and the `PUT` is refused by GitHub (`key_id`), and the agent calls again.
+- **A release's `target_commitish` is not where its tag points** once the tag exists: GitHub keeps
+  what was sent at creation (the default branch's name when nothing was), even for a tag pushed
+  on another branch's commit. The branch rule reads that field, as `create_release` does, so a
+  release of a tag made by `git push` names the default branch: the same known limit as §7.4's
+  tag pushed on an unheld commit.
+- The release is read, then edited, uploaded to or its file deleted: separate requests, not
+  atomic; a release edited in between (its `target_commitish` changed) is not seen.
+- An upload's approval shows `content_base64` in clear, up to 1.4 MB of text: the request view
+  prints every argument.
 - An **expired artifact** is still listed by GitHub (`expired: true`); reading it is declined
   before any download, GitHub keeps none of its files. `size_in_bytes` is the zip's size, not the
   files': a small zip may hold a file over 256 KiB, which is named, not returned.
@@ -232,7 +273,10 @@ repository and a fine-grained personal access token made for it
   access tokens" table lists them (checked 2026-12-08); **Secrets** and **Variables** in read and
   write since 6.4.0: a key made before them gets the secret and variable tools refused, naming
   "Secrets: Read and write" or "Variables: Read and write", until its owner adds them the same
-  way; Environments is not asked); they are the hard
+  way; Environments is not asked; the release tools of 6.5.0 need nothing new: GitHub's table
+  lists every release and release-asset endpoint under **Contents**, read or write, checked
+  2026-12-08; the upload at `uploads.github.com` is not in the table and is sent with the same
+  Contents write); they are the hard
   ceiling at GitHub, which matters where a private repo on a free plan has no branch protection.
   The guide's link (`GITHUB_NEW_TOKEN_URL`) opens GitHub's new-token page with the name, the
   description and every permission already set, read off `permissions.ts` (`TEMPLATE_KEYS` maps

@@ -77,6 +77,19 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   Fine-grained tokens › the token › Edit; the same token keeps working, no reconnection). Until
   then the seven secret and variable tools are refused by GitHub, the refusal naming the
   permission to add; every other tool keeps working.
+- **An agent publishes a release with its files** (GitHub plugin 6.5.0; intent
+  let-my-agent-build-and-debug-my-ci; risk model §7.4). `get_release_by_tag` and
+  `get_latest_release` are reads under Read (`github.read-meta`), repository-wide.
+  `update_release` edits the notes, the name and the prerelease flag, or publishes a draft
+  (`draft: false`); `upload_release_asset` uploads a file (base64, at most 1 MiB once decoded,
+  sent to `uploads.github.com`; a name the release already holds is refused in GitHub's words);
+  `delete_release_asset` deletes one. Four permissions in Ship (catalog 23):
+  `github.release-edit`, `github.release-publish` (a draft published, or a release that stops
+  being a prerelease: it becomes public and the latest one), `github.release-asset-upload`,
+  `github.release-asset-delete`, each "Repairable, at a price": asked first under Careful and
+  Trusting. Each act declares the release's `target_commitish`, held to the rule of
+  `create_release` (a branch the mission holds, or a full commit) and checked against the release
+  before anything is sent. The token needs nothing new: Contents in read and write covers them.
 
 ### Changed
 
@@ -223,10 +236,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   `allowlist_domains` and `allowlist_addresses`. `describe_zones` answers the labels. Needs its
   catalog entry once the catalog's toolchain moves to this release (a 3.3 build declares
   `^3.3.0`).
-- **Plugin GitHub 6.4.0** (built on SDK 3.2): the account's items are branches
+- **Plugin GitHub 6.5.0** (built on SDK 3.2): the account's items are branches
   (`owner/repo:branch`); the account listing of `GET /user/repos` and its hidden public
   repositories are gone; the CI acts and the verb Run CI, a run's artifacts, deployments and
-  environments, the repository's secrets and variables (above). Needs its catalog entry once
+  environments, the repository's secrets and variables, one release edited, published and its
+  files (above). Needs its catalog entry once
   the catalog's toolchain moves to this release (a 3.2 build declares `^3.2.0`).
 
 ### Fixed

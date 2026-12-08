@@ -10,7 +10,8 @@
  * `cancel_workflow_run`, `review_pending_deployments`, risk-model spec
  * §7.2bis) run with the repository's secrets : each hits a branch the mission
  * holds, in a verb of its own. The deployment tools are in `deploy-tools.ts`,
- * the secret and variable tools in `secrets-tools.ts`.
+ * the secret and variable tools in `secrets-tools.ts`, the tools on one release in
+ * `release-tools.ts`.
  */
 
 import type { McpToolDeclaration } from '@vaubaan/plugin-sdk';
@@ -27,6 +28,7 @@ import {
 } from './call.ts';
 import { deploymentTools } from './deploy-tools.ts';
 import { TOOL } from './identity.ts';
+import { releaseTools } from './release-tools.ts';
 import { secretsTools } from './secrets-tools.ts';
 import { pageArgs, repoArgs } from './tool-args.ts';
 
@@ -671,4 +673,6 @@ export const githubTools: readonly McpToolDeclaration[] = [
       required: ['owner', 'repo', 'release_id'],
     },
   },
+  // One release : read by its tag or the latest, edited, published, its files uploaded or deleted
+  ...releaseTools,
 ];

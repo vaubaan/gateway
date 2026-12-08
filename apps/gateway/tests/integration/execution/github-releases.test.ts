@@ -1,0 +1,202 @@
+/**
+ * Publish a release with its files, through the real execution door (intent
+ * let-my-agent-build-and-debug-my-ci, risk model §7.4): the real GitHub plugin, a mission
+ * holding `acme/app:main` only, a mocked upstream (never GitHub).
+ *
+ * A release read by its tag or the latest one is read under Read. Editing a release,
+ * publishing a draft, uploading a file and deleting one are each a permission of their own
+ * in Ship, "Repairable, at a price": under Careful each asks first, under Autonomous each
+ * runs, the file going to GitHub's upload host. A release cut from a branch the mission
+ * does not hold is refused, as `create_release` is.
+ */
+import { githubPlugin } from '@vaubaan/plugin-github';
+import { serializeSlice } from '@vaubaan/plugin-sdk';
+import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { createGithubAccount } from '../../support/accounts/github';
+import {
+  executionInstance,
+  type ExecutionInstance,
+  type IssuedMission,
+  type RpcBody,
+} from '../../support/execution/testing';
+
+const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
+const API = 'https://api.github.com/repos/acme/app';
+const repo = { owner: 'acme', repo: 'app' };
+const at = { ...repo, release_id: 3, target_commitish: 'main' };
+
+const release = { id: 3, tag_name: 'v1.2.0', target_commitish: 'main', draft: true, assets: [] };
+
+interface Rig extends ExecutionInstance {
+  readonly upstream: MockFetch;
+  readonly mission: IssuedMission;
+}
+
+async function openRig(trustLevels: Readonly<Record<string, string>>): Promise<Rig> {
+  const upstream = mockFetch([
+    { method: 'GET', url: `${API}/releases/tags/v1.2.0`, body: release },
+    { method: 'GET', url: `${API}/releases/latest`, body: { ...release, draft: false } },
+    { method: 'GET', url: `${API}/releases/3`, body: release },
+    { method: 'GET', url: /\/git\/ref\/tags%2F/, status: 404, body: { message: 'Not Found' } },
+    { method: 'PATCH', url: `${API}/releases/3`, body: { ...release, draft: false } },
+    {
+      method: 'POST',
+      url: /^https:\/\/uploads\.github\.com\/repos\/acme\/app\/releases\/3\/assets\?/,
+      status: 201,
+      body: { id: 10, name: 'app.zip', size: 2 },
+    },
+    { method: 'GET', url: /\/releases\/3\/assets\?/, body: [{ id: 9, name: 'old.zip' }] },
+    { method: 'DELETE', url: `${API}/releases/assets/9`, status: 204 },
+  ]);
+  const instance = await executionInstance({
+    plugins: [githubPlugin],
+    deps: { serviceFetch: upstream },
+  });
+  const github = await createGithubAccount(instance.root.store, {
+    owner: { kind: 'user', id: instance.ada.id },
+    displayName: 'acme-org',
+    token: PAT,
+    repository: 'acme/app',
+    branches: ['main', 'feature/x'],
+  });
+  const issued = await instance.root.missions.service.issue(instance.ada, {
+    name: 'Release acme/app',
+    accounts: [
+      {
+        account_id: github.id,
+        resources: { scope: 'selected', resource_refs: ['acme/app:main'] },
+        trust_levels: trustLevels,
+      },
+    ],
+    period: { kind: 'recurring', length_seconds: 86_400 },
+    expires_at: null,
+  });
+  if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
+  return {
+    ...instance,
+    upstream,
+    mission: { mission: issued.mission, token: issued.token.secret, prefix: issued.token.prefix },
+  };
+}
+
+function refusalOf(body: RpcBody): Record<string, unknown> {
+  if (!body.error?.data) throw new Error(`expected a refusal, got ${JSON.stringify(body)}`);
+  return body.error.data;
+}
+
+const writesOf = (rig: Rig) => rig.upstream.calls.filter((c) => c.method !== 'GET');
+
+async function sliceOfLastCall(rig: Rig): Promise<string[] | null> {
+  const entries = await rig.root.store.audit.list({ missionId: rig.mission.mission.id });
+  const call = entries.find((e) => e.kind === 'call' && e.decision === 'allowed');
+  return call?.kind === 'call' ? call.slices_executed.map(serializeSlice) : null;
+}
+
+describe('Publish a release with its files through the door: reads under Read, the acts in Ship', () => {
+  let rig: Rig | undefined;
+  afterEach(async () => {
+    await rig?.close();
+    rig = undefined;
+  });
+
+  it('a release is read by its tag and the latest one under Read', async () => {
+    rig = await openRig({ read: 'autonomous' });
+    const byTag = await rig.call(rig.mission, 'github__get_release_by_tag', {
+      ...repo,
+      tag: 'v1.2.0',
+    });
+    expect(byTag.error).toBeUndefined();
+    const latest = await rig.call(rig.mission, 'github__get_latest_release', repo);
+    expect(latest.error).toBeUndefined();
+    expect(rig.upstream.calls.map((c) => new URL(c.url).pathname)).toEqual([
+      '/repos/acme/app/releases/tags/v1.2.0',
+      '/repos/acme/app/releases/latest',
+    ]);
+  });
+
+  it('editing, publishing, uploading and deleting a file are four permissions of Ship that ask first under Careful', async () => {
+    rig = await openRig({ ship: 'careful' });
+    const gates = Object.fromEntries(rig.mission.mission.policy.map((e) => [e.riskId, e.gate]));
+    for (const risk of [
+      'github.release-edit',
+      'github.release-publish',
+      'github.release-asset-upload',
+      'github.release-asset-delete',
+    ]) {
+      expect(gates[risk], risk).toBe('approval');
+    }
+    const edit = refusalOf(
+      await rig.call(rig.mission, 'github__update_release', { ...at, body: 'Notes.' }),
+    );
+    expect(edit).toMatchObject({ code: 'approval-required', risk_id: 'github.release-edit' });
+    const publish = refusalOf(
+      await rig.call(rig.mission, 'github__update_release', { ...at, draft: false }),
+    );
+    expect(publish).toMatchObject({
+      code: 'approval-required',
+      risk_id: 'github.release-publish',
+    });
+    expect(rig.upstream.calls).toHaveLength(0);
+  });
+
+  it('a mission that ticked every verb but Ship is refused publishing a draft', async () => {
+    rig = await openRig({
+      read: 'autonomous',
+      propose: 'autonomous',
+      'run-ci': 'autonomous',
+      administer: 'autonomous',
+    });
+    const refusal = refusalOf(
+      await rig.call(rig.mission, 'github__update_release', { ...at, draft: false }),
+    );
+    expect(refusal).toMatchObject({ code: 'risk-not-accepted' });
+    expect(refusal.missing_risks).toEqual(['github.release-publish']);
+    expect(rig.upstream.calls).toHaveLength(0);
+  });
+
+  it('under Autonomous a draft is published after the release is read on its branch', async () => {
+    rig = await openRig({ ship: 'autonomous' });
+    const body = await rig.call(rig.mission, 'github__update_release', { ...at, draft: false });
+    expect(body.error).toBeUndefined();
+    expect(body.result?.isError ?? false).toBe(false);
+    expect(writesOf(rig).map((c) => c.json)).toEqual([{ draft: false }]);
+    expect(await sliceOfLastCall(rig)).toEqual(['github.repo[acme/app].release[3].publish.W']);
+  });
+
+  it("a file is uploaded to GitHub's upload host, and one is deleted", async () => {
+    rig = await openRig({ ship: 'autonomous' });
+    const uploaded = await rig.call(rig.mission, 'github__upload_release_asset', {
+      ...at,
+      name: 'app.zip',
+      content_base64: 'aGk=',
+    });
+    expect(uploaded.error).toBeUndefined();
+    expect(uploaded.result?.isError ?? false).toBe(false);
+    const deleted = await rig.call(rig.mission, 'github__delete_release_asset', {
+      ...at,
+      asset_id: 9,
+    });
+    expect(deleted.error).toBeUndefined();
+    expect(deleted.result?.isError ?? false).toBe(false);
+    expect(writesOf(rig).map((c) => `${c.method} ${new URL(c.url).host}`)).toEqual([
+      'POST uploads.github.com',
+      'DELETE api.github.com',
+    ]);
+  });
+
+  it('a release cut from a branch the mission does not hold is refused naming it; nothing leaves', async () => {
+    rig = await openRig({ ship: 'autonomous' });
+    const body = await rig.call(rig.mission, 'github__update_release', {
+      ...at,
+      target_commitish: 'feature/x',
+      draft: false,
+    });
+    expect(JSON.stringify(body)).toContain(
+      "acts on a release cut from 'feature/x' of acme/app, a branch this mission does not hold",
+    );
+    expect(body.result?.isError ?? body.error !== undefined).toBe(true);
+    expect(rig.upstream.calls).toHaveLength(0);
+  });
+});

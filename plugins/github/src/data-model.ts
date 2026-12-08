@@ -34,6 +34,9 @@
  *     waiting on environment E
  *   - `secret[S].set`, `secret[S].delete`, `variable[V].set`,
  *     `variable[V].delete` : the repository's secrets and variables written
+ *   - `release[N].edit`, `release[N].publish`, `release[N].asset-upload[F]`,
+ *     `release[N].asset-delete[A]` : one release edited, published, a file of
+ *     it uploaded or deleted
  *   - `<ref>.push`, `<ref>.force`, `<ref>.delete` : emitted by the git remote
  *
  * Account-plane entities (`org`, organization-level collaborators…) are
@@ -105,7 +108,9 @@ export const githubDataModel: DataModel = {
           cardinalities: ['one', 'bounded'],
           description:
             'A GitHub release record (notes, assets, draft/prerelease flags). ' +
-            'References a tag.',
+            'References a tag. Edited (`release[N].edit.W`), published ' +
+            '(`release[N].publish.W`), a file uploaded (`asset-upload[F]`) or deleted ' +
+            '(`asset-delete[A]`).',
         },
         {
           name: 'delete',

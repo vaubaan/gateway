@@ -223,6 +223,30 @@ export const githubExamples: ToolSamples = samplesOn(EXAMPLE_BRANCHES, {
   [TOOL.listTags]: [{ args: { ...repo } }],
   [TOOL.createRelease]: [{ args: { ...repo, tag_name: 'v1.0.0' } }],
   [TOOL.deleteRelease]: [{ args: { ...repo, release_id: 1 } }],
+  [TOOL.getReleaseByTag]: [{ args: { ...repo, tag: 'v1.0.0' } }],
+  [TOOL.getLatestRelease]: [{ args: { ...repo } }],
+  [TOOL.updateRelease]: [
+    { args: { ...repo, release_id: 1, target_commitish: 'main', body: 'Notes.' } },
+    { args: { ...repo, release_id: 1, target_commitish: 'main', draft: false } },
+    {
+      args: { ...repo, release_id: 1, target_commitish: 'feature/gone', draft: false },
+      expectDenied: true,
+    },
+  ],
+  [TOOL.uploadReleaseAsset]: [
+    {
+      args: {
+        ...repo,
+        release_id: 1,
+        target_commitish: 'release-2026',
+        name: 'app.tar.gz',
+        content_base64: 'aGVsbG8=',
+      },
+    },
+  ],
+  [TOOL.deleteReleaseAsset]: [
+    { args: { ...repo, release_id: 1, target_commitish: 'a'.repeat(40), asset_id: 7 } },
+  ],
   // The git remote's two tools : their arguments are the host's review.
   [TOOL.gitFetch]: [{ args: { repository: 'acme/app', step: 'pack' } }],
   [TOOL.gitPush]: [

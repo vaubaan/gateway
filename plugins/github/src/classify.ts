@@ -50,6 +50,9 @@
  *   - `secret[S].set.W`, `secret[S].delete.W`, `variable[V].set.W`,
  *     `variable[V].delete.W` — the repository's secrets and variables, one
  *     verb leaf per act ; a secret's value is never a segment
+ *   - `release[N].edit.W`, `release[N].publish.W`, `release[N].asset-upload[F].W`,
+ *     `release[N].asset-delete[A].W` — the acts on one release ; where it was
+ *     cut is no segment, checked by the reader and against the release (§7.4)
  *
  * "List all <entity>" reads emit the entity name without an identifier
  * (`repo[X].branch.R`) and the catalog's terminal `[**]` absorbs the missing
@@ -73,6 +76,7 @@ import { isWorkflowPath, readGithubCall, repoFullName, type GithubCall } from '.
 import { GITHUB_REPOSITORY_FIELD } from './credential.ts';
 import { isGitTool, readGitCall, type GitCall, type GitTargetUpdate } from './git-call.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
+import { edits, publishes } from './release-call.ts';
 import { githubScopeOf, repositoryOfBranches } from './scope.ts';
 
 export { isWorkflowPath } from './call.ts';
@@ -351,6 +355,22 @@ function repoSlices(call: Extract<GithubCall, { target: unknown }>): Slice[] {
     case TOOL.deleteRelease:
       // Its own verb leaf : deleting is not the risk of publishing.
       return [build(`${repo}.release[${call.releaseId}].delete.W`)];
+    // One release : read like the listing ; each act its own verb leaf, so that
+    // `release[**].delete.W` (deleting the release) never spans deleting a file.
+    case TOOL.getReleaseByTag:
+    case TOOL.getLatestRelease:
+      return [build(`${repo}.release.R`)];
+    case TOOL.updateRelease: {
+      const release = `${repo}.release[${call.releaseId}]`;
+      const out: Slice[] = [];
+      if (edits(call.changes)) out.push(build(`${release}.edit.W`));
+      if (publishes(call.changes)) out.push(build(`${release}.publish.W`));
+      return out;
+    }
+    case TOOL.uploadReleaseAsset:
+      return [build(`${repo}.release[${call.releaseId}].asset-upload[${identOrAny(call.name)}].W`)];
+    case TOOL.deleteReleaseAsset:
+      return [build(`${repo}.release[${call.releaseId}].asset-delete[${call.assetId}].W`)];
 
     // ── Writes — rules ─────────────────────────────────────────────────────
     case TOOL.updateBranchProtection:

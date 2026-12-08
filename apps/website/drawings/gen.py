@@ -77,6 +77,8 @@ SHORT = {
  'github.deployment-review': 'Review a deploy',
  'github.secret-write': 'Set a secret', 'github.secret-delete': 'Delete a secret',
  'github.variable-write': 'Write a variable', 'github.variable-delete': 'Delete a variable',
+ 'github.release-edit': 'Edit a release', 'github.release-publish': 'Publish a draft',
+ 'github.release-asset-upload': 'Upload a file', 'github.release-asset-delete': 'Delete a file',
  'gmail.read-mailbox': 'Mailbox structure', 'gmail.read-from-zone-automated': 'Notifications',
  'gmail.read-from': 'From a label', 'gmail.read-drafts': 'Drafts',
  'gmail.read-sensitive-label': 'Sensitive labels', 'gmail.bulk-read': 'Bulk search',
@@ -522,11 +524,13 @@ def the_map(S):
     P = S['map']; MAP = P['map']
     s = ''
     s += logo(P['title'].split(',')[0], 64, 46, 32) + T(108, 72, P['title'], 28, 'ink b')
-    s += T(64, 102, P['sub'], 16, 'muted')
+    # One sentence a line: on one line the two ran past the right edge (2026-12-08).
+    subs = [p if p.endswith('.') else p + '.' for p in P['sub'].split('. ')]
+    for k, part in enumerate(subs): s += T(64, 102 + k * 22, part, 16, 'muted')
     lx, lw = 56, 170
     xs = []; cx = lx + lw
     for n, w in zip(P['cols'], P['widths']): xs.append((n, cx, w)); cx += w
-    top = 140
+    top = 140 + (len(subs) - 1) * 22
     heads = {n: (textwrap.wrap(n, max(6, int((w - 20) / 9))) if len(n) * 9 > w - 20 else [n]) for n, x, w in xs}
     lines = max(len(h) for h in heads.values())
     counts = P.get('counts') or {}
