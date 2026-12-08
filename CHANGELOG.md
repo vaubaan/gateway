@@ -9,6 +9,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+## [2.0.0-alpha.39] - 2026-12-08
+
 ### Changed
 
 - **Labels, rules and what a mission holds replace environments, resource sets and the
@@ -3939,7 +3941,8 @@ permission Workflows …`, with nothing sent to GitHub (it used to be stored at 
   package with a review date, and an audit that printed nothing is a broken gate, not a
   pass.
 
-[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.38...HEAD
+[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.39...HEAD
+[2.0.0-alpha.39]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.38...v2.0.0-alpha.39
 [2.0.0-alpha.38]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.37...v2.0.0-alpha.38
 [2.0.0-alpha.37]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.36...v2.0.0-alpha.37
 [2.0.0-alpha.36]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.35...v2.0.0-alpha.36
