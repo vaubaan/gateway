@@ -3,7 +3,7 @@ title: GitHub plugin
 tracks:
   - plugins/github/src/
   - plugins/github/README.md
-last_reviewed: 2026-12-07
+last_reviewed: 2026-12-08
 ---
 
 # GitHub plugin — handbook
@@ -14,11 +14,14 @@ and the instance's git remote ([git-remote](../git-remote.md),
 [gateway-as-git-remote](../../decisions/gateway-as-git-remote.md)). One account is one
 repository and a fine-grained personal access token made for it
 ([token first](../../decisions/one-place-to-authorize-services-token-first.md), amendment
-2026-11-16). No risk is
-label-scoped. Rules common to every plugin: [services README](README.md).
+2026-11-16); a mission holds **branches** of it (6.0.0, rules in
+[risk model §7.4](../../spec/gateway-risk-model.md)). No risk is label-scoped. Rules common to every plugin: [services README](README.md).
 
 ## Start here
 
+- [`src/scope.ts`](../../../plugins/github/src/scope.ts) — the account's repository and the
+  branches shown (`GithubScope`), the default branch, the held-branch checks, the "not served"
+  sentence (`NOT_ONE_REPOSITORY`).
 - [`src/call.ts`](../../../plugins/github/src/call.ts) — every grammar and `readGithubCall`, shared
   by classify and the dispatcher; the CI reads (runs, jobs, logs, statuses) in
   [`src/ci-call.ts`](../../../plugins/github/src/ci-call.ts).
@@ -37,8 +40,18 @@ label-scoped. Rules common to every plugin: [services README](README.md).
   empty segment or backslash), so the `workflow-via-file` marker never depends on how GitHub
   resolves a path; branches are bare names (`refs/…`, `heads/…` refused). A value GitHub answers is
   held to the same grammar (the default branch read by `create_branch`).
-- **`merge_pull_request` is classified on the declared `base`** (`main` when absent), which GitHub's
-  endpoint does not take: the dispatcher reads the PR and declines when its real base differs.
+- **`merge_pull_request` is classified on the declared `base`** (the default branch when absent),
+  which GitHub's endpoint does not take: the dispatcher reads the PR and declines when its real
+  base differs.
+- **A branch item's ref is `owner/repo:branch`** (`paths.levels` `branch` `qualifiedBy: 'repo'`,
+  SDK 3.2): the host matches it on the slice `repo[owner/repo].branch[name]`. The classifier
+  checks itself only what the slice cannot carry to the host: the branch of a protection call
+  (`branch-protection[B]`) and of a release (`target_commitish`, the default branch when omitted,
+  repository-wide when a full commit id). The default branch is the shown branch whose metadata
+  says `default: true`; with none shown (no discovery yet), a call defaulting to it is refused.
+- **A revision is a branch name or a full 40-hex commit id** (`GitAt`, `revisionOf`): `ref`,
+  `sha` and `target_commitish` refuse a tag, a short id or `HEAD~2`, which no branch check could
+  read; an omitted one is sent as the default branch's name.
 - Branch risks are by name, not by label: working prefixes (`feature/*`, `fix/*`…) for
   `feature-branch-write`, `main`, `master`, `prod`, `production`, `release-*` for
   `merge-protected`; any other branch lands on the fallback. The working globs are read from the
@@ -111,46 +124,25 @@ label-scoped. Rules common to every plugin: [services README](README.md).
   2026-11-16): the connect form asks the token and the repository (`repository` field,
   `owner/repo`); the guide asks for **Only select repositories**, that one. The check at paste
   reads `GET /repos/{owner}/{repo}` (404 → `CredentialRefusal`); discovery
-  (`discoverGithubResources`) answers that one repository, in GitHub's spelling (case, a rename),
-  never hidden. Another repository is another account with its own token. The check names the
+  (`discoverGithubResources`) answers its branches, refs in the account's spelling of the
+  repository (a call naming it in another case is matched case aside). Another repository is another account with its own token. The check names the
   account's top level `repository owner/repo` (`CredentialCheck.top`, 5.8.0), and the plugin's
-  section of a mission card (`mission-card.ts`) gives the git remote of each repository held,
+  section of a mission card (`mission-card.ts`) gives one git remote for the repository whose branches are held,
   never the rights the card shows.
-- **Accounts made before 2026-11-16** hold no `repository` field: `githubRepositoryOf` answers
-  `null` and discovery keeps the former listing (`GET /user/repos`, below) until the owner
-  reconnects with the repository. No migration.
-
-### Repositories outside the grant
-
-Why the form names the repository. Applies as written only to accounts without one.
-
-- **Why they appear.** A fine-grained token "always includes read-only access to all public
-  repositories" (GitHub, Managing your personal access tokens), and `GET /user/repos` lists every
-  repository the _user_ owns, collaborates on or reaches through an organization
-  (`affiliation=owner,collaborator,organization_member` by default; `visibility`/`affiliation`
-  filter on the user's relation, not on the token's grant). Its `permissions` object is the user's
-  role on the repository (GitHub's "discovering resources for a user" guide reads it as the user's
-  access), not the token's. GitHub has **no endpoint for a token to list its own selected
-  repositories** (only a GitHub App's user token has `GET /user/installations/{id}/repositories`).
-  Sources: docs.github.com/en/rest/repos/repos (List repositories for the authenticated user),
-  the token formats table (`github_pat_` = fine-grained), via Context7 2026-11-14.
-- **What the gateway does** (`hiddenByDefault` in `execute.ts`): a private repository is listed as
-  usual (a token sees only the private ones it was granted). A public one is marked
-  `hiddenByDefault` — under a fine-grained token always (its grant on a public repository cannot
-  be read), under any other token when `permissions.push` is false (no token of that user can
-  write it). The host stores it hidden from new missions while the owner never hid nor showed it
-  (`account_resources.hidden_edited`, ADR connect-driver-and-resource-curation, amendment
-  2026-11-14); the account page tags it "the key may only read it".
-- **The trade-off.** A public repository that _is_ in the grant is hidden too: the owner shows it
-  once on the account page (untick "Hide from new missions"), and every later refresh keeps that.
-  Hidden, it is not ticked by "Select all" and is not in `{ scope: 'all' }`; a mission that
-  already names it keeps it, and one holding a label it carries reaches it. The
-  alternative — probing each public repository with a write-shaped call — would cost one request
-  per repository per refresh and still prove nothing for read-only grants.
-- The gateway cannot change a token's permissions or revoke it. Its owner edits a fine-grained
-  token at GitHub (Settings › Developer settings › Fine-grained tokens › the token › Edit): a
-  permission added there serves the next call, same token, no reconnection. Revoking is deleting it
-  there, then connecting a new one.
+- **Accounts made before 2026-11-16** hold no `repository` field: they are **not served**
+  (6.0.0). Discovery throws a `CredentialRefusal` and every call is refused with
+  `NOT_ONE_REPOSITORY`, which asks the owner to reconnect from Accounts naming the repository.
+  Their missions keep their rows; after the reconnect and a discovery, the owner edits them to
+  hold branches. The former listing (`GET /user/repos`, `hiddenByDefault` for public repositories
+  outside the grant) is gone.
+- **Discovery** reads `GET /repos/{owner}/{repo}` (the default branch) then the branches, 100 a
+  page, at most 10 pages; a branch name outside the slice grammar is skipped with a warning. Each
+  branch carries `repository`, `default` and `protected` (GitHub's word today); the suggested
+  label `protected` is given by hand to those marked so when the owner adds it, and never
+  follows GitHub afterwards.
+- **A branch made since the last discovery** is reached when a label the mission holds matches
+  its name by pattern (`later-items.ts` in the app); otherwise refused until the next discovery.
+  Never on the account of the repository that hosts the gateway (`hosts_instance`).
 
 ## Debug
 
@@ -162,3 +154,8 @@ Why the form names the repository. Applies as written only to accounts without o
   (`missingPermissionSentence`); a git-remote ref move names those of the push.
 - A merge declined although accepted → the PR targets another branch: call again with its base.
 - Write refused on `github.uncategorized-write` → neither a working prefix nor a protected name.
+- "connected before an account named its one repository" → reconnect the account with its
+  repository, refresh, then edit its missions to hold branches.
+- "…is omitted, so the call acts on the default branch… which this mission does not hold" → the
+  mission holds no default branch: name a held branch, or no discovery has shown which branch is
+  the default yet.

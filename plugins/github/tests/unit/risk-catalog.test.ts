@@ -16,7 +16,7 @@ import type { Resource } from '@vaubaan/plugin-sdk';
 
 import { classifyGithub } from '../../src/classify.ts';
 import { githubCatalog, githubPlugin, workingBranchesOf } from '../../src/index.ts';
-import { appRepo, libRepo } from './fixtures.ts';
+import { EXAMPLE_BRANCHES } from '../../src/examples.ts';
 
 const repo = { owner: 'acme', repo: 'app' };
 const WORKFLOW = '.github/workflows/ci.yml';
@@ -356,7 +356,7 @@ const GIT: readonly Row[] = [
 
 const ROWS: readonly Row[] = [...READS, ...BRANCH_AND_FILE_WRITES, ...OTHER_WRITES, ...GIT];
 
-const resources: readonly Resource[] = [appRepo, libRepo];
+const resources: readonly Resource[] = EXAMPLE_BRANCHES;
 const indexed = prepareCatalog(githubCatalog.catalog, { warn: () => undefined });
 const ID_PREFIX = 'github.';
 

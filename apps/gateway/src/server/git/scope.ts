@@ -10,7 +10,7 @@ import type {
   ClientOrigin,
   MissionContext,
 } from '@vaubaan/gateway-core';
-import type { RegisteredPlugin } from '@vaubaan/plugin-sdk';
+import { topRefOf, type RegisteredPlugin } from '@vaubaan/plugin-sdk';
 
 import type { Logger } from '../logging';
 import { HTTP_BAD_GATEWAY, HTTP_FORBIDDEN } from './constants';
@@ -60,8 +60,10 @@ export function targetOf(scope: Scope): GitTarget {
   const accounts = scope.ctx.accounts.filter((c) => c.service === plugin.id);
   const holders = accounts.filter((c) =>
     scope.ctx.resources.some(
-      // Repository names are case-blind at the services that serve git.
-      (r) => r.account_id === c.id && r.ref.toLowerCase() === scope.repository.toLowerCase(),
+      // Repository names are case-blind at the services that serve git; an item may be a
+      // branch of the repository (`acme/web:main`, `topRefOf`).
+      (r) =>
+        r.account_id === c.id && topRefOf(r.ref).toLowerCase() === scope.repository.toLowerCase(),
     ),
   );
   // A lost account gives way to a serving one holding the same repository, as

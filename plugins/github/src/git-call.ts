@@ -28,15 +28,9 @@ import {
 import type { GitReviewedUpdate, GitUpdateKind } from '@vaubaan/plugin-sdk/git';
 import { isList, isRecord } from '@vaubaan/plugin-sdk';
 
-import {
-  branchName,
-  repoFullName,
-  repositoryNotSelectedMessage,
-  tagName,
-  type Denied,
-  type RepoTarget,
-} from './call.ts';
+import { branchName, repoFullName, tagName, type RepoTarget } from './call.ts';
 import { TOOL } from './identity.ts';
+import { matchRepository, type Denied, type GithubScope } from './scope.ts';
 
 export const GIT_FETCH_TOOL = TOOL.gitFetch;
 export const GIT_PUSH_TOOL = TOOL.gitPush;
@@ -99,21 +93,19 @@ export function pushedRef(ref: string): { refKind: GitRefKind; name: string } | 
   return { denied: refNotPushable(ref) };
 }
 
-/** Read the arguments of a git tool against the repositories of the mission. */
+/**
+ * Read the arguments of a git tool against the account's repository. A fetch reads the
+ * whole repository; a push names each branch it moves, which the host checks on the
+ * slices; a tag names a commit, no branch (risk model §7.4).
+ */
 export function readGitCall(
   tool: GitCall['tool'],
   args: Readonly<Record<string, unknown>>,
-  missionRepos: readonly string[],
+  scope: GithubScope,
 ): GitCall | Denied {
-  const target = repoFullName(args.repository);
-  if (target === null || !missionRepos.includes(target.ref)) {
-    return {
-      denied: repositoryNotSelectedMessage(
-        typeof args.repository === 'string' ? args.repository : '<none>',
-        missionRepos,
-      ),
-    };
-  }
+  const named = typeof args.repository === 'string' ? args.repository : '<none>';
+  const target = matchRepository(named, repoFullName(args.repository) !== null, scope);
+  if ('denied' in target) return target;
   if (tool === GIT_FETCH_TOOL) {
     const step = FETCH_STEPS.find((s) => s === args.step);
     if (step === undefined) return { denied: `${tool} requires step 'refs' or 'pack'` };

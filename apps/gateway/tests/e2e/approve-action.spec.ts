@@ -29,11 +29,11 @@ const GATED = 'github.workflow-write-via-file';
 const UNGATED = 'github.feature-branch-write';
 /** In the arguments, and nowhere else once the request is decided. */
 const MARKER = 'WORKFLOW-BODY-MARKER-3b9f';
-const [OWNER, REPO] = (MOCK_GITHUB.repositories[0] ?? '').split('/');
+const [OWNER, REPO] = MOCK_GITHUB.repository.split('/');
 const WORKFLOW = {
   owner: OWNER,
   repo: REPO,
-  branch: 'feature/ci',
+  branch: 'feature/billing',
   path: '.github/workflows/ci.yml',
   message: 'ci: add the pipeline',
   content: `name: ci\non: push\n# ${MARKER}\n`,
@@ -140,7 +140,7 @@ test('a gated action of the developer trust levels: refused, approved by its cre
   const shown = hedy.getByTestId('approval-arguments');
   await expect(shown).toContainText(MARKER);
   await expect(shown).toContainText('.github/workflows/ci.yml');
-  await expect(shown).toContainText('feature/ci');
+  await expect(shown).toContainText('feature/billing');
   // The permission it needs, with its id as the protocol spells it, and what it asks.
   const needed = hedy.getByTestId('approval-gated-risks');
   await expect(needed).toContainText(GATED);
@@ -155,7 +155,7 @@ test('a gated action of the developer trust levels: refused, approved by its cre
   await expect(hedy.getByTestId('approval-fingerprint')).toHaveText(String(refusal.fingerprint));
   await expect(hedy.getByTestId('approval-slices')).toContainText('workflow-via-file.W');
   await expect(hedy.getByTestId('approval-slices')).toContainText(
-    `github.repo[${OWNER}/${REPO}].branch[feature/ci].file[.github/workflows/ci.yml].W`,
+    `github.repo[${OWNER}/${REPO}].branch[feature/billing].file[.github/workflows/ci.yml].W`,
   );
   const led = hedy.getByTestId('request-events');
   await expect(led).toContainText('was stopped on');
@@ -190,7 +190,7 @@ test('a gated action of the developer trust levels: refused, approved by its cre
   // The head of the row is what the agent wants to do and on what — the plugin's words for
   // the tool, the resource the call resolved to — and the permission it needs comes after.
   await expect(waiting.getByTestId('call-headline')).toHaveText(
-    'Write a file on a branch · acme/app',
+    'Write a file on a branch · acme/app:feature/billing',
   );
   await expect(waiting).toContainText('needs “Modify a GitHub Actions workflow');
   await expect(waiting).toContainText('An agent with your key, on');

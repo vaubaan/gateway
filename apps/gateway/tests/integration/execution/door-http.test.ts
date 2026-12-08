@@ -19,7 +19,7 @@ import { jsonBytes } from '@vaubaan/gateway-core';
 import { digestApiKey } from '@vaubaan/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { serializeSecret } from '../../../src/server/accounts';
+import { createGithubAccount } from '../../support/accounts/github';
 import { SURFACE_RATE_LIMITED_RPC_CODE, type MissionCatalog } from '../../../src/server/execution';
 import {
   executionInstance,
@@ -76,20 +76,13 @@ async function githubInstance(env: Record<string, string> = {}): Promise<GithubI
     deps: { serviceFetch: upstream, logWrite: (_level, text) => logs.push(text) },
   });
   const { store } = instance.root;
-  const github = await store.accounts.create({
-    service: 'github',
+  const github = await createGithubAccount(store, {
     owner: { kind: 'user', id: instance.ada.id },
     displayName: 'acme-org',
-    credential: serializeSecret({
-      kind: 'api-key',
-      fields: { token: ACCOUNT_TOKEN },
-      metadata: {},
-    }),
+    token: ACCOUNT_TOKEN,
+    repository: 'acme/app',
+    branches: ['main', 'feature/x'],
   });
-  await store.accounts.syncDiscoveredResources(github.id, [
-    { ref: 'acme/app', displayName: 'acme/app', serviceLabel: null },
-    { ref: 'acme/infra', displayName: 'acme/infra', serviceLabel: null },
-  ]);
   return {
     ...instance,
     upstream,
@@ -101,7 +94,7 @@ async function githubInstance(env: Record<string, string> = {}): Promise<GithubI
         accounts: [
           {
             account_id: github.id,
-            resources: { scope: 'selected', resource_refs: ['acme/app'] },
+            resources: { scope: 'selected', resource_refs: ['acme/app:main'] },
             trust_levels: trustLevels,
           },
         ],
@@ -179,7 +172,9 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
         kind: 'call',
         tool: 'github__list_branches',
         account_id: instance.github.id,
-        resource_ref: 'acme/app',
+        // The whole repository, not one of its branches: no item, the path names it.
+        resource_ref: null,
+        where: [{ level: 'repo', ref: 'acme/app' }],
         decision: 'allowed',
         // The bytes of the call (Activity's Overview): its arguments up, its result down.
         request_bytes: jsonBytes({ owner: 'acme', repo: 'app' }),
@@ -196,21 +191,24 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
     const client = await connect(instance, mission.token);
 
     const outside = await client
-      .callTool({ name: 'github__list_branches', arguments: { owner: 'acme', repo: 'infra' } })
+      .callTool({
+        name: 'github__get_file_contents',
+        arguments: { owner: 'acme', repo: 'app', path: 'README.md', ref: 'feature/x' },
+      })
       .catch((err: unknown) => err);
     expect(outside).toBeInstanceOf(ProtocolError);
     expect((outside as ProtocolError).code).toBe(-32603);
     expect((outside as ProtocolError).data).toMatchObject({
       code: 'resource-not-in-mission',
-      cited_ref: 'acme/infra',
+      cited_ref: 'acme/app:feature/x',
       account: { id: instance.github.id, name: 'acme-org' },
-      allowed_resources: [{ ref: 'acme/app' }],
+      allowed_resources: [{ ref: 'acme/app:main' }],
     });
 
     const write = await client
       .callTool({
-        name: 'github__create_branch',
-        arguments: { owner: 'acme', repo: 'app', branch: 'x', from_branch: 'main' },
+        name: 'github__add_issue_comment',
+        arguments: { owner: 'acme', repo: 'app', issue_number: 1, body: 'Hello' },
       })
       .catch((err: unknown) => err);
     const data = (write as ProtocolError).data as Record<string, unknown>;

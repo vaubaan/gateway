@@ -27,7 +27,7 @@ test('the creator adds a requested permission on the request page; the same agen
   const args = {
     owner: 'acme',
     repo: 'app',
-    branch: 'feature/change',
+    branch: 'feature/billing',
     path: 'example.txt',
     message: 'Add example',
     content: 'example',

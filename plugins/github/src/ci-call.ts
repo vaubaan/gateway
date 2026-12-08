@@ -17,12 +17,12 @@ import {
   positiveInteger,
   readPage,
   revision,
-  type Denied,
   type PageRequest,
   workflowRef,
   type RepoTarget,
 } from './call.ts';
 import { TOOL } from './identity.ts';
+import type { Denied } from './scope.ts';
 
 /** A full commit SHA, lowercase hex : SHA-1 (40) or SHA-256 (64), what GitHub's `head_sha` filter compares. */
 const COMMIT_SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;

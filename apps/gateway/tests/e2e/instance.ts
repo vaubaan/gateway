@@ -164,28 +164,37 @@ export const E2E_REFRESH_USER = {
 } as const;
 
 /**
- * The auto-refresh spec's token: the mocked GitHub lists one repository more for it
+ * The auto-refresh spec's token: the mocked GitHub lists one branch more of its repository
  * than its account knows, so opening the account shows the new one appear.
  */
 export const MOCK_GITHUB_REFRESH = {
   token: `github_pat_11E2E00000000000000_${'c'.repeat(40)}`,
   account: 'katherine-org',
-  known: 'acme-refresh/app',
-  appearing: 'acme-refresh/new-service',
+  repository: 'acme-refresh/app',
+  known: 'main',
+  appearing: 'feature/new-service',
 } as const;
 
 /**
- * The mocked GitHub behind the instance (`RootDeps.serviceFetch`): one
- * fine-grained token, reaching two repositories. Nothing here is a real
- * account; the launcher answers every service request itself.
+ * The mocked GitHub behind the instance (`RootDeps.serviceFetch`): one fine-grained
+ * token, for one repository (github 6.0.0: an account is one repository, its branches are
+ * its items). `main` is the default branch; GitHub protects `main` and `release-1`.
+ * Nothing here is a real account; the launcher answers every service request itself.
  */
 export const MOCK_GITHUB = {
   /** Of the shape the plugin's field accepts; opens nothing anywhere. */
   token: `github_pat_11E2E00000000000000_${'a'.repeat(40)}`,
   account: 'ada-org',
-  repositories: ['acme/app', 'acme/docs'],
-  branches: [{ name: 'main' }, { name: 'feature/billing' }],
+  repository: 'acme/app',
+  branches: [
+    { name: 'main', protected: true },
+    { name: 'feature/billing', protected: false },
+    { name: 'release-1', protected: true },
+  ],
 } as const;
+
+/** The item ref of a branch of the mocked repository: `acme/app:main`. */
+export const mockBranchRef = (branch: string): string => `${MOCK_GITHUB.repository}:${branch}`;
 
 /**
  * The git remote spec: a second token whose one repository is a real bare

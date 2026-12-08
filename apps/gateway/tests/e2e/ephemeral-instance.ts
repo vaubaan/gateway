@@ -58,6 +58,8 @@ import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 
 import { getRoot, type GatewayRoot } from '../../src/server/compose/root';
 import { serializeSecret } from '../../src/server/accounts';
+import type { AccountRecord } from '../../src/server/store/types';
+import { createGithubAccount } from '../support/accounts/github';
 import { seedAccount } from '../support/missions/testing';
 import type { UserRecord } from '../../src/server/store/types';
 import { seedDayOfWork, seedLongData, type AuditRig } from '../integration/audit/support';
@@ -190,9 +192,8 @@ const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/
 
 /**
  * GitHub's side of the connect flow and of the calls: the check of a pasted
- * token (`GET /user`), the repository a form names (`GET /repos/{owner}/{repo}`),
- * the repositories a seeded account reaches (`GET /user/repos`), two
- * read endpoints and the file write. Any other request rejects (`mockFetch`):
+ * token (`GET /user`), the repository a form names (`GET /repos/{owner}/{repo}`), its
+ * branches (discovery and `list_branches`), a file read and the file write. Any other request rejects (`mockFetch`):
  * nothing reaches a network.
  */
 function mockedGithub(): MockFetch {
@@ -211,21 +212,6 @@ function mockedGithub(): MockFetch {
     },
     {
       method: 'GET',
-      url: (url) => url.startsWith(`${GITHUB_API}/user/repos?`),
-      // The auto-refresh spec's token reaches one repository its account does not know yet.
-      respond: (call) =>
-        (githubTokenOf(call.headers.authorization ?? null) === MOCK_GITHUB_REFRESH.token
-          ? [MOCK_GITHUB_REFRESH.known, MOCK_GITHUB_REFRESH.appearing]
-          : MOCK_GITHUB.repositories
-        ).map((fullName) => ({
-          full_name: fullName,
-          default_branch: 'main',
-          private: true,
-          archived: false,
-        })),
-    },
-    {
-      method: 'GET',
       // The one repository a connect form names (one account, one repository).
       url: new RegExp(`^${api}/repos/[^/]+/[^/]+$`),
       respond: (call) => ({
@@ -238,7 +224,14 @@ function mockedGithub(): MockFetch {
     {
       method: 'GET',
       url: new RegExp(`^${api}/repos/[^/]+/[^/]+/branches(\\?|$)`),
-      body: MOCK_GITHUB.branches,
+      // The auto-refresh spec's token sees one branch its account does not know yet.
+      respond: (call) =>
+        githubTokenOf(call.headers.authorization ?? null) === MOCK_GITHUB_REFRESH.token
+          ? [MOCK_GITHUB_REFRESH.known, MOCK_GITHUB_REFRESH.appearing].map((name) => ({
+              name,
+              protected: false,
+            }))
+          : MOCK_GITHUB.branches,
     },
     {
       method: 'GET',
@@ -312,6 +305,22 @@ function mockedGithub(): MockFetch {
 /* ------------------------------------------------------------------------ */
 /* Fixtures                                                                  */
 /* ------------------------------------------------------------------------ */
+/** A GitHub account of `ownerId` on the mocked GitHub's repository, its branches listed. */
+async function seedGithub(
+  root: GatewayRoot,
+  ownerId: string,
+  displayName: string,
+): Promise<AccountRecord> {
+  return createGithubAccount(root.store, {
+    owner: { kind: 'user', id: ownerId },
+    displayName,
+    token: MOCK_GITHUB.token,
+    repository: MOCK_GITHUB.repository,
+    branches: MOCK_GITHUB.branches.map((b) => b.name),
+    protectedBranches: MOCK_GITHUB.branches.filter((b) => b.protected).map((b) => b.name),
+  });
+}
+
 /** The risk a small mission spends (`issueSmallMission`), and its quota. */
 /** The risk the executor of "exhaust and claim" spends, and its quota. */
 const SMALL_RISK = 'github.read-code';
@@ -380,20 +389,10 @@ async function issueDeveloperMission(
     email: E2E_APPROVER_USER.email,
     displayName: E2E_APPROVER_USER.name,
   });
-  const [repository] = MOCK_GITHUB.repositories;
-  const seeded = await seedAccount(root.store, {
-    service: 'github',
-    owner: { kind: 'user', id: user.id },
-    displayName: 'hedy-org',
-    resources: [{ ref: repository }],
-  });
-  await root.store.accounts.reconnect(
-    seeded.account.id,
-    serializeSecret({ kind: 'api-key', fields: { token: MOCK_GITHUB.token }, metadata: {} }),
-  );
+  const account = await seedGithub(root, user.id, 'hedy-org');
   const issued = await root.missions.service.issue(user, {
     name,
-    accounts: [{ account_id: seeded.account.id, trust_levels: DEVELOPER_TRUST_LEVELS }],
+    accounts: [{ account_id: account.id, trust_levels: DEVELOPER_TRUST_LEVELS }],
     period: { kind: 'recurring', length_seconds: 86_400 },
     expires_at: null,
   });
@@ -416,19 +415,23 @@ async function issueGitMission(
     email: E2E_APPROVER_USER.email,
     displayName: E2E_APPROVER_USER.name,
   });
-  const seeded = await seedAccount(root.store, {
-    service: 'github',
+  const account = await createGithubAccount(root.store, {
     owner: { kind: 'user', id: user.id },
     displayName: 'acme-git',
-    resources: [{ ref: E2E_GIT.repository }],
+    token: E2E_GIT.token,
+    repository: E2E_GIT.repository,
   });
-  await root.store.accounts.reconnect(
-    seeded.account.id,
-    serializeSecret({ kind: 'api-key', fields: { token: E2E_GIT.token }, metadata: {} }),
-  );
+  // Every branch, now and later: the spec pushes a branch discovery has not listed.
+  const label = await root.store.labels.createUserLabel({
+    accountId: account.id,
+    level: 'branch',
+    name: 'every-branch',
+    pattern: { glob: '*', on: 'name' },
+    itemIds: [],
+  });
   const issued = await root.missions.service.issue(user, {
     name,
-    accounts: [{ account_id: seeded.account.id, trust_levels: DEVELOPER_TRUST_LEVELS }],
+    accounts: [{ account_id: account.id, label: label.name, trust_levels: DEVELOPER_TRUST_LEVELS }],
     period: { kind: 'recurring', length_seconds: 86_400 },
     expires_at: null,
   });
@@ -521,12 +524,22 @@ async function main(): Promise<void> {
   // administrators-live-in-the-instance §7), and the specs answer it for them.
   await root.auth.signInProviders.setWaiver('idp', 'always');
   // Seeded under the issuer their ID tokens will carry: the same people sign in below.
-  const seeded = await seedInstance(root, idp.iss);
+  const seeded = await seedInstance(root, idp.iss, {
+    github: {
+      repository: MOCK_GITHUB.repository,
+      branches: MOCK_GITHUB.branches.map((b) => b.name),
+      protectedBranches: MOCK_GITHUB.branches.filter((b) => b.protected).map((b) => b.name),
+    },
+  });
   // Ada's GitHub account holds a token of the mocked GitHub, so her
   // missions' calls go all the way through the door to the mocked service.
   await root.store.accounts.reconnect(
     seeded.github.account.id,
-    serializeSecret({ kind: 'api-key', fields: { token: MOCK_GITHUB.token }, metadata: {} }),
+    serializeSecret({
+      kind: 'api-key',
+      fields: { token: MOCK_GITHUB.token, repository: MOCK_GITHUB.repository },
+      metadata: {},
+    }),
   );
 
   // The control endpoints: the launcher's own listener, beside the app's port.
@@ -719,16 +732,7 @@ async function main(): Promise<void> {
           ),
         );
         if (!owner) throw new Error('the share owner was not created');
-        const { account } = await seedAccount(root.store, {
-          service: 'github',
-          owner: { kind: 'user', id: owner.id },
-          displayName: name,
-          resources: MOCK_GITHUB.repositories.map((ref) => ({ ref })),
-        });
-        await root.store.accounts.reconnect(
-          account.id,
-          serializeSecret({ kind: 'api-key', fields: { token: MOCK_GITHUB.token }, metadata: {} }),
-        );
+        const account = await seedGithub(root, owner.id, name);
         sendJson(res, 200, { account_id: account.id });
         return;
       }
@@ -742,16 +746,7 @@ async function main(): Promise<void> {
           email: E2E_LABELS_USER.email,
           displayName: E2E_LABELS_USER.name,
         });
-        const { account } = await seedAccount(root.store, {
-          service: 'github',
-          owner: { kind: 'user', id: owner.id },
-          displayName: name,
-          resources: MOCK_GITHUB.repositories.map((ref) => ({ ref })),
-        });
-        await root.store.accounts.reconnect(
-          account.id,
-          serializeSecret({ kind: 'api-key', fields: { token: MOCK_GITHUB.token }, metadata: {} }),
-        );
+        const account = await seedGithub(root, owner.id, name);
         sendJson(res, 200, { account_id: account.id });
         return;
       }
@@ -766,16 +761,7 @@ async function main(): Promise<void> {
           email: E2E_SHARE_OWNER.email,
           displayName: E2E_SHARE_OWNER.name,
         });
-        const { account: github } = await seedAccount(root.store, {
-          service: 'github',
-          owner: { kind: 'user', id: owner.id },
-          displayName: name,
-          resources: MOCK_GITHUB.repositories.map((ref) => ({ ref })),
-        });
-        await root.store.accounts.reconnect(
-          github.id,
-          serializeSecret({ kind: 'api-key', fields: { token: MOCK_GITHUB.token }, metadata: {} }),
-        );
+        const github = await seedGithub(root, owner.id, name);
         const { account: supabase } = await seedAccount(root.store, {
           service: 'supabase',
           owner: { kind: 'user', id: owner.id },
@@ -813,28 +799,22 @@ async function main(): Promise<void> {
       }
       if (url.pathname === `${CONTROL_PREFIX}/stale-account` && req.method === 'POST') {
         // The auto-refresh spec: Katherine's GitHub account, last refreshed two hours
-        // ago, knowing one repository of the two its token now reaches.
+        // ago, knowing one branch of the two its repository now has.
         const owner = await root.store.users.upsertFromIdp({
           issuer: IDP_ISSUER,
           subject: E2E_REFRESH_USER.sub,
           email: E2E_REFRESH_USER.email,
           displayName: E2E_REFRESH_USER.name,
         });
-        const { account } = await seedAccount(root.store, {
-          service: 'github',
+        const account = await createGithubAccount(root.store, {
           owner: { kind: 'user', id: owner.id },
           displayName: MOCK_GITHUB_REFRESH.account,
-          resources: [{ ref: MOCK_GITHUB_REFRESH.known }],
+          token: MOCK_GITHUB_REFRESH.token,
+          repository: MOCK_GITHUB_REFRESH.repository,
+          branches: [MOCK_GITHUB_REFRESH.known],
         });
-        await root.store.accounts.reconnect(
-          account.id,
-          serializeSecret({
-            kind: 'api-key',
-            fields: { token: MOCK_GITHUB_REFRESH.token },
-            metadata: {},
-          }),
-        );
         await root.store.accounts.setMetadata(account.id, {
+          fields: { repository: MOCK_GITHUB_REFRESH.repository },
           credential_kind: 'api-key',
           discovery: {
             at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),

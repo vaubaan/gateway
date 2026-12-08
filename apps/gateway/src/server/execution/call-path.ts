@@ -12,7 +12,7 @@
  * the path (`production` for `prod`).
  */
 import type { AuditEntry, AuditWriter, CallPathStep } from '@vaubaan/gateway-core';
-import type { PathsDeclaration, PluginRegistry } from '@vaubaan/plugin-sdk';
+import { qualifiedRef, type PathsDeclaration, type PluginRegistry } from '@vaubaan/plugin-sdk';
 import type { Slice } from '@vaubaan/shared';
 
 import type { AccountsRepo } from '../store';
@@ -39,10 +39,16 @@ export function callPath(
 ): CallPathStep[] {
   const steps: CallPathStep[] = [];
   if (slices.length === 0) return steps;
+  // The item ref of each level named so far: a qualified level's item is found by its
+  // parent's ref and its identifier (`acme/web:main`), its step keeps the identifier.
+  const itemRefs = new Map<string, string>();
   for (const level of paths.levels) {
     const refs = new Set(slices.map((slice) => identAt(slice, level.entity)));
     const [ref] = refs;
     if (refs.size !== 1 || ref === undefined) break;
+    const parent = level.qualifiedBy === undefined ? undefined : itemRefs.get(level.qualifiedBy);
+    const itemRef = parent === undefined ? ref : qualifiedRef(parent, ref);
+    itemRefs.set(level.entity, itemRef);
     const label = (paths.serviceLabels ?? []).find(
       (l) => l.level === level.entity && l.readFrom === 'path' && l.name === ref,
     );
@@ -50,7 +56,7 @@ export function callPath(
       level: level.entity,
       word: level.word.one,
       ref,
-      name: label ? (label.word ?? null) : nameOf(ref),
+      name: label ? (label.word ?? null) : nameOf(itemRef),
     });
   }
   return steps;

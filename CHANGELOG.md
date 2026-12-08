@@ -61,8 +61,53 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   Need their catalog entries, after the catalog's toolchain moves to this release (a 3.1 build
   declares `^3.1.0`).
 
+- **GitHub by branch** (intent scope-a-mission-with-my-own-labels, "Label and grant each service
+  at its own level"; GitHub plugin 6.0.0, built on SDK 3.2; migration 0050; risk model §7.4).
+  A GitHub account is one repository and a mission holds branches of it, by name or by label;
+  the Activity's "Where" reads "GitHub vaubaan › acme/web › feat/x".
+  - A call that names a branch, or defaults to one, must hit a branch the mission holds: a
+    write, a file or commit read on it, a merge into it, its protection, a release cut from it.
+    An omitted branch is the default branch (a merge with no base, a release with no
+    `target_commitish`, a read with no `ref`). Calls on the whole repository (issues, pull
+    requests, CI, releases listed, tags, branches listed) pass when the mission holds a branch
+    of it, each still under its own risk and trust level. A tag pushed over git names a commit
+    and is repository-wide, under the risk of writing a tag.
+  - A branch made after the last refresh is held when a label the mission holds matches its
+    name by pattern; otherwise it waits for the next refresh. Never on the repository that
+    hosts the gateway.
+  - The labels page suggests `protected`, given to the branches GitHub protects today
+    ("Today: main, release-2"); you add it, or ignore it.
+  - A revision is a branch name or a full commit id: a tag, a short id or `HEAD~2` in `ref`,
+    `sha` or `target_commitish` is refused.
+  - **The upgrade applies these defaults; adapt what does not fit:**
+    - A mission that held a repository holds every branch of it, now and later: it holds a new
+      label of the account named after the repository (`web` for `acme/web`; `web-all` when
+      taken), pattern `*`.
+    - Your labels on a repository move to its branches: one the repository carried is given to
+      every branch (pattern `*`); any other is kept, given to nothing.
+    - The repository rows of an account go; its next refresh lists the branches. Until then a
+      call that defaults to the default branch is refused (no branch says which it is).
+    - **A GitHub account that names no repository (connected before 2026-11-16, holding several
+      repositories) is no longer served**: its discovery and its missions' calls are refused
+      with a sentence asking its owner to reconnect it from Accounts, naming the repository,
+      then to edit its missions to hold branches. **The dogfood's own `vaubaan-gateway` GitHub
+      account, if it was connected before 2026-11-16, needs reconnecting after the update.**
+    - Mission versions keep what they recorded; the Activity keeps the refs called then.
+- **Plugin GitHub 6.0.0** (built on SDK 3.2): the account's items are branches
+  (`owner/repo:branch`); the account listing of `GET /user/repos` and its hidden public
+  repositories are gone. Needs its catalog entry once the catalog's toolchain moves to this
+  release (a 3.2 build declares `^3.2.0`).
+
 ### Plugin SDK
 
+- **3.2.0 — a level qualified by another, a suggested label marked by discovery** (ADR
+  a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-08 "GitHub
+  granted by branch"). New optional `PathLevel.qualifiedBy`: its items' refs join the parent's
+  ref (`acme/web:main`), matched level by level by the host; new exports `qualifiedRef`,
+  `topRefOf`, `qualifiedItemsOnSlice`, `itemRefsOfSlice`, `QUALIFIED_REF_SEPARATOR`. New
+  optional `LabelSuggestion.label.marked`, a metadata key: the host gives the label by hand to
+  the items discovery marks so. `pathsIssues` checks both. Additive: `SDK_CONTRACT_SINCE` stays
+  3.0.0.
 - **3.1.0 — a section on the mission card, the account's top level** (ADR
   a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-08). New
   optional `ServicePlugin.missionCard(input)`: from the items a card reaches and the host's

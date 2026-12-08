@@ -1,9 +1,9 @@
 /**
  * Accounts refresh themselves on open (spec §0 "Resource", §4.2 "Accounts"), in a
  * browser against the ephemeral instance. Katherine's GitHub account was last
- * refreshed two hours ago and knows one repository; the mocked GitHub lists two for
+ * refreshed two hours ago and knows one branch of its repository; the mocked GitHub lists two for
  * its token. Opening the account shows what is stored at once, marked
- * "Refreshing…", then the new repository appears — nobody presses "Refresh".
+ * "Refreshing…", then the new branch appears — nobody presses "Refresh".
  */
 import { expect, test } from '@playwright/test';
 
@@ -26,7 +26,7 @@ test('a stale account refreshes itself when its page opens', async ({ page, requ
   // Rendered with what was stored: two hours old.
   await expect(page.getByTestId('account-updated')).toContainText('Updated 2 h ago');
 
-  // Then, without a click or a reload, the repository GitHub now lists.
+  // Then, without a click or a reload, the branch GitHub now lists.
   await expect(resources).toContainText(MOCK_GITHUB_REFRESH.appearing);
   await expect(page.getByTestId('account-updated')).toContainText('Updated just now');
   await expect(page.getByTestId('auto-refresh')).toHaveCount(0);

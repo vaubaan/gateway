@@ -63,16 +63,21 @@ export function LabelsPanel({
   const suggest = useAction();
   const fromService = labels.filter((label) => label.kind === 'service');
   const own = labels.filter((label) => label.kind === 'user');
-  const suggested = labelSuggestions(suggestions, labels);
+  const suggested = labelSuggestions(suggestions, labels, items);
 
-  // A suggestion by pattern is written as it reads; one given by hand opens the editor.
+  // A suggestion by pattern, or by hand to the items discovery marks, is written as it
+  // reads; one given by hand to items the person ticks opens the editor.
   async function take(suggestion: LabelSuggestionView) {
-    if (suggestion.pattern === null) {
-      setEditing({ ...EMPTY_DRAFT, name: suggestion.name, how: 'hand' });
+    const { name, level, pattern, today } = suggestion;
+    if (pattern === null && today === null) {
+      setEditing({ ...EMPTY_DRAFT, name, how: 'hand' });
       return;
     }
-    const { name, level, pattern } = suggestion;
-    const answer = await suggest.run(labelsUrl, { name, level, pattern });
+    const body =
+      pattern !== null
+        ? { name, level, pattern }
+        : { name, level, items: (today ?? []).map((item) => item.id) };
+    const answer = await suggest.run(labelsUrl, body);
     if (answer.ok) router.refresh();
   }
 
@@ -178,7 +183,9 @@ export function LabelsPanel({
             <span className={styles.lineText}>
               {suggestion.pattern
                 ? `${LABEL_WORDS.matching} ${suggestion.pattern} · ${suggestion.why}`
-                : suggestion.why}
+                : suggestion.today
+                  ? `${suggestion.why} ${LABEL_WORDS.markedToday(suggestion.today.map(itemName))}`
+                  : suggestion.why}
             </span>
             <Button
               type="button"

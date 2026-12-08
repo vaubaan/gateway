@@ -3,7 +3,7 @@
  * scope-a-mission-with-my-own-labels). Hedwige owns a GitHub account of her own on the
  * mocked GitHub (`labels-scenario`):
  *
- * - its page reads it in the service's words: "Repositories", a Label column, a Missions
+ * - its page reads it in the service's words: "Branches", a Label column, a Missions
  *   count, one read-back line ending with "Change the rules"; a Label cell gives a label
  *   by hand;
  * - "+ New label" gives one by pattern, read back with today's matches before saving;
@@ -12,12 +12,13 @@
  * - a new rule that this mission breaks lists it and asks; written anyway, the picker
  *   greys what it excludes, with the rule in plain words;
  * - a new connection lands on the connect flow's two steps, the labels then the rules,
- *   nothing set in advance and no counter of steps.
+ *   nothing set in advance and no counter of steps; the labels step offers the branches
+ *   GitHub protects as a suggested label, added only on "Add".
  */
 import { expect, test, type Page } from '@playwright/test';
 
 import { passSecondFactor, routeToInstance, signInAs } from './browser';
-import { controlUrl, E2E_LABELS_USER, MOCK_GITHUB } from './instance';
+import { controlUrl, E2E_LABELS_USER, MOCK_GITHUB, mockBranchRef } from './instance';
 import { cardOf, createMission, pickTrustLevel } from './mission-pages';
 
 const ACCOUNT = 'hedwige-repos';
@@ -43,19 +44,19 @@ test('label an account, pick a mission by label, keep two labels apart, connect 
 
   // ── The account page, in the service's words ─────────────────────────────
   const items = page.getByTestId('account-items');
-  await expect(items.getByRole('heading', { name: /^Repositories/ })).toBeVisible();
-  await expect(items.getByRole('columnheader')).toContainText(['Repository', 'Label', 'Missions']);
+  await expect(items.getByRole('heading', { name: /^Branches/ })).toBeVisible();
+  await expect(items.getByRole('columnheader')).toContainText(['Branch', 'Label', 'Missions']);
   await expect(page.getByTestId('labels-read-back')).toHaveText(
     'no label of yours · no rule · Change the rules',
   );
   await expect(page.locator('main')).not.toContainText(/\bresources?\b|\bplane\b|environment/i);
 
-  // A Label cell gives the repository a label by hand.
-  await page.getByRole('link', { name: 'Label acme/app' }).click();
+  // A Label cell gives the branch a label by hand.
+  await page.getByRole('link', { name: `Label ${mockBranchRef('main')}` }).click();
   const form = page.getByTestId('item-label-form');
   await form.getByLabel(/^Label/).fill('stable');
   await form.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByTestId('label-cell-acme/app')).toContainText('stable');
+  await expect(page.getByTestId(`label-cell-${mockBranchRef('main')}`)).toContainText('stable');
   await expect(page.getByTestId('labels-read-back')).toHaveText(
     'stable = by hand · no rule · Change the rules',
   );
@@ -69,15 +70,15 @@ test('label an account, pick a mission by label, keep two labels apart, connect 
   // Nothing is chosen in advance: the way it is given is the person's.
   await expect(editor.getByRole('radio')).toHaveCount(2);
   for (const radio of await editor.getByRole('radio').all()) await expect(radio).not.toBeChecked();
-  await editor.getByRole('radio', { name: 'To every repository matching a pattern' }).check();
-  await editor.getByLabel(/^Pattern/).fill('acme/d*');
+  await editor.getByRole('radio', { name: 'To every branch matching a pattern' }).check();
+  await editor.getByLabel(/^Pattern/).fill('feature/*');
   await expect(editor.getByTestId('label-read-back')).toHaveText(
-    'Reads: dev = acme/d*: today acme/docs. A new repository matching it gets it.',
+    'Reads: dev = feature/*: today feature/billing. A new branch matching it gets it.',
   );
   await editor.getByRole('button', { name: 'Save the label' }).click();
-  await expect(page.getByTestId('label-dev')).toContainText('matching acme/d*');
-  await expect(page.getByTestId('labels-today')).toContainText('acme/app → stable');
-  await expect(page.getByTestId('labels-today')).toContainText('acme/docs → dev');
+  await expect(page.getByTestId('label-dev')).toContainText('matching feature/*');
+  await expect(page.getByTestId('labels-today')).toContainText('main → stable');
+  await expect(page.getByTestId('labels-today')).toContainText('feature/billing → dev');
 
   // ── A mission by label, now and later ────────────────────────────────────
   await page.goto('/missions/new');
@@ -90,20 +91,20 @@ test('label an account, pick a mission by label, keep two labels apart, connect 
       .click();
     const step = page.getByTestId('resource-picker');
     // Titled in the service's word; nothing ticked in advance.
-    await expect(step.getByRole('heading')).toHaveText('Which repositories may the agent touch?');
+    await expect(step.getByRole('heading')).toHaveText('Which branches may the agent touch?');
     await expect(step.getByRole('checkbox', { checked: true })).toHaveCount(0);
     await expect(step.getByTestId('pick-rules')).toContainText(
-      'No rule on this account: any repositories can go together',
+      'No rule on this account: any branches can go together',
     );
     await step
-      .getByRole('checkbox', { name: new RegExp(`^Every ${label} repository, now and later`) })
+      .getByRole('checkbox', { name: new RegExp(`^Every ${label} branch, now and later`) })
       .check();
     await step.getByRole('button', { name: 'Add card' }).click();
     await pickTrustLevel(page, `GitHub · ${ACCOUNT} (${label})`, 'Read', 'Careful');
   }
   await expect(
     cardOf(page, `GitHub · ${ACCOUNT} (stable)`).getByTestId('card-resources'),
-  ).toHaveText('every stable repository, now and later · today acme/app');
+  ).toHaveText('every stable branch, now and later · today main');
   await createMission(page);
 
   // ── A rule this mission breaks: listed, asked, nothing changed silently ───
@@ -111,12 +112,12 @@ test('label an account, pick a mission by label, keep two labels apart, connect 
   await page.getByRole('button', { name: '+ Add a rule' }).click();
   const rule = page.getByTestId('rule-editor');
   await expect(rule).toContainText(
-    'What a rule can name, as the plugin declares it: one of your repository labels.',
+    'What a rule can name, as the plugin declares it: one of your branch labels.',
   );
   await rule.getByLabel('The first label').selectOption('stable');
   await rule.getByLabel('The second label').selectOption('dev');
   await expect(rule.getByTestId('rule-read-back')).toHaveText(
-    'Reads: you cannot mix dev and stable. Today: acme/docs on one side, acme/app on the other.',
+    'Reads: you cannot mix dev and stable. Today: feature/billing on one side, main on the other.',
   );
   await rule.getByRole('button', { name: 'Add the rule' }).click();
   await expect(rule.getByTestId('rule-breaks')).toContainText('1 mission holds both today');
@@ -128,7 +129,7 @@ test('label an account, pick a mission by label, keep two labels apart, connect 
   // The account page reads it back.
   await page.goto(`/accounts/${accountId}`);
   await expect(page.getByTestId('labels-read-back')).toHaveText(
-    'dev = acme/d* · stable = by hand · dev never with stable · Change the rules',
+    'dev = feature/* · stable = by hand · dev never with stable · Change the rules',
   );
 
   // The picker greys what the rule excludes, with the rule in plain words.
@@ -139,8 +140,10 @@ test('label an account, pick a mission by label, keep two labels apart, connect 
     .getByRole('button', { name: new RegExp(`^GitHub · ${ACCOUNT}`) })
     .click();
   const step = page.getByTestId('resource-picker');
-  await step.getByRole('checkbox', { name: /^Every stable repository, now and later/ }).check();
-  await expect(step.locator('input[data-ref="acme/docs"]')).toBeDisabled();
+  await step.getByRole('checkbox', { name: /^Every stable branch, now and later/ }).check();
+  await expect(
+    step.locator(`input[data-ref="${mockBranchRef('feature/billing')}"]`),
+  ).toBeDisabled();
   await expect(step.getByTestId('pick-items')).toContainText('you cannot mix dev and stable');
   await expect(step.getByTestId('pick-rules')).toHaveText(
     'Rule of this account: you cannot mix dev and stable · Change the rules',
@@ -152,7 +155,7 @@ test('label an account, pick a mission by label, keep two labels apart, connect 
   await page.goto('/accounts/new/github');
   await page.getByLabel(/^Name/).fill(SECOND);
   await page.getByLabel(/Fine-grained personal access token/).fill(MOCK_GITHUB.token);
-  await page.getByLabel(/^Repository/).fill(MOCK_GITHUB.repositories[0]);
+  await page.getByLabel(/^Repository/).fill(MOCK_GITHUB.repository);
   await page.getByRole('button', { name: 'Check and connect' }).click();
   await expect(page).toHaveURL(/\/accounts\/[0-9a-f-]{36}\/labels\?connect=labels/);
   await expect(
@@ -161,6 +164,16 @@ test('label an account, pick a mission by label, keep two labels apart, connect 
   const labelsStep = page.getByTestId('connect-labels');
   await expect(labelsStep).toContainText('No label of yours yet.');
   await expect(page.locator('main')).not.toContainText(/\b\d+ of \d+\b/);
+  // GitHub's branch protection, offered as a label: the branches it protects today,
+  // nothing given until "Add".
+  const protectedSuggestion = labelsStep.getByTestId('label-suggestion-protected');
+  await expect(protectedSuggestion).toContainText('Today: main, release-1.');
+  await expect(labelsStep.getByTestId('labels-today')).not.toContainText('protected');
+  await protectedSuggestion.getByRole('button', { name: 'Add protected' }).click();
+  await expect(labelsStep.getByTestId('label-suggestion-protected')).toHaveCount(0);
+  await expect(labelsStep.getByTestId('labels-today')).toContainText(
+    'main, release-1 → protected · feature/billing unlabelled',
+  );
   await labelsStep.getByRole('link', { name: 'Next' }).click();
   const rulesStep = page.getByTestId('connect-rules');
   await expect(rulesStep).toContainText('No rule yet.');

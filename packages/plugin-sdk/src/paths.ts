@@ -34,6 +34,15 @@ export interface PathLevel {
   readonly entity: string;
   /** What the service calls one item of it and several (`repository` / `repositories`). */
   readonly word: ServiceWord;
+  /**
+   * The level above whose item names this level's items, when an identifier is unique only
+   * inside it (a git branch inside its repository): an item's ref is then its parent's ref,
+   * `QUALIFIED_REF_SEPARATOR` and its own identifier (`acme/web:main`, `qualifiedRef`), and
+   * a call naming an item of the level is checked against the mission whether discovery
+   * listed the item yet or not (a branch made since). One of the levels above, containing
+   * this one in the data model. Absent: the identifier alone is the ref. Since SDK 3.2.0.
+   */
+  readonly qualifiedBy?: string;
 }
 
 /**
@@ -94,6 +103,13 @@ export interface LabelSuggestion {
     readonly level: string;
     /** The pattern it would match; absent: given by hand. */
     readonly pattern?: string;
+    /**
+     * A key of `Resource.metadata` the plugin's discovery sets to `true` on the items the
+     * label would be given today (GitHub's `protected` branches): the host shows them with
+     * the suggestion, and gives the label by hand to them when the person adds it. Only on
+     * a label given by hand (no `pattern`). Since SDK 3.2.0.
+     */
+    readonly marked?: string;
   };
   /** Why, one sentence. */
   readonly why: string;

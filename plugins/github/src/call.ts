@@ -23,25 +23,25 @@
  * separators and everything else are percent-encoded by Octokit.
  */
 
-import { isList, type Resource } from '@vaubaan/plugin-sdk';
+import { isList } from '@vaubaan/plugin-sdk';
 
 import { isCiTool, readCiCall, type CiCall } from './ci-call.ts';
-import { EXCLUDED_TOOLS, SERVICE_ID, TOOL } from './identity.ts';
+import { EXCLUDED_TOOLS, TOOL } from './identity.ts';
+import {
+  branchNotHeld,
+  defaultBranchOf,
+  holdsBranch,
+  isFullSha,
+  resolveRepo,
+  type Denied,
+  type GithubScope,
+} from './scope.ts';
 
 /** Tools retired by the risk-model spec §7.2 #1. Refused explicitly, even if a client still names them. */
 const RETIRED_TOOLS: ReadonlySet<string> = new Set(Object.keys(EXCLUDED_TOOLS));
 
 const RETIRED_HINT =
   'tool retired: this gateway does not dispatch, cancel or re-run GitHub workflows — use the deployment tools of the service that hosts the service.';
-
-/** The branch `merge_pull_request` is classified on when the call declares no `base`. */
-export const DEFAULT_MERGE_BASE = 'main';
-
-/** Refusal when the mission holds no GitHub repository at all. */
-export const NO_REPOSITORY_SELECTED = 'no GitHub repository is selected in this mission.';
-
-/** Up to this many repositories a refusal names them ; above, it gives their count. */
-const MAX_REPOSITORIES_NAMED_IN_REFUSAL = 5;
 
 /** Longest value a refusal quotes back. */
 const MAX_QUOTED_LENGTH = 80;
@@ -354,11 +354,11 @@ type NonCiCall = { readonly target: RepoTarget } & (
         | typeof TOOL.listReleases
         | typeof TOOL.listWorkflows;
     }
-  | { readonly tool: typeof TOOL.listCommits; readonly sha: string | undefined }
+  | { readonly tool: typeof TOOL.listCommits; readonly at: GitAt }
   | {
       readonly tool: typeof TOOL.getFileContents;
       readonly path: string;
-      readonly ref: string | undefined;
+      readonly at: GitAt;
     }
   | { readonly tool: typeof TOOL.getCommit; readonly sha: string }
   | {
@@ -431,14 +431,20 @@ type NonCiCall = { readonly target: RepoTarget } & (
   | {
       readonly tool: typeof TOOL.mergePullRequest;
       readonly pullNumber: number;
-      /** The declared base : classified on, then compared with the pull request's real base. */
+      /**
+       * The declared base, the default branch when omitted : classified on, then compared
+       * with the pull request's real base.
+       */
       readonly base: string;
     }
   | {
       readonly tool: typeof TOOL.createRelease;
       readonly tagName: string;
-      /** Where a new tag is put ; not a slice segment. */
-      readonly targetCommitish: string | undefined;
+      /**
+       * Where a new tag is put : a branch the mission holds (the default branch when
+       * omitted), or a commit. Not a slice segment ; sent to GitHub as it is.
+       */
+      readonly from: GitAt;
     }
   | { readonly tool: typeof TOOL.deleteRelease; readonly releaseId: number }
 );
@@ -447,49 +453,32 @@ export type GithubCall =
   /** Account-shaped : not bound to a repository of the mission. */
   { readonly tool: typeof TOOL.searchCode | typeof TOOL.searchIssues } | RepoCall;
 
-export interface Denied {
-  readonly denied: string;
-}
+/** Where a read starts or a release is cut : a branch, or a commit by its full SHA. */
+export type GitAt = { readonly branch: string } | { readonly commit: string };
 
-/** The repository refs (`owner/repo`) of the GitHub resources among `resources`. */
-export function githubRepoRefs(resources: readonly Resource[]): string[] {
-  const out: string[] = [];
-  for (const r of resources) {
-    if (r.service === SERVICE_ID) out.push(r.ref);
-  }
-  return out;
+/** The revision of a `GitAt`, as GitHub receives it. */
+export function revisionOf(at: GitAt): string {
+  return 'branch' in at ? at.branch : at.commit;
 }
 
 /**
- * Refusal for a repository that is not one of the mission's. Names the
- * selected repositories when they are few, so the agent can correct the call.
- */
-export function repositoryNotSelectedMessage(ref: string, missionRepos: readonly string[]): string {
-  if (missionRepos.length === 0) return NO_REPOSITORY_SELECTED;
-  const selected =
-    missionRepos.length <= MAX_REPOSITORIES_NAMED_IN_REFUSAL
-      ? `Selected: ${missionRepos.join(', ')}.`
-      : `${missionRepos.length} repositories are selected.`;
-  return `github repository '${quoted(ref)}' is not selected in this mission. ${selected}`;
-}
-
-/**
- * Read the arguments of one tool call against the repositories of the
- * mission (`owner/repo` refs). Returns the call with every identifier checked
- * by its grammar, or the refusal. `classify` and `execute` both start here.
+ * Read the arguments of one tool call against the account's repository and the
+ * branches shown (`scope.ts`). Returns the call with every identifier checked by its
+ * grammar and every omitted branch resolved to the default one, or the refusal.
+ * `classify` and `execute` both start here.
  */
 export function readGithubCall(
   tool: string,
   args: Readonly<Record<string, unknown>>,
-  missionRepos: readonly string[],
+  scope: GithubScope,
 ): GithubCall | Denied {
   if (RETIRED_TOOLS.has(tool)) return { denied: RETIRED_HINT };
 
   // Global searches — not repo-scoped, so no resource lookup.
   if (tool === TOOL.searchCode || tool === TOOL.searchIssues) return { tool };
 
-  // Every other tool needs `owner` + `repo` and must resolve to a resource.
-  const target = resolveRepo(args, missionRepos);
+  // Every other tool needs `owner` + `repo`, the account's repository.
+  const target = resolveRepo(args, scope);
   if ('denied' in target) return target;
   if (isCiTool(tool)) return readCiCall(tool, args, target);
 
@@ -503,17 +492,17 @@ export function readGithubCall(
       return { tool, target };
 
     case TOOL.listCommits: {
-      const sha = optional(args.sha, revision);
-      if (sha === null) return denied(tool, notARevision('sha', args.sha));
-      return { tool, target, sha };
+      const at = readAt(args.sha, 'sha', scope, target);
+      if ('denied' in at) return denied(tool, at.denied);
+      return { tool, target, at };
     }
     case TOOL.getFileContents: {
       if (!isGiven(args.path)) return denied(tool, "requires 'path'");
       const path = repoPath(args.path);
       if (path === null) return denied(tool, notACanonicalPath(args.path));
-      const ref = optional(args.ref, revision);
-      if (ref === null) return denied(tool, notARevision('ref', args.ref));
-      return { tool, target, path, ref };
+      const at = readAt(args.ref, 'ref', scope, target);
+      if ('denied' in at) return denied(tool, at.denied);
+      return { tool, target, path, at };
     }
     case TOOL.getCommit: {
       if (!isGiven(args.sha)) return denied(tool, "requires 'sha'");
@@ -608,6 +597,10 @@ export function readGithubCall(
       if (!isGiven(args.branch)) return denied(tool, "requires 'branch'");
       const branch = branchName(args.branch);
       if (branch === null) return denied(tool, notABranch(args.branch));
+      // `branch-protection[B]` is no branch segment : the branch is checked here.
+      if (!holdsBranch(scope, target, branch)) {
+        return denied(tool, branchNotHeld(target, branch, 'protects').denied);
+      }
       return { tool, target, branch };
     }
     case TOOL.createBranch: {
@@ -657,10 +650,12 @@ export function readGithubCall(
       // The declared base selects the risk class (`merge-protected` covers
       // `branch[main|master|...].merge-into.W`) ; GitHub never receives it, so
       // the dispatcher reads the pull request and refuses the merge when its
-      // real base is another branch.
-      const base = optional(args.base, branchName);
-      if (base === null) return denied(tool, notABranch(args.base));
-      return { tool, target, pullNumber, base: base ?? DEFAULT_MERGE_BASE };
+      // real base is another branch. Omitted, it is the default branch.
+      const declared = optional(args.base, branchName);
+      if (declared === null) return denied(tool, notABranch(args.base));
+      const base = declared ?? defaultBranchOf(scope, target, 'base');
+      if (typeof base !== 'string') return denied(tool, base.denied);
+      return { tool, target, pullNumber, base };
     }
     case TOOL.createRelease: {
       if (!isGiven(args.tag_name)) return denied(tool, "requires 'tag_name'");
@@ -668,11 +663,14 @@ export function readGithubCall(
       if (tag === null) {
         return denied(tool, `tag_name '${quoted(args.tag_name)}' is not a tag name`);
       }
-      const targetCommitish = optional(args.target_commitish, revision);
-      if (targetCommitish === null) {
-        return denied(tool, notARevision('target_commitish', args.target_commitish));
+      // The release is cut from a branch the mission holds (the default one when
+      // omitted), or from a commit : `release.W` names no branch, so it is checked here.
+      const from = readAt(args.target_commitish, 'target_commitish', scope, target);
+      if ('denied' in from) return denied(tool, from.denied);
+      if ('branch' in from && !holdsBranch(scope, target, from.branch)) {
+        return denied(tool, branchNotHeld(target, from.branch, 'cuts the release from').denied);
       }
-      return { tool, target, tagName: tag, targetCommitish };
+      return { tool, target, tagName: tag, from };
     }
     case TOOL.deleteRelease: {
       const releaseId = positiveInteger(args.release_id);
@@ -685,23 +683,27 @@ export function readGithubCall(
 }
 
 /**
- * `owner` + `repo` as one of the mission's repositories. Both must be
- * well-formed names on their own : `owner: 'a/b', repo: 'c'` never stands for
- * a resource `a/b/c`, and neither can hold a dot segment.
+ * An optional revision a call reads or cuts from : a full commit SHA names a commit, a
+ * branch name a branch (checked by the host on the slice, or here for a release), and an
+ * omitted one the default branch. A tag, a short SHA or `HEAD~2` is refused : the
+ * gateway cannot tell which branch it is on.
  */
-function resolveRepo(
-  args: Readonly<Record<string, unknown>>,
-  missionRepos: readonly string[],
-): RepoTarget | Denied {
-  const { owner, repo } = args;
-  if (typeof owner !== 'string' || owner === '' || typeof repo !== 'string' || repo === '') {
-    return { denied: "requires string 'owner' and 'repo'" };
+function readAt(
+  value: unknown,
+  argument: string,
+  scope: GithubScope,
+  target: RepoTarget,
+): GitAt | Denied {
+  if (!isGiven(value)) {
+    const branch = defaultBranchOf(scope, target, argument);
+    return typeof branch === 'string' ? { branch } : branch;
   }
-  const ref = `${owner}/${repo}`;
-  if (ownerName(owner) === null || repoName(repo) === null || !missionRepos.includes(ref)) {
-    return { denied: repositoryNotSelectedMessage(ref, missionRepos) };
-  }
-  return { owner, repo, ref };
+  if (typeof value === 'string' && isFullSha(value)) return { commit: value };
+  const branch = branchName(value);
+  if (branch !== null) return { branch };
+  return {
+    denied: `'${argument}' must be a branch name or a full commit SHA, got '${quoted(value)}'`,
+  };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

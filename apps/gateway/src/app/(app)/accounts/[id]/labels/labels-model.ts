@@ -16,6 +16,25 @@ export interface ItemView {
   readonly id: string;
   readonly ref: string;
   readonly name: string;
+  /**
+   * The marks of the plugin's suggestions discovery set on it (`LabelSuggestion.label.
+   * marked`: GitHub's `protected`). Absent: none.
+   */
+  readonly marks?: readonly string[];
+}
+
+/** The marks the plugin's suggestions read, set on an item's metadata (`true`). Pure. */
+export function marksOf(
+  suggestions: readonly PathSuggestion[],
+  metadata: Readonly<Record<string, unknown>> | null,
+): string[] {
+  return suggestions.flatMap((suggestion) =>
+    'label' in suggestion &&
+    suggestion.label.marked !== undefined &&
+    metadata?.[suggestion.label.marked] === true
+      ? [suggestion.label.marked]
+      : [],
+  );
 }
 
 /** A label of the account, as the editors read it (a slice of the server's `LabelView`). */
@@ -175,6 +194,11 @@ export interface LabelSuggestionView {
   readonly level: string;
   readonly pattern: string | null;
   readonly why: string;
+  /**
+   * Given by hand to the items discovery marks (`marked`): those items today, the ones
+   * "Add" gives it to. `null`: a suggestion by pattern, or by hand to items the person ticks.
+   */
+  readonly today: readonly ItemView[] | null;
 }
 
 /** A rule the plugin suggests that the account does not have yet, as the rules step shows it. */
@@ -194,20 +218,22 @@ export interface RuleSuggestionView {
 export function labelSuggestions(
   suggestions: readonly PathSuggestion[],
   labels: readonly Pick<LabelLine, 'name'>[],
+  items: readonly ItemView[] = [],
 ): LabelSuggestionView[] {
   const have = new Set(labels.map((label) => label.name));
-  return suggestions.flatMap((suggestion) =>
-    'label' in suggestion && !have.has(suggestion.label.name)
-      ? [
-          {
-            name: suggestion.label.name,
-            level: suggestion.label.level,
-            pattern: suggestion.label.pattern ?? null,
-            why: suggestion.why,
-          },
-        ]
-      : [],
-  );
+  return suggestions.flatMap((suggestion) => {
+    if (!('label' in suggestion) || have.has(suggestion.label.name)) return [];
+    const mark = suggestion.label.marked;
+    return [
+      {
+        name: suggestion.label.name,
+        level: suggestion.label.level,
+        pattern: suggestion.label.pattern ?? null,
+        why: suggestion.why,
+        today: mark === undefined ? null : items.filter((item) => item.marks?.includes(mark)),
+      },
+    ];
+  });
 }
 
 /**

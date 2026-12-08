@@ -22,13 +22,15 @@ import {
 } from '@vaubaan/gateway-core';
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 
+import { reachesLater } from './later-items';
 import { classifyAccountOf } from './resource-stage';
 
 /** The holdings of one account of the mission, each with its refs and its accepted risks. */
 export function holdingsToJudge(
-  ctx: Pick<MissionContext, 'holdings' | 'resources' | 'policy'>,
+  ctx: Pick<MissionContext, 'holdings' | 'resources' | 'policy' | 'accounts'>,
   accountId: string,
 ): HoldingToJudge[] {
+  const hostsInstance = ctx.accounts.some((a) => a.id === accountId && a.hosts_instance === true);
   const refOf = new Map(ctx.resources.map((r) => [r.id, r.ref]));
   return ctx.holdings
     .filter((holding) => holding.account_id === accountId)
@@ -41,6 +43,9 @@ export function holdingsToJudge(
         return ref === undefined ? [] : [ref];
       }),
       path_label: holding.label?.on_path === true ? holding.label.name : null,
+      ...(holding.label?.pattern && !hostsInstance
+        ? { reaches_later: reachesLater(holding.label.pattern) }
+        : {}),
       accepted_risks: ctx.policy
         .filter((entry) => entry.holding_id === holding.id)
         .map((entry) => entry.risk_id),

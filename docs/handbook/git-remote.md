@@ -48,6 +48,10 @@ plugin: [services/github](services/github.md).
   a mission without an account on it is refused by the resource stage,
   audited like any call. `repositoryOf` receives the path after the service
   segment, `.git` removed.
+- A GitHub mission holds branches (`owner/repo:branch`, GitHub 6.0.0): the remote
+  is served for a repository when the mission holds a branch of it (`topRefOf`
+  in `git/scope.ts` and the kit's remotes), and each pushed ref is judged on its
+  branch; a tag push names a commit and is repository-wide (risk model §7.4).
 
 ## Traps
 

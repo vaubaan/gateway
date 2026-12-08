@@ -1,21 +1,36 @@
 /**
- * What the `github` plugin declares on its paths (SDK 3.0, ADR
- * a-plugin-declares-levels-labels-and-rule-names-on-its-paths).
+ * What the `github` plugin declares on its paths (SDK 3.2, ADR
+ * a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-08
+ * "GitHub granted by branch").
  *
- * The levels are those of the paths today: a repository, the branches in it. A mission
- * ticks repositories, which the owner labels by name or by hand. GitHub gives no
- * environment word with an effect here: protected and working branches are told apart
- * by two permissions of the catalog. The grant moving to the branch level, and branch
- * protection as a service label, come with the labels' lot 4.
+ * An account is one repository; a mission ticks its branches, which the owner labels by
+ * name pattern (`feat/*`) or by hand. A branch's name is unique only inside its
+ * repository, so its ref is qualified by it (`acme/web:main`), and a call naming a branch
+ * made since the last discovery is still checked: a label held now and later reaches it
+ * when its pattern matches the name. GitHub has no environment word with an effect here;
+ * its branch protection is suggested as a label, given by hand to the branches GitHub
+ * protects today, never applied.
  */
 import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
+
+/** The key of a branch's metadata set by discovery when GitHub protects it. */
+export const PROTECTED_MARK = 'protected';
+
+/** The key of a branch's metadata set by discovery on the repository's default branch. */
+export const DEFAULT_BRANCH_MARK = 'default';
 
 export const githubPaths: PathsDeclaration = {
   levels: [
     { entity: 'repo', word: { one: 'repository', other: 'repositories' } },
-    { entity: 'branch', word: { one: 'branch', other: 'branches' } },
+    { entity: 'branch', word: { one: 'branch', other: 'branches' }, qualifiedBy: 'repo' },
   ],
-  grant: ['repo'],
-  userLabels: [{ level: 'repo', pattern: { on: 'identifier', example: 'acme/*' }, byHand: true }],
-  ruleCanName: ['repo'],
+  grant: ['branch'],
+  userLabels: [{ level: 'branch', pattern: { on: 'name', example: 'feat/*' }, byHand: true }],
+  ruleCanName: ['branch'],
+  suggest: [
+    {
+      label: { name: 'protected', level: 'branch', marked: PROTECTED_MARK },
+      why: 'A label for the branches GitHub protects today, so a rule can keep them apart from the working ones.',
+    },
+  ],
 };

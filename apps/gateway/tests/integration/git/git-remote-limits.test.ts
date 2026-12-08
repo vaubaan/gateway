@@ -10,7 +10,7 @@ import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { serializeSecret } from '../../../src/server/accounts';
+import { createGithubAccount, syncGithubBranches } from '../../support/accounts/github';
 import type { AuditCallRecord } from '../../../src/server/store';
 import { line, TEST_PUBLIC_URL, type IssuedMission } from '../../support/execution/testing';
 import {
@@ -121,15 +121,14 @@ describe('a token account (fine-grained personal access token)', () => {
     rig.host.acceptToken(pat, { contents: 'write' });
     const { store } = rig.root;
     // Another GitHub account of Ada: the same repository, a token instead of the App.
-    const tokenAccount = await store.accounts.create({
-      service: 'github',
+    const tokenAccount = await createGithubAccount(store, {
       owner: { kind: 'user', id: rig.ada.id },
       displayName: 'acme-token',
-      credential: serializeSecret({ kind: 'api-key', fields: { token: pat }, metadata: {} }),
+      token: pat,
+      repository: REPOSITORY,
     });
-    await store.accounts.syncDiscoveredResources(tokenAccount.id, [
-      { ref: REPOSITORY, displayName: REPOSITORY, serviceLabel: null },
-    ]);
+    // The branch the push creates, by name: no label reaches a later branch here.
+    await syncGithubBranches(store, tokenAccount.id, REPOSITORY, ['main', 'feature/pat']);
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Token account',
       accounts: [{ account_id: tokenAccount.id, trust_levels: DEVELOPER_TRUST_LEVELS }],
@@ -240,7 +239,7 @@ describe('one execution surface', () => {
     expect(rig.root.git.door.admission).toBe(rig.root.execution.door.admission);
   });
 
-  it('the catalog gives the remote of each repository', async () => {
+  it('the catalog gives the remote of the repository on each branch', async () => {
     const mission = await rig.mission({ trustLevels: DEVELOPER_TRUST_LEVELS });
     const response = await rig.root.execution.handlers.catalog(
       new Request(`${TEST_PUBLIC_URL}/mcp/catalog`, {
@@ -253,7 +252,7 @@ describe('one execution surface', () => {
     const github = catalog.accounts.find((c) => c.service === 'github');
     expect(github?.resources).toEqual([
       expect.objectContaining({
-        ref: REPOSITORY,
+        ref: `${REPOSITORY}:main`,
         git_remote: `${TEST_PUBLIC_URL}/git/github/${REPOSITORY}.git`,
       }),
     ]);

@@ -20,7 +20,7 @@ import { mockFetch, type MockFetch, refusalText } from '@vaubaan/plugin-sdk/test
 
 import { classifyGithub } from '../../src/classify.ts';
 import { githubPlugin } from '../../src/index.ts';
-import { appRepo, accountCtx, executeCtx } from './fixtures.ts';
+import { accountCtx, branchesOf, executeCtx, repoCredential } from './fixtures.ts';
 
 const API = 'https://api.github.com';
 const R = '/repos/acme/app';
@@ -28,6 +28,15 @@ const base = { owner: 'acme', repo: 'app' };
 const enc = encodeURIComponent;
 
 const LONG = 'x'.repeat(5000);
+
+/**
+ * The branches the mission holds: the default one, and every branch name a position of
+ * kind `branch` accepts, so a branch checked against the mission (its protection, a
+ * release cut from it) is refused only by its grammar.
+ */
+const HELD = branchesOf(
+  'main a/b %2e%2e %2f feature/x release-1.2 fix/issue-12_b user@topic été'.split(' '),
+).concat(branchesOf(['dependabot/npm_and_yarn/lodash-4.17.21']));
 
 /** The values every identifier position is fed. */
 const HOSTILE: readonly string[] = [
@@ -141,7 +150,7 @@ const POSITIONS: readonly Position[] = [
     tool: 'github__get_file_contents',
     args: (v) => ({ ...base, path: 'a.ts', ref: v }),
     paths: () => [`${R}/contents/a.ts`],
-    sent: (v, requests) => expect(requests[0]!.query).toEqual(v === '' ? {} : { ref: v }),
+    sent: (v, requests) => expect(requests[0]!.query).toEqual({ ref: v === '' ? 'main' : v }),
   },
   {
     name: 'list_commits.sha',
@@ -149,7 +158,7 @@ const POSITIONS: readonly Position[] = [
     tool: 'github__list_commits',
     args: (v) => ({ ...base, sha: v }),
     paths: () => [`${R}/commits`],
-    sent: (v, requests) => expect(requests[0]!.query).toEqual(v === '' ? {} : { sha: v }),
+    sent: (v, requests) => expect(requests[0]!.query).toEqual({ sha: v === '' ? 'main' : v }),
   },
   {
     name: 'get_commit.sha',
@@ -327,8 +336,7 @@ const POSITIONS: readonly Position[] = [
     tool: 'github__create_release',
     args: (v) => ({ ...base, tag_name: 'v1.0.0', target_commitish: v }),
     paths: () => [`${R}/releases`],
-    sent: (v, requests) =>
-      expect(lastJson(requests).target_commitish).toBe(v === '' ? undefined : v),
+    sent: (v, requests) => expect(lastJson(requests).target_commitish).toBe(v === '' ? 'main' : v),
   },
   {
     name: 'add_labels.labels',
@@ -405,7 +413,7 @@ async function run(
   const fetch = openFetch();
   try {
     // Declined by the executor (an `isError` result) or failed at the service (a throw).
-    const result = await githubPlugin.execute(executeCtx(fetch), tool, args);
+    const result = await githubPlugin.execute(executeCtx(fetch, HELD), tool, args);
     return { fetch, failed: result.isError === true };
   } catch {
     return { fetch, failed: true };
@@ -424,7 +432,7 @@ describe('identifier positions — classify and execute agree on every hostile v
       for (const value of HOSTILE) {
         const at = label(value);
         const args = position.args(value);
-        const outcome = classifyGithub(position.tool, args, [appRepo]);
+        const outcome = classifyGithub(position.tool, args, HELD);
         const accepted = 'slices' in outcome;
         expect(accepted, at).toBe(ACCEPTED[position.kind].includes(value));
 
@@ -461,7 +469,7 @@ describe('identifier positions — numbers', () => {
       const args = { ...base, pull_number: value };
       for (const tool of ['github__get_pull_request', 'github__merge_pull_request']) {
         const at = `${tool} ${label(value)}`;
-        expect(classifyGithub(tool, args, [appRepo]), at).toHaveProperty('denied');
+        expect(classifyGithub(tool, args, HELD), at).toHaveProperty('denied');
         const { fetch, failed } = await run(tool, args);
         expect(failed, at).toBe(true);
         expect(fetch.calls, at).toHaveLength(0);
@@ -487,7 +495,7 @@ describe('identifier positions — numbers', () => {
       ] as const) {
         const at = `${key} ${label(value)}`;
         const args = { ...base, [key]: value };
-        expect(classifyGithub(tool, args, [appRepo]), at).toHaveProperty('denied');
+        expect(classifyGithub(tool, args, HELD), at).toHaveProperty('denied');
         const { fetch, failed } = await run(tool, args);
         expect(failed, at).toBe(true);
         expect(fetch.calls, at).toHaveLength(0);
@@ -508,14 +516,22 @@ describe('identifier positions — numbers', () => {
 describe('identifier positions — what a legitimate value still reaches', () => {
   test('a dotted repository, the `.github` repository, an enterprise-managed owner are repositories like another', async () => {
     for (const ref of ['acme/my.repo', 'acme/.github', 'acme_corp/app-2']) {
-      const resources = [{ service: 'github', ref, displayName: ref }];
+      const account = { fields: { repository: ref } };
       const slash = ref.indexOf('/');
       const args = { owner: ref.slice(0, slash), repo: ref.slice(slash + 1) };
-      expect(classifyGithub('github__list_branches', args, resources), ref).toHaveProperty(
+      expect(classifyGithub('github__list_branches', args, [], account), ref).toHaveProperty(
         'slices',
       );
       const fetch = openFetch();
-      await githubPlugin.execute(executeCtx(fetch, resources), 'github__list_branches', args);
+      const credential = {
+        ...repoCredential,
+        fields: { ...repoCredential.fields, repository: ref },
+      };
+      await githubPlugin.execute(
+        executeCtx(fetch, [], { credential }),
+        'github__list_branches',
+        args,
+      );
       expect(
         sentTo(fetch).map((r) => r.path),
         ref,
@@ -534,10 +550,9 @@ describe('identifier positions — what a legitimate value still reaches', () =>
       'été',
     ]) {
       const args = { ...base, branch };
-      expect(
-        classifyGithub('github__get_branch_protection', args, [appRepo]),
-        branch,
-      ).toHaveProperty('slices');
+      expect(classifyGithub('github__get_branch_protection', args, HELD), branch).toHaveProperty(
+        'slices',
+      );
       const { fetch } = await run('github__get_branch_protection', args);
       expect(
         sentTo(fetch).map((r) => r.path),
@@ -556,7 +571,7 @@ describe('identifier positions — what a legitimate value still reaches', () =>
       'src/[id]/page.tsx',
     ]) {
       const args = { ...base, path };
-      expect(classifyGithub('github__get_file_contents', args, [appRepo]), path).toHaveProperty(
+      expect(classifyGithub('github__get_file_contents', args, HELD), path).toHaveProperty(
         'slices',
       );
       const { fetch } = await run('github__get_file_contents', args);
@@ -570,7 +585,7 @@ describe('identifier positions — what a legitimate value still reaches', () =>
   test('a legitimate revision is accepted and sent as it is', async () => {
     for (const sha of ['HEAD~2', 'main^', 'v1.2.3', 'refs/tags/v1.2.3', '9f30f15']) {
       const args = { ...base, sha };
-      expect(classifyGithub('github__get_commit', args, [appRepo]), sha).toHaveProperty('slices');
+      expect(classifyGithub('github__get_commit', args, HELD), sha).toHaveProperty('slices');
       const { fetch } = await run('github__get_commit', args);
       expect(
         sentTo(fetch).map((r) => r.path),
@@ -583,9 +598,7 @@ describe('identifier positions — what a legitimate value still reaches', () =>
     for (const workflowId of ['ci.yml', 'build and test.yaml', 12345]) {
       const at = label(workflowId);
       const args = { ...base, workflow_id: workflowId };
-      expect(classifyGithub('github__list_workflow_runs', args, [appRepo]), at).toHaveProperty(
-        'slices',
-      );
+      expect(classifyGithub('github__list_workflow_runs', args, HELD), at).toHaveProperty('slices');
       const { fetch } = await run('github__list_workflow_runs', args);
       expect(
         sentTo(fetch).map((r) => r.path),
@@ -596,7 +609,7 @@ describe('identifier positions — what a legitimate value still reaches', () =>
 
   test('a pull request from a fork names its head `owner:branch`', async () => {
     const args = { ...base, title: 't', head: 'contributor:feature/x', base: 'main' };
-    expect(classifyGithub('github__create_pull_request', args, [appRepo])).toHaveProperty('slices');
+    expect(classifyGithub('github__create_pull_request', args, HELD)).toHaveProperty('slices');
     const { fetch, failed } = await run('github__create_pull_request', args);
     expect(failed).toBe(false);
     expect(lastJson(sentTo(fetch)).head).toBe('contributor:feature/x');
@@ -609,7 +622,7 @@ describe('identifier positions — more refusals, by classify and by execute ali
     args: Record<string, unknown>,
     at?: string,
   ): Promise<void> => {
-    expect(classifyGithub(tool, args, [appRepo]), at).toHaveProperty('denied');
+    expect(classifyGithub(tool, args, HELD), at).toHaveProperty('denied');
     const { fetch, failed } = await run(tool, args);
     expect(failed, at).toBe(true);
     expect(fetch.calls, at).toHaveLength(0);
@@ -752,17 +765,18 @@ describe('identifier positions — more refusals, by classify and by execute ali
 });
 
 describe('identifier positions — the account', () => {
-  test('discovery lists only repositories a call can name', async () => {
+  test('discovery lists only branches a call can name', async () => {
     const fetch = mockFetch([
+      { method: 'GET', url: `${API}${R}`, body: { full_name: 'acme/app', default_branch: 'main' } },
       {
         method: 'GET',
-        url: (url) => url.startsWith(`${API}/user/repos?`),
+        url: (url) => url.startsWith(`${API}${R}/branches?`),
         body: [
-          { full_name: 'acme/app' },
-          { full_name: 'acme/.github' },
-          { full_name: 'acme/..' },
-          { full_name: 'acme/a/b' },
-          { full_name: 'acme' },
+          { name: 'main' },
+          { name: 'feature/.x' },
+          { name: 'a..b' },
+          { name: 'refs/heads/x' },
+          { name: 'feature/x' },
         ],
       },
     ]);
@@ -773,8 +787,10 @@ describe('identifier positions — the account', () => {
       warn: (message: string) => void warnings.push(message),
       error: () => undefined,
     };
-    const resources = await githubPlugin.discoverResources(accountCtx(fetch, { logger }));
-    expect(resources.map((r) => r.ref)).toEqual(['acme/app', 'acme/.github']);
+    const resources = await githubPlugin.discoverResources(
+      accountCtx(fetch, { credential: repoCredential, logger }),
+    );
+    expect(resources.map((r) => r.ref)).toEqual(['acme/app:main', 'acme/app:feature/x']);
     expect(warnings).toHaveLength(3);
   });
 });

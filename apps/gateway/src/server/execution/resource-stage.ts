@@ -57,6 +57,7 @@ import { splitToolName, type Slice } from '@vaubaan/shared';
 
 import { isRetiredWay, retiredWayReason } from '../accounts/mapping';
 import type { AccountsRepo } from '../store';
+import { qualifiedReading } from './later-items';
 import { missionResourceOf } from './mission-context';
 
 export interface ResourceStageDeps {
@@ -177,6 +178,8 @@ type AccountReading =
   | { readonly kind: 'named'; readonly resource: MissionResource | null }
   /** The call names a resource this account holds that the mission does not reach. */
   | { readonly kind: 'foreign'; readonly ref: string }
+  /** The call names an item no one can check (`later-items.ts`): refused with `reason`. */
+  | { readonly kind: 'unchecked'; readonly reason: string }
   /** The call names nothing of this account; `resource` is its only one, if so. */
   | { readonly kind: 'none'; readonly resource: MissionResource | null };
 
@@ -219,13 +222,18 @@ export function createResourceStage(deps: ResourceStageDeps): ResourceStage {
     account: MissionAccount,
     own: Pool,
     shown: Pool,
+    ctx: MissionContext,
   ): AccountReading {
     const allowedRefs = new Set(own.allowed.map((r) => r.ref));
     const knownRefs = new Set(own.known.map((r) => r.ref));
     const only = own === shown && own.allowed.length === 1 ? (own.allowed[0] ?? null) : null;
+    const qualified = (slices: readonly Slice[]) =>
+      qualifiedReading({ paths: plugin.paths, slices, account, ctx, ...own });
 
     const narrow = classifySafely(plugin, call, shown.allowed, account);
     if ('slices' in narrow) {
+      const items = qualified(narrow.slices);
+      if (items !== null) return items;
       const cited = citedRefs(narrow.slices, knownRefs);
       const foreign = cited.find((ref) => !allowedRefs.has(ref));
       if (foreign !== undefined) return { kind: 'foreign', ref: foreign };
@@ -238,6 +246,8 @@ export function createResourceStage(deps: ResourceStageDeps): ResourceStage {
     if (shown.known.some((r) => !shown.allowed.some((a) => a.ref === r.ref))) {
       const wide = classifySafely(plugin, call, shown.known, account);
       if ('slices' in wide) {
+        const items = qualified(wide.slices);
+        if (items !== null && items.kind !== 'named') return items;
         const foreign = citedRefs(wide.slices, knownRefs).find((ref) => !allowedRefs.has(ref));
         if (foreign !== undefined) return { kind: 'foreign', ref: foreign };
       }
@@ -287,7 +297,8 @@ export function createResourceStage(deps: ResourceStageDeps): ResourceStage {
         if (unavailable) return { ok: false, reason: unavailable };
         if (account.rule_broken !== undefined) return { ok: false, reason: account.rule_broken };
         const pool = await poolOf(account, ctx);
-        const reading = read(plugin, call, account, pool, pool);
+        const reading = read(plugin, call, account, pool, pool, ctx);
+        if (reading.kind === 'unchecked') return { ok: false, reason: reading.reason };
         if (reading.kind === 'foreign') {
           return notInMission(reading.ref, account, allowedOn(ctx, account));
         }
@@ -311,8 +322,17 @@ export function createResourceStage(deps: ResourceStageDeps): ResourceStage {
       };
       const readings = candidates.map((account, index) => ({
         account,
-        reading: read(plugin, call, account, pools[index] ?? { allowed: [], known: [] }, shown),
+        reading: read(
+          plugin,
+          call,
+          account,
+          pools[index] ?? { allowed: [], known: [] },
+          shown,
+          ctx,
+        ),
       }));
+      const unchecked = readings.find(({ reading }) => reading.kind === 'unchecked')?.reading;
+      if (unchecked?.kind === 'unchecked') return { ok: false, reason: unchecked.reason };
       if (asked !== undefined) {
         const elsewhere = readings.find(
           ({ account, reading }) => account.id !== asked.id && reading.kind !== 'none',

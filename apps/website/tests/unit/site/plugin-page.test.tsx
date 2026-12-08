@@ -191,7 +191,7 @@ describe('the Markdown twin', () => {
     const rows = [...md.matchAll(/^### (.+)$/gm)].map((m) => m[1]);
     expect(rows).toEqual(MAP_ROWS.map((row) => ROW_WORDS[row]));
     expect(md).toMatch(
-      /^ {4}- `repo` \(1; the resource; carries the environment, in the model only\) — /m,
+      /^ {6}- `branch` \(1 n \*; the resource; carries the environment, in the model only\) — /m,
     );
     expect(md).toMatch(
       /^- Read: Read code, branches, commits, files `github\.read-code` — .+ Careful: yes · [\d,]+ a day · Trusting: yes · [\d,]+ a day · Autonomous: yes · [\d,]+ a day\.$/m,

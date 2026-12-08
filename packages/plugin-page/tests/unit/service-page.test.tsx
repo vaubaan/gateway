@@ -238,16 +238,16 @@ describe('1 · the model', () => {
     for (const entity of github.dataModel.planes.flatMap((p) => p.entities)) {
       expect(model, entity.name).toContain(`${entity.name}`);
     }
-    // The repository is ticked and labelled by a person: highlighted, its outline dashed (no
+    // The branch is ticked and labelled by a person: highlighted, its outline dashed (no
     // permission of GitHub names a label), no tag.
-    expect(model).toMatch(/class="pp-bx res envlike[^"]*"><div class="pp-hd"><b>repo<\/b>/);
+    expect(model).toMatch(/class="pp-bx res envlike[^"]*"><div class="pp-hd"><b>branch<\/b>/);
     expect(model).toContain('<span class="pp-lbl">Resource</span>');
     // search is a root beside the resource, not inside it.
     expect(model).toMatch(
       /<div class="pp-root"><div class="pp-bx[^"]*"><div class="pp-hd"><b>search<\/b>/,
     );
-    // The branch carries no label until branches become a level of their own.
-    expect(model).toMatch(/class="pp-bx"><div class="pp-hd"><b>branch<\/b>/);
+    // The repository holds the branches: no resource of its own (an account is one).
+    expect(model).toMatch(/class="pp-bx"><div class="pp-hd"><b>repo<\/b>/);
     expect(words(model)).toContain('carries the environment, in the model only');
   });
 

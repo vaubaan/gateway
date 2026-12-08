@@ -13,9 +13,9 @@
 
 import { Octokit } from '@octokit/rest';
 import {
+  CredentialRefusal,
   ExecutorRefusal,
   UpstreamAuthError,
-  UpstreamProtocolError,
   declining,
   httpJson,
   isList,
@@ -29,16 +29,18 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import { GITHUB_API_BASE, HTTP_FORBIDDEN, githubApiHeaders } from './api.ts';
-import { githubRepoRefs, readGithubCall, repoFullName, type GithubCall } from './call.ts';
+import { branchName, readGithubCall, type GithubCall, type RepoTarget } from './call.ts';
 import { fetchGithubRepository, githubRepositoryOf, githubTokenOf } from './credential.ts';
 import { isGitTool } from './git-call.ts';
 import { executeGit } from './git-remote.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
 import { readJobLogs } from './job-logs.ts';
 import { dispatchGithubTool, type OctokitLike } from './octokit-dispatch.ts';
+import { DEFAULT_BRANCH_MARK, PROTECTED_MARK } from './paths.ts';
 import { isMissingPermissionRefusal, missingPermissionSentence } from './permissions.ts';
+import { branchRefOf, githubScopeOf, NOT_ONE_REPOSITORY } from './scope.ts';
 
-/** Repositories per page and page cap of `discoverResources` (GitHub maxes `per_page` at 100). */
+/** Branches per page and page cap of `discoverResources` (GitHub maxes `per_page` at 100). */
 export const DISCOVERY_PAGE_SIZE = 100;
 export const DISCOVERY_MAX_PAGES = 10;
 
@@ -61,9 +63,9 @@ async function executeRead(
   tool: string,
   args: Readonly<Record<string, unknown>>,
 ): Promise<McpToolResult> {
-  // The reader the classifier used, over the same mission resources : the
+  // The reader the classifier used, over the same mission branches : the
   // call that runs is the call that was classified, or nothing runs.
-  const call = readGithubCall(tool, args, githubRepoRefs(ctx.resources));
+  const call = readGithubCall(tool, args, githubScopeOf(githubRepositoryOf(ctx), ctx.resources));
   if ('denied' in call) throw new ExecutorRefusal(refusalOf(tool, call.denied));
   try {
     return await send(ctx, call, args, githubTokenOf(ctx));
@@ -126,99 +128,62 @@ function refusalOf(tool: string, denied: string): string {
 }
 
 /**
- * Resources of the account : its one repository (`GET /repos/{owner}/{repo}`,
- * named on the connect form), never hidden — the owner named it. An account
- * made before the form asked for it (2026-11-16) keeps the former listing
- * until it is reconnected (`discoverListedRepositories`).
+ * Resources of the account : the branches of its one repository (named on the connect
+ * form), `GET /repos/{owner}/{repo}` for the default branch then
+ * `GET /repos/{owner}/{repo}/branches`, paged by `DISCOVERY_PAGE_SIZE` up to
+ * `DISCOVERY_MAX_PAGES`. Each is `owner/repo:branch` (`paths.ts`), named by its branch,
+ * its metadata marking the default branch and the ones GitHub protects (the suggested
+ * label `protected` reads that mark). An account that names no repository is refused
+ * with `NOT_ONE_REPOSITORY` : its owner reconnects it. An answer that is not a list is
+ * GitHub's failure (`UpstreamProtocolError`), not a repository without branches.
  */
 export async function discoverGithubResources(ctx: AccountContext): Promise<readonly Resource[]> {
   const named = githubRepositoryOf(ctx);
-  if (named === null) return discoverListedRepositories(ctx);
+  if (named === null) throw new CredentialRefusal(`GitHub: ${NOT_ONE_REPOSITORY}`);
   const repository = await fetchGithubRepository(ctx, named);
-  const resource = resourceOf(repository, false);
-  if (resource === null) {
-    throw new UpstreamProtocolError(
-      `github: repository ${named.ref} answered without an owner/repo full_name`,
-    );
-  }
-  // GitHub answers the canonical spelling (case, a renamed repository) ; the
-  // owner named the repository, so it is never hidden from new missions.
-  return [{ ...resource, hiddenByDefault: false }];
-}
-
-/**
- * The former discovery, kept for an account without a named repository : one
- * `Resource` per repository the token reaches (`GET /user/repos`, a bare list), paged by
- * `DISCOVERY_PAGE_SIZE` up to `DISCOVERY_MAX_PAGES`. The owner labels the
- * environment later. A public repository the token most likely cannot act on
- * is marked `hiddenByDefault` (`hiddenByDefault` below). An answer that is not a
- * list is GitHub's failure (`UpstreamProtocolError`), not an account without
- * repositories.
- */
-async function discoverListedRepositories(ctx: AccountContext): Promise<readonly Resource[]> {
-  const token = githubTokenOf(ctx);
-  const fineGrained = token.startsWith(FINE_GRAINED_PREFIX);
-  const headers = githubApiHeaders(token);
+  const defaultBranch =
+    typeof repository.default_branch === 'string' ? repository.default_branch : null;
+  const headers = githubApiHeaders(githubTokenOf(ctx));
+  const base = `${GITHUB_API_BASE}/repos/${encodeURIComponent(named.owner)}/${encodeURIComponent(named.repo)}/branches`;
   const out: Resource[] = [];
   for (let page = 1; page <= DISCOVERY_MAX_PAGES; page++) {
-    const url = `${GITHUB_API_BASE}/user/repos?per_page=${DISCOVERY_PAGE_SIZE}&page=${page}`;
-    const repositories = await httpJson(ctx, { url, headers }, isList);
-    for (const repository of repositories) {
-      const resource = resourceOf(repository, fineGrained);
+    const url = `${base}?per_page=${DISCOVERY_PAGE_SIZE}&page=${page}`;
+    const branches = await httpJson(ctx, { url, headers }, isList);
+    for (const branch of branches) {
+      const resource = branchResourceOf(named, branch, defaultBranch);
       if (resource !== null) {
         out.push(resource);
         continue;
       }
-      // A name the reader of the calls would refuse is of no use to a
-      // mission : it is left out, and said, instead of listing a resource no
-      // call can name.
-      ctx.logger?.warn('github: repository left out, its name is not owner/repo', {
-        full_name: String(isRecord(repository) ? repository.full_name : repository).slice(0, 200),
+      // A name the reader of the calls would refuse is of no use to a mission : it is
+      // left out, and said, instead of listing a branch no call can name.
+      ctx.logger?.warn('github: branch left out, its name is not a branch name', {
+        name: String(isRecord(branch) ? branch.name : branch).slice(0, 200),
       });
     }
-    if (repositories.length < DISCOVERY_PAGE_SIZE) break;
+    if (branches.length < DISCOVERY_PAGE_SIZE) break;
   }
   return out;
 }
 
-/** GitHub's prefix of a fine-grained personal access token (its token formats page). */
-const FINE_GRAINED_PREFIX = 'github_pat_';
-
-/**
- * Whether a repository of `/user/repos` is listed hidden from new missions
- * (handbook services/github "Repositories outside the grant"). GitHub gives a
- * token no way to list the repositories it was granted, and every token reads
- * every public repository; so only a **public** repository is ever hidden:
- *   - one the user cannot push to (`permissions.push` false): no token of theirs
- *     can write it, it is in the list only because public repositories are readable;
- *   - any public one under a fine-grained token: its grant on a public repository
- *     cannot be read, and `permissions` states the user's role, not the token's.
- * A private repository is listed only when the token was granted it: never hidden.
- * The owner shows what they need; discovery never overrides that choice.
- */
-function hiddenByDefault(repository: Record<string, unknown>, fineGrained: boolean): boolean {
-  if (repository.private !== false) return false;
-  if (fineGrained) return true;
-  const permissions = repository.permissions;
-  return isRecord(permissions) && permissions.push === false;
-}
-
-/** One repository of `/user/repos` as a resource, or `null` when its `full_name` is not `owner/repo`. */
-function resourceOf(repository: unknown, fineGrained: boolean): Resource | null {
-  if (!isRecord(repository)) return null;
-  const named = repoFullName(repository.full_name);
-  if (named === null) return null;
-  const { default_branch: defaultBranch, private: isPrivate, archived } = repository;
+/** One branch of `/branches` as a resource, or `null` when its name is no branch name. */
+function branchResourceOf(
+  target: RepoTarget,
+  branch: unknown,
+  defaultBranch: string | null,
+): Resource | null {
+  if (!isRecord(branch)) return null;
+  const name = branchName(branch.name);
+  if (name === null) return null;
   return {
     service: SERVICE_ID,
-    ref: named.ref,
-    displayName: named.ref,
+    ref: branchRefOf(target, name),
+    displayName: name,
     metadata: {
-      ...(typeof defaultBranch === 'string' ? { default_branch: defaultBranch } : {}),
-      ...(typeof isPrivate === 'boolean' ? { private: isPrivate } : {}),
-      ...(typeof archived === 'boolean' ? { archived } : {}),
+      repository: target.ref,
+      [DEFAULT_BRANCH_MARK]: name === defaultBranch,
+      [PROTECTED_MARK]: branch.protected === true,
     },
-    ...(hiddenByDefault(repository, fineGrained) ? { hiddenByDefault: true } : {}),
   };
 }
 

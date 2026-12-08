@@ -1,4 +1,5 @@
 import { MemoryAuditWriter, type CallAuditEntry } from '@vaubaan/gateway-core';
+import { githubPaths } from '@vaubaan/plugin-github';
 import { PluginRegistry } from '@vaubaan/plugin-sdk';
 import { vercelPaths, vercelPlugin } from '@vaubaan/plugin-vercel';
 import { parseSlice } from '@vaubaan/policy-engine';
@@ -44,6 +45,20 @@ describe('callPath — the path a call named, level by level', () => {
     ).toHaveLength(1);
     expect(callPath(vercelPaths, slices('vercel.project[prj_*].R'), nameOf)).toEqual([]);
     expect(callPath(vercelPaths, [], nameOf)).toEqual([]);
+  });
+
+  it('reads a GitHub branch by its qualified ref, named as discovery names it: repository › branch', () => {
+    const branchNames = new Map([['acme/web:feat/x', 'feat/x']]);
+    expect(
+      callPath(
+        githubPaths,
+        slices('github.repo[acme/web].branch[feat/x].file[README.md].W'),
+        (ref) => branchNames.get(ref) ?? null,
+      ),
+    ).toEqual([
+      { level: 'repo', word: 'repository', ref: 'acme/web', name: null },
+      { level: 'branch', word: 'branch', ref: 'feat/x', name: 'feat/x' },
+    ]);
   });
 
   it('keeps the ref when the item has no known name', () => {

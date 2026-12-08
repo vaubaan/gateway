@@ -18,7 +18,13 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { connectAgent, kitToolsList, type Agent } from './agent';
 import { routeToInstance, signInAs, upstreamLog } from './browser';
-import { E2E_CUTOVER_USER, E2E_OTHER_USER, MOCK_GITHUB, PUBLIC_URL } from './instance';
+import {
+  E2E_CUTOVER_USER,
+  E2E_OTHER_USER,
+  MOCK_GITHUB,
+  mockBranchRef,
+  PUBLIC_URL,
+} from './instance';
 import {
   cardOf,
   createMission,
@@ -32,9 +38,13 @@ const MISSION = 'Cutover — acme/app';
 const READ_CODE = 'github.read-code';
 /** The quota the creator leaves on `github.read-code`, so the smoke can spend it. */
 const QUOTA = 2;
-/** The account's one repository, and one of another account the token also reads. */
-const [REPOSITORY, LEFT_OUT] = MOCK_GITHUB.repositories;
+/** The account's one repository, and one the token also reads that is not the account's. */
+const REPOSITORY = MOCK_GITHUB.repository;
+const LEFT_OUT = 'acme/docs';
 const [OWNER, REPO] = REPOSITORY.split('/');
+/** The branch the mission holds, and one it leaves out. */
+const HELD = mockBranchRef('main');
+const NOT_HELD = mockBranchRef('feature/billing');
 const AGENT_LABEL = 'cutover-agent';
 /** A write on the default branch: a risk Read and Propose do not hold. */
 const PROTECTED_WRITE = 'github__create_or_update_file';
@@ -84,7 +94,7 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await expect(page.getByTestId('service-gmail')).toContainText('paste:');
   await expect(page.getByTestId('service-railway')).toContainText('workspace token');
   // The mocked GitHub's log is shared with the specs run before this one (a seeded
-  // account refreshed by auto-refresh.spec.ts lists `/user/repos`): read this step's calls only.
+  // account refreshed by auto-refresh.spec.ts lists its branches): read this step's calls only.
   const callsBefore = (await upstreamLog(request)).calls.length;
   await page.getByTestId('service-github').getByRole('link').click();
   await expect(
@@ -110,9 +120,10 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await expect(page.getByRole('heading', { name: ACCOUNT, level: 1 })).toBeVisible();
   // The normal state is not labelled; the header says whose it is.
   await expect(page.getByText('you own it').first()).toBeVisible();
-  // The account's one repository is its one item; what else the token reads is not listed.
+  // The account's one repository: its branches are its items; what else the token reads
+  // is not listed.
   const resourceRows = page.getByTestId('account-items');
-  await expect(resourceRows.getByRole('row', { name: new RegExp(REPOSITORY) })).toBeVisible();
+  await expect(resourceRows.getByRole('row', { name: /feature\/billing/ })).toBeVisible();
   await expect(resourceRows.getByRole('row', { name: new RegExp(LEFT_OUT) })).toHaveCount(0);
   // No mission uses it yet, and nobody else holds it.
   await expect(page.getByTestId('account-missions')).toContainText('No mission uses this account');
@@ -121,21 +132,25 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   const connected = { calls: (await upstreamLog(request)).calls.slice(callsBefore) };
   expect(connected.calls.some((call) => call.url.endsWith('/user'))).toBe(true);
   expect(connected.calls.some((call) => call.url.endsWith(`/repos/${REPOSITORY}`))).toBe(true);
+  // Its branches, never every repository the token reads.
+  expect(connected.calls.some((call) => call.url.includes(`/repos/${REPOSITORY}/branches`))).toBe(
+    true,
+  );
   expect(connected.calls.some((call) => call.url.includes('/user/repos'))).toBe(false);
   expect(await page.content()).not.toContain(MOCK_GITHUB.token);
 
   // ── 3. Issue a mission from the plugin's macro-actions ────────────────────
   await page.goto('/missions/new');
   await page.getByLabel('Mission name').fill(MISSION);
-  // One code project, one repository: the other one is left out of the mission.
+  // One branch of the repository: the others are left out of the mission.
   await includeWithTrustLevels(
     page,
     `GitHub · ${ACCOUNT}`,
     { Read: 'Trusting', Propose: 'Careful' },
-    { resources: [REPOSITORY] },
+    { resources: [HELD] },
   );
   await expect(cardOf(page, `GitHub · ${ACCOUNT}`).getByTestId('card-resources')).toContainText(
-    '1 repository',
+    '1 branch',
   );
   await expect(page.getByTestId('summary')).toContainText(/^1 card · \d+ permissions/);
   // The one adjustment: a limit small enough to be reached in this test, in Read's Custom.
@@ -175,8 +190,8 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   expect(bundle.text).toContain('manifest.json');
   expect(bundle.text).not.toContain(token);
   await expect(kit.getByTestId('kit-verify')).toContainText('tools/list');
-  await expect(kit.getByTestId('kit-instructions')).toContainText(`\`${REPOSITORY}\``);
-  await expect(kit.getByTestId('kit-instructions')).not.toContainText(`\`${LEFT_OUT}\``);
+  await expect(kit.getByTestId('kit-instructions')).toContainText(`\`${HELD}\``);
+  await expect(kit.getByTestId('kit-instructions')).not.toContainText(`\`${NOT_HELD}\``);
   await snap(page, 'cutover-bootstrap-kit');
   // The page waits for the first call made with the key and says what became of it, with
   // no reload (spec §7.4): connected once the agent listed its tools, then a first call
@@ -237,13 +252,15 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
 
   // The two refusals a day of work may meet without anything being wrong:
   // a resource outside the mission, a risk the creator did not accept.
-  // A repository of no account of the mission: the reader of the call rejects it.
+  // Another repository than the account's: the reader of the call rejects it.
   await expect(
     executor.call('github__list_branches', {
       owner: LEFT_OUT.split('/')[0],
       repo: LEFT_OUT.split('/')[1],
     }),
-  ).rejects.toThrow(`github repository '${LEFT_OUT}' is not selected in this mission`);
+  ).rejects.toThrow(
+    `github repository '${LEFT_OUT}' is not the repository of this account, ${REPOSITORY}`,
+  );
   const notAccepted = await executor.call(PROTECTED_WRITE, {
     owner: OWNER,
     repo: REPO,

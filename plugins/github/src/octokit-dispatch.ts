@@ -20,7 +20,7 @@
 import type { Octokit as OctokitType } from '@octokit/rest';
 import { ExecutorRefusal, UpstreamProtocolError, isList, isRecord } from '@vaubaan/plugin-sdk';
 
-import { branchName, type GithubCall, type RepoCall } from './call.ts';
+import { branchName, revisionOf, type GithubCall, type RepoCall } from './call.ts';
 import { TOOL } from './identity.ts';
 
 export type OctokitLike = Pick<OctokitType, 'rest' | 'request'>;
@@ -59,7 +59,7 @@ export async function dispatchGithubTool(
     case TOOL.listCommits: {
       const { data } = await octokit.rest.repos.listCommits({
         ...repo,
-        sha: call.sha,
+        sha: revisionOf(call.at),
         per_page: perPageOf(args),
       });
       return data;
@@ -82,7 +82,7 @@ export async function dispatchGithubTool(
       const { data } = await octokit.rest.repos.getContent({
         ...repo,
         path: call.path,
-        ref: call.ref,
+        ref: revisionOf(call.at),
       });
       return data;
     }
@@ -340,7 +340,7 @@ export async function dispatchGithubTool(
       const { data } = await octokit.rest.repos.createRelease({
         ...repo,
         tag_name: call.tagName,
-        target_commitish: call.targetCommitish,
+        target_commitish: revisionOf(call.from),
         name: args.name as string | undefined,
         body: args.body as string | undefined,
         draft: args.draft as boolean | undefined,

@@ -76,22 +76,22 @@ test('create a mission card by card on one page, then replace its key and stop i
   await expect(picker.getByRole('button', { name: /^Gmail · ops mailbox/ })).toBeVisible();
   await expect(picker.getByText(/experimental/i)).toHaveCount(0);
   await picker.getByRole('button', { name: /^GitHub · acme-org/ }).click();
-  // Step 2, titled in the service's word: a label now and later, or repositories by name;
+  // Step 2, titled in the service's word: a label now and later, or branches by name;
   // nothing ticked in advance, and no "All" scope.
   const step = page.getByTestId('resource-picker');
-  await expect(step).toContainText('Which repositories may the agent touch?');
-  await expect(step.locator('input[data-ref="acme/app"]')).not.toBeChecked();
+  await expect(step).toContainText('Which branches may the agent touch?');
+  await expect(step.locator('input[data-ref="acme/app:main"]')).not.toBeChecked();
   await expect(step.getByText(/^All$/)).toHaveCount(0);
   await expect(step.getByRole('button', { name: 'Add card' })).toBeDisabled();
-  for (const ref of ['acme/app', 'acme/infra', 'acme/web']) {
+  for (const ref of ['acme/app:main', 'acme/app:feature/billing', 'acme/app:release-1']) {
     await step.locator(`input[data-ref="${ref}"]`).check();
   }
-  await expect(step).toContainText('3 repositories today');
+  await expect(step).toContainText('3 branches today');
   await step.getByRole('button', { name: 'Add card' }).click();
 
   const github = 'GitHub · acme-org';
   await expect(cardOf(page, github).getByTestId('card-resources')).toHaveText(
-    '3 repositories: acme/app, acme/infra, acme/web',
+    '3 branches: feature/billing, main, release-1',
   );
   // A card with no macro-action ticked allows nothing, and the card says so in the interface's words.
   await expect(cardOf(page, github).getByTestId('card-issues')).toContainText(
@@ -204,7 +204,7 @@ test('create a mission card by card on one page, then replace its key and stop i
   await expect(page.getByTestId('kit-mcp')).toContainText('"url": "https://gateway.e2e.test/mcp"');
   await expect(page.getByTestId('kit-mcp')).toContainText('Bearer ${VAUBAAN_MISSION_TOKEN}');
   await expect(page.getByTestId('kit-mcp')).not.toContainText(token);
-  await expect(page.getByTestId('kit-instructions')).toContainText('`acme/app`');
+  await expect(page.getByTestId('kit-instructions')).toContainText('`acme/app:main`');
   await expect(page.getByTestId('kit-instructions')).toContainText('`github.read-code`');
   await expect(page.getByTestId('kit-instructions')).toContainText('hand `claim_url` to the human');
   await expect(page.getByTestId('kit-instructions')).toContainText('Never work around a refusal');
@@ -339,7 +339,7 @@ test('start from an agent’s proposal, then duplicate the mission', async ({ pa
       accounts: [
         {
           service: 'github',
-          resources: { scope: 'selected', resource_refs: ['acme/app'] },
+          resources: { scope: 'selected', resource_refs: ['acme/app:main'] },
           policy: [
             {
               risk_id: 'github.read-code',
@@ -383,7 +383,7 @@ test('start from an agent’s proposal, then duplicate the mission', async ({ pa
   const cards = page.getByTestId('cards').getByRole('region');
   await expect(cards).toHaveCount(3);
   await expect(cardOf(page, 'GitHub · acme-org').getByTestId('card-resources')).toHaveText(
-    '1 repository: acme/app',
+    '1 branch: main',
   );
   // A loaded list carries no trust levels: its rows read Custom, the honest word for them.
   await expect(trustLevelChoice(page, 'GitHub · acme-org', 'Read', 'Custom')).toBeChecked();
@@ -394,8 +394,8 @@ test('start from an agent’s proposal, then duplicate the mission', async ({ pa
   await modal.getByRole('button', { name: 'Cancel' }).click();
 
   const first = await createMission(page);
-  await expect(page.getByTestId('kit-instructions')).toContainText('`acme/app`');
-  await expect(page.getByTestId('kit-instructions')).not.toContainText('`acme/web`');
+  await expect(page.getByTestId('kit-instructions')).toContainText('`acme/app:main`');
+  await expect(page.getByTestId('kit-instructions')).not.toContainText('`acme/app:release-1`');
   await openCreatedMission(page, 'Review the pricing PR');
 
   // Duplicate: same cards, its own key.
@@ -406,7 +406,7 @@ test('start from an agent’s proposal, then duplicate the mission', async ({ pa
   await expect(page.getByLabel('Mission name')).toHaveValue('Review the pricing PR (copy)');
   await expect(cards).toHaveCount(3);
   await expect(cardOf(page, 'GitHub · acme-org').getByTestId('card-resources')).toHaveText(
-    '1 repository: acme/app',
+    '1 branch: main',
   );
   const second = await createMission(page);
   expect(second).not.toBe(first);

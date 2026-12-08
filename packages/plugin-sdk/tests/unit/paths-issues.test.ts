@@ -145,6 +145,44 @@ describe('pathsIssues', () => {
     });
   });
 
+  test('qualifiedBy: a level above that contains the level (SDK 3.2)', () => {
+    const qualified = (qualifiedBy: unknown, levels = valid.levels) =>
+      issuesOf({
+        ...valid,
+        levels: levels.map((level) => (level.entity === 'env' ? { ...level, qualifiedBy } : level)),
+      });
+    expect(qualified('project')).toEqual([]);
+    expect(qualified('team')).toEqual([
+      "paths.levels[1].qualifiedBy: 'team' is not one of the levels above",
+    ]);
+    expect(qualified(7)).toEqual([
+      "paths.levels[1].qualifiedBy: '7' is not one of the levels above",
+    ]);
+    expect(
+      qualified('mailbox', [
+        { entity: 'mailbox', word: { one: 'mailbox', other: 'mailboxes' } },
+        ...valid.levels,
+      ]),
+    ).toEqual(["paths.levels[2].qualifiedBy: 'mailbox' does not contain 'env' in the data model"]);
+  });
+
+  test('a suggested label marked: a key of the metadata, never with a pattern (SDK 3.2)', () => {
+    const marked = (label: Record<string, unknown>) =>
+      issuesOf({
+        ...valid,
+        suggest: [{ label: { name: 'kept', level: 'project', ...label }, why: 'Kept apart.' }],
+      });
+    expect(marked({ marked: 'protected' })).toEqual([]);
+    for (const bad of ['', 'Protected', 'has space', 'x'.repeat(41), 3]) {
+      expect(marked({ marked: bad })).toEqual([
+        "paths.suggest[0].label.marked: expected a key of Resource.metadata ('protected')",
+      ]);
+    }
+    expect(marked({ marked: 'protected', pattern: 'web-*' })).toEqual([
+      'paths.suggest[0].label.marked: a label given by its pattern marks nothing by hand',
+    ]);
+  });
+
   test('grant: a non-empty list of declared levels, each once', () => {
     expect(issuesOf({ ...valid, grant: [] })).toEqual([
       'paths.grant: expected a non-empty list of levels',

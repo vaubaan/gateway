@@ -18,6 +18,8 @@
  *
  * Handbook: docs/handbook/configuration.md ("Self resources").
  */
+import { topRefOf } from '@vaubaan/plugin-sdk';
+
 import type { EnvSource } from './secret-refs';
 import type { SelfResource } from './types';
 
@@ -65,11 +67,16 @@ export function readSelfResources(
   return out;
 }
 
-/** True when `service` / `ref` names one of the instance's own resources. */
+/**
+ * True when `service` / `ref` names one of the instance's own resources, or an item
+ * inside one: a branch `acme/web:main` of a self repository `github:acme/web`
+ * (`topRefOf`, SDK 3.2 qualified refs).
+ */
 export function isSelfResource(
   selfResources: readonly Pick<SelfResource, 'service' | 'ref'>[],
   service: string,
   ref: string,
 ): boolean {
-  return selfResources.some((s) => s.service === service && s.ref === ref);
+  const top = topRefOf(ref);
+  return selfResources.some((s) => s.service === service && (s.ref === ref || s.ref === top));
 }

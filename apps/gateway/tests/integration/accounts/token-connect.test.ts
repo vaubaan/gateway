@@ -47,7 +47,8 @@ describe('a GitHub account connected with a token', () => {
       },
       {
         method: 'GET',
-        url: 'https://api.github.com/repos/acme/app/branches',
+        // The tool's listing, and discovery's pages (`?per_page=100&page=N`).
+        url: (url) => url.startsWith('https://api.github.com/repos/acme/app/branches'),
         respond: () => (rejectToken ? { message: 'Bad credentials' } : [{ name: 'main' }]),
       },
     ]);
@@ -58,7 +59,7 @@ describe('a GitHub account connected with a token', () => {
       serviceFetch: async (input, init) => {
         const response = await github(input, init);
         // The branch route answers 401 once the token is "revoked at GitHub".
-        if (rejectToken && String(input).endsWith('/branches')) {
+        if (rejectToken && String(input).includes('/branches')) {
           return new Response(await response.text(), { status: 401 });
         }
         return response;
@@ -189,14 +190,14 @@ describe('a GitHub account connected with a token', () => {
     // this account, its starter mission (spec §7.2, §7.4).
     expect(landing.pathname).toBe('/missions/new');
     expect(landing.searchParams.get('account')).toBe(account!.id);
-    // One account, one repository: whatever else the token reads is not listed.
+    // One account, one repository: its branches are its items, whatever else the token reads.
     expect(
       (await root.store.accounts.listResources(account!.id)).map((r) => [
         r.ref,
         r.hidden,
         r.hiddenEdited,
       ]),
-    ).toEqual([['acme/app', false, false]]);
+    ).toEqual([['acme/app:main', false, false]]);
     expect(databaseDump()).not.toContain(PAT);
     for (const call of github.calls) expect(call.headers.authorization).toBe(`Bearer ${PAT}`);
 
@@ -242,7 +243,7 @@ describe('a GitHub account connected with a token', () => {
     })) as { result?: { instructions?: string } };
     const short = hello.result?.instructions ?? '';
     expect(short).toContain('You are working on the Vaubaan mission "Read code"');
-    expect(short).toContain('`acme/app`');
+    expect(short).toContain('`acme/app:main`');
     expect(short).toContain('`approval-required`');
     expect(short.length).toBeLessThan(3_500);
     const catalog = (await (
@@ -262,14 +263,14 @@ describe('a GitHub account connected with a token', () => {
 
     // The first call is one the mission does not allow: said as refused, with its code.
     const refusedFirst = await rpc(key, 'tools/call', {
-      name: 'github__create_branch',
-      arguments: { owner: 'acme', repo: 'app', branch: 'x', sha: 'a'.repeat(40) },
+      name: 'github__add_issue_comment',
+      arguments: { owner: 'acme', repo: 'app', issue_number: 1, body: 'Hello' },
     });
     expect(JSON.stringify(refusedFirst)).toContain('risk-not-accepted');
     expect(await firstCall()).toMatchObject({
       first: {
         outcome: 'refused',
-        tool: 'github__create_branch',
+        tool: 'github__add_issue_comment',
         refusal_code: 'risk-not-accepted',
       },
     });

@@ -90,7 +90,7 @@
                       "items": { "type": "string", "minLength": 1, "maxLength": 300 }
                     },
                     "resource_refs": {
-                      "description": "Resource refs as `list_my_accounts` shows them, e.g. `acme/app`.",
+                      "description": "Resource refs as `list_my_accounts` shows them, e.g. `acme/app:main` (a GitHub branch).",
                       "maxItems": 5000,
                       "type": "array",
                       "items": { "type": "string", "minLength": 1, "maxLength": 300 }
@@ -193,7 +193,7 @@
                             "items": { "type": "string", "minLength": 1, "maxLength": 300 }
                           },
                           "resource_refs": {
-                            "description": "Resource refs as `list_my_accounts` shows them, e.g. `acme/app`.",
+                            "description": "Resource refs as `list_my_accounts` shows them, e.g. `acme/app:main` (a GitHub branch).",
                             "maxItems": 5000,
                             "type": "array",
                             "items": { "type": "string", "minLength": 1, "maxLength": 300 }
@@ -362,7 +362,7 @@
                       "items": { "type": "string", "minLength": 1, "maxLength": 300 }
                     },
                     "resource_refs": {
-                      "description": "Resource refs as `list_my_accounts` shows them, e.g. `acme/app`.",
+                      "description": "Resource refs as `list_my_accounts` shows them, e.g. `acme/app:main` (a GitHub branch).",
                       "maxItems": 5000,
                       "type": "array",
                       "items": { "type": "string", "minLength": 1, "maxLength": 300 }
@@ -465,7 +465,7 @@
                             "items": { "type": "string", "minLength": 1, "maxLength": 300 }
                           },
                           "resource_refs": {
-                            "description": "Resource refs as `list_my_accounts` shows them, e.g. `acme/app`.",
+                            "description": "Resource refs as `list_my_accounts` shows them, e.g. `acme/app:main` (a GitHub branch).",
                             "maxItems": 5000,
                             "type": "array",
                             "items": { "type": "string", "minLength": 1, "maxLength": 300 }
@@ -648,7 +648,7 @@
                       "items": { "type": "string", "minLength": 1, "maxLength": 300 }
                     },
                     "resource_refs": {
-                      "description": "Resource refs as `list_my_accounts` shows them, e.g. `acme/app`.",
+                      "description": "Resource refs as `list_my_accounts` shows them, e.g. `acme/app:main` (a GitHub branch).",
                       "maxItems": 5000,
                       "type": "array",
                       "items": { "type": "string", "minLength": 1, "maxLength": 300 }
@@ -751,7 +751,7 @@
                             "items": { "type": "string", "minLength": 1, "maxLength": 300 }
                           },
                           "resource_refs": {
-                            "description": "Resource refs as `list_my_accounts` shows them, e.g. `acme/app`.",
+                            "description": "Resource refs as `list_my_accounts` shows them, e.g. `acme/app:main` (a GitHub branch).",
                             "maxItems": 5000,
                             "type": "array",
                             "items": { "type": "string", "minLength": 1, "maxLength": 300 }

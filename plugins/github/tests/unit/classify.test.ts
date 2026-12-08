@@ -19,19 +19,41 @@
 import { describe, expect, test } from 'vitest';
 import { serializeSlice, type ClassifyOutcome, type Resource } from '@vaubaan/plugin-sdk';
 
-import { classifyGithub } from '../../src/classify.ts';
+import { classifyGithub as classifyOn } from '../../src/classify.ts';
 
 // ─── fixtures ──────────────────────────────────────────────────────────────
 
 const repoRef = 'sbw-vaubaan/gateway';
 
-const githubRepo: Resource = {
-  service: 'github',
-  ref: repoRef,
-  displayName: repoRef,
-};
+/** A branch of the account's repository, as discovery lists it (`acme/web:main`). */
+function branch(name: string, marks: { default?: boolean; protected?: boolean } = {}): Resource {
+  return {
+    service: 'github',
+    ref: `${repoRef}:${name}`,
+    displayName: name,
+    metadata: {
+      repository: repoRef,
+      default: marks.default === true,
+      protected: marks.protected === true,
+    },
+  };
+}
 
-const resources: readonly Resource[] = [githubRepo];
+/** The branches the mission holds: the default one, a protected one, a working one. */
+const resources: readonly Resource[] = [
+  branch('main', { default: true, protected: true }),
+  branch('release-1', { protected: true }),
+  branch('feature/x'),
+];
+
+/** The account: its one repository, named on the form. */
+const ACCOUNT = { fields: { repository: repoRef } };
+
+const classifyGithub = (
+  tool: string,
+  args: Readonly<Record<string, unknown>>,
+  shown: readonly Resource[],
+): ClassifyOutcome => classifyOn(tool, args, shown, ACCOUNT);
 
 const baseArgs = { owner: 'sbw-vaubaan', repo: 'gateway' };
 
@@ -68,13 +90,77 @@ describe('classifyGithub — reads', () => {
     expect(expectSlices(r)).toEqual([`github.repo[${repoRef}].branch[main].file[src/foo.ts].R`]);
   });
 
-  test('get_file_contents (no ref) → bare-name branch', () => {
+  test('get_file_contents (no ref) → the default branch, which the mission must hold', () => {
     const r = classifyGithub(
       'github__get_file_contents',
       { ...baseArgs, path: 'README.md' },
       resources,
     );
-    expect(expectSlices(r)).toEqual([`github.repo[${repoRef}].branch.file[README.md].R`]);
+    expect(expectSlices(r)).toEqual([`github.repo[${repoRef}].branch[main].file[README.md].R`]);
+    const working = classifyGithub(
+      'github__get_file_contents',
+      { ...baseArgs, path: 'README.md' },
+      [branch('feature/x')],
+    );
+    expect(expectDenied(working)).toContain(
+      `'ref' is omitted, so the call acts on the default branch of ${repoRef}, which this mission does not hold`,
+    );
+  });
+
+  test('a full commit SHA is read on the repository, any other revision but a branch is refused', () => {
+    const sha = 'a'.repeat(40);
+    expect(
+      expectSlices(
+        classifyGithub(
+          'github__get_file_contents',
+          { ...baseArgs, path: 'a', ref: sha },
+          resources,
+        ),
+      ),
+    ).toEqual([`github.repo[${repoRef}].commit[${sha}].R`]);
+    expect(
+      expectSlices(classifyGithub('github__list_commits', { ...baseArgs, sha }, resources)),
+    ).toEqual([`github.repo[${repoRef}].commit[${sha}].R`]);
+    expect(expectSlices(classifyGithub('github__list_commits', baseArgs, resources))).toEqual([
+      `github.repo[${repoRef}].branch[main].commit.R`,
+    ]);
+    expect(
+      expectDenied(
+        classifyGithub('github__list_commits', { ...baseArgs, sha: 'HEAD~2' }, resources),
+      ),
+    ).toContain("'sha' must be a branch name or a full commit SHA");
+  });
+
+  test('branch protection and a release are only on a branch the mission holds', () => {
+    const shown = [branch('feature/x')];
+    expect(
+      expectDenied(
+        classifyGithub('github__get_branch_protection', { ...baseArgs, branch: 'main' }, shown),
+      ),
+    ).toContain(`protects 'main' of ${repoRef}, a branch this mission does not hold`);
+    expect(
+      expectDenied(
+        classifyGithub('github__create_release', { ...baseArgs, tag_name: 'v1' }, shown),
+      ),
+    ).toContain(`'target_commitish' is omitted, so the call acts on the default branch`);
+    expect(
+      expectDenied(
+        classifyGithub(
+          'github__create_release',
+          { ...baseArgs, tag_name: 'v1', target_commitish: 'release-1' },
+          shown,
+        ),
+      ),
+    ).toContain(`cuts the release from 'release-1' of ${repoRef}`);
+    expect(
+      expectSlices(
+        classifyGithub(
+          'github__create_release',
+          { ...baseArgs, tag_name: 'v1', target_commitish: 'b'.repeat(40) },
+          shown,
+        ),
+      ),
+    ).toEqual([`github.repo[${repoRef}].release.W`, `github.repo[${repoRef}].tag[v1].W`]);
   });
 
   test('search_code (global, no resource lookup) → search.code.R', () => {
@@ -569,42 +655,36 @@ describe('classifyGithub — structural denials', () => {
     expect(expectDenied(r)).toContain('unknown github tool');
   });
 
-  test('repo outside the mission', () => {
+  test("a repository other than the account's", () => {
     const r = classifyGithub(
       'github__list_branches',
       { owner: 'someone-else', repo: 'private' },
       resources,
     );
     expect(expectDenied(r)).toBe(
-      "github repository 'someone-else/private' is not selected in this mission. Selected: sbw-vaubaan/gateway.",
+      "github repository 'someone-else/private' is not the repository of this account, sbw-vaubaan/gateway.",
     );
   });
 
-  test('repo outside a mission of many repositories : the refusal gives their count, not their names', () => {
-    const many: Resource[] = Array.from({ length: 6 }, (_, i) => ({
-      service: 'github',
-      ref: `sbw-vaubaan/repo-${i}`,
-      displayName: `sbw-vaubaan/repo-${i}`,
-    }));
-    const r = classifyGithub('github__list_branches', { owner: 'someone-else', repo: 'x' }, many);
-    expect(expectDenied(r)).toBe(
-      "github repository 'someone-else/x' is not selected in this mission. 6 repositories are selected.",
-    );
-    const five = classifyGithub(
+  test("the account's repository, case aside, in the account's spelling", () => {
+    const r = classifyGithub(
       'github__list_branches',
-      { owner: 'someone-else', repo: 'x' },
-      many.slice(0, 5),
+      { owner: 'SBW-Vaubaan', repo: 'Gateway' },
+      [],
     );
-    expect(expectDenied(five)).toContain(
-      'Selected: sbw-vaubaan/repo-0, sbw-vaubaan/repo-1, sbw-vaubaan/repo-2, sbw-vaubaan/repo-3, sbw-vaubaan/repo-4.',
-    );
+    expect(expectSlices(r)).toEqual([`github.repo[${repoRef}].branch.R`]);
   });
 
-  test('repo-scoped tool in a mission without GitHub repository', () => {
-    const otherService: Resource = { service: 'vercel', ref: 'prj_1', displayName: 'web' };
-    for (const missionResources of [[], [otherService]]) {
-      const r = classifyGithub('github__list_branches', baseArgs, missionResources);
-      expect(expectDenied(r)).toBe('no GitHub repository is selected in this mission.');
+  test('an account that names no repository is not served', () => {
+    const accounts: { fields: Readonly<Record<string, string>> }[] = [
+      { fields: {} },
+      { fields: { repository: '' } },
+    ];
+    for (const account of accounts) {
+      const r = classifyOn('github__list_branches', baseArgs, resources, account);
+      expect(expectDenied(r)).toContain(
+        'this GitHub account was connected before an account named its one repository',
+      );
     }
   });
 

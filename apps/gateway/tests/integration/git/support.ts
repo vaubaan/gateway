@@ -19,7 +19,7 @@ import { githubPlugin } from '@vaubaan/plugin-github';
 import { parseReceivePackResult } from '@vaubaan/plugin-sdk/git';
 import type { MissionPolicyEntry } from '@vaubaan/shared';
 
-import { serializeSecret } from '../../../src/server/accounts';
+import { createGithubAccount, syncGithubBranches } from '../../support/accounts/github';
 import {
   executionInstance,
   type ExecutionInstance,
@@ -32,6 +32,8 @@ import { FakeGithubHost, isolatedGitEnv } from './fake-github-host';
 export const ACCOUNT_TOKEN = 'github_pat_11AAAAAAA0GITRIG_0123456789abcdefghijklmnopqrstuv';
 export const REPOSITORY = 'acme/app';
 export const OTHER_REPOSITORY = 'acme/lib';
+/** The label of each rig account that every branch carries, now and later (`*`). */
+export const EVERY_BRANCH = 'every-branch';
 /** A repository created on GitHub without a README: no ref at all. */
 export const EMPTY_REPOSITORY = 'acme/fresh';
 /** A second one, for the empty initial commit (`acme/fresh` gets a branch in another test). */
@@ -59,6 +61,7 @@ export interface GitResult {
 
 export interface GitRig extends ExecutionInstance {
   readonly host: FakeGithubHost;
+  /** The account of `REPOSITORY`; each repository has its own (github 6.0.0). */
   readonly github: AccountRecord;
   /** `http://127.0.0.1:<port>/git/github/` — the remote base the agent uses. */
   readonly remoteBase: string;
@@ -70,7 +73,7 @@ export interface GitRig extends ExecutionInstance {
     readonly policy?: readonly MissionPolicyEntry[];
     readonly repositories?: readonly string[];
   }): Promise<IssuedMission>;
-  /** Another account, whose token holds only `permissions`, with the repository. */
+  /** Another account of `REPOSITORY`, whose token holds only `permissions`. */
   tokenHolding(
     token: string,
     permissions: Readonly<Record<string, string>>,
@@ -132,22 +135,46 @@ export async function openGitRig(options: GitRigOptions = {}): Promise<GitRig> {
   });
   const { store } = instance.root;
   host.acceptToken(ACCOUNT_TOKEN, { metadata: 'read', contents: 'write', workflows: 'write' });
-  const github = await store.accounts.create({
-    service: 'github',
-    owner: { kind: 'user', id: instance.ada.id },
-    displayName: 'acme-org',
-    credential: serializeSecret({
-      kind: 'api-key',
-      fields: { token: ACCOUNT_TOKEN },
-      metadata: {},
-    }),
+  // One account per repository (github 6.0.0), all on Ada's token. Each holds the branches
+  // its repository has, and a label every branch of it carries, now and later: a mission
+  // holds that label to push branches discovery has not listed yet.
+  const accounts = new Map<string, AccountRecord>();
+  const labelOf = new Map<string, string>();
+  const repositoryAccount = async (
+    repository: string,
+    token: string,
+    branches: readonly string[],
+  ): Promise<AccountRecord> => {
+    const account = await createGithubAccount(store, {
+      owner: { kind: 'user', id: instance.ada.id },
+      displayName: `${repository} (${token.slice(-6)})`,
+      token,
+      repository,
+      branches: [],
+    });
+    const label = await store.labels.createUserLabel({
+      accountId: account.id,
+      level: 'branch',
+      name: EVERY_BRANCH,
+      pattern: { glob: '*', on: 'name' },
+      itemIds: [],
+    });
+    labelOf.set(account.id, label.name);
+    if (branches.length > 0) await syncGithubBranches(store, account.id, repository, branches);
+    return account;
+  };
+  for (const repository of [REPOSITORY, OTHER_REPOSITORY]) {
+    accounts.set(repository, await repositoryAccount(repository, ACCOUNT_TOKEN, ['main']));
+  }
+  for (const repository of [EMPTY_REPOSITORY, BLANK_REPOSITORY]) {
+    accounts.set(repository, await repositoryAccount(repository, ACCOUNT_TOKEN, []));
+  }
+  const github = accounts.get(REPOSITORY)!;
+  /** A holding of the account's every branch, now and later. */
+  const everyBranch = (account: AccountRecord) => ({
+    account_id: account.id,
+    label: labelOf.get(account.id) ?? EVERY_BRANCH,
   });
-  await store.accounts.syncDiscoveredResources(github.id, [
-    { ref: REPOSITORY, displayName: REPOSITORY, serviceLabel: null },
-    { ref: OTHER_REPOSITORY, displayName: OTHER_REPOSITORY, serviceLabel: null },
-    { ref: EMPTY_REPOSITORY, displayName: EMPTY_REPOSITORY, serviceLabel: null },
-    { ref: BLANK_REPOSITORY, displayName: BLANK_REPOSITORY, serviceLabel: null },
-  ]);
 
   const server = await serve(instance.root.git.handle);
   const port = (server.address() as AddressInfo).port;
@@ -165,20 +192,15 @@ export async function openGitRig(options: GitRigOptions = {}): Promise<GitRig> {
     remote: (repository = REPOSITORY) => `${remoteBase}${repository}.git`,
     async mission(input) {
       const repositories = input.repositories ?? [REPOSITORY];
-      const account = input.trustLevels
-        ? {
-            account_id: github.id,
-            trust_levels: input.trustLevels,
-            resources: { scope: 'selected' as const, resource_refs: [...repositories] },
-          }
-        : {
-            account_id: github.id,
-            resources: { scope: 'selected' as const, resource_refs: [...repositories] },
-            policy: [...(input.policy ?? [])],
-          };
       const issued = await instance.root.missions.service.issue(instance.ada, {
         name: 'Develop acme/app with git',
-        accounts: [account],
+        accounts: repositories.map((repository) => {
+          const account = accounts.get(repository);
+          if (!account) throw new Error(`no account for ${repository}`);
+          return input.trustLevels
+            ? { ...everyBranch(account), trust_levels: input.trustLevels }
+            : { ...everyBranch(account), policy: [...(input.policy ?? [])] };
+        }),
         period: { kind: 'recurring', length_seconds: 86_400 },
         expires_at: null,
       });
@@ -187,25 +209,12 @@ export async function openGitRig(options: GitRigOptions = {}): Promise<GitRig> {
     },
     async tokenHolding(token, permissions) {
       host.acceptToken(token, permissions);
-      const account = await store.accounts.create({
-        service: 'github',
-        owner: { kind: 'user', id: instance.ada.id },
-        displayName: `acme-${token.slice(-6)}`,
-        credential: serializeSecret({ kind: 'api-key', fields: { token }, metadata: {} }),
-      });
-      await store.accounts.syncDiscoveredResources(account.id, [
-        { ref: REPOSITORY, displayName: REPOSITORY, serviceLabel: null },
-      ]);
-      return account;
+      return repositoryAccount(REPOSITORY, token, ['main']);
     },
     async missionOn(account, composition) {
       const entry = isPolicy(composition)
-        ? {
-            account_id: account.id,
-            resources: { scope: 'selected' as const, resource_refs: [REPOSITORY] },
-            policy: [...composition],
-          }
-        : { account_id: account.id, trust_levels: composition };
+        ? { ...everyBranch(account), policy: [...composition] }
+        : { ...everyBranch(account), trust_levels: composition };
       const issued = await instance.root.missions.service.issue(instance.ada, {
         name: `On ${account.displayName}`,
         accounts: [entry],

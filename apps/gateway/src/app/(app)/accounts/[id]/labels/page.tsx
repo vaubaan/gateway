@@ -31,6 +31,7 @@ import {
 } from '@/server/accounts';
 
 import { LabelsPanel } from './label-editor';
+import { marksOf } from './labels-model';
 import { RulesPanel } from './rule-editor';
 import styles from './labels.styles';
 
@@ -66,7 +67,12 @@ export default async function AccountLabelsPage({
   const noun = detail.resource_noun;
   const items = detail.resources
     .filter((item) => item.staleSince === null)
-    .map((item) => ({ id: item.id, ref: item.ref, name: item.displayName }));
+    .map((item) => ({
+      id: item.id,
+      ref: item.ref,
+      name: item.displayName,
+      marks: marksOf(view.suggestions, item.metadata),
+    }));
   const labels = (
     <LabelsPanel
       labelsUrl={`${api}/labels`}

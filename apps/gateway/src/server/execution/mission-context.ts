@@ -61,7 +61,12 @@ import {
 import type { LostPart } from '../authority';
 import type { Store } from '../store';
 import { reachedResourcesByHolding } from '../store/mission-reach';
-import type { AccountRecord, AccountResourceRecord, MissionRecord } from '../store/types';
+import type {
+  AccountLabelRecord,
+  AccountRecord,
+  AccountResourceRecord,
+  MissionRecord,
+} from '../store/types';
 
 export type MissionContextStore = Pick<
   Store,
@@ -85,6 +90,16 @@ export function missionResourceOf(
     discovered_at: record.discoveredAt,
     ...(record.metadata ? { metadata: record.metadata } : {}),
   };
+}
+
+/** A label a holding keeps now and later, as the pipeline reads it. */
+function heldLabelOf(
+  name: string,
+  labels: readonly AccountLabelRecord[],
+  pathLabels: ReadonlySet<string>,
+): NonNullable<MissionHolding['label']> {
+  const pattern = labels.find((label) => label.name === name)?.pattern ?? null;
+  return { name, on_path: pathLabels.has(name), ...(pattern ? { pattern } : {}) };
 }
 
 /** What a refusal shows so a human can be contacted: the user's email or the group's name. */
@@ -167,10 +182,7 @@ export async function loadMissionContext(
         account_id: account.id,
         position: holding.position,
         resource_ids: reached.map((r) => r.id),
-        label:
-          holding.label === null
-            ? null
-            : { name: holding.label, on_path: pathLabels.has(holding.label) },
+        label: holding.label === null ? null : heldLabelOf(holding.label, labels, pathLabels),
       });
     }
     const reachedIds = new Set([...byHolding.values()].flat().map((r) => r.id));

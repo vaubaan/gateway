@@ -65,6 +65,9 @@ export const LABEL_WORDS = {
   none: 'none',
   /** Before what the plugin suggests: shown, never applied. */
   suggested: 'Suggested by the plugin:',
+  /** After a suggestion given by hand to what the service marks: "Today: main, release-2." */
+  markedToday: (names: readonly string[]): string =>
+    `Today: ${names.length > 0 ? names.join(', ') : 'none'}.`,
   add: 'Add',
   /** A suggested rule on a label the account does not have yet. */
   addLabelFirst: (names: readonly string[]): string => `add the label ${names.join(' and ')} first`,

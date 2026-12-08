@@ -7,16 +7,34 @@
  * Branches are feature/* and protected names, so both write classes are
  * exercised and no sample lands on the fallback.
  */
-import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
+import { qualifiedRef, samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
 import { SERVICE_ID, TOOL } from './identity.ts';
+import { DEFAULT_BRANCH_MARK, PROTECTED_MARK } from './paths.ts';
 
-/** The one repository the samples run on. */
-export const EXAMPLE_REPOSITORY: Resource = {
-  service: SERVICE_ID,
-  ref: 'acme/app',
-  displayName: 'acme/app',
-};
+/** A branch of `acme/app` as discovery lists it. */
+function exampleBranch(name: string, isDefault: boolean, isProtected: boolean): Resource {
+  return {
+    service: SERVICE_ID,
+    ref: qualifiedRef('acme/app', name),
+    displayName: name,
+    metadata: {
+      repository: 'acme/app',
+      [DEFAULT_BRANCH_MARK]: isDefault,
+      [PROTECTED_MARK]: isProtected,
+    },
+  };
+}
+
+/**
+ * The branches of `acme/app` the samples run on, the repository read off them (no
+ * account is given): its default branch, a working one, a release one.
+ */
+export const EXAMPLE_BRANCHES: readonly Resource[] = [
+  exampleBranch('main', true, true),
+  exampleBranch('feature/test', false, false),
+  exampleBranch('release-2026', false, true),
+];
 
 const repo = { owner: 'acme', repo: 'app' };
 const feature = 'feature/test';
@@ -38,7 +56,7 @@ function gitUpdate(
   };
 }
 
-export const githubExamples: ToolSamples = samplesOn([EXAMPLE_REPOSITORY], {
+export const githubExamples: ToolSamples = samplesOn(EXAMPLE_BRANCHES, {
   [TOOL.listBranches]: [{ args: { ...repo } }],
   [TOOL.listCommits]: [{ args: { ...repo } }, { args: { ...repo, sha: feature } }],
   [TOOL.listPullRequests]: [{ args: { ...repo, state: 'open' } }],

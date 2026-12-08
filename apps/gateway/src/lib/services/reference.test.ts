@@ -209,7 +209,7 @@ describe('the reference of the shipped plugins', () => {
     expect(referenceOf('github').environment).toMatchObject({
       source: 'none',
       envs: [],
-      carriers: ['repo.repo'],
+      carriers: ['repo.branch'],
     });
     expect(referenceOf('cloudflare-dns').environment).toMatchObject({
       source: 'none',

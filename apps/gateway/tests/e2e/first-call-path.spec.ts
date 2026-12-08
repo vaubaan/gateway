@@ -28,7 +28,7 @@ import { E2E_FIRST_CALL_USER, MOCK_GITHUB, PUBLIC_URL } from './instance';
 /** What a person does before the browser shows the home: install, then first access. */
 const ACTIONS_BEFORE_THE_HOME = ['install the app', 'first access'] as const;
 const MOST_ACTIONS = 6;
-const [REPOSITORY] = MOCK_GITHUB.repositories;
+const REPOSITORY = MOCK_GITHUB.repository;
 const [OWNER, REPO] = REPOSITORY.split('/');
 const ACCOUNT = 'First call org';
 

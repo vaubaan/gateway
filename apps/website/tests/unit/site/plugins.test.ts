@@ -200,7 +200,7 @@ describe('the plugin catalog of the site', () => {
     const github = byId('github');
     expect(github.icon).not.toBeNull();
     expect(github.iconColor).toMatch(/^#[0-9A-Fa-f]{6}$/);
-    expect(github.grantWord).toEqual({ one: 'repository', other: 'repositories' });
+    expect(github.grantWord).toEqual({ one: 'branch', other: 'branches' });
     expect(github.excludedTools.length).toBeGreaterThan(0);
     for (const tool of github.excludedTools) {
       expect(github.tools.map((t) => t.name)).not.toContain(tool.name);
@@ -588,7 +588,7 @@ describe('the data model of a plugin page', () => {
     expect(byId('github').environment).toEqual({
       source: 'none',
       envs: [],
-      carriers: ['repo.repo'],
+      carriers: ['repo.branch'],
     });
     const vercel = await importPlugin(REPO_ROOT, 'plugins/vercel');
     expect(readsLabelsOnPath(vercel.paths)).toBe(true);

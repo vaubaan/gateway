@@ -174,13 +174,18 @@ describe('github token — verify at paste', () => {
 });
 
 describe('github token — discovery and execution', () => {
-  test("the resource is the one repository of the account, in GitHub's spelling, never hidden", async () => {
+  test("the resources are the branches of the account's repository, in the form's spelling", async () => {
     const fetch = mockFetch([
+      // GitHub spells it otherwise: the refs keep the account's, the one its calls carry.
       {
         method: 'GET',
         url: APP_REPO_URL,
-        // A public repository, spelled by GitHub: the owner named it, it is not hidden.
-        body: { full_name: 'Acme/App', default_branch: 'trunk', private: false, archived: false },
+        body: { full_name: 'Acme/App', default_branch: 'trunk' },
+      },
+      {
+        method: 'GET',
+        url: `${APP_REPO_URL}/branches?per_page=100&page=1`,
+        body: [{ name: 'trunk', protected: false }],
       },
     ]);
     const resources = await githubPlugin.discoverResources(
@@ -189,13 +194,11 @@ describe('github token — discovery and execution', () => {
     expect(resources).toEqual([
       {
         service: 'github',
-        ref: 'Acme/App',
-        displayName: 'Acme/App',
-        metadata: { default_branch: 'trunk', private: false, archived: false },
-        hiddenByDefault: false,
+        ref: 'acme/app:trunk',
+        displayName: 'trunk',
+        metadata: { repository: 'acme/app', default: true, protected: false },
       },
     ]);
-    expect(fetch.calls).toHaveLength(1);
     expect(fetch.calls[0]!.headers.authorization).toBe(`Bearer ${PAT}`);
   });
 
@@ -208,23 +211,18 @@ describe('github token — discovery and execution', () => {
     ).rejects.toBeInstanceOf(CredentialRefusal);
   });
 
-  test('an account without a repository keeps the repositories the token reaches', async () => {
-    const fetch = mockFetch([
-      {
-        method: 'GET',
-        url: 'https://api.github.com/user/repos?per_page=100&page=1',
-        body: [
-          { full_name: 'acme/app', default_branch: 'main', private: true, archived: false },
-          { full_name: 'acme/lib' },
-        ],
-      },
-    ]);
-    const resources = await githubPlugin.discoverResources(
-      accountCtx(fetch, { credential: tokenCredential }),
+  test('an account without a repository is no longer served: its owner reconnects it', async () => {
+    const fetch = mockFetch([]);
+    await expect(
+      githubPlugin.discoverResources(accountCtx(fetch, { credential: tokenCredential })),
+    ).rejects.toThrow(/no longer served/);
+    const call = await githubPlugin.execute(
+      executeCtx(fetch, [appRepo], { credential: tokenCredential }),
+      'github__list_branches',
+      { owner: 'acme', repo: 'app' },
     );
-    expect(resources.map((r) => r.ref)).toEqual(['acme/app', 'acme/lib']);
-    expect(fetch.calls).toHaveLength(1);
-    expect(fetch.calls[0]!.headers.authorization).toBe(`Bearer ${PAT}`);
+    expect(call.isError).toBe(true);
+    expect(fetch.calls).toHaveLength(0);
   });
 
   test('an API tool sends the pasted token', async () => {
@@ -236,7 +234,7 @@ describe('github token — discovery and execution', () => {
       },
     ]);
     const result = await githubPlugin.execute(
-      executeCtx(fetch, [appRepo], { credential: tokenCredential }),
+      executeCtx(fetch, [appRepo]),
       'github__list_branches',
       { owner: 'acme', repo: 'app' },
     );
@@ -255,14 +253,10 @@ describe('github token — discovery and execution', () => {
       },
     ]);
     await expect(
-      githubPlugin.execute(
-        executeCtx(fetch, [appRepo], { credential: tokenCredential }),
-        'github__list_branches',
-        {
-          owner: 'acme',
-          repo: 'app',
-        },
-      ),
+      githubPlugin.execute(executeCtx(fetch, [appRepo]), 'github__list_branches', {
+        owner: 'acme',
+        repo: 'app',
+      }),
     ).rejects.toMatchObject({ upstreamStatus: 401 });
   });
 });

@@ -10,7 +10,7 @@ import { mockFetch, refusalText } from '@vaubaan/plugin-sdk/testing';
 
 import { DISCOVERY_PAGE_SIZE } from '../../src/execute.ts';
 import { TOOL, githubPlugin } from '../../src/index.ts';
-import { PAT, accountCtx, executeCtx } from './fixtures.ts';
+import { PAT, accountCtx, executeCtx, repoCredential } from './fixtures.ts';
 
 const text = (r: { content: readonly unknown[] }) => (r.content[0] as { text: string }).text;
 
@@ -583,136 +583,90 @@ describe('execute — push_files reads `files` like the classifier', () => {
   });
 });
 
-describe('discoverResources — the repositories the token reaches, paged', () => {
-  const repoDto = (i: number) => ({
-    full_name: `acme/repo-${i}`,
-    default_branch: 'main',
-    private: i % 2 === 0,
-    archived: false,
-  });
+describe('discoverResources — the branches of the one repository, paged', () => {
+  const repoUrl = 'https://api.github.com/repos/acme/app';
   const pageUrl = (page: number) =>
-    `https://api.github.com/user/repos?per_page=${DISCOVERY_PAGE_SIZE}&page=${page}`;
+    `${repoUrl}/branches?per_page=${DISCOVERY_PAGE_SIZE}&page=${page}`;
+  const repository = { full_name: 'acme/app', default_branch: 'main' };
+  const ctx = (fetch: Parameters<typeof accountCtx>[0]) =>
+    accountCtx(fetch, { credential: repoCredential });
 
-  test('maps repositories to resources with non-secret metadata', async () => {
+  test('each branch is `owner/repo:branch`, named by its branch, marking the default and the protected ones', async () => {
     const fetch = mockFetch([
-      { method: 'GET', url: pageUrl(1), body: [repoDto(1), { full_name: 'acme/bare' }] },
+      { method: 'GET', url: repoUrl, body: repository },
+      {
+        method: 'GET',
+        url: pageUrl(1),
+        body: [
+          { name: 'main', protected: true },
+          { name: 'feature/x', protected: false },
+        ],
+      },
     ]);
-    const resources = await githubPlugin.discoverResources(accountCtx(fetch));
-    expect(resources).toEqual([
+    expect(await githubPlugin.discoverResources(ctx(fetch))).toEqual([
       {
         service: 'github',
-        ref: 'acme/repo-1',
-        displayName: 'acme/repo-1',
-        metadata: { default_branch: 'main', private: false, archived: false },
-        // Public, under a fine-grained token: its grant cannot be read, listed hidden.
-        hiddenByDefault: true,
+        ref: 'acme/app:main',
+        displayName: 'main',
+        metadata: { repository: 'acme/app', default: true, protected: true },
       },
-      { service: 'github', ref: 'acme/bare', displayName: 'acme/bare', metadata: {} },
-    ]);
-    expect(fetch.calls[0]!.headers.authorization).toBe(`Bearer ${PAT}`);
-    expect(fetch.calls).toHaveLength(1);
-  });
-
-  // Recorded shapes of `/user/repos` items (docs.github.com/en/rest/repos/repos): `private`
-  // and the `permissions` object of the authenticated user's role on the repository.
-  const listed = (fullName: string, isPrivate: boolean, push: boolean) => ({
-    full_name: fullName,
-    default_branch: 'main',
-    private: isPrivate,
-    archived: false,
-    permissions: { admin: push, maintain: push, push, triage: true, pull: true },
-  });
-  const hiddenOf = (resources: readonly { ref: string; hiddenByDefault?: boolean }[]) =>
-    Object.fromEntries(resources.map((r) => [r.ref, r.hiddenByDefault === true]));
-
-  test('a fine-grained token: every public repository is listed hidden, a private one never', async () => {
-    const fetch = mockFetch([
       {
-        method: 'GET',
-        url: pageUrl(1),
-        body: [
-          listed('acme/granted', true, true),
-          listed('acme/site', false, true),
-          listed('octo/docs', false, false),
-        ],
+        service: 'github',
+        ref: 'acme/app:feature/x',
+        displayName: 'feature/x',
+        metadata: { repository: 'acme/app', default: false, protected: false },
       },
     ]);
-    expect(hiddenOf(await githubPlugin.discoverResources(accountCtx(fetch)))).toEqual({
-      'acme/granted': false,
-      'acme/site': true,
-      'octo/docs': true,
-    });
-  });
-
-  test('a classic token: only a public repository the user cannot push to is listed hidden', async () => {
-    const classic = {
-      kind: 'api-key',
-      fields: { token: 'ghp_0123456789abcdefghijklmnopqrstuvwxyz' },
-      metadata: {},
-    } as const;
-    const fetch = mockFetch([
-      {
-        method: 'GET',
-        url: pageUrl(1),
-        body: [
-          listed('acme/private', true, false),
-          listed('acme/site', false, true),
-          listed('octo/docs', false, false),
-          { full_name: 'octo/unknown', private: false },
-        ],
-      },
-    ]);
-    expect(
-      hiddenOf(await githubPlugin.discoverResources(accountCtx(fetch, { credential: classic }))),
-    ).toEqual({
-      'acme/private': false,
-      'acme/site': false,
-      'octo/docs': true,
-      'octo/unknown': false,
-    });
+    expect(fetch.calls[1]!.headers.authorization).toBe(`Bearer ${PAT}`);
   });
 
   test('follows pages until a short one', async () => {
-    const first = Array.from({ length: DISCOVERY_PAGE_SIZE }, (_, i) => repoDto(i));
+    const first = Array.from({ length: DISCOVERY_PAGE_SIZE }, (_, i) => ({ name: `b-${i}` }));
     const fetch = mockFetch([
+      { method: 'GET', url: repoUrl, body: repository },
       { method: 'GET', url: pageUrl(1), body: first, times: 1 },
-      { method: 'GET', url: pageUrl(2), body: [repoDto(999)], times: 1 },
+      { method: 'GET', url: pageUrl(2), body: [{ name: 'last' }], times: 1 },
     ]);
-    const resources = await githubPlugin.discoverResources(accountCtx(fetch));
+    const resources = await githubPlugin.discoverResources(ctx(fetch));
     expect(resources).toHaveLength(DISCOVERY_PAGE_SIZE + 1);
-    expect(resources.at(-1)!.ref).toBe('acme/repo-999');
+    expect(resources.at(-1)!.ref).toBe('acme/app:last');
     expect(fetch.pending()).toEqual([]);
   });
 
-  test('a repository whose name is not owner/repo is left out ; metadata of another type is not said', async () => {
+  test('a branch whose name no call could name is left out', async () => {
     const fetch = mockFetch([
-      {
-        method: 'GET',
-        url: pageUrl(1),
-        body: [
-          { full_name: 'acme/app', default_branch: 7, private: 'yes' },
-          { full_name: 'no-slash' },
-          'acme/not-an-object',
-        ],
-      },
+      { method: 'GET', url: repoUrl, body: repository },
+      { method: 'GET', url: pageUrl(1), body: [{ name: 'refs/heads/x' }, { name: 7 }, 'main'] },
     ]);
-    expect(await githubPlugin.discoverResources(accountCtx(fetch))).toEqual([
-      { service: 'github', ref: 'acme/app', displayName: 'acme/app', metadata: {} },
-    ]);
+    expect(await githubPlugin.discoverResources(ctx(fetch))).toEqual([]);
   });
 
-  test('an answer that is not a list is GitHub failing, not an account without repositories', async () => {
-    const fetch = mockFetch([{ method: 'GET', url: pageUrl(1), body: { message: 'moved' } }]);
-    await expect(githubPlugin.discoverResources(accountCtx(fetch))).rejects.toBeInstanceOf(
+  test('an answer that is not a list is GitHub failing, not a repository without branches', async () => {
+    const fetch = mockFetch([
+      { method: 'GET', url: repoUrl, body: repository },
+      { method: 'GET', url: pageUrl(1), body: { message: 'moved' } },
+    ]);
+    await expect(githubPlugin.discoverResources(ctx(fetch))).rejects.toBeInstanceOf(
       UpstreamProtocolError,
     );
   });
 
   test('401 on the listing becomes UpstreamAuthError', async () => {
-    const fetch = mockFetch([{ method: 'GET', url: pageUrl(1), status: 401, body: {} }]);
-    await expect(githubPlugin.discoverResources(accountCtx(fetch))).rejects.toMatchObject({
+    const fetch = mockFetch([
+      { method: 'GET', url: repoUrl, body: repository },
+      { method: 'GET', url: pageUrl(1), status: 401, body: {} },
+    ]);
+    await expect(githubPlugin.discoverResources(ctx(fetch))).rejects.toMatchObject({
       name: 'UpstreamAuthError',
       upstreamStatus: 401,
     });
+  });
+
+  test('an account that names no repository is refused: its owner reconnects it', async () => {
+    const fetch = mockFetch([]);
+    await expect(githubPlugin.discoverResources(accountCtx(fetch))).rejects.toMatchObject({
+      name: 'CredentialRefusal',
+    });
+    expect(fetch.calls).toHaveLength(0);
   });
 });

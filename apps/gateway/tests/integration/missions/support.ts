@@ -10,6 +10,7 @@ import { buildRoot, type GatewayRoot, type RootDeps } from '../../../src/server/
 import { memoryStoreDeps } from '../../support/compose/testing';
 import { loadInstanceConfig } from '../../../src/server/config';
 import { validEnv } from '../../support/config/testing';
+import { syncGithubBranches } from '../../support/accounts/github';
 import { seedAccount, type SeededAccount } from '../../support/missions/testing';
 import type { UserRecord } from '../../../src/server/store/types';
 
@@ -61,7 +62,8 @@ export const BOB = {
 } as const;
 
 /**
- * Ada owns four accounts: GitHub (three repositories), Supabase (a
+ * Ada owns four accounts: GitHub (three repositories as items, as before github 6.0.0;
+ * `options.github`: one repository and its branches, as github 6.0.0 serves it), Supabase (a
  * staging and a prod project), Vercel (two projects, no label: the plugin
  * derives the env from the call) and Gmail (no resource). Bob owns nothing.
  *
@@ -72,21 +74,24 @@ export const BOB = {
 export async function seedInstance(
   root: GatewayRoot,
   issuer: string = ADA.issuer,
+  options: { readonly github?: SeedGithubRepository } = {},
 ): Promise<SeededInstance> {
   const { store } = root;
   const ada = await store.users.upsertFromIdp({ ...ADA, issuer });
   const bob = await store.users.upsertFromIdp({ ...BOB, issuer });
   const owner = { kind: 'user', id: ada.id } as const;
-  const github = await seedAccount(store, {
-    service: 'github',
-    owner,
-    displayName: 'acme-org',
-    resources: [
-      { ref: 'acme/app', displayName: 'acme/app' },
-      { ref: 'acme/web', displayName: 'acme/web' },
-      { ref: 'acme/infra', displayName: 'acme/infra' },
-    ],
-  });
+  const github = options.github
+    ? await seedGithubRepository(store, owner, options.github)
+    : await seedAccount(store, {
+        service: 'github',
+        owner,
+        displayName: 'acme-org',
+        resources: [
+          { ref: 'acme/app', displayName: 'acme/app' },
+          { ref: 'acme/web', displayName: 'acme/web' },
+          { ref: 'acme/infra', displayName: 'acme/infra' },
+        ],
+      });
   const supabase = await seedAccount(store, {
     service: 'supabase',
     owner,
@@ -112,6 +117,36 @@ export async function seedInstance(
     resources: [],
   });
   return { ada, bob, github, supabase, vercel, gmail };
+}
+
+/** Ada's GitHub account as github 6.0.0 serves it: one repository, its branches as items. */
+export interface SeedGithubRepository {
+  /** `owner/repo`. */
+  readonly repository: string;
+  /** Its branches, the first the default one. */
+  readonly branches: readonly string[];
+  readonly protectedBranches?: readonly string[];
+}
+
+async function seedGithubRepository(
+  store: GatewayRoot['store'],
+  owner: { readonly kind: 'user'; readonly id: string },
+  input: SeedGithubRepository,
+): Promise<SeededAccount> {
+  const { account } = await seedAccount(store, {
+    service: 'github',
+    owner,
+    displayName: 'acme-org',
+    resources: [],
+  });
+  await store.accounts.setMetadata(account.id, { fields: { repository: input.repository } });
+  await syncGithubBranches(store, account.id, input.repository, input.branches, {
+    protectedBranches: input.protectedBranches,
+  });
+  return {
+    account: (await store.accounts.getById(account.id)) ?? account,
+    resources: await store.accounts.listResources(account.id),
+  };
 }
 
 /** Headers of a same-origin browser request carrying the user's session. */

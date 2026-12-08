@@ -145,6 +145,12 @@ export interface MissionHolding {
     readonly name: string;
     /** Read on the call's path (`env[prod]`), not on the items. */
     readonly on_path: boolean;
+    /**
+     * A user label given by pattern: an item the account does not know yet (a branch made
+     * since the last discovery) named on a call's path is reached when it matches.
+     * Absent: none.
+     */
+    readonly pattern?: { readonly glob: string; readonly on: 'identifier' | 'name' };
   } | null;
 }
 

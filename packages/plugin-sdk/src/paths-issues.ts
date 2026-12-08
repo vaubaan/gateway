@@ -22,6 +22,9 @@ export const LABEL_PATTERN_MAX_LENGTH = 100;
 
 const WORD_PART = /^[a-z0-9]+$/;
 
+/** A key of `Resource.metadata` a suggested label reads (`LabelSuggestion.label.marked`). */
+const METADATA_KEY = /^[a-z][A-Za-z0-9_]{0,39}$/;
+
 /** A lowercase noun: letters and digits, words joined by one space or a hyphen. */
 function isWord(word: string): boolean {
   return word.split(/[ -]/).every((part) => WORD_PART.test(part));
@@ -134,6 +137,16 @@ export function pathsIssues(plugin: Pick<ServicePlugin, 'paths' | 'dataModel'>):
         if (below !== undefined) {
           issues.push(
             `${at}.entity: '${entity}' contains '${below}', listed before it; list the levels from the top down`,
+          );
+        }
+      }
+      if (level.qualifiedBy !== undefined) {
+        const parent = level.qualifiedBy;
+        if (typeof parent !== 'string' || !listed.includes(parent)) {
+          issues.push(`${at}.qualifiedBy: '${String(parent)}' is not one of the levels above`);
+        } else if (!contains(model, parent, entity)) {
+          issues.push(
+            `${at}.qualifiedBy: '${parent}' does not contain '${entity}' in the data model`,
           );
         }
       }
@@ -297,6 +310,13 @@ function suggestionIssues(
       if (label.pattern !== undefined) {
         const pattern = patternIssue(`${at}.label.pattern`, label.pattern);
         if (pattern) issues.push(pattern);
+      }
+      if (label.marked !== undefined) {
+        if (typeof label.marked !== 'string' || !METADATA_KEY.test(label.marked)) {
+          issues.push(`${at}.label.marked: expected a key of Resource.metadata ('protected')`);
+        } else if (label.pattern !== undefined) {
+          issues.push(`${at}.label.marked: a label given by its pattern marks nothing by hand`);
+        }
       }
       return;
     }

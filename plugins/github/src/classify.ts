@@ -47,14 +47,17 @@
 import {
   isSliceIdent,
   parseSlice,
+  type ClassifyAccount,
   type ClassifyOutcome,
   type Resource,
   type Slice,
 } from '@vaubaan/plugin-sdk';
 
-import { githubRepoRefs, isWorkflowPath, readGithubCall, type GithubCall } from './call.ts';
+import { isWorkflowPath, readGithubCall, repoFullName, type GithubCall } from './call.ts';
+import { GITHUB_REPOSITORY_FIELD } from './credential.ts';
 import { isGitTool, readGitCall, type GitCall, type GitTargetUpdate } from './git-call.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
+import { githubScopeOf, repositoryOfBranches } from './scope.ts';
 
 export { isWorkflowPath } from './call.ts';
 
@@ -62,18 +65,28 @@ export { isWorkflowPath } from './call.ts';
 // Public entry point
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Entry point : `resources` are the mission's resources on this account. */
+/**
+ * Entry point : `resources` are the branches shown (the mission's on this account), the
+ * account's repository is its form field (read off the branches when no account is
+ * given : the samples, the site).
+ */
 export function classifyGithub(
   tool: string,
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
+  account?: ClassifyAccount,
 ): ClassifyOutcome {
+  const repository =
+    account === undefined
+      ? repositoryOfBranches(resources)
+      : repoFullName(account.fields[GITHUB_REPOSITORY_FIELD]);
+  const scope = githubScopeOf(repository, resources);
   if (isGitTool(tool)) {
-    const git = readGitCall(tool, args, githubRepoRefs(resources));
+    const git = readGitCall(tool, args, scope);
     if ('denied' in git) return git;
     return { slices: gitSlicesOf(git) };
   }
-  const call = readGithubCall(tool, args, githubRepoRefs(resources));
+  const call = readGithubCall(tool, args, scope);
   if ('denied' in call) return call;
   return { slices: slicesOf(call) };
 }
@@ -139,18 +152,24 @@ function repoSlices(call: Extract<GithubCall, { target: unknown }>): Slice[] {
     // ── Reads — code / branch / commit / file / tag ────────────────────────
     case TOOL.listBranches:
       return [build(`${repo}.branch.R`)];
+    // A branch read is on its branch, which the mission must hold ; a commit named by its
+    // full SHA is read like `get_commit`, on the repository.
     case TOOL.listCommits:
       return [
         build(
-          call.sha !== undefined
-            ? `${repo}.branch[${identOrAny(call.sha)}].commit.R`
-            : `${repo}.commit.R`,
+          'branch' in call.at
+            ? `${repo}.branch[${identOrAny(call.at.branch)}].commit.R`
+            : `${repo}.commit[${identOrAny(call.at.commit)}].R`,
         ),
       ];
-    case TOOL.getFileContents: {
-      const branchSeg = call.ref !== undefined ? `branch[${identOrAny(call.ref)}].` : 'branch.';
-      return [build(`${repo}.${branchSeg}file[${identOrAny(call.path)}].R`)];
-    }
+    case TOOL.getFileContents:
+      return [
+        build(
+          'branch' in call.at
+            ? `${repo}.branch[${identOrAny(call.at.branch)}].file[${identOrAny(call.path)}].R`
+            : `${repo}.commit[${identOrAny(call.at.commit)}].R`,
+        ),
+      ];
     case TOOL.getCommit:
       return [build(`${repo}.commit[${identOrAny(call.sha)}].R`)];
     case TOOL.listTags:

@@ -51,8 +51,9 @@ export const githubDataModel: DataModel = {
           parent: null,
           cardinalities: ['one'],
           description:
-            'The repository itself — root of the plane and the resource an account ' +
-            'exposes (`<owner>/<repo>`). Not creatable via Vaubaan tools (out of scope).',
+            'The repository itself — root of the plane; an account is one repository ' +
+            '(`<owner>/<repo>`), its branches are what a mission holds. Not creatable via ' +
+            'Vaubaan tools (out of scope).',
         },
         {
           name: 'branch',
@@ -62,7 +63,8 @@ export const githubDataModel: DataModel = {
             'A named ref (branch). Acts as the *env* for files and commits ' +
             '(risk-model spec §2.3) : `branch[main]` ≠ `branch[feature/x]`. Cardinality ' +
             'emerges from the selector — `[main]` is `one`, `[feature/*]` is ' +
-            '`unbounded`.',
+            '`unbounded`. The item a mission holds, `<owner>/<repo>:<branch>` (risk-model ' +
+            'spec §7.4).',
         },
         {
           name: 'file',

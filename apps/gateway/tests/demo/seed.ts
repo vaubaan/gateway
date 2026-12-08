@@ -387,6 +387,10 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
   const repository = { owner, repo };
   const onRepos = (refs: readonly string[]) =>
     ({ scope: 'selected', resource_refs: [...refs] }) as const;
+  // A GitHub mission holds branches of the account's repository (`acme-org/app:main`).
+  const onBranches = (...names: readonly string[]) =>
+    onRepos(names.map((name) => `${product.repository}:${name}`));
+  const branch = 'feature/billing-page';
 
   // Issued first: it is expired by the time the seed ends (see the wait below).
   const expiresAt = new Date(Date.now() + 2_000);
@@ -404,7 +408,7 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     accounts: [
       {
         account_id: github.id,
-        resources: onRepos([product.repository]),
+        resources: onBranches('main', branch),
         policy: [
           line('github.read-code', 500),
           line('github.read-meta', 500),
@@ -446,7 +450,7 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     accounts: [
       {
         account_id: github.id,
-        resources: onRepos([product.repository]),
+        resources: onBranches('main'),
         // Ship at Trusting: merges, tags and releases ask first; reads run freely.
         trust_levels: { read: 'trusting', propose: 'careful', ship: 'trusting' },
       },
@@ -474,7 +478,7 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     accounts: [
       {
         account_id: github.id,
-        resources: onRepos([product.repository]),
+        resources: onBranches('main'),
         policy: [line('github.read-code', SMALL_QUOTA), line('github.read-meta', 50)],
       },
     ],
@@ -483,7 +487,6 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
   });
 
   // ── A session of work on the active mission, by two labelled agents ───────
-  const branch = 'feature/billing-page';
   const work: [string, string, Record<string, unknown>][] = [
     ['planner', 'github__list_branches', { ...repository }],
     ['planner', 'github__list_pull_requests', { ...repository, state: 'open' }],
@@ -575,7 +578,7 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     accounts: [
       {
         account_id: github.id,
-        resources: onRepos([product.repository]),
+        resources: onBranches('main', 'fix/flaky-checkout-test'),
         policy: [
           line('github.read-code', 300),
           line('github.read-meta', 300),
@@ -594,7 +597,7 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     accounts: [
       {
         account_id: github.id,
-        resources: onRepos([product.repository]),
+        resources: onBranches('main'),
         policy: [
           line('github.read-code', 200),
           line('github.read-meta', 200),

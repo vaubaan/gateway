@@ -15,7 +15,7 @@ import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { budgetMissionOf } from '../../../src/server/budget';
-import { serializeSecret } from '../../../src/server/accounts';
+import { createGithubAccount } from '../../support/accounts/github';
 import {
   executionInstance,
   TEST_PUBLIC_URL,
@@ -63,15 +63,13 @@ async function openRig(): Promise<Rig> {
     deps: { serviceFetch: upstream, logWrite: (_level, text) => logs.push(text) },
   });
   const { store, missions } = instance.root;
-  const github = await store.accounts.create({
-    service: 'github',
+  const github = await createGithubAccount(store, {
     owner: { kind: 'user', id: instance.ada.id },
     displayName: 'acme-org',
-    credential: serializeSecret({ kind: 'api-key', fields: { token: PAT }, metadata: {} }),
+    token: PAT,
+    repository: 'acme/app',
+    branches: ['main', ARGS.branch],
   });
-  await store.accounts.syncDiscoveredResources(github.id, [
-    { ref: 'acme/app', displayName: 'acme/app', serviceLabel: null },
-  ]);
   const issued = await missions.service.issue(instance.ada, {
     name: 'Develop acme/app',
     // The macro-actions as the plugin ships them, at a trust level: nothing adjusted.

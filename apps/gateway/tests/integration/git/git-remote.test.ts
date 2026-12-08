@@ -131,7 +131,10 @@ describe('clone and fetch', () => {
       developer.token,
     );
     expect(result.code).not.toBe(0);
-    expect(result.stderr).toContain(`repository ${OTHER_REPOSITORY} is not in this mission`);
+    // One account, one repository (github 6.0.0): the account says which one it is.
+    expect(result.stderr).toContain(
+      `github repository '${OTHER_REPOSITORY}' is not the repository of this account, ${REPOSITORY}`,
+    );
   });
 });
 

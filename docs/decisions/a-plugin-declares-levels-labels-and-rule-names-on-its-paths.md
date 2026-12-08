@@ -98,3 +98,27 @@ a 3.1 gateway runs the published 3.0 builds (`SDK_CONTRACT_SINCE` stays 3.0.0):
 - **The path of a call** is kept in its audit entry (migration 0049), computed by the host from
   the slices and `paths.levels` when the call is decided, each item with its name then; reading
   it from the slices at display time was rejected: names change, and so may the declaration.
+
+## Amendment 2026-12-08: GitHub granted by branch, SDK 3.2
+
+A GitHub account is one repository and a mission holds its branches (owner decision; rules in
+[the risk model §7.4](../spec/gateway-risk-model.md)). Two additions, so 3.2 keeps the 3.0
+contract and a 3.2 gateway runs the published 3.x builds:
+
+- **A level qualified by another** (`PathLevel.qualifiedBy`): a branch's name is unique only in
+  its repository, so its item ref joins both (`acme/web:main`), and the host matches a call level
+  by level on those refs (`itemRefsOfSlice`). Explicit, because several plugins grant a level
+  under another with refs already unique (a Fly app under its org); qualifying every nested level
+  would have changed their refs. A branch made after the last discovery is reached when a held
+  label's pattern matches its name, never on the account that hosts the gateway.
+- **A suggested label marked by discovery** (`LabelSuggestion.label.marked`): the owner adds
+  `protected`, given by hand to the branches whose metadata says GitHub protects them today, then
+  edits it like any label. Reading GitHub's protection as a rule at call time was rejected: the
+  owner decides, and protection changes behind the mission.
+
+An account that names no single repository is not served and asks for a reconnect, rather than
+granting every repository the key reaches by branch (missions would have changed meaning). A
+call naming no branch passes when the mission holds a branch of the repository; one naming or
+defaulting to a branch must hit a held one. Rejected: refusing repository-wide calls (issues,
+pull requests, CI) unless every branch is held, which no mission scoped to a working branch
+could meet. Migration 0050 moves repository holdings and labels to branches.

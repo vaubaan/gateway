@@ -104,3 +104,36 @@ describe('holdingsLabel', () => {
     );
   });
 });
+
+describe('candidateHoldings — branches qualified by their repository (SDK 3.2)', () => {
+  const word = { one: 'x', other: 'xs' };
+  const paths = {
+    levels: [
+      { entity: 'repo', word },
+      { entity: 'branch', word, qualifiedBy: 'repo' },
+    ],
+  };
+  const working = {
+    id: 'w',
+    position: 1,
+    refs: ['acme/web:feat/a'],
+    path_label: null,
+    reaches_later: (item: { ident: string }) => item.ident.startsWith('feat/'),
+  };
+  const release = { id: 'r', position: 2, refs: ['acme/web:main'], path_label: null };
+
+  it('places a branch by its qualified ref, never by its bare name', () => {
+    const call = slices('github.repo[acme/web].branch[main].W');
+    expect(ids(candidateHoldings(call, [working, release], undefined, paths))).toEqual(['r']);
+  });
+
+  it('places a branch made since the last discovery in the holding whose pattern matches it', () => {
+    const call = slices('github.repo[acme/web].branch[feat/b].W');
+    expect(ids(candidateHoldings(call, [working, release], undefined, paths))).toEqual(['w']);
+  });
+
+  it('a later branch no pattern matches is placed nowhere: every holding judges it', () => {
+    const call = slices('github.repo[acme/web].branch[hotfix].W');
+    expect(ids(candidateHoldings(call, [working, release], undefined, paths))).toEqual(['w', 'r']);
+  });
+});

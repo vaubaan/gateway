@@ -7,7 +7,7 @@
  * `mission-trust-raises.ts`, `mission-edits.ts`) read them here; this module imports none
  * of them.
  */
-import { readsLabelsOnPath } from '@vaubaan/plugin-sdk';
+import { readsLabelsOnPath, topRefOf } from '@vaubaan/plugin-sdk';
 import type { Iso8601, MacroAction, PolicyLineKey } from '@vaubaan/shared';
 
 import type { Subject, InspectedMission, LostPart } from '../authority';
@@ -421,7 +421,8 @@ export class MissionLookups {
       if (!remote) return [];
       const repositories = accounts
         .filter((c) => c.service === serviceId)
-        .flatMap((c) => c.resources.map((r) => r.ref));
+        // A branch `acme/web:main` is in the repository `acme/web`: one remote per repository.
+        .flatMap((c) => c.resources.map((r) => topRefOf(r.ref)));
       if (repositories.length === 0) return [];
       return [
         {

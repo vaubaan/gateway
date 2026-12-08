@@ -35,11 +35,12 @@ import {
   type GitReviewedUpdate,
 } from '@vaubaan/plugin-sdk/git';
 
-import { githubRepoRefs } from './call.ts';
+import { githubRepositoryOf } from './credential.ts';
 import { GIT_FETCH_TOOL, GIT_PUSH_TOOL, readGitCall, type GitCall } from './git-call.ts';
 import { upstream } from './git-credential.ts';
 import { GITHUB_TOKEN_PERMISSIONS, isMissingPermissionRefusal } from './permissions.ts';
 import { GithubRest, HTTP_UNAUTHORIZED, HTTP_UNPROCESSABLE, refPath } from './git-rest.ts';
+import { githubScopeOf } from './scope.ts';
 
 /** What the gateway calls itself in the capabilities it sends GitHub. */
 const GIT_AGENT = 'vaubaan-gateway';
@@ -70,7 +71,7 @@ export async function executeGit(
   tool: GitCall['tool'],
   args: Readonly<Record<string, unknown>>,
 ): Promise<McpToolResult> {
-  const call = readGitCall(tool, args, githubRepoRefs(ctx.resources));
+  const call = readGitCall(tool, args, githubScopeOf(githubRepositoryOf(ctx), ctx.resources));
   if ('denied' in call) throw new ExecutorRefusal(`${tool}: ${call.denied}`);
   if (call.tool === GIT_FETCH_TOOL) {
     throw new ExecutorRefusal(

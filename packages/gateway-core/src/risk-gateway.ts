@@ -24,9 +24,12 @@
 
 import type { RefusalCode, Resource, RiskDecision, RiskId, Slice } from '@vaubaan/shared';
 import {
+  itemRefsOfSlice,
+  qualifiedItemsOnSlice,
   serviceLabelOnPath,
   type ClassifyAccount,
   type ClassifyOutcome,
+  type PathsDeclaration,
   type ServicePlugin,
 } from '@vaubaan/plugin-sdk';
 
@@ -164,6 +167,12 @@ export interface HoldingToJudge {
   readonly refs: readonly string[];
   /** The label it holds when that label is read on the call's path (`prod`); else `null`. */
   readonly path_label: string | null;
+  /**
+   * Whether it reaches an item the account does not know yet, named on the call's path at
+   * a level `qualifiedBy` another (a branch made since the last discovery): its label's
+   * pattern matches it. Absent: none.
+   */
+  readonly reaches_later?: (item: { readonly ref: string; readonly ident: string }) => boolean;
   /** The risks its lines accept. */
   readonly accepted_risks: readonly RiskId[];
 }
@@ -187,6 +196,9 @@ export type HoldingCandidates<S> =
  *     label now — every identifier or list value equal to the ref of one, the rule
  *     `resourceEnvResolver` reads labels by. A slice naming items of several holdings
  *     brings each in: what cannot be placed in one never gets one holding's rights alone;
+ *   - an item named at a level `qualifiedBy` another that the account does not know yet
+ *     (a branch made since the last discovery) is covered by a holding whose label's
+ *     pattern matches it (`reaches_later`);
  *   - a slice no holding covers, naming no item and no label read on the path, goes to
  *     every holding of the account (it cannot be placed);
  *   - a slice whose path names a label while the mission holds labels read on the path,
@@ -195,18 +207,24 @@ export type HoldingCandidates<S> =
  *
  * Position order.
  */
-export function candidateHoldings<S extends Pick<HoldingToJudge, 'id' | 'refs' | 'path_label'>>(
+export function candidateHoldings<
+  S extends Pick<HoldingToJudge, 'id' | 'refs' | 'path_label' | 'reaches_later'>,
+>(
   slices: readonly Slice[],
   holdings: readonly S[],
   pathLabelOf?: PathLabelOf,
+  paths?: Pick<PathsDeclaration, 'levels'>,
 ): HoldingCandidates<S> {
   const allRefs = new Set(holdings.flatMap((h) => h.refs));
   const holdsPathLabels = holdings.some((h) => h.path_label !== null);
   const chosen = new Set<S>();
   for (const slice of slices) {
-    const named = namedRefs(slice, allRefs);
+    const named = namedRefs(slice, allRefs, paths);
+    const later = laterItems(slice, allRefs, paths);
     const onPath = pathLabelOf?.(slice);
-    const covering = holdings.filter((h) => covers(h, named, onPath));
+    const covering = holdings.filter(
+      (h) => covers(h, named, onPath) || later.some((item) => h.reaches_later?.(item) === true),
+    );
     if (covering.length > 0) {
       for (const h of covering) chosen.add(h);
       continue;
@@ -234,15 +252,29 @@ function covers(
   return reaches;
 }
 
-/** Every identifier or list value of the slice that is the ref of a reached item. */
-function namedRefs(slice: Slice, refs: ReadonlySet<string>): Set<string> {
-  const named = new Set<string>();
-  for (const segment of slice.path) {
-    const values =
-      segment.kind === 'ident' ? [segment.value] : segment.kind === 'list' ? segment.values : [];
-    for (const value of values) if (refs.has(value)) named.add(value);
-  }
-  return named;
+/**
+ * Every ref the slice names that is the ref of a reached item: an identifier or a list
+ * value, or a qualified ref (`acme/web:main`) at a level `qualifiedBy` another.
+ */
+function namedRefs(
+  slice: Slice,
+  refs: ReadonlySet<string>,
+  paths: Pick<PathsDeclaration, 'levels'> | undefined,
+): Set<string> {
+  return new Set(itemRefsOfSlice(paths, slice).filter((ref) => refs.has(ref)));
+}
+
+/** The items the slice names at a qualified level that no holding reaches by name now. */
+function laterItems(
+  slice: Slice,
+  refs: ReadonlySet<string>,
+  paths: Pick<PathsDeclaration, 'levels'> | undefined,
+): { ref: string; ident: string }[] {
+  return qualifiedItemsOnSlice(paths, slice).flatMap((item) =>
+    item.ref !== null && item.ident !== null && !refs.has(item.ref)
+      ? [{ ref: item.ref, ident: item.ident }]
+      : [],
+  );
 }
 
 /** "holding 2", or "holdings 1 and 2". */
@@ -288,7 +320,7 @@ export function evaluateCallForHoldings(input: {
   if ('denied' in classified) return { kind: 'classify-denied', reason: classified.denied };
 
   const slices = classified.slices;
-  const placement = candidateHoldings(slices, holdings, pathLabelReader(adapter));
+  const placement = candidateHoldings(slices, holdings, pathLabelReader(adapter), adapter.paths);
   if (placement.kind === 'uncovered') {
     return {
       kind: 'deny',

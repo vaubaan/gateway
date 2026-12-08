@@ -19,16 +19,23 @@ export const repoCredential = {
   metadata: {},
 } as const;
 
+/** The default branch of `acme/app`, the account's repository, as discovery lists it. */
 export const appRepo: Resource = {
   service: 'github',
-  ref: 'acme/app',
-  displayName: 'acme/app',
+  ref: 'acme/app:main',
+  displayName: 'main',
+  metadata: { repository: 'acme/app', default: true, protected: true },
 };
-export const libRepo: Resource = {
-  service: 'github',
-  ref: 'acme/lib',
-  displayName: 'acme/lib',
-};
+
+/** Branches of `acme/app` as discovery lists them, the default one named `main`. */
+export function branchesOf(names: readonly string[]): Resource[] {
+  return names.map((name) => ({
+    service: 'github',
+    ref: `acme/app:${name}`,
+    displayName: name,
+    metadata: { repository: 'acme/app', default: name === 'main', protected: false },
+  }));
+}
 
 export function accountCtx(
   fetch: MockFetch,
@@ -42,5 +49,5 @@ export function executeCtx(
   resources: readonly Resource[] = [appRepo],
   overrides: Partial<ExecuteContext> = {},
 ): ExecuteContext {
-  return { ...accountCtx(fetch), resources, ...overrides };
+  return { ...accountCtx(fetch, { credential: repoCredential }), resources, ...overrides };
 }

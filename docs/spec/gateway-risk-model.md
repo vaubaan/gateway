@@ -17,6 +17,11 @@ status: stable
 > [macro-actions-and-trust-levels-prefill-the-policy](../decisions/macro-actions-and-trust-levels-prefill-the-policy.md));
 > what each trust level writes did not change.
 >
+> 2026-12-08 — a GitHub account is one repository and a mission holds its branches (§7.4); the
+> open point on GitHub calls that name no branch is closed there (owner decision, recorded in the
+> amendment of
+> [a-plugin-declares-levels-labels-and-rule-names-on-its-paths](../decisions/a-plugin-declares-levels-labels-and-rule-names-on-its-paths.md)).
+>
 > 2026-11-20 — row 2 is named "Worth a look" (was "Repairable, worth a look"), owner decision;
 > its number, branches and gates did not change.
 >
@@ -398,6 +403,34 @@ while after a page moves (threat model A49,
 [ADR](../decisions/notion-resource-is-a-teamspace-filtered-not-proven.md)). Another plugin admits a
 filter only by an ADR of its own.
 
+### 7.4 GitHub — one repository per account, a mission by branch
+
+A GitHub account is **one repository**; a mission holds **branches** of it, by name or by label. A
+branch is known by its repository and its name together (`acme/web:main`): two repositories each
+have a `main`. An account that names no single repository (connected before accounts named one) is
+**not served**: discovery and every call are refused with a sentence asking its owner to reconnect
+it, never silently.
+
+- **A call that names a branch, or defaults to one, must hit a branch the mission holds**: a write,
+  a read of files or commits on it, a merge into it, its protection, a release cut from it. An
+  omitted branch is the repository's **default branch**: a merge with no base, a release with no
+  target, a file read with no ref. A revision is a branch name or a full commit id (a commit is
+  repository-wide); any other spelling (a tag, a short id, `HEAD~2`) is refused for want of a
+  branch to check.
+- **A call that covers the whole repository passes when the mission holds a branch of it now**:
+  issues, pull requests (a pull request's base is where a change is proposed, it writes nothing
+  there), workflows and their runs, releases listed or deleted, tags, branches listed, the start
+  point a new branch is copied from, a fetch. Each stays gated by its own risk and trust level.
+- **A tag names a commit, never a branch**: pushing a tag over git is repository-wide, gated by the
+  risk of writing a tag (the plugin has no other tool that creates a bare tag); a release, which
+  creates its tag, checks the branch it is cut from, as above. Known limit: a tag pushed on a commit only an unheld branch carries publishes that commit
+  under the tag.
+- **A branch made since the last discovery** is held when a label the mission holds matches its
+  name by pattern; otherwise the call is refused until a discovery shows it. Never on the account
+  of the repository that hosts the gateway.
+- **Branch protection is a suggested label**, `protected`, given by hand to the branches GitHub
+  protects at the time the owner adds it; GitHub's protection is never read as a rule.
+
 ## 8. The decision
 
 | Situation                                                                | Outcome                                                 |
@@ -486,9 +519,6 @@ mission holds (§4.7); future resources → a label held "now and later".
   capped call is refused when the plugin cannot narrow it.
 - **A finer `tools/list`**: the risks of a tool depend on its arguments, so discovery cannot filter
   per tool.
-- **GitHub calls that name no branch**: a GitHub mission is granted by branch; where calls that
-  name none (issues, pull requests, workflows, releases) sit on that path is settled with the CI/CD
-  coverage of the GitHub plugin.
 - **Identifier characters**: a plugin may put in an identifier a character §3.1 does not accept (an
   email address); the slice matches and is audited but cannot be read back. The two should be one
   set.

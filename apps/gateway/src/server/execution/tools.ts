@@ -27,7 +27,7 @@ import {
   type MissionAccount,
   type MissionContext,
 } from '@vaubaan/gateway-core';
-import type { PluginRegistry } from '@vaubaan/plugin-sdk';
+import { topRefOf, type PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import { unavailableReason } from './resource-stage';
 import type {
@@ -240,7 +240,7 @@ export function buildCatalog(
           env: r.env ?? null,
           display_name: r.displayName,
           ...(gitRemote && registry.gitRemoteOf(account.service)
-            ? { git_remote: gitRemote.remoteUrl(account.service, r.ref) }
+            ? { git_remote: gitRemote.remoteUrl(account.service, topRefOf(r.ref)) }
             : {}),
           ...setLabelOfResource(ctx, r.id),
         })),

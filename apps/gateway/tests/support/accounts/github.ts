@@ -1,0 +1,69 @@
+/**
+ * A GitHub account as github 6.0.0 serves it, for tests: one repository named by the
+ * account (`repository`, a public field of the form and a field of the credential), and
+ * its branches as items (`owner/repo:branch`, as discovery lists them). Not for
+ * production.
+ */
+import { serializeSecret } from '../../../src/server/accounts';
+import type { Store } from '../../../src/server/store';
+import type { AccountRecord } from '../../../src/server/store/types';
+
+export interface GithubAccountInput {
+  readonly owner: Parameters<Store['accounts']['create']>[0]['owner'];
+  readonly displayName: string;
+  readonly token: string;
+  /** `owner/repo`. */
+  readonly repository: string;
+  /** Its branches, the first the default one. Default: `main`. */
+  readonly branches?: readonly string[];
+  /** The branches GitHub protects. Default: none. */
+  readonly protectedBranches?: readonly string[];
+}
+
+/** The item ref of a branch of a repository: `acme/app:main`. */
+export const branchRef = (repository: string, branch: string): string => `${repository}:${branch}`;
+
+/** Creates the account and lists its branches, as a connection and its discovery would. */
+export async function createGithubAccount(
+  store: Pick<Store, 'accounts'>,
+  input: GithubAccountInput,
+): Promise<AccountRecord> {
+  const account = await store.accounts.create({
+    service: 'github',
+    owner: input.owner,
+    displayName: input.displayName,
+    credential: serializeSecret({
+      kind: 'api-key',
+      fields: { token: input.token, repository: input.repository },
+      metadata: {},
+    }),
+    metadata: { fields: { repository: input.repository } },
+  });
+  await syncGithubBranches(store, account.id, input.repository, input.branches ?? ['main'], {
+    protectedBranches: input.protectedBranches,
+  });
+  return account;
+}
+
+/** Lists `branches` as the account's items, the first the default one. */
+export async function syncGithubBranches(
+  store: Pick<Store, 'accounts'>,
+  accountId: string,
+  repository: string,
+  branches: readonly string[],
+  options: { readonly protectedBranches?: readonly string[] } = {},
+): Promise<void> {
+  await store.accounts.syncDiscoveredResources(
+    accountId,
+    branches.map((name, i) => ({
+      ref: branchRef(repository, name),
+      displayName: name,
+      serviceLabel: null,
+      metadata: {
+        repository,
+        default: i === 0,
+        protected: options.protectedBranches?.includes(name) ?? false,
+      },
+    })),
+  );
+}

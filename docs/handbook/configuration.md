@@ -37,7 +37,8 @@ How the process starts from configuration alone and wires its modules. Spec:
   from `build-commit.txt` (`git archive`) or HEAD, never a variable.
 - **Self resources** (`RAILWAY_PROJECT_ID`, `FLY_APP_NAME`, `self_resources`)
   are reached by no mission: every reader of mission resources calls
-  `isSelfResource`.
+  `isSelfResource`, which also matches an item qualified by a self resource
+  (`owner/repo:main` of the repository `owner/repo`, `topRefOf`).
 - Sealed columns are listed once (`store.sealedBlobs`): the boot probe and
   `reseal` see only those. The account id is the AEAD associated data.
 - Logs carry an error's class and frames, never its message.

@@ -1,11 +1,11 @@
 # `@vaubaan/plugin-github`
 
 GitHub plugin for Vaubaan Gateway. One account is **one repository** (`owner/repo`, named on the
-connect form) and a **fine-grained personal access token** made for it; that repository is the
-account's one resource, and another repository is another account. A mission picks repositories and
-macro-actions at a trust level, which write the risks it accepts. An account made before the form
-named its repository keeps the former listing (`GET /user/repos`) until it is reconnected (handbook,
-"Repositories outside the grant").
+connect form) and a **fine-grained personal access token** made for it; its items are the
+repository's **branches** (`owner/repo:main`), and another repository is another account. A mission
+picks branches, by name or by label, and macro-actions at a trust level, which write the risks it
+accepts. An account made before the form named its repository is not served until it is
+reconnected (handbook, "Outside the repo").
 
 - **What it lets an agent do, permission by permission**: its page,
   [vaubaan.com/plugins/github](https://vaubaan.com/plugins/github) — the data model, every

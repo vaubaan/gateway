@@ -66,7 +66,9 @@ const resourcesSchema = z.discriminatedUnion('scope', [
         .array(text)
         .max(MAX_RESOURCES)
         .optional()
-        .describe('Resource refs as `list_my_accounts` shows them, e.g. `acme/app`.'),
+        .describe(
+          'Resource refs as `list_my_accounts` shows them, e.g. `acme/app:main` (a GitHub branch).',
+        ),
     })
     .strict()
     .describe('Exactly these items, named one by one.'),

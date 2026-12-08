@@ -919,7 +919,7 @@ export async function buildRig(): Promise<Rig> {
   const label = (name: string) =>
     root.store.labels.createUserLabel({
       accountId: seeded.github.account.id,
-      level: 'repo',
+      level: 'branch',
       name,
       pattern: null,
       itemIds: [],

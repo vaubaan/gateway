@@ -1,22 +1,22 @@
 /**
  * "Edit mission" in a browser (spec §3.2 "Editing a mission", §4.2, §7.4 bis; ADR
  * mission-editable-after-issuance). The executor holds the key of a mission on the
- * three repositories of an account; the creator opens the mission, edits it on the
- * creation screen prefilled with it — a new name, one repository less through
+ * three branches of an account's repository; the creator opens the mission, edits it on
+ * the creation screen prefilled with it — a new name, the default branch less through
  * "Change" on its card —, reads the bar and the list of changes with what each
  * means, saves, and the agent's next call, with the
- * same key, is refused on the repository that left the mission.
+ * same key, is refused on the branch that left the mission.
  *
  * Then the mission's History (spec §4.2 "History"): a second edit, three versions
  * newest first with what changed one click away; "Restore this version" on the first
  * brings it back at once, without a dialog, as version 4 — and the same key reads the
- * repository again.
+ * branch again.
  */
 import { expect, test, type Page } from '@playwright/test';
 
 import { connectAgent, type Agent } from './agent';
 import { issueSmallMission, routeToInstance, signInAs } from './browser';
-import { E2E_USER } from './instance';
+import { E2E_USER, mockBranchRef } from './instance';
 import { pickResources } from './mission-pages';
 
 let agent: Agent | null = null;
@@ -62,10 +62,15 @@ test('the creator edits a running mission, the same key sees it at its next call
 
   await name.fill('Read the billing code, web only');
   await page.getByRole('button', { name: /^Change what GitHub .* holds/ }).click();
-  await pickResources(page, { resources: ['acme/web', 'acme/infra'] }, 'Apply');
+  // The default branch leaves: a read naming no branch reads it.
+  await pickResources(
+    page,
+    { resources: [mockBranchRef('feature/billing'), mockBranchRef('release-1')] },
+    'Apply',
+  );
   // The bar says what changed, before anything is saved.
   await expect(page.getByTestId('summary')).toContainText('Name changed');
-  await expect(page.getByTestId('summary')).toContainText('repositories changed');
+  await expect(page.getByTestId('summary')).toContainText('branches changed');
   // Saved at once, no confirmation: the mission page, with its "Saved" callout.
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page).toHaveURL(new RegExp(`/missions/${issued.mission_id}\\?edited=1$`));
@@ -74,7 +79,7 @@ test('the creator edits a running mission, the same key sees it at its next call
     page.getByRole('heading', { name: 'Read the billing code, web only' }),
   ).toBeVisible();
 
-  // Same key: the repository that left the mission is refused from the next call.
+  // Same key: the branch that left the mission is refused from the next call.
   const refused = await readApp();
   expect(refused).toMatchObject({ outcome: 'refused' });
   if (refused.outcome === 'refused') expect(refused.refusal.code).toBe('resource-not-in-mission');
@@ -106,7 +111,7 @@ test('the creator edits a running mission, the same key sees it at its next call
   await expect(
     page.getByRole('heading', { name: 'Read the billing code', exact: true }),
   ).toBeVisible();
-  // Same key: a rollback replaces no key, and the repository is the mission's again.
+  // Same key: a rollback replaces no key, and the branch is the mission's again.
   expect(await readApp()).toMatchObject({ outcome: 'allowed' });
 
   // The mission's record says the change in words.

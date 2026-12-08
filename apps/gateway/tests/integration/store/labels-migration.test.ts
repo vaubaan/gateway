@@ -252,7 +252,7 @@ describe('migration 0048: labels replace environments', () => {
       ]),
       clock: new ManualClock(),
     });
-    expect(store.schemaVersion).toBe(49);
+    expect(store.schemaVersion).toBe(50);
     return store;
   }
   const labelsOf = (s: Store, accountId: string) =>
@@ -280,7 +280,8 @@ describe('migration 0048: labels replace environments', () => {
       ['live', 'service', 'discovery', 'mode'],
       ['test', 'service', 'discovery', 'mode'],
     ]);
-    expect(labelsOf(s, 'gh')).toEqual([['prod', 'user', null, 'repo']]);
+    // Migration 0050 then moves every GitHub label to the branch level (github 6.0.0).
+    expect(labelsOf(s, 'gh')).toEqual([['prod', 'user', null, 'branch']]);
     expect(await itemLabels(s, 'sb')).toMatchObject({
       'sb-stg': ['staging'],
       'sb-prd': ['prod'],

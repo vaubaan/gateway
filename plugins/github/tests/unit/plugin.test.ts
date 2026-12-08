@@ -29,7 +29,7 @@ import {
   githubCredential,
   githubPlugin,
 } from '../../src/index.ts';
-import { appRepo, executeCtx, libRepo } from './fixtures.ts';
+import { appRepo, executeCtx } from './fixtures.ts';
 
 const repo = { owner: 'acme', repo: 'app' };
 const feature = 'feature/test';
@@ -277,16 +277,19 @@ describe('github credential spec — a fine-grained token', () => {
     expect(githubPlugin.tools.map((t) => t.name)).not.toContain('github__mint_install_token');
   });
 
-  test('classifier refuses a repository outside the mission even when another is in', () => {
+  test('classifier refuses a repository other than the one of the account', () => {
+    const account = { fields: { repository: 'acme/app' } };
     expect(
-      classifyGithub('github__list_branches', { owner: 'acme', repo: 'lib' }, [appRepo]),
+      classifyGithub('github__list_branches', { owner: 'acme', repo: 'lib' }, [appRepo], account),
     ).toEqual({
-      denied: "github repository 'acme/lib' is not selected in this mission. Selected: acme/app.",
+      denied: "github repository 'acme/lib' is not the repository of this account, acme/app.",
     });
-    const ok = classifyGithub('github__list_branches', { owner: 'acme', repo: 'lib' }, [
-      appRepo,
-      libRepo,
-    ]);
+    const ok = classifyGithub(
+      'github__list_branches',
+      { owner: 'acme', repo: 'app' },
+      [appRepo],
+      account,
+    );
     expect('slices' in ok).toBe(true);
   });
 });
@@ -294,9 +297,12 @@ describe('github credential spec — a fine-grained token', () => {
 describe('github plugin — its section of the mission card', () => {
   const remoteOf = (ref: string) => `https://gw.example/git/github/${ref}.git`;
 
-  test('the git remote of the repository held, and nothing of the rights', () => {
+  test('one git remote for the repository whose branches are held, and nothing of the rights', () => {
     const section = githubPlugin.missionCard?.({
-      items: [{ ref: 'acme-org/web', name: 'acme-org/web' }],
+      items: [
+        { ref: 'acme-org/web:main', name: 'main' },
+        { ref: 'acme-org/web:feat/x', name: 'feat/x' },
+      ],
       gitRemoteOf: remoteOf,
     });
     expect(section).toEqual({
@@ -312,7 +318,7 @@ describe('github plugin — its section of the mission card', () => {
   test('no section without a remote to give', () => {
     expect(
       githubPlugin.missionCard?.({
-        items: [{ ref: 'acme-org/web', name: 'web' }],
+        items: [{ ref: 'acme-org/web:main', name: 'main' }],
         gitRemoteOf: () => null,
       }),
     ).toBeNull();
