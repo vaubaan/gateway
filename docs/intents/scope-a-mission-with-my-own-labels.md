@@ -14,15 +14,10 @@ mission gets exactly what I meant and nothing I did not see.
 
 ## Read an account in the service's own words
 
-status: proposed
+status: implemented
 requires: account, service, plugin
 relieves: an-agent-that-keeps-hitting-walls
-acceptance:
-
-- The account page, the picker, the mission card and the activity are drawn from the paths the plugin already produces, each level named with the service's own word (repository, branch, project, zone, mailbox); "plane", "resource", the environment fields and the default environment appear nowhere.
-- A picker's title names the level it grants in the service's word ("Which branches may the agent touch?"), never a generic noun.
-- A step of the connect flow carries no "1 of 3" counter in a pill.
-- Notion's level reads "teamspaces and private spaces" in the plural, never "private space".
+anchors: apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/app/(app)/missions/cards/account-picker.tsx, apps/gateway/src/app/(app)/missions/cards/picker-model.ts, apps/gateway/src/app/(app)/activity/record/cells.tsx, apps/gateway/src/lib/vocabulary/labels.ts, plugins/notion/src/paths.ts, apps/gateway/src/app/(app)/missions/cards/picker-model.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 
 ## Label what an account holds
 
@@ -33,26 +28,17 @@ anchors: apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gatewa
 
 ## Keep apart what never goes in the same mission
 
-status: proposed
+status: implemented
 requires: account, plugin
 relieves: a-mission-on-production-i-know-nothing-about
-acceptance:
-
-- Connecting an account is two steps: the labels first, then the "Never in the same mission" rules built on them; nothing is set or ticked in advance.
-- The rule editor offers only what the plugin declares a rule may name, and reads the rule back in plain words with what it touches today.
-- A new rule that existing missions break lists those missions and asks what to do; no mission is changed silently.
+anchors: apps/gateway/src/app/(app)/accounts/[id]/labels/page.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/rule-editor.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.ts, apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.test.ts, apps/gateway/tests/integration/accounts/token-connect.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 
 ## Choose what a mission may touch, by label or by name
 
-status: proposed
+status: implemented
 requires: account, mission
 delivers: each-mission-gets-less
-acceptance:
-
-- The picker offers a label ("Every preview, now and later") or items one by one; an item a rule excludes is greyed with the rule in plain words ("you cannot mix preview and production"), and a line under the picker names the account's rules.
-- A mission sets a trust level per label of the account, service and user labels alike: "runs freely on staging, ask me first on production" holds for Supabase projects labelled by the user.
-- The mission card reads what was ticked, "now and later", then today's matches ("every preview, now and later · today web, api").
-- A plugin can add its own section to the mission card (the Git remote address) without restating the rights already picked.
+anchors: apps/gateway/src/app/(app)/missions/cards/account-picker.tsx, apps/gateway/src/app/(app)/missions/cards/picker-model.ts, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/src/app/(app)/missions/cards/mission-card.tsx, apps/gateway/src/app/(app)/missions/cards/picker-model.test.ts, apps/gateway/src/app/(app)/missions/cards/card-model.test.ts, apps/gateway/tests/e2e/issue-mission.spec.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 
 ## Label and grant each service at its own level
 
@@ -64,6 +50,9 @@ acceptance:
 - A GitHub account is one repository and a mission is granted by branch; GitHub's branch protection is offered as a suggested label the user adds or ignores.
 - Vercel's production, preview and development, and Supabase's preview on a preview branch, are service labels; the Supabase reference says that a project can hold preview branches, not that it runs one project per environment.
 - The Vercel plugin suggests "preview never with production" as a rule the user adds or ignores; nothing is added without them.
+- A plugin can add its own section to the mission card (the Git remote address) without restating the rights already picked.
+- The account page opens on the account's top level in the service's word ("team acme", "repository acme-org/web"), never only the service's name.
+- The Activity's "Where" shows the whole path of a call, level by level (repository › branch, team › project › environment), not only the item it named.
 - A Gmail mission gets the whole mailbox, with no exclusion rule; its permissions are written with the user's correspondent labels ("Draft to internal and partners"), which replace Internal, Allow-list and External.
 
 ## Have the gateway hold the rules
