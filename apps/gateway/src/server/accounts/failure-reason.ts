@@ -49,6 +49,13 @@ const ERROR_NAME = /^[A-Za-z][A-Za-z0-9]{0,40}$/;
 const MASKED_MIN_LENGTH = 4;
 export const MASK = '[credential]';
 
+/** The reason of a service that did not answer before the deadline. */
+export const SERVICE_TIMED_OUT = 'the service did not answer in time';
+/** The reason of a service the network did not reach. */
+export const SERVICE_UNREACHABLE = 'the service could not be reached';
+/** How the reason of a credential the service rejected begins. */
+export const CREDENTIAL_REJECTED = 'the service rejected the credential';
+
 /** Every string the credential carries (a token, a password, a user name, a key file). */
 function credentialValues(value: unknown, into: Set<string> = new Set()): Set<string> {
   if (typeof value === 'string') {
@@ -98,7 +105,7 @@ export function serviceFailureReason(err: unknown, connecting?: CredentialSecret
     if (connecting !== undefined && err.message.trim() !== '') {
       return connectSentence(err, connecting);
     }
-    return `the service rejected the credential (HTTP ${err.upstreamStatus})`;
+    return `${CREDENTIAL_REJECTED} (HTTP ${err.upstreamStatus})`;
   }
   if (isUpstreamHttpError(err)) return `the service answered HTTP ${err.status}`;
   if (err instanceof OAuth2TokenError) {
@@ -123,11 +130,11 @@ export function serviceFailureReason(err: unknown, connecting?: CredentialSecret
     return oneLine(err.message);
   }
   if (err instanceof ConnectError) return err.code;
-  if (err instanceof ServiceUnreachableError) return 'the service could not be reached';
+  if (err instanceof ServiceUnreachableError) return SERVICE_UNREACHABLE;
   if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
-    return 'the service did not answer in time';
+    return SERVICE_TIMED_OUT;
   }
-  if (err instanceof TypeError) return 'the service could not be reached';
+  if (err instanceof TypeError) return SERVICE_UNREACHABLE;
   if (err instanceof Error && ERROR_NAME.test(err.name))
     return `the service call failed (${err.name})`;
   return 'the service call failed';

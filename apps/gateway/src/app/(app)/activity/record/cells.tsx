@@ -69,7 +69,9 @@ export function Action({ entry }: { entry: AuditEntryView }) {
   }
   if (
     entry.act === 'resources-discovered' &&
-    (causeOf(entry.after) === 'scheduled' || causeOf(entry.after) === 'on-open')
+    (causeOf(entry.after) === 'scheduled' ||
+      causeOf(entry.after) === 'on-open' ||
+      causeOf(entry.after) === 'at-start')
   ) {
     return (
       <span>

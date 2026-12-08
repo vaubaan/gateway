@@ -23,6 +23,7 @@ import { systemClock, type Clock } from '../store/clock';
 import { CredentialBroker } from './credentials';
 import { DiscoveryAfterCall } from './discovery-after-call';
 import { AccountRefresher, type RefreshTimers } from './account-refresh';
+import { ItemsAtStart } from './items-at-start';
 import { createAccountHandlers, type AccountHandlers } from './handlers';
 import { createLabelHandlers, type LabelHandlers } from './label-handlers';
 import { OAuth2Clients } from './oauth2-clients';
@@ -59,6 +60,8 @@ export interface AccountsModuleDeps {
   readonly notifications?: Pick<NotificationEvents, 'accountNeedsReconnecting'>;
   /** The automatic refresh's timers (tests drive them by hand). */
   readonly refreshTimers?: RefreshTimers;
+  /** Tests: another deadline for each discovery of the start (`ITEMS_AT_START_TIMEOUT_MS`). */
+  readonly itemsAtStartTimeoutMs?: number;
   /**
    * The accounts a person may use (owned or shared to them): the ones a page may ask
    * to refresh. Absent (tests): the ones they own.
@@ -86,6 +89,12 @@ export interface AccountsModule {
    * (`accounts.refresh_interval`); `start()` by the root.
    */
   readonly refresher: AccountRefresher;
+  /**
+   * The discovery, at the start, of the accounts whose plugin qualifies its items and that
+   * list none (GitHub's branches after migration 0050); `start()` by the root, and what a
+   * call refused meanwhile says (`pendingSentence`).
+   */
+  readonly itemsAtStart: ItemsAtStart;
 }
 
 export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
@@ -165,6 +174,13 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     intervalMs: deps.config.accounts.refreshIntervalSeconds * 1000,
     timers: deps.refreshTimers,
   });
+  const itemsAtStart = new ItemsAtStart({
+    accounts: deps.store.accounts,
+    registry: deps.registry,
+    service,
+    logger,
+    timeoutMs: deps.itemsAtStartTimeoutMs,
+  });
   const formHandlers = createAccountHandlers({
     publicUrl: deps.config.publicUrl,
     installed,
@@ -219,6 +235,7 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     handlers,
     discoveryAfterCall,
     refresher,
+    itemsAtStart,
   };
 }
 
@@ -243,6 +260,12 @@ export {
   REGISTERED_CLIENT_NAME,
   registeredClientKey,
 } from './oauth2-clients';
+export {
+  ITEMS_AT_START_TIMEOUT_MS,
+  ItemsAtStart,
+  itemsPendingSentence,
+  type ItemsAtStartState,
+} from './items-at-start';
 export {
   AccountRefresher,
   DEFAULT_REFRESH_INTERVAL_MS,

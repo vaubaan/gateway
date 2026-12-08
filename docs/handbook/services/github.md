@@ -129,6 +129,15 @@ repository and a fine-grained personal access token made for it
   account's top level `repository owner/repo` (`CredentialCheck.top`, 5.8.0), and the plugin's
   section of a mission card (`mission-card.ts`) gives one git remote for the repository whose branches are held,
   never the rights the card shows.
+- **After the update to github 6.0.0** (migration 0050): the repository rows of an account that
+  names its repository are gone and its branches are not listed yet. The gateway's start reads
+  them again in the background (`ItemsAtStart`, [accounts](../accounts.md); 20 s each, the start
+  never waits); no manual refresh is needed. Meanwhile, or when that read failed, a call that
+  defaults to a branch is refused at once with a sentence saying so ("The branches of acme/app are
+  still being read after the gateway's update…", "…could not be read after the gateway's update:
+  the network did not answer in time…", "…GitHub refused the account's key. Its owner reconnects
+  the account…") and "refresh from the account page". A call naming a branch a held pattern
+  reaches is served meanwhile.
 - **Accounts made before 2026-11-16** hold no `repository` field: they are **not served**
   (6.0.0). Discovery throws a `CredentialRefusal` and every call is refused with
   `NOT_ONE_REPOSITORY`, which asks the owner to reconnect from Accounts naming the repository.
@@ -156,6 +165,9 @@ repository and a fine-grained personal access token made for it
 - Write refused on `github.uncategorized-write` → neither a working prefix nor a protected name.
 - "connected before an account named its one repository" → reconnect the account with its
   repository, refresh, then edit its missions to hold branches.
+- "The branches of owner/repo are still being read / could not be read after the gateway's
+  update" → the start's discovery of the branches (above) is running or failed: refresh the
+  account from its page (reconnect it first when GitHub refused the key).
 - "…is omitted, so the call acts on the default branch… which this mission does not hold" → the
   mission holds no default branch: name a held branch, or no discovery has shown which branch is
   the default yet.

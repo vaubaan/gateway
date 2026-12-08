@@ -168,8 +168,11 @@ export interface AfterCallDiscovery {
   readonly missing: number;
 }
 
-/** Who asked for a refresh the gateway ran on its own (`AccountRefresher`). */
-export type AutomaticRefreshCause = 'scheduled' | 'on-open';
+/**
+ * Who asked for a refresh the gateway ran on its own: the hourly run or a page
+ * (`AccountRefresher`), or the start, for an account that lists no item (`ItemsAtStart`).
+ */
+export type AutomaticRefreshCause = 'scheduled' | 'on-open' | 'at-start';
 
 /** What a refresh the gateway ran on its own did. */
 export interface AutomaticRefresh {

@@ -85,8 +85,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
       taken), pattern `*`.
     - Your labels on a repository move to its branches: one the repository carried is given to
       every branch (pattern `*`); any other is kept, given to nothing.
-    - The repository rows of an account go; its next refresh lists the branches. Until then a
-      call that defaults to the default branch is refused (no branch says which it is).
+    - The repository rows of an account go; the gateway's start lists the branches again, in
+      the background (20 s per account; the start never waits for it), with no manual refresh.
+      A call that defaults to a branch while that read runs, or after it failed, is refused at
+      once with a sentence saying why (still being read; the network did not answer in time or
+      could not reach GitHub; GitHub refused the key, reconnect) and to refresh from the account
+      page.
     - **A GitHub account that names no repository (connected before 2026-11-16, holding several
       repositories) is no longer served**: its discovery and its missions' calls are refused
       with a sentence asking its owner to reconnect it from Accounts, naming the repository,

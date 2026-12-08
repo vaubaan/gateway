@@ -59,6 +59,7 @@ import { isRetiredWay, retiredWayReason } from '../accounts/mapping';
 import type { AccountsRepo } from '../store';
 import { qualifiedReading } from './later-items';
 import { missionResourceOf } from './mission-context';
+import { explainPendingItems, type ItemsPending } from './pending-items';
 
 export interface ResourceStageDeps {
   readonly registry: PluginRegistry;
@@ -68,6 +69,11 @@ export interface ResourceStageDeps {
    * (`compose/outgrown-plugins.ts`): a call of one is refused with that sentence.
    */
   readonly notServed?: ReadonlyMap<string, string>;
+  /**
+   * Why an account's items are not listed yet, while the start reads them again
+   * (`accounts/items-at-start.ts`): a call they make refused says it (`pending-items.ts`).
+   */
+  readonly itemsPending?: ItemsPending;
 }
 
 /** The refs of `known` that appear as identifiers in the slices, in slice order. */
@@ -191,6 +197,31 @@ type AccountReading =
   | { readonly kind: 'none'; readonly resource: MissionResource | null };
 
 export function createResourceStage(deps: ResourceStageDeps): ResourceStage {
+  const stage = createListedResourceStage(deps);
+  const pending = deps.itemsPending;
+  if (pending === undefined) return stage;
+  return {
+    async resolve(ctx, call) {
+      const resolution = await stage.resolve(ctx, call);
+      return explainPendingItems({
+        registry: deps.registry,
+        pending,
+        ctx,
+        call,
+        resolution,
+        classify: (account) => {
+          const plugin = deps.registry.serviceForTool(call.tool)?.plugin;
+          return plugin === undefined
+            ? { denied: `unknown tool '${call.tool}'` }
+            : classifySafely(plugin, call, allowedOn(ctx, account), account);
+        },
+      });
+    },
+  };
+}
+
+/** The resource stage over the items the accounts list. */
+function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
   function notInMission(
     citedRef: string,
     account: MissionAccount,

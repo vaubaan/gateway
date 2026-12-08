@@ -57,7 +57,7 @@ export interface ExecutionModuleDeps {
   readonly auth: Pick<AuthModule, 'sessions'>;
   readonly missions: Pick<MissionsModule, 'service'>;
   /** `discoveryAfterCall`: the account's discovery after a call that created a resource. */
-  readonly accounts: Pick<AccountsModule, 'credentials' | 'discoveryAfterCall'>;
+  readonly accounts: Pick<AccountsModule, 'credentials' | 'discoveryAfterCall' | 'itemsAtStart'>;
   /** Re-checks the creator's authority on every request (handbook authority, Start here). */
   readonly grounds: Pick<MissionGrounds, 'inspect'>;
   /** The budget's mission log service (quota, rate windows, gate) — one per process. */
@@ -129,6 +129,7 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
       registry: deps.registry,
       accounts: deps.store.accounts,
       notServed: deps.notServed ?? new Map(),
+      itemsPending: (accountId) => deps.accounts.itemsAtStart.pendingSentence(accountId),
     }),
     risks: createRiskStage({ registry: deps.registry }),
     budget: createBudgetStage({ service: deps.budget, missions: deps.store.missions }),

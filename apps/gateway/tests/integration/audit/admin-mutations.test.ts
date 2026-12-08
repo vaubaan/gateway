@@ -686,6 +686,15 @@ const RULES: Readonly<Record<string, Rule>> = {
   'AccountService.refreshOnItsOwn': exempt(
     'the refresh the gateway runs on its own (hourly, or a page showing the account stale), no human actor: it writes one resources-discovered entry (actor `discovery`, cause scheduled / on-open) only when it changed something, and none for a no-op (tests/integration/accounts/auto-refresh.test.ts)',
   ),
+  'ItemsAtStart.start': exempt(
+    'starts at boot the discovery of accounts that list no item; each runs through AccountService.refreshOnItsOwn, audited there (resources-discovered, cause at-start)',
+  ),
+  'ItemsAtStart.stop': exempt(
+    'the shutdown of the process (root.close): it waits for the discoveries in flight, which audit themselves',
+  ),
+  'ItemsAtStart.idle': READ,
+  'ItemsAtStart.stateOf': READ,
+  'ItemsAtStart.pendingSentence': READ,
   'AccountRefresher.start': exempt('arms the tick of the automatic refresh at boot'),
   'AccountRefresher.stop': exempt(
     'the shutdown of the process (root.close): waits for the refreshes in progress',

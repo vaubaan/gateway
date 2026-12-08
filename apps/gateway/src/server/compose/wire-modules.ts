@@ -70,6 +70,8 @@ export interface ModulesDeps {
   readonly backupTimers?: BackupTimers;
   /** The automatic refresh's timers (tests drive them by hand). */
   readonly refreshTimers?: RefreshTimers;
+  /** Tests: another deadline for each discovery of the start (`ITEMS_AT_START_TIMEOUT_MS`). */
+  readonly itemsAtStartTimeoutMs?: number;
   /** Outbound HTTP to the browsers' push services (tests inject a fake; default: `fetch`). */
   readonly notificationFetch?: typeof fetch;
   /** Replaces the web push transport (tests assert on what would leave). */
@@ -294,6 +296,7 @@ export async function wireModules(
     ceilings: limits,
     notifications: notifications.events,
     refreshTimers: deps.refreshTimers,
+    itemsAtStartTimeoutMs: deps.itemsAtStartTimeoutMs,
     reach: authority.service,
     groupNames,
   });
@@ -301,6 +304,10 @@ export async function wireModules(
   // before the store closes (the refreshes in progress finish).
   opened.push(() => accounts.refresher.stop());
   accounts.refresher.start();
+  // The items a migration cleared (GitHub's branches, migration 0050) are read again, in
+  // the background: the start never waits for them, nor stops on them.
+  opened.push(() => accounts.itemsAtStart.stop());
+  accounts.itemsAtStart.start();
   const shares = createSharesModule({
     config,
     store,
