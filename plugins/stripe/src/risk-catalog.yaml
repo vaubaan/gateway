@@ -8,9 +8,10 @@
 #        docs/decisions/plugin-contract-and-credential-spec.md (loader).
 #
 # 16 named risks + 1 fallback. Every risk, fallback included, lives under
-# `account[**].mode[**]` and is env-scoped on the Stripe mode
-# (`acceptable_in_envs: [test, live]`) : the runtime qualifies it from the
-# resource the call targets, so a mission can accept
+# `account[**].mode[**]` and is label-scoped on the Stripe mode
+# (`acceptable_in_envs: [test, live]`, the service labels `paths.ts` declares,
+# given at discovery) : the runtime qualifies it from the resource the call
+# targets, so a mission can accept
 # `stripe[test].refund-create` without `stripe[live].refund-create`.
 #
 # The fallback (`fallback: true`) counts only when no dedicated entry matched

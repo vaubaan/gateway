@@ -139,28 +139,26 @@ describe('railway risk catalog — shape', () => {
     }
   });
 
-  test('deploy covers all envs via acceptable_in_envs and overrides prod vector', () => {
-    const entry = catalog.risks.find((r) => r.id === 'railway.deploy');
-    expect(entry?.acceptable_in_envs).toEqual(['staging', 'preview', 'dev', 'prod']);
-    expect(entry?.vector.reversibility).toBe('reversible');
-    expect(entry?.vector_overrides).toEqual({
-      prod: { reversibility: 'costly', visibility: 'public' },
+  test('no risk is qualified : Railway has no service label (risk model §4.4)', () => {
+    for (const risk of catalog.risks) {
+      expect(risk.acceptable_in_envs, risk.id).toBeUndefined();
+      expect(risk.vector_overrides, risk.id).toBeUndefined();
+    }
+  });
+
+  test('deploy and upsert-variable carry the vector they had on prod, on every project', () => {
+    const vector = (id: string) => catalog.risks.find((r) => r.id === id)?.vector;
+    expect(vector('railway.deploy')).toMatchObject({
+      reversibility: 'costly',
+      visibility: 'public',
     });
+    expect(vector('railway.upsert-variable')).toMatchObject({ reversibility: 'costly' });
   });
 
-  test('upsert-variable covers all envs via acceptable_in_envs and overrides prod vector', () => {
-    const entry = catalog.risks.find((r) => r.id === 'railway.upsert-variable');
-    expect(entry?.acceptable_in_envs).toEqual(['staging', 'preview', 'dev', 'prod']);
-    expect(entry?.vector.reversibility).toBe('reversible');
-    expect(entry?.vector_overrides).toEqual({ prod: { reversibility: 'costly' } });
-  });
-
-  test('catalog_version is 8 (4 brought the replace marker, 5 the macro-actions, 6 retired the presets, 7 the narratives, 8 retired persistence) : bulk-variables-replace matches the replace marker only', () => {
-    expect(catalog.catalog_version).toBe(8);
+  test('catalog_version is 9 (4 brought the replace marker, 5 the macro-actions, 6 retired the presets, 7 the narratives, 8 retired persistence, 9 the qualifiers) : bulk-variables-replace matches the replace marker only', () => {
+    expect(catalog.catalog_version).toBe(9);
     const entry = catalog.risks.find((r) => r.id === 'railway.bulk-variables-replace');
     expect(entry?.matches).toBe('railway.project[**].environment[**].service-var-replace.W');
-    // Destructive anywhere : not env-scoped, so no label can make it acceptable by default.
-    expect(entry?.acceptable_in_envs).toBeUndefined();
   });
 
   test('uncategorized-write is the fallback (matches railway.**.W)', () => {

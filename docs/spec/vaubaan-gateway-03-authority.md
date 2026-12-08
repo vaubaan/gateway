@@ -34,29 +34,28 @@ Executor(s)                   same token, same budget, optional agent label
   same whole account as one.
 - **The owner needs no share** to issue missions on their account.
 - **Several accounts of one service in a mission**, each checked against the creator's authority
-  there, each with its own resources, sets and budget. A call runs with **the account holding the
+  there, each with what it holds there and its budget. A call runs with **the account holding the
   resource it names**, or the account the agent names (`vaubaan_account`, §4.1); a call that names
   neither while two accounts of its service could serve it is refused `account-ambiguous` (§4.1),
   never sent to one of them by default; so is a call naming resources of two of them.
-- **Resource sets.** Within one account, a mission can give different resources different
-  policies and budgets. Each resource belongs to one set. A call that cannot be placed in one set is
-  judged by the strictest of its candidate sets (risk model §4.7).
-- **Resource selection.** A mission names, per account and per set, the resources it may touch:
-  an explicit list, all of one environment (a label, or none). A call citing a resource outside it is refused
-  `resource-not-in-mission` before any risk is evaluated. **What a mission creates, it reaches**: a
-  resource it creates through the gateway with a declared creating tool joins its selection right
+- **Labels and named items.** Within one account, a mission holds, at the levels of the plugin's
+  grant, labels or items named one by one, and can give each label or list different policies and
+  budgets. A call that cannot be placed in one is judged by the strictest of its candidates (risk
+  model §4.7). Two labels a rule of the account keeps apart are never held together: a save that
+  mixes them is refused by the server with the picker's sentence; at each call, a mission whose
+  holdings now break a rule (an item relabelled since the mission was saved) is refused with the
+  rule's sentence, until its owner fixes the mission or the labels.
+- **Resource selection.** A call is matched, when it is made, against what the mission holds: an
+  item carrying a held label then, a new one included, or an item it names. A call citing a
+  resource outside it is refused `resource-not-in-mission` before any risk is evaluated; an item
+  relabelled out of a held label is no longer reached, and nothing is written into the mission when
+  an item appears or is relabelled. **What a mission creates, it reaches**: a
+  resource it creates through the gateway with a declared creating tool joins its named items right
   after that call, marked "created by this mission" and audited
   ([created-resources-join-the-mission](../decisions/created-resources-join-the-mission.md)). One
-  first seen less than 15 minutes ago is not dropped by a discovery that does not list it yet. Any
-  other later resource is not covered until the creator edits the mission — unless the set has
-  **future resources** on, chosen explicitly and never a default: then a resource that later
-  appears with the set's environment (discovered, or relabelled into it), neither hidden nor the
-  instance's own nor held by another set of the mission, is written into the set's list and audited
-  on the mission. A resource relabelled out of a set's environment leaves the set; it joins the set
-  of its new environment with future on, else it leaves the mission
-  ([resource-set-is-one-environment-with-optional-future-resources](../decisions/resource-set-is-one-environment-with-optional-future-resources.md)).
-  An unlabelled resource enters a set only on a service whose risk catalog has no env-qualified risk.
-  Environment-qualified risks are checked at issuance against the resources known then.
+  first seen less than 15 minutes ago is not dropped by a discovery that does not list it yet.
+  Label-qualified risks are checked at issuance against the service labels what the mission holds
+  can carry.
 - **The instance's own resources** — what hosts or runs the instance (where the plugin can tell, or
   as the operator lists in the configuration) — are never mission resources: not offered, a draft
   selecting one refused, a call citing one refused `resource-not-in-mission`, and the account page
@@ -86,8 +85,8 @@ a mission whose accepted risk has no resolved budget.
 - **`everything-i-hold`**
   ([preset-everything-i-hold-expands-explicitly](../decisions/preset-everything-i-hold-expands-explicitly.md)).
   At preview and issuance it expands to one line per non-deprecated `RiskId` the creator's authority
-  covers now and the selected resources can reach (an environment-qualified id only when a selected
-  resource carries that label, own or default, or the plugin derives the environment), the fallback
+  covers now and what the mission holds can reach (a label-qualified id only when a held label or
+  item can carry that service label, or the plugin reads it from the call's path), the fallback
   included and named. Each line gets the risk catalog's rate ceiling (else its base budget's rate at
   Autonomous, else a value by row), its base budget's quota at Autonomous (else by row) sized
   for a daily period, and gate `auto`. The preview states the line count, the hardest to repair,

@@ -1,6 +1,6 @@
 ---
 title: Write the risk catalog
-description: The permissions a call can need, their five facts and the row they sort into, environments, the catch-all, and the macro-actions in the service's own verbs; written in src/risk-catalog.yaml.
+description: The permissions a call can need, their five facts and the row they sort into, service labels, the catch-all, and the macro-actions in the service's own verbs; written in src/risk-catalog.yaml.
 ---
 
 The risk catalog is the plugin's security statement and the file reviewers read first: one entry per intent that deserves its own decision — not one per tool, not one per endpoint — each with the slice patterns it covers and five facts about what it does, grouped into the macro-actions a mission's creator ticks.
@@ -27,18 +27,14 @@ risks:
 
   - id: acme.widget-write
     label: 'Create or modify a widget'
-    reason: 'Reversible on staging; visible to customers on prod until reverted.'
+    reason: 'Visible to customers until reverted; costly to undo once they acted on it.'
     matches: 'acme.workspace[**].widget[**].W'
-    acceptable_in_envs: [staging, prod] # makes the permission depend on the environment
-    vector: { reversibility: reversible, blast: single, data: data, cost: free, visibility: team }
-    vector_overrides: # optional: what changes in one environment
-      prod: { reversibility: costly, visibility: public }
+    vector: { reversibility: costly, blast: single, data: data, cost: free, visibility: public }
 
   - id: acme.widget-delete # its own decision, through the verb leaf of the model
     label: 'Delete a widget'
     reason: 'A deleted widget cannot be restored.'
     matches: 'acme.workspace[**].widget[**].delete.W'
-    acceptable_in_envs: [staging, prod]
     vector: { reversibility: irreversible, blast: single, data: data, cost: free, visibility: team }
 
   - id: acme.uncategorized-write # the catch-all: mandatory, exactly one
@@ -97,9 +93,11 @@ Fill each fact for what the act does at the service, not for whether it writes. 
 
 The row decides the gate at each trust level: row 4 asks first or stays out, row 3 asks until Autonomous, row 2 asks at Careful. So a wrong fact is a wrong gate. A read that spends a paid quota is `cost: moderate`; a read that changes nothing is `reversible` even when the question leaves the company (say so in the `reason`). Sending an email is `irreversible` and `visibility: public`; dropping a production table is `irreversible` with `blast: env`.
 
-## Environments
+## Service labels
 
-A permission whose row depends on the environment is **one** entry with `acceptable_in_envs`, never two ids with the environment in the name; `vector_overrides` says what changes in one environment. In a mission it appears qualified, `acme[prod].widget-write`. A call on a resource its owner has not labelled cannot touch a permission that depends on the environment: it is refused.
+Write each permission for the worst place it can act: its facts are those of production, whatever the account. A person's own labels (`staging`, `prod`, `customer-a`) are not yours to know; a mission sets its trust level per label instead, so "runs freely on staging, asks me first on prod" needs nothing from the catalog.
+
+Only where the **service** has the word, with an effect there, may a permission depend on it: `acceptable_in_envs` then lists service labels your [`paths`](/docs/plugins-guide/model-a-service) declares (Vercel's `prod`, `preview`, `development`; Stripe's `test`, `live`), and `vector_overrides` says what changes under one of them. It stays **one** entry, never two ids with the word in the name; in a mission it appears qualified, `stripe[live].refund-create`. A call on an item that carries none of the listed labels cannot touch it: it is refused. A word that is not a service label of the plugin is dropped from the catalog when the gateway loads it.
 
 ## Macro-actions
 

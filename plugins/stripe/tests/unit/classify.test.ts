@@ -311,7 +311,7 @@ describe('classifyStripe — mode propagation (test vs live)', () => {
   });
 
   const mismatch = {
-    denied: "account: 'acct_live' is a live-mode resource but its environment label is not 'live'",
+    denied: "account: 'acct_live' is a live-mode resource but its service label is not 'live'",
   };
 
   test('a resource without env label is refused, never a mode[*] slice', () => {

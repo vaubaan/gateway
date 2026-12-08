@@ -113,21 +113,19 @@ function sseFrame(call: { json: unknown }, result: unknown): string {
 describe('railway plugin — structural kit', () => {
   // A deploy spends compute (moderate cost) : row 2 since 2026-11-13, it asks
   // first at Careful on every environment and runs freely from Trusting on staging.
-  test('at Careful, a deploy asks first on staging and on prod ; no agent', () => {
-    const lines = policyFromMacroActions(
-      railwayPlugin,
-      { watch: 'careful', deploy: 'careful', configure: 'careful' },
-      { envs: ['staging', 'prod'] },
-    );
-    const gate = (id: string) => lines.find((e) => e.risk_id === id)?.gate;
-    expect(gate('railway[prod].deploy')).toBe('approval');
-    expect(gate('railway[staging].deploy')).toBe('approval');
-    const trusting = policyFromMacroActions(
-      railwayPlugin,
-      { deploy: 'trusting' },
-      { envs: ['staging'] },
-    );
-    expect(trusting.find((e) => e.risk_id === 'railway[staging].deploy')?.gate).toBe('auto');
+  test('a deploy, read as on prod, asks first up to Trusting and runs freely at Autonomous ; no agent', () => {
+    const lines = policyFromMacroActions(railwayPlugin, {
+      watch: 'careful',
+      deploy: 'careful',
+      configure: 'careful',
+    });
+    expect(lines.find((e) => e.risk_id === 'railway.deploy')?.gate).toBe('approval');
+    const gateAt = (trustLevel: 'trusting' | 'autonomous') =>
+      policyFromMacroActions(railwayPlugin, { deploy: trustLevel }).find(
+        (e) => e.risk_id === 'railway.deploy',
+      )?.gate;
+    expect(gateAt('trusting')).toBe('approval');
+    expect(gateAt('autonomous')).toBe('auto');
     expect(lines.some((e) => e.risk_id === 'railway.agent-action')).toBe(false);
     for (const e of lines) expect(e.quota).toBeGreaterThan(0);
   });

@@ -55,15 +55,15 @@ return streamToolResult(ctx, textParts(response.body));
 
 ## Environment in the call
 
-When the environment is part of the call rather than a label on the resource (Vercel's `env[prod]` segment), give it a level in `paths` and declare each environment the service has as a service label read on the path: `{ name: 'prod', word: 'production', level: 'env', readFrom: 'path', effect: '…' }`. The gateway reads the identifier at that level of each slice (`serviceLabelOnPath`):
+When the service's environment is part of the call rather than a label on the resource (Vercel's `env[prod]` segment), give it a level in `paths` and declare each environment the service has as a service label read on the path: `{ name: 'prod', word: 'production', level: 'env', readFrom: 'path', effect: '…' }`. The gateway reads the identifier at that level of each slice (`serviceLabelOnPath`):
 
-| The slice names at that level                               | The gateway                                                              |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------ |
-| one declared label                                          | qualifies the permissions touched with it                                |
-| nothing: the level is absent, or another entity follows it  | falls back to the owner's label on the resource                          |
-| a wildcard, a list, or a word the declaration does not give | resolves no environment: every permission that depends on one is refused |
+| The slice names at that level                               | The gateway                                                                |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------- |
+| one declared label                                          | qualifies the permissions touched with it                                  |
+| nothing: the level is absent, or another entity follows it  | falls back to the service label discovery gave the resource                |
+| a wildcard, a list, or a word the declaration does not give | resolves no service label: every permission that depends on one is refused |
 
-Emit `[*]` there only for slices no environment-scoped permission matches: the owner's label never prices a call that reaches several environments.
+Emit `[*]` there only for slices no label-scoped permission matches: a call that reaches several environments is never priced as one of them.
 
 ## Wire it (`src/index.ts`)
 

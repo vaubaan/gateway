@@ -71,7 +71,7 @@ why not PostHog's MCP server: ADR
   Feature flag and Annotation at Write, Experiment, Error tracking and Query at Read, plus User and
   Project at Read (the guide lists them). Keys do not expire; deleting it at PostHog ends the
   account.
-- The owner labels each project's environment in the gateway; nothing in PostHog holds it.
+- The owner may label each project in the gateway (`prod`, `staging`…); nothing in PostHog holds it.
 - Self-hosted PostHog is not served (spec §9).
 
 ## Debug

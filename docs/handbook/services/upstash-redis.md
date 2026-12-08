@@ -9,7 +9,7 @@ last_reviewed: 2026-11-20
 # Upstash Redis plugin — handbook
 
 `@vaubaan/plugin-upstash-redis`: Upstash Management API and each database's REST data API under one
-plane, the database as resource, its owner label as environment. No upstream MCP server.
+plane, the database as resource, labelled by its owner only; no risk depends on a label. No upstream MCP server.
 
 ## Start here
 
@@ -56,10 +56,7 @@ plane, the database as resource, its owner label as environment. No upstream MCP
 - `write-data` still overwrites: writing or renaming over a key destroys the old value without
   `delete-data`. That is a Redis write.
 - `execute-arbitrary` accepts everything in its environment: scripts are not read.
-- A cache write with a TTL needs `delete-data` next to `write-data`; on prod under `operator` it
-  waits for approval.
-- The environment label is `development`, not `dev`: an unlabelled or mislabelled database refuses
-  every write.
+- A cache write with a TTL needs `delete-data` next to `write-data`.
 - The name `databaseId` accepts is the gateway resource's display name, set at discovery: a database
   renamed at Upstash (`rename_database` included) answers to its old name until the account's
   resources are refreshed, while `list_databases` already shows the new one. The id always works.

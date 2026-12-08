@@ -25,12 +25,13 @@ import { classifySupabase } from '../../src/classify.ts';
 const STAGING_REF = 'tlqgxnezmthbpzhdwxgi';
 const PROD_REF = 'prodxxxxxxxxxxxxxxxx';
 
-function mkResource(ref: string, env: string): Resource {
-  return { service: 'supabase', ref, env, displayName: ref };
+/** A project ; `env` only for a service label (`preview`), never the owner's own words. */
+function mkResource(ref: string, env?: string): Resource {
+  return { service: 'supabase', ref, ...(env === undefined ? {} : { env }), displayName: ref };
 }
 
-const staging = mkResource(STAGING_REF, 'staging');
-const prod = mkResource(PROD_REF, 'prod');
+const staging = mkResource(STAGING_REF);
+const prod = mkResource(PROD_REF);
 
 /** Helper : run the classifier and return the serialized slice strings. */
 function classifySerialized(
@@ -736,7 +737,7 @@ describe('classifySupabase — plane functions', () => {
 // ────────────────────────────────────────────────────────────────────────
 
 // ────────────────────────────────────────────────────────────────────────
-// Preview branches (ADR preview-branches-are-discovered-resources)
+// Preview branches (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths)
 // ────────────────────────────────────────────────────────────────────────
 
 describe('classifySupabase — preview branches', () => {
@@ -849,7 +850,7 @@ describe('classifySupabase — strict-fail', () => {
   });
 
   test('a refusal names ten mission projects at most', () => {
-    const many = Array.from({ length: 12 }, (_, i) => mkResource(`proj${i}`, 'staging'));
+    const many = Array.from({ length: 12 }, (_, i) => mkResource(`proj${i}`));
     const r = classifySupabase('supabase__get_project', {}, many);
     expect('denied' in r && r.denied).toMatch(
       /proj9 \(proj9\), and 2 more — supabase__list_projects lists them\.$/,
@@ -924,7 +925,7 @@ describe('classifySupabase — strict-fail', () => {
       'ref@host',
       'a:b',
     ]) {
-      const resource = mkResource(ref, 'staging');
+      const resource = mkResource(ref);
       expect(classifySupabase('supabase__get_project', { project_ref: ref }, [resource])).toEqual(
         denied,
       );

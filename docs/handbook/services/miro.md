@@ -81,5 +81,6 @@ One resource per board; no environment. Rules common to every plugin:
 ## Debug
 
 - A board refused although it exists → created in Miro itself: the mission's creator adds it (or,
-  on a set with future resources, it joins at the next discovery: hourly, or "check now").
+  where the mission holds a label the board carries, it is reached once discovery saw it: hourly,
+  or "check now").
 - `miro_url` refused → send `board` (ref or board URL) instead.

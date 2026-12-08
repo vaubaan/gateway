@@ -11,7 +11,7 @@ last_reviewed: 2026-11-16
 `@vaubaan/plugin-github-projects`: one GitHub Projects (v2) board of an organization — its
 fields, views and items. One account is one project, opened by a fine-grained personal access
 token over its organization. Separate from the GitHub plugin
-([ADR](../../decisions/github-projects-is-its-own-plugin.md)). No risk is env-scoped. Rules common
+([ADR](../../decisions/github-projects-is-its-own-plugin.md)). No risk is label-scoped. Rules common
 to every plugin: [services README](README.md).
 
 Written from GitHub's REST reference (docs.github.com, read 2026-11-16, not through Context7):

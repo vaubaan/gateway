@@ -5,9 +5,10 @@
  * composition of `evaluateCallForMission` in `@vaubaan/gateway-core`).
  *
  * Pins two things the per-slice tests cannot see :
- *   - a send to an external-unbounded recipient is refused on a domain
- *     labelled outside `acceptable_in_envs`, or not labelled at all, whatever
- *     else the mission accepted ;
+ *   - a send to an external-unbounded recipient needs its own risk, one id
+ *     whatever the domain is labelled : Resend has no service label, so the
+ *     owner's `staging` or `prod` qualifies nothing, and a mission sets what
+ *     it accepts per label it holds ;
  *   - what a mission composed from macro-actions (risk model §4.6) allows
  *     and refuses, call by call — none needs the fallback to do its job.
  */
@@ -56,15 +57,9 @@ const newsletter = segment('seg_news', 'prod');
 const mission: readonly Resource[] = [prod, staging, dev, unlabelled, newsletter];
 
 const EXTERNAL = 'resend.send-email-external-unbounded';
-const qualified = (env: string): RiskId => `resend[${env}].send-email-external-unbounded`;
 
-/** Every id a mission could conceivably hold : the whole catalog, fallback included, plus every qualified form. */
-const EVERYTHING: readonly RiskId[] = [
-  ...catalog.risks.map((r) => r.id),
-  qualified('prod'),
-  qualified('staging'),
-  qualified('dev'),
-];
+/** Every id a mission could conceivably hold : the whole catalog, fallback included. */
+const EVERYTHING: readonly RiskId[] = catalog.risks.map((r) => r.id);
 
 type Verdict =
   | { readonly kind: 'allow'; readonly touched: readonly RiskId[] }
@@ -96,75 +91,50 @@ const send = (from: Resource, to: string, accepted: readonly RiskId[]) =>
 const batch = (from: Resource, to: string, accepted: readonly RiskId[]) =>
   evaluate('resend__send_batch_emails', { emails: [email(from, to)] }, accepted);
 
-describe('resend — an external-unbounded send outside staging / dev is refused', () => {
-  test('from a prod domain : refused whatever the mission accepted', () => {
-    expect(send(prod, 'x@evil.com', EVERYTHING)).toEqual({
-      kind: 'deny',
-      missing: [qualified('prod')],
-    });
-    expect(batch(prod, 'x@evil.com', EVERYTHING)).toEqual({
-      kind: 'deny',
-      missing: [qualified('prod')],
-    });
-  });
+describe('resend — an external-unbounded send needs its own risk, whatever the domain is labelled', () => {
+  const others = catalog.risks.map((r) => r.id).filter((id) => id !== EXTERNAL);
 
-  test('from an unlabelled domain : refused whatever the mission accepted', () => {
-    expect(send(unlabelled, 'x@evil.com', EVERYTHING)).toEqual({
-      kind: 'deny',
-      missing: [EXTERNAL],
-    });
-    expect(batch(unlabelled, 'x@evil.com', EVERYTHING)).toEqual({
-      kind: 'deny',
-      missing: [EXTERNAL],
-    });
-  });
-
-  test('the co-touched risks alone never carry it : send-batch, the fallback, the other zones', () => {
-    const others = catalog.risks.map((r) => r.id).filter((id) => id !== EXTERNAL);
-    for (const from of [prod, unlabelled, staging, dev]) {
-      expect(send(from, 'x@evil.com', others).kind, from.ref).toBe('deny');
-      expect(batch(from, 'x@evil.com', others).kind, from.ref).toBe('deny');
+  test('from any domain : allowed when the risk is accepted, refused naming it otherwise', () => {
+    for (const from of [prod, staging, dev, unlabelled]) {
+      expect(send(from, 'x@evil.com', [EXTERNAL]), from.ref).toEqual({
+        kind: 'allow',
+        touched: [EXTERNAL],
+      });
+      expect(send(from, 'x@evil.com', others), from.ref).toEqual({
+        kind: 'deny',
+        missing: [EXTERNAL],
+      });
+      expect(batch(from, 'x@evil.com', [EXTERNAL, 'resend.send-batch']), from.ref).toEqual({
+        kind: 'allow',
+        touched: [EXTERNAL, 'resend.send-batch'],
+      });
+      expect(batch(from, 'x@evil.com', others), from.ref).toEqual({
+        kind: 'deny',
+        missing: [EXTERNAL],
+      });
     }
   });
 
   test('one external recipient among internal ones is enough (to, cc, bcc)', () => {
     for (const field of ['to', 'cc', 'bcc'] as const) {
       const args = { ...email(prod, 'alice@acme.com'), [field]: ['alice@acme.com', 'x@evil.com'] };
-      expect(evaluate('resend__send_email', args, EVERYTHING), field).toEqual({
+      expect(evaluate('resend__send_email', args, others), field).toEqual({
         kind: 'deny',
-        missing: [qualified('prod')],
+        missing: [EXTERNAL],
       });
     }
   });
 
-  test('a batch mixing a staging and a prod external send is refused as a whole', () => {
+  test('a batch from two domains with external sends touches the one risk', () => {
     const emails = [email(staging, 'x@evil.com'), email(prod, 'y@evil.com')];
-    expect(evaluate('resend__send_batch_emails', { emails }, EVERYTHING)).toEqual({
+    expect(evaluate('resend__send_batch_emails', { emails }, others)).toEqual({
       kind: 'deny',
-      missing: [qualified('prod')],
+      missing: [EXTERNAL],
     });
+    expect(evaluate('resend__send_batch_emails', { emails }, EVERYTHING).kind).toBe('allow');
   });
 
-  test('on a staging or dev domain : allowed when its qualified risk is accepted, refused otherwise', () => {
-    for (const from of [staging, dev]) {
-      const own = qualified(from.env!);
-      expect(send(from, 'x@evil.com', [own])).toEqual({ kind: 'allow', touched: [own] });
-      expect(send(from, 'x@evil.com', [])).toEqual({ kind: 'deny', missing: [own] });
-      // The unqualified id, or another environment's, is not this one.
-      expect(send(from, 'x@evil.com', [EXTERNAL, qualified('prod')]).kind).toBe('deny');
-      expect(batch(from, 'x@evil.com', [own, 'resend.send-batch'])).toEqual({
-        kind: 'allow',
-        touched: [own, 'resend.send-batch'],
-      });
-      expect(batch(from, 'x@evil.com', ['resend.send-batch'])).toEqual({
-        kind: 'deny',
-        missing: [own],
-      });
-    }
-    expect(send(staging, 'x@evil.com', [qualified('dev')]).kind).toBe('deny');
-  });
-
-  test('internal and allow-listed sends are not env-scoped : a prod or unlabelled domain sends them', () => {
+  test('internal and allow-listed sends need their own zone risk only, on any domain', () => {
     expect(send(prod, 'alice@acme.com', ['resend.send-email-internal'])).toEqual({
       kind: 'allow',
       touched: ['resend.send-email-internal'],
@@ -175,9 +145,9 @@ describe('resend — an external-unbounded send outside staging / dev is refused
     });
   });
 
-  test('the catalog still scopes exactly that risk to staging and dev', () => {
+  test('the catalog qualifies the risk by no label', () => {
     const entry = catalog.risks.find((r) => r.id === EXTERNAL)!;
-    expect(entry.acceptable_in_envs).toEqual(['staging', 'dev']);
+    expect(entry.acceptable_in_envs).toBeUndefined();
   });
 });
 
@@ -243,7 +213,10 @@ describe('resend — what a mission composed from macro-actions allows and refus
       'send internal, one recipient',
       'send internal, several recipients',
       'send allow-listed',
+      'send external from prod',
+      'send external from staging',
       'batch internal',
+      'batch external from staging',
       'write a contact',
       'delete a segment',
       'draft a broadcast',
@@ -275,8 +248,7 @@ describe('resend — what a mission composed from macro-actions allows and refus
   });
 
   test('at Careful, sending reaches no external-unbounded recipient, on any domain', () => {
-    const envs = ['prod', 'staging', 'dev'];
-    const accepted = policyFromMacroActions(resendPlugin, { send: 'careful' }, { envs }).map(
+    const accepted = policyFromMacroActions(resendPlugin, { send: 'careful' }).map(
       (e) => e.risk_id,
     );
     for (const from of [prod, staging, dev, unlabelled]) {
@@ -285,18 +257,18 @@ describe('resend — what a mission composed from macro-actions allows and refus
     }
   });
 
-  test('from Trusting, the external send is offered on staging and dev only, and asks first', () => {
-    const envs = ['prod', 'staging', 'dev'];
-    const lines = policyFromMacroActions(resendPlugin, { send: 'autonomous' }, { envs });
-    const external = lines.filter((e) => e.risk_id.endsWith('.send-email-external-unbounded'));
-    expect(external.map((e) => [e.risk_id, e.gate])).toEqual([
-      [qualified('staging'), 'approval'],
-      [qualified('dev'), 'approval'],
-    ]);
-    const accepted = lines.map((e) => e.risk_id);
-    expect(send(staging, 'x@evil.com', accepted).kind).toBe('allow');
-    for (const from of [prod, unlabelled]) {
-      expect(send(from, 'x@evil.com', accepted).kind, from.ref).toBe('deny');
+  test('from Trusting, the external send is offered, and asks first', () => {
+    for (const trust of ['trusting', 'autonomous'] as const) {
+      const lines = policyFromMacroActions(resendPlugin, { send: trust });
+      const external = lines.filter((e) => e.risk_id.endsWith('.send-email-external-unbounded'));
+      expect(
+        external.map((e) => [e.risk_id, e.gate]),
+        trust,
+      ).toEqual([[EXTERNAL, 'approval']]);
+      const accepted = lines.map((e) => e.risk_id);
+      for (const from of [prod, staging, unlabelled]) {
+        expect(send(from, 'x@evil.com', accepted).kind, `${trust} ${from.ref}`).toBe('allow');
+      }
     }
   });
 

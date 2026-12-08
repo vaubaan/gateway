@@ -1,6 +1,6 @@
 ---
 title: A plugin declares its levels, labels and rule names on the paths it already produces, and environments go
-status: proposed
+status: accepted
 date: 2026-12-07
 author: Renaud Pelissier
 ---
@@ -35,11 +35,12 @@ and later" is resolved against the call's path.
   no longer the whole repository. Where calls that name no branch (issues, pull requests,
   workflows, releases) sit on that path is settled with the CI/CD coverage of the GitHub plugin.
 - Nothing is labelled or ruled in advance; a plugin's `suggest` is shown, never applied.
-- The close-out comes once the catalog plugins are rebuilt on 3.0: the old shape goes, and so do
-  the host's `load` rules (a host then holds every build to its own SDK's rules).
-- On acceptance this replaces the ADRs connect-driver-and-resource-curation (its default
-  environment), resource-set-is-one-environment-with-optional-future-resources and
-  preview-branches-are-discovered-resources (the `preview` label becomes a service label).
+- The close-out (L5) comes once the catalog republishes the plugins rebuilt on 3.0: the old shape
+  goes, and so do the host's `load` rules (a host then holds every build to its own SDK's rules)
+  and `withServiceQualifiersOnly` in `PluginRegistry.prepare` (amendment below).
+- Environments, the default environment and resource sets are gone (migration 0048): a mission's
+  holding keeps a label now and later, resolved at each call, or items named one by one; a
+  Supabase preview branch carries the service label `preview` given by discovery.
 
 ## Rejected alternatives
 
@@ -53,3 +54,25 @@ preview, now and later" nor keep two groups apart.
 
 A second tree drifts from the paths the classifier emits and the catalog matches; flat facets
 cannot express a level under another, so the picker and the activity path cannot be derived.
+
+### Replaced decisions
+
+- Resource sets partitioning a mission's account, each with its own policy and budget: kept as
+  holdings, a set's environment and `future` flag becoming a label held now and later.
+- A resource set as one environment whose future resources are written into its list: a label is
+  resolved at call time instead, nothing is written into a mission when an item appears.
+- A preview branch as a resource labelled with the environment `preview`: `preview` is now a
+  Supabase service label given by discovery.
+- An account's default environment labelling its unlabelled resources: an item without a label
+  of its own has none.
+
+## Amendment 2026-12-08: the host drops a qualifier that is no service label
+
+Until every catalog is rebuilt on labels, the gateway loads a plugin as migration 0048 rewrote
+the missions: `PluginRegistry.prepare` runs `withServiceQualifiersOnly`, and a catalog entry whose
+`acceptable_in_envs` names a word that is not one of the plugin's service labels loses its
+qualifier whole (and its `vector_overrides`), becoming the one unqualified risk
+(`fly[staging].deploy` → `fly.deploy`; every Supabase qualifier goes, since its entries name
+`staging` and `prod` beside `preview`). `strayQualifiers` names them for a report. Refusing such
+a plugin at load was rejected: every catalog not yet rebuilt would stop loading, and the gateway
+with it. A rebuilt catalog strays nowhere, and the normalization then changes nothing.

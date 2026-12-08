@@ -47,7 +47,7 @@ repositories. Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §2, §3, §6,
 - Single writers: mission logs, counters and events only through `repositories/mission-logs.ts`; a
   request is decided only by `decideClaim` / `decideApproval`, a counter lowered only in a claim.
 - Derived, never stored: a mission's `orphaned` ([authority](authority.md); type, read and `0007`
-  triggers refuse it) and a resource's inherited `default_env` (applied at every read).
+  triggers refuse it) and the labels an item carries by pattern (`labelsOfItem` at every read; only hand-given and discovery-given ones are rows of `account_label_items`).
 - Sealed columns are listed in `SEALED_COLUMNS` (`sealed-blobs.ts`), the push subscriptions of
   `notification_devices` (0030) and the URLs of `notification_addresses` (0031) included: a new
   sealed column joins that list, or `reseal`, the boot probe and the restore check never see it.
@@ -102,9 +102,10 @@ repositories. Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §2, §3, §6,
 - **Migration 0044 rewrites `mission_versions`** — the one migration that does: it splits the
   sets that mixed environments in the tables and in every stored version alike (handbook
   [missions](missions.md)), dropping the trigger `mission_versions_no_update` for the rewrite and
-  recreating it as 0039 wrote it. A test that seeds a version before 0044 writes `mixed_env`;
-  one that runs the 0039 backfill over the current schema adds the column back first
-  (`mission-versions-migration.test.ts`).
+  recreating it as 0039 wrote it. A test that seeds a version before 0044 writes `mixed_env`.
+  Migration 0048 rewrites them too (`resource_set` becomes `holding`, qualifiers that are no
+  service label go): a test of an older migration runs the shipped files below its version
+  (`loadMigrations().filter(…)`), never an old statement over the current schema.
 - `issueToken` re-checks membership and mission status inside the insert transaction
   (`TokenNotIssuableError`), because hashing the secret leaves time for a revocation.
 

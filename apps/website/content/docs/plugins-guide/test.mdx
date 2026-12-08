@@ -54,7 +54,7 @@ const policy = policyFromMacroActions(
   { read: 'careful', change: 'trusting' },
   { envs: ['staging', 'prod'] },
 );
-// [{ risk_id: 'acme.read-widgets', gate: 'auto', … }, { risk_id: 'acme[prod].widget-write', … }, …]
+// [{ risk_id: 'acme.read-widgets', gate: 'auto', … }, { risk_id: 'acme.widget-write', … }, …]
 ```
 
 ## Your cases

@@ -15,9 +15,9 @@
  *
  * Notes :
  *  - The *resource* an account exposes is the Railway **project** (UUID).
- *    The owner labels it with a Vaubaan environment (`prod`, `staging`…) ;
- *    the classifier stamps that label into the `environment[...]` segment of
- *    every project-scoped slice. Railway's own environment names
+ *    The owner labels it (`prod`, `staging`…) ; the classifier stamps its
+ *    service label, none for Railway, into the `environment[...]` segment of
+ *    every project-scoped slice, a wildcard. Railway's own environment names
  *    (`production`, `staging`, PR environments) are carried in the resource
  *    metadata for display and lookup only.
  *  - `service-var` covers both service-scoped variables (Railway `serviceId`
@@ -71,8 +71,8 @@ export const railwayDataModel: DataModel = {
           parent: 'project',
           cardinalities: ['one'],
           description:
-            'The environment segment of a slice carries the owner label of the project ' +
-            '(`prod`, `staging`…), not the Railway-native environment name.',
+            'The environment segment of a slice carries the service label of the project, ' +
+            'none for Railway (a wildcard), not the Railway-native environment name.',
         },
         {
           name: 'service',

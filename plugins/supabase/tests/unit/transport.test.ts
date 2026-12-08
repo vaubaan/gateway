@@ -34,7 +34,7 @@ const REF = 'tlqgxnezmthbpzhdwxgi';
 const MGMT = `${SUPABASE_API_BASE}/projects/${REF}`;
 const DATA = projectUrl(REF);
 
-const project: Resource = { service: SERVICE_ID, ref: REF, env: 'staging', displayName: 'app' };
+const project: Resource = { service: SERVICE_ID, ref: REF, displayName: 'app' };
 
 function connCtx(fetch: typeof globalThis.fetch): AccountContext {
   return {

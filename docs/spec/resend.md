@@ -41,7 +41,7 @@ One plane, `email`: `domain` (with `dns-record`, and the synthetic `to-zone` and
 `recipient-count[batch]`), `segment` (with the synthetic `member`, and `broadcast`), `contact`,
 `email`. Synthetic entities exist so a risk can be named for them.
 
-- `domain` roots every send, so it carries the mission scope and the environment of a send;
+- `domain` roots every send, so it carries the mission scope and the labels of a send;
   `segment` carries a campaign's.
 - **Contacts and sent emails are not confined by resource selection**: a contact risk reaches every
   contact of the account; only membership is confined to the selected segments.
@@ -56,7 +56,7 @@ could be selected.
 ### 3.2 Resources
 
 One resource per sending domain (ref: the lower-cased name) and per segment (its id), each with an
-owner's environment label; a domain also carries the three zone lists. Discovery reads a bounded
+owner may label; a domain also carries the three zone lists. Discovery reads a bounded
 number of each.
 
 ### 3.3 Mission scope
@@ -68,7 +68,7 @@ number of each.
 - Lists of domains, segments and broadcasts return only the mission's. A refusal never falls back to
   "any domain of the account".
 
-### 3.4 Environment labels and zone lists
+### 3.4 Labels and zone lists
 
 Both belong to the owner. Zone lists are **empty at discovery**: an empty list matches nobody, so
 every recipient is `external-unbounded` until filled. A resource refresh never erases what the owner
@@ -114,7 +114,7 @@ campaign is checked without opening the contacts).
 ### 5.2 Transactional sends
 
 `send-email-internal`, `send-email-allowlist` (at least one allow-listed),
-`send-email-external-unbounded` (at least one in no list; the only env-scoped risk, §9), and
+`send-email-external-unbounded` (at least one in no list, §9), and
 `send-batch` touched together with the zone risk. Zone risks are exclusive per domain; a wider zone
 does not imply the narrower.
 
@@ -173,7 +173,7 @@ is not its decision (§9).
 
 ### 7.1 Slice emission rules
 
-1. Slices are rooted at the named resource, so the action's environment is the resource's.
+1. Slices are rooted at the named resource, so the action carries the resource's labels.
 2. **One slice, one named risk**: every slice matches exactly one named entry, never the fallback.
 3. **Distinct actions, distinct slices**: a broadcast send or delete ends in a `send` or `delete`
    leaf; without one it is a draft change.
@@ -199,16 +199,17 @@ touches `contact-write` only.
    segment.
 4. Lists are filtered to the mission.
 
-## 9. Environment qualification
+## 9. Sending outside the zone lists
 
-The environment is the owner's label on the resource the action is rooted at.
-`send-email-external-unbounded` is acceptable in `staging` and `dev` only:
+No risk is qualified by a label: Resend gives a domain no word of its own, and a catalog qualifies
+only by a service label ([gateway-risk-model](./gateway-risk-model.md) §4.4).
 
-- from a `staging` or `dev` domain, allowed if the mission accepted that exact qualified id (the
-  `staging` one does not allow `dev`);
-- from any other label, or an unlabelled domain, **refused whatever the mission accepted**; no other
-  risk touched alongside carries it, and one such email refuses the whole batch.
-- Every other risk is unscoped: staging versus production for those is done by resource selection.
+- `send-email-external-unbounded` is one risk, the one that lets an agent write to anybody: a
+  mission that has not accepted it cannot send to an address outside the domain's zone lists, and
+  one such email refuses the whole batch; no other risk touched alongside carries it.
+- Where a mission accepts it, its trust level per label of the domain sets the difference ("runs
+  freely on staging, ask me first on prod"); a mission that holds only staging domains never sends
+  from production.
 
 ## 10. Out of scope
 

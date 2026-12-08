@@ -53,7 +53,7 @@ is refused at paste, saying to check the key or the region; the other region is 
 ### 3.2 Resources
 
 One resource per project the key reaches (ref: the project's numeric id), with its name; the owner
-labels its environment. Discovery reads a bounded number of projects.
+may label it. Discovery reads a bounded number of projects.
 
 ### 3.3 Mission scope
 
@@ -90,8 +90,8 @@ Ids are `posthog.<name>`; the catalog file holds labels, patterns and vectors.
 - `flag-delete` — delete a flag (touched with `flag-write`): code that still reads it gets nothing.
 - `uncategorized-write` — the fallback; no tool reaches it.
 
-No risk is environment-scoped: staging versus production is decided by which projects the mission
-selects.
+No risk is qualified by a label: staging versus production is decided by which projects the
+mission holds.
 
 ## 6. Classification
 

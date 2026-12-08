@@ -1,6 +1,6 @@
 ---
 title: Check your instance
-description: After the first sign-in, check a new instance end to end — health, sign-in, accounts, environments, a first mission, an agent connected — and read what a refusal says.
+description: After the first sign-in, check a new instance end to end — health, sign-in, accounts, labels, a first mission, an agent connected — and read what a refusal says.
 ---
 
 Checking an instance means taking it, once installed, through what a working day needs: it answers, people sign in, accounts connect, a mission's agent reaches its services, and every refusal it meets is one you expected.
@@ -10,7 +10,7 @@ Checking an instance means taking it, once installed, through what a working day
 1. **It answers.** `curl -s https://your-domain/healthz` answers `"status":"ok"` with the version and the commit you deployed; the footer of every page shows them too.
 2. **People sign in.** Do the [first sign-in](/docs/install#first-sign-in): the bootstrap link, the encryption key downloaded if the instance generated it, a sign-in provider added and tested, then a sign-in through it as an administrator. That first sign-in revokes the bootstrap token.
 3. **Accounts connect.** On Accounts → Connect an account, connect each service you need ([connect a service](/docs/services)); each ends "Connected" with its resources listed.
-4. **Environments are labelled before any mission.** Label the resources `staging` or `prod`, and hide what no mission should see. A permission that depends on the environment is only granted when a selected resource carries that label.
+4. **Resources are labelled before any mission.** Give the resources labels of your own where missions should tell them apart (`staging`, `prod`), keep apart with a rule what no mission should mix, and hide what no mission should see. A mission then holds a label with its own trust levels.
 5. **A first mission works.** Create one mission per project ([missions](/docs/missions)), for instance from GitHub's macro-actions Read and Propose at Trusting. Copy its kit (the key is shown once), export `VAUBAAN_MISSION_TOKEN` where the agent runs, add the kit's MCP entry and instructions ([MCP clients](/docs/missions/mcp-clients)), and run the kit's `curl` check.
 6. **Work a day with it.** Note each refusal the agent meets, with its code, and whether you expected it. None unexpected means the instance and its missions are right; an unexpected one goes back to a trust level, a macro-action, a resource label or a bug report.
 

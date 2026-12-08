@@ -26,6 +26,16 @@ security issue, and installs it only when they accept: the instance stops, the a
 opens again on the same store, key and accounts. An update that fails leaves the running version in
 place; nothing is downloaded without the person's yes.
 
+The upgrade that brings labels (§0 Label) moves environments to labels with these defaults, listed
+in the CHANGELOG of its release; the team adapts what they do not fit, and a call may get another
+answer than before. A hosting platform's production, preview and development and a database platform's
+preview branch's `preview` become service labels (the services' handbooks name them); every other environment becomes a user label of the same name,
+given by hand to the items that carried it. The default environment of an account goes: an item
+without an environment of its own gets no label. Each account with two environments or more gains
+one "Never in the same mission" rule keeping those labels apart, shown like any rule the owner
+wrote. A mission scoped by environment is scoped by that label, now and later, with the trust level
+it had; a mission that named items keeps those items.
+
 ### 7.2 Connect an account
 
 A user picks a service and lands on the one place that authorizes it
@@ -38,6 +48,10 @@ broker that serves the service (§4.2, Administration › OAuth brokers); a serv
 token is checked before it is stored, never shown back, its expiry warned 14 days ahead. An account
 connected a way its plugin no longer offers runs nothing until its owner reconnects it, keeping
 resources and shares.
+
+Connecting goes on in two steps: the labels first, then the "Never in the same mission" rules built
+on them (§0 Rule); nothing is set or ticked in advance, and what the plugin suggests is shown for the
+owner to add or ignore.
 
 A person who has created no mission yet lands, once the account is connected, on the creation form
 filled in for it (§7.4, the starter mission), whichever way the account signs in; anyone else lands

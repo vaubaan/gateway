@@ -140,7 +140,7 @@ GM_TICKS = ['search', 'send']
 GH_LINES = ticked_lines('github', GH_TICKS, 'trusting')
 GM_LINES = ticked_lines('gmail', GM_TICKS, 'trusting')
 # What the scenes say in words; redraw when one of them stops being true.
-assert entry('supabase.bulk-row-write')['envs'] == ['preview', 'staging'], 'bulk row writes gained a production form: redraw'
+assert entry('supabase.bulk-row-write')['envs'] is None, 'bulk row writes are qualified again: redraw'
 assert entry('supabase.migration-write')['autonomous'] == 'auto', 'a staging migration no longer runs at Autonomous: redraw'
 assert entry('github.merge-protected')['trusting'] == 'approval', 'merging into main no longer asks at Trusting: redraw'
 assert entry('gmail.send-to-zone-allowlist')['trusting'] == 'approval', 'a mail to a client no longer asks at Trusting: redraw'
@@ -205,17 +205,17 @@ DEV = dict(
   why=[['Nothing changes.', 'Let it run all day.'], ['Reaches beyond the', 'repositories of', 'the mission.'],
        ['CI runs, people are', 'notified. Undoing it', 'takes work.'], ['Its files are gone', 'for everyone who', 'linked to them.']]),
  model=dict(
-  desc=f'Supabase, modelled: one project carries the environment (preview, staging, prod) over {len(SB["planes"])} planes ({", ".join(SB["planes"])}) and their entities. A migration becomes one permission per environment; bulk row writes have no production form. The {SB["permissions"]} permissions fold into {len(SB["macroActions"])} verbs a person ticks.',
-  svc='Supabase', sub=f'{len(SB["planes"])} planes, the project carries the environment',
-  carrier='project', carrier_note='carries the env', tags=['preview', 'staging', 'prod'],
+  desc=f'Supabase, modelled: one project carries its labels (Supabase’s preview, your staging and prod) over {len(SB["planes"])} planes ({", ".join(SB["planes"])}) and their entities. A mission holds a label with its own trust levels: a migration runs on staging and asks on prod, bulk row writes are left out of prod. The {SB["permissions"]} permissions fold into {len(SB["macroActions"])} verbs a person ticks.',
+  svc='Supabase', sub=f'{len(SB["planes"])} planes, the project carries the labels',
+  carrier='project', carrier_note='carries labels', tags=['preview', 'staging', 'prod'],
   lanes=[('db', ['schema', 'table', 'row', 'policy', 'migration', 'db-role', 'extension', '+ more'], False),
          ('storage', ['bucket', 'object', 'signed-url', 'bucket-policy', 'config'], False),
          ('auth', ['user', 'link', 'mfa-factor', 'identity', 'sso-provider', 'config'], False),
          ('functions', ['edge-function', 'body', 'deployment', 'secret', 'config'], False)],
   dashed_note=None,
-  trick='One act, one line per env',
-  acts=[('Apply a migration', [(e, 'ok', '') for e in entry('supabase.migration-write')['envs']], 'tick it per environment'),
-        ('Write rows in bulk', [('preview', 'ok', ''), ('staging', 'ok', ''), ('prod', 'stop', 'no prod form')], 'never offered for production')],
+  trick='One act, a trust level per label',
+  acts=[('Apply a migration', [('preview', 'ok', ''), ('staging', 'ok', ''), ('prod', 'ask', '')], 'asks first on prod'),
+        ('Write rows in bulk', [('preview', 'ok', ''), ('staging', 'ok', ''), ('prod', 'stop', 'left out')], 'left out of prod')],
   verbs=verbs_of('supabase')),
  authors=dict(
   desc=f'A plugin author answers five plain questions for each permission in the risk catalog. Merging into main is costly to undo, so it lands on {ROWS[entry("github.merge-protected")["row"]][0]}; the kit checks it and a reviewer reads it in the catalog pull request.',
@@ -404,7 +404,7 @@ def modelled_then_verbs(S):
     P = S['model']
     s = frame(1200, 680)
     s += T(64, 72, 'We modelled each service. You tick a few verbs.', 28, 'ink b')
-    s += T(64, 102, 'Its planes, its entities, where the environment lives; then its acts, cut into permissions, folded into verbs.', 16, 'muted')
+    s += T(64, 102, 'Its planes, its entities, where the labels sit; then its acts, cut into permissions, folded into verbs.', 16, 'muted')
     top, bot_y = 140, 604
     # ---- 1. the domain
     ax, aw = 40, 460

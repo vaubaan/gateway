@@ -8,10 +8,10 @@
  * test and live namespaces are disjoint upstream. The account holds up to
  * two keys (one per mode) and exposes **one resource per mode the keys
  * allow** : `acct_123/test` and `acct_123/live`. The mode is therefore :
- *   - the resource's `env` label (so `stripe[live].refund-create` resolves
- *     through the default `resourceEnvResolver`) ;
- *   - carried in the ref itself and in `metadata.mode`, so relabelling the
- *     env in the UI can never switch the API key `execute` uses.
+ *   - the resource's service label, `env` (so `stripe[live].refund-create`
+ *     resolves through the default `resourceEnvResolver`), given by discovery ;
+ *   - carried in the ref itself and in `metadata.mode`, so no label the owner
+ *     gives in the UI can ever switch the API key `execute` uses.
  * The two must agree : a call on a resource whose label is not its mode is
  * refused by the classifier, so a live call is never judged as a test one.
  */

@@ -59,7 +59,7 @@ export const acmeExamples = samplesOn([staging], {
 ## Check each tool
 
 ```bash
-npm run try -- acme__update_widget '{"workspace":"ws-stg","widget_id":"w1","name":"x"}' --accept 'acme[staging].widget-write'
+npm run try -- acme__update_widget '{"workspace":"ws-stg","widget_id":"w1","name":"x"}' --accept 'acme.widget-write'
 ```
 
-Without `--accept`, `try` accepts every macro-action at the trust level (`--trust`, Careful by default), never "Anything else": a call that lands on the catch-all is refused, which is how you spot a tool the catalog does not cover. Pass `--accept` to prove exactly which permissions a call needs, qualified by environment as a mission stores them, and `--resources ref:env` to try a resource labelled `prod`. Next: [the credential](/docs/plugins-guide/credential).
+Without `--accept`, `try` accepts every macro-action at the trust level (`--trust`, Careful by default), never "Anything else": a call that lands on the catch-all is refused, which is how you spot a tool the catalog does not cover. Pass `--accept` to prove exactly which permissions a call needs, qualified by service label as a mission stores them (`stripe[live].refund-create`), and `--resources ref:label` to try an item carrying a service label your discovery gives. Next: [the credential](/docs/plugins-guide/credential).

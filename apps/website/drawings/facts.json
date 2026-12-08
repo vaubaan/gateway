@@ -263,11 +263,7 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": [
-                "preview",
-                "staging",
-                "prod"
-              ]
+              "envs": null
             },
             {
               "id": "supabase.storage.object-read",
@@ -297,11 +293,7 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": [
-                "preview",
-                "staging",
-                "prod"
-              ]
+              "envs": null
             },
             {
               "id": "supabase.functions.read",
@@ -328,10 +320,7 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": [
-                "preview",
-                "staging"
-              ]
+              "envs": null
             },
             {
               "id": "supabase.storage.object-write-one",
@@ -341,11 +330,7 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": [
-                "preview",
-                "staging",
-                "prod"
-              ]
+              "envs": null
             },
             {
               "id": "supabase.storage.bulk-object-write",
@@ -355,10 +340,7 @@
               "careful": null,
               "trusting": "approval",
               "autonomous": "approval",
-              "envs": [
-                "preview",
-                "staging"
-              ]
+              "envs": null
             },
             {
               "id": "supabase.auth.user-write-one",
@@ -368,11 +350,7 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": [
-                "preview",
-                "staging",
-                "prod"
-              ]
+              "envs": null
             },
             {
               "id": "supabase.auth.bulk-user-write",
@@ -382,10 +360,7 @@
               "careful": null,
               "trusting": "approval",
               "autonomous": "approval",
-              "envs": [
-                "preview",
-                "staging"
-              ]
+              "envs": null
             },
             {
               "id": "supabase.auth.user-credential-write",
@@ -395,11 +370,7 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": [
-                "preview",
-                "staging",
-                "prod"
-              ]
+              "envs": null
             },
             {
               "id": "supabase.auth.generate-link",
@@ -409,11 +380,7 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": [
-                "preview",
-                "staging",
-                "prod"
-              ]
+              "envs": null
             }
           ]
         },
@@ -430,11 +397,7 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": [
-                "preview",
-                "staging",
-                "prod"
-              ]
+              "envs": null
             },
             {
               "id": "supabase.policy-write",
@@ -444,11 +407,7 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": [
-                "preview",
-                "staging",
-                "prod"
-              ]
+              "envs": null
             },
             {
               "id": "supabase.extension-write",
@@ -458,11 +417,7 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": [
-                "preview",
-                "staging",
-                "prod"
-              ]
+              "envs": null
             },
             {
               "id": "supabase.bucket-write",
@@ -472,11 +427,7 @@
               "careful": null,
               "trusting": "approval",
               "autonomous": "approval",
-              "envs": [
-                "preview",
-                "staging",
-                "prod"
-              ]
+              "envs": null
             }
           ]
         },
@@ -493,11 +444,7 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": [
-                "preview",
-                "staging",
-                "prod"
-              ]
+              "envs": null
             },
             {
               "id": "supabase.functions.deploy",
@@ -507,11 +454,7 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": [
-                "preview",
-                "staging",
-                "prod"
-              ]
+              "envs": null
             },
             {
               "id": "supabase.function-secret-write",
@@ -521,11 +464,7 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": [
-                "preview",
-                "staging",
-                "prod"
-              ]
+              "envs": null
             }
           ]
         },
@@ -542,11 +481,7 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": [
-                "preview",
-                "staging",
-                "prod"
-              ]
+              "envs": null
             },
             {
               "id": "supabase.branch-delete",
@@ -556,10 +491,7 @@
               "careful": null,
               "trusting": "approval",
               "autonomous": "approval",
-              "envs": [
-                "preview",
-                "staging"
-              ]
+              "envs": null
             },
             {
               "id": "supabase.branch-reset",
@@ -569,10 +501,7 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": [
-                "preview",
-                "staging"
-              ]
+              "envs": null
             },
             {
               "id": "supabase.storage-config-write",
@@ -582,11 +511,7 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": [
-                "preview",
-                "staging",
-                "prod"
-              ]
+              "envs": null
             },
             {
               "id": "supabase.sso-provider-write",
@@ -596,11 +521,7 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": [
-                "preview",
-                "staging",
-                "prod"
-              ]
+              "envs": null
             },
             {
               "id": "supabase.third-party-auth-write",
@@ -610,11 +531,7 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": [
-                "preview",
-                "staging",
-                "prod"
-              ]
+              "envs": null
             },
             {
               "id": "supabase.auth-config-write",
@@ -624,11 +541,7 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": [
-                "preview",
-                "staging",
-                "prod"
-              ]
+              "envs": null
             }
           ]
         }

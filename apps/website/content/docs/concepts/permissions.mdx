@@ -23,7 +23,7 @@ A plugin classifies; it never decides. A call is all or nothing: never run in pa
 
 ## Five facts, four rows
 
-Each permission of a catalog carries five facts, chosen by the plugin's author and reviewed with the catalog: **undo** (easy, costly or impossible), **blast radius** (one thing, one environment, the whole account, many at once), **data** (metadata, contents, secrets, personal data), **cost** (free, moderate, unbounded) and **visible to** (internal, the team, public).
+Each permission of a catalog carries five facts, chosen by the plugin's author and reviewed with the catalog: **undo** (easy, costly or impossible), **blast radius** (one thing, one project or host, the whole account, many at once), **data** (metadata, contents, secrets, personal data), **cost** (free, moderate, unbounded) and **visible to** (internal, the team, public).
 
 The facts are never added up or scored. They sort the permission into one of four rows, by how hard a mistake would be to repair, and the first fact that answers is the reason printed beside it:
 
@@ -62,17 +62,17 @@ Each ticked macro-action gets a trust level. It reads the row of each of its per
 
 No level lets a permission that cannot be repaired run freely. The matrix, generated from the gateway: [rows by trust level](/docs/reference/trust-levels).
 
-**The developer** ticks GitHub "Propose" at Careful. Creating a branch, pushing to it, opening a pull request and commenting are row 1: they run freely. `github.force-push` and `github.branch-delete` are row 3: each asks first. Ticking "Ship" at Careful as well, the merge into `main` and the release ask first, and `github.delete-release` is left out. On Supabase, "Change the schema" at Trusting makes every migration ask first; at Autonomous, migrations on staging run freely within their limits.
+**The developer** ticks GitHub "Propose" at Careful. Creating a branch, pushing to it, opening a pull request and commenting are row 1: they run freely. `github.force-push` and `github.branch-delete` are row 3: each asks first. Ticking "Ship" at Careful as well, the merge into `main` and the release ask first, and `github.delete-release` is left out. On Supabase, "Change the schema" at Trusting makes every migration ask first; holding the projects labelled `staging` at Autonomous beside those labelled `prod` at Trusting, migrations on staging run freely within their limits while production ones still ask.
 
 **The consultant** ticks Gmail "Draft" at Careful: every draft runs freely, since a draft reaches nobody. "Send" at Careful lets the assistant mail the consultant's own address, asks first for a colleague, and leaves sending to clients out entirely; at Trusting, sending to a client asks first, each time. Notion "Read" at Careful reads pages freely but asks before querying a database of contacts; at Trusting it runs freely. Google Calendar "Read the agenda" at Careful asks before reading events, since they are personal data; free/busy runs freely.
 
 The trust level only pre-fills. Under **Advanced**, every permission of the mission stays editable before you create it: its limit, its rate, runs freely or ask me first. The mission keeps the lines you saw, not the level.
 
-## Environments: one permission per environment
+## Labels: trust per label, permissions per service label
 
-Some permissions depend on where they act. On Supabase, the database and storage permissions are **env-scoped**: once the account's owner labels each project with an environment (`staging`, `prod`), `supabase.migration-write` is offered once per environment, as `supabase[staging].migration-write` and `supabase[prod].migration-write`. They are two permissions. The developer's mission holds the staging one; the same migration on the production project is refused with `risk-not-accepted`, unless the mission holds the prod one too, typically asking first.
+A mission sets its trust levels **per label** it holds. The developer labels the Supabase projects `staging` and `prod` and holds both in one mission: "Change the schema" at Autonomous on `staging`, at Careful on `prod`. `supabase.migration-write` is one permission; each label carries its own line, gate and limit, and a call is judged by the label of the project it names.
 
-An env-scoped permission is refused on a resource without a label: an unlabelled resource is never a safe default. GitHub's permissions are account-scoped and have no environment; neither do Gmail's, Notion's or Google Calendar's. On some services a permission sits in a higher row in production than in staging; the plugin page shows its row per environment. Labelling resources: [environment labels](/docs/accounts#environment-labels).
+A permission itself depends on a label only where the **service** has that word with an effect: Vercel's environments (`vercel[prod].deploy`, `vercel[preview].deploy`) and Stripe's modes (`stripe[live].refund-create`, `stripe[test].refund-create`) are two permissions each, and a mission holding the test one is refused with `risk-not-accepted` on live. A catalog never depends on your own words, which it cannot know. GitHub's, Gmail's, Notion's and Google Calendar's permissions depend on no label. Labelling resources: [labels and rules](/docs/accounts#labels).
 
 ## Everything I hold
 

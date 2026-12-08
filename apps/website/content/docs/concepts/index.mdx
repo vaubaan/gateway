@@ -15,7 +15,7 @@ Your account at one service — a GitHub organisation through your company's Git
 
 ## Resource
 
-What a mission selects inside an account: a repository, a project, a database, a DNS zone, a host. An owner can label a resource with an environment such as `staging` or `prod`; some permissions exist only for one environment (`supabase[staging].migration-write`).
+What a mission selects inside an account: a repository, a project, a database, a DNS zone, a host. The owner can label resources with words of their own, such as `staging` or `prod`, and a mission can hold a label now and later; some permissions exist only for a word the service has (`stripe[live].refund-create`).
 
 ## Mission
 
@@ -27,7 +27,7 @@ The secret an agent presents to the gateway, one per mission and per holder. It 
 
 ## Permission
 
-A named risk from a service's catalog, such as `github.merge-protected` or `supabase[prod].row-write`, with the reason it exists and its row: Harmless, Worth a look, Repairable, at a price, or Cannot be repaired, read from five facts (undo, blast radius, data, cost, visible to); the first fact that answers is the reason shown beside it. A mission stores an explicit list of permissions; nothing is ever "all". Every service's permissions are on its [plugin page](/plugins); how the rows and the trust levels decide is explained in [how a permission is decided](/docs/concepts/permissions).
+A named risk from a service's catalog, such as `github.merge-protected` or `vercel[prod].deploy`, with the reason it exists and its row: Harmless, Worth a look, Repairable, at a price, or Cannot be repaired, read from five facts (undo, blast radius, data, cost, visible to); the first fact that answers is the reason shown beside it. A mission stores an explicit list of permissions; nothing is ever "all". Every service's permissions are on its [plugin page](/plugins); how the rows and the trust levels decide is explained in [how a permission is decided](/docs/concepts/permissions).
 
 ## Macro-action
 

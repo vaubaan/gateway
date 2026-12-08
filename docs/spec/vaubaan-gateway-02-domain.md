@@ -17,9 +17,10 @@ Instance                          (one company, one trust domain)
 ├── Users[]
 ├── Groups[]                      (sign-in provider claims or local table)
 ├── Accounts[]                 (owner: User | Group; 1 service; encrypted credentials)
-│     ├── Resources[]             (ref; environment label)
+│     ├── Resources[]             (ref; level; service and user labels)
+│     ├── Labels[], Rules[]       (by pattern or by hand; never in the same mission)
 │     └── Shares[]                (target: User | Group)
-├── Missions[]                    (creator: User; resources per account; (budget, gate) per RiskId; period; expires_at?)
+├── Missions[]                    (creator: User; labels or named items per account; (budget, gate) per RiskId; period; expires_at?)
 │     ├── Members[], Mission tokens[]  (one per member who generated theirs, plus named tokens)
 │     └── Mission log?            (events[]; counters per RiskId) ── Requests[]
 └── Audit                         (append-only)

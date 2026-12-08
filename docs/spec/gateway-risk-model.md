@@ -29,7 +29,8 @@ status: stable
 ## Vocabulary
 
 Unnumbered: the sections below keep the numbers the code cites. Mission, mission policy, RiskId,
-macro-action, trust level and environment are defined in [vaubaan-gateway](./vaubaan-gateway.md) §0.
+macro-action, trust level, level, grant, label (service and user), rule and resource are defined in
+[vaubaan-gateway](./vaubaan-gateway.md) §0.
 
 - **Risk** — a consequence a human may accept for a service, named by a risk entry; accepted, never
   granted (§0).
@@ -40,29 +41,33 @@ macro-action, trust level and environment are defined in [vaubaan-gateway](./vau
 - **Plane** — one domain of a service's data model (a repository, a database, a mailbox), declaring
   its entities and how they nest (§2).
 - **Virtual leaf** — a slice segment naming an act rather than an entity (`merge-into`) (§2.1).
-- **Environment carrier** — the one entity of a service's data model that carries the environment,
-  if any (§2.3).
 - **Slice** — a path over the data model plus an action, read or write: emitted by the plugin,
   matched by the catalog, recorded by the audit, never written by a person (§3).
 - **Classifier** — the plugin's function `(tool, arguments, resources) → slices` (§1, §7).
 - **Vector** — the five facts of a risk (reversibility, blast, data, cost, visibility), each on a
   closed scale; the catalog author's method to sort a risk into a row, never a score (§4.2).
-- **Vector override** — the axes of an entry's vector that differ in one environment
-  ([per-env vector](./risk-entry-per-env-vector.md)).
+- **Vector override** — the axes of an entry's vector that differ under one service label
+  ([per-label vector](./risk-entry-per-env-vector.md)).
 - **Fallback entry** — the one entry of a catalog that takes the writes nothing else matched; its
   presence in the audit means an entry is missing (§4.3).
-- **Env-scoped entry** — an entry listing the environments where it is acceptable, offered, accepted
-  and compared qualified (`railway[staging].deploy`); without the list, an **account-scoped** entry
-  (§4.4).
+- **Label-scoped entry** — an entry listing the service labels where it is acceptable, offered,
+  accepted and compared qualified (`hosting[prod].deploy`); without the list, an **account-scoped**
+  entry (§4.4).
 - **Row** — one of four classes, from Harmless to Cannot be repaired, read from the vector by a
   decision tree; pre-fills a gate and orders the lists of the interface (§4.6).
 - **Reason** — the branch of that tree which put a permission in its row (§4.6).
 - **Base budget** — the quota and rate limit an entry carries in its macro-action, multiplied by
   the trust level (§4.6).
-- **Resource set** — a part of a mission's account: its resources, of one environment, its
-  macro-actions at their trust levels, its explicit policy and its own budget counters (§4.7).
 - **Trust-raise proposal** — the offer to raise a macro-action's trust level by one, after 10
   approvals with no refusal (§4.7).
+
+The environment carrier and the resource set are gone (ADR
+[a-plugin-declares-levels-labels-and-rule-names-on-its-paths](../decisions/a-plugin-declares-levels-labels-and-rule-names-on-its-paths.md),
+proposed). A plugin declares its levels and its service labels on the paths it already produces
+(§2.3); a mission holds, per account, labels or named items, each with its trust levels (§4.7); a
+call's path is matched against what the mission holds when the call is made; the account's rules
+are checked when a mission is saved and at each call; a risk catalog qualifies a risk only by a
+service label (§4.4).
 
 ## 0. The idea — accepted risks, not granted capabilities
 
@@ -83,7 +88,7 @@ service, written by the plugin author and reviewed like code.
 - **Catalog** (per service, static, versioned): risk entries, one fallback, macro-actions (§4).
 - **Mission policy** (per mission): `RiskId → (budget, gate)`; the keys are the accepted risks.
 - **Decision** (per call): (1) slices = classify; (2) risks touched = the entries those slices
-  match, each qualified by the environment of its slice; (3) risks touched ⊆ accepted risks, else
+  match, each qualified by the service label of its slice; (3) risks touched ⊆ accepted risks, else
   `risk-not-accepted`; then budget, gate, execution; (4) one audit entry, allowed or refused.
 
 Steps 1 to 3 are **stateless**: they read the call, the catalog and the mission only.
@@ -98,7 +103,7 @@ they nest; slice paths name them. Each service's model is in its handbook
 
 - Each entity has a **name** (as in slices), a **parent** in the same plane or none (another plane's
   parent stops the plugin from loading), documentary **cardinalities** (`one`, `bounded`,
-  `unbounded`), and optionally **carries the environment** (§2.3).
+  `unbounded`).
 - Cardinality is not a field of a slice: when one-versus-many changes the risk, the plugin emits a
   literal marker matched by distinct entries (`object[one]`, `object[bulk]`).
 - A plugin may emit **virtual leaves** naming an act rather than an entity
@@ -109,11 +114,15 @@ they nest; slice paths name them. Each service's model is in its handbook
 `repo` contains `branch` (with `file`, `commit`), `tag`, `release`, `pull_request`, `issue`,
 `workflow`, `branch-protection`, `collaborator`, `secret`, `repo-settings`.
 
-### 2.3 The environment carrier
+### 2.3 Levels and labels on the paths
 
-At most one entity of a service's data model carries the environment (the project, a hosting `env`,
-the account mode, the mailbox…; none for some). Each service handbook names it. Resolution at call
-time: §6.
+On the paths its classifier already emits, a plugin declares its **levels**, each with the
+service's word; its **grant**, the levels a mission ticks; its **service labels**, each on one level,
+with its effect at the service, read from the call's path (a hosting platform's `env[prod]`) or given
+by its discovery (a database platform's preview branch); the levels where the owner gives **user labels**, by pattern
+or by hand; the levels a rule may name; and what it suggests, shown and never applied. Every screen
+of an account and a mission is derived from this declaration, checked against the data model when
+the plugin is built. Each service handbook gives it. Resolution at call time: §6.
 
 ## 3. Slices
 
@@ -159,9 +168,10 @@ fits in a sentence; fine-grained intents, never one broad risk covering everythi
 
 - `id` — the `RiskId`, `<service>.<name>`; `label` shown to the human; `reason` — why it is a risk.
 - `matches` — one slice pattern or a list; the entry is touched when any intersects a slice.
-- `vector` (§4.2) and `vector_overrides` per environment
-  ([per-env vector](./risk-entry-per-env-vector.md)).
-- `acceptable_in_envs` — its presence makes the entry env-scoped (§4.4).
+- `vector` (§4.2) and `vector_overrides` per service label
+  ([per-label vector](./risk-entry-per-env-vector.md)).
+- `acceptable_in_envs` — the service labels where it is acceptable; its presence makes the entry
+  label-scoped (§4.4).
 - `fallback` (§4.3); `deprecated` and `replaced_by` (§4.5); `caps`, `infra_limits` (§4bis).
 - Entries may overlap on purpose: a slice touching a broad read risk and a narrower sensitive one
   needs both accepted.
@@ -192,14 +202,19 @@ load (`persistence`, retired on 2026-11-13, included).
   entry is missing. Decision:
   [fallback-risk-only-when-uncategorized](../decisions/fallback-risk-only-when-uncategorized.md).
 
-### 4.4 Qualification by environment
+### 4.4 Qualification by service label
 
-- An entry with `acceptable_in_envs` is **env-scoped**; without, **account-scoped** and never
+- A catalog qualifies a risk **only by a service label** of its plugin: it cannot know a user's
+  words. A user label never qualifies a risk; a mission sets its trust levels per label instead
+  (§4.7). A risk a catalog qualified by another word (staging, prod where the service has no such
+  word) loses that qualifier and is one risk; the mission's trust level per label makes the
+  difference ("runs freely on staging, ask me first on prod").
+- An entry with `acceptable_in_envs` is **label-scoped**; without, **account-scoped** and never
   qualified.
-- The catalog stores the unqualified id (`railway.deploy`); an env-scoped entry is offered, accepted
-  and compared qualified, one id per listed environment (`railway[staging].deploy`).
-- An environment label is a lowercase slug.
-- An entry listing `[preview, staging]` has no `[prod]` form: it cannot enter a mission for
+- The catalog stores the unqualified id (`hosting.deploy`); a label-scoped entry is offered, accepted
+  and compared qualified, one id per listed service label (`hosting[preview].deploy`).
+- A service label is a lowercase slug.
+- An entry listing `[preview, development]` has no `[prod]` form: it cannot enter a mission for
   production, and a call touching it there is refused (§8).
 
 ### 4.5 Versioning and deprecation
@@ -225,7 +240,7 @@ What a creator ticks per account, in the connector's words
   the way they are ("two acts are kept apart because they destroy work"). It is shown on the
   plugin's public page and in the reference, reviewed like the rest of the catalog, and never read
   by the runtime. Shipped catalogs fill it (structural test).
-- **Row**, read from the vector in the environment of the line by a decision tree whose branches are
+- **Row**, read from the vector under the service label of the line by a decision tree whose branches are
   read in order; the first that answers decides:
 
   | Row | Name                   | Reached when                                                                                   |
@@ -256,43 +271,49 @@ What a creator ticks per account, in the connector's words
 - The result is explicit lines (§5), shown before issuance and editable one by one; the mission
   keeps the trust level per macro-action only to redraw the form.
 
-### 4.7 Resource sets and trust-raise proposals
+### 4.7 What a mission holds, and trust-raise proposals
 
-**Resource sets**
-([ADR](../decisions/resource-sets-partition-a-mission-connection.md)).
+**What a mission holds**
+([ADR](../decisions/a-plugin-declares-levels-labels-and-rule-names-on-its-paths.md)).
 
-- An account of a mission holds one or more resource sets. Each set has its resources, its
-  macro-actions at their trust levels and its explicit policy, and keeps its own budget counters.
-- A resource belongs to exactly one set of its account, and every resource of a set has the same
-  effective environment ([ADR](../decisions/resource-set-is-one-environment-with-optional-future-resources.md)).
-  A set with **future** on takes the resources that later appear with its environment; a resource
-  relabelled out of it leaves it.
-- A resource the mission creates joins the set the creating call was judged against. When that call
-  had several candidate sets, it joins the candidate set with future on in its environment if there
-  is one, else the first of the candidate sets: never a set the call was not judged against.
-- **The account of a call** comes before its set, when the mission carries several accounts of the
+- An account of a mission holds, at the levels of its grant, **labels** (service or user labels,
+  "every preview, now and later") or **items named one by one**. Each label, or list of named
+  items, has its macro-actions at their trust levels and its explicit policy, and keeps its own
+  budget counters.
+- **Matched at call time.** A held label is resolved against the call's path when the call is
+  made: an item that carries it then is covered, a new one included; an item relabelled out of it
+  no longer is. Nothing is written into the mission when an item appears or is relabelled. A named
+  item stays covered whatever its labels.
+- **Rules.** A mission never holds two labels a rule of the account keeps apart. Saving one that
+  does is refused by the server, whatever the client, with the sentence the picker shows ("you
+  cannot mix preview and production"). At each call, a mission whose holdings now break a rule (an
+  item relabelled since the mission was saved) is refused with the rule's sentence, until its owner
+  fixes the mission or the labels.
+- A resource the mission creates joins, as a named item, the label or list the creating call was
+  judged against; when that call had several candidates, the first of them: never one the call was
+  not judged against.
+- **The account of a call** comes before what it reaches, when the mission carries several accounts of the
   call's service: the account the agent names (`vaubaan_account`), else the one holding the
   resources the call names (same reading). An account that no longer serves the mission gives
   way to a serving one holding the same resource: the account connected in place of a
   disconnected one on a repository takes its calls. A call naming neither, or resources of two accounts
   (or of an account other than the one named), is refused `account-ambiguous` before any risk is evaluated:
   one call runs with one credential, and the gateway never picks one for the agent.
-- **The set of a call.** A call goes to the sets of the resources each slice names: every identifier
-  or list value equal to a mission resource's ref (the reading of §6, step 2). A slice citing refs of
-  several sets — an org slug equal to an app's ref, a list of two resources — brings each in.
-- **Calls that cannot be placed in one set.** A call that names no mission resource, or resources
-  from several sets, goes to every candidate set: all the sets of the account in the first case,
-  the named sets in the second. Then:
-  - each touched risk must be accepted in every candidate set;
+- **What a call reaches.** A call goes to the labels and lists that hold the items its slices
+  name: every identifier or list value equal to a resource's ref (the reading of §6, step 2), named
+  in the mission or carrying one of its labels. A slice reaching several brings each in.
+- **Calls that cannot be placed in one.** A call that names no item the mission holds, or items of
+  several labels or lists, goes to every candidate: all those of the account in the first case,
+  the named ones in the second. Then:
+  - each touched risk must be accepted in every candidate;
   - the most restrictive gate applies;
-  - each set's quota and rate limit are checked and charged.
-- Environment resolution (§6) reads the resources of the whole account. The set chooses only
-  the policy.
-- With one set, the screen shows no set at all.
+  - each candidate's quota and rate limit are checked and charged.
+- Service label resolution (§6) reads the resources of the whole account. What the mission holds
+  chooses only the policy.
 
 **Trust-raise proposals.**
 
-- **When one is offered.** After 10 approvals granted on one macro-action of one set, with no
+- **When one is offered.** After 10 approvals granted on one macro-action of one label or list, with no
   refusal since its trust level last changed, the mission's page and the Now page offer the
   creator to raise that trust level by one. Any refusal resets the count. The threshold is an
   instance setting.
@@ -317,23 +338,27 @@ What a creator ticks per account, in the connector's words
 
 ## 5. What a mission carries
 
-Its accounts (one service each); per account its resources (ref, optional environment label);
-its resource sets (§4.7), each with its policy, one explicit entry per accepted risk, env-scoped
-risks qualified. No slice, pattern, explicit deny, macro-action or trust level.
+Its accounts (one service each); per account what it holds (§4.7): labels, and items named by
+ref; each label or list with its policy, one explicit entry per accepted risk, label-scoped risks
+qualified. No slice, pattern, explicit deny, macro-action or trust level. The labels and rules of an
+account are the owner's, outside the mission.
 
-## 6. Environment resolution
+## 6. Service label resolution
 
-Each slice gets at most one environment, in this order:
+Each slice gets at most one service label, in this order:
 
-1. **Derived by the plugin** when the environment is part of the call (an `env[prod]` segment),
-   whatever the resource's label. A slice spanning several environments derives none.
-2. **Otherwise the label of the resources the slice names** (every identifier or list value equal to
-   a mission resource's ref; labels that disagree give none); naming none, the label of the mission's only resource of that service; with
-   several, none. Resources of one call naming several environments resolve to none.
+1. **Read from the call's path** where the plugin reads that label there (an `env[prod]` segment),
+   whatever the resource's labels. A wildcard, a list or a word that is no service label there
+   reads none.
+2. **Otherwise the service label discovery gave the resources the slice names** (every identifier or
+   list value equal to a resource's ref the mission reaches; labels that disagree give none); naming
+   none, the label of the mission's only resource of that service; with several, none. Resources of
+   one call carrying several service labels resolve to none.
 3. **Otherwise none.**
 
-**An unlabelled resource is never a safe default**: an env-scoped risk touched with no environment,
-or one the entry does not list, is refused; only account-scoped risks pass there.
+**A resource without a service label is never a safe default**: a label-scoped risk touched with no
+service label, or one the entry does not list, is refused; only account-scoped risks pass there.
+A user label never enters this resolution.
 
 ## 7. The plugin — classification
 
@@ -375,20 +400,20 @@ filter only by an ADR of its own.
 
 ## 8. The decision
 
-| Situation                                                                   | Outcome                                                 |
-| --------------------------------------------------------------------------- | ------------------------------------------------------- |
-| The plugin refused the call                                                 | Refused, with the plugin's reason                       |
-| The plugin returned no slice                                                | Refused: classification gap                             |
-| An env-scoped risk touched outside its environments, or with no environment | Refused: no mission can hold that risk there            |
-| The slices touch no entry at all                                            | Refused: catalog gap                                    |
-| A touched risk is not accepted by the mission                               | Refused: `risk-not-accepted`, listing the missing risks |
-| Every touched risk is accepted                                              | Allowed; budget, rate limit and gate follow             |
+| Situation                                                                | Outcome                                                 |
+| ------------------------------------------------------------------------ | ------------------------------------------------------- |
+| The plugin refused the call                                              | Refused, with the plugin's reason                       |
+| The plugin returned no slice                                             | Refused: classification gap                             |
+| A label-scoped risk touched outside its labels, or with no service label | Refused: no mission can hold that risk there            |
+| The slices touch no entry at all                                         | Refused: catalog gap                                    |
+| A touched risk is not accepted by the mission                            | Refused: `risk-not-accepted`, listing the missing risks |
+| Every touched risk is accepted                                           | Allowed; budget, rate limit and gate follow             |
 
 - **All or nothing**; no partial execution, no step-up, a call never modifies the mission.
-- **A risk is never dropped to make a call pass**: an env-scoped risk touched where it is not
+- **A risk is never dropped to make a call pass**: a label-scoped risk touched where it is not
   acceptable stays in the set, so a broader risk on the same slice cannot carry the call.
 - **One code**: every refusal of this step is `risk-not-accepted` (empty missing list for a gap;
-  acceptable environments in the hint for an environment cause). Only the plugin's own refusal
+  acceptable service labels in the hint for a label cause). Only the plugin's own refusal
   carries no code.
 - **Fail closed**: a decision stage that throws is an audited refusal whose reason names the stage
   and the error class, never the message. An executed identifier containing `*` other than exactly
@@ -397,10 +422,11 @@ filter only by an ADR of its own.
 ## 9. Checking a policy before issuance
 
 Checked at draft and again at issuance. Per account, each requested risk may be **unknown** (not
-an explicit id of the catalog), **duplicate**, **exceeds authority**, **unresolvable** (an
-environment no selected resource carries, on a service that does not derive it), **budget missing**
-or **budget invalid** (not positive whole numbers, gate outside the closed set, rate above the
-catalog ceiling). Any finding blocks issuance, reported with its risks.
+an explicit id of the catalog), **duplicate**, **exceeds authority**, **unresolvable** (a
+service label nothing the mission holds carries, on a service that does not read it from the call's
+path), **budget missing** or **budget invalid** (not positive whole numbers, gate outside the closed
+set, rate above the catalog ceiling). Any finding blocks issuance, reported with its risks. Two
+held labels a rule of the account keeps apart block it too (§4.7).
 
 - A macro-action at a trust level is expanded into lines first, then checked like any line.
 - Macro-actions at a trust level are intersected with what the creator holds: risks exceeding authority
@@ -431,19 +457,23 @@ none; mint → issue; gates `allow` / `confirm` / `deny` → accepted or not, th
 In documents written before 2026-11-13: tier → row (same numbers, now read by the tree of §4.6);
 severity, severity level, low / medium / high / critical, "the most severe" → the row and its
 reason, "the hardest to repair"; the six axes, `persistence` → the five facts of §4.2.
+In documents written before the labels (2026-12-07): environment → service label where the service
+has the word, else user label; default environment → none; env-scoped → label-scoped; environment
+carrier → the level a service label sits on (§2.3); resource set → a label or list of named items a
+mission holds (§4.7); future resources → a label held "now and later".
 
 ## 14. Pitfalls and guards
 
 - **A branch or path name chosen by the agent**: a naming pattern bounds the entity, not the act; a
   file under `feature/*` never touches protection.
-- Every other guard is a rule above: the fallback (§4.3), bulk markers (§2.1), unlabelled resources
-  (§6), left-out tools (§7.2), declared limits (§4bis).
+- Every other guard is a rule above: the fallback (§4.3), bulk markers (§2.1), resources without a
+  service label (§6), left-out tools (§7.2), declared limits (§4bis).
 
 ## 15. What is checked mechanically
 
 - **At catalog load** any finding stops the gateway, with its location: malformed fields; an id not
   `<service>.<name>`, duplicated or with a wildcard; a pattern that does not parse or names another
-  service; a vector axis missing or out of scale; an invalid environment label; a fallback breaking
+  service; a vector axis missing or out of scale; an invalid service label; a fallback breaking
   §4.3; a `presets` key; no macro-action, or macro-actions breaking §4.6 (a `narrative` that is not
   a string of at most 600 characters included).
 - **In each plugin's tests**: every tool has a sample call yielding slices its own catalog matches;
@@ -456,7 +486,9 @@ reason, "the hardest to repair"; the six axes, `persistence` → the five facts 
   capped call is refused when the plugin cannot narrow it.
 - **A finer `tools/list`**: the risks of a tool depend on its arguments, so discovery cannot filter
   per tool.
-- **Environment from the branch, for GitHub**: allowed by the data model, unused.
+- **GitHub calls that name no branch**: a GitHub mission is granted by branch; where calls that
+  name none (issues, pull requests, workflows, releases) sit on that path is settled with the CI/CD
+  coverage of the GitHub plugin.
 - **Identifier characters**: a plugin may put in an identifier a character §3.1 does not accept (an
   email address); the slice matches and is audited but cannot be read back. The two should be one
   set.

@@ -297,9 +297,8 @@ const TOOLS: Readonly<Record<string, ToolDescriptor>> = {
 
   // ─── preview branches ─────────────────────────────────────────────────────
   // Listed under the parent project ; read, deleted and reset under the branch
-  // itself, a resource of its own labelled `preview` (ADR
-  // preview-branches-are-discovered-resources) : the call is judged in the
-  // branch's environment, never the parent's.
+  // itself, a resource with the service label `preview` (ADR a-plugin-declares-
+  // levels-labels-and-rule-names-on-its-paths) : judged on the branch's holding.
   [TOOL.listBranches]: {
     plane: 'db',
     produce: (_id, ref) => [slice([...project(ref), n('branch'), UNNAMED], 'R')],
@@ -718,6 +717,7 @@ function missionProjectsHint(own: readonly Resource[]): string {
 export interface MissionProject {
   readonly ref: string;
   readonly name: string;
+  /** The service label discovery gave it (`preview` on a branch) ; null on a project. */
   readonly environment: string | null;
   readonly region: unknown;
   readonly url: string;

@@ -11,7 +11,7 @@ last_reviewed: 2026-11-20
 `@vaubaan/plugin-vercel` rewraps Vercel's MCP server (`mcp.vercel.com`, tools frozen in
 `src/upstream-tools.json`) and adds REST tools ([ADR](../../decisions/rewrap-official-mcps.md),
 amendment 2026-11-20: the first reads never reach the MCP server). Resource: the project; the
-environment is a slice segment, not a resource label.
+environment is a slice segment read as a service label, not a label of the project.
 
 ## Start here
 
@@ -30,15 +30,17 @@ environment is a slice segment, not a resource label.
 
 ## Invariants
 
-- **Environment axis**: the project spans three environments, so the owner's label is meaningless;
-  the plugin declares prod, preview and development as service labels read on the path (`paths.ts`), asked before the label
+- **Environment axis**: the project spans three environments, so a label of the project cannot say
+  one; the plugin declares prod, preview and development as service labels read on the path
+  (`paths.ts`), asked before any label of the item
   ([plugin SDK](../plugin-sdk.md)). An `env` segment followed by anything but one triad label
-  (`env[*]`, `env[staging]`) answers `NO_SINGLE_ENV`: every env-scoped risk refused, so a
-  multi-env write cannot fail open. A host resolving from the label alone would qualify every
-  preview deploy as prod.
+  (`env[*]`, `env[staging]`) answers `NO_SINGLE_ENV`: every label-scoped risk refused, so a
+  multi-env write cannot fail open. A host resolving from a project's label would qualify every
+  preview deploy as prod. A mission holding `prod` reaches every project, and the path picks the
+  calls it covers.
 - **Slices walk the data model**: deployments and env vars sit under `env` (`project[p].env[e].…`).
   The deployment, log and env-var reads and the bypass-token mint do not know their environment and
-  emit `env[*]` (`get_runtime_logs` names it when its `environment` filter does). No env-scoped risk
+  emit `env[*]` (`get_runtime_logs` names it when its `environment` filter does). No label-scoped risk
   matches those slices, so their `NO_SINGLE_ENV` changes no decision: keep it so (a test checks every
   sample); the catalog's `project[**]` patterns match with or without the `env` segment.
 - **Two modes, read from the field the host kept** (`vercelAuth`; the form's choice is not stored):

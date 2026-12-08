@@ -198,10 +198,10 @@ describe('the Markdown twin', () => {
     );
   });
 
-  it('gives every environment of an env-qualified permission, refused ones included', () => {
-    const md = pluginPageMarkdown(byId('supabase'), thresholds);
-    expect(md).toContain('  - On prod: Careful: no · never on prod');
-    expect(md).toMatch(/^ {2}- On staging: Careful: ask me · 50 a day/m);
+  it('gives every service label of a qualified permission, each at its own row', () => {
+    const md = pluginPageMarkdown(byId('vercel'), thresholds);
+    expect(md).toContain('  - On prod: Careful: ask me · 50 a day · Trusting: ask me');
+    expect(md).toMatch(/^ {2}- On preview: Careful: ask me · 50 a day · Trusting: yes/m);
   });
 
   it('names the broker for Google Calendar, and the alternatives for Vercel', () => {

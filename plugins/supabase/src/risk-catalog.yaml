@@ -16,22 +16,16 @@
 # The markers are literal identifiers, so `row[one]` and `row[bulk]` are
 # mutually exclusive at match time.
 #
-# Environments : a Supabase project is the resource the owner labels (`staging`,
-# `prod`, `preview`), so every write risk is env-scoped : a mission accepts
-# `supabase[staging].migration-write`, never a bare `supabase.migration-write`.
-# Reads stay account-scoped except `auth.read-users` (PII) and
-# `read-managed-schemas` (identities, secrets).
-#
-# The runtime REFUSES a call that touches an env-scoped risk on a project
-# whose label is absent or outside `acceptable_in_envs` — the risk is not
-# dropped, and no mission can hold it there. Two consequences :
-#   - on a project the owner has not labelled, every write, every user read
-#     and every SQL read of a managed schema is refused ; only the
-#     account-scoped reads go through ;
-#   - the three bulk risks exclude `prod`, so a bulk write is refused on a
-#     prod project whatever the mission accepted : a migration embedding DML
-#     or dropping a table, a migration the classifier cannot read, a bucket
-#     delete.
+# Labels : a risk is qualified only by a service label of the plugin
+# (spec §4.4), and a Supabase project's own words (staging, prod) are the
+# owner's labels, not the service's. `preview`, the one service label
+# (`paths.ts`, given at discovery to a preview branch), qualifies nothing
+# either : every risk is account-wide and one id (`supabase.migration-write`).
+# What tells a production project from a preview one is the mission : it holds
+# labels or named projects, each with its own trust levels, and the account's
+# rules keep labels apart. The bulk risks, once refused on prod by the catalog,
+# carry that warning in their reason : a mission holding production should
+# leave them out or keep them under approval.
 #
 # The fallback `supabase.uncategorized-write` counts only when no specific
 # entry matched the write (policy-engine rule) ; no macro-action
@@ -58,12 +52,17 @@
 # `update_user` (whoever sets them signs in as that user, or changes what the
 # policies grant), in `change-data`.
 # catalog_version 11 (2026-11-26) : preview branches, each a resource of its
-# own labelled `preview` (ADR preview-branches-are-discovered-resources) :
+# own labelled `preview` :
 # `supabase.branch-delete` and `supabase.branch-reset`, in `administer`. Listing
 # and reading a branch are reads (`read-data`).
+# catalog_version 12 (2026-12-08) : a risk is qualified only by a service label
+# (labels, migration 0048) ; every entry loses `acceptable_in_envs`, staging,
+# prod and preview alike, and is one account-wide risk with the vector it had.
+# The risks once refused on prod say so in their reason. No pattern or
+# macro-action changed.
 service: supabase
-catalog_version: 11
-catalog_date: 2026-11-26
+catalog_version: 12
+catalog_date: 2026-12-08
 
 risks:
   # ───────────────────────────────────────────────────────────────────────
@@ -106,7 +105,6 @@ risks:
       data: secret
       cost: free
       visibility: internal
-    acceptable_in_envs: [preview, staging, prod]
 
   - id: supabase.row-write-one
     label: Write rows one by one (bounded target) — deprecated, no tool touches it
@@ -124,14 +122,14 @@ risks:
       data: data
       cost: free
       visibility: internal
-    acceptable_in_envs: [preview, staging, prod]
 
   - id: supabase.bulk-row-write
     label: Bulk write on a table
     reason: >-
       Mass INSERT, UPDATE/DELETE without or with a wide WHERE, TRUNCATE,
       DROP TABLE or COLUMN inside a migration. No automatic rollback, high
-      blast. Not acceptable on prod : a call touching it there is refused.
+      blast. Once refused on prod by the catalog : a mission holding a
+      production project should leave it out or keep it under approval.
     matches: supabase.project[**].schema[**].table[**].row[bulk].W
     vector:
       reversibility: costly
@@ -139,7 +137,6 @@ risks:
       data: data
       cost: moderate
       visibility: internal
-    acceptable_in_envs: [preview, staging]
 
   - id: supabase.migration-write
     label: Apply a migration (DDL)
@@ -158,7 +155,6 @@ risks:
       data: metadata
       cost: free
       visibility: internal
-    acceptable_in_envs: [preview, staging, prod]
 
   - id: supabase.policy-write
     label: Change RLS (CREATE/ALTER/DROP POLICY)
@@ -172,7 +168,6 @@ risks:
       data: data
       cost: free
       visibility: public
-    acceptable_in_envs: [preview, staging, prod]
 
   - id: supabase.db-role-write
     label: Create or modify Postgres roles
@@ -186,7 +181,6 @@ risks:
       data: metadata
       cost: free
       visibility: internal
-    acceptable_in_envs: [preview, staging, prod]
 
   - id: supabase.extension-write
     label: Enable or disable a Postgres extension
@@ -200,7 +194,6 @@ risks:
       data: metadata
       cost: free
       visibility: internal
-    acceptable_in_envs: [preview, staging, prod]
 
   - id: supabase.branch-delete
     label: Delete a preview branch
@@ -209,7 +202,7 @@ risks:
       gone. A preview branch is disposable by design (the GitHub integration
       creates it again when the pull request is reopened, under a new ref),
       but what was written there is lost. Only on the branch itself, never on
-      a project or its default branch ; never on prod.
+      a project or its default branch.
     matches: supabase.project[**].branch.delete.W
     vector:
       reversibility: irreversible
@@ -217,7 +210,6 @@ risks:
       data: data
       cost: free
       visibility: internal
-    acceptable_in_envs: [preview, staging]
 
   - id: supabase.branch-reset
     label: Reset a preview branch
@@ -225,7 +217,7 @@ risks:
       `reset_branch` : Supabase rebuilds the branch's database from the
       project's migrations ; the data it held is lost. Repairs a branch whose
       setup failed without closing the pull request. Only on the branch
-      itself ; never on prod.
+      itself.
     matches: supabase.project[**].branch.reset.W
     vector:
       reversibility: costly
@@ -233,7 +225,6 @@ risks:
       data: data
       cost: free
       visibility: internal
-    acceptable_in_envs: [preview, staging]
 
   # ───────────────────────────────────────────────────────────────────────
   # Plane `storage`
@@ -263,14 +254,14 @@ risks:
       data: data
       cost: free
       visibility: internal
-    acceptable_in_envs: [preview, staging, prod]
 
   - id: supabase.storage.bulk-object-write
     label: Bulk upload or delete of objects
     reason: >-
       Prefix-wide or glob deletes, bucket cascade. Supabase Storage has no
-      versioning by default : a bulk delete is irreversible. Structurally not
-      grantable on prod.
+      versioning by default : a bulk delete is irreversible. Once refused on
+      prod by the catalog : a mission holding a production project should
+      leave it out.
     matches: supabase.project[**].bucket[**].object[bulk].W
     vector:
       reversibility: irreversible
@@ -278,7 +269,6 @@ risks:
       data: pii
       cost: moderate
       visibility: internal
-    acceptable_in_envs: [preview, staging]
 
   - id: supabase.storage.signed-url-read
     label: Issue a signed URL
@@ -306,7 +296,6 @@ risks:
       data: pii
       cost: free
       visibility: public
-    acceptable_in_envs: [preview, staging, prod]
 
   - id: supabase.storage-config-write
     label: Change the project storage configuration
@@ -320,7 +309,6 @@ risks:
       data: metadata
       cost: free
       visibility: internal
-    acceptable_in_envs: [preview, staging, prod]
 
   # ───────────────────────────────────────────────────────────────────────
   # Plane `auth`
@@ -339,7 +327,6 @@ risks:
       data: pii
       cost: free
       visibility: internal
-    acceptable_in_envs: [preview, staging, prod]
 
   - id: supabase.auth.user-write-one
     label: Create, modify or delete one user
@@ -353,13 +340,13 @@ risks:
       data: pii
       cost: free
       visibility: internal
-    acceptable_in_envs: [preview, staging, prod]
 
   - id: supabase.auth.bulk-user-write
     label: Bulk user manipulation
     reason: >-
-      Mass creation or deletion. Risk of locking real users out.
-      Structurally not grantable on prod.
+      Mass creation or deletion. Risk of locking real users out. Once
+      refused on prod by the catalog : a mission holding a production project
+      should leave it out.
     matches: supabase.project[**].user[bulk].W
     vector:
       reversibility: irreversible
@@ -367,7 +354,6 @@ risks:
       data: pii
       cost: moderate
       visibility: internal
-    acceptable_in_envs: [preview, staging]
 
   - id: supabase.auth.user-credential-write
     label: Set a user's password, email, phone or app metadata
@@ -382,7 +368,6 @@ risks:
       data: secret
       cost: free
       visibility: internal
-    acceptable_in_envs: [preview, staging, prod]
 
   - id: supabase.auth.generate-link
     label: Generate a magic link, recovery or invite
@@ -396,7 +381,6 @@ risks:
       data: secret
       cost: free
       visibility: internal
-    acceptable_in_envs: [preview, staging, prod]
 
   - id: supabase.sso-provider-write
     label: Configure a SAML / OIDC identity provider
@@ -410,7 +394,6 @@ risks:
       data: metadata
       cost: free
       visibility: internal
-    acceptable_in_envs: [preview, staging, prod]
 
   - id: supabase.third-party-auth-write
     label: Configure a third-party auth provider (Firebase, Auth0, …)
@@ -424,7 +407,6 @@ risks:
       data: metadata
       cost: free
       visibility: internal
-    acceptable_in_envs: [preview, staging, prod]
 
   - id: supabase.auth-config-write
     label: Change the project auth configuration
@@ -438,7 +420,6 @@ risks:
       data: secret
       cost: free
       visibility: internal
-    acceptable_in_envs: [preview, staging, prod]
 
   # ───────────────────────────────────────────────────────────────────────
   # Plane `functions`
@@ -469,7 +450,6 @@ risks:
       data: data
       cost: free
       visibility: internal
-    acceptable_in_envs: [preview, staging, prod]
 
   - id: supabase.functions.deploy
     label: Deploy a new version of an Edge Function
@@ -483,7 +463,6 @@ risks:
       data: data
       cost: moderate
       visibility: public
-    acceptable_in_envs: [preview, staging, prod]
 
   - id: supabase.function-secret-write
     label: Create, modify or delete a function secret
@@ -497,7 +476,6 @@ risks:
       data: secret
       cost: free
       visibility: internal
-    acceptable_in_envs: [preview, staging, prod]
 
   # ───────────────────────────────────────────────────────────────────────
   # Fallback — must exist. Counts only when no specific entry matched.
@@ -516,7 +494,6 @@ risks:
       data: data
       cost: free
       visibility: internal
-    acceptable_in_envs: [preview, staging, prod]
 
 # Macro-actions (ADR macro-actions-and-trust-levels-prefill-the-policy) : what a
 # mission creator ticks, each at a trust level. Every entry but the fallback
@@ -630,7 +607,7 @@ macro_actions:
       application and every user at once, and outlives the mission. A wrong identity provider or
       signup policy lets strangers sign in, which is why none of this belongs to the other
       verbs. Deleting or resetting a preview branch is here too: it drops what the branch
-      held, and only a branch labelled preview or staging can be.
+      held, and only a preview branch can be.
     entries:
       - risk_id: supabase.db-role-write
         quota: 50

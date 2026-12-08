@@ -48,12 +48,12 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
   event: `countersAgreeWithAudit` checks `counted + credited == audited`.
 - An approval is keyed on tool **and** fingerprint, and is consumed only when
   the whole replayed call is allowed.
-- A request is about `(set, risk)` lines (`request_lines`, migration 0029): a
-  claim, its one line; an approval request, the gated line of each resource set
+- A request is about `(holding, risk)` lines (`request_lines`, migration 0029): a
+  claim, its one line; an approval request, the gated line of each holding
   the call was judged against; a permission request, the missing lines
   (`permission_refusal_lines`). A gate opened or a claim granted acts on those
   lines only. A caller giving only risk ids (`riskId`/`riskIds`) gets each risk
-  in every set accepting it — the reading of a request made before 0029.
+  in every holding accepting it — the reading of a request made before 0029.
 
 ## Traps
 

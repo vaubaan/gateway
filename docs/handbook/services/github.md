@@ -15,7 +15,7 @@ and the instance's git remote ([git-remote](../git-remote.md),
 repository and a fine-grained personal access token made for it
 ([token first](../../decisions/one-place-to-authorize-services-token-first.md), amendment
 2026-11-16). No risk is
-env-scoped. Rules common to every plugin: [services README](README.md).
+label-scoped. Rules common to every plugin: [services README](README.md).
 
 ## Start here
 
@@ -51,7 +51,7 @@ env-scoped. Rules common to every plugin: [services README](README.md).
   (`search.code.R`, `search.issues.R`), which is not a resource. An identifier outside the slice
   grammar (`feature/ü`) is `[*]`, never repaired: a branch so written touches both
   `feature-branch-write` and `merge-protected`.
-- `workflow-write-via-file` has no `acceptable_in_envs`: always touched, accepted explicitly.
+- `workflow-write-via-file` is touched whatever the branch: accepted explicitly.
   `create-release` and `delete-release` never match each other's tool; a pushed tag deliberately
   also matches `create-release`.
 - **A push is judged on what it changes under `.github/workflows/`** at each pushed tip and in every
@@ -140,8 +140,8 @@ Why the form names the repository. Applies as written only to accounts without o
   2026-11-14); the account page tags it "the key may only read it".
 - **The trade-off.** A public repository that _is_ in the grant is hidden too: the owner shows it
   once on the account page (untick "Hide from new missions"), and every later refresh keeps that.
-  Hidden, it is not ticked by "Select all", does not join a card's future resources, and is not in
-  `{ scope: 'all' }`; a mission that already names it keeps it (reach is the stored lists). The
+  Hidden, it is not ticked by "Select all" and is not in `{ scope: 'all' }`; a mission that
+  already names it keeps it, and one holding a label it carries reaches it. The
   alternative — probing each public repository with a write-shaped call — would cost one request
   per repository per refresh and still prove nothing for read-only grants.
 - The gateway cannot change a token's permissions or revoke it. Its owner edits a fine-grained

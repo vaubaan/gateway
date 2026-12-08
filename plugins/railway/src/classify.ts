@@ -24,10 +24,10 @@
  *     project with no discovered environment — is denied. `accept-deploy`
  *     has nothing but `environmentId` to designate its target, so the
  *     argument is mandatory there.
- *   - The `environment[...]` segment carries the **owner label** of the
- *     project (`prod`, `staging`…), so env-qualified risks resolve ; an
- *     unlabelled project yields a wildcard segment, on which the policy
- *     engine refuses every env-scoped risk.
+ *   - The `environment[...]` segment carries the project's service label
+ *     (`Resource.env`). Railway declares none, so it is a wildcard : no risk
+ *     is qualified, and the owner's labels on a project (`prod`, `staging`…)
+ *     are what a mission holds, each with its own trust levels.
  *   - Every identifier has one grammar, which `execute` uses too : a Railway
  *     id (`projectId`, `environmentId`, `serviceId`) is a `railwayId`, a
  *     variable name a `variableName` ; a malformed one is denied, never

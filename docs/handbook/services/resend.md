@@ -28,9 +28,9 @@ and the catalog rationale are product rules: spec [`resend.md`](../../spec/resen
   bracket or control character in the display name; no `,` `;` in the local part). Several
   recipients are an array.
 - Empty zone lists make every recipient `external-unbounded` (fail closed).
-- The env refusal of an external send is the **engine's** (`risk-not-accepted`), not the
-  classifier's: the env list lives once, in the catalog, and a touched env-scoped risk is never
-  dropped. Pinned by `tests/unit/mission-evaluation.test.ts`.
+- The refusal of an external send is the **engine's** (`risk-not-accepted` when the mission did not
+  accept `send-email-external-unbounded`), not the classifier's: a touched risk is never dropped.
+  Pinned by `tests/unit/mission-evaluation.test.ts`.
 - A single send carries no recipient-count marker: a `single` / `multi` marker would hit the
   fallback, which no macro-action carries.
 - Undeclared arguments are **ignored, not refused**: only what the tool's `inputSchema` declares is
@@ -72,6 +72,6 @@ and the catalog rationale are product rules: spec [`resend.md`](../../spec/resen
 - Every send is `external-unbounded` → zone lists empty or the recipient domain not listed exactly;
   `describe_zones` shows what the classifier sees.
 - `carries no domain_id` → refresh the account's resources.
-- `… acceptable only in [staging, dev]` → add the recipient to the zone lists, or send from a
-  `staging` / `dev` domain.
+- `risk-not-accepted` on `send-email-external-unbounded` → add the recipient to the zone lists, or
+  accept the risk in the mission.
 - A field missing upstream → not declared in `tools.ts`; declare and classify it.

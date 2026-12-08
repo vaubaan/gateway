@@ -32,11 +32,10 @@
 #     or container (`su`, `ssh`, `docker exec`, `systemctl -H`) — is never a
 #     read and emits `command.secret-file.R`, `command.W` and the four markers.
 #
-# ENVIRONMENT — the host is the resource ; the owner labels it `dev`, `staging`
-# or `prod` in the UI. Every write risk is env-scoped on those three labels ;
-# the default `resourceEnvResolver` reads the label from the `host[<ref>]`
-# segment, no plugin hook needed. An unlabelled host cannot be written to
-# through a macro-action (no env → no qualified risk) ; label it.
+# LABELS — the host is the item ; the owner labels it (`dev`, `staging`,
+# `prod`…) as they like. SSH has no service label, so no risk is qualified
+# (spec §4.4) : a mission holds labels or named hosts, each with its own trust
+# levels, and every write risk carries the vector of a production host.
 #
 # Rules the loader enforces : every id starts with `ssh.` ; every pattern
 # parses as a slice of this service ; the `ssh.uncategorized-*` fallback
@@ -56,9 +55,12 @@
 # no risk, pattern or macro-action changed.
 # catalog_version 8 (2026-11-13) : the persistence axis is retired (spec §4.2) ;
 # no risk, pattern or macro-action changed.
+# catalog_version 9 (2026-12-08) : a host's label is the person's own, never a
+# qualifier (labels, migration 0048) ; the write risks lose `acceptable_in_envs`
+# and carry the vector they had on prod, on every host.
 service: ssh
-catalog_version: 8
-catalog_date: 2026-11-13
+catalog_version: 9
+catalog_date: 2026-12-08
 
 risks:
   # ─── READS ─────────────────────────────────────────────────────────────
@@ -107,22 +109,15 @@ risks:
       scripts : the program may do whatever its user can. A line the
       classifier cannot see through (command substitution, inline code,
       another host or container) needs this permission and every class permission
-      below. On a `dev` or `staging` host the blast radius is the host ; on
-      `prod` a write can shift the security posture or cause downtime, hence
-      the override.
+      below. A write can shift the security posture of the host or cause
+      downtime: read as on a production host, whatever the host is.
     matches: 'ssh.host[**].command.W'
     vector:
-      reversibility: costly
+      reversibility: irreversible
       blast: env
-      data: data
-      cost: moderate
+      data: secret
+      cost: unbounded
       visibility: internal
-    vector_overrides:
-      prod:
-        reversibility: irreversible
-        data: secret
-        cost: unbounded
-    acceptable_in_envs: [dev, staging, prod]
 
   - id: ssh.exec-destructive
     label: 'Destructive command (recursive delete, disk, reboot)'
@@ -135,14 +130,9 @@ risks:
     vector:
       reversibility: irreversible
       blast: env
-      data: data
-      cost: moderate
+      data: secret
+      cost: unbounded
       visibility: internal
-    vector_overrides:
-      prod:
-        data: secret
-        cost: unbounded
-    acceptable_in_envs: [dev, staging, prod]
 
   - id: ssh.exec-package-install
     label: 'Install, remove or upgrade packages'
@@ -159,7 +149,6 @@ risks:
       data: data
       cost: moderate
       visibility: internal
-    acceptable_in_envs: [dev, staging, prod]
 
   - id: ssh.exec-service-control
     label: 'Start, stop or restart a service or process'
@@ -174,11 +163,7 @@ risks:
       blast: env
       data: data
       cost: moderate
-      visibility: internal
-    vector_overrides:
-      prod:
-        visibility: public
-    acceptable_in_envs: [dev, staging, prod]
+      visibility: public
 
   - id: ssh.exec-sudo
     label: 'Privilege escalation (sudo, su, doas)'
@@ -195,7 +180,6 @@ risks:
       data: secret
       cost: moderate
       visibility: internal
-    acceptable_in_envs: [dev, staging, prod]
 
   # ─── FALLBACK ──────────────────────────────────────────────────────────
 

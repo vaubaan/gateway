@@ -22,9 +22,10 @@
  * `W` and the four markers, and never `R` : it fails closed on the union of
  * the classes.
  *
- * The runtime intersects each slice with the catalog ; a `rm -rf` on a prod
- * host touches `ssh[prod].exec-write` and `ssh[prod].exec-destructive`, both
- * of which the mission must have accepted.
+ * The runtime intersects each slice with the catalog ; a `rm -rf` touches
+ * `ssh.exec-write` and `ssh.exec-destructive`, both of which the mission must
+ * have accepted (on the hosts it holds: a label of the person's own, never a
+ * qualifier of the risk).
  */
 
 import { parseSlice, type ClassifyOutcome, type Resource, type Slice } from '@vaubaan/plugin-sdk';

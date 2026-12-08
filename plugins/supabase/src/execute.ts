@@ -148,7 +148,7 @@ interface SupabaseCall {
  * answer (no paging) ; the plugin caps it at `MAX_DISCOVERED_PROJECTS` and
  * warns through the logger when the cap truncates. A token that may not read
  * the organizations (403 : one limited to chosen projects) names its projects
- * without them. The owner labels `env` on the account page.
+ * without them. Its labels are the owner's, given on the account page.
  */
 export async function discoverSupabaseResources(ctx: AccountContext): Promise<readonly Resource[]> {
   const token = supabaseBearerOf(SERVICE_ID, ctx.credential);
@@ -218,7 +218,7 @@ export async function discoverSupabaseResources(ctx: AccountContext): Promise<re
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Preview branches (ADR preview-branches-are-discovered-resources)
+// Preview branches (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths)
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** How many projects' branches discovery lists at a time. */
@@ -330,7 +330,7 @@ function pick(
   return out;
 }
 
-/** The environment of a branch that lives with one pull request. */
+/** The service label of a branch that lives with one pull request. */
 const PREVIEW_ENV = 'preview';
 
 /**

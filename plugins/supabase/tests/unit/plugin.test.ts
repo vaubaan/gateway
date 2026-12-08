@@ -34,13 +34,11 @@ const PROD_REF = 'prodxxxxxxxxxxxxxxxx';
 const staging: Resource = {
   service: 'supabase',
   ref: STAGING_REF,
-  env: 'staging',
   displayName: 'Acme / app-staging',
 };
 const prod: Resource = {
   service: 'supabase',
   ref: PROD_REF,
-  env: 'prod',
   displayName: 'Acme / app',
 };
 
@@ -179,50 +177,33 @@ describe('supabase macro-actions', () => {
     }
   });
 
-  test('query, at any trust level and in any environment, accepts no write', () => {
-    const lines = policyFromMacroActions(
-      supabasePlugin,
-      { query: 'autonomous' },
-      { envs: ['preview', 'staging', 'prod'] },
-    );
+  test('query, at any trust level, accepts no write', () => {
+    const lines = policyFromMacroActions(supabasePlugin, { query: 'autonomous' });
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.map((l) => l.risk_id).some(isWrite)).toBe(false);
   });
 
-  test('every write is env-scoped : a staging mission writes on staging only, never the fallback', () => {
-    const lines = policyFromMacroActions(supabasePlugin, ALL, { envs: ['staging'] });
+  test('no line is qualified : a holding of any label gets the unqualified ids, never the fallback', () => {
+    const lines = policyFromMacroActions(supabasePlugin, ALL);
     const writes = lines.filter((l) => isWrite(l.risk_id));
     expect(writes.length).toBeGreaterThan(5);
-    for (const l of writes) expect(l.risk_id.startsWith('supabase[staging].')).toBe(true);
-    expect(lines.some((l) => l.risk_id.includes('[prod]'))).toBe(false);
-    // Without an environment, nothing is written.
-    expect(policyFromMacroActions(supabasePlugin, ALL).some((l) => isWrite(l.risk_id))).toBe(false);
+    for (const l of lines) expect(l.risk_id, l.risk_id).not.toMatch(/\[/);
+    expect(lines.map((l) => l.risk_id)).not.toContain('supabase.uncategorized-write');
   });
 
-  test('a prod migration asks first at Careful and Trusting ; no trust level writes bulk rows on prod', () => {
+  test('a migration asks first at Careful and Trusting ; Careful leaves the irreversible bulk risks out', () => {
     for (const trustLevel of ['careful', 'trusting'] as const) {
-      const lines = policyFromMacroActions(
-        supabasePlugin,
-        { 'change-schema': trustLevel },
-        { envs: ['prod'] },
-      );
+      const lines = policyFromMacroActions(supabasePlugin, { 'change-schema': trustLevel });
       const gate = (id: string) => lines.find((l) => l.risk_id === id)?.gate;
-      expect(gate('supabase[prod].migration-write'), trustLevel).toBe('approval');
-      expect(gate('supabase[prod].policy-write'), trustLevel).toBe('approval');
+      expect(gate('supabase.migration-write'), trustLevel).toBe('approval');
+      expect(gate('supabase.policy-write'), trustLevel).toBe('approval');
     }
-    const lines = policyFromMacroActions(supabasePlugin, ALL, { envs: ['prod'] });
-    expect(lines.map((l) => l.risk_id).filter((id) => /bulk/.test(id))).toEqual([]);
-  });
-
-  test('bulk risks are structurally not grantable on prod', () => {
-    for (const id of [
-      'supabase.bulk-row-write',
-      'supabase.storage.bulk-object-write',
-      'supabase.auth.bulk-user-write',
-    ]) {
-      const risk = supabasePlugin.catalog.risks.find((r) => r.id === id)!;
-      expect(risk.acceptable_in_envs).toEqual(['preview', 'staging']);
-    }
+    const careful = policyFromMacroActions(supabasePlugin, {
+      'change-data': 'careful',
+      administer: 'careful',
+    }).map((l) => l.risk_id);
+    expect(careful).not.toContain('supabase.storage.bulk-object-write');
+    expect(careful).not.toContain('supabase.auth.bulk-user-write');
   });
 });
 
@@ -445,12 +426,12 @@ describe('discoverSupabaseResources', () => {
         metadata: { organization: 'side', organization_name: 'Side project', region: 'eu-west-1' },
       },
     ]);
-    // No `env` : the owner labels it later.
+    // No `env` : a project has no service label ; its labels are the owner's.
     expect(resources.every((r) => r.env === undefined)).toBe(true);
     for (const call of fetch.calls) expect(call.headers.authorization).toBe('Bearer sbp_access');
   });
 
-  test("each project's preview branches are resources of their own, labelled preview (ADR preview-branches-are-discovered-resources)", async () => {
+  test("each project's preview branches are resources of their own, given the service label preview (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths)", async () => {
     const BRANCH_REF = 'hrrzrckpczvaugzjrlie';
     const STAGING_BRANCH_REF = 'stagingbranchrefxxxx';
     const fetch = mockFetch([

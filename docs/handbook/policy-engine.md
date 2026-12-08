@@ -20,7 +20,7 @@ last_reviewed: 2026-11-13
   step of the call decision.
 - [`risk-evaluator.ts`](../../packages/policy-engine/src/risk-evaluator.ts) — catalog index,
   `risksTouchedBy`, fallback detection.
-- [`qualify.ts`](../../packages/policy-engine/src/qualify.ts) — environments: qualification and
+- [`qualify.ts`](../../packages/policy-engine/src/qualify.ts) — service labels: qualification and
   the resolvers.
 - [`slice-matcher.ts`](../../packages/policy-engine/src/slice-matcher.ts),
   [`budget.ts`](../../packages/policy-engine/src/budget.ts).
@@ -54,9 +54,9 @@ last_reviewed: 2026-11-13
   value would be read as a glob. Whole-segment wildcards (`[*]`, `[**]`, `ANY_IDENT`) mean
   "every instance" and stay.
 - The mode comes from `envResolver` alone: any `EnvResolver` (even `noEnvResolver`) qualifies risks
-  and never drops an env-scoped one (it appears in `missing_risks`); `'unqualified'` is for tooling
+  and never drops a label-scoped one (it appears in `missing_risks`); `'unqualified'` is for tooling
   and tests only. New code names the mode.
-- Environment of a slice: the service label its path names (`serviceLabelOnPath` of the plugin's `paths`) first, then the resource's label, else none.
+- Service label of a slice: the one its path names (`serviceLabelOnPath` of the plugin's `paths`) first, then the one discovery gave the resource (Stripe `test`/`live`), else none. A user label never qualifies (risk model §4.4); a catalog qualifier that is no service label is dropped at load (`withServiceQualifiersOnly`, until L5).
   `NO_SINGLE_ENV` (not `null`) for a wildcard or list, so the label is not consulted. No service
   `switch` here or in gateway-core.
 
@@ -77,8 +77,8 @@ last_reviewed: 2026-11-13
 
 - **`risks_touched` empty** → no pattern intersects, not even the fallback, which catches writes
   only; reads need their own entry.
-- **Denied although accepted** → qualification: is the resource labelled, does the slice carry
-  its ref, is the entry env-scoped?
-- **Env-scoped risk refused on a labelled resource** → the slice names resources with different
+- **Denied although accepted** → qualification: does the resource carry a service label, does
+  the slice carry its ref, is the entry label-scoped?
+- **Label-scoped risk refused on a labelled resource** → the slice names resources with different
   labels, or the path named no single service label (`NO_SINGLE_ENV`).
 - Tests: `npx vitest run packages/policy-engine`.

@@ -66,7 +66,7 @@ export function createSshPlugin(options: SshRuntimeOptions = {}): ServicePlugin 
     displayName: 'SSH (bash)',
     icon: SSH_ICON,
     iconColor: SSH_ICON_COLOR,
-    version: '2.1.0',
+    version: '2.2.0',
     description:
       'Shell commands on a host over SSH — inspection on a read allow-list, writes priced by class (destructive, package, service, sudo), lines that cannot be classified priced as all of them.',
     summary:

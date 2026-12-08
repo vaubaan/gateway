@@ -27,7 +27,7 @@ Who reviews what: you own the model, the catalog and the classifier; the catalog
 
 | Word             | Meaning                                                                                                                                                                                                 |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Resource**     | One thing an account reaches and a mission can be limited to: a repository, a DNS zone, a project. Its owner labels it with an environment (`staging`, `prod`).                                         |
+| **Resource**     | One thing an account reaches and a mission can be limited to: a repository, a DNS zone, a project. Its owner may label it with words of their own (`staging`, `prod`).                                  |
 | **Slice**        | What one call touches, as a path on the data model plus `R` (read) or `W` (write): `acme.workspace[ws-1].widget[w-7].W`. Your classifier emits it; nobody else reads it.                                |
 | **Risk**         | A named reason a call may be dangerous, with an id that never changes (`acme.widget-write`) and the slice patterns it covers. The interface calls it a **permission**.                                  |
 | **Macro-action** | One thing to do with the service, in its words ("Read", "Ship"): a group of risks, each with a base budget. A mission's creator ticks it at a trust level: Careful, Trusting or Autonomous.             |

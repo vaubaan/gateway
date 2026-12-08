@@ -13,7 +13,8 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
   - each plugin's classifier, against recorded or doc-built service responses (a classification
     error is a security hole);
   - authority composition (§3.1): monotonicity, a share giving the whole account, partition per account, resource
-    selection and `resource-not-in-mission`, environment resolution against labels;
+    selection and `resource-not-in-mission`, held labels matched at call time, rules checked at
+    save and at call time, service label resolution;
   - the budget (§3.2, §3.3): multi-risk decrement, rollover on read, atomicity on the last credit,
     concurrent agents on one token;
   - the approval (§3.5): binding to the exact argument fingerprint, single use, expiry, whole

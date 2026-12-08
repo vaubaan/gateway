@@ -54,7 +54,7 @@ agents speak git, the git remote of §4.1 ter: same token, admission, decision a
   `token-revoked`, `holder-removed`, `holder-deactivated`. It consumes nothing and leaves no call
   entry.
 - **Catalog**: a read endpoint, by mission token: the full tool surface, what the mission may call,
-  the refs and environment labels of its resources, the remaining budget per `RiskId`. The agent's
+  the refs and labels of its resources, the remaining budget per `RiskId`. The agent's
   only discovery of upstream refs.
 - **Streaming**: a call is always answered by one complete result. A plugin may emit parts of a long
   upstream response as progress notifications to a caller that asked. Decision and decrement are
@@ -215,13 +215,17 @@ the (i) itself never leaves the page.
   the mission whose agent prepared it ("prepared by mission X for you"); stopped missions are behind
   a filter. **Creating**, on one
   screen: a name (or a copy of a mission, or a pasted agent proposal), the period and the end, and
-  one **card** per resource set. "Add an account" picks an account, then its resources grouped by
-  environment (one environment per card), plus "future" ones — nothing ticked by itself unless
-  the group holds one resource ("Select all" otherwise), the hidden ones collapsed and never
-  ticked; only the cards of the mission are shown. A card lists the account's macro-actions, each ticked at a trust level — Careful, Trusting,
+  one **card** per label or list of named items. "Add an account" picks an account, then a picker
+  titled with the level it grants in the service's word ("Which branches may the agent touch?"):
+  a label ("Every preview, now and later") or items one by one, nothing ticked by itself, the
+  hidden ones collapsed and never ticked; an item a rule excludes is greyed with the rule in plain
+  words ("you cannot mix preview and production"), and a line under the picker names the account's
+  rules. A card reads what was ticked, "now and later", then today's matches ("every preview, now
+  and later · today web, api"); a plugin may add its own section to it (the Git remote address)
+  without restating the rights. Only the cards of the mission are shown. A card lists the account's macro-actions, each ticked at a trust level — Careful, Trusting,
   Autonomous, or Custom when its lines were edited by hand ([risk model](gateway-risk-model.md)
   §4.6); Custom opens the macro-action's permissions one by one (behaviour and limits, filterable by
-  plane), and hovering the line shows the same content read-only. The trust levels are sent only to
+  level, in the service's word), and hovering the line shows the same content read-only. The trust levels are sent only to
   redraw the screen. **Creating asks nothing**: what is sent is the explicit list (every permission
   by account, with limits and gate), checked again on arrival — a refusal shows beside the cards —;
   then the key, shown once, with the setup kit. The mission page shows the explicit list read-only. **On a mission**, in this order: its state and a
@@ -240,7 +244,7 @@ the (i) itself never leaves the page.
   that joined on its own), date, cause (created, edited, permission request accepted, resource
   created, resources joined or left, end moved by an answered request, restored from version N)
   and what moved; expanding a version shows what differs from the previous one. Every change of
-  the configuration (name, end, accounts, resource sets and their resources, permissions with
+  the configuration (name, end, accounts, the labels and named items held, permissions with
   their limits and gate) writes one version; a write that moves nothing writes none. Keys,
   teammates and what was used are not part of a version, and the section says so. **Restore this
   version**, on a past version, for the creator: no confirmation (restoring again undoes it),
@@ -258,7 +262,8 @@ the (i) itself never leaves the page.
   key holder, that agent label, or the calls without one.
 - **Accounts** — mine (alone or through an owning team) with their state; "Shared with you" with each
   account shared with me, whole; the services I can connect. **On an account**, for its owners
-  only: who has access; its resources and environment labels; every mission that
+  only: who has access; its resources at each level in the service's words, with a Label column and
+  one short line that reads the patterns and rules back, ending with "Change the rules"; every mission that
   carries it, whoever created it — name, creator, state and who holds it, only this account's part,
   nothing of the mission's other accounts; removing an access or disconnecting says how many
   missions stop. Its resources and its key's rights read "Updated 12 min ago" and refresh themselves

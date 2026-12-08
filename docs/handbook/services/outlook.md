@@ -65,7 +65,7 @@ could play that part later).
 
 ## 3. Catalog and macro-actions
 
-27 named risks + `outlook.uncategorized-write`; no risk env-scoped. Six macro-actions: `read` (every
+27 named risks + `outlook.uncategorized-write`; no risk label-scoped. Six macro-actions: `read` (every
 mail read, `calendar-list`, `event-read`, `free-busy-read`), `draft` (`draft-write` + three draft
 zones), `send` (four send zones), `tidy` (`message-organize`, `folder-create`), `schedule`
 (`event-create`/`change`/`delete`/`respond`), `invite` (`invite-internal`, `invite-external`,

@@ -9,8 +9,12 @@ last_reviewed: 2026-12-02
 # Supabase plugin — handbook
 
 `@vaubaan/plugin-supabase`: Management API plus each project's data plane (auth, storage), one
-resource per project, the owner's label as environment; one resource per preview branch too,
-labelled `preview` by the plugin.
+resource per project, labelled by its owner; one resource per preview branch too, carrying the
+service label `preview` (`paths.ts`, given at discovery, level `project`). No risk is qualified,
+`preview` included (catalog rewritten for labels, as migration 0048 rewrote the missions): each
+carries the vector it had on production, and a mission sets its trust levels per label it holds.
+The writes once refused on prod (bulk rows, bulk storage, bulk users, branch delete and reset) are
+plain risks now: keep production apart with a rule, or hold its label at Careful.
 
 ## Start here
 
@@ -29,7 +33,7 @@ labelled `preview` by the plugin.
   answered as its ref: the name never reaches a slice or a URL. A name two mission projects share is
   refused (ask for the ref); a ref wins over a name that spells it.
 - `list_projects` (6.3.0) answers the mission's projects of the account from the resources the
-  gateway passes (`missionProjects`): ref, name, environment, region, URL; no request reaches
+  gateway passes (`missionProjects`): ref, name, `environment` (its service label: `preview` or null), region, URL; no request reaches
   Supabase, and a project outside the mission is never named. It is priced as reading the settings
   of every project it names (`project[ref].project-settings.R`, as `get_project`) and refused when
   the mission holds none. Every project refusal (ambiguous, not a mission resource, shared name)
@@ -62,15 +66,15 @@ labelled `preview` by the plugin.
   `dblink`). The managed-schema list lives once, in `src/data-model.ts`.
 - `read-managed-schemas` (macro-action `query`) asks first at Careful: reading identities and
   secrets is deliberate, a person approves it.
-- **Preview branches** ([ADR](../../decisions/preview-branches-are-discovered-resources.md)):
+- **Preview branches** (ADR [connect-driver-and-resource-curation](../../decisions/connect-driver-and-resource-curation.md), amendment 2026-11-26):
   discovery lists `GET /projects/{ref}/branches` for every project, after the projects, under the
-  same cap. A branch is a resource of its own (its `project_ref`), `env: 'preview'` unless
+  same cap. A branch is a resource of its own (its `project_ref`), service label `preview` unless
   `persistent` (then the owner labels it), metadata `parent_project_ref`, `git_branch`,
   `pr_number`. The default branch (`is_default`, the project itself) is never a resource. A
   project whose branches cannot be listed (branching off, a token without Branching) adds none
   and fails nothing.
 - **A branch is judged as itself**: `get_branch`, `delete_branch`, `reset_branch` and every other
-  tool take the branch's own ref, so the call lands in the branch's set and environment, never
+  tool take the branch's own ref, so the call lands in the holding that reaches the branch, never
   the parent's. `list_branches` alone takes the parent. `branchParentOf` (classify) refuses the
   branch tools on a resource without a valid `parent_project_ref`; `delete_branch` and
   `reset_branch` then ask Supabase again (`confirmBranch`: listed under that parent, not default).
@@ -89,7 +93,7 @@ labelled `preview` by the plugin.
 - The branch `status` of `GET /projects/{ref}/branches` is deprecated upstream ("list action
   runs"); still answered as Supabase sends it. Whether `reset` replays the seed is not documented:
   check a branch's migrations after a reset.
-- A mission reaches a new branch only through a `preview` set with future resources on (or an
+- A mission reaches a new branch only by holding the label `preview` (or by naming it in an
   edit): a branch is never reached through its parent.
 
 - A project's name is the discovered display name, `Organization / project`
@@ -125,6 +129,5 @@ labelled `preview` by the plugin.
 
 - A migration asks for all five write risks → one statement is off the allow-list; split it.
 - `execute_sql` on an application table asks for `read-managed-schemas` → the query is unread.
-- "acceptable only in [preview, staging]" → a bulk write on prod (schema changes and RLS only).
-- A preview branch refused `resource-not-in-mission` → the mission has no `preview` set with
-  future resources, or the branch is not discovered yet: `list_branches` on its project.
+- A preview branch refused `resource-not-in-mission` → the mission does not hold the label
+  `preview`, or the branch is not discovered yet: `list_branches` on its project.

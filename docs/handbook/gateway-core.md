@@ -22,7 +22,7 @@ and the call pipeline whose stages the application fills
 
 - [`pipeline.ts`](../../packages/gateway-core/src/pipeline.ts) — doors, stage order, `CallOutcome`, what a rejection stores.
 - [`errors.ts`](../../packages/gateway-core/src/errors.ts) — the `Refusal` union and `refuse.*` builders.
-- [`risk-gateway.ts`](../../packages/gateway-core/src/risk-gateway.ts) — classify, intersect with the catalog, allow or deny; `evaluateCallForResourceSets` runs that risk step once per candidate resource set (`candidateResourceSets`), `evaluateCall` itself unchanged.
+- [`risk-gateway.ts`](../../packages/gateway-core/src/risk-gateway.ts) — classify, intersect with the catalog, allow or deny; `evaluateCallForHoldings` runs that risk step once per candidate holding (`candidateHoldings`), `evaluateCall` itself unchanged.
 - [`fingerprint.ts`](../../packages/gateway-core/src/fingerprint.ts) — the one argument hash.
 
 ## Invariants
@@ -72,7 +72,7 @@ and the call pipeline whose stages the application fills
   keeps a name only when identifier-shaped, so a free-text name cannot carry a
   message. An allowed call whose service failed stays `allowed`.
 - `checkMissionActive` fails closed on an unreadable `expires_at`.
-- `noEnvResolver` makes env-scoped risks unreachable; the `'unqualified'` mode
+- `noEnvResolver` makes label-scoped risks (qualified by a service label) unreachable; the `'unqualified'` mode
   is for catalog tooling and tests, never a host.
 - `MemoryCacheClient` stores nothing for a TTL that is not a positive finite
   number (`NaN` would never expire). It is single-process.

@@ -150,8 +150,8 @@ guide and the design system are extended, then the screen is built. Rules a comp
   actions on hover and on keyboard focus; an exception row tinted, its text saying why.
 - **Meter** — shown only near a limit (the caller gives the threshold), a dash below, red and "limit
   reached" at it.
-- **Status mark** — a pill for an exception; a squared tag for a fact that is not a state (an
-  environment).
+- **Status mark** — a pill for an exception; a squared tag for a fact that is not a state (a
+  label).
 - **Avatar** — a person round with initials, a machine key a dashed square, a team squared; then
   what they are here, in words.
 - **Service mark** — the icon its plugin declares, in the brand colour it declares, on a neutral

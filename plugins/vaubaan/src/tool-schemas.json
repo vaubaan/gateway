@@ -71,21 +71,14 @@
               "maxLength": 300
             },
             "resources": {
-              "description": "The resources the mission may touch. Default: `all` (every resource known now). A resource set holds the resources of one environment.",
+              "description": "The items the mission names one by one. Default: `all` (every item known now) without a label, none with one.",
               "oneOf": [
                 {
                   "type": "object",
                   "properties": { "scope": { "type": "string", "const": "all" } },
                   "required": ["scope"],
                   "additionalProperties": false,
-                  "description": "Every resource of the account known now that no other set selects, stored as that list and split into one set per environment: a resource discovered later is NOT reached. A resource without an environment label is left out when the service has environment-dependent permissions."
-                },
-                {
-                  "type": "object",
-                  "properties": { "scope": { "type": "string", "const": "account" } },
-                  "required": ["scope"],
-                  "additionalProperties": false,
-                  "description": "Shorthand for `all` with `future: true`: every resource known now, split into one set per environment, each also taking the resources that later appear in its environment (except hidden ones). Only when the task creates resources or operates the whole account; the user sees the mission marked so."
+                  "description": "Every item of the account known now that no other holding names, stored as that list: an item found later is NOT reached (hold a label for that)."
                 },
                 {
                   "type": "object",
@@ -105,16 +98,12 @@
                   },
                   "required": ["scope"],
                   "additionalProperties": false,
-                  "description": "Exactly these resources. In a resource set they must all carry one environment label (or all none); given directly on the account they are split into one set per environment."
+                  "description": "Exactly these items, named one by one."
                 }
               ]
             },
-            "future": {
-              "description": "`true`: a resource that later appears on the account with this set’s environment (discovered, or relabelled into it) joins the set, unless another set of the mission holds it. Default `false`. One set per environment at most.",
-              "type": "boolean"
-            },
-            "env": {
-              "description": "The set’s environment label, needed only when it lists no resource yet (a set of future resources); `null` for no label. Every listed resource must carry it.",
+            "label": {
+              "description": "A label of the account, by name (`list_my_accounts`), held now and later: every item that carries it when a call is made is reached, items found later included. A label of the service read on the call (Vercel `production`) reaches only calls naming it. `null` or absent: the named items only. The account’s rules (\"never in the same mission\") refuse a mission that holds two labels they keep apart.",
               "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 64 }, { "type": "null" }]
             },
             "everything_i_hold": {
@@ -132,7 +121,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 300,
-                    "description": "One explicit RiskId of the account’s catalog, exactly as `get_catalog` lists it, e.g. `github.pr-write` or `supabase[staging].bulk-row-write`. Never a wildcard, never a pattern."
+                    "description": "One explicit RiskId of the account’s catalog, exactly as `get_catalog` lists it, e.g. `github.pr-write` or `vercel[preview].deploy`. Never a wildcard, never a pattern."
                   },
                   "quota": {
                     "description": "Actions allowed per period on this risk. Mandatory unless the account gives `everything_i_hold: true`, which then supplies it.",
@@ -170,8 +159,8 @@
                 "enum": ["careful", "trusting", "autonomous"]
               }
             },
-            "resource_sets": {
-              "description": "Instead of `resources`, `future`, `env`, `everything_i_hold`, `policy` and `trust_levels` (which must then be absent): several resource sets on this account, each holding the resources of one environment with its own trust levels and policy, judged and budgeted apart. A resource belongs to one set only; at most one set takes `all` or `account` (every resource no other set selects). A call naming no resource, or resources of several sets, must be accepted in every set it may touch. Given without sets, the account is split into one set per environment of its resources, each with the policy lines that apply there.",
+            "holdings": {
+              "description": "Instead of `resources`, `label`, `everything_i_hold`, `policy` and `trust_levels` (which must then be absent): several holdings on this account, each a label and/or named items with its own trust levels and policy, judged and budgeted apart. An item is named in one holding only, a label held by one only; at most one holding takes `all`. A call that may touch several holdings must be accepted in each, the strictest budget applies.",
               "minItems": 1,
               "maxItems": 32,
               "type": "array",
@@ -179,27 +168,20 @@
                 "type": "object",
                 "properties": {
                   "id": {
-                    "description": "The stored set an edit of the mission keeps; ignored when a mission is issued.",
+                    "description": "The stored holding an edit of the mission keeps; ignored when a mission is issued.",
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 300
                   },
                   "resources": {
-                    "description": "The resources the mission may touch. Default: `all` (every resource known now). A resource set holds the resources of one environment.",
+                    "description": "The items the mission names one by one. Default: `all` (every item known now) without a label, none with one.",
                     "oneOf": [
                       {
                         "type": "object",
                         "properties": { "scope": { "type": "string", "const": "all" } },
                         "required": ["scope"],
                         "additionalProperties": false,
-                        "description": "Every resource of the account known now that no other set selects, stored as that list and split into one set per environment: a resource discovered later is NOT reached. A resource without an environment label is left out when the service has environment-dependent permissions."
-                      },
-                      {
-                        "type": "object",
-                        "properties": { "scope": { "type": "string", "const": "account" } },
-                        "required": ["scope"],
-                        "additionalProperties": false,
-                        "description": "Shorthand for `all` with `future: true`: every resource known now, split into one set per environment, each also taking the resources that later appear in its environment (except hidden ones). Only when the task creates resources or operates the whole account; the user sees the mission marked so."
+                        "description": "Every item of the account known now that no other holding names, stored as that list: an item found later is NOT reached (hold a label for that)."
                       },
                       {
                         "type": "object",
@@ -219,16 +201,12 @@
                         },
                         "required": ["scope"],
                         "additionalProperties": false,
-                        "description": "Exactly these resources. In a resource set they must all carry one environment label (or all none); given directly on the account they are split into one set per environment."
+                        "description": "Exactly these items, named one by one."
                       }
                     ]
                   },
-                  "future": {
-                    "description": "`true`: a resource that later appears on the account with this set’s environment (discovered, or relabelled into it) joins the set, unless another set of the mission holds it. Default `false`. One set per environment at most.",
-                    "type": "boolean"
-                  },
-                  "env": {
-                    "description": "The set’s environment label, needed only when it lists no resource yet (a set of future resources); `null` for no label. Every listed resource must carry it.",
+                  "label": {
+                    "description": "A label of the account, by name (`list_my_accounts`), held now and later: every item that carries it when a call is made is reached, items found later included. A label of the service read on the call (Vercel `production`) reaches only calls naming it. `null` or absent: the named items only. The account’s rules (\"never in the same mission\") refuse a mission that holds two labels they keep apart.",
                     "anyOf": [
                       { "type": "string", "minLength": 1, "maxLength": 64 },
                       { "type": "null" }
@@ -249,7 +227,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 300,
-                          "description": "One explicit RiskId of the account’s catalog, exactly as `get_catalog` lists it, e.g. `github.pr-write` or `supabase[staging].bulk-row-write`. Never a wildcard, never a pattern."
+                          "description": "One explicit RiskId of the account’s catalog, exactly as `get_catalog` lists it, e.g. `github.pr-write` or `vercel[preview].deploy`. Never a wildcard, never a pattern."
                         },
                         "quota": {
                           "description": "Actions allowed per period on this risk. Mandatory unless the account gives `everything_i_hold: true`, which then supplies it.",
@@ -292,7 +270,7 @@
                   }
                 },
                 "additionalProperties": false,
-                "description": "One resource set: resources of one environment of the account, optionally those that appear there later, with their own policy and budget."
+                "description": "One holding: a label held now and later and/or items named one by one, with its own policy and budget."
               }
             }
           },
@@ -365,21 +343,14 @@
               "maxLength": 300
             },
             "resources": {
-              "description": "The resources the mission may touch. Default: `all` (every resource known now). A resource set holds the resources of one environment.",
+              "description": "The items the mission names one by one. Default: `all` (every item known now) without a label, none with one.",
               "oneOf": [
                 {
                   "type": "object",
                   "properties": { "scope": { "type": "string", "const": "all" } },
                   "required": ["scope"],
                   "additionalProperties": false,
-                  "description": "Every resource of the account known now that no other set selects, stored as that list and split into one set per environment: a resource discovered later is NOT reached. A resource without an environment label is left out when the service has environment-dependent permissions."
-                },
-                {
-                  "type": "object",
-                  "properties": { "scope": { "type": "string", "const": "account" } },
-                  "required": ["scope"],
-                  "additionalProperties": false,
-                  "description": "Shorthand for `all` with `future: true`: every resource known now, split into one set per environment, each also taking the resources that later appear in its environment (except hidden ones). Only when the task creates resources or operates the whole account; the user sees the mission marked so."
+                  "description": "Every item of the account known now that no other holding names, stored as that list: an item found later is NOT reached (hold a label for that)."
                 },
                 {
                   "type": "object",
@@ -399,16 +370,12 @@
                   },
                   "required": ["scope"],
                   "additionalProperties": false,
-                  "description": "Exactly these resources. In a resource set they must all carry one environment label (or all none); given directly on the account they are split into one set per environment."
+                  "description": "Exactly these items, named one by one."
                 }
               ]
             },
-            "future": {
-              "description": "`true`: a resource that later appears on the account with this set’s environment (discovered, or relabelled into it) joins the set, unless another set of the mission holds it. Default `false`. One set per environment at most.",
-              "type": "boolean"
-            },
-            "env": {
-              "description": "The set’s environment label, needed only when it lists no resource yet (a set of future resources); `null` for no label. Every listed resource must carry it.",
+            "label": {
+              "description": "A label of the account, by name (`list_my_accounts`), held now and later: every item that carries it when a call is made is reached, items found later included. A label of the service read on the call (Vercel `production`) reaches only calls naming it. `null` or absent: the named items only. The account’s rules (\"never in the same mission\") refuse a mission that holds two labels they keep apart.",
               "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 64 }, { "type": "null" }]
             },
             "everything_i_hold": {
@@ -426,7 +393,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 300,
-                    "description": "One explicit RiskId of the account’s catalog, exactly as `get_catalog` lists it, e.g. `github.pr-write` or `supabase[staging].bulk-row-write`. Never a wildcard, never a pattern."
+                    "description": "One explicit RiskId of the account’s catalog, exactly as `get_catalog` lists it, e.g. `github.pr-write` or `vercel[preview].deploy`. Never a wildcard, never a pattern."
                   },
                   "quota": {
                     "description": "Actions allowed per period on this risk. Mandatory unless the account gives `everything_i_hold: true`, which then supplies it.",
@@ -464,8 +431,8 @@
                 "enum": ["careful", "trusting", "autonomous"]
               }
             },
-            "resource_sets": {
-              "description": "Instead of `resources`, `future`, `env`, `everything_i_hold`, `policy` and `trust_levels` (which must then be absent): several resource sets on this account, each holding the resources of one environment with its own trust levels and policy, judged and budgeted apart. A resource belongs to one set only; at most one set takes `all` or `account` (every resource no other set selects). A call naming no resource, or resources of several sets, must be accepted in every set it may touch. Given without sets, the account is split into one set per environment of its resources, each with the policy lines that apply there.",
+            "holdings": {
+              "description": "Instead of `resources`, `label`, `everything_i_hold`, `policy` and `trust_levels` (which must then be absent): several holdings on this account, each a label and/or named items with its own trust levels and policy, judged and budgeted apart. An item is named in one holding only, a label held by one only; at most one holding takes `all`. A call that may touch several holdings must be accepted in each, the strictest budget applies.",
               "minItems": 1,
               "maxItems": 32,
               "type": "array",
@@ -473,27 +440,20 @@
                 "type": "object",
                 "properties": {
                   "id": {
-                    "description": "The stored set an edit of the mission keeps; ignored when a mission is issued.",
+                    "description": "The stored holding an edit of the mission keeps; ignored when a mission is issued.",
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 300
                   },
                   "resources": {
-                    "description": "The resources the mission may touch. Default: `all` (every resource known now). A resource set holds the resources of one environment.",
+                    "description": "The items the mission names one by one. Default: `all` (every item known now) without a label, none with one.",
                     "oneOf": [
                       {
                         "type": "object",
                         "properties": { "scope": { "type": "string", "const": "all" } },
                         "required": ["scope"],
                         "additionalProperties": false,
-                        "description": "Every resource of the account known now that no other set selects, stored as that list and split into one set per environment: a resource discovered later is NOT reached. A resource without an environment label is left out when the service has environment-dependent permissions."
-                      },
-                      {
-                        "type": "object",
-                        "properties": { "scope": { "type": "string", "const": "account" } },
-                        "required": ["scope"],
-                        "additionalProperties": false,
-                        "description": "Shorthand for `all` with `future: true`: every resource known now, split into one set per environment, each also taking the resources that later appear in its environment (except hidden ones). Only when the task creates resources or operates the whole account; the user sees the mission marked so."
+                        "description": "Every item of the account known now that no other holding names, stored as that list: an item found later is NOT reached (hold a label for that)."
                       },
                       {
                         "type": "object",
@@ -513,16 +473,12 @@
                         },
                         "required": ["scope"],
                         "additionalProperties": false,
-                        "description": "Exactly these resources. In a resource set they must all carry one environment label (or all none); given directly on the account they are split into one set per environment."
+                        "description": "Exactly these items, named one by one."
                       }
                     ]
                   },
-                  "future": {
-                    "description": "`true`: a resource that later appears on the account with this set’s environment (discovered, or relabelled into it) joins the set, unless another set of the mission holds it. Default `false`. One set per environment at most.",
-                    "type": "boolean"
-                  },
-                  "env": {
-                    "description": "The set’s environment label, needed only when it lists no resource yet (a set of future resources); `null` for no label. Every listed resource must carry it.",
+                  "label": {
+                    "description": "A label of the account, by name (`list_my_accounts`), held now and later: every item that carries it when a call is made is reached, items found later included. A label of the service read on the call (Vercel `production`) reaches only calls naming it. `null` or absent: the named items only. The account’s rules (\"never in the same mission\") refuse a mission that holds two labels they keep apart.",
                     "anyOf": [
                       { "type": "string", "minLength": 1, "maxLength": 64 },
                       { "type": "null" }
@@ -543,7 +499,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 300,
-                          "description": "One explicit RiskId of the account’s catalog, exactly as `get_catalog` lists it, e.g. `github.pr-write` or `supabase[staging].bulk-row-write`. Never a wildcard, never a pattern."
+                          "description": "One explicit RiskId of the account’s catalog, exactly as `get_catalog` lists it, e.g. `github.pr-write` or `vercel[preview].deploy`. Never a wildcard, never a pattern."
                         },
                         "quota": {
                           "description": "Actions allowed per period on this risk. Mandatory unless the account gives `everything_i_hold: true`, which then supplies it.",
@@ -586,7 +542,7 @@
                   }
                 },
                 "additionalProperties": false,
-                "description": "One resource set: resources of one environment of the account, optionally those that appear there later, with their own policy and budget."
+                "description": "One holding: a label held now and later and/or items named one by one, with its own policy and budget."
               }
             }
           },
@@ -673,21 +629,14 @@
               "maxLength": 300
             },
             "resources": {
-              "description": "The resources the mission may touch. Default: `all` (every resource known now). A resource set holds the resources of one environment.",
+              "description": "The items the mission names one by one. Default: `all` (every item known now) without a label, none with one.",
               "oneOf": [
                 {
                   "type": "object",
                   "properties": { "scope": { "type": "string", "const": "all" } },
                   "required": ["scope"],
                   "additionalProperties": false,
-                  "description": "Every resource of the account known now that no other set selects, stored as that list and split into one set per environment: a resource discovered later is NOT reached. A resource without an environment label is left out when the service has environment-dependent permissions."
-                },
-                {
-                  "type": "object",
-                  "properties": { "scope": { "type": "string", "const": "account" } },
-                  "required": ["scope"],
-                  "additionalProperties": false,
-                  "description": "Shorthand for `all` with `future: true`: every resource known now, split into one set per environment, each also taking the resources that later appear in its environment (except hidden ones). Only when the task creates resources or operates the whole account; the user sees the mission marked so."
+                  "description": "Every item of the account known now that no other holding names, stored as that list: an item found later is NOT reached (hold a label for that)."
                 },
                 {
                   "type": "object",
@@ -707,16 +656,12 @@
                   },
                   "required": ["scope"],
                   "additionalProperties": false,
-                  "description": "Exactly these resources. In a resource set they must all carry one environment label (or all none); given directly on the account they are split into one set per environment."
+                  "description": "Exactly these items, named one by one."
                 }
               ]
             },
-            "future": {
-              "description": "`true`: a resource that later appears on the account with this set’s environment (discovered, or relabelled into it) joins the set, unless another set of the mission holds it. Default `false`. One set per environment at most.",
-              "type": "boolean"
-            },
-            "env": {
-              "description": "The set’s environment label, needed only when it lists no resource yet (a set of future resources); `null` for no label. Every listed resource must carry it.",
+            "label": {
+              "description": "A label of the account, by name (`list_my_accounts`), held now and later: every item that carries it when a call is made is reached, items found later included. A label of the service read on the call (Vercel `production`) reaches only calls naming it. `null` or absent: the named items only. The account’s rules (\"never in the same mission\") refuse a mission that holds two labels they keep apart.",
               "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 64 }, { "type": "null" }]
             },
             "everything_i_hold": {
@@ -734,7 +679,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 300,
-                    "description": "One explicit RiskId of the account’s catalog, exactly as `get_catalog` lists it, e.g. `github.pr-write` or `supabase[staging].bulk-row-write`. Never a wildcard, never a pattern."
+                    "description": "One explicit RiskId of the account’s catalog, exactly as `get_catalog` lists it, e.g. `github.pr-write` or `vercel[preview].deploy`. Never a wildcard, never a pattern."
                   },
                   "quota": {
                     "description": "Actions allowed per period on this risk. Mandatory unless the account gives `everything_i_hold: true`, which then supplies it.",
@@ -772,8 +717,8 @@
                 "enum": ["careful", "trusting", "autonomous"]
               }
             },
-            "resource_sets": {
-              "description": "Instead of `resources`, `future`, `env`, `everything_i_hold`, `policy` and `trust_levels` (which must then be absent): several resource sets on this account, each holding the resources of one environment with its own trust levels and policy, judged and budgeted apart. A resource belongs to one set only; at most one set takes `all` or `account` (every resource no other set selects). A call naming no resource, or resources of several sets, must be accepted in every set it may touch. Given without sets, the account is split into one set per environment of its resources, each with the policy lines that apply there.",
+            "holdings": {
+              "description": "Instead of `resources`, `label`, `everything_i_hold`, `policy` and `trust_levels` (which must then be absent): several holdings on this account, each a label and/or named items with its own trust levels and policy, judged and budgeted apart. An item is named in one holding only, a label held by one only; at most one holding takes `all`. A call that may touch several holdings must be accepted in each, the strictest budget applies.",
               "minItems": 1,
               "maxItems": 32,
               "type": "array",
@@ -781,27 +726,20 @@
                 "type": "object",
                 "properties": {
                   "id": {
-                    "description": "The stored set an edit of the mission keeps; ignored when a mission is issued.",
+                    "description": "The stored holding an edit of the mission keeps; ignored when a mission is issued.",
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 300
                   },
                   "resources": {
-                    "description": "The resources the mission may touch. Default: `all` (every resource known now). A resource set holds the resources of one environment.",
+                    "description": "The items the mission names one by one. Default: `all` (every item known now) without a label, none with one.",
                     "oneOf": [
                       {
                         "type": "object",
                         "properties": { "scope": { "type": "string", "const": "all" } },
                         "required": ["scope"],
                         "additionalProperties": false,
-                        "description": "Every resource of the account known now that no other set selects, stored as that list and split into one set per environment: a resource discovered later is NOT reached. A resource without an environment label is left out when the service has environment-dependent permissions."
-                      },
-                      {
-                        "type": "object",
-                        "properties": { "scope": { "type": "string", "const": "account" } },
-                        "required": ["scope"],
-                        "additionalProperties": false,
-                        "description": "Shorthand for `all` with `future: true`: every resource known now, split into one set per environment, each also taking the resources that later appear in its environment (except hidden ones). Only when the task creates resources or operates the whole account; the user sees the mission marked so."
+                        "description": "Every item of the account known now that no other holding names, stored as that list: an item found later is NOT reached (hold a label for that)."
                       },
                       {
                         "type": "object",
@@ -821,16 +759,12 @@
                         },
                         "required": ["scope"],
                         "additionalProperties": false,
-                        "description": "Exactly these resources. In a resource set they must all carry one environment label (or all none); given directly on the account they are split into one set per environment."
+                        "description": "Exactly these items, named one by one."
                       }
                     ]
                   },
-                  "future": {
-                    "description": "`true`: a resource that later appears on the account with this set’s environment (discovered, or relabelled into it) joins the set, unless another set of the mission holds it. Default `false`. One set per environment at most.",
-                    "type": "boolean"
-                  },
-                  "env": {
-                    "description": "The set’s environment label, needed only when it lists no resource yet (a set of future resources); `null` for no label. Every listed resource must carry it.",
+                  "label": {
+                    "description": "A label of the account, by name (`list_my_accounts`), held now and later: every item that carries it when a call is made is reached, items found later included. A label of the service read on the call (Vercel `production`) reaches only calls naming it. `null` or absent: the named items only. The account’s rules (\"never in the same mission\") refuse a mission that holds two labels they keep apart.",
                     "anyOf": [
                       { "type": "string", "minLength": 1, "maxLength": 64 },
                       { "type": "null" }
@@ -851,7 +785,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 300,
-                          "description": "One explicit RiskId of the account’s catalog, exactly as `get_catalog` lists it, e.g. `github.pr-write` or `supabase[staging].bulk-row-write`. Never a wildcard, never a pattern."
+                          "description": "One explicit RiskId of the account’s catalog, exactly as `get_catalog` lists it, e.g. `github.pr-write` or `vercel[preview].deploy`. Never a wildcard, never a pattern."
                         },
                         "quota": {
                           "description": "Actions allowed per period on this risk. Mandatory unless the account gives `everything_i_hold: true`, which then supplies it.",
@@ -894,7 +828,7 @@
                   }
                 },
                 "additionalProperties": false,
-                "description": "One resource set: resources of one environment of the account, optionally those that appear there later, with their own policy and budget."
+                "description": "One holding: a label held now and later and/or items named one by one, with its own policy and budget."
               }
             }
           },

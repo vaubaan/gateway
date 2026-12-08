@@ -31,8 +31,8 @@ Resend's handbook [`resend.md`](./resend.md) explains the zoning rules both shar
   recipient external until the owner fills them).
 - **At most 50 recipients per email**, 1 to 100 versions per batch; a batch emits `batch` and
   touches `send-batch` beside the zone.
-- The env refusal of an external send is the **engine's**: `send-email-external-unbounded` lists
-  `staging` and `dev` only.
+- No risk is qualified by a label (spec §8): `send-email-external-unbounded` is one risk a mission
+  accepts or not; the trust level per label of the domain sets whether it asks first.
 - **A campaign targets one list**: `create_campaign` sets `recipients.listIds` to the named list;
   `get_campaign` and `send_campaign` read the campaign first and decline unless its lists are
   exactly the named one and it targets no segment.

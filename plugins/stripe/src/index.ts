@@ -7,8 +7,8 @@
  *
  * Credential : `api-key` with two optional secret fields, the test-mode key
  * and the live-mode key (`credential.ts`). Each key present yields one resource
- * (`acct_123/test`, `acct_123/live`) whose `env` is the mode, so env-scoped
- * risks resolve as `stripe[live].refund-create`. The YAML catalog is loaded
+ * (`acct_123/test`, `acct_123/live`) whose `env` is the mode, the service label
+ * `paths.ts` declares, so label-scoped risks resolve as `stripe[live].refund-create`. The YAML catalog is loaded
  * here, once, at import (that is, at gateway boot).
  */
 
@@ -34,7 +34,7 @@ export const stripePlugin = definePlugin({
   displayName: 'Stripe',
   icon: STRIPE_ICON,
   iconColor: STRIPE_ICON_COLOR,
-  version: '0.6.0',
+  version: '0.7.0',
   description:
     'Billing operations on a Stripe account : catalog, customers, subscriptions, invoices, ' +
     'refunds, payouts, webhooks — test and live modes as separate resources.',

@@ -13,7 +13,8 @@ last_reviewed: 2026-12-03
 `@vaubaan/plugin-fly`: native plugin on the Machines REST API (`https://api.machines.dev/v1`) and
 the logs endpoint `fly logs` uses. Fly hosts no MCP server (`fly mcp server` is a local flyctl
 process), hence native. The resource is a Fly app of the account's organization; its
-environment is the owner's label, never parsed from the name. Rules common to every plugin:
+labels are the owner's, never parsed from the name, and no risk depends on them: every write
+carries the vector it had on production. Rules common to every plugin:
 [services README](README.md).
 
 ## Start here
@@ -85,4 +86,5 @@ environment is the owner's label, never parsed from the name. Rules common to ev
   account's page.
 - Deploy declined for a snapshot → `create_snapshot` on each mounted volume, wait, retry.
 - Image refused → pin a digest, under a listed prefix.
-- An env-scoped write refused on a new app → label it (or set the account's default environment).
+- A write refused on a new app the mission did not create → the mission names its apps one by
+  one; hold a label the app carries, or name it.

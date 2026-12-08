@@ -1,8 +1,8 @@
 /**
  * Catalog invariants the SDK loader does not check for us : the bulk entries
- * declare only the rate ceiling the gateway enforces, the irreversible set is exact, only the exfiltration risk
- * is env-scoped, no macro-action offers the fallback or a deprecated id, the
- * env-scoped risk is only ever offered qualified, and the patterns are disjoint :
+ * declare only the rate ceiling the gateway enforces, the irreversible set is exact, no risk
+ * is qualified (Resend has no service label), no macro-action offers the fallback or a
+ * deprecated id, and the patterns are disjoint :
  * a slice touches exactly one risk. Structure, patterns, macro-actions and fallback are validated by
  * `loadCatalogFile` at import and by the kit in `plugin.test.ts`.
  */
@@ -35,13 +35,8 @@ describe('resend risk-catalog — shape', () => {
     expect(liveNamed.length).toBeGreaterThan(0);
   });
 
-  test('only send-email-external-unbounded is env-scoped, on staging and dev', () => {
-    const scoped = catalog.risks.filter((r) => isEnvScopedEntry(r)).map((r) => r.id);
-    expect(scoped).toEqual(['resend.send-email-external-unbounded']);
-    expect(
-      catalog.risks.find((r) => r.id === 'resend.send-email-external-unbounded')!
-        .acceptable_in_envs,
-    ).toEqual(['staging', 'dev']);
+  test("no risk is qualified : a domain label is the owner's, never the service's", () => {
+    expect(catalog.risks.filter((r) => isEnvScopedEntry(r)).map((r) => r.id)).toEqual([]);
   });
 
   test('the bulk entries declare only the limit the gateway enforces', () => {
@@ -68,7 +63,7 @@ describe('resend risk-catalog — shape', () => {
     ]);
   });
 
-  test('no macro-action offers the fallback, a deprecated id or an unqualified env-scoped risk', () => {
+  test('no macro-action offers the fallback or a deprecated id, and no id is qualified', () => {
     const deprecated = new Set(catalog.risks.filter((r) => r.deprecated).map((r) => r.id));
     for (const action of catalog.macro_actions ?? []) {
       for (const entry of action.entries) {
@@ -79,11 +74,9 @@ describe('resend risk-catalog — shape', () => {
     const trustLevels = Object.fromEntries(
       (catalog.macro_actions ?? []).map((a) => [a.id, 'autonomous' as const]),
     );
-    const ids = policyFromMacroActions(resendPlugin, trustLevels, {
-      envs: ['prod', 'staging', 'dev'],
-    }).map((e) => e.risk_id);
-    expect(ids).not.toContain('resend.send-email-external-unbounded');
-    expect(ids).not.toContain('resend[prod].send-email-external-unbounded');
+    const ids = policyFromMacroActions(resendPlugin, trustLevels).map((e) => e.risk_id);
+    expect(ids).toContain('resend.send-email-external-unbounded');
+    expect(ids.some((id) => id.includes('['))).toBe(false);
   });
 
   test('the plugin serves the loaded catalog itself', () => {

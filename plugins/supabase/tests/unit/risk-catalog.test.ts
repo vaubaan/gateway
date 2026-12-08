@@ -32,7 +32,6 @@ const STAGING_REF = 'tlqgxnezmthbpzhdwxgi';
 const staging: Resource = {
   service: 'supabase',
   ref: STAGING_REF,
-  env: 'staging',
   displayName: 'Staging',
 };
 
@@ -97,13 +96,10 @@ describe('risk-catalog.yaml — loaded shape', () => {
     }
   });
 
-  test('every write risk is env-scoped ; reads are account-scoped except the two that reach identities and secrets', () => {
-    const envScopedReads = new Set(['supabase.auth.read-users', 'supabase.read-managed-schemas']);
+  test("no risk is qualified : a project label is the owner's, `preview` qualifies nothing", () => {
     for (const e of CATALOG.risks) {
-      const writes = patternsOf(e).every((p) => p.endsWith('.W'));
-      const envScoped = (e.acceptable_in_envs?.length ?? 0) > 0;
-      if (writes) expect(envScoped, `${e.id} should be env-scoped`).toBe(true);
-      else expect(envScoped, `${e.id} should be account-scoped`).toBe(envScopedReads.has(e.id));
+      expect(e.acceptable_in_envs, e.id).toBeUndefined();
+      expect(e.vector_overrides, e.id).toBeUndefined();
     }
   });
 });
@@ -133,21 +129,22 @@ describe('risk-catalog.yaml — posture-sensitive entries', () => {
     });
   }
 
-  test('bulk-row-write is acceptable_in_envs strictly preview+staging', () => {
-    const e = CATALOG.risks.find((r) => r.id === 'supabase.bulk-row-write');
-    expect(e?.acceptable_in_envs).toEqual(['preview', 'staging']);
+  test('the bulk risks once refused on prod say so in their reason', () => {
+    for (const id of [
+      'supabase.bulk-row-write',
+      'supabase.storage.bulk-object-write',
+      'supabase.auth.bulk-user-write',
+    ]) {
+      const e = CATALOG.risks.find((r) => r.id === id);
+      expect(e?.reason, id).toContain('Once refused on');
+    }
   });
 
-  test('storage.bulk-object-write is acceptable_in_envs strictly preview+staging', () => {
-    const e = CATALOG.risks.find((r) => r.id === 'supabase.storage.bulk-object-write');
-    expect(e?.acceptable_in_envs).toEqual(['preview', 'staging']);
-  });
-
-  test('fallback `supabase.uncategorized-write` is present and env-scoped', () => {
+  test('fallback `supabase.uncategorized-write` is present and account-wide', () => {
     const e = CATALOG.risks.find((r) => r.id === 'supabase.uncategorized-write');
     expect(e).toBeDefined();
     expect(e!.matches).toBe('supabase.**.W');
-    expect(e!.acceptable_in_envs).toEqual(['preview', 'staging', 'prod']);
+    expect(e!.acceptable_in_envs).toBeUndefined();
   });
 });
 
@@ -420,14 +417,10 @@ describe('risk-catalog.yaml — decision-level spot checks', () => {
     expect(run('select * from vault.decrypted_secrets;')).not.toContain('supabase.auth.read-users');
   });
 
-  test('read-managed-schemas asks first at Careful, and only in an environment the mission reaches', () => {
-    const lines = (envs: readonly string[]) =>
-      policyFromMacroActions(supabasePlugin, { query: 'careful' }, { envs });
-    expect(
-      lines(['staging']).find((l) => l.risk_id === 'supabase[staging].read-managed-schemas')?.gate,
-    ).toBe('approval');
-    expect(lines([]).map((l) => l.risk_id)).not.toContain('supabase.read-managed-schemas');
-    expect(lines([]).map((l) => l.risk_id)).toContain('supabase.read-data');
+  test('read-managed-schemas asks first at Careful', () => {
+    const lines = policyFromMacroActions(supabasePlugin, { query: 'careful' });
+    expect(lines.find((l) => l.risk_id === 'supabase.read-managed-schemas')?.gate).toBe('approval');
+    expect(lines.map((l) => l.risk_id)).toContain('supabase.read-data');
   });
 
   test('delete_bucket fires bucket-write and the bulk object cascade', () => {

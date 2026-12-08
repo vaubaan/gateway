@@ -2,15 +2,15 @@
  * Resend resources — one `Resource` per sending domain and one per segment.
  *
  * Spec : docs/spec/vaubaan-gateway.md §0 "Resource", §3.1 (resource selection
- *        per mission) ; docs/spec/gateway-risk-model.md §4.4 (env qualification).
+ *        per mission) ; docs/spec/gateway-risk-model.md §4.7 (what a mission holds).
  *
  * A Resend API key authenticates one account. Inside it, two kinds of things
- * are worth selecting per mission and labelling per environment :
+ * are worth selecting per mission and labelling :
  *
  *   - **domains** — the verified sending domains (`notifications.acme.com`).
- *     `ref` is the domain name ; `env` is the owner's label. A send is rooted
- *     at the domain of its `from` address, so `resend[prod].send-email-*`
- *     resolves through the default `resourceEnvResolver` (first ident = ref).
+ *     `ref` is the domain name ; the owner labels it. A send is rooted at
+ *     the domain of its `from` address (first ident = ref), so it reaches the
+ *     label or named domain of the mission that holds it.
  *     The recipient-zone configuration (`internal_domains`,
  *     `allowlist_domains`, `allowlist_addresses`) lives in the domain
  *     resource's `metadata` : the owner edits it, the classifier reads it.
@@ -18,7 +18,7 @@
  *   - **segments** — the contact lists broadcasts target (Resend renamed
  *     Audiences to Segments in November 2025 ; the Audiences API is
  *     deprecated). `ref` is the segment id ; every broadcast operation names
- *     its segment, so `resend[prod].broadcast-send` resolves the same way.
+ *     its segment, so a broadcast reaches its segment the same way.
  *
  * Contacts are account-level in the current API (a contact belongs to zero or
  * more segments) and are not resources ; sent emails are not resources either.

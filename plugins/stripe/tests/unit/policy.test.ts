@@ -312,7 +312,7 @@ describe('the mode of a call : resolved from the resource, refused when it canno
       expect(decide('stripe__create_refund', { charge: 'ch_x' }, everything, [relabelled])).toEqual(
         {
           kind: 'classify-denied',
-          reason: `account: '${LIVE}' is a live-mode resource but its environment label is not 'live'`,
+          reason: `account: '${LIVE}' is a live-mode resource but its service label is not 'live'`,
         },
       );
     }

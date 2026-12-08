@@ -9,7 +9,8 @@ last_reviewed: 2026-10-27
 # SSH plugin — handbook
 
 `@vaubaan/plugin-ssh`: one tool, `ssh__exec`, one shell line on one host per account; the host is
-the resource and its owner label (`dev | staging | prod`) its environment.
+the resource, labelled by its owner only; no risk depends on a label, every write carries the
+vector it had on a production host (catalog 9).
 
 ## Start here
 
@@ -64,8 +65,7 @@ the resource and its owner label (`dev | staging | prod`) its environment.
   and the gate: on a host that matters, writes ask first. Accepted risk A47.
 - Startup files and `PATH` are host-side: a function `ls` planted by an earlier write runs when a
   later mission calls `ls`.
-- A non-zero exit is not `isError`. An unlabelled host (or a label outside the triad) never
-  qualifies a write risk: missions on it can only read.
+- A non-zero exit is not `isError`.
 
 ## Outside the repo
 

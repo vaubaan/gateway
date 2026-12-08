@@ -8,7 +8,7 @@
  * the `account` the Management API key belongs to, and every data operation
  * is scoped to a `database`. The **database** is the resource an account
  * exposes and a mission selects (`ref` = Upstash database id) ; it carries
- * the environment label the owner sets (`paths.ts` declares the labels).
+ * the labels the owner gives it (`paths.ts` declares on which level).
  *
  * Two API layers walk the same graph : the Management API
  * (`account.database[*]`, `database[D].stats`, `database[D].credentials`)

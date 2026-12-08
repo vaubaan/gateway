@@ -13,11 +13,10 @@ import { SERVICE_ID, TOOL } from './identity.ts';
 
 const STAGING_REF = 'tlqgxnezmthbpzhdwxgi';
 
-/** The one project the samples run on, labelled staging. */
+/** The one project the samples run on, a staging project of its owner's. */
 export const EXAMPLE_STAGING_PROJECT: Resource = {
   service: SERVICE_ID,
   ref: STAGING_REF,
-  env: 'staging',
   displayName: 'Acme / app-staging',
 };
 

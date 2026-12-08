@@ -54,7 +54,7 @@ One **System User token**, made in the person's Business Manager for an app of t
 ### 3.2 Resources
 
 One resource per ad account the system user was assigned (ref: the numeric id, without `act_`),
-with its name and currency; the owner labels its environment and fills its ceilings.
+with its name and currency; the owner may label it and fills its ceilings.
 
 ### 3.3 Mission scope
 
@@ -85,7 +85,7 @@ Ids are `meta-ads.<name>`.
   risk.
 - `uncategorized-write` — the fallback; no tool reaches it.
 
-No risk is environment-scoped: staging versus production is which ad accounts the mission selects.
+No risk is qualified by a label: staging versus production is which ad accounts the mission holds.
 
 ## 6. Classification
 

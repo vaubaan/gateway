@@ -35,12 +35,12 @@ export const templatePlugin = definePlugin({
   icon: _TEMPLATE_ICON,
   iconColor: _TEMPLATE_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.3.0',
+  version: '0.4.0',
   description: 'Scaffold plugin. Copy it to start a real one.',
   // The paragraph of the service reference (`/services/<id>`), in plain words: what one
-  // account is, what one resource is, where the environment of a call comes from.
+  // account is, what one resource is, which labels it carries.
   summary:
-    'One account is one API key of the template service; one resource is one workspace. The owner of the account labels each workspace with an environment (staging, prod), and writes are held per label.',
+    'One account is one API key of the template service; one resource is one workspace. The owner of the account labels each workspace (staging, prod) by hand, and a mission holds labels, each at its own trust levels.',
   manualRevocation: "Delete the API key in the service's dashboard.",
   // Add `docsUrl` once the service handbook exists (docs/handbook/services/<id>.md).
   tools: templateTools,

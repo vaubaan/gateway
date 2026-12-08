@@ -22,14 +22,16 @@ discovery writes one resource per mode (`acct_…/test`, `acct_…/live`).
 
 ## Invariants
 
-- **The mode comes from the key, never from the `env` label**: `modeOf` reads the ref suffix, then
+- **The mode comes from the key, never from the label**: `modeOf` reads the ref suffix, then
   `metadata.mode`; `execute` picks the key from the mode. A resource whose mode cannot be read is
   refused in classify and execute.
-- **The label must equal the mode**: every risk is env-scoped on `[test, live]` and the engine
-  qualifies from the label, so the classifier refuses a resource whose label is absent or differs,
-  and a live call is never judged as `stripe[test].…`. Both layers are pinned in `policy.test.ts`;
-  the host keeps the plugin-set label read-only.
-- The fallback is env-scoped too, so a mission on the test mode never accepts a live write.
+- **The service label must equal the mode**: `test` and `live` are service labels (`paths.ts`, level
+  `mode`, given at discovery as `Resource.env` from the key's mode, as migration 0048 wrote them);
+  every risk is label-scoped on `[test, live]` and the engine qualifies from that label, so the
+  classifier refuses a resource whose label is absent or differs, and a live call is never judged
+  as `stripe[test].…`. Both layers are pinned in `policy.test.ts`; the owner cannot give or take a
+  service label (`label-read-only`). The owner's own labels sit on modes too and qualify nothing.
+- The fallback is label-scoped too, so a mission on the test mode never accepts a live write.
 - **Only declared arguments**: the classifier and the executor refuse any key the tool does not
   declare (`undeclaredStripeArgument`, the SDK's `undeclaredArgumentDenial`); declaring a property
   means deciding its cost in `classify.ts`.
@@ -63,7 +65,7 @@ discovery writes one resource per mode (`acct_…/test`, `acct_…/live`).
 - `account: argument missing and the mission touches 2 Stripe resources` → the mission holds test
   and live; pass `account`.
 - `this account has no live-mode key` → re-run discovery.
-- `… is a live-mode resource but its environment label is not 'live'` → label and key mode diverge;
+- `… is a live-mode resource but its environment label is not 'live'` → service label and key mode diverge;
   re-run discovery.
 - `list_invoices` refused with `read-customer-pii` missing → the PII overlay; `read-only` leaves it
   out.

@@ -10,10 +10,15 @@
 # Resend's model (docs/spec/resend.md) on Brevo, email only, with Resend's
 # vectors : sends by their
 # worst recipient zone, the batch apart, campaign send the highest risk.
-# `send-email-external-unbounded` is the only env-scoped risk.
+# No risk is qualified : Brevo has no service label (spec §4.4).
+
+# catalog_version 2 (2026-12-08) : a risk is qualified only by a service label
+# (labels, migration 0048) ; `send-email-external-unbounded`
+# loses `acceptable_in_envs` (staging, dev) and is one risk, irreversible, which
+# Careful leaves out. No pattern or macro-action changed.
 service: brevo
-catalog_version: 1
-catalog_date: 2026-12-01
+catalog_version: 2
+catalog_date: 2026-12-08
 
 risks:
   - id: brevo.read-email-events
@@ -94,9 +99,9 @@ risks:
     label: 'Send an email to any address'
     reason: >-
       At least one recipient is on no list: anything the agent read can leave
-      to anyone, irreversibly. Acceptable only from a staging or dev domain.
+      to anyone, irreversibly. Once acceptable only from a staging or dev
+      domain : a mission ticks it on the labels of such domains alone.
     matches: 'brevo.domain[*].to-zone[external-unbounded].W'
-    acceptable_in_envs: [staging, dev]
     vector:
       reversibility: irreversible
       blast: single

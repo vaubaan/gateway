@@ -1,35 +1,26 @@
 ---
-title: Discovery merges into owner-curated resources and never deletes them; a connection's default environment labels the unlabelled ones
+title: Discovery merges into owner-curated resources and never deletes them
 status: accepted
 date: 2026-10-13
 ---
 
-# Discovery merges into owner-curated resources and never deletes them; a connection's default environment labels the unlabelled ones
+# Discovery merges into owner-curated resources and never deletes them
 
 ## Context
 
 The spec makes the connection's owner the curator of its resources, while discovery keeps
-reporting what the provider holds, some plugins set an environment label themselves (Stripe
-`test`/`live`), and missions select resources by row id. An unlabelled resource refuses every
-environment-qualified risk, which made each new resource of a single-environment account (a Fly
-organization, a Railway workspace) unusable until labelled by hand.
+reporting what the provider holds, some plugins give a service label themselves (Stripe
+`test`/`live`), and missions name resources by row id.
 
 ## Decision
 
 A discovery updates provider facts only (`metadata_json`); owner edits live in their own columns
 (`owner_metadata_json`, edited name, `hidden`) and are never overwritten; a ref that disappears
-upstream is marked `stale_since` and keeps its row id. A connection may carry a
-`default_env`, set by its owner and audited; a resource's effective environment is its own label,
-else that default, computed in one place (the connections repository's reads), while the stored
-row keeps the resource's own label.
+upstream is marked `stale_since` and keeps its row id.
 
 ## Consequences
 
 - Mission selections survive upstream churn; stale rows accumulate (no purge yet).
-- Every reader of a resource's environment (issuance, the execution door, the management door,
-  account pages) reads the repository's effective value, never the column.
-- Setting or clearing a default changes what running missions reach, like relabelling; an
-  unlabelled resource of a connection without default is still never a safe default.
 - An owner-editable scalar in metadata needs a plugin contract change (only lists of strings are
   editable today). Connect-flow rules: handbook [accounts](../handbook/accounts.md).
 
@@ -43,15 +34,6 @@ when the resource comes back.
 ### One metadata column, plugins told to preserve owner keys
 
 Every plugin would re-implement the merge, and one bug would erase owner settings.
-
-### A silent or per-provider default environment
-
-Would act on an unlabelled production resource as staging; two connections of one provider are
-routinely different environments.
-
-### Write the default into each unlabelled row
-
-Clearing it could no longer tell owner labels from copies, and every writer would have to apply it.
 
 ## Amendment 2026-11-14: a plugin may hide what the credential cannot act on
 
@@ -87,3 +69,22 @@ The connections that suffer today would keep every public repository listed.
 #### Leave out what the plugin thinks unusable
 
 The owner could no longer select a granted public repository, nor see why it is missing.
+
+## Amendment 2026-11-15: every account refreshes itself, hourly and on open
+
+Every `active` account is refreshed once per `accounts.refresh_interval` (default one hour, `0`
+off), each at its own slot of the interval (a stable hash of its id), one after the other, a
+failure backing it off one, two, four then eight intervals. A page showing an account refreshed
+more than 15 minutes ago asks for its refresh. The refresh also checks a pasted key again, and is
+audited only when it changed something, in the name of `discovery`. Rejected: one fixed minute
+for every account (a burst at every service at once); refreshing on every page view or before
+each call (rate limits, no-op audit entries, latency on the execution path).
+
+## Amendment 2026-11-26: a tool that reveals resources triggers the account's discovery
+
+A plugin may declare `resourceRevealingTools`: after one succeeds, the host runs the account's
+discovery off the request path, as after a creating tool, without adding anything to a mission.
+A discovered item (a Supabase preview branch) is its own resource, judged on the ref the call
+names, never resolved through a parent at call time. Rejected: rediscovering when a call names an
+unknown ref (the host cannot tell it from a malformed argument); declaring the listing tool as
+creating (what it returns would join the calling mission).

@@ -2,16 +2,15 @@
  * The shipped catalog and missions written from its macro-actions, through the real engine.
  *
  * Each call goes the way the gateway takes it : the plugin classifies, then
- * `evaluateCall` intersects the slices with the loaded catalog, qualifies
- * the touched risks with the environment label of the database
- * (`envResolverFor(resources, plugin.envOf)`, the resolver the gateway
- * builds) and checks them against the accepted risks of a mission written
- * from macro-actions at trust levels (`policyFromMacroActions`).
+ * `evaluateCall` intersects the slices with the loaded catalog and checks
+ * them against the accepted risks of a mission written from macro-actions at
+ * trust levels (`policyFromMacroActions`).
  *
  * Two rules are pinned here :
- *   - an env-scoped risk touched on a database with no label, or with a
- *     label outside `acceptable_in_envs`, refuses the call — every Upstash
- *     write risk is env-scoped, so no write passes on such a database ;
+ *   - Upstash has no service label, so no risk is qualified : the owner's
+ *     label on a database (`staging`, `prod`…) is what a mission holds, each
+ *     holding with its own accepted risks, and the call touches the
+ *     unqualified ids whatever the database is labelled ;
  *   - a mission allows and refuses what its macro-actions say, whichever tool
  *     carries the command (`DEL` through the generic `execute` tool needs
  *     `delete-data`, like the dedicated `del` tool).
@@ -44,22 +43,26 @@ function database(env?: string): Resource {
   };
 }
 
-/** The missions below, written as the creation form writes them. */
+/**
+ * The holdings below, each the accepted risks of one label a mission holds, written as
+ * the creation form writes them.
+ */
 const MISSIONS = {
-  /** Inspect : `peek`, no environment needed. */
+  /** Inspect : `peek` (a mission's holding on `prod`, say). */
   'read-only': policyFromMacroActions(upstashRedisPlugin, { peek: 'careful' }),
-  /** Key writes and DEL off prod ; at Careful the irreversible flush is left out. */
-  developer: policyFromMacroActions(
-    upstashRedisPlugin,
-    { peek: 'careful', write: 'careful', delete: 'careful' },
-    { envs: ['development', 'staging'] },
-  ),
-  /** Everything, everywhere, at Trusting. */
-  operator: policyFromMacroActions(
-    upstashRedisPlugin,
-    { peek: 'trusting', write: 'trusting', delete: 'trusting', manage: 'trusting' },
-    { envs: ['development', 'staging', 'prod'] },
-  ),
+  /** Key writes and DEL ; at Careful the irreversible flush is left out (a holding on `staging`). */
+  developer: policyFromMacroActions(upstashRedisPlugin, {
+    peek: 'careful',
+    write: 'careful',
+    delete: 'careful',
+  }),
+  /** Everything, at Trusting. */
+  operator: policyFromMacroActions(upstashRedisPlugin, {
+    peek: 'trusting',
+    write: 'trusting',
+    delete: 'trusting',
+    manage: 'trusting',
+  }),
 } as const;
 
 /** The accepted risks of a mission, exactly as its lines list them. */
@@ -98,15 +101,10 @@ function missing(decision: RiskDecision): readonly string[] {
 const execute = (command: unknown) =>
   ['upstash_redis__execute', { command }] as [string, Record<string, unknown>];
 
-/** Every risk of the catalog in every environment it can be qualified with, the fallback included. */
-const everything: ReadonlySet<string> = new Set(
-  upstashRedisPlugin.catalog.risks.flatMap((r) => {
-    const suffix = r.id.slice('upstash-redis'.length);
-    return [r.id, ...(r.acceptable_in_envs ?? []).map((env) => `upstash-redis[${env}]${suffix}`)];
-  }),
-);
+/** Every risk of the catalog, the fallback included. */
+const everything: ReadonlySet<string> = new Set(upstashRedisPlugin.catalog.risks.map((r) => r.id));
 
-describe('a database with no environment label, or a label the catalog does not list', () => {
+describe('the label of a database qualifies no risk', () => {
   const writes: ReadonlyArray<readonly [string, Record<string, unknown>, string]> = [
     ['upstash_redis__set', { key: 'k', value: 'v' }, 'upstash-redis.write-data'],
     ['upstash_redis__hset', { key: 'h', fields: { f: 'v' } }, 'upstash-redis.write-data'],
@@ -121,27 +119,15 @@ describe('a database with no environment label, or a label the catalog does not 
   ];
 
   for (const [tool, args, bareRisk] of writes) {
-    test(`${tool} ${JSON.stringify(args)} is refused on an unlabelled database, whatever the mission accepts`, () => {
-      const decision = decide(everything, database(), tool, args);
-      expect(decision.outcome).toBe('denied');
-      // The unqualified id is what the call touches there ; no mission can hold it.
-      expect(missing(decision)).toContain(bareRisk);
-      expect(decision.outcome === 'denied' && decision.hint).toMatch(/no environment label/);
+    test(`${tool} ${JSON.stringify(args)} touches ${bareRisk}, whatever the database is labelled`, () => {
+      for (const db of [database(), database('prod'), database('dev')]) {
+        expect(missing(decide(acceptedBy('read-only'), db, tool, args))).toContain(bareRisk);
+        expect(decide(everything, db, tool, args).outcome).toBe('allowed');
+      }
     });
   }
 
-  test('a write is refused on a database labelled outside the catalog environments', () => {
-    const decision = decide(everything, database('dev'), 'upstash_redis__set', {
-      key: 'k',
-      value: 'v',
-    });
-    expect(missing(decision)).toEqual(['upstash-redis[dev].write-data']);
-    expect(decision.outcome === 'denied' && decision.hint).toMatch(
-      /labelled 'dev'.*\[development, staging, prod\]/,
-    );
-  });
-
-  test('reads are account-scoped : they pass on an unlabelled database', () => {
+  test('reads pass on an unlabelled database', () => {
     const readOnly = acceptedBy('read-only');
     expect(decide(readOnly, database(), 'upstash_redis__get', { key: 'k' }).outcome).toBe(
       'allowed',
@@ -177,20 +163,20 @@ describe('peek — inspect, no write', () => {
     }
   });
 
-  test('refuses every write, in every environment', () => {
+  test('refuses every write', () => {
     const db = database('development');
     expect(missing(decide(accepted, db, 'upstash_redis__set', { key: 'k', value: 'v' }))).toEqual([
-      'upstash-redis[development].write-data',
+      'upstash-redis.write-data',
     ]);
     expect(missing(decide(accepted, db, ...execute(['DEL', 'k'])))).toEqual([
-      'upstash-redis[development].write-data',
-      'upstash-redis[development].delete-data',
+      'upstash-redis.write-data',
+      'upstash-redis.delete-data',
     ]);
     expect(missing(decide(accepted, db, ...execute(['FLUSHALL'])))).toContain(
-      'upstash-redis[development].flush-database',
+      'upstash-redis.flush-database',
     );
     expect(missing(decide(accepted, db, ...execute(['EVAL', 'return 1', '0'])))).toContain(
-      'upstash-redis[development].execute-arbitrary',
+      'upstash-redis.execute-arbitrary',
     );
     expect(
       missing(decide(accepted, db, 'upstash_redis__create_database', { name: 'n', region: 'r' })),
@@ -207,11 +193,11 @@ describe('peek — inspect, no write', () => {
           ]),
         ),
       ),
-    ).toEqual(['upstash-redis[development].write-data']);
+    ).toEqual(['upstash-redis.write-data']);
   });
 });
 
-describe('peek, write and delete at Careful on development and staging — key-level writes and targeted DEL', () => {
+describe('peek, write and delete at Careful — key-level writes and targeted DEL', () => {
   const accepted = acceptedBy('developer');
 
   for (const env of ['development', 'staging']) {
@@ -234,7 +220,7 @@ describe('peek, write and delete at Careful on development and staging — key-l
     test(`on ${env} : no FLUSH, no arbitrary command, no database management`, () => {
       const db = database(env);
       expect(missing(decide(accepted, db, ...execute(['FLUSHDB'])))).toEqual([
-        `upstash-redis[${env}].flush-database`,
+        'upstash-redis.flush-database',
       ]);
       for (const command of [
         ['EVAL', "return redis.call('FLUSHALL')", '0'],
@@ -243,43 +229,27 @@ describe('peek, write and delete at Careful on development and staging — key-l
         [],
       ]) {
         expect(missing(decide(accepted, db, ...execute(command)))).toEqual([
-          `upstash-redis[${env}].execute-arbitrary`,
+          'upstash-redis.execute-arbitrary',
         ]);
       }
       expect(missing(decide(accepted, db, 'upstash_redis__delete_database', {}))).toEqual([
-        `upstash-redis[${env}].delete-database`,
+        'upstash-redis.delete-database',
       ]);
       expect(
         missing(decide(accepted, db, 'upstash_redis__rename_database', { name: 'n' })),
-      ).toEqual([`upstash-redis[${env}].modify-database`]);
+      ).toEqual(['upstash-redis.modify-database']);
       // One forbidden command refuses the whole pipeline.
       expect(
         missing(decide(accepted, db, ...execute([['SET', 'k', 'v'], ['DEL', 'j'], ['FLUSHDB']]))),
-      ).toEqual([`upstash-redis[${env}].flush-database`]);
+      ).toEqual(['upstash-redis.flush-database']);
     });
   }
-
-  test('nothing is written on prod : reads only', () => {
-    const db = database('prod');
-    expect(decide(accepted, db, 'upstash_redis__get', { key: 'k' }).outcome).toBe('allowed');
-    expect(missing(decide(accepted, db, 'upstash_redis__set', { key: 'k', value: 'v' }))).toEqual([
-      'upstash-redis[prod].write-data',
-    ]);
-    expect(missing(decide(accepted, db, 'upstash_redis__del', { keys: ['k'] }))).toEqual([
-      'upstash-redis[prod].write-data',
-      'upstash-redis[prod].delete-data',
-    ]);
-    expect(missing(decide(accepted, db, ...execute(['DEL', 'k'])))).toEqual([
-      'upstash-redis[prod].write-data',
-      'upstash-redis[prod].delete-data',
-    ]);
-  });
 });
 
 describe('every macro-action at Trusting — everything, each command under the risk that names it', () => {
   const accepted = acceptedBy('operator');
 
-  test('allows every class of command in every environment', () => {
+  test('allows every class of command, whatever the database is labelled', () => {
     for (const env of ['development', 'staging', 'prod']) {
       const db = database(env);
       for (const command of [
@@ -306,13 +276,13 @@ describe('every macro-action at Trusting — everything, each command under the 
     expect([...accepted].some((id) => id.includes('uncategorized'))).toBe(false);
   });
 
-  // M5 : `[prod].write-data` is `auto`, `[prod].delete-data` is behind
+  // M5 : at Trusting `write-data` is `auto`, `delete-data` is behind
   // approval. A DEL must touch the gated risk whichever tool carries it,
   // or the approval is skipped by choosing the other tool.
-  test('a prod DEL touches the approval-gated delete-data, through del and through execute', () => {
+  test('a DEL touches the approval-gated delete-data, through del and through execute', () => {
     const gateOf = (riskId: string) => gateIn('operator', riskId);
-    expect(gateOf('upstash-redis[prod].write-data')).toBe('auto');
-    expect(gateOf('upstash-redis[prod].delete-data')).toBe('approval');
+    expect(gateOf('upstash-redis.write-data')).toBe('auto');
+    expect(gateOf('upstash-redis.delete-data')).toBe('approval');
 
     const prod = database('prod');
     const calls: ReadonlyArray<[string, Record<string, unknown>]> = [
@@ -333,15 +303,15 @@ describe('every macro-action at Trusting — everything, each command under the 
       expect(
         decision.outcome === 'allowed' && decision.risks_touched,
         `${tool} ${JSON.stringify(args)}`,
-      ).toContain('upstash-redis[prod].delete-data');
+      ).toContain('upstash-redis.delete-data');
     }
   });
 
-  test('with write-data alone on prod, a DEL is refused by either tool', () => {
+  test('with write-data alone, a DEL is refused by either tool', () => {
     const writeOnly = new Set([
       'upstash-redis.read-database-metadata',
       'upstash-redis.read-data',
-      'upstash-redis[prod].write-data',
+      'upstash-redis.write-data',
     ]);
     const prod = database('prod');
     expect(decide(writeOnly, prod, ...execute(['SET', 'k', 'v'])).outcome).toBe('allowed');
@@ -356,15 +326,15 @@ describe('every macro-action at Trusting — everything, each command under the 
       expect(
         missing(decide(writeOnly, prod, tool, args)),
         `${tool} ${JSON.stringify(args)}`,
-      ).toEqual(['upstash-redis[prod].delete-data']);
+      ).toEqual(['upstash-redis.delete-data']);
     }
   });
 
   test('write-data alone cannot make a key go away: no time to live, no move', () => {
     // The defect: `EXPIRE k 1` deleted any key for a mission that could only write.
     const db = database('staging');
-    const writeOnly = new Set(['upstash-redis.read-data', 'upstash-redis[staging].write-data']);
-    const both = new Set([...writeOnly, 'upstash-redis[staging].delete-data']);
+    const writeOnly = new Set(['upstash-redis.read-data', 'upstash-redis.write-data']);
+    const both = new Set([...writeOnly, 'upstash-redis.delete-data']);
     const disguised: [string, Record<string, unknown>][] = [
       execute(['EXPIRE', 'k', '1']),
       execute(['PEXPIRE', 'k', '1']),
@@ -390,7 +360,7 @@ describe('every macro-action at Trusting — everything, each command under the 
     for (const [tool, args] of disguised) {
       const label = JSON.stringify(args);
       expect(missing(decide(writeOnly, db, tool, args)), label).toEqual([
-        'upstash-redis[staging].delete-data',
+        'upstash-redis.delete-data',
       ]);
       expect(decide(both, db, tool, args).outcome, label).toBe('allowed');
     }
@@ -406,11 +376,9 @@ describe('every macro-action at Trusting — everything, each command under the 
     }
   });
 
-  test('arbitrary execution outside development is behind approval, like the FLUSH a script can run', () => {
+  test('arbitrary execution is behind approval at Trusting, like the FLUSH a script can run', () => {
     const gateOf = (riskId: string) => gateIn('operator', riskId);
-    for (const env of ['staging', 'prod']) {
-      expect(gateOf(`upstash-redis[${env}].flush-database`)).toBe('approval');
-      expect(gateOf(`upstash-redis[${env}].execute-arbitrary`)).toBe('approval');
-    }
+    expect(gateOf('upstash-redis.flush-database')).toBe('approval');
+    expect(gateOf('upstash-redis.execute-arbitrary')).toBe('approval');
   });
 });

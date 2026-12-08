@@ -1,6 +1,6 @@
 ---
 title: Accounts
-description: The accounts of an instance — yours and the ones shared with you, an account's page, environment labels, giving access to a teammate or a team, and accounts left without an owner.
+description: The accounts of an instance — yours and the ones shared with you, an account's page, labels and rules, giving access to a teammate or a team, and accounts left without an owner.
 ---
 
 An account is a cloud account connected once to the instance; agents reach it only through a mission key. How to connect one is [Connect a service](/docs/services), and each service's guide is on its [plugin page](/plugins). An agent of a mission holding your Vaubaan account can also connect one with its key, in your name, at the level you set on that mission ([platform management](/docs/missions/platform-management#connect-an-account-with-its-key)).
@@ -18,11 +18,18 @@ Accounts → an account shows its state, its resources, who has access and the m
 - **Transfer ownership** gives the account to another person or a team.
 - **Disconnect** stops every mission on the account at once, with the reason in each refusal. It deletes nothing at the service: revoke the key there too.
 
-## Environment labels
+## Labels
 
-The owner labels each resource with its environment, such as `staging` or `prod`, in the account's resources. Some permissions exist only for one environment (`supabase[prod].row-write`): a mission can hold them only on resources carrying that label, and the [plugin page](/plugins) of the service says which ones. **Default environment for unlabelled resources** applies a label to every resource without one of its own, including the ones found later; a resource's own label always wins. Where the service itself says the environment, the label is shown and not edited here.
+A label groups resources of an account under a word. Two kinds exist:
 
-A mission's card holds resources of one environment; it can also take the [resources found later](/docs/missions#resources-found-later) in that environment.
+- **Service labels** are words the service itself has, with an effect there: Vercel's `production`, `preview` and `development`, Stripe's `test` and `live`, a Supabase preview branch. The gateway reads them; nobody edits them. They are the only labels a permission can depend on (`stripe[live].refund-create`, `vercel[prod].deploy`): the [plugin page](/plugins) of the service says which.
+- **Your own labels** are words you choose, such as `staging`, `prod` or `customer-a`, given to resources by hand in the account's resources (or, where the service allows it, by a pattern on their names). Nothing is labelled for you.
+
+A mission can hold a label **now and later**: every resource carrying it when a call is made is reached, the ones [found later](/docs/missions#labels-now-and-later) included, and a resource relabelled out of it no longer is. Each label a mission holds has its own trust levels and limits, so "runs freely on staging, asks me first on prod" is one mission.
+
+## Rules
+
+A **rule** keeps two labels apart: no mission may hold both ("you cannot mix preview and production"). A mission that would is refused when it is saved; one that a later relabel puts across a rule is refused at its next call on that account, until its creator fixes the mission or you fix the labels. Nothing is ruled in advance. Upgrading from environments, each account with two environments or more got one rule keeping them apart.
 
 ## Share an account
 

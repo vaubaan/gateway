@@ -158,13 +158,12 @@ section opens with a numbered kicker ("3 · The map"), in order:
 2. **The model** — "How <Service> is modelled": "<N> planes, <M> things." and a fixed sentence;
    the data model as nested boxes: the account (the summary's account sentence), each plane
    (slug and description), its entities nested by containment with their cardinality marks
-   (1 / n / \*), the entity a resource is (named by the plugin's resource noun) highlighted, the
-   entity carrying the environment marked (with the known environments, or dashed "in the
-   model only" when the catalog names none), entities no classified example touches dashed,
-   each entity's description behind an (i); a legend; then the **Account**, **Resource** and
-   **Environment** callouts (the summary's sentences; the environment's rule as the gateway's
-   service reference says it — read from each call, the label on the resource, or none —, the
-   known environments, what carries them).
+   (1 / n / \*), the levels a mission is granted (named with the service's word) highlighted,
+   the level carrying service labels marked (with those labels and their effect), entities no
+   classified example touches dashed, each entity's description behind an (i); a legend; then
+   the **Account**, **Levels** and **Labels** callouts (the summary's sentences; the service
+   labels, where each is read — from each call or given at discovery — and what it does at the
+   service, or that the service has none; the levels where a person gives labels of their own).
 3. **Macro-actions** — "What an agent does at <Service>: <N> macro-actions", a fixed sentence,
    one card per macro-action in catalog order: number, label, description, narrative
    ([gateway-risk-model](./gateway-risk-model.md) §4.6), its count of permissions.
@@ -175,10 +174,10 @@ section opens with a numbered kicker ("3 · The map"), in order:
    for the chosen trust level "yes / ask me / no · <quota> a day" (the base budget ×1, ×3, ×10),
    written for a day, the default period; a sum line per level and the period note. Two
    **toggles**: the trust level (Careful ×1 default, Trusting ×3, Autonomous ×10, each with its
-   one-line description), and — only when the data model carries an environment the catalog
-   names — the environment (the known ones, the catalog's production first). A permission
-   accepted per environment takes the vector of the chosen one; one the catalog does not accept
-   there reads "no · never on <env>", dashed. The fallback is not on the map. The page never
+   one-line description), and — only when the catalog qualifies risks by a service label — the
+   service label (the catalog's, production first). A permission accepted per service label takes
+   the vector of the chosen one; one the catalog does not accept there reads "no · never on
+   <label>", dashed. The fallback is not on the map. The page never
    says "tier", and prints no severity word.
 5. **A few calls** — the plugin's declared examples
    ([ADR](../decisions/plugin-contract-and-credential-spec.md), amendment 2026-11-05) run
@@ -231,7 +230,7 @@ box, the row column pinned; the page never scrolls sideways. Light and dark them
 The site restates nothing of the gateway by hand (§1.1, no second source of truth; the [website
 handbook](../handbook/website.md) names the imports and the two sentences it must mirror). The
 Markdown twin keeps the same order: the model as an outline, the map as one list per row with
-each permission's reason and its gates and quotas at every level and in every environment.
+each permission's reason and its gates and quotas at every level and under every service label.
 
 ### 2.4 Plugin health — `/plugins/health` and on each plugin page
 
@@ -296,12 +295,12 @@ A model must find the site, quote it correctly and act on it without a browser.
   `/plugins.json` with the plugin pages' data. Whatever repeats a plugin page carries the same
   health figures as the page, refreshed with it (§2.4). Each permission of `/plugins.json` carries
   its `row` (1 to 4, [gateway-risk-model](./gateway-risk-model.md) §4.6) and `row_reason` (the
-  branch of the tree, `null` in row 1), per environment too (`env_variants`); its `vector` has the
+  branch of the tree, `null` in row 1), per service label too (`env_variants`); its `vector` has the
   five facts. Since 2026-11-13 there is no `severity` and no `tier` field, and the worked mission's
   lines and left-out risks carry `row` instead of `tier`. Each plugin carries its
-  `data_model` (planes, entities, cardinalities, descriptions, the environment carrier, whether
-  an example touches it) and its `environment` (where it comes from, the known ones, the
-  carriers); a way of connecting carries its `alternatives`, each with its own steps, its
+  `data_model` (planes, entities, cardinalities, descriptions, whether an example touches it)
+  and the declaration on its paths (levels in the service's words, the grant, service labels with
+  where each is read and its effect, the levels a person labels, what a rule may name); a way of connecting carries its `alternatives`, each with its own steps, its
   `steps` being the shared ones.
 - **Answers first**: each page opens with a quotable defining sentence; a "How Vaubaan compares"
   page and a Q&A block on the landing.

@@ -50,7 +50,7 @@ are product rules: spec [`mux.md`](../../spec/mux.md).
 
 - An **access token** made by an admin on Settings › Access Tokens, for one environment, with Mux
   Video Read and Write and Mux Data Read. It does not expire; revoking it at Mux ends the account.
-- The owner labels the environment in the gateway (`prod`, `dev`…); Mux's own
+- The owner may label the environment's resource in the gateway (`prod`, `dev`…); Mux's own
   `environment_type` is kept in the resource's metadata only.
 
 ## Debug

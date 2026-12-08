@@ -3,8 +3,8 @@
  * a-plugin-declares-levels-labels-and-rule-names-on-its-paths).
  *
  * A mission ticks projects. Railway's environments are named by the owner and are not read
- * on the path: the environment of a call stays the label the owner puts on the resource.
- * The owner labels projects by name or by hand.
+ * on the path, so Railway has no service label and no risk is qualified. The owner labels
+ * projects by name or by hand, and a mission holds those labels.
  */
 import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 

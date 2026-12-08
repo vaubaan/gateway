@@ -86,7 +86,7 @@ Ids are `brevo.<name>`.
 - `read-lists` — lists and their contacts (**personal data**).
 - `read-campaigns` — campaign metadata and statistics, no contact data.
 - `send-email-internal`, `send-email-allowlist`, `send-email-external-unbounded` (the only
-  env-scoped risk, §8), and `send-batch`, touched with the zone risk.
+  §8), and `send-batch`, touched with the zone risk.
 - `contact-write` — create a contact, add or remove members (**personal data**).
 - `campaign-draft` — create a campaign draft targeting one list; nothing leaves.
 - `campaign-send` — send a campaign now: bulk, irreversible, **the highest risk**.
@@ -109,10 +109,12 @@ Ids are `brevo.<name>`.
    the named list, with no other list or segment.
 4. Lists of domains, lists and campaigns are filtered to the mission.
 
-## 8. Environment qualification
+## 8. Sending outside the zone lists
 
-As Resend's ([resend](./resend.md) §9): `send-email-external-unbounded` is acceptable in `staging`
-and `dev` only, from a domain carrying that label; every other risk is unscoped.
+As Resend's ([resend](./resend.md) §9): no risk is qualified by a label. `send-email-external-unbounded`
+is one risk a mission accepts or not, so nothing reaches an address outside the domain's zone
+lists without it; the trust level per label of the domain sets whether it runs freely or asks
+first.
 
 ## 9. Out of scope
 

@@ -5,8 +5,9 @@
 # Write patterns are exact : each write slice touches the risk named for it.
 # A call that does several things (create a machine, replace a config,
 # restore a volume) gets several slices from the classifier, one per risk.
-# Writes on an existing app's state are env-scoped ; reads, app creation,
-# empty volume creation and snapshots are not.
+# No risk is qualified : Fly has no service label (spec §4.4). The owner's
+# labels on apps (staging, prod…) are what a mission holds, each with its own
+# trust levels.
 
 # catalog_version 2 (2026-10-30) : macro-actions, each entry with its base
 # budget (ADR macro-actions-and-trust-levels-prefill-the-policy). No risk,
@@ -19,9 +20,13 @@
 # no risk, pattern or macro-action changed.
 # catalog_version 6 (2026-11-14) : wording only, one word per thing (ADR
 #   one-word-per-thing-account-service-plugin).
+# catalog_version 7 (2026-12-08) : a risk is qualified only by a service label
+# (labels, migration 0048) ; the
+#   writes on an app lose `acceptable_in_envs` (staging, prod) and carry the
+#   vector they had on prod, on every app. No pattern or macro-action changed.
 service: fly
-catalog_version: 6
-catalog_date: 2026-11-14
+catalog_version: 7
+catalog_date: 2026-12-08
 
 risks:
   # ─── Reads ───────────────────────────────────────────────────────────────────
@@ -106,7 +111,6 @@ risks:
       Removes the app with its machines, addresses, certificates, volumes and
       their snapshots. Its data is gone for good.
     matches: 'fly.org[*].app[*].app-destroy.W'
-    acceptable_in_envs: [staging, prod]
     infra_limits: { calls_per_minute_max: 2 }
     vector: { reversibility: irreversible, blast: env, data: pii, cost: free, visibility: public }
 
@@ -118,7 +122,6 @@ risks:
       A new VM in the app, billed while it runs. A creation sets a whole
       configuration and an image: a mission needs those two permissions too.
     matches: 'fly.org[*].app[*].machine.W'
-    acceptable_in_envs: [staging, prod]
     infra_limits: { calls_per_minute_max: 10 }
     vector:
       {
@@ -139,12 +142,9 @@ risks:
     matches:
       - 'fly.org[*].app[*].machine.config.W'
       - 'fly.org[*].app[*].machine[*].config.W'
-    acceptable_in_envs: [staging, prod]
     infra_limits: { calls_per_minute_max: 20 }
     vector:
       { reversibility: costly, blast: single, data: secret, cost: moderate, visibility: public }
-    vector_overrides:
-      staging: { visibility: internal }
 
   - id: fly.deploy
     label: 'Change the image a machine runs'
@@ -156,18 +156,14 @@ risks:
     matches:
       - 'fly.org[*].app[*].machine.image.W'
       - 'fly.org[*].app[*].machine[*].image.W'
-    acceptable_in_envs: [staging, prod]
     infra_limits: { calls_per_minute_max: 20 }
     vector:
       { reversibility: reversible, blast: single, data: secret, cost: free, visibility: public }
-    vector_overrides:
-      staging: { visibility: internal }
 
   - id: fly.scale
     label: 'Resize a machine'
     reason: 'CPU and memory of a machine, billed while it runs. The machine restarts.'
     matches: 'fly.org[*].app[*].machine[*].guest.W'
-    acceptable_in_envs: [staging, prod]
     infra_limits: { calls_per_minute_max: 10 }
     vector:
       {
@@ -184,7 +180,6 @@ risks:
       A stopped or cordoned machine serves no traffic until it starts again
       or a request wakes it. Changes no data.
     matches: 'fly.org[*].app[*].machine[*].power.W'
-    acceptable_in_envs: [staging, prod]
     infra_limits: { calls_per_minute_max: 30 }
     vector:
       { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: public }
@@ -195,7 +190,6 @@ risks:
       The machine and its root filesystem are gone; a volume it mounted
       stays. A stopped machine only: a running one must be stopped first.
     matches: 'fly.org[*].app[*].machine[*].machine-destroy.W'
-    acceptable_in_envs: [staging, prod]
     infra_limits: { calls_per_minute_max: 10 }
     vector: { reversibility: costly, blast: single, data: metadata, cost: free, visibility: public }
 
@@ -206,7 +200,6 @@ risks:
       mounted; the output comes back to the agent. On a Vaubaan instance
       this reaches the master key and every account it seals.
     matches: 'fly.org[*].app[*].machine[*].exec.W'
-    acceptable_in_envs: [staging, prod]
     infra_limits: { calls_per_minute_max: 10 }
     vector:
       { reversibility: irreversible, blast: env, data: secret, cost: free, visibility: internal }
@@ -234,7 +227,6 @@ risks:
       data, which may be older than the live one. The source must belong to
       the same app.
     matches: 'fly.org[*].app[*].volume.restore.W'
-    acceptable_in_envs: [staging, prod]
     infra_limits: { calls_per_minute_max: 5 }
     vector:
       { reversibility: costly, blast: single, data: pii, cost: moderate, visibility: internal }
@@ -243,7 +235,6 @@ risks:
     label: 'Extend a volume'
     reason: 'A volume grows and never shrinks: the extra size is billed for as long as it exists.'
     matches: 'fly.org[*].app[*].volume[*].extend.W'
-    acceptable_in_envs: [staging, prod]
     infra_limits: { calls_per_minute_max: 5 }
     vector:
       {
@@ -262,7 +253,6 @@ risks:
     matches:
       - 'fly.org[*].app[*].volume.backup-settings.W'
       - 'fly.org[*].app[*].volume[*].backup-settings.W'
-    acceptable_in_envs: [staging, prod]
     infra_limits: { calls_per_minute_max: 5 }
     vector:
       { reversibility: reversible, blast: single, data: data, cost: moderate, visibility: internal }
@@ -287,7 +277,6 @@ risks:
       Cannot be undone. The data survives only in snapshots still within
       their retention period.
     matches: 'fly.org[*].app[*].volume[*].volume-destroy.W'
-    acceptable_in_envs: [staging, prod]
     infra_limits: { calls_per_minute_max: 5 }
     vector:
       { reversibility: irreversible, blast: single, data: pii, cost: free, visibility: internal }
@@ -301,7 +290,6 @@ risks:
       missing value, such as a master key or a sign-in setting, can lock
       everyone out of an instance or make its sealed data unreadable.
     matches: 'fly.org[*].app[*].secret[*].W'
-    acceptable_in_envs: [staging, prod]
     infra_limits: { calls_per_minute_max: 10 }
     vector: { reversibility: costly, blast: env, data: secret, cost: free, visibility: internal }
 
@@ -311,7 +299,6 @@ risks:
       A public address makes the app reachable from the internet; a
       dedicated IPv4 address is billed monthly.
     matches: 'fly.org[*].app[*].ip.W'
-    acceptable_in_envs: [staging, prod]
     infra_limits: { calls_per_minute_max: 5 }
     vector:
       {
@@ -328,7 +315,6 @@ risks:
       The app stops answering on that address and DNS pointing at it breaks.
       A released dedicated address is not given back.
     matches: 'fly.org[*].app[*].ip[*].ip-release.W'
-    acceptable_in_envs: [staging, prod]
     infra_limits: { calls_per_minute_max: 5 }
     vector:
       { reversibility: irreversible, blast: single, data: metadata, cost: free, visibility: public }
@@ -339,7 +325,6 @@ risks:
       Asks Fly to issue a certificate for a hostname, or to validate it
       again. Issuance succeeds only when the hostname's DNS points at the app.
     matches: 'fly.org[*].app[*].certificate[*].W'
-    acceptable_in_envs: [staging, prod]
     infra_limits: { calls_per_minute_max: 10 }
     vector:
       { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: public }
@@ -348,7 +333,6 @@ risks:
     label: 'Remove a certificate'
     reason: 'HTTPS on that hostname fails until a certificate is issued again.'
     matches: 'fly.org[*].app[*].certificate[*].certificate-remove.W'
-    acceptable_in_envs: [staging, prod]
     infra_limits: { calls_per_minute_max: 5 }
     vector: { reversibility: costly, blast: single, data: metadata, cost: free, visibility: public }
 

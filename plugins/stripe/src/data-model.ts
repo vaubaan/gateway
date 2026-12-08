@@ -8,8 +8,8 @@
  * a mission ticks (`paths.ts`) : a Stripe API key speaks to exactly one mode, the two
  * namespaces are disjoint upstream (`cus_*`, `prod_*`, `ch_*` never cross),
  * and the account exposes one resource per mode (`acct_123/test`,
- * `acct_123/live`) whose `env` is that mode. The runtime qualifies
- * env-scoped risks as `stripe[live].refund-create` vs `stripe[test].refund-create`.
+ * `acct_123/live`) whose `env` is that mode, a service label. The runtime qualifies
+ * label-scoped risks as `stripe[live].refund-create` vs `stripe[test].refund-create`.
  *
  * Two synthetic entities encode features Stripe does not expose as
  * queryable resources but the catalog gates distinctly :
@@ -55,9 +55,9 @@ export const stripeDataModel: DataModel = {
           cardinalities: ['bounded'],
           description:
             'Test / live namespace, bounded pair. One resource per mode, pinned by the ' +
-            'key prefix (`sk_test_*` / `sk_live_*`). The environment axis : Stripe ids ' +
+            'key prefix (`sk_test_*` / `sk_live_*`), labelled test or live. Stripe ids ' +
             '(cus_*, prod_*, ch_*) are disjoint between modes ; no cross-mode addressing is ' +
-            'possible upstream. The runtime qualifies env-scoped risks as ' +
+            'possible upstream. The runtime qualifies label-scoped risks as ' +
             '`stripe[live].refund-create` etc.',
         },
         // ─── Catalog cluster ──────────────────────────────────────────────────

@@ -221,8 +221,8 @@ describe('ssh plugin — structural kit', () => {
     expect(
       policy.map((line) => line.risk_id).filter((id) => id.includes('exec-destructive')),
     ).toEqual([]);
-    // A write on prod is irreversible (vector_overrides) : left out at Careful.
-    expect(gate('ssh[prod].exec-write')).toBeUndefined();
+    // A write is read as on a production host, irreversible : left out at Careful.
+    expect(gate('ssh.exec-write')).toBeUndefined();
   });
 });
 
@@ -384,25 +384,32 @@ describe('classifySsh — read, write and command classes', () => {
   });
 });
 
-describe('classifySsh — the runtime qualifies write risks from the host label', () => {
+describe("classifySsh — a host label is the person's own: it never qualifies a risk", () => {
   const indexed = indexCatalog(sshPlugin.catalog);
 
-  test('a destructive write on a prod-labelled host needs ssh[prod].exec-write and ssh[prod].exec-destructive', () => {
-    const out = classifySsh('ssh__exec', { cmd: 'rm -rf /srv/old' }, [prod]);
-    if ('denied' in out) throw new Error(out.denied);
-    const decision = evaluateCall({
-      executed_slices: out.slices,
-      accepted_risks: new Set(['ssh[prod].exec-write']),
-      catalog: indexed,
-      envResolver: resourceEnvResolver([prod]),
-    });
-    expect(decision).toMatchObject({
-      outcome: 'denied',
-      code: 'risk-not-accepted',
-      missing_risks: ['ssh[prod].exec-destructive'],
-      covered_risks: ['ssh[prod].exec-write'],
-    });
-  });
+  test.each([
+    ['labelled prod', prod],
+    ['labelled staging', staging],
+    ['unlabelled', unlabelled],
+  ])(
+    'a destructive write on a host %s needs ssh.exec-write and ssh.exec-destructive',
+    (_label, host) => {
+      const out = classifySsh('ssh__exec', { cmd: 'rm -rf /srv/old' }, [host]);
+      if ('denied' in out) throw new Error(out.denied);
+      const decision = evaluateCall({
+        executed_slices: out.slices,
+        accepted_risks: new Set(['ssh.exec-write']),
+        catalog: indexed,
+        envResolver: resourceEnvResolver([host]),
+      });
+      expect(decision).toMatchObject({
+        outcome: 'denied',
+        code: 'risk-not-accepted',
+        missing_risks: ['ssh.exec-destructive'],
+        covered_risks: ['ssh.exec-write'],
+      });
+    },
+  );
 
   test('a read needs only ssh.exec-read, whatever the label', () => {
     const out = classifySsh('ssh__exec', { cmd: 'uptime' }, [prod]);
@@ -415,47 +422,6 @@ describe('classifySsh — the runtime qualifies write risks from the host label'
     });
     expect(decision.outcome).toBe('allowed');
   });
-
-  test.each([
-    ['unlabelled', unlabelled, 'ssh.exec-write'],
-    ['labelled outside dev / staging / prod', { ...unlabelled, env: 'qa' }, 'ssh[qa].exec-write'],
-  ])(
-    'a write on a host that is %s is refused whatever the mission accepts — the owner must label it',
-    (_label, host, refused) => {
-      const out = classifySsh('ssh__exec', { cmd: 'touch /tmp/x' }, [host]);
-      if ('denied' in out) throw new Error(out.denied);
-      const decision = evaluateCall({
-        executed_slices: out.slices,
-        accepted_risks: new Set([
-          'ssh.exec-write',
-          'ssh[dev].exec-write',
-          'ssh[staging].exec-write',
-          'ssh[prod].exec-write',
-          'ssh[qa].exec-write',
-          'ssh.uncategorized-write',
-        ]),
-        catalog: indexed,
-        envResolver: resourceEnvResolver([host]),
-      });
-      expect(decision).toMatchObject({
-        outcome: 'denied',
-        code: 'risk-not-accepted',
-        missing_risks: [refused],
-        covered_risks: [],
-      });
-      // A read is not env-scoped : the same host can still be inspected.
-      const read = classifySsh('ssh__exec', { cmd: 'uptime' }, [host]);
-      if ('denied' in read) throw new Error(read.denied);
-      expect(
-        evaluateCall({
-          executed_slices: read.slices,
-          accepted_risks: new Set(['ssh.exec-read']),
-          catalog: indexed,
-          envResolver: resourceEnvResolver([host]),
-        }).outcome,
-      ).toBe('allowed');
-    },
-  );
 });
 
 // ─── missions from macro-actions, evaluated ──────────────────────────────────
@@ -555,27 +521,28 @@ describe('missions from macro-actions — evaluated through the policy engine, n
     },
   );
 
-  test('fix at Careful : plain writes ask first on dev and staging, nothing on prod ; service control runs freely', () => {
+  test('fix at Careful : a plain write is read as on production, so it is left out on every host ; service control asks first', () => {
     const policy = linesOf({ look: 'careful', fix: 'careful' });
-    for (const cmd of ['touch /tmp/x', 'git pull --ff-only', './deploy.sh', 'bash deploy.sh']) {
-      expect(verdict(policy, cmd, dev), cmd).toBe('approval');
-      expect(verdict(policy, cmd, staging), cmd).toBe('approval');
-      expect(verdict(policy, cmd, prod), cmd).toBe('denied');
-      expect(verdict(policy, cmd, unlabelled), cmd).toBe('denied');
+    for (const host of HOSTS) {
+      for (const cmd of ['touch /tmp/x', 'git pull --ff-only', './deploy.sh', 'bash deploy.sh']) {
+        expect(verdict(policy, cmd, host), `${cmd} on ${host.env ?? 'unlabelled'}`).toBe('denied');
+      }
     }
   });
 
-  test('fix at Autonomous : plain writes and service control run freely off prod and ask first on prod', () => {
+  test('fix at Autonomous : plain writes and service control ask first on every host', () => {
     const policy = linesOf({ look: 'careful', fix: 'autonomous' });
-    for (const cmd of [
-      'touch /tmp/x',
-      'git pull --ff-only',
-      'systemctl restart app',
-      'kill 1234',
-    ]) {
-      expect(verdict(policy, cmd, dev), cmd).toBe('auto');
-      expect(verdict(policy, cmd, staging), cmd).toBe('auto');
-      expect(verdict(policy, cmd, prod), cmd).toBe('approval');
+    for (const host of HOSTS) {
+      for (const cmd of [
+        'touch /tmp/x',
+        'git pull --ff-only',
+        'systemctl restart app',
+        'kill 1234',
+      ]) {
+        expect(verdict(policy, cmd, host), `${cmd} on ${host.env ?? 'unlabelled'}`).toBe(
+          'approval',
+        );
+      }
     }
   });
 
@@ -605,42 +572,35 @@ describe('missions from macro-actions — evaluated through the policy engine, n
     'ssh other-host uptime',
     'systemctl poweroff',
     "python3 -c 'print(1)'",
-  ])('fix at Careful, without look or install, refuses %j on dev and on staging', (cmd) => {
+  ])('fix at Careful, without look or install, refuses %j on every host', (cmd) => {
     const policy = linesOf({ fix: 'careful' });
-    expect(verdict(policy, cmd, dev)).toBe('denied');
-    expect(verdict(policy, cmd, staging)).toBe('denied');
+    for (const host of HOSTS) expect(verdict(policy, cmd, host)).toBe('denied');
   });
 
-  test('everything at Autonomous : the classes that hurt and every prod write still ask first', () => {
+  test('everything at Autonomous : every write and the classes that hurt still ask first, on every host', () => {
     const policy = linesOf({ look: 'careful', fix: 'autonomous', install: 'autonomous' });
-    const table: ReadonlyArray<readonly [string, Verdict, Verdict, Verdict]> = [
-      ['touch /tmp/x', 'auto', 'auto', 'approval'],
-      // Irreversible : asked first at every trust level.
-      ['rm -rf /srv/old', 'approval', 'approval', 'approval'],
-      ['/bin/rm -rf /srv/old', 'approval', 'approval', 'approval'],
-      ['apt-get --yes install nginx', 'auto', 'auto', 'approval'],
-      ['/usr/bin/apt-get install -y nginx', 'auto', 'auto', 'approval'],
-      ['systemctl restart app', 'auto', 'auto', 'approval'],
-      ['sudo systemctl restart app', 'auto', 'auto', 'approval'],
-      ['sudo -n true', 'auto', 'auto', 'approval'],
+    const asksFirst = [
+      'touch /tmp/x',
+      'rm -rf /srv/old',
+      '/bin/rm -rf /srv/old',
+      'apt-get --yes install nginx',
+      '/usr/bin/apt-get install -y nginx',
+      'systemctl restart app',
+      'sudo systemctl restart app',
+      'sudo -n true',
       // A credential-file read asks first at Careful.
-      ['cat /etc/shadow', 'approval', 'approval', 'approval'],
-      ['cat .env', 'approval', 'approval', 'approval'],
+      'cat /etc/shadow',
+      'cat .env',
       // An opaque line carries the credential-file marker too.
-      ["bash -c 'make build'", 'approval', 'approval', 'approval'],
-      ['echo $(date)', 'approval', 'approval', 'approval'],
+      "bash -c 'make build'",
+      'echo $(date)',
     ];
-    for (const [cmd, onDev, onStaging, onProd] of table) {
-      expect(verdict(policy, cmd, dev), `${cmd} on dev`).toBe(onDev);
-      expect(verdict(policy, cmd, staging), `${cmd} on staging`).toBe(onStaging);
-      expect(verdict(policy, cmd, prod), `${cmd} on prod`).toBe(onProd);
-    }
-    // On an unlabelled host no write risk qualifies ; a credential-file read is not a write.
-    for (const [cmd] of table) {
-      const readOnly = cmd === 'cat /etc/shadow' || cmd === 'cat .env';
-      expect(verdict(policy, cmd, unlabelled), `${cmd} on an unlabelled host`).toBe(
-        readOnly ? 'approval' : 'denied',
-      );
+    for (const host of HOSTS) {
+      for (const cmd of asksFirst) {
+        expect(verdict(policy, cmd, host), `${cmd} on ${host.env ?? 'unlabelled'}`).toBe(
+          'approval',
+        );
+      }
     }
   });
 });

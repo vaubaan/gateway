@@ -136,12 +136,12 @@ describe('the plugin catalog of the site', () => {
     for (const risk of ceilings) expect(risk.rateCeilingPerMinute, risk.id).toBeGreaterThan(0);
   });
 
-  it('gives an environment-scoped permission one variant per environment, with its own word and row', () => {
-    const deploy = byId('railway').risks.find((r) => r.id === 'railway.deploy');
-    expect(deploy?.envVariants.map((v) => v.env)).toEqual(['staging', 'preview', 'dev', 'prod']);
-    const staging = deploy?.envVariants.find((v) => v.env === 'staging');
+  it('gives a permission qualified by service labels one variant per label, with its own word and row', () => {
+    const deploy = byId('vercel').risks.find((r) => r.id === 'vercel.deploy');
+    expect(deploy?.envVariants.map((v) => v.env)).toEqual(['preview', 'development', 'prod']);
+    const preview = deploy?.envVariants.find((v) => v.env === 'preview');
     const prod = deploy?.envVariants.find((v) => v.env === 'prod');
-    expect(staging).toMatchObject({
+    expect(preview).toMatchObject({
       undo: 'easy',
       row: 2,
       rowReason: 'moderate-cost',
@@ -150,13 +150,13 @@ describe('the plugin catalog of the site', () => {
     expect(prod).toMatchObject({ undo: 'costly', row: 3, acceptable: true });
     expect(prod?.vector.visibility).toBe('public');
 
-    const entry = byId('railway')
+    const entry = byId('vercel')
       .macroActions.find((a) => a.id === 'deploy')
-      ?.entries.find((e) => e.riskId === 'railway.deploy');
+      ?.entries.find((e) => e.riskId === 'vercel.deploy');
     const careful = (env: string) =>
       entry?.envLevels.find((row) => row.env === env)?.levels.careful.gate;
-    // A deploy spends compute: it asks first at Careful in every environment (2026-11-13).
-    expect(careful('staging')).toBe('approval');
+    // A deploy spends compute: it asks first at Careful under every label (2026-11-13).
+    expect(careful('preview')).toBe('approval');
     expect(careful('prod')).toBe('approval');
   });
 
@@ -580,10 +580,10 @@ describe('the data model of a plugin page', () => {
 
   it('says where the environment comes from, as the gateway reference decides it', async () => {
     expect(byId('vercel').environment.source).toBe('call');
-    expect(byId('supabase').environment).toMatchObject({
+    expect(byId('stripe').environment).toMatchObject({
       source: 'resource-label',
-      envs: ['preview', 'staging', 'prod'],
-      carriers: ['db.project', 'storage.project', 'auth.project', 'functions.project'],
+      envs: ['test', 'live'],
+      carriers: ['billing.mode'],
     });
     expect(byId('github').environment).toEqual({
       source: 'none',

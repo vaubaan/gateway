@@ -142,8 +142,8 @@ export async function executeUpstashRedis(
  * Resources reachable with this credential : one `Resource` per Redis
  * database of the account (`GET /v2/redis/databases`, unpaged upstream,
  * capped at `MAX_DISCOVERED_DATABASES` with a logger warning). The owner
- * labels `env` on the account page ; the classifier then resolves
- * env-scoped risks through the `database[<id>]` segment.
+ * labels them on the account page ; a mission holds those labels, and a call
+ * reaches the database its `database[<id>]` segment names.
  */
 export async function discoverUpstashRedisResources(
   ctx: AccountContext,

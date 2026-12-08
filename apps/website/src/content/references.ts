@@ -168,7 +168,7 @@ const EXAMPLES: Readonly<Record<RefusalCode, Refusal>> = {
     claim_url: 'https://your-domain/requests/req_01',
   }),
   'approval-required': refuse.approvalRequired({
-    risk_id: 'supabase[prod].migration-write',
+    risk_id: 'vercel[prod].deploy',
     fingerprint: 'sha256:3f9a…',
     approval_url: 'https://your-domain/requests/req_02',
     expires_at: '2026-11-20T18:00:00Z',
@@ -177,7 +177,7 @@ const EXAMPLES: Readonly<Record<RefusalCode, Refusal>> = {
   'resource-not-in-mission': refuse.resourceNotInMission({
     cited_ref: 'acme/billing',
     account: { id: 'acc_02', name: 'acme' },
-    allowed_resources: [{ ref: 'acme/web', env: null, display_name: null }],
+    allowed_resources: [{ ref: 'acme/web', labels: [], display_name: null }],
   }),
   'account-ambiguous': refuse.accountAmbiguous({
     service: 'github',
@@ -187,12 +187,12 @@ const EXAMPLES: Readonly<Record<RefusalCode, Refusal>> = {
       {
         id: 'acc_02',
         name: 'acme web',
-        resources: [{ ref: 'acme/web', env: null, display_name: null }],
+        resources: [{ ref: 'acme/web', labels: [], display_name: null }],
       },
       {
         id: 'acc_04',
         name: 'acme api',
-        resources: [{ ref: 'acme/api', env: null, display_name: null }],
+        resources: [{ ref: 'acme/api', labels: [], display_name: null }],
       },
     ],
   }),

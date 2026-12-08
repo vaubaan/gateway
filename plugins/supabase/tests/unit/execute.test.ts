@@ -22,7 +22,6 @@ const DATA = `https://${REF}.supabase.co`;
 const project: Resource = {
   service: 'supabase',
   ref: REF,
-  env: 'staging',
   displayName: 'Acme / app-staging',
 };
 
@@ -98,7 +97,7 @@ describe('executeSupabase — list_projects', () => {
         {
           ref: REF,
           name: 'Acme / app-staging',
-          environment: 'staging',
+          environment: null,
           region: null,
           url: DATA,
         },
@@ -125,7 +124,7 @@ describe('executeSupabase — list_projects', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Preview branches (ADR preview-branches-are-discovered-resources)
+// Preview branches (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths)
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('executeSupabase — preview branches', () => {

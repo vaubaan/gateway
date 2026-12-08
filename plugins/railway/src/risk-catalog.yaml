@@ -16,10 +16,10 @@
 # Removing or renaming a risk : forbidden — mark it `deprecated: true` and
 # point `replaced_by` at its successor, so existing missions keep working.
 #
-# 9 risks + 1 fallback. Environments are the owner's labels on the Railway
-# *project* resource (`prod`, `staging`, `preview`, `dev`), not Railway's own
-# environment names : the classifier stamps the label of the project a call
-# touches into the `environment[...]` segment of the slice.
+# 9 risks + 1 fallback. Railway has no service label (`paths.ts`), so no risk
+# is qualified (spec §4.4) : the owner's labels on a project (`prod`,
+# `staging`…) are what a mission holds, each with its own trust levels, and
+# the `environment[...]` segment of a slice matches any environment.
 
 # catalog_version 5 (2026-10-30) : macro-actions, each entry with its base
 # budget (ADR macro-actions-and-trust-levels-prefill-the-policy). No risk,
@@ -30,9 +30,13 @@
 # no risk, pattern or macro-action changed.
 # catalog_version 8 (2026-11-13) : the persistence axis is retired (spec §4.2) ;
 # no risk, pattern or macro-action changed.
+# catalog_version 9 (2026-12-08) : a risk is qualified only by a service label
+# (labels, migration 0048) ; `read-variables`, `deploy` and `upsert-variable`
+# lose `acceptable_in_envs` and carry the vector they had on prod, on every
+# project. No pattern or macro-action changed.
 service: railway
-catalog_version: 8
-catalog_date: 2026-11-13
+catalog_version: 9
+catalog_date: 2026-12-08
 
 risks:
   # ───── Reads ────────────────────────────────────────────────────────────────
@@ -80,10 +84,9 @@ risks:
     label: 'Read environment variables (including secrets)'
     reason: >-
       Returns variable values in clear by default. The main exfiltration
-      surface for production credentials, hence env-scoped : holding it on
-      staging says nothing about prod.
+      surface for production credentials : a mission holding a production
+      project and a staging one can tick it on staging alone.
     matches: 'railway.project[**].environment[**].service-var[**].R'
-    acceptable_in_envs: [staging, preview, dev, prod]
     vector:
       reversibility: reversible
       blast: env
@@ -95,20 +98,10 @@ risks:
     label: 'Redeploy a service or accept staged changes (deploy)'
     reason: >-
       Reversible : a new deploy fixes a bad one, and Railway bills usage.
-      On prod the deployed state is visible to customers until reverted,
-      hence the per-env vector override.
+      On prod the deployed state is visible to customers until reverted :
+      read as on a production project, whatever the project is.
     matches: 'railway.project[**].environment[**].service[**].deployment.W'
-    acceptable_in_envs: [staging, preview, dev, prod]
-    vector:
-      reversibility: reversible
-      blast: env
-      data: data
-      cost: moderate
-      visibility: internal
-    vector_overrides:
-      prod:
-        reversibility: costly
-        visibility: public
+    vector: { reversibility: costly, blast: env, data: data, cost: moderate, visibility: public }
 
   # ───── Variables ────────────────────────────────────────────────────────────
   - id: railway.upsert-variable
@@ -118,16 +111,8 @@ risks:
       implicit redeploy unless `skipDeploys` is set. On prod a wrong value
       breaks the service immediately.
     matches: 'railway.project[**].environment[**].service-var[**].W'
-    acceptable_in_envs: [staging, preview, dev, prod]
     vector:
-      reversibility: reversible
-      blast: env
-      data: secret
-      cost: moderate
-      visibility: internal
-    vector_overrides:
-      prod:
-        reversibility: costly
+      { reversibility: costly, blast: env, data: secret, cost: moderate, visibility: internal }
 
   - id: railway.bulk-variables-replace
     label: 'Replace every environment variable in bulk (replace=true)'
@@ -216,8 +201,8 @@ macro_actions:
     description: 'Redeploy and apply staged changes.'
     narrative: >-
       Redeploying a service or applying the changes staged on an environment. A bad deploy is
-      undone by the next one, but on prod customers see it until then, so the permission is held
-      per environment label.
+      undone by the next one, but on prod customers see it until then, so a mission sets its
+      trust level per label it holds.
     entries:
       - risk_id: railway.deploy
         quota: 20
@@ -227,8 +212,8 @@ macro_actions:
     description: 'Read and write variables.'
     narrative: >-
       Reading and writing the environment variables of a project, where its production
-      credentials live. Each permission is held per environment, so holding staging says nothing
-      about prod. Replacing every variable at once is kept apart because whatever the payload
+      credentials live. A mission holds them per label, so trusting staging says nothing about
+      prod. Replacing every variable at once is kept apart because whatever the payload
       leaves out is deleted.
     entries:
       - risk_id: railway.read-variables

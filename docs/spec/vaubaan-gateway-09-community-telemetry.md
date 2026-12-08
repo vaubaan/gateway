@@ -20,7 +20,7 @@ Mechanics and decisions: [telemetry handbook](../handbook/telemetry.md); receivi
   `execution-error`), normalized error class, duration bucket (`<100ms`, `<1s`, `<10s`, `>=10s`).
 - **Level `usage-stats`** — in addition: one **decision report** per call decided (plugin id, tool
   name if the plugin declares it, gateway version, decision, the `RiskId`s touched without their
-  environment qualifier, whether a gate applied); one **instance profile** per UTC day (gateway
+  service label qualifier, whether a gate applied); one **instance profile** per UTC day (gateway
   version, deployment kind, runtime version and architecture, enabled plugins and versions, kinds of
   sign-in providers, bucketed counts), carrying the **instance identifier**.
 - **Instance identifier** — 128 random bits (32 hex characters) the gateway draws the first time it
@@ -30,7 +30,7 @@ Mechanics and decisions: [telemetry handbook](../handbook/telemetry.md); receivi
   community count the gateways running a plugin version over the window.
 - **No report carries a time.** The collector stamps arrival, truncated to the UTC hour.
 - **Never**, at any level: arguments or their hashes, payloads, service responses, error text,
-  resource refs, environment labels, mission or user identifiers, emails, account or host names,
+  resource refs, labels, rules, mission or user identifiers, emails, account or host names,
   URLs, a network address, any identifier of the instance on a call. Every field is a
   closed-vocabulary value, a shape bounded by the plugin's declaration, a bucket, or the instance
   identifier of the profile.

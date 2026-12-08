@@ -26,8 +26,8 @@ description: Every key of risk-catalog.yaml — the document, a risk, its five f
 | `reason`             | string                            | Why it is a risk, two sentences at most.                                                                  |
 | `matches`            | pattern, or list of patterns      | The slices it covers. `[*]` one identifier, `[**]` any identifier and anything below it, `[a,b]` a list.  |
 | `vector`             | the five facts                    | Required; below.                                                                                          |
-| `vector_overrides`   | facts by environment              | Optional: the facts that change in one environment (`prod: ...`).                                         |
-| `acceptable_in_envs` | list of environment labels        | Makes the permission depend on the environment; in a mission it is qualified, `acme[prod].widget-write`.  |
+| `vector_overrides`   | facts by service label            | Optional: the facts that change under one service label (`live: ...`).                                    |
+| `acceptable_in_envs` | list of service labels            | Makes the permission depend on a service label of `paths`; in a mission, qualified: `stripe[live].…`.     |
 | `infra_limits`       | `calls_per_minute_max`            | Optional: the ceiling of the rate limit a mission can carry for this permission. No other key.            |
 | `fallback`           | `true`                            | On the catch-all only: exactly one per catalog, named `service.uncategorized-…`, matching `service.**.W`. |
 | `deprecated`         | `true`                            | A retired permission: kept so missions that hold it still read, in no macro-action.                       |

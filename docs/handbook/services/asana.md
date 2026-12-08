@@ -110,7 +110,7 @@ No tool reaches the fallback (`fallbackHits` is empty in `plugin.test.ts`).
   only, so a 403 on one task leaves the account connected.
 - **`me` as assignee** is passed to Asana as the literal `me`, the connected account. Any other
   assignee is a user gid: the classifier never parses an email address.
-- **No environment**: no service label, no risk is env-scoped. A resource's
+- **No environment**: no service label, no risk is label-scoped. A resource's
   label, if its owner sets one, prices nothing.
 - **Comments**: `GET /tasks/{t}/stories` is asked with `resource_subtype=comment_added`, and the
   answer is filtered on that subtype again, since stories also carry system events.

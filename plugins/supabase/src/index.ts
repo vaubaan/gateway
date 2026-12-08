@@ -32,7 +32,7 @@ export const supabasePlugin = definePlugin({
   displayName: 'Supabase',
   icon: SUPABASE_ICON,
   iconColor: SUPABASE_ICON_COLOR,
-  version: '6.6.0',
+  version: '6.7.0',
   description:
     'Postgres, storage, auth and edge functions of Supabase projects, through the Management API.',
   summary:
@@ -51,7 +51,7 @@ export const supabasePlugin = definePlugin({
   execute: executeSupabase,
   discoverResources: discoverSupabaseResources,
   // A listing of preview branches reveals the branches opened since the last
-  // discovery (ADR preview-branches-are-discovered-resources).
+  // discovery (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths).
   resourceRevealingTools: [TOOL.listBranches],
 });
 

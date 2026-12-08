@@ -64,10 +64,9 @@ tools. Resource: the Railway project.
 
 ## Traps
 
-- **One owner label covers the whole project**, whatever Railway environment `environmentId` names:
-  label by the most sensitive environment, or keep production in its own project.
-- An unlabelled project (or a label outside `prod` / `staging` / `preview` / `dev`) refuses the
-  env-scoped operations for every mission; only the owner's label fixes it, not a new mission.
+- **A label covers the whole project**, whatever Railway environment `environmentId` names: no risk
+  depends on a Railway environment, and a write carries the production vector. To trust staging
+  more than production, keep production in its own project and hold the two by label.
 - The created-project hook trusts an undocumented answer: exactly one object whose `id` passes the
   grammar and whose `name` is the one asked; otherwise the project waits for discovery. One created
   by `railway-agent` always waits for a refresh.
@@ -95,7 +94,7 @@ tools. Resource: the Railway project.
   workspaces); pass the id.
 - `not an environment/service of railway project` → another project's, or created after discovery
   (refresh); `… are unknown` → resource predates the metadata field (refresh once).
-- `risk-not-accepted` with hint "no environment label" → the owner labels the project; naming
+- `risk-not-accepted` naming
   `bulk-variables-replace` → `replace` set, empty `variables`, or a `railway-agent` call.
 - `UpstreamAuthError` on every call → token deleted at Railway, or an account made through the
   Railway Auth app of an earlier build: reconnect with a token.

@@ -222,7 +222,7 @@ describe('recipient zoning', () => {
     }
   });
 
-  test('an external send is acceptable from a staging domain only : the env refusal is the engine’s', () => {
+  test('an external send is one unqualified risk, irreversible : Careful leaves it out', () => {
     const external = slices(
       TOOL.sendEmail,
       { sender: { email: 'qa@staging.acme.com' }, to: [{ email: 'x@anyone.example' }], ...body },
@@ -232,7 +232,8 @@ describe('recipient zoning', () => {
     const entry = brevoCatalog.catalog.risks.find(
       (r) => r.id === 'brevo.send-email-external-unbounded',
     );
-    expect(entry?.acceptable_in_envs).toEqual(['staging', 'dev']);
+    expect(entry?.acceptable_in_envs).toBeUndefined();
+    expect(entry?.vector.reversibility).toBe('irreversible');
   });
 });
 

@@ -19,12 +19,10 @@
 #     `classify.ts` ; the same command costs the same risk through the
 #     dedicated tools and through the generic `execute` tool.
 #
-# Environments : the **database** is the resource the owner labels
-# (`development`, `staging`, `prod`), so every write risk is env-scoped : a
-# mission accepts `upstash-redis[staging].write-data`, never a bare
-# `upstash-redis.write-data`. Reads stay account-scoped. `create-database`
-# is account-rooted (the new database is not a resource yet) and stays
-# account-scoped as well.
+# Labels : the **database** is the item the owner labels (`development`,
+# `staging`, `prod`…). Upstash has no service label, so no risk is qualified
+# (spec §4.4) : a mission accepts `upstash-redis.write-data` on the labels or
+# databases it holds, each with its own trust levels.
 #
 # The fallback `upstash-redis.uncategorized-write` counts only when no
 # specific entry matched the write (policy-engine rule) ; no
@@ -46,9 +44,13 @@
 # no risk, pattern or macro-action changed.
 # catalog_version 10 (2026-11-13) : the persistence axis is retired (spec §4.2) ;
 # no risk, pattern or macro-action changed.
+# catalog_version 11 (2026-12-08) : a risk is qualified only by a service label
+# (labels, migration 0048) ; the write risks lose
+# `acceptable_in_envs` (development, staging, prod), each one risk with the
+# vector it had. No pattern or macro-action changed.
 service: upstash-redis
-catalog_version: 10
-catalog_date: 2026-11-13
+catalog_version: 11
+catalog_date: 2026-12-08
 
 risks:
   # ─── READS ─────────────────────────────────────────────────────────────
@@ -104,7 +106,6 @@ risks:
       data: data
       cost: free
       visibility: internal
-    acceptable_in_envs: [development, staging, prod]
 
   - id: upstash-redis.delete-data
     label: 'Delete keys, fields, members or entries — now, or by a time to live or a move (DEL, UNLINK, HDEL, LPOP, EXPIRE, SET … EX, RENAME)'
@@ -126,7 +127,6 @@ risks:
       data: data
       cost: free
       visibility: internal
-    acceptable_in_envs: [development, staging, prod]
 
   - id: upstash-redis.flush-database
     label: 'FLUSHDB / FLUSHALL — mass data deletion via the execute tool'
@@ -141,7 +141,6 @@ risks:
       data: data
       cost: free
       visibility: internal
-    acceptable_in_envs: [development, staging, prod]
 
   - id: upstash-redis.execute-arbitrary
     label: 'Generic execute — scripts, administration and any uncategorized Redis command'
@@ -159,7 +158,6 @@ risks:
       data: data
       cost: free
       visibility: internal
-    acceptable_in_envs: [development, staging, prod]
 
   # ─── WRITES — MANAGEMENT ───────────────────────────────────────────────
 
@@ -188,7 +186,6 @@ risks:
       data: data
       cost: free
       visibility: internal
-    acceptable_in_envs: [development, staging, prod]
 
   - id: upstash-redis.modify-database
     label: 'Rename database (Management API)'
@@ -203,7 +200,6 @@ risks:
       data: secret
       cost: free
       visibility: internal
-    acceptable_in_envs: [development, staging, prod]
 
   - id: upstash-redis.read-stats
     label: 'Read usage statistics'
@@ -234,7 +230,6 @@ risks:
       data: data
       cost: free
       visibility: internal
-    acceptable_in_envs: [development, staging, prod]
 
 # Macro-actions (ADR macro-actions-and-trust-levels-prefill-the-policy) : what a
 # mission creator ticks, each at a trust level. Every entry but the fallback

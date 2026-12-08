@@ -4,14 +4,18 @@
  * builds (`envResolverFor(mission resources, serviceLabelOnPath(plugin.paths))` — the exact
  * composition of `evaluateCallForMission` in `@vaubaan/gateway-core`).
  *
+ * No Supabase risk is qualified (risk model §4.4) : a project's staging or prod
+ * is its owner's label, and `preview`, the one service label, qualifies nothing
+ * either. What tells a production project from a staging one is the mission : it
+ * holds labels, each with its own accepted risks and trust levels (§4.7). A
+ * holding is modelled here as the accepted-risk list a call on one of its
+ * projects is decided against.
+ *
  * Pins what the per-slice tests cannot see :
- *   - an env-scoped risk touched on a project the owner did not label, or
- *     labelled outside `acceptable_in_envs`, refuses the call whatever the
- *     mission accepted (listing users on an unlabelled project, bulk row
- *     writes of a migration on prod) ;
- *   - what a mission written from macro-actions at trust levels allows and
- *     refuses, call by call, on a correctly labelled project — none needs the
- *     fallback to do what its macro-actions say.
+ *   - a call touches the unqualified risks on any project, labelled or not, and
+ *     is refused naming the missing ones ;
+ *   - what holdings written from macro-actions at trust levels allow and refuse,
+ *     call by call — none needs the fallback to do what its macro-actions say.
  */
 import { describe, expect, test } from 'vitest';
 
@@ -26,7 +30,7 @@ import { envResolverFor, evaluateCall, policyFromMacroActions } from '@vaubaan/p
 import { supabaseCatalog, supabasePlugin } from '../../src/index.ts';
 
 const { catalog, indexed } = supabaseCatalog;
-/** Through the contract type : Supabase reads no label on the path, so the resource's applies. */
+/** Through the contract type : Supabase reads no label on the path. */
 const plugin: ServicePlugin = supabasePlugin;
 
 const STAGING = 'stagingprojectrefxxx';
@@ -41,26 +45,18 @@ const project = (ref: string, env?: string): Resource => ({
   ...(env === undefined ? {} : { env }),
 });
 
+/** `env` is the service label discovery gives a preview branch, never the owner's. */
 const mission: readonly Resource[] = [
-  project(STAGING, 'staging'),
-  project(PROD, 'prod'),
+  project(STAGING),
+  project(PROD),
   project(PREVIEW, 'preview'),
   project(UNLABELLED),
 ];
 
 const FALLBACK = catalog.risks.find((r) => r.fallback)!.id;
-const ENVS = ['preview', 'staging', 'prod'] as const;
-const qualify = (id: RiskId, env: string): RiskId => id.replace('supabase.', `supabase[${env}].`);
 
-/**
- * Every id a mission could conceivably hold, and some it could not : the
- * whole catalog (fallback included), bare and qualified with each
- * environment — including the forged `supabase[prod].bulk-row-write`.
- */
-const EVERYTHING: readonly RiskId[] = catalog.risks.flatMap((r) => [
-  r.id,
-  ...ENVS.map((env) => qualify(r.id, env)),
-]);
+/** Every id of the catalog, the fallback included. */
+const EVERYTHING: readonly RiskId[] = catalog.risks.map((r) => r.id);
 
 function decide(
   tool: string,
@@ -77,45 +73,46 @@ function decide(
   });
 }
 
-/** The missions the decisions below are made for, written as the creation form writes them. */
-const MISSIONS = {
-  /** Reads, no environment : nothing env-scoped. */
-  'read-only-analyst': policyFromMacroActions(plugin, { query: 'careful' }),
-  /** Everything but administration, on staging only. */
-  'staging-developer': policyFromMacroActions(
-    plugin,
-    {
+const ids = (lines: readonly { risk_id: RiskId }[]): RiskId[] => lines.map((l) => l.risk_id);
+const without = (list: readonly RiskId[], ...out: RiskId[]): RiskId[] =>
+  list.filter((id) => !out.includes(id));
+const IDENTITY_READS: RiskId[] = ['supabase.auth.read-users', 'supabase.read-managed-schemas'];
+
+/**
+ * The holdings the decisions below are made for, written as the creation form
+ * writes them : one accepted-risk list per label a mission holds.
+ */
+const HOLDINGS = {
+  /** Reads at Careful, identities and secrets unticked : the same on every label. */
+  analyst: without(ids(policyFromMacroActions(plugin, { query: 'careful' })), ...IDENTITY_READS),
+  /** Everything but administration on `staging`. */
+  'developer:staging': ids(
+    policyFromMacroActions(plugin, {
       query: 'autonomous',
       'change-data': 'autonomous',
       'change-schema': 'autonomous',
       'ship-functions': 'autonomous',
-    },
-    { envs: ['staging'] },
+    }),
   ),
-  /**
-   * Schema changes on staging and prod, plus the backfills and grants a
-   * migration needs ticked by hand on staging alone. The engine refuses a bulk
-   * row write on prod whatever the mission holds (`acceptable_in_envs`).
-   */
-  'migration-operator': [
-    ...policyFromMacroActions(plugin, { query: 'careful' }),
-    ...policyFromMacroActions(
-      plugin,
-      { 'change-schema': 'trusting' },
-      { envs: ['staging', 'prod'] },
-    ),
-    ...(['supabase[staging].bulk-row-write', 'supabase[staging].db-role-write'] as const).map(
-      (risk_id) => ({
-        risk_id,
-        quota: 50,
-        rate_limit: { max: 10, window_seconds: 60 },
-        gate: 'approval' as const,
-      }),
-    ),
+  /** The same mission's `prod` holding : reads only, identities and secrets unticked. */
+  'developer:prod': without(
+    ids(policyFromMacroActions(plugin, { query: 'autonomous' })),
+    ...IDENTITY_READS,
+  ),
+  /** Schema changes, plus the backfills and grants a migration needs, ticked by hand. */
+  'operator:staging': [
+    'supabase.read-data',
+    ...ids(policyFromMacroActions(plugin, { 'change-schema': 'trusting' })),
+    'supabase.bulk-row-write',
+    'supabase.db-role-write',
   ],
-} as const;
-type MissionName = keyof typeof MISSIONS;
-const missionRisks = (id: MissionName): readonly RiskId[] => MISSIONS[id].map((e) => e.risk_id);
+  /** On `prod`, schema changes alone, behind an approval at Trusting. */
+  'operator:prod': [
+    'supabase.read-data',
+    ...ids(policyFromMacroActions(plugin, { 'change-schema': 'trusting' })),
+  ],
+} as const satisfies Record<string, readonly RiskId[]>;
+type HoldingName = keyof typeof HOLDINGS;
 
 // ─── SQL samples ─────────────────────────────────────────────────────────────
 
@@ -134,43 +131,36 @@ const migration = (ref: string, query: string) =>
   ['supabase__apply_migration', { project_ref: ref, name: 'm', query }] as const;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Unlabelled project — env-scoped operations are refused
+// Labels qualify nothing — the same risks on every project
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('supabase — a project without an environment label', () => {
-  test('listing users is refused with read-data alone', () => {
-    const decision = decide('supabase__list_users', { project_ref: UNLABELLED }, [
-      'supabase.read-data',
-    ]);
-    expect(decision.outcome).toBe('denied');
-    if (decision.outcome !== 'denied') return;
-    expect(decision.missing_risks).toEqual(['supabase.auth.read-users']);
-    expect(decision.covered_risks).toEqual(['supabase.read-data']);
-    expect(decision.hint).toContain('a resource with no environment label');
-  });
-
-  test('listing users is refused whatever the mission holds', () => {
-    for (const [tool, args] of [
-      ['supabase__list_users', { project_ref: UNLABELLED }],
-      ['supabase__get_user', { project_ref: UNLABELLED, user_id: 'u1' }],
-    ] as const) {
-      const decision = decide(tool, args, EVERYTHING);
-      expect(decision.outcome, tool).toBe('denied');
+describe('supabase — a project, labelled or not, touches the unqualified risks', () => {
+  test('listing users touches read-data and auth.read-users, and is refused with read-data alone', () => {
+    for (const ref of [STAGING, PROD, PREVIEW, UNLABELLED]) {
+      const decision = decide('supabase__list_users', { project_ref: ref }, ['supabase.read-data']);
+      expect(decision.outcome, ref).toBe('denied');
       if (decision.outcome !== 'denied') continue;
       expect(decision.missing_risks).toEqual(['supabase.auth.read-users']);
+      expect(decision.covered_risks).toEqual(['supabase.read-data']);
     }
-  });
-
-  test('the same listing is allowed once the project is labelled and the risk accepted there', () => {
     expect(
-      decide('supabase__list_users', { project_ref: STAGING }, [
+      decide('supabase__list_users', { project_ref: UNLABELLED }, [
         'supabase.read-data',
-        'supabase[staging].auth.read-users',
+        'supabase.auth.read-users',
       ]),
     ).toEqual({
       outcome: 'allowed',
-      risks_touched: ['supabase.read-data', 'supabase[staging].auth.read-users'],
+      risks_touched: ['supabase.read-data', 'supabase.auth.read-users'],
     });
+  });
+
+  test('a preview branch carries its service label, which qualifies no risk', () => {
+    expect(
+      decide('supabase__list_users', { project_ref: PREVIEW }, [
+        'supabase.read-data',
+        'supabase.auth.read-users',
+      ]).outcome,
+    ).toBe('allowed');
   });
 
   test.each<[string, Record<string, unknown>]>([
@@ -185,9 +175,14 @@ describe('supabase — a project without an environment label', () => {
     ['supabase__create_sso_provider', { type: 'saml' }],
     ['supabase__deploy_function', { slug: 'fn', entrypoint_path: 'index.ts', files: [] }],
     ['supabase__create_function_secrets', { secrets: [{ name: 'K', value: 'v' }] }],
-  ])('every write is refused, whatever the mission holds : %s', (tool, args) => {
+  ])('a write on an unlabelled project runs once its risks are accepted : %s', (tool, args) => {
     const decision = decide(tool, { ...args, project_ref: UNLABELLED }, EVERYTHING);
-    expect(decision.outcome).toBe('denied');
+    expect(decision.outcome).toBe('allowed');
+    if (decision.outcome !== 'allowed') return;
+    expect(decision.risks_touched).not.toContain(FALLBACK);
+    for (const id of decision.risks_touched) expect(id).not.toMatch(/\[/);
+    const refused = decide(tool, { ...args, project_ref: UNLABELLED }, ['supabase.read-data']);
+    expect(refused.outcome).toBe('denied');
   });
 
   test.each<[string, Record<string, unknown>]>([
@@ -196,7 +191,7 @@ describe('supabase — a project without an environment label', () => {
     ['supabase__execute_sql', { query: 'select 1' }],
     ['supabase__list_buckets', {}],
     ['supabase__get_auth_config', {}],
-  ])('account-scoped reads stay allowed with read-data : %s', (tool, args) => {
+  ])('account-wide reads stay allowed with read-data : %s', (tool, args) => {
     expect(decide(tool, { ...args, project_ref: UNLABELLED }, ['supabase.read-data'])).toEqual({
       outcome: 'allowed',
       risks_touched: ['supabase.read-data'],
@@ -205,18 +200,16 @@ describe('supabase — a project without an environment label', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Prod — bulk row writes are not acceptable at all
+// Bulk writes — touched, never hidden ; held or not per label
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('supabase — bulk row writes on a prod project', () => {
+describe('supabase — bulk writes inside a migration or a bucket delete', () => {
   test('a migration embedding DML is refused with migration-write alone', () => {
-    const decision = decide(...migration(PROD, BACKFILL), ['supabase[prod].migration-write']);
+    const decision = decide(...migration(PROD, BACKFILL), ['supabase.migration-write']);
     expect(decision.outcome).toBe('denied');
     if (decision.outcome !== 'denied') return;
-    expect(decision.missing_risks).toEqual(['supabase[prod].bulk-row-write']);
-    expect(decision.covered_risks).toEqual(['supabase[prod].migration-write']);
-    expect(decision.hint).toContain("a resource labelled 'prod'");
-    expect(decision.hint).toContain('[preview, staging]');
+    expect(decision.missing_risks).toEqual(['supabase.bulk-row-write']);
+    expect(decision.covered_risks).toEqual(['supabase.migration-write']);
   });
 
   test.each<[string, string]>([
@@ -224,48 +217,46 @@ describe('supabase — bulk row writes on a prod project', () => {
     ['a dropped table', DROP_TABLE],
     ['a function body the classifier cannot read', FUNCTION],
     ['dynamic SQL', DYNAMIC],
-  ])('refused whatever the mission holds, a forged prod id included : %s', (_label, query) => {
-    expect(EVERYTHING).toContain('supabase[prod].bulk-row-write');
-    const decision = decide(...migration(PROD, query), EVERYTHING);
+  ])('the prod holding of the operator refuses it : %s', (_label, query) => {
+    const decision = decide(...migration(PROD, query), HOLDINGS['operator:prod']);
     expect(decision.outcome).toBe('denied');
     if (decision.outcome !== 'denied') return;
-    expect(decision.missing_risks).toContain('supabase[prod].bulk-row-write');
+    expect(decision.missing_risks).toContain('supabase.bulk-row-write');
   });
 
-  test('a bucket delete (bulk object cascade) is refused on prod whatever the mission holds', () => {
-    const decision = decide('supabase__delete_bucket', { project_ref: PROD, id: 'b' }, EVERYTHING);
+  test('a bucket delete touches the bulk object cascade', () => {
+    const decision = decide('supabase__delete_bucket', { project_ref: PROD, id: 'b' }, [
+      'supabase.bucket-write',
+    ]);
     expect(decision.outcome).toBe('denied');
     if (decision.outcome !== 'denied') return;
-    expect(decision.missing_risks).toEqual(['supabase[prod].storage.bulk-object-write']);
+    expect(decision.missing_risks).toEqual(['supabase.storage.bulk-object-write']);
   });
 
-  test('a plain DDL migration on prod needs migration-write only', () => {
-    expect(decide(...migration(PROD, DDL), ['supabase[prod].migration-write'])).toEqual({
+  test('a plain DDL migration needs migration-write only', () => {
+    expect(decide(...migration(PROD, DDL), ['supabase.migration-write'])).toEqual({
       outcome: 'allowed',
-      risks_touched: ['supabase[prod].migration-write'],
+      risks_touched: ['supabase.migration-write'],
     });
   });
 
-  test.each(['staging', 'preview'] as const)(
-    'the same DML migration is allowed on a %s project that accepted both risks',
-    (env) => {
-      const ref = env === 'staging' ? STAGING : PREVIEW;
+  test.each([STAGING, PREVIEW])(
+    'the same DML migration is allowed on %s once both risks are accepted',
+    (ref) => {
       expect(
-        decide(...migration(ref, BACKFILL), [
-          `supabase[${env}].migration-write`,
-          `supabase[${env}].bulk-row-write`,
-        ]).outcome,
+        decide(...migration(ref, BACKFILL), ['supabase.migration-write', 'supabase.bulk-row-write'])
+          .outcome,
       ).toBe('allowed');
     },
   );
 
   test('a migration the classifier cannot read needs every db write class', () => {
     const everyClass: RiskId[] = [
-      'supabase[staging].migration-write',
-      'supabase[staging].bulk-row-write',
-      'supabase[staging].policy-write',
-      'supabase[staging].db-role-write',
-      'supabase[staging].extension-write',
+      'supabase.migration-write',
+      'supabase.bulk-row-write',
+      'supabase.policy-write',
+      'supabase.db-role-write',
+      'supabase.extension-write',
     ];
     expect(decide(...migration(STAGING, DYNAMIC), everyClass)).toEqual({
       outcome: 'allowed',
@@ -283,7 +274,7 @@ describe('supabase — bulk row writes on a prod project', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Missions from macro-actions — what each allows and refuses on labelled projects
+// Holdings from macro-actions — what each allows and refuses
 // ─────────────────────────────────────────────────────────────────────────────
 
 type Expected = 'allowed' | 'denied';
@@ -292,8 +283,8 @@ type Row = readonly [label: string, tool: string, args: Record<string, unknown>,
 const on = (ref: string, args: Record<string, unknown> = {}) => ({ project_ref: ref, ...args });
 const sql = (ref: string, query: string) => on(ref, { name: 'm', query });
 
-function expectRows(name: MissionName, rows: readonly Row[]): void {
-  const accepted = missionRisks(name);
+function expectRows(name: HoldingName, rows: readonly Row[]): void {
+  const accepted = HOLDINGS[name];
   for (const [label, tool, args, expected] of rows) {
     const decision = decide(tool, args, accepted);
     expect(decision.outcome, `${name} — ${label}`).toBe(expected);
@@ -303,19 +294,17 @@ function expectRows(name: MissionName, rows: readonly Row[]): void {
   }
 }
 
-describe('supabase missions from macro-actions — decisions on labelled projects', () => {
-  test('no mission carries the fallback or a risk outside its acceptable environments', () => {
-    for (const entries of Object.values(MISSIONS)) {
-      for (const entry of entries) {
-        expect(entry.risk_id).not.toContain('uncategorized');
-        const env = /\[([a-z-]+)\]/.exec(entry.risk_id)?.[1];
-        const risk = catalog.risks.find((r) => qualify(r.id, env ?? '') === entry.risk_id);
-        if (env) expect(risk?.acceptable_in_envs, entry.risk_id).toContain(env);
+describe('supabase holdings from macro-actions — decisions call by call', () => {
+  test('no holding carries the fallback or a qualified id', () => {
+    for (const list of Object.values(HOLDINGS)) {
+      for (const id of list) {
+        expect(id).not.toContain('uncategorized');
+        expect(id).not.toMatch(/\[/);
       }
     }
   });
 
-  test('read-only-analyst : queries and listings on every project, no write, no user listing', () => {
+  test('analyst : queries and listings on every project, no write, no user listing', () => {
     const rows: Row[] = [];
     for (const ref of [STAGING, PROD, PREVIEW, UNLABELLED]) {
       rows.push(
@@ -350,10 +339,10 @@ describe('supabase missions from macro-actions — decisions on labelled project
         ['create_user', 'supabase__create_user', on(ref, { email: 'a@b.c' }), 'denied'],
       );
     }
-    expectRows('read-only-analyst', rows);
+    expectRows('analyst', rows);
   });
 
-  test('staging-developer : development writes on staging, reads everywhere, nothing written elsewhere', () => {
+  test('developer : development writes in its staging holding, reads only in its prod holding', () => {
     const s = STAGING;
     const writes: readonly (readonly [string, string, Record<string, unknown>])[] = [
       ['DDL migration', 'supabase__apply_migration', { name: 'm', query: DDL }],
@@ -398,89 +387,64 @@ describe('supabase missions from macro-actions — decisions on labelled project
       ['get_function_body', 'supabase__get_function_body', { function_slug: 'fn' }],
       ['get_auth_config', 'supabase__get_auth_config', {}],
     ];
-    const rows: Row[] = [
-      ...writes.map(([l, t, a]): Row => [`${l} on staging`, t, on(s, a), 'allowed']),
-      ...writes.map(([l, t, a]): Row => [`${l} on prod`, t, on(PROD, a), 'denied']),
-      ...writes.map(([l, t, a]): Row => [`${l} unlabelled`, t, on(UNLABELLED, a), 'denied']),
-      ...[s, PROD, UNLABELLED].flatMap((ref) =>
-        reads.map(([l, t, a]): Row => [`${l} on ${ref}`, t, on(ref, a), 'allowed']),
-      ),
-      ['list_users on staging', 'supabase__list_users', on(s), 'allowed'],
-      ['get_user on staging', 'supabase__get_user', on(s, { user_id: 'u1' }), 'allowed'],
-      ['list_users on prod', 'supabase__list_users', on(PROD), 'denied'],
-      ['list_users unlabelled', 'supabase__list_users', on(UNLABELLED), 'denied'],
+    expectRows('developer:staging', [
+      ...writes.map(([l, t, a]): Row => [l, t, on(s, a), 'allowed']),
+      ...reads.map(([l, t, a]): Row => [l, t, on(s, a), 'allowed']),
+      ['list_users', 'supabase__list_users', on(s), 'allowed'],
+      ['get_user', 'supabase__get_user', on(s, { user_id: 'u1' }), 'allowed'],
       // Database roles and project-level configuration are `administer`, not ticked.
-      ['grant migration on staging', 'supabase__apply_migration', sql(s, GRANT), 'denied'],
+      ['grant migration', 'supabase__apply_migration', sql(s, GRANT), 'denied'],
       // A new function may carry grants : it needs db-role-write too.
-      ['function migration on staging', 'supabase__apply_migration', sql(s, FUNCTION), 'denied'],
-      ['auth config on staging', 'supabase__update_auth_config', on(s, { config: {} }), 'denied'],
-      [
-        'storage config on staging',
-        'supabase__update_storage_config',
-        on(s, { config: {} }),
-        'denied',
-      ],
-      ['sso on staging', 'supabase__create_sso_provider', on(s, { type: 'saml' }), 'denied'],
-      [
-        'third-party auth on staging',
-        'supabase__create_third_party_auth',
-        on(s, { type: 'oidc' }),
-        'denied',
-      ],
-    ];
-    expectRows('staging-developer', rows);
+      ['function migration', 'supabase__apply_migration', sql(s, FUNCTION), 'denied'],
+      ['auth config', 'supabase__update_auth_config', on(s, { config: {} }), 'denied'],
+      ['storage config', 'supabase__update_storage_config', on(s, { config: {} }), 'denied'],
+      ['sso', 'supabase__create_sso_provider', on(s, { type: 'saml' }), 'denied'],
+      ['third-party auth', 'supabase__create_third_party_auth', on(s, { type: 'oidc' }), 'denied'],
+    ]);
+    expectRows('developer:prod', [
+      ...writes.map(([l, t, a]): Row => [l, t, on(PROD, a), 'denied']),
+      ...reads.map(([l, t, a]): Row => [l, t, on(PROD, a), 'allowed']),
+      ['list_users', 'supabase__list_users', on(PROD), 'denied'],
+    ]);
   });
 
-  test('migration-operator : any migration on staging ; on prod, plain DDL, RLS and extensions only', () => {
-    const rows: Row[] = [
+  test('operator : any migration in its staging holding ; in prod, plain DDL, RLS and extensions only', () => {
+    expectRows('operator:staging', [
       ...[DDL, RLS, BACKFILL, DROP_TABLE, GRANT, EXTENSION, FUNCTION, DYNAMIC].map((query): Row => [
-        `staging: ${query}`,
+        query,
         'supabase__apply_migration',
         sql(STAGING, query),
         'allowed',
       ]),
-      ['prod: DDL', 'supabase__apply_migration', sql(PROD, DDL), 'allowed'],
-      ['prod: RLS', 'supabase__apply_migration', sql(PROD, RLS), 'allowed'],
-      ['prod: extension', 'supabase__apply_migration', sql(PROD, EXTENSION), 'allowed'],
-      ...[BACKFILL, DROP_TABLE, GRANT, FUNCTION, DYNAMIC].map((query): Row => [
-        `prod: ${query}`,
-        'supabase__apply_migration',
-        sql(PROD, query),
-        'denied',
-      ]),
-      ['unlabelled: DDL', 'supabase__apply_migration', sql(UNLABELLED, DDL), 'denied'],
-      ['preview: DDL', 'supabase__apply_migration', sql(PREVIEW, DDL), 'denied'],
-      ...[STAGING, PROD, UNLABELLED].flatMap((ref): Row[] => [
-        [`list_migrations on ${ref}`, 'supabase__list_migrations', on(ref), 'allowed'],
-        [`list_tables on ${ref}`, 'supabase__list_tables', on(ref), 'allowed'],
-        [
-          `execute_sql on ${ref}`,
-          'supabase__execute_sql',
-          on(ref, { query: 'select 1' }),
-          'allowed',
-        ],
-      ]),
+      ['list_migrations', 'supabase__list_migrations', on(STAGING), 'allowed'],
+      ['execute_sql', 'supabase__execute_sql', on(STAGING, { query: 'select 1' }), 'allowed'],
       [
-        'upload on staging',
+        'upload',
         'supabase__upload_object',
         on(STAGING, { bucket: 'b', path: 'p', content_base64: 'AA' }),
         'denied',
       ],
-      [
-        'create_user on staging',
-        'supabase__create_user',
-        on(STAGING, { email: 'a@b.c' }),
+      ['create_user', 'supabase__create_user', on(STAGING, { email: 'a@b.c' }), 'denied'],
+      ['list_users', 'supabase__list_users', on(STAGING), 'denied'],
+    ]);
+    expectRows('operator:prod', [
+      ['DDL', 'supabase__apply_migration', sql(PROD, DDL), 'allowed'],
+      ['RLS', 'supabase__apply_migration', sql(PROD, RLS), 'allowed'],
+      ['extension', 'supabase__apply_migration', sql(PROD, EXTENSION), 'allowed'],
+      ...[BACKFILL, DROP_TABLE, GRANT, FUNCTION, DYNAMIC].map((query): Row => [
+        query,
+        'supabase__apply_migration',
+        sql(PROD, query),
         'denied',
-      ],
-      ['list_users on staging', 'supabase__list_users', on(STAGING), 'denied'],
-    ];
-    expectRows('migration-operator', rows);
+      ]),
+      ['list_tables', 'supabase__list_tables', on(PROD), 'allowed'],
+    ]);
   });
 
-  test('change-schema at Trusting gates what it allows on prod behind an approval', () => {
-    const lines = MISSIONS['migration-operator'];
+  test('change-schema at Trusting gates what it allows behind an approval', () => {
+    const lines = policyFromMacroActions(plugin, { 'change-schema': 'trusting' });
     for (const query of [DDL, RLS]) {
-      const decision = decide(...migration(PROD, query), missionRisks('migration-operator'));
+      const decision = decide(...migration(PROD, query), HOLDINGS['operator:prod']);
       expect(decision.outcome).toBe('allowed');
       if (decision.outcome !== 'allowed') continue;
       for (const id of decision.risks_touched) {
@@ -502,8 +466,8 @@ describe('supabase — SQL reads of the managed schemas', () => {
   const UNKNOWN_FUNCTION = 'select public.export_everything()';
   const APPLICATION = 'select id, title from public.todo';
 
-  test('the read-only analyst reads application tables, never auth, vault or an unread query', () => {
-    const analyst = missionRisks('read-only-analyst');
+  test('the analyst reads application tables, never auth, vault or an unread query', () => {
+    const analyst = HOLDINGS.analyst;
     for (const ref of [STAGING, PROD, PREVIEW, UNLABELLED]) {
       expect(decide(...sql(ref, APPLICATION), analyst).outcome, ref).toBe('allowed');
     }
@@ -511,7 +475,7 @@ describe('supabase — SQL reads of the managed schemas', () => {
       const decision = decide(...sql(STAGING, query), analyst);
       expect(decision.outcome, query).toBe('denied');
       if (decision.outcome !== 'denied') continue;
-      expect(decision.missing_risks, query).toEqual(['supabase[staging].read-managed-schemas']);
+      expect(decision.missing_risks, query).toEqual(['supabase.read-managed-schemas']);
       expect(decision.covered_risks, query).toEqual(['supabase.read-data']);
     }
   });
@@ -522,35 +486,24 @@ describe('supabase — SQL reads of the managed schemas', () => {
     }
   });
 
-  test('accepted for an environment, it passes there and nowhere else', () => {
-    const accepted: readonly RiskId[] = [
-      'supabase.read-data',
-      'supabase[staging].read-managed-schemas',
-    ];
-    expect(decide(...sql(STAGING, AUTH_USERS), accepted).outcome).toBe('allowed');
-    expect(decide(...sql(PROD, AUTH_USERS), accepted).outcome).toBe('denied');
-    expect(decide(...sql(PREVIEW, AUTH_USERS), accepted).outcome).toBe('denied');
-  });
-
-  test('on an unlabelled project it is refused whatever the mission holds', () => {
-    for (const query of [AUTH_USERS, UNKNOWN_FUNCTION]) {
-      const decision = decide(...sql(UNLABELLED, query), EVERYTHING);
-      expect(decision.outcome, query).toBe('denied');
-      if (decision.outcome !== 'denied') continue;
-      expect(decision.hint).toContain('a resource with no environment label');
+  test('accepted, it passes on any project, labelled or not', () => {
+    const accepted: readonly RiskId[] = ['supabase.read-data', 'supabase.read-managed-schemas'];
+    for (const ref of [STAGING, PROD, PREVIEW, UNLABELLED]) {
+      expect(decide(...sql(ref, AUTH_USERS), accepted).outcome, ref).toBe('allowed');
     }
   });
 
-  test('query reaches them only in the environments of the mission ; without one, nobody does', () => {
-    const developer = missionRisks('staging-developer');
+  test('the developer reaches them in its staging holding only', () => {
     for (const query of [AUTH_USERS, UNKNOWN_FUNCTION]) {
-      expect(decide(...sql(STAGING, query), developer).outcome, `staging ${query}`).toBe('allowed');
-      expect(decide(...sql(PROD, query), developer).outcome, `prod ${query}`).toBe('denied');
+      expect(decide(...sql(STAGING, query), HOLDINGS['developer:staging']).outcome, query).toBe(
+        'allowed',
+      );
+      expect(decide(...sql(PROD, query), HOLDINGS['developer:prod']).outcome, query).toBe('denied');
     }
-    expect(decide(...sql(PROD, APPLICATION), developer).outcome).toBe('allowed');
-    const operator = missionRisks('migration-operator');
-    expect(decide(...sql(STAGING, AUTH_USERS), operator).outcome).toBe('denied');
-    expect(decide(...sql(PROD, AUTH_USERS), operator).outcome).toBe('denied');
-    expect(decide(...sql(PROD, APPLICATION), operator).outcome).toBe('allowed');
+    expect(decide(...sql(PROD, APPLICATION), HOLDINGS['developer:prod']).outcome).toBe('allowed');
+    expect(decide(...sql(STAGING, AUTH_USERS), HOLDINGS['operator:staging']).outcome).toBe(
+      'denied',
+    );
+    expect(decide(...sql(PROD, APPLICATION), HOLDINGS['operator:prod']).outcome).toBe('allowed');
   });
 });

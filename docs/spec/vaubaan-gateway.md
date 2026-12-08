@@ -31,6 +31,11 @@ status: draft
 > 2026-11-22 — the vision speaks to one person first, then the team, with the promise, its three
 > pillars and the moments that decide adoption, from the product research (owner decisions of
 > 2026-11-19 and 2026-11-20; §1).
+>
+> 2026-12-07 — levels, labels and rules replace environments, the default environment and resource
+> sets (§0; ADR
+> [a-plugin-declares-levels-labels-and-rule-names-on-its-paths](../decisions/a-plugin-declares-levels-labels-and-rule-names-on-its-paths.md),
+> proposed).
 
 ## 0. Vocabulary
 
@@ -104,8 +109,15 @@ in the interface, the code, the store and the protocol:
   a group they belong to.
 - **Owner** — the principal an account belongs to: the user who connected it, or a group they
   transferred it to, every member of which is then an owner. Only an owner shares, reconnects,
-  transfers or revokes the account, and labels its resources.
-- **Resource** — one thing reachable through an account (a repository, a database project…).
+  transfers or revokes the account, labels its resources and writes its rules.
+- **Level** — a level of a service's paths, named with the service's word (repository, branch,
+  project, zone, mailbox), from the top down, as its plugin declares them. No generic word stands
+  in for the service's on screen: neither "plane" nor "resource".
+- **Grant** — the levels a mission ticks on an account (a GitHub account's branches, a hosting
+  platform's projects), declared by the plugin. A picker's title names them in the service's word
+  ("Which branches may the agent touch?").
+- **Resource** — one item an account reaches at one of its levels (a repository, a branch, a
+  project…), shown with the service's word.
   Discovered by the plugin when the account is connected, on demand, right after a gateway call that created one
   (the plugin declares which calls create; the refresh never delays the answer), right after a call
   that listed resources the account may not know yet (a project's preview branches; the plugin
@@ -114,25 +126,34 @@ in the interface, the code, the store and the protocol:
   a page shows it and its last refresh is older than 15 minutes. The same refresh asks the service
   again what the key may do and until when. Nobody needs to press "Refresh"; it stays, small, for
   right after a key's scope was changed at the service. A refresh that changed nothing leaves no
-  trace in the record. The
-  owner labels each with an **environment** (`prod`, `staging`…) and may give the account a
-  **default environment**, carried by every resource without its own label, later ones included; a
-  resource's own label wins; setting or clearing the default is an audited owner act. Where the
-  service itself decides the environment, the plugin sets the label at discovery and the owner
-  cannot change it: a project's preview branch is `preview`
-  ([preview-branches-are-discovered-resources](../decisions/preview-branches-are-discovered-resources.md)).
-  Environment-qualified `RiskId`s resolve against the label of the resource a call touches (or,
-  where the environment lives in the arguments, the plugin derives it). An environment-scoped risk
-  on a resource with no label, or a label outside the risk's environments, is refused. The owner may
+  trace in the record. The owner may
   rename or hide a resource; a refresh keeps names, labels and hidden marks, and marks stale what
   discovery no longer returns. A plugin may discover a resource hidden when the credential most
   likely cannot act on it (a public repository outside a token's grant); once the owner hides or
   shows it, the owner's choice stays. "Every resource known" excludes hidden and stale ones; selecting a
   stale one is refused at issuance.
-- **Environment** — a label the owner gives a resource (`prod`, `staging`…), a lowercase slug, or
-  the account's default environment for resources without their own. An env-scoped risk is
-  accepted per environment and resolved, per slice, from the call or the resources it names
-  ([gateway-risk-model](./gateway-risk-model.md) §4.4, §6).
+- **Label** — a name given to items at a level: a **service label** or a **user label**. A
+  mission may hold a label "now and later": a call's path is matched against it when the call is
+  made, so a new item with the label is covered and an item relabelled out of it no longer is
+  ([gateway-risk-model](./gateway-risk-model.md) §4.7).
+- **Service label** — a word that exists at the service with an effect there: production, preview
+  and development on a hosting platform that deploys to them; preview on a database platform's
+  preview branch; test and live at a payment service, read from the key's mode. Its plugin declares it with its
+  effect, and reads it from the call's path or gives it at discovery; the owner cannot change it.
+  Only a service label qualifies a risk of a risk catalog
+  ([gateway-risk-model](./gateway-risk-model.md) §4.4).
+- **User label** — a label the owner gives at a level its plugin declares, to every item matching a
+  pattern (on the item's identifier or name) or by hand to the items they tick; the editor reads
+  the result back ("customer = web, by hand") before saving. User labels add to the service's, on
+  every plugin; no other label is shown than these two kinds.
+- **Rule** — "Never in the same mission": two labels of one account a mission may not hold
+  together, written by the owner on the levels its plugin declares a rule may name, and read back
+  in plain words with what it touches today. Checked when a mission is saved, by the server
+  whatever the client, and again at each call. A new rule that existing missions break lists
+  them and asks what to do; no mission is changed silently.
+- **Suggestion** — a label or a rule the plugin proposes (a label from GitHub's branch protection,
+  a hosting platform's rule keeping production and preview apart), shown for the owner to add or ignore, never applied. Nothing is labelled or ruled
+  in advance.
 - **Share** — whoever holds an account gives a target (user or group) the whole account: the
   target may accept in their missions anything the owner may, and share it further, but nothing
   else of the account's management (reconnect, transfer, disconnect). A share carries no list; it
@@ -143,8 +164,9 @@ in the interface, the code, the store and the protocol:
 **Missions**
 
 - **Mission** — a named objective for which a user issues a token. Carries one or more accounts
-  and, within each, the resources it may touch, a closed set of accepted risks, a budget, an
-  optional recurrence and an optional expiry. A mission does not expire unless its creator sets an
+  and, within each, what it holds at the account's grant: labels ("every preview, now and later")
+  or items named one by one, each with its macro-actions at their trust levels; a closed set of
+  accepted risks, a budget, an optional recurrence and an optional expiry. A mission does not expire unless its creator sets an
   expiry. Its name is at most 120 characters; a recurring period lasts 60 seconds to 366 days.
 - **Mission member** — a user the creator gave access to the mission, to work on it under their own
   name, as it is: reads it, manages their own token, may leave; cannot change it, answer its
@@ -172,7 +194,9 @@ in the interface, the code, the store and the protocol:
   grants nothing, is bounded by the creator's authority, and only the explicit lines it wrote reach
   the token. Every account also offers the built-in expansion **"Everything I hold on this
   account"** (`everything-i-hold`, §3.2).
-- **Trust level** — how far a creator trusts an agent with one ticked macro-action: **Careful**
+- **Trust level** — how far a creator trusts an agent with one ticked macro-action, on one label
+  or list of items the mission holds, service and user labels alike ("runs freely on staging, ask
+  me first on production"): **Careful**
   (the default), **Trusting** or **Autonomous**. It pre-fills the gate of each of its risks from
   the risk's row and multiplies their base budget ×1, ×3, ×10
   ([gateway-risk-model](./gateway-risk-model.md) §4.6). It grants nothing; the mission keeps it
@@ -246,7 +270,8 @@ its own words; §4.2, §4.4 and §7 use them:
 | OAuth client; Reference                          | the OAuth client the instance registers at a service; the reference of each plugin |
 | stopped; without an owner; needs reconnecting    | `revoked`; `orphaned`, `unowned`; `expired` (of an account)                        |
 | setup kit                                        | bootstrap kit                                                                      |
-| mission, macro-action, resource, environment     | the same                                                                           |
+| the service's word (repository, branch, project) | resource; the level it sits at                                                     |
+| mission, macro-action, label, rule               | the same                                                                           |
 
 Page paths follow the interface's words (`/accounts`, `/waiting`, `/activity`, `/reference`,
 `/settings`); protocol paths do not move (the MCP door, the git remote, the request URL a refusal

@@ -12,6 +12,13 @@
 # Adding a risk : append an entry, bump `catalog_version`, update `catalog_date`.
 # Removing or renaming a risk : forbidden — mark it `deprecated: true` and
 # point `replaced_by` at its successor, so existing missions keep working.
+#
+# Qualifying a risk (`acceptable_in_envs`, `vector_overrides`) : only by a
+# service label your `paths.ts` declares, a word the service itself has with an
+# effect (Vercel's `preview`, Stripe's `live`). Never by staging or prod where
+# the service has no such word : those are the owner's labels, and a mission
+# sets its trust levels per label instead (spec §4.4). A qualifier that is no
+# service label is dropped when a host loads the plugin.
 
 # catalog_version 2 (2026-10-30) : macro-actions, each entry with its base
 # budget (ADR macro-actions-and-trust-levels-prefill-the-policy). No risk,
@@ -22,9 +29,13 @@
 # no risk, pattern or macro-action changed.
 # catalog_version 5 (2026-11-13) : the persistence axis is retired (spec §4.2) ;
 # no risk, pattern or macro-action changed.
+# catalog_version 6 (2026-12-08) : a risk is qualified only by a service label
+# (labels, migration 0048) ; the
+# widget writes lose `acceptable_in_envs` (staging, prod) and carry the vector
+# they had on prod. No pattern or macro-action changed.
 service: template
-catalog_version: 5
-catalog_date: 2026-11-13
+catalog_version: 6
+catalog_date: 2026-12-08
 
 risks:
   - id: template.read-widgets
@@ -43,20 +54,10 @@ risks:
   - id: template.widget-write
     label: 'Create or modify a widget'
     reason: >-
-      Reversible on staging ; on prod the change is visible to customers
-      until reverted, hence the per-env vector override.
+      Visible to customers until reverted when the workspace is in
+      production : read as such, whatever the workspace is.
     matches: 'template.workspace[**].widget[**].W'
-    acceptable_in_envs: [staging, prod]
-    vector:
-      reversibility: reversible
-      blast: single
-      data: data
-      cost: free
-      visibility: team
-    vector_overrides:
-      prod:
-        reversibility: costly
-        visibility: public
+    vector: { reversibility: costly, blast: single, data: data, cost: free, visibility: public }
 
   # A destructive operation gets its own entry through a verb leaf of the
   # data model (`delete`). The pattern of `widget-write` above, `widget[**].W`,
@@ -69,16 +70,8 @@ risks:
       A deleted widget cannot be restored. Kept apart from other writes so a
       mission can modify widgets without being able to remove them.
     matches: 'template.workspace[**].widget[**].delete.W'
-    acceptable_in_envs: [staging, prod]
     vector:
-      reversibility: irreversible
-      blast: single
-      data: data
-      cost: free
-      visibility: team
-    vector_overrides:
-      prod:
-        visibility: public
+      { reversibility: irreversible, blast: single, data: data, cost: free, visibility: public }
 
   # Fallback — must exist, exactly once. It is touched only by writes no
   # other entry covers, so it belongs to no macro-action. Seen in
@@ -119,8 +112,8 @@ macro_actions:
     label: 'Write'
     description: 'Create, modify and delete widgets.'
     narrative: >-
-      Creating and changing widgets, on staging freely and on prod where customers see the
-      change until it is reverted. Deleting a widget is a permission of its own because a
+      Creating and changing widgets; in production customers see the change until it is
+      reverted. Deleting a widget is a permission of its own because a
       deleted widget cannot be restored.
     entries:
       - risk_id: template.widget-write

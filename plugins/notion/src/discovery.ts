@@ -14,9 +14,9 @@
  * Discovery also compares Notion's live tool list with the model and logs
  * the differences.
  *
- * A teamspace joined later appears at the next discovery, and joins the
- * mission sets that take future resources (ADR
- * resource-set-is-one-environment-with-optional-future-resources).
+ * A teamspace joined later appears at the next discovery, and is covered by
+ * a mission holding, now and later, a label it carries (ADR
+ * a-plugin-declares-levels-labels-and-rule-names-on-its-paths).
  */
 
 import {

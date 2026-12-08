@@ -5,7 +5,7 @@
  *        docs/spec/vaubaan-gateway.md §10 ("a classification error is a security hole").
  *
  * Pure : no IO, no credential, no `Date`. Slices are rooted at the mission
- * resources so the default `resourceEnvResolver` qualifies env-scoped risks :
+ * resources, so a call reaches the domain or segment it names :
  *
  *   single send                domain[<from domain>].to-zone[Z].W
  *   batch send                 the same per from domain + .recipient-count[batch].W
@@ -37,11 +37,9 @@
  *      was computed from `from`, `to`, `cc` and `bcc` alone.
  *
  * The classifier states what a call does ; whether that is acceptable *here*
- * is the engine's decision. An `external-unbounded` send is classified as
- * such on every domain, and `evaluateCall` refuses it where the catalog's
- * `acceptable_in_envs` excludes the domain's label (or the domain has none) :
- * the environment list lives in the catalog only, and the refusal reaches the
- * audit log with the risk id.
+ * is the mission's decision. An `external-unbounded` send is classified as
+ * such on every domain, and the mission accepts it, or not, per label or
+ * domain it holds : the refusal reaches the audit log with the risk id.
  *
  * Identifiers from the arguments go through one grammar per kind
  * (`resources.ts` : `pathIdent` for an id, `contactSelector` for a contact id

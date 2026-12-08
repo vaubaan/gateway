@@ -128,17 +128,12 @@ describe('template plugin — structural kit', () => {
   // A mission is composed by ticking macro-actions at a trust level (ADR
   // macro-actions-and-trust-levels-prefill-the-policy) ; `policyFromMacroActions`
   // writes the explicit lines the creation form would.
-  test('macro-actions : read runs freely ; at Careful, prod writes ask first', () => {
-    const policy = policyFromMacroActions(
-      templatePlugin,
-      { read: 'careful', write: 'careful' },
-      { envs: ['staging', 'prod'] },
-    );
+  test('macro-actions : read runs freely ; at Careful, writes ask first', () => {
+    const policy = policyFromMacroActions(templatePlugin, { read: 'careful', write: 'careful' });
     const gates = Object.fromEntries(policy.map((line) => [line.risk_id, line.gate]));
     expect(gates).toMatchObject({
       'template.read-widgets': 'auto',
-      'template[staging].widget-write': 'auto',
-      'template[prod].widget-write': 'approval',
+      'template.widget-write': 'approval',
     });
     expect(Object.keys(gates)).not.toContain(`${SERVICE_ID}.uncategorized-write`);
   });

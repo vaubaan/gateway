@@ -8,13 +8,13 @@
  * `stripe.account[<ref>].mode[<mode>]` where `<ref>` is the mission resource
  * the call targets (`acct_123/live`) and `<mode>` its test/live mode. The
  * default `resourceEnvResolver` finds the ref as the first ident segment and
- * qualifies env-scoped risks (`stripe[live].refund-create`).
+ * qualifies label-scoped risks by the mode's service label (`stripe[live].refund-create`).
  *
  * Stripe-specific conventions :
  *
  *   1. **Mode comes from the resource, never from an argument.** A key is
  *      pinned to one mode and the namespaces are disjoint upstream. A
- *      resource whose mode cannot be read, or whose environment label is not
+ *      resource whose mode cannot be read, or whose service label is not
  *      that mode, is refused : the risk qualifier (label) and the API key
  *      (mode) must be the same fact.
  *   2. **Only declared arguments.** An argument the tool's schema does not
@@ -84,7 +84,7 @@ function rootOf(resource: Resource): readonly SliceSegment[] | { readonly denied
   if (!mode) return { denied: `account: cannot determine the test/live mode of '${resource.ref}'` };
   if (resource.env !== mode) {
     return {
-      denied: `account: '${resource.ref}' is a ${mode}-mode resource but its environment label is not '${mode}'`,
+      denied: `account: '${resource.ref}' is a ${mode}-mode resource but its service label is not '${mode}'`,
     };
   }
   return [name('account'), ident(resource.ref), name('mode'), ident(mode)];

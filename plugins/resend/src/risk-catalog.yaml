@@ -21,10 +21,9 @@
 # write never touches `segment-write`, and a broadcast send never touches
 # `broadcast-draft`.
 #
-# Only `send-email-external-unbounded` is env-scoped : the owner labels domain
-# resources with free-form environments, and a call touching that risk on a
-# domain labelled anything but `staging` / `dev`, or not labelled, is refused
-# whatever the mission accepted. The fallback is in no macro-action :
+# No risk is qualified : Resend has no service label (spec §4.4), and the
+# owner's labels on domains are what a mission holds, each with its own trust
+# levels. The fallback is in no macro-action :
 # the engine counts it only when no specific risk matched, and no tool of
 # this plugin emits a slice that reaches it.
 #
@@ -41,9 +40,13 @@
 # no risk, pattern or macro-action changed.
 # catalog_version 8 (2026-11-13) : the persistence axis is retired (spec §4.2) ;
 # no risk, pattern or macro-action changed.
+# catalog_version 9 (2026-12-08) : a risk is qualified only by a service label
+# (labels, migration 0048) ; `send-email-external-unbounded`
+# loses `acceptable_in_envs` (staging, dev) and is one risk, irreversible, which
+# Careful leaves out. No pattern or macro-action changed.
 service: resend
-catalog_version: 8
-catalog_date: 2026-11-13
+catalog_version: 9
+catalog_date: 2026-12-08
 
 risks:
   # ─── READS ─────────────────────────────────────────────────────────────
@@ -155,9 +158,9 @@ risks:
       At least one recipient matches neither internal_domains nor the
       allowlists. Cardinal exfiltration vector : an agent could put sensitive
       data in the body and send it to an attacker-controlled address,
-      irreversibly. Acceptable only on domains labelled staging or dev.
+      irreversibly. Once acceptable only on domains labelled staging or dev :
+      a mission ticks it on the labels of such domains alone.
     matches: 'resend.domain[*].to-zone[external-unbounded].W'
-    acceptable_in_envs: [staging, dev]
     vector:
       reversibility: irreversible
       blast: single

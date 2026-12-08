@@ -4,8 +4,8 @@
  * Spec : docs/spec/gateway-risk-model.md §2.
  * Handbook : docs/handbook/services/supabase.md.
  *
- * A Supabase project (`project_ref`, the resource the owner labels with an
- * environment) federates four heterogeneous sub-systems : Postgres (`db`),
+ * A Supabase project (`project_ref`, the item the owner labels and a mission
+ * holds) federates four heterogeneous sub-systems : Postgres (`db`),
  * object storage (`storage`), GoTrue (`auth`) and Edge Functions
  * (`functions`). Each plane declares its entities with their containment
  * parent and the cardinalities a slice may name. Every `matches` pattern of

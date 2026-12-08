@@ -11,8 +11,9 @@
  *   - a single-variable write touches `upsert-variable` alone, so the
  *     developer mission can actually write variables ; only the "replace
  *     all variables" case touches `bulk-variables-replace` ;
- *   - an env-scoped risk touched on a project whose label is absent or
- *     outside `acceptable_in_envs` refuses the call — it is never dropped ;
+ *   - no risk is qualified : Railway has no service label, so the owner's
+ *     labels on a project (`prod`, `staging`…) are what a mission holds, each
+ *     holding with its own accepted risks (risk model §4.4, §4.7) ;
  *   - `environmentId` must belong to the project the call is classified on.
  */
 import { describe, expect, test } from 'vitest';
@@ -30,13 +31,12 @@ const SERVICE = '00000000-0000-4000-8000-00000000000a';
 const ENV_ID = '00000000-0000-4000-8000-0000000000e1';
 const OTHER_ENV_ID = '00000000-0000-4000-8000-0000000000e2';
 
-/** The Railway project of the mission, labelled by its owner (or not). */
-function project(env?: string): Resource {
+/** The Railway project of the mission : no service label, whatever its owner calls it. */
+function project(): Resource {
   return {
     service: 'railway',
     ref: PROJECT,
     displayName: 'api',
-    ...(env === undefined ? {} : { env }),
     metadata: {
       services: [{ id: SERVICE, name: 'api' }],
       environments: [{ id: ENV_ID, name: 'main' }],
@@ -46,20 +46,19 @@ function project(env?: string): Resource {
 
 const catalog = new PluginRegistry([railwayPlugin]).catalogOf(railwayPlugin.id);
 
-const ENVS = ['dev', 'preview', 'staging', 'prod'];
-
 /**
- * The accepted risks of three missions a creator composes (risk model §4.6) :
+ * The accepted risks of the holdings a creator composes (risk model §4.6, §4.7) :
  * `read-only` ticks Watch ; `developer` ticks Watch, Deploy and Configure at
- * Careful and unticks the prod variable values in the advanced view ;
- * `operator` ticks every macro-action at Trusting and unticks the Railway
- * agent. Careful leaves `bulk-variables-replace` out (irreversible).
+ * Careful ; `developer-prod`, the same mission's holding of the owner's `prod`
+ * label, unticks the variable values in the advanced view ; `operator` ticks
+ * every macro-action at Trusting and unticks the Railway agent. Careful leaves
+ * `bulk-variables-replace` out (irreversible).
  */
+const developer = risksOf({ watch: 'careful', deploy: 'careful', configure: 'careful' });
 const MISSIONS: Readonly<Record<string, readonly string[]>> = {
   'read-only': risksOf({ watch: 'careful' }),
-  developer: risksOf({ watch: 'careful', deploy: 'careful', configure: 'careful' }).filter(
-    (id) => id !== 'railway[prod].read-variables',
-  ),
+  developer,
+  'developer-prod': developer.filter((id) => id !== 'railway.read-variables'),
   operator: risksOf({
     watch: 'trusting',
     deploy: 'trusting',
@@ -69,7 +68,7 @@ const MISSIONS: Readonly<Record<string, readonly string[]>> = {
 };
 
 function risksOf(trustLevels: Parameters<typeof policyFromMacroActions>[1]): string[] {
-  return policyFromMacroActions(railwayPlugin, trustLevels, { envs: ENVS }).map((e) => e.risk_id);
+  return policyFromMacroActions(railwayPlugin, trustLevels).map((e) => e.risk_id);
 }
 
 function missionRisks(id: string): readonly string[] {
@@ -118,38 +117,38 @@ const CALLS = {
 type CallName = keyof typeof CALLS;
 const CALL_NAMES = Object.keys(CALLS) as CallName[];
 
-function run(call: CallName, env: string | undefined, accepted: readonly string[]): string {
+function run(call: CallName, accepted: readonly string[]): string {
   const [tool, args] = CALLS[call];
-  return outcome(decide(tool, args, [project(env)], accepted));
+  return outcome(decide(tool, args, [project()], accepted));
 }
 
-/** The decision of every sample call for one accepted set, on a project labelled `env`. */
-function runAll(env: string | undefined, accepted: readonly string[]): Record<string, string> {
-  return Object.fromEntries(CALL_NAMES.map((call) => [call, run(call, env, accepted)]));
+/** The decision of every sample call for one accepted set. */
+function runAll(accepted: readonly string[]): Record<string, string> {
+  return Object.fromEntries(CALL_NAMES.map((call) => [call, run(call, accepted)]));
 }
 
 // ─── Variable writes : one variable is not "replace them all" ───────────────
 
 describe('railway variable writes — risks touched', () => {
-  const everyVariableRisk = ['railway[staging].upsert-variable', 'railway.bulk-variables-replace'];
+  const everyVariableRisk = ['railway.upsert-variable', 'railway.bulk-variables-replace'];
 
   function touched(call: CallName): readonly string[] {
     const [tool, args] = CALLS[call];
-    const verdict = decide(tool, args, [project('staging')], everyVariableRisk);
+    const verdict = decide(tool, args, [project()], everyVariableRisk);
     if (verdict.outcome !== 'allowed') throw new Error(`expected allow, got ${outcome(verdict)}`);
     return verdict.risks_touched;
   }
 
   test('upsert-variable touches upsert-variable alone', () => {
-    expect(touched('upsertVariable')).toEqual(['railway[staging].upsert-variable']);
+    expect(touched('upsertVariable')).toEqual(['railway.upsert-variable']);
   });
 
   test('delete-variable touches upsert-variable alone', () => {
-    expect(touched('deleteVariable')).toEqual(['railway[staging].upsert-variable']);
+    expect(touched('deleteVariable')).toEqual(['railway.upsert-variable']);
   });
 
   test('upsert-variables without replace touches upsert-variable alone', () => {
-    expect(touched('upsertVariables')).toEqual(['railway[staging].upsert-variable']);
+    expect(touched('upsertVariables')).toEqual(['railway.upsert-variable']);
   });
 
   test('upsert-variables with replace: true also touches bulk-variables-replace', () => {
@@ -165,8 +164,8 @@ describe('railway variable writes — risks touched', () => {
     const verdict = decide(
       'railway__upsert-variables',
       { ...target, ...extra },
-      [project('staging')],
-      ['railway[staging].upsert-variable'],
+      [project()],
+      ['railway.upsert-variable'],
     );
     expect(outcome(verdict)).toBe('deny: railway.bulk-variables-replace');
   });
@@ -174,7 +173,7 @@ describe('railway variable writes — risks touched', () => {
   test('a single-variable write without a name is refused by the classifier', () => {
     for (const tool of ['railway__upsert-variable', 'railway__delete-variable']) {
       for (const name of [undefined, '']) {
-        const verdict = decide(tool, { ...target, name }, [project('staging')], everyVariableRisk);
+        const verdict = decide(tool, { ...target, name }, [project()], everyVariableRisk);
         expect(outcome(verdict)).toBe('classify-denied: name: required.');
       }
     }
@@ -185,51 +184,30 @@ describe('railway variable writes — risks touched', () => {
 
 describe('railway missions — decision per call', () => {
   test('read-only : reads of account, runtime and logs ; nothing else', () => {
-    expect(runAll('staging', missionRisks('read-only'))).toEqual({
+    expect(runAll(missionRisks('read-only'))).toEqual({
       whoami: 'allow',
       listServices: 'allow',
       getLogs: 'allow',
-      listVariables: 'deny: railway[staging].read-variables',
-      redeploy: 'deny: railway[staging].deploy',
-      acceptDeploy: 'deny: railway[staging].deploy',
-      upsertVariable: 'deny: railway[staging].upsert-variable',
-      deleteVariable: 'deny: railway[staging].upsert-variable',
-      upsertVariables: 'deny: railway[staging].upsert-variable',
-      replaceVariables: 'deny: railway.bulk-variables-replace, railway[staging].upsert-variable',
+      listVariables: 'deny: railway.read-variables',
+      redeploy: 'deny: railway.deploy',
+      acceptDeploy: 'deny: railway.deploy',
+      upsertVariable: 'deny: railway.upsert-variable',
+      deleteVariable: 'deny: railway.upsert-variable',
+      upsertVariables: 'deny: railway.upsert-variable',
+      replaceVariables: 'deny: railway.bulk-variables-replace, railway.upsert-variable',
       createProject: 'deny: railway.create-project',
       agent:
         'deny: railway.agent-action, railway.bulk-variables-replace, ' +
-        'railway[staging].deploy, railway[staging].upsert-variable',
+        'railway.deploy, railway.upsert-variable',
     });
   });
 
-  test.each(['dev', 'preview', 'staging'])(
-    'developer on a %s project : deploys and single-variable writes, no destructive replace',
-    (env) => {
-      expect(runAll(env, missionRisks('developer'))).toEqual({
-        whoami: 'allow',
-        listServices: 'allow',
-        getLogs: 'allow',
-        listVariables: 'allow',
-        redeploy: 'allow',
-        acceptDeploy: 'allow',
-        upsertVariable: 'allow',
-        deleteVariable: 'allow',
-        upsertVariables: 'allow',
-        replaceVariables: 'deny: railway.bulk-variables-replace',
-        createProject: 'deny: railway.create-project',
-        agent: 'deny: railway.agent-action, railway.bulk-variables-replace',
-      });
-    },
-  );
-
-  test('developer on a prod project : no variable values ; writes pass the risk step', () => {
-    // The `approval` gate of the prod entries is applied after this step, by the gateway.
-    expect(runAll('prod', missionRisks('developer'))).toEqual({
+  test('developer : deploys and single-variable writes, no destructive replace', () => {
+    expect(runAll(missionRisks('developer'))).toEqual({
       whoami: 'allow',
       listServices: 'allow',
       getLogs: 'allow',
-      listVariables: 'deny: railway[prod].read-variables',
+      listVariables: 'allow',
       redeploy: 'allow',
       acceptDeploy: 'allow',
       upsertVariable: 'allow',
@@ -241,30 +219,45 @@ describe('railway missions — decision per call', () => {
     });
   });
 
-  test.each(['dev', 'preview', 'staging', 'prod'])(
-    'operator on a %s project : everything but the agent meta-tool',
-    (env) => {
-      expect(runAll(env, missionRisks('operator'))).toEqual({
-        whoami: 'allow',
-        listServices: 'allow',
-        getLogs: 'allow',
-        listVariables: 'allow',
-        redeploy: 'allow',
-        acceptDeploy: 'allow',
-        upsertVariable: 'allow',
-        deleteVariable: 'allow',
-        upsertVariables: 'allow',
-        replaceVariables: 'allow',
-        createProject: 'allow',
-        agent: 'deny: railway.agent-action',
-      });
-    },
-  );
+  test('developer on its prod holding : no variable values ; writes pass the risk step', () => {
+    // The `approval` gate the holding sets is applied after this step, by the gateway.
+    expect(runAll(missionRisks('developer-prod'))).toEqual({
+      whoami: 'allow',
+      listServices: 'allow',
+      getLogs: 'allow',
+      listVariables: 'deny: railway.read-variables',
+      redeploy: 'allow',
+      acceptDeploy: 'allow',
+      upsertVariable: 'allow',
+      deleteVariable: 'allow',
+      upsertVariables: 'allow',
+      replaceVariables: 'deny: railway.bulk-variables-replace',
+      createProject: 'deny: railway.create-project',
+      agent: 'deny: railway.agent-action, railway.bulk-variables-replace',
+    });
+  });
+
+  test('operator : everything but the agent meta-tool', () => {
+    expect(runAll(missionRisks('operator'))).toEqual({
+      whoami: 'allow',
+      listServices: 'allow',
+      getLogs: 'allow',
+      listVariables: 'allow',
+      redeploy: 'allow',
+      acceptDeploy: 'allow',
+      upsertVariable: 'allow',
+      deleteVariable: 'allow',
+      upsertVariables: 'allow',
+      replaceVariables: 'allow',
+      createProject: 'allow',
+      agent: 'deny: railway.agent-action',
+    });
+  });
 
   test('railway-agent needs agent-action on top of every write risk it could take', () => {
     const accepted = [...missionRisks('operator'), 'railway.agent-action'];
-    expect(run('agent', 'staging', accepted)).toBe('allow');
-    expect(run('agent', 'staging', [...missionRisks('developer'), 'railway.agent-action'])).toBe(
+    expect(run('agent', accepted)).toBe('allow');
+    expect(run('agent', [...missionRisks('developer'), 'railway.agent-action'])).toBe(
       'deny: railway.bulk-variables-replace',
     );
   });
@@ -283,61 +276,31 @@ describe('railway missions — decision per call', () => {
   });
 });
 
-// ─── Env-scoped risks outside their environments refuse the call ────────────
+// ─── No qualifier : the owner's label on a project changes no risk ──────────
 
-describe('railway env-scoped risks — a label is required', () => {
-  /** Every id a mission could hold : the catalog ids and their qualified forms. */
-  const everything = [...railwayPlugin.catalog.risks.map((r) => r.id), ...missionRisks('operator')];
-
-  test('list-variables with the read-only mission is refused on a prod project', () => {
-    const verdict = decide(...CALLS.listVariables, [project('prod')], missionRisks('read-only'));
-    expect(outcome(verdict)).toBe('deny: railway[prod].read-variables');
-  });
-
-  test('list-variables with the read-only mission is refused on an unlabelled project', () => {
+describe('railway risks — one id whatever the project is', () => {
+  test('list-variables needs read-variables : read-runtime is covered, and not enough', () => {
     const verdict = decide(...CALLS.listVariables, [project()], missionRisks('read-only'));
     expect(outcome(verdict)).toBe('deny: railway.read-variables');
     if (verdict.outcome !== 'denied') throw new Error('unreachable');
-    expect(verdict.hint).toContain('no environment label');
-    // `read-runtime` alone used to carry this call : it is covered, and not enough.
     expect(verdict.covered_risks).toContain('railway.read-runtime');
   });
 
-  test('list-variables with the read-only mission is refused on a project labelled `production`', () => {
-    const verdict = decide(
-      ...CALLS.listVariables,
-      [project('production')],
-      missionRisks('read-only'),
-    );
-    expect(outcome(verdict)).toBe('deny: railway[production].read-variables');
-    if (verdict.outcome !== 'denied') throw new Error('unreachable');
-    expect(verdict.hint).toContain("labelled 'production'");
-  });
-
-  test('no accepted risk opens an env-scoped operation on an unlabelled project', () => {
-    expect(run('listVariables', undefined, everything)).toBe('deny: railway.read-variables');
-    expect(run('redeploy', undefined, everything)).toBe('deny: railway.deploy');
-    expect(run('acceptDeploy', undefined, everything)).toBe('deny: railway.deploy');
-    expect(run('upsertVariable', undefined, everything)).toBe('deny: railway.upsert-variable');
-    expect(run('deleteVariable', undefined, everything)).toBe('deny: railway.upsert-variable');
-    expect(run('upsertVariables', undefined, everything)).toBe('deny: railway.upsert-variable');
-    expect(run('replaceVariables', undefined, everything)).toBe('deny: railway.upsert-variable');
-  });
-
-  test('railway-agent is refused on an unlabelled project, whatever the mission accepts', () => {
-    expect(run('agent', undefined, everything)).toBe(
-      'deny: railway.deploy, railway.upsert-variable',
-    );
-    expect(run('agent', undefined, missionRisks('operator'))).toBe(
-      'deny: railway.agent-action, railway.deploy, railway.upsert-variable',
+  test('a stray environment on the resource qualifies nothing : Railway has no service label', () => {
+    const labelled: Resource = { ...project(), env: 'prod' };
+    expect(
+      outcome(decide(...CALLS.redeploy, [labelled], ['railway.read-runtime', 'railway.deploy'])),
+    ).toBe('allow');
+    expect(outcome(decide(...CALLS.redeploy, [labelled], ['railway[prod].deploy']))).toBe(
+      'deny: railway.deploy',
     );
   });
 
-  test('operations that touch no env-scoped risk still run on an unlabelled project', () => {
-    const accepted = missionRisks('read-only');
-    expect(run('whoami', undefined, accepted)).toBe('allow');
-    expect(run('listServices', undefined, accepted)).toBe('allow');
-    expect(run('getLogs', undefined, accepted)).toBe('allow');
+  test('the agent meta-tool needs every write risk it could take, whatever the mission holds', () => {
+    expect(run('agent', missionRisks('operator'))).toBe('deny: railway.agent-action');
+    expect(run('agent', ['railway.agent-action'])).toBe(
+      'deny: railway.bulk-variables-replace, railway.deploy, railway.upsert-variable',
+    );
   });
 });
 
@@ -348,7 +311,6 @@ describe('railway environmentId — must belong to the resolved project', () => 
   const other: Resource = {
     service: 'railway',
     ref: OTHER_PROJECT,
-    env: 'prod',
     displayName: 'billing',
     metadata: {
       services: [{ id: SERVICE, name: 'api' }],
@@ -361,7 +323,7 @@ describe('railway environmentId — must belong to the resolved project', () => 
     const verdict = decide(
       'railway__accept-deploy',
       { environmentId: OTHER_ENV_ID },
-      [project('staging')],
+      [project()],
       accepted,
     );
     expect(outcome(verdict)).toBe(foreignEnvironment);
@@ -379,18 +341,15 @@ describe('railway environmentId — must belong to the resolved project', () => 
     ['railway__list-deployments', {}],
   ])('%s with an explicit projectId and a foreign environmentId is refused', (tool, extra) => {
     const args = { projectId: PROJECT, environmentId: OTHER_ENV_ID, ...extra };
-    expect(outcome(decide(tool, args, [project('staging')], accepted))).toBe(foreignEnvironment);
+    expect(outcome(decide(tool, args, [project()], accepted))).toBe(foreignEnvironment);
     // Same refusal when the other project is in the mission : the two ids must agree.
-    expect(outcome(decide(tool, args, [project('staging'), other], accepted))).toBe(
-      foreignEnvironment,
-    );
+    expect(outcome(decide(tool, args, [project(), other], accepted))).toBe(foreignEnvironment);
   });
 
   test('a call naming an environment is refused when the project has none discovered', () => {
     const undiscovered: Resource = {
       service: 'railway',
       ref: PROJECT,
-      env: 'staging',
       displayName: 'api',
     };
     const unknown =
@@ -409,24 +368,28 @@ describe('railway environmentId — must belong to the resolved project', () => 
 
   test('accept-deploy without a usable environmentId is refused', () => {
     for (const environmentId of [undefined, 42, 'a b']) {
-      const verdict = decide(
-        'railway__accept-deploy',
-        { environmentId },
-        [project('staging')],
-        accepted,
-      );
+      const verdict = decide('railway__accept-deploy', { environmentId }, [project()], accepted);
       expect(outcome(verdict)).toMatch(/^classify-denied: environmentId: /);
     }
   });
 
   test('with two projects, accept-deploy is classified on the project owning the environment', () => {
-    const args = { environmentId: OTHER_ENV_ID };
-    const resources = [project('staging'), other];
+    const resources = [project(), other];
+    const classified = railwayPlugin.classify(
+      'railway__accept-deploy',
+      { environmentId: OTHER_ENV_ID },
+      resources,
+    );
+    if ('denied' in classified) throw new Error(classified.denied);
+    const slices = JSON.stringify(classified.slices);
+    expect(slices).toContain(OTHER_PROJECT);
+    expect(slices).not.toContain(PROJECT);
     expect(
-      outcome(decide('railway__accept-deploy', args, resources, ['railway[prod].deploy'])),
+      outcome(
+        decide('railway__accept-deploy', { environmentId: OTHER_ENV_ID }, resources, [
+          'railway.deploy',
+        ]),
+      ),
     ).toBe('allow');
-    expect(
-      outcome(decide('railway__accept-deploy', args, resources, ['railway[staging].deploy'])),
-    ).toBe('deny: railway[prod].deploy');
   });
 });

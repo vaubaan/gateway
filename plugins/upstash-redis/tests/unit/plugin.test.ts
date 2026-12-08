@@ -96,7 +96,7 @@ const databaseRoute = {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('upstash-redis plugin — structural kit', () => {
-  test('ships peek, write, delete and manage ; key-level writes off prod at Careful ; the fallback in none', () => {
+  test('ships peek, write, delete and manage ; key-level writes at Careful ; the fallback in none', () => {
     const actions = upstashRedisPlugin.catalog.macro_actions ?? [];
     expect(actions.map((a) => a.id)).toEqual(['peek', 'write', 'delete', 'manage']);
     for (const a of actions) {
@@ -108,20 +108,21 @@ describe('upstash-redis plugin — structural kit', () => {
     const peek = actions.find((a) => a.id === 'peek')!;
     expect(peek.entries.every((e) => e.risk_id.startsWith('upstash-redis.read-'))).toBe(true);
 
-    const developer = policyFromMacroActions(
-      upstashRedisPlugin,
-      { peek: 'careful', write: 'careful', delete: 'careful' },
-      { envs: ['development', 'staging'] },
-    );
+    // No risk is qualified : a database's label is the owner's, held by the mission.
+    const developer = policyFromMacroActions(upstashRedisPlugin, {
+      peek: 'careful',
+      write: 'careful',
+      delete: 'careful',
+    });
     const devRisks = developer.map((e) => e.risk_id);
     expect(devRisks).toEqual(
       expect.arrayContaining([
         'upstash-redis.read-data',
-        'upstash-redis[development].write-data',
-        'upstash-redis[staging].write-data',
-        'upstash-redis[development].delete-data',
+        'upstash-redis.write-data',
+        'upstash-redis.delete-data',
       ]),
     );
+    expect(devRisks.some((id) => id.includes('['))).toBe(false);
     // The irreversible flush is left out at Careful ; `manage` is not ticked.
     for (const forbidden of [
       'flush-database',
@@ -129,7 +130,6 @@ describe('upstash-redis plugin — structural kit', () => {
       'create-database',
       'delete-database',
       'modify-database',
-      '[prod]',
     ]) {
       expect(
         devRisks.some((id) => id.includes(forbidden)),
@@ -137,32 +137,27 @@ describe('upstash-redis plugin — structural kit', () => {
       ).toBe(false);
     }
     const devGate = (id: string) => developer.find((e) => e.risk_id === id)?.gate;
-    expect(devGate('upstash-redis[staging].write-data')).toBe('auto');
-    expect(devGate('upstash-redis[staging].delete-data')).toBe('approval');
+    expect(devGate('upstash-redis.write-data')).toBe('auto');
+    expect(devGate('upstash-redis.delete-data')).toBe('approval');
 
-    const operator = policyFromMacroActions(
-      upstashRedisPlugin,
-      { peek: 'trusting', write: 'trusting', delete: 'trusting', manage: 'trusting' },
-      { envs: ['development', 'staging', 'prod'] },
-    );
+    const operator = policyFromMacroActions(upstashRedisPlugin, {
+      peek: 'trusting',
+      write: 'trusting',
+      delete: 'trusting',
+      manage: 'trusting',
+    });
     const gated = operator.filter((e) => e.gate === 'approval').map((e) => e.risk_id);
     expect(gated).toEqual(
       expect.arrayContaining([
-        'upstash-redis[development].flush-database',
-        'upstash-redis[staging].flush-database',
-        'upstash-redis[prod].flush-database',
-        'upstash-redis[development].delete-database',
-        'upstash-redis[staging].delete-database',
-        'upstash-redis[prod].delete-database',
-        'upstash-redis[development].modify-database',
-        'upstash-redis[staging].modify-database',
-        'upstash-redis[prod].modify-database',
-        'upstash-redis[prod].delete-data',
-        'upstash-redis[prod].execute-arbitrary',
+        'upstash-redis.flush-database',
+        'upstash-redis.delete-database',
+        'upstash-redis.modify-database',
+        'upstash-redis.delete-data',
+        'upstash-redis.execute-arbitrary',
       ]),
     );
     const auto = operator.filter((e) => e.gate === 'auto').map((e) => e.risk_id);
-    expect(auto).toContain('upstash-redis[prod].write-data');
+    expect(auto).toContain('upstash-redis.write-data');
     expect(auto).toContain('upstash-redis.create-database');
   });
 

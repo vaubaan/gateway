@@ -64,25 +64,16 @@ acceptance:
 
 ## Have the gateway hold the rules
 
-status: proposed
+status: implemented
 requires: mission, account
 relieves: an-agent-that-keeps-hitting-walls
-acceptance:
-
-- Saving a mission that mixes what a rule excludes is refused by the server with the same sentence as the picker, whatever the client.
-- Each call's path is matched against what the mission holds at call time: a new item with a granted label is covered, an item relabelled out of it no longer is.
+anchors: apps/gateway/src/server/store/repositories/missions/validation.ts, apps/gateway/src/server/store/mission-reach.ts, apps/gateway/src/server/execution/mission-context.ts, apps/gateway/src/server/execution/resource-stage.ts, apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/lib/missions/preview.ts, apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/tests/integration/store/missions.test.ts, apps/gateway/tests/integration/execution/pipeline.test.ts
 
 ## Keep my missions working through the change
 
-status: proposed
+status: implemented
 requires: account, mission
-acceptance:
-
-- The upgrade applies these defaults, listed in the CHANGELOG of its release; the team adapts what they do not fit, and a call may get another answer than before.
-- Vercel's production, preview and development and a Supabase preview branch's `preview` become service labels; every other environment of today becomes a user label of the same name, given by hand to the items that carried it.
-- The default environment of an account goes: an item without an environment of its own gets no label.
-- Each account with two environments or more gains one "Never in the same mission" rule keeping those labels apart, shown like any rule the user wrote.
-- A mission scoped by environment is scoped by that label, now and later, with the trust level it had; a mission that named items keeps those items.
+anchors: apps/gateway/migrations/0048_labels_replace_environments.sql, packages/plugin-sdk/src/paths-issues.ts, packages/plugin-sdk/src/registry.ts, apps/gateway/tests/integration/store/labels-migration.test.ts, CHANGELOG.md
 
 ## Keep my Gmail permissions through the change
 
