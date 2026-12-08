@@ -12,7 +12,7 @@
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { AuditWriter } from '@vaubaan/gateway-core';
+import { STARTUP_ACTOR_ID, type AuditWriter } from '@vaubaan/gateway-core';
 import type { CatalogMark } from '@vaubaan/shared';
 import { parseCatalogYaml } from '@vaubaan/plugin-sdk';
 
@@ -71,6 +71,12 @@ export type UploadResult =
 
 export type ConnectionInstallCode =
   UploadRefusalCode | 'not-in-catalog' | 'not-enabled' | 'did-not-load';
+
+/** The version an install at a start replaced: the audit entry names it. */
+export interface ReplacedVersion {
+  readonly version: string;
+  readonly digest: string;
+}
 
 export type ConnectionInstallResult =
   | { readonly ok: true; readonly installed: PluginVersionRecord | null }
@@ -192,9 +198,14 @@ export interface PluginInstallService {
    * The first connection of a service the instance has no plugin for (ADR
    * plugins-installed-when-first-needed): downloads the catalog's latest version, keeps it
    * only signed by the catalog, records it active and loads it at once. Any signed-in
-   * person may. A plugin already registered answers `ok` at once.
+   * person may. A plugin already registered answers `ok` at once. `replacing`: the outgrown
+   * version a start replaces this way, named in the audit entry.
    */
-  installForConnection(pluginId: string, actor: PluginActor): Promise<ConnectionInstallResult>;
+  installForConnection(
+    pluginId: string,
+    actor: PluginActor,
+    replacing?: ReplacedVersion,
+  ): Promise<ConnectionInstallResult>;
   activationView(digest: string): Promise<ActivationView | null>;
   /**
    * Starts a version on trial, now or at the next start. `typedId` must be the plugin's id
@@ -445,7 +456,7 @@ export function createPluginInstallService(deps: PluginInstallDeps): PluginInsta
   return {
     upload: (bytes, actor) => admit(bytes, actor, null),
 
-    async installForConnection(pluginId, actor) {
+    async installForConnection(pluginId, actor, replacing) {
       if (deps.running(pluginId) !== null) return { ok: true, installed: null };
       const refusal = deps.loadRefusal(pluginId);
       if (refusal !== null) return { ok: false, code: 'not-enabled', message: refusal };
@@ -494,7 +505,8 @@ export function createPluginInstallService(deps: PluginInstallDeps): PluginInsta
       await audit(actor, 'plugin-activated', record.digest, summary(record), {
         ...summary(record),
         state: 'active',
-        at: 'first connection',
+        at: actor.userId === STARTUP_ACTOR_ID ? 'start' : 'first connection',
+        ...(replacing !== undefined ? { replaced: replacing } : {}),
       });
       return { ok: true, installed: { ...record, state: 'active' } };
     },

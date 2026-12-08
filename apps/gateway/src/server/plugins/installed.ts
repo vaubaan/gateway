@@ -281,7 +281,10 @@ export interface OutgrownVersion {
   readonly id: string;
   /** The version that served until this start. */
   readonly version: string;
+  readonly digest: string;
   readonly sdkRange: string;
+  /** The loader's refusal, as the store recorded it. */
+  readonly failure: string;
   /** Its SDK range, or built before labels. */
   readonly outgrown: OutgrownCause;
 }
@@ -412,12 +415,21 @@ export async function loadInstalled(
         outcomes.push({ digest: active.digest, outcome: 'loaded' });
       } else {
         outcomes.push({ digest: active.digest, outcome: 'failed', failure: loaded.failure });
-        options.logger.error(`plugin ${id} ${active.version} no longer loads; it is left out`, {
-          digest: active.digest,
-          failure: loaded.failure,
-        });
         if (loaded.outgrown !== undefined) {
-          outgrown.push({ id, version: active.version, ...loaded.outgrown });
+          // Logged by the start once it knows whether the catalog replaced it
+          // (`replaceOutgrownPlugins`): info when it did, error when nothing does.
+          outgrown.push({
+            id,
+            version: active.version,
+            digest: active.digest,
+            failure: loaded.failure,
+            ...loaded.outgrown,
+          });
+        } else {
+          options.logger.error(`plugin ${id} ${active.version} no longer loads; it is left out`, {
+            digest: active.digest,
+            failure: loaded.failure,
+          });
         }
       }
     }

@@ -108,6 +108,7 @@ describe('a gateway update that outgrows a plugin', () => {
       env?: Record<string, string>;
       catalogFetch?: typeof fetch;
       knownCatalogVersions?: ReadonlyMap<string, KnownCatalogVersion>;
+      logWrite?: (level: string, line: string) => void;
     } = {},
   ): Promise<GatewayRoot> {
     await Promise.all(roots.splice(0).map((r) => r.close()));
@@ -120,7 +121,7 @@ describe('a gateway update that outgrows a plugin', () => {
             ...options.env,
           }),
         }),
-      logWrite: () => undefined,
+      logWrite: options.logWrite ?? (() => undefined),
       bundled: REPOSITORY_PLUGINS,
       requestRestart: () => undefined,
       ...(options.sdkVersion !== undefined ? { sdkVersion: options.sdkVersion } : {}),
@@ -150,7 +151,11 @@ describe('a gateway update that outgrows a plugin', () => {
   }
 
   /** acme 1.0.0 installed and active on a gateway running SDK 2.5.0, with Ada's account. */
-  async function installedOnTheOldGateway(): Promise<{ user: string; account: string }> {
+  async function installedOnTheOldGateway(): Promise<{
+    user: string;
+    account: string;
+    digest: string;
+  }> {
     dir = mkdtempSync(join(tmpdir(), 'vbn-outgrown-'));
     const old = await start({ sdkVersion: OLD_SDK });
     const files = acmeFiles(code);
@@ -167,7 +172,7 @@ describe('a gateway update that outgrows a plugin', () => {
     );
     expect(activated).toMatchObject({ ok: true });
     expect(old.registry.get('acme')?.plugin.version).toBe('1.0.0');
-    return adaWithAcmeAccount(old);
+    return { ...(await adaWithAcmeAccount(old)), digest: uploaded.version.digest };
   }
 
   /** acme 1.0.0 pinned on a gateway running SDK 2.5.0, with Ada's account. */
@@ -241,6 +246,30 @@ describe('a gateway update that outgrows a plugin', () => {
     },
     60_000,
   );
+
+  it('when the catalog cannot replace it, says so on the version in Administration › Plugins, with what an administrator does, and logs it at error', async () => {
+    const { digest } = await installedOnTheOldGateway();
+    const lines: { level: string; msg: string }[] = [];
+    const root = await start({
+      knownCatalogVersions: ACME_IN_CATALOG,
+      catalogFetch: async () => {
+        throw new Error('offline');
+      },
+      logWrite: (_level, line) => {
+        const { level, msg } = JSON.parse(line) as { level: string; msg: string };
+        lines.push({ level, msg });
+      },
+    });
+
+    const versions = await root.pluginInstall.service.list();
+    expect(versions.find((v) => v.digest === digest)).toMatchObject({
+      state: 'failed',
+      failure: `Built for an older plugin SDK (${OLD_RANGE}), and the catalog could not replace it at start (catalog unreachable): an administrator installs a version built for this gateway, from the catalog or as an upload.`,
+    });
+    const aboutAcme = lines.filter((line) => line.msg.startsWith('plugin acme'));
+    expect(aboutAcme.map((line) => line.level)).toEqual(['error']);
+    expect(aboutAcme[0]?.msg).toMatch(/^plugin acme is not served: The Acme plugin 1\.0\.0/);
+  }, 60_000);
 
   it('never replaces a pin the gateway refuses, and no longer stops the start for it: its accounts say it is pinned at a version this gateway no longer loads', async () => {
     const ids = await pinnedOnTheOldGateway();

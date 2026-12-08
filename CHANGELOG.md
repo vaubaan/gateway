@@ -9,6 +9,22 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Changed
+
+- **A plugin version a gateway update replaced says so** (intent install-a-plugin-on-my-gateway,
+  "Keep my services served when a gateway update outgrows an installed plugin"). On
+  Administration › Plugins, an installed version the start replaced from the catalog reads
+  "Built for an older plugin SDK (<range>): replaced by <version> from the catalog at start."
+  (or "Built before labels: …"), no longer the pin wording; one the catalog could not replace
+  says why and that an administrator installs a version built for this gateway, from the catalog
+  or as an upload. Pinned plugins keep their wording.
+- **The audit entry of a replacement at start names the version it replaced**: `plugin-activated`
+  by the start now carries `at: "start"` (was "first connection", also for a plugin restored at
+  start because accounts need it) and `replaced: { version, digest }`.
+- **A successful replacement no longer logs an error**: the old version's "no longer loads; it is
+  left out" line is gone, only the `info` "replaced by <version> from the catalog" line remains;
+  a version nothing replaces still logs at `error`.
+
 ## [2.0.0-alpha.40] - 2026-12-08
 
 ### Added

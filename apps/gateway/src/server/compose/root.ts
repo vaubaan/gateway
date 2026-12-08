@@ -212,6 +212,7 @@ export async function buildRoot(deps: RootDeps = {}): Promise<GatewayRoot> {
     // from the catalog, else left unserved, never a stopped start. A refused pin is never replaced.
     const outgrown = await replaceOutgrownPlugins({
       install: pluginInstall,
+      versions: store.pluginVersions,
       installed: outgrownInstalled,
       pinned: outgrownPins,
       nameOf: (id) => knownCatalogVersions.get(id)?.name ?? id,

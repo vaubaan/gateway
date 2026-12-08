@@ -126,6 +126,7 @@ describe('a plugin build made before labels', () => {
     bundled?: typeof REPOSITORY_PLUGINS;
     catalogFetch?: typeof fetch;
     knownCatalogVersions?: ReadonlyMap<string, KnownCatalogVersion>;
+    logWrite?: (level: string, line: string) => void;
   }): Promise<GatewayRoot> {
     await Promise.all(roots.splice(0).map((r) => r.close()));
     const root = await buildRoot({
@@ -133,7 +134,7 @@ describe('a plugin build made before labels', () => {
         loadInstanceConfig({
           env: validEnv({ VAUBAAN_STORE_PATH: join(dir, 'gateway.db'), ...options.env }),
         }),
-      logWrite: () => undefined,
+      logWrite: options.logWrite ?? (() => undefined),
       bundled: options.bundled ?? REPOSITORY_PLUGINS,
       requestRestart: () => undefined,
       catalogFetch: options.catalogFetch ?? (async () => new Response('', { status: 404 })),
@@ -149,7 +150,7 @@ describe('a plugin build made before labels', () => {
     id: string,
     version: string,
     files: Map<string, Uint8Array>,
-  ): Promise<{ user: string; account: string }> {
+  ): Promise<{ user: string; account: string; digest: string }> {
     files.set(ARCHIVE_MANIFEST_FILE, encode(JSON.stringify(manifestOfFiles(files, id, version))));
     const uploaded = await root.pluginInstall.service.upload(packArchive(files), ADMIN);
     if (!uploaded.ok) throw new Error(`${uploaded.code}: ${uploaded.message}`);
@@ -159,7 +160,7 @@ describe('a plugin build made before labels', () => {
       [{ digest, outcome: 'activated', replaced: null }],
       STARTUP_ACTOR_ID,
     );
-    return adaWithAccount(root, id);
+    return { ...(await adaWithAccount(root, id)), digest };
   }
 
   async function adaWithAccount(
@@ -233,6 +234,61 @@ describe('a plugin build made before labels', () => {
       e.kind === 'admin' && e.act === 'plugin-activated' ? [e.user_id] : [],
     );
     expect(acts).toContain(STARTUP_ACTOR_ID);
+  }, 60_000);
+
+  it('names what became of the replaced version: on Administration › Plugins, in the audit entry of the replacement, and in one info log line', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'vbn-pre-labels-'));
+    const env = { VAUBAAN_PLUGINS_ALLOW_UNSIGNED: 'notion' };
+    const earlier = await start({ env, bundled: WITHOUT_NOTION });
+    const { digest: replaced } = await installedEarlier(
+      earlier,
+      'notion',
+      '0.3.0',
+      buildFiles(
+        'notion',
+        '0.3.0',
+        await notionBeforeLabels(),
+        join(NOTION_SRC, 'risk-catalog.yaml'),
+      ),
+    );
+
+    const lines: { level: string; msg: string }[] = [];
+    const root = await start({
+      env,
+      bundled: WITHOUT_NOTION,
+      knownCatalogVersions: WITH_NOTION_FIXTURE,
+      catalogFetch: async () => new Response(Buffer.from(NOTION_ARCHIVE)),
+      logWrite: (_level, line) => {
+        const { level, msg } = JSON.parse(line) as { level: string; msg: string };
+        lines.push({ level, msg });
+      },
+    });
+
+    const versions = await root.pluginInstall.service.list();
+    expect(versions.find((v) => v.digest === replaced)).toMatchObject({
+      version: '0.3.0',
+      state: 'failed',
+      failure: 'Built before labels: replaced by 0.4.0 from the catalog at start.',
+    });
+    const activation = (await root.store.audit.list({ kind: 'admin' })).find(
+      (e) => e.kind === 'admin' && e.act === 'plugin-activated' && e.user_id === STARTUP_ACTOR_ID,
+    );
+    expect(activation).toMatchObject({
+      after: {
+        plugin: 'notion',
+        version: '0.4.0',
+        state: 'active',
+        at: 'start',
+        replaced: { version: '0.3.0', digest: replaced },
+      },
+    });
+    const aboutNotion = lines.filter((line) => line.msg.startsWith('plugin notion'));
+    expect(aboutNotion).toEqual([
+      {
+        level: 'info',
+        msg: 'plugin notion 0.3.0 was built before labels: replaced by 0.4.0 from the catalog',
+      },
+    ]);
   }, 60_000);
 
   it('when the catalog is unreachable, starts without it: its accounts say so on their page and on Now, and each call through them is refused with that sentence', async () => {

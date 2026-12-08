@@ -3,7 +3,7 @@ title: Install a plugin on my gateway
 status: proposed
 actors: [team-lead, developer, consultant]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-11-27
+last_reviewed: 2026-12-08
 ---
 
 # Install a plugin on my gateway
@@ -108,7 +108,7 @@ spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
 status: implemented
 relieves: an-update-that-breaks-on-a-monday
 requires: plugin, account
-anchors: apps/gateway/src/server/compose/outgrown-plugins.ts, apps/gateway/src/server/compose/root.ts, apps/gateway/src/server/plugins/loader.ts, apps/gateway/src/server/plugins/installed.ts, apps/gateway/src/server/execution/resource-stage.ts, apps/gateway/src/app/admin/(guarded)/plugins/outgrown-notices.tsx, apps/gateway/src/app/(app)/accounts/[id]/not-served.tsx, apps/gateway/src/app/(app)/_now/now-view.tsx, apps/gateway/tests/integration/plugins/outgrown-at-start.test.ts, apps/gateway/src/server/compose/outgrown-plugins.test.ts, apps/gateway/tests/unit/app/admin-plugins.test.tsx
+anchors: apps/gateway/src/server/compose/outgrown-plugins.ts, apps/gateway/src/server/compose/root.ts, apps/gateway/src/server/plugins/loader.ts, apps/gateway/src/server/plugins/installed.ts, apps/gateway/src/server/plugins/install-service.ts, apps/gateway/src/server/execution/resource-stage.ts, apps/gateway/src/app/admin/(guarded)/plugins/outgrown-notices.tsx, apps/gateway/src/app/(app)/accounts/[id]/not-served.tsx, apps/gateway/src/app/(app)/_now/now-view.tsx, apps/gateway/tests/integration/plugins/outgrown-at-start.test.ts, apps/gateway/tests/integration/plugins/outgrown-before-labels.test.ts, apps/gateway/tests/integration/plugins/restore-at-start.test.ts, apps/gateway/src/server/compose/outgrown-plugins.test.ts, apps/gateway/tests/unit/app/admin-plugins.test.tsx
 spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
 
 ### Roll back a plugin to a kept version

@@ -75,7 +75,7 @@ describe('a plugin the accounts need, restored at a start', () => {
     root = null;
   }
 
-  it('installs it from the catalog before the accounts are read, audited as the start', async () => {
+  it('installs it from the catalog before the accounts are read, audited as the start (at: start)', async () => {
     await withNotionAccount();
     const requested: string[] = [];
     const r = await start(WITHOUT_NOTION, async (url) => {
@@ -96,6 +96,11 @@ describe('a plugin the accounts need, restored at a start', () => {
     expect(acts).toEqual(
       expect.arrayContaining([{ act: 'plugin-activated', user: STARTUP_ACTOR_ID }]),
     );
+    const activation = (await r.store.audit.list({ kind: 'admin' })).find(
+      (e) => e.kind === 'admin' && e.act === 'plugin-activated',
+    );
+    expect(activation).toMatchObject({ after: { version: '0.4.0', at: 'start' } });
+    expect(activation).not.toHaveProperty('after.replaced');
   });
 
   it('installs it when plugins.enabled names it, though no image carries it yet', async () => {

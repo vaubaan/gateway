@@ -7,12 +7,16 @@
  * connection installs one and audited as the start. When the catalog cannot give it, and
  * for a pin in that state (never replaced), the start goes on without the plugin: its
  * accounts are not served, and every page and call through them says why in one sentence.
+ * The outgrown version's `failure`, on Administration › Plugins, then says what became of
+ * it (replaced, or what an administrator does), in place of the loader's pin wording; its
+ * log line is `info` when the catalog replaced it, `error` when nothing does.
  */
 import { STARTUP_ACTOR_ID } from '@vaubaan/gateway-core';
 
 import type { Logger } from '../logging';
 import type { OutgrownCause, OutgrownPin, OutgrownVersion } from '../plugins';
 import type { ConnectionInstallCode, PluginInstallService } from '../plugins/install-service';
+import type { PluginVersionsRepo } from '../store/repositories/plugin-versions';
 
 /** An installed plugin replaced at this start: what Administration › Plugins shows. */
 export interface ReplacedPlugin {
@@ -76,6 +80,27 @@ export function outgrownPinReason(name: string, version: string, outgrown: Outgr
     : `The ${name} plugin is pinned at ${version}, which this gateway no longer loads: unpin or update.`;
 }
 
+/** What outgrew a version, as the start of a sentence. */
+function builtFor(version: OutgrownVersion): string {
+  return version.outgrown === 'before-labels'
+    ? 'Built before labels'
+    : `Built for an older plugin SDK (${version.sdkRange})`;
+}
+
+/** The `failure` of an installed version the catalog replaced at this start. Pure. */
+export function replacedVersionFailure(version: OutgrownVersion, by: string): string {
+  return `${builtFor(version)}: replaced by ${by} from the catalog at start.`;
+}
+
+/** The `failure` of an installed version the catalog could not replace. Pure. */
+export function unreplacedVersionFailure(
+  version: OutgrownVersion,
+  code: ConnectionInstallCode,
+  message: string,
+): string {
+  return `${builtFor(version)}, and the catalog could not replace it at start (${catalogProblem(code, message)}): an administrator installs a version built for this gateway, from the catalog or as an upload.`;
+}
+
 /** Why the start replaced a version, for the log. */
 function outgrownBecause(version: OutgrownVersion): string {
   return version.outgrown === 'before-labels'
@@ -89,6 +114,8 @@ function outgrownBecause(version: OutgrownVersion): string {
  */
 export async function replaceOutgrownPlugins(input: {
   readonly install: Pick<PluginInstallService, 'installForConnection'>;
+  /** Where the outgrown version's `failure` is rewritten once its fate is known. */
+  readonly versions: Pick<PluginVersionsRepo, 'recordStart'>;
   readonly installed: readonly OutgrownVersion[];
   readonly pinned: readonly OutgrownPin[];
   /** The service's name when the catalog this release knows gives one. */
@@ -100,13 +127,29 @@ export async function replaceOutgrownPlugins(input: {
   for (const pin of input.pinned) {
     notServed.set(pin.id, outgrownPinReason(input.nameOf(pin.id), pin.version, pin.outgrown));
   }
-  for (const version of input.installed) {
-    if (notServed.has(version.id)) continue;
-    const name = input.nameOf(version.id);
-    const result = await input.install.installForConnection(version.id, {
-      userId: STARTUP_ACTOR_ID,
+  const leftOut = (version: OutgrownVersion): void =>
+    input.logger.error(`plugin ${version.id} ${version.version} no longer loads; it is left out`, {
+      digest: version.digest,
+      failure: version.failure,
     });
+  const failure = (version: OutgrownVersion, text: string): Promise<void> =>
+    input.versions.recordStart(
+      [{ digest: version.digest, outcome: 'failed', failure: text }],
+      STARTUP_ACTOR_ID,
+    );
+  for (const version of input.installed) {
+    if (notServed.has(version.id)) {
+      leftOut(version);
+      continue;
+    }
+    const name = input.nameOf(version.id);
+    const result = await input.install.installForConnection(
+      version.id,
+      { userId: STARTUP_ACTOR_ID },
+      { version: version.version, digest: version.digest },
+    );
     if (result.ok && result.installed !== null) {
+      await failure(version, replacedVersionFailure(version, result.installed.version));
       replaced.push({
         id: version.id,
         name,
@@ -116,11 +159,20 @@ export async function replaceOutgrownPlugins(input: {
       });
       input.logger.info(
         `plugin ${version.id} ${version.version} ${outgrownBecause(version)}: replaced by ${result.installed.version} from the catalog`,
-        { plugin: version.id, from: version.version, to: result.installed.version },
+        {
+          plugin: version.id,
+          from: version.version,
+          to: result.installed.version,
+          digest: version.digest,
+        },
       );
       continue;
     }
-    if (result.ok) continue;
+    if (result.ok) {
+      leftOut(version);
+      continue;
+    }
+    await failure(version, unreplacedVersionFailure(version, result.code, result.message));
     const sentence = outgrownInstalledReason(
       name,
       version.version,
