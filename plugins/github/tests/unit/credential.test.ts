@@ -216,13 +216,16 @@ describe('github token — discovery and execution', () => {
     const fetch = mockFetch([]);
     await expect(
       githubPlugin.discoverResources(accountCtx(fetch, { credential: tokenCredential })),
-    ).rejects.toThrow(/no longer served/);
+    ).rejects.toThrow(
+      /no longer served\. Its owner reconnects it from Accounts, naming the repository, then edits its missions to hold branches\.$/,
+    );
     const call = await githubPlugin.execute(
       executeCtx(fetch, [appRepo], { credential: tokenCredential }),
       'github__list_branches',
       { owner: 'acme', repo: 'app' },
     );
     expect(call.isError).toBe(true);
+    expect(JSON.stringify(call.content)).toContain('then edits its missions to hold branches.');
     expect(fetch.calls).toHaveLength(0);
   });
 

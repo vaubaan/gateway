@@ -249,6 +249,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Fixed
 
+- **A refusal recorded before the alpha.39 update can be granted** (migration 0053). Migration
+  0048 dropped every qualifier that is no service label (Supabase's, Fly's, Upstash's…) from
+  missions and requests but not from the stored refusals: one handed to `request_permission`
+  after the update opened a request on `supabase[prod].auth.user-write-one`, and granting it
+  failed ("Not a risk of the Supabase catalog"). Its lines and risks now name the unqualified
+  risk, and an open request made from one before is found again instead of asked twice.
 - **A permission request a migration rewrote reads what it asks** (labels L5). An open Gmail
   request kept the old zone id in its display field while migration 0051 rewrote its lines,
   and the grant read both: granting it failed. A request's permissions are now read off its

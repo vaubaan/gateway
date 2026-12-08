@@ -66,7 +66,8 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
 - **A stored refusal follows the same rename, or goes.** A `refusal_id` is handed back
   to `request_permission` long after the call; a migration that renames a permission
   rewrites `permission_refusal_lines` and the refusal's `risk_ids_json` from them, and
-  deletes a line with no clear new id, then a refusal left with no line (0052): an agent
+  deletes a line with no clear new id, then a refusal left with no line (0052; 0053 for
+  0048's qualifiers, on the refusals recorded before 0048 ran): an agent
   refused again asks again. Nothing references a refusal. The same migration reads an
   open permission request's `permission_requests.risk_set` again off its lines, or a
   migrated refusal would open a duplicate instead of joining it.

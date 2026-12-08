@@ -31,7 +31,7 @@ import { DEFAULT_BRANCH_MARK } from './paths.ts';
  * for one (2026-11-16), it may reach several, and a mission now holds branches of one.
  */
 export const NOT_ONE_REPOSITORY =
-  'this GitHub account was connected before an account named its one repository: GitHub accounts now hold one repository and a mission holds its branches, so this account is no longer served. Its owner reconnects it from Accounts, naming the repository.';
+  'this GitHub account was connected before an account named its one repository: GitHub accounts now hold one repository and a mission holds its branches, so this account is no longer served. Its owner reconnects it from Accounts, naming the repository, then edits its missions to hold branches.';
 
 /** The account's repository and the branches of it the reader is shown. */
 export interface GithubScope {

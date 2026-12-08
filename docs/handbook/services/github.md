@@ -307,7 +307,8 @@ repository and a fine-grained personal access token made for it
   reaches is served meanwhile.
 - **Accounts made before 2026-11-16** hold no `repository` field: they are **not served**
   (6.0.0). Discovery throws a `CredentialRefusal` and every call is refused with
-  `NOT_ONE_REPOSITORY`, which asks the owner to reconnect from Accounts naming the repository.
+  `NOT_ONE_REPOSITORY`, which asks the owner to reconnect from Accounts naming the repository,
+  then to edit its missions to hold branches.
   Their missions keep their rows; after the reconnect and a discovery, the owner edits them to
   hold branches. The former listing (`GET /user/repos`, `hiddenByDefault` for public repositories
   outside the grant) is gone.
