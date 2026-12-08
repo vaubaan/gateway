@@ -98,6 +98,31 @@ describe('a service connected with a pasted token', () => {
     expect(JSON.stringify(view)).not.toContain(TOKEN);
   });
 
+  it("keeps the account's top level the check names, cleaned, else the page names the key", async () => {
+    const h = dualHarness(async () => ({
+      account: 'the Acme team',
+      expiresAt: null,
+      top: { word: ' Team ', name: '  acme  ' },
+    }));
+    const alice = await h.actor('alice@example.com');
+    const done = await h.service.start(alice, 'dual', { fields: { token: TOKEN } });
+    if (done.kind !== 'connected') throw new Error('expected an account');
+    expect(done.account.metadata).toMatchObject({ top: { word: 'team', name: 'acme' } });
+    const view = await h.service.get(alice, done.account.id);
+    expect(view.top).toEqual({ word: 'team', name: 'acme' });
+    expect(view.credential_word).toBe('personal access token');
+
+    const odd = dualHarness(async () => ({
+      account: 'bot',
+      expiresAt: null,
+      top: { word: 'Team <b>', name: 'acme' },
+    }));
+    const bob = await odd.actor('bob@example.com');
+    const other = await odd.service.start(bob, 'dual', { fields: { token: TOKEN } });
+    if (other.kind !== 'connected') throw new Error('expected an account');
+    expect((await odd.service.get(bob, other.account.id)).top).toBeNull();
+  });
+
   it('a token the service rejects, or one already expired, stores nothing', async () => {
     const rejected = dualHarness(async () => {
       throw new UpstreamAuthError('Bad credentials', 401);

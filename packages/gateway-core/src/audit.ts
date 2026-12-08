@@ -40,6 +40,13 @@ export interface CallAuditEntry {
   /** Account and resource the call targeted, when resolved. */
   readonly account_id: string | null;
   readonly resource_ref: string | null;
+  /**
+   * The path the call named on the account, level by level from the top of the plugin's
+   * paths (`project` web, then `env` preview), as far as all its slices agree; each item
+   * with the name it had then. Set by the host's writer once the call is classified;
+   * absent or null otherwise (migration 0049).
+   */
+  readonly where?: readonly CallPathStep[] | null;
   readonly tool: string;
   /** `fingerprintArguments(args)`: sha256 (64 hex) of the canonical JSON of
    *  the arguments — the same value that binds approvals. Never the
@@ -88,6 +95,18 @@ export interface CallAuditEntry {
   readonly upstream_error: string | null;
   readonly client_ip: string | null;
   readonly client_user_agent: string | null;
+}
+
+/** One level of the path a call named (spec §8 "A call"). */
+export interface CallPathStep {
+  /** The entity of the plugin's data model the level is (`project`, `env`). */
+  readonly level: string;
+  /** The service's word for it (`project`, `environment`). */
+  readonly word: string;
+  /** The identifier the call named there (`prj_x`, `preview`). */
+  readonly ref: string;
+  /** How a person reads it (`web`, `production`); `null`: the ref itself. */
+  readonly name: string | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

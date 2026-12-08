@@ -24,6 +24,7 @@ import {
   customView,
   gaugeOf,
   holdingLine,
+  itemsToday,
   levelLabel,
   levelMatching,
   reachesAccountItself,
@@ -57,6 +58,16 @@ describe('a card’s words', () => {
       holdingLine(acme, { label: null, resourceIds: ['res-app-staging', 'res-scratch'] }),
     ).toBe('2 things: App (staging), Scratch');
     expect(holdingLine(none, { label: null, resourceIds: [] }, true)).toBe('the account itself');
+  });
+
+  it('hands a plugin section the items the card reaches today, each once', () => {
+    const refs = (label: string | null, resourceIds: string[]) =>
+      itemsToday(acme, { label, resourceIds }).map((r) => r.id);
+    expect(refs('staging', ['res-scratch', 'res-app-staging'])).toEqual([
+      'res-app-staging',
+      'res-scratch',
+    ]);
+    expect(refs(null, ['res-scratch'])).toEqual(['res-scratch']);
   });
 
   it('reaches every item today with a label the plugin reads on the call’s path', () => {

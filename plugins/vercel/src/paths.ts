@@ -44,7 +44,7 @@ export const vercelPaths: PathsDeclaration = {
   ruleCanName: ['project', 'env'],
   suggest: [
     {
-      rule: { apart: ['prod', 'preview'] },
+      rule: { apart: ['preview', 'prod'] },
       why: 'A mission that reaches production should not also be the one that tries changes on previews.',
     },
   ],

@@ -1,7 +1,9 @@
 /**
  * The cells of a line of the Record (`page.tsx`): who, what they did, where (the path:
- * account › item), and the permission a call touched. Pure renderers over an `AuditEntryView`.
+ * account › each level the call named), and the permission a call touched. Pure renderers over an `AuditEntryView`.
  */
+import { Fragment } from 'react';
+
 import { AgentLabel, Avatar, Mono } from '@/components/ui';
 import { ACT_WORDS, ACTIVITY_WORDS, formatNumber } from '@/lib/vocabulary';
 import type { CatalogRisk } from '@/lib/missions/model';
@@ -109,14 +111,33 @@ export function On({ entry }: { entry: AuditEntryView }) {
       </span>
     );
   }
-  // Where a call landed, as a path: the account, then the item of it the call named.
+  // Where a call landed, as a path: the account, then each level the call named (team ›
+  // project › environment); an entry written before the path was kept has the item only.
   const account = entry.account ? (entry.account.display_name ?? entry.account.id) : null;
-  if (!account && !entry.resource_ref) return <span className={styles.quiet}>—</span>;
+  const steps = entry.where ?? [];
+  if (!account && steps.length === 0 && !entry.resource_ref) {
+    return <span className={styles.quiet}>—</span>;
+  }
+  const parts = [
+    ...(account ? [<span key="account">{account}</span>] : []),
+    ...(steps.length > 0
+      ? steps.map((step) => (
+          <span key={step.level} title={`${step.word} ${step.ref}`} data-level={step.level}>
+            {step.name ?? <Mono>{step.ref}</Mono>}
+          </span>
+        ))
+      : entry.resource_ref
+        ? [<Mono key="ref">{entry.resource_ref}</Mono>]
+        : []),
+  ];
   return (
     <span className={styles.where} data-testid="audit-where">
-      {account}
-      {account && entry.resource_ref && ' › '}
-      {entry.resource_ref && <Mono>{entry.resource_ref}</Mono>}
+      {parts.map((part, i) => (
+        <Fragment key={part.key}>
+          {i > 0 && ' › '}
+          {part}
+        </Fragment>
+      ))}
     </span>
   );
 }

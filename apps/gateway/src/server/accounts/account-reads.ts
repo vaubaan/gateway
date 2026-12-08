@@ -36,6 +36,7 @@ import {
   accountPublicFields,
   isRetiredWay,
 } from './mapping';
+import { accountTopOf } from './input';
 import { brokerNotConfiguredReason } from './oauth-broker';
 import { tokenLacks } from './token-permissions';
 
@@ -189,6 +190,11 @@ export class AccountReads {
       way_retired: registered ? isRetiredWay(kind, registered.plugin.credential.kind) : false,
       plugin_not_served: this.deps.notServed?.get(account.service) ?? null,
       token_account: accountSaid && typeof metadata.account === 'string' ? metadata.account : null,
+      top: accountSaid ? accountTopOf(metadata.top) : null,
+      credential_word:
+        registered?.plugin.credential.kind === 'api-key'
+          ? registered.plugin.credential.label
+          : null,
       oauth_broker: this.oauthBrokerOf(metadata),
       token_expires_at: pasted ? account.credentialExpiresAt : null,
       token_lacks:

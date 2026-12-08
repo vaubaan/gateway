@@ -63,6 +63,11 @@ export const LABEL_WORDS = {
   today: 'Today',
   unlabelled: 'unlabelled',
   none: 'none',
+  /** Before what the plugin suggests: shown, never applied. */
+  suggested: 'Suggested by the plugin:',
+  add: 'Add',
+  /** A suggested rule on a label the account does not have yet. */
+  addLabelFirst: (names: readonly string[]): string => `add the label ${names.join(' and ')} first`,
   // ── Rules ──────────────────────────────────────────────────────────────────
   rulesTitle: 'Never in the same mission',
   noRuleYet: 'No rule yet.',

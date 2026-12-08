@@ -161,9 +161,22 @@ test('Vercel: one project or the team, the narrowest first; a project token name
   await page.getByRole('button', { name: 'Check and connect' }).click();
 
   await openTheNewAccount(page);
+  // The page opens on the account's top level, in Vercel's word: never the service alone.
+  await expect(page.locator('main')).toContainText('Vercel · project site · ');
   await page.getByRole('button', { name: 'Show details' }).click();
   await expect(page.getByTestId('account-facts')).toContainText('acts as the site project');
   expect(await page.content()).not.toContain(token);
+
+  // Vercel suggests keeping preview apart from production: shown, added only on "Add".
+  await page.goto(`${new URL(page.url()).pathname}/labels`);
+  const rules = page.getByTestId('rules-panel');
+  await expect(rules).toContainText('No rule yet.');
+  const suggestion = rules.getByTestId('rule-suggestion');
+  await expect(suggestion).toContainText('Suggested by the plugin:');
+  await expect(suggestion).toContainText('preview never with production');
+  await suggestion.getByRole('button', { name: 'Add preview never with production' }).click();
+  await expect(rules.getByTestId('rule')).toContainText('preview never with production');
+  await expect(rules.getByTestId('rule-suggestion')).toHaveCount(0);
 
   const log = await upstreamLog(request);
   const projectReads = log.calls.filter((c) =>

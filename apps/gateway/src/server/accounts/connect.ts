@@ -48,6 +48,7 @@ import { DISCOVERY_TIMEOUT_MS, isTransportFailure, type AccountDiscovery } from 
 import { ConnectError } from './errors';
 import { namedByService, serviceFailureReason } from './failure-reason';
 import {
+  accountTopOf,
   cleanName,
   readCredentialForm,
   resolveReturnTo,
@@ -320,7 +321,7 @@ export class AccountConnect {
       metadata: {
         ...extra,
         fields: read.visible,
-        ...(check ? { account: check.account, expires_at: check.expiresAt } : {}),
+        ...(check ? { account: check.account, expires_at: check.expiresAt, top: check.top } : {}),
         // What the service confirmed the token holds; the account page names what it lacks.
         ...(check?.granted ? { granted: check.granted } : {}),
       },
@@ -443,6 +444,7 @@ export class AccountConnect {
     }
     return {
       account: cleanName(check.account),
+      top: accountTopOf(check.top) ?? undefined,
       expiresAt: expiresAt === null ? null : new Date(expiresAt).toISOString(),
       ...(check.granted === undefined ? {} : { granted: grantedNames(check.granted) }),
     };

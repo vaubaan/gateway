@@ -236,7 +236,6 @@ function Decision({
 }
 
 function CallDetail({ entry, explain }: { entry: AuditCallView; explain: Explain }) {
-  const account = entry.account ? (entry.account.display_name ?? entry.account.id) : null;
   return (
     <KeyValue
       items={[
@@ -266,19 +265,9 @@ function CallDetail({ entry, explain }: { entry: AuditCallView; explain: Explain
         },
         {
           term: 'Tool',
-          value: (
-            <>
-              <Mono>{entry.tool}</Mono>
-              {account && ` · ${account}`}
-              {entry.resource_ref && (
-                <>
-                  {' · '}
-                  <Mono>{entry.resource_ref}</Mono>
-                </>
-              )}
-            </>
-          ),
+          value: <Mono>{entry.tool}</Mono>,
         },
+        { term: ACTIVITY_WORDS.where, value: <On entry={entry} /> },
         {
           term: 'Permissions touched',
           value:

@@ -99,6 +99,8 @@ describe('execution door: the call pipeline', () => {
         mission_log_id: missionLog?.id,
         account_id: instance.account.id,
         resource_ref: 'scratch',
+        // The path it named, level by level, each item with its name then (migration 0049).
+        where: [{ level: 'space', word: 'space', ref: 'scratch', name: 'scratch' }],
         tool: 'depot__read_item',
         arguments_hash: fingerprintArguments(args),
         risks_touched: [READ],

@@ -472,6 +472,8 @@ describe('definePlugin', () => {
   test('optional hooks must be functions when present', () => {
     const bad = { ...acmePlugin, refresh: 'now' } as unknown as ServicePlugin;
     expect(pluginIssues(bad)).toEqual(['refresh: expected a function when present']);
+    const card = { ...acmePlugin, missionCard: { title: 'Remote' } } as unknown as ServicePlugin;
+    expect(pluginIssues(card)).toEqual(['missionCard: expected a function when present']);
     const good: ServicePlugin = {
       ...acmePlugin,
       refresh: (ctx) => Promise.resolve(ctx.credential),

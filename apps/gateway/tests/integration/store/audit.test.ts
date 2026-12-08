@@ -84,7 +84,7 @@ describe('audit repository', () => {
     expect(record.kind).toBe('call');
     if (record.kind !== 'call') throw new Error('expected a call record');
     const { id, risks, ...roundTrip } = record;
-    expect(roundTrip).toEqual(entry);
+    expect(roundTrip).toEqual({ ...entry, where: null });
     expect(id).toMatch(/^[0-9a-f-]{36}$/);
     expect(risks).toEqual([{ riskId: WRITE, accepted: true, touched: true, remaining: 4 }]);
     expect(await store.audit.getById(id)).toEqual(record);

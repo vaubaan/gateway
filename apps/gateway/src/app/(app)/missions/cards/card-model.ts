@@ -80,6 +80,16 @@ export function itemsWithLabel(
   );
 }
 
+/** The items a card reaches today: its label's matches, then the items it names. Pure. */
+export function itemsToday(
+  account: Pick<IssuanceAccount, 'labels' | 'resources'>,
+  card: Pick<CardState, 'label' | 'resourceIds'>,
+): IssuanceResource[] {
+  const named = cardResources(account, card);
+  const matched = card.label === null ? [] : itemsWithLabel(account, card.label);
+  return [...matched, ...named].filter((r, i, all) => all.findIndex((x) => x.id === r.id) === i);
+}
+
 /**
  * What a card holds, in one line: what was ticked, "now and later", then today's matches
  * ("every preview project, now and later · today web, api"); "2 boards: Unizic, Roadmap
@@ -98,9 +108,7 @@ export function holdingLine(
   }
   const head = CARD_WORDS.everyLabel(labelWordOn(account, card.label), noun.one);
   const also = named.length > 0 ? `, and ${listed(named.map(resourceName), 3)}` : '';
-  const today = [...itemsWithLabel(account, card.label), ...named].filter(
-    (r, i, all) => all.findIndex((x) => x.id === r.id) === i,
-  );
+  const today = itemsToday(account, card);
   return `${head}${also} · ${
     today.length > 0 ? `today ${listed(today.map(resourceName), 3)}` : CARD_WORDS.noneToday
   }`;

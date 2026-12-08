@@ -106,6 +106,8 @@ export interface SeedCall {
   /** Defaults to the mission's first account. */
   readonly accountId?: string | null;
   readonly resourceRef?: string | null;
+  /** The path the call named, as the pipeline's writer keeps it; none by default. */
+  readonly where?: CallAuditEntry['where'];
   readonly upstreamError?: string | null;
   /**
    * The bytes the forwarded call carried, as the pipeline's meter counts them: by
@@ -160,6 +162,7 @@ export async function seedCall(
     account_id:
       call.accountId === undefined ? (mission.accounts[0]?.accountId ?? null) : call.accountId,
     resource_ref: call.resourceRef ?? 'acme/app',
+    ...(call.where ? { where: call.where } : {}),
     tool,
     arguments_hash: fingerprintArguments(args),
     slices_executed: [],
@@ -254,7 +257,16 @@ export async function seedDayOfWork(rig: AuditRig): Promise<SeededDay> {
   );
   await seedCall(rig, mission, { agentLabel: 'planner' });
   await seedCall(rig, mission, { agentLabel: 'coder' });
-  const pr = { tool: 'github__create_pull_request', risks: [PR], agentLabel: 'coder' } as const;
+  // The pull requests name their path, repository then branch, as the pipeline keeps it.
+  const pr = {
+    tool: 'github__create_pull_request',
+    risks: [PR],
+    agentLabel: 'coder',
+    where: [
+      { level: 'repo', word: 'repository', ref: 'acme/app', name: 'acme/app' },
+      { level: 'branch', word: 'branch', ref: 'feature/login', name: null },
+    ],
+  } as const;
   await seedCall(rig, mission, pr);
   await seedCall(rig, mission, pr);
   const claim = await seedCall(rig, mission, pr);

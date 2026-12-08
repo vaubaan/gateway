@@ -10,9 +10,10 @@
  * The creation/edit screen draws it live; the mission page draws it frozen with one
  * more column, the use of the period per macro-action (`today`).
  */
+import type { MissionCardSection } from '@vaubaan/plugin-sdk';
 import type { RiskId } from '@vaubaan/shared';
 
-import { Button, ButtonLink, Checkbox, DocHint, Meter, ServiceMark } from '@/components/ui';
+import { Button, ButtonLink, Checkbox, DocHint, Meter, Mono, ServiceMark } from '@/components/ui';
 import type { ServiceMarkIcon } from '@/components/ui';
 import {
   CARD_WORDS,
@@ -80,6 +81,7 @@ export function MissionCard({
   readOnly = false,
   today = null,
   checked = null,
+  section = null,
   onLevel,
   onCustom,
   onChange,
@@ -97,6 +99,8 @@ export function MissionCard({
   today?: CardToday | null;
   /** A card holding a label on the mission page: "checked … · ↻ Check now". */
   checked?: React.ReactNode;
+  /** The plugin's own section (the Git remote address), on the mission page. */
+  section?: MissionCardSection | null;
   /** One row's level (`[row]`), or "Set every ticked row to" (every ticked row). */
   onLevel?: (actionIds: readonly string[], level: TrustLevel | null) => void;
   onCustom?: (actionId: string) => void;
@@ -210,6 +214,23 @@ export function MissionCard({
           </span>
         )}
       </div>
+      {section && (
+        <div className={styles.section} data-testid={`card-section-${account.service}`}>
+          <p className={styles.sectionTitle}>{section.title}</p>
+          {section.lines.map((line, i) => (
+            // A plugin's lines may repeat a text: their place is their identity.
+            <p key={i} className={styles.sectionLine}>
+              {line.text}
+              {line.value !== undefined && (
+                <>
+                  {' '}
+                  <Mono>{line.value}</Mono>
+                </>
+              )}
+            </p>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

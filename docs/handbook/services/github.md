@@ -112,7 +112,10 @@ label-scoped. Rules common to every plugin: [services README](README.md).
   `owner/repo`); the guide asks for **Only select repositories**, that one. The check at paste
   reads `GET /repos/{owner}/{repo}` (404 → `CredentialRefusal`); discovery
   (`discoverGithubResources`) answers that one repository, in GitHub's spelling (case, a rename),
-  never hidden. Another repository is another account with its own token.
+  never hidden. Another repository is another account with its own token. The check names the
+  account's top level `repository owner/repo` (`CredentialCheck.top`, 5.8.0), and the plugin's
+  section of a mission card (`mission-card.ts`) gives the git remote of each repository held,
+  never the rights the card shows.
 - **Accounts made before 2026-11-16** hold no `repository` field: `githubRepositoryOf` answers
   `null` and discovery keeps the former listing (`GET /user/repos`, below) until the owner
   reconnects with the repository. No migration.

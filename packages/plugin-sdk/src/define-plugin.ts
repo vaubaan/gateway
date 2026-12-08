@@ -458,6 +458,9 @@ function hookIssues(plugin: ServicePlugin): string[] {
   if (plugin.refresh !== undefined && typeof plugin.refresh !== 'function') {
     issues.push('refresh: expected a function when present');
   }
+  if (plugin.missionCard !== undefined && typeof plugin.missionCard !== 'function') {
+    issues.push('missionCard: expected a function when present');
+  }
   return issues;
 }
 

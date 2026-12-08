@@ -52,7 +52,7 @@ plugin: [services/github](services/github.md).
 ## Traps
 
 - The Next proxy's matcher excludes `/git/`: it would buffer and cut packs.
-- Every URL the instance gives (catalog `git_remote`, kit, mission page,
+- Every URL the instance gives (catalog `git_remote`, kit, the GitHub card of the mission page,
   Reference) comes from `gitRemoteBase` / `gitRemoteUrl` in `git/paths.ts`
   (the catalog's through `ExecutionModuleDeps.gitRemoteUrl`, passed in by
   `compose/wire-modules.ts`: `execution` does not import `git`);

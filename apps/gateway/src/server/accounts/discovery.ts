@@ -29,7 +29,7 @@ import type {
   MissionResourceCheck,
   DiscoveryPolicy,
 } from './account-views';
-import { cleanName } from './input';
+import { accountTopOf, cleanName } from './input';
 import { grantedNames } from './token-permissions';
 import { isHostAccount } from './host-account';
 import type { AccountService, AccountServiceDeps } from './service';
@@ -73,6 +73,7 @@ export function keyFactsOf(check: CredentialCheck): {
   readonly account: string | null;
   readonly expires_at: string | null;
   readonly granted?: string[];
+  readonly top: { word: string; name: string } | null;
 } {
   const expiresMs = check.expiresAt === null ? null : Date.parse(check.expiresAt);
   return {
@@ -80,6 +81,7 @@ export function keyFactsOf(check: CredentialCheck): {
     expires_at:
       expiresMs === null || !Number.isFinite(expiresMs) ? null : new Date(expiresMs).toISOString(),
     ...(check.granted === undefined ? {} : { granted: grantedNames(check.granted) }),
+    top: accountTopOf(check.top),
   };
 }
 
@@ -293,6 +295,7 @@ export class AccountDiscovery {
     const factsDiffer =
       (metadata.account ?? null) !== said.account ||
       (metadata.expires_at ?? null) !== said.expires_at ||
+      JSON.stringify(accountTopOf(metadata.top)) !== JSON.stringify(said.top) ||
       (said.granted !== undefined &&
         JSON.stringify(metadata.granted ?? null) !== JSON.stringify(said.granted));
     const expiryDiffers = account.credentialExpiresAt !== said.expires_at;
@@ -302,6 +305,7 @@ export class AccountDiscovery {
         ...metadata,
         account: said.account,
         expires_at: said.expires_at,
+        top: said.top,
         ...(said.granted === undefined ? {} : { granted: said.granted }),
       });
     }

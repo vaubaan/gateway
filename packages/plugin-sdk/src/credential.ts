@@ -288,6 +288,21 @@ export interface CredentialCheck {
    * token holds, for a plugin that can read them; absent when it cannot.
    */
   readonly granted?: readonly string[];
+  /**
+   * What one account of the service is, at the top of its paths, in the service's word:
+   * `{ word: 'team', name: 'acme' }`, `{ word: 'repository', name: 'acme-org/web' }`. The
+   * account page opens on it ("team acme"). Absent when the key does not say; the page then
+   * names the kind of key. Since SDK 3.1.0.
+   */
+  readonly top?: AccountTop;
+}
+
+/** The top level of an account in the service's word, and its name there. */
+export interface AccountTop {
+  /** Lowercase, singular, a few words (`team`, `organization`, `repository`). */
+  readonly word: string;
+  /** Its name or identifier at the service (`acme`, `acme-org/web`). */
+  readonly name: string;
 }
 
 /**

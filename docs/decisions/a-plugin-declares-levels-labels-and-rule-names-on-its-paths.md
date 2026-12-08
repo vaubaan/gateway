@@ -77,3 +77,24 @@ cannot give it, and for a pin, the start goes on without it and its accounts are
 with the sentence ("built before labels"). Dropping the stray qualifiers at load was rejected:
 it also dropped their `vector_overrides`, so a production risk fell back to a milder vector,
 and Stripe's migrated `[test]`/`[live]` lines then matched nothing.
+
+## Amendment 2026-12-08: SDK 3.1, a card section, the account's top level, the call's path
+
+Three needs of the screens came after 3.0; each is an addition, so 3.1 keeps the 3.0 contract and
+a 3.1 gateway runs the published 3.0 builds (`SDK_CONTRACT_SINCE` stays 3.0.0):
+
+- **A section of the plugin on the mission card** (`ServicePlugin.missionCard`): the card already
+  reads what the mission holds and may do; a plugin adds only what its service needs beside it
+  (GitHub: the git remote of each repository). It returns plain lines and values to copy, never
+  markup, computed from the items the card reaches and the addresses only the host knows
+  (`gitRemoteOf`); the host draws it only within `MISSION_CARD_LIMITS`. The mission page's "Git"
+  block, which restated the rights in git words, goes. Rejected: a declarative field per kind of
+  section (one per need, and the git remote's address is the host's); screen code from the
+  plugin (the host would run a third party's markup).
+- **The account's top level** (`CredentialCheck.top`, `{ word, name }`): named by the key's
+  check, at connect and at each refresh, not declared on `paths`, because the same plugin's
+  account may be a team or one project (a Vercel token scoped to a team or to a project). A
+  check that names none leaves the page on the kind of key.
+- **The path of a call** is kept in its audit entry (migration 0049), computed by the host from
+  the slices and `paths.levels` when the call is decided, each item with its name then; reading
+  it from the slices at display time was rejected: names change, and so may the declaration.

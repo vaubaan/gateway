@@ -21,7 +21,6 @@ import { RevokeAccount } from '@/components/accounts/RevokeAccount';
 import { ValidationBadge } from '@/components/telemetry/ValidationBadge';
 import {
   Avatar,
-  Button,
   ButtonLink,
   Callout,
   CodeBlock,
@@ -30,9 +29,7 @@ import {
   DetailScope,
   DetailToggle,
   Disclosure,
-  Field,
   Hint,
-  Input,
   KeyValue,
   Mono,
   PageHeader,
@@ -96,7 +93,7 @@ import { RemoveAccess, TransferOwnership } from './account-actions';
 import { ITEM_PARAMS, ItemsSection, nounCount } from './account-items';
 import { AccountTitle } from './account-title';
 import { AccountNotRunning } from './not-served';
-import { AccountSettingsSection } from './account-edit-forms';
+import { AccountSettingsSection, RenameForm } from './account-edit-forms';
 import styles from '../accounts.styles';
 import { MS_PER_DAY } from '@vaubaan/shared/time';
 
@@ -105,7 +102,6 @@ export const ACCOUNT_PARAMS = { ...ITEM_PARAMS, rename: 'rename' } as const;
 const ACCESS_ANCHOR = 'who-has-access';
 /** A person who has not signed in for this long is worth a word beside their name. */
 const QUIET_SIGN_IN_DAYS = 21;
-const MAX_NAME_LENGTH = 80;
 
 export interface AccountData {
   readonly detail: AccountDetail;
@@ -248,45 +244,6 @@ function HolderCell({ row, now }: { row: AccessRow; now: Date }) {
         )}
       </span>
     </span>
-  );
-}
-
-/** The owner's name for the account, unfolded under the header by "Rename". */
-function RenameForm({
-  action,
-  current,
-  cancelHref,
-}: {
-  action: string;
-  current: string;
-  cancelHref: string;
-}) {
-  const id = 'account-name';
-  return (
-    <form method="post" action={action} className={styles.editor} data-testid="rename-form">
-      <Field
-        label="Name"
-        shape="how it reads in the lists, the missions and the activity"
-        htmlFor={id}
-        hint="Only the name changes: the credential, what it holds, who has access and the missions stay as they are."
-      >
-        <Input
-          id={id}
-          name="display_name"
-          defaultValue={current}
-          maxLength={MAX_NAME_LENGTH}
-          required
-        />
-      </Field>
-      <div className={styles.editorActions}>
-        <Button type="submit" variant="primary" size="sm">
-          {ACCOUNT_ACTIONS.save}
-        </Button>
-        <ButtonLink href={cancelHref} variant="ghost" size="sm">
-          {ACTIONS.cancel}
-        </ButtonLink>
-      </div>
-    </form>
   );
 }
 
@@ -478,6 +435,8 @@ export function AccountView({
 
   const lede = [
     detail.service_label,
+    // The account's top level in the service's word ("team acme"), else the kind of key.
+    detail.top ? `${detail.top.word} ${detail.top.name}` : detail.credential_word,
     ownedBy({
       team: holders.owner.kind === 'group',
       name: holders.owner.name,

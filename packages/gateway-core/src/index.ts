@@ -58,6 +58,7 @@ export type {
   AuditEntry,
   AuditWriter,
   CallAuditEntry,
+  CallPathStep,
 } from './audit.ts';
 export { canonicalJson, fingerprintArguments } from './fingerprint.ts';
 export { MemoryCacheClient } from './cache.ts';

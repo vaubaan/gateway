@@ -37,6 +37,40 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   - The Activity record's "On" column is "Where": the account, then the item the call named.
 - **Notion 0.4.1**: its spaces read "teamspaces and private spaces" in the plural. Needs its
   catalog entry.
+- **Each service at its own level, part one** (intent scope-a-mission-with-my-own-labels, "Label
+  and grant each service at its own level"; migration 0049).
+  - An account's page opens on its top level in the service's word: "Vercel · team acme",
+    "GitHub · repository acme-org/web", "Supabase · organization acme", named by the key's check
+    (at connect, and at the next refresh for an account connected before); without one, the
+    kind of key ("Cloudflare DNS · API token").
+  - The labels page, and the two steps of a new connection, show what the plugin suggests:
+    "Suggested by the plugin: preview never with production · Add" on a Vercel account. Nothing
+    is written until "Add"; a suggested rule that running missions break opens the rule editor
+    with them listed.
+  - A mission's GitHub card ends with the git remote of each repository it holds, beside the
+    rights the card already shows; the separate "Git" block of the mission page, which said
+    them again in git words, is gone.
+  - The Activity's "Where" reads the whole path a call named, level by level: "Vercel Acme ›
+    web › preview", not only the project. A call is recorded with its path from this release
+    on; earlier entries keep the account and the item they had.
+  - The Supabase reference says that a project can hold preview branches, each carrying
+    Supabase's own label `preview`; it no longer says Supabase runs one project per
+    environment.
+- **Plugins GitHub 5.8.0, Vercel 4.6.0, Supabase 6.8.0** (built on SDK 3.1): the account's top
+  level; GitHub's card section; Vercel's suggested rule reads "preview never with production".
+  Need their catalog entries, after the catalog's toolchain moves to this release (a 3.1 build
+  declares `^3.1.0`).
+
+### Plugin SDK
+
+- **3.1.0 — a section on the mission card, the account's top level** (ADR
+  a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-08). New
+  optional `ServicePlugin.missionCard(input)`: from the items a card reaches and the host's
+  `gitRemoteOf(ref)`, plain lines and values to copy (`MissionCardSection`, `MissionCardLine`,
+  `MissionCardInput`, `MissionCardItem`), drawn by the host within `MISSION_CARD_LIMITS`
+  (`missionCardIssues`); `definePlugin` refuses a `missionCard` that is not a function. New
+  optional `CredentialCheck.top` (`AccountTop`, `{ word, name }`). Additive: `SDK_CONTRACT_SINCE`
+  stays 3.0.0, so a 3.1 gateway runs the published 3.0 builds.
 
 ## [2.0.0-alpha.39] - 2026-12-08
 

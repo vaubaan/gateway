@@ -262,7 +262,9 @@ the (i) itself never leaves the page.
   key holder, that agent label, or the calls without one.
 - **Accounts** — mine (alone or through an owning team) with their state; "Shared with you" with each
   account shared with me, whole; the services I can connect. **On an account**, for its owners
-  only: who has access; its resources at each level in the service's words, with a Label column and
+  only: it opens on the account's top level in the service's word ("team acme", "repository
+  acme-org/web"), as the service named it when the key was checked, else on the kind of key, never
+  on the service's name alone; who has access; its resources at each level in the service's words, with a Label column and
   one short line that reads the patterns and rules back, ending with "Change the rules"; every mission that
   carries it, whoever created it — name, creator, state and who holds it, only this account's part,
   nothing of the mission's other accounts; removing an access or disconnecting says how many

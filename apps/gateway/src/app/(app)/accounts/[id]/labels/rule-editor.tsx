@@ -15,7 +15,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-import type { PathLevel } from '@vaubaan/plugin-sdk';
+import type { PathLevel, PathSuggestion } from '@vaubaan/plugin-sdk';
 
 import { Button, Callout, Select } from '@/components/ui';
 import { deleteJson, useAction } from '@/lib/http/post-json';
@@ -27,6 +27,8 @@ import {
   nameable,
   ruleReadBack,
   ruleSides,
+  ruleSuggestions,
+  type RuleSuggestionView,
   sideToday,
   type LabelLine,
 } from './labels-model';
@@ -42,6 +44,15 @@ export interface RuleLine {
 interface Breaking {
   readonly missions: readonly { readonly id: string; readonly name: string }[];
 }
+
+/** What the rule editor opens on: nothing chosen, or a suggestion missions break. */
+interface Opening {
+  readonly first: string;
+  readonly second: string;
+  readonly breaking: Breaking | null;
+}
+
+const NOTHING_CHOSEN: Opening = { first: '', second: '', breaking: null };
 
 function breakingOf(body: unknown): Breaking | null {
   if (typeof body !== 'object' || body === null) return null;
@@ -66,6 +77,7 @@ export function RulesPanel({
   ruleCanName,
   levels,
   userLevels,
+  suggestions,
 }: {
   /** `/api/accounts/<id>/rules`. */
   rulesUrl: string;
@@ -76,10 +88,31 @@ export function RulesPanel({
   levels: readonly PathLevel[];
   /** The levels where the owner gives labels of their own. */
   userLevels: readonly string[];
+  /** What the plugin suggests: shown, never applied. */
+  suggestions: readonly PathSuggestion[];
 }) {
   const router = useRouter();
-  const [editing, setEditing] = useState(false);
+  // `null`: closed; else open, empty or on a suggestion that running missions break.
+  const [editing, setEditing] = useState<Opening | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const suggest = useAction();
+  const suggested = ruleSuggestions(suggestions, labels, rules);
+
+  // Written at once; when running missions break it, the editor opens on it and lists them.
+  async function take(suggestion: RuleSuggestionView) {
+    const [first, second] = suggestion.apart;
+    const answer = await suggest.run(
+      rulesUrl,
+      { labels: [first, second] },
+      { errorOf: (failed) => (breakingOf(failed.body) ? null : failed.message) },
+    );
+    if (answer.ok) {
+      router.refresh();
+      return;
+    }
+    const breaking = breakingOf(answer.body);
+    if (breaking) setEditing({ first, second, breaking });
+  }
 
   async function remove(rule: RuleLine) {
     setError(null);
@@ -121,23 +154,51 @@ export function RulesPanel({
           ))}
         </ul>
       )}
-      {error && (
+      {suggested.map((suggestion) => (
+        <p
+          key={suggestion.apart.join(' ')}
+          className={styles.suggestion}
+          data-testid="rule-suggestion"
+        >
+          <span className={styles.quiet}>{LABEL_WORDS.suggested}</span>
+          <span className={styles.strong}>{suggestion.never}</span>
+          <span className={styles.lineText}>
+            {suggestion.missing.length > 0
+              ? `${suggestion.why} (${LABEL_WORDS.addLabelFirst(suggestion.missing)})`
+              : suggestion.why}
+          </span>
+          {suggestion.missing.length === 0 && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={suggest.busy}
+              aria-label={`${LABEL_WORDS.add} ${suggestion.never}`}
+              onClick={() => void take(suggestion)}
+            >
+              {LABEL_WORDS.add}
+            </Button>
+          )}
+        </p>
+      ))}
+      {(error ?? suggest.error) && (
         <p role="alert" className={styles.error}>
-          {error}
+          {error ?? suggest.error}
         </p>
       )}
       {editing ? (
         <RuleEditor
+          key={`${editing.first} ${editing.second}`}
           rulesUrl={rulesUrl}
           labels={labels}
           ruleCanName={ruleCanName}
           levels={levels}
           userLevels={userLevels}
-          onClose={() => setEditing(false)}
+          initial={editing}
+          onClose={() => setEditing(null)}
         />
       ) : (
         <div>
-          <Button type="button" size="sm" onClick={() => setEditing(true)}>
+          <Button type="button" size="sm" onClick={() => setEditing(NOTHING_CHOSEN)}>
             {LABEL_WORDS.addRule}
           </Button>
         </div>
@@ -152,6 +213,7 @@ function RuleEditor({
   ruleCanName,
   levels,
   userLevels,
+  initial,
   onClose,
 }: {
   rulesUrl: string;
@@ -159,14 +221,15 @@ function RuleEditor({
   ruleCanName: readonly string[];
   levels: readonly PathLevel[];
   userLevels: readonly string[];
+  initial: Opening;
   onClose: () => void;
 }) {
   const router = useRouter();
   const { busy, error, setError, run } = useAction();
-  // Nothing is chosen in advance.
-  const [first, setFirst] = useState('');
-  const [second, setSecond] = useState('');
-  const [breaking, setBreaking] = useState<Breaking | null>(null);
+  // Nothing is chosen in advance, unless the owner took a suggestion.
+  const [first, setFirst] = useState(initial.first);
+  const [second, setSecond] = useState(initial.second);
+  const [breaking, setBreaking] = useState<Breaking | null>(initial.breaking);
   const offered = nameable(labels, ruleCanName);
   const a = offered.find((label) => label.name === first);
   const b = offered.find((label) => label.name === second);

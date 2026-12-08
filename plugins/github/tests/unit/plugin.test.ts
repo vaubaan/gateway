@@ -7,7 +7,12 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { catalogPathIssues, toolPrefixFor, type Resource } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathIssues,
+  missionCardIssues,
+  toolPrefixFor,
+  type Resource,
+} from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
@@ -283,5 +288,34 @@ describe('github credential spec — a fine-grained token', () => {
       libRepo,
     ]);
     expect('slices' in ok).toBe(true);
+  });
+});
+
+describe('github plugin — its section of the mission card', () => {
+  const remoteOf = (ref: string) => `https://gw.example/git/github/${ref}.git`;
+
+  test('the git remote of the repository held, and nothing of the rights', () => {
+    const section = githubPlugin.missionCard?.({
+      items: [{ ref: 'acme-org/web', name: 'acme-org/web' }],
+      gitRemoteOf: remoteOf,
+    });
+    expect(section).toEqual({
+      title: 'Git remote',
+      lines: [
+        { text: 'acme-org/web', value: 'https://gw.example/git/github/acme-org/web.git' },
+        { text: 'The mission key is the password; nothing else is needed.' },
+      ],
+    });
+    expect(missionCardIssues(section)).toEqual([]);
+  });
+
+  test('no section without a remote to give', () => {
+    expect(
+      githubPlugin.missionCard?.({
+        items: [{ ref: 'acme-org/web', name: 'web' }],
+        gitRemoteOf: () => null,
+      }),
+    ).toBeNull();
+    expect(githubPlugin.missionCard?.({ items: [], gitRemoteOf: remoteOf })).toBeNull();
   });
 });

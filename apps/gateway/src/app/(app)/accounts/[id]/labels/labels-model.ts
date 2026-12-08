@@ -7,9 +7,9 @@
  * engine's own (`matchesPattern`), so what the editor shows before saving is what the
  * server gives after.
  */
-import type { PathLevel, ServiceWord } from '@vaubaan/plugin-sdk';
+import type { PathLevel, PathSuggestion, ServiceWord } from '@vaubaan/plugin-sdk';
 
-import { matchesPattern, ruleSentence } from '@/lib/labels/labels';
+import { matchesPattern, ruleNever, ruleSentence } from '@/lib/labels/labels';
 
 /** An item of the account, as the editors list it. */
 export interface ItemView {
@@ -167,4 +167,71 @@ export function ruleSides(a: LabelLine, b: LabelLine): [LabelLine, LabelLine] {
 /** The rule editor's read-back: "you cannot mix dev and stable". Pure. */
 export function ruleReadBack(names: readonly string[], labels: readonly LabelLine[]): string {
   return ruleSentence(names, labels);
+}
+
+/** A label the plugin suggests that the account does not have yet, as the labels step shows it. */
+export interface LabelSuggestionView {
+  readonly name: string;
+  readonly level: string;
+  readonly pattern: string | null;
+  readonly why: string;
+}
+
+/** A rule the plugin suggests that the account does not have yet, as the rules step shows it. */
+export interface RuleSuggestionView {
+  readonly apart: readonly [string, string];
+  /** "preview never with production" */
+  readonly never: string;
+  readonly why: string;
+  /** The labels it names that the account does not have yet: added first, by hand. */
+  readonly missing: readonly string[];
+}
+
+/**
+ * The plugin's label suggestions still to show: a suggestion whose name the account
+ * already has is taken (or the owner chose the name otherwise). Pure.
+ */
+export function labelSuggestions(
+  suggestions: readonly PathSuggestion[],
+  labels: readonly Pick<LabelLine, 'name'>[],
+): LabelSuggestionView[] {
+  const have = new Set(labels.map((label) => label.name));
+  return suggestions.flatMap((suggestion) =>
+    'label' in suggestion && !have.has(suggestion.label.name)
+      ? [
+          {
+            name: suggestion.label.name,
+            level: suggestion.label.level,
+            pattern: suggestion.label.pattern ?? null,
+            why: suggestion.why,
+          },
+        ]
+      : [],
+  );
+}
+
+/**
+ * The plugin's rule suggestions still to show, read with the service's words: a rule the
+ * account already has, in either order, is not suggested again. Pure.
+ */
+export function ruleSuggestions(
+  suggestions: readonly PathSuggestion[],
+  labels: readonly Pick<LabelLine, 'name' | 'word'>[],
+  rules: readonly { readonly labels: readonly string[] }[],
+): RuleSuggestionView[] {
+  const have = new Set(labels.map((label) => label.name));
+  const written = new Set(rules.map((rule) => [...rule.labels].sort().join('\n')));
+  return suggestions.flatMap((suggestion) => {
+    if (!('rule' in suggestion)) return [];
+    const apart = suggestion.rule.apart;
+    if (written.has([...apart].sort().join('\n'))) return [];
+    return [
+      {
+        apart,
+        never: ruleNever(apart, labels),
+        why: suggestion.why,
+        missing: apart.filter((name) => !have.has(name)),
+      },
+    ];
+  });
 }

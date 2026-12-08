@@ -87,6 +87,7 @@ describe('vercel token — verify at paste', () => {
     expect(await verifyVercelToken(ctx(fetch))).toEqual({
       account: 'the Acme team',
       expiresAt: '2027-01-31T00:00:00.000Z',
+      top: { word: 'team', name: 'acme' },
     });
     expect(fetch.calls.every((c) => c.headers.authorization === 'Bearer vcp_secret')).toBe(true);
   });
@@ -96,6 +97,7 @@ describe('vercel token — verify at paste', () => {
     expect(await verifyVercelToken(ctx(fetch))).toEqual({
       account: 'the acme team',
       expiresAt: null,
+      top: { word: 'team', name: 'acme' },
     });
   });
 
@@ -126,6 +128,7 @@ describe('vercel token — verify at paste', () => {
     expect(await verifyVercelToken(projectCtx(fetch))).toEqual({
       account: 'the site project',
       expiresAt: '2027-01-31T00:00:00.000Z',
+      top: { word: 'project', name: 'site' },
     });
     expect(fetch.calls.map((c) => c.url)).toEqual([PROJECT, CURRENT]);
   });
@@ -143,6 +146,7 @@ describe('vercel token — verify at paste', () => {
     expect(await verifyVercelToken(projectCtx(fetch))).toEqual({
       account: 'the site project',
       expiresAt: null,
+      top: { word: 'project', name: 'site' },
     });
   });
 

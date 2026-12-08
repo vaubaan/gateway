@@ -27,6 +27,7 @@ import type { CredentialSecret, CredentialSpec } from './credential.ts';
 import type { PathsDeclaration } from './paths.ts';
 import type { ToolSamples } from './samples.ts';
 import type { GitRemoteCapability } from './git/remote.ts';
+import type { MissionCardInput, MissionCardSection } from './mission-card.ts';
 import type { ToolResultPartSink } from './streaming.ts';
 
 /**
@@ -365,6 +366,15 @@ export interface ServicePlugin {
    * argument ever reaches it.
    */
   revoke?(ctx: AccountContext): Promise<void>;
+
+  /**
+   * A section of the plugin's own on a mission's card of this service (the Git remote
+   * address of each repository held): plain lines of text and values to copy, never the
+   * rights the card already shows. Pure : no IO, no credential. The host calls it with
+   * what the card holds and drops a section that breaks `MISSION_CARD_LIMITS` or throws.
+   * `null`: nothing to add for these items. Since SDK 3.1.0.
+   */
+  missionCard?(input: MissionCardInput): MissionCardSection | null;
 
   /**
    * One or two plain sentences telling a person where, at the service, they

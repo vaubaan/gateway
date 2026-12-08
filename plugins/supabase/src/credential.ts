@@ -215,7 +215,13 @@ export async function verifySupabaseToken(ctx: AccountContext): Promise<Credenti
   const orgNames = (organizations ?? []).flatMap((org) =>
     typeof org.name === 'string' ? [org.name] : [],
   );
-  return { account: namesShown(orgNames.length > 0 ? orgNames : reached), expiresAt: null };
+  const [onlyOrg] = organizations?.length === 1 ? orgNames : [];
+  return {
+    account: namesShown(orgNames.length > 0 ? orgNames : reached),
+    expiresAt: null,
+    // The account's top level, when the token reaches one organisation, and it has a name.
+    ...(onlyOrg === undefined ? {} : { top: { word: 'organization', name: onlyOrg } }),
+  };
 }
 
 /**

@@ -12,8 +12,6 @@
  * migration 0022 carry no set and read their snapshot from their own rows.
  */
 
-import { createHash } from 'node:crypto';
-
 import type {
   AdminAct,
   AdminAuditEntry,
@@ -26,9 +24,9 @@ import {
   isRefusalCode,
   type MissionTokenKind,
   type RefusalCode,
-  type Slice,
 } from '@vaubaan/shared';
 import { withImmediateTransaction } from '../db.ts';
+import { acceptedSetOf, parseSlices, parseWhere, type AcceptedSet } from './audit-json.ts';
 import {
   anyOf,
   EVERYTHING,
@@ -344,6 +342,7 @@ interface AuditRow {
   mission_log_id: string | null;
   account_id: string | null;
   resource_ref: string | null;
+  where_json: string | null;
   tool: string | null;
   arguments_hash: string | null;
   slices_json: string | null;
@@ -398,6 +397,7 @@ const AUDIT_COLUMNS = [
   'mission_log_id',
   'account_id',
   'resource_ref',
+  'where_json',
   'tool',
   'arguments_hash',
   'slices_json',
@@ -443,6 +443,7 @@ function callParams(id: string, e: CallAuditEntry, acceptedSetId: string): SqlPa
     mission_log_id: e.mission_log_id,
     account_id: e.account_id,
     resource_ref: e.resource_ref,
+    where_json: e.where ? toJson(e.where) : null,
     tool: e.tool,
     arguments_hash: e.arguments_hash,
     slices_json: toJson(e.slices_executed),
@@ -478,23 +479,6 @@ function adminParams(id: string, e: AdminAuditEntry): SqlParams {
   });
 }
 
-function isSlice(value: unknown): value is Slice {
-  if (typeof value !== 'object' || value === null) return false;
-  const v = value as { service?: unknown; path?: unknown; action?: unknown };
-  return (
-    typeof v.service === 'string' && Array.isArray(v.path) && (v.action === 'R' || v.action === 'W')
-  );
-}
-
-function parseSlices(text: string | null): Slice[] {
-  const value = parseJson(text);
-  if (value === null) return [];
-  if (!Array.isArray(value) || !value.every(isSlice)) {
-    throw new InvariantError('audit.slices_json: expected a list of slices');
-  }
-  return value;
-}
-
 function riskToRecord(row: RiskRow): AuditRiskRow {
   return {
     riskId: row.risk_id,
@@ -517,23 +501,6 @@ function riskRows(e: CallAuditEntry): AuditRiskRow[] {
     touched: true,
     remaining: e.remaining_budget?.[riskId] ?? null,
   }));
-}
-
-/** A distinct accepted set: its sorted members and its content address. */
-interface AcceptedSet {
-  readonly id: string;
-  readonly riskIds: readonly RiskId[];
-}
-
-/**
- * The content address of an accepted set: SHA-256 (hex) of its sorted, distinct risk
- * ids joined by a line feed (a risk id never holds one). The same set has the same id
- * whatever the mission, the call or the order the snapshot listed it in.
- */
-export function acceptedSetOf(snapshot: readonly RiskId[]): AcceptedSet {
-  const riskIds = [...new Set(snapshot)].sort();
-  const id = createHash('sha256').update(riskIds.join('\n'), 'utf8').digest('hex');
-  return { id, riskIds };
 }
 
 const REQUESTS_OF_MISSION = 'SELECT id FROM requests WHERE mission_id';
@@ -897,6 +864,7 @@ export function createAuditRepo(ctx: RepoContext): AuditRepo {
       mission_log_id: row.mission_log_id,
       account_id: row.account_id,
       resource_ref: row.resource_ref,
+      where: parseWhere(row.where_json),
       tool: requireColumn(row.tool, 'audit.tool'),
       arguments_hash: requireColumn(row.arguments_hash, 'audit.arguments_hash'),
       slices_executed: parseSlices(row.slices_json),

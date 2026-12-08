@@ -33,6 +33,7 @@ export * from './results.ts';
 export * from './guards.ts';
 export * from './transport/index.ts';
 export * from './paths.ts';
+export * from './mission-card.ts';
 export * from './paths-issues.ts';
 export * from './define-plugin.ts';
 export * from './data-model-paths.ts';

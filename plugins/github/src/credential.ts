@@ -232,6 +232,8 @@ export async function verifyGithubToken(ctx: AccountContext): Promise<Credential
   return {
     account: typeof user.login === 'string' ? user.login : null,
     expiresAt: expiryOf(expiration),
+    // The account's top level: the one repository it is made for.
+    ...(repository === null ? {} : { top: { word: 'repository', name: repository.ref } }),
   };
 }
 

@@ -10,7 +10,9 @@ import {
   draftReadBack,
   draftReady,
   EMPTY_DRAFT,
+  labelSuggestions,
   ruleSides,
+  ruleSuggestions,
   sideToday,
   todayLine,
   type LabelLine,
@@ -96,5 +98,50 @@ describe('the labels and rules read back', () => {
     const dev = line({ name: 'dev' });
     expect(ruleSides(stable, dev).map((side) => side.name)).toEqual(['dev', 'stable']);
     expect(ruleSides(dev, stable).map((side) => side.name)).toEqual(['dev', 'stable']);
+  });
+});
+
+describe('what the plugin suggests, shown until the owner has it', () => {
+  const suggestions = [
+    {
+      rule: { apart: ['preview', 'prod'] as [string, string] },
+      why: 'Keep tries away from production.',
+    },
+    { label: { name: 'live', level: 'project', pattern: '*-prod' }, why: 'The live projects.' },
+    { label: { name: 'protected', level: 'project' }, why: 'The ones GitHub protects.' },
+    { rule: { apart: ['live', 'preview'] as [string, string] }, why: 'Never both.' },
+  ];
+  const labels = [
+    line({ name: 'prod', word: 'production', kind: 'service', read_from: 'path' }),
+    line({ name: 'preview', kind: 'service', read_from: 'path' }),
+  ];
+
+  it('offers each label the account does not have, by pattern or by hand', () => {
+    expect(labelSuggestions(suggestions, labels)).toEqual([
+      { name: 'live', level: 'project', pattern: '*-prod', why: 'The live projects.' },
+      { name: 'protected', level: 'project', pattern: null, why: 'The ones GitHub protects.' },
+    ]);
+    expect(labelSuggestions(suggestions, [...labels, line({ name: 'live' })])).toHaveLength(1);
+  });
+
+  it("reads a rule in the service's words, and says which label it needs first", () => {
+    expect(ruleSuggestions(suggestions, labels, [])).toEqual([
+      {
+        apart: ['preview', 'prod'],
+        never: 'preview never with production',
+        why: 'Keep tries away from production.',
+        missing: [],
+      },
+      {
+        apart: ['live', 'preview'],
+        never: 'live never with preview',
+        why: 'Never both.',
+        missing: ['live'],
+      },
+    ]);
+  });
+
+  it('is gone once the account has the rule, whatever its order', () => {
+    expect(ruleSuggestions(suggestions, labels, [{ labels: ['prod', 'preview'] }])).toHaveLength(1);
   });
 });

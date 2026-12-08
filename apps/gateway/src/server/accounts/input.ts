@@ -173,6 +173,23 @@ export function cleanName(raw: string | null | undefined): string | null {
   return name.length === 0 ? null : name.slice(0, MAX_NAME_CHARS);
 }
 
+/** A word of the service for an account's top level: lowercase, a few words. */
+const TOP_WORD_RE = /^[a-z][a-z -]{0,39}$/;
+
+/**
+ * The top level a key's check named (`CredentialCheck.top`), or the one the account's
+ * metadata keeps: `{ word: 'team', name: 'acme' }`, cleaned; `null` when absent or not
+ * well-formed (the account page then names the kind of key).
+ */
+export function accountTopOf(raw: unknown): { word: string; name: string } | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { word, name } = raw as { word?: unknown; name?: unknown };
+  if (typeof word !== 'string' || typeof name !== 'string') return null;
+  const cleanWord = word.trim().toLowerCase();
+  const cleanTop = cleanName(name);
+  return TOP_WORD_RE.test(cleanWord) && cleanTop ? { word: cleanWord, name: cleanTop } : null;
+}
+
 export { resolveReturnTo } from '../http/return-to';
 
 /** `prod`, `staging`… (`ENV_LABEL_PATTERN`); blank clears the label. */

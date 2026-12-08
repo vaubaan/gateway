@@ -32,11 +32,11 @@ export const supabasePlugin = definePlugin({
   displayName: 'Supabase',
   icon: SUPABASE_ICON,
   iconColor: SUPABASE_ICON_COLOR,
-  version: '6.7.0',
+  version: '6.8.0',
   description:
     'Postgres, storage, auth and edge functions of Supabase projects, through the Management API.',
   summary:
-    'One account is one personal access token of the Management API, scoped to the whole organization; one resource is one project (database, storage, auth and edge functions). Supabase runs one project per environment, so the owner of the account labels each project (staging, prod, …) and the permissions tied to an environment apply to the projects carrying that label. A preview branch opened for a pull request is a resource of its own, labelled preview by Vaubaan.',
+    'One account is one personal access token of the Management API, scoped to the whole organization; one resource is one project (database, storage, auth and edge functions). A project can hold preview branches: each one, opened for a pull request, is a resource of its own carrying the label preview Supabase gives it. Any other word (staging, prod, …) is a label of yours, given to projects by name or by hand.',
   manualRevocation:
     'Delete the token in Supabase, signed in as the account that created it: Account preferences, Access tokens.',
   docsUrl: 'https://github.com/vaubaan/gateway/blob/main/docs/handbook/services/supabase.md',

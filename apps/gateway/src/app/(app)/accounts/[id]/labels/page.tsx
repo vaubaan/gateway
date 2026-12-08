@@ -76,6 +76,7 @@ export default async function AccountLabelsPage({
       labels={view.labels}
       levels={view.levels}
       userLevels={view.user_label_levels}
+      suggestions={view.suggestions}
     />
   );
   const rules = (
@@ -87,6 +88,7 @@ export default async function AccountLabelsPage({
       ruleCanName={view.rule_can_name}
       levels={view.levels}
       userLevels={view.user_label_levels.map((level) => level.level)}
+      suggestions={view.suggestions}
     />
   );
   const mark = <ServiceMark name={detail.service_label} icon={detail.service_icon} size="lg" />;

@@ -11,7 +11,9 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
 
 One entry per call, allowed or refused, and per administrative act.
 
-- **A call**: timestamp, mission, token and its holder, account and resource ref, tool, argument
+- **A call**: timestamp, mission, token and its holder, account and resource ref, the path the call
+  named level by level in the service's words (team › project › environment, as far as all its
+  slices agree, each item with the name it had then: the Activity's "Where"), tool, argument
   hash, slices executed, risks touched, snapshot of accepted risks (each distinct snapshot stored
   once, [audit-risk-snapshot-stored-once](../decisions/audit-risk-snapshot-stored-once.md)),
   decision and refusal reason, approval consumed, remaining budget after the call for each risk it

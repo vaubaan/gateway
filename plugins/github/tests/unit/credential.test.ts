@@ -151,6 +151,7 @@ describe('github token — verify at paste', () => {
     ]);
     const check = await verifyGithubToken(accountCtx(fetch, { credential: repoCredential }));
     expect(check.account).toBe('acme-bot');
+    expect(check.top).toEqual({ word: 'repository', name: 'acme/app' });
     expect(fetch.calls.map((c) => c.url)).toEqual(['https://api.github.com/user', APP_REPO_URL]);
     expect(fetch.calls[1]!.headers.authorization).toBe(`Bearer ${PAT}`);
   });

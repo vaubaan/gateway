@@ -112,7 +112,9 @@ in the interface, the code, the store and the protocol:
   transfers or revokes the account, labels its resources and writes its rules.
 - **Level** — a level of a service's paths, named with the service's word (repository, branch,
   project, zone, mailbox), from the top down, as its plugin declares them. No generic word stands
-  in for the service's on screen: neither "plane" nor "resource".
+  in for the service's on screen: neither "plane" nor "resource". An account's **top level** is what
+  one account is at the service, above its levels (a hosting platform's team, a code host's
+  repository), named by the service when its key is checked.
 - **Grant** — the levels a mission ticks on an account (a GitHub account's branches, a hosting
   platform's projects), declared by the plugin. A picker's title names them in the service's word
   ("Which branches may the agent touch?").
@@ -152,7 +154,8 @@ in the interface, the code, the store and the protocol:
   whatever the client, and again at each call. A new rule that existing missions break lists
   them and asks what to do; no mission is changed silently.
 - **Suggestion** — a label or a rule the plugin proposes (a label from GitHub's branch protection,
-  a hosting platform's rule keeping production and preview apart), shown for the owner to add or ignore, never applied. Nothing is labelled or ruled
+  a hosting platform's rule keeping production and preview apart), shown at connect and on the
+  account's labels page for the owner to add or ignore, never applied. Nothing is labelled or ruled
   in advance.
 - **Share** — whoever holds an account gives a target (user or group) the whole account: the
   target may accept in their missions anything the owner may, and share it further, but nothing

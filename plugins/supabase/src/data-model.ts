@@ -40,8 +40,8 @@ export const supabaseDataModel: DataModel = {
           parent: null,
           cardinalities: ['one'],
           description:
-            'A Supabase project (project_ref). Root of every plane ; one project per ' +
-            'environment — staging and prod are distinct projects.',
+            'A Supabase project (project_ref). Root of every plane ; it can hold preview ' +
+            'branches, each a project of its own ref.',
         },
         {
           name: 'schema',

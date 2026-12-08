@@ -1,10 +1,10 @@
 /**
- * The owner's edit forms of the account page that stand on their own: its settings, apart
- * from its key. Drawn by `account-view.tsx`.
+ * The owner's edit forms of the account page that stand on their own: its name, and its
+ * settings apart from its key. Drawn by `account-view.tsx`.
  */
-import { Button, Field, Input, Section } from '@/components/ui';
+import { Button, ButtonLink, Field, Input, Section } from '@/components/ui';
 import { shapeOfPattern } from '@/components/accounts/shape';
-import { ACCOUNT_ACTIONS } from '@/lib/vocabulary';
+import { ACCOUNT_ACTIONS, ACTIONS } from '@/lib/vocabulary';
 import { SETTING_PREFIX, type AccountSettingView } from '@/server/accounts';
 
 import styles from '../accounts.styles';
@@ -72,6 +72,48 @@ function AccountSettingsForm({
         <Button type="submit" size="sm">
           {ACCOUNT_ACTIONS.save}
         </Button>
+      </div>
+    </form>
+  );
+}
+
+/** The longest account name the form takes. */
+const MAX_NAME_LENGTH = 80;
+
+/** The owner's name for the account, unfolded under the header by "Rename". */
+export function RenameForm({
+  action,
+  current,
+  cancelHref,
+}: {
+  action: string;
+  current: string;
+  cancelHref: string;
+}) {
+  const id = 'account-name';
+  return (
+    <form method="post" action={action} className={styles.editor} data-testid="rename-form">
+      <Field
+        label="Name"
+        shape="how it reads in the lists, the missions and the activity"
+        htmlFor={id}
+        hint="Only the name changes: the credential, what it holds, who has access and the missions stay as they are."
+      >
+        <Input
+          id={id}
+          name="display_name"
+          defaultValue={current}
+          maxLength={MAX_NAME_LENGTH}
+          required
+        />
+      </Field>
+      <div className={styles.editorActions}>
+        <Button type="submit" variant="primary" size="sm">
+          {ACCOUNT_ACTIONS.save}
+        </Button>
+        <ButtonLink href={cancelHref} variant="ghost" size="sm">
+          {ACTIONS.cancel}
+        </ButtonLink>
       </div>
     </form>
   );

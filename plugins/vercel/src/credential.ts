@@ -191,16 +191,25 @@ export async function verifyVercelToken(ctx: AccountContext): Promise<Credential
   const auth = vercelAuth(ctx.credential);
   if (auth.mode === 'team') {
     const current = await vercelGet(ctx, auth.token, '/v5/user/tokens/current');
-    return { account: await teamAccount(ctx, auth), expiresAt: expiryOf(current) };
+    const team = await teamOf(ctx, auth);
+    return {
+      account: `the ${team.name} team`,
+      expiresAt: expiryOf(current),
+      top: { word: 'team', name: team.slug },
+    };
   }
-  const account = await projectAccount(ctx, auth);
+  const project = await projectName(ctx, auth);
   let current: Readonly<Record<string, unknown>> | undefined;
   try {
     current = await vercelGet(ctx, auth.token, '/v5/user/tokens/current');
   } catch (err) {
     if (!isNotFound(err)) throw err;
   }
-  return { account, expiresAt: current ? expiryOf(current) : null };
+  return {
+    account: `the ${project} project`,
+    expiresAt: current ? expiryOf(current) : null,
+    top: { word: 'project', name: project },
+  };
 }
 
 function expiryOf(current: Readonly<Record<string, unknown>>): string | null {
@@ -208,10 +217,11 @@ function expiryOf(current: Readonly<Record<string, unknown>>): string | null {
   return typeof expiresAt === 'number' ? new Date(expiresAt).toISOString() : null;
 }
 
-async function teamAccount(
+/** The team's name and its slug (the `acme` of `vercel.com/acme`), each else its ID. */
+async function teamOf(
   ctx: AccountContext,
   auth: Extract<VercelAuth, { mode: 'team' }>,
-): Promise<string> {
+): Promise<{ name: string; slug: string }> {
   let team: Readonly<Record<string, unknown>>;
   try {
     team = await vercelGet(ctx, auth.token, `/v2/teams/${encodeURIComponent(auth.teamId)}`);
@@ -228,10 +238,13 @@ async function teamAccount(
     }
     throw err;
   }
-  return `the ${firstName(team.name, team.slug) ?? auth.teamId} team`;
+  return {
+    name: firstName(team.name, team.slug) ?? auth.teamId,
+    slug: firstName(team.slug, team.name) ?? auth.teamId,
+  };
 }
 
-async function projectAccount(
+async function projectName(
   ctx: AccountContext,
   auth: Extract<VercelAuth, { mode: 'project' }>,
 ): Promise<string> {
@@ -250,7 +263,7 @@ async function projectAccount(
     }
     throw err;
   }
-  return `the ${firstName(project.name) ?? auth.projectId} project`;
+  return firstName(project.name) ?? auth.projectId;
 }
 
 function firstName(...values: unknown[]): string | undefined {

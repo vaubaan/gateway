@@ -66,6 +66,18 @@ describe('supabase token — verify at paste', () => {
     ]);
   });
 
+  test('a token of one organisation names it as the account top level', async () => {
+    const fetch = mockFetch([
+      projects([{ ref: REF, name: 'app' }]),
+      organizations([{ name: 'acme' }]),
+    ]);
+    expect(await verifySupabaseToken(ctx(fetch))).toEqual({
+      account: 'acme',
+      expiresAt: null,
+      top: { word: 'organization', name: 'acme' },
+    });
+  });
+
   test('a token limited to chosen projects, refused the organisations, is named after its projects', async () => {
     const fetch = mockFetch([
       projects([

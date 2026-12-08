@@ -124,6 +124,9 @@ plain risks now: keep production apart with a rule, or hold its label at Careful
   to projects gets: the account is then named after its projects. A 401 on either is a rejected
   token. Not yet tried with a real token limited to projects
   ([ADR amendment 2026-12-02](../../decisions/one-place-to-authorize-services-token-first.md)).
+- **The account's top level** (`CredentialCheck.top`, 6.8.0): `organization <name>` only when
+  `GET /v1/organizations` lists exactly one, named; several, or a 403, name none (the account page
+  then reads the kind of key).
 
 ## Debug
 

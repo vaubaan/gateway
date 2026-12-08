@@ -12,7 +12,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-import type { PathLevel, ServiceWord, UserLabelLevel } from '@vaubaan/plugin-sdk';
+import type { PathLevel, PathSuggestion, ServiceWord, UserLabelLevel } from '@vaubaan/plugin-sdk';
 
 import { Button, Checkbox, Field, Input, LabelTag, Radio } from '@/components/ui';
 import { deleteJson, useAction } from '@/lib/http/post-json';
@@ -24,8 +24,10 @@ import {
   draftReady,
   EMPTY_DRAFT,
   itemName,
+  labelSuggestions,
   levelWordOf,
   todayLine,
+  type LabelSuggestionView,
   type ItemView,
   type LabelDraft,
   type LabelLine,
@@ -40,6 +42,7 @@ export function LabelsPanel({
   labels,
   levels,
   userLevels,
+  suggestions,
 }: {
   /** `/api/accounts/<id>/labels`. */
   labelsUrl: string;
@@ -50,12 +53,28 @@ export function LabelsPanel({
   labels: readonly LabelLine[];
   levels: readonly PathLevel[];
   userLevels: readonly UserLabelLevel[];
+  /** What the plugin suggests: shown, never applied. */
+  suggestions: readonly PathSuggestion[];
 }) {
   const router = useRouter();
-  const [editing, setEditing] = useState(false);
+  // `null`: closed; a draft: open, empty or filled from a suggestion given by hand.
+  const [editing, setEditing] = useState<LabelDraft | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const suggest = useAction();
   const fromService = labels.filter((label) => label.kind === 'service');
   const own = labels.filter((label) => label.kind === 'user');
+  const suggested = labelSuggestions(suggestions, labels);
+
+  // A suggestion by pattern is written as it reads; one given by hand opens the editor.
+  async function take(suggestion: LabelSuggestionView) {
+    if (suggestion.pattern === null) {
+      setEditing({ ...EMPTY_DRAFT, name: suggestion.name, how: 'hand' });
+      return;
+    }
+    const { name, level, pattern } = suggestion;
+    const answer = await suggest.run(labelsUrl, { name, level, pattern });
+    if (answer.ok) router.refresh();
+  }
 
   async function remove(label: LabelLine) {
     setError(null);
@@ -124,28 +143,54 @@ export function LabelsPanel({
             ))}
           </ul>
         )}
-        {error && (
+        {(error ?? suggest.error) && (
           <p role="alert" className={styles.error}>
-            {error}
+            {error ?? suggest.error}
           </p>
         )}
         {editing ? (
           <LabelEditor
+            key={editing.name}
             labelsUrl={labelsUrl}
             noun={noun}
             items={items}
             userLevels={userLevels}
-            onClose={() => setEditing(false)}
+            initial={editing}
+            onClose={() => setEditing(null)}
           />
         ) : (
           userLevels.length > 0 && (
             <div>
-              <Button type="button" size="sm" onClick={() => setEditing(true)}>
+              <Button type="button" size="sm" onClick={() => setEditing(EMPTY_DRAFT)}>
                 {LABEL_WORDS.newLabel}
               </Button>
             </div>
           )
         )}
+        {suggested.map((suggestion) => (
+          <p
+            key={suggestion.name}
+            className={styles.suggestion}
+            data-testid={`label-suggestion-${suggestion.name}`}
+          >
+            <span className={styles.quiet}>{LABEL_WORDS.suggested}</span>
+            <LabelTag name={suggestion.name} />
+            <span className={styles.lineText}>
+              {suggestion.pattern
+                ? `${LABEL_WORDS.matching} ${suggestion.pattern} · ${suggestion.why}`
+                : suggestion.why}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              disabled={suggest.busy}
+              aria-label={`${LABEL_WORDS.add} ${suggestion.name}`}
+              onClick={() => void take(suggestion)}
+            >
+              {LABEL_WORDS.add}
+            </Button>
+          </p>
+        ))}
       </div>
       <p className={styles.today} data-testid="labels-today">
         <span className={styles.strong}>{LABEL_WORDS.today}</span>{' '}
@@ -160,17 +205,20 @@ function LabelEditor({
   noun,
   items,
   userLevels,
+  initial,
   onClose,
 }: {
   labelsUrl: string;
   noun: ServiceWord;
   items: readonly ItemView[];
   userLevels: readonly UserLabelLevel[];
+  /** What the editor opens on: empty, or a suggestion's name given by hand. */
+  initial: LabelDraft;
   onClose: () => void;
 }) {
   const router = useRouter();
   const { busy, error, run } = useAction();
-  const [draft, setDraft] = useState<LabelDraft>(EMPTY_DRAFT);
+  const [draft, setDraft] = useState<LabelDraft>(initial);
   // The plugin's first level of labels of the person: the level of the items listed.
   const where = userLevels[0];
   const on = where?.pattern?.on ?? 'name';

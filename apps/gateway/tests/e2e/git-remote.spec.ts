@@ -91,17 +91,16 @@ test('an agent with a mission key and nothing else clones, pushes, is refused, a
   expect(response.ok()).toBe(true);
   const issued = (await response.json()) as { mission_id: string; token: string };
 
-  // ── The creator reads what git may do under this mission ─────────────────
+  // ── The creator reads the remote on the GitHub card, beside the rights it shows ──
   await signInAs(request, E2E_APPROVER_USER);
   const context = await browser.newContext();
   await routeToInstance(context);
   const page = await context.newPage();
   await page.goto(`/auth/login?return_to=/missions/${issued.mission_id}`);
-  const block = page.getByTestId('mission-git');
-  await expect(block).toContainText(REMOTE);
-  await expect(page.getByTestId('git-can')).toContainText('clone and fetch');
-  await expect(page.getByTestId('git-asks')).toContainText('force-push');
-  await expect(page.getByTestId('git-cannot')).toContainText('push to main');
+  const section = page.getByTestId('card-section-github');
+  await expect(section).toContainText('Git remote');
+  await expect(section).toContainText(REMOTE);
+  await expect(page.getByTestId('mission-git')).toHaveCount(0);
 
   // ── The agent: git, and the key in one variable ──────────────────────────
   const home = mkdtempSync(join(tmpdir(), 'vaubaan-e2e-agent-'));

@@ -19,6 +19,7 @@ import { githubPaths } from './paths.ts';
 import { discoverGithubResources, executeGithub } from './execute.ts';
 import { githubGitRemoteOf } from './git-remote.ts';
 import { githubExamples } from './examples.ts';
+import { githubMissionCard } from './mission-card.ts';
 import { EXCLUDED_TOOLS, SERVICE_ID } from './identity.ts';
 import { GITHUB_ICON, GITHUB_ICON_COLOR } from './icon.ts';
 import { githubToolTitles } from './tool-titles.ts';
@@ -38,7 +39,7 @@ export const githubPlugin = definePlugin({
   displayName: 'GitHub',
   icon: GITHUB_ICON,
   iconColor: GITHUB_ICON_COLOR,
-  version: '5.7.0',
+  version: '5.8.0',
   description:
     'Repositories, branches, files, pull requests, issues, releases and workflows a fine-grained token reaches.',
   summary:
@@ -60,6 +61,8 @@ export const githubPlugin = definePlugin({
   classify: classifyGithub,
   execute: executeGithub,
   discoverResources: discoverGithubResources,
+  // The git remote of each repository on the mission's card, beside the rights it shows.
+  missionCard: githubMissionCard,
 });
 
 export default githubPlugin;

@@ -221,6 +221,13 @@ export interface AccountView {
   /** What the service said the pasted token acts as, at connect time (`octocat`); `null` when not said. */
   readonly token_account: string | null;
   /**
+   * The account's top level in the service's word, as its key's check named it
+   * (`{ word: 'team', name: 'acme' }`, `CredentialCheck.top`); `null` when not said.
+   */
+  readonly top: { readonly word: string; readonly name: string } | null;
+  /** What the plugin calls its kind of key (`access token`); `null` without a plugin. */
+  readonly credential_word: string | null;
+  /**
    * The OAuth broker a brokered account was made through, and whether it is
    * attested (false: declared `attestation: none`; ADR
    * oauth-broker-stateless-in-an-attested-enclave D4). `null` for any other

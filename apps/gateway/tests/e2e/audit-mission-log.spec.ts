@@ -163,6 +163,11 @@ test('a day of calls: the mission, its activity, then the record of the mission'
     'Permission',
     'Decision',
   ]);
+  // "Where" reads the whole path a call named, level by level; an entry without one, the item.
+  await expect(entries.nth(1).getByTestId('audit-where')).toHaveText(
+    / › acme\/app › feature\/login$/,
+  );
+  await expect(entries.nth(5).getByTestId('audit-where')).toHaveText(/ › acme\/app$/);
   await page.getByRole('button', { name: 'Show details' }).click();
   await expect(record.getByRole('columnheader', { name: 'Mission', exact: true })).toBeVisible();
   await page.reload();

@@ -11,7 +11,12 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { build } from 'esbuild';
-import { isUpstreamAuthError, UpstreamAuthError, type ServicePlugin } from '@vaubaan/plugin-sdk';
+import {
+  isUpstreamAuthError,
+  SDK_VERSION,
+  UpstreamAuthError,
+  type ServicePlugin,
+} from '@vaubaan/plugin-sdk';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { ConfigError } from '../config';
@@ -377,5 +382,10 @@ describe('sdkInRange', () => {
     expect(sdkInRange('3.0.0', '^3.0.0')).toBe(true);
     expect(sdkInRange('3.4.0', '^3.1.0')).toBe(true);
     expect(sdkInRange('3.0.0', '^3.1.0')).toBe(false);
+  });
+
+  it('runs on this host the builds published for SDK 3.0: 3.1 only adds to the contract', () => {
+    expect(SDK_VERSION).toBe('3.1.0');
+    expect(sdkInRange(SDK_VERSION, '^3.0.0')).toBe(true);
   });
 });

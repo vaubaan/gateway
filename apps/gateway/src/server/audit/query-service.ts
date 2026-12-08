@@ -34,6 +34,7 @@ import {
   type AdminAct,
   type AdminObjectType,
   type AuditDecision,
+  type CallPathStep,
 } from '@vaubaan/gateway-core';
 import type { MissionTokenKind, Principal, RefusalCode, RiskId } from '@vaubaan/shared';
 
@@ -88,6 +89,8 @@ export interface AuditCallView {
   readonly token: AuditTokenRef | null;
   readonly account: AuditAccountRef | null;
   readonly resource_ref: string | null;
+  /** The path the call named, level by level (migration 0049); `null` before it or unread. */
+  readonly where: readonly CallPathStep[] | null;
   readonly tool: string;
   /**
    * The only trace of the arguments: the canonical sha256 fingerprint (64 hex
@@ -551,6 +554,7 @@ async function toView(
       token: await tokenRef(record, names),
       account: record.account_id ? await names.account(record.account_id) : null,
       resource_ref: record.resource_ref,
+      where: record.where ?? null,
       tool: record.tool,
       arguments_hash: standing === 'responsible' ? record.arguments_hash : null,
       decision: record.decision,
