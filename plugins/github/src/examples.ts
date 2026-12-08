@@ -140,6 +140,16 @@ export const githubExamples: ToolSamples = samplesOn(EXAMPLE_BRANCHES, {
     { args: { ...repo, job_id: 9 } },
     { args: { ...repo, job_id: 9, max_bytes: 1024, tail: true } },
   ],
+  [TOOL.listRunArtifacts]: [
+    { args: { ...repo, run_id: 7, branch: feature } },
+    { args: { ...repo, run_id: 7, branch: 'main', per_page: 10 } },
+    { args: { ...repo, run_id: 7 }, expectDenied: true },
+  ],
+  [TOOL.readArtifact]: [
+    { args: { ...repo, artifact_id: 11, branch: feature } },
+    { args: { ...repo, artifact_id: 11, branch: 'main', path: 'report/summary.txt' } },
+    { args: { ...repo, artifact_id: 11, branch: 'main', path: 'report/' }, expectDenied: true },
+  ],
   [TOOL.runWorkflow]: [
     { args: { ...repo, workflow_id: 'deploy.yml' } },
     { args: { ...repo, workflow_id: 7, ref: feature, inputs: { dry_run: true, target: 'x' } } },
@@ -153,6 +163,7 @@ export const githubExamples: ToolSamples = samplesOn(EXAMPLE_BRANCHES, {
     { args: { ...repo, run_id: 7, branch: 'main', enable_debug_logging: true } },
   ],
   [TOOL.cancelWorkflowRun]: [{ args: { ...repo, run_id: 7, branch: feature } }],
+  [TOOL.deleteArtifact]: [{ args: { ...repo, artifact_id: 11, branch: feature } }],
   [TOOL.listCommitStatuses]: [{ args: { ...repo, ref: 'a'.repeat(40) } }],
   [TOOL.getBranchProtection]: [{ args: { ...repo, branch: 'main' } }],
   [TOOL.mergePullRequest]: [

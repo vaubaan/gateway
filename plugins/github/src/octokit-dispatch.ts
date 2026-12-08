@@ -21,16 +21,21 @@ import type { Octokit as OctokitType } from '@octokit/rest';
 import { ExecutorRefusal, UpstreamProtocolError, isList, isRecord } from '@vaubaan/plugin-sdk';
 
 import { branchName, revisionOf, type GithubCall, type RepoCall } from './call.ts';
+import { deleteArtifact, listRunArtifacts } from './artifact-dispatch.ts';
 import { dispatchCiAct } from './ci-act-dispatch.ts';
 import { TOOL } from './identity.ts';
 
 export type OctokitLike = Pick<OctokitType, 'rest' | 'request'>;
 
 /**
- * Every call but the job log, which `execute.ts` answers itself (the log is a redirect to a download, read bounded :
- * `job-logs.ts`).
+ * Every call but the job log and the read of an artifact, which `execute.ts` answers
+ * itself (each is a redirect to a download, read bounded : `job-logs.ts`,
+ * `artifact-dispatch.ts`).
  */
-export type DispatchedCall = Exclude<GithubCall, { tool: typeof TOOL.getJobLogs }>;
+export type DispatchedCall = Exclude<
+  GithubCall,
+  { tool: typeof TOOL.getJobLogs | typeof TOOL.readArtifact }
+>;
 
 type Args = Readonly<Record<string, unknown>>;
 
@@ -299,6 +304,10 @@ export async function dispatchGithubTool(
     case TOOL.rerunFailedJobs:
     case TOOL.cancelWorkflowRun:
       return dispatchCiAct(octokit, call);
+    case TOOL.listRunArtifacts:
+      return listRunArtifacts(octokit, call);
+    case TOOL.deleteArtifact:
+      return deleteArtifact(octokit, call);
     case TOOL.listCommitStatuses: {
       const { data } = await octokit.rest.repos.getCombinedStatusForRef({
         ...repo,

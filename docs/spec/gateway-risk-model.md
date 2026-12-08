@@ -426,6 +426,15 @@ the run's branch for a re-run or a cancel. Approving or rejecting a run waiting 
 environment's review is a risk of its own in the same verb. A file write on a workflow definition
 stays a named risk under Administer.
 
+What a run produced, its **artifacts**, is read like the files of its branch: listing a run's
+artifacts and reading one (its files, the text of a file within a size the tool states; a binary or
+larger file is named, not returned) are reads under Read, on the run's branch, which the mission
+must hold. Deleting an artifact is a risk of its own in Run CI, never in Read. GitHub keeps no copy, but a
+re-run makes the artifacts again and GitHub expires them anyway, so it reads **Repairable, at a
+price**, like the other Run CI acts. A run id or an artifact id names no branch: the caller declares
+the run's branch, the call is decided on it, and the plugin checks it against the run before
+anything is returned or deleted (§7.3).
+
 ### 7.3 A resource placed by a filter
 
 When the call itself does not say where an object lives (an id that names no parent), the plugin proves,
@@ -454,7 +463,7 @@ it, never silently.
   branch to check.
 - **A call that covers the whole repository passes when the mission holds a branch of it now**:
   issues, pull requests (a pull request's base is where a change is proposed, it writes nothing
-  there), workflows and their runs, releases listed or deleted, tags, branches listed, the start
+  there), workflows and their runs (not their artifacts: §7.2bis), releases listed or deleted, tags, branches listed, the start
   point a new branch is copied from, a fetch. Each stays gated by its own risk and trust level.
 - **A tag names a commit, never a branch**: pushing a tag over git is repository-wide, gated by the
   risk of writing a tag (the plugin has no other tool that creates a bare tag); a release, which

@@ -74,6 +74,14 @@ const READS: readonly Row[] = [
   ['get_workflow_run', 'one run', { ...repo, run_id: 7 }, ['read-meta']],
   ['list_workflow_jobs', 'of a run', { ...repo, run_id: 7 }, ['read-meta']],
   ['get_job_logs', 'of a job', { ...repo, job_id: 9, tail: true }, ['read-meta']],
+  // What a run produced, read on the run's branch like its files : `read-code`.
+  ['list_run_artifacts', 'of a run on main', { ...repo, run_id: 7, branch: 'main' }, ['read-code']],
+  [
+    'read_artifact',
+    'a file of an artifact of feature/*',
+    { ...repo, artifact_id: 11, branch: 'feature/x', path: 'report.txt' },
+    ['read-code'],
+  ],
   // Statuses : metadata beside the runs, never `read-code` (no slice under `commit[…]`).
   ['list_commit_statuses', 'of a commit', { ...repo, ref: 'a'.repeat(40) }, ['read-meta']],
   ['list_commit_statuses', 'of a branch head', { ...repo, ref: 'main' }, ['read-meta']],
@@ -271,6 +279,14 @@ const CI_ACTS: readonly Row[] = [
     'on feature/*',
     { ...repo, run_id: 7, branch: 'feature/x' },
     ['workflow-cancel'],
+  ],
+  // Deleting what a run produced : its own risk, on any branch, never a branch write.
+  ['delete_artifact', 'on main', { ...repo, artifact_id: 11, branch: 'main' }, ['artifact-delete']],
+  [
+    'delete_artifact',
+    'on feature/*',
+    { ...repo, artifact_id: 11, branch: 'feature/x' },
+    ['artifact-delete'],
   ],
 ];
 

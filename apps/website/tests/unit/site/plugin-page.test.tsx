@@ -122,7 +122,7 @@ describe('the rendered page, in ten sections', () => {
     expect(words(hero)).toContain(`GitHub ${github.version}`);
     expect(words(hero)).toContain(github.description);
     expect(words(hero)).toMatch(
-      /21 permissions · 6 macro-actions · \d+ tools and the git remote · /,
+      /22 permissions · 6 macro-actions · \d+ tools and the git remote · /,
     );
   });
 
@@ -194,7 +194,7 @@ describe('the Markdown twin', () => {
       /^ {6}- `branch` \(1 n \*; the resource; carries labels, in the model only\) — /m,
     );
     expect(md).toMatch(
-      /^- Read: Read code, branches, commits, files `github\.read-code` — .+ Careful: yes · [\d,]+ a day · Trusting: yes · [\d,]+ a day · Autonomous: yes · [\d,]+ a day\.$/m,
+      /^- Read: Read code, branches, commits, files, run artifacts `github\.read-code` — .+ Careful: yes · [\d,]+ a day · Trusting: yes · [\d,]+ a day · Autonomous: yes · [\d,]+ a day\.$/m,
     );
   });
 

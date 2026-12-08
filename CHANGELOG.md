@@ -29,6 +29,17 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   GitHub account** (GitHub › Settings › Developer settings › Fine-grained tokens › the token ›
   Edit; the same token keeps working, no reconnection). Until then every read keeps working and
   every start, re-run or cancel is refused by GitHub, the refusal naming the permission to add.
+- **An agent fetches what a run produced** (GitHub plugin 6.2.0; intent
+  let-my-agent-build-and-debug-my-ci; risk model §7.2bis). `list_run_artifacts` lists a run's
+  artifacts (id, name, size, expiry); `read_artifact` reads one: the list of its files and, with
+  `path`, the text of a file up to 256 KiB once uncompressed; a binary or larger file is named, not
+  returned (the zip is read in memory, at most 32 MiB and 1000 entries, only the file asked
+  inflated). Both are reads under Read (`github.read-code`) on the run's branch, which the mission
+  must hold: the agent names it (`branch`) and the plugin checks it against the run before
+  answering. `delete_artifact` is a permission of its own (catalog 20), `github.artifact-delete`,
+  "Repairable, at a price" (a re-run makes the artifacts again), in Run CI: asked first under
+  Careful and Trusting, free under Autonomous. Listing and reading need Actions read; deleting needs Actions write, which the token
+  asks since 6.1.0.
 
 ### Changed
 
@@ -176,9 +187,9 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   `allowlist_domains` and `allowlist_addresses`. `describe_zones` answers the labels. Needs its
   catalog entry once the catalog's toolchain moves to this release (a 3.3 build declares
   `^3.3.0`).
-- **Plugin GitHub 6.1.0** (built on SDK 3.2): the account's items are branches
+- **Plugin GitHub 6.2.0** (built on SDK 3.2): the account's items are branches
   (`owner/repo:branch`); the account listing of `GET /user/repos` and its hidden public
-  repositories are gone; the CI acts and the verb Run CI (above). Needs its catalog entry once
+  repositories are gone; the CI acts and the verb Run CI, a run's artifacts (above). Needs its catalog entry once
   the catalog's toolchain moves to this release (a 3.2 build declares `^3.2.0`).
 
 ### Fixed

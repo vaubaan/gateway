@@ -18,7 +18,7 @@
  *     branch : the caller declares it (`branch`, the run's `head_branch`), the
  *     call is classified on it, and the dispatcher reads the run before acting
  *     and declines unless the run is on that branch of this repository
- *     (`ci-act-guard.ts`, risk model §7.3 : proven before anything leaves).
+ *     (`run-branch.ts`, risk model §7.3 : proven before anything leaves).
  *
  * Pure : no IO, no credential, no `Date`.
  */

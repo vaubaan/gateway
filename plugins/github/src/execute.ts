@@ -29,6 +29,7 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import { GITHUB_API_BASE, HTTP_FORBIDDEN, githubApiHeaders } from './api.ts';
+import { readArtifact } from './artifact-dispatch.ts';
 import { branchName, readGithubCall, type GithubCall, type RepoTarget } from './call.ts';
 import { fetchGithubRepository, githubRepositoryOf, githubTokenOf } from './credential.ts';
 import { isGitTool } from './git-call.ts';
@@ -74,7 +75,10 @@ async function executeRead(
   }
 }
 
-/** One request of a checked call with `token` : the job log read bounded, any other tool over Octokit. */
+/**
+ * One request of a checked call with `token` : the job log read bounded, an artifact
+ * downloaded and read bounded, any other tool over Octokit.
+ */
 async function send(
   ctx: ExecuteContext,
   call: GithubCall,
@@ -88,6 +92,7 @@ async function send(
     // Octokit logs failed requests ; route them to the host logger, never to the console.
     log: octokitLog(ctx.logger),
   });
+  if (call.tool === TOOL.readArtifact) return readArtifact(ctx, token, octokit, call);
   return jsonResult(await dispatchGithubTool(octokit, call, args));
 }
 

@@ -25,6 +25,7 @@
 
 import { isList } from '@vaubaan/plugin-sdk';
 
+import { isArtifactTool, readArtifactCall, type ArtifactCall } from './artifact-call.ts';
 import { isCiActTool, readCiActCall, type CiActCall } from './ci-act.ts';
 import { isCiTool, readCiCall, type CiCall } from './ci-call.ts';
 import { TOOL } from './identity.ts';
@@ -58,7 +59,7 @@ const OWNER_NAME = /^[A-Za-z0-9_-]{1,39}$/;
 const REPO_NAME = /^[A-Za-z0-9._-]{1,100}$/;
 
 /** Control characters, unpaired surrogates and line separators : in no name, no path. */
-const UNPRINTABLE = /[\p{Cc}\p{Cs}\u2028\u2029]/u;
+export const UNPRINTABLE = /[\p{Cc}\p{Cs}\u2028\u2029]/u;
 /** What no git name holds : the above, any blank, an invisible format character, `: ? * [ \`. */
 const GIT_NAME_FORBIDDEN = /[\p{Cc}\p{Cs}\p{Cf}\p{Z}:?*[\\]/u;
 /** Revision operators : fine in a revision that is read (`HEAD~2`), never part of a branch or tag name. */
@@ -336,9 +337,12 @@ function isFileEntry(item: unknown): item is FileEntry {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** A repository-scoped call : `target` is one of the mission's repositories. */
-export type RepoCall = CiCall | CiActCall | NonCiCall;
+export type RepoCall = CiCall | CiActCall | ArtifactCall | NonCiCall;
 
-/** A repository-scoped call other than a CI read (`ci-call.ts`) or act (`ci-act.ts`). */
+/**
+ * A repository-scoped call other than a CI read (`ci-call.ts`), act (`ci-act.ts`) or
+ * artifact call (`artifact-call.ts`).
+ */
 type NonCiCall = { readonly target: RepoTarget } & (
   | {
       readonly tool:
@@ -475,6 +479,7 @@ export function readGithubCall(
   if ('denied' in target) return target;
   if (isCiTool(tool)) return readCiCall(tool, args, target);
   if (isCiActTool(tool)) return readCiActCall(tool, args, target, scope);
+  if (isArtifactTool(tool)) return readArtifactCall(tool, args, target);
 
   switch (tool) {
     case TOOL.listBranches:

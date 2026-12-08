@@ -39,6 +39,11 @@
  *   - `branch[X].run-rerun[N].W`      — `rerun_workflow_run`, `rerun_failed_jobs`
  *   - `branch[X].run-cancel[N].W`     — `cancel_workflow_run` ; X is the branch
  *     the caller declares, the run's, checked by the dispatcher before acting
+ *   - `branch[X].run-artifacts[N].R`  — `list_run_artifacts` : the artifacts of
+ *     run N, on its branch X
+ *   - `branch[X].artifact[A].R`       — `read_artifact` : the files of artifact A
+ *   - `branch[X].artifact-delete[A].W` — `delete_artifact` ; X is the branch
+ *     the caller declares, the run's, checked by the dispatcher before answering
  *
  * "List all <entity>" reads emit the entity name without an identifier
  * (`repo[X].branch.R`) and the catalog's terminal `[**]` absorbs the missing
@@ -230,6 +235,16 @@ function repoSlices(call: Extract<GithubCall, { target: unknown }>): Slice[] {
       return [build(`${repo}.branch[${identOrAny(call.branch)}].run-rerun[${call.runId}].W`)];
     case TOOL.cancelWorkflowRun:
       return [build(`${repo}.branch[${identOrAny(call.branch)}].run-cancel[${call.runId}].W`)];
+
+    // ── What a run produced — on the run's branch, which the mission must hold ─
+    case TOOL.listRunArtifacts:
+      return [build(`${repo}.branch[${identOrAny(call.branch)}].run-artifacts[${call.runId}].R`)];
+    case TOOL.readArtifact:
+      return [build(`${repo}.branch[${identOrAny(call.branch)}].artifact[${call.artifactId}].R`)];
+    case TOOL.deleteArtifact:
+      return [
+        build(`${repo}.branch[${identOrAny(call.branch)}].artifact-delete[${call.artifactId}].W`),
+      ];
 
     // Statuses sit under the repository, never under `commit[…]` : `read-code`
     // spans the subtree of a commit, and they are metadata.

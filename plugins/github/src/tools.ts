@@ -13,6 +13,7 @@
 
 import type { McpToolDeclaration } from '@vaubaan/plugin-sdk';
 
+import { ARTIFACT_LIMITS } from './artifact-zip.ts';
 import { MAX_WORKFLOW_INPUTS } from './ci-act.ts';
 import {
   MAX_COMMENT_BODY_LENGTH,
@@ -402,7 +403,46 @@ export const githubTools: readonly McpToolDeclaration[] = [
       required: ['owner', 'repo', 'job_id'],
     },
   },
-  // Write - ci (start, re-run, cancel : each runs with the repository's secrets)
+  // Read - what a run produced, on the run's branch
+  {
+    name: TOOL.listRunArtifacts,
+    description: `List the artifacts a workflow run produced: id, name, size in bytes, expiry. Pass \`branch\`, the run's \`head_branch\` from \`${TOOL.getWorkflowRun}\`: the call is checked on it and declined when the run is on another branch. Pass an artifact's \`id\` to \`${TOOL.readArtifact}\`.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...repoArgs,
+        run_id: { type: 'number', description: 'The workflow run id.' },
+        branch: { type: 'string', description: "The run's branch (its `head_branch`)." },
+        ...pageArgs,
+      },
+      required: ['owner', 'repo', 'run_id', 'branch'],
+    },
+  },
+  {
+    name: TOOL.readArtifact,
+    description: `Read an artifact of a workflow run: the list of its files with their sizes and, with \`path\`, the text of that file, up to ${ARTIFACT_LIMITS.fileTextBytes} bytes once uncompressed. A binary file (not UTF-8, or holding a NUL) or a larger one is named, not returned. An artifact over ${ARTIFACT_LIMITS.zipBytes} bytes, or of more than ${ARTIFACT_LIMITS.files} files, is not read. Pass \`branch\`, the run's \`head_branch\`: the call is checked on it and declined when the artifact's run is on another branch.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...repoArgs,
+        artifact_id: {
+          type: 'number',
+          description: `The artifact id (from \`${TOOL.listRunArtifacts}\`).`,
+        },
+        branch: {
+          type: 'string',
+          description: "The branch of the artifact's run (its `head_branch`).",
+        },
+        path: {
+          type: 'string',
+          description:
+            'A file of the artifact, as its list names it: its text is returned. Omit it for the list of files.',
+        },
+      },
+      required: ['owner', 'repo', 'artifact_id', 'branch'],
+    },
+  },
+  // Write - ci (start, re-run, cancel : each runs with the repository's secrets ; delete an artifact)
   {
     name: TOOL.runWorkflow,
     description: `Start a workflow that has a \`workflow_dispatch\` trigger, on a branch, with its inputs. It runs with the repository's secrets. GitHub answers no run id: find the run with \`${TOOL.listWorkflowRuns}\` (event \`workflow_dispatch\`, the same branch).`,
@@ -474,6 +514,25 @@ export const githubTools: readonly McpToolDeclaration[] = [
         branch: { type: 'string', description: "The run's branch (its `head_branch`)." },
       },
       required: ['owner', 'repo', 'run_id', 'branch'],
+    },
+  },
+  {
+    name: TOOL.deleteArtifact,
+    description: `Delete an artifact of a workflow run, for good: GitHub keeps no copy, and a workflow or a person that downloads it later gets nothing. Pass \`branch\`, the run's \`head_branch\`: the call is checked on it and declined when the artifact's run is on another branch.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...repoArgs,
+        artifact_id: {
+          type: 'number',
+          description: `The artifact id (from \`${TOOL.listRunArtifacts}\`).`,
+        },
+        branch: {
+          type: 'string',
+          description: "The branch of the artifact's run (its `head_branch`).",
+        },
+      },
+      required: ['owner', 'repo', 'artifact_id', 'branch'],
     },
   },
   // Read - statuses of a commit

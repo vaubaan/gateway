@@ -28,6 +28,8 @@
  *   - `branch[X].files-bulk`        : emitted by `push_files` with 2+ files
  *   - `branch[X].workflow-dispatch[W]`, `branch[X].run-rerun[N]`,
  *     `branch[X].run-cancel[N]` : the CI acts, on the branch they run on
+ *   - `branch[X].run-artifacts[N]`, `branch[X].artifact[A]`,
+ *     `branch[X].artifact-delete[A]` : what a run produced, on the run's branch
  *   - `<ref>.push`, `<ref>.force`, `<ref>.delete` : emitted by the git remote
  *
  * Account-plane entities (`org`, organization-level collaborators…) are
@@ -186,7 +188,9 @@ export const githubDataModel: DataModel = {
           description:
             'A run instance of a workflow, read here. Started, re-run and cancelled on the ' +
             'branch it runs on (risk-model spec §7.2bis) : `branch[X].workflow-dispatch[W]`, ' +
-            '`branch[X].run-rerun[N]`, `branch[X].run-cancel[N]`, virtual leaves.',
+            '`branch[X].run-rerun[N]`, `branch[X].run-cancel[N]`, virtual leaves. Its ' +
+            'artifacts are read and deleted on its branch too : `branch[X].run-artifacts[N]`, ' +
+            '`branch[X].artifact[A]`, `branch[X].artifact-delete[A]`.',
         },
         {
           name: 'job',

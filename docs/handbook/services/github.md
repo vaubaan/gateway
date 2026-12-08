@@ -9,7 +9,8 @@ last_reviewed: 2026-12-08
 # GitHub plugin — handbook
 
 `@vaubaan/plugin-github`: repositories, pull requests, issues, releases, workflow runs and logs,
-commit statuses, starting, re-running and cancelling workflows (6.1.0, verb Run CI),
+commit statuses, starting, re-running and cancelling workflows (6.1.0, verb Run CI), a run's
+artifacts listed, read and deleted (6.2.0),
 and the instance's git remote ([git-remote](../git-remote.md),
 [gateway-as-git-remote](../../decisions/gateway-as-git-remote.md)). One account is one
 repository and a fine-grained personal access token made for it
@@ -26,7 +27,12 @@ repository and a fine-grained personal access token made for it
   by classify and the dispatcher; the CI reads (runs, jobs, logs, statuses) in
   [`src/ci-call.ts`](../../../plugins/github/src/ci-call.ts), the CI acts (start, re-run, cancel) in
   [`src/ci-act.ts`](../../../plugins/github/src/ci-act.ts), sent and guarded by
-  [`src/ci-act-dispatch.ts`](../../../plugins/github/src/ci-act-dispatch.ts).
+  [`src/ci-act-dispatch.ts`](../../../plugins/github/src/ci-act-dispatch.ts); the artifact tools
+  in [`src/artifact-call.ts`](../../../plugins/github/src/artifact-call.ts), answered by
+  [`src/artifact-dispatch.ts`](../../../plugins/github/src/artifact-dispatch.ts) over the zip
+  reader [`src/artifact-zip.ts`](../../../plugins/github/src/artifact-zip.ts). The guard that
+  places a run or an artifact on its declared branch is
+  [`src/run-branch.ts`](../../../plugins/github/src/run-branch.ts), shared by both.
 - [`src/octokit-dispatch.ts`](../../../plugins/github/src/octokit-dispatch.ts) — checked call →
   Octokit; the merge-base guard.
 - [`src/permissions.ts`](../../../plugins/github/src/permissions.ts) — the one list of token
@@ -56,6 +62,23 @@ repository and a fine-grained personal access token made for it
   `ref: refs/heads/<branch>`, so a tag of the same name never runs; a commit or a `refs/…`
   spelling is refused (§7.4: no branch to check). All three risks are in the macro-action
   `run-ci` (row 3, `costly`): approval under Careful and Trusting.
+- **What a run produced is read on the run's branch** (risk model §7.2bis): `list_run_artifacts`
+  `branch[B].run-artifacts[N].R`, `read_artifact` `branch[B].artifact[A].R`, both `read-code`
+  (its `branch[**].R` spans everything read beneath a branch: no pattern of their own), and
+  `delete_artifact` `branch[B].artifact-delete[A].W`, risk `artifact-delete` in `run-ci`, row 3
+  (`costly`, like the other Run CI acts: a re-run makes the artifacts again, and GitHub expires
+  them anyway): approval under Careful and Trusting, free under Autonomous. Each
+  **requires `branch`**, checked like a re-run: the run (`list`) or the artifact's
+  `workflow_run` (`read`, `delete`: `head_repository_id` must equal `repository_id`, a fork's
+  run is declined) is read first, then the tag check, before anything is downloaded or deleted.
+- **An artifact is read in memory, bounded** (`ARTIFACT_LIMITS`): the zip at most 32 MiB (refused
+  before the download when GitHub's `size_in_bytes` is over, and the download read bounded), at
+  most 1000 entries (read off the end of the central directory before any entry), and only the
+  one file asked inflated, at most 256 KiB (`maxOutputLength`: an entry lying about its size is
+  cut there and named oversized), checked against its CRC-32. Text is UTF-8 without a NUL;
+  otherwise the file is named with `not_returned`. Stored and deflated entries are read, an
+  encrypted or otherwise compressed one is named; zip64 is read, a multi-disk archive refused.
+  No dependency: `node:zlib` and a hand-read central directory.
 - **A branch item's ref is `owner/repo:branch`** (`paths.levels` `branch` `qualifiedBy: 'repo'`,
   SDK 3.2): the host matches it on the slice `repo[owner/repo].branch[name]`. The classifier
   checks itself only what the slice cannot carry to the host: the branch of a protection call
@@ -84,8 +107,8 @@ repository and a fine-grained personal access token made for it
   commit of the range; anything unreadable reports `.github/workflows/` (fail closed). A ref's
   `old` must equal GitHub's current tip; a force or delete is one receive-pack command whose `old`
   GitHub checks under the ref lock.
-- `get_job_logs` follows the 302 by hand and fetches the signed `https:` location **without** the
-  token; neither URL nor log is logged.
+- `get_job_logs` and `read_artifact` follow the 302 by hand (`openDownload`, `job-logs.ts`) and
+  fetch the signed `https:` location **without** the token; neither URL nor content is logged.
 
 ## Traps
 
@@ -127,14 +150,18 @@ repository and a fine-grained personal access token made for it
   (`asDeclinedByGithub`), never read as a rejected key; a missing permission still names it.
 - `run_workflow` answers no run id (GitHub's dispatch returns 204): the answer tells the agent to
   find it with `list_workflow_runs` (`event: workflow_dispatch`, the branch).
+- An **expired artifact** is still listed by GitHub (`expired: true`); reading it is declined
+  before any download, GitHub keeps none of its files. `size_in_bytes` is the zip's size, not the
+  files': a small zip may hold a file over 256 KiB, which is named, not returned.
 
 ## Outside the repo
 
 - **Fine-grained token** only: a classic `ghp_` token is refused by the field pattern (it reaches
   every repo with coarse scopes). Permissions to grant: `src/permissions.ts` (Actions in **read
-  and write** since 6.1.0: a key made before it has Actions read only, and every CI act is
-  refused by GitHub, the refusal naming "Actions: Read and write"; its owner edits the same token
-  at GitHub, no reconnection); they are the hard
+  and write** since 6.1.0: a key made before it has Actions read only, and every CI act and
+  artifact deletion is refused by GitHub, the refusal naming "Actions: Read and write"; its owner
+  edits the same token at GitHub, no reconnection; listing and reading artifacts need Actions
+  read only); they are the hard
   ceiling at GitHub, which matters where a private repo on a free plan has no branch protection.
   The guide's link (`GITHUB_NEW_TOKEN_URL`) opens GitHub's new-token page with the name, the
   description and every permission already set, read off `permissions.ts` (`TEMPLATE_KEYS` maps
@@ -186,8 +213,12 @@ repository and a fine-grained personal access token made for it
   call names the permissions of its tool, read off `permissions.ts`, to add to the same token
   (`missingPermissionSentence`); a git-remote ref move names those of the push.
 - A merge declined although accepted → the PR targets another branch: call again with its base.
-- A re-run or cancel declined "run N is on the branch 'X', not the declared branch" → call again
-  with branch X; refused `resource-not-in-mission` then → the mission does not hold X.
+- A re-run, cancel or artifact call declined "run N (artifact N) is on the branch 'X', not the
+  declared branch" → call again with branch X; refused `resource-not-in-mission` then → the
+  mission does not hold X.
+- `read_artifact` declined "cannot be read here: …" → the zip is over a bound (entries) or not a
+  zip GitHub's format allows (the reason follows); "over the 33554432 bytes read here" → download
+  it from the run's page.
 - Write refused on `github.uncategorized-write` → neither a working prefix nor a protected name.
 - "connected before an account named its one repository" → reconnect the account with its
   repository, refresh, then edit its missions to hold branches.

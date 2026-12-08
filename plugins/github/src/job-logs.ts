@@ -1,5 +1,7 @@
 /**
- * `get_job_logs` : the log of one workflow job, as plain text, bounded.
+ * `get_job_logs` : the log of one workflow job, as plain text, bounded ; and
+ * the download every redirected read shares (`openDownload`, an artifact's zip
+ * too).
  *
  * `GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs` answers a redirect
  * (302) to a short-lived download URL. The redirect is not followed by
@@ -27,7 +29,7 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import { GITHUB_API_BASE, githubApiHeaders } from './api.ts';
-import type { RepoCall } from './call.ts';
+import type { RepoCall, RepoTarget } from './call.ts';
 import type { TOOL } from './identity.ts';
 
 export type JobLogsCall = Extract<RepoCall, { tool: typeof TOOL.getJobLogs }>;
@@ -50,35 +52,58 @@ export async function readJobLogs(
   token: string,
   call: JobLogsCall,
 ): Promise<McpToolResult> {
-  const { owner, repo } = call.target;
-  const signal = ctx.signal ? { signal: ctx.signal } : {};
-  const asked = await ctx.fetch(
-    `${GITHUB_API_BASE}/repos/${owner}/${repo}/actions/jobs/${call.jobId}/logs`,
-    { method: 'GET', headers: githubApiHeaders(token), redirect: 'manual', ...signal },
+  const answer = await openDownload(
+    ctx,
+    token,
+    call.target,
+    `actions/jobs/${call.jobId}/logs`,
+    `the log of job ${call.jobId}`,
   );
-  let answer = asked;
-  if (REDIRECTS.has(asked.status)) {
-    await asked.body?.cancel();
-    const location = downloadUrlOf(asked.headers.get('location'));
-    // No Authorization : the download URL is signed, and the token stays with GitHub's API.
-    answer = await ctx.fetch(location, { method: 'GET', redirect: 'follow', ...signal });
-    if (!answer.ok) {
-      // The status alone : what the download host answers is not quoted.
-      await answer.body?.cancel();
-      throw new UpstreamHttpError(
-        `github: the download of the log of job ${call.jobId} answered HTTP ${answer.status}`,
-        answer.status,
-      );
-    }
-  } else if (!asked.ok) {
-    throw await upstreamFailure(asked, `github GET actions/jobs/${call.jobId}/logs`);
-  }
   const log = await readLogWindow(answer.body, call.maxBytes, call.tail);
   return textResult(render(log, call));
 }
 
+/**
+ * The answer to a download GitHub's API redirects (`path` under the repository, a
+ * job's log or an artifact's zip) : the API asked with `token`, the redirect not followed, then the
+ * signed download URL fetched without it. An API answer that is no redirect is read
+ * as it is when it succeeds ; `what` names the download in failures.
+ */
+export async function openDownload(
+  ctx: Pick<ExecuteContext, 'fetch' | 'signal'>,
+  token: string,
+  target: RepoTarget,
+  path: string,
+  what: string,
+): Promise<Response> {
+  const signal = ctx.signal ? { signal: ctx.signal } : {};
+  const asked = await ctx.fetch(`${GITHUB_API_BASE}/repos/${target.owner}/${target.repo}/${path}`, {
+    method: 'GET',
+    headers: githubApiHeaders(token),
+    redirect: 'manual',
+    ...signal,
+  });
+  if (!REDIRECTS.has(asked.status)) {
+    if (!asked.ok) throw await upstreamFailure(asked, `github GET ${path}`);
+    return asked;
+  }
+  await asked.body?.cancel();
+  const location = downloadUrlOf(asked.headers.get('location'), what);
+  // No Authorization : the download URL is signed, and the token stays with GitHub's API.
+  const answer = await ctx.fetch(location, { method: 'GET', redirect: 'follow', ...signal });
+  if (!answer.ok) {
+    // The status alone : what the download host answers is not quoted.
+    await answer.body?.cancel();
+    throw new UpstreamHttpError(
+      `github: the download of ${what} answered HTTP ${answer.status}`,
+      answer.status,
+    );
+  }
+  return answer;
+}
+
 /** The download location GitHub answered, when it is an https URL ; never quoted back. */
-function downloadUrlOf(location: string | null): string {
+function downloadUrlOf(location: string | null, what: string): string {
   let url: URL | null;
   try {
     url = location === null ? null : new URL(location);
@@ -87,7 +112,7 @@ function downloadUrlOf(location: string | null): string {
   }
   if (url === null || url.protocol !== 'https:') {
     throw new UpstreamProtocolError(
-      'github: the job log redirect did not name an https download URL',
+      `github: the redirect to ${what} did not name an https download URL`,
     );
   }
   return url.toString();

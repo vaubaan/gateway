@@ -3,7 +3,7 @@
 # Spec : docs/spec/gateway-risk-model.md §4 (schema), §4.6 (macro-actions).
 # Handbook : docs/handbook/services/github.md.
 #
-# 21 fine-grained risks, 2 deprecated ones + 1 fallback (`github.uncategorized-write`). Each
+# 22 fine-grained risks, 2 deprecated ones + 1 fallback (`github.uncategorized-write`). Each
 # `matches` is one slice pattern or a list ; the risk is touched when at
 # least one pattern intersects the concrete slice the classifier emitted.
 # Bracket lists mix exact names and globs (`[main,master,release-*]`).
@@ -50,8 +50,13 @@
 # `github.workflow-cancel` (`cancel_workflow_run`), each on the branch it runs on
 # (`branch[B].workflow-dispatch[W]`, `branch[B].run-rerun[N]`, `branch[B].run-cancel[N]`), in a
 # new macro-action `run-ci`.
+# catalog_version 20 (2026-12-08) : what a run produced (risk model §7.2bis), on the run's
+# branch : the artifacts of a run (`branch[B].run-artifacts[N]`) and an artifact's files
+# (`branch[B].artifact[A]`) read under `github.read-code`, whose `branch[**].R` spans the
+# branch ; `github.artifact-delete` (`delete_artifact`, `branch[B].artifact-delete[A]`) in
+# `run-ci`.
 service: github
-catalog_version: 19
+catalog_version: 20
 catalog_date: 2026-12-08
 
 risks:
@@ -59,12 +64,14 @@ risks:
   # READS
   # ---------------------------------------------------------------
   - id: github.read-code
-    label: 'Read code, branches, commits, files'
+    label: 'Read code, branches, commits, files, run artifacts'
     reason: >-
       Reads may leak secrets through `.env`-style commits (rare but
       non-zero). The contents of fetched files are attacker-injectable
       into the agent's context (OWASP LLM01) — a malicious README can
-      steer a downstream prompt.
+      steer a downstream prompt. A run's artifacts are what the branch's
+      code built or printed : listed and read on the run's branch, under
+      `branch[**].R` (`run-artifacts[N]`, `artifact[A]`).
     matches:
       - 'github.repo[**].branch[**].R'
       - 'github.repo[**].branch[**].file[**].R'
@@ -234,6 +241,23 @@ risks:
       reversibility: costly
       blast: account
       data: secret
+      cost: free
+      visibility: team
+  - id: github.artifact-delete
+    label: 'Delete an artifact of a workflow run'
+    reason: >-
+      GitHub keeps no copy : a test report, a build or a log bundle a
+      person or a later workflow would download is gone. Repairable at a
+      price, not lost for good : running the workflow again makes the
+      artifacts again, and GitHub expires them anyway, so a mission under
+      Careful can still ask for it. Kept apart from reading it, which
+      changes nothing.
+    matches:
+      - 'github.repo[**].branch[**].artifact-delete[**].W'
+    vector:
+      reversibility: costly
+      blast: single
+      data: data
       cost: free
       visibility: team
   # ---------------------------------------------------------------
@@ -509,8 +533,8 @@ macro_actions:
     label: 'Read'
     description: "Code and metadata of the mission's repositories."
     narrative: >-
-      Reading the code, issues, pull requests and their reviews, comments, releases, workflow runs
-      and job logs of the mission's repositories. Nothing here changes a repository, but what is
+      Reading the code, issues, pull requests and their reviews, comments, releases, workflow runs,
+      their job logs and artifacts of the mission's repositories. Nothing here changes a repository, but what is
       read lands in the agent's context: a README, an issue body or a review comment can carry
       instructions someone else wrote.
     entries:
@@ -591,13 +615,13 @@ macro_actions:
         rate_limit: { max: 1, window_seconds: 60 }
   - id: run-ci
     label: 'Run CI'
-    description: 'Start workflows, re-run and cancel runs, on the branches of the mission.'
+    description: 'Start workflows, re-run and cancel runs, delete their artifacts, on the branches of the mission.'
     narrative: >-
-      Starting a workflow, re-running a run or its failed jobs, and cancelling one. Each runs
-      the workflow as it is written, with the repository's secrets, on a branch the mission
-      holds: a deploy workflow deploys, a release workflow publishes. Kept apart from Propose
-      and Ship because what a run does happens outside GitHub and is undone there, not by a
-      revert.
+      Starting a workflow, re-running a run or its failed jobs, cancelling one, and deleting
+      what a run produced. Each runs the workflow as it is written, with the repository's
+      secrets, on a branch the mission holds: a deploy workflow deploys. Kept apart from Propose
+      and Ship because what a run does is undone outside GitHub, not by a revert; a deleted
+      artifact is not undone at all.
     entries:
       - risk_id: github.workflow-start
         quota: 50
@@ -606,6 +630,9 @@ macro_actions:
         quota: 50
         rate_limit: { max: 5, window_seconds: 60 }
       - risk_id: github.workflow-cancel
+        quota: 50
+        rate_limit: { max: 5, window_seconds: 60 }
+      - risk_id: github.artifact-delete
         quota: 50
         rate_limit: { max: 5, window_seconds: 60 }
   - id: administer

@@ -38,9 +38,10 @@ acceptance:
 
 ## Fetch what a run produced
 
-status: proposed
+status: implemented
 requires: mission, service, plugin
 relieves: an-agent-that-keeps-hitting-walls
+anchors: plugins/github/src/artifact-call.ts, plugins/github/src/artifact-dispatch.ts, plugins/github/src/artifact-zip.ts, plugins/github/src/run-branch.ts, plugins/github/src/classify.ts, plugins/github/src/tools.ts, plugins/github/src/risk-catalog.yaml, plugins/github/src/permissions.ts, plugins/github/tests/unit/artifacts.test.ts, plugins/github/tests/unit/risk-catalog.test.ts, plugins/github/tests/unit/plugin.test.ts, apps/gateway/tests/integration/execution/github-artifacts.test.ts
 acceptance:
 
 - An agent lists a run's artifacts (name, size, expiry) and reads one: the list of its files, and the text of a file up to a size limit stated in the tool's description; a binary or oversized file is named, not returned.
