@@ -57,9 +57,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
     the rule back in plain words with what it touches today. A rule that running missions
     break lists them and asks; written anyway, nothing in them changes and their calls on the
     account are refused until each is changed.
-  - Connecting an account, for someone who already has a mission, goes on in two steps: the
-    labels, then the rules, nothing set in advance. A first account still leads to its starter
-    mission.
+  - Connecting an account goes on in two steps: the labels, then the rules, nothing set in
+    advance; the first account too (see Removed).
   - The mission picker is titled in the service's word ("Which repositories may the agent
     touch?") and offers a label now and later ("Every staging project, now and later") or items
     by name; nothing is ticked in advance, an item a rule excludes is greyed with the rule in
@@ -217,6 +216,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Removed
 
+- **The starter mission.** A person's first account no longer leads to a mission filled in for
+  it: it goes through the labels, then the rules, like any other, and ends on the account's
+  page. The first mission starts from "New mission" (the home offers it to someone who has
+  none), on the blank form; `/missions/new?account=<id>` opens the blank form. Missions already
+  created from it are unchanged.
 - **What environments left behind** (labels L5). The registry holds every plugin it loads to
   the rules `definePlugin` applies: the lighter `load` rules kept for 1.x builds are gone, and
   every build the catalog publishes passes. The management door speaks of labels:

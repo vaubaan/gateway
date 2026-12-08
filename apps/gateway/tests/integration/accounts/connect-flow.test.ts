@@ -173,6 +173,13 @@ describe('accounts: registered client, connect, resources, revoke', () => {
     return new URL(res.headers.get('location') ?? '', PUBLIC_URL);
   }
 
+  /** The account a new connection landed on: its labels step (`/accounts/<id>/labels?connect=labels`). */
+  function connectedAccountOf(res: Response): string {
+    const target = location(res);
+    expect(target.searchParams.get('connect')).toBe('labels');
+    return /^\/accounts\/([^/]+)\/labels$/.exec(target.pathname)?.[1] ?? '';
+  }
+
   async function noticeOf(res: Response, session: Session) {
     return root.accounts.notices.take(
       session.sessionId,
@@ -218,12 +225,13 @@ describe('accounts: registered client, connect, resources, revoke', () => {
     const callbackQuery = `/connections/callback/oauthco?code=auth-code-1&state=${state}`;
     const landed = await handlers.callback(get(callbackQuery, alice), 'oauthco');
     const target = location(landed);
-    // Alice has created no mission yet: she lands on the starter mission of the account.
-    const accountId = target.searchParams.get('account')!;
-    expect(target.pathname).toBe('/missions/new');
+    // Alice has created no mission yet: her first account takes the connect flow's two
+    // steps like any other, the labels first (spec §7.2); no mission is filled in for it.
+    const accountId = connectedAccountOf(landed);
+    expect(accountId).not.toBe('');
     expect((await root.store.accounts.getById(accountId))?.displayName).toBe('Staging account');
-    // The URL carries the account and an opaque notice id, never a message.
-    expect([...target.searchParams.keys()].sort()).toEqual(['account', NOTICE_PARAM].sort());
+    // The URL carries the step and an opaque notice id, never a message.
+    expect([...target.searchParams.keys()].sort()).toEqual(['connect', NOTICE_PARAM].sort());
     expect(await noticeOf(landed, alice)).toMatchObject({ tone: 'success', title: 'Connected' });
     expect(await noticeOf(landed, alice)).toBeNull(); // read once
 
@@ -391,7 +399,7 @@ describe('accounts: registered client, connect, resources, revoke', () => {
       }),
       'setco',
     );
-    const id = location(connected).searchParams.get('account')!;
+    const id = connectedAccountOf(connected);
     const live = async () =>
       (await root.store.accounts.listResources(id))
         .filter((r) => r.staleSince === null)
@@ -437,7 +445,7 @@ describe('accounts: registered client, connect, resources, revoke', () => {
       }),
       'keyco',
     );
-    const keyId = location(keyRes).searchParams.get('account')!;
+    const keyId = connectedAccountOf(keyRes);
     expect(await noticeOf(keyRes, alice)).toMatchObject({ tone: 'success' });
     expect(await root.store.accounts.listResources(keyId)).toMatchObject([
       { ref: 'acct:live', serviceLabel: 'live', labels: ['live'] },

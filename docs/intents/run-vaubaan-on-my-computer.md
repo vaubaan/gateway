@@ -3,7 +3,7 @@ title: Run Vaubaan on my computer
 status: proposed
 actors: [developer, consultant]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-08
 ---
 
 # Run Vaubaan on my computer
@@ -178,13 +178,13 @@ to my agent, first call.
 
 ### Start from a mission filled in for the account I just connected
 
-status: implemented
+status: deprecated
 requires: account
 creates: mission, mission-token
 relieves: a-lost-evening-on-pre-release-software
 delivers: my-first-governed-call-in-minutes
 spec: ../spec/vaubaan-gateway-07-workflows.md#74-create-a-mission
-anchors: apps/gateway/src/app/(app)/missions/new/form-state.ts, apps/gateway/src/app/(app)/missions/new/page.tsx, apps/gateway/tests/integration/missions/starter-mission.test.ts
+anchors: apps/gateway/src/app/(app)/missions/new/form-state.ts, apps/gateway/src/app/(app)/missions/new/page.tsx
 
 ### Be led from my first account to my first mission
 
@@ -193,7 +193,7 @@ requires: instance, account
 relieves: a-lost-evening-on-pre-release-software
 delivers: my-first-governed-call-in-minutes
 spec: ../spec/vaubaan-gateway-07-workflows.md#72-connect-an-account
-anchors: apps/gateway/src/server/accounts/handlers.ts, apps/gateway/src/app/(app)/_now/first-run.tsx, apps/gateway/tests/integration/accounts/token-connect.test.ts
+anchors: apps/gateway/src/app/(app)/accounts/[id]/labels/page.tsx, apps/gateway/src/app/(app)/_now/first-run.tsx, apps/gateway/tests/e2e/first-call-path.spec.ts
 
 ### See my agent's first call arrive
 

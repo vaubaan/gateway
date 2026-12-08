@@ -53,9 +53,9 @@ Connecting goes on in two steps: the labels first, then the "Never in the same m
 on them (§0 Rule); nothing is set or ticked in advance, and what the plugin suggests is shown for the
 owner to add or ignore.
 
-A person who has created no mission yet lands, once the account is connected, on the creation form
-filled in for it (§7.4, the starter mission), whichever way the account signs in; anyone else lands
-on the account's page.
+Every new connection goes through these two steps, a person's first account like any other; the
+last one leads to the account's page. Nothing fills a mission in for a connected account: the first
+mission starts, like any other, from "New mission" (the home offers it to someone who has none).
 
 ### 7.3 Share an account
 
@@ -70,12 +70,7 @@ Accounts, resources, macro-actions at a trust level per account, adjustments, pe
 never), then "Create mission", with no confirmation (the explicit list is what is sent and checked
 again); the key is revealed once with the setup kit.
 
-The **starter mission** is the creation form filled in for one account
-(`/missions/new?account=<id>`): a name from the account, the whole account, every macro-action of
-its catalog ticked at Careful, then each line that reads set to `auto` and each line that writes or
-destroys set to `approval`; what Careful leaves out (row 4) stays out and the form says so; the
-default period and end. A prefill the person sees and may change, never issued by itself. After the
-key is shown, the page waits for the first call made with that key and says what became of it,
+After the key is shown, the page waits for the first call made with that key and says what became of it,
 with no reload: the agent is connected (it listed its tools), then its first call was allowed,
 waits for the creator's yes, or arrived and was refused, with the reason in one sentence and the
 way to the mission's activity. A refusal is never announced as a plain arrival.

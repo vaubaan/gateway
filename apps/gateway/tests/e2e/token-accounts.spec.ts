@@ -31,13 +31,14 @@ test.beforeEach(async ({ context, request }) => {
 });
 
 /**
- * A first connection of someone who created no mission lands on the account's starter
- * mission (spec §7.4); the account's own page is one link away.
+ * A new connection lands on the connect flow's two steps, the labels then the rules
+ * (spec §7.2), a first account like any other; "Connect" on the rules leads to the
+ * account's page.
  */
 async function openTheNewAccount(page: Page): Promise<void> {
-  await expect(page).toHaveURL(/\/missions\/new\?account=[^&]+/);
-  const account = new URL(page.url()).searchParams.get('account') ?? '';
-  await page.goto(`/accounts/${account}`);
+  await expect(page).toHaveURL(/\/accounts\/[^/]+\/labels\?connect=labels/);
+  await page.getByTestId('connect-labels').getByRole('link', { name: 'Next' }).click();
+  await page.getByTestId('connect-rules').getByRole('link', { name: 'Connect' }).click();
   await expect(page).toHaveURL(/\/accounts\/[^/]+$/);
 }
 

@@ -186,10 +186,10 @@ describe('a GitHub account connected with a token', () => {
       credentialExpiresAt: '2027-01-15T10:30:00.000Z',
     });
     expect(account?.metadata).toMatchObject({ credential_kind: 'api-key', account: 'acme-bot' });
-    // Alice has created no mission yet: she lands on the creation form filled in for
-    // this account, its starter mission (spec §7.2, §7.4).
-    expect(landing.pathname).toBe('/missions/new');
-    expect(landing.searchParams.get('account')).toBe(account!.id);
+    // Alice has created no mission yet: her first account takes the connect flow's two
+    // steps like any other, the labels first (spec §7.2); no mission is filled in for it.
+    expect(landing.pathname).toBe(`/accounts/${account!.id}/labels`);
+    expect(landing.searchParams.get('connect')).toBe('labels');
     // One account, one repository: its branches are its items, whatever else the token reads.
     expect(
       (await root.store.accounts.listResources(account!.id)).map((r) => [

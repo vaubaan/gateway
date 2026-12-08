@@ -138,10 +138,7 @@ export const E2E_PLATFORM_USER = {
   email: 'frances@example.com',
   name: 'Frances',
 } as const;
-/**
- * Who the token-accounts spec signs in as: she has created no mission, so each account she
- * connects lands on its starter mission (spec §7.4), whatever ran before.
- */
+/** Who the token-accounts spec signs in as: what she connects changes no other spec's accounts. */
 export const E2E_TOKEN_USER = {
   sub: 'idp|lise',
   email: 'lise@example.com',

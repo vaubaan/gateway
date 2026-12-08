@@ -4,10 +4,8 @@
  * checked again against what they may allow today. `?platform=<account id>`
  * starts from the platform management mission on the reader's Vaubaan account
  * (`platformMissionDraft`): a prefill they see and may change, never issued by
- * itself. `?account=<account id>` starts from the starter mission of that account
- * (`starterMissionDraft`, spec §7.4): what a person lands on after connecting their
- * first account. The header, the form and
- * what follows the creation (the key, shown once) are `MissionForm`.
+ * itself. The header, the form and what follows the creation (the key, shown once)
+ * are `MissionForm`.
  */
 import { AutoRefresh } from '@/components/accounts/AutoRefresh';
 import { NeedsUser } from '@/components/auth/NeedsUser';
@@ -19,7 +17,7 @@ import { serviceIconOf } from '@vaubaan/plugin-sdk';
 import type { ServiceMarkIcon } from '@/components/ui';
 import { riskPlanesOf, type RiskPlanes } from '@/lib/services/planes';
 
-import { PLATFORM_SERVICE, platformMissionDraft, starterMissionDraft } from './form-state';
+import { PLATFORM_SERVICE, platformMissionDraft } from './form-state';
 import { MissionForm, type InitialDraft } from './mission-form';
 
 export const dynamic = 'force-dynamic';
@@ -35,7 +33,6 @@ export default async function NewMissionPage({ searchParams }: Props) {
   const params = await searchParams;
   const from = typeof params.from === 'string' ? params.from : null;
   const platform = typeof params.platform === 'string' ? params.platform : null;
-  const starter = typeof params.account === 'string' ? params.account : null;
   const notice = await takeNotice(session.root, session.principal.sessionId, params);
 
   const context = await service.issuanceContext(session.user);
@@ -84,20 +81,6 @@ export default async function NewMissionPage({ searchParams }: Props) {
         origin: 'platform',
       };
     }
-  } else if (starter) {
-    const account = context.find((c) => c.id === starter);
-    if (account) {
-      const draft = starterMissionDraft(account);
-      const preview = await service.preview(session.user, draft);
-      initial = {
-        name: draft.name,
-        period: draft.period,
-        resolved: preview.resolved,
-        issues: preview.issues,
-        sourceName: `${account.service_label} · ${account.display_name}`,
-        origin: 'starter',
-      };
-    }
   }
 
   return (
@@ -107,7 +90,7 @@ export default async function NewMissionPage({ searchParams }: Props) {
       <NoticeBanner notice={notice} />
       <MissionForm
         // A copy of another mission is another form: its state starts again.
-        key={from ?? (platform ? `platform:${platform}` : starter ? `account:${starter}` : 'new')}
+        key={from ?? (platform ? `platform:${platform}` : 'new')}
         context={context}
         missions={mine.map((m) => ({ id: m.mission.id, name: m.mission.name }))}
         initial={initial}

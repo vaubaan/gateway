@@ -109,14 +109,13 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   // One account, one repository: the form names it.
   await page.getByLabel(/^Repository/).fill(REPOSITORY);
   await page.getByRole('button', { name: 'Check and connect' }).click();
-  // A first account, no mission yet: the person lands on the creation form filled in for
-  // it, its starter mission (spec §7.2, §7.4). The account's own page is one link away.
-  await expect(page).toHaveURL(/\/missions\/new\?account=[0-9a-f-]{36}/);
+  // A first account, no mission yet: the connect flow's two steps like any other account,
+  // the labels then the rules (spec §7.2); "Connect" leads to the account's page.
+  await expect(page).toHaveURL(/\/accounts\/[0-9a-f-]{36}\/labels\?connect=labels/);
   await expect(page.getByText('Connected', { exact: true })).toBeVisible();
-  await expect(page.getByTestId('starter-mission')).toContainText(ACCOUNT);
-  await snap(page, 'cutover-starter-mission');
-  const accountId = new URL(page.url()).searchParams.get('account') ?? '';
-  await page.goto(`/accounts/${accountId}`);
+  await snap(page, 'cutover-connect-labels');
+  await page.getByTestId('connect-labels').getByRole('link', { name: 'Next' }).click();
+  await page.getByTestId('connect-rules').getByRole('link', { name: 'Connect' }).click();
   await expect(page.getByRole('heading', { name: ACCOUNT, level: 1 })).toBeVisible();
   // The normal state is not labelled; the header says whose it is.
   await expect(page.getByText('you own it').first()).toBeVisible();

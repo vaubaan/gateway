@@ -116,8 +116,6 @@ export interface AccountHandlerDeps {
   readonly connectFile: (serviceId: string, file: string) => Promise<ConnectFile | null>;
   /** Vaubaan's installed-app clients, in local mode (`installed-broker.ts`); `null` elsewhere. */
   readonly installed?: InstalledClientBroker | null;
-  /** Whether the person has created a mission, ever: until then, a new account leads to its starter mission. */
-  readonly hasCreatedMission: (actor: Actor) => Promise<boolean>;
 }
 
 export interface AccountHandlers {
@@ -239,20 +237,18 @@ export function createAccountHandlers(deps: AccountHandlerDeps): AccountHandlers
   }
 
   /**
-   * Where a connection lands (spec §7.2): the page it was asked to return to; else,
-   * for someone who created no mission yet, the creation form filled in for the new
-   * account (its starter mission, spec §7.4: the six actions to a first call); else the
-   * connect flow's two steps, the labels then the rules (`connectLabelsPath`). A
-   * reconnection, a Vaubaan account (its page offers the platform management mission)
-   * and an account whose items could not be read yet land on the account's page.
+   * Where a connection lands (spec §7.2): the page it was asked to return to; else the
+   * connect flow's two steps, the labels then the rules (`connectLabelsPath`), a first
+   * account like any other. A reconnection, a Vaubaan account (its page offers the
+   * platform management mission) and an account whose items could not be read yet land
+   * on the account's page.
    */
-  async function landingOf(actor: Actor, result: Connected): Promise<string> {
+  function landingOf(result: Connected): string {
     if (result.returnTo) return result.returnTo;
     const own = accountPath(result.account.id);
     if (result.reconnected || !result.discovery?.ok) return own;
     if (result.account.service === VAUBAAN_SERVICE) return own;
-    if (await deps.hasCreatedMission(actor)) return connectLabelsPath(result.account.id);
-    return starterMissionPath(result.account.id);
+    return connectLabelsPath(result.account.id);
   }
 
   async function redirectWithNotice(
@@ -372,11 +368,7 @@ export function createAccountHandlers(deps: AccountHandlerDeps): AccountHandlers
           return asJson ? json(200, { location: result.url }) : redirect(result.url);
         }
         return await answer(
-          redirectWithNotice(
-            who.principal,
-            await landingOf(who.actor, result),
-            connectedNotice(result),
-          ),
+          redirectWithNotice(who.principal, landingOf(result), connectedNotice(result)),
         );
       } catch (err) {
         const unknownService = err instanceof ConnectError && err.code === 'service-unknown';
@@ -469,11 +461,7 @@ export function createAccountHandlers(deps: AccountHandlerDeps): AccountHandlers
           serviceId,
           new URL(request.url).searchParams,
         );
-        return await redirectWithNotice(
-          principal,
-          await landingOf(actor, result),
-          connectedNotice(result),
-        );
+        return await redirectWithNotice(principal, landingOf(result), connectedNotice(result));
       } catch (err) {
         return redirectWithNotice(principal, ACCOUNTS_PATH, failureNotice(err, 'Not connected'));
       }
@@ -675,11 +663,6 @@ export function createAccountHandlers(deps: AccountHandlerDeps): AccountHandlers
       }
     },
   };
-}
-
-/** The creation form filled in for one account: its starter mission (spec §7.4). */
-export function starterMissionPath(accountId: string): string {
-  return `/missions/new?account=${encodeURIComponent(accountId)}`;
 }
 
 /** The page of an account's labels and "Never in the same mission" rules. */
