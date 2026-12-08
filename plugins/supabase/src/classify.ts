@@ -717,8 +717,6 @@ function missionProjectsHint(own: readonly Resource[]): string {
 export interface MissionProject {
   readonly ref: string;
   readonly name: string;
-  /** The service label discovery gave it (`preview` on a branch) ; null on a project. */
-  readonly environment: string | null;
   readonly region: unknown;
   readonly url: string;
   /** A preview branch : its parent project's ref and its git branch. */
@@ -749,7 +747,6 @@ export function missionProjects(resources: readonly Resource[]): {
       return {
         ref: r.ref,
         name: r.displayName,
-        environment: r.env ?? null,
         region: r.metadata?.region ?? null,
         url: projectUrl(r.ref),
         ...(parent !== null

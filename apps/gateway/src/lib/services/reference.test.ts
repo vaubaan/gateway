@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 
 import { REPOSITORY_PLUGINS } from '../../../tests/support/plugins/repository';
 import { enumerateCatalog } from '../missions/catalog-view';
-import { RISK_KINDS } from '@vaubaan/policy-engine';
 import {
   macroActionAnchor,
   macroActionReferencePath,
@@ -12,26 +11,9 @@ import {
   riskReferencePath,
   sectionPath,
 } from './links';
-import {
-  dataModelTrees,
-  describePattern,
-  serviceCards,
-  serviceReference,
-  riskExplainer,
-} from './reference';
+import { serviceCards, riskExplainer } from './reference';
 
 const registry = createRegistry(REPOSITORY_PLUGINS);
-const references = registry.ids.map((id) => {
-  const reference = serviceReference(registry, id);
-  if (!reference) throw new Error(`no reference for ${id}`);
-  return reference;
-});
-
-function referenceOf(id: string) {
-  const found = references.find((reference) => reference.id === id);
-  if (!found) throw new Error(`no reference for ${id}`);
-  return found;
-}
 
 describe('links into the service reference', () => {
   it('points a risk id at its catalog entry, whatever its service label', () => {
@@ -54,72 +36,7 @@ describe('links into the service reference', () => {
   });
 });
 
-describe('describePattern', () => {
-  it('reads a pattern as an action and a path, identifiers in parentheses', () => {
-    expect(describePattern('github.repo[**].branch[main,master,release-*].file[**].W')).toBe(
-      'Write: repo (any) › branch (main, master, release-*) › file (any)',
-    );
-    expect(describePattern('github.repo[**].branch[**].merge-into.W')).toBe(
-      'Write: repo (any) › branch (any) › merge-into',
-    );
-    expect(describePattern('github.search.code.R')).toBe('Read: search › code');
-    expect(describePattern('supabase.project[*].schema[public].R')).toBe(
-      'Read: project (any one) › schema (public)',
-    );
-  });
-
-  it('names the catch-all write for what it is, and leaves an unparseable pattern as written', () => {
-    expect(describePattern('github.**.W')).toBe('Write anything in github');
-    expect(describePattern('acme.space[**].**.W')).toBe('Write: space (any) › anything below');
-    expect(describePattern('not a pattern')).toBe('not a pattern');
-  });
-});
-
-describe('dataModelTrees', () => {
-  it('nests entities under their parent and marks the entities labels sit on', () => {
-    const [plane] = dataModelTrees(
-      {
-        service: 'acme',
-        planes: [
-          {
-            slug: 'store',
-            description: 'Things in spaces.',
-            entities: [
-              { name: 'space', parent: null, cardinalities: ['one'], description: 'A space.' },
-              {
-                name: 'thing',
-                parent: 'space',
-                cardinalities: ['one', 'unbounded'],
-                description: 'A thing.',
-              },
-              { name: 'note', parent: 'thing', cardinalities: ['bounded'], description: 'A note.' },
-              {
-                name: 'settings',
-                parent: 'space',
-                cardinalities: ['one'],
-                description: 'Settings.',
-              },
-            ],
-          },
-        ],
-      },
-      new Set(['thing']),
-    );
-    expect(plane).toMatchObject({
-      slug: 'store',
-      description: 'Things in spaces.',
-      entity_count: 4,
-    });
-    expect(plane?.roots.map((node) => node.name)).toEqual(['space']);
-    const [space] = plane?.roots ?? [];
-    expect(space?.children.map((node) => node.name)).toEqual(['thing', 'settings']);
-    expect(space?.children[0]).toMatchObject({ carries_labels: true });
-    expect(space?.children[0]?.children.map((node) => node.name)).toEqual(['note']);
-    expect(space?.carries_labels).toBe(false);
-  });
-});
-
-describe('the reference of the shipped plugins', () => {
+describe('the cards of the shipped plugins', () => {
   it('has one card per plugin of the registry, alphabetical by name', () => {
     const cards = serviceCards(registry);
     expect(cards.map((card) => card.id).sort()).toEqual([...registry.ids].sort());
@@ -133,78 +50,15 @@ describe('the reference of the shipped plugins', () => {
   });
 
   it('every shipped plugin says in plain words what it connects to', () => {
-    for (const reference of references) {
-      expect(reference.summary, `${reference.id}: summary`).toMatch(/One account is /);
-      expect(reference.summary, `${reference.id}: summary`).toMatch(/resource/);
+    for (const { plugin } of registry.all()) {
+      expect(plugin.summary, `${plugin.id}: summary`).toMatch(/One account is /);
+      expect(plugin.summary, `${plugin.id}: summary`).toMatch(/resource/);
     }
-  });
-
-  it('lists every catalog entry exactly once, under a unique anchor', () => {
-    for (const reference of references) {
-      const entries = reference.risk_groups.flatMap((group) => group.entries);
-      const catalog = registry.require(reference.id).plugin.catalog;
-      expect(entries.map((entry) => entry.base_id).sort()).toEqual(
-        catalog.risks.map((risk) => risk.id).sort(),
-      );
-      expect(new Set(entries.map((entry) => entry.anchor)).size).toBe(entries.length);
-      for (const entry of entries) {
-        expect(entry.label).not.toBe('');
-        expect(entry.reason).not.toBe('');
-        expect(entry.patterns.length).toBeGreaterThan(0);
-        // Every pattern of a shipped catalog reads as words, not as the raw pattern.
-        for (const { pattern, words } of entry.patterns) expect(words).not.toBe(pattern);
-        expect(entry.variants.length).toBe(entry.label_scoped ? entry.labels.length : 1);
-      }
-      expect(entries.filter((entry) => entry.fallback)).toHaveLength(1);
-    }
-  });
-
-  it('groups the entries reads first, and a read never writes', () => {
-    for (const reference of references) {
-      const kinds = reference.risk_groups.map((group) => group.kind);
-      expect(kinds).toEqual(RISK_KINDS.filter((k) => kinds.includes(k)));
-      const reads = reference.risk_groups.find((group) => group.kind === 'read')?.entries ?? [];
-      for (const entry of reads) {
-        expect(entry.patterns.every(({ pattern }) => pattern.endsWith('.R'))).toBe(true);
-      }
-    }
-  });
-
-  it('gives every live entry one macro-action and a line or "left out" at each trust level', () => {
-    for (const reference of references) {
-      expect(new Set(reference.macro_actions.map((action) => action.anchor)).size).toBe(
-        reference.macro_actions.length,
-      );
-      for (const entry of reference.risk_groups.flatMap((group) => group.entries)) {
-        if (entry.deprecated) continue;
-        expect(entry.macro_action, `${reference.id}/${entry.base_id}`).not.toBeNull();
-        for (const cells of Object.values(entry.at_trust_level)) {
-          expect(cells.map((cell) => cell.risk.risk_id)).toEqual(
-            entry.variants.map((risk) => risk.risk_id),
-          );
-          for (const cell of cells) {
-            if (cell.line) expect(cell.line.quota).toBeGreaterThan(0);
-          }
-        }
-        // Careful leaves out row 4 and nothing else.
-        for (const cell of entry.at_trust_level.careful) {
-          expect(cell.line === null).toBe(cell.row === 4);
-        }
-      }
-      // The fallback is in "Anything else", last.
-      expect(reference.macro_actions.at(-1)?.id).toBe('anything-else');
-    }
-  });
-
-  it('describes each tool with its arguments, required apart from optional', () => {
-    const tool = referenceOf('github').tools.find((t) => t.name === 'github__list_commits');
-    expect(tool).toMatchObject({ required: ['owner', 'repo'], optional: ['sha', 'per_page'] });
-    expect(tool?.description).not.toBe('');
   });
 
   it('lists no tool that mints a service token: the GitHub App and its mint are gone', () => {
     // ADR one-place-to-authorize-services-token-first: the two risks stay in the catalog, deprecated.
-    const github = referenceOf('github');
+    const github = registry.require('github').plugin;
     expect(github.tools.find((t) => t.name === 'github__mint_install_token')).toBeUndefined();
   });
 
@@ -214,36 +68,6 @@ describe('the reference of the shipped plugins', () => {
       plane_slugs: ['db', 'storage', 'auth', 'functions'],
     });
     expect(cards.find((card) => card.id === 'github')).toMatchObject({ plane_slugs: ['repo'] });
-  });
-
-  it('names, on each risk, its macro-action', () => {
-    const github = referenceOf('github');
-    const entries = github.risk_groups.flatMap((group) => group.entries);
-    const byId = new Map(entries.map((entry) => [entry.base_id, entry]));
-    expect(byId.get('github.read-code')?.macro_action?.id).toBe('read');
-    expect(byId.get('github.uncategorized-write')?.macro_action?.id).toBe('anything-else');
-    // The deprecated mint risk of the App: no macro-action.
-    expect(byId.get('github.mint-install-token-push')).toMatchObject({ macro_action: null });
-    // Force-push is costly (row 3): it asks first until Autonomous.
-    expect(
-      Object.values(byId.get('github.force-push')?.at_trust_level ?? {}).map(
-        (cells) => cells[0]?.line?.gate,
-      ),
-    ).toEqual(['approval', 'approval', 'auto']);
-    // Both ways agree: a macro-action's ids are exactly the risks that name it.
-    for (const reference of references) {
-      for (const action of reference.macro_actions) {
-        const naming = reference.risk_groups
-          .flatMap((group) => group.entries)
-          .filter((entry) => entry.macro_action?.id === action.id)
-          .map((entry) => entry.base_id);
-        expect(new Set(naming)).toEqual(new Set(action.risk_ids));
-      }
-    }
-  });
-
-  it('answers null for a service no plugin ships', () => {
-    expect(serviceReference(registry, 'no-such-service')).toBeNull();
   });
 });
 

@@ -37,7 +37,7 @@ const FILE_SIZE_BASELINE: Readonly<Record<string, number>> = {
   'packages/plugin-page/src/ServicePage.tsx': 1259,
   'plugins/gmail/src/execute.ts': 854,
   'plugins/stripe/src/tools.ts': 825,
-  'plugins/supabase/src/classify.ts': 804,
+  'plugins/supabase/src/classify.ts': 801,
 };
 
 /** Source files: tracked, code, not a test, a fixture or a declaration. */

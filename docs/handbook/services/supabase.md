@@ -33,7 +33,8 @@ plain risks now: keep production apart with a rule, or hold its label at Careful
   answered as its ref: the name never reaches a slice or a URL. A name two mission projects share is
   refused (ask for the ref); a ref wins over a name that spells it.
 - `list_projects` (6.3.0) answers the mission's projects of the account from the resources the
-  gateway passes (`missionProjects`): ref, name, `environment` (its service label: `preview` or null), region, URL; no request reaches
+  gateway passes (`missionProjects`): ref, name, region, URL, and a preview branch's `branch_of` and
+  `git_branch` (6.8.0 drops `environment`, the old environment model's word); no request reaches
   Supabase, and a project outside the mission is never named. It is priced as reading the settings
   of every project it names (`project[ref].project-settings.R`, as `get_project`) and refused when
   the mission holds none. Every project refusal (ambiguous, not a mission resource, shared name)

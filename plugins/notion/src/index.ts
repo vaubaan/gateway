@@ -53,7 +53,7 @@ export const notionPlugin = definePlugin({
   catalog: notionCatalog.catalog,
   credential: notionCredential,
   classify: classifyNotion,
-  // No environment : no `envOf` hook, no env-scoped risk.
+  // No service label on its paths : no env-scoped risk.
   execute: executeNotion,
   discoverResources: discoverNotionResources,
 });

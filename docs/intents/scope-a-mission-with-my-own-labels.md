@@ -73,7 +73,7 @@ anchors: apps/gateway/migrations/0048_labels_replace_environments.sql, packages/
 
 status: implemented
 requires: account, mission
-anchors: apps/gateway/migrations/0051_gmail_correspondent_labels.sql, apps/gateway/tests/integration/store/gmail-correspondents-migration.test.ts, CHANGELOG.md
+anchors: apps/gateway/migrations/0051_gmail_correspondent_labels.sql, apps/gateway/migrations/0052_gmail_refusals_on_labels.sql, apps/gateway/tests/integration/store/gmail-correspondents-migration.test.ts, apps/gateway/tests/integration/store/gmail-refusals-migration.test.ts, CHANGELOG.md
 acceptance:
 
 - With the correspondent labels of Gmail, a Gmail account's Internal becomes a label matching the mailbox's domain by pattern, its Allow-list a label given by hand to its current addresses, and External the correspondents with no label.

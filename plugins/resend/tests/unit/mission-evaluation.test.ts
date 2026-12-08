@@ -1,7 +1,7 @@
 /**
  * The whole decision, not the classifier alone : real catalog, real
  * classifier, and the engine's `evaluateCall` with the resolver the gateway
- * builds (`envResolverFor(mission resources, plugin.envOf)` — the exact
+ * builds (`envResolverFor(mission resources, serviceLabelOnPath(plugin.paths))` — the exact
  * composition of `evaluateCallForMission` in `@vaubaan/gateway-core`).
  *
  * Pins two things the per-slice tests cannot see :
@@ -25,7 +25,7 @@ import { envResolverFor, evaluateCall, policyFromMacroActions } from '@vaubaan/p
 import { resendCatalog, resendPlugin } from '../../src/index.ts';
 
 const { catalog, indexed } = resendCatalog;
-/** The contract the gateway sees : `envOf` is optional there, and this plugin declares none. */
+/** The contract the gateway sees : this plugin's paths declare no service label. */
 const plugin: ServicePlugin = resendPlugin;
 
 const domain = (ref: string, env?: string): Resource => ({

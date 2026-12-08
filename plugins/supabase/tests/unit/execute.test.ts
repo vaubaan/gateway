@@ -97,21 +97,18 @@ describe('executeSupabase — list_projects', () => {
         {
           ref: REF,
           name: 'Acme / app-staging',
-          environment: null,
           region: null,
           url: DATA,
         },
         {
           ref: 'abcdefghijklmnopqrst',
           name: 'Acme / app',
-          environment: null,
           region: 'eu-west-3',
           url: 'https://abcdefghijklmnopqrst.supabase.co',
         },
         {
           ref: 'hrrzrckpczvaugzjrlie',
           name: 'Acme / app-staging / feature/login',
-          environment: 'preview',
           region: null,
           url: 'https://hrrzrckpczvaugzjrlie.supabase.co',
           branch_of: REF,

@@ -58,6 +58,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
     environment.
 - **Plugins GitHub 5.8.0, Vercel 4.6.0, Supabase 6.8.0** (built on SDK 3.1): the account's top
   level; GitHub's card section; Vercel's suggested rule reads "preview never with production".
+  Supabase's `list_projects` no longer answers `environment`, the old environment model's
+  word: a preview branch says what it is with `branch_of` and `git_branch`.
   Need their catalog entries, after the catalog's toolchain moves to this release (a 3.1 build
   declares `^3.1.0`).
 
@@ -139,6 +141,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
       and rules go. The internal domains and allow-lists leave the mailbox's settings; the
       sensitive labels stay.
     - Mission versions keep what they recorded; the Activity keeps the permissions called then.
+    - A refusal an agent may still hand to `request_permission` (migration 0052) names the
+      new permission of each of its lines, by the same mapping on the account of its
+      holding. A line with no clear new one (a label the account does not get, "Any draft",
+      a draft to anyone not labelled, a holding gone) is deleted, and so is a refusal left
+      with no line: the agent refused again asks again. An open permission request is
+      found again by a migrated refusal instead of being asked twice.
 - **Plugin Gmail 3.0.0** (built on SDK 3.3): `gmail.read-from`, `gmail.draft-to` and
   `gmail.send-to` are accepted per label of the correspondents; the zone permissions
   (`read-from-zone-internal`, `-known-external`, `-unknown`, `draft-write`,

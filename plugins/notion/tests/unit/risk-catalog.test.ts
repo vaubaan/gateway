@@ -68,12 +68,11 @@ describe('notion catalog', () => {
     }
   });
 
-  test('no environment : no service label, env-scoped risk, override or hook', () => {
+  test('no environment : no service label, env-scoped risk or override', () => {
     expect(notionPlugin.paths.serviceLabels).toBeUndefined();
     for (const risk of notionCatalog.catalog.risks) {
       expect(risk.acceptable_in_envs, risk.id).toBeUndefined();
       expect(risk.vector_overrides, risk.id).toBeUndefined();
     }
-    expect('envOf' in notionPlugin).toBe(false);
   });
 });

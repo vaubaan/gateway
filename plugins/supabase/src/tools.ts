@@ -29,7 +29,7 @@ export const supabaseTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.listProjects,
     description:
-      "List the Supabase projects of this mission on this account : ref, name, environment, region. Read from the gateway, not from Supabase ; the account's other projects are left out. Name one in `project_ref` by its ref or its name.",
+      "List the Supabase projects of this mission on this account : ref, name, region, and a preview branch's parent. Read from the gateway, not from Supabase ; the account's other projects are left out. Name one in `project_ref` by its ref or its name.",
     inputSchema: { type: 'object', properties: {} },
   },
   // ─── db plane ──────────────────────────────────────────────────────────────

@@ -9,7 +9,7 @@ tracks:
   - apps/gateway/src/server/budget/consistency.ts
   - apps/gateway/src/server/budget/gates.ts
   - apps/gateway/src/app/(app)/waiting/
-last_reviewed: 2026-11-01
+last_reviewed: 2026-12-08
 ---
 
 # Requests — handbook
@@ -59,6 +59,13 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
   line is left. A migration that renames a permission rewrites `request_lines` and
   nothing else (0051): the request page, the grant and a closing event then read the
   new id.
+- **A stored refusal follows the same rename, or goes.** A `refusal_id` is handed back
+  to `request_permission` long after the call; a migration that renames a permission
+  rewrites `permission_refusal_lines` and the refusal's `risk_ids_json` from them, and
+  deletes a line with no clear new id, then a refusal left with no line (0052): an agent
+  refused again asks again. Nothing references a refusal. The same migration reads an
+  open permission request's `permission_requests.risk_set` again off its lines, or a
+  migrated refusal would open a duplicate instead of joining it.
 
 ## Traps
 

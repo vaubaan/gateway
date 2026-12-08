@@ -27,7 +27,7 @@ import {
 
 import { upstashRedisPlugin } from '../../src/index.ts';
 
-/** Typed as the contract, so the optional `envOf` hook is read the way the gateway reads it. */
+/** Typed as the contract, so the plugin is read the way the gateway reads it. */
 const plugin: ServicePlugin = upstashRedisPlugin;
 
 const indexed = indexCatalog(plugin.catalog);

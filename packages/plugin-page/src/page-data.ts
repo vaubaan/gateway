@@ -138,11 +138,7 @@ export const CARDINALITY_MARKS: Readonly<Record<DataModelCardinality, string>> =
   unbounded: '*',
 };
 
-/**
- * How a cardinality reads (risk model §2.1): the gateway's service reference
- * says the same (`CARDINALITY_WORDS`, `apps/gateway/src/lib/services/reference.ts`,
- * which the site may not import; `sources-agree.test.ts` compares them).
- */
+/** How a cardinality reads (risk model §2.1). */
 export const CARDINALITY_WORDS: Readonly<Record<DataModelCardinality, string>> = {
   one: 'exactly one, named',
   bounded: 'a finite, known set',
