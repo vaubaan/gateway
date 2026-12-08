@@ -90,6 +90,18 @@ export function showsEnv(account: Pick<IssuanceAccount, 'risks' | 'derives_env'>
   return needsEnvLabel(account);
 }
 
+/**
+ * What a card names in its head beside the account: the label it holds, else its items'
+ * label, so that two cards of one account never read the same; nothing where the plugin
+ * reads the label on each call (the card then holds items of every label).
+ */
+export function cardGroup(
+  account: Pick<IssuanceAccount, 'derives_env'>,
+  card: Pick<CardState, 'env'>,
+): string | null {
+  return account.derives_env ? null : card.env;
+}
+
 /** "Miro · Renaud Perso". */
 export function accountLabel(
   account: Pick<IssuanceAccount, 'service_label' | 'display_name'>,

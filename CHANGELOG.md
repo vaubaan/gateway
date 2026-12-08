@@ -37,9 +37,21 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   - Only a service label qualifies a risk: a line qualified by another word
     (`fly[staging].deploy`, every Supabase qualifier) becomes the unqualified risk on the same
     holding; two lines that fall together keep the strictest gate and limits, and their
-    counters add up. Vercel's and Stripe's qualified risks stay. A plugin catalog that still
-    qualifies a risk by a word that is not one of its service labels loses that qualifier
-    when the gateway loads it.
+    counters add up. Vercel's and Stripe's qualified risks stay.
+  - A plugin build made before labels (its catalog qualifies a risk by a word that is not one
+    of its service labels, such as Stripe 0.6.0, which declared `test` and `live` as user
+    labels) is never run as it is: at the start, an installed one is replaced by the catalog
+    version this release knows, audited as the start and shown on Administration › Plugins.
+    When the catalog cannot give it, or for a pin, its accounts are not served, on Now and on
+    their page, and each call is refused with the sentence ("The Fly.io plugin 0.6.0 is not
+    loaded: built before labels, catalog unreachable", "…pinned at 0.6.0, built before
+    labels: unpin or update"). `definePlugin` refuses such a catalog at build.
+  - An agent's proposal that gives an account's items in one line, or "all" of them, gets one
+    holding per label the account tells apart (its items' service label and the labels its
+    rules name), each with the proposal's trust levels and the lines that apply to it, and
+    never one holding merging staging and prod; items with none of those labels join the
+    first. A rule of the account then refuses what it keeps apart, as for any mission. A
+    mission card names the label it holds beside the account ("Supabase · Acme (staging)").
 - **Every plugin catalog qualifies a risk by its own service labels only** (ADR
   a-plugin-declares-levels-labels-and-rule-names-on-its-paths, now accepted; risk model §4.4).
   A merged risk carries the strictest vector it had (the production one), so the trust levels

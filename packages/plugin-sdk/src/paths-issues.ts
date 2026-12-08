@@ -325,38 +325,33 @@ function suggestionIssues(
 /**
  * The catalog entries qualified by a word that is not one of the plugin's service labels
  * (`paths.serviceLabels`): only a service label qualifies a risk (risk model §4.4). One
- * line per entry, naming the stray words. A host loads such a catalog with those
- * qualifiers dropped (`withServiceQualifiersOnly`); a plugin rebuilt on labels has none.
- * Pure.
+ * line per entry, naming the stray words. `definePlugin` refuses such a catalog, and a
+ * host never runs an installed or pinned build that has one: it was built before labels,
+ * and is replaced from the catalog or left unserved (handbook plugin-loading). Pure; reads
+ * a definition of any shape.
  */
-export function strayQualifiers(plugin: Pick<ServicePlugin, 'paths' | 'catalog'>): string[] {
+export function strayQualifiers(plugin: {
+  readonly paths?: unknown;
+  readonly catalog?: unknown;
+}): string[] {
   const declared = declaredLabelNames(plugin);
-  return (plugin.catalog?.risks ?? []).flatMap((risk) => {
-    const stray = (risk.acceptable_in_envs ?? []).filter((word) => !declared.has(word));
-    return stray.length === 0 ? [] : [`${risk.id}: ${stray.join(', ')}`];
+  const catalog = plugin.catalog;
+  const risks = isRecord(catalog) && isList(catalog.risks) ? catalog.risks : [];
+  return risks.flatMap((risk: unknown) => {
+    if (!isRecord(risk) || !isList(risk.acceptable_in_envs)) return [];
+    const stray = risk.acceptable_in_envs.filter(
+      (word: unknown) => typeof word !== 'string' || !declared.has(word),
+    );
+    return stray.length === 0 ? [] : [`${String(risk.id)}: ${stray.map(String).join(', ')}`];
   });
 }
 
-/**
- * The plugin with its catalog qualified by service labels only, as a host loads it: an
- * entry whose `acceptable_in_envs` names a word that is not a service label of the
- * plugin loses its qualifier whole (and its per-word `vector_overrides`), becoming the
- * one unqualified risk it now is (`fly[staging].deploy` → `fly.deploy`): what the labels
- * migration wrote into the missions. The plugin itself when nothing strays. Pure.
- */
-export function withServiceQualifiersOnly<P extends ServicePlugin>(plugin: P): P {
-  if (strayQualifiers(plugin).length === 0) return plugin;
-  const declared = declaredLabelNames(plugin);
-  const risks = plugin.catalog.risks.map((risk) => {
-    const words = risk.acceptable_in_envs ?? [];
-    if (words.every((word) => declared.has(word))) return risk;
-    const { acceptable_in_envs: _words, vector_overrides: _overrides, ...unqualified } = risk;
-    return unqualified;
-  });
-  return { ...plugin, catalog: { ...plugin.catalog, risks } };
-}
-
-function declaredLabelNames(plugin: Pick<ServicePlugin, 'paths'>): Set<string> {
-  const labels = plugin.paths?.serviceLabels;
-  return new Set((isList(labels) ? labels : []).map((label) => label.name));
+function declaredLabelNames(plugin: { readonly paths?: unknown }): Set<string> {
+  const paths = plugin.paths;
+  const labels = isRecord(paths) ? paths.serviceLabels : undefined;
+  return new Set(
+    (isList(labels) ? labels : []).flatMap((label: unknown) =>
+      isRecord(label) && typeof label.name === 'string' ? [label.name] : [],
+    ),
+  );
 }

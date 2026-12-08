@@ -369,7 +369,10 @@ describe('Administration › Plugins', () => {
     const html = render(
       view({
         outgrown: {
-          replaced: [{ id: 'notion', name: 'Notion', from: '0.2.0', to: '0.3.0' }],
+          replaced: [
+            { id: 'notion', name: 'Notion', from: '0.2.0', to: '0.3.0', outgrown: 'sdk-range' },
+            { id: 'stripe', name: 'Stripe', from: '0.6.0', to: '0.7.0', outgrown: 'before-labels' },
+          ],
           notServed: new Map([
             ['linear', 'The Linear plugin 2.0.0 is not loaded: SDK too old, catalog unreachable.'],
           ]),
@@ -378,8 +381,9 @@ describe('Administration › Plugins', () => {
     );
     expect(html).toContain('data-testid="plugins-replaced"');
     const words = text(html);
-    expect(words).toContain('Replaced at this start: built for an older SDK');
-    expect(words).toMatch(/Notion 0\.2\.0 → 0\.3\.0, from the catalog/);
+    expect(words).toContain('Replaced at this start');
+    expect(words).toMatch(/Notion 0\.2\.0 → 0\.3\.0, from the catalog: SDK too old/);
+    expect(words).toMatch(/Stripe 0\.6\.0 → 0\.7\.0, from the catalog: built before labels/);
     expect(html).toContain('data-testid="plugins-not-served"');
     expect(words).toContain('SDK too old, catalog unreachable');
     // A start that outgrew nothing says nothing.

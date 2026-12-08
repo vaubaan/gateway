@@ -25,8 +25,8 @@ describe('shipped catalogs name only paths of their data model', () => {
   });
 
   it('no shipped catalog qualifies a risk by a word that is not one of its service labels', () => {
-    // Risk model §4.4: a host drops such a qualifier at load (`withServiceQualifiersOnly`);
-    // a catalog of this repository never relies on it.
+    // Risk model §4.4: `definePlugin` refuses such a catalog, and a host replaces an installed
+    // build that has one (`OutgrownRefusal`); a catalog of this repository has none.
     const offenders = REPOSITORY_PLUGINS.flatMap((plugin) =>
       strayQualifiers(plugin).map((stray) => `${plugin.id}: ${stray}`),
     );

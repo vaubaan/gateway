@@ -36,13 +36,15 @@ describe('replaceOutgrownPlugins', () => {
     });
     const report = await replaceOutgrownPlugins({
       install,
-      installed: [{ id: 'notion', version: '0.2.0', sdkRange: '^2.0.0' }],
+      installed: [{ id: 'notion', version: '0.2.0', sdkRange: '^2.0.0', outgrown: 'sdk-range' }],
       pinned: [],
       nameOf,
       logger,
     });
     expect(asked).toEqual([{ id: 'notion', userId: STARTUP_ACTOR_ID }]);
-    expect(report.replaced).toEqual([{ id: 'notion', name: 'Notion', from: '0.2.0', to: '0.3.0' }]);
+    expect(report.replaced).toEqual([
+      { id: 'notion', name: 'Notion', from: '0.2.0', to: '0.3.0', outgrown: 'sdk-range' },
+    ]);
     expect(report.notServed.size).toBe(0);
   });
 
@@ -52,13 +54,14 @@ describe('replaceOutgrownPlugins', () => {
     ['signature-invalid', 'catalog signature refused'],
     ['not-the-catalog-version', 'catalog signature refused'],
     ['sdk-out-of-range', "the catalog's version is too old as well"],
+    ['did-not-load', "the catalog's version does not load either"],
   ] as const)(
     'leaves the plugin unserved, naming it and why, when the catalog answers %s',
     async (code, why) => {
       const { install } = installAnswering({ linear: { ok: false, code, message: 'detail' } });
       const report = await replaceOutgrownPlugins({
         install,
-        installed: [{ id: 'linear', version: '2.0.0', sdkRange: '^2.0.0' }],
+        installed: [{ id: 'linear', version: '2.0.0', sdkRange: '^2.0.0', outgrown: 'sdk-range' }],
         pinned: [],
         nameOf,
         logger,
@@ -70,12 +73,67 @@ describe('replaceOutgrownPlugins', () => {
     },
   );
 
+  it('replaces an installed build made before labels the same way, and names that cause when the catalog cannot give one', async () => {
+    const { asked, install } = installAnswering({
+      notion: { ok: true, installed: installed('notion', '0.7.0') },
+      linear: { ok: false, code: 'catalog-unreachable', message: 'offline' },
+    });
+    const report = await replaceOutgrownPlugins({
+      install,
+      installed: [
+        { id: 'linear', version: '0.6.0', sdkRange: '^3.0.0', outgrown: 'before-labels' },
+        { id: 'notion', version: '0.6.0', sdkRange: '^3.0.0', outgrown: 'before-labels' },
+      ],
+      pinned: [],
+      nameOf,
+      logger,
+    });
+    expect(asked.map((a) => a.id)).toEqual(['linear', 'notion']);
+    expect(report.replaced).toEqual([
+      { id: 'notion', name: 'Notion', from: '0.6.0', to: '0.7.0', outgrown: 'before-labels' },
+    ]);
+    expect(report.notServed.get('linear')).toBe(
+      'The Linear plugin 0.6.0 is not loaded: built before labels, catalog unreachable. An administrator installs a version for this gateway from Administration › Plugins.',
+    );
+  });
+
+  it('never replaces a pin built before labels: unpin or update', async () => {
+    const { asked, install } = installAnswering({});
+    const report = await replaceOutgrownPlugins({
+      install,
+      installed: [],
+      pinned: [
+        {
+          id: 'notion',
+          version: '0.6.0',
+          sdkRange: '^3.0.0',
+          outgrown: 'before-labels',
+          path: '/plugins/notion',
+        },
+      ],
+      nameOf,
+      logger,
+    });
+    expect(asked).toEqual([]);
+    expect(report.notServed.get('notion')).toBe(
+      'The Notion plugin is pinned at 0.6.0, built before labels: unpin or update.',
+    );
+  });
+
   it('never replaces a pin the gateway refuses, even when a version of it is installed too', async () => {
     const { asked, install } = installAnswering({});
     const report = await replaceOutgrownPlugins({
       install,
-      installed: [{ id: 'notion', version: '0.2.0', sdkRange: '^2.0.0' }],
-      pinned: [{ id: 'notion', version: '0.1.0', sdkRange: '^1.0.0', path: '/plugins/notion' }],
+      installed: [{ id: 'notion', version: '0.2.0', sdkRange: '^2.0.0', outgrown: 'sdk-range' }],
+      pinned: [
+        {
+          id: 'notion',
+          version: '0.1.0',
+          sdkRange: '^1.0.0',
+          outgrown: 'sdk-range',
+          path: '/plugins/notion',
+        },
+      ],
       nameOf,
       logger,
     });

@@ -67,13 +67,13 @@ acceptance:
 status: implemented
 requires: mission, account
 relieves: an-agent-that-keeps-hitting-walls
-anchors: apps/gateway/src/server/store/repositories/missions/validation.ts, apps/gateway/src/server/store/mission-reach.ts, apps/gateway/src/server/execution/mission-context.ts, apps/gateway/src/server/execution/resource-stage.ts, apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/lib/missions/preview.ts, apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/tests/integration/store/missions.test.ts, apps/gateway/tests/integration/execution/pipeline.test.ts
+anchors: apps/gateway/src/server/store/repositories/missions/validation.ts, apps/gateway/src/server/store/mission-reach.ts, apps/gateway/src/server/execution/mission-context.ts, apps/gateway/src/server/execution/resource-stage.ts, apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/lib/missions/preview.ts, apps/gateway/src/lib/missions/holding-split.ts, apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/tests/integration/store/missions.test.ts, apps/gateway/tests/integration/execution/pipeline.test.ts
 
 ## Keep my missions working through the change
 
 status: implemented
 requires: account, mission
-anchors: apps/gateway/migrations/0048_labels_replace_environments.sql, packages/plugin-sdk/src/paths-issues.ts, packages/plugin-sdk/src/registry.ts, apps/gateway/tests/integration/store/labels-migration.test.ts, CHANGELOG.md
+anchors: apps/gateway/migrations/0048_labels_replace_environments.sql, packages/plugin-sdk/src/paths-issues.ts, apps/gateway/src/server/plugins/loader.ts, apps/gateway/src/server/compose/outgrown-plugins.ts, apps/gateway/tests/integration/store/labels-migration.test.ts, apps/gateway/tests/integration/plugins/outgrown-before-labels.test.ts, CHANGELOG.md
 
 ## Keep my Gmail permissions through the change
 

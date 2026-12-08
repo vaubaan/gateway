@@ -6,7 +6,8 @@ import { describe, expect, test } from 'vitest';
 
 import type { DataModel } from '@vaubaan/shared';
 
-import { pathsIssues, strayQualifiers, withServiceQualifiersOnly } from '../../src/paths-issues.ts';
+import { definePlugin, pluginIssues } from '../../src/define-plugin.ts';
+import { pathsIssues, strayQualifiers } from '../../src/paths-issues.ts';
 import type { PathsDeclaration } from '../../src/paths.ts';
 import { acmePlugin } from '../fixtures/acme/acme-plugin.ts';
 
@@ -306,20 +307,42 @@ describe('pathsIssues', () => {
   });
 });
 
-describe('strayQualifiers / withServiceQualifiersOnly — only service labels qualify a risk', () => {
+describe('strayQualifiers — only service labels qualify a risk', () => {
   const unlabelled = { ...acmePlugin, paths: { ...acmePlugin.paths, serviceLabels: [] } };
 
-  test('a catalog qualified by its declared service labels strays nowhere and is kept as it is', () => {
+  test('a catalog qualified by its declared service labels strays nowhere', () => {
     expect(strayQualifiers(acmePlugin)).toEqual([]);
-    expect(withServiceQualifiersOnly(acmePlugin)).toBe(acmePlugin);
   });
 
-  test('a qualifier that is no service label is named, then dropped whole with its overrides', () => {
+  test('a qualifier that is no service label is named, entry by entry', () => {
     expect(strayQualifiers(unlabelled)).toEqual(['acme.thing-write: staging, prod']);
-    const loaded = withServiceQualifiersOnly(unlabelled);
-    const risk = loaded.catalog.risks.find((entry) => entry.id === 'acme.thing-write');
-    expect(risk?.acceptable_in_envs).toBeUndefined();
-    expect(risk?.vector_overrides).toBeUndefined();
-    expect(strayQualifiers(loaded)).toEqual([]);
+    const oneDeclared = {
+      ...acmePlugin,
+      paths: {
+        ...acmePlugin.paths,
+        serviceLabels: (acmePlugin.paths.serviceLabels ?? []).filter((l) => l.name === 'prod'),
+      },
+    };
+    expect(strayQualifiers(oneDeclared)).toEqual(['acme.thing-write: staging']);
+  });
+
+  test('reads a build of any shape without throwing: what it cannot read strays nowhere', () => {
+    const odd = (catalog: unknown, paths: unknown = acmePlugin.paths) =>
+      strayQualifiers({ paths, catalog });
+    expect(odd(undefined)).toEqual([]);
+    expect(odd({ risks: 'none' })).toEqual([]);
+    expect(odd({ risks: [null, { id: 'x.y', acceptable_in_envs: 'prod' }] })).toEqual([]);
+    expect(odd({ risks: [{ id: 'x.y', acceptable_in_envs: ['live'] }] }, undefined)).toEqual([
+      'x.y: live',
+    ]);
+  });
+
+  test('definePlugin refuses a stray qualifier at build, and so does a host at load', () => {
+    expect(() => definePlugin(unlabelled)).toThrow(
+      /acme\.thing-write: staging, prod: only a service label of paths\.serviceLabels qualifies a risk/,
+    );
+    expect(pluginIssues(unlabelled, 'load')).toContain(
+      'catalog: acme.thing-write: staging, prod: only a service label of paths.serviceLabels qualifies a risk',
+    );
   });
 });

@@ -20,7 +20,7 @@ import {
 } from './credential-issues.ts';
 import { accountSettingsIssues } from './account-settings.ts';
 import { catalogPathIssues } from './data-model-paths.ts';
-import { pathsIssues } from './paths-issues.ts';
+import { pathsIssues, strayQualifiers } from './paths-issues.ts';
 import { isList, isRecord } from './guards.ts';
 import type { ServicePlugin } from './plugin.ts';
 
@@ -67,6 +67,10 @@ export function pluginIssues(plugin: ServicePlugin, rules: PluginRules = 'build'
     ...secretArgumentIssues(plugin),
     ...dataModelIssues(plugin),
     ...(dataModelIssues(plugin).length === 0 ? pathsIssues(plugin) : []),
+    // A catalog's qualifiers are read against `paths` once there is one to read.
+    ...(isRecord(plugin.paths) ? strayQualifiers(plugin) : []).map(
+      (stray) => `catalog: ${stray}: only a service label of paths.serviceLabels qualifies a risk`,
+    ),
     ...catalogIssues(plugin),
     ...credentialSpecIssues(
       plugin.credential,

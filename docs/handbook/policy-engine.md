@@ -56,7 +56,7 @@ last_reviewed: 2026-11-13
 - The mode comes from `envResolver` alone: any `EnvResolver` (even `noEnvResolver`) qualifies risks
   and never drops a label-scoped one (it appears in `missing_risks`); `'unqualified'` is for tooling
   and tests only. New code names the mode.
-- Service label of a slice: the one its path names (`serviceLabelOnPath` of the plugin's `paths`) first, then the one discovery gave the resource (Stripe `test`/`live`), else none. A user label never qualifies (risk model §4.4); a catalog qualifier that is no service label is dropped at load (`withServiceQualifiersOnly`, until L5).
+- Service label of a slice: the one its path names (`serviceLabelOnPath` of the plugin's `paths`) first, then the one discovery gave the resource (Stripe `test`/`live`), else none. A user label never qualifies (risk model §4.4); a catalog qualifier that is no service label is refused by `definePlugin`, and a build that has one is replaced at the start (handbook plugin-loading).
   `NO_SINGLE_ENV` (not `null`) for a wildcard or list, so the label is not consulted. No service
   `switch` here or in gateway-core.
 

@@ -13,10 +13,10 @@
  *
  * Every refusal stops the boot as an invalid key does (`ConfigError`, exit 78), with
  * the directory in the message: a pin is the operator's deliberate choice, never
- * skipped silently. One exception: a pin this gateway's SDK has outgrown
- * (`SdkRangeRefusal`) is reported to the caller, which starts without it and shows its
- * accounts as not served (intent install-a-plugin-on-my-gateway). Nothing here
- * downloads anything.
+ * skipped silently. One exception: a build this gateway has outgrown (`OutgrownRefusal`:
+ * built for an SDK range it no longer runs, or before labels) is reported to the caller,
+ * which starts without it and shows its accounts as not served (intent
+ * install-a-plugin-on-my-gateway). Nothing here downloads anything.
  */
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -26,6 +26,7 @@ import {
   createRegistry,
   PluginRegistryError,
   SDK_CONTRACT_SINCE,
+  strayQualifiers,
   type ServicePlugin,
 } from '@vaubaan/plugin-sdk';
 import { satisfies, subset, valid, validRange } from 'semver';
@@ -86,11 +87,19 @@ function refuse(path: string, message: string): never {
 }
 
 /**
- * A plugin built for an SDK range this gateway no longer runs: the one refusal a start
- * survives (the version is left out, its accounts are shown as not served). Carries what
- * the start names it by.
+ * Why this gateway outgrew a build: `sdk-range`, built for an SDK range it no longer runs;
+ * `before-labels`, its catalog qualifies a risk by a word that is not one of its service
+ * labels (`strayQualifiers`; risk model §4.4), so the missions migrated to labels name
+ * risks it does not have.
  */
-export class SdkRangeRefusal extends ConfigError {
+export type OutgrownCause = 'sdk-range' | 'before-labels';
+
+/**
+ * A build this gateway has outgrown: the one refusal a start survives (the version is left
+ * out, replaced from the catalog when installed, its accounts shown as not served
+ * otherwise). Carries what the start names it by.
+ */
+export class OutgrownRefusal extends ConfigError {
   constructor(
     path: string,
     message: string,
@@ -98,18 +107,20 @@ export class SdkRangeRefusal extends ConfigError {
     readonly packageName: string,
     readonly version: string,
     readonly sdkRange: string,
+    readonly outgrown: OutgrownCause,
   ) {
     super([issueAt(path, message)]);
-    this.name = 'SdkRangeRefusal';
+    this.name = 'OutgrownRefusal';
   }
 }
 
-/** A pin left out of the start because this gateway's SDK outgrew it. */
+/** A pin left out of the start because this gateway outgrew it. */
 export interface OutgrownPin {
   /** The plugin id its package name gives (`@vaubaan/plugin-<id>`, `<scope>/vaubaan-plugin-<id>`). */
   readonly id: string;
   readonly version: string;
   readonly sdkRange: string;
+  readonly outgrown: OutgrownCause;
   readonly path: string;
 }
 
@@ -267,12 +278,13 @@ export async function readPluginDirectory(
 async function readPin(path: string, options: PinReadOptions): Promise<PinnedPlugin> {
   const manifest = await readManifest(path);
   if (!sdkInRange(options.sdkVersion, manifest.sdkRange)) {
-    throw new SdkRangeRefusal(
+    throw new OutgrownRefusal(
       path,
       `${manifest.name} ${manifest.version} was built for ${SDK_PACKAGE} ${manifest.sdkRange}; this gateway runs ${options.sdkVersion}: pin a build of the plugin for this gateway, or remove the directory`,
       manifest.name,
       manifest.version,
       manifest.sdkRange,
+      'sdk-range',
     );
   }
   const entry = resolve(path, manifest.entry);
@@ -299,6 +311,18 @@ async function readPin(path: string, options: PinReadOptions): Promise<PinnedPlu
     refuse(
       path,
       `${manifest.name} ${manifest.version} was built against an SDK before 0.9.4 (it says provider, not service): pin a build of the plugin for this gateway, or remove the directory`,
+    );
+  }
+  // Built before labels: its missions name risks it does not have. Never run as it is.
+  const stray = isRecord(plugin) ? strayQualifiers(plugin) : [];
+  if (stray.length > 0) {
+    throw new OutgrownRefusal(
+      path,
+      `${manifest.name} ${manifest.version} was built before labels (a qualifier that is no service label: ${stray.join('; ')}): install a build of the plugin for this gateway, or remove the directory`,
+      manifest.name,
+      manifest.version,
+      manifest.sdkRange,
+      'before-labels',
     );
   }
   const issues = registrationIssues(plugin);
@@ -332,8 +356,9 @@ async function readPin(path: string, options: PinReadOptions): Promise<PinnedPlu
 /**
  * Every pinned plugin of `dir`, in the order of their directory names. Throws a
  * `ConfigError` at the first directory refused, or when two directories hold the same
- * plugin id (both paths named). With `outgrown`, a pin refused for its SDK range alone
- * is handed to it and left out instead, when its package name gives its id.
+ * plugin id (both paths named). With `outgrown`, a pin this gateway outgrew (its SDK
+ * range, or built before labels) is handed to it and left out instead, when its package
+ * name gives its id.
  */
 export async function readPinnedPlugins(
   dir: string,
@@ -345,11 +370,17 @@ export async function readPinnedPlugins(
     try {
       pins.push(await readPin(path, options));
     } catch (err) {
-      const id = err instanceof SdkRangeRefusal ? pluginIdOfPackage(err.packageName) : null;
-      if (options.outgrown === undefined || !(err instanceof SdkRangeRefusal) || id === null) {
+      const id = err instanceof OutgrownRefusal ? pluginIdOfPackage(err.packageName) : null;
+      if (options.outgrown === undefined || !(err instanceof OutgrownRefusal) || id === null) {
         throw err;
       }
-      options.outgrown({ id, version: err.version, sdkRange: err.sdkRange, path });
+      options.outgrown({
+        id,
+        version: err.version,
+        sdkRange: err.sdkRange,
+        outgrown: err.outgrown,
+        path,
+      });
     }
   }
   const seen = new Map<string, string>();

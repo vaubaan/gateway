@@ -40,7 +40,7 @@ import {
   levelLabel,
   reachesAccountItself,
   resourcesLine,
-  showsEnv,
+  cardGroup,
   type ActionRow,
   type CardLevel,
   type LineUsage,
@@ -106,7 +106,8 @@ export function MissionCard({
   const digest = cardDigest(rows);
   const ticked = rows.filter((row) => row.level !== null && !row.empty).map((row) => row.id);
   const label = accountLabel(account);
-  const where = card.env && showsEnv(account) ? `${label} (${card.env})` : label;
+  const group = cardGroup(account, card);
+  const where = group ? `${label} (${group})` : label;
   return (
     <section
       className={styles.card}
@@ -117,7 +118,7 @@ export function MissionCard({
       <div className={styles.head}>
         <ServiceMark name={account.service_label} icon={icon} />
         <span className={styles.account}>{label}</span>
-        {card.env && showsEnv(account) && <EnvTag env={card.env} />}
+        {group && <EnvTag env={group} />}
         <span className={styles.resources} data-testid="card-resources">
           {resourcesLine(
             account.resource_noun,

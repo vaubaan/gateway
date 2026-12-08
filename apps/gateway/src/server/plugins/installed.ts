@@ -32,7 +32,8 @@ import {
   readPinManifest,
   readPluginDirectory,
   sdkInRange,
-  SdkRangeRefusal,
+  OutgrownRefusal,
+  type OutgrownCause,
   SDK_PACKAGE,
   type PinnedPlugin,
   type PinReadOptions,
@@ -275,12 +276,14 @@ export type InstalledOutcome =
   | { readonly digest: string; readonly outcome: 'loaded' }
   | { readonly digest: string; readonly outcome: 'failed'; readonly failure: string };
 
-/** A plugin none of whose versions loaded because this gateway's SDK outgrew them. */
+/** A plugin whose active version did not load because this gateway outgrew it. */
 export interface OutgrownVersion {
   readonly id: string;
   /** The version that served until this start. */
   readonly version: string;
   readonly sdkRange: string;
+  /** Its SDK range, or built before labels. */
+  readonly outgrown: OutgrownCause;
 }
 
 export interface InstalledLoad {
@@ -288,7 +291,7 @@ export interface InstalledLoad {
   readonly plugins: readonly PinnedPlugin[];
   /** One per version tried, for the store to record. */
   readonly outcomes: readonly InstalledOutcome[];
-  /** The plugins left out only because their SDK range is too old, sorted by id. */
+  /** The plugins left out only because this gateway outgrew them, sorted by id. */
   readonly outgrown: readonly OutgrownVersion[];
 }
 
@@ -314,7 +317,10 @@ async function tryLoad(
   dir: string,
   row: InstalledVersion,
   options: PinReadOptions & { readonly admit?: InstalledAdmission },
-): Promise<{ ok: true; pin: PinnedPlugin } | { ok: false; failure: string; sdkRange?: string }> {
+): Promise<
+  | { ok: true; pin: PinnedPlugin }
+  | { ok: false; failure: string; outgrown?: Pick<OutgrownVersion, 'sdkRange' | 'outgrown'> }
+> {
   const path = join(/* turbopackIgnore: true */ dir, row.digest);
   const problem = await installedFolderProblem(path);
   if (problem !== null) return { ok: false, failure: problem };
@@ -332,8 +338,12 @@ async function tryLoad(
         : err instanceof Error
           ? err.message
           : String(err);
-    return err instanceof SdkRangeRefusal
-      ? { ok: false, failure: message, sdkRange: err.sdkRange }
+    return err instanceof OutgrownRefusal
+      ? {
+          ok: false,
+          failure: message,
+          outgrown: { sdkRange: err.sdkRange, outgrown: err.outgrown },
+        }
       : { ok: false, failure: message };
   }
   if (pin.id !== row.pluginId || pin.version !== row.version) {
@@ -406,8 +416,8 @@ export async function loadInstalled(
           digest: active.digest,
           failure: loaded.failure,
         });
-        if (loaded.sdkRange !== undefined) {
-          outgrown.push({ id, version: active.version, sdkRange: loaded.sdkRange });
+        if (loaded.outgrown !== undefined) {
+          outgrown.push({ id, version: active.version, ...loaded.outgrown });
         }
       }
     }

@@ -180,7 +180,9 @@ describe('readPinnedPlugins', () => {
       sdkVersion: SDK,
       outgrown: (left) => outgrown.push(left),
     });
-    expect(outgrown).toEqual([{ id: 'acme', version: '1.2.4', sdkRange: '^2.0.0', path }]);
+    expect(outgrown).toEqual([
+      { id: 'acme', version: '1.2.4', sdkRange: '^2.0.0', outgrown: 'sdk-range', path },
+    ]);
     expect(pins.map((p) => p.path)).toEqual([join(dir, 'other-acme')]);
   });
 

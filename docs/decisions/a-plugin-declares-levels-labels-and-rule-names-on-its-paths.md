@@ -36,8 +36,7 @@ and later" is resolved against the call's path.
   workflows, releases) sit on that path is settled with the CI/CD coverage of the GitHub plugin.
 - Nothing is labelled or ruled in advance; a plugin's `suggest` is shown, never applied.
 - The close-out (L5) comes once the catalog republishes the plugins rebuilt on 3.0: the old shape
-  goes, and so do the host's `load` rules (a host then holds every build to its own SDK's rules)
-  and `withServiceQualifiersOnly` in `PluginRegistry.prepare` (amendment below).
+  goes, and so do the host's `load` rules (a host then holds every build to its own SDK's rules).
 - Environments, the default environment and resource sets are gone (migration 0048): a mission's
   holding keeps a label now and later, resolved at each call, or items named one by one; a
   Supabase preview branch carries the service label `preview` given by discovery.
@@ -66,13 +65,15 @@ cannot express a level under another, so the picker and the activity path cannot
 - An account's default environment labelling its unlabelled resources: an item without a label
   of its own has none.
 
-## Amendment 2026-12-08: the host drops a qualifier that is no service label
+## Amendment 2026-12-08: a build made before labels is replaced, never run as it is
 
-Until every catalog is rebuilt on labels, the gateway loads a plugin as migration 0048 rewrote
-the missions: `PluginRegistry.prepare` runs `withServiceQualifiersOnly`, and a catalog entry whose
-`acceptable_in_envs` names a word that is not one of the plugin's service labels loses its
-qualifier whole (and its `vector_overrides`), becoming the one unqualified risk
-(`fly[staging].deploy` → `fly.deploy`; every Supabase qualifier goes, since its entries name
-`staging` and `prod` beside `preview`). `strayQualifiers` names them for a report. Refusing such
-a plugin at load was rejected: every catalog not yet rebuilt would stop loading, and the gateway
-with it. A rebuilt catalog strays nowhere, and the normalization then changes nothing.
+A build whose catalog qualifies a risk by a word that is not one of its service labels
+(`strayQualifiers`) was made before labels: the missions migration 0048 rewrote name risks it
+does not have (`stripe[test]…` on a Stripe 0.6.0 that declares test and live as user labels).
+`definePlugin` refuses such a catalog, and so does the registry. At a start, the host treats
+such a build as one it outgrew (`OutgrownRefusal`, cause `before-labels`): an installed version
+is replaced by the catalog version this release knows, audited as the start; when the catalog
+cannot give it, and for a pin, the start goes on without it and its accounts are not served,
+with the sentence ("built before labels"). Dropping the stray qualifiers at load was rejected:
+it also dropped their `vector_overrides`, so a production risk fell back to a milder vector,
+and Stripe's migrated `[test]`/`[live]` lines then matched nothing.

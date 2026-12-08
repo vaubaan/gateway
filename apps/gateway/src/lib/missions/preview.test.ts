@@ -247,11 +247,72 @@ describe('previewDraft — partition per account', () => {
 });
 
 describe('previewDraft — resource selection', () => {
-  it('resolves "all" to the explicit list known now, one holding, items without a label included', () => {
+  it('resolves "all" to the explicit list known now, one holding per label, items without one in the first', () => {
     const p = preview([{ account_id: 'conn-acme', trust_levels: { read: 'careful' } }]);
-    expect(p.resolved[0]?.holdings.map((set) => set.resources)).toEqual([
-      { scope: 'selected', resource_ids: ['res-app-staging', 'res-app-prod', 'res-scratch'] },
+    expect(
+      p.resolved[0]?.holdings.map((set) => [set.resources.resource_ids, set.trust_levels]),
+    ).toEqual([
+      [['res-app-staging', 'res-scratch'], { read: 'careful' }],
+      [['res-app-prod'], { read: 'careful' }],
     ]);
+  });
+
+  it('splits a proposal naming staging and prod in one line into a holding each, never merged, each line where it applies', () => {
+    const p = preview([
+      {
+        account_id: 'conn-acme',
+        resources: { scope: 'selected', resource_refs: ['app-staging', 'app-prod'] },
+        policy: [
+          { risk_id: 'acme.read', ...BUDGET },
+          { risk_id: 'acme[prod].write', ...BUDGET },
+          { risk_id: 'acme[staging].write', ...BUDGET },
+        ],
+      },
+    ]);
+    expect(codes(p)).toEqual([]);
+    expect(
+      p.resolved[0]?.holdings.map((set) => [
+        set.resources.resource_ids,
+        set.policy.map((l) => l.risk_id),
+      ]),
+    ).toEqual([
+      [['res-app-staging'], ['acme.read', 'acme[staging].write']],
+      [['res-app-prod'], ['acme.read', 'acme[prod].write']],
+    ]);
+    // A holding given with its items named one by one is the person's choice: kept whole.
+    const whole = preview([
+      {
+        account_id: 'conn-acme',
+        holdings: [
+          {
+            resources: { scope: 'selected', resource_ids: ['res-app-staging', 'res-app-prod'] },
+            policy: [{ risk_id: 'acme.read', ...BUDGET }],
+          },
+        ],
+      },
+    ]);
+    expect(whole.resolved[0]?.holdings).toHaveLength(1);
+  });
+
+  it('splits along the labels a rule names, and the rule still refuses what it keeps apart', () => {
+    const owners = acmeAccount({
+      resources: ACME_RESOURCES.map((r) => ({
+        ...r,
+        env: null,
+        labels: r.env === null ? [] : [`${r.env}-box`],
+      })),
+      labels: [
+        { name: 'staging-box', word: 'staging-box', kind: 'user', level: 'space', on_path: false },
+        { name: 'prod-box', word: 'prod-box', kind: 'user', level: 'space', on_path: false },
+      ],
+      rules: [{ labels: ['staging-box', 'prod-box'] }],
+    });
+    const p = preview([{ account_id: 'conn-acme', trust_levels: { read: 'careful' } }], [owners]);
+    expect(p.accounts[0]?.holdings.map((set) => set.resources.map((r) => r.id))).toEqual([
+      ['res-app-staging', 'res-scratch'],
+      ['res-app-prod'],
+    ]);
+    expect(codes(p)).toEqual(['rule-broken']);
   });
 
   it('accepts a selection by id or by ref, in the account order', () => {
@@ -518,9 +579,10 @@ describe('previewDraft — macro-actions at a trust level', () => {
     expect(p.ok).toBe(true);
     expect(p.accounts[0]?.everything_i_hold).toBe(false);
     expect(p.accounts[0]?.trust_levels).toEqual({ read: 'careful', change: 'trusting' });
-    // One holding: the lines every item named resolves, qualified risks of each label.
+    // One holding per label, each with the lines its items resolve, at the same trust levels.
     expect(p.accounts[0]?.holdings.map((set) => set.passes.map((l) => l.risk_id))).toEqual([
-      ['acme.read', 'acme[staging].write', 'acme[prod].write', 'acme[staging].bulk-delete'],
+      ['acme.read', 'acme[staging].write', 'acme[staging].bulk-delete'],
+      ['acme.read', 'acme[prod].write'],
     ]);
     const byRisk = [...new Map(p.policy.map((l) => [l.risk_id, l])).values()];
     expect(byRisk).toHaveLength(4);
@@ -902,7 +964,7 @@ describe('previewDraft — labels held now and later, rules', () => {
     expect(codes(p)).toEqual(['resource-sets-overlap']);
   });
 
-  it('a selection of several service labels is one holding: no split by environment', () => {
+  it('a flat selection of several service labels is one holding per label, never merged', () => {
     const p = preview([
       {
         account_id: 'conn-acme',
@@ -912,11 +974,8 @@ describe('previewDraft — labels held now and later, rules', () => {
     ]);
     expect(p.ok).toBe(true);
     expect(setsOf(p)).toEqual([
-      {
-        ids: ['res-app-staging', 'res-app-prod'],
-        label: null,
-        risks: ['acme.read', 'acme[prod].write'],
-      },
+      { ids: ['res-app-staging'], label: null, risks: ['acme.read'] },
+      { ids: ['res-app-prod'], label: null, risks: ['acme.read', 'acme[prod].write'] },
     ]);
   });
 

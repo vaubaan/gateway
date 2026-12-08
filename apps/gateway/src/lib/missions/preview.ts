@@ -27,6 +27,7 @@ import { uncoveredRisks } from '../authority/catalog-authority';
 import { ruleRefusal, ruleSentence } from '../labels/labels';
 import { isResolvable, type HeldLabel } from './catalog-view';
 import { EVERYTHING_I_HOLD, everythingIHold, expansionDigest } from './everything-i-hold';
+import { splitByGroup, type NormalSet, type ResourceResolution } from './holding-split';
 import {
   knownTrustLevels,
   prefillOfTrustLevels,
@@ -113,11 +114,6 @@ function resolveEntry(line: DraftPolicyEntry, defaults: LineDefaults): MissionPo
     rate_limit: { max: rateLimit.max, window_seconds: rateLimit.window_seconds },
     gate: line.gate ?? defaults?.gate ?? 'auto',
   };
-}
-
-interface ResourceResolution {
-  readonly selected: IssuanceResource[];
-  readonly issues: PreviewIssue[];
 }
 
 /**
@@ -588,19 +584,6 @@ interface SetOutcome {
   readonly notices: PreviewNotice[];
 }
 
-/**
- * One holding of an account after normalization: its draft as `holdings` gives it — an
- * explicit list of named items and the label it holds — and the items that list
- * resolved to. Previewing the normalized draft again yields the same holdings
- * (`normalizeDraft`).
- */
-interface NormalSet {
-  readonly draft: DraftHolding;
-  readonly resources: ResourceResolution;
-  /** The label it holds, as the account has it; `null` for none or an unknown one. */
-  readonly label: IssuanceLabel | null;
-}
-
 /** The label of a holding as resolvability reads it (`isResolvable`). */
 function heldLabelOf(label: IssuanceLabel | null): HeldLabel | null {
   return label === null
@@ -855,8 +838,14 @@ function normalizeSets(
       label,
     };
   });
-  issues.push(...ruleIssues(account, normal, where));
-  return { sets: normal, issues, notices: [] };
+  // A flat proposal, or a holding taking the rest, is split as the account tells items apart.
+  const split = normal.flatMap((set, i) =>
+    draft.holdings === undefined || takesTheRest(sets[i] ?? {})
+      ? splitByGroup(account, set)
+      : [set],
+  );
+  issues.push(...ruleIssues(account, split, where));
+  return { sets: split, issues, notices: [] };
 }
 
 /** Each holding previewed at its place: "holding N" only when there are several. */
