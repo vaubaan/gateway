@@ -11,6 +11,7 @@ import type { Resource } from '@vaubaan/shared';
 
 import { slicePathIssue } from '../data-model-paths.ts';
 import type { ServicePlugin } from '../plugin.ts';
+import { sampleAccount } from '../samples.ts';
 import { PluginAssertionError, type ToolSamples } from './assertions.ts';
 
 export interface SlicesOnDataModelOptions {
@@ -42,6 +43,7 @@ export function assertSlicesOnDataModel(
         tool,
         sample.args,
         sample.resources ?? options.resources ?? [],
+        sampleAccount(sample),
       );
       if ('denied' in outcome) return;
       for (const slice of outcome.slices) {

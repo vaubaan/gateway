@@ -47,6 +47,7 @@ import type {
   MissionResource,
   MissionHolding,
 } from '@vaubaan/gateway-core';
+import type { IdentifierLabel } from '@vaubaan/shared';
 
 import { brokenRules, ruleCallRefusal } from '../../lib/labels/labels';
 
@@ -102,6 +103,28 @@ function heldLabelOf(
   return { name, on_path: pathLabels.has(name), ...(pattern ? { pattern } : {}) };
 }
 
+/**
+ * The owner's labels at the levels that qualify permissions (Gmail's correspondents),
+ * as the classifier and the executor read them: name, level, globs, identifiers.
+ */
+function qualifierLabelsOf(
+  labels: readonly AccountLabelRecord[],
+  levels: readonly string[],
+): { labels?: IdentifierLabel[] } {
+  const qualifying = labels.filter(
+    (label) => label.kind === 'user' && levels.includes(label.level),
+  );
+  if (qualifying.length === 0) return {};
+  return {
+    labels: qualifying.map((label) => ({
+      name: label.name,
+      level: label.level,
+      pattern: label.pattern?.glob ?? null,
+      identifiers: label.identifiers ?? [],
+    })),
+  };
+}
+
 /** What a refusal shows so a human can be contacted: the user's email or the group's name. */
 async function ownerOf(
   store: Pick<Store, 'users' | 'groups'>,
@@ -123,6 +146,8 @@ export async function loadMissionContext(
   selfResources: readonly SelfResource[],
   /** The accounts whose part of the mission is lost (`MissionGrounds.inspect`). */
   lost: readonly LostPart[] = [],
+  /** The levels of a service whose labels qualify permissions (its plugin's `paths`). */
+  qualifyingLevelsOf: (service: string) => readonly string[] = () => [],
 ): Promise<MissionContext> {
   const accounts: MissionAccount[] = [];
   const resources: MissionResource[] = [];
@@ -162,6 +187,7 @@ export async function loadMissionContext(
       public_fields: accountPublicFields(account),
       // Read at this call: an owner's change applies from the next one, with no refresh.
       settings: account.settings,
+      ...qualifierLabelsOf(labels, qualifyingLevelsOf(account.service)),
       // Any resource it reaches, selected or not, stale or not: the credential still reaches it.
       hosts_instance: discovered.some((r) => isSelfResource(selfResources, account.service, r.ref)),
       ...(selection.holdings.some((holding) => holding.label !== null)

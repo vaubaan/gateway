@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 import type { DataModel } from '@vaubaan/shared';
 
 import { definePlugin, pluginIssues } from '../../src/define-plugin.ts';
-import { pathsIssues, strayQualifiers } from '../../src/paths-issues.ts';
+import { pathsIssues, qualifierIssues, strayQualifiers } from '../../src/paths-issues.ts';
 import type { PathsDeclaration } from '../../src/paths.ts';
 import { acmePlugin } from '../fixtures/acme/acme-plugin.ts';
 
@@ -382,5 +382,102 @@ describe('strayQualifiers — only service labels qualify a risk', () => {
     expect(pluginIssues(unlabelled, 'load')).toContain(
       'catalog: acme.thing-write: staging, prod: only a service label of paths.serviceLabels qualifies a risk',
     );
+  });
+});
+
+describe('a level whose labels qualify permissions (SDK 3.3.0)', () => {
+  const mail: PathsDeclaration = {
+    levels: [
+      { entity: 'mailbox', word: { one: 'mailbox', other: 'mailboxes' } },
+      { entity: 'correspondent', word: { one: 'correspondent', other: 'correspondents' } },
+    ],
+    grant: ['mailbox'],
+    userLabels: [
+      {
+        level: 'correspondent',
+        pattern: { on: 'identifier', example: '*@acme.com' },
+        byHand: true,
+        qualifies: true,
+      },
+    ],
+    ruleCanName: [],
+  };
+
+  test('is declared on a level never granted, never named by a rule, matched on the identifier', () => {
+    expect(issuesOf(mail)).toEqual([]);
+    const [user] = mail.userLabels;
+    expect(
+      issuesOf({
+        ...mail,
+        grant: ['mailbox', 'correspondent'],
+        ruleCanName: ['correspondent'],
+        userLabels: [{ ...user, pattern: { on: 'name', example: 'x' } }],
+      }),
+    ).toEqual(
+      expect.arrayContaining([
+        'paths.userLabels[0].pattern.on: a level that qualifies permissions lists no item, so its pattern is matched on the identifier',
+        "paths.grant: 'correspondent' qualifies permissions; a mission is granted what holds it, never it",
+        "paths.ruleCanName: 'correspondent' qualifies permissions; a mission holds no label of it, so no rule keeps two apart",
+      ]),
+    );
+    expect(issuesOf({ ...mail, userLabels: [{ ...user, qualifies: 'yes' }] })).toContain(
+      'paths.userLabels[0].qualifies: expected a boolean when present',
+    );
+  });
+
+  const risk = (extra: Record<string, unknown>) => ({
+    id: 'mail.draft-to',
+    matches: 'mail.mailbox.*.correspondent[*].draft-to.W',
+    ...extra,
+  });
+
+  test('a qualified risk names a qualifying level, and reads its label on its path', () => {
+    expect(
+      qualifierIssues({
+        paths: mail,
+        catalog: {
+          risks: [risk({ qualified_by: 'correspondent' })],
+          macro_actions: [
+            {
+              id: 'draft',
+              per_label: 'Draft to {label}',
+              entries: [{ risk_id: 'mail.draft-to' }],
+            },
+          ],
+        },
+      }),
+    ).toEqual([]);
+    expect(
+      qualifierIssues({
+        paths: mail,
+        catalog: {
+          risks: [
+            risk({ qualified_by: 'thread' }),
+            risk({
+              id: 'mail.send-to',
+              qualified_by: 'correspondent',
+              matches: 'mail.mailbox.*.W',
+            }),
+          ],
+        },
+      }),
+    ).toEqual([
+      "mail.draft-to: qualified_by 'thread' is not a level paths.userLabels declares 'qualifies'",
+      "mail.send-to: the pattern 'mail.mailbox.*.W' names no 'correspondent[…]', where its label is read",
+    ]);
+  });
+
+  test('a macro-action holding qualified risks is named per label', () => {
+    expect(
+      qualifierIssues({
+        paths: mail,
+        catalog: {
+          risks: [risk({ qualified_by: 'correspondent' })],
+          macro_actions: [{ id: 'draft', entries: [{ risk_id: 'mail.draft-to' }] }],
+        },
+      }),
+    ).toEqual([
+      "macro-action draft: it holds qualified risks, so per_label names it per label ('Draft to {label}')",
+    ]);
   });
 });

@@ -94,14 +94,10 @@ describe('gmail plugin — SDK kit', () => {
     // Paths only : this model's cardinalities count instances, not how a slice names them.
     assertSlicesOnDataModel(gmailPlugin, SAMPLES, { resources: [mailbox], cardinalities: false });
     expect(report.toolsChecked).toBe(14);
-    // Untouched on purpose : the classifier refuses a draft to an external
-    // recipient, and no modelled tool emits a bulk write. Every write of
-    // these samples is covered by a specific entry, so the fallback is never
+    // Untouched on purpose : no modelled tool emits a bulk write. Every write
+    // of these samples is covered by a specific entry, so the fallback is never
     // the only match — a macro-action can therefore grant drafts and labels.
-    expect(report.risksUntouched).toEqual([
-      'gmail.draft-to-zone-external-unbounded',
-      'gmail.bulk-label-write',
-    ]);
+    expect(report.risksUntouched).toEqual(['gmail.bulk-label-write']);
     expect(report.fallbackHits).toEqual([]);
   });
 
@@ -180,11 +176,8 @@ describe('gmail classify — mailbox selection', () => {
     });
   });
 
-  test('metadata : lists default to empty, account_email falls back to the ref, everything lower-cased', () => {
+  test('metadata : lists default to empty, account_email falls back to the ref, lower-cased', () => {
     expect(readMailboxMetadata(otherMailbox)).toEqual({
-      internal_domains: [],
-      allowlist_addresses: [],
-      allowlist_domains: [],
       sensitive_labels: [],
       account_email: 'support@myorg.com',
     });
@@ -192,33 +185,32 @@ describe('gmail classify — mailbox selection', () => {
       service: 'gmail',
       ref: 'mailbox-1',
       displayName: 'x',
-      metadata: { internal_domains: ['MyOrg.com', 42], account_email: 'Me@MyOrg.com' },
+      metadata: { sensitive_labels: ['LEGAL', 42], account_email: 'Me@MyOrg.com' },
     });
-    expect(md.internal_domains).toEqual(['myorg.com']);
+    expect(md.sensitive_labels).toEqual(['LEGAL']);
     expect(md.account_email).toBe('me@myorg.com');
     expect(
       readMailboxMetadata({ service: 'gmail', ref: 'mailbox-1', displayName: 'x' }),
     ).toMatchObject({ account_email: null });
   });
 
-  test('without zoning metadata every sender is unknown and every recipient external (refused)', () => {
+  test('without labels from the host every correspondent is unlabelled', () => {
     const search = gmailPlugin.classify(
       'gmail__search_threads',
       { q: 'from:colleague@myorg.com' },
       [otherMailbox],
     );
     expect('slices' in search && search.slices.map(serializeSlice)).toContain(
-      'gmail.mailbox.from-zone[unknown].R',
+      'gmail.mailbox.correspondent[unlabelled].from.R',
     );
     const draft = gmailPlugin.classify(
       'gmail__create_draft',
       { to: ['colleague@myorg.com'], subject: 's', body: 'b' },
       [otherMailbox],
     );
-    expect(draft).toEqual({
-      denied:
-        'recipients outside the internal domains and the allowlist: not acceptable for a draft.',
-    });
+    expect('slices' in draft && draft.slices.map(serializeSlice)).toEqual([
+      'gmail.mailbox.correspondent[unlabelled].draft-to.W',
+    ]);
   });
 });
 
@@ -379,51 +371,79 @@ describe('gmail macro-actions', () => {
       policyFromMacroActions(gmailPlugin, trustLevels).map((l) => [l.risk_id, l.gate]),
     );
 
-  test('ships search, draft, send and tidy', () => {
+  const labels = { envs: ['internal', 'partners', 'unlabelled'] };
+
+  test('ships search, read, draft and send (each per label), and tidy', () => {
     expect(gmailPlugin.catalog.macro_actions?.map((a) => a.id)).toEqual([
       'search',
+      'read',
+      'draft-self',
       'draft',
+      'send-self',
       'send',
       'tidy',
     ]);
-    expect(gmailPlugin.catalog.catalog_version).toBe(10);
+    expect(
+      gmailPlugin.catalog.macro_actions?.filter((a) => a.per_label).map((a) => a.per_label),
+    ).toEqual(['Read from {label}', 'Draft to {label}', 'Send to {label}']);
+    expect(gmailPlugin.catalog.catalog_version).toBe(11);
   });
 
-  test('search at Careful : reads only, every sender zone freely ; bulk and sensitive reads ask first', () => {
+  test('search at Careful : reads only ; bulk and sensitive reads ask first', () => {
     const g = gates({ search: 'careful' });
     expect(Object.keys(g).some(isWrite)).toBe(false);
-    expect(g['gmail.read-from-zone-unknown']).toBe('auto');
+    expect(g['gmail.read-from-zone-automated']).toBe('auto');
     expect(g['gmail.bulk-read']).toBe('approval');
     expect(g['gmail.read-sensitive-label']).toBe('approval');
   });
 
-  test('draft and tidy : drafts to self / internal / allowlist and single labels run freely ; bulk labels ask first at Careful', () => {
-    const g = gates({ draft: 'careful', tidy: 'careful' });
+  test('read, draft and tidy at Careful : one line per label, a draft to anyone not labelled asks first', () => {
+    const g = Object.fromEntries(
+      policyFromMacroActions(
+        gmailPlugin,
+        { read: 'careful', 'draft-self': 'careful', draft: 'careful', tidy: 'careful' },
+        labels,
+      ).map((l) => [l.risk_id, l.gate]),
+    );
+    expect(g['gmail[internal].read-from']).toBe('auto');
+    expect(g['gmail[unlabelled].read-from']).toBe('auto');
     expect(g['gmail.draft-to-zone-self']).toBe('auto');
-    expect(g['gmail.draft-to-zone-internal']).toBe('auto');
-    expect(g['gmail.draft-to-zone-allowlist']).toBe('auto');
+    expect(g['gmail[internal].draft-to']).toBe('auto');
+    expect(g['gmail[partners].draft-to']).toBe('auto');
+    expect(g['gmail[unlabelled].draft-to']).toBe('approval');
     expect(g['gmail.label-write']).toBe('auto');
     expect(g['gmail.bulk-label-write']).toBe('approval');
   });
 
-  test('no macro-action carries the fallback or the refused draft risk ; no line is env-qualified', () => {
+  test('a send to a label or to anyone not labelled asks first at Trusting', () => {
+    const g = Object.fromEntries(
+      policyFromMacroActions(gmailPlugin, { send: 'trusting' }, labels).map((l) => [
+        l.risk_id,
+        l.gate,
+      ]),
+    );
+    expect(g['gmail[partners].send-to']).toBe('approval');
+    expect(g['gmail[unlabelled].send-to']).toBe('approval');
+  });
+
+  test('no macro-action carries the fallback ; without a label no qualified line is written', () => {
     const listed = (gmailPlugin.catalog.macro_actions ?? []).flatMap((a) =>
       a.entries.map((e) => e.risk_id),
     );
     expect(listed).not.toContain('gmail.uncategorized-write');
-    expect(listed).not.toContain('gmail.draft-to-zone-external-unbounded');
     const all = policyFromMacroActions(gmailPlugin, {
       search: 'autonomous',
+      read: 'autonomous',
       draft: 'autonomous',
       tidy: 'autonomous',
     });
     expect(all.some((l) => l.risk_id.includes('['))).toBe(false);
   });
 
-  test('read-from-zone-unknown starts at 20 calls per minute', () => {
+  test('reads from the correspondents of a label start at 30 calls per minute', () => {
     const entry = gmailPlugin.catalog.macro_actions
       ?.flatMap((a) => a.entries)
-      .find((e) => e.risk_id === 'gmail.read-from-zone-unknown');
-    expect(entry?.rate_limit).toEqual({ max: 20, window_seconds: 60 });
+      .find((e) => e.risk_id === 'gmail.read-from');
+    expect(entry?.rate_limit).toEqual({ max: 30, window_seconds: 60 });
   });
 });

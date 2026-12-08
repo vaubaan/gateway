@@ -675,3 +675,61 @@ describe('macro-actions', () => {
     ]);
   });
 });
+
+describe('a risk qualified by the labels of a level (SDK 3.3.0)', () => {
+  const qualified = (extra: Record<string, unknown>) =>
+    doc({
+      risks: [
+        risk('acme.read-things', 'acme.space[**].thing[**].R'),
+        {
+          ...risk('acme.thing-write', 'acme.space[*].owner[*].thing[**].W'),
+          qualified_by: 'owner',
+          ...extra,
+        },
+        { ...risk('acme.uncategorized-write', 'acme.**.W'), fallback: true },
+      ],
+      macro_actions: [
+        {
+          id: 'read',
+          label: 'Read',
+          description: 'Reads.',
+          entries: [
+            { risk_id: 'acme.read-things', quota: 10, rate_limit: { max: 5, window_seconds: 60 } },
+          ],
+        },
+        {
+          id: 'write',
+          label: 'Write',
+          per_label: 'Write for {label}',
+          description: 'Writes.',
+          entries: [
+            { risk_id: 'acme.thing-write', quota: 10, rate_limit: { max: 5, window_seconds: 60 } },
+          ],
+        },
+      ],
+    });
+
+  test('keeps the level it is qualified by, and the per-label name of its macro-action', () => {
+    const { catalog } = validateCatalog(qualified({}));
+    expect(catalog.risks[1]?.qualified_by).toBe('owner');
+    expect(catalog.macro_actions?.[1]?.per_label).toBe('Write for {label}');
+  });
+
+  test('lists no service label, and names a level', () => {
+    expect(issuesOf(() => validateCatalog(qualified({ acceptable_in_envs: ['prod'] })))).toContain(
+      "risks[1].qualified_by: a risk qualified by a person's labels lists no service label",
+    );
+    expect(issuesOf(() => validateCatalog(qualified({ qualified_by: 'Not A Level' })))).toContain(
+      'risks[1].qualified_by: expected the entity of a level of paths',
+    );
+  });
+
+  test('a per-label name holds {label} once', () => {
+    const d = qualified({});
+    const actions = d.macro_actions as Record<string, unknown>[];
+    actions[1] = { ...actions[1], per_label: 'Write' };
+    expect(issuesOf(() => validateCatalog(d))).toContain(
+      "macro_actions[1].per_label: expected a name holding '{label}' once ('Draft to {label}')",
+    );
+  });
+});

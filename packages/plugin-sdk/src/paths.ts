@@ -17,6 +17,7 @@
 
 import { NO_SINGLE_ENV, type EnvDeriver } from '@vaubaan/policy-engine';
 import type { Slice } from '@vaubaan/shared';
+import { NOT_LABELLED } from '@vaubaan/shared/label-pattern';
 
 export { NO_SINGLE_ENV };
 
@@ -94,6 +95,17 @@ export interface UserLabelLevel {
   };
   /** Labels given by hand to the items a person ticks. */
   readonly byHand: boolean;
+  /**
+   * The level's items are never listed: a call names them on its path (Gmail's
+   * correspondents, `correspondent[<address>]`), and its labels qualify the permissions
+   * of the catalog entries `qualified_by` it (risk model §4.4): a mission accepts such a
+   * risk per label of the account, and for what no label is given to (`NOT_LABELLED`).
+   * A label is given by its pattern, matched on the identifier, or by hand to
+   * identifiers the person writes. Not a level of `grant` nor of `ruleCanName`. The
+   * classifier gives the labels itself (`ClassifyAccount.labels`, `labelsOfIdentifier`)
+   * and names the label at this level of the slices it emits. Since SDK 3.3.0.
+   */
+  readonly qualifies?: boolean;
 }
 
 /** A label the plugin suggests on a level of `userLabels`; shown, never applied. */
@@ -193,6 +205,58 @@ export function serviceLabelOnPath(paths: PathsDeclaration): EnvDeriver | undefi
       return next.kind === 'ident' && names.has(next.value) ? next.value : NO_SINGLE_ENV;
     }
     return undefined;
+  };
+}
+
+/** The levels whose labels qualify permissions (`UserLabelLevel.qualifies`), in declaration order. Pure. */
+export function qualifyingLevels(paths: Pick<PathsDeclaration, 'userLabels'>): string[] {
+  return paths.userLabels.filter((user) => user.qualifies === true).map((user) => user.level);
+}
+
+/**
+ * The label a slice names at a level that qualifies permissions, for the host's
+ * resolution: the identifier there when it is one of `labels` (the account's labels of
+ * that level) or `NOT_LABELLED`; `NO_SINGLE_ENV` for anything else (a wildcard, a list,
+ * a word the account does not have: no label stands in, and every risk qualified by the
+ * level is refused); `undefined` when the slice does not name the level. `undefined` as
+ * a whole when no level qualifies. Pure.
+ */
+export function qualifierOnPath(
+  paths: Pick<PathsDeclaration, 'userLabels'>,
+  labels: readonly string[],
+): EnvDeriver | undefined {
+  const levels = new Set(qualifyingLevels(paths));
+  if (levels.size === 0) return undefined;
+  const known = new Set([...labels, NOT_LABELLED]);
+  return (slice: Slice) => {
+    for (let i = 0; i < slice.path.length - 1; i += 1) {
+      const segment = slice.path[i];
+      if (segment?.kind !== 'name' || !levels.has(segment.value)) continue;
+      const next = slice.path[i + 1];
+      if (next === undefined || next.kind === 'name') return undefined;
+      return next.kind === 'ident' && known.has(next.value) ? next.value : NO_SINGLE_ENV;
+    }
+    return undefined;
+  };
+}
+
+/**
+ * The derivation of a call's label when a plugin reads labels on the path: the service
+ * label it names (`serviceLabelOnPath`) first, then the label at a level that qualifies
+ * permissions (`qualifierOnPath`, with the account's labels of it). `undefined` when
+ * neither applies. Pure.
+ */
+export function labelOnPath(
+  paths: PathsDeclaration,
+  qualifierLabels: readonly string[] = [],
+): EnvDeriver | undefined {
+  const service = serviceLabelOnPath(paths);
+  const qualifier = qualifierOnPath(paths, qualifierLabels);
+  if (!qualifier) return service;
+  if (!service) return qualifier;
+  return (slice, resources) => {
+    const read = service(slice, resources);
+    return read === undefined || read === null ? qualifier(slice, resources) : read;
   };
 }
 

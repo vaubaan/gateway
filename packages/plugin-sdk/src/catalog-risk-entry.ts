@@ -40,6 +40,7 @@ const RISK_KEYS = new Set([
   'vector',
   'vector_overrides',
   'acceptable_in_envs',
+  'qualified_by',
   'caps',
   'infra_limits',
   'fallback',
@@ -218,6 +219,23 @@ function acceptableEnvsFrom(raw: Rec, ctx: ParseContext): string[] | undefined {
   return labels;
 }
 
+/** The level whose labels qualify the risk (SDK 3.3.0): a lowercase slug, never with `acceptable_in_envs`. */
+function qualifiedByFrom(raw: Rec, ctx: ParseContext): string | undefined {
+  const value = raw.qualified_by;
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !ENV_LABEL_PATTERN.test(value)) {
+    ctx.issues.push(`${ctx.at}.qualified_by: expected the entity of a level of paths`);
+    return undefined;
+  }
+  if (raw.acceptable_in_envs !== undefined) {
+    ctx.issues.push(
+      `${ctx.at}.qualified_by: a risk qualified by a person's labels lists no service label`,
+    );
+    return undefined;
+  }
+  return value;
+}
+
 function optionalBoolean(
   raw: Rec,
   key: 'fallback' | 'deprecated',
@@ -253,6 +271,7 @@ export function riskFrom(
   const vector = vectorFrom(raw.vector, child(own, 'vector'));
   const vectorOverrides = vectorOverridesFrom(raw, own);
   const acceptableInEnvs = acceptableEnvsFrom(raw, own);
+  const qualifiedBy = qualifiedByFrom(raw, own);
   const caps = raw.caps !== undefined ? capsFrom(raw.caps, child(own, 'caps')) : undefined;
   const infra =
     raw.infra_limits !== undefined
@@ -271,6 +290,7 @@ export function riskFrom(
     vector,
     ...(vectorOverrides ? { vector_overrides: vectorOverrides } : {}),
     ...(acceptableInEnvs ? { acceptable_in_envs: acceptableInEnvs } : {}),
+    ...(qualifiedBy ? { qualified_by: qualifiedBy } : {}),
     ...(caps ? { caps } : {}),
     ...(infra ? { infra_limits: infra } : {}),
     ...(fallback !== undefined ? { fallback } : {}),

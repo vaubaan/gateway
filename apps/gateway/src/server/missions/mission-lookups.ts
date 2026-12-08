@@ -7,8 +7,9 @@
  * `mission-trust-raises.ts`, `mission-edits.ts`) read them here; this module imports none
  * of them.
  */
-import { readsLabelsOnPath, topRefOf } from '@vaubaan/plugin-sdk';
-import type { Iso8601, MacroAction, PolicyLineKey } from '@vaubaan/shared';
+import { qualifyingLevels, readsLabelsOnPath, topRefOf } from '@vaubaan/plugin-sdk';
+import { hasQualifiedEntries } from '@vaubaan/policy-engine';
+import type { Iso8601, MacroAction, PolicyLineKey, RiskCatalog } from '@vaubaan/shared';
 
 import type { Subject, InspectedMission, LostPart } from '../authority';
 import {
@@ -43,6 +44,7 @@ import {
   type KitPolicyLine,
 } from './bootstrap-kit';
 import { gitRemoteBase } from '../git/paths';
+import { catalogOfAccount } from '../../lib/authority/catalog-authority';
 import { enumerateCatalog } from '../../lib/missions/catalog-view';
 import { macroActionsOf } from '../../lib/missions/macro-actions';
 import { resourceNounOf } from '../../lib/services/resource-noun';
@@ -142,18 +144,27 @@ export class MissionLookups {
       service_label: plugin.displayName,
       resource_noun: resourceNounOf(plugin),
       derives_env: readsLabelsOnPath(plugin.paths),
-      ...this.labelsOf(account.id),
+      ...this.labelsOf(account.id, qualifyingLevels(plugin.paths)),
       basis: authority.basis,
       resources: resources.map((r) => toIssuanceResource(r, this.isSelf(account.service, r))),
-      risks: this.risksOf(account.service),
+      risks: this.risksOf(account.service, account.id),
       authority: authority.riskIds,
-      macro_actions: this.macroActionsOf(account.service),
+      macro_actions: this.macroActionsOf(account.service, account.id),
     };
   }
 
-  /** The labels and rules of an account, as a mission holds them. */
-  labelsOf(accountId: string): Pick<IssuanceAccount, 'labels' | 'rules'> {
-    const labels = this.deps.store.labels.labelsOf(accountId);
+  /**
+   * The labels and rules of an account, as a mission holds them: a label of a level whose
+   * labels qualify permissions (Gmail's correspondents) is never held, its permissions
+   * name it.
+   */
+  labelsOf(
+    accountId: string,
+    qualifying: readonly string[] = [],
+  ): Pick<IssuanceAccount, 'labels' | 'rules'> {
+    const labels = this.deps.store.labels
+      .labelsOf(accountId)
+      .filter((label) => !qualifying.includes(label.level));
     return {
       labels: labels.map((label): IssuanceLabel => ({
         name: label.name,
@@ -166,7 +177,22 @@ export class MissionLookups {
     };
   }
 
-  macroActionsOf(service: string): readonly MacroAction[] {
+  /**
+   * The catalog of a service whose entries some level's labels qualify (Gmail's
+   * correspondents), as one account reads it; `null` for any other catalog, which reads
+   * the same on every account.
+   */
+  private accountCatalog(service: string, accountId: string | undefined): RiskCatalog | null {
+    const registered = this.deps.registry.get(service);
+    if (!registered || accountId === undefined) return null;
+    if (!hasQualifiedEntries(registered.plugin.catalog)) return null;
+    return catalogOfAccount(registered.plugin.catalog, this.deps.store.labels.labelsOf(accountId));
+  }
+
+  /** The macro-actions of a service; with an account, per label of a level that qualifies risks. */
+  macroActionsOf(service: string, accountId?: string): readonly MacroAction[] {
+    const ofAccount = this.accountCatalog(service, accountId);
+    if (ofAccount) return macroActionsOf(ofAccount);
     const cached = this.catalogActions.get(service);
     if (cached) return cached;
     const registered = this.deps.registry.get(service);
@@ -175,7 +201,10 @@ export class MissionLookups {
     return actions;
   }
 
-  risksOf(service: string): readonly CatalogRisk[] {
+  /** The explicit ids of a service; with an account, per label of a level that qualifies risks. */
+  risksOf(service: string, accountId?: string): readonly CatalogRisk[] {
+    const ofAccount = this.accountCatalog(service, accountId);
+    if (ofAccount) return enumerateCatalog(ofAccount);
     const cached = this.catalogRows.get(service);
     if (cached) return cached;
     const registered = this.deps.registry.get(service);
@@ -346,10 +375,10 @@ export class MissionLookups {
   }
 
   catalogRowsOf(
-    accounts: readonly Pick<MissionDetailAccount, 'service'>[],
+    accounts: readonly Pick<MissionDetailAccount, 'service' | 'id'>[],
   ): Map<string, CatalogRisk> {
     return new Map(
-      accounts.flatMap((c) => this.risksOf(c.service).map((r) => [r.risk_id, r] as const)),
+      accounts.flatMap((c) => this.risksOf(c.service, c.id).map((r) => [r.risk_id, r] as const)),
     );
   }
 

@@ -15,7 +15,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, sep } from 'node:path';
 
-import { parseCatalogYaml, type ServicePlugin } from '@vaubaan/plugin-sdk';
+import { parseCatalogYaml, sampleAccount, type ServicePlugin } from '@vaubaan/plugin-sdk';
 import {
   ARCHIVE_MANIFEST_FILE,
   ArchiveFormatError,
@@ -251,7 +251,7 @@ export function examplesProblem(plugin: ServicePlugin): string | null {
   for (const [tool, samples] of Object.entries(plugin.examples ?? {})) {
     for (const sample of samples) {
       try {
-        plugin.classify(tool, sample.args, sample.resources ?? []);
+        plugin.classify(tool, sample.args, sample.resources ?? [], sampleAccount(sample));
       } catch (err) {
         return `classifying its example of ${tool} threw: ${err instanceof Error ? err.message : String(err)}`;
       }

@@ -91,7 +91,7 @@ export class MissionTrustRaises {
       if (!account || !this.deps.registry.get(account.service)) continue;
       accounts.set(c.accountId, {
         name: account.displayName,
-        macroActions: this.lookups.macroActionsOf(account.service),
+        macroActions: this.lookups.macroActionsOf(account.service, account.id),
       });
     }
     return trustRaiseOffers({

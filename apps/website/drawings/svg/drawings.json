@@ -87,25 +87,25 @@
     "w": 1200,
     "h": 680,
     "title": "Modelled, then folded into verbs",
-    "desc": "Gmail, modelled: one mailbox plane with what Gmail keeps, plus zones Gmail does not have: who wrote a mail and who receives it, read from your domains and your client list. Sending becomes four permissions, one per recipient zone, each on its own row. The 19 permissions fold into 4 verbs a person ticks."
+    "desc": "Gmail, modelled: one mailbox plane with what Gmail keeps, plus what Gmail does not have: who wrote a mail and who receives it, sorted by your own labels of people (internal, partners) and anyone not labelled. Reading, drafting and sending are held per label: a mission may send to partners and to no one else. A mail sent to anyone but yourself cannot be called back; a draft to anyone not labelled is worth a look. The 13 permissions fold into 7 verbs a person ticks."
   },
   "the-map-consultant": {
     "w": 1200,
-    "h": 698,
+    "h": 697,
     "title": "Gmail, mapped",
-    "desc": "The 19 Gmail permissions placed in 4 verbs (Search the mail, Draft, Send, Tidy) and four rows, from Cannot be repaired to Harmless. Reading and drafting sit in Harmless; a mail that leaves for a client cannot be called back."
+    "desc": "The 13 Gmail permissions placed in 7 verbs (Search the mail, Read, Draft to yourself, Draft, Send to yourself, Send, Tidy) and four rows, from Cannot be repaired to Harmless. Reading, sent from a label, and drafting to a label sit in Harmless; a draft to anyone not labelled is worth a look; a mail sent to anyone but yourself cannot be called back."
   },
   "two-ticks-consultant": {
     "w": 1200,
     "h": 560,
     "title": "You tick verbs, Vaubaan writes the lines",
-    "desc": "Ticking Search and Send at Trusting on a Gmail account writes 12 explicit lines: reading runs freely, and every mail that leaves for someone else asks first. Limits are the base budgets times three. Draft and Tidy stay out."
+    "desc": "Ticking Search the mail and Send to partners at Trusting on a Gmail account writes 6 explicit lines: searching runs freely, and every mail to partners asks first. Limits are the base budgets times three. The other verbs, and sending to any other label, stay out."
   },
   "path-of-a-call-consultant": {
     "w": 1200,
     "h": 560,
     "title": "How a call goes through Vaubaan",
-    "desc": "The assistant calls a tool with its mission key. The Gmail plugin names the permission the call needs (sending to a client), Vaubaan checks it against the mission and its limits, then sends with an access the assistant never sees, asks you first, or refuses with what to do. Every call is recorded."
+    "desc": "The assistant calls a tool with its mission key. The Gmail plugin names the permission the call needs (sending to someone you labelled partners), Vaubaan checks it against the mission and its limits, then sends with an access the assistant never sees, asks you first, or refuses with what to do. Every call is recorded."
   },
   "ask-me-first-consultant": {
     "w": 1200,
@@ -129,6 +129,6 @@
     "w": 1200,
     "h": 580,
     "title": "For plugin authors: five questions per permission",
-    "desc": "A plugin author answers five plain questions for each permission in the risk catalog. Sending to a pre-approved client can never be undone, so it lands on Cannot be repaired; the kit checks it and a reviewer reads it in the catalog pull request."
+    "desc": "A plugin author answers five plain questions for each permission in the risk catalog. Sending to the people of one of your labels can never be undone, so it lands on Cannot be repaired; the kit checks it and a reviewer reads it in the catalog pull request."
   }
 }

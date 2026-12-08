@@ -13,7 +13,8 @@
  * matches it, or when `classify` refuses a sample that did not expect it.
  */
 import {
-  serviceLabelOnPath,
+  labelOnPath,
+  sampleAccount,
   type ServicePlugin,
   type Resource,
   type SampleCall,
@@ -217,8 +218,9 @@ function decide(
   indexed: IndexedRiskCatalog,
   slices: readonly Slice[],
   resources: readonly Resource[],
+  labels: readonly string[],
 ): WorkedDecision {
-  const resolver = envResolverFor(resources, serviceLabelOnPath(plugin.paths));
+  const resolver = envResolverFor(resources, labelOnPath(plugin.paths, labels));
   const mission = expand(
     plugin,
     envsOf(slices, resources, (s) => resolver.resolveEnv(s)),
@@ -249,9 +251,10 @@ function atCareful(
   indexed: IndexedRiskCatalog,
   slices: readonly Slice[],
   resources: readonly Resource[],
+  labels: readonly string[],
 ): CarefulDecision {
   const byId = new Map(plugin.catalog.risks.map((r) => [r.id, r]));
-  const resolver = envResolverFor(resources, serviceLabelOnPath(plugin.paths));
+  const resolver = envResolverFor(resources, labelOnPath(plugin.paths, labels));
   const decision = evaluateCall({
     executed_slices: slices,
     accepted_risks: new Set(),
@@ -306,7 +309,8 @@ export function classifyExamples(plugin: ServicePlugin): ExampleInfo[] {
     calls.forEach((sample: SampleCall, i) => {
       const where = `'${tool}' sample #${i + 1}`;
       const resources = sample.resources ?? [];
-      const outcome = plugin.classify(tool, sample.args, resources);
+      const labelNames = (sample.labels ?? []).map((label) => label.name);
+      const outcome = plugin.classify(tool, sample.args, resources, sampleAccount(sample));
       if ('denied' in outcome) {
         if (!sample.expectDenied)
           findings.push(`${where}: classify refused it (${outcome.denied})`);
@@ -336,8 +340,8 @@ export function classifyExamples(plugin: ServicePlugin): ExampleInfo[] {
         args: sample.args,
         slices: outcome.slices.map(serializeSlice),
         permissions: risksTouchedByAll(outcome.slices, indexed),
-        atCareful: atCareful(plugin, indexed, outcome.slices, resources),
-        inWorkedMission: decide(plugin, indexed, outcome.slices, resources),
+        atCareful: atCareful(plugin, indexed, outcome.slices, resources, labelNames),
+        inWorkedMission: decide(plugin, indexed, outcome.slices, resources, labelNames),
       });
     });
   }

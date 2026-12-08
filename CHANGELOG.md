@@ -93,6 +93,56 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
       then to edit its missions to hold branches. **The dogfood's own `vaubaan-gateway` GitHub
       account, if it was connected before 2026-11-16, needs reconnecting after the update.**
     - Mission versions keep what they recorded; the Activity keeps the refs called then.
+- **Gmail by the labels of your correspondents** (intent scope-a-mission-with-my-own-labels,
+  "Keep my Gmail permissions through the change"; Gmail plugin 3.0.0, built on SDK 3.3;
+  migration 0051; risk model §4.4, §7.5). A Gmail mission gets the whole mailbox, and what it
+  may read, draft and send is written with your labels of the correspondents: "Read from
+  internal", "Draft to partners", "Send to anyone not labelled".
+  - On the account's labels page you give a label by address pattern (`*@myorg.com,
+*@myorg.fr`) or by hand to the addresses you write; "Who" reads each label back, and "not
+    labelled: anyone else". Your mailbox itself and automated senders stay built in, outside
+    labels. On every service a label's pattern may now hold several, separated by commas
+    (`main, release-*`).
+  - A mission card offers "Read from", "Draft to" and "Send to" once per label of the account
+    and once for anyone not labelled, each with its trust level. A label the permissions of a
+    running mission name cannot be renamed or deleted until that mission changes; its patterns
+    and addresses can, from the next call.
+  - **A mail to several recipients needs the permission of each of their labels**: each is
+    accepted, the strictest "ask me first" applies, each label's quota is charged. An address
+    carrying two labels needs both.
+  - A draft to someone not labelled is a permission like the others ("Draft to anyone not
+    labelled"): no longer refused by the plugin, never granted by the upgrade.
+  - **The upgrade applies these defaults; adapt what does not fit:**
+    - Your mailbox's internal domains become a label `internal`, one pattern per domain
+      (`*@myorg.com, *@myorg.fr`); none when the list was empty. **A public webmail domain
+      (gmail.com, outlook.com, yahoo._, hotmail._, proton.me, free.fr… the list is in the
+      migration) is never turned into a pattern: such a mailbox gets no `internal` from it and
+      needs a look by hand.**
+    - Allow-listed domains become the patterns of a label `partners`; allow-listed addresses
+      are given to `partners` by hand.
+    - Anyone else is not labelled: the unknown sender and the external recipient of before.
+    - Each permission of a zone becomes the same permission on its label, same "ask me
+      first" and limits: internal → `internal`, allow-listed and known external →
+      `partners`, unknown and external → not labelled. Where two zones fall on one label line
+      (known external and unknown senders of a mailbox with no allow-list), the stricter gate,
+      the lower quota and rate and the longer window are kept; this period's counts add up.
+      A permission on a label the account does not get (an empty list) goes: it covered
+      nothing. "Any draft" (`gmail.draft-write`) goes: a draft's recipients price it now.
+    - The trust levels redraw the cards: "Draft" and "Send" become "Draft to yourself" and
+      "Send to yourself"; each label a permission was written for gets its "Read from",
+      "Draft to" and "Send to" at the level "Search", "Draft" and "Send" had.
+    - A mission that held a label on the mailbox now names the mailbox; the mailbox's labels
+      and rules go. The internal domains and allow-lists leave the mailbox's settings; the
+      sensitive labels stay.
+    - Mission versions keep what they recorded; the Activity keeps the permissions called then.
+- **Plugin Gmail 3.0.0** (built on SDK 3.3): `gmail.read-from`, `gmail.draft-to` and
+  `gmail.send-to` are accepted per label of the correspondents; the zone permissions
+  (`read-from-zone-internal`, `-known-external`, `-unknown`, `draft-write`,
+  `draft-to-zone-internal`, `-allowlist`, `-external-unbounded`, `send-to-zone-internal`,
+  `-allowlist`, `-external`) are gone, and so are the mailbox's `internal_domains`,
+  `allowlist_domains` and `allowlist_addresses`. `describe_zones` answers the labels. Needs its
+  catalog entry once the catalog's toolchain moves to this release (a 3.3 build declares
+  `^3.3.0`).
 - **Plugin GitHub 6.0.0** (built on SDK 3.2): the account's items are branches
   (`owner/repo:branch`); the account listing of `GET /user/repos` and its hidden public
   repositories are gone. Needs its catalog entry once the catalog's toolchain moves to this
@@ -100,6 +150,16 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Plugin SDK
 
+- **3.3.0 — labels of a level that qualify permissions** (ADR
+  a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-08 "Gmail's
+  correspondents qualify its permissions"). New optional `UserLabelLevel.qualifies` (never
+  granted nor named by a rule, pattern on the identifier), `RiskEntry.qualified_by` (accepted
+  per label of the account and `unlabelled`) and `MacroAction.per_label` (`'Draft to {label}'`);
+  the owner's labels reach the plugin in `ClassifyAccount.labels` and `ExecuteContext.labels`
+  (`IdentifierLabel`). New exports `labelsOfIdentifier`, `matchesLabelPattern`, `NOT_LABELLED`,
+  `qualifyingLevels`, `qualifierOnPath`, `labelOnPath`, `qualifierIssues`, `sampleAccount`;
+  `SampleCall.labels`. A pattern may hold several globs separated by commas. Additive:
+  `SDK_CONTRACT_SINCE` stays 3.0.0.
 - **3.2.0 — a level qualified by another, a suggested label marked by discovery** (ADR
   a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-08 "GitHub
   granted by branch"). New optional `PathLevel.qualifiedBy`: its items' refs join the parent's

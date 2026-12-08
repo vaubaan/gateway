@@ -7,17 +7,14 @@
  * Gmail exposes a single plane (`mailbox`) — there is no parallel split into
  * inbox / sent / drafts ; those are *labels* in Gmail's own model, not
  * planes. The distinctive feature of this data model is the
- * *identity-based zoning* : a message's risk profile depends on the
- * **sender domain** (or recipient set), not on the technical containment.
- * Vaubaan encodes that axis via 4 synthetic entities (`from-zone`,
- * `to-zone`, `bulk-marker`, `sensitive-label`) under `mailbox` — these are
- * NOT real Gmail entities, they are markers emitted by the classifier when
- * a call's args reveal a zone.
- *
- * Cardinalities follow the handbook table. The plane root
- * (`mailbox`) is the level a person labels (`paths.ts`) : a Gmail mailbox
- * resource can carry an `env` label (e.g. `prod` for the company-wide mailbox vs `staging` for a
- * test mailbox), even though Gmail itself has no native env concept.
+ * *identity-based zoning* : a message's risk profile depends on who it is
+ * from or to. A correspondent is never listed : a call names it (a sender,
+ * a recipient), and the classifier names, at the `correspondent` level, the
+ * owner's labels it carries (`correspondent[partners]`, `unlabelled` when it
+ * carries none ; `paths.ts`). Five synthetic entities (`from-zone`,
+ * `to-zone`, `send-zone`, `bulk-marker`, `sensitive-label`) are markers for
+ * what stays outside the labels : mail from automated senders, mail to the
+ * mailbox itself, unbounded reads, sensitive labels.
  *
  * This data-model is the canonical source for :
  *   - the mermaid diagram rendered into the handbook (spec §2),
@@ -38,9 +35,10 @@ export const gmailDataModel: DataModel = {
       slug: 'mailbox',
       description:
         'The only Gmail plane Vaubaan exposes — the authenticated user account ' +
-        'and the threads/messages/labels/drafts contained within. Synthetic risk-' +
-        'zone markers (`from-zone`, `to-zone`, `bulk-marker`, `sensitive-label`) ' +
-        'are entities for slice-matching purposes only, not real Gmail resources.',
+        'and the threads/messages/labels/drafts contained within, and the ' +
+        'correspondents a call names. Synthetic markers (`from-zone`, `to-zone`, ' +
+        '`send-zone`, `bulk-marker`, `sensitive-label`) are entities for slice-' +
+        'matching purposes only, not real Gmail resources.',
       entities: [
         {
           name: 'account',
@@ -57,8 +55,7 @@ export const gmailDataModel: DataModel = {
           cardinalities: ['one'],
           description:
             'Singleton implicit per account — Gmail does not expose multiple "mailboxes" ' +
-            'per account. Carries the env label of the resource (e.g. a company may want ' +
-            'separate accounts for the legal team mailbox vs the support inbox).',
+            'per account. A mission is granted it whole.',
         },
         {
           name: 'label',
@@ -101,27 +98,59 @@ export const gmailDataModel: DataModel = {
             'whose special use is `\\Drafts`). Bounded (dozens at most in practice). ' +
             'NOT a child of `thread` : a draft is created alone and never sent.',
         },
-        // ─── Synthetic risk-zone markers (NOT real Gmail entities) ──────────
+        // ─── Correspondents (named by a call, labelled by the owner) ─────────
+        {
+          name: 'correspondent',
+          parent: 'mailbox',
+          cardinalities: ['unbounded'],
+          description:
+            'Whoever a message is from or to. Never listed : a call names it, and the ' +
+            'classifier writes, as its identifier, each label of the owner the address ' +
+            'carries (by pattern or by hand), or `unlabelled`. The labels qualify the ' +
+            'permissions below (`gmail[partners].send-to`).',
+        },
+        {
+          name: 'from',
+          parent: 'correspondent',
+          cardinalities: ['unbounded'],
+          description: 'The mail a read reveals, from a correspondent of the label.',
+        },
+        {
+          name: 'draft-to',
+          parent: 'correspondent',
+          cardinalities: ['bounded'],
+          description: 'A draft written to a correspondent of the label.',
+        },
+        {
+          name: 'send-to',
+          parent: 'correspondent',
+          cardinalities: ['unbounded'],
+          description: 'A message sent to a correspondent of the label.',
+        },
+        // ─── Synthetic markers (NOT real Gmail entities) ────────────────────
         {
           name: 'from-zone',
           parent: 'mailbox',
-          cardinalities: ['bounded'],
+          cardinalities: ['one'],
           description:
-            'Synthetic marker emitted by the classifier when a read call reveals the ' +
-            'sender of a message. The bracketed identifier carries the zone name : ' +
-            '`automated` / `internal` / `known-external` / `unknown`. Classification ' +
-            'rule lives in `classify.ts` and reads the resource metadata ' +
-            '`internal_domains` + `allowlist_domains` + `allowlist_addresses`.',
+            'Synthetic marker of a read whose sender is automated : a well-known no-reply ' +
+            'local part on an address that carries a label of the owner. Identifier : ' +
+            '`automated`.',
         },
         {
           name: 'to-zone',
           parent: 'mailbox',
-          cardinalities: ['bounded'],
+          cardinalities: ['one'],
           description:
-            'Synthetic marker emitted by the classifier on draft / send calls. The ' +
-            'bracketed identifier carries the zone name : `self` / `internal` / ' +
-            '`allowlist` / `external-unbounded`. Computed from the union of to+cc+bcc ' +
-            'recipients vs the resource metadata.',
+            'Synthetic marker of a draft addressed to the mailbox itself only (or to no ' +
+            'one yet). Identifier : `self`.',
+        },
+        {
+          name: 'send-zone',
+          parent: 'mailbox',
+          cardinalities: ['one'],
+          description:
+            'Synthetic marker of a send to the mailbox itself only. Identifier : `self`.',
         },
         {
           name: 'bulk-marker',

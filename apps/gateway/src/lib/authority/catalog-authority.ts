@@ -12,7 +12,7 @@
  * Pure and browser-safe: values come from `@vaubaan/shared/risk-id`, never
  * from the server-only barrel.
  */
-import { isEnvScopedEntry } from '@vaubaan/policy-engine';
+import { isEnvScopedEntry, withQualifierLabels } from '@vaubaan/policy-engine';
 import type { RiskCatalog, RiskEntry, RiskId } from '@vaubaan/shared';
 import { formatRiskId, parseRiskId } from '@vaubaan/shared/risk-id';
 
@@ -23,6 +23,28 @@ export function explicitRiskIdsOf(entry: RiskEntry): RiskId[] {
   if (!parsed) return [];
   return (entry.acceptable_in_envs ?? []).map((env) =>
     formatRiskId({ service: parsed.service, env, name: parsed.name }),
+  );
+}
+
+/** A label of an account, as the projection of its catalog reads it. */
+export interface QualifyingLabel {
+  readonly kind: 'service' | 'user';
+  readonly level: string;
+  readonly name: string;
+}
+
+/**
+ * The catalog of a service as one account reads it: an entry qualified by a level
+ * (Gmail's `correspondent`) is enumerated once per user label of that level on the
+ * account and once for "not labelled"; its macro-actions are offered per label
+ * (`withQualifierLabels`). Any other catalog is returned as is. Pure.
+ */
+export function catalogOfAccount(
+  catalog: RiskCatalog,
+  labels: readonly QualifyingLabel[],
+): RiskCatalog {
+  return withQualifierLabels(catalog, (level) =>
+    labels.filter((label) => label.kind === 'user' && label.level === level).map((l) => l.name),
   );
 }
 

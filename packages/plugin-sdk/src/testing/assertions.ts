@@ -28,7 +28,7 @@ import { fallbackFlagIssues, wildcardIssues } from '../catalog-rules.ts';
 import { declaredToolNames, pluginIssues } from '../define-plugin.ts';
 import type { ServicePlugin } from '../plugin.ts';
 import { PluginRegistry } from '../registry.ts';
-import type { SampleCall, ToolSamples } from '../samples.ts';
+import { sampleAccount, type SampleCall, type ToolSamples } from '../samples.ts';
 import { sliceRoundTripIssues } from '../slices.ts';
 
 export class PluginAssertionError extends Error {
@@ -195,7 +195,7 @@ function sampleSetFindings(declared: ReadonlySet<string>, samples: ToolSamples):
 /** Classify one sample and check the outcome against what the sample expects. */
 function classifySample(run: CoverageRun, sample: SampleCall, where: string, tool: string): void {
   const resources = sample.resources ?? run.defaultResources;
-  const outcome = run.plugin.classify(tool, sample.args, resources);
+  const outcome = run.plugin.classify(tool, sample.args, resources, sampleAccount(sample));
   if ('denied' in outcome) {
     if (!sample.expectDenied)
       run.findings.push(

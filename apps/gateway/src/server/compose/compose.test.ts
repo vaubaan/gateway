@@ -29,7 +29,7 @@ describe('buildRoot', () => {
     expect(root.configFile).toBeNull();
     expect(root.encryptor.currentKeyVersion).toBe(1);
     expect(root.store.kind).toBe('memory');
-    expect(root.store.schemaVersion).toBe(50);
+    expect(root.store.schemaVersion).toBe(51);
     expect(root.registry.size).toBe(REPOSITORY_PLUGINS.length);
     expect(root.registry.ids).toEqual(REPOSITORY_PLUGINS.map((p) => p.id));
     expect(new Set(root.registry.ids).size).toBe(root.registry.size);

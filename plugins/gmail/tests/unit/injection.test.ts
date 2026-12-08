@@ -34,7 +34,7 @@ const mailbox: Resource = {
   ref: 'me@myorg.com',
   displayName: 'me@myorg.com',
   env: null,
-  metadata: { internal_domains: ['myorg.com'], account_email: 'me@myorg.com' },
+  metadata: { account_email: 'me@myorg.com' },
 };
 
 const LONG = 'x'.repeat(5000);

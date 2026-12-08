@@ -166,6 +166,15 @@ export interface RiskEntry {
    *  this risk. E.g. ['preview', 'staging'] = never acceptable on a
    *  resource labelled 'prod'. Enforced at issuance. */
   readonly acceptable_in_envs?: readonly string[];
+  /**
+   * The level of the plugin's `paths` whose labels qualify this risk, read on the call's
+   * path (`gmail.mailbox.correspondent[partners]…`): a level the plugin declares
+   * `qualifies` (Gmail's correspondents, risk model §4.4). The risk is accepted per label
+   * of that level of the account, and for what no label is given to (`NOT_LABELLED`):
+   * `gmail[partners].send-to`, `gmail[unlabelled].send-to`. Never with
+   * `acceptable_in_envs`. Since SDK 3.3.0.
+   */
+  readonly qualified_by?: string;
   /** Soft default caps (ScopeCaps) the catalog suggests ; a mission may
    *  only tighten them. Optional — absent ≡ no cap suggested.
    *  Cf. ADR scope-caps-amplification-axis §D1. */
@@ -261,6 +270,19 @@ export interface MacroAction {
    * page, never read by the runtime.
    */
   readonly narrative?: string;
+  /**
+   * What the macro-action is called for one label of the level its `qualified_by`
+   * entries are qualified by, `{label}` standing for the label (`Draft to {label}`):
+   * required when it holds such an entry. The gateway offers it once per label of the
+   * account and once for what no label is given to. Since SDK 3.3.0.
+   */
+  readonly per_label?: string;
+  /**
+   * Set by the gateway on the macro-action it offers for one label (`withQualifierLabels`
+   * of the policy engine), never by a catalog: its qualified entries stand for that label
+   * only.
+   */
+  readonly qualifier?: string;
   readonly entries: readonly MacroActionEntry[];
 }
 

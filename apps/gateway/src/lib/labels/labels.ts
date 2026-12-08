@@ -17,6 +17,10 @@
  * Browser-safe, no IO.
  */
 
+import { matchesLabelPattern, NOT_LABELLED } from '@vaubaan/shared/label-pattern';
+
+export { NOT_LABELLED };
+
 /** Who gives a label: the service (a word it has, with an effect there), or the owner. */
 export const LABEL_KINDS = ['service', 'user'] as const;
 export type LabelKind = (typeof LABEL_KINDS)[number];
@@ -43,6 +47,11 @@ export interface LabelDefinition {
   readonly pattern: { readonly glob: string; readonly on: LabelPatternTarget } | null;
   /** The items given the label by hand, or by discovery for a service label. */
   readonly itemIds: readonly string[];
+  /**
+   * At a level whose items are never listed (Gmail's correspondents): the identifiers
+   * given the label by hand, as the owner wrote them. Absent: none.
+   */
+  readonly identifiers?: readonly string[];
 }
 
 /** "Never in the same mission": the labels (names) a mission never holds two of. */
@@ -62,28 +71,27 @@ export interface LabelledItem {
 /** A label name: lowercase letters, digits, `-` and `_`, starting with a letter or digit. */
 export const LABEL_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 
-/** At most this many characters in a pattern. */
-export const LABEL_PATTERN_MAX = 200;
+/** At most this many characters in a pattern, its globs together. */
+export const LABEL_PATTERN_MAX = 1000;
+
+/** At most this many identifiers given one label by hand. */
+export const LABEL_IDENTIFIERS_MAX = 500;
 
 /**
- * Whether `value` matches `glob`, where `*` stands for any run of characters (none
- * included) and every other character for itself, case aside. Pure.
+ * The name of a label at a level that qualifies permissions: it is written in the
+ * permission's id (`gmail[partners].send-to`), so a lowercase letter first, then
+ * lowercase letters, digits and dashes, and never `NOT_LABELLED`.
  */
-export function matchesPattern(glob: string, value: string): boolean {
-  // No regular expression: a pattern is the owner's input, matched in linear passes.
-  const parts = glob.toLowerCase().split('*');
-  const text = value.toLowerCase();
-  const first = parts[0] ?? '';
-  if (parts.length === 1) return text === first;
-  const last = parts[parts.length - 1] ?? '';
-  if (!text.startsWith(first) || text.length < first.length + last.length) return false;
-  let at = first.length;
-  for (const middle of parts.slice(1, -1)) {
-    const found = text.indexOf(middle, at);
-    if (found < 0) return false;
-    at = found + middle.length;
-  }
-  return text.length - last.length >= at && text.endsWith(last);
+export const QUALIFIER_LABEL_NAME_RE = /^[a-z][a-z0-9-]{0,39}$/;
+
+/**
+ * Whether `value` matches the pattern: one glob or several separated by commas
+ * (`main, release-*`), where `*` stands for any run of characters (none included) and
+ * every other character for itself, case aside. The rule of `@vaubaan/shared`, which a
+ * plugin's classifier reads through the SDK too. Pure.
+ */
+export function matchesPattern(pattern: string, value: string): boolean {
+  return matchesLabelPattern(pattern, value);
 }
 
 /** Whether the label is given to the item now: by hand, by discovery, or by its pattern. */
@@ -214,12 +222,14 @@ export function ruleNever(
  * both. A service label is the service's: `null`.
  */
 export function givenAs(
-  label: Pick<LabelDefinition, 'kind' | 'pattern' | 'itemIds'>,
+  label: Pick<LabelDefinition, 'kind' | 'pattern' | 'itemIds' | 'identifiers'>,
 ): string | null {
   if (label.kind === 'service') return null;
   const ways = [
     ...(label.pattern ? [label.pattern.glob] : []),
-    ...(label.itemIds.length > 0 || label.pattern === null ? ['by hand'] : []),
+    ...(label.itemIds.length > 0 || (label.identifiers ?? []).length > 0 || label.pattern === null
+      ? ['by hand']
+      : []),
   ];
   return ways.join(', ');
 }
@@ -231,7 +241,10 @@ export function givenAs(
  * Pure.
  */
 export function labelsReadBack(
-  labels: readonly Pick<LabelDefinition, 'name' | 'word' | 'kind' | 'pattern' | 'itemIds'>[],
+  labels: readonly Pick<
+    LabelDefinition,
+    'name' | 'word' | 'kind' | 'pattern' | 'itemIds' | 'identifiers'
+  >[],
   rules: readonly Pick<RuleDefinition, 'labels'>[],
 ): string {
   const own = labels.flatMap((label) => {

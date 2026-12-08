@@ -73,23 +73,27 @@ SHORT = {
  'github.delete-release': 'Delete a release', 'github.tag-write': 'Push a tag',
  'github.workflow-write-via-file': 'Workflow files', 'github.branch-protection-write': 'Branch protection',
  'gmail.read-mailbox': 'Mailbox structure', 'gmail.read-from-zone-automated': 'Notifications',
- 'gmail.read-from-zone-internal': 'Colleagues’ mail', 'gmail.read-from-zone-known-external': 'Clients’ mail',
- 'gmail.read-from-zone-unknown': 'Unknown senders', 'gmail.read-drafts': 'Drafts',
+ 'gmail.read-from': 'From a label', 'gmail.read-drafts': 'Drafts',
  'gmail.read-sensitive-label': 'Sensitive labels', 'gmail.bulk-read': 'Bulk search',
- 'gmail.draft-write': 'Any draft', 'gmail.draft-to-zone-self': 'To yourself',
- 'gmail.draft-to-zone-internal': 'To colleagues', 'gmail.draft-to-zone-allowlist': 'To clients',
- 'gmail.send-to-zone-self': 'Send to yourself', 'gmail.send-to-zone-internal': 'Send to colleagues',
- 'gmail.send-to-zone-allowlist': 'Send to clients', 'gmail.send-to-zone-external': 'Send to anyone',
+ 'gmail.draft-to-zone-self': 'To yourself', 'gmail.draft-to': 'To a label', 'gmail[unlabelled].draft-to': 'Not labelled',
+ 'gmail[partners].read-from': 'From partners',
+ 'gmail.send-to-zone-self': 'Send to yourself', 'gmail.send-to': 'Send to a label',
+ 'gmail[partners].send-to': 'Send to partners',
  'gmail.label-write': 'Label a thread', 'gmail.label-create': 'Create a label', 'gmail.bulk-label-write': 'Label in bulk',
 }
 
 def svc(sid): return FACTS['services'][sid]
 def macro(sid, mid): return next(m for m in svc(sid)['macroActions'] if m['id'] == mid)
 def entry(rid):
-    sid = rid.split('.')[0]
+    """A permission's facts; `gmail[partners].send-to` reads `gmail.send-to` in the
+    row the label's own vector gives it (`byLabel`, the catalog's vector_overrides)."""
+    q = re.fullmatch(r'([a-z-]+)\[([a-z0-9-]+)\]\.(.+)', rid)
+    base = f'{q.group(1)}.{q.group(3)}' if q else rid
+    sid = base.split('.')[0]
     for m in svc(sid)['macroActions']:
         for e in m['entries']:
-            if e['id'] == rid: return e
+            if e['id'] == base:
+                return {**e, **((e.get('byLabel') or {}).get(q.group(2), {}) if q else {}), 'id': rid}
     raise KeyError(rid)
 def short(rid):
     if rid not in SHORT: raise SystemExit(f'gen.py: no short name for {rid}: add it to SHORT')
@@ -98,14 +102,17 @@ def quota(rid, level): return entry(rid)['quota'] * LEVELS[level]
 def fmt(n): return f'{n:,}'.replace(',', ' ')
 
 def map_of(sid):
-    """{row: {macro label: [short names]}} and the column labels, catalog order."""
+    """{row: {macro label: [short names]}} and the column labels, catalog order. A label
+    whose own vector moves a permission to another row adds a chip on that row."""
     cols, rows = [], {1: {}, 2: {}, 3: {}, 4: {}}
     for m in svc(sid)['macroActions']:
         cols.append(m['label'])
         for e in m['entries']:
-            name = short(e['id'])
-            if name.startswith('Send to'): name = 'To' + name[len('Send to'):]
-            rows[e['row']].setdefault(m['label'], []).append(name)
+            svc_id, base = e['id'].split('.', 1)
+            for rid, row in [(e['id'], e['row'])] + [(f'{svc_id}[{l}].{base}', v['row']) for l, v in (e.get('byLabel') or {}).items()]:
+                name = short(rid)
+                if name.startswith('Send to'): name = 'To' + name[len('Send to'):]
+                rows[row].setdefault(m['label'], []).append(name)
     return cols, rows
 
 def reasons_of(sid):
@@ -118,15 +125,22 @@ def reasons_of(sid):
             if words not in out.setdefault(e['row'], []): out[e['row']].append(words)
     return {r: ' · '.join(v[:2]) for r, v in out.items()}
 
-def ticked_lines(sid, mids, level):
+def qualify(rid, label):
+    """`gmail.send-to` held for the label `partners`: `gmail[partners].send-to`."""
+    return rid if label is None else rid.replace('.', f'[{label}].', 1)
+
+def ticked_lines(sid, ticks, level):
+    """The lines a mission holds for the ticked verbs: (macro-action id, label or None)."""
     lines = []
-    for mid in mids:
+    for mid, label in ticks:
         for e in macro(sid, mid)['entries']:
-            lines.append((short(e['id']), GATE_BADGE[e[level]], fmt(e['quota'] * LEVELS[level])))
+            q = entry(qualify(e['id'], label))
+            lines.append((short(q['id']), GATE_BADGE[q[level]], fmt(q['quota'] * LEVELS[level])))
     return lines
 
-def verbs_of(sid):
-    return [(m['label'], m['description'], len(m['entries'])) for m in svc(sid)['macroActions']]
+def verbs_of(sid, per_label=()):
+    """(label, description, permissions, offered once per label)."""
+    return [(m['label'], m['description'], len(m['entries']), m['id'] in per_label) for m in svc(sid)['macroActions']]
 
 def model_line():
     return (f'{TOTALS["services"]} services modelled the same way: {TOTALS["planes"]} planes, '
@@ -135,15 +149,27 @@ def model_line():
 GH, GM, SB = svc('github'), svc('gmail'), svc('supabase')
 GH_COLS, GH_MAP = map_of('github')
 GM_COLS, GM_MAP = map_of('gmail')
-GH_TICKS = ['read', 'propose']
-GM_TICKS = ['search', 'send']
+GH_TICKS = [('read', None), ('propose', None)]
+# Read, Draft and Send are offered once per label of the correspondents (`per_label` in
+# the catalog, "Send to {label}"): the consultant ticks Send for the label partners.
+GM_TICKS = [('search', None), ('send', 'partners')]
+GM_PER_LABEL = {'read': 'Read from {label}', 'draft': 'Draft to {label}', 'send': 'Send to {label}'}
+assert all(macro('gmail', m)['label'] == t.split(' ')[0] for m, t in GM_PER_LABEL.items()), 'a Gmail verb was renamed: redraw'
+def tick_verbs(sid, ticks, per_label=None):
+    """The verbs of the card, ticked or not; a ticked per-label verb names its label."""
+    held = dict(ticks)
+    return [((per_label or {}).get(m['id'], m['label']).format(label=held[m['id']]) if held.get(m['id']) else m['label'],
+             m['id'] in held) for m in svc(sid)['macroActions']]
 GH_LINES = ticked_lines('github', GH_TICKS, 'trusting')
 GM_LINES = ticked_lines('gmail', GM_TICKS, 'trusting')
 # What the scenes say in words; redraw when one of them stops being true.
 assert entry('supabase.bulk-row-write')['envs'] is None, 'bulk row writes are qualified again: redraw'
 assert entry('supabase.migration-write')['autonomous'] == 'auto', 'a staging migration no longer runs at Autonomous: redraw'
 assert entry('github.merge-protected')['trusting'] == 'approval', 'merging into main no longer asks at Trusting: redraw'
-assert entry('gmail.send-to-zone-allowlist')['trusting'] == 'approval', 'a mail to a client no longer asks at Trusting: redraw'
+assert entry('gmail[partners].send-to')['trusting'] == 'approval', 'a mail to partners no longer asks at Trusting: redraw'
+assert entry('gmail[partners].draft-to')['row'] == 1, 'a draft to partners is no longer harmless: redraw'
+assert entry('gmail[unlabelled].draft-to')['row'] == 2, 'a draft to anyone not labelled is no longer worth a look: redraw'
+assert all(entry(f'gmail[{l}].send-to')['row'] == 4 for l in ('internal', 'partners', 'unlabelled')), 'a send left Cannot be repaired: redraw'
 assert entry('gmail.read-sensitive-label')['row'] == 2
 
 # =====================================================================
@@ -196,7 +222,7 @@ DEV = dict(
   sid='github',
   desc=f'Ticking Read and Propose at Trusting on a GitHub repository writes {len(GH_LINES)} explicit lines: each permission gets its gate from its row and the trust level, and its limit from the base budget times three. The other verbs stay out.',
   card='GitHub · acme/api',
-  verbs=[(m['label'], m['id'] in GH_TICKS) for m in GH['macroActions']],
+  verbs=tick_verbs('github', GH_TICKS),
   lines=GH_LINES),
  scale=dict(
   desc='Every permission of every service answers one question: if your agent gets it wrong, how hard is it to repair? Four steps, from Harmless (read code) to Cannot be repaired (delete a release).',
@@ -230,25 +256,25 @@ CONS = dict(
   desc='Your assistant holds a mission key. Vaubaan holds the access to your mail, notes and calendar, runs what the mission allows, refuses the rest, and asks you before a mail leaves for a client.',
   lines=['Vaubaan keeps your access. Your assistant', 'gets a mission: which mail, pages and calendar,', 'how often, and what it must ask you first.'],
   mission='Mission · Acme recap', right='Gmail · Notion · Calendar', logos=['Gmail', 'Notion', 'Calendar'], rlabel='',
-  rows=[('ok', 'Read Acme threads', f'runs freely · {fmt(quota("gmail.read-from-zone-known-external", "trusting"))} a day', 'Gmail'),
+  rows=[('ok', 'Read Acme threads', f'runs freely · {fmt(quota("gmail[partners].read-from", "trusting"))} a day', 'Gmail'),
         ('ok', 'Write Notion notes', f'runs freely · {fmt(quota("notion.page-create", "trusting"))} a day', 'Notion'),
         ('ask', 'Send to jane@acme.com', 'ask me first', 'Gmail'), ('stop', 'Your Finance label', 'not in this mission', 'Gmail')],
   ask='Send the recap to Jane?'),
  path=dict(
-  desc='The assistant calls a tool with its mission key. The Gmail plugin names the permission the call needs (sending to a client), Vaubaan checks it against the mission and its limits, then sends with an access the assistant never sees, asks you first, or refuses with what to do. Every call is recorded.',
+  desc='The assistant calls a tool with its mission key. The Gmail plugin names the permission the call needs (sending to someone you labelled partners), Vaubaan checks it against the mission and its limits, then sends with an access the assistant never sees, asks you first, or refuses with what to do. Every call is recorded.',
   sub='The same path for every mail, page and event.', call='send recap',
-  risk=['gmail.', 'send-to-zone-allowlist'], allowed='listed · 1 of 60 today',
+  risk=['gmail[partners].', 'send-to'], allowed=f'listed · 1 of {quota("gmail[partners].send-to", "trusting")} today',
   log=['10:41  recap to Jane  approved, sent', '10:36  label Finance  refused'],
   svc='Gmail', others='Notion, Calendar…'),
  token=dict(
   desc='Left: the assistant holds the Gmail app password itself, with every mail and no limit. Right: the password stays in Vaubaan; the assistant holds a mission key that opens named permissions with limits.',
   secret='abcd ••••', svc='Gmail',
   bad=['every mail, every contact, every folder', 'no limit until you revoke it', 'nobody asked before a mail leaves', 'it can print it, copy it, leak it'],
-  good=['named permissions, on named mail and pages', 'a limit per permission, per day', 'mail to clients waits for your yes', 'its key opens this mission only']),
+  good=['named permissions, on named mail and pages', 'a limit per permission, per day', 'mail to partners waits for your yes', 'its key opens this mission only']),
  ask=dict(
   desc='The assistant sends the recap to a client; Vaubaan refuses with approval-required and the page of the request; you see it waiting for you, read the exact mail and approve; when you tell the assistant, it replays the same call and the mail leaves.',
   call='1  send the recap to jane@acme.com', phone='3  “Send the recap to Jane?” waits for you',
-  risk='gmail.send-to-zone-allowlist', detail='jane@acme.com · recap'),
+  risk='gmail[partners].send-to', detail='jane@acme.com · recap'),
  team=dict(
   desc='Alone: one person, their assistant and the accounts they connected, on an instance of their own. Then the firm: the same missions behind the firm’s sign-in, accounts shared permission by permission, one key per person.',
   accounts='3 accounts', sso='OpenID Connect · Google', svcs=['Gmail', 'Notion', 'Calendar']),
@@ -256,7 +282,7 @@ CONS = dict(
   desc='An assistant session through Vaubaan: mail search, calendar and notes run, a thread under the sensitive Finance label is refused because that permission is not in the mission, the mail to the client asks you first.',
   title='claude · mission “Weekly client recap”',
   lines=[('termMuted', '›', 'prepare this week’s Acme recap, then send it to Jane', ''),
-         ('ok', '✓', 'gmail__search_threads from:acme.com', f'runs freely · 1 of {fmt(quota("gmail.read-from-zone-known-external", "trusting"))} today'),
+         ('ok', '✓', 'gmail__search_threads from:acme.com', f'runs freely · 1 of {fmt(quota("gmail[partners].read-from", "trusting"))} today'),
          ('ok', '✓', 'google_calendar__list_events this week', f'runs freely · 1 of {fmt(quota("google-calendar.event-read", "trusting"))} today'),
          ('ok', '✓', 'notion__create_pages “Acme / Weekly notes”', f'runs freely · 1 of {fmt(quota("notion.page-create", "trusting"))} today'),
          ('stop', '✕', 'gmail__get_thread “Invoice Q3” (label Finance)', 'risk-not-accepted'),
@@ -264,39 +290,41 @@ CONS = dict(
          ('termMuted', ' ', 'waiting for your yes: https://vaubaan.example/waiting/r_3a91…', '')]),
  map=dict(
   sid='gmail', title='Gmail, mapped', cols=GM_COLS, map=GM_MAP, reasons=reasons_of('gmail'),
-  widths=[320, 210, 210, 170],
-  desc=f'The {GM["permissions"]} Gmail permissions placed in {len(GM_COLS)} verbs ({", ".join(GM_COLS)}) and four rows, from Cannot be repaired to Harmless. Reading and drafting sit in Harmless; a mail that leaves for a client cannot be called back.',
+  counts={m['label']: len(m['entries']) for m in GM['macroActions']},
+  widths=[176, 120, 118, 124, 118, 110, 144],
+  desc=f'The {GM["permissions"]} Gmail permissions placed in {len(GM_COLS)} verbs ({", ".join(GM_COLS)}) and four rows, from Cannot be repaired to Harmless. Reading, sent from a label, and drafting to a label sit in Harmless; a draft to anyone not labelled is worth a look; a mail sent to anyone but yourself cannot be called back.',
   sub=f'{GM["permissions"]} permissions, {len(GM_COLS)} verbs, ordered by how hard each is to repair. Notion has {svc("notion")["permissions"]}, Google Calendar {svc("google-calendar")["permissions"]}: same rows, their own verbs.'),
  ticks=dict(
   sid='gmail',
-  desc=f'Ticking Search and Send at Trusting on a Gmail account writes {len(GM_LINES)} explicit lines: reading runs freely, and every mail that leaves for someone else asks first. Limits are the base budgets times three. Draft and Tidy stay out.',
+  desc=f'Ticking Search the mail and Send to partners at Trusting on a Gmail account writes {len(GM_LINES)} explicit lines: searching runs freely, and every mail to partners asks first. Limits are the base budgets times three. The other verbs, and sending to any other label, stay out.',
   card='Gmail · you@studio.fr',
-  verbs=[(m['label'], m['id'] in GM_TICKS) for m in GM['macroActions']],
+  verbs=tick_verbs('gmail', GM_TICKS, GM_PER_LABEL),
   lines=GM_LINES),
  scale=dict(
   desc='Every permission of every service answers one question: if your assistant gets it wrong, how hard is it to repair? Four steps, from Harmless (draft a reply) to Cannot be repaired (send to a client).',
   steps=['Draft a reply', 'Read the agenda', 'Move a meeting', 'Send to a client'],
-  ids=['gmail.draft-write', 'google-calendar.event-read', 'google-calendar.event-change', 'gmail.send-to-zone-allowlist'],
+  ids=['gmail[partners].draft-to', 'google-calendar.event-read', 'google-calendar.event-change', 'gmail[partners].send-to'],
   why=[['Nothing leaves.', 'You read it first.'], ['Who you meet, when', 'and where: personal', 'data.'],
        ['Guests see it move.', 'Moving it back takes', 'an apology.'], ['A sent mail cannot', 'be called back.']]),
  model=dict(
-  desc=f'Gmail, modelled: one mailbox plane with what Gmail keeps, plus zones Gmail does not have: who wrote a mail and who receives it, read from your domains and your client list. Sending becomes four permissions, one per recipient zone, each on its own row. The {GM["permissions"]} permissions fold into {len(GM_COLS)} verbs a person ticks.',
-  svc='Gmail', sub='1 plane, the mailbox; zones added by Vaubaan',
-  carrier='mailbox', carrier_note='knows your domains and clients', tags=[],
+  desc=f'Gmail, modelled: one mailbox plane with what Gmail keeps, plus what Gmail does not have: who wrote a mail and who receives it, sorted by your own labels of people (internal, partners) and anyone not labelled. Reading, drafting and sending are held per label: a mission may send to partners and to no one else. A mail sent to anyone but yourself cannot be called back; a draft to anyone not labelled is worth a look. The {GM["permissions"]} permissions fold into {len(GM_COLS)} verbs a person ticks.',
+  svc='Gmail', sub='1 plane, the mailbox; people sorted by your labels',
+  carrier='mailbox', carrier_note='your labels:', tags=['internal', 'partners'],
   lanes=[('stored', ['label', 'thread', 'message', 'attachment', 'draft'], False),
-         ('from', ['notifications', 'colleagues', 'clients', 'unknown'], True),
-         ('to', ['yourself', 'colleagues', 'clients', 'anyone'], True),
+         ('from', ['notifications', 'internal', 'partners', 'not labelled'], True),
+         ('to', ['yourself', 'internal', 'partners', 'not labelled'], True),
          ('flags', ['sensitive', 'bulk'], True)],
   dashed_note='dashed: not in Gmail, added by the model',
-  trick='One act, one line per recipient',
-  acts=[('Send a message', [(o, entry(rid)['row'], '') for o, rid in (('yourself', 'gmail.send-to-zone-self'), ('colleagues', 'gmail.send-to-zone-internal'),
-                            ('clients', 'gmail.send-to-zone-allowlist'), ('anyone', 'gmail.send-to-zone-external'))], 'priced by who receives it'),
-        ('Read a thread', [('unknown sender', entry('gmail.read-from-zone-unknown')['row'], '')], 'where injected text comes from')],
-  verbs=verbs_of('gmail')),
+  trick='One act, one line per label',
+  acts=[(act, [(o, entry(rid)['row'], '') for o, rid in (('yourself', own), ('internal', f'gmail[internal].{verb}'),
+                            ('partners', f'gmail[partners].{verb}'), ('not labelled', f'gmail[unlabelled].{verb}'))], note)
+        for act, own, verb, note in (('Send a message', 'gmail.send-to-zone-self', 'send-to', 'two labels need two lines'),
+                                     ('Draft a message', 'gmail.draft-to-zone-self', 'draft-to', 'priced by who receives it'))],
+  verbs=verbs_of('gmail', GM_PER_LABEL)),
  authors=dict(
-  desc=f'A plugin author answers five plain questions for each permission in the risk catalog. Sending to a pre-approved client can never be undone, so it lands on {ROWS[entry("gmail.send-to-zone-allowlist")["row"]][0]}; the kit checks it and a reviewer reads it in the catalog pull request.',
-  id='gmail.send-to-zone-allowlist', label='Send to known contacts',
-  vals=['irreversible', 'env', 'data', 'free', 'team'], on=[2, 1, 1, 0, 1], row=entry('gmail.send-to-zone-allowlist')['row'], because='because it can never be undone',
+  desc=f'A plugin author answers five plain questions for each permission in the risk catalog. Sending to the people of one of your labels can never be undone, so it lands on {ROWS[entry("gmail.send-to")["row"]][0]}; the kit checks it and a reviewer reads it in the catalog pull request.',
+  id='gmail.send-to', label='Send to a label',
+  vals=['irreversible', 'env', 'data', 'free', 'team'], on=[2, 1, 1, 0, 1], row=entry('gmail.send-to')['row'], because='because it can never be undone',
   foot='The five questions are the whole method: the same for Gmail, Stripe or your own internal service.'),
 )
 SCENARIOS = [DEV, CONS]
@@ -471,13 +499,15 @@ def modelled_then_verbs(S):
     total = sum(v[2] for v in P['verbs'])
     s += card(cx, top, cw, bot_y - top, '3 · Verbs you tick', 'accentSoft', 'accentInk b', size=14,
               right=f'{total} permissions')
-    vy = top + 70
-    for i, (v, d, cnt) in enumerate(P['verbs']):
+    compact = len(P['verbs']) > 5
+    wrap, lh, gap, dy, fs = (38, 16, 32, 20, 11.5) if compact else (36, 18, 42, 22, 12.5)
+    vy = top + (64 if compact else 70)
+    for i, (v, d, cnt, per) in enumerate(P['verbs']):
         s += R(cx + 18, vy - 15, 20, 20, 5, 'surface line mid')
-        s += T(cx + 48, vy, v, 15, 'ink b') + T(cx + cw - 18, vy, f'{cnt} lines', 12, 'muted', 'end')
-        for j, l in enumerate(textwrap.wrap(d, 36)):
-            s += T(cx + 48, vy + 22 + j * 18, l, 12.5, 'muted')
-        vy += 30 + 18 * len(textwrap.wrap(d, 36)) + 12
+        s += T(cx + 48, vy, v, 15, 'ink b') + T(cx + cw - 18, vy, f'{cnt} line' + ('s' if cnt > 1 else '') + (' per label' if per else ''), 12, 'muted', 'end')
+        for j, l in enumerate(textwrap.wrap(d, wrap)):
+            s += T(cx + 48, vy + dy + j * lh, l, fs, 'muted')
+        vy += gap + lh * len(textwrap.wrap(d, wrap))
     s += T(64, 640, model_line(), 14, 'muted')
     return s, 'Modelled, then folded into verbs', P['desc']
 
@@ -492,10 +522,15 @@ def the_map(S):
     xs = []; cx = lx + lw
     for n, w in zip(P['cols'], P['widths']): xs.append((n, cx, w)); cx += w
     top = 140
+    heads = {n: (textwrap.wrap(n, max(6, int((w - 20) / 9))) if len(n) * 9 > w - 20 else [n]) for n, x, w in xs}
+    lines = max(len(h) for h in heads.values())
+    counts = P.get('counts') or {}
     for n, x, w in xs:
-        cnt = sum(len(MAP[r].get(n, [])) for r in MAP)
-        s += T(x + 14, top + 20, n, 17 if len(n) < 12 else 15, 'ink b') + T(x + 14, top + 40, f'{cnt} permission' + ('s' if cnt > 1 else ''), 12.5, 'muted')
-    y = top + 58
+        cnt = counts.get(n, sum(len(MAP[r].get(n, [])) for r in MAP))
+        for k, part in enumerate(heads[n]):
+            s += T(x + 14, top + 20 + k * 19, part, 17 if len(n) < 12 else 15, 'ink b')
+        s += T(x + 14, top + 40 + (lines - 1) * 19, f'{cnt} permission' + ('s' if cnt > 1 else ''), 12.5, 'muted')
+    y = top + 58 + (lines - 1) * 19
     def chips_layout(items, w):
         lines, cur, cw = [], [], 0
         for it in items:
@@ -538,28 +573,31 @@ def two_ticks(S):
     s += T(64, 72, 'You tick verbs. Vaubaan writes the lines.', 28, 'ink b')
     s += T(64, 102, 'The trust level of a verb sets each gate from the row, and multiplies the limits ×1, ×3 or ×10.', 16, 'muted')
     x, y, w = 56, 150, 300
-    h = 80 + len(P['verbs']) * 52
+    pitch = 52 if len(P['verbs']) <= 5 else 44
+    h = 80 + len(P['verbs']) * pitch
     s += card(x, y, w, h, '      ' + P['card'], 'vault', 'ink b')
     s += logo(P['card'].split(' ·')[0], x + 16, y + 9, 22)
     for i, (v, on) in enumerate(P['verbs']):
-        yy = y + 80 + i * 52
+        yy = y + 80 + i * pitch
         if on:
             s += R(x + 22, yy - 15, 20, 20, 5, 'accent') + f'<path d="M{x+27} {yy-5} l4 4 l7 -8" fill="none" class="onAccentS" stroke-width="2.4"/>'
         else:
             s += R(x + 22, yy - 15, 20, 20, 5, 'surface line mid')
         s += T(x + 54, yy, v, 16, 'ink b' if on else 'muted sb')
-        if on: s += pill(x + w - 112, yy - 20, 92, 'Trusting', 'accentSoft', 'accentInk sb', 12.5, 28)
-    s += T(x + 22, y + h - 18, '2 ticks, 1 choice', 13, 'muted')
+        if on: s += pill(x + w - 100, yy - 20, 84, 'Trusting', 'accentSoft', 'accentInk sb', 12.5, 28)
+    s += T(x + 22, y + h - 18, f'{sum(on for _, on in P["verbs"])} ticks, 1 choice', 13, 'muted')
     mx, my = 392, 168
     levels = ['Careful', 'Trusting', 'Autonomous']
     cw = 84; c0 = mx + 160
     s += R(c0 + cw, my - 12, cw, 300, 12, 'accentSoft')
     for j, l in enumerate(levels):
         s += T(c0 + j * cw + cw / 2, my + 10, l, 12.5, ('accentInk b' if j == 1 else 'muted sb'), 'middle')
-    # The gates by row and level, read from the catalog: the first permission of each row.
+    # The gates by row and level, read from the catalog: the first permission of each row
+    # (of this service, else of another drawn one: Gmail has none in row 3).
     firsts = {}
-    for m in svc(P['sid'])['macroActions']:
-        for e in m['entries']: firsts.setdefault(e['row'], e)
+    for sid in [P['sid']] + list(FACTS['services']):
+        for m in svc(sid)['macroActions']:
+            for e in m['entries']: firsts.setdefault(e['row'], e)
     grid = [(ROWS[r][0], [GATE_BADGE[firsts[r][l]] for l in ('careful', 'trusting', 'autonomous')], r) for r in (4, 3, 2, 1)]
     for i, (rn, cells, r) in enumerate(grid):
         yy = my + 50 + i * 50

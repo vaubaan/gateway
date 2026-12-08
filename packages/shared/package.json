@@ -9,6 +9,7 @@
     "./catalog-index": "./src/catalog-index.ts",
     "./domain": "./src/domain.ts",
     "./guards": "./src/guards.ts",
+    "./label-pattern": "./src/label-pattern.ts",
     "./refusal": "./src/refusal.ts",
     "./risk-id": "./src/risk-id.ts",
     "./service-mark": "./src/service-mark.ts",

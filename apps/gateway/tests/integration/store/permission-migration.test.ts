@@ -94,7 +94,7 @@ it('upgrades existing requests and approvals without losing encrypted arguments 
     store.db.exec(UNDO_MISSION_LOGS);
     await store.close();
     store = openStore(options);
-    expect(store.schemaVersion).toBe(50);
+    expect(store.schemaVersion).toBe(51);
     expect(await store.requests.getById(request.id)).toEqual(request);
     expect(await heldArguments(store, request.id)).toEqual({
       marker: 'preserved encrypted content',

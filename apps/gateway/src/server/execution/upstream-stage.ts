@@ -351,6 +351,10 @@ export function createUpstreamStage(deps: UpstreamStageDeps): UpstreamStage {
       agentLabel: call.agent_label,
       credentialCache: deps.credentialCache.scopeFor(resolved.account),
       emitPart: relay.emit,
+      // The owner's labels the classifier read (Gmail's correspondents), at this call.
+      ...(target.account.labels && target.account.labels.length > 0
+        ? { labels: target.account.labels }
+        : {}),
     };
     const hostExecute = deps.hostExecutes?.get(resolved.plugin.id);
     const { holder } = ctx.token;

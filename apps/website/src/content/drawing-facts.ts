@@ -7,6 +7,8 @@
  * committed file no longer matches the catalogs, so a drawing never shows a
  * permission, a row or a limit the catalog has changed.
  */
+import { TRUST_LEVEL_GATES } from '@vaubaan/policy-engine';
+
 import type { PluginInfo } from './plugins';
 
 /** The services the two worked projects use (website spec §2.1). */
@@ -24,6 +26,21 @@ export interface DrawnEntry {
   readonly trusting: string | null;
   readonly autonomous: string | null;
   readonly envs: readonly string[] | null;
+  /**
+   * The labels whose own vector (`vector_overrides`) puts the permission on
+   * another row, with that row and its gates (`gmail[unlabelled].draft-to`);
+   * null when none does.
+   */
+  readonly byLabel: Readonly<Record<string, DrawnRow>> | null;
+}
+
+/** A row and the gate each trust level gives it. */
+export interface DrawnRow {
+  readonly row: number;
+  readonly reason: string | null;
+  readonly careful: string | null;
+  readonly trusting: string | null;
+  readonly autonomous: string | null;
 }
 
 export interface DrawnService {
@@ -46,6 +63,25 @@ export interface DrawingFacts {
     readonly macroActions: number;
   };
   readonly services: Readonly<Record<string, DrawnService>>;
+}
+
+function byLabelOf(
+  risk: PluginInfo['risks'][number] | undefined,
+): Readonly<Record<string, DrawnRow>> | null {
+  const variants = (risk?.envVariants ?? []).filter((v) => v.row !== risk?.row);
+  if (variants.length === 0) return null;
+  return Object.fromEntries(
+    variants.map((v) => [
+      v.env,
+      {
+        row: v.row,
+        reason: v.rowReason,
+        careful: TRUST_LEVEL_GATES.careful[v.row],
+        trusting: TRUST_LEVEL_GATES.trusting[v.row],
+        autonomous: TRUST_LEVEL_GATES.autonomous[v.row],
+      },
+    ]),
+  );
 }
 
 export function drawingFacts(plugins: readonly PluginInfo[]): DrawingFacts {
@@ -71,6 +107,7 @@ export function drawingFacts(plugins: readonly PluginInfo[]): DrawingFacts {
           trusting: e.levels.trusting.gate,
           autonomous: e.levels.autonomous.gate,
           envs: risks.get(e.riskId)?.acceptableInEnvs ?? null,
+          byLabel: byLabelOf(risks.get(e.riskId)),
         })),
       })),
     };

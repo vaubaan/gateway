@@ -20,7 +20,7 @@ import { matches, prepareCatalog, risksTouchedBy } from '@vaubaan/plugin-sdk/tes
 import { parseSlice, type Resource, type RiskEntry, type Slice } from '@vaubaan/plugin-sdk';
 
 import { classifyGmail } from '../../src/classify.ts';
-import { gmailCatalog } from '../../src/index.ts';
+import { EXAMPLE_LABELS, gmailCatalog } from '../../src/index.ts';
 
 // The catalog as the gateway loads it at boot : the loader already enforced
 // the structure, the slice grammar and the macro-actions.
@@ -31,9 +31,6 @@ const mailbox: Resource = {
   ref: 'me@myorg.com',
   displayName: 'me@myorg.com',
   metadata: {
-    internal_domains: ['myorg.com'],
-    allowlist_addresses: ['partner@vendor.com'],
-    allowlist_domains: ['vendor.com'],
     sensitive_labels: ['LEGAL', 'HR'],
     account_email: 'me@myorg.com',
   },
@@ -99,28 +96,21 @@ describe('gmail risk-catalog — structural validation of the loaded catalog', (
     expect(hasFallback, 'catalog must declare a gmail.uncategorized-* fallback').toBe(true);
   });
 
-  test('gmail.draft-to-zone-external-unbounded is never acceptable : kept, deprecated, in no macro-action, and refused by the classifier', () => {
-    // "Never acceptable" cannot be written in the catalog (the loader
-    // refuses `acceptable_in_envs: []`), and a mission may enumerate every
-    // risk id. The guarantee is therefore the classifier's : the draft is
-    // refused before any accepted risk is looked at.
-    const entry = parsedCatalog.risks.find(
-      (r) => r.id === 'gmail.draft-to-zone-external-unbounded',
+  test('read-from, draft-to and send-to are qualified by the correspondents, never by a service label', () => {
+    const qualified = parsedCatalog.risks.filter((r) => r.qualified_by !== undefined);
+    expect(qualified.map((r) => [r.id, r.qualified_by])).toEqual([
+      ['gmail.read-from', 'correspondent'],
+      ['gmail.draft-to', 'correspondent'],
+      ['gmail.send-to', 'correspondent'],
+    ]);
+    for (const entry of qualified) expect(entry.acceptable_in_envs).toBeUndefined();
+    // A draft to anyone not labelled is a permission a mission may grant, no longer refused.
+    const outcome = classifyGmail(
+      'gmail__create_draft',
+      { to: ['stranger@evil.ru'], subject: 's', body: 'b' },
+      [mailbox],
     );
-    expect(entry).toBeDefined();
-    expect(entry!.deprecated).toBe(true);
-    for (const action of parsedCatalog.macro_actions ?? []) {
-      expect(action.entries.map((e) => e.risk_id)).not.toContain(entry!.id);
-    }
-    for (const to of [['stranger@evil.ru'], ['colleague@myorg.com', 'stranger@evil.ru']]) {
-      const outcome = classifyGmail('gmail__create_draft', { to, subject: 's', body: 'b' }, [
-        mailbox,
-      ]);
-      expect(outcome).toEqual({
-        denied:
-          'recipients outside the internal domains and the allowlist: not acceptable for a draft.',
-      });
-    }
+    expect('slices' in outcome).toBe(true);
   });
 
   test('gmail.bulk-label-write is kept, in the tidy macro-action, though no tool can touch it', () => {
@@ -130,7 +120,7 @@ describe('gmail risk-catalog — structural validation of the loaded catalog', (
   });
 
   test('no entry declares a cap the door does not enforce (ADR scope-caps-amplification-axis)', () => {
-    for (const id of ['gmail.bulk-read', 'gmail.read-from-zone-unknown']) {
+    for (const id of ['gmail.bulk-read', 'gmail.read-from']) {
       const entry = parsedCatalog.risks.find((r) => r.id === id);
       expect(entry, id).toBeDefined();
       expect(entry!.caps, id).toBeUndefined();
@@ -193,13 +183,13 @@ function syntheticArgsForTool(tool: string): Array<Record<string, unknown>> {
   switch (tool) {
     case 'gmail__search_threads':
       return [
-        // discriminating `from:` — fires from-zone[automated].
+        // discriminating `from:` on a labelled address — fires from-zone[automated].
         { q: 'from:no-reply@vendor.com' },
         // discriminating `from:` internal.
         { q: 'from:colleague@myorg.com' },
-        // unknown sender → from-zone[unknown].
+        // a sender no label is given to → correspondent[unlabelled].
         { q: 'from:random@random.io' },
-        // not bounded by a positive from: → bulk-marker + from-zone[unknown].
+        // not bounded by a positive from: → bulk-marker + correspondent[unlabelled].
         { q: 'is:unread' },
         { q: 'from:no-reply@vendor.com OR newer_than:3650d' },
         // sensitive label.
@@ -237,7 +227,7 @@ function syntheticArgsForTool(tool: string): Array<Record<string, unknown>> {
 function slicesForTool(tool: string): Slice[] {
   const out: Slice[] = [];
   for (const args of syntheticArgsForTool(tool)) {
-    const result = classifyGmail(tool, args, [mailbox]);
+    const result = classifyGmail(tool, args, [mailbox], { fields: {}, labels: EXAMPLE_LABELS });
     if ('slices' in result) out.push(...result.slices);
   }
   return out;
@@ -276,14 +266,14 @@ describe('gmail risk-catalog — risksTouchedBy sanity checks', () => {
     expect(risksTouchedBy(sl, idx)).toContain('gmail.read-from-zone-automated');
   });
 
-  test('a from-zone[internal].R slice touches gmail.read-from-zone-internal', () => {
-    const sl = parseSlice('gmail.mailbox.from-zone[internal].R');
-    expect(risksTouchedBy(sl, idx)).toContain('gmail.read-from-zone-internal');
+  test('a correspondent[internal].from.R slice touches gmail.read-from', () => {
+    const sl = parseSlice('gmail.mailbox.correspondent[internal].from.R');
+    expect(risksTouchedBy(sl, idx)).toEqual(['gmail.read-from']);
   });
 
-  test('a from-zone[unknown].R slice touches gmail.read-from-zone-unknown', () => {
-    const sl = parseSlice('gmail.mailbox.from-zone[unknown].R');
-    expect(risksTouchedBy(sl, idx)).toContain('gmail.read-from-zone-unknown');
+  test('a correspondent[unlabelled].from.R slice touches gmail.read-from', () => {
+    const sl = parseSlice('gmail.mailbox.correspondent[unlabelled].from.R');
+    expect(risksTouchedBy(sl, idx)).toEqual(['gmail.read-from']);
   });
 
   test('a bulk-marker.R slice touches gmail.bulk-read', () => {
@@ -291,9 +281,9 @@ describe('gmail risk-catalog — risksTouchedBy sanity checks', () => {
     expect(risksTouchedBy(sl, idx)).toContain('gmail.bulk-read');
   });
 
-  test('a to-zone[external-unbounded].W slice touches gmail.draft-to-zone-external-unbounded', () => {
-    const sl = parseSlice('gmail.mailbox.to-zone[external-unbounded].W');
-    expect(risksTouchedBy(sl, idx)).toContain('gmail.draft-to-zone-external-unbounded');
+  test('a correspondent[partners].draft-to.W slice touches gmail.draft-to alone', () => {
+    const sl = parseSlice('gmail.mailbox.correspondent[partners].draft-to.W');
+    expect(risksTouchedBy(sl, idx)).toEqual(['gmail.draft-to']);
   });
 
   test('a sensitive-label[LEGAL].R slice touches gmail.read-sensitive-label', () => {

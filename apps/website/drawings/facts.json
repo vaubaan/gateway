@@ -2,8 +2,8 @@
   "totals": {
     "services": 27,
     "planes": 35,
-    "permissions": 317,
-    "macroActions": 104
+    "permissions": 311,
+    "macroActions": 107
   },
   "services": {
     "github": {
@@ -26,7 +26,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "github.read-meta",
@@ -36,7 +37,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             }
           ]
         },
@@ -53,7 +55,8 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             }
           ]
         },
@@ -70,7 +73,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "github.bulk-file-write",
@@ -80,7 +84,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "github.create-pr",
@@ -90,7 +95,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "github.comment-write",
@@ -100,7 +106,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "github.label-write",
@@ -110,7 +117,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "github.issue-write",
@@ -120,7 +128,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "github.git-push",
@@ -130,7 +139,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "github.force-push",
@@ -140,7 +150,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "github.branch-delete",
@@ -150,7 +161,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             }
           ]
         },
@@ -167,7 +179,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "github.create-release",
@@ -177,7 +190,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "github.delete-release",
@@ -187,7 +201,8 @@
               "careful": null,
               "trusting": "approval",
               "autonomous": "approval",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "github.tag-write",
@@ -197,7 +212,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             }
           ]
         },
@@ -214,7 +230,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "github.branch-protection-write",
@@ -224,7 +241,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             }
           ]
         }
@@ -253,7 +271,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.read-managed-schemas",
@@ -263,7 +282,8 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.storage.object-read",
@@ -273,7 +293,8 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.storage.signed-url-read",
@@ -283,7 +304,8 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.auth.read-users",
@@ -293,7 +315,8 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.functions.read",
@@ -303,7 +326,8 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             }
           ]
         },
@@ -320,7 +344,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.storage.object-write-one",
@@ -330,7 +355,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.storage.bulk-object-write",
@@ -340,7 +366,8 @@
               "careful": null,
               "trusting": "approval",
               "autonomous": "approval",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.auth.user-write-one",
@@ -350,7 +377,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.auth.bulk-user-write",
@@ -360,7 +388,8 @@
               "careful": null,
               "trusting": "approval",
               "autonomous": "approval",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.auth.user-credential-write",
@@ -370,7 +399,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.auth.generate-link",
@@ -380,7 +410,8 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             }
           ]
         },
@@ -397,7 +428,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.policy-write",
@@ -407,7 +439,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.extension-write",
@@ -417,7 +450,8 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.bucket-write",
@@ -427,7 +461,8 @@
               "careful": null,
               "trusting": "approval",
               "autonomous": "approval",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             }
           ]
         },
@@ -444,7 +479,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.functions.deploy",
@@ -454,7 +490,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.function-secret-write",
@@ -464,7 +501,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             }
           ]
         },
@@ -481,7 +519,8 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.branch-delete",
@@ -491,7 +530,8 @@
               "careful": null,
               "trusting": "approval",
               "autonomous": "approval",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.branch-reset",
@@ -501,7 +541,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.storage-config-write",
@@ -511,7 +552,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.sso-provider-write",
@@ -521,7 +563,8 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.third-party-auth-write",
@@ -531,7 +574,8 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "supabase.auth-config-write",
@@ -541,7 +585,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             }
           ]
         }
@@ -549,7 +594,7 @@
     },
     "gmail": {
       "name": "Gmail",
-      "permissions": 19,
+      "permissions": 13,
       "planes": [
         "mailbox"
       ],
@@ -557,7 +602,7 @@
         {
           "id": "search",
           "label": "Search the mail",
-          "description": "Read the structure, the threads and the messages, whoever sent them.",
+          "description": "Search, list the threads and read drafts and automated notifications.",
           "entries": [
             {
               "id": "gmail.read-mailbox",
@@ -567,7 +612,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "gmail.read-from-zone-automated",
@@ -577,37 +623,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
-            },
-            {
-              "id": "gmail.read-from-zone-internal",
-              "row": 1,
-              "reason": null,
-              "quota": 500,
-              "careful": "auto",
-              "trusting": "auto",
-              "autonomous": "auto",
-              "envs": null
-            },
-            {
-              "id": "gmail.read-from-zone-known-external",
-              "row": 1,
-              "reason": null,
-              "quota": 500,
-              "careful": "auto",
-              "trusting": "auto",
-              "autonomous": "auto",
-              "envs": null
-            },
-            {
-              "id": "gmail.read-from-zone-unknown",
-              "row": 1,
-              "reason": null,
-              "quota": 200,
-              "careful": "auto",
-              "trusting": "auto",
-              "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "gmail.read-drafts",
@@ -617,7 +634,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "gmail.read-sensitive-label",
@@ -627,7 +645,8 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "gmail.bulk-read",
@@ -637,25 +656,34 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             }
           ]
         },
         {
-          "id": "draft",
-          "label": "Draft",
-          "description": "Write and edit drafts. Nothing leaves.",
+          "id": "read",
+          "label": "Read",
+          "description": "Read the mail of these correspondents.",
           "entries": [
             {
-              "id": "gmail.draft-write",
+              "id": "gmail.read-from",
               "row": 1,
               "reason": null,
-              "quota": 300,
+              "quota": 500,
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
-            },
+              "envs": null,
+              "byLabel": null
+            }
+          ]
+        },
+        {
+          "id": "draft-self",
+          "label": "Draft to yourself",
+          "description": "Write drafts to the mailbox itself. Nothing leaves.",
+          "entries": [
             {
               "id": "gmail.draft-to-zone-self",
               "row": 1,
@@ -664,34 +692,41 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
-            },
+              "envs": null,
+              "byLabel": null
+            }
+          ]
+        },
+        {
+          "id": "draft",
+          "label": "Draft",
+          "description": "Write drafts to these correspondents. Nothing leaves.",
+          "entries": [
             {
-              "id": "gmail.draft-to-zone-internal",
+              "id": "gmail.draft-to",
               "row": 1,
               "reason": null,
               "quota": 200,
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
-            },
-            {
-              "id": "gmail.draft-to-zone-allowlist",
-              "row": 1,
-              "reason": null,
-              "quota": 100,
-              "careful": "auto",
-              "trusting": "auto",
-              "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": {
+                "unlabelled": {
+                  "row": 2,
+                  "reason": "secret-data",
+                  "careful": "approval",
+                  "trusting": "auto",
+                  "autonomous": "auto"
+                }
+              }
             }
           ]
         },
         {
-          "id": "send",
-          "label": "Send",
-          "description": "Send a message or a draft. Nothing can call it back.",
+          "id": "send-self",
+          "label": "Send to yourself",
+          "description": "Send a message to the mailbox itself.",
           "entries": [
             {
               "id": "gmail.send-to-zone-self",
@@ -701,37 +736,26 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
-            },
+              "envs": null,
+              "byLabel": null
+            }
+          ]
+        },
+        {
+          "id": "send",
+          "label": "Send",
+          "description": "Send to these correspondents. Nothing can call it back.",
+          "entries": [
             {
-              "id": "gmail.send-to-zone-internal",
-              "row": 3,
-              "reason": "costly-to-undo",
-              "quota": 20,
-              "careful": "approval",
-              "trusting": "approval",
-              "autonomous": "auto",
-              "envs": null
-            },
-            {
-              "id": "gmail.send-to-zone-allowlist",
+              "id": "gmail.send-to",
               "row": 4,
               "reason": "irreversible",
               "quota": 20,
               "careful": null,
               "trusting": "approval",
               "autonomous": "approval",
-              "envs": null
-            },
-            {
-              "id": "gmail.send-to-zone-external",
-              "row": 4,
-              "reason": "irreversible",
-              "quota": 10,
-              "careful": null,
-              "trusting": "approval",
-              "autonomous": "approval",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             }
           ]
         },
@@ -748,7 +772,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "gmail.label-create",
@@ -758,7 +783,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "gmail.bulk-label-write",
@@ -768,7 +794,8 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             }
           ]
         }
@@ -794,7 +821,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "notion.query-databases",
@@ -804,7 +832,8 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "notion.read-comments",
@@ -814,7 +843,8 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             }
           ]
         },
@@ -831,7 +861,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "notion.comment-edit",
@@ -841,7 +872,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             }
           ]
         },
@@ -858,7 +890,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "notion.page-update",
@@ -868,7 +901,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "notion.database-create",
@@ -878,7 +912,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "notion.entry-create",
@@ -888,7 +923,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             }
           ]
         },
@@ -905,7 +941,8 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "notion.page-trash",
@@ -915,7 +952,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "notion.page-restore",
@@ -925,7 +963,8 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "notion.database-update",
@@ -935,7 +974,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             }
           ]
         }
@@ -961,7 +1001,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "google-calendar.event-read",
@@ -971,7 +1012,8 @@
               "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "google-calendar.free-busy-read",
@@ -981,7 +1023,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             }
           ]
         },
@@ -998,7 +1041,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "google-calendar.event-change",
@@ -1008,7 +1052,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "google-calendar.event-delete",
@@ -1018,7 +1063,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "google-calendar.event-respond",
@@ -1028,7 +1074,8 @@
               "careful": "auto",
               "trusting": "auto",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             }
           ]
         },
@@ -1045,7 +1092,8 @@
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "google-calendar.invite-external",
@@ -1055,7 +1103,8 @@
               "careful": null,
               "trusting": "approval",
               "autonomous": "approval",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             },
             {
               "id": "google-calendar.notify-guests",
@@ -1065,7 +1114,8 @@
               "careful": null,
               "trusting": "approval",
               "autonomous": "approval",
-              "envs": null
+              "envs": null,
+              "byLabel": null
             }
           ]
         }

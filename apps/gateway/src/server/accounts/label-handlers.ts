@@ -4,9 +4,9 @@
  * handlers under `src/app/api/accounts/[id]/labels|rules` are one-line adapters.
  *
  *   GET    /api/accounts/<id>/labels               the labels and rules, what each touches
- *   POST   /api/accounts/<id>/labels               { name, level?, pattern?, items? }
+ *   POST   /api/accounts/<id>/labels               { name, level?, pattern?, items?, identifiers? }
  *   GET    /api/accounts/<id>/labels/<labelId>     what a label touches today
- *   PATCH  /api/accounts/<id>/labels/<labelId>     { name?, pattern?, items? }
+ *   PATCH  /api/accounts/<id>/labels/<labelId>     { name?, pattern?, items?, identifiers? }
  *   DELETE /api/accounts/<id>/labels/<labelId>
  *   POST   /api/accounts/<id>/rules                { labels, confirm? }: 409 `rule-breaks`
  *                                                  with the missions it breaks, unless confirm
@@ -78,18 +78,21 @@ function stringList(value: unknown): string[] | null {
 
 /** A label body, or `null` when a field has the wrong type. */
 function labelInputOf(body: Record<string, unknown>, partial: boolean): Partial<LabelInput> | null {
-  const { name, level, pattern, items } = body;
+  const { name, level, pattern, items, identifiers } = body;
   if (name !== undefined && typeof name !== 'string') return null;
   if (!partial && typeof name !== 'string') return null;
   if (level !== undefined && typeof level !== 'string') return null;
   if (pattern !== undefined && pattern !== null && typeof pattern !== 'string') return null;
   const list = items === undefined ? undefined : stringList(items);
   if (list === null) return null;
+  const given = identifiers === undefined ? undefined : stringList(identifiers);
+  if (given === null) return null;
   return {
     ...(name !== undefined ? { name } : {}),
     ...(level !== undefined ? { level } : {}),
     ...(pattern !== undefined ? { pattern } : {}),
     ...(list !== undefined ? { items: list } : {}),
+    ...(given !== undefined ? { identifiers: given } : {}),
   };
 }
 

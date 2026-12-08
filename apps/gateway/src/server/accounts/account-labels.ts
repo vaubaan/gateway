@@ -16,12 +16,17 @@
  */
 import type { PathsDeclaration, PathSuggestion } from '@vaubaan/plugin-sdk';
 
+import { parseRiskId } from '@vaubaan/shared/risk-id';
+
 import {
   brokenRules,
+  LABEL_IDENTIFIERS_MAX,
   LABEL_NAME_RE,
   LABEL_PATTERN_MAX,
   labelsReadBack,
   labelWord,
+  NOT_LABELLED,
+  QUALIFIER_LABEL_NAME_RE,
   ruleSentence,
   type LabelPatternTarget,
 } from '../../lib/labels/labels';
@@ -64,11 +69,15 @@ export interface LabelView {
   readonly pattern: { readonly glob: string; readonly on: LabelPatternTarget } | null;
   /** The items given it by hand (or by discovery). */
   readonly by_hand: readonly string[];
+  /** At a level whose items are never listed (Gmail's correspondents): the identifiers given it by hand. */
+  readonly identifiers: readonly string[];
+  /** Its level qualifies permissions: a mission's lines name it, no item carries it. */
+  readonly qualifies: boolean;
   /** Every item that carries it now: by hand, by discovery, by pattern. */
   readonly items: readonly LabelledItemView[];
   /** The editor's read-back: "customer = web, by hand". */
   readonly read_back: string;
-  /** The missions that hold it now and later. */
+  /** The missions that hold it now and later, or whose permissions name it. */
   readonly held_by: readonly MissionRef[];
 }
 
@@ -105,6 +114,8 @@ export interface LabelInput {
   readonly level?: string;
   readonly pattern?: string | null;
   readonly items?: readonly string[];
+  /** At a level whose items are never listed: the identifiers given it by hand. */
+  readonly identifiers?: readonly string[];
 }
 
 /** A rule as the owner writes it: the labels it keeps apart, by name. */
@@ -133,8 +144,25 @@ export function declaredServiceLabels(paths: PathsDeclaration | null): DeclaredS
   }));
 }
 
+function hasControl(value: string): boolean {
+  return [...value].some((c) => c.charCodeAt(0) < 0x20);
+}
+
 function invalid(problem: string): ConnectError {
   return new ConnectError('invalid-input', problem);
+}
+
+/** The longest identifier given a label by hand (an e-mail address is at most 254). */
+const IDENTIFIER_MAX = 254;
+
+/** "partners = *@vendor.com and 3 by hand": a label of a level whose items are never listed. */
+function qualifierReadBack(label: AccountLabelRecord): string {
+  const count = (label.identifiers ?? []).length;
+  const how = [
+    ...(label.pattern ? [label.pattern.glob] : []),
+    ...(count > 0 || !label.pattern ? [`${count} by hand`] : []),
+  ].join(' and ');
+  return `${label.name} = ${how}`;
 }
 
 /** "customer = web, api, by hand" / "staging = names matching *-staging". */
@@ -200,10 +228,14 @@ export class AccountLabels {
         `labels of your own go on ${paths.userLabels.map((u) => u.level).join(', ') || 'no level'} for this service`,
       );
     }
-    const name = this.checkName(input.name, paths);
+    const name = this.checkName(input.name, paths, undefined, where);
     const pattern = this.checkPattern(input.pattern ?? null, where);
     const items = input.items ?? [];
     if (items.length > 0 && !where.byHand) throw invalid(`a ${level} is labelled by pattern only`);
+    if (items.length > 0 && where.qualifies === true) {
+      throw invalid(`a ${level} is never listed: give the label to identifiers by hand`);
+    }
+    const identifiers = this.checkIdentifiers(input.identifiers ?? [], where);
     const created = await this.write(() =>
       this.deps.store.labels.createUserLabel({
         accountId: account.id,
@@ -211,6 +243,7 @@ export class AccountLabels {
         name,
         pattern,
         itemIds: items,
+        identifiers,
       }),
     );
     await this.auditLabel(actor, account, null, created);
@@ -228,7 +261,11 @@ export class AccountLabels {
     const before = await this.deps.store.labels.getLabel(account.id, labelId);
     if (!before) throw new ConnectError('not-found');
     const where = paths.userLabels.find((u) => u.level === before.level);
-    const name = input.name === undefined ? undefined : this.checkName(input.name, paths, before);
+    const name =
+      input.name === undefined ? undefined : this.checkName(input.name, paths, before, where);
+    if (name !== undefined && name !== before.name) {
+      await this.refuseWhileNamed(account, before, 'rename');
+    }
     const pattern =
       input.pattern === undefined
         ? undefined
@@ -238,11 +275,19 @@ export class AccountLabels {
     if (input.items !== undefined && input.items.length > 0 && where?.byHand === false) {
       throw invalid(`a ${before.level} is labelled by pattern only`);
     }
+    if (input.items !== undefined && input.items.length > 0 && where?.qualifies === true) {
+      throw invalid(`a ${before.level} is never listed: give the label to identifiers by hand`);
+    }
+    const identifiers =
+      input.identifiers === undefined || !where
+        ? undefined
+        : this.checkIdentifiers(input.identifiers, where);
     const after = await this.write(() =>
       this.deps.store.labels.updateUserLabel(account.id, labelId, {
         ...(name !== undefined ? { name } : {}),
         ...(pattern !== undefined ? { pattern } : {}),
         ...(input.items !== undefined ? { itemIds: input.items } : {}),
+        ...(identifiers !== undefined ? { identifiers } : {}),
       }),
     );
     await this.auditLabel(actor, account, before, after);
@@ -253,6 +298,7 @@ export class AccountLabels {
     const account = await this.requireWritable(actor, accountId);
     const before = await this.deps.store.labels.getLabel(account.id, labelId);
     if (!before) throw new ConnectError('not-found');
+    await this.refuseWhileNamed(account, before, 'delete');
     await this.write(() => this.deps.store.labels.deleteUserLabel(account.id, labelId));
     await this.auditLabel(actor, account, before, null);
   }
@@ -398,6 +444,8 @@ export class AccountLabels {
       this.declarationOf(account.service)?.serviceLabels?.find((s) => s.name === label.name)
         ?.effect ?? null;
     const holders = await this.deps.store.labels.holdersOf(label.id);
+    const qualifies = this.qualifies(account, label.level);
+    const naming = qualifies ? await this.missionsNaming(account, label.name) : [];
     return {
       id: label.id,
       name: label.name,
@@ -408,9 +456,14 @@ export class AccountLabels {
       effect: label.kind === 'service' ? effect : null,
       pattern: label.pattern,
       by_hand: label.itemIds,
-      items,
-      read_back: readBack(label, items),
-      held_by: await this.missionRefs(holders.map((h) => h.missionId)),
+      identifiers: label.identifiers ?? [],
+      qualifies,
+      items: qualifies ? [] : items,
+      read_back: qualifies ? qualifierReadBack(label) : readBack(label, items),
+      held_by: [
+        ...(await this.missionRefs(holders.map((h) => h.missionId))),
+        ...naming.filter((m) => !holders.some((h) => h.missionId === m.id)),
+      ],
     };
   }
 
@@ -475,15 +528,88 @@ export class AccountLabels {
     return paths;
   }
 
+  /** Whether the labels of `level` qualify permissions (`UserLabelLevel.qualifies`). */
+  private qualifies(account: Pick<AccountRecord, 'service'>, level: string): boolean {
+    const paths = this.declarationOf(account.service);
+    return paths?.userLabels.some((u) => u.level === level && u.qualifies === true) ?? false;
+  }
+
+  /**
+   * The running missions of the account whose permissions name the label
+   * (`gmail[partners].send-to`): a label of a level that qualifies permissions.
+   */
+  private async missionsNaming(account: AccountRecord, name: string): Promise<MissionRef[]> {
+    const missions = await this.deps.store.missions.listForAccount(account.id);
+    return missions
+      .filter((mission) => mission.status !== 'revoked')
+      .filter((mission) => {
+        const held = mission.accounts.find((c) => c.accountId === account.id);
+        const ids = new Set(held?.holdings.map((h) => h.id) ?? []);
+        return mission.policy.some(
+          (line) => ids.has(line.holdingId) && parseRiskId(line.riskId)?.env === name,
+        );
+      })
+      .map((mission) => ({ id: mission.id, name: mission.name }));
+  }
+
+  /** A label a mission's permissions name keeps its name until those missions change. */
+  private async refuseWhileNamed(
+    account: AccountRecord,
+    label: AccountLabelRecord,
+    what: 'rename' | 'delete',
+  ): Promise<void> {
+    if (!this.qualifies(account, label.level)) return;
+    const naming = await this.missionsNaming(account, label.name);
+    if (naming.length === 0) return;
+    throw invalid(
+      `the permissions of ${naming.map((m) => `"${m.name}"`).join(', ')} are written with "${label.name}": change ${naming.length === 1 ? 'that mission' : 'those missions'} before you ${what} the label`,
+    );
+  }
+
+  /** The identifiers given a label by hand: lowercased, once each, only where the level is never listed. */
+  private checkIdentifiers(
+    raw: readonly string[],
+    where: PathsDeclaration['userLabels'][number],
+  ): string[] {
+    const identifiers = [...new Set(raw.map((value) => value.trim().toLowerCase()))].filter(
+      (value) => value !== '',
+    );
+    if (identifiers.length === 0) return [];
+    if (where.qualifies !== true) {
+      throw invalid(`a ${where.level} is listed: tick its items instead`);
+    }
+    if (!where.byHand) throw invalid(`a ${where.level} is labelled by pattern only`);
+    if (identifiers.length > LABEL_IDENTIFIERS_MAX) {
+      throw invalid(`at most ${LABEL_IDENTIFIERS_MAX} given by hand to one label`);
+    }
+    for (const value of identifiers) {
+      if (value.length > IDENTIFIER_MAX || /[\s,*]/.test(value) || hasControl(value)) {
+        throw invalid(
+          `"${value.slice(0, 60)}" is not one identifier: no space, comma or star, at most ${IDENTIFIER_MAX} characters`,
+        );
+      }
+    }
+    return identifiers;
+  }
+
   private checkName(
     raw: string,
     paths: PathsDeclaration,
     self?: Pick<AccountLabelRecord, 'name'>,
+    where?: PathsDeclaration['userLabels'][number],
   ): string {
     const name = raw.trim().toLowerCase();
     if (!LABEL_NAME_RE.test(name)) {
       throw invalid(
         'a label is 1 to 40 lowercase letters, digits, dashes or underscores, starting with a letter or a digit',
+      );
+    }
+    if (
+      where?.qualifies === true &&
+      (!QUALIFIER_LABEL_NAME_RE.test(name) || name === NOT_LABELLED)
+    ) {
+      throw invalid(
+        `a label of ${where.level}s names permissions: lowercase letters, digits and dashes, starting with a letter, and never "${NOT_LABELLED}"`,
       );
     }
     if (name !== self?.name && (paths.serviceLabels ?? []).some((label) => label.name === name)) {
@@ -499,7 +625,7 @@ export class AccountLabels {
     const glob = raw?.trim() ?? '';
     if (glob === '') return null;
     if (!where.pattern) throw invalid(`a ${where.level} is labelled by hand only`);
-    if (glob.length > LABEL_PATTERN_MAX || [...glob].some((c) => c.charCodeAt(0) < 0x20)) {
+    if (glob.length > LABEL_PATTERN_MAX || hasControl(glob)) {
       throw invalid(
         `a pattern is at most ${LABEL_PATTERN_MAX} characters, without control characters`,
       );

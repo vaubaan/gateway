@@ -51,6 +51,7 @@ import {
 import type { MissionOnAccount } from '@/server/missions/mission-service';
 import type { AccountResourceRecord } from '@/server/store';
 
+import { qualifierLine } from './labels/labels-model';
 import styles from '../accounts.styles';
 
 /** The query parameters that unfold one row of the list. */
@@ -228,6 +229,15 @@ function ReadBack({
           {LABEL_WORDS.changeTheRules}
         </Link>
       </p>
+      {labels.user_label_levels.some((level) => level.qualifies === true) && (
+        <p className={styles.readBackLine} data-testid="labels-who">
+          {LABEL_WORDS.who}:{' '}
+          {qualifierLine(labels.labels, {
+            notLabelled: LABEL_WORDS.notLabelled,
+            anyoneElse: LABEL_WORDS.anyoneElse,
+          })}
+        </p>
+      )}
       {fromService.length > 0 && (
         <p className={styles.readBackLine} data-testid="service-labels">
           {LABEL_WORDS.fromService(serviceName)}{' '}
@@ -271,7 +281,10 @@ export function ItemsSection({
   const reachable = items.filter((item) => item.staleSince === null && !selfRefs.has(item.ref));
   const kinds = new Map((labels?.labels ?? []).map((label) => [label.name, label] as const));
   const everyItem = onEveryItem(labels);
-  const byHand = (labels?.user_label_levels ?? []).some((level) => level.byHand);
+  // A level whose items are never listed (Gmail's correspondents) gives no item a label.
+  const byHand = (labels?.user_label_levels ?? []).some(
+    (level) => level.byHand && level.qualifies !== true,
+  );
   const anchor = `#${ITEMS_ANCHOR}`;
 
   const labelCell = (item: AccountResourceRecord) => {

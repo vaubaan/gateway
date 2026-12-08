@@ -39,7 +39,14 @@ const CATALOG_KEYS = new Set([
   'catalog_date',
 ]);
 const CATALOG_KEYS_AND_RETIRED: ReadonlySet<string> = new Set([...CATALOG_KEYS, 'presets']);
-const MACRO_ACTION_KEYS = new Set(['id', 'label', 'description', 'narrative', 'entries']);
+const MACRO_ACTION_KEYS = new Set([
+  'id',
+  'label',
+  'description',
+  'narrative',
+  'per_label',
+  'entries',
+]);
 /** Spec gateway-risk-model §4.6: a narrative is at most 600 characters. */
 export const NARRATIVE_MAX_LENGTH = 600;
 const MACRO_ENTRY_KEYS = new Set(['risk_id', 'quota', 'rate_limit']);
@@ -198,11 +205,30 @@ function macroActionFrom(raw: unknown, ctx: ParseContext): MacroAction | undefin
   const label = requireString(raw, 'label', own);
   const description = requireString(raw, 'description', own);
   const narrative = narrativeFrom(raw, own);
+  const perLabel = perLabelFrom(raw, own);
   const entries = macroEntriesFrom(raw.entries, child(own, 'entries'));
   if (!own.commit() || !id || !label || !description) return undefined;
-  return narrative === undefined
-    ? { id, label, description, entries }
-    : { id, label, description, narrative, entries };
+  return {
+    id,
+    label,
+    description,
+    ...(narrative === undefined ? {} : { narrative }),
+    ...(perLabel === undefined ? {} : { per_label: perLabel }),
+    entries,
+  };
+}
+
+/** The optional name per label (SDK 3.3.0): absent, or a string holding `{label}` once. */
+function perLabelFrom(raw: Rec, ctx: ParseContext): string | undefined {
+  if (raw.per_label === undefined) return undefined;
+  const value = raw.per_label;
+  if (typeof value !== 'string' || value.split('{label}').length !== 2) {
+    ctx.issues.push(
+      `${ctx.at}.per_label: expected a name holding '{label}' once ('Draft to {label}')`,
+    );
+    return undefined;
+  }
+  return value;
 }
 
 /** The optional narrative: absent, or a non-empty string of at most 600 characters (spec §15). */

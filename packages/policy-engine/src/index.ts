@@ -43,6 +43,13 @@ export {
 } from './qualify.ts';
 export type { EnvDeriver, EnvResolver } from './qualify.ts';
 export {
+  hasQualifiedEntries,
+  NOT_LABELLED_WORDS,
+  perLabelMacroActionId,
+  withQualifierLabels,
+} from './qualifier-labels.ts';
+export type { QualifierLabelsOf } from './qualifier-labels.ts';
+export {
   ANYTHING_ELSE_BASE_BUDGET,
   ANYTHING_ELSE_MACRO_ACTION,
   budgetAtTrustLevel,

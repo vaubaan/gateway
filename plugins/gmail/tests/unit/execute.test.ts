@@ -30,7 +30,7 @@ const mailbox: Resource = {
   service: 'gmail',
   ref: MAILBOX,
   displayName: MAILBOX,
-  metadata: { internal_domains: ['myorg.com'], account_email: MAILBOX, sensitive_labels: ['HR'] },
+  metadata: { account_email: MAILBOX, sensitive_labels: ['HR'] },
 };
 
 // Two threads : T1 (two messages), T2 (one).
@@ -405,12 +405,18 @@ describe('label and unlabel', () => {
 });
 
 describe('the mission’s mailbox and the credential', () => {
-  test('describe_zones answers from the resource, without any account', async () => {
+  test('describe_zones answers from the resource and the labels, without any account', async () => {
     const t = seeded();
-    const r = await run(t, 'gmail__describe_zones', {});
-    expect(body(r)).toMatchObject({
+    const labels = [
+      { name: 'internal', level: 'correspondent', pattern: '*@myorg.com', identifiers: [] },
+      { name: 'other', level: 'mailbox', pattern: null, identifiers: [] },
+    ];
+    const r = await run(t, 'gmail__describe_zones', {}, { ...ctx(), labels });
+    expect(body(r)).toEqual({
       mailbox: MAILBOX,
-      zones: { internal_domains: ['myorg.com'], sensitive_labels: ['HR'] },
+      sensitive_labels: ['HR'],
+      correspondents: [{ label: 'internal', pattern: '*@myorg.com', addresses: [] }],
+      not_labelled: 'unlabelled',
     });
     expect(t.calls).toEqual([]);
   });

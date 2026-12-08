@@ -8,7 +8,8 @@
  * send over SMTP (`execute.ts`, ADR gmail-over-imap-with-an-app-password) —
  * thirteen that read (attachments included), draft, send, label and create
  * labels, plus one synthetic Vaubaan tool, `gmail__describe_zones`, which
- * returns the mailbox zoning configuration without any upstream call.
+ * returns the owner's labels of the correspondents and the sensitive labels
+ * without any upstream call.
  *
  * Argument names are the ones the classifier reads (`q`, `id`,
  * `thread_id`, `message_id`, `part`, `label`, `name`, `to` / `cc` / `bcc`), and execute reads
@@ -51,13 +52,13 @@ export const gmailClassifiedToolDeclarations: readonly McpToolDeclaration[] = [
   {
     name: TOOL.describeZones,
     description:
-      'Return the zoning configuration of the mailbox (internal domains, allowlists, sensitive labels) so the agent knows which risks a read or draft will trigger. Synthetic Vaubaan tool ; no upstream call.',
+      "Return the owner's labels of the correspondents (each with its address pattern and the addresses given it by hand) and the sensitive labels, so the agent knows which permission a read, a draft or a send will need: each is granted per label, and `unlabelled` stands for anyone no label is given to. Synthetic Vaubaan tool ; no upstream call.",
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: TOOL.searchThreads,
     description:
-      'Search threads with a Gmail query (`from:`, `to:`, `label:`, `newer_than:`…). Only a plain conjunction holding a `from:<full address>` clause is a bounded read ; an `OR`, a grouping, a quoted phrase or a query without such a clause is a bulk read from unknown senders.',
+      'Search threads with a Gmail query (`from:`, `to:`, `label:`, `newer_than:`…). Only a plain conjunction holding a `from:<full address>` clause is a bounded read ; an `OR`, a grouping, a quoted phrase or a query without such a clause is a bulk read from senders no label is given to.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -111,7 +112,7 @@ export const gmailClassifiedToolDeclarations: readonly McpToolDeclaration[] = [
   {
     name: TOOL.createDraft,
     description:
-      'Create a plain-text draft in the Drafts folder; it is never sent. The risk depends on the recipients : self, internal or allowlisted. A recipient outside the internal domains and the allowlists refuses the draft.',
+      'Create a plain-text draft in the Drafts folder; it is never sent. It needs the permission of each label among the recipients (the labels the owner gives the correspondents, `unlabelled` for anyone else) ; to the mailbox alone, a draft to yourself.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -127,7 +128,7 @@ export const gmailClassifiedToolDeclarations: readonly McpToolDeclaration[] = [
   {
     name: TOOL.sendMessage,
     description:
-      'Send a plain-text message over SMTP, from the mailbox; it cannot be called back. The risk depends on the recipients : self, internal, allowlisted or external (the worst recipient wins). 1 to 100 recipients. Gmail files the copy in Sent.',
+      'Send a plain-text message over SMTP, from the mailbox; it cannot be called back. It needs the permission of each label among the recipients (the labels the owner gives the correspondents, `unlabelled` for anyone else) ; to the mailbox alone, a send to yourself. 1 to 100 recipients. Gmail files the copy in Sent.',
     inputSchema: {
       type: 'object',
       properties: {

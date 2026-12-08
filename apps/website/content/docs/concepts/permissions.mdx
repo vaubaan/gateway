@@ -3,7 +3,7 @@ title: How a permission is decided
 description: How Vaubaan Gateway turns an agent's call into named permissions, sorts each by how hard it is to repair, and lets a trust level decide which run freely, ask you first or are left out — worked on a developer's and a consultant's missions.
 ---
 
-A permission is one named thing an agent may do at one service, such as `github.create-pr` or `gmail.send-to-zone-external`; Vaubaan Gateway decides every call by the permissions it needs, and you decide which of them a mission holds, which run freely and which ask you first.
+A permission is one named thing an agent may do at one service, such as `github.create-pr` or `gmail[partners].send-to`; Vaubaan Gateway decides every call by the permissions it needs, and you decide which of them a mission holds, which run freely and which ask you first.
 
 This page explains how that works, on two projects used across these docs:
 
@@ -14,7 +14,7 @@ Every permission named here is a real one; each service's full list is on its [p
 
 ## A call becomes permissions
 
-The agent never names a permission. It calls a tool, say `supabase__apply_migration` on the staging project, or `gmail__send_message` to a client. The service's plugin reads the call and says what it touches (this migration writes the schema of that project; this message goes to an address outside the company). The gateway then looks up which permissions of the service's catalog that touches, and checks them against the mission:
+The agent never names a permission. It calls a tool, say `supabase__apply_migration` on the staging project, or `gmail__send_message` to a client. The service's plugin reads the call and says what it touches (this migration writes the schema of that project; this message goes to an address you labelled `partners`). The gateway then looks up which permissions of the service's catalog that touches, and checks them against the mission:
 
 - the mission holds **every one**: the call goes on to its limits and to "ask me first";
 - it lacks **any one**: the call is refused with `risk-not-accepted`, nothing runs, and the agent learns which permissions were missing.
@@ -27,24 +27,24 @@ Each permission of a catalog carries five facts, chosen by the plugin's author a
 
 The facts are never added up or scored. They sort the permission into one of four rows, by how hard a mistake would be to repair, and the first fact that answers is the reason printed beside it:
 
-| Row                       | Developer: GitHub, Supabase                                                                | Consultant: Gmail, Notion, Google Calendar                                                          |
-| ------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| 4. Cannot be repaired     | `github.delete-release`, `supabase.storage.bulk-object-write` (irreversible)               | `gmail.send-to-zone-external`, `google-calendar.invite-external` (irreversible)                     |
-| 3. Repairable, at a price | `github.merge-protected`, `github.force-push`, `supabase.migration-write` (costly to undo) | `gmail.send-to-zone-internal`, `notion.page-trash`, `google-calendar.event-change` (costly to undo) |
-| 2. Worth a look           | `github.search-global` (whole account), `supabase.auth.read-users` (personal data)         | `notion.query-databases`, `google-calendar.event-read` (personal data), `gmail.bulk-read` (in bulk) |
-| 1. Harmless               | `github.read-code`, `github.create-pr`, `supabase.read-data`                               | `gmail.draft-write`, `notion.page-create`, `google-calendar.free-busy-read`                         |
+| Row                       | Developer: GitHub, Supabase                                                                | Consultant: Gmail, Notion, Google Calendar                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| 4. Cannot be repaired     | `github.delete-release`, `supabase.storage.bulk-object-write` (irreversible)               | `gmail[partners].send-to`, `google-calendar.invite-external` (irreversible)                                           |
+| 3. Repairable, at a price | `github.merge-protected`, `github.force-push`, `supabase.migration-write` (costly to undo) | `notion.page-trash`, `google-calendar.event-change` (costly to undo)                                                  |
+| 2. Worth a look           | `github.search-global` (whole account), `supabase.auth.read-users` (personal data)         | `gmail[unlabelled].draft-to` (secret data), `google-calendar.event-read` (personal data), `gmail.bulk-read` (in bulk) |
+| 1. Harmless               | `github.read-code`, `github.create-pr`, `supabase.read-data`                               | `gmail[partners].draft-to`, `notion.page-create`, `google-calendar.free-busy-read`                                    |
 
-A sent mail cannot be unsent: sending outside the company is row 4, while writing the draft is row 1. A merge into `main` can be reverted, at the price of a revert and whatever ran on it in between: row 3. Reading the events of a calendar shows who meets whom: row 2, worth a look, not because it breaks anything but because of what it reveals.
+A sent mail cannot be unsent: sending to anyone but yourself is row 4, while writing the draft to `partners` is row 1. A draft to anyone not labelled is row 2: it reaches nobody yet, but it is how an injected instruction prepares a leak. A merge into `main` can be reverted, at the price of a revert and whatever ran on it in between: row 3. Reading the events of a calendar shows who meets whom: row 2, worth a look, not because it breaks anything but because of what it reveals.
 
 The full rule, every reason and its row: [rows by trust level](/docs/reference/trust-levels#how-a-permission-gets-its-row).
 
 ## Macro-actions are the service's verbs
 
-Nobody ticks forty permissions one by one. Each catalog groups its permissions into three to six **macro-actions**, named the way people who use the service talk about it, each permission in exactly one, each with base limits:
+Nobody ticks forty permissions one by one. Each catalog groups its permissions into three to seven **macro-actions**, named the way people who use the service talk about it, each permission in exactly one, each with base limits:
 
 - GitHub: Read, Search everywhere, Propose, Ship, Administer.
 - Supabase: Query, Change data, Change the schema, Ship functions, Administer.
-- Gmail: Search the mail, Draft, Send, Tidy.
+- Gmail: Search the mail, Read, Draft to yourself, Draft, Send to yourself, Send, Tidy. Read, Draft and Send are offered once per label of your correspondents: "Send to partners".
 - Notion: Read, Comment, Write, Reorganize.
 - Google Calendar: Read the agenda, Schedule, Invite.
 
@@ -64,7 +64,7 @@ No level lets a permission that cannot be repaired run freely. The matrix, gener
 
 **The developer** ticks GitHub "Propose" at Careful. Creating a branch, pushing to it, opening a pull request and commenting are row 1: they run freely. `github.force-push` and `github.branch-delete` are row 3: each asks first. Ticking "Ship" at Careful as well, the merge into `main` and the release ask first, and `github.delete-release` is left out. On Supabase, "Change the schema" at Trusting makes every migration ask first; holding the projects labelled `staging` at Autonomous beside those labelled `prod` at Trusting, migrations on staging run freely within their limits while production ones still ask.
 
-**The consultant** ticks Gmail "Draft" at Careful: every draft runs freely, since a draft reaches nobody. "Send" at Careful lets the assistant mail the consultant's own address, asks first for a colleague, and leaves sending to clients out entirely; at Trusting, sending to a client asks first, each time. Notion "Read" at Careful reads pages freely but asks before querying a database of contacts; at Trusting it runs freely. Google Calendar "Read the agenda" at Careful asks before reading events, since they are personal data; free/busy runs freely.
+**The consultant** ticks Gmail "Draft to partners" at Careful: those drafts run freely, since a draft reaches nobody. "Draft to anyone not labelled" at Careful asks first. "Send to yourself" at Careful lets the assistant mail the consultant's own address freely. "Send to partners" at Careful is left out entirely, since a sent mail cannot be called back; at Trusting, it asks first, each time. Notion "Read" at Careful reads pages freely but asks before querying a database of contacts; at Trusting it runs freely. Google Calendar "Read the agenda" at Careful asks before reading events, since they are personal data; free/busy runs freely.
 
 The trust level only pre-fills. Under **Advanced**, every permission of the mission stays editable before you create it: its limit, its rate, runs freely or ask me first. The mission keeps the lines you saw, not the level.
 
@@ -72,7 +72,7 @@ The trust level only pre-fills. Under **Advanced**, every permission of the miss
 
 A mission sets its trust levels **per label** it holds. The developer labels the Supabase projects `staging` and `prod` and holds both in one mission: "Change the schema" at Autonomous on `staging`, at Careful on `prod`. `supabase.migration-write` is one permission; each label carries its own line, gate and limit, and a call is judged by the label of the project it names.
 
-A permission itself depends on a label only where the **service** has that word with an effect: Vercel's environments (`vercel[prod].deploy`, `vercel[preview].deploy`) and Stripe's modes (`stripe[live].refund-create`, `stripe[test].refund-create`) are two permissions each, and a mission holding the test one is refused with `risk-not-accepted` on live. A catalog never depends on your own words, which it cannot know. GitHub's, Gmail's, Notion's and Google Calendar's permissions depend on no label. Labelling resources: [labels and rules](/docs/accounts#labels).
+A permission itself depends on a label only where the **service** has that word with an effect: Vercel's environments (`vercel[prod].deploy`, `vercel[preview].deploy`) and Stripe's modes (`stripe[live].refund-create`, `stripe[test].refund-create`) are two permissions each, and a mission holding the test one is refused with `risk-not-accepted` on live. A catalog never depends on your own words, which it cannot know, with one exception: Gmail's correspondents. You label them yourself, by address pattern (`*@acme.com`) or by hand, and reading, drafting and sending are held per label: `gmail[partners].send-to`, and `gmail[unlabelled].send-to` for anyone not labelled. A mail to two labels needs the permission of each. GitHub's, Notion's and Google Calendar's permissions depend on no label. Labelling resources: [labels and rules](/docs/accounts#labels).
 
 ## Everything I hold
 

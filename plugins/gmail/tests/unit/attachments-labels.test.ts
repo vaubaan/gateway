@@ -32,7 +32,7 @@ const mailbox: Resource = {
   service: 'gmail',
   ref: MAILBOX,
   displayName: MAILBOX,
-  metadata: { internal_domains: ['myorg.com'], account_email: MAILBOX, sensitive_labels: ['RH'] },
+  metadata: { account_email: MAILBOX, sensitive_labels: ['RH'] },
 };
 const T1 = '18c2a9f0e1d2b3a4';
 const M1 = '18c2a9f0e1d2b3a5';
@@ -248,7 +248,7 @@ describe('attachments', () => {
     if ('denied' in outcome) throw new Error(outcome.denied);
     expect(outcome.slices.map(serializeSlice)).toEqual([
       `gmail.mailbox.thread[${T1}].message[${M1}].R`,
-      'gmail.mailbox.from-zone[unknown].R',
+      'gmail.mailbox.correspondent[unlabelled].from.R',
       'gmail.mailbox.sensitive-label[*].R',
     ]);
   });

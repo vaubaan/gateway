@@ -71,6 +71,11 @@ export function createLabelReads(db: StoreDb): LabelReads {
   const labelIdStmt = db.prepare<[string, string], { id: string }>(
     'SELECT id FROM account_labels WHERE account_id = ? AND name = ?',
   );
+  const identifiersStmt = db.prepare<[string], { label_id: string; identifier: string }>(
+    `SELECT i.label_id, i.identifier FROM account_label_identifiers i
+       JOIN account_labels l ON l.id = i.label_id
+     WHERE l.account_id = ? ORDER BY i.identifier`,
+  );
 
   return {
     labelsOf(accountId) {
@@ -78,7 +83,13 @@ export function createLabelReads(db: StoreDb): LabelReads {
       for (const row of itemsStmt.all(accountId)) {
         items.set(row.label_id, [...(items.get(row.label_id) ?? []), row.resource_id]);
       }
-      return labelsStmt.all(accountId).map((row) => labelRecord(row, items.get(row.id) ?? []));
+      const identifiers = new Map<string, string[]>();
+      for (const row of identifiersStmt.all(accountId)) {
+        identifiers.set(row.label_id, [...(identifiers.get(row.label_id) ?? []), row.identifier]);
+      }
+      return labelsStmt
+        .all(accountId)
+        .map((row) => labelRecord(row, items.get(row.id) ?? [], identifiers.get(row.id) ?? []));
     },
     rulesOf(accountId) {
       const members = ruleLabelsStmt.all(accountId);
@@ -99,7 +110,11 @@ export function createLabelReads(db: StoreDb): LabelReads {
   };
 }
 
-function labelRecord(row: LabelRow, itemIds: readonly string[]): AccountLabelRecord {
+function labelRecord(
+  row: LabelRow,
+  itemIds: readonly string[],
+  identifiers: readonly string[],
+): AccountLabelRecord {
   const kind = parseEnum(LABEL_KINDS, row.kind, 'account_labels.kind');
   return {
     id: row.id,
@@ -120,6 +135,7 @@ function labelRecord(row: LabelRow, itemIds: readonly string[]): AccountLabelRec
             on: parseEnum(LABEL_PATTERN_TARGETS, row.pattern_on, 'account_labels.pattern_on'),
           },
     itemIds,
+    identifiers,
     createdAt: row.created_at,
   };
 }
@@ -140,6 +156,8 @@ export interface UserLabelInput {
   readonly pattern: { readonly glob: string; readonly on: LabelPatternTarget } | null;
   /** The items given the label by hand: ids of the account's resources. */
   readonly itemIds: readonly string[];
+  /** At a level whose items are never listed: the identifiers given it by hand. */
+  readonly identifiers?: readonly string[];
 }
 
 /** What the owner changes of a user label; an absent field stays. */
@@ -147,6 +165,7 @@ export interface UserLabelChange {
   readonly name?: string;
   readonly pattern?: { readonly glob: string; readonly on: LabelPatternTarget } | null;
   readonly itemIds?: readonly string[];
+  readonly identifiers?: readonly string[];
 }
 
 /** A mission that holds a label now and later. */
@@ -216,6 +235,12 @@ export function createLabelsRepo(ctx: RepoContext): LabelsRepo {
     'UPDATE account_labels SET name = ?, pattern = ?, pattern_on = ? WHERE id = ?',
   );
   const deleteItems = db.prepare<[string]>('DELETE FROM account_label_items WHERE label_id = ?');
+  const deleteIdentifiers = db.prepare<[string]>(
+    'DELETE FROM account_label_identifiers WHERE label_id = ?',
+  );
+  const insertIdentifier = db.prepare<[string, string]>(
+    'INSERT OR IGNORE INTO account_label_identifiers (label_id, identifier) VALUES (?, ?)',
+  );
   const insertItem = db.prepare<[string, string]>(
     'INSERT OR IGNORE INTO account_label_items (label_id, resource_id) VALUES (?, ?)',
   );
@@ -324,6 +349,7 @@ export function createLabelsRepo(ctx: RepoContext): LabelsRepo {
           throw err;
         }
         for (const item of input.itemIds) insertItem.run(id, item);
+        for (const identifier of input.identifiers ?? []) insertIdentifier.run(id, identifier);
       });
       return readLabel(input.accountId, id);
     },
@@ -352,6 +378,10 @@ export function createLabelsRepo(ctx: RepoContext): LabelsRepo {
         if (change.itemIds !== undefined) {
           deleteItems.run(labelId);
           for (const item of change.itemIds) insertItem.run(labelId, item);
+        }
+        if (change.identifiers !== undefined) {
+          deleteIdentifiers.run(labelId);
+          for (const identifier of change.identifiers) insertIdentifier.run(labelId, identifier);
         }
       });
       return readLabel(accountId, labelId);

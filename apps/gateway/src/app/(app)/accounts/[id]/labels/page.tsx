@@ -31,7 +31,7 @@ import {
 } from '@/server/accounts';
 
 import { LabelsPanel } from './label-editor';
-import { marksOf } from './labels-model';
+import { levelWordOf, marksOf } from './labels-model';
 import { RulesPanel } from './rule-editor';
 import styles from './labels.styles';
 
@@ -102,6 +102,7 @@ export default async function AccountLabelsPage({
   if (step === 'labels' || step === 'rules') {
     const connectTitle = `Connect ${detail.service_label} · ${account.displayName}`;
     const hasServiceWords = view.labels.some((label) => label.kind === 'service');
+    const qualifier = view.user_label_levels.find((level) => level.qualifies === true);
     return (
       <>
         <PageHeader
@@ -113,7 +114,12 @@ export default async function AccountLabelsPage({
           title={connectTitle}
           lede={
             step === 'labels'
-              ? LABEL_WORDS.labelsLede(noun.other, detail.service_label, hasServiceWords)
+              ? qualifier
+                ? LABEL_WORDS.qualifierLede(
+                    levelWordOf(view.levels, qualifier.level).other,
+                    detail.service_label,
+                  )
+                : LABEL_WORDS.labelsLede(noun.other, detail.service_label, hasServiceWords)
               : LABEL_WORDS.rulesLede
           }
           width="narrow"

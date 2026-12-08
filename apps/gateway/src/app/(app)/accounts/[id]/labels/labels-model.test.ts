@@ -12,10 +12,13 @@ import {
   EMPTY_DRAFT,
   labelSuggestions,
   marksOf,
+  qualifierDraftReadBack,
+  qualifierLine,
   ruleSides,
   ruleSuggestions,
   sideToday,
   todayLine,
+  writtenIdentifiers,
   type LabelLine,
 } from './labels-model';
 
@@ -52,18 +55,64 @@ describe('the "+ New label" editor', () => {
   });
 
   it('reads the label back before saving: "customer = web, by hand"', () => {
-    const draft = { name: 'Customer', how: 'hand' as const, pattern: '', ticked: ['1'] };
+    const draft = { ...EMPTY_DRAFT, name: 'Customer', how: 'hand' as const, ticked: ['1'] };
     expect(draftReadBack(draft, draftMatches(ITEMS, draft, 'name'), 'nothing yet')).toBe(
       'customer = web, by hand.',
     );
   });
 
   it('shows today’s matches of a pattern before saving, on what the plugin matches it against', () => {
-    const draft = { name: 'live', how: 'pattern' as const, pattern: 'prj_*i', ticked: [] };
+    const draft = { ...EMPTY_DRAFT, name: 'live', how: 'pattern' as const, pattern: 'prj_*i' };
     expect(draftMatches(ITEMS, draft, 'identifier').map((i) => i.name)).toEqual(['api']);
     const byName = { ...draft, pattern: 'd*' };
     expect(draftReadBack(byName, draftMatches(ITEMS, byName, 'name'), 'nothing yet')).toBe(
       'live = d*: today docs.',
+    );
+  });
+});
+
+describe('a label of correspondents, never listed (Gmail)', () => {
+  it('reads what the person writes, one per line or comma, lowercased, once each', () => {
+    expect(
+      writtenIdentifiers('CEO@partner.example\n ceo@partner.example, cfo@partner.example'),
+    ).toEqual(['ceo@partner.example', 'cfo@partner.example']);
+  });
+
+  it('saves a list written by hand only when it holds something', () => {
+    const draft = { ...EMPTY_DRAFT, name: 'partners', how: 'hand' as const };
+    expect(draftReady(draft, true)).toBe(false);
+    expect(draftReady({ ...draft, written: 'ceo@partner.example' }, true)).toBe(true);
+  });
+
+  it('reads the label back: "partners = *@vendor.com, *@vendor.fr." and by hand', () => {
+    const base = { ...EMPTY_DRAFT, name: 'Partners' };
+    expect(
+      qualifierDraftReadBack({ ...base, how: 'pattern', pattern: '*@vendor.com, *@vendor.fr' }),
+    ).toBe('partners = *@vendor.com, *@vendor.fr.');
+    expect(qualifierDraftReadBack({ ...base, how: 'hand', written: 'ceo@partner.example' })).toBe(
+      'partners = ceo@partner.example, by hand.',
+    );
+    expect(qualifierDraftReadBack({ ...base, how: 'hand' })).toBeNull();
+  });
+
+  it('says who each label is given to, and that anyone else is not labelled', () => {
+    const labels = [
+      line({
+        name: 'internal',
+        level: 'correspondent',
+        qualifies: true,
+        pattern: { glob: '*@myorg.com', on: 'identifier' },
+      }),
+      line({
+        name: 'partners',
+        level: 'correspondent',
+        qualifies: true,
+        pattern: { glob: '*@vendor.com', on: 'identifier' },
+        identifiers: ['ceo@partner.example'],
+      }),
+    ];
+    expect(qualifierLine(labels, { notLabelled: 'not labelled', anyoneElse: 'anyone else' })).toBe(
+      'internal: *@myorg.com · partners: *@vendor.com, ceo@partner.example · not labelled: anyone else',
     );
   });
 });

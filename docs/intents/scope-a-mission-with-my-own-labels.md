@@ -1,6 +1,6 @@
 ---
 title: Scope a mission with my own labels
-status: proposed
+status: implemented
 actors: [developer, team-lead]
 spec: ../spec/vaubaan-gateway.md
 last_reviewed: 2026-12-08
@@ -42,9 +42,10 @@ anchors: apps/gateway/src/app/(app)/missions/cards/account-picker.tsx, apps/gate
 
 ## Label and grant each service at its own level
 
-status: proposed
+status: implemented
 requires: account, plugin, mission
 relieves: a-permission-that-silently-needs-a-label
+anchors: plugins/github/src/paths.ts, plugins/vercel/src/paths.ts, plugins/supabase/src/paths.ts, plugins/gmail/src/paths.ts, packages/plugin-sdk/src/mission-card.ts, packages/plugin-sdk/src/item-refs.ts, packages/policy-engine/src/qualifier-labels.ts, apps/gateway/src/app/(app)/activity/record/cells.tsx, apps/gateway/src/server/execution/mission-context.ts, apps/gateway/tests/integration/execution/correspondent-labels.test.ts, apps/gateway/tests/integration/store/github-branches-migration.test.ts
 acceptance:
 
 - A GitHub account is one repository and a mission is granted by branch; GitHub's branch protection is offered as a suggested label the user adds or ignores.
@@ -70,8 +71,9 @@ anchors: apps/gateway/migrations/0048_labels_replace_environments.sql, packages/
 
 ## Keep my Gmail permissions through the change
 
-status: proposed
+status: implemented
 requires: account, mission
+anchors: apps/gateway/migrations/0051_gmail_correspondent_labels.sql, apps/gateway/tests/integration/store/gmail-correspondents-migration.test.ts, CHANGELOG.md
 acceptance:
 
 - With the correspondent labels of Gmail, a Gmail account's Internal becomes a label matching the mailbox's domain by pattern, its Allow-list a label given by hand to its current addresses, and External the correspondents with no label.

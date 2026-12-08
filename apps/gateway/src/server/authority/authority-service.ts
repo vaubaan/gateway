@@ -27,10 +27,11 @@ import type { RiskId } from '@vaubaan/shared';
 
 import type { AccountsRepo } from '../store/repositories/accounts';
 import type { GroupsRepo } from '../store/repositories/groups';
+import type { LabelReads } from '../store/repositories/labels';
 import type { SharesRepo } from '../store/repositories/shares';
 import type { UsersRepo } from '../store/repositories/users';
 import type { AccountRecord, Principal } from '../store/types';
-import { fullCatalogRiskIds } from '../../lib/authority/catalog-authority';
+import { catalogOfAccount, fullCatalogRiskIds } from '../../lib/authority/catalog-authority';
 
 /** Why the user holds this authority. */
 export type AuthorityBasis = 'owner' | 'share' | 'none';
@@ -110,6 +111,8 @@ export interface AccountAuthorityDeps {
   readonly groups: Pick<GroupsRepo, 'groupsOf'>;
   readonly accounts: Pick<AccountsRepo, 'listOwnedBy' | 'getById'>;
   readonly shares: Pick<SharesRepo, 'listActiveForTargets'>;
+  /** The account's labels: those of a level that qualifies risks enumerate its catalog. */
+  readonly labels?: Pick<LabelReads, 'labelsOf'>;
 }
 
 /** The user and their current groups, read lazily and at most once per question. */
@@ -125,7 +128,9 @@ export class AccountAuthorityService implements AuthorityService, AuthorityReche
     // No plugin, no catalog, no authority: nothing can be enumerated.
     if (!registered || !(await this.isActive(user))) return none;
 
-    const catalog = fullCatalogRiskIds(registered.plugin.catalog);
+    const catalog = fullCatalogRiskIds(
+      catalogOfAccount(registered.plugin.catalog, this.deps.labels?.labelsOf(account.id) ?? []),
+    );
     const principals = this.principalsOf(user);
     if (await this.owns(account, user, principals)) {
       return { ...base, basis: 'owner', riskIds: catalog };

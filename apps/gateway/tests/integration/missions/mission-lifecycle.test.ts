@@ -10,6 +10,7 @@ import { unqualifyRiskId } from '@vaubaan/policy-engine';
 import { digestApiKey } from '@vaubaan/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { catalogOfAccount } from '../../../src/lib/authority/catalog-authority';
 import type { GatewayRoot } from '../../../src/server/compose/root';
 import { loadMissionContext } from '../../../src/server/execution/mission-context';
 import {
@@ -778,14 +779,19 @@ describe('missions: issuance context', () => {
     expect(byService.get('supabase')?.derives_env).toBe(false);
     for (const account of context) {
       const registered = root.registry.get(account.service);
+      // Gmail's catalog is read on the account's labels of its correspondents: none here.
       expect(account.macro_actions).toEqual(
-        registered ? macroActionsOf(registered.plugin.catalog) : undefined,
+        registered ? macroActionsOf(catalogOfAccount(registered.plugin.catalog, [])) : undefined,
       );
       expect(account.macro_actions.length).toBeGreaterThan(0);
       expect(account).not.toHaveProperty('presets');
       expect(account.authority).toEqual(account.risks.map((r) => r.risk_id));
       expect(account.authority.every((id) => !/[*?]/.test(id))).toBe(true);
     }
+    expect(byService.get('gmail')?.macro_actions.map((action) => action.label)).toContain(
+      'Send to anyone not labelled',
+    );
+    expect(byService.get('gmail')?.authority).toContain('gmail[unlabelled].send-to');
     expect(
       byService
         .get('supabase')

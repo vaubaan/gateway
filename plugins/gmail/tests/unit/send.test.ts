@@ -1,6 +1,6 @@
 /**
- * Sending over SMTP : `send_message` and `send_draft`, classified by the zone
- * of the worst recipient into the four `gmail.send-to-zone-*` risks, executed
+ * Sending over SMTP : `send_message` and `send_draft`, classified per label
+ * among the recipients into `gmail.send-to` (or `send-to-zone-self`), executed
  * against `fakeGmail()` and `fakeSmtp()`. A refused send reaches neither
  * transport ; the sent copy is Gmail's to file (nothing is appended) ; Bcc
  * travels in the envelope only. The nodemailer transport is driven through a
@@ -46,13 +46,13 @@ const mailbox: Resource = {
   service: 'gmail',
   ref: MAILBOX,
   displayName: MAILBOX,
-  metadata: {
-    internal_domains: ['myorg.com'],
-    allowlist_addresses: ['partner@vendor.com'],
-    allowlist_domains: [],
-    account_email: MAILBOX,
-  },
+  metadata: { account_email: MAILBOX },
 };
+const LABELS = [
+  { name: 'internal', level: 'correspondent', pattern: '*@myorg.com', identifiers: [] },
+  { name: 'partners', level: 'correspondent', pattern: null, identifiers: ['partner@vendor.com'] },
+];
+const labelled = { fields: {}, labels: LABELS };
 const account = { email: MAILBOX, appPassword: PASSWORD };
 
 const ctx = (): ExecuteContext => ({
@@ -80,43 +80,51 @@ async function run(
 /** The JSON a result's text carries : the answer, or a refusal's code and words. */
 const body = (r: McpToolResult) => jsonObjectsOf(r)[0] ?? {};
 
-/** The risk of the one slice a send emits. */
+/** The risks of the slices a send emits, one per label among its recipients. */
 function riskOf(tool: string, args: Record<string, unknown>): string[] {
-  const out = classifyGmail(tool, args, [mailbox]);
+  const out = classifyGmail(tool, args, [mailbox], labelled);
   if ('denied' in out) throw new Error(out.denied);
-  expect(out.slices).toHaveLength(1);
-  return risksTouchedBy(out.slices[0]!, gmailCatalog.indexed);
+  return out.slices.flatMap((slice) => risksTouchedBy(slice, gmailCatalog.indexed));
 }
 
-describe('classify : a send is priced by its worst recipient', () => {
+describe('classify : a send needs the permission of each label among its recipients', () => {
   test.each([
-    [[MAILBOX], 'gmail.send-to-zone-self', 'self'],
-    [['colleague@myorg.com', MAILBOX], 'gmail.send-to-zone-internal', 'internal'],
-    [['partner@vendor.com', 'colleague@myorg.com'], 'gmail.send-to-zone-allowlist', 'allowlist'],
+    [[MAILBOX], ['gmail.mailbox.send-zone[self].W']],
+    [['colleague@myorg.com', MAILBOX], ['gmail.mailbox.correspondent[internal].send-to.W']],
+    [
+      ['partner@vendor.com', 'colleague@myorg.com'],
+      [
+        'gmail.mailbox.correspondent[partners].send-to.W',
+        'gmail.mailbox.correspondent[internal].send-to.W',
+      ],
+    ],
     [
       ['partner@vendor.com', 'stranger@evil.example'],
-      'gmail.send-to-zone-external',
-      'external-unbounded',
+      [
+        'gmail.mailbox.correspondent[partners].send-to.W',
+        'gmail.mailbox.correspondent[unlabelled].send-to.W',
+      ],
     ],
-  ])('to %j → %s', (to, risk, zone) => {
+  ])('to %j → %j', (to, slices) => {
     const args = { to, subject: 's', body: 'b' };
-    const out = classifyGmail('gmail__send_message', args, [mailbox]);
-    expect('slices' in out && out.slices.map(serializeSlice)).toEqual([
-      `gmail.mailbox.send-zone[${zone}].W`,
-    ]);
-    expect(riskOf('gmail__send_message', args)).toEqual([risk]);
-    expect(riskOf('gmail__send_draft', { id: DRAFT, to })).toEqual([risk]);
+    const out = classifyGmail('gmail__send_message', args, [mailbox], labelled);
+    expect('slices' in out && out.slices.map(serializeSlice)).toEqual(slices);
+    const draft = classifyGmail('gmail__send_draft', { id: DRAFT, to }, [mailbox], labelled);
+    expect('slices' in draft && draft.slices.map(serializeSlice)).toEqual(slices);
+    const risk = to.length === 1 && to[0] === MAILBOX ? 'gmail.send-to-zone-self' : 'gmail.send-to';
+    expect(new Set(riskOf('gmail__send_message', args))).toEqual(new Set([risk]));
   });
 
   test('a Bcc recipient counts like any other', () => {
-    expect(
-      riskOf('gmail__send_message', {
-        to: [MAILBOX],
-        bcc: ['x@evil.example'],
-        subject: 's',
-        body: 'b',
-      }),
-    ).toEqual(['gmail.send-to-zone-external']);
+    const out = classifyGmail(
+      'gmail__send_message',
+      { to: [MAILBOX], bcc: ['x@evil.example'], subject: 's', body: 'b' },
+      [mailbox],
+      labelled,
+    );
+    expect('slices' in out && out.slices.map(serializeSlice)).toEqual([
+      'gmail.mailbox.correspondent[unlabelled].send-to.W',
+    ]);
   });
 
   test('no recipient, too many, one that does not parse, or a draft without id : denied', () => {
@@ -136,35 +144,33 @@ describe('classify : a send is priced by its worst recipient', () => {
   });
 });
 
-describe('catalog : the send risks, their rows and the Send macro-action', () => {
+describe('catalog : the send risks, their rows and the Send macro-actions', () => {
   const entry = (id: string) => gmailCatalog.catalog.risks.find((r) => r.id === id)!;
 
-  test('self 1, internal 3, allowlist and external 4', () => {
+  test('self 1 ; to a label 4 ; to anyone not labelled the old external vector, 4', () => {
     expect(rowOf(entry('gmail.send-to-zone-self').vector)).toBe(1);
-    expect(rowOf(entry('gmail.send-to-zone-internal').vector)).toBe(3);
-    expect(rowOf(entry('gmail.send-to-zone-allowlist').vector)).toBe(4);
-    expect(entry('gmail.send-to-zone-external').vector).toMatchObject({
-      reversibility: 'irreversible',
+    expect(entry('gmail.send-to').qualified_by).toBe('correspondent');
+    expect(rowOf(entry('gmail.send-to').vector)).toBe(4);
+    expect(entry('gmail.send-to').vector_overrides?.unlabelled).toEqual({
+      blast: 'single',
       data: 'pii',
       visibility: 'public',
     });
-    expect(rowOf(entry('gmail.send-to-zone-external').vector)).toBe(4);
   });
 
-  test('the four belong to the Send macro-action', () => {
-    const send = gmailCatalog.catalog.macro_actions?.find((m) => m.id === 'send');
-    expect(send?.label).toBe('Send');
-    expect(send?.entries.map((e) => e.risk_id)).toEqual([
+  test('Send to yourself, and Send offered per label', () => {
+    const actions = gmailCatalog.catalog.macro_actions ?? [];
+    expect(actions.find((m) => m.id === 'send-self')?.entries.map((e) => e.risk_id)).toEqual([
       'gmail.send-to-zone-self',
-      'gmail.send-to-zone-internal',
-      'gmail.send-to-zone-allowlist',
-      'gmail.send-to-zone-external',
     ]);
+    const send = actions.find((m) => m.id === 'send');
+    expect(send?.per_label).toBe('Send to {label}');
+    expect(send?.entries.map((e) => e.risk_id)).toEqual(['gmail.send-to']);
   });
 
   test('the fallback is never what a send lands on', () => {
-    const sl = parseSlice('gmail.mailbox.send-zone[external-unbounded].W');
-    expect(risksTouchedBy(sl, gmailCatalog.indexed)).toEqual(['gmail.send-to-zone-external']);
+    const sl = parseSlice('gmail.mailbox.correspondent[unlabelled].send-to.W');
+    expect(risksTouchedBy(sl, gmailCatalog.indexed)).toEqual(['gmail.send-to']);
   });
 });
 

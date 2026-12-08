@@ -45,13 +45,21 @@ export interface MacroActionExpansion {
   readonly unavailable: readonly CatalogRisk[];
 }
 
-/** The catalog rows a macro-action stands for: one per explicit id, deprecated ones left out. */
+/**
+ * The catalog rows a macro-action stands for: one per explicit id, deprecated ones left
+ * out; for a macro-action offered for one label ("Draft to partners"), that label's only.
+ */
 export function rowsOf(
   account: Pick<IssuanceAccount, 'risks'>,
-  action: Pick<MacroAction, 'entries'>,
+  action: Pick<MacroAction, 'entries' | 'qualifier'>,
 ): CatalogRisk[] {
   const ids = new Set(action.entries.map((entry) => entry.risk_id));
-  return account.risks.filter((risk) => ids.has(risk.base_id) && !risk.deprecated);
+  return account.risks.filter(
+    (risk) =>
+      ids.has(risk.base_id) &&
+      !risk.deprecated &&
+      (action.qualifier === undefined || risk.env === action.qualifier),
+  );
 }
 
 /** A row as `expandAtTrustLevel` reads it, from its macro-action entry's base budget. */

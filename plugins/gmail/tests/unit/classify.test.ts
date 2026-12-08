@@ -1,6 +1,6 @@
 /**
  * Unit tests for `classifyGmail` — the Gmail risk classifier
- * (`(tool, args, resources) → slices`).
+ * (`(tool, args, resources, account) → slices`).
  *
  * Spec     : docs/spec/gateway-risk-model.md §3, §7.
  * Handbook : docs/handbook/services/gmail.md.
@@ -9,14 +9,16 @@
  *   - the slice(s) emitted for a given (tool, args) call,
  *   - the worst-case rule for `get_thread`,
  *   - the "bounded by a positive `from:`" rule of `search_threads`,
- *   - the from-zone / to-zone classification against the mailbox resource metadata,
+ *   - the labels of the correspondents (`ClassifyAccount.labels`) named at the
+ *     `correspondent` level, one slice per label, `unlabelled` for anyone else,
  *   - the fail-closed rules : sensitive labels, recipients, label writes,
  *   - the synthetic tool `gmail__describe_zones`.
  */
 import { describe, expect, test } from 'vitest';
-import { serializeSlice, type Resource } from '@vaubaan/plugin-sdk';
+import { serializeSlice, type IdentifierLabel, type Resource } from '@vaubaan/plugin-sdk';
 
-import { classifyFromAddress, classifyGmail, readMailboxMetadata } from '../../src/classify.ts';
+import { classifyGmail, senderLabels } from '../../src/classify.ts';
+import { parseBareAddress } from '../../src/address.ts';
 
 const mailbox: Resource = {
   service: 'gmail',
@@ -24,13 +26,22 @@ const mailbox: Resource = {
   displayName: 'me@myorg.com',
   env: null,
   metadata: {
-    internal_domains: ['myorg.com'],
-    allowlist_addresses: ['partner@vendor.com'],
-    allowlist_domains: ['vendor.com'],
     sensitive_labels: ['LEGAL', 'HR'],
     account_email: 'me@myorg.com',
   },
 };
+
+/** The owner's labels of the correspondents : `internal` by pattern, `partners` by pattern and by hand. */
+const LABELS: readonly IdentifierLabel[] = [
+  { name: 'internal', level: 'correspondent', pattern: '*@myorg.com', identifiers: [] },
+  {
+    name: 'partners',
+    level: 'correspondent',
+    pattern: '*@vendor.com',
+    identifiers: ['partner@vendor.com', 'ceo@partner.example'],
+  },
+];
+const account = { fields: {}, labels: LABELS };
 
 /** Same mailbox, no sensitive label declared : isolates the sender-zone rules. */
 const plainMailbox: Resource = {
@@ -40,13 +51,19 @@ const plainMailbox: Resource = {
 
 const LABEL_R = 'gmail.mailbox.label[*].R';
 const BULK_R = 'gmail.mailbox.bulk-marker.R';
-const fromZone = (z: string): string => `gmail.mailbox.from-zone[${z}].R`;
-const toZone = (z: string): string => `gmail.mailbox.to-zone[${z}].W`;
+/** A read : `automated` (built-in), else from the correspondents of a label. */
+const fromZone = (z: string): string =>
+  z === 'automated'
+    ? 'gmail.mailbox.from-zone[automated].R'
+    : `gmail.mailbox.correspondent[${z}].from.R`;
+/** A draft : `self` (built-in), else to the correspondents of a label. */
+const toZone = (z: string): string =>
+  z === 'self' ? 'gmail.mailbox.to-zone[self].W' : `gmail.mailbox.correspondent[${z}].draft-to.W`;
 const sensitiveR = (l: string): string => `gmail.mailbox.sensitive-label[${l}].R`;
 const sensitiveW = (l: string): string => `gmail.mailbox.sensitive-label[${l}].W`;
 
 function classify(tool: string, args: Record<string, unknown> = {}, resource: Resource = mailbox) {
-  const result = classifyGmail(tool, args, [resource]);
+  const result = classifyGmail(tool, args, [resource], account);
   if ('denied' in result) {
     throw new Error(`unexpected denial: ${result.denied}`);
   }
@@ -54,7 +71,7 @@ function classify(tool: string, args: Record<string, unknown> = {}, resource: Re
 }
 
 function denial(tool: string, args: Record<string, unknown> = {}, resource: Resource = mailbox) {
-  const result = classifyGmail(tool, args, [resource]);
+  const result = classifyGmail(tool, args, [resource], account);
   if (!('denied' in result)) {
     throw new Error(`expected a denial, got ${result.slices.map(serializeSlice).join(', ')}`);
   }
@@ -71,24 +88,24 @@ describe('classifyGmail — describe_zones (synthetic Vaubaan tool)', () => {
 });
 
 describe('classifyGmail — search_threads bounded by a positive from:', () => {
-  test('from:no-reply@vendor.com → from-zone[automated] only', () => {
+  test('from:no-reply@vendor.com → automated only', () => {
     expect(search('from:no-reply@vendor.com')).toEqual([LABEL_R, fromZone('automated')]);
   });
 
-  test('from:colleague@myorg.com → from-zone[internal] only', () => {
+  test('from:colleague@myorg.com → internal only', () => {
     expect(search('from:colleague@myorg.com')).toEqual([LABEL_R, fromZone('internal')]);
   });
 
-  test('from:partner@vendor.com → from-zone[known-external] (allowlist_addresses)', () => {
-    expect(search('from:partner@vendor.com')).toEqual([LABEL_R, fromZone('known-external')]);
+  test('from:partner@vendor.com → partners (given by hand)', () => {
+    expect(search('from:partner@vendor.com')).toEqual([LABEL_R, fromZone('partners')]);
   });
 
-  test('from:other@vendor.com → from-zone[known-external] (allowlist_domains)', () => {
-    expect(search('from:other@vendor.com')).toEqual([LABEL_R, fromZone('known-external')]);
+  test('from:other@vendor.com → partners (by pattern)', () => {
+    expect(search('from:other@vendor.com')).toEqual([LABEL_R, fromZone('partners')]);
   });
 
-  test('from:random@randomdomain.io → from-zone[unknown], no bulk marker', () => {
-    expect(search('from:random@randomdomain.io')).toEqual([LABEL_R, fromZone('unknown')]);
+  test('from:random@randomdomain.io → unlabelled, no bulk marker', () => {
+    expect(search('from:random@randomdomain.io')).toEqual([LABEL_R, fromZone('unlabelled')]);
   });
 
   test('a conjunction narrowed by to: / label: / newer_than: stays bounded', () => {
@@ -98,18 +115,18 @@ describe('classifyGmail — search_threads bounded by a positive from:', () => {
     ]);
   });
 
-  test('an unknown operator next to from:internal adds the unknown zone, not the bulk marker', () => {
+  test('an unknown operator next to from:internal adds unlabelled, not the bulk marker', () => {
     const sl = search('from:colleague@myorg.com has:attachment');
-    expect(sl).toEqual([LABEL_R, fromZone('internal'), fromZone('unknown')]);
+    expect(sl).toEqual([LABEL_R, fromZone('internal'), fromZone('unlabelled')]);
   });
 
-  test('a negated clause next to from:internal adds the unknown zone, not the bulk marker', () => {
+  test('a negated clause next to from:internal adds unlabelled, not the bulk marker', () => {
     const sl = search('from:colleague@myorg.com -from:boss@myorg.com');
-    expect(sl).toEqual([LABEL_R, fromZone('internal'), fromZone('unknown')]);
+    expect(sl).toEqual([LABEL_R, fromZone('internal'), fromZone('unlabelled')]);
   });
 });
 
-describe('classifyGmail — search_threads the parser cannot bound (unknown zone + bulk marker)', () => {
+describe('classifyGmail — search_threads the parser cannot bound (unlabelled + bulk marker)', () => {
   test.each([
     ['no clause at all', ''],
     ['non-discriminating operator', 'is:unread'],
@@ -128,10 +145,10 @@ describe('classifyGmail — search_threads the parser cannot bound (unknown zone
     ['from: a bare domain', 'from:myorg.com'],
     ['from: with a display-name form', 'from:Boss<boss@myorg.com>'],
     ['from: with two addresses', 'from:boss@myorg.com,evil@evil.ru'],
-  ])('%s → from-zone[unknown] + bulk-marker', (_name, q) => {
+  ])('%s → unlabelled + bulk-marker', (_name, q) => {
     const sl = search(q);
     expect(sl).toContain(LABEL_R);
-    expect(sl).toContain(fromZone('unknown'));
+    expect(sl).toContain(fromZone('unlabelled'));
     expect(sl).toContain(BULK_R);
   });
 
@@ -141,14 +158,14 @@ describe('classifyGmail — search_threads the parser cannot bound (unknown zone
       LABEL_R,
       fromZone('automated'),
       fromZone('internal'),
-      fromZone('unknown'),
+      fromZone('unlabelled'),
       BULK_R,
     ]);
   });
 
   test('a `q` that is not a string is the unbounded query', () => {
     const sl = search(['from:colleague@myorg.com']);
-    expect(sl).toEqual([LABEL_R, fromZone('unknown'), BULK_R]);
+    expect(sl).toEqual([LABEL_R, fromZone('unlabelled'), BULK_R]);
   });
 });
 
@@ -209,17 +226,17 @@ describe('classifyGmail — sensitive labels fail closed on reads', () => {
   test('get_thread always carries the marker when the mailbox declares sensitive labels', () => {
     expect(classify('gmail__get_thread', { id: '1a2b3c' })).toEqual([
       'gmail.mailbox.thread[1a2b3c].message[*].R',
-      fromZone('unknown'),
+      fromZone('unlabelled'),
       sensitiveR('*'),
     ]);
   });
 });
 
 describe('classifyGmail — get_thread (worst case : the sender is unknown before the fetch)', () => {
-  test('emits the containment slice and from-zone[unknown].R', () => {
+  test('emits the containment slice and a read from unlabelled', () => {
     expect(classify('gmail__get_thread', { id: '1a2b3c' }, plainMailbox)).toEqual([
       'gmail.mailbox.thread[1a2b3c].message[*].R',
-      fromZone('unknown'),
+      fromZone('unlabelled'),
     ]);
   });
 
@@ -244,65 +261,81 @@ describe('classifyGmail — list_drafts / list_labels', () => {
   });
 });
 
-describe('classifyGmail — create_draft (to-zone derived from recipients)', () => {
+describe('classifyGmail — create_draft (one slice per label among the recipients)', () => {
   const draft = (args: Record<string, unknown>) => classify('gmail__create_draft', args);
 
-  test('to=[me@myorg.com] (account self) → to-zone[self]', () => {
-    expect(draft({ to: ['me@myorg.com'] })).toEqual(['gmail.mailbox.draft.W', toZone('self')]);
+  test('to=[me@myorg.com] (the mailbox itself) → to-zone[self] alone', () => {
+    expect(draft({ to: ['me@myorg.com'] })).toEqual([toZone('self')]);
   });
 
-  test('to=[colleague@myorg.com] → to-zone[internal]', () => {
-    expect(draft({ to: ['colleague@myorg.com'] })).toContain(toZone('internal'));
+  test('to=[colleague@myorg.com] → internal (by pattern)', () => {
+    expect(draft({ to: ['colleague@myorg.com'] })).toEqual([toZone('internal')]);
   });
 
-  test('to=[partner@vendor.com] (allowlist address) → to-zone[allowlist]', () => {
-    expect(draft({ to: ['partner@vendor.com'] })).toContain(toZone('allowlist'));
+  test('to=[ceo@partner.example] → partners (given by hand)', () => {
+    expect(draft({ to: ['ceo@partner.example'] })).toEqual([toZone('partners')]);
   });
 
-  test('mixed recipients : the worst zone wins', () => {
-    expect(draft({ to: ['me@myorg.com', 'colleague@myorg.com'] })).toContain(toZone('internal'));
-    expect(draft({ to: ['colleague@myorg.com'], cc: ['partner@vendor.com'] })).toContain(
-      toZone('allowlist'),
-    );
+  test('several labels : one slice each, the mailbox itself left out', () => {
+    expect(draft({ to: ['me@myorg.com', 'colleague@myorg.com'] })).toEqual([toZone('internal')]);
+    expect(draft({ to: ['colleague@myorg.com'], cc: ['partner@vendor.com'] })).toEqual([
+      toZone('internal'),
+      toZone('partners'),
+    ]);
+    expect(
+      draft({ to: ['colleague@myorg.com', 'other@myorg.com'], bcc: 'stranger@evil.ru' }),
+    ).toEqual([toZone('internal'), toZone('unlabelled')]);
+  });
+
+  test('an address carrying two labels brings both', () => {
+    const both: IdentifierLabel[] = [
+      ...LABELS,
+      { name: 'board', level: 'correspondent', pattern: null, identifiers: ['Boss@MyOrg.com'] },
+    ];
+    const result = classifyGmail('gmail__create_draft', { to: ['boss@myorg.com'] }, [mailbox], {
+      fields: {},
+      labels: both,
+    });
+    expect('slices' in result && result.slices.map(serializeSlice)).toEqual([
+      toZone('internal'),
+      toZone('board'),
+    ]);
   });
 
   test('a single address may be given as a string ; cc / bcc are folded in', () => {
-    expect(draft({ to: 'me@myorg.com', bcc: 'Colleague@MyOrg.com' })).toContain(toZone('internal'));
+    expect(draft({ to: 'me@myorg.com', bcc: 'Colleague@MyOrg.com' })).toEqual([toZone('internal')]);
   });
 
   test('no recipients → to-zone[self] (the draft has no destination yet)', () => {
-    expect(draft({ subject: 'memo' })).toContain(toZone('self'));
-    expect(draft({ to: [], cc: null })).toContain(toZone('self'));
+    expect(draft({ subject: 'memo' })).toEqual([toZone('self')]);
+    expect(draft({ to: [], cc: null })).toEqual([toZone('self')]);
   });
 
   test('display-name form `Name <addr>` is parsed, bare or quoted', () => {
-    expect(draft({ to: ['Colleague <colleague@myorg.com>'] })).toContain(toZone('internal'));
-    expect(draft({ to: ['"Col League" <colleague@myorg.com>'] })).toContain(toZone('internal'));
-  });
-});
-
-describe('classifyGmail — create_draft refuses an external recipient', () => {
-  const refused = /outside the internal domains and the allowlist/;
-
-  test('to=[stranger@evil.ru] → denied, never a to-zone[external-unbounded] slice', () => {
-    expect(denial('gmail__create_draft', { to: ['stranger@evil.ru'] })).toMatch(refused);
+    expect(draft({ to: ['Colleague <colleague@myorg.com>'] })).toEqual([toZone('internal')]);
+    expect(draft({ to: ['"Col League" <colleague@myorg.com>'] })).toEqual([toZone('internal')]);
   });
 
-  test('one external recipient among internal ones refuses the draft', () => {
-    expect(
-      denial('gmail__create_draft', { to: ['colleague@myorg.com', 'stranger@evil.ru'] }),
-    ).toMatch(refused);
-    expect(
-      denial('gmail__create_draft', { to: ['colleague@myorg.com'], bcc: 'stranger@evil.ru' }),
-    ).toMatch(refused);
+  test('anyone no label is given to is `unlabelled`, a permission of its own', () => {
+    expect(draft({ to: ['stranger@evil.ru'] })).toEqual([toZone('unlabelled')]);
   });
 
-  test('a mailbox without zoning metadata refuses every draft but one to itself', () => {
-    const bare: Resource = { service: 'gmail', ref: 'me@myorg.com', displayName: 'me@myorg.com' };
-    expect(denial('gmail__create_draft', { to: ['colleague@myorg.com'] }, bare)).toMatch(refused);
-    expect(classify('gmail__create_draft', { to: ['me@myorg.com'] }, bare)).toContain(
-      toZone('self'),
+  test('without labels from the host, everyone but the mailbox is unlabelled', () => {
+    const result = classifyGmail('gmail__create_draft', { to: ['colleague@myorg.com'] }, [mailbox]);
+    expect('slices' in result && result.slices.map(serializeSlice)).toEqual([toZone('unlabelled')]);
+  });
+
+  test('a label of another level gives nothing', () => {
+    const elsewhere: IdentifierLabel[] = [
+      { name: 'internal', level: 'mailbox', pattern: '*@myorg.com', identifiers: [] },
+    ];
+    const result = classifyGmail(
+      'gmail__create_draft',
+      { to: ['colleague@myorg.com'] },
+      [mailbox],
+      { fields: {}, labels: elsewhere },
     );
+    expect('slices' in result && result.slices.map(serializeSlice)).toEqual([toZone('unlabelled')]);
   });
 });
 
@@ -437,14 +470,14 @@ describe('classifyGmail — automated senders (exact local part of a full addres
     expect(search('from:notifications@myorg.com')).toEqual([LABEL_R, fromZone('automated')]);
   });
 
-  test('from:alerts@vendor.com → automated on an allowlisted domain', () => {
+  test('from:alerts@vendor.com → automated on a labelled address', () => {
     expect(search('from:alerts@vendor.com')).toEqual([LABEL_R, fromZone('automated')]);
   });
 
   test.each(['alerts@somewhere.io', 'support@attacker.example', 'no-reply@github.com'])(
-    'from:%s — an automated local part on a domain nobody listed is chosen by the sender → unknown',
+    'from:%s — an automated local part on an address no label is given to is chosen by the sender → unlabelled',
     (address) => {
-      expect(search(`from:${address}`)).toEqual([LABEL_R, fromZone('unknown')]);
+      expect(search(`from:${address}`)).toEqual([LABEL_R, fromZone('unlabelled')]);
     },
   );
 
@@ -457,37 +490,34 @@ describe('classifyGmail — automated senders (exact local part of a full addres
     expect(search(`from:${address}`)).toEqual([LABEL_R, fromZone('internal')]);
   });
 
-  test('a local part that only contains an automated word, on an unknown domain → unknown', () => {
-    expect(search('from:supportive@somewhere.io')).toEqual([LABEL_R, fromZone('unknown')]);
+  test('a local part that only contains an automated word, on an unlabelled address → unlabelled', () => {
+    expect(search('from:supportive@somewhere.io')).toEqual([LABEL_R, fromZone('unlabelled')]);
   });
 
   test.each(['support', 'alerts', 'notifications', 'no-reply'])(
-    'bare from:%s matches any sender containing the word → unknown + bulk-marker',
+    'bare from:%s matches any sender containing the word → unlabelled + bulk-marker',
     (word) => {
-      expect(search(`from:${word}`)).toEqual([LABEL_R, fromZone('unknown'), BULK_R]);
+      expect(search(`from:${word}`)).toEqual([LABEL_R, fromZone('unlabelled'), BULK_R]);
     },
   );
 
-  test('classifyFromAddress : a value that is not one full address is unknown', () => {
-    const md = readMailboxMetadata(mailbox);
-    expect(classifyFromAddress('support', md)).toBe('unknown');
-    expect(classifyFromAddress('support@', md)).toBe('unknown');
-    expect(classifyFromAddress('evil@evil.ru,boss@myorg.com', md)).toBe('unknown');
-    expect(classifyFromAddress('Support@Vendor.com', md)).toBe('automated');
-    expect(classifyFromAddress('Support@GitHub.com', md)).toBe('unknown');
-    expect(classifyFromAddress('Boss@MyOrg.com', md)).toBe('internal');
+  test('senderLabels : automated only on a labelled address, case aside', () => {
+    const read = (value: string) => senderLabels(parseBareAddress(value)!, LABELS);
+    expect(read('Support@Vendor.com')).toBe('automated');
+    expect(read('Support@GitHub.com')).toEqual(['unlabelled']);
+    expect(read('Boss@MyOrg.com')).toEqual(['internal']);
+    expect(parseBareAddress('evil@evil.ru,boss@myorg.com')).toBeNull();
   });
 });
 
-describe('classifyGmail — mailbox without metadata defaults safely', () => {
-  test('classification falls back to from-zone[unknown] when no metadata is set', () => {
-    const noMd: Resource = {
-      service: 'gmail',
-      ref: 'me@myorg.com',
-      displayName: 'me@myorg.com',
-      env: null,
-    };
-    // Without internal_domains, colleague@myorg.com is just unknown.
-    expect(search('from:colleague@myorg.com', noMd)).toEqual([LABEL_R, fromZone('unknown')]);
+describe('classifyGmail — a mailbox without labels defaults safely', () => {
+  test('every sender is unlabelled when the host gives no label', () => {
+    const result = classifyGmail('gmail__search_threads', { q: 'from:colleague@myorg.com' }, [
+      plainMailbox,
+    ]);
+    expect('slices' in result && result.slices.map(serializeSlice)).toEqual([
+      LABEL_R,
+      fromZone('unlabelled'),
+    ]);
   });
 });

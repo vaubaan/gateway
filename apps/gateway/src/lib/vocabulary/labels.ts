@@ -48,6 +48,22 @@ export const LABEL_WORDS = {
   byHand: (other: string): string => `By hand, to the ${other} I tick`,
   pattern: 'Pattern',
   patternShape: '* stands for any run of characters',
+  /** At a level whose items are never listed (Gmail's correspondents). */
+  patternsShape: '* stands for any run of characters; separate several patterns with commas',
+  /** "By hand, to the correspondents I write" */
+  byHandWritten: (other: string): string => `By hand, to the ${other} I write`,
+  /** The field of a label given by hand at such a level: "The correspondents, one per line". */
+  written: (other: string): string => `The ${other}, one per line`,
+  /** The lede of such a level: what the labels are for. */
+  qualifierLede: (other: string, service: string): string =>
+    `Your labels for the ${other}. ${service} lists none of them: a call names them, and a mission's permissions are written with your labels.`,
+  /** After a label at such a level is saved: a permission names it. */
+  qualifierLater: (one: string): string =>
+    `A ${one} a call names gets every label whose pattern or list it is in; a mission's permissions name the label.`,
+  notLabelled: 'not labelled',
+  anyoneElse: 'anyone else',
+  /** "Who": the line listing each label of such a level and who it is given to. */
+  who: 'Who',
   /** "Reads: customer = web, by hand." */
   reads: 'Reads:',
   /** After a label given by hand: a new item does not get it by itself. */

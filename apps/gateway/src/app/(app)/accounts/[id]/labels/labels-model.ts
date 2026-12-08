@@ -47,6 +47,10 @@ export interface LabelLine {
   readonly read_from: 'path' | 'discovery' | null;
   readonly pattern: { readonly glob: string; readonly on: 'identifier' | 'name' } | null;
   readonly by_hand: readonly string[];
+  /** At a level whose items are never listed (Gmail's correspondents): given by hand. */
+  readonly identifiers?: readonly string[];
+  /** Its level qualifies permissions: a mission's lines name it. */
+  readonly qualifies?: boolean;
   readonly items: readonly {
     readonly id: string;
     readonly ref: string;
@@ -63,9 +67,63 @@ export interface LabelDraft {
   readonly how: HowGiven;
   readonly pattern: string;
   readonly ticked: readonly string[];
+  /** At a level whose items are never listed: what the person writes, one per line. */
+  readonly written: string;
 }
 
-export const EMPTY_DRAFT: LabelDraft = { name: '', how: null, pattern: '', ticked: [] };
+export const EMPTY_DRAFT: LabelDraft = {
+  name: '',
+  how: null,
+  pattern: '',
+  ticked: [],
+  written: '',
+};
+
+/** What a person wrote, one identifier per line or comma, lowercased, once each. Pure. */
+export function writtenIdentifiers(written: string): string[] {
+  return [
+    ...new Set(
+      written
+        .split(/[\s,;]+/)
+        .map((value) => value.trim().toLowerCase())
+        .filter((value) => value !== ''),
+    ),
+  ];
+}
+
+/**
+ * The read-back of a label of a level whose items are never listed (Gmail's
+ * correspondents): "partners = *@vendor.com, by pattern." / "partners = ceo@partner.example,
+ * by hand." `null` until a name and a way are given. Pure.
+ */
+export function qualifierDraftReadBack(draft: LabelDraft): string | null {
+  const name = draft.name.trim().toLowerCase();
+  if (name === '' || draft.how === null) return null;
+  if (draft.how === 'hand') {
+    const written = writtenIdentifiers(draft.written);
+    return written.length === 0 ? null : `${name} = ${written.join(', ')}, by hand.`;
+  }
+  const glob = draft.pattern.trim();
+  return glob === '' ? null : `${name} = ${glob}.`;
+}
+
+/**
+ * Who each label of a level whose items are never listed gives it to, and "not labelled"
+ * for anyone else: "internal: *@myorg.com · partners: *@vendor.com, ceo@partner.example ·
+ * not labelled: anyone else". Pure.
+ */
+export function qualifierLine(
+  labels: readonly LabelLine[],
+  words: { readonly notLabelled: string; readonly anyoneElse: string },
+): string {
+  const parts = labels
+    .filter((label) => label.kind === 'user' && label.qualifies === true)
+    .map((label) => {
+      const who = [...(label.pattern ? [label.pattern.glob] : []), ...(label.identifiers ?? [])];
+      return `${label.name}: ${who.join(', ')}`;
+    });
+  return [...parts, `${words.notLabelled}: ${words.anyoneElse}`].join(' · ');
+}
 
 /** An item as a person reads it: its name, else its identifier. */
 export function itemName(item: Pick<ItemView, 'name' | 'ref'>): string {
@@ -103,9 +161,10 @@ export function draftReadBack(
 }
 
 /** Whether the editor may save: a name, a way, and what that way needs. Pure. */
-export function draftReady(draft: LabelDraft): boolean {
+export function draftReady(draft: LabelDraft, written = false): boolean {
   if (draft.name.trim() === '' || draft.how === null) return false;
-  return draft.how === 'pattern' ? draft.pattern.trim() !== '' : draft.ticked.length > 0;
+  if (draft.how === 'pattern') return draft.pattern.trim() !== '';
+  return written ? writtenIdentifiers(draft.written).length > 0 : draft.ticked.length > 0;
 }
 
 /**

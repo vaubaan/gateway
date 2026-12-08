@@ -83,6 +83,13 @@ export {
   parseRiskId,
   WILDCARD_CHARS,
 } from './risk-id.ts';
+export {
+  labelsOfIdentifier,
+  matchesLabelPattern,
+  NOT_LABELLED,
+  patternGlobs,
+} from './label-pattern.ts';
+export type { IdentifierLabel } from './label-pattern.ts';
 export { isRefusalCode, REFUSAL_CODES } from './refusal.ts';
 export type { RefusalCode } from './refusal.ts';
 export {

@@ -5,7 +5,10 @@ import { envResolverFor, parseSlice } from '@vaubaan/policy-engine';
 import {
   grantWord,
   labelledLevels,
+  labelOnPath,
   NO_SINGLE_ENV,
+  qualifierOnPath,
+  qualifyingLevels,
   readsLabelsOnPath,
   serviceLabelOnPath,
   type PathsDeclaration,
@@ -111,5 +114,58 @@ describe('serviceLabelOnPath', () => {
     expect(serviceLabelOnPath(database)).toBeUndefined();
     expect(readsLabelsOnPath(database)).toBe(false);
     expect(readsLabelsOnPath(hosting)).toBe(true);
+  });
+});
+
+/** Gmail's shape: the mailbox granted whole, the correspondents labelled by the owner. */
+const mail: PathsDeclaration = {
+  levels: [
+    { entity: 'mailbox', word: { one: 'mailbox', other: 'mailboxes' } },
+    { entity: 'correspondent', word: { one: 'correspondent', other: 'correspondents' } },
+  ],
+  grant: ['mailbox'],
+  userLabels: [
+    {
+      level: 'correspondent',
+      pattern: { on: 'identifier', example: '*@acme.com' },
+      byHand: true,
+      qualifies: true,
+    },
+  ],
+  ruleCanName: [],
+};
+
+describe("qualifierOnPath — the owner's label at a level that qualifies permissions", () => {
+  const derive = qualifierOnPath(mail, ['internal', 'partners'])!;
+  const read = (text: string) => derive(parseSlice(text), []);
+
+  test('lists the levels that qualify, and none for a plugin without one', () => {
+    expect(qualifyingLevels(mail)).toEqual(['correspondent']);
+    expect(qualifierOnPath(hosting, ['x'])).toBeUndefined();
+  });
+
+  test('reads a label of the account, or "not labelled"', () => {
+    expect(read('gmail.mailbox.me.correspondent[partners].draft-to.W')).toBe('partners');
+    expect(read('gmail.mailbox.me.correspondent[unlabelled].send-to.W')).toBe('unlabelled');
+  });
+
+  test('a word the account does not have, a wildcard or a list resolve to no single label', () => {
+    expect(read('gmail.mailbox.me.correspondent[customers].draft-to.W')).toBe(NO_SINGLE_ENV);
+    expect(read('gmail.mailbox.me.correspondent[*].draft-to.W')).toBe(NO_SINGLE_ENV);
+    expect(read('gmail.mailbox.me.correspondent[internal,partners].draft-to.W')).toBe(
+      NO_SINGLE_ENV,
+    );
+  });
+
+  test('a slice that does not name the level reads nothing', () => {
+    expect(read('gmail.mailbox.me.to-zone[self].W')).toBeUndefined();
+  });
+
+  test('labelOnPath composes it with the service labels read on the path', () => {
+    const resolve = envResolverFor([], labelOnPath(mail, ['partners']));
+    expect(
+      resolve.resolveEnv(parseSlice('gmail.mailbox.me.correspondent[partners].draft-to.W')),
+    ).toBe('partners');
+    expect(labelOnPath(hosting, ['partners'])).toBeDefined();
   });
 });

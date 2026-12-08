@@ -172,6 +172,11 @@ export interface CatalogRisk {
   readonly deprecated: boolean;
   /** Hard ceiling from the catalog's `infra_limits.calls_per_minute_max`, if any. */
   readonly rate_ceiling_per_minute: number | null;
+  /**
+   * The level whose owner's label `env` is (Gmail's `correspondent`): the call names it,
+   * and any resource reaches it. Absent: `env` is a service label, or none.
+   */
+  readonly qualified_by?: string;
 }
 
 export interface IssuanceResource {

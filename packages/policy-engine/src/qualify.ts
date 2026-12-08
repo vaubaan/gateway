@@ -28,6 +28,8 @@ import { formatRiskId, parseRiskId } from '@vaubaan/shared/risk-id';
  *  `readonly string[] | null`) can pass through without an adapter. */
 export interface QualifiableRiskEntry {
   readonly acceptable_in_envs?: readonly string[] | null;
+  /** The level whose labels qualify the risk, read on the call's path (`RiskEntry.qualified_by`). */
+  readonly qualified_by?: string | null;
 }
 
 /**
@@ -38,6 +40,7 @@ export interface QualifiableRiskEntry {
  */
 export function isEnvScopedEntry(entry: QualifiableRiskEntry | undefined): boolean {
   if (!entry) return false;
+  if (typeof entry.qualified_by === 'string' && entry.qualified_by.length > 0) return true;
   if (!entry.acceptable_in_envs || entry.acceptable_in_envs.length === 0) return false;
   return true;
 }
@@ -54,8 +57,13 @@ export function isAcceptableInEnv(
   env: string | null | undefined,
 ): boolean {
   if (!isEnvScopedEntry(entry)) return true;
+  if (typeof env !== 'string' || env.length === 0) return false;
   const envs = entry?.acceptable_in_envs ?? [];
-  return typeof env === 'string' && envs.includes(env);
+  // Qualified by the labels of a level (risk model §4.4): the account's own words, which a
+  // catalog cannot list. The host's resolver reads one only when the account has it, or
+  // `NOT_LABELLED`; a catalog projected on an account (`withQualifierLabels`) lists them.
+  if (entry?.qualified_by && envs.length === 0) return true;
+  return envs.includes(env);
 }
 
 /**

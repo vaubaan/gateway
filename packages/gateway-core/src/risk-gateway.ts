@@ -12,7 +12,7 @@
  *
  * Environments are resolved through the policy engine's `EnvResolver`
  * (ADR plugin-contract-and-credential-spec D3, fallback-risk-only-when-
- * uncategorized D4): by default `envResolverFor(resources, serviceLabelOnPath(adapter.paths))`
+ * uncategorized D4): by default `envResolverFor(resources, labelOnPath(adapter.paths, account labels))`
  * — the service label the call's path names first (Vercel's `env[prod]` segment), the
  * service label discovery gave the matching resource next, unqualified last — so a
  * mission that accepted `stripe[live].refund-create` matches an
@@ -26,6 +26,8 @@ import type { RefusalCode, Resource, RiskDecision, RiskId, Slice } from '@vaubaa
 import {
   itemRefsOfSlice,
   qualifiedItemsOnSlice,
+  labelOnPath,
+  qualifyingLevels,
   serviceLabelOnPath,
   type ClassifyAccount,
   type ClassifyOutcome,
@@ -90,9 +92,22 @@ export type CallVerdict =
  */
 export type Classifier = Pick<ServicePlugin, 'classify'> & Partial<Pick<ServicePlugin, 'paths'>>;
 
-/** The default resolver of a call: the label its path names, else the resource's label. */
-function defaultEnvResolver(resources: readonly Resource[], adapter: Classifier): EnvResolver {
-  return envResolverFor(resources, adapter.paths ? serviceLabelOnPath(adapter.paths) : undefined);
+/**
+ * The default resolver of a call: the service label its path names, then the account's
+ * label at a level that qualifies permissions (Gmail's correspondents), else the
+ * resource's label.
+ */
+function defaultEnvResolver(
+  resources: readonly Resource[],
+  adapter: Classifier,
+  account?: ClassifyAccount,
+): EnvResolver {
+  if (!adapter.paths) return envResolverFor(resources, undefined);
+  const levels = new Set(qualifyingLevels(adapter.paths));
+  const names = (account?.labels ?? [])
+    .filter((label) => levels.has(label.level))
+    .map((label) => label.name);
+  return envResolverFor(resources, labelOnPath(adapter.paths, names));
 }
 
 /**
@@ -138,7 +153,7 @@ export function evaluateCallForMission(input: {
     executed_slices: classified.slices,
     accepted_risks: new Set(mission.accepted_risks),
     catalog,
-    envResolver: input.envResolver ?? defaultEnvResolver(resources, adapter),
+    envResolver: input.envResolver ?? defaultEnvResolver(resources, adapter, input.account),
   });
 
   if (decision.outcome === 'allowed') {
@@ -337,7 +352,7 @@ export function evaluateCallForHoldings(input: {
     };
   }
   const candidates = placement.holdings;
-  const envResolver = input.envResolver ?? defaultEnvResolver(resources, adapter);
+  const envResolver = input.envResolver ?? defaultEnvResolver(resources, adapter, input.account);
   const decisions = candidates.map((set) => ({
     set,
     decision: evaluateCall({

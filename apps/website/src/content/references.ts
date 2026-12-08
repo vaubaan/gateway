@@ -161,7 +161,7 @@ const EXAMPLES: Readonly<Record<RefusalCode, Refusal>> = {
     hint: '',
   }),
   'budget-exhausted': refuse.budgetExhausted({
-    risk_id: 'gmail.draft-write',
+    risk_id: 'gmail[partners].draft-to',
     quota: 20,
     consumed: 20,
     period_end: '2026-11-21T00:00:00Z',

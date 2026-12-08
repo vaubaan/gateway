@@ -1,99 +1,89 @@
 /**
- * Classifier of the `gmail` service : `(tool, args, resources) → slices`.
+ * Classifier of the `gmail` service : `(tool, args, resources, account) → slices`.
  *
- * Spec : docs/spec/gateway-risk-model.md §3, §7 ; docs/spec/vaubaan-gateway.md §10
+ * Spec : docs/spec/gateway-risk-model.md §3, §4.4, §7 ; docs/spec/vaubaan-gateway.md §10
  *        ("a classification error is a security hole").
  * Handbook : docs/handbook/services/gmail.md.
  *
- * Pure : no IO, no credential, no `Date`. Gmail zones by **identity**, not by
- * containment : the risk of a read depends on the sender's domain, the risk
- * of a draft on its recipients. The classifier computes a *zone* by matching
- * addresses against the mailbox resource's `metadata` (owner-edited lists)
- * and emits synthetic marker slices (`from-zone[z]`, `to-zone[z]`,
- * `bulk-marker`, `sensitive-label[l]`) the catalog matches.
+ * Pure : no IO, no credential, no `Date`. Gmail is judged by **who** a mail is
+ * from or to, not by containment. The owner labels the correspondents (by
+ * address pattern or by hand) ; the host hands those labels to the classifier
+ * (`ClassifyAccount.labels`), which names, at the `correspondent` level of
+ * each slice, the labels an address carries, or `unlabelled`
+ * (`correspondent[partners].send-to.W`). The host reads the label there and
+ * the mission accepts the permission per label (`gmail[partners].send-to`).
  *
  * It fails closed : what it cannot read costs the worst case or refuses the
  * call, never less. Modelling rules (handbook) :
  *
- *   1. `get_thread` is classified worst-case `from-zone[unknown]` : the sender
+ *   1. `get_thread` and `get_attachment` read from `unlabelled` : the sender
  *      is unknown until the thread is fetched. Agents search first.
  *   2. A `search_threads` query is bounded only when it is a pure conjunction
  *      holding at least one positive `from:<full address>`. Anything else —
  *      `OR`, grouping, quoting, a `from:` that is not one address, no `from:`
- *      at all — is `from-zone[unknown].R` plus `bulk-marker.R`. A negation or
- *      an operator the parser does not model adds `from-zone[unknown].R`.
- *   3. A sender is `automated` only when the local part of its full address
- *      *is* a well-known no-reply name (`no-reply@myorg.com`) ; that rule
- *      runs before the internal-domain rule.
+ *      at all — reads from `unlabelled` and adds `bulk-marker.R`. A negation
+ *      or an operator the parser does not model adds `unlabelled` too.
+ *   3. A sender is `automated` (a built-in case, outside the labels) only
+ *      when the local part of its full address *is* a well-known no-reply
+ *      name and the address carries a label of the owner.
  *   4. When the mailbox declares sensitive labels, every read carries the
  *      `sensitive-label` marker : `get_thread` always, a search for each
  *      label its query does not provably exclude with `-label:<name>`.
- *   5. Every recipient of a draft is parsed strictly and counted ; one that
- *      does not parse refuses the call. The to-zone is the *worst* of the
- *      recipients, and a recipient outside the internal domains and the
- *      allowlists refuses the draft.
+ *   5. Every recipient of a draft or a send is parsed strictly ; one that
+ *      does not parse refuses the call. Each distinct label among the
+ *      recipients is a slice of its own, so each must be accepted, and each
+ *      line is charged (risk model §4.4). An address carrying two labels
+ *      brings both. The mailbox's own address is outside the labels : a call
+ *      to it alone is `to-zone[self]` / `send-zone[self]`.
  *   6. A label write needs well-formed ids and a label ; `TRASH` and `SPAM`
  *      are refused ; a label that is, or may be, a sensitive one adds
  *      `sensitive-label[l].W`.
  *   7. One mission, one mailbox : zero gmail resources is denied, two or more
  *      is denied as ambiguous (no argument selects a mailbox today).
- *   8. A send is zoned like a draft — the worst recipient — but every zone is
- *      a risk a mission may accept, the external one included. `send_draft`
- *      is priced on the recipients its arguments declare ; `execute` reads
- *      the draft and refuses it, unsent, when it holds any other.
+ *   8. `send_draft` is priced on the recipients its arguments declare ;
+ *      `execute` reads the draft and refuses it, unsent, when it holds any
+ *      other.
  */
 
 import {
   ANY_IDENT,
   identSegment,
+  labelsOfIdentifier,
+  NOT_LABELLED,
+  type ClassifyAccount,
   type ClassifyOutcome,
+  type IdentifierLabel,
   type Resource,
   type Slice,
   type SliceSegment,
 } from '@vaubaan/plugin-sdk';
 
 import { collectRecipients, parseBareAddress, type EmailAddress } from './address.ts';
+import { CORRESPONDENT_LEVEL } from './paths.ts';
 import { parseQ, type QParsed } from './q-parser.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
 import { GMAIL_CLASSIFIED_TOOLS } from './tools.ts';
 
-// ─── Zone names ────────────────────────────────────────────────────────────
-
-export type FromZone = 'automated' | 'internal' | 'known-external' | 'unknown';
-export type ToZone = 'self' | 'internal' | 'allowlist' | 'external-unbounded';
-
-// ─── Mailbox metadata (owner-edited, on the Resource) ─────────────────────
+// ─── Mailbox metadata (on the Resource) ────────────────────────────────────
 
 /** The non-secret facts the classifier reads from `Resource.metadata`. */
 export interface GmailMailboxMetadata {
-  /** Domains considered internal — senders and recipients there are `internal`. */
-  readonly internal_domains: readonly string[];
-  /** Addresses considered known-external (reads) / allowlist (drafts). */
-  readonly allowlist_addresses: readonly string[];
-  /** Domains considered known-external (reads) / allowlist (drafts). */
-  readonly allowlist_domains: readonly string[];
   /** Labels the owner declared sensitive (`FINANCIAL`, `LEGAL`, `HR`…). */
   readonly sensitive_labels: readonly string[];
-  /** The authenticated mailbox address ; drives `to-zone[self]`. Defaults to the resource ref. */
+  /** The authenticated mailbox address ; drives `self`. Defaults to the resource ref. */
   readonly account_email: string | null;
 }
 
 /** Keys of `Resource.metadata` the classifier reads. One source of truth for the UI and the tests. */
-export const GMAIL_METADATA_KEYS = [
-  'internal_domains',
-  'allowlist_addresses',
-  'allowlist_domains',
-  'sensitive_labels',
-  'account_email',
-] as const;
+export const GMAIL_METADATA_KEYS = ['sensitive_labels', 'account_email'] as const;
 
 /**
  * Well-known no-reply local parts — a sender whose local part **is** one of
- * them, on an internal or allowlisted domain (or an allowlisted address), is
- * `automated`. On any other domain the local part is chosen by the sender and
- * decides nothing. Deliberately narrow : the
- * universe of automated senders is not enumerable, and a substring match
- * would turn `supportive.ceo@` into an automated sender.
+ * them, on an address carrying a label of the owner, is `automated`. On an
+ * address no label is given to, the local part is chosen by the sender and
+ * decides nothing. Deliberately narrow : the universe of automated senders
+ * is not enumerable, and a substring match would turn `supportive.ceo@` into
+ * an automated sender.
  */
 const KNOWN_AUTOMATED_LOCAL_PARTS: ReadonlySet<string> = new Set([
   'no-reply',
@@ -105,7 +95,7 @@ const KNOWN_AUTOMATED_LOCAL_PARTS: ReadonlySet<string> = new Set([
   'support',
 ]);
 
-/** Read the zoning configuration of a mailbox resource. Missing or ill-typed lists are empty. */
+/** Read the configuration of a mailbox resource. A missing or ill-typed list is empty. */
 export function readMailboxMetadata(resource: Resource): GmailMailboxMetadata {
   const raw: Readonly<Record<string, unknown>> = resource.metadata ?? {};
   const accountEmail =
@@ -115,11 +105,31 @@ export function readMailboxMetadata(resource: Resource): GmailMailboxMetadata {
         ? resource.ref
         : null;
   return {
-    internal_domains: toStringArray(raw.internal_domains).map(lower),
-    allowlist_addresses: toStringArray(raw.allowlist_addresses).map(lower),
-    allowlist_domains: toStringArray(raw.allowlist_domains).map(lower),
     sensitive_labels: toStringArray(raw.sensitive_labels),
-    account_email: accountEmail ? lower(accountEmail) : null,
+    account_email: accountEmail ? accountEmail.toLowerCase() : null,
+  };
+}
+
+/**
+ * What `describe_zones` answers: the mailbox, its sensitive labels, and the owner's labels
+ * of the correspondents (`ExecuteContext.labels`) with what each is given to; anyone else
+ * is `unlabelled`.
+ */
+export function describeZones(
+  mailbox: Resource,
+  labels: readonly IdentifierLabel[] = [],
+): Record<string, unknown> {
+  return {
+    mailbox: mailbox.ref,
+    sensitive_labels: readMailboxMetadata(mailbox).sensitive_labels,
+    correspondents: labels
+      .filter((label) => label.level === CORRESPONDENT_LEVEL)
+      .map((label) => ({
+        label: label.name,
+        pattern: label.pattern,
+        addresses: label.identifiers,
+      })),
+    not_labelled: NOT_LABELLED,
   };
 }
 
@@ -128,69 +138,56 @@ function toStringArray(v: unknown): string[] {
   return v.filter((x): x is string => typeof x === 'string');
 }
 
-const lower = (s: string): string => s.toLowerCase();
+// ─── Correspondents ────────────────────────────────────────────────────────
 
-// ─── Zone classification ───────────────────────────────────────────────────
-
-/**
- * From-zone of one sender. `address` must be exactly one full address ; a
- * bare word, a domain or a list is `unknown` (Gmail would match it loosely).
- */
-export function classifyFromAddress(address: string, md: GmailMailboxMetadata): FromZone {
-  const parsed = parseBareAddress(address);
-  return parsed ? fromZoneOf(parsed, md) : 'unknown';
+/** What the classifier knows of the people a call names : the mailbox and the owner's labels. */
+export interface Correspondents {
+  readonly md: GmailMailboxMetadata;
+  /** The owner's labels of the account (`ClassifyAccount.labels`) ; empty : no one is labelled. */
+  readonly labels: readonly IdentifierLabel[];
 }
 
-function fromZoneOf(sender: EmailAddress, md: GmailMailboxMetadata): FromZone {
-  const internal = md.internal_domains.includes(sender.domain);
-  const known =
-    md.allowlist_domains.includes(sender.domain) || md.allowlist_addresses.includes(sender.address);
-  // `automated` is a zone of senders the owner already knows. Anybody can name a mailbox
-  // `support@` or `noreply@` on a domain of their own: on an unknown domain the local
-  // part says nothing, and the sender stays `unknown`.
-  if ((internal || known) && KNOWN_AUTOMATED_LOCAL_PARTS.has(sender.local)) return 'automated';
-  if (internal) return 'internal';
-  if (known) return 'known-external';
-  return 'unknown';
+/** The labels the owner gave an address, by pattern or by hand ; `['unlabelled']` when none. */
+export function correspondentLabels(
+  address: EmailAddress,
+  labels: readonly IdentifierLabel[],
+): string[] {
+  return labelsOfIdentifier(labels, CORRESPONDENT_LEVEL, address.address);
 }
 
-const TO_ZONE_RANK: Readonly<Record<ToZone, number>> = {
-  self: 0,
-  internal: 1,
-  allowlist: 2,
-  'external-unbounded': 3,
-};
-
-/**
- * To-zone of a recipient set : the worst of the individual zones ; `self`
- * when empty. Each entry must be exactly one full address ; one that is not
- * is `external-unbounded`.
- */
-export function classifyRecipients(addresses: readonly string[], md: GmailMailboxMetadata): ToZone {
-  return worstToZone(
-    addresses.map((a) => parseBareAddress(a)),
-    md,
-  );
+/** Whether an address carries a label of the owner. */
+function isLabelled(address: EmailAddress, labels: readonly IdentifierLabel[]): boolean {
+  return !correspondentLabels(address, labels).includes(NOT_LABELLED);
 }
 
-function worstToZone(
-  recipients: readonly (EmailAddress | null)[],
-  md: GmailMailboxMetadata,
-): ToZone {
-  let worst: ToZone = 'self';
-  for (const recipient of recipients) {
-    const z = recipient ? toZoneOf(recipient, md) : 'external-unbounded';
-    if (TO_ZONE_RANK[z] > TO_ZONE_RANK[worst]) worst = z;
+/** Built-in reading of one sender : `automated`, or the labels it carries. */
+export function senderLabels(
+  sender: EmailAddress,
+  labels: readonly IdentifierLabel[],
+): 'automated' | string[] {
+  if (KNOWN_AUTOMATED_LOCAL_PARTS.has(sender.local) && isLabelled(sender, labels)) {
+    return 'automated';
   }
-  return worst;
+  return correspondentLabels(sender, labels);
 }
 
-function toZoneOf(recipient: EmailAddress, md: GmailMailboxMetadata): ToZone {
-  if (md.account_email !== null && recipient.address === md.account_email) return 'self';
-  if (md.internal_domains.includes(recipient.domain)) return 'internal';
-  if (md.allowlist_addresses.includes(recipient.address)) return 'allowlist';
-  if (md.allowlist_domains.includes(recipient.domain)) return 'allowlist';
-  return 'external-unbounded';
+/**
+ * The labels of a recipient set : every distinct label of a recipient that is
+ * not the mailbox itself, in order of first appearance. Empty when every
+ * recipient is the mailbox (or there is none) : the call is to `self`.
+ */
+export function recipientLabels(
+  recipients: readonly EmailAddress[],
+  who: Correspondents,
+): string[] {
+  const found: string[] = [];
+  for (const recipient of recipients) {
+    if (who.md.account_email !== null && recipient.address === who.md.account_email) continue;
+    for (const label of correspondentLabels(recipient, who.labels)) {
+      if (!found.includes(label)) found.push(label);
+    }
+  }
+  return found;
 }
 
 // ─── Slice helpers ─────────────────────────────────────────────────────────
@@ -201,8 +198,15 @@ function slice(action: 'R' | 'W', segments: readonly SliceSegment[]): Slice {
 const name = (value: string): SliceSegment => ({ kind: 'name', value });
 const ident = (value: string): SliceSegment => ({ kind: 'ident', value });
 
-const fromZoneSlice = (zone: FromZone): Slice =>
-  slice('R', [name('mailbox'), name('from-zone'), ident(zone)]);
+/** A slice at the correspondents of one label : `mailbox.correspondent[<label>].<what>`. */
+const correspondentSlice = (action: 'R' | 'W', label: string, what: string): Slice =>
+  slice(action, [name('mailbox'), name(CORRESPONDENT_LEVEL), ident(label), name(what)]);
+
+/** A read of mail from no label of the owner : the worst case of a read. */
+const fromUnlabelled = (): Slice => correspondentSlice('R', NOT_LABELLED, 'from');
+
+const automatedSlice = (): Slice =>
+  slice('R', [name('mailbox'), name('from-zone'), ident('automated')]);
 
 /** `sensitive-label[<name>]` ; `*` when the owner's label name is not a legal slice identifier. */
 function sensitiveLabelSlice(action: 'R' | 'W', label: string | null): Slice {
@@ -397,24 +401,31 @@ function requireWritableLabel(
 // ─── search_threads ────────────────────────────────────────────────────────
 
 /**
- * Slices of a search. The sender zone is the whole security model of the
- * plugin, so a query the parser does not fully bound costs
- * `from-zone[unknown]` and the bulk marker, never less.
+ * Slices of a search. Who sent the mail is the whole security model of the
+ * plugin, so a query the parser does not fully bound reads from `unlabelled`
+ * and costs the bulk marker, never less.
  */
-function classifySearch(q: unknown, md: GmailMailboxMetadata): Slice[] {
+function classifySearch(q: unknown, who: Correspondents): Slice[] {
   const parsed = parseQ(typeof q === 'string' ? q : '');
   const senders = parsed.fromAddresses.map((value) => parseBareAddress(value));
-  const zones = new Set<FromZone>();
-  for (const sender of senders) if (sender) zones.add(fromZoneOf(sender, md));
+  const labels = new Set<string>();
+  let automated = false;
+  for (const sender of senders) {
+    if (!sender) continue;
+    const read = senderLabels(sender, who.labels);
+    if (read === 'automated') automated = true;
+    else for (const label of read) labels.add(label);
+  }
 
   // Bounded : a pure conjunction with at least one positive `from:`, each one a full address.
   const bounded = senders.length > 0 && !senders.includes(null) && !parsed.hasDisjunction;
-  if (!bounded || parsed.hasNegation || parsed.hasUnknownOps) zones.add('unknown');
+  if (!bounded || parsed.hasNegation || parsed.hasUnknownOps) labels.add(NOT_LABELLED);
 
   const slices: Slice[] = [slice('R', [name('mailbox'), name('label'), ANY_IDENT])];
-  for (const zone of zones) slices.push(fromZoneSlice(zone));
+  if (automated) slices.push(automatedSlice());
+  for (const label of labels) slices.push(correspondentSlice('R', label, 'from'));
   if (!bounded) slices.push(slice('R', [name('mailbox'), name('bulk-marker')]));
-  for (const label of sensitiveLabelsReadBySearch(parsed, md)) {
+  for (const label of sensitiveLabelsReadBySearch(parsed, who.md)) {
     slices.push(sensitiveLabelSlice('R', label));
   }
   return slices;
@@ -461,6 +472,7 @@ export function classifyGmail(
   tool: string,
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
+  account?: ClassifyAccount,
 ): ClassifyOutcome {
   const mailbox = selectMailbox(resources);
   if ('denied' in mailbox) return mailbox;
@@ -468,22 +480,24 @@ export function classifyGmail(
     return { denied: `unknown gmail tool '${tool}'.` };
   }
   const md = readMailboxMetadata(mailbox);
+  const who: Correspondents = { md, labels: account?.labels ?? [] };
 
   switch (tool) {
-    // Synthetic Vaubaan tool — returns the zoning configuration, read-only.
+    // Synthetic Vaubaan tool — returns the correspondents' labels and the sensitive labels, read-only.
     case TOOL.describeZones:
       return { slices: [slice('R', [name('mailbox'), name('label'), ANY_IDENT])] };
 
     case TOOL.searchThreads:
-      return { slices: classifySearch(args.q, md) };
+      return { slices: classifySearch(args.q, who) };
 
-    // Worst case : neither the sender nor the labels are known until the thread is fetched.
+    // Worst case : neither the sender nor the labels are known until the thread is fetched,
+    // so it reads from `unlabelled`.
     case TOOL.getThread: {
       const tid = requireArg(args, 'id', gmailId);
       if (typeof tid !== 'string') return tid;
       const slices: Slice[] = [
         slice('R', [name('mailbox'), name('thread'), ident(tid), name('message'), ANY_IDENT]),
-        fromZoneSlice('unknown'),
+        fromUnlabelled(),
       ];
       if (md.sensitive_labels.length > 0) slices.push(sensitiveLabelSlice('R', null));
       return { slices };
@@ -499,7 +513,7 @@ export function classifyGmail(
       if (typeof part !== 'string') return part;
       const slices: Slice[] = [
         slice('R', [name('mailbox'), name('thread'), ident(tid), name('message'), ident(mid)]),
-        fromZoneSlice('unknown'),
+        fromUnlabelled(),
       ];
       if (md.sensitive_labels.length > 0) slices.push(sensitiveLabelSlice('R', null));
       return { slices };
@@ -517,28 +531,19 @@ export function classifyGmail(
     case TOOL.listDrafts:
       return { slices: [slice('R', [name('mailbox'), name('draft'), ANY_IDENT])] };
 
+    // Each label among the recipients is a permission of its own ; the mailbox alone is `self`.
     case TOOL.createDraft: {
       const collected = collectRecipients(args);
       if ('denied' in collected) return collected;
-      const zone = worstToZone(collected.recipients, md);
-      // The exfiltration vector of the plugin : refused here, because no
-      // catalog field can make a risk unacceptable to every mission.
-      if (zone === 'external-unbounded') {
-        return {
-          denied:
-            'recipients outside the internal domains and the allowlist: not acceptable for a draft.',
-        };
+      const labels = recipientLabels(collected.recipients, who);
+      if (labels.length === 0) {
+        return { slices: [slice('W', [name('mailbox'), name('to-zone'), ident('self')])] };
       }
-      return {
-        slices: [
-          slice('W', [name('mailbox'), name('draft')]),
-          slice('W', [name('mailbox'), name('to-zone'), ident(zone)]),
-        ],
-      };
+      return { slices: labels.map((label) => correspondentSlice('W', label, 'draft-to')) };
     }
 
-    // Irreversible : a sent message cannot be called back. One slice, the recipient zone ;
-    // removing the sent draft from Drafts is part of the send, not a draft write.
+    // Irreversible : a sent message cannot be called back. One slice per label among the
+    // recipients ; removing the sent draft from Drafts is part of the send, not a draft write.
     case TOOL.sendMessage:
     case TOOL.sendDraft: {
       if (tool === TOOL.sendDraft) {
@@ -553,8 +558,11 @@ export function classifyGmail(
       if (collected.recipients.length > MAX_SEND_RECIPIENTS) {
         return { denied: `a send has at most ${MAX_SEND_RECIPIENTS} recipients.` };
       }
-      const zone = worstToZone(collected.recipients, md);
-      return { slices: [slice('W', [name('mailbox'), name('send-zone'), ident(zone)])] };
+      const labels = recipientLabels(collected.recipients, who);
+      if (labels.length === 0) {
+        return { slices: [slice('W', [name('mailbox'), name('send-zone'), ident('self')])] };
+      }
+      return { slices: labels.map((label) => correspondentSlice('W', label, 'send-to')) };
     }
 
     case TOOL.listLabels:

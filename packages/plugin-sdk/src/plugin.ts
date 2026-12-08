@@ -15,6 +15,7 @@
 
 import type {
   DataModel,
+  IdentifierLabel,
   McpToolDeclaration,
   McpToolResult,
   Resource,
@@ -54,6 +55,14 @@ export interface ClassifyAccount {
    * give. Read with `accountSettingOf`. Since SDK 1.2.0.
    */
   readonly settings?: AccountSettingValues;
+  /**
+   * The owner's labels of the account at the levels that qualify permissions
+   * (`UserLabelLevel.qualifies`): the classifier names, at that level of the slices it
+   * emits, the labels an identifier of the call carries (`labelsOfIdentifier`), or
+   * `NOT_LABELLED`. Absent when the host has none to give: every identifier is then
+   * not labelled. Since SDK 3.3.0.
+   */
+  readonly labels?: readonly IdentifierLabel[];
 }
 
 /** Minimal logger the host injects. No `console` in plugins. */
@@ -108,6 +117,12 @@ export interface ExecuteContext extends AccountContext {
   readonly resources: readonly Resource[];
   /** Free-form agent label carried by the call ; attribution only. */
   readonly agentLabel?: string | null;
+  /**
+   * The owner's labels of the account at the levels that qualify permissions, as
+   * `classify` received them (`ClassifyAccount.labels`). Absent when the host has none
+   * to give. Since SDK 3.3.0.
+   */
+  readonly labels?: readonly IdentifierLabel[];
   /** Account-scoped cache for derived upstream credentials ; see `UpstreamCredentialCache`. */
   readonly credentialCache?: UpstreamCredentialCache;
   /**

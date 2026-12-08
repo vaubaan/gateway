@@ -6,7 +6,9 @@
  * holds"): the service's own words as they are, the owner's labels with how each is
  * given, and "+ New label": a name, then "To every <item> matching a pattern" or "By
  * hand, to the <items> I tick", read back with today's matches before it is saved.
- * Nothing is chosen in advance. The server checks everything again
+ * At a level whose items are never listed and whose labels qualify permissions (Gmail's
+ * correspondents), "By hand" is a list the person writes, and the "Who" line reads each
+ * label and "not labelled: anyone else". Nothing is chosen in advance. The server checks everything again
  * (`AccountLabels.createLabel`).
  */
 import { useRouter } from 'next/navigation';
@@ -14,7 +16,7 @@ import { useState } from 'react';
 
 import type { PathLevel, PathSuggestion, ServiceWord, UserLabelLevel } from '@vaubaan/plugin-sdk';
 
-import { Button, Checkbox, Field, Input, LabelTag, Radio } from '@/components/ui';
+import { Button, Checkbox, Field, Input, LabelTag, Radio, Textarea } from '@/components/ui';
 import { deleteJson, useAction } from '@/lib/http/post-json';
 import { ACTIONS, LABEL_WORDS } from '@/lib/vocabulary';
 
@@ -26,7 +28,10 @@ import {
   itemName,
   labelSuggestions,
   levelWordOf,
+  qualifierDraftReadBack,
+  qualifierLine,
   todayLine,
+  writtenIdentifiers,
   type LabelSuggestionView,
   type ItemView,
   type LabelDraft,
@@ -123,16 +128,20 @@ export function LabelsPanel({
                 <span className={styles.lineText}>
                   {[
                     ...(label.pattern ? [`${LABEL_WORDS.matching} ${label.pattern.glob}`] : []),
-                    ...(label.by_hand.length > 0 || !label.pattern
-                      ? [
-                          `${LABEL_WORDS.byHandWord} ${
-                            items
-                              .filter((item) => label.by_hand.includes(item.id))
-                              .map(itemName)
-                              .join(', ') || ''
-                          }`.trim(),
-                        ]
-                      : []),
+                    ...(label.qualifies === true
+                      ? (label.identifiers ?? []).length > 0
+                        ? [`${LABEL_WORDS.byHandWord} ${(label.identifiers ?? []).join(', ')}`]
+                        : []
+                      : label.by_hand.length > 0 || !label.pattern
+                        ? [
+                            `${LABEL_WORDS.byHandWord} ${
+                              items
+                                .filter((item) => label.by_hand.includes(item.id))
+                                .map(itemName)
+                                .join(', ') || ''
+                            }`.trim(),
+                          ]
+                        : []),
                   ].join(' · ')}
                 </span>
                 <Button
@@ -158,6 +167,7 @@ export function LabelsPanel({
             key={editing.name}
             labelsUrl={labelsUrl}
             noun={noun}
+            levels={levels}
             items={items}
             userLevels={userLevels}
             initial={editing}
@@ -199,17 +209,28 @@ export function LabelsPanel({
           </p>
         ))}
       </div>
-      <p className={styles.today} data-testid="labels-today">
-        <span className={styles.strong}>{LABEL_WORDS.today}</span>{' '}
-        {todayLine(items, labels, { none: LABEL_WORDS.none, unlabelled: LABEL_WORDS.unlabelled })}
-      </p>
+      {userLevels.some((level) => level.qualifies === true) ? (
+        <p className={styles.today} data-testid="labels-who">
+          <span className={styles.strong}>{LABEL_WORDS.who}</span>{' '}
+          {qualifierLine(labels, {
+            notLabelled: LABEL_WORDS.notLabelled,
+            anyoneElse: LABEL_WORDS.anyoneElse,
+          })}
+        </p>
+      ) : (
+        <p className={styles.today} data-testid="labels-today">
+          <span className={styles.strong}>{LABEL_WORDS.today}</span>{' '}
+          {todayLine(items, labels, { none: LABEL_WORDS.none, unlabelled: LABEL_WORDS.unlabelled })}
+        </p>
+      )}
     </div>
   );
 }
 
 function LabelEditor({
   labelsUrl,
-  noun,
+  noun: itemNoun,
+  levels,
   items,
   userLevels,
   initial,
@@ -217,6 +238,7 @@ function LabelEditor({
 }: {
   labelsUrl: string;
   noun: ServiceWord;
+  levels: readonly PathLevel[];
   items: readonly ItemView[];
   userLevels: readonly UserLabelLevel[];
   /** What the editor opens on: empty, or a suggestion's name given by hand. */
@@ -228,9 +250,14 @@ function LabelEditor({
   const [draft, setDraft] = useState<LabelDraft>(initial);
   // The plugin's first level of labels of the person: the level of the items listed.
   const where = userLevels[0];
+  // Its items are never listed (Gmail's correspondents): by hand is a list written.
+  const written = where?.qualifies === true;
+  const noun = written && where ? levelWordOf(levels, where.level) : itemNoun;
   const on = where?.pattern?.on ?? 'name';
   const matched = draftMatches(items, draft, on);
-  const readBack = draftReadBack(draft, matched, LABEL_WORDS.nothingYet);
+  const readBack = written
+    ? qualifierDraftReadBack(draft)
+    : draftReadBack(draft, matched, LABEL_WORDS.nothingYet);
   const set = (patch: Partial<LabelDraft>) => setDraft((d) => ({ ...d, ...patch }));
 
   async function save() {
@@ -238,7 +265,9 @@ function LabelEditor({
     const body =
       draft.how === 'pattern'
         ? { name, level: where?.level, pattern: draft.pattern.trim() }
-        : { name, level: where?.level, items: draft.ticked };
+        : written
+          ? { name, level: where?.level, identifiers: writtenIdentifiers(draft.written) }
+          : { name, level: where?.level, items: draft.ticked };
     const answer = await run(labelsUrl, body);
     if (answer.ok) {
       onClose();
@@ -279,13 +308,17 @@ function LabelEditor({
               checked={draft.how === 'hand'}
               onChange={() => set({ how: 'hand' })}
             >
-              {LABEL_WORDS.byHand(noun.other)}
+              {written ? LABEL_WORDS.byHandWritten(noun.other) : LABEL_WORDS.byHand(noun.other)}
             </Radio>
           )}
         </div>
       </Field>
       {draft.how === 'pattern' && (
-        <Field label={LABEL_WORDS.pattern} htmlFor="label-pattern" shape={LABEL_WORDS.patternShape}>
+        <Field
+          label={LABEL_WORDS.pattern}
+          htmlFor="label-pattern"
+          shape={written ? LABEL_WORDS.patternsShape : LABEL_WORDS.patternShape}
+        >
           <Input
             id="label-pattern"
             value={draft.pattern}
@@ -295,7 +328,18 @@ function LabelEditor({
           />
         </Field>
       )}
-      {draft.how === 'hand' && (
+      {draft.how === 'hand' && written && (
+        <Field label={LABEL_WORDS.written(noun.other)} htmlFor="label-written">
+          <Textarea
+            id="label-written"
+            value={draft.written}
+            rows={4}
+            onChange={(e) => set({ written: e.target.value })}
+            mono
+          />
+        </Field>
+      )}
+      {draft.how === 'hand' && !written && (
         <div className={styles.ticks} data-testid="label-ticks">
           {items.map((item) => (
             <Checkbox
@@ -317,9 +361,11 @@ function LabelEditor({
       {readBack && (
         <p className={styles.readBack} data-testid="label-read-back">
           <span className={styles.strong}>{LABEL_WORDS.reads}</span> {readBack}{' '}
-          {draft.how === 'hand'
-            ? LABEL_WORDS.byHandLater(noun.one)
-            : LABEL_WORDS.byPatternLater(noun.one)}
+          {written
+            ? LABEL_WORDS.qualifierLater(noun.one)
+            : draft.how === 'hand'
+              ? LABEL_WORDS.byHandLater(noun.one)
+              : LABEL_WORDS.byPatternLater(noun.one)}
         </p>
       )}
       {error && (
@@ -332,7 +378,7 @@ function LabelEditor({
           type="button"
           variant="primary"
           size="sm"
-          disabled={busy || !draftReady(draft)}
+          disabled={busy || !draftReady(draft, written)}
           onClick={() => void save()}
         >
           {LABEL_WORDS.saveLabel}

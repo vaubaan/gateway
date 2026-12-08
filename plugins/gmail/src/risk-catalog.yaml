@@ -9,16 +9,17 @@
 #            docs/decisions/plugin-contract-and-credential-spec.md.
 # Handbook : docs/handbook/services/gmail.md.
 #
-# 20 named risks + 1 fallback = 21. Ids are never renamed or deleted
-# (deprecate instead). Gmail has no native environment : the `mailbox`
-# level carries the owner's labels (`paths.ts`) so an owner may still label a
-# mailbox resource, but no risk is env-scoped today.
+# 13 named risks + 1 fallback = 14. Gmail has no native environment. Who a
+# mail is from or to is the owner's : they label the correspondents (`paths.ts`,
+# level `correspondent`, by address pattern or by hand), and the three risks
+# `qualified_by: correspondent` are accepted per label of the account and for
+# anyone no label is given to (`unlabelled`) : `gmail[partners].send-to`. A
+# call to several labels touches each (risk model §4.4). The mailbox itself and
+# automated senders stay built-in markers outside the labels.
 #
-# Three guarantees live in the classifier (`classify.ts`), not here : a draft
-# to a recipient outside the internal domains and the allowlists is refused
-# (`gmail.draft-to-zone-external-unbounded` is kept, deprecated, and can no
-# longer be touched) ; a label write naming `TRASH` or `SPAM` is refused ; a
-# recipient or an id the classifier cannot read refuses the call.
+# Two guarantees live in the classifier (`classify.ts`), not here : a label
+# write naming `TRASH` or `SPAM` is refused ; a recipient or an id the
+# classifier cannot read refuses the call.
 #
 # No entry declares `caps` or `infra_limits` : the v5.0 door enforces none of
 # the stateless caps, and a catalog only states what the gateway applies
@@ -46,9 +47,21 @@
 # no risk, pattern or macro-action changed.
 # catalog_version 10 (2026-11-13) : the persistence axis is retired (spec §4.2) ;
 # no risk, pattern or macro-action changed.
+# catalog_version 11 (2026-12-08) : the correspondents' labels (gmail 3.0.0,
+# SDK 3.3.0, migration 0051). `read-from`, `draft-to` and `send-to` are
+# qualified by the owner's labels of the correspondents and replace the zones :
+# read-from-zone-internal / -known-external / -unknown, draft-to-zone-internal /
+# -allowlist / -external-unbounded, send-to-zone-internal / -allowlist /
+# -external, all removed with `draft-write` (a draft's recipients carry it).
+# Their vectors keep the old ones : the `unlabelled` overrides are the old
+# external zone's. A draft to anyone not labelled is a permission a mission may
+# grant ; no migrated mission holds it. Macro-actions : `read`, `draft` and
+# `send` are offered per label ; `draft-self` and `send-self` hold the mailbox's
+# own address.
+
 service: gmail
-catalog_version: 10
-catalog_date: 2026-11-13
+catalog_version: 11
+catalog_date: 2026-12-08
 
 risks:
   # ─── READS ─────────────────────────────────────────────────────────────
@@ -58,9 +71,10 @@ risks:
     reason: >-
       Inventory of labels, thread ids, subjects and sender names, and the
       containment slice of a thread fetch (whose content risk is carried by
-      the from-zone marker emitted alongside). Limited attack surface, but
-      the baseline every read needs. Also covers the synthetic
-      `gmail__describe_zones` tool, which returns the zoning configuration.
+      the permission of the sender's label alongside). Limited attack
+      surface, but the baseline every read needs. Also covers the synthetic
+      `gmail__describe_zones` tool, which returns the labels of the
+      correspondents.
     matches:
       - 'gmail.mailbox.label[**].R'
       - 'gmail.mailbox.thread[**].message[**].R'
@@ -73,10 +87,10 @@ risks:
   - id: gmail.read-from-zone-automated
     label: 'Read messages from automated / notification senders'
     reason: >-
-      Notifications (GitHub, Stripe, Vercel…). Little direct PII, but the
-      bodies often carry injectable URLs and markdown (OWASP LLM01). Kept
-      distinct so an "ops" agent can read alerts without unlocking personal
-      correspondence.
+      Notifications (GitHub, Stripe, Vercel…) from a no-reply address that
+      carries one of the owner's labels. Little direct PII, but the bodies
+      often carry injectable URLs and markdown (OWASP LLM01). Kept distinct
+      so an "ops" agent can read alerts without unlocking correspondence.
     matches: 'gmail.mailbox.from-zone[automated].R'
     vector:
       reversibility: reversible
@@ -84,38 +98,16 @@ risks:
       data: data
       cost: free
       visibility: internal
-  - id: gmail.read-from-zone-internal
-    label: 'Read messages from internal-domain senders'
+  - id: gmail.read-from
+    label: 'Read messages from the correspondents of a label'
     reason: >-
-      Correspondence between colleagues : may contain secrets, strategic
-      decisions and privileged context. Distinct from the automated zone by
-      least privilege.
-    matches: 'gmail.mailbox.from-zone[internal].R'
-    vector:
-      reversibility: reversible
-      blast: single
-      data: data
-      cost: free
-      visibility: internal
-  - id: gmail.read-from-zone-known-external
-    label: 'Read messages from known external contacts (allowlist)'
-    reason: >-
-      Messages from pre-approved partners and customers (allowlist). Routine
-      business traffic, comparatively low risk.
-    matches: 'gmail.mailbox.from-zone[known-external].R'
-    vector:
-      reversibility: reversible
-      blast: single
-      data: data
-      cost: free
-      visibility: internal
-  - id: gmail.read-from-zone-unknown
-    label: 'Read messages from unknown senders'
-    reason: >-
-      Messages whose sender is neither internal nor allowlisted. The cardinal
-      OWASP LLM01 vector — prompt injection through the message body. Strong
-      posture recommended, tight quota and rate limit.
-    matches: 'gmail.mailbox.from-zone[unknown].R'
+      Accepted per label of the owner's correspondents, and for anyone no
+      label is given to. Mail from colleagues may hold secrets and decisions ;
+      mail from anyone not labelled is the cardinal OWASP LLM01 vector, prompt
+      injection through the body, and every thread fetched before its sender
+      is known reads from them.
+    matches: 'gmail.mailbox.correspondent[*].from.R'
+    qualified_by: correspondent
     vector:
       reversibility: reversible
       blast: single
@@ -137,12 +129,12 @@ risks:
   - id: gmail.read-sensitive-label
     label: 'Read messages tagged with a sensitive label (financial, legal, HR, …)'
     reason: >-
-      Zone override : whoever the sender is, a thread carrying a label the
-      owner declared sensitive is escalated. Guard rail for structurally
-      private correspondence (payroll, legal, HR, invoices). The labels of a
-      thread are unknown before the fetch, so on a mailbox that declares
-      sensitive labels every thread fetch needs this permission, and so does
-      every search that does not exclude each of them with `-label:<name>`.
+      Whoever the sender is, a thread carrying a label the owner declared
+      sensitive is escalated. Guard rail for structurally private
+      correspondence (payroll, legal, HR, invoices). The labels of a thread
+      are unknown before the fetch, so on a mailbox that declares sensitive
+      labels every thread fetch needs this permission, and so does every
+      search that does not exclude each of them with `-label:<name>`.
     matches: 'gmail.mailbox.sensitive-label[**].R'
     vector:
       reversibility: reversible
@@ -155,9 +147,8 @@ risks:
     reason: >-
       `search_threads(q="is:unread")`, or any query that is not a plain
       conjunction bounded by a `from:<address>` clause (a union, a grouping,
-      a negated or missing sender), may return hundreds of threads at once
-      and bypass per-message zoning. A distinct marker forces an explicit
-      acceptance.
+      a negated or missing sender), may return hundreds of threads at once.
+      A distinct marker forces an explicit acceptance.
     matches: 'gmail.mailbox.bulk-marker.R'
     vector:
       reversibility: reversible
@@ -166,31 +157,15 @@ risks:
       cost: free
       visibility: internal
   # ─── WRITES — DRAFTS ───────────────────────────────────────────────────
-  # Every draft write emits two slices : the containment slice `draft.W`
-  # (matched by `draft-write`) and the recipient-zone marker (matched by one
-  # `draft-to-zone-*` risk). Both must be accepted ; without `draft-write`
-  # the containment slice would fall to the fallback, which no macro-action offers.
+  # A draft emits one slice per label among its recipients (matched by
+  # `draft-to`), or `to-zone[self]` when it is to the mailbox alone.
 
-  - id: gmail.draft-write
-    label: 'Create / modify a draft (any recipient)'
-    reason: >-
-      Baseline write of a draft, whatever its recipients ; the exfiltration
-      axis is carried by the `draft-to-zone-*` permission needed alongside. Drafts
-      are reversible (delete) and never sent by this plugin.
-    matches:
-      - 'gmail.mailbox.draft.W'
-      - 'gmail.mailbox.draft[**].W'
-    vector:
-      reversibility: reversible
-      blast: single
-      data: data
-      cost: free
-      visibility: internal
   - id: gmail.draft-to-zone-self
-    label: 'Create / modify a draft addressed to self only'
+    label: 'Create a draft addressed to the mailbox itself only'
     reason: >-
-      A memo to oneself. No external leak while it stays a draft ; sending
-      it (`send_draft`) is a send risk of its own, priced by its recipients.
+      A memo to oneself, or a draft with no recipient yet. No leak while it
+      stays a draft ; sending it (`send_draft`) is a send permission of its
+      own, priced by its recipients.
     matches: 'gmail.mailbox.to-zone[self].W'
     vector:
       reversibility: reversible
@@ -198,54 +173,32 @@ risks:
       data: data
       cost: free
       visibility: internal
-  - id: gmail.draft-to-zone-internal
-    label: 'Create / modify a draft addressed to internal recipients only'
+  - id: gmail.draft-to
+    label: 'Create a draft to the correspondents of a label'
     reason: >-
-      A draft for colleagues. Stays internal while unsent ; no external
-      exfiltration path.
-    matches: 'gmail.mailbox.to-zone[internal].W'
+      Accepted per label of the owner's correspondents, and for anyone no
+      label is given to. Unsent, nothing leaves ; a draft to anyone not
+      labelled is still how an injected instruction prepares an exfiltration,
+      and sending it needs a send permission of its own.
+    matches: 'gmail.mailbox.correspondent[*].draft-to.W'
+    qualified_by: correspondent
     vector:
       reversibility: reversible
       blast: env
       data: data
       cost: free
       visibility: team
-  - id: gmail.draft-to-zone-allowlist
-    label: 'Create / modify a draft to pre-approved external contacts (allowlist)'
-    reason: >-
-      A draft to pre-approved external contacts (CRM-like). Limited risk while
-      unsent ; sending it (`send_draft`) needs `gmail.send-to-zone-allowlist`
-      as well.
-    matches: 'gmail.mailbox.to-zone[allowlist].W'
-    vector:
-      reversibility: reversible
-      blast: env
-      data: data
-      cost: free
-      visibility: team
-  - id: gmail.draft-to-zone-external-unbounded
-    label: 'Create / modify a draft to an external recipient not in the allowlist'
-    reason: >-
-      A draft to an arbitrary external address : the cardinal exfiltration
-      vector once sent, and even unsent its existence can leak intentions.
-      Never acceptable : the classifier refuses such a draft before any permission
-      is evaluated, so holding this one grants nothing. The id is kept
-      (ids are never deleted) and marked deprecated so no new mission is
-      offered it.
-    matches: 'gmail.mailbox.to-zone[external-unbounded].W'
-    deprecated: true
-    vector:
-      reversibility: reversible
-      blast: account
-      data: secret
-      cost: free
-      visibility: public
+    vector_overrides:
+      unlabelled:
+        blast: account
+        data: secret
+        visibility: public
   # ─── WRITES — SENDS (SMTP) ─────────────────────────────────────────────
-  # `send_message` and `send_draft` emit one slice, the zone of the worst
-  # recipient (`send-zone[self|internal|allowlist|external-unbounded].W`),
-  # matched by exactly one entry below. A sent message cannot be called back.
-  # `send_draft` is priced on the recipients its arguments declare ; the
-  # executor refuses it, unsent, when the draft holds any other.
+  # `send_message` and `send_draft` emit one slice per label among the
+  # recipients (matched by `send-to`), or `send-zone[self]` to the mailbox
+  # alone. A sent message cannot be called back. `send_draft` is priced on
+  # the recipients its arguments declare ; the executor refuses it, unsent,
+  # when the draft holds any other.
 
   - id: gmail.send-to-zone-self
     label: 'Send a message to the mailbox itself only'
@@ -261,47 +214,27 @@ risks:
       data: data
       cost: free
       visibility: internal
-  - id: gmail.send-to-zone-internal
-    label: 'Send a message to internal recipients only'
+  - id: gmail.send-to
+    label: 'Send a message to the correspondents of a label'
     reason: >-
-      Every recipient is the mailbox or on an internal domain. The message
-      stays inside the organisation but cannot be called back : a wrong one
-      is repaired by a correction mail, and colleagues may act on it before.
-    matches: 'gmail.mailbox.send-zone[internal].W'
-    vector:
-      reversibility: costly
-      blast: env
-      data: data
-      cost: free
-      visibility: team
-  - id: gmail.send-to-zone-allowlist
-    label: 'Send a message to pre-approved external contacts (allowlist)'
-    reason: >-
-      At least one recipient is outside the organisation, and every one is
-      internal or on the owner's allowlists. The message leaves the
-      organisation under the owner's name and cannot be called back.
-    matches: 'gmail.mailbox.send-zone[allowlist].W'
+      Accepted per label of the owner's correspondents, and for anyone no
+      label is given to. The message leaves under the owner's name and cannot
+      be called back. To anyone not labelled it is the cardinal exfiltration
+      vector : whatever the agent read can leave to an address an injected
+      message chose.
+    matches: 'gmail.mailbox.correspondent[*].send-to.W'
+    qualified_by: correspondent
     vector:
       reversibility: irreversible
       blast: env
       data: data
       cost: free
       visibility: team
-  - id: gmail.send-to-zone-external
-    label: 'Send a message to any external recipient'
-    reason: >-
-      At least one recipient is neither internal nor on the allowlists. The
-      cardinal exfiltration vector : whatever the agent read can leave, under
-      the owner's name, to an address an injected message chose, and nothing
-      calls it back. Accept it only for a mission whose job is to write to
-      unknown people, with a tight quota and an approval.
-    matches: 'gmail.mailbox.send-zone[external-unbounded].W'
-    vector:
-      reversibility: irreversible
-      blast: single
-      data: pii
-      cost: free
-      visibility: public
+    vector_overrides:
+      unlabelled:
+        blast: single
+        data: pii
+        visibility: public
   # ─── WRITES — LABELS ───────────────────────────────────────────────────
 
   - id: gmail.label-write
@@ -370,17 +303,20 @@ risks:
 # Macro-actions (ADR macro-actions-and-trust-levels-prefill-the-policy) : what a
 # mission creator ticks, each at a trust level. Every entry but the fallback
 # belongs to exactly one, with its base budget (the trust level multiplies it ×1,
-# ×3, ×10). The gateway adds "Anything else", holding the fallback.
+# ×3, ×10). `read`, `draft` and `send` are offered once per label of the
+# account's correspondents and once for anyone not labelled (`per_label`). The
+# gateway adds "Anything else", holding the fallback.
 macro_actions:
   - id: search
     label: 'Search the mail'
-    description: 'Read the structure, the threads and the messages, whoever sent them.'
+    description: 'Search, list the threads and read drafts and automated notifications.'
     narrative: >-
-      Searching the mailbox and reading threads, messages and drafts. Reads are cut by who sent
-      the mail: notifications, colleagues, allowlisted partners and unknown senders are
-      permissions of their own, because an unknown sender's message is the main way instructions
-      get injected into the agent. Threads under a label the owner declared sensitive, and
-      searches that may return hundreds of threads at once, also ask for their own permission.
+      Searching the mailbox, reading its structure, its drafts and the notifications of automated
+      senders. The mail of people is read under "Read from", one permission per label of your
+      correspondents, because a message from someone you never labelled is the main way
+      instructions get injected into the agent. Threads under a label you declared sensitive,
+      and searches that may return hundreds of threads at once, also ask for their own
+      permission.
     entries:
       - risk_id: gmail.read-mailbox
         quota: 2000
@@ -388,15 +324,6 @@ macro_actions:
       - risk_id: gmail.read-from-zone-automated
         quota: 1000
         rate_limit: { max: 60, window_seconds: 60 }
-      - risk_id: gmail.read-from-zone-internal
-        quota: 500
-        rate_limit: { max: 30, window_seconds: 60 }
-      - risk_id: gmail.read-from-zone-known-external
-        quota: 500
-        rate_limit: { max: 30, window_seconds: 60 }
-      - risk_id: gmail.read-from-zone-unknown
-        quota: 200
-        rate_limit: { max: 20, window_seconds: 60 }
       - risk_id: gmail.read-drafts
         quota: 200
         rate_limit: { max: 30, window_seconds: 60 }
@@ -406,48 +333,62 @@ macro_actions:
       - risk_id: gmail.bulk-read
         quota: 20
         rate_limit: { max: 5, window_seconds: 60 }
-  - id: draft
-    label: 'Draft'
-    description: 'Write and edit drafts. Nothing leaves.'
+  - id: read
+    label: 'Read'
+    per_label: 'Read from {label}'
+    description: 'Read the mail of these correspondents.'
     narrative: >-
-      Writing and editing drafts in the mailbox. Nothing leaves: this verb never sends. Each draft is still priced by its recipients (self,
-      colleagues, allowlisted contacts), so a mission can prepare internal notes without
-      preparing mail to partners.
+      Reading the messages of the correspondents of one of your labels, or of anyone you never
+      labelled. A thread fetched before its sender is known is read from anyone not labelled.
     entries:
-      - risk_id: gmail.draft-write
-        quota: 300
-        rate_limit: { max: 20, window_seconds: 60 }
+      - risk_id: gmail.read-from
+        quota: 500
+        rate_limit: { max: 30, window_seconds: 60 }
+  - id: draft-self
+    label: 'Draft to yourself'
+    description: 'Write drafts to the mailbox itself. Nothing leaves.'
+    narrative: >-
+      Writing drafts addressed to the mailbox itself, for notes or for you to finish and send.
+      Nothing leaves the mailbox, and no correspondent is involved.
+    entries:
       - risk_id: gmail.draft-to-zone-self
         quota: 200
         rate_limit: { max: 20, window_seconds: 60 }
-      - risk_id: gmail.draft-to-zone-internal
+  - id: draft
+    label: 'Draft'
+    per_label: 'Draft to {label}'
+    description: 'Write drafts to these correspondents. Nothing leaves.'
+    narrative: >-
+      Writing drafts to the correspondents of one of your labels. This verb never sends. A draft
+      to several labels needs the permission of each, so a mission can prepare mail to colleagues
+      without preparing mail to partners.
+    entries:
+      - risk_id: gmail.draft-to
         quota: 200
         rate_limit: { max: 20, window_seconds: 60 }
-      - risk_id: gmail.draft-to-zone-allowlist
-        quota: 100
-        rate_limit: { max: 10, window_seconds: 60 }
-  - id: send
-    label: 'Send'
-    description: 'Send a message or a draft. Nothing can call it back.'
+  - id: send-self
+    label: 'Send to yourself'
+    description: 'Send a message to the mailbox itself.'
     narrative: >-
-      Sending a message or a draft over SMTP, under the owner's name. Nothing calls a sent
-      message back, so each recipient zone is a permission of its own, from the mailbox itself
-      to colleagues, allowlisted contacts and anyone else. Sending to an unknown address is how
-      whatever the agent read can leave the company, and is best kept for missions whose job is
-      exactly that.
+      Sending a message to the mailbox itself, a reminder or a summary for you to read. It goes
+      through SMTP like any mail, but to you alone: no correspondent receives it.
     entries:
       - risk_id: gmail.send-to-zone-self
         quota: 50
         rate_limit: { max: 10, window_seconds: 60 }
-      - risk_id: gmail.send-to-zone-internal
+  - id: send
+    label: 'Send'
+    per_label: 'Send to {label}'
+    description: 'Send to these correspondents. Nothing can call it back.'
+    narrative: >-
+      Sending a message or a draft over SMTP, under your name, to the correspondents of one of
+      your labels. Nothing calls a sent message back, and a send to several labels needs the
+      permission of each. Sending to anyone not labelled is how whatever the agent read can leave
+      the company, and is best kept for missions whose job is exactly that.
+    entries:
+      - risk_id: gmail.send-to
         quota: 20
         rate_limit: { max: 5, window_seconds: 60 }
-      - risk_id: gmail.send-to-zone-allowlist
-        quota: 20
-        rate_limit: { max: 5, window_seconds: 60 }
-      - risk_id: gmail.send-to-zone-external
-        quota: 10
-        rate_limit: { max: 2, window_seconds: 60 }
   - id: tidy
     label: 'Tidy'
     description: 'Apply, remove and create labels.'

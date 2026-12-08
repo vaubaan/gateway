@@ -24,7 +24,7 @@ import { maskSecretArguments } from './masked-arguments';
 import { servicePagesOf, type ServicePage } from './service-pages';
 import type { AdminAct } from '@vaubaan/gateway-core';
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
-import { serializeSlice } from '@vaubaan/policy-engine';
+import { serializeSlice, unqualifyRiskId } from '@vaubaan/policy-engine';
 import {
   lineKeyOf,
   parseRiskId,
@@ -1047,7 +1047,7 @@ export class RequestService {
     };
   }
 
-  /** The catalog label of a risk; its id when the plugin or the entry is gone. */
+  /** The catalog label of a risk (of its base for `gmail[partners].send-to`); its id when gone. */
   private labelOf(riskId: RiskId): string {
     const service = serviceOf(riskId);
     if (!service) return riskId;
@@ -1061,7 +1061,7 @@ export class RequestService {
       );
       this.labels.set(service, labels);
     }
-    return labels.get(riskId) ?? riskId;
+    return labels.get(riskId) ?? labels.get(unqualifyRiskId(riskId)) ?? riskId;
   }
 }
 

@@ -1,6 +1,6 @@
 /**
  * `GET /api/accounts/<id>/labels/<labelId>` — what a label touches today; `PATCH` —
- * `{ name?, pattern?, items? }`; `DELETE`. One-line adapters over `label-handlers.ts`.
+ * `{ name?, pattern?, items?, identifiers? }`; `DELETE`. One-line adapters over `label-handlers.ts`.
  */
 import { getRoot } from '@/server/compose';
 

@@ -1,6 +1,7 @@
 /**
  * `@vaubaan/plugin-gmail` — the Gmail plugin. It
- * classifies the fourteen tools into the identity-zoned risks of its catalog
+ * classifies the fourteen tools into the risks of its catalog, judged by who
+ * a mail is from or to (the owner's labels of the correspondents),
  * and executes them over IMAP, and the two sends over SMTP, signed in with
  * the mailbox's app password.
  *
@@ -26,15 +27,16 @@ import {
 
 import {
   GMAIL_METADATA_KEYS,
-  classifyFromAddress,
   classifyGmail,
-  classifyRecipients,
+  correspondentLabels,
   creatableLabel,
   gmailId,
   gmailPartId,
   labelRef,
   readMailboxMetadata,
+  recipientLabels,
   selectMailbox,
+  senderLabels,
   writableLabel,
 } from './classify.ts';
 import {
@@ -49,7 +51,7 @@ import {
   type GmailAccount,
 } from './credential.ts';
 import { gmailDataModel } from './data-model.ts';
-import { gmailPaths } from './paths.ts';
+import { CORRESPONDENT_LEVEL, gmailPaths } from './paths.ts';
 import { buildDraft, encodeHeaderValue, withoutBccHeader } from './draft.ts';
 import {
   createGmailRuntime,
@@ -85,7 +87,7 @@ import {
 // filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
 export const gmailCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
-export const GMAIL_PLUGIN_VERSION = '2.1.0';
+export const GMAIL_PLUGIN_VERSION = '3.0.0';
 
 export function createGmailPlugin(options: GmailRuntimeOptions = {}): ServicePlugin {
   const runtime = createGmailRuntime(options);
@@ -96,9 +98,9 @@ export function createGmailPlugin(options: GmailRuntimeOptions = {}): ServicePlu
     iconColor: GMAIL_ICON_COLOR,
     version: GMAIL_PLUGIN_VERSION,
     description:
-      'Search, read (HTML and attachments included), draft, label and create labels in a Gmail mailbox over IMAP, and send messages and drafts over SMTP, with an app password, under risks zoned by who the sender or the recipient is.',
+      'Search, read (HTML and attachments included), draft, label and create labels in a Gmail mailbox over IMAP, and send messages and drafts over SMTP, with an app password, under permissions written with the labels the owner gives the correspondents.',
     summary:
-      'One account is one Gmail or Google Workspace mailbox, connected with an app password and reached over IMAP, and over SMTP to send; the mailbox is its single resource. Reads are priced by who the sender is, drafts and sends by who the recipients are. A draft to an address outside the internal domains and the allowlists is refused; a send there is its own risk, external and irreversible.',
+      "One account is one Gmail or Google Workspace mailbox, connected with an app password and reached over IMAP, and over SMTP to send; its one resource is the mailbox, and a mission gets it whole. The owner labels the correspondents, by address pattern or by hand, and a mission's permissions are written with those labels: read from internal, draft to partners, send to anyone not labelled. A call to several recipients needs the permission of each of their labels.",
     manualRevocation: `Delete the app password named "Vaubaan Gateway" at ${GMAIL_APP_PASSWORDS_URL}, in the Google Account of the mailbox.`,
     docsUrl: 'https://github.com/vaubaan/gateway/blob/main/docs/handbook/services/gmail.md',
     tools: gmailTools,
@@ -127,6 +129,7 @@ export {
   gmailPartId,
   attachmentsOf,
   bodyPartOf,
+  CORRESPONDENT_LEVEL,
   htmlToText,
   GMAIL_APP_PASSWORDS_URL,
   GMAIL_CLASSIFIED_TOOLS,
@@ -138,9 +141,8 @@ export {
   GMAIL_SMTP_PORT,
   GmailSmtpError,
   buildDraft,
-  classifyFromAddress,
   classifyGmail,
-  classifyRecipients,
+  correspondentLabels,
   createGmailRuntime,
   createImapflowTransport,
   createNodemailerSmtpTransport,
@@ -162,18 +164,25 @@ export {
   nodemailerSmtpTransport,
   normalizeAppPassword,
   readMailboxMetadata,
+  recipientLabels,
   selectMailbox,
+  senderLabels,
   smtpError,
   textPartOf,
   userLabels,
   withoutBccHeader,
   writableLabel,
 };
-export type { FromZone, GmailMailboxMetadata, ToZone } from './classify.ts';
+export type { Correspondents, GmailMailboxMetadata } from './classify.ts';
 export type { GmailAccount };
 export type { GmailRuntime, GmailRuntimeOptions } from './execute.ts';
 export { SERVICE_ID, TOOL, TOOL_PREFIX } from './identity.ts';
-export { EXAMPLE_MAILBOX, EXAMPLE_OTHER_MAILBOX, gmailExamples } from './examples.ts';
+export {
+  EXAMPLE_LABELS,
+  EXAMPLE_MAILBOX,
+  EXAMPLE_OTHER_MAILBOX,
+  gmailExamples,
+} from './examples.ts';
 export type { GmailTool } from './identity.ts';
 export type {
   GmailSmtpErrorCode,

@@ -204,6 +204,7 @@ export function pathsIssues(plugin: Pick<ServicePlugin, 'paths' | 'dataModel'>):
 
   // userLabels — where a person labels items, by pattern and/or by hand.
   const userLevels = new Set<string>();
+  const qualifying = new Set<string>();
   if (!isList(paths.userLabels) || paths.userLabels.length === 0) {
     issues.push(
       'paths.userLabels: expected a non-empty list of { level, pattern?, byHand }: a person labels some level of every service',
@@ -224,6 +225,17 @@ export function pathsIssues(plugin: Pick<ServicePlugin, 'paths' | 'dataModel'>):
         labelled.add(user.level);
       }
       if (typeof user.byHand !== 'boolean') issues.push(`${at}.byHand: expected a boolean`);
+      if (user.qualifies !== undefined && typeof user.qualifies !== 'boolean') {
+        issues.push(`${at}.qualifies: expected a boolean when present`);
+      }
+      if (user.qualifies === true) {
+        if (typeof user.level === 'string') qualifying.add(user.level);
+        if (isRecord(user.pattern) && user.pattern.on !== 'identifier') {
+          issues.push(
+            `${at}.pattern.on: a level that qualifies permissions lists no item, so its pattern is matched on the identifier`,
+          );
+        }
+      }
       if (user.pattern === undefined) {
         if (user.byHand === false) {
           issues.push(
@@ -259,6 +271,20 @@ export function pathsIssues(plugin: Pick<ServicePlugin, 'paths' | 'dataModel'>):
         );
       }
     });
+  }
+
+  // A level that qualifies permissions is never granted nor named by a rule (SDK 3.3.0).
+  for (const level of qualifying) {
+    if (isList(paths.grant) && paths.grant.includes(level)) {
+      issues.push(
+        `paths.grant: '${level}' qualifies permissions; a mission is granted what holds it, never it`,
+      );
+    }
+    if (ruleLevels.has(level)) {
+      issues.push(
+        `paths.ruleCanName: '${level}' qualifies permissions; a mission holds no label of it, so no rule keeps two apart`,
+      );
+    }
   }
 
   issues.push(...suggestionIssues(paths.suggest, { serviceNames, userLevels, ruleLevels }));
@@ -374,4 +400,71 @@ function declaredLabelNames(plugin: { readonly paths?: unknown }): Set<string> {
       isRecord(label) && typeof label.name === 'string' ? [label.name] : [],
     ),
   );
+}
+
+/**
+ * The catalog's risks qualified by a person's labels (`qualified_by`, SDK 3.3.0), read
+ * against `paths`: each names a level `paths.userLabels` declares `qualifies`, and each of
+ * its patterns names that level (`mailbox.correspondent[*]…`), so the host reads the label
+ * there; a macro-action holding such risks holds them on one level only and says what it
+ * is called per label (`per_label`). One line per issue. Pure; reads a definition of any
+ * shape.
+ */
+export function qualifierIssues(plugin: {
+  readonly paths?: unknown;
+  readonly catalog?: unknown;
+}): string[] {
+  const paths = plugin.paths;
+  const users = isRecord(paths) && isList(paths.userLabels) ? paths.userLabels : [];
+  const qualifying = new Set(
+    users.flatMap((user: unknown) =>
+      isRecord(user) && user.qualifies === true && typeof user.level === 'string'
+        ? [user.level]
+        : [],
+    ),
+  );
+  const catalog = plugin.catalog;
+  const risks = isRecord(catalog) && isList(catalog.risks) ? catalog.risks : [];
+  const issues: string[] = [];
+  const levelOf = new Map<string, string>();
+  for (const risk of risks) {
+    if (!isRecord(risk) || risk.qualified_by === undefined) continue;
+    const id = String(risk.id);
+    const level = risk.qualified_by;
+    if (typeof level !== 'string' || !qualifying.has(level)) {
+      issues.push(
+        `${id}: qualified_by '${String(level)}' is not a level paths.userLabels declares 'qualifies'`,
+      );
+      continue;
+    }
+    levelOf.set(id, level);
+    const patterns = typeof risk.matches === 'string' ? [risk.matches] : risk.matches;
+    for (const pattern of isList(patterns) ? patterns : []) {
+      if (typeof pattern !== 'string' || !pattern.includes(`.${level}[`)) {
+        issues.push(
+          `${id}: the pattern '${String(pattern)}' names no '${level}[…]', where its label is read`,
+        );
+      }
+    }
+  }
+  const actions = isRecord(catalog) && isList(catalog.macro_actions) ? catalog.macro_actions : [];
+  for (const action of actions) {
+    if (!isRecord(action) || !isList(action.entries)) continue;
+    const levels = new Set(
+      action.entries.flatMap((entry: unknown) => {
+        const level = isRecord(entry) ? levelOf.get(String(entry.risk_id)) : undefined;
+        return level === undefined ? [] : [level];
+      }),
+    );
+    if (levels.size === 0) continue;
+    if (levels.size > 1) {
+      issues.push(`macro-action ${String(action.id)}: its qualified risks sit on several levels`);
+    }
+    if (typeof action.per_label !== 'string') {
+      issues.push(
+        `macro-action ${String(action.id)}: it holds qualified risks, so per_label names it per label ('Draft to {label}')`,
+      );
+    }
+  }
+  return issues;
 }

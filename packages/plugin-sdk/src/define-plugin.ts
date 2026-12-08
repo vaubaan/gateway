@@ -20,7 +20,7 @@ import {
 } from './credential-issues.ts';
 import { accountSettingsIssues } from './account-settings.ts';
 import { catalogPathIssues } from './data-model-paths.ts';
-import { pathsIssues, strayQualifiers } from './paths-issues.ts';
+import { pathsIssues, qualifierIssues, strayQualifiers } from './paths-issues.ts';
 import { isList, isRecord } from './guards.ts';
 import type { ServicePlugin } from './plugin.ts';
 
@@ -71,6 +71,7 @@ export function pluginIssues(plugin: ServicePlugin, rules: PluginRules = 'build'
     ...(isRecord(plugin.paths) ? strayQualifiers(plugin) : []).map(
       (stray) => `catalog: ${stray}: only a service label of paths.serviceLabels qualifies a risk`,
     ),
+    ...(isRecord(plugin.paths) ? qualifierIssues(plugin) : []).map((issue) => `catalog: ${issue}`),
     ...catalogIssues(plugin),
     ...credentialSpecIssues(
       plugin.credential,

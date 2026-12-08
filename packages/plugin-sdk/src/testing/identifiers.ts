@@ -33,6 +33,7 @@
 import type { Resource } from '@vaubaan/shared';
 
 import type { ExecuteContext, ServicePlugin } from '../plugin.ts';
+import { sampleAccount } from '../samples.ts';
 import { PluginAssertionError, type ToolSamples } from './assertions.ts';
 import { mockFetch, type MockFetch, type MockRoute } from './mock-fetch.ts';
 
@@ -261,7 +262,8 @@ export async function assertIdentifiersRefused(
     for (const [n, sample] of calls.entries()) {
       if (sample.expectDenied) continue;
       const resources = sample.resources ?? options.resources ?? [];
-      if ('denied' in plugin.classify(tool, sample.args, resources)) continue;
+      if ('denied' in plugin.classify(tool, sample.args, resources, sampleAccount(sample)))
+        continue;
       tools.add(tool);
       const base = await requestsOf(run, tool, sample.args, resources);
 

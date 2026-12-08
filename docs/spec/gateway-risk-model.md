@@ -17,6 +17,12 @@ status: stable
 > [macro-actions-and-trust-levels-prefill-the-policy](../decisions/macro-actions-and-trust-levels-prefill-the-policy.md));
 > what each trust level writes did not change.
 >
+> 2026-12-08 — Gmail: a mission gets the whole mailbox, and its permissions on what mail says to
+> whom are written with the owner's labels of the correspondents (§4.4, §6, §7.5): the one,
+> declared exception to "only a service label qualifies a risk" (owner decision, recorded in the
+> amendment "Gmail's correspondents qualify its permissions" of
+> [a-plugin-declares-levels-labels-and-rule-names-on-its-paths](../decisions/a-plugin-declares-levels-labels-and-rule-names-on-its-paths.md)).
+>
 > 2026-12-08 — a GitHub account is one repository and a mission holds its branches (§7.4); the
 > open point on GitHub calls that name no branch is closed there (owner decision, recorded in the
 > amendment of
@@ -56,8 +62,12 @@ macro-action, trust level, level, grant, label (service and user), rule and reso
 - **Fallback entry** — the one entry of a catalog that takes the writes nothing else matched; its
   presence in the audit means an entry is missing (§4.3).
 - **Label-scoped entry** — an entry listing the service labels where it is acceptable, offered,
-  accepted and compared qualified (`hosting[prod].deploy`); without the list, an **account-scoped**
+  accepted and compared qualified (`hosting[prod].deploy`), or qualified by the owner's labels of a
+  level that qualifies permissions (`mail[partners].send-to`); otherwise an **account-scoped**
   entry (§4.4).
+- **Qualifying level** — a level whose items are named by a call and never listed (Gmail's
+  correspondents), where the owner's labels qualify permissions; declared by the plugin (§2.3,
+  §4.4).
 - **Row** — one of four classes, from Harmless to Cannot be repaired, read from the vector by a
   decision tree; pre-fills a gate and orders the lists of the interface (§4.6).
 - **Reason** — the branch of that tree which put a permission in its row (§4.6).
@@ -72,7 +82,8 @@ proposed). A plugin declares its levels and its service labels on the paths it a
 (§2.3); a mission holds, per account, labels or named items, each with its trust levels (§4.7); a
 call's path is matched against what the mission holds when the call is made; the account's rules
 are checked when a mission is saved and at each call; a risk catalog qualifies a risk only by a
-service label (§4.4).
+service label, or by the owner's labels of a level its plugin declares as qualifying permissions
+(§4.4).
 
 ## 0. The idea — accepted risks, not granted capabilities
 
@@ -125,7 +136,10 @@ On the paths its classifier already emits, a plugin declares its **levels**, eac
 service's word; its **grant**, the levels a mission ticks; its **service labels**, each on one level,
 with its effect at the service, read from the call's path (a hosting platform's `env[prod]`) or given
 by its discovery (a database platform's preview branch); the levels where the owner gives **user labels**, by pattern
-or by hand; the levels a rule may name; and what it suggests, shown and never applied. Every screen
+or by hand; the levels a rule may name; and what it suggests, shown and never applied. A level of
+user labels may be declared as **qualifying permissions** when its items are named by a call and
+never listed (Gmail's correspondents): it is never granted nor named by a rule, its pattern is
+matched on the identifier, and its labels qualify the permissions the plugin marks (§4.4). Every screen
 of an account and a mission is derived from this declaration, checked against the data model when
 the plugin is built. Each service handbook gives it. Resolution at call time: §6.
 
@@ -214,8 +228,16 @@ load (`persistence`, retired on 2026-11-13, included).
   (§4.7). A risk a catalog qualified by another word (staging, prod where the service has no such
   word) loses that qualifier and is one risk; the mission's trust level per label makes the
   difference ("runs freely on staging, ask me first on prod").
-- An entry with `acceptable_in_envs` is **label-scoped**; without, **account-scoped** and never
-  qualified.
+- **One declared exception: a qualifying level.** Where the items of a level are named by a call
+  and never listed, so a mission cannot hold them, a plugin may declare that level's user labels
+  as **qualifying permissions** (§2.3), and mark the entries they qualify (`qualified_by:
+<level>`). Such an entry is accepted once per label the owner gave on the account
+  (`gmail[partners].send-to`) and once for what no label is given to (`gmail[unlabelled].send-to`,
+  "anyone not labelled"); its macro-action is offered once per label ("Send to partners"), each
+  with its trust level. The catalog lists no word: the account's labels are its words, read where
+  the mission is written and at each call. Gmail's correspondents are the only such level (§7.5).
+- An entry with `acceptable_in_envs` or `qualified_by` is **label-scoped**; with neither,
+  **account-scoped** and never qualified.
 - The catalog stores the unqualified id (`hosting.deploy`); a label-scoped entry is offered, accepted
   and compared qualified, one id per listed service label (`hosting[preview].deploy`).
 - A service label is a lowercase slug.
@@ -354,7 +376,11 @@ Each slice gets at most one service label, in this order:
 
 1. **Read from the call's path** where the plugin reads that label there (an `env[prod]` segment),
    whatever the resource's labels. A wildcard, a list or a word that is no service label there
-   reads none.
+   reads none. At a qualifying level (§4.4), the label the slice names there, when it is one of
+   the account's labels of that level or `unlabelled`; anything else reads none. The plugin's
+   classifier reads which labels an identifier carries from the owner's labels the host hands it
+   at the call (by pattern or by hand), one slice per distinct label: a call to recipients of two
+   labels touches the permission of each.
 2. **Otherwise the service label discovery gave the resources the slice names** (every identifier or
    list value equal to a resource's ref the mission reaches; labels that disagree give none); naming
    none, the label of the mission's only resource of that service; with several, none. Resources of
@@ -363,7 +389,7 @@ Each slice gets at most one service label, in this order:
 
 **A resource without a service label is never a safe default**: a label-scoped risk touched with no
 service label, or one the entry does not list, is refused; only account-scoped risks pass there.
-A user label never enters this resolution.
+A user label never enters this resolution, but at a qualifying level.
 
 ## 7. The plugin — classification
 
@@ -430,6 +456,26 @@ it, never silently.
   of the repository that hosts the gateway.
 - **Branch protection is a suggested label**, `protected`, given by hand to the branches GitHub
   protects at the time the owner adds it; GitHub's protection is never read as a rule.
+
+### 7.5 Gmail — the whole mailbox, permissions per correspondent label
+
+A Gmail account is **one mailbox**, and a mission gets it **whole**: there is nothing to tick and no
+rule to keep two things apart. What mail says to whom is priced by **who**:
+
+- **The owner labels the correspondents**, by address pattern (`*@myorg.com, *@myorg.fr`) or by
+  hand (`ceo@partner.example`); an address may carry several labels. Anyone no label is given to is
+  **not labelled**. Two correspondents are built in and outside labels: the mailbox itself
+  (`self`, a draft or a mail to oneself) and automated senders (`no-reply@…`).
+- **Reading a thread, drafting and sending are accepted per label** (`gmail[internal].read-from`,
+  `gmail[partners].draft-to`, `gmail[unlabelled].send-to`). A search whose sender the call cannot
+  pin to one label reads as from anyone not labelled.
+- **Several recipients**: one slice per distinct label among them; each must be accepted, the
+  strictest gate applies, each label's quota is charged.
+- **A label a running mission's permissions name keeps its name**: renaming or deleting it is
+  refused until those missions change; its pattern and list may change, and apply from the next
+  call.
+- Sensitive Gmail labels (a person's own Gmail labels, outside this model) and bulk reads keep their
+  own permissions.
 
 ## 8. The decision
 

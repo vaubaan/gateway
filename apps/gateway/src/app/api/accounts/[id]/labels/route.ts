@@ -1,6 +1,6 @@
 /**
  * `GET /api/accounts/<id>/labels` — the labels and rules of an account, with what each
- * touches today; `POST` — a label of the owner's `{ name, level?, pattern?, items? }`.
+ * touches today; `POST` — a label of the owner's `{ name, level?, pattern?, items?, identifiers? }`.
  * One-line adapters over `label-handlers.ts`.
  */
 import { getRoot } from '@/server/compose';

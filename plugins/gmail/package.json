@@ -1,9 +1,9 @@
 {
   "name": "@vaubaan/plugin-gmail",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
-  "description": "Vaubaan Gateway plugin for Gmail : search, read, draft and label over IMAP and send over SMTP with an app password, under identity-zoned risks",
+  "description": "Vaubaan Gateway plugin for Gmail : search, read, draft and label over IMAP and send over SMTP with an app password, under permissions written with the owner's labels of the correspondents",
   "license": "Apache-2.0",
   "exports": {
     ".": "./src/index.ts"

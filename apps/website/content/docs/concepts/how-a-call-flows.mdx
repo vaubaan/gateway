@@ -34,7 +34,7 @@ What each refusal means and what you do: [refusals](/docs/reference/refusals).
 
 Later the agent tries to merge it into `main`. That touches `github.merge-protected`, which "Ship" at Careful set to ask first: the call is refused with `approval-required` and a link. The developer opens it, or **Waiting for you**, reads the exact call, approves; the agent sends the same call again, and it runs once.
 
-**The consultant's assistant answers a client.** It calls `gmail__send_message` to an address outside the company. The call touches `gmail.send-to-zone-external`, which cannot be repaired. With "Send" at Careful, the mission does not hold it: `risk-not-accepted`, and the assistant can only tell the consultant, or ask for the permission. With "Send" at Trusting, it asks first: the consultant reads the recipient and the message in the request before anything leaves.
+**The consultant's assistant answers a client.** It calls `gmail__send_message` to `jane@acme.com`, an address the consultant labelled `partners`. The call touches `gmail[partners].send-to`, which cannot be repaired. With "Send to partners" at Careful, the mission does not hold it: `risk-not-accepted`, and the assistant can only tell the consultant, or ask for the permission. With "Send to partners" at Trusting, it asks first: the consultant reads the recipient and the message in the request before anything leaves. Copying a colleague as well touches `gmail[internal].send-to` too, and the mission must hold both.
 
 ## What the gateway never does
 

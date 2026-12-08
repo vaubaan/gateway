@@ -3,7 +3,7 @@
  * (spec §4.3, versions: ADR mission-versions-kept-with-the-mission). The mission service
  * delegates these five acts here; the lookups they share are `MissionLookups` (`MissionEditHost`).
  */
-import { parseRiskId, type RiskId } from '@vaubaan/shared';
+import { baseRiskId, parseRiskId, type RiskId } from '@vaubaan/shared';
 import type { Subject } from '../authority';
 import { isFinalLoss } from '../authority';
 import { policyEntryOf, policyLineInputOf, statedPeriodOf } from '../budget';
@@ -413,7 +413,14 @@ export class MissionEdits {
   private riskLabelOf(riskId: RiskId): string {
     const service = parseRiskId(riskId)?.service;
     if (!service) return riskId;
-    return this.host.risksOf(service).find((r) => r.risk_id === riskId)?.label ?? riskId;
+    const rows = this.host.risksOf(service);
+    const base = baseRiskId(riskId);
+    // A label-qualified id an account's labels enumerate (`gmail[partners].send-to`).
+    return (
+      rows.find((r) => r.risk_id === riskId)?.label ??
+      rows.find((r) => r.risk_id === base)?.label ??
+      riskId
+    );
   }
 
   /** What a restore left out, in sentences. */

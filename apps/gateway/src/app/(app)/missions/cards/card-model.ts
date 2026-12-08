@@ -180,7 +180,7 @@ function lineOf(card: Pick<CardState, 'entries'>) {
 /** Why a permission cannot be given on a card, or `null`. */
 export function unavailableOn(
   account: Pick<IssuanceAccount, 'authority' | 'derives_env'>,
-  risk: Pick<CatalogRisk, 'risk_id' | 'env'>,
+  risk: Pick<CatalogRisk, 'risk_id' | 'env' | 'qualified_by'>,
   resources: readonly Pick<IssuanceResource, 'env'>[],
 ): string | null {
   if (!account.authority.includes(risk.risk_id)) return OUTSIDE_AUTHORITY;
@@ -191,8 +191,9 @@ export function unavailableOn(
 
 /**
  * The rows of a card's macro-action that belong to its environment: account-wide
- * ones, and the ones qualified with the card's environment (every environment when
- * the plugin reads it from the call).
+ * ones, the ones qualified with the card's environment (every environment when
+ * the plugin reads it from the call), and the ones an owner's label qualifies (Gmail's
+ * correspondents: the macro-action is offered once per label).
  */
 function rowsOnCard(
   account: Pick<IssuanceAccount, 'risks' | 'derives_env'>,
@@ -200,7 +201,11 @@ function rowsOnCard(
   action: Parameters<typeof rowsOf>[1],
 ): CatalogRisk[] {
   return rowsOf(account, action).filter(
-    (risk) => risk.env === null || account.derives_env || risk.env === card.env,
+    (risk) =>
+      risk.env === null ||
+      risk.qualified_by !== undefined ||
+      account.derives_env ||
+      risk.env === card.env,
   );
 }
 

@@ -17,7 +17,10 @@ import { MissionGrounds } from './mission-grounds';
 import type { NotificationEvents } from '../notifications/events';
 
 export interface AuthorityModuleDeps {
-  readonly store: Pick<Store, 'users' | 'groups' | 'accounts' | 'shares' | 'missions' | 'audit'>;
+  readonly store: Pick<
+    Store,
+    'users' | 'groups' | 'accounts' | 'shares' | 'missions' | 'audit' | 'labels'
+  >;
   readonly registry: PluginRegistry;
   readonly logger: Logger;
   readonly clock?: Clock;
@@ -39,6 +42,7 @@ export function createAuthorityModule(deps: AuthorityModuleDeps): AuthorityModul
     groups: deps.store.groups,
     accounts: deps.store.accounts,
     shares: deps.store.shares,
+    labels: deps.store.labels,
   });
   const grounds = new MissionGrounds({
     authority: service,

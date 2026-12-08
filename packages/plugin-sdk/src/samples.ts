@@ -9,7 +9,7 @@
  *        yielding slices its own catalog matches").
  */
 
-import type { Resource } from '@vaubaan/shared';
+import type { IdentifierLabel, Resource } from '@vaubaan/shared';
 
 /** One representative call of a tool. */
 export interface SampleCall {
@@ -18,6 +18,21 @@ export interface SampleCall {
   readonly resources?: readonly Resource[];
   /** Set when the classifier itself is expected to refuse this sample. */
   readonly expectDenied?: boolean;
+  /**
+   * The owner's labels the classifier receives (`ClassifyAccount.labels`) at a level
+   * that qualifies permissions ; absent : none. Since SDK 3.3.0.
+   */
+  readonly labels?: readonly IdentifierLabel[];
+}
+
+/** The account a sample is classified for : its labels, or none. */
+export function sampleAccount(sample: Pick<SampleCall, 'labels'>):
+  | {
+      readonly fields: Readonly<Record<string, string>>;
+      readonly labels: readonly IdentifierLabel[];
+    }
+  | undefined {
+  return sample.labels === undefined ? undefined : { fields: {}, labels: sample.labels };
 }
 
 /** Sample calls keyed by tool name. Every tool of the plugin needs at least one. */
@@ -29,11 +44,19 @@ export type ToolSamples = Readonly<Record<string, readonly SampleCall[]>>;
  * without the plugin's test fixtures (the site's build) classifies them as
  * the tests do.
  */
-export function samplesOn(resources: readonly Resource[], samples: ToolSamples): ToolSamples {
+export function samplesOn(
+  resources: readonly Resource[],
+  samples: ToolSamples,
+  labels?: readonly IdentifierLabel[],
+): ToolSamples {
   return Object.fromEntries(
     Object.entries(samples).map(([tool, calls]) => [
       tool,
-      calls.map((call) => (call.resources === undefined ? { ...call, resources } : call)),
+      calls.map((call) => ({
+        ...call,
+        ...(call.resources === undefined ? { resources } : {}),
+        ...(call.labels === undefined && labels !== undefined ? { labels } : {}),
+      })),
     ]),
   );
 }

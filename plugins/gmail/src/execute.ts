@@ -41,7 +41,7 @@ import {
   creatableLabel,
   gmailId,
   gmailPartId,
-  readMailboxMetadata,
+  describeZones,
   selectMailbox,
   SYSTEM_LABEL_IDS,
   writableLabel,
@@ -824,7 +824,7 @@ export function createGmailRuntime(options: GmailRuntimeOptions = {}): GmailRunt
       const mailbox = selectMailbox(ctx.resources);
       if ('denied' in mailbox) return refused('invalid_resource', mailbox.denied);
       if (tool === TOOL.describeZones) {
-        return structuredResult({ mailbox: mailbox.ref, zones: readMailboxMetadata(mailbox) });
+        return structuredResult(describeZones(mailbox, ctx.labels));
       }
       const account = gmailAccount(ctx.credential);
       if (mailbox.ref.toLowerCase() !== account.email) {

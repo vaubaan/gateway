@@ -142,12 +142,16 @@ in the interface, the code, the store and the protocol:
   and development on a hosting platform that deploys to them; preview on a database platform's
   preview branch; test and live at a payment service, read from the key's mode. Its plugin declares it with its
   effect, and reads it from the call's path or gives it at discovery; the owner cannot change it.
-  Only a service label qualifies a risk of a risk catalog
-  ([gateway-risk-model](./gateway-risk-model.md) §4.4).
+  Only a service label qualifies a risk of a risk catalog, but at a level its plugin declares as
+  qualifying permissions ([gateway-risk-model](./gateway-risk-model.md) §4.4).
 - **User label** — a label the owner gives at a level its plugin declares, to every item matching a
   pattern (on the item's identifier or name) or by hand to the items they tick; the editor reads
   the result back ("customer = web, by hand") before saving. User labels add to the service's, on
-  every plugin; no other label is shown than these two kinds.
+  every plugin; no other label is shown than these two kinds. At a level whose items a call names
+  and that is never listed (Gmail's correspondents), the owner gives a label by pattern (several,
+  separated by commas) or by hand to identifiers they write; a mission holds none of these labels,
+  its permissions name them ("Draft to internal and partners"), and anyone no label is given to is
+  "not labelled" ([gateway-risk-model](./gateway-risk-model.md) §7.5).
 - **Rule** — "Never in the same mission": two labels of one account a mission may not hold
   together, written by the owner on the levels its plugin declares a rule may name, and read back
   in plain words with what it touches today. Checked when a mission is saved, by the server

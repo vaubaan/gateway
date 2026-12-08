@@ -85,11 +85,18 @@ export function citedRefs(slices: readonly Slice[], known: ReadonlySet<string>):
   return cited;
 }
 
-/** What the classifier is shown of an account: its public form fields and its settings, nothing else. */
+/**
+ * What the classifier is shown of an account: its public form fields, its settings and
+ * the owner's labels at the levels that qualify permissions, nothing else.
+ */
 export function classifyAccountOf(
-  account: Pick<MissionAccount, 'public_fields' | 'settings'>,
+  account: Pick<MissionAccount, 'public_fields' | 'settings' | 'labels'>,
 ): ClassifyAccount {
-  return { fields: account.public_fields ?? {}, settings: account.settings ?? {} };
+  return {
+    fields: account.public_fields ?? {},
+    settings: account.settings ?? {},
+    ...(account.labels && account.labels.length > 0 ? { labels: account.labels } : {}),
+  };
 }
 
 function classifySafely(

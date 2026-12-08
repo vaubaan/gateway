@@ -61,8 +61,11 @@ export type {
   SliceAction,
   SliceSegment,
 } from '@vaubaan/shared';
-export type { WildcardToken } from '@vaubaan/shared';
+export type { IdentifierLabel, WildcardToken } from '@vaubaan/shared';
 export {
+  labelsOfIdentifier,
+  matchesLabelPattern,
+  NOT_LABELLED,
   matchWildcard,
   wildcardLiteral,
   WILDCARD_ANY,

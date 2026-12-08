@@ -135,9 +135,9 @@ export const HOW_IT_WORKS: ProductPage = {
       heading: 'Each service modelled, then folded into verbs',
       drawing: 'modelled-then-verbs',
       body: {
-        dev: 'Supabase, for instance: a project carries the environment, so applying a migration is one permission per environment, and writing rows in bulk has no production form at all. The permissions then fold into a few verbs a person ticks.',
+        dev: 'Supabase, for instance: a project carries its labels, Supabase’s preview and your own staging and prod, and a mission sets its trust level per label, so a migration runs freely on staging and asks first on prod. The permissions then fold into a few verbs a person ticks.',
         consultant:
-          'Gmail, for instance: Vaubaan adds what Gmail does not know — who wrote a mail and who receives it, read from your domains and your client list — so sending is four permissions, one per kind of recipient, each on its own row. The permissions then fold into a few verbs a person ticks.',
+          'Gmail, for instance: Vaubaan adds what Gmail does not know — who wrote a mail and who receives it, sorted by your own labels of people, such as internal and partners — so reading, drafting and sending are held per label, and anyone not labelled is a label of its own. The permissions then fold into a few verbs a person ticks.',
       },
     },
     {

@@ -122,3 +122,31 @@ call naming no branch passes when the mission holds a branch of the repository; 
 defaulting to a branch must hit a held one. Rejected: refusing repository-wide calls (issues,
 pull requests, CI) unless every branch is held, which no mission scoped to a working branch
 could meet. Migration 0050 moves repository holdings and labels to branches.
+
+## Amendment 2026-12-08: Gmail's correspondents qualify its permissions, SDK 3.3
+
+A Gmail mission gets the whole mailbox, and its permissions are written with the owner's labels of
+the correspondents: "Draft to internal and partners", "Send to anyone not labelled" (owner
+decision; rules in [the risk model §4.4, §6 and §7.5](../spec/gateway-risk-model.md)). This is the
+one, declared exception to "only a service label qualifies a risk": a correspondent is named by a
+call and never listed, so a mission cannot hold it, and "who receives it" is the whole price of a
+mail. Three additive fields, so 3.3 keeps the 3.0 contract and a 3.3 gateway runs the published
+3.x builds:
+
+- **A level whose labels qualify permissions** (`UserLabelLevel.qualifies`): never granted, never
+  named by a rule, its pattern matched on the identifier. The owner gives a label by patterns
+  (comma-separated) or by hand to identifiers they write (migration 0051 stores those).
+- **A risk qualified by that level** (`RiskEntry.qualified_by`) and **a macro-action offered per
+  label** (`MacroAction.per_label`, "Draft to {label}"): the catalog lists no word; the host
+  projects it on the account's labels plus `unlabelled` wherever a mission is written, and reads
+  the label at the call from the slice's path, checked against the account's labels.
+- **The owner's labels handed to the plugin** (`ClassifyAccount.labels`, `ExecuteContext.labels`):
+  the classifier decides which labels an address carries (`labelsOfIdentifier`), one slice per
+  distinct label, so a call to recipients of two labels needs both permissions.
+
+Rejected: an exclusion rule over a mission's correspondents (model A), which a mission holding the
+mailbox could not apply to recipients it does not list; keeping the plugin's built-in zones
+(internal, allow-listed, external), which imposed words the owner did not choose. A label the
+permissions of a running mission name cannot be renamed or deleted until the mission changes.
+Migration 0051 turns the zone lists into the labels `internal` and `partners` and rewrites the
+missions' lines on them.
