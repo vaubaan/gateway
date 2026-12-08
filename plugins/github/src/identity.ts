@@ -23,7 +23,7 @@ export const SERVICE_ID = 'github';
 export const TOOL_PREFIX = `${SERVICE_ID}__` as const;
 
 /**
- * The tool names : the 48 MCP tools in the order `tools.ts` declares them,
+ * The tool names : the 55 MCP tools in the order `tools.ts` declares them,
  * then the git remote's two, which are never in `tools/list` (the host's git
  * door calls them, spec §4.1 ter).
  */
@@ -67,6 +67,13 @@ export const TOOL = {
   listEnvironments: `${TOOL_PREFIX}list_environments`,
   listPendingDeployments: `${TOOL_PREFIX}list_pending_deployments`,
   reviewPendingDeployments: `${TOOL_PREFIX}review_pending_deployments`,
+  listSecrets: `${TOOL_PREFIX}list_secrets`,
+  setSecret: `${TOOL_PREFIX}set_secret`,
+  deleteSecret: `${TOOL_PREFIX}delete_secret`,
+  listVariables: `${TOOL_PREFIX}list_variables`,
+  getVariable: `${TOOL_PREFIX}get_variable`,
+  setVariable: `${TOOL_PREFIX}set_variable`,
+  deleteVariable: `${TOOL_PREFIX}delete_variable`,
   listCommitStatuses: `${TOOL_PREFIX}list_commit_statuses`,
   getBranchProtection: `${TOOL_PREFIX}get_branch_protection`,
   mergePullRequest: `${TOOL_PREFIX}merge_pull_request`,

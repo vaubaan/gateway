@@ -3,7 +3,7 @@
 # Spec : docs/spec/gateway-risk-model.md §4 (schema), §4.6 (macro-actions).
 # Handbook : docs/handbook/services/github.md.
 #
-# 23 fine-grained risks, 2 deprecated ones + 1 fallback (`github.uncategorized-write`). Each
+# 27 fine-grained risks, 2 deprecated ones + 1 fallback (`github.uncategorized-write`). Each
 # `matches` is one slice pattern or a list ; the risk is touched when at
 # least one pattern intersects the concrete slice the classifier emitted.
 # Bracket lists mix exact names and globs (`[main,master,release-*]`).
@@ -60,8 +60,14 @@
 # (`deployment[D].deployment-status`, `environment`, `workflow-run[N].pending-deployment`) read
 # under `github.read-meta`, repository-wide ; `github.deployment-review`
 # (`review_pending_deployments`, `branch[B].environment-review[E]`) in `run-ci`.
+# catalog_version 22 (2026-12-08) : the repository's Actions secrets and variables (risk model
+# §7.2bis) : secret names and variables (`secret`, `variable[V]`) read under `github.read-meta`,
+# repository-wide ; `github.secret-write` (`set_secret`, `secret[S].set`), `github.secret-delete`
+# (`delete_secret`, `secret[S].delete`), `github.variable-write` (`set_variable`,
+# `variable[V].set`) and `github.variable-delete` (`delete_variable`, `variable[V].delete`) in
+# `administer`. Repository-level only : no environment's secrets or variables.
 service: github
-catalog_version: 21
+catalog_version: 22
 catalog_date: 2026-12-08
 
 risks:
@@ -90,7 +96,7 @@ risks:
       cost: free
       visibility: internal
   - id: github.read-meta
-    label: 'Read PRs, reviews, issues, comments, releases, workflows, runs and job logs, commit statuses, deployments, environments, branch-protection'
+    label: 'Read PRs, reviews, issues, comments, releases, workflows, runs and job logs, commit statuses, deployments, environments, secret names, variables, branch-protection'
     reason: >-
       Repository metadata. Issue/PR bodies, comments and reviews are
       attacker-controlled (OWASP LLM01) — handle with care on the agent
@@ -99,7 +105,8 @@ risks:
       rules is diagnostic only, never dangerous in itself. Deployments and
       environments (their reviewers, wait timers, branch policies) are
       metadata of the repository too ; a deployment's payload is never
-      returned.
+      returned. Secrets are listed by name only (GitHub returns no value) ;
+      variables are read with their values, which are not secrets.
     matches:
       - 'github.repo[**].pull_request[**].R'
       - 'github.repo[**].pull_request[**].review[**].R'
@@ -115,6 +122,8 @@ risks:
       - 'github.repo[**].commit-status[**].R'
       - 'github.repo[**].deployment[**].R'
       - 'github.repo[**].environment[**].R'
+      - 'github.repo[**].secret[**].R'
+      - 'github.repo[**].variable[**].R'
       - 'github.repo[**].branch-protection[**].R'
     vector:
       reversibility: reversible
@@ -420,6 +429,68 @@ risks:
       cost: free
       visibility: team
   # ---------------------------------------------------------------
+  # WRITES — the repository's Actions secrets and variables (risk model §7.2bis)
+  # ---------------------------------------------------------------
+  # Repository-wide : every workflow run reads them, on any branch, which is
+  # why they sit under Administer. GitHub keeps no former value of either.
+  - id: github.secret-write
+    label: 'Set a repository secret'
+    reason: >-
+      Every workflow of the repository reads it, on any branch : a wrong or
+      hostile value reaches every deploy. GitHub keeps no former value and
+      shows none : undoing it means setting it again from its source (the
+      token at the service that issued it). The value is sealed with the repository's
+      public key before it leaves the gateway.
+    matches:
+      - 'github.repo[**].secret[**].set.W'
+    vector:
+      reversibility: costly
+      blast: account
+      data: secret
+      cost: free
+      visibility: team
+  - id: github.secret-delete
+    label: 'Delete a repository secret'
+    reason: >-
+      The workflows that read it get an empty string until it is set again,
+      from its source : GitHub keeps no copy.
+    matches:
+      - 'github.repo[**].secret[**].delete.W'
+    vector:
+      reversibility: costly
+      blast: account
+      data: secret
+      cost: free
+      visibility: team
+  - id: github.variable-write
+    label: 'Create or update a repository variable'
+    reason: >-
+      Every workflow of the repository reads it, on any branch : a region,
+      a target, a flag a deploy obeys. GitHub keeps no former value : putting
+      it back needs it read first, and the runs started in between have
+      acted on the new one.
+    matches:
+      - 'github.repo[**].variable[**].set.W'
+    vector:
+      reversibility: costly
+      blast: account
+      data: data
+      cost: free
+      visibility: team
+  - id: github.variable-delete
+    label: 'Delete a repository variable'
+    reason: >-
+      The workflows that read it get an empty string ; GitHub keeps no copy
+      of its value.
+    matches:
+      - 'github.repo[**].variable[**].delete.W'
+    vector:
+      reversibility: costly
+      blast: account
+      data: data
+      cost: free
+      visibility: team
+  # ---------------------------------------------------------------
   # GIT REMOTE — pushes through https://<instance>/git/github/<owner>/<repo>.git
   # ---------------------------------------------------------------
   # Every push touches `git-push` (one virtual `push` leaf per ref), together
@@ -669,12 +740,13 @@ macro_actions:
         rate_limit: { max: 2, window_seconds: 60 }
   - id: administer
     label: 'Administer'
-    description: 'Branch protection and workflow files.'
+    description: 'Branch protection, workflow files, Actions secrets and variables.'
     narrative: >-
-      Changing the rules a repository runs by: branch protection and the workflow files under
-      .github/workflows. Both outlive the mission. A loosened protection lets writes through
-      that nobody reviews, and a workflow runs with the repository's secrets on every trigger,
-      which is why neither is part of Propose.
+      Changing the rules a repository runs by: branch protection, the workflow files under
+      .github/workflows, and the secrets and variables every workflow reads. All outlive the
+      mission. A loosened protection lets writes through that nobody reviews, a workflow runs
+      with the repository's secrets on every trigger, and GitHub keeps no former value of a
+      secret or a variable, which is why none is part of Propose.
     entries:
       - risk_id: github.branch-protection-write
         quota: 50
@@ -682,3 +754,15 @@ macro_actions:
       - risk_id: github.workflow-write-via-file
         quota: 50
         rate_limit: { max: 5, window_seconds: 60 }
+      - risk_id: github.secret-write
+        quota: 20
+        rate_limit: { max: 5, window_seconds: 60 }
+      - risk_id: github.secret-delete
+        quota: 10
+        rate_limit: { max: 2, window_seconds: 60 }
+      - risk_id: github.variable-write
+        quota: 50
+        rate_limit: { max: 5, window_seconds: 60 }
+      - risk_id: github.variable-delete
+        quota: 20
+        rate_limit: { max: 2, window_seconds: 60 }

@@ -47,6 +47,9 @@
  *   - `branch[X].environment-review[E].W` — `review_pending_deployments` : the
  *     review of a run on branch X waiting on environment E (GitHub's word, not
  *     a label) ; X is declared, checked against the run before posting
+ *   - `secret[S].set.W`, `secret[S].delete.W`, `variable[V].set.W`,
+ *     `variable[V].delete.W` — the repository's secrets and variables, one
+ *     verb leaf per act ; a secret's value is never a segment
  *
  * "List all <entity>" reads emit the entity name without an identifier
  * (`repo[X].branch.R`) and the catalog's terminal `[**]` absorbs the missing
@@ -266,6 +269,24 @@ function repoSlices(call: Extract<GithubCall, { target: unknown }>): Slice[] {
           `${repo}.branch[${identOrAny(call.branch)}].environment-review[${identOrAny(call.environment)}].W`,
         ),
       ];
+
+    // ── Secrets and variables — repository-wide (§7.4) ─────────────────────
+    // A name is a segment ; a value never is. Each write its own verb leaf :
+    // `secret[S].W` would span `secret[S].delete.W` too.
+    case TOOL.listSecrets:
+      return [build(`${repo}.secret.R`)];
+    case TOOL.setSecret:
+      return [build(`${repo}.secret[${identOrAny(call.name)}].set.W`)];
+    case TOOL.deleteSecret:
+      return [build(`${repo}.secret[${identOrAny(call.name)}].delete.W`)];
+    case TOOL.listVariables:
+      return [build(`${repo}.variable.R`)];
+    case TOOL.getVariable:
+      return [build(`${repo}.variable[${identOrAny(call.name)}].R`)];
+    case TOOL.setVariable:
+      return [build(`${repo}.variable[${identOrAny(call.name)}].set.W`)];
+    case TOOL.deleteVariable:
+      return [build(`${repo}.variable[${identOrAny(call.name)}].delete.W`)];
 
     // Statuses sit under the repository, never under `commit[…]` : `read-code`
     // spans the subtree of a commit, and they are metadata.

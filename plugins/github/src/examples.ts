@@ -198,6 +198,19 @@ export const githubExamples: ToolSamples = samplesOn(EXAMPLE_BRANCHES, {
       expectDenied: true,
     },
   ],
+  [TOOL.listSecrets]: [{ args: { ...repo } }],
+  [TOOL.setSecret]: [
+    { args: { ...repo, name: 'NPM_TOKEN', value: 'example-not-a-token' } },
+    { args: { ...repo, name: 'GITHUB_TOKEN', value: 'x' }, expectDenied: true },
+  ],
+  [TOOL.deleteSecret]: [{ args: { ...repo, name: 'NPM_TOKEN' } }],
+  [TOOL.listVariables]: [{ args: { ...repo, per_page: 50 } }],
+  [TOOL.getVariable]: [{ args: { ...repo, name: 'DEPLOY_REGION' } }],
+  [TOOL.setVariable]: [
+    { args: { ...repo, name: 'DEPLOY_REGION', value: 'eu-west-3' } },
+    { args: { ...repo, name: '1_REGION', value: 'x' }, expectDenied: true },
+  ],
+  [TOOL.deleteVariable]: [{ args: { ...repo, name: 'DEPLOY_REGION' } }],
   [TOOL.listCommitStatuses]: [{ args: { ...repo, ref: 'a'.repeat(40) } }],
   [TOOL.getBranchProtection]: [{ args: { ...repo, branch: 'main' } }],
   [TOOL.mergePullRequest]: [

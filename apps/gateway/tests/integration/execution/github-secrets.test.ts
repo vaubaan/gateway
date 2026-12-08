@@ -1,0 +1,257 @@
+/**
+ * Keep my repository's secrets and variables in order, through the real execution door
+ * (intent let-my-agent-build-and-debug-my-ci, risk model §7.2bis, §7.4): the real GitHub
+ * plugin, a mission holding `acme/app:main` only, a mocked upstream (never GitHub).
+ *
+ * Secret names and variables are read under Read, repository-wide. Setting a secret,
+ * deleting one, writing a variable and deleting one are each a permission of its own
+ * under Administer, "Repairable, at a price": asked first under Careful and Trusting.
+ * A secret's value is sealed with the repository's public key before it leaves, and is
+ * in no answer, refusal, approval or permission request, log line, audit entry or
+ * other row of the store: only the sealed approval request holds the call, encrypted.
+ */
+import { githubPlugin } from '@vaubaan/plugin-github';
+import { serializeSlice } from '@vaubaan/plugin-sdk';
+import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
+import sodium from 'libsodium-wrappers-sumo';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+
+import { createGithubAccount } from '../../support/accounts/github';
+import {
+  executionInstance,
+  type ExecutionInstance,
+  type IssuedMission,
+  type RpcBody,
+} from '../../support/execution/testing';
+
+const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
+const API = 'https://api.github.com/repos/acme/app';
+const repo = { owner: 'acme', repo: 'app' };
+/** The secret's value: in no answer, refusal, request, log or row. */
+const VALUE = 'npm_SECRET-VALUE-MARKER-c41d';
+const SET_SECRET = { ...repo, name: 'NPM_TOKEN', value: VALUE };
+
+let keys: { publicKey: Uint8Array; privateKey: Uint8Array };
+beforeAll(async () => {
+  await sodium.ready;
+  keys = sodium.crypto_box_keypair();
+});
+
+interface Rig extends ExecutionInstance {
+  readonly upstream: MockFetch;
+  readonly logs: string[];
+  readonly mission: IssuedMission;
+}
+
+async function openRig(trustLevels: Readonly<Record<string, string>>): Promise<Rig> {
+  const upstream = mockFetch([
+    {
+      method: 'GET',
+      url: `${API}/actions/secrets/public-key`,
+      body: {
+        key_id: '42',
+        key: sodium.to_base64(keys.publicKey, sodium.base64_variants.ORIGINAL),
+      },
+    },
+    { method: 'PUT', url: `${API}/actions/secrets/NPM_TOKEN`, status: 201, body: {} },
+    { method: 'DELETE', url: /\/actions\/(secrets|variables)\//, status: 204 },
+    { method: 'PATCH', url: `${API}/actions/variables/REGION`, status: 204 },
+    {
+      method: 'GET',
+      url: /\/actions\/secrets(\?|$)/,
+      body: { total_count: 1, secrets: [{ name: 'NPM_TOKEN' }] },
+    },
+    {
+      method: 'GET',
+      url: /\/actions\/variables(\?|$)/,
+      body: { total_count: 1, variables: [{ name: 'REGION', value: 'eu' }] },
+    },
+  ]);
+  const logs: string[] = [];
+  const instance = await executionInstance({
+    plugins: [githubPlugin],
+    env: { VAUBAAN_LOG_LEVEL: 'debug' },
+    deps: { serviceFetch: upstream, logWrite: (_level, text) => logs.push(text) },
+  });
+  const github = await createGithubAccount(instance.root.store, {
+    owner: { kind: 'user', id: instance.ada.id },
+    displayName: 'acme-org',
+    token: PAT,
+    repository: 'acme/app',
+    branches: ['main', 'feature/x'],
+  });
+  const issued = await instance.root.missions.service.issue(instance.ada, {
+    name: 'Keep acme/app in order',
+    accounts: [
+      {
+        account_id: github.id,
+        resources: { scope: 'selected', resource_refs: ['acme/app:main'] },
+        trust_levels: trustLevels,
+      },
+    ],
+    period: { kind: 'recurring', length_seconds: 86_400 },
+    expires_at: null,
+  });
+  if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
+  return {
+    ...instance,
+    upstream,
+    logs,
+    mission: { mission: issued.mission, token: issued.token.secret, prefix: issued.token.prefix },
+  };
+}
+
+function refusalOf(body: RpcBody): Record<string, unknown> {
+  if (!body.error?.data) throw new Error(`expected a refusal, got ${JSON.stringify(body)}`);
+  return body.error.data;
+}
+
+const writesOf = (rig: Rig) => rig.upstream.calls.filter((c) => c.method !== 'GET');
+
+/** Every row of every table of the store, blobs read as text: what a copy of the database holds. */
+function wholeStore(rig: Rig): string {
+  const db = rig.root.store.db;
+  const tables = db
+    .prepare<[], { name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")
+    .all();
+  return tables
+    .map(({ name }) => {
+      const rows = db.prepare<[], Record<string, unknown>>(`SELECT * FROM "${name}"`).all();
+      return JSON.stringify(rows, (_k, v: unknown) =>
+        Buffer.isBuffer(v) ? v.toString('utf8') : v,
+      );
+    })
+    .join('\n');
+}
+
+/** The value is nowhere a person, a log or a copy of the database can read it. */
+async function expectValueNowhere(rig: Rig, ...seen: unknown[]): Promise<void> {
+  expect(JSON.stringify(seen)).not.toContain(VALUE);
+  expect(JSON.stringify(await rig.root.store.audit.list())).not.toContain(VALUE);
+  expect(rig.logs.length).toBeGreaterThan(0);
+  expect(rig.logs.join('\n')).not.toContain(VALUE);
+  // The scan reads the rows the call wrote: the secret's name is there, its value is not.
+  const store = wholeStore(rig);
+  expect(store).toContain('NPM_TOKEN');
+  expect(store).not.toContain(VALUE);
+  for (const call of rig.upstream.calls) expect(String(call.body ?? '')).not.toContain(VALUE);
+}
+
+describe('Secrets and variables through the door: reads under Read, each write its own permission of Administer', () => {
+  let rig: Rig | undefined;
+  afterEach(async () => {
+    await rig?.close();
+    rig = undefined;
+  });
+
+  it('secret names and variables are read under Read, repository-wide, on a mission holding main only', async () => {
+    rig = await openRig({ read: 'careful' });
+    for (const tool of ['github__list_secrets', 'github__list_variables']) {
+      const body = await rig.call(rig.mission, tool, repo);
+      expect(body.error).toBeUndefined();
+      expect(body.result?.isError ?? false).toBe(false);
+    }
+  });
+
+  it('each write is a permission of its own, under Administer, asked first under Careful and Trusting', async () => {
+    rig = await openRig({ read: 'autonomous', administer: 'trusting' });
+    const gates = Object.fromEntries(rig.mission.mission.policy.map((e) => [e.riskId, e.gate]));
+    expect(gates).toMatchObject({
+      'github.secret-write': 'approval',
+      'github.secret-delete': 'approval',
+      'github.variable-write': 'approval',
+      'github.variable-delete': 'approval',
+    });
+    for (const [tool, args, risk] of [
+      ['github__set_secret', SET_SECRET, 'github.secret-write'],
+      ['github__delete_secret', { ...repo, name: 'NPM_TOKEN' }, 'github.secret-delete'],
+      ['github__set_variable', { ...repo, name: 'REGION', value: 'eu' }, 'github.variable-write'],
+      ['github__delete_variable', { ...repo, name: 'REGION' }, 'github.variable-delete'],
+    ] as const) {
+      const refusal = refusalOf(await rig.call(rig.mission, tool, args));
+      expect(refusal).toMatchObject({ code: 'approval-required', risk_id: risk });
+    }
+    expect(rig.upstream.calls).toHaveLength(0);
+  });
+
+  it('a mission that ticked Read only is refused every write; the permission request holds no value', async () => {
+    rig = await openRig({ read: 'autonomous' });
+    const refusal = refusalOf(await rig.call(rig.mission, 'github__set_secret', SET_SECRET));
+    expect(refusal).toMatchObject({ code: 'risk-not-accepted' });
+    expect(refusal.missing_risks).toEqual(['github.secret-write']);
+    const asked = await rig.call(rig.mission, 'vaubaan__request_permission', {
+      refusal_id: refusal.refusal_id,
+      reason: 'Rotate the npm token.',
+    });
+    expect(asked.error).toBeUndefined();
+    const [request] = await rig.root.requests.service.inbox(rig.ada);
+    expect(request?.risks.map((r) => r.risk_id)).toEqual(['github.secret-write']);
+    const view = await rig.root.requests.service.view(rig.ada, String(request?.id));
+    expect(rig.upstream.calls).toHaveLength(0);
+    await expectValueNowhere(rig, refusal, asked, request, view);
+  });
+
+  it('under Autonomous the writes run on the repository; the activity names the secret, never its value', async () => {
+    rig = await openRig({ administer: 'autonomous' });
+    const body = await rig.call(rig.mission, 'github__set_secret', SET_SECRET);
+    expect(body.error).toBeUndefined();
+    expect(body.result?.isError ?? false).toBe(false);
+    for (const [tool, args] of [
+      ['github__delete_secret', { ...repo, name: 'NPM_TOKEN' }],
+      ['github__set_variable', { ...repo, name: 'REGION', value: 'eu' }],
+      ['github__delete_variable', { ...repo, name: 'REGION' }],
+    ] as const) {
+      expect((await rig.call(rig.mission, tool, args)).error).toBeUndefined();
+    }
+    expect(writesOf(rig).map((c) => `${c.method} ${new URL(c.url).pathname}`)).toEqual([
+      'PUT /repos/acme/app/actions/secrets/NPM_TOKEN',
+      'DELETE /repos/acme/app/actions/secrets/NPM_TOKEN',
+      'PATCH /repos/acme/app/actions/variables/REGION',
+      'DELETE /repos/acme/app/actions/variables/REGION',
+    ]);
+    const sealed = JSON.parse(String(writesOf(rig)[0]?.body)) as { encrypted_value: string };
+    const opened = sodium.crypto_box_seal_open(
+      sodium.from_base64(sealed.encrypted_value, sodium.base64_variants.ORIGINAL),
+      keys.publicKey,
+      keys.privateKey,
+    );
+    expect(sodium.to_string(opened)).toBe(VALUE);
+    const entries = await rig.root.store.audit.list({ missionId: rig.mission.mission.id });
+    const slices = entries.flatMap((e) =>
+      e.kind === 'call' && e.decision === 'allowed' ? e.slices_executed.map(serializeSlice) : [],
+    );
+    expect(slices).toEqual(
+      expect.arrayContaining([
+        'github.repo[acme/app].secret[NPM_TOKEN].set.W',
+        'github.repo[acme/app].secret[NPM_TOKEN].delete.W',
+        'github.repo[acme/app].variable[REGION].set.W',
+        'github.repo[acme/app].variable[REGION].delete.W',
+      ]),
+    );
+    await expectValueNowhere(rig, body);
+  });
+
+  it('asked first: the approval view masks the value, the replay seals it, nothing keeps it', async () => {
+    rig = await openRig({ administer: 'careful' });
+    const refusal = refusalOf(await rig.call(rig.mission, 'github__set_secret', SET_SECRET));
+    expect(refusal).toMatchObject({ code: 'approval-required', risk_id: 'github.secret-write' });
+    const url = String(refusal.approval_url);
+    const requestId = url.slice(url.lastIndexOf('/') + 1);
+    const viewed = await rig.root.requests.service.view(rig.ada, requestId);
+    if (viewed.outcome !== 'ok' || viewed.view.kind !== 'approval') {
+      throw new Error('expected the view of an approval request');
+    }
+    expect(viewed.view.call.arguments).toMatchObject({ name: 'NPM_TOKEN' });
+    expect(String((viewed.view.call.arguments as { value: unknown }).value)).toMatch(
+      /^\[secret · sha256:[0-9a-f]{12}\]$/,
+    );
+    const inbox = await rig.root.requests.service.inbox(rig.ada);
+    await expectValueNowhere(rig, refusal, viewed, inbox);
+
+    await rig.root.requests.service.decide(rig.ada, requestId, { resolution: 'grant' });
+    const replay = await rig.call(rig.mission, 'github__set_secret', { ...SET_SECRET });
+    expect(replay.error).toBeUndefined();
+    expect(writesOf(rig)).toHaveLength(1);
+    await expectValueNowhere(rig, replay);
+  });
+});

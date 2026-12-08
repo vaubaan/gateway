@@ -59,6 +59,24 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   `list_deployment_statuses` and `review_pending_deployments` are refused by GitHub, the refusal
   naming the permission to add; every other tool, environments and pending deployments included
   (Actions read), keeps working.
+- **An agent keeps the repository's secrets and variables in order** (GitHub plugin 6.4.0;
+  intent let-my-agent-build-and-debug-my-ci; risk model §7.2bis, §7.4). `list_secrets` (names and
+  dates, never a value: GitHub returns none), `list_variables` and `get_variable` are reads under
+  Read (`github.read-meta`), repository-wide. `set_secret`, `delete_secret`, `set_variable`
+  (created or updated) and `delete_variable` are each a permission of its own under Administer
+  (catalog 22: `github.secret-write`, `github.secret-delete`, `github.variable-write`,
+  `github.variable-delete`), "Repairable, at a price": asked first under Careful and Trusting.
+  A secret's value is sealed with the repository's public key (libsodium's sealed box) before it
+  leaves the gateway; it is in no answer, refusal, activity entry, log line, approval or
+  permission request (an approval shows its fingerprint), only in the call's argument fingerprint
+  (threat model A9). Repository level only: an environment's secrets and variables would need the
+  Environments permission, which also edits its required reviewers.
+- **The GitHub token asks Secrets and Variables in read and write** (new). The connect guide's link
+  opens the new token with them. **Operators: add Secrets: Read and write and Variables: Read and
+  write to the token of each existing GitHub account** (GitHub › Settings › Developer settings ›
+  Fine-grained tokens › the token › Edit; the same token keeps working, no reconnection). Until
+  then the seven secret and variable tools are refused by GitHub, the refusal naming the
+  permission to add; every other tool keeps working.
 
 ### Changed
 
@@ -205,10 +223,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   `allowlist_domains` and `allowlist_addresses`. `describe_zones` answers the labels. Needs its
   catalog entry once the catalog's toolchain moves to this release (a 3.3 build declares
   `^3.3.0`).
-- **Plugin GitHub 6.3.0** (built on SDK 3.2): the account's items are branches
+- **Plugin GitHub 6.4.0** (built on SDK 3.2): the account's items are branches
   (`owner/repo:branch`); the account listing of `GET /user/repos` and its hidden public
   repositories are gone; the CI acts and the verb Run CI, a run's artifacts, deployments and
-  environments (above). Needs its catalog entry once
+  environments, the repository's secrets and variables (above). Needs its catalog entry once
   the catalog's toolchain moves to this release (a 3.2 build declares `^3.2.0`).
 
 ### Fixed

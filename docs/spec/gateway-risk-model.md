@@ -439,6 +439,17 @@ price**, like the other Run CI acts. A run id or an artifact id names no branch:
 the run's branch, the call is decided on it, and the plugin checks it against the run before
 anything is returned or deleted (§7.3).
 
+The repository's **secrets and variables** are what every run reads. Listing the secrets' names
+(the service returns no value) and reading the variables are reads under Read. Setting a secret,
+deleting one, writing a variable and deleting one are each a risk of their own under Administer,
+never in Run CI: they change what every workflow runs with, on every branch, and the service keeps
+no former value, so each reads **Repairable, at a price** (`reversibility: costly`): put back from
+its source, or from a reading made before. A secret's value is sealed with the repository's public
+key before it leaves the gateway, and is in no answer, refusal, activity entry, log or request a
+person reads; the argument fingerprint keeps it bound to an approval like any argument (threat
+model A9). An environment's secrets and variables are not exposed: reaching them takes a token
+permission that also changes the environment's protection rules.
+
 ### 7.3 A resource placed by a filter
 
 When the call itself does not say where an object lives (an id that names no parent), the plugin proves,
@@ -468,7 +479,8 @@ it, never silently.
 - **A call that covers the whole repository passes when the mission holds a branch of it now**:
   issues, pull requests (a pull request's base is where a change is proposed, it writes nothing
   there), workflows and their runs (not their artifacts: §7.2bis), deployments, their statuses and
-  the environments, releases listed or deleted, tags, branches listed, the start
+  the environments, the secrets' names and the variables, read or written, releases listed or
+  deleted, tags, branches listed, the start
   point a new branch is copied from, a fetch. A branch or ref given as a filter of such a listing
   narrows what is read; it is not checked as a held branch. Each stays gated by its own risk and trust level.
 - **A tag names a commit, never a branch**: pushing a tag over git is repository-wide, gated by the

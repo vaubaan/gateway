@@ -2,13 +2,13 @@
   "totals": {
     "services": 27,
     "planes": 35,
-    "permissions": 316,
+    "permissions": 320,
     "macroActions": 108
   },
   "services": {
     "github": {
       "name": "GitHub",
-      "permissions": 23,
+      "permissions": 27,
       "planes": [
         "repo"
       ],
@@ -282,7 +282,7 @@
         {
           "id": "administer",
           "label": "Administer",
-          "description": "Branch protection and workflow files.",
+          "description": "Branch protection, workflow files, Actions secrets and variables.",
           "entries": [
             {
               "id": "github.workflow-write-via-file",
@@ -300,6 +300,50 @@
               "row": 3,
               "reason": "costly-to-undo",
               "quota": 50,
+              "careful": "approval",
+              "trusting": "approval",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            },
+            {
+              "id": "github.secret-write",
+              "row": 3,
+              "reason": "costly-to-undo",
+              "quota": 20,
+              "careful": "approval",
+              "trusting": "approval",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            },
+            {
+              "id": "github.secret-delete",
+              "row": 3,
+              "reason": "costly-to-undo",
+              "quota": 10,
+              "careful": "approval",
+              "trusting": "approval",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            },
+            {
+              "id": "github.variable-write",
+              "row": 3,
+              "reason": "costly-to-undo",
+              "quota": 50,
+              "careful": "approval",
+              "trusting": "approval",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            },
+            {
+              "id": "github.variable-delete",
+              "row": 3,
+              "reason": "costly-to-undo",
+              "quota": 20,
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",

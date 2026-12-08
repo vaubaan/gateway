@@ -32,6 +32,8 @@
  *     `branch[X].artifact-delete[A]` : what a run produced, on the run's branch
  *   - `branch[X].environment-review[E]` : the review of a run on branch X
  *     waiting on environment E
+ *   - `secret[S].set`, `secret[S].delete`, `variable[V].set`,
+ *     `variable[V].delete` : the repository's secrets and variables written
  *   - `<ref>.push`, `<ref>.force`, `<ref>.delete` : emitted by the git remote
  *
  * Account-plane entities (`org`, organization-level collaborators…) are
@@ -275,10 +277,20 @@ export const githubDataModel: DataModel = {
         {
           name: 'secret',
           parent: 'repo',
-          cardinalities: ['one', 'bounded'],
+          cardinalities: ['one', 'unbounded'],
           description:
-            'A repository Actions secret. Reserved for a future tool surface ; ' +
-            'no current MCP tool touches secrets directly.',
+            'A repository Actions secret, by its name (`list_secrets`, slice `secret.R` : ' +
+            'names and dates, never a value). Set (`secret[<name>].set.W`, the value sealed ' +
+            "with the repository's public key) or deleted (`secret[<name>].delete.W`).",
+        },
+        {
+          name: 'variable',
+          parent: 'repo',
+          cardinalities: ['one', 'unbounded'],
+          description:
+            'A repository Actions variable (`list_variables`, `get_variable`, slices ' +
+            '`variable.R`, `variable[<name>].R`). Written (`variable[<name>].set.W`) or ' +
+            'deleted (`variable[<name>].delete.W`).',
         },
         {
           name: 'repo-settings',

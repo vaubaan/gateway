@@ -9,7 +9,8 @@
  * The CI acts (`run_workflow`, `rerun_workflow_run`, `rerun_failed_jobs`,
  * `cancel_workflow_run`, `review_pending_deployments`, risk-model spec
  * §7.2bis) run with the repository's secrets : each hits a branch the mission
- * holds, in a verb of its own. The deployment tools are in `deploy-tools.ts`.
+ * holds, in a verb of its own. The deployment tools are in `deploy-tools.ts`,
+ * the secret and variable tools in `secrets-tools.ts`.
  */
 
 import type { McpToolDeclaration } from '@vaubaan/plugin-sdk';
@@ -26,6 +27,7 @@ import {
 } from './call.ts';
 import { deploymentTools } from './deploy-tools.ts';
 import { TOOL } from './identity.ts';
+import { secretsTools } from './secrets-tools.ts';
 import { pageArgs, repoArgs } from './tool-args.ts';
 
 export const githubTools: readonly McpToolDeclaration[] = [
@@ -523,6 +525,8 @@ export const githubTools: readonly McpToolDeclaration[] = [
   },
   // Deployments and environments : repository-wide reads, and the review of a waiting run
   ...deploymentTools,
+  // The repository's Actions secrets and variables : reads, and Administer's writes
+  ...secretsTools,
   // Read - statuses of a commit
   {
     name: TOOL.listCommitStatuses,

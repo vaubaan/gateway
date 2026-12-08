@@ -11,8 +11,8 @@ last_reviewed: 2026-12-08
 `@vaubaan/plugin-github`: repositories, pull requests, issues, releases, workflow runs and logs,
 commit statuses, starting, re-running and cancelling workflows (6.1.0, verb Run CI), a run's
 artifacts listed, read and deleted (6.2.0), deployments and environments read and a run waiting
-on an environment approved or rejected (6.3.0),
-and the instance's git remote ([git-remote](../git-remote.md),
+on an environment approved or rejected (6.3.0), the repository's Actions secrets and variables
+(6.4.0, under Administer), and the instance's git remote ([git-remote](../git-remote.md),
 [gateway-as-git-remote](../../decisions/gateway-as-git-remote.md)). One account is one
 repository and a fine-grained personal access token made for it
 ([token first](../../decisions/one-place-to-authorize-services-token-first.md), amendment
@@ -37,7 +37,11 @@ repository and a fine-grained personal access token made for it
   deployment tools are declared in [`src/deploy-tools.ts`](../../../plugins/github/src/deploy-tools.ts),
   read in [`src/deploy-call.ts`](../../../plugins/github/src/deploy-call.ts) and answered by
   [`src/deploy-dispatch.ts`](../../../plugins/github/src/deploy-dispatch.ts), which reuses
-  `run-branch.ts` for the review.
+  `run-branch.ts` for the review. The secret and variable tools are declared in
+  [`src/secrets-tools.ts`](../../../plugins/github/src/secrets-tools.ts), read in
+  [`src/secrets-call.ts`](../../../plugins/github/src/secrets-call.ts) and answered by
+  [`src/secrets-dispatch.ts`](../../../plugins/github/src/secrets-dispatch.ts), which seals a
+  secret's value in [`src/secrets-seal.ts`](../../../plugins/github/src/secrets-seal.ts).
 - [`src/octokit-dispatch.ts`](../../../plugins/github/src/octokit-dispatch.ts) — checked call →
   Octokit; the merge-base guard.
 - [`src/permissions.ts`](../../../plugins/github/src/permissions.ts) — the one list of token
@@ -95,6 +99,26 @@ repository and a fine-grained personal access token made for it
   does) and `current_user_can_approve` is true (the key's owner is one of its reviewers, and not
   barred by "prevent self-review"). Only then is the review posted, with that one environment's
   id and the required `comment`.
+- **Secrets and variables are the repository's, repository-wide** (risk model §7.2bis, §7.4):
+  `list_secrets` `secret.R` (names and dates: GitHub returns no value), `list_variables`
+  `variable.R` and `get_variable` `variable[V].R` (with their values, which are not secrets) under
+  `read-meta`; `set_secret` `secret[S].set.W`, `delete_secret` `secret[S].delete.W`,
+  `set_variable` `variable[V].set.W`, `delete_variable` `variable[V].delete.W`, risks
+  `secret-write`, `secret-delete`, `variable-write`, `variable-delete` in `administer`, each row
+  3 (`costly`: GitHub keeps no former value). Each write is its own verb leaf: `secret[**].W`
+  would span the deletion too. They pass when the mission holds any branch of the repository,
+  although every run, on any branch, reads them: that is why they sit under Administer. A name is
+  GitHub's grammar (letters, digits, `_`, no leading digit, no `GITHUB_`) and is read in capitals,
+  as GitHub keeps it, so the slice, the request and the answer name it alike. Repository level
+  only: an environment's secrets and variables need the Environments permission, which also
+  edits its protection rules (lot 12's review gate), so no tool reaches them.
+- **A secret's value is sealed before it leaves, and is never shown**: `set_secret` reads
+  `GET …/actions/secrets/public-key`, seals the value with libsodium's sealed box
+  (`crypto_box_seal`, `libsodium-wrappers-sumo` pinned like the gateway's, bundled into the
+  plugin's archive) and sends only `encrypted_value` and `key_id`. No answer, refusal (the value's
+  grammar is described, never quoted) or error holds it; the plugin declares it in
+  `secretArguments`, so an approval request shows `[secret · sha256:…]`. The audit keeps only the
+  call's argument fingerprint, which the value is part of (threat model A9).
 - **An artifact is read in memory, bounded** (`ARTIFACT_LIMITS`): the zip at most 32 MiB (refused
   before the download when GitHub's `size_in_bytes` is over, and the download read bounded), at
   most 1000 entries (read off the end of the central directory before any entry), and only the
@@ -184,6 +208,11 @@ repository and a fine-grained personal access token made for it
 - `list_environments` reads each environment's name patterns with one more request when its
   branch policy is custom (`deployment-branch-policies`, 100 at most): a page of 100 environments
   is up to 101 requests.
+- `set_variable` sends `PATCH` and, on a 404, `POST`: two requests, not atomic; a variable
+  created in between makes the `POST` fail with GitHub's words. GitHub keeps no former value: the
+  tool's description tells the agent to read it first.
+- The seal is made with the public key GitHub gives at the call; a key rotated between the read
+  and the `PUT` is refused by GitHub (`key_id`), and the agent calls again.
 - An **expired artifact** is still listed by GitHub (`expired: true`); reading it is declined
   before any download, GitHub keeps none of its files. `size_in_bytes` is the zip's size, not the
   files': a small zip may hold a file over 256 KiB, which is named, not returned.
@@ -200,7 +229,10 @@ repository and a fine-grained personal access token made for it
   three refused, naming "Deployments: Read and write", until its owner adds it the same way;
   `list_environments` and `list_pending_deployments` are read with Actions read, the review
   posted with Deployments write, as GitHub's "Permissions required for fine-grained personal
-  access tokens" table lists them (checked 2026-12-08)); they are the hard
+  access tokens" table lists them (checked 2026-12-08); **Secrets** and **Variables** in read and
+  write since 6.4.0: a key made before them gets the secret and variable tools refused, naming
+  "Secrets: Read and write" or "Variables: Read and write", until its owner adds them the same
+  way; Environments is not asked); they are the hard
   ceiling at GitHub, which matters where a private repo on a free plan has no branch protection.
   The guide's link (`GITHUB_NEW_TOKEN_URL`) opens GitHub's new-token page with the name, the
   description and every permission already set, read off `permissions.ts` (`TEMPLATE_KEYS` maps

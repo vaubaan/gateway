@@ -95,6 +95,10 @@ const READS: readonly Row[] = [
   ['list_deployment_statuses', 'of one', { ...repo, deployment_id: 5 }, ['read-meta']],
   ['list_environments', 'all', { ...repo }, ['read-meta']],
   ['list_pending_deployments', 'of a run', { ...repo, run_id: 7 }, ['read-meta']],
+  // Secrets by name, variables with their values : repository-wide metadata.
+  ['list_secrets', 'names only', { ...repo }, ['read-meta']],
+  ['list_variables', 'all', { ...repo }, ['read-meta']],
+  ['get_variable', 'one', { ...repo, name: 'DEPLOY_REGION' }, ['read-meta']],
   ['list_commit_statuses', 'of a branch head', { ...repo, ref: 'main' }, ['read-meta']],
   [
     'list_commit_statuses',
@@ -328,6 +332,18 @@ const CI_ACTS: readonly Row[] = [
   ],
 ];
 
+/**
+ * The repository's secrets and variables written (risk model §7.2bis) : each act its own
+ * risk, never the fallback, never another act's ; a lower-case name is GitHub's capitals.
+ */
+const SECRETS_AND_VARIABLES: readonly Row[] = [
+  ['set_secret', 'one', { ...repo, name: 'NPM_TOKEN', value: 'v' }, ['secret-write']],
+  ['set_secret', 'lower-case name', { ...repo, name: 'npm_token', value: 'v' }, ['secret-write']],
+  ['delete_secret', 'one', { ...repo, name: 'NPM_TOKEN' }, ['secret-delete']],
+  ['set_variable', 'one', { ...repo, name: 'REGION', value: 'eu' }, ['variable-write']],
+  ['delete_variable', 'one', { ...repo, name: 'REGION' }, ['variable-delete']],
+];
+
 const OLD = 'a'.repeat(40);
 const NEW = 'b'.repeat(40);
 type Kind = 'create' | 'fast-forward' | 'force' | 'delete';
@@ -440,6 +456,7 @@ const ROWS: readonly Row[] = [
   ...BRANCH_AND_FILE_WRITES,
   ...OTHER_WRITES,
   ...CI_ACTS,
+  ...SECRETS_AND_VARIABLES,
   ...GIT,
 ];
 

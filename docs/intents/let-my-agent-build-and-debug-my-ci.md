@@ -63,14 +63,17 @@ acceptance:
 
 ## Keep my repository's secrets and variables in order
 
-status: proposed
+status: implemented
 requires: mission, service, plugin
 relieves: an-agent-that-keeps-hitting-walls
+anchors: plugins/github/src/secrets-call.ts, plugins/github/src/secrets-dispatch.ts, plugins/github/src/secrets-seal.ts, plugins/github/src/secrets-tools.ts, plugins/github/src/classify.ts, plugins/github/src/risk-catalog.yaml, plugins/github/src/permissions.ts, plugins/github/src/credential.ts, plugins/github/tests/unit/secrets.test.ts, plugins/github/tests/unit/risk-catalog.test.ts, plugins/github/tests/unit/plugin.test.ts, apps/gateway/tests/integration/execution/github-secrets.test.ts
 acceptance:
 
-- An agent lists the names of the repository's and its environments' secrets (never a value: GitHub does not return them) and reads and lists variables.
+- An agent lists the names of the repository's secrets (never a value: GitHub does not return them) and reads and lists the repository's variables.
 - Setting a secret (the value is sealed with the repository's public key before it leaves the gateway, and appears in no tool result, activity, log or refusal) and deleting one are permissions of their own under Administer, "Repairable, at a price".
 - Writing or deleting a variable is a permission of its own under Administer.
+
+Not in this lot: an environment's secrets and variables. They need the token's Environments permission in read and write, which also lets the key change an environment's protection rules, its required reviewers included: no tool needs that, and it would undo the review gate of "Follow my deployments and the environments they wait on".
 
 ## Publish a release with its files
 

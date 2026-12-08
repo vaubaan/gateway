@@ -25,9 +25,9 @@
   },
   "the-map": {
     "w": 1200,
-    "h": 894,
+    "h": 930,
     "title": "GitHub, mapped",
-    "desc": "The 23 GitHub permissions placed in 6 verbs (Read, Search everywhere, Propose, Ship, Run CI, Administer) and four rows, from Cannot be repaired to Harmless. Most of the agent’s work sits in Harmless; what is costly to undo gathers in Ship, Run CI and Administer."
+    "desc": "The 27 GitHub permissions placed in 6 verbs (Read, Search everywhere, Propose, Ship, Run CI, Administer) and four rows, from Cannot be repaired to Harmless. Most of the agent’s work sits in Harmless; what is costly to undo gathers in Ship, Run CI and Administer."
   },
   "two-ticks": {
     "w": 1200,

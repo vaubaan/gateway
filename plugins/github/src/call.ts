@@ -30,6 +30,7 @@ import { isCiActTool, readCiActCall, type CiActCall } from './ci-act.ts';
 import { isCiTool, readCiCall, type CiCall } from './ci-call.ts';
 import { isDeploymentTool, readDeploymentCall, type DeploymentCall } from './deploy-call.ts';
 import { TOOL } from './identity.ts';
+import { isSecretsTool, readSecretsCall, type SecretsCall } from './secrets-call.ts';
 import {
   branchNotHeld,
   defaultBranchOf,
@@ -338,11 +339,12 @@ function isFileEntry(item: unknown): item is FileEntry {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** A repository-scoped call : `target` is one of the mission's repositories. */
-export type RepoCall = CiCall | CiActCall | ArtifactCall | DeploymentCall | NonCiCall;
+export type RepoCall = CiCall | CiActCall | ArtifactCall | DeploymentCall | SecretsCall | NonCiCall;
 
 /**
  * A repository-scoped call other than a CI read (`ci-call.ts`), act (`ci-act.ts`),
- * artifact call (`artifact-call.ts`) or deployment call (`deploy-call.ts`).
+ * artifact call (`artifact-call.ts`), deployment call (`deploy-call.ts`) or secret
+ * and variable call (`secrets-call.ts`).
  */
 type NonCiCall = { readonly target: RepoTarget } & (
   | {
@@ -482,6 +484,7 @@ export function readGithubCall(
   if (isCiActTool(tool)) return readCiActCall(tool, args, target, scope);
   if (isArtifactTool(tool)) return readArtifactCall(tool, args, target);
   if (isDeploymentTool(tool)) return readDeploymentCall(tool, args, target);
+  if (isSecretsTool(tool)) return readSecretsCall(tool, args, target);
 
   switch (tool) {
     case TOOL.listBranches:

@@ -99,6 +99,19 @@ export const GITHUB_TOKEN_PERMISSIONS: readonly TokenPermission[] = [
       TOOL.mergePullRequest,
     ],
   },
+  // The repository's Actions secrets : their names read, one set (sealed with the repository's
+  // public key, read with Secrets read) or deleted. An environment's are not reached : they
+  // would need Environments, which also changes its protection rules.
+  {
+    name: 'Secrets',
+    access: 'read-write',
+    tools: [TOOL.listSecrets, TOOL.setSecret, TOOL.deleteSecret],
+  },
+  {
+    name: 'Variables',
+    access: 'read-write',
+    tools: [TOOL.listVariables, TOOL.getVariable, TOOL.setVariable, TOOL.deleteVariable],
+  },
   // A write under .github/workflows/ — by a file tool or a git push — needs it.
   {
     name: 'Workflows',

@@ -20,7 +20,7 @@ import { discoverGithubResources, executeGithub } from './execute.ts';
 import { githubGitRemoteOf } from './git-remote.ts';
 import { githubExamples } from './examples.ts';
 import { githubMissionCard } from './mission-card.ts';
-import { SERVICE_ID } from './identity.ts';
+import { SERVICE_ID, TOOL } from './identity.ts';
 import { GITHUB_ICON, GITHUB_ICON_COLOR } from './icon.ts';
 import { githubToolTitles } from './tool-titles.ts';
 import { githubTools } from './tools.ts';
@@ -39,7 +39,7 @@ export const githubPlugin = definePlugin({
   displayName: 'GitHub',
   icon: GITHUB_ICON,
   iconColor: GITHUB_ICON_COLOR,
-  version: '6.3.0',
+  version: '6.4.0',
   description:
     'Repositories, branches, files, pull requests, issues, releases and workflows a fine-grained token reaches.',
   summary:
@@ -58,6 +58,8 @@ export const githubPlugin = definePlugin({
   catalog: githubCatalog.catalog,
   credential: githubCredential,
   classify: classifyGithub,
+  // A secret's value is shown to no person : the approval view prints its fingerprint.
+  secretArguments: { [TOOL.setSecret]: ['value'] },
   execute: executeGithub,
   discoverResources: discoverGithubResources,
   // The git remote of each repository on the mission's card, beside the rights it shows.

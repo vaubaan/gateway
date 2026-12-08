@@ -75,6 +75,8 @@ SHORT = {
  'github.workflow-start': 'Start a run', 'github.workflow-rerun': 'Re-run a run',
  'github.workflow-cancel': 'Cancel a run', 'github.artifact-delete': 'Delete artifact',
  'github.deployment-review': 'Review a deploy',
+ 'github.secret-write': 'Set a secret', 'github.secret-delete': 'Delete a secret',
+ 'github.variable-write': 'Write a variable', 'github.variable-delete': 'Delete a variable',
  'gmail.read-mailbox': 'Mailbox structure', 'gmail.read-from-zone-automated': 'Notifications',
  'gmail.read-from': 'From a label', 'gmail.read-drafts': 'Drafts',
  'gmail.read-sensitive-label': 'Sensitive labels', 'gmail.bulk-read': 'Bulk search',

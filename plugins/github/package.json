@@ -1,6 +1,6 @@
 {
   "name": "@vaubaan/plugin-github",
-  "version": "6.3.0",
+  "version": "6.4.0",
   "private": true,
   "type": "module",
   "description": "Vaubaan Gateway plugin for GitHub — one repository per account, a fine-grained token, risk catalog and macro-actions",
@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@octokit/rest": "^22.0.1",
-    "@vaubaan/plugin-sdk": "*"
+    "@vaubaan/plugin-sdk": "*",
+    "libsodium-wrappers-sumo": "0.8.4"
   }
 }

@@ -77,6 +77,8 @@ const TEMPLATE_KEYS: Readonly<Record<string, string | null>> = {
   Issues: 'issues',
   Metadata: null,
   'Pull requests': 'pull_requests',
+  Secrets: 'secrets',
+  Variables: 'actions_variables',
   Workflows: 'workflows',
 };
 
@@ -160,7 +162,7 @@ export const githubCredential: ApiKeyCredentialSpec = {
         path: ['Repository access', 'Only select repositories'],
       },
       {
-        do: 'Check the permissions: the link opens with every one below already set, Actions in Read and write to start, re-run and cancel workflows and delete artifacts, Deployments in Read and write to review a run waiting on an environment. GitHub adds Metadata (read) by itself.',
+        do: 'Check the permissions: the link opens with every one below already set, Actions, Deployments, Secrets and Variables in Read and write to run CI, review a run waiting on an environment and keep the Actions secrets and variables. GitHub adds Metadata (read) by itself.',
         path: ['Permissions', 'Repository permissions'],
       },
       {
