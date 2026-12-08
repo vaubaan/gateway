@@ -254,6 +254,17 @@ describe('the update a gateway offers: the newest catalog version it can run', (
       index,
     );
     expect(result.pluginsBehind).toEqual([{ id: 'github', loaded: '5.0.0', released: '5.0.2' }]);
+    // The catalog carries each advisory with its id: a withdrawn plugin is named by it.
+    expect(result.catalog.github?.advised).toEqual([
+      { id: 'VBN-2026-001', affected: '>=5.0.3 <5.1.0' },
+    ]);
+  });
+
+  it('when an advisory names every listed version, offers nothing to install', () => {
+    const index = indexOf({ github: [['5.0.5', '^3.0.0']] });
+    const withdrawn = { ...quiet, advisories: [FEED.advisories[0]!] };
+    const result = compare(withdrawn, { ...HERE, gatewayVersion: '2.0.0', inventory: [] }, index);
+    expect(result.pluginsAvailable).toEqual([]);
   });
 
   it('never offers below the version this release knows, and offers only it without an index', () => {

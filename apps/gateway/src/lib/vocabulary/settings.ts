@@ -381,6 +381,7 @@ export const INSTALL_WORDS = {
     'already-trusted': 'This key or this name is already trusted',
     'not-in-catalog': 'The catalog has not published this version yet',
     'needs-newer-gateway': 'This gateway is too old for that version',
+    'withdrawn-by-advisory': 'An advisory withdrew every published version',
     'catalog-unreachable': 'The catalog did not answer; nothing was installed',
     'not-the-catalog-version': 'The catalog served another plugin or version; nothing was kept',
     'not-enabled': 'This instance runs only the plugins its configuration names',
@@ -393,6 +394,9 @@ export const INSTALL_WORDS = {
     `${service} ${version} needs a newer gateway: update to ${gateway}.`,
   needsUnreleasedGateway: (service: string, sdk: string) =>
     `${service} needs a gateway not released yet (SDK ${sdk}); nothing was downloaded.`,
+  /** Every version the catalog lists is named by an advisory: their ids. */
+  withdrawnByAdvisory: (service: string, advisories: readonly string[]) =>
+    `${service}: every published version is withdrawn by ${advisories.length > 1 ? 'advisories' : 'an advisory'} (${advisories.join(', ')}); nothing can be installed.`,
   activateTitle: (id: string) => `Activate ${id}?`,
   activateConsequence:
     'This version, signed by Vaubaan, starts on trial: if it does not load, what runs now keeps serving.',

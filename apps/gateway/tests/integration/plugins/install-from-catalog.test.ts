@@ -259,7 +259,7 @@ describe('installing a catalog version in one click', () => {
     const sentence =
       'Linear needs a gateway not released yet (SDK ^99.0.0); nothing was downloaded.';
     expect(root!.pluginInstall.service.catalogOffer().find((p) => p.id === 'linear')).toMatchObject(
-      { released: '1.0.0', needs: sentence },
+      { released: '1.0.0', unavailable: sentence },
     );
     for (const act of [
       () => root!.pluginInstall.service.installFromCatalog('linear', '1.0.0', ADMIN),

@@ -3,8 +3,9 @@
  * catalog's plugins this gateway does not run, each installed in one click (downloaded,
  * verified, run on trial), then what an administrator brings of their own — an archive to
  * upload, the signers of their private plugins (intent "Browse the catalog apart from what
- * runs"). A plugin whose listed versions all need a newer gateway says which, without a
- * button (intent "Install the newest catalog version my gateway can run"). Pure: a unit test renders it over invented views.
+ * runs"). A plugin of which nothing can be installed (every listed version needs a newer
+ * gateway, or an advisory withdrew it) says why, without a button (intent "Install the newest
+ * catalog version my gateway can run"). Pure: a unit test renders it over invented views.
  */
 import styles from '@/components/settings/settings.styles';
 import {
@@ -32,8 +33,8 @@ export interface CatalogView {
     readonly name?: string;
     /** Its mark from the catalog's index, `null`: the lettered fallback. */
     readonly icon?: ServiceMarkIcon | null;
-    /** No listed version runs here: the sentence naming the gateway to update to. */
-    readonly needs?: string;
+    /** Why nothing can be installed: the gateway to update to, or the withdrawing advisory. */
+    readonly unavailable?: string;
   }[];
   readonly install: InstallView;
 }
@@ -67,14 +68,14 @@ export function CatalogPage({ view }: { view: CatalogView }) {
                 description={
                   <>
                     <Mono>{plugin.id}</Mono> · <Mono>{plugin.released}</Mono>
-                    {plugin.needs !== undefined && (
-                      <span className="block" data-testid={`catalog-needs-${plugin.id}`}>
-                        {plugin.needs}
+                    {plugin.unavailable !== undefined && (
+                      <span className="block" data-testid={`catalog-unavailable-${plugin.id}`}>
+                        {plugin.unavailable}
                       </span>
                     )}
                   </>
                 }
-                {...(install.canInstall && plugin.needs === undefined
+                {...(install.canInstall && plugin.unavailable === undefined
                   ? {
                       end: (
                         <form

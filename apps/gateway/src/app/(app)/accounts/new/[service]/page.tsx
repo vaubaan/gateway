@@ -202,7 +202,7 @@ export default async function ConnectOneAccountPage({
         serviceId={serviceId}
         name={offered.name ?? serviceId}
         version={offered.released}
-        needs={offered.needs ?? null}
+        unavailable={offered.unavailable ?? null}
         problem={firstParam(query[INSTALL_PROBLEM_PARAM])}
         detail={firstParam(query[DETAIL_PARAM])}
       />

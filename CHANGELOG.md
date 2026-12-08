@@ -11,6 +11,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **A catalog plugin every published version of which an advisory withdrew is shown as
+  unavailable** (intent install-a-plugin-on-my-gateway, "Install the newest catalog version my
+  gateway can run"): the first-connection page and the Catalog page read "<Service>: every
+  published version is withdrawn by an advisory (<id>); nothing can be installed.", with no
+  button, and a first connection answers `withdrawn-by-advisory` without downloading anything.
 - **A gateway installs the newest catalog version it can run** (intent
   install-a-plugin-on-my-gateway, "Install the newest catalog version my gateway can run"). The
   catalog's index lists each published version with the plugin SDK range it was built for; the

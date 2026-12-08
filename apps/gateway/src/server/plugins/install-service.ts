@@ -70,8 +70,11 @@ export type UploadResult =
   | { readonly ok: true; readonly version: PluginVersionRecord }
   | { readonly ok: false; readonly code: UploadRefusalCode; readonly message: string };
 
+/** Why the catalog has nothing this gateway may install of a plugin: no download follows. */
+export type CatalogUnavailableCode = 'needs-newer-gateway' | 'withdrawn-by-advisory';
+
 export type ConnectionInstallCode =
-  UploadRefusalCode | 'not-in-catalog' | 'not-enabled' | 'did-not-load';
+  UploadRefusalCode | CatalogUnavailableCode | 'not-in-catalog' | 'not-enabled' | 'did-not-load';
 
 /** The version an install at a start replaced: the audit entry names it. */
 export interface ReplacedVersion {
@@ -142,13 +145,17 @@ export interface PluginInstallDeps {
   readonly missionsOf: (pluginId: string) => Promise<readonly { id: string; name: string }[]>;
   /**
    * The catalog version a connection installs (`catalogVersionFor`): the newest the index
-   * lists that this gateway runs, never below the one this release knows; `needs`, the
-   * sentence that names the gateway to update to when the index lists none it runs; `null`
-   * when neither the index nor this release names the plugin.
+   * lists that this gateway runs, never below the one this release knows; `unavailable`,
+   * the sentence the person reads when the index lists none it runs (the gateway to update
+   * to) or advisories withdraw every listed version; `null` when neither the index nor this
+   * release names the plugin.
    */
   readonly catalogVersionOf: (
     pluginId: string,
-  ) => { readonly version: string } | { readonly needs: string } | null;
+  ) =>
+    | { readonly version: string }
+    | { readonly code: CatalogUnavailableCode; readonly unavailable: string }
+    | null;
   /**
    * The sentence naming the gateway to update to, when the index lists that version for an
    * SDK range this gateway does not run; `null` otherwise. Read before any download.
@@ -245,12 +252,15 @@ export interface PluginInstallService {
 export interface CatalogOffer {
   readonly id: string;
   /**
-   * The version a connection or a click installs; with `needs`, the newest the index lists,
-   * which this gateway does not run.
+   * The version a connection or a click installs; with `unavailable`, the newest the index
+   * lists (which this gateway does not run, or an advisory withdrew).
    */
   readonly released: string;
-  /** Why it is not installed here: the sentence naming the gateway to update to. */
-  readonly needs?: string;
+  /**
+   * Why nothing can be installed here: the sentence naming the gateway to update to, or the
+   * advisory that withdrew every published version.
+   */
+  readonly unavailable?: string;
   /** The service's name, from the catalog's index or this release's known versions. */
   readonly name?: string;
   /** The service's mark from the same source, `null` when it gives none (lettered fallback). */
@@ -486,8 +496,8 @@ export function createPluginInstallService(deps: PluginInstallDeps): PluginInsta
           message: `${pluginId} is not a plugin of the catalog this instance read`,
         };
       }
-      if ('needs' in choice)
-        return { ok: false, code: 'needs-newer-gateway', message: choice.needs };
+      if ('unavailable' in choice)
+        return { ok: false, code: choice.code, message: choice.unavailable };
       const { version } = choice;
       const installed = await fromCatalog(pluginId, version, actor);
       if (!installed.ok) return installed;

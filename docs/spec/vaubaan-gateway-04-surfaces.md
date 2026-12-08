@@ -358,7 +358,9 @@ the (i) itself never leaves the page.
     once; any signed-in person may, and the installation is audited
     ([ADR](../decisions/plugins-installed-when-first-needed.md)). When the catalog lists no version
     this gateway runs, nothing is downloaded and the person reads which gateway release to update
-    to ([ADR](../decisions/plugin-catalog-rebuilt-from-source.md), amendment 2026-12-08); a one-click
+    to ([ADR](../decisions/plugin-catalog-rebuilt-from-source.md), amendment 2026-12-08); when an
+    advisory names every version it lists, nothing is downloaded and the person reads that every
+    published version is withdrawn, by that advisory's id; a one-click
     install and an update offer follow the same rule. Every other version — a newer
     version of a loaded plugin, a private or unsigned one — an administrator **uploads** or
     **installs** from the catalog; it stays **pending**, inert, until an administrator

@@ -11,7 +11,8 @@
  *   - `plugins.enabled` that does not name it refuses, and nothing is installed;
  *   - the version taken is the newest the catalog's index lists for an SDK this gateway runs;
  *     when it lists none, the person reads which gateway to update to, and nothing is
- *     downloaded.
+ *     downloaded; when an advisory withdraws every listed version, the person reads which,
+ *     and nothing is downloaded.
  */
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -213,7 +214,7 @@ describe('a catalog plugin installed at its first connection', () => {
       const sentence = 'Notion 0.5.0 needs a newer gateway: update to 3.0.0.';
       expect(r.pluginInstall.service.catalogOffer().find((p) => p.id === 'notion')).toMatchObject({
         released: '0.5.0',
-        needs: sentence,
+        unavailable: sentence,
       });
       expect(await r.pluginInstall.service.installForConnection('notion', PERSON)).toEqual({
         ok: false,
@@ -232,6 +233,39 @@ describe('a catalog plugin installed at its first connection', () => {
         message: 'Notion needs a gateway not released yet (SDK ^99.0.0); nothing was downloaded.',
       });
       expect(downloads).toEqual([]);
+    });
+
+    it('when an advisory names every listed version, the person reads that it is withdrawn, and nothing is downloaded', async () => {
+      const index = indexListing(
+        { version: '0.5.0', sha256: 'e'.repeat(64), sdk: '^3.0.0' },
+        { version: '0.4.0', sha256: NOTION_SHA, sdk: '^3.0.0' },
+      );
+      const advisory = {
+        id: 'VBN-2026-009',
+        subject: 'plugin:notion',
+        affected: '<1.0.0',
+        fixed: '1.0.0',
+        summary: 'Every page was shared with the workspace.',
+        url: 'https://vaubaan.com/advisories/VBN-2026-009',
+        date: '2026-12-08',
+      };
+      const r = await start({}, index, {
+        known: UNKNOWN,
+        feed: { ...FEED, advisories: [advisory] },
+      });
+      const sentence =
+        'Notion: every published version is withdrawn by an advisory (VBN-2026-009); nothing can be installed.';
+      expect(r.pluginInstall.service.catalogOffer().find((p) => p.id === 'notion')).toMatchObject({
+        released: '0.5.0',
+        unavailable: sentence,
+      });
+      expect(await r.pluginInstall.service.installForConnection('notion', PERSON)).toEqual({
+        ok: false,
+        code: 'withdrawn-by-advisory',
+        message: sentence,
+      });
+      expect(downloads).toEqual([]);
+      expect(await r.pluginInstall.service.list()).toEqual([]);
     });
   });
 });

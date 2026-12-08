@@ -81,11 +81,28 @@ describe('the connect picker and the catalog', () => {
         version="0.3.0"
         problem={null}
         detail={null}
-        needs={needs}
+        unavailable={needs}
       />,
     );
-    expect(html).toContain('data-testid="install-needs"');
+    expect(html).toContain('data-testid="install-unavailable"');
     expect(html).toContain('nothing was downloaded');
+    expect(html).not.toContain('method="post"');
+  });
+
+  it('when an advisory withdraws every published version, the first connection says so by its id, with no button', () => {
+    const unavailable =
+      'Notion: every published version is withdrawn by an advisory (VBN-2026-009); nothing can be installed.';
+    const html = renderToStaticMarkup(
+      <InstallFirst
+        serviceId="notion"
+        version="0.3.0"
+        problem={null}
+        detail={null}
+        unavailable={unavailable}
+      />,
+    );
+    expect(html).toContain('data-testid="install-unavailable"');
+    expect(html).toContain('VBN-2026-009');
     expect(html).not.toContain('method="post"');
   });
 });

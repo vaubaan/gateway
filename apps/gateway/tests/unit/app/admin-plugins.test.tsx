@@ -441,13 +441,29 @@ describe('Administration › Plugins › Catalog', () => {
     const html = renderToStaticMarkup(
       <CatalogPage
         view={{
-          offer: [{ id: 'notion', released: '1.2.0', name: 'Notion', needs }],
+          offer: [{ id: 'notion', released: '1.2.0', name: 'Notion', unavailable: needs }],
           install: INSTALL,
         }}
       />,
     );
-    expect(html).toContain('data-testid="catalog-needs-notion"');
+    expect(html).toContain('data-testid="catalog-unavailable-notion"');
     expect(text(html)).toContain(needs);
+    expect(html).not.toContain('install-catalog-notion');
+  });
+
+  it('when an advisory withdraws every published version, says so by its id, with no install button', () => {
+    const unavailable =
+      'Notion: every published version is withdrawn by an advisory (VBN-2026-009); nothing can be installed.';
+    const html = renderToStaticMarkup(
+      <CatalogPage
+        view={{
+          offer: [{ id: 'notion', released: '1.2.0', name: 'Notion', unavailable }],
+          install: INSTALL,
+        }}
+      />,
+    );
+    expect(html).toContain('data-testid="catalog-unavailable-notion"');
+    expect(text(html)).toContain(unavailable);
     expect(html).not.toContain('install-catalog-notion');
   });
 

@@ -14,7 +14,11 @@ import {
 import { lt, satisfies, valid, validRange } from 'semver';
 
 import type { PluginInventoryEntry } from '../plugins';
-import { catalogVersionFor, type KnownVersion } from '../plugins/catalog-floor';
+import {
+  catalogVersionFor,
+  type KnownVersion,
+  type PluginAdvisory,
+} from '../plugins/catalog-floor';
 
 /** The gateway against the released one. */
 export interface GatewayVersionCheck {
@@ -53,8 +57,8 @@ export interface CatalogPlugin {
   readonly mark?: CatalogMark;
   /** The published versions with their SDK ranges, when the index lists them (`catalogVersionsOf`). */
   readonly versions?: readonly CatalogIndexVersion[];
-  /** The affected ranges of the feed's advisories about the plugin: never installed. */
-  readonly advised?: readonly string[];
+  /** The feed's advisories about the plugin (id, affected range): what they name is never installed. */
+  readonly advised?: readonly PluginAdvisory[];
 }
 
 /** An advisory whose affected range holds the version this instance runs. */
@@ -134,15 +138,15 @@ export function compare(
   index: CatalogIndex | null = null,
 ): UpdatesComparison {
   const { gatewayVersion, inventory } = input;
-  const advised = new Map<string, string[]>();
-  for (const { subject, affected } of feed.advisories) {
+  const advised = new Map<string, PluginAdvisory[]>();
+  for (const { subject, id: advisory, affected } of feed.advisories) {
     if (subject === 'gateway') continue;
     const id = subject.slice('plugin:'.length);
-    advised.set(id, [...(advised.get(id) ?? []), affected]);
+    advised.set(id, [...(advised.get(id) ?? []), { id: advisory, affected }]);
   }
   const advisedOf = (id: string): Pick<CatalogPlugin, 'advised'> => {
-    const ranges = advised.get(id);
-    return ranges === undefined ? {} : { advised: ranges };
+    const named = advised.get(id);
+    return named === undefined ? {} : { advised: named };
   };
   const catalog: Record<string, CatalogPlugin> = index
     ? Object.fromEntries(

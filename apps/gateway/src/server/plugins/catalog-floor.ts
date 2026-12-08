@@ -6,7 +6,8 @@
  * over the network and is not signed: it may name a newer version, which the catalog's
  * signature then vouches for, but never take an instance back to an older signed release
  * with a flaw this release already moved past. An index not read, or an entry that lists
- * no versions, gives the known version alone.
+ * no versions, gives the known version alone. When advisories name every version listed
+ * and this release knows none, the plugin is withdrawn: the ids of those advisories.
  */
 import type { CatalogIndexVersion } from '@vaubaan/shared';
 import { gt, rcompare, satisfies, valid, validRange } from 'semver';
@@ -23,38 +24,47 @@ export interface ListedVersions {
   readonly versions?: readonly CatalogIndexVersion[];
 }
 
+/** An advisory of the versions feed about a plugin: its id and the range of versions it names. */
+export interface PluginAdvisory {
+  readonly id: string;
+  readonly affected: string;
+}
+
 /**
  * The version to install, and the sha256 its archive must have; or, when the index lists
- * versions and none runs on this SDK, the newest of them and its range; `null` when neither
- * the index nor this release names one.
+ * versions and none runs on this SDK, the newest of them and its range; or, when advisories
+ * name every listed version, the newest of them and the ids of those advisories (in the
+ * feed's order, once each); `null` when neither the index nor this release names one.
  */
 export type CatalogVersionChoice =
   | { readonly version: string; readonly sha256: string }
   | { readonly none: { readonly newest: string; readonly sdk: string } }
+  | { readonly withdrawn: { readonly newest: string; readonly advisories: readonly string[] } }
   | null;
 
 const PRERELEASES = { includePrerelease: true } as const;
 
-/** `version` lies in one of the `affected` ranges (an advisory's); an unreadable range names none. */
-function advised(version: string, affected: readonly string[]): boolean {
-  return affected.some(
-    (range) => validRange(range) !== null && satisfies(version, range, PRERELEASES),
+/** `version` lies in the advisory's `affected` range; an unreadable range names none. */
+function names(advisory: PluginAdvisory, version: string): boolean {
+  return (
+    validRange(advisory.affected) !== null && satisfies(version, advisory.affected, PRERELEASES)
   );
 }
 
 /**
  * The version of a plugin this gateway takes from the catalog: see the module. `advisories`:
- * the affected ranges of the versions feed's advisories about that plugin.
+ * the versions feed's advisories about that plugin.
  */
 export function catalogVersionFor(
   listed: ListedVersions | undefined,
   known: KnownVersion | undefined,
   sdkVersion: string,
-  advisories: readonly string[] = [],
+  advisories: readonly PluginAdvisory[] = [],
 ): CatalogVersionChoice {
-  const clean = (listed?.versions ?? [])
-    .filter((v) => valid(v.version) !== null && !advised(v.version, advisories))
+  const readable = (listed?.versions ?? [])
+    .filter((v) => valid(v.version) !== null)
     .sort((a, b) => rcompare(a.version, b.version));
+  const clean = readable.filter((v) => !advisories.some((a) => names(a, v.version)));
   const fit = clean.find((v) => sdkInRange(sdkVersion, v.sdk));
   if (known !== undefined) {
     return fit !== undefined && gt(fit.version, known.version)
@@ -63,7 +73,12 @@ export function catalogVersionFor(
   }
   if (fit !== undefined) return { version: fit.version, sha256: fit.sha256 };
   const newest = clean[0];
-  return newest === undefined ? null : { none: { newest: newest.version, sdk: newest.sdk } };
+  if (newest !== undefined) return { none: { newest: newest.version, sdk: newest.sdk } };
+  const newestAdvised = readable[0];
+  if (newestAdvised === undefined) return null;
+  const withdrawing = advisories.filter((a) => readable.some((v) => names(a, v.version)));
+  const ids = [...new Set(withdrawing.map((a) => a.id))];
+  return { withdrawn: { newest: newestAdvised.version, advisories: ids } };
 }
 
 /**

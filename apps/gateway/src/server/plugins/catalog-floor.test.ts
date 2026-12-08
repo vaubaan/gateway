@@ -1,7 +1,7 @@
 /**
  * The catalog version a gateway takes (intent "Install the newest catalog version my gateway
  * can run"): the newest the index lists for an SDK range this gateway runs, never below the
- * version this release knows.
+ * version this release knows; withdrawn when advisories name every listed version.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -45,14 +45,39 @@ describe('the catalog version a gateway takes', () => {
     });
   });
 
-  it('skips a version an advisory names', () => {
+  const advisory = (id: string, affected: string) => ({ id, affected });
+
+  it('when some listed versions are not advised, takes the newest of them this gateway runs', () => {
     const index = listed(['4.5.1', '^3.0.0'], ['4.4.1', '^3.0.0']);
-    expect(catalogVersionFor(index, undefined, '3.3.0', ['>=4.5.0 <4.5.2'])).toEqual({
-      version: '4.4.1',
-      sha256: A,
+    expect(
+      catalogVersionFor(index, undefined, '3.3.0', [advisory('VBN-1', '>=4.5.0 <4.5.2')]),
+    ).toEqual({ version: '4.4.1', sha256: A });
+    expect(
+      catalogVersionFor(index, undefined, '3.3.0', [advisory('VBN-1', 'not a range')]),
+    ).toMatchObject({ version: '4.5.1' });
+  });
+
+  it('when an advisory names every listed version, the plugin is withdrawn by that advisory', () => {
+    const index = listed(['4.5.1', '^3.0.0'], ['4.4.1', '^9.0.0']);
+    expect(catalogVersionFor(index, undefined, '3.3.0', [advisory('VBN-7', '<5.0.0')])).toEqual({
+      withdrawn: { newest: '4.5.1', advisories: ['VBN-7'] },
     });
-    expect(catalogVersionFor(index, undefined, '3.3.0', ['not a range'])).toMatchObject({
-      version: '4.5.1',
+    // Several advisories: each that names a listed version, once, in the feed's order.
+    expect(
+      catalogVersionFor(index, undefined, '3.3.0', [
+        advisory('VBN-2', '4.5.1'),
+        advisory('VBN-9', '>=9.0.0'),
+        advisory('VBN-3', '<4.5.0'),
+        advisory('VBN-2', '4.5.1'),
+      ]),
+    ).toEqual({ withdrawn: { newest: '4.5.1', advisories: ['VBN-2', 'VBN-3'] } });
+  });
+
+  it('keeps the version this release knows even when an advisory names it', () => {
+    const index = listed(['4.5.1', '^3.0.0']);
+    expect(catalogVersionFor(index, known, '3.3.0', [advisory('VBN-7', '<5.0.0')])).toEqual({
+      version: '4.2.0',
+      sha256: K,
     });
   });
 

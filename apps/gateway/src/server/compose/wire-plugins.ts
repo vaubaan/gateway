@@ -33,11 +33,16 @@ import type { PluginCallGate } from '../plugins/call-gate';
 import {
   createPluginInstallService,
   type CatalogOffer,
+  type CatalogUnavailableCode,
   type LiveActivation,
   type PluginInstallService,
 } from '../plugins/install-service';
 import { fetchCatalogArchive, type KnownCatalogVersion } from '../plugins/catalog';
-import { catalogVersionFor, listedRangeRefused } from '../plugins/catalog-floor';
+import {
+  catalogVersionFor,
+  listedRangeRefused,
+  type CatalogVersionChoice,
+} from '../plugins/catalog-floor';
 import type { InstalledAdmission } from '../plugins/installed';
 import { admissionProblem, trustOf } from '../plugins/trust';
 import type { UpdatesComparison } from '../updates';
@@ -133,14 +138,28 @@ export function wirePluginInstall(input: {
       listed?.advised,
     );
   };
+  const nameOf = (id: string): string =>
+    late.catalogPlugins()[id]?.name ?? knownCatalogVersions.get(id)?.name ?? id;
   // What the person reads when no listed version runs here: the release to update to, when
   // the feed says the latest one runs that range; else that none is released yet.
   const needsSentence = (id: string, version: string, range: string): string => {
-    const name = late.catalogPlugins()[id]?.name ?? knownCatalogVersions.get(id)?.name ?? id;
+    const name = nameOf(id);
     const release = late.gatewayRelease();
     return release?.latestSdk !== undefined && sdkInRange(release.latestSdk, range)
       ? INSTALL_WORDS.needsNewerGateway(name, version, release.latest)
       : INSTALL_WORDS.needsUnreleasedGateway(name, range);
+  };
+  // Why nothing can be installed of a plugin the catalog lists: what the person reads.
+  const unavailableOf = (
+    id: string,
+    choice: Exclude<NonNullable<CatalogVersionChoice>, { readonly version: string }>,
+  ): { code: CatalogUnavailableCode; unavailable: string } => {
+    if ('none' in choice) {
+      const { newest, sdk } = choice.none;
+      return { code: 'needs-newer-gateway', unavailable: needsSentence(id, newest, sdk) };
+    }
+    const sentence = INSTALL_WORDS.withdrawnByAdvisory(nameOf(id), choice.withdrawn.advisories);
+    return { code: 'withdrawn-by-advisory', unavailable: sentence };
   };
   return createPluginInstallService({
     versions: store.pluginVersions,
@@ -175,9 +194,7 @@ export function wirePluginInstall(input: {
     catalogVersionOf: (pluginId) => {
       const choice = choiceOf(pluginId);
       if (choice === null) return null;
-      return 'none' in choice
-        ? { needs: needsSentence(pluginId, choice.none.newest, choice.none.sdk) }
-        : { version: choice.version };
+      return 'version' in choice ? { version: choice.version } : unavailableOf(pluginId, choice);
     },
     catalogNeeds: (pluginId, version) => {
       if (knownCatalogVersions.get(pluginId)?.version === version) return null;
@@ -198,14 +215,14 @@ export function wirePluginInstall(input: {
           // archive built before archives carried their mark).
           const icon = indexed?.mark ?? (known ? catalogMarkOf(known) : null);
           const offer =
-            'none' in choice
-              ? {
+            'version' in choice
+              ? { id, released: choice.version, icon }
+              : {
                   id,
-                  released: choice.none.newest,
+                  released: 'none' in choice ? choice.none.newest : choice.withdrawn.newest,
                   icon,
-                  needs: needsSentence(id, choice.none.newest, choice.none.sdk),
-                }
-              : { id, released: choice.version, icon };
+                  unavailable: unavailableOf(id, choice).unavailable,
+                };
           return [name === undefined ? offer : { ...offer, name }];
         })
         .sort((a, b) => (a.name ?? a.id).localeCompare(b.name ?? b.id));
