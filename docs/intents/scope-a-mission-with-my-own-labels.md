@@ -3,7 +3,7 @@ title: Scope a mission with my own labels
 status: proposed
 actors: [developer, team-lead]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-07
+last_reviewed: 2026-12-08
 ---
 
 # Scope a mission with my own labels
@@ -22,7 +22,7 @@ acceptance:
 - The account page, the picker, the mission card and the activity are drawn from the paths the plugin already produces, each level named with the service's own word (repository, branch, project, zone, mailbox); "plane", "resource", the environment fields and the default environment appear nowhere.
 - A picker's title names the level it grants in the service's word ("Which branches may the agent touch?"), never a generic noun.
 - A step of the connect flow carries no "1 of 3" counter in a pill.
-- The Supabase reference says that a project can hold preview branches, not that it runs one project per environment.
+- Notion's level reads "teamspaces and private spaces" in the plural, never "private space".
 
 ## Label what an account holds
 
@@ -31,8 +31,8 @@ requires: account, plugin
 relieves: a-permission-that-silently-needs-a-label
 acceptance:
 
-- A word comes from the service only if it really exists there with an effect: production, preview and development at Vercel; preview on a Supabase preview branch. Nowhere else is a label shown that the user did not create.
-- The user's labels always add to the service's, on every plugin, at the level the plugin declares: GitHub branches, Vercel projects, Supabase projects, Cloudflare zones, Gmail correspondents.
+- Only the service labels a plugin declares are shown as coming from the service; nowhere else is a label shown that the user did not create.
+- The user's labels always add to the service's, on every plugin, at the level the plugin declares.
 - A label is given to every item matching a pattern, or by hand to the items ticked in the "+ New label" editor or in the Label cell of a row on the account page; the editor reads the result back ("customer = web, by hand") before saving.
 - The account page shows a Label column and one short line that reads the patterns and rules back, ending with "Change the rules".
 
@@ -44,7 +44,6 @@ relieves: a-mission-on-production-i-know-nothing-about
 acceptance:
 
 - Connecting an account is two steps: the labels first, then the "Never in the same mission" rules built on them; nothing is set or ticked in advance.
-- What the plugin suggests (a label from GitHub's branch protection, a Vercel rule) is shown as a suggestion the user adds or ignores.
 - The rule editor offers only what the plugin declares a rule may name, and reads the rule back in plain words with what it touches today.
 - A new rule that existing missions break lists those missions and asks what to do; no mission is changed silently.
 
@@ -56,11 +55,21 @@ delivers: each-mission-gets-less
 acceptance:
 
 - The picker offers a label ("Every preview, now and later") or items one by one; an item a rule excludes is greyed with the rule in plain words ("you cannot mix preview and production"), and a line under the picker names the account's rules.
-- A GitHub account is granted by branch.
-- A Gmail mission gets the whole mailbox, with no exclusion rule; its permissions are written with the user's correspondent labels, which replace Internal, Allow-list and External.
-- A mission sets a trust level per label of the account, service and user labels alike: "runs freely on staging, ask me first on production" holds for Supabase projects labelled by the user, and "Draft to internal and partners" for Gmail correspondents.
+- A mission sets a trust level per label of the account, service and user labels alike: "runs freely on staging, ask me first on production" holds for Supabase projects labelled by the user.
 - The mission card reads what was ticked, "now and later", then today's matches ("every preview, now and later · today web, api").
 - A plugin can add its own section to the mission card (the Git remote address) without restating the rights already picked.
+
+## Label and grant each service at its own level
+
+status: proposed
+requires: account, plugin, mission
+relieves: a-permission-that-silently-needs-a-label
+acceptance:
+
+- A GitHub account is one repository and a mission is granted by branch; GitHub's branch protection is offered as a suggested label the user adds or ignores.
+- Vercel's production, preview and development, and Supabase's preview on a preview branch, are service labels; the Supabase reference says that a project can hold preview branches, not that it runs one project per environment.
+- The Vercel plugin suggests "preview never with production" as a rule the user adds or ignores; nothing is added without them.
+- A Gmail mission gets the whole mailbox, with no exclusion rule; its permissions are written with the user's correspondent labels ("Draft to internal and partners"), which replace Internal, Allow-list and External.
 
 ## Have the gateway hold the rules
 
