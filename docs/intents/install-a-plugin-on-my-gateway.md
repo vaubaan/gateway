@@ -36,6 +36,18 @@ requires: plugin
 anchors: apps/gateway/src/app/(app)/accounts/new/[service]/install/route.ts, apps/gateway/src/app/(app)/accounts/new/[service]/install-first.tsx, apps/gateway/tests/integration/plugins/install-when-first-connected.test.ts
 spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
 
+### Install the newest catalog version my gateway can run
+
+status: proposed
+requires: plugin
+spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
+acceptance:
+
+- The versions feed lists, for each catalog plugin, its published versions with the SDK range each was built for
+- Connecting a first account, installing from the catalog and reinstalling at start take the newest listed version whose SDK range this gateway's SDK accepts, never below the version this release knows
+- When no listed version fits, the person reads which gateway version to update to, and nothing is downloaded
+- A gateway that reads the feed before this change still reads it
+
 ### See every catalog service in the connect picker
 
 status: proposed
