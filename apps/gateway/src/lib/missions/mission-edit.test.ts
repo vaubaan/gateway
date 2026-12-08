@@ -36,27 +36,25 @@ const line = (
 const SET = 'set-1';
 /** An account of the snapshot with one resource set. */
 function account(
-  c: Omit<MissionSnapshotAccount, 'resource_sets'> & {
+  c: Omit<MissionSnapshotAccount, 'holdings'> & {
     readonly resource_ids: readonly string[];
-    readonly future?: boolean;
-    readonly env?: string | null;
+    readonly label?: string | null;
     readonly policy: readonly MissionPolicyEntry[];
     readonly trust_levels?: Readonly<Record<string, string>>;
     readonly set?: string;
   },
 ): MissionSnapshotAccount {
-  const { resource_ids, future = false, env = null, policy, trust_levels, set = SET, ...rest } = c;
+  const { resource_ids, label = null, policy, trust_levels, set = SET, ...rest } = c;
   return {
     ...rest,
-    resource_sets: [
+    holdings: [
       {
         key: set,
         id: set,
         position: 1,
         resource_ids,
-        future,
-        env,
-        policy: policy.map((p) => ({ ...p, resource_set_id: set })),
+        label,
+        policy: policy.map((p) => ({ ...p, holding_id: set })),
         ...(trust_levels ? { trust_levels } : {}),
       },
     ],
@@ -73,7 +71,6 @@ const BEFORE: MissionSnapshot = {
       service: 'acme',
       display_name: 'Acme main',
       resource_ids: ['res-app-staging'],
-      env: 'staging',
       policy: [line('acme.read'), line('acme[staging].write', 5)],
     }),
   ],
@@ -109,7 +106,7 @@ describe('judgeEdit', () => {
     expect(previewDraft(context, draft).issues.map((i) => i.code)).toContain('resource-stale');
     const judged = judgeEdit(context, BEFORE, draft);
     expect(judged.issues).toEqual([]);
-    expect(judged.after.accounts[0]?.resource_sets[0]?.resource_ids).toEqual(['res-app-staging']);
+    expect(judged.after.accounts[0]?.holdings[0]?.resource_ids).toEqual(['res-app-staging']);
     expect(judged.changes.permissions_changed.map((c) => c.risk_id)).toEqual(['acme.read']);
   });
 
@@ -163,7 +160,7 @@ describe('judgeEdit', () => {
     // The creator holds nothing any more: a gate is not what a share restricts.
     const judged = judgeEdit(context, BEFORE, draft);
     expect(judged.ok).toBe(true);
-    expect(judged.after.accounts[0]?.resource_sets[0]?.policy[0]?.gate).toBe('approval');
+    expect(judged.after.accounts[0]?.holdings[0]?.policy[0]?.gate).toBe('approval');
   });
 
   it('refuses another period, and a past end date only when the end moves', () => {
@@ -217,13 +214,13 @@ describe('judgeEdit', () => {
 
 describe('the revision and the words of an edit', () => {
   it('does not depend on the order of rows, and moves with any editable value', () => {
-    const [only] = BEFORE.accounts[0]!.resource_sets;
+    const [only] = BEFORE.accounts[0]!.holdings;
     const reordered: MissionSnapshot = {
       ...BEFORE,
       accounts: [
         {
           ...BEFORE.accounts[0]!,
-          resource_sets: [{ ...only!, policy: [...only!.policy].reverse() }],
+          holdings: [{ ...only!, policy: [...only!.policy].reverse() }],
         },
       ],
     };

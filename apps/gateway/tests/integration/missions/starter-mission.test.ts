@@ -49,7 +49,7 @@ describe('the starter mission of an account', () => {
     expect(preview.ok).toBe(true);
     // The explicit lines survive the preview with their gates: the form shows what is sent.
     const sent = new Map((draft.accounts[0]?.policy ?? []).map((l) => [l.risk_id, l.gate]));
-    const resolved = preview.resolved.flatMap((a) => a.resource_sets.flatMap((s) => s.policy));
+    const resolved = preview.resolved.flatMap((a) => a.holdings.flatMap((s) => s.policy));
     expect(resolved.length).toBeGreaterThan(0);
     for (const line of resolved) expect(line.gate, line.risk_id).toBe(sent.get(line.risk_id));
     const issued = await service.issue(seeded.ada, draft);

@@ -128,7 +128,7 @@ describe('a token account (fine-grained personal access token)', () => {
       credential: serializeSecret({ kind: 'api-key', fields: { token: pat }, metadata: {} }),
     });
     await store.accounts.syncDiscoveredResources(tokenAccount.id, [
-      { ref: REPOSITORY, displayName: REPOSITORY, env: null },
+      { ref: REPOSITORY, displayName: REPOSITORY, serviceLabel: null },
     ]);
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Token account',

@@ -172,16 +172,16 @@ describe('a new plugin project', () => {
     expect(() => initProject({ dir: withGit, id: 'other' })).not.toThrow();
   });
 
-  it('tries a call under every macro-action at Careful: a prod write waits for a person', async () => {
+  it('tries a call under every macro-action at Careful: a write waits for a person', async () => {
     const report = await tryProjectCall({
       pluginDir: dir,
       tool: 'acme_crm__update_widget',
       args: '{"workspace":"ws-prd","widget_id":"w1","name":"x"}',
-      resources: 'ws-stg:staging,ws-prd:prod',
+      resources: 'ws-stg,ws-prd',
     });
     expect(report.allowed).toBe(true);
     expect(report.lines.join('\n')).toContain('slices    acme-crm.workspace[ws-prd].widget[w1].W');
-    expect(report.lines.join('\n')).toContain('acme-crm[prod].widget-write (gate: approval)');
+    expect(report.lines.join('\n')).toContain('acme-crm.widget-write (gate: approval)');
     expect(report.lines.at(-1)).toMatch(/once a person approves/);
   }, 60_000);
 
@@ -192,7 +192,7 @@ describe('a new plugin project', () => {
       accept: 'acme-crm.read-widgets',
     });
     expect(report.allowed).toBe(false);
-    expect(report.lines.join('\n')).toMatch(/refused: .*acme-crm\[staging\]\.widget-delete/);
+    expect(report.lines.join('\n')).toMatch(/refused: .*acme-crm\.widget-delete/);
   }, 60_000);
 
   it('exits 1 when the classifier denies the call, 2 on a usage error', async () => {

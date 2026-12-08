@@ -84,10 +84,9 @@ describe('everything I hold — the expansion', () => {
     ]);
   });
 
-  it('a resource that carries the account default environment reaches its ids', () => {
-    // The default is already applied to `resources[].env` (ADR connect-driver-and-resource-curation).
-    const inherited: IssuanceResource = { ...byRef('scratch'), env: 'prod' };
-    const account = acmeAccount({ default_env: 'prod', resources: [inherited] });
+  it('a holding of the service label reaches the ids qualified with it, items or none', () => {
+    const inherited: IssuanceResource = { ...byRef('scratch'), env: 'prod', labels: ['prod'] };
+    const account = acmeAccount({ resources: [inherited] });
     expect(idsOf(account, [inherited])).toContain('acme[prod].write');
     expect(idsOf(account, [inherited])).not.toContain('acme[staging].write');
   });

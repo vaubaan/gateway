@@ -82,7 +82,7 @@ describe('buildBootstrapKit', () => {
     });
   });
 
-  it('3 — says when an account takes future resources: the ones known now, and later ones join', () => {
+  it('3 — says when an account holds a label: the items known now, and items labelled later join', () => {
     const whole = buildBootstrapKit({
       ...INPUT,
       accounts: [
@@ -90,16 +90,16 @@ describe('buildBootstrapKit', () => {
           service_label: 'Fly.io',
           display_name: 'acme-org',
           resources: [{ ref: 'acme-api', env: 'prod' }],
-          future: true,
+          holds: 'production',
         },
-        { service_label: 'Fly.io', display_name: 'empty-org', resources: [], future: true },
+        { service_label: 'Fly.io', display_name: 'empty-org', resources: [], holds: 'staging' },
       ],
     }).agent_instructions;
     expect(whole).toContain(
-      '- Fly.io "acme-org" — `acme-api` (prod); resources found later in the same environment join it.',
+      '- Fly.io "acme-org" — everything labelled "production" (now: `acme-api` (prod)); an item given that label later is reached too.',
     );
     expect(whole).toContain(
-      '- Fly.io "empty-org" — none known yet; resources found later in the same environment join it.',
+      '- Fly.io "empty-org" — everything labelled "staging" (now: none known yet); an item given that label later is reached too.',
     );
     expect(whole).toContain(
       'A resource this mission creates through the gateway (a creating tool of the account, such as a new app, project or board) is reached right after its creation',

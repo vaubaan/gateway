@@ -34,6 +34,7 @@ import { createAccountsRepo, type AccountsRepo } from './repositories/accounts.t
 import type { RepoContext } from './repositories/context.ts';
 import { createGroupsRepo, type GroupsRepo } from './repositories/groups.ts';
 import { createInvitationsRepo, type InvitationsRepo } from './repositories/invitations.ts';
+import { createLabelsRepo, type LabelsRepo } from './repositories/labels.ts';
 import {
   createSignInAccountsRepo,
   type SignInAccountsRepo,
@@ -107,6 +108,8 @@ export interface Store {
   /** Temporary refs of pushes waiting for an approval (migration 0015). */
   readonly pendingRefs: PendingRefsRepo;
   readonly accounts: AccountsRepo;
+  /** The labels and rules of each account (migration 0048). */
+  readonly labels: LabelsRepo;
   readonly shares: SharesRepo;
   readonly missions: MissionsRepo;
   /** The versions of every mission's configuration, kept as long as the mission (0039). */
@@ -182,6 +185,7 @@ export function openStore(options: StoreOptions): Store {
     notificationMail: createNotificationMailRepo(ctx),
     pendingRefs: createPendingRefsRepo(ctx),
     accounts: createAccountsRepo(ctx),
+    labels: createLabelsRepo(ctx),
     shares: createSharesRepo(ctx),
     missions: createMissionsRepo(ctx),
     missionVersions: createMissionVersionsRepo(ctx),
@@ -261,9 +265,16 @@ export {
 } from './db.ts';
 export type { StoreDb } from './db.ts';
 export { MEMBERSHIPS, isOnMission, membershipOf, type Membership } from './membership.ts';
-export { reachedResources, takesFutureResources } from './mission-reach.ts';
+export { reachedResources, reachedResourcesByHolding } from './mission-reach.ts';
 export { TOKEN_NOT_ISSUABLE_REASONS, TokenNotIssuableError } from './errors.ts';
-export type { TokenNotIssuableReason } from './errors.ts';
+export type { LabelRefusal, TokenNotIssuableReason } from './errors.ts';
+export type {
+  DeclaredServiceLabel,
+  LabelHolder,
+  LabelsRepo,
+  UserLabelChange,
+  UserLabelInput,
+} from './repositories/labels.ts';
 export { ManualClock, systemClock, toIso } from './clock.ts';
 export type { Clock } from './clock.ts';
 export { newId, isUuidV7, idTimestampMs } from './ids.ts';
@@ -284,7 +295,10 @@ export type { AppliedMigration, Migration, MigrationResult } from './migrate.ts'
 export {
   HostAccountTakenError,
   InvariantError,
+  LABEL_REFUSALS,
+  LabelWriteError,
   MigrationError,
+  RuleBrokenError,
   NotFoundError,
   StoreError,
   UnknownRiskIdError,
@@ -292,7 +306,6 @@ export {
 export { SqliteAuditWriter } from './audit-writer.ts';
 export type { AuditAppender, AuditEntry, AuditWriter } from './audit-writer.ts';
 export * from './types.ts';
-export { effectiveResourceEnv, ownResourceEnv, type EffectiveEnv } from './resource-env.ts';
 export type { MissionTokenKey } from './repositories/missions/index.ts';
 export type { ShareKey } from './repositories/shares.ts';
 export type { RequestKey } from './repositories/requests.ts';
@@ -344,9 +357,6 @@ export type {
   LimitChange,
   MissionsRepo,
   RemovedMember,
-  ResourceChange,
-  ResourceMove,
-  ResourceMoveReason,
 } from './repositories/missions/index.ts';
 export type {
   DecideContext,

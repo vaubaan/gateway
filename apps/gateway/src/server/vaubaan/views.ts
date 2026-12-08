@@ -47,7 +47,7 @@ import {
   type MissionPreview,
   type Reason,
   type Row,
-  takesFutureResources,
+  ruleSentence,
   type TrustLevel,
 } from '../missions';
 import type { ServiceCatalog } from './ports';
@@ -59,11 +59,10 @@ import type { ServiceCatalog } from './ports';
 export interface ResourceView {
   readonly ref: string;
   readonly display_name: string;
-  /**
-   * Its environment label: its own (the owner's or the plugin's), else the
-   * account's `default_env`; `null` when it has neither.
-   */
+  /** The service label the discovery gave it (Supabase `preview`); `null` when none. */
   readonly env: string | null;
+  /** Every label it carries now, by name: what a mission holding one of them reaches. */
+  readonly labels: readonly string[];
   /** Hidden by the owner: left out of `{ scope: 'all' }`, still selectable by ref. */
   readonly hidden: boolean;
 }
@@ -71,11 +70,6 @@ export interface ResourceView {
 export interface EnvUsabilityView {
   /** The service reads the environment from the call itself: no label is needed. */
   readonly derives_env: boolean;
-  /**
-   * The label the account's owner gave every resource without one of its own;
-   * `null` when none. Already counted in `labelled_envs` and the resources' `env`.
-   */
-  readonly default_env: string | null;
   /** Environments at least one resource of the account is labelled with. */
   readonly labelled_envs: readonly string[];
   /** Resources with no label: an env-qualified risk is refused on them at call time. */
@@ -132,6 +126,10 @@ export interface AccountView {
     readonly risk_ids: readonly RiskId[];
   };
   readonly resources: readonly ResourceView[];
+  /** The labels of the account a mission may hold (`label`), service's then the owner's. */
+  readonly labels: IssuanceAccount['labels'];
+  /** Its "Never in the same mission" rules: a draft holding two of their labels is refused. */
+  readonly rules: readonly { readonly labels: readonly string[]; readonly sentence: string }[];
   readonly env_qualified_risks: EnvUsabilityView;
   /** What the user may tick here, catalog order, "Anything else" last. */
   readonly macro_actions: readonly MacroActionSummaryView[];
@@ -186,7 +184,6 @@ function envUsability(account: IssuanceAccount): EnvUsabilityView {
     isResolvable(risk, account, resources);
   return {
     derives_env: account.derives_env,
-    default_env: account.default_env,
     labelled_envs: labelled,
     unlabelled_resources: resources.filter((r) => r.env === null).map((r) => r.ref),
     usable_risk_ids: envQualified.filter(reachable).map((r) => r.risk_id),
@@ -209,7 +206,13 @@ export function accountView(account: IssuanceAccount): AccountView {
       ref: r.ref,
       display_name: r.display_name,
       env: r.env,
+      labels: r.labels,
       hidden: r.hidden,
+    })),
+    labels: account.labels,
+    rules: account.rules.map((rule) => ({
+      labels: rule.labels,
+      sentence: ruleSentence(rule.labels, account.labels),
     })),
     env_qualified_risks: envUsability(account),
     macro_actions: account.macro_actions.map((action) => macroActionSummary(account, action)),
@@ -385,7 +388,7 @@ export interface LostAccountView {
 export interface MissionPolicyView {
   readonly risk_id: RiskId;
   /** The resource set of its account the line belongs to (risk model §4.7). */
-  readonly resource_set_id: string;
+  readonly holding_id: string;
   readonly quota: number;
   readonly rate_limit: { readonly max: number; readonly window_seconds: number };
   readonly gate: Gate;
@@ -453,8 +456,8 @@ export interface MissionView {
   readonly token_prefix: string | null;
   readonly account_ids: readonly string[];
   /**
-   * Per account, its resource sets: each an explicit list of one environment,
-   * `future` when the resources that later appear in that environment join it.
+   * Per account, its holdings: each a label held now and later and/or items named one
+   * by one.
    */
   readonly resource_selections: readonly ResourceSelectionView[];
   readonly policy: readonly MissionPolicyView[];
@@ -474,17 +477,16 @@ function issuedViaView(issuer: MissionIssuer | null, viewer: MissionViewer): Iss
 
 export interface ResourceSelectionView {
   readonly account_id: string;
-  /** A set of the account takes future resources. */
-  readonly future: boolean;
+  /** The labels its holdings hold now and later, by name. */
+  readonly labels: readonly string[];
   /**
-   * The resource sets of the account, in order (risk model §4.7): each with its
-   * environment and `future`; a policy line names its set by `resource_set_id`.
+   * The holdings of the account, in order (risk model §4.7): each with the label it
+   * holds; a policy line names its holding by `holding_id`.
    */
-  readonly resource_sets: readonly {
-    readonly resource_set_id: string;
+  readonly holdings: readonly {
+    readonly holding_id: string;
     readonly position: number;
-    readonly future: boolean;
-    readonly env: string | null;
+    readonly label: string | null;
   }[];
 }
 
@@ -521,22 +523,21 @@ export function missionView(
     account_ids: mission.accounts.map((c) => c.accountId),
     resource_selections: mission.accounts.map((c) => ({
       account_id: c.accountId,
-      future: takesFutureResources(c),
-      resource_sets: c.resourceSets.map((set) => ({
-        resource_set_id: set.id,
+      labels: c.holdings.flatMap((set) => (set.label === null ? [] : [set.label])),
+      holdings: c.holdings.map((set) => ({
+        holding_id: set.id,
         position: set.position,
-        future: set.future,
-        env: set.env,
+        label: set.label,
       })),
     })),
     policy: mission.policy.map((entry) => ({
       risk_id: entry.riskId,
-      resource_set_id: entry.resourceSetId,
+      holding_id: entry.holdingId,
       quota: entry.quota,
       rate_limit: { max: entry.rateLimit, window_seconds: entry.rateWindowSeconds },
       gate: entry.gate,
       remaining: serving
-        ? (serving.remaining[policyLineKey(entry.resourceSetId, entry.riskId)] ?? null)
+        ? (serving.remaining[policyLineKey(entry.holdingId, entry.riskId)] ?? null)
         : null,
     })),
     // A risk spent in one of its sets is listed once.
@@ -544,7 +545,7 @@ export function missionView(
       ? [
           ...new Set(
             mission.policy
-              .filter((e) => serving.exhausted.includes(policyLineKey(e.resourceSetId, e.riskId)))
+              .filter((e) => serving.exhausted.includes(policyLineKey(e.holdingId, e.riskId)))
               .map((e) => e.riskId),
           ),
         ]
@@ -558,25 +559,24 @@ export interface MissionDetailView extends MissionView {
     readonly service: string;
     readonly display_name: string;
     readonly status: string;
-    /** A set takes the resources that later appear in its environment. */
-    readonly future: boolean;
+    /** The labels its holdings hold now and later, by name. */
+    readonly labels: readonly string[];
     /** When discovery last ran on the account; `null` when never. */
     readonly last_checked_at: string | null;
     /** The resources the mission reaches now: its lists, less what discovery no longer finds. */
     readonly resources: readonly { readonly ref: string; readonly env: string | null }[];
-    /** Present when the account has several resource sets (risk model §4.7). */
-    readonly resource_sets?: readonly {
-      readonly resource_set_id: string;
+    /** Present when the account has several holdings (risk model §4.7). */
+    readonly holdings?: readonly {
+      readonly holding_id: string;
       readonly position: number;
-      readonly future: boolean;
-      readonly env: string | null;
+      readonly label: string | null;
       readonly resources: readonly { readonly ref: string; readonly env: string | null }[];
     }[];
   }[];
   /** Risk labels, and until when a gated risk was opened by the creator for the period. */
   readonly policy_details: readonly {
     readonly risk_id: RiskId;
-    readonly resource_set_id: string;
+    readonly holding_id: string;
     readonly label: string;
     readonly gate_open_until: string | null;
   }[];
@@ -594,16 +594,15 @@ export function missionDetailView(
       service: c.service,
       display_name: c.display_name,
       status: c.status,
-      future: c.future,
+      labels: c.labels,
       last_checked_at: c.last_checked_at,
       resources: c.resources.map((r) => ({ ref: r.ref, env: r.env })),
-      ...(c.resource_sets.length > 1
+      ...(c.holdings.length > 1
         ? {
-            resource_sets: c.resource_sets.map((set) => ({
-              resource_set_id: set.id,
+            holdings: c.holdings.map((set) => ({
+              holding_id: set.id,
               position: set.position,
-              future: set.future,
-              env: set.env,
+              label: set.label,
               resources: set.resources.map((r) => ({ ref: r.ref, env: r.env })),
             })),
           }
@@ -611,7 +610,7 @@ export function missionDetailView(
     })),
     policy_details: detail.policy.map((entry) => ({
       risk_id: entry.risk_id,
-      resource_set_id: entry.resource_set_id ?? '',
+      holding_id: entry.holding_id ?? '',
       label: entry.label,
       gate_open_until: entry.gate_open_until,
     })),
@@ -651,8 +650,8 @@ export interface PreviewView {
     readonly account_id: string;
     readonly service: string;
     readonly display_name: string;
-    /** A set takes the resources that later appear in its environment. */
-    readonly future: boolean;
+    /** The labels its holdings would hold now and later, by name. */
+    readonly labels: readonly string[];
     readonly resources: readonly { readonly ref: string; readonly env: string | null }[];
     /** The built-in everything-i-hold wrote this account's lines. */
     readonly everything_i_hold: boolean;
@@ -669,7 +668,7 @@ export interface PreviewView {
      * §4.7): what each set yields, in order. The account's own fields are then the
      * sets' together.
      */
-    readonly resource_sets?: readonly PreviewSetView[];
+    readonly holdings?: readonly PreviewSetView[];
   }[];
   readonly period: DraftPeriod;
   readonly expires_at: string | null;
@@ -680,8 +679,8 @@ export interface PreviewView {
 /** What one resource set of a draft account yields, as the door answers it. */
 export interface PreviewSetView {
   readonly index: number;
-  readonly future: boolean;
-  readonly env: string | null;
+  /** The label it would hold now and later; `null` for none. */
+  readonly label: string | null;
   readonly resources: readonly { readonly ref: string; readonly env: string | null }[];
   readonly everything_i_hold: boolean;
   readonly passes: MissionPreview['policy'];
@@ -702,7 +701,7 @@ export function previewView(preview: MissionPreview): PreviewView {
       account_id: c.account_id,
       service: c.service,
       display_name: c.display_name,
-      future: c.future,
+      labels: c.labels,
       resources: c.resources.map((r) => ({ ref: r.ref, env: r.env })),
       everything_i_hold: c.everything_i_hold,
       passes: c.passes,
@@ -712,12 +711,11 @@ export function previewView(preview: MissionPreview): PreviewView {
       missing_budget: c.missing_budget,
       left_out: c.left_out,
       trust_levels: c.trust_levels,
-      ...(c.resource_sets.length > 1
+      ...(c.holdings.length > 1
         ? {
-            resource_sets: c.resource_sets.map((set) => ({
+            holdings: c.holdings.map((set) => ({
               index: set.index,
-              future: set.future,
-              env: set.env,
+              label: set.label,
               resources: set.resources.map((r) => ({ ref: r.ref, env: r.env })),
               everything_i_hold: set.everything_i_hold,
               passes: set.passes,

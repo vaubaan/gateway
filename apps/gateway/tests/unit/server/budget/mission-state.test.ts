@@ -22,14 +22,14 @@ const DAY1 = '2026-10-14T00:00:00.000Z';
 
 const POLICY: MissionPolicy = [
   {
-    resource_set_id: SET,
+    holding_id: SET,
     risk_id: READ,
     quota: 10,
     rate_limit: { max: 5, window_seconds: 60 },
     gate: 'auto',
   },
   {
-    resource_set_id: SET,
+    holding_id: SET,
     risk_id: WRITE,
     quota: 1,
     rate_limit: { max: 5, window_seconds: 60 },
@@ -48,7 +48,7 @@ function mission(overrides: Partial<MissionStateInput> = {}): MissionStateInput 
 }
 
 const counter = (risk_id: string, period_start: string, consumed: number): PeriodCounter => ({
-  resource_set_id: SET,
+  holding_id: SET,
   risk_id,
   period_start,
   consumed,
@@ -120,7 +120,7 @@ describe('deriveMissionState', () => {
       mission({
         policy: [
           {
-            resource_set_id: SET,
+            holding_id: SET,
             risk_id: READ,
             quota: 2,
             rate_limit: { max: 5, window_seconds: 60 },
@@ -146,7 +146,7 @@ describe('consumedInPeriod', () => {
 
   it('keeps two resource sets apart: a risk counted in each is two lines', () => {
     const consumed = consumedInPeriod(
-      [counter(READ, ANCHOR, 2), { ...counter(READ, ANCHOR, 4), resource_set_id: 'set-2' }],
+      [counter(READ, ANCHOR, 2), { ...counter(READ, ANCHOR, 4), holding_id: 'set-2' }],
       ANCHOR,
     );
     expect([...consumed]).toEqual([

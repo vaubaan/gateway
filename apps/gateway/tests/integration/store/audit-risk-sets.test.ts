@@ -197,7 +197,7 @@ describe('audit: accepted-risk sets', () => {
     row.run('old', MERGE, 0, 1, null);
     // Migration 0029 attributed the entry to the one set of its mission's account.
     store.db
-      .prepare("INSERT INTO audit_resource_sets (audit_id, resource_set_id) VALUES ('old', 's1')")
+      .prepare("INSERT INTO audit_holdings (audit_id, holding_id) VALUES ('old', 's1')")
       .run();
 
     const record = await store.audit.getById('old');

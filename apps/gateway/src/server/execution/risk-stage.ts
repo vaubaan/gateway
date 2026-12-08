@@ -1,48 +1,48 @@
 /**
  * Risk stage — the unchanged decision core over the plugin registry
  * (spec §4.1 "classification by the plugin, intersection with the catalog,
- * check `risks_touched ⊆ accepted_risks`"), once per resource set the call is
+ * check `risks_touched ⊆ accepted_risks`"), once per holding the call is
  * judged against (risk model §4.7).
  *
- * The classifier, the catalog and the environment derivation all come from
- * the registered plugin of the target account's service; the resources
- * are the mission's on that account, every set together, so an
- * env-qualified risk the mission accepted (`supabase[staging].bulk-row-write`)
- * matches through the label of the resource the call touches (`envResolverFor`,
- * gateway-core's default). The sets choose only the policy: the call goes to
- * the set of the resource each slice names, and a call that cannot be placed in
- * one set must be accepted in every candidate set
- * (`evaluateCallForResourceSets`).
+ * The classifier, the catalog and the service labels read on the path all come
+ * from the registered plugin of the target account's service; the resources
+ * are the mission's on that account, every holding together, so a label-qualified
+ * risk the mission accepted (`stripe[live].refund-create`) matches through the
+ * service label discovery gave the resource the call touches (`envResolverFor`,
+ * gateway-core's default). The holdings choose only the policy: the call goes to
+ * the holdings that reach what each slice names, matched now, and a call that cannot
+ * be placed in one must be accepted in every candidate (`evaluateCallForHoldings`).
  */
 import {
-  evaluateCallForResourceSets,
+  evaluateCallForHoldings,
   type CallVerdict,
   type MissionContext,
-  type ResourceSetToJudge,
+  type HoldingToJudge,
   type RiskStage,
 } from '@vaubaan/gateway-core';
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import { classifyAccountOf } from './resource-stage';
 
-/** The sets of one account of the mission, each with its refs and its accepted risks. */
-export function resourceSetsToJudge(
-  ctx: Pick<MissionContext, 'resource_sets' | 'resources' | 'policy'>,
+/** The holdings of one account of the mission, each with its refs and its accepted risks. */
+export function holdingsToJudge(
+  ctx: Pick<MissionContext, 'holdings' | 'resources' | 'policy'>,
   accountId: string,
-): ResourceSetToJudge[] {
+): HoldingToJudge[] {
   const refOf = new Map(ctx.resources.map((r) => [r.id, r.ref]));
-  return ctx.resource_sets
-    .filter((set) => set.account_id === accountId)
+  return ctx.holdings
+    .filter((holding) => holding.account_id === accountId)
     .sort((a, b) => a.position - b.position)
-    .map((set) => ({
-      id: set.id,
-      position: set.position,
-      refs: set.resource_ids.flatMap((id) => {
+    .map((holding) => ({
+      id: holding.id,
+      position: holding.position,
+      refs: holding.resource_ids.flatMap((id) => {
         const ref = refOf.get(id);
         return ref === undefined ? [] : [ref];
       }),
+      path_label: holding.label?.on_path === true ? holding.label.name : null,
       accepted_risks: ctx.policy
-        .filter((entry) => entry.resource_set_id === set.id)
+        .filter((entry) => entry.holding_id === holding.id)
         .map((entry) => entry.risk_id),
     }));
 }
@@ -52,13 +52,13 @@ export function createRiskStage(deps: { readonly registry: PluginRegistry }): Ri
     async evaluate(ctx, call, target): Promise<CallVerdict> {
       const registered = deps.registry.get(target.account.service);
       if (!registered) return { kind: 'no-catalog', service: target.account.service };
-      return evaluateCallForResourceSets({
+      return evaluateCallForHoldings({
         tool: call.tool,
         args: call.args,
         resources: ctx.resources.filter((r) => r.account_id === target.account.id),
         account: classifyAccountOf(target.account),
         // v5 missions carry no explicit denies: each set's policy is the enumeration.
-        sets: resourceSetsToJudge(ctx, target.account.id),
+        holdings: holdingsToJudge(ctx, target.account.id),
         adapter: registered.plugin,
         catalog: registered.catalog,
       });

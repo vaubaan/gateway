@@ -260,8 +260,9 @@ export function parseListValue(
 /**
  * What a plugin returned as resources (`discoverResources`, `createdResources`), as the
  * store keeps them: a resource of another service or without a ref is left out (and
- * counted), a name is cleaned, a label the plugin sets must be a valid environment label
- * (otherwise the resource is kept unlabelled and the owner decides). One rule for the
+ * counted), a name is cleaned, the service label the plugin gives (`Resource.env`) must
+ * have a label's grammar (otherwise the item is kept without it; `withDiscoveryLabels`
+ * then keeps only the labels the plugin declares). One rule for the
  * discovery merge and for a created resource.
  */
 export function usableResourcesOf(
@@ -279,7 +280,7 @@ export function usableResourcesOf(
     usable.push({
       ref: r.ref,
       displayName: cleanName(r.displayName) ?? r.ref,
-      env: label?.ok ? label.env : null,
+      serviceLabel: label?.ok ? label.env : null,
       metadata: r.metadata ?? null,
       ...(r.hiddenByDefault === true ? { hidden: true } : {}),
     });

@@ -362,7 +362,9 @@ async function ownedRow(root: GatewayRoot, actor: Actor, view: AccountView): Pro
     view,
     ownership: ownership({ you: true, team }),
     resources: reachable.length,
-    unlabelled: needsLabels ? reachable.filter((resource) => resource.env === null).length : 0,
+    unlabelled: needsLabels
+      ? reachable.filter((resource) => resource.labels.length === 0).length
+      : 0,
     holders: context.shares.length,
     teamOwned: account.owner.kind === 'group',
     missions,

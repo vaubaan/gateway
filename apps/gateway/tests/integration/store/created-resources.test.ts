@@ -67,8 +67,7 @@ describe('created resources in the store', () => {
   const row = async (ref: string) => (await rows()).find((r) => r.ref === ref);
 
   describe('upsertDiscoveredResources', () => {
-    it('inserts a new ref, unlabelled so it reads the account default; other rows untouched', async () => {
-      await store.accounts.setDefaultEnv(account, 'staging');
+    it('inserts a new ref with no label of the service; other rows untouched', async () => {
       const before = await rows();
       t.clock.advance(MINUTE);
       const [created, ...more] = await store.accounts.upsertDiscoveredResources(account, [
@@ -78,8 +77,8 @@ describe('created resources in the store', () => {
       expect(created).toMatchObject({
         ref: 'acme/new',
         displayName: 'New',
-        env: 'staging',
-        envSource: 'account-default',
+        serviceLabel: null,
+        labels: [],
         metadata: { url: 'u' },
         staleSince: null,
       });
@@ -90,7 +89,6 @@ describe('created resources in the store', () => {
     it('a known ref: stale flag cleared, service facts merged, owner edits kept', async () => {
       const a = (await row('acme/a'))!;
       await store.accounts.setResourceDisplayName(a.id, 'Owner name');
-      await store.accounts.setResourceEnv(a.id, 'prod');
       await store.accounts.setResourceHidden(a.id, true);
       t.clock.advance(FRESH_RESOURCE_STALE_GRACE_MS + MINUTE);
       await store.accounts.syncDiscoveredResources(account, [{ ref: 'acme/b', displayName: 'B' }]);
@@ -102,7 +100,6 @@ describe('created resources in the store', () => {
       expect(again).toMatchObject({
         id: a.id,
         displayName: 'Owner name',
-        env: 'prod',
         hidden: true,
         staleSince: null,
         metadata: { kept: 1, replaced: 'new', url: 'u' },
@@ -155,12 +152,12 @@ describe('created resources in the store', () => {
   });
 
   describe('MissionsRepo.addResources', () => {
-    const mission = (ids: string[] = [], future = false) =>
+    const mission = (ids: string[] = []) =>
       store.missions.create({
         name: 'm',
         creatorUserId: creator,
         periodSeconds: 86_400,
-        accounts: [{ accountId: account, resourceIds: ids, future }],
+        accounts: [{ accountId: account, resourceIds: ids }],
         policy: POLICY,
       });
     const created = async () =>
@@ -176,7 +173,7 @@ describe('created resources in the store', () => {
       const fresh = await created();
       const result = await store.missions.addResources(m.id, account, [fresh.id], 'created');
       expect(result).toEqual({
-        placed: [{ resourceId: fresh.id, resourceSetId: firstSetOf(m) }],
+        placed: [{ resourceId: fresh.id, holdingId: firstSetOf(m) }],
         added: [fresh.id],
       });
       const stored = await store.missions.getById(m.id);
@@ -187,7 +184,7 @@ describe('created resources in the store', () => {
       });
       // Again: nothing repeated, the source kept.
       expect(await store.missions.addResources(m.id, account, [fresh.id], 'edit')).toEqual({
-        placed: [{ resourceId: fresh.id, resourceSetId: firstSetOf(m) }],
+        placed: [{ resourceId: fresh.id, holdingId: firstSetOf(m) }],
         added: [],
       });
       expect(flatAccounts((await store.missions.getById(m.id))!)[0]?.resourceSources).toEqual({
@@ -195,17 +192,12 @@ describe('created resources in the store', () => {
       });
     });
 
-    describe('with several resource sets (risk model §4.7)', () => {
-      /** Set 1 holds acme/a (prod), set 2 acme/b (staging, future), set 3 none (prod, future). */
-      const threeSets = async () => {
-        const a = await store.accounts.setResourceEnv((await row('acme/a'))!.id, 'prod');
-        const b = await store.accounts.setResourceEnv((await row('acme/b'))!.id, 'staging');
-        const set = (resourceIds: string[], future: boolean, env?: string) => ({
-          resourceIds,
-          future,
-          ...(env !== undefined ? { env } : {}),
-          policy: POLICY,
-        });
+    describe('with several holdings (risk model §4.7)', () => {
+      /** Holding 1 names acme/a, holding 2 acme/b, holding 3 nothing yet. */
+      const threeHoldings = async () => {
+        const a = (await row('acme/a'))!;
+        const b = (await row('acme/b'))!;
+        const holding = (resourceIds: string[]) => ({ resourceIds, policy: POLICY });
         return store.missions.create({
           name: 'm',
           creatorUserId: creator,
@@ -213,26 +205,22 @@ describe('created resources in the store', () => {
           accounts: [
             {
               accountId: account,
-              resourceSets: [set([a.id], false), set([b.id], true), set([], true, 'prod')],
+              holdings: [holding([a.id]), holding([b.id]), holding([])],
             },
           ],
         });
       };
-      const setIds = (m: { accounts: readonly { resourceSets: readonly { id: string }[] }[] }) =>
-        m.accounts[0]!.resourceSets.map((x) => x.id);
-      const fresh = async (ref: string, env: string) =>
-        store.accounts.setResourceEnv(
-          (await store.accounts.upsertDiscoveredResources(account, [{ ref, displayName: ref }]))[0]!
-            .id,
-          env,
-        );
-      const placedIn = (result: { placed: readonly { resourceSetId: string }[] }) =>
-        result.placed[0]?.resourceSetId;
+      const holdingIds = (m: { accounts: readonly { holdings: readonly { id: string }[] }[] }) =>
+        m.accounts[0]!.holdings.map((x) => x.id);
+      const fresh = async (ref: string) =>
+        (await store.accounts.upsertDiscoveredResources(account, [{ ref, displayName: ref }]))[0]!;
+      const placedIn = (result: { placed: readonly { holdingId: string }[] }) =>
+        result.placed[0]?.holdingId;
 
-      it('joins the one set the call was judged against, whatever its environment', async () => {
-        const m = await threeSets();
-        const [, second] = setIds(m);
-        const r = await fresh('acme/p1', 'prod');
+      it('a created resource joins the one holding the call was judged against', async () => {
+        const m = await threeHoldings();
+        const [, second] = holdingIds(m);
+        const r = await fresh('acme/p1');
         expect(
           placedIn(
             await store.missions.addResources(m.id, account, [r.id], 'created', undefined, [
@@ -242,56 +230,33 @@ describe('created resources in the store', () => {
         ).toBe(second);
       });
 
-      it('judged against several: the candidate with future on in its environment, else one in its environment', async () => {
-        const m = await threeSets();
-        const [first, second, third] = setIds(m);
-        const p1 = await fresh('acme/p1', 'prod');
+      it('a created resource joins the first judged holding by position, never another holding', async () => {
+        const m = await threeHoldings();
+        const [first, second, third] = holdingIds(m);
+        const p1 = await fresh('acme/p1');
         expect(
           placedIn(
             await store.missions.addResources(m.id, account, [p1.id], 'created', undefined, [
-              first!,
               third!,
-            ]),
-          ),
-        ).toBe(third);
-        const p2 = await fresh('acme/p2', 'prod');
-        expect(
-          placedIn(
-            await store.missions.addResources(m.id, account, [p2.id], 'created', undefined, [
-              first!,
               second!,
-            ]),
-          ),
-        ).toBe(first);
-      });
-
-      it('judged against several, none in its environment: the first of them by position, never another set', async () => {
-        const m = await threeSets();
-        const [first, second] = setIds(m);
-        const d1 = await fresh('acme/d1', 'dev');
-        // Judged against set 2 only once the other candidate is gone: set 2, not set 1.
-        expect(
-          placedIn(
-            await store.missions.addResources(m.id, account, [d1.id], 'created', undefined, [
-              second!,
-              'gone-set',
             ]),
           ),
         ).toBe(second);
-        const d2 = await fresh('acme/d2', 'dev');
+        const p2 = await fresh('acme/p2');
         expect(
           placedIn(
-            await store.missions.addResources(m.id, account, [d2.id], 'created', undefined, [
-              second!,
-              first!,
+            await store.missions.addResources(m.id, account, [p2.id], 'created', undefined, [
+              third!,
+              'gone-holding',
             ]),
           ),
-        ).toBe(first);
+        ).toBe(third);
+        expect(first).toBeDefined();
       });
     });
 
     it('records `resources-created` in the mission log', async () => {
-      const m = await mission([], true);
+      const m = await mission([]);
       const missionLog = await store.missionLogs.getOrCreate(m.id);
       const fresh = await created();
       await store.missions.addResources(m.id, account, [fresh.id], 'created', {
@@ -331,11 +296,12 @@ describe('created resources in the store', () => {
       const insert = (source: string) =>
         store.db
           .prepare(
-            'INSERT INTO mission_resources (mission_id, account_id, resource_id, resource_set_id, source) VALUES (?, ?, ?, ?, ?)',
+            'INSERT INTO mission_resources (mission_id, account_id, resource_id, holding_id, source) VALUES (?, ?, ?, ?, ?)',
           )
           .run(m.id, account, b.id, firstSetOf(m), source);
       expect(() => insert('other')).toThrow(/CHECK/);
-      expect(() => insert('future')).not.toThrow();
+      expect(() => insert('future')).toThrow(/CHECK/); // gone with migration 0048
+      expect(() => insert('edit')).not.toThrow();
     });
 
     it('a resource the creator adds by an edit is stored with source `edit`; kept rows keep theirs', async () => {
@@ -354,7 +320,7 @@ describe('created resources in the store', () => {
             accountId: account,
             resourceIds: [a.id, b.id, fresh.id],
           },
-          { accountId: other, resourceIds: [], future: true },
+          { accountId: other, resourceIds: [] },
         ],
         policy: POLICY,
         summary: (closed) => ({

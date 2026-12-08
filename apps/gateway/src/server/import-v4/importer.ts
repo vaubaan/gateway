@@ -44,6 +44,7 @@ import type {
 } from '../../lib/missions/model';
 import { MISSION_NAME_MAX_LENGTH } from '../../lib/missions/preview';
 import { withoutControlCharacters } from './control-characters';
+import { labelStatusOf, plannedEnvs, type LabelPlan, type LabelStatus } from './label-plan';
 import type { Store } from '../store';
 import type { AccountRecord, AccountResourceRecord } from '../store/types';
 import type { V4Account, V4Bundle, V4Mission, V4Project } from './bundle';
@@ -173,15 +174,7 @@ export interface ByHandOutcome {
   readonly reason: string;
 }
 
-export type LabelStatus =
-  | 'to-label'
-  | 'labelled'
-  | 'already-labelled'
-  | 'label-set-by-plugin'
-  | 'kept-owner-label'
-  | 'not-a-v5-label'
-  | 'conflicting-labels'
-  | 'not-owned';
+export type { LabelStatus } from './label-plan';
 
 export interface ResourceOutcome {
   readonly service: string;
@@ -367,7 +360,7 @@ export function normalizeBindings(bundle: V4Bundle): Binding[] {
 
 function matches(
   matcher: Matcher,
-  resource: Pick<AccountResourceRecord, 'ref' | 'metadata' | 'env'>,
+  resource: Pick<AccountResourceRecord, 'ref' | 'metadata' | 'serviceLabel'>,
 ): boolean {
   if (matcher.kind === 'stripe-account') {
     // The project's own mode only: a test-mode project never reaches live money.
@@ -376,7 +369,8 @@ function matches(
       resource.ref.startsWith(`${matcher.accountId}/`);
     return (
       account &&
-      (resource.env === matcher.mode || resource.ref === `${matcher.accountId}/${matcher.mode}`)
+      (resource.serviceLabel === matcher.mode ||
+        resource.ref === `${matcher.accountId}/${matcher.mode}`)
     );
   }
   if (resource.ref === matcher.ref) return true;
@@ -713,8 +707,8 @@ export class Importer {
     for (const { held: h, record, labels } of perResource.values()) {
       if (labels.size === 0) continue;
       const v4Labels = [...labels].sort();
-      const v5 = v4Labels.filter(isV5Label);
-      const plan = (status: LabelStatus, env: string | null = record.env): LabelPlan => ({
+      const { status, env } = labelStatusOf(v4Labels.filter(isV5Label), record, h.issuance);
+      plans.push({
         accountId: h.issuance.id,
         service: h.issuance.service,
         resourceId: record.id,
@@ -723,14 +717,6 @@ export class Importer {
         v4Labels,
         env,
       });
-      if (v5.length === 0) plans.push(plan('not-a-v5-label'));
-      else if (v5.length > 1) plans.push(plan('conflicting-labels'));
-      else if (record.env === v5[0]) plans.push(plan('already-labelled'));
-      else if (record.envSource === 'plugin') plans.push(plan('label-set-by-plugin'));
-      else if (record.env !== null) plans.push(plan('kept-owner-label'));
-      // Shared with the owner: only the account's owner labels its resources.
-      else if (h.issuance.basis !== 'owner') plans.push(plan('not-owned'));
-      else plans.push(plan('to-label', v5[0] ?? null));
     }
     return plans;
   }
@@ -745,8 +731,9 @@ export class Importer {
       env: plan.env,
     };
     if (plan.status !== 'to-label' || !apply || plan.env === null) return outcome;
+    // The v4 label becomes a label of the owner's, given to the item by hand.
     await this.ports.accounts.updateResource(actor, plan.accountId, plan.resourceId, {
-      env: plan.env,
+      label: plan.env,
     });
     return { ...outcome, status: 'labelled' };
   }
@@ -939,16 +926,6 @@ export class Importer {
   }
 }
 
-interface LabelPlan {
-  readonly accountId: string;
-  readonly service: string;
-  readonly resourceId: string;
-  readonly ref: string;
-  readonly status: LabelStatus;
-  readonly v4Labels: readonly string[];
-  readonly env: string | null;
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1013,15 +990,6 @@ function bestAccount(
   return best;
 }
 
-/** The labels the run would set, by resource id. */
-function plannedEnvs(plans: readonly LabelPlan[]): Map<string, string> {
-  return new Map(
-    plans.flatMap((p) =>
-      p.status === 'to-label' && p.env !== null ? [[p.resourceId, p.env] as const] : [],
-    ),
-  );
-}
-
 /** The held accounts with the labels the dry run would set. */
 function withLabels(held: readonly Held[], planned: ReadonlyMap<string, string>): Held[] {
   if (planned.size === 0) return [...held];
@@ -1029,8 +997,10 @@ function withLabels(held: readonly Held[], planned: ReadonlyMap<string, string>)
     ...h,
     issuance: withAssumedEnvs([h.issuance], planned)[0] ?? h.issuance,
     records: h.records.map((r) => {
-      const env = planned.get(r.id);
-      return env === undefined ? r : { ...r, env };
+      const label = planned.get(r.id);
+      return label === undefined || r.labels.includes(label)
+        ? r
+        : { ...r, labels: [...r.labels, label] };
     }),
   }));
 }

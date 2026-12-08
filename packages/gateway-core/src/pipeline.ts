@@ -339,7 +339,7 @@ export type BudgetDecision =
       /** Approval consumed, when the gate was `approval`. */
       readonly approval_id: string | null;
       /** The resource sets charged (risk model §4.7); absent: the risk stage's. */
-      readonly resource_set_ids?: readonly string[];
+      readonly holding_ids?: readonly string[];
     }
   | { readonly outcome: 'refused'; readonly refusal: Refusal };
 
@@ -354,7 +354,7 @@ export interface BudgetInput {
   /** The resource sets the risk stage judged the call against (risk model §4.7): each
    *  is checked and charged. Absent: a risk stage that does not judge by set; the
    *  budget then charges the sets whose policy names a touched risk. */
-  readonly resource_set_ids?: readonly string[];
+  readonly holding_ids?: readonly string[];
   readonly now: Date;
 }
 
@@ -632,14 +632,14 @@ interface TargetedCall {
 
 /** A risk a refused call needs, in one resource set it was judged against. */
 export interface MissingLine {
-  readonly resource_set_id: string;
+  readonly holding_id: string;
   readonly risk_id: RiskId;
 }
 
 /** A call the risk stage allowed, with its audit entry so far. */
 interface ClassifiedCall {
   readonly risks_touched: readonly RiskId[];
-  readonly resource_set_ids?: readonly string[];
+  readonly holding_ids?: readonly string[];
   readonly entry: CallAuditEntry;
 }
 
@@ -647,20 +647,20 @@ interface ClassifiedCall {
 function missingLinesOf(verdict: Extract<CallVerdict, { kind: 'deny' }>): MissingLine[] {
   if (verdict.missing_by_set) {
     return verdict.missing_by_set.flatMap((set) =>
-      set.missing_risks.map((risk_id) => ({ resource_set_id: set.resource_set_id, risk_id })),
+      set.missing_risks.map((risk_id) => ({ holding_id: set.holding_id, risk_id })),
     );
   }
-  return (verdict.resource_set_ids ?? []).flatMap((resource_set_id) =>
-    verdict.missing_risks.map((risk_id) => ({ resource_set_id, risk_id })),
+  return (verdict.holding_ids ?? []).flatMap((holding_id) =>
+    verdict.missing_risks.map((risk_id) => ({ holding_id, risk_id })),
   );
 }
 
 /** What the audit entry learns of the sets a verdict judged the call against. */
 function judgedFields(
-  verdict: Pick<Extract<CallVerdict, { kind: 'allow' }>, 'resource_set_ids' | 'accepted_risks'>,
-): Partial<Pick<CallAuditEntry, 'resource_set_ids' | 'accepted_risks_snapshot'>> {
+  verdict: Pick<Extract<CallVerdict, { kind: 'allow' }>, 'holding_ids' | 'accepted_risks'>,
+): Partial<Pick<CallAuditEntry, 'holding_ids' | 'accepted_risks_snapshot'>> {
   return {
-    ...(verdict.resource_set_ids ? { resource_set_ids: verdict.resource_set_ids } : {}),
+    ...(verdict.holding_ids ? { holding_ids: verdict.holding_ids } : {}),
     ...(verdict.accepted_risks ? { accepted_risks_snapshot: verdict.accepted_risks } : {}),
   };
 }
@@ -759,7 +759,7 @@ export class CallPipeline {
     const attempt = await this.attempt('budget', call, classified.entry, () =>
       preflight(ctx, call, {
         risks_touched: classified.risks_touched,
-        ...(classified.resource_set_ids ? { resource_set_ids: classified.resource_set_ids } : {}),
+        ...(classified.holding_ids ? { holding_ids: classified.holding_ids } : {}),
         now,
       }),
     );
@@ -911,7 +911,7 @@ export class CallPipeline {
       case 'allow':
         return {
           risks_touched: verdict.risks_touched,
-          ...(verdict.resource_set_ids ? { resource_set_ids: verdict.resource_set_ids } : {}),
+          ...(verdict.holding_ids ? { holding_ids: verdict.holding_ids } : {}),
           entry: {
             ...entry,
             slices_executed: verdict.executed_slices,
@@ -932,7 +932,7 @@ export class CallPipeline {
     const attempt = await this.attempt('budget', call, classified.entry, () =>
       this.deps.budget.decide(ctx, call, {
         risks_touched: classified.risks_touched,
-        ...(classified.resource_set_ids ? { resource_set_ids: classified.resource_set_ids } : {}),
+        ...(classified.holding_ids ? { holding_ids: classified.holding_ids } : {}),
         now,
       }),
     );
@@ -945,7 +945,7 @@ export class CallPipeline {
       decision: 'allowed',
       approval_id: budget.approval_id,
       remaining_budget: budget.remaining,
-      ...(budget.resource_set_ids ? { resource_set_ids: budget.resource_set_ids } : {}),
+      ...(budget.holding_ids ? { holding_ids: budget.holding_ids } : {}),
     };
   }
 

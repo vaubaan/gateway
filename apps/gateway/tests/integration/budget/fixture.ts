@@ -107,7 +107,7 @@ export async function openBudgetFixture(
     creatorId,
     accountId,
     mission,
-    setId: mission.policy[0]?.resource_set_id ?? '',
+    setId: mission.policy[0]?.holding_id ?? '',
     service,
     rateWindows,
     requestUrl,

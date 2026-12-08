@@ -140,7 +140,7 @@ describe('DiscoveryAfterCall', () => {
     expect(found.runs).toHaveLength(1);
   });
 
-  it('after a revealing call, discovers once and never looks again when nothing new appeared (ADR preview-branches-are-discovered-resources)', async () => {
+  it('after a revealing call, discovers once and never looks again when nothing new appeared (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths)', async () => {
     const r = rig(async () => ok(0));
     expect(r.scheduler.afterCall(context(), { ...created, tool: LIST })).toBe(true);
     await r.scheduler.idle();

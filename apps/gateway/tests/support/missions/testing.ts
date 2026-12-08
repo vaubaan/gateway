@@ -125,10 +125,18 @@ export const ACME_RESOURCES: readonly IssuanceResource[] = [
     ref: 'app-staging',
     display_name: 'App (staging)',
     env: 'staging',
+    labels: ['staging'],
     ...LISTED,
   },
-  { id: 'res-app-prod', ref: 'app-prod', display_name: 'App (prod)', env: 'prod', ...LISTED },
-  { id: 'res-scratch', ref: 'scratch', display_name: 'Scratch', env: null, ...LISTED },
+  {
+    id: 'res-app-prod',
+    ref: 'app-prod',
+    display_name: 'App (prod)',
+    env: 'prod',
+    labels: ['prod'],
+    ...LISTED,
+  },
+  { id: 'res-scratch', ref: 'scratch', display_name: 'Scratch', env: null, labels: [], ...LISTED },
 ];
 
 /** A resource the owner hid, and one discovery no longer returns. */
@@ -137,6 +145,7 @@ export const ACME_HIDDEN: IssuanceResource = {
   ref: 'archive',
   display_name: 'Archive',
   env: 'prod',
+  labels: ['prod'],
   hidden: true,
   stale: false,
   self: false,
@@ -146,6 +155,7 @@ export const ACME_STALE: IssuanceResource = {
   ref: 'gone',
   display_name: 'Gone',
   env: 'staging',
+  labels: ['staging'],
   hidden: false,
   stale: true,
   self: false,
@@ -161,7 +171,11 @@ export function acmeAccount(overrides: Partial<IssuanceAccount> = {}): IssuanceA
     display_name: 'Acme main',
     status: 'active',
     derives_env: false,
-    default_env: null,
+    labels: [
+      { name: 'staging', word: 'staging', kind: 'service', level: 'space', on_path: false },
+      { name: 'prod', word: 'prod', kind: 'service', level: 'space', on_path: false },
+    ],
+    rules: [],
     basis: 'owner',
     resources: ACME_RESOURCES,
     risks: enumerateCatalog(ACME_CATALOG),
@@ -184,7 +198,7 @@ export interface SeededAccount {
 
 /** An account with its resources, written through the repositories only. */
 export async function seedAccount(
-  store: Pick<Store, 'accounts'>,
+  store: Pick<Store, 'accounts' | 'labels'>,
   input: {
     readonly service: string;
     readonly owner: Principal;
@@ -198,12 +212,18 @@ export async function seedAccount(
     displayName: input.displayName,
     credential: JSON.stringify({ kind: 'test', note: 'never sent upstream' }),
   });
+  // The words of the seeded resources are labels of the service, given at discovery.
+  const words = [...new Set(input.resources.flatMap((r) => (r.env ? [r.env] : [])))];
+  await store.labels.ensureServiceLabels(
+    account.id,
+    words.map((name) => ({ name, level: 'space', word: null, readFrom: 'discovery' })),
+  );
   const resources = await store.accounts.syncDiscoveredResources(
     account.id,
     input.resources.map((r) => ({
       ref: r.ref,
       displayName: r.displayName ?? r.ref,
-      env: r.env ?? null,
+      serviceLabel: r.env ?? null,
     })),
   );
   return { account, resources };

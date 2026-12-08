@@ -9,7 +9,7 @@ describe('withAssumedEnvs', () => {
     const [first, ...rest] = account.resources;
     if (!first) throw new Error('fixture has resources');
     const [read] = withAssumedEnvs([account], new Map([[first.id, 'prod']]));
-    expect(read?.resources[0]).toEqual({ ...first, env: 'prod' });
+    expect(read?.resources[0]).toEqual({ ...first, labels: [...first.labels, 'prod'] });
     expect(read?.resources.slice(1)).toEqual(rest);
     // The stored view is not touched.
     expect(account.resources[0]).toBe(first);

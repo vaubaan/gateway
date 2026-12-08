@@ -73,7 +73,7 @@ describe('retention of the mission log history', () => {
       ],
     });
     const missionLog = await t.store.missionLogs.getOrCreate(record.id);
-    setOf.set(missionLog.id, record.accounts[0]?.resourceSets[0]?.id ?? '');
+    setOf.set(missionLog.id, record.accounts[0]?.holdings[0]?.id ?? '');
     return { record, missionLogId: missionLog.id };
   }
 
@@ -90,7 +90,7 @@ describe('retention of the mission log history', () => {
     return t.store.missionLogs.recordEvent(missionLogId, {
       kind,
       riskId,
-      resourceSetId: setOf.get(missionLogId) ?? null,
+      holdingId: setOf.get(missionLogId) ?? null,
       details,
     });
   }

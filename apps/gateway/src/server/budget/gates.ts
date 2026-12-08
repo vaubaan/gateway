@@ -20,7 +20,7 @@
  * not have the shape of its kind opens nothing.
  *
  * An opening is about one line: a risk in one resource set (risk model §4.7, the
- * event's `resource_set_id` column). An opening that names no set opens nothing; a
+ * event's `holding_id` column). An opening that names no set opens nothing; a
  * change that names no set closes the risk in every set — the strict reading.
  */
 
@@ -59,7 +59,7 @@ export interface GateEventLike {
   readonly ts: Iso8601;
   readonly kind: string;
   readonly riskId: RiskId | null;
-  readonly resourceSetId: string | null;
+  readonly holdingId: string | null;
   readonly details: Readonly<Record<string, unknown>> | null;
 }
 
@@ -80,19 +80,19 @@ export function openedGatesOf(
     const parsed = parseEventDetails(event.kind, event.details);
     if (!parsed || Number.isNaN(at)) continue;
     if (parsed.kind === 'gate-opened') {
-      if (parsed.details.period_start !== period.start || event.resourceSetId === null) continue;
-      const key = policyLineKey(event.resourceSetId, event.riskId);
+      if (parsed.details.period_start !== period.start || event.holdingId === null) continue;
+      const key = policyLineKey(event.holdingId, event.riskId);
       const seen = openedAt.get(key);
       openedAt.set(key, { riskId: event.riskId, at: Math.max(at, seen?.at ?? at) });
     } else if (parsed.kind === 'gate-changed' || parsed.kind === 'permission-removed') {
-      if (event.resourceSetId === null) {
+      if (event.holdingId === null) {
         changedEverywhereAt.set(
           event.riskId,
           Math.max(at, changedEverywhereAt.get(event.riskId) ?? at),
         );
         continue;
       }
-      const key = policyLineKey(event.resourceSetId, event.riskId);
+      const key = policyLineKey(event.holdingId, event.riskId);
       changedAt.set(key, Math.max(at, changedAt.get(key) ?? at));
     }
   }
@@ -108,11 +108,8 @@ export function openedGatesOf(
 }
 
 /** The risks of one set among opened lines: what `decide()` of that set is given. */
-export function openedInSet(
-  opened: ReadonlySet<PolicyLineKey>,
-  resourceSetId: string,
-): Set<RiskId> {
-  const prefix = policyLineKey(resourceSetId, '');
+export function openedInSet(opened: ReadonlySet<PolicyLineKey>, holdingId: string): Set<RiskId> {
+  const prefix = policyLineKey(holdingId, '');
   const risks = new Set<RiskId>();
   for (const key of opened) if (key.startsWith(prefix)) risks.add(key.slice(prefix.length));
   return risks;

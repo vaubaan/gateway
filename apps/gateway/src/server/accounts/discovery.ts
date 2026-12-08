@@ -13,7 +13,6 @@ import {
   type Resource,
 } from '@vaubaan/plugin-sdk';
 import { DISCOVERY_ACTOR_ID } from '@vaubaan/gateway-core';
-import type { ResourceMove } from '../store';
 import type { AccountRecord } from '../store/types';
 import type { ResolvedCredential } from './credentials';
 import { ConnectError } from './errors';
@@ -30,7 +29,6 @@ import type {
   MissionResourceCheck,
   DiscoveryPolicy,
 } from './account-views';
-import type { MissionResourceMoves } from './account-views';
 import { cleanName } from './input';
 import { grantedNames } from './token-permissions';
 import { isHostAccount } from './host-account';
@@ -49,19 +47,25 @@ export const CHECK_NOW_RATE_LIMIT = 10;
 
 export const CHECK_NOW_RATE_WINDOW_MS = 60_000;
 
-/** Moves grouped by set and reason, refs in the order they were written. */
-export function movesBySet(moves: readonly ResourceMove[]): MissionResourceMoves[] {
-  const groups = new Map<string, MissionResourceMoves>();
-  for (const move of moves) {
-    const key = `${move.resourceSetId}\n${move.reason}`;
-    const group = groups.get(key);
-    groups.set(key, {
-      resource_set_id: move.resourceSetId,
-      reason: move.reason,
-      refs: [...(group?.refs ?? []), move.ref],
-    });
-  }
-  return [...groups.values()];
+/**
+ * The discovered items, the label the plugin's discovery gives kept only when it is one
+ * of its service labels read at discovery (`paths.serviceLabels`, `readFrom: discovery`):
+ * the discovery never gives a label the service does not have.
+ */
+export function withDiscoveryLabels<R extends { readonly serviceLabel?: string | null }>(
+  items: readonly R[],
+  plugin: Pick<ServicePlugin, 'paths'>,
+): R[] {
+  const given = new Set(
+    (plugin.paths.serviceLabels ?? [])
+      .filter((label) => label.readFrom === 'discovery')
+      .map((label) => label.name),
+  );
+  return items.map((item) =>
+    item.serviceLabel != null && !given.has(item.serviceLabel)
+      ? { ...item, serviceLabel: null }
+      : item,
+  );
 }
 
 /** What a key's check says, as the account's metadata keeps it; an unreadable expiry is none. */
@@ -81,12 +85,10 @@ export function keyFactsOf(check: CredentialCheck): {
 
 /** Where a discovery reports beyond its record. */
 export interface DiscoverySinks {
-  /** The audit's actor of the joins and leaves it causes. */
+  /** Who the discovery runs for, as its audit names them. */
   readonly actorId: string;
   /** Filled with the refs the discovery returned. */
   readonly returned?: Set<string>;
-  /** Filled with the joins and leaves it caused. */
-  readonly moves?: ResourceMove[];
 }
 
 export function isTransportFailure(err: unknown): boolean {
@@ -100,7 +102,10 @@ export function isTransportFailure(err: unknown): boolean {
 export const DISCOVERY_TIMEOUT_MS = 30_000;
 
 /** What the discovery reads of the account service: ownership and the clock. */
-export type AccountDiscoveryHost = Pick<AccountService, 'requireOwned' | 'owns' | 'nowIso'>;
+export type AccountDiscoveryHost = Pick<
+  AccountService,
+  'requireOwned' | 'owns' | 'nowIso' | 'labels'
+>;
 
 export class AccountDiscovery {
   constructor(
@@ -154,9 +159,8 @@ export class AccountDiscovery {
   }
 
   /**
-   * "Check now" on a mission card (ADR
-   * resource-set-is-one-environment-with-optional-future-resources): runs the discovery
-   * of one account of the mission and says what joined or left that mission. The
+   * "Check now" on a mission card: runs the discovery of one account of the mission; what
+   * the mission reaches follows at its next call, its labels resolved then. The
    * mission's creator, or an owner of the account, may ask; anyone else, a mission
    * without that account, or a missing one reads `not-found`. Rate-limited per user
    * (`CHECK_NOW_RATE_LIMIT`); audited as a `resources-discovered` entry, cause `check-now`.
@@ -183,27 +187,19 @@ export class AccountDiscovery {
       CHECK_NOW_RATE_WINDOW_MS,
     );
     if (!decision.allowed) throw new ConnectError('rate-limited', null, decision.retryAfterMs);
-    const moves: ResourceMove[] = [];
-    const record = await this.rediscover(account, null, { actorId: actor.user.id, moves });
+    const record = await this.rediscover(account, null, { actorId: actor.user.id });
     await this.auditDiscovery(actor.user.id, account, record, null, {
       cause: 'check-now',
       mission_id: missionId,
     });
-    const own = moves.filter((m) => m.missionId === missionId);
-    return {
-      account_id: accountId,
-      discovery: record,
-      last_checked_at: record.at,
-      joined: movesBySet(own.filter((m) => m.change === 'joined')),
-      left: movesBySet(own.filter((m) => m.change === 'left')),
-    };
+    return { account_id: accountId, discovery: record, last_checked_at: record.at };
   }
 
   /**
    * A refresh the gateway runs on its own (`AccountRefresher`): hourly, or because a page
    * showed the account stale. The same discovery as "Refresh" — a rejected key turns the
    * account `expired` and tells its owners, new resources follow the plugin's hidden
-   * marks and join the future sets, missing ones go stale — then the key's check again.
+   * marks and the labels their patterns give, missing ones go stale — then the key's check again.
    * Audited (`resources-discovered`, actor `DISCOVERY_ACTOR_ID`, `cause` scheduled or
    * on-open) only when something changed: a no-op refresh leaves no entry. `null` when
    * the account does not serve (gone, revoked, expired) or is a host account.
@@ -443,15 +439,13 @@ export class AccountDiscovery {
         account_id: account.id,
       });
     }
-    const before = await this.deps.futureResources?.snapshot(account.id);
-    await this.deps.store.accounts.syncDiscoveredResources(account.id, usable);
-    const record = await this.recordDiscovery(account.id, usable.length, null, afterCall);
-    // Recorded first: a mission page reads "last checked" with what joined.
-    if (before) {
-      const moves = await this.deps.futureResources?.settle(account.id, before, sinks.actorId);
-      sinks.moves?.push(...(moves ?? []));
-    }
-    return record;
+    // The service labels first: the discovery gives some of them to the items it returns.
+    await this.host.labels.ensureServiceLabels(account);
+    await this.deps.store.accounts.syncDiscoveredResources(
+      account.id,
+      withDiscoveryLabels(usable, plugin),
+    );
+    return this.recordDiscovery(account.id, usable.length, null, afterCall);
   }
 
   async recordDiscovery(

@@ -7,7 +7,6 @@ import type { MissionLogEventDetails } from '@vaubaan/shared';
 
 import type { Subject } from '../authority';
 import { toIso } from '../store/clock';
-import { takesFutureResources } from '../store/mission-reach';
 import type { AccountRecord, MissionRecord } from '../store/types';
 import type { MissionLookups } from './mission-lookups';
 import type {
@@ -77,8 +76,10 @@ export class MissionClosing {
         expires_at: mission.expiresAt,
         orphan_cause: orphan?.cause ?? null,
         part_lost: lost.find((part) => part.accountId === accountId)?.cause ?? null,
-        resource_ids: selection?.resourceSets.flatMap((set) => [...set.resourceIds]) ?? [],
-        future: selection ? takesFutureResources(selection) : false,
+        resource_ids: selection?.holdings.flatMap((set) => [...set.resourceIds]) ?? [],
+        labels: (selection?.holdings ?? []).flatMap((set) =>
+          set.label === null ? [] : [set.label],
+        ),
         readable: membership === 'creator' || membership === 'member',
         created_at: mission.createdAt,
       });

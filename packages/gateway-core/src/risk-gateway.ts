@@ -14,9 +14,9 @@
  * (ADR plugin-contract-and-credential-spec D3, fallback-risk-only-when-
  * uncategorized D4): by default `envResolverFor(resources, serviceLabelOnPath(adapter.paths))`
  * — the service label the call's path names first (Vercel's `env[prod]` segment), the
- * owner's label on the matching resource next, unqualified last — so a
- * mission that accepted `supabase[staging].bulk-row-write` matches an
- * executed `supabase.bulk-row-write` on the staging resource, and one that
+ * service label discovery gave the matching resource next, unqualified last — so a
+ * mission that accepted `stripe[live].refund-create` matches an
+ * executed `stripe.refund-create` on the live-mode resource, and one that
  * accepted `vercel[prod].env-var-write` matches a prod env-var write on a
  * project the owner labelled otherwise. A host may still pass another
  * resolver.
@@ -33,6 +33,7 @@ import {
 import {
   envResolverFor,
   evaluateCall,
+  NO_SINGLE_ENV,
   type EnvResolver,
   type IndexedRiskCatalog,
   type UNQUALIFIED,
@@ -48,9 +49,9 @@ export interface AcceptedRisksSnapshot {
 
 /** Verdict returned by `evaluateCallForMission`. */
 /** What the verdict of a call judged against resource sets adds (risk model §4.7). */
-interface ResourceSetsJudged {
+interface HoldingsJudged {
   /** The candidate sets the call was judged against, in position order. Absent: no set. */
-  resource_set_ids?: readonly string[];
+  holding_ids?: readonly string[];
   /** The risks every candidate set accepts: what the call was judged against, for the
    *  audit's accepted snapshot. Absent: the mission's whole accepted list. */
   accepted_risks?: readonly RiskId[];
@@ -61,7 +62,7 @@ export type CallVerdict =
       kind: 'allow';
       risks_touched: readonly RiskId[];
       executed_slices: readonly Slice[];
-    } & ResourceSetsJudged)
+    } & HoldingsJudged)
   | ({
       kind: 'deny';
       /** The structured refusal code carried by the engine's decision. */
@@ -73,8 +74,8 @@ export type CallVerdict =
       executed_slices: readonly Slice[];
       hint: string;
       /** The missing risks per candidate set, when the call was judged against several. */
-      missing_by_set?: readonly { resource_set_id: string; missing_risks: readonly RiskId[] }[];
-    } & ResourceSetsJudged)
+      missing_by_set?: readonly { holding_id: string; missing_risks: readonly RiskId[] }[];
+    } & HoldingsJudged)
   | { kind: 'classify-denied'; reason: string }
   | { kind: 'no-catalog'; service: string };
 
@@ -154,91 +155,156 @@ export function evaluateCallForMission(input: {
   };
 }
 
-/** One resource set of the account a call targets, with what it accepts. */
-export interface ResourceSetToJudge {
+/** One holding of the account a call targets, with what it accepts. */
+export interface HoldingToJudge {
   readonly id: string;
-  /** Its place among the sets of the account, from 1. */
+  /** Its place among the holdings of the account, from 1. */
   readonly position: number;
-  /** The refs of the mission resources it holds. */
+  /** The refs of the mission resources it reaches now. */
   readonly refs: readonly string[];
+  /** The label it holds when that label is read on the call's path (`prod`); else `null`. */
+  readonly path_label: string | null;
   /** The risks its lines accept. */
   readonly accepted_risks: readonly RiskId[];
 }
 
+/** The label a slice names on its path, as the plugin reads it (`serviceLabelOnPath`). */
+export type PathLabelOf = (slice: Slice) => string | typeof NO_SINGLE_ENV | null | undefined;
+
+/** Where the slices of a call go: their holdings, or the first slice no holding covers. */
+export type HoldingCandidates<S> =
+  | { readonly kind: 'placed'; readonly holdings: S[] }
+  | { readonly kind: 'uncovered'; readonly label: string | null };
+
 /**
- * The candidate sets of a call (risk model §4.7): for each slice, the sets of every
- * identifier or list value of the slice equal to a mission resource's ref — the rule
- * `resourceEnvResolver` reads environments by — and, for a slice that names none, every
- * set of the account. A slice citing refs of several sets brings each of them in: an
- * org slug equal to an app's ref (`fly.org[acme].app[acme-db]`) or a list
- * (`board[b1,b2]`) can only widen the candidates, never narrow them to one set. What
- * cannot be placed in one set never gets one set's rights alone. Position order.
+ * The candidate holdings of a call (risk model §4.7 "What a call reaches"), matched at
+ * call time. For each slice:
+ *
+ *   - a holding of a label read on the path covers the slice when the path names that
+ *     label; when the path names none, it covers a slice naming an item it reaches (every
+ *     item of the account); a path naming several labels (`env[*]`) is covered by none;
+ *   - any other holding covers a slice naming an item it reaches: named, or carrying its
+ *     label now — every identifier or list value equal to the ref of one, the rule
+ *     `resourceEnvResolver` reads labels by. A slice naming items of several holdings
+ *     brings each in: what cannot be placed in one never gets one holding's rights alone;
+ *   - a slice no holding covers, naming no item and no label read on the path, goes to
+ *     every holding of the account (it cannot be placed);
+ *   - a slice whose path names a label while the mission holds labels read on the path,
+ *     and that no holding covers, is not covered: the call reaches a label the mission
+ *     does not hold (`uncovered`).
+ *
+ * Position order.
  */
-export function candidateResourceSets<S extends Pick<ResourceSetToJudge, 'id' | 'refs'>>(
+export function candidateHoldings<S extends Pick<HoldingToJudge, 'id' | 'refs' | 'path_label'>>(
   slices: readonly Slice[],
-  sets: readonly S[],
-): S[] {
-  const setOfRef = new Map<string, S>();
-  for (const set of sets) for (const ref of set.refs) setOfRef.set(ref, set);
+  holdings: readonly S[],
+  pathLabelOf?: PathLabelOf,
+): HoldingCandidates<S> {
+  const allRefs = new Set(holdings.flatMap((h) => h.refs));
+  const holdsPathLabels = holdings.some((h) => h.path_label !== null);
   const chosen = new Set<S>();
   for (const slice of slices) {
-    const named = namedSets(slice, setOfRef);
-    if (named.length === 0) return [...sets];
-    for (const set of named) chosen.add(set);
+    const named = namedRefs(slice, allRefs);
+    const onPath = pathLabelOf?.(slice);
+    const covering = holdings.filter((h) => covers(h, named, onPath));
+    if (covering.length > 0) {
+      for (const h of covering) chosen.add(h);
+      continue;
+    }
+    const pathNamesLabel = onPath !== undefined && onPath !== null;
+    if (holdsPathLabels && pathNamesLabel) {
+      return { kind: 'uncovered', label: typeof onPath === 'string' ? onPath : null };
+    }
+    // It names no item a holding reaches (an item outside the mission was refused by the
+    // resource stage): it cannot be placed, and goes to every holding.
+    return { kind: 'placed', holdings: [...holdings] };
   }
-  return sets.filter((set) => chosen.has(set));
+  return { kind: 'placed', holdings: holdings.filter((h) => chosen.has(h)) };
 }
 
-/** The sets of every identifier or list value of the slice that is a mission resource's ref. */
-function namedSets<S>(slice: Slice, setOfRef: ReadonlyMap<string, S>): S[] {
-  const named: S[] = [];
+function covers(
+  holding: Pick<HoldingToJudge, 'refs' | 'path_label'>,
+  named: ReadonlySet<string>,
+  onPath: string | typeof NO_SINGLE_ENV | null | undefined,
+): boolean {
+  const reaches = holding.refs.some((ref) => named.has(ref));
+  if (holding.path_label === null) return reaches;
+  if (typeof onPath === 'string') return onPath === holding.path_label;
+  if (onPath === NO_SINGLE_ENV) return false;
+  return reaches;
+}
+
+/** Every identifier or list value of the slice that is the ref of a reached item. */
+function namedRefs(slice: Slice, refs: ReadonlySet<string>): Set<string> {
+  const named = new Set<string>();
   for (const segment of slice.path) {
     const values =
       segment.kind === 'ident' ? [segment.value] : segment.kind === 'list' ? segment.values : [];
-    for (const value of values) {
-      const set = setOfRef.get(value);
-      if (set !== undefined) named.push(set);
-    }
+    for (const value of values) if (refs.has(value)) named.add(value);
   }
   return named;
 }
 
-/** "resource set 2", or "resource sets 1 and 2". */
-export function resourceSetsLabel(sets: readonly Pick<ResourceSetToJudge, 'position'>[]): string {
-  const positions = sets.map((set) => String(set.position));
-  if (positions.length === 1) return `resource set ${positions[0]}`;
+/** "holding 2", or "holdings 1 and 2". */
+export function holdingsLabel(holdings: readonly Pick<HoldingToJudge, 'position'>[]): string {
+  const positions = holdings.map((h) => String(h.position));
+  if (positions.length === 1) return `holding ${positions[0]}`;
   const last = positions.pop();
-  return `resource sets ${positions.join(', ')} and ${last}`;
+  return `holdings ${positions.join(', ')} and ${last}`;
+}
+
+/** The label a plugin reads on a slice's path, from its `paths` declaration; none without. */
+function pathLabelReader(adapter: Classifier): PathLabelOf | undefined {
+  const derive = adapter.paths ? serviceLabelOnPath(adapter.paths) : undefined;
+  if (!derive) return undefined;
+  return (slice) => derive(slice, []);
 }
 
 /**
- * Pure, like `evaluateCallForMission`, for an account whose mission part holds
- * resource sets (risk model §4.7): the call is classified once, its candidate sets
- * found from the slices, and the risk step (`evaluateCall`, unchanged) runs once per
- * candidate set against that set's accepted risks. Every touched risk must be accepted
- * in every candidate set; the missing ones are the union. Environment resolution reads
- * the resources of the whole account: the set chooses only the policy. When the
- * account has several sets, a refusal's hint names the sets it was judged against.
+ * Pure, like `evaluateCallForMission`, for an account of the mission holding labels or
+ * named items (risk model §4.7): the call is classified once, its candidate holdings
+ * found from the slices at call time (`candidateHoldings`), and the risk step
+ * (`evaluateCall`, unchanged) runs once per candidate against its accepted risks. Every
+ * touched risk must be accepted in every candidate; the missing ones are the union.
+ * Service label resolution reads the resources of the whole account: the holding chooses
+ * only the policy. When the account has several holdings, a refusal's hint names the
+ * ones it was judged against.
  */
-export function evaluateCallForResourceSets(input: {
+export function evaluateCallForHoldings(input: {
   tool: string;
   args: Readonly<Record<string, unknown>>;
-  /** Every mission resource of the account, all sets together. */
+  /** Every mission resource of the account, all holdings together. */
   resources: readonly Resource[];
   account?: ClassifyAccount;
-  /** The sets of the account, in position order; never empty. */
-  sets: readonly ResourceSetToJudge[];
+  /** The holdings of the account, in position order; never empty. */
+  holdings: readonly HoldingToJudge[];
   adapter: Classifier;
   catalog: IndexedRiskCatalog | undefined;
   envResolver?: EnvResolver | typeof UNQUALIFIED;
 }): CallVerdict {
-  const { tool, args, resources, sets, adapter, catalog } = input;
+  const { tool, args, resources, holdings, adapter, catalog } = input;
   if (!catalog) return { kind: 'no-catalog', service: 'unknown' };
   const classified: ClassifyOutcome = adapter.classify(tool, args, resources, input.account);
   if ('denied' in classified) return { kind: 'classify-denied', reason: classified.denied };
 
   const slices = classified.slices;
-  const candidates = candidateResourceSets(slices, sets);
+  const placement = candidateHoldings(slices, holdings, pathLabelReader(adapter));
+  if (placement.kind === 'uncovered') {
+    return {
+      kind: 'deny',
+      code: 'risk-not-accepted',
+      missing_risks: [],
+      risks_touched: [],
+      executed_slices: slices,
+      hint:
+        placement.label === null
+          ? 'This call reaches several labels at once on this account, and this mission holds some of them only: name one.'
+          : `This call reaches "${placement.label}" on this account, which this mission does not hold.`,
+      holding_ids: [],
+      accepted_risks: [],
+    };
+  }
+  const candidates = placement.holdings;
   const envResolver = input.envResolver ?? defaultEnvResolver(resources, adapter);
   const decisions = candidates.map((set) => ({
     set,
@@ -249,7 +315,7 @@ export function evaluateCallForResourceSets(input: {
       envResolver,
     }),
   }));
-  const resource_set_ids = candidates.map((set) => set.id);
+  const holding_ids = candidates.map((set) => set.id);
   const accepted_risks = intersection(candidates.map((set) => set.accepted_risks));
 
   const refused = decisions.flatMap(({ set, decision }) =>
@@ -261,21 +327,21 @@ export function evaluateCallForResourceSets(input: {
       kind: 'allow',
       risks_touched: first.decision.risks_touched,
       executed_slices: slices,
-      resource_set_ids,
+      holding_ids,
       accepted_risks,
     };
   }
   const [firstRefusal] = refused;
   if (!firstRefusal || firstRefusal.decision.outcome !== 'denied') {
-    // No candidate set: an account without sets accepts nothing.
+    // No candidate: an account the mission holds nothing on accepts nothing.
     return {
       kind: 'deny',
       code: 'risk-not-accepted',
       missing_risks: [],
       risks_touched: [],
       executed_slices: slices,
-      hint: 'this mission holds no resource set on this account: it accepts nothing there.',
-      resource_set_ids,
+      hint: 'this mission holds nothing on this account: it accepts nothing there.',
+      holding_ids,
       accepted_risks,
     };
   }
@@ -292,17 +358,17 @@ export function evaluateCallForResourceSets(input: {
         : [...decision.covered_risks, ...decision.missing_risks];
     for (const r of all) if (!touched.includes(r)) touched.push(r);
   }
-  const several = sets.length > 1;
+  const several = holdings.length > 1;
   const hintOf = (decision: (typeof refused)[number]['decision']): string =>
     decision.outcome === 'denied' ? decision.hint : '';
   const hint = !several
     ? firstRefusal.decision.hint
     : candidates.length === 1
-      ? `In ${resourceSetsLabel(candidates)} of this account, ${hintOf(firstRefusal.decision)}`
-      : `This call cannot be placed in one resource set of this account, so it is judged against ${resourceSetsLabel(
+      ? `In ${holdingsLabel(candidates)} of this account, ${hintOf(firstRefusal.decision)}`
+      : `This call cannot be placed in one holding of this account, so it is judged against ${holdingsLabel(
           candidates,
         )}: every risk it touches must be accepted in each. ${refused
-          .map(({ set, decision }) => `In ${resourceSetsLabel([set])}: ${hintOf(decision)}`)
+          .map(({ set, decision }) => `In ${holdingsLabel([set])}: ${hintOf(decision)}`)
           .join(' ')}`;
   return {
     kind: 'deny',
@@ -311,12 +377,12 @@ export function evaluateCallForResourceSets(input: {
     risks_touched: touched,
     executed_slices: slices,
     hint,
-    resource_set_ids,
+    holding_ids,
     accepted_risks,
     ...(several
       ? {
           missing_by_set: refused.map(({ set, decision }) => ({
-            resource_set_id: set.id,
+            holding_id: set.id,
             missing_risks: decision.outcome === 'denied' ? decision.missing_risks : [],
           })),
         }

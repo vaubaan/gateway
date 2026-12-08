@@ -1,6 +1,6 @@
 /**
  * Migration 0044 — every resource set is one environment (ADR
- * resource-set-is-one-environment-with-optional-future-resources). The sets migration
+ * a-plugin-declares-levels-labels-and-rule-names-on-its-paths). The sets migration
  * 0033 kept whole while they mixed environments are split by environment, as the next
  * edit split them, and the column goes. Stored versions are rewritten the same way.
  *
@@ -238,7 +238,12 @@ describe('resource sets mixing environments, before migration 0044', () => {
   }
 
   function migrate(): void {
-    runMigrations(db, loadMigrations(), clock);
+    // Up to 0047: 0048 renames the sets into holdings.
+    runMigrations(
+      db,
+      loadMigrations().filter((m) => m.version < 48),
+      clock,
+    );
   }
 
   function sets(mission: string, account: string): SetRow[] {

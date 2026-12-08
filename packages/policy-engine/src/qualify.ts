@@ -59,8 +59,8 @@ export function isAcceptableInEnv(
 }
 
 /**
- * Turn a non-env-qualified `RiskId` (e.g. `supabase.bulk-row-write`) into
- * its env-qualified form (`supabase[staging].bulk-row-write`) when the
+ * Turn a non-env-qualified `RiskId` (e.g. `stripe.refund-create`) into
+ * its env-qualified form (`stripe[live].refund-create`) when the
  * catalog entry declares the risk as env-scoped. Non-env-scoped entries
  * and null/empty envs return the input unchanged.
  *

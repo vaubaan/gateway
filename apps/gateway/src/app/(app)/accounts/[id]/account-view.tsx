@@ -97,13 +97,12 @@ import {
   type ShareContext,
 } from '@/server/shares';
 import type { AccountResourceRecord, GroupRecord } from '@/server/store';
-import { ownResourceEnv } from '@/server/store/resource-env';
 import type { ValidationStatus } from '@/server/telemetry';
 
 import { RemoveAccess, TransferOwnership } from './account-actions';
 import { AccountTitle } from './account-title';
 import { AccountNotRunning } from './not-served';
-import { AccountSettingsSection, DefaultEnvForm } from './account-edit-forms';
+import { AccountSettingsSection } from './account-edit-forms';
 import styles from '../accounts.styles';
 import { MS_PER_DAY } from '@vaubaan/shared/time';
 
@@ -117,7 +116,7 @@ const ACCESS_ANCHOR = 'who-has-access';
 const RESOURCES_SHOWN = 10;
 /** A person who has not signed in for this long is worth a word beside their name. */
 const QUIET_SIGN_IN_DAYS = 21;
-const ENV_LABEL_HTML_PATTERN = '[a-z][a-z0-9\\-]*';
+const LABEL_HTML_PATTERN = '[a-z0-9][a-z0-9_\\-]*';
 const MAX_NAME_LENGTH = 80;
 
 export interface AccountData {
@@ -279,7 +278,8 @@ function ResourceEditor({
 }) {
   const formId = `resource-${resource.id}`;
   const listKeys = editableMetadataKeys(resource.metadata);
-  const pluginSetsEnv = resource.envSource === 'plugin';
+  // The owner's own label, the one given here by hand (a service label is not edited).
+  const own = resource.labels.find((label) => label !== resource.serviceLabel) ?? '';
   return (
     <form method="post" action={action} className={styles.editor} data-testid="resource-editor">
       <input type="hidden" name="hidden_present" value="1" />
@@ -291,34 +291,32 @@ function ResourceEditor({
           maxLength={MAX_NAME_LENGTH}
         />
       </Field>
-      {pluginSetsEnv ? (
-        <Field label={ACCOUNT_WORDS.environment} hint="Set by the service; it is not edited here.">
+      {resource.serviceLabel !== null && (
+        <Field
+          label={ACCOUNT_WORDS.serviceLabel}
+          hint="Given by the service; it is not edited here."
+        >
           <span>
-            <EnvTag env={resource.env} />
+            <EnvTag env={resource.serviceLabel} />
           </span>
         </Field>
-      ) : (
-        <Field
-          label={ACCOUNT_WORDS.environment}
-          shape="lower-case letters, digits and dashes"
-          optional
-          htmlFor={`${formId}-env`}
-          hint={
-            resource.envSource === 'account-default'
-              ? `Empty: the resource carries the account's default, ${resource.env ?? ''}. A label set here wins over it.`
-              : 'A permission tied to an environment is refused on a resource without this label.'
-          }
-        >
-          <Input
-            id={`${formId}-env`}
-            name="env"
-            defaultValue={ownResourceEnv(resource) ?? ''}
-            placeholder="prod, staging…"
-            pattern={ENV_LABEL_HTML_PATTERN}
-            mono
-          />
-        </Field>
       )}
+      <Field
+        label={ACCOUNT_WORDS.label}
+        shape="lower-case letters, digits, dashes and underscores"
+        optional
+        htmlFor={`${formId}-label`}
+        hint="A label of your own: a mission that holds it reaches every resource that carries it, now and later."
+      >
+        <Input
+          id={`${formId}-label`}
+          name="label"
+          defaultValue={own}
+          placeholder="customer-a, staging…"
+          pattern={LABEL_HTML_PATTERN}
+          mono
+        />
+      </Field>
       {listKeys.map((key) => (
         <div key={key} className={styles.editorWide}>
           <Field
@@ -399,14 +397,14 @@ function RenameForm({
   );
 }
 
-/** A resource's environment, and where it comes from when it is the account's default. */
-function ResourceEnv({ resource }: { resource: AccountResourceRecord }) {
+/** The labels a resource carries now: the service's, then the owner's. */
+function ResourceLabels({ resource }: { resource: AccountResourceRecord }) {
+  if (resource.labels.length === 0) return <EnvTag env={null} />;
   return (
     <span>
-      <EnvTag env={resource.env} />
-      {resource.envSource === 'account-default' && (
-        <span className={shared.factNote}> {ACCOUNT_WORDS.fromDefault}</span>
-      )}
+      {resource.labels.map((label) => (
+        <EnvTag key={label} env={label} />
+      ))}
     </span>
   );
 }
@@ -422,8 +420,8 @@ function missionFacts(
   const reached = mission.resource_ids.flatMap((id) => refs.get(id) ?? []);
   const facts = [
     mission.creator.id === youId ? 'you' : mission.creator.label,
-    mission.future && reached.length === 0
-      ? 'resources found later on this account'
+    mission.labels.length > 0 && reached.length === 0
+      ? `everything labelled ${mission.labels.join(' or ')} on this account`
       : reached.length === 0
         ? 'no resource of this account'
         : reached.length <= 2
@@ -585,7 +583,8 @@ export function AccountView({
   const reachable = resources.filter(
     (resource) => resource.staleSince === null && !selfRefs.has(resource.ref),
   );
-  const showsEnvironment = resources.some((resource) => resource.env !== null) || data.envQualified;
+  const showsEnvironment =
+    resources.some((resource) => resource.labels.length > 0) || data.envQualified;
   // A mission reaches its lists only: a resource found later is written into them.
   const missionsOn = (resource: AccountResourceRecord) =>
     running.filter((mission) => mission.resource_ids.includes(resource.id)).length;
@@ -624,13 +623,13 @@ export function AccountView({
             id: 'environment',
             header: (
               <span className={shared.headWithDoc}>
-                {ACCOUNT_WORDS.environment}
+                {ACCOUNT_WORDS.label}
                 <DocHint to={DOC_PAGES.environmentLabels} testId="doc-link-environment-labels" />
               </span>
             ),
-            label: ACCOUNT_WORDS.environment,
+            label: ACCOUNT_WORDS.label,
             nowrap: true,
-            cell: (resource: AccountResourceRecord) => <ResourceEnv resource={resource} />,
+            cell: (resource: AccountResourceRecord) => <ResourceLabels resource={resource} />,
           } satisfies Column<AccountResourceRecord>,
         ]
       : []),
@@ -1006,13 +1005,6 @@ export function AccountView({
         }
         testId="account-resources"
       >
-        {!revoked && detail.default_env_choices.length > 0 && (
-          <DefaultEnvForm
-            action={`${base}/default-env`}
-            current={account.defaultEnv}
-            choices={detail.default_env_choices}
-          />
-        )}
         {resources.length === 0 ? (
           <Hint>
             Nothing found yet.

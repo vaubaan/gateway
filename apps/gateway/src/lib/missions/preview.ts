@@ -24,7 +24,8 @@ import { GATES } from '@vaubaan/shared/domain';
 
 // The file, not the barrel: `catalog-authority.ts` is pure and browser-safe, the barrel is not.
 import { uncoveredRisks } from '../authority/catalog-authority';
-import { isResolvable } from './catalog-view';
+import { ruleRefusal, ruleSentence } from '../labels/labels';
+import { isResolvable, type HeldLabel } from './catalog-view';
 import { EVERYTHING_I_HOLD, everythingIHold, expansionDigest } from './everything-i-hold';
 import {
   knownTrustLevels,
@@ -38,9 +39,10 @@ import type {
   DraftAccount,
   DraftPeriod,
   DraftPolicyEntry,
-  DraftResourceSet,
+  DraftHolding,
   DraftResources,
   IssuanceAccount,
+  IssuanceLabel,
   IssuanceResource,
   LeftOutEntry,
   MissionDraft,
@@ -48,7 +50,7 @@ import type {
   PreviewIssue,
   PreviewNotice,
   ResolvedDraftAccount,
-  ResourceSetPreview,
+  HoldingPreview,
   UnresolvableEntry,
 } from './model';
 import { draftSetsOf } from './model';
@@ -126,15 +128,11 @@ export function defaultResources(account: Pick<IssuanceAccount, 'resources'>): I
   return account.resources.filter((r) => !r.hidden && !r.stale && !r.self);
 }
 
-/**
- * The resources "all" enters into a mission: `defaultResources`, less the unlabelled
- * ones where the service needs a label (`needsEnvLabel`). What a form preselects.
- */
+/** The resources "all" enters into a mission, what a form preselects: `defaultResources`. */
 export function enterableResources(
-  account: Pick<IssuanceAccount, 'resources' | 'risks' | 'derives_env'>,
+  account: Pick<IssuanceAccount, 'resources'>,
 ): IssuanceResource[] {
-  const labelled = needsEnvLabel(account);
-  return defaultResources(account).filter((r) => !labelled || r.env !== null);
+  return defaultResources(account);
 }
 
 /** The "M" of "N of M resources": the default set plus hidden resources picked on purpose. */
@@ -155,9 +153,9 @@ function resolveResources(
   wanted: DraftResources,
   where: Where,
   elsewhere: ReadonlySet<string> = new Set(),
-  future = false,
+  labelled = false,
 ): ResourceResolution {
-  if (wanted.scope === 'all' || wanted.scope === 'account') {
+  if (wanted.scope === 'all') {
     return {
       selected: defaultResources(account).filter((r) => !elsewhere.has(r.id)),
       issues: [],
@@ -220,8 +218,8 @@ function resolveResources(
     for (const r of self) selected.delete(r.id);
   }
   const nothing = foreign.length === 0 && stale.length === 0 && self.length === 0;
-  // A set of future resources only may list none now.
-  if (selected.size === 0 && nothing && !future) {
+  // A holding that holds a label may name no item.
+  if (selected.size === 0 && nothing && !labelled) {
     issues.push({
       code: 'no-resource-selected',
       message: `Account "${account.display_name}" has no resource selected: the mission could touch nothing on it.`,
@@ -244,7 +242,7 @@ interface Where {
   readonly account_index: number;
   readonly account_id: string;
   /** The resource set of the account, when the account has several. */
-  readonly resource_set_index?: number;
+  readonly holding_index?: number;
 }
 
 function list(ids: readonly string[]): string {
@@ -270,8 +268,9 @@ interface Prefill {
 /** The prefill a draft names on an account, against the selected resources. */
 function resolvePrefill(
   account: IssuanceAccount,
-  draft: DraftResourceSet,
+  draft: DraftHolding,
   selected: readonly IssuanceResource[],
+  held: HeldLabel | null,
   where: Where,
 ): Prefill {
   const trustLevels = knownTrustLevels(account, draft.trust_levels);
@@ -279,7 +278,7 @@ function resolvePrefill(
   // The built-in `everything-i-hold` is computed here, against this selection (ADR
   // preset-everything-i-hold-expands-explicitly).
   if (draft.everything_i_hold === true) {
-    const lines = everythingIHold(account, selected).entries;
+    const lines = everythingIHold(account, selected, held).entries;
     return { everything: true, lines, left_out: [], trustLevels, issues };
   }
   // Trust levels naming nothing here: dropped beside explicit lines (they then only
@@ -294,7 +293,7 @@ function resolvePrefill(
       ...where,
     });
   }
-  const written = prefillOfTrustLevels(account, trustLevels, selected);
+  const written = prefillOfTrustLevels(account, trustLevels, selected, held);
   const lines = written.lines.map(({ risk_id, quota, rate_limit, gate }): MissionPolicyEntry => ({
     risk_id,
     quota,
@@ -321,6 +320,8 @@ interface LineBuckets {
 interface ClassifyInput {
   readonly account: IssuanceAccount;
   readonly selected: readonly IssuanceResource[];
+  /** The label the holding holds, as resolvability reads it. */
+  readonly held: HeldLabel | null;
   /** The prefill writes the policy: what the creator does not hold or cannot resolve is left out. */
   readonly prefillOnly: boolean;
   /** The budget and gate a line that gives none takes. */
@@ -333,7 +334,7 @@ interface ClassifyInput {
  * no budget, invalid budget — otherwise it passes.
  */
 function classifyLines(lines: readonly DraftPolicyEntry[], input: ClassifyInput): LineBuckets {
-  const { account, selected, prefillOnly, defaultsOf } = input;
+  const { account, selected, held, prefillOnly, defaultsOf } = input;
   const catalog = new Map(account.risks.map((r) => [r.risk_id, r]));
   // Monotonicity (spec §3.1): the lines the creator's authority does not cover.
   const outside = new Set(
@@ -371,7 +372,7 @@ function classifyLines(lines: readonly DraftPolicyEntry[], input: ClassifyInput)
       } else buckets.exceeds.push(line.risk_id);
       continue;
     }
-    if (!isResolvable(risk, account, selected)) {
+    if (!isResolvable(risk, account, selected, held)) {
       if (prefillOnly) {
         buckets.leftOut.push({ risk_id: line.risk_id, reason: 'unresolvable-env', env: risk.env });
       } else buckets.unresolvable.push({ risk_id: line.risk_id, env: risk.env ?? '' });
@@ -429,7 +430,7 @@ function issuesOf(
     const envs = [...new Set(unresolvable.map((u) => u.env))];
     issues.push({
       code: 'unresolvable-env',
-      message: `No selected resource of "${name}" is labelled ${list(
+      message: `Nothing "${name}" holds carries ${list(
         envs.map((e) => `"${e}"`),
       )}, so these entries could never be touched: ${list(unresolvable.map((u) => u.risk_id))}.`,
       risk_ids: unresolvable.map((u) => u.risk_id),
@@ -480,11 +481,9 @@ export function envNotices(
   const scopedIds = new Set(envScoped.map((r) => r.risk_id));
   const accepted = passes.map((p) => p.risk_id).filter((id) => scopedIds.has(id));
   const name = account.display_name;
-  const consequence = `${account.service_label} risks that depend on the environment can never be touched there: a call that touches one is refused (risk-not-accepted), whatever the mission accepts${
+  const consequence = `${account.service_label} risks that depend on a label of the service (${list(envs)}) can never be touched there: a call that touches one is refused (risk-not-accepted), whatever the mission accepts${
     accepted.length > 0 ? ` — including ${list(accepted)}` : ''
-  }.`;
-  const remedy = `Label the resource on the account's page (${list(envs)}) or leave it out.`;
-  const unlabelledRemedy = `Label the resource on the account's page (${list(envs)}), give the account a default environment for its unlabelled resources, or leave it out.`;
+  }. Only the service gives those labels.`;
 
   const notices: PreviewNotice[] = [];
   const called = (r: (typeof selected)[number]): string => r.display_name || r.ref;
@@ -492,7 +491,7 @@ export function envNotices(
   if (unlabelled.length > 0) {
     notices.push({
       code: 'resource-without-env',
-      message: `No environment label on ${list(unlabelled.map(called))} ("${name}"). ${consequence} ${unlabelledRemedy}`,
+      message: `No label of the service on ${list(unlabelled.map(called))} ("${name}"). ${consequence}`,
       resource_refs: unlabelled.map((r) => r.ref),
       risk_ids: accepted,
       ...where,
@@ -502,7 +501,7 @@ export function envNotices(
   if (foreign.length > 0) {
     notices.push({
       code: 'resource-env-not-in-catalog',
-      message: `${list(foreign.map((r) => `${called(r)} (labelled "${r.env}")`))} on "${name}": no ${account.service_label} risk is acceptable in that environment. ${consequence} ${remedy}`,
+      message: `${list(foreign.map((r) => `${called(r)} (labelled "${r.env}")`))} on "${name}": no ${account.service_label} risk is acceptable there. ${consequence}`,
       resource_refs: foreign.map((r) => r.ref),
       risk_ids: accepted,
       ...where,
@@ -525,11 +524,13 @@ export function checkPolicyLines(
   selected: readonly IssuanceResource[],
   lines: readonly MissionPolicyEntry[],
   index = 0,
+  held: HeldLabel | null = null,
 ): { readonly passes: readonly MissionPolicyEntry[]; readonly issues: readonly PreviewIssue[] } {
   const where: Where = { account_index: index, account_id: account.id };
   const buckets = classifyLines(lines, {
     account,
     selected,
+    held,
     prefillOnly: false,
     defaultsOf: () => null,
   });
@@ -579,28 +580,53 @@ export function everythingNotice(
   };
 }
 
-/** What one set of an account yields, with the issues and notices about it. */
+/** What one holding of an account yields, with the issues and notices about it. */
 interface SetOutcome {
-  readonly preview: ResourceSetPreview;
+  readonly preview: HoldingPreview;
   readonly resourcesTotal: number;
   readonly issues: PreviewIssue[];
   readonly notices: PreviewNotice[];
 }
 
 /**
- * One set of an account after normalization: its draft as `resource_sets` gives it —
- * an explicit selection, `future`, the policy lines that apply in its environment, and
- * `env` when it lists no resource — and the resources that selection resolved to.
- * Previewing the normalized draft again yields the same sets (`normalizeDraft`).
+ * One holding of an account after normalization: its draft as `holdings` gives it — an
+ * explicit list of named items and the label it holds — and the items that list
+ * resolved to. Previewing the normalized draft again yields the same holdings
+ * (`normalizeDraft`).
  */
 interface NormalSet {
-  readonly draft: DraftResourceSet;
+  readonly draft: DraftHolding;
   readonly resources: ResourceResolution;
-  /** One of several sets a legacy selection was split into (`splitByEnvironment`). */
-  readonly split?: true;
+  /** The label it holds, as the account has it; `null` for none or an unknown one. */
+  readonly label: IssuanceLabel | null;
 }
 
-/** One set of a draft account, on the resources it was given. */
+/** The label of a holding as resolvability reads it (`isResolvable`). */
+function heldLabelOf(label: IssuanceLabel | null): HeldLabel | null {
+  return label === null
+    ? null
+    : { name: label.name, service: label.kind === 'service', on_path: label.on_path };
+}
+
+/**
+ * What a holding reaches now: its named items and the live items carrying its label
+ * (every live item when the label is read on the path: the call names it). Resolved
+ * again at each call; this is what the page shows.
+ */
+function reachedBy(
+  account: IssuanceAccount,
+  named: readonly IssuanceResource[],
+  label: IssuanceLabel | null,
+): IssuanceResource[] {
+  const ids = new Set(named.map((r) => r.id));
+  return account.resources.filter(
+    (r) =>
+      ids.has(r.id) ||
+      (label !== null && !r.stale && !r.self && (label.on_path || r.labels.includes(label.name))),
+  );
+}
+
+/** One holding of a draft account, on the items it names and the label it holds. */
 function previewSet(
   account: IssuanceAccount,
   set: NormalSet,
@@ -608,16 +634,18 @@ function previewSet(
   where: Where,
 ): SetOutcome {
   const { draft, resources } = set;
-  // Several sets: each sentence names its set beside the account ("acme — resource set 2").
+  // Several holdings: each sentence names its holding beside the account ("acme — holding 2").
   const named =
-    where.resource_set_index === undefined
+    where.holding_index === undefined
       ? account
-      : { ...account, display_name: `${account.display_name} — resource set ${index + 1}` };
-  const prefill = resolvePrefill(named, draft, resources.selected, where);
+      : { ...account, display_name: `${account.display_name} — holding ${index + 1}` };
+  const held = heldLabelOf(set.label);
+  const reached = reachedBy(account, resources.selected, set.label);
+  const prefill = resolvePrefill(named, draft, reached, held, where);
 
   // A draft with explicit lines accepts exactly those; a draft without writes
   // its policy from `everything-i-hold` or its trust levels, bounded by what the
-  // creator holds and by what the selected resources can resolve.
+  // creator holds and by what the holding can resolve.
   const explicit = draft.policy ?? [];
   const prefillOnly = explicit.length === 0 && (prefill.everything || prefill.lines.length > 0);
   const lines: readonly DraftPolicyEntry[] = prefillOnly ? prefill.lines : explicit;
@@ -628,18 +656,13 @@ function previewSet(
   );
   const buckets = classifyLines(lines, {
     account,
-    selected: resources.selected,
+    selected: reached,
+    held,
     prefillOnly,
     defaultsOf: (risk) => fills.get(risk.risk_id) ?? null,
   });
 
-  const env = envOfSet(account, set, named, where);
-  const issues = [
-    ...resources.issues,
-    ...env.issues,
-    ...prefill.issues,
-    ...issuesOf(buckets, named, where),
-  ];
+  const issues = [...resources.issues, ...prefill.issues, ...issuesOf(buckets, named, where)];
   if (lines.length === 0 || (prefillOnly && buckets.passes.length === 0)) {
     issues.push({
       code: 'no-accepted-risk',
@@ -653,8 +676,8 @@ function previewSet(
       index,
       id: draft.id ?? null,
       resources: resources.selected,
-      future: draft.future === true,
-      env: env.env,
+      label: set.label?.name ?? null,
+      reached,
       everything_i_hold: prefill.everything,
       passes: buckets.passes,
       exceeds: buckets.exceeds,
@@ -668,163 +691,59 @@ function previewSet(
     issues,
     notices: [
       ...(prefill.everything ? [everythingNotice(named, buckets.passes, where)] : []),
-      ...envNotices(named, resources.selected, buckets.passes, where),
+      ...(held === null ? envNotices(named, resources.selected, buckets.passes, where) : []),
     ],
   };
 }
 
 /**
- * True when a resource of this account must carry an environment label to enter a
- * set: its catalog has env-qualified risks and the plugin does not read the environment
- * from the call itself (ADR resource-set-is-one-environment-with-optional-future-resources).
+ * True when a qualified risk of this account reads its label on the items rather than
+ * on the call: its catalog has qualified risks and the plugin reads no label on the
+ * path. The cards then show each item's service label.
  */
 export function needsEnvLabel(account: Pick<IssuanceAccount, 'risks' | 'derives_env'>): boolean {
   return !account.derives_env && account.risks.some((r) => r.env !== null);
 }
 
+/** True when a holding takes "the rest" of the account: every item no other holding names. */
+function takesTheRest(set: DraftHolding): boolean {
+  const hasLabel = set.label !== undefined && set.label !== null;
+  return (set.resources?.scope ?? (hasLabel ? 'selected' : 'all')) === 'all';
+}
+
 /**
- * The environment of one set — the label every resource carries, else the one the
- * draft gave, else the one it takes when empty — and why it cannot be stored: resources
- * of several environments (`resource-set-mixed-env`), or no label where the service
- * needs one (`resource-unlabelled`).
+ * The rules of the account the holdings break: every rule two labels of which they hold,
+ * by label or through the labels their named items carry (spec §0 "Rule"). Pure.
  */
-function envOfSet(
+function ruleIssues(
   account: IssuanceAccount,
-  set: NormalSet,
-  named: Pick<IssuanceAccount, 'display_name'>,
+  sets: readonly NormalSet[],
   where: Where,
-): { readonly env: string | null; readonly issues: PreviewIssue[] } {
-  const envs = new Set(set.resources.selected.map((r) => r.env));
-  if (set.draft.env !== undefined) envs.add(set.draft.env);
-  const issues: PreviewIssue[] = [];
-  if (envs.size > 1) {
-    const labels = [...envs].map((e) => (e === null ? 'no label' : `"${e}"`));
-    issues.push({
-      code: 'resource-set-mixed-env',
-      message: `"${named.display_name}" mixes environments (${list(labels)}): a resource set holds the resources of one environment. Split it into one set per environment.`,
-      resource_refs: set.resources.selected.map((r) => r.ref),
-      ...where,
-    });
+): PreviewIssue[] {
+  const held = new Set<string>();
+  for (const set of sets) {
+    if (set.label) held.add(set.label.name);
+    for (const item of set.resources.selected) for (const name of item.labels) held.add(name);
   }
-  const [first = null] = envs;
-  const env = envs.size > 1 ? null : first;
-  const unlabelled = set.resources.selected.filter((r) => r.env === null);
-  const futureOnly = set.draft.future === true && set.resources.selected.length === 0;
-  if (
-    needsEnvLabel(account) &&
-    envs.size <= 1 &&
-    env === null &&
-    (unlabelled.length > 0 || futureOnly)
-  ) {
-    issues.push({
-      code: 'resource-unlabelled',
-      message:
-        unlabelled.length > 0
-          ? `No environment label on ${list(unlabelled.map((r) => r.display_name || r.ref))} ("${named.display_name}"): ${account.service_label} has permissions that depend on the environment, so a resource enters a mission only once labelled. Label it on the account's page, give the account a default environment, or leave it out.`
-          : `"${named.display_name}" takes future resources without an environment: ${account.service_label} has permissions that depend on the environment. Name the environment of the set.`,
-      resource_refs: unlabelled.map((r) => r.ref),
-      ...where,
-    });
-  }
-  return { env, issues };
-}
-
-/** The environment a risk id is qualified with (`supabase[prod].row-write` → `prod`), or `null`. */
-function qualifiedEnvOf(riskId: RiskId): string | null {
-  return /^[^.[]+\[([^\]]+)\]\./.exec(riskId)?.[1] ?? null;
-}
-
-/**
- * The lines of `policy` that apply in `env`: every unqualified line, and the lines
- * qualified with `env`. A line qualified with an environment no set of the split holds
- * stays in the first set, where it is reported `unresolvable-env`.
- */
-function linesForEnv(
-  policy: readonly DraftPolicyEntry[] | undefined,
-  env: string | null,
-  envs: readonly (string | null)[],
-  first: boolean,
-): readonly DraftPolicyEntry[] | undefined {
-  if (policy === undefined) return undefined;
-  return policy.filter((line) => {
-    const qualified = qualifiedEnvOf(line.risk_id);
-    if (qualified === null || qualified === env) return true;
-    return first && !envs.includes(qualified);
-  });
-}
-
-/** The resources grouped by environment, in the account's own order. */
-function byEnvironment(
-  resources: readonly IssuanceResource[],
-): Map<string | null, IssuanceResource[]> {
-  const groups = new Map<string | null, IssuanceResource[]>();
-  for (const r of resources) groups.set(r.env, [...(groups.get(r.env) ?? []), r]);
-  return groups;
-}
-
-/** True when a set takes "the rest" of the account: every resource no other set selects. */
-function takesTheRest(set: DraftResourceSet): boolean {
-  const scope = set.resources?.scope ?? 'all';
-  return scope === 'all' || scope === 'account';
-}
-
-/**
- * One draft set split into one set per environment of its resources, each with the
- * policy lines that apply in its environment, as an explicit selection; the first keeps
- * the draft's `id` and what the selection named that resolved to nothing (reported
- * again when the normalized draft is previewed). `env` is written only on a set that
- * lists no resource.
- */
-function splitByEnvironment(
-  set: DraftResourceSet,
-  resolution: ResourceResolution,
-  future: boolean,
-  emptyEnv: string | null,
-): NormalSet[] {
-  const { id, policy, resources: wanted, env: _env, future: _future, ...rest } = set;
-  const resolvedIds = new Set(resolution.selected.map((r) => r.id));
-  const resolvedRefs = new Set(resolution.selected.map((r) => r.ref));
-  const leftoverIds =
-    wanted?.scope === 'selected'
-      ? (wanted.resource_ids ?? []).filter((r) => !resolvedIds.has(r))
-      : [];
-  const leftoverRefs =
-    wanted?.scope === 'selected'
-      ? (wanted.resource_refs ?? []).filter((r) => !resolvedRefs.has(r))
-      : [];
-  const groups = byEnvironment(resolution.selected);
-  const envs: (string | null)[] = groups.size === 0 ? [emptyEnv] : [...groups.keys()];
-  return envs.map((env, i): NormalSet => {
-    const members = groups.get(env) ?? [];
-    const lines = envs.length > 1 ? linesForEnv(policy, env, envs, i === 0) : policy;
-    const ids = members.map((r) => r.id);
-    return {
-      draft: {
-        ...(i === 0 && id !== undefined ? { id } : {}),
-        resources: {
-          scope: 'selected',
-          resource_ids: i === 0 ? [...ids, ...leftoverIds] : ids,
-          ...(i === 0 && leftoverRefs.length > 0 ? { resource_refs: leftoverRefs } : {}),
-        },
-        future,
-        ...(members.length === 0 ? { env } : {}),
-        ...rest,
-        ...(lines !== undefined ? { policy: lines } : {}),
+  return account.rules.flatMap((rule): PreviewIssue[] => {
+    const together = rule.labels.filter((name) => held.has(name));
+    if (together.length < 2) return [];
+    const sentence = ruleSentence(together, account.labels);
+    return [
+      {
+        code: 'rule-broken',
+        message: ruleRefusal(account.display_name, { ruleId: '', held: together, sentence }),
+        ...where,
       },
-      resources: { selected: members, issues: i === 0 ? resolution.issues : [] },
-      ...(envs.length > 1 ? { split: true as const } : {}),
-    };
+    ];
   });
 }
 
 /**
- * The sets of an account as they would be stored (risk model §4.7; ADR
- * resource-set-is-one-environment-with-optional-future-resources): the explicit
- * selections first, each resource in one set only; then the one set that takes the
- * rest (`all`, `account`), if any. A legacy selection — the flat shape, `all`,
- * `account` — is split by environment (a resource without a label left out of the
- * rest where the service needs one); a set given in `resource_sets` with `selected` is
- * kept whole, and refused if it mixes environments.
+ * The holdings of an account as they would be stored (risk model §4.7): the explicit
+ * lists first, each item named in one holding only; then the one holding that takes the
+ * rest (`all`), if any. A label is held by one holding only and must be one of the
+ * account's; the holdings together break no rule of the account.
  */
 function normalizeSets(
   account: IssuanceAccount,
@@ -836,23 +755,35 @@ function normalizeSets(
   readonly notices: PreviewNotice[];
 } {
   const sets = draftSetsOf(draft);
-  const flat = draft.resource_sets === undefined;
   const several = sets.length > 1;
-  const whereOf = (index: number): Where =>
-    several ? { ...where, resource_set_index: index } : where;
+  const whereOf = (index: number): Where => (several ? { ...where, holding_index: index } : where);
+  const issues: PreviewIssue[] = [];
+  const labelOf = (set: DraftHolding, index: number): IssuanceLabel | null => {
+    if (set.label === undefined || set.label === null) return null;
+    const found = account.labels.find((l) => l.name === set.label);
+    if (!found) {
+      issues.push({
+        code: 'unknown-label',
+        message: `"${account.display_name}" has no label "${set.label}" (its labels: ${
+          list(account.labels.map((l) => l.name)) || 'none'
+        }).`,
+        ...whereOf(index),
+      });
+    }
+    return found ?? null;
+  };
+  const labels = sets.map(labelOf);
   const explicit = sets.map((set, index) =>
     takesTheRest(set)
       ? null
       : resolveResources(
           account,
-          set.resources ?? { scope: 'all' },
+          set.resources ?? { scope: 'selected', resource_ids: [] },
           whereOf(index),
           new Set(),
-          set.future === true,
+          labels[index] !== null,
         ),
   );
-  const issues: PreviewIssue[] = [];
-  const notices: PreviewNotice[] = [];
   const owner = new Map<string, number>();
   const twice = new Set<string>();
   explicit.forEach((resolution, index) => {
@@ -866,8 +797,19 @@ function normalizeSets(
       code: 'resource-sets-overlap',
       message: `On "${account.display_name}", ${[...twice].join(', ')} ${
         twice.size === 1 ? 'is' : 'are'
-      } in two resource sets: a resource belongs to one set only.`,
+      } named in two holdings: an item is named in one holding only.`,
       resource_refs: [...twice],
+      ...where,
+    });
+  }
+  const heldNames = labels.flatMap((label) => (label === null ? [] : [label.name]));
+  const heldTwice = [...new Set(heldNames.filter((name, i) => heldNames.indexOf(name) !== i))];
+  if (heldTwice.length > 0) {
+    issues.push({
+      code: 'resource-sets-overlap',
+      message: `On "${account.display_name}", ${list(heldTwice.map((n) => `"${n}"`))} ${
+        heldTwice.length === 1 ? 'is' : 'are'
+      } held by two holdings: a label is held by one holding only.`,
       ...where,
     });
   }
@@ -875,110 +817,66 @@ function normalizeSets(
   if (rest.length > 1) {
     issues.push({
       code: 'resource-sets-overlap',
-      message: `On "${account.display_name}", ${rest.length} resource sets take every resource no other set selects ("All resources" or "The whole account"): only one set may.`,
+      message: `On "${account.display_name}", ${rest.length} holdings take every item no other holding names ("All resources"): only one may.`,
       ...where,
     });
   }
   const elsewhere = new Set(owner.keys());
-  const normal = sets.flatMap((set, index): NormalSet[] => {
-    const given = explicit[index];
-    if (given) {
-      // A set of `resource_sets` is kept whole: mixing environments is its issue.
-      if (!flat) return [{ draft: set, resources: given }];
-      return byEnvironment(given.selected).size > 1
-        ? splitByEnvironment(set, given, set.future === true, set.env ?? null)
-        : [{ draft: set, resources: given }];
-    }
-    const legacyFuture = set.resources?.scope === 'account';
-    const future = set.future ?? legacyFuture;
-    let resolution = resolveResources(
-      account,
-      set.resources ?? { scope: 'all' },
-      whereOf(index),
-      elsewhere,
-    );
-    if (needsEnvLabel(account)) {
-      const unlabelled = resolution.selected.filter((r) => r.env === null);
-      if (unlabelled.length > 0) {
-        notices.push({
-          code: 'unlabelled-resources-left-out',
-          message: `Left out on "${account.display_name}", without an environment label: ${list(
-            unlabelled.map((r) => r.display_name || r.ref),
-          )}. ${account.service_label} has permissions that depend on the environment, so a resource enters a mission only once labelled.`,
-          resource_refs: unlabelled.map((r) => r.ref),
-          risk_ids: [],
-          ...whereOf(index),
-        });
-        resolution = { ...resolution, selected: resolution.selected.filter((r) => r.env !== null) };
-      }
-    }
-    // A set of future resources only takes the environment later resources inherit.
-    const emptyEnv = set.env !== undefined ? set.env : future ? account.default_env : null;
-    return splitByEnvironment(set, resolution, future, emptyEnv);
+  const normal = sets.map((set, index): NormalSet => {
+    const label = labels[index] ?? null;
+    const given =
+      explicit[index] ??
+      resolveResources(account, { scope: 'all' }, whereOf(index), elsewhere, label !== null);
+    const { id, resources: wanted, label: _label, ...rest } = set;
+    const ids = given.selected.map((r) => r.id);
+    const resolvedIds = new Set(ids);
+    const resolvedRefs = new Set(given.selected.map((r) => r.ref));
+    // What the list named that resolved to nothing stays, reported again on a new preview.
+    const leftoverIds =
+      wanted?.scope === 'selected'
+        ? (wanted.resource_ids ?? []).filter((r) => !resolvedIds.has(r))
+        : [];
+    const leftoverRefs =
+      wanted?.scope === 'selected'
+        ? (wanted.resource_refs ?? []).filter((r) => !resolvedRefs.has(r))
+        : [];
+    return {
+      draft: {
+        ...(id !== undefined ? { id } : {}),
+        resources: {
+          scope: 'selected',
+          resource_ids: [...ids, ...leftoverIds],
+          ...(leftoverRefs.length > 0 ? { resource_refs: leftoverRefs } : {}),
+        },
+        ...(set.label !== undefined && set.label !== null ? { label: set.label } : {}),
+        ...rest,
+      },
+      resources: given,
+      label,
+    };
   });
-  if (normal.length > sets.length) {
-    notices.push({
-      code: 'split-by-environment',
-      message: `"${account.display_name}" is given as ${normal.length} resource sets, one per environment, each with the permissions that apply there: a resource set holds the resources of one environment.`,
-      resource_refs: [],
-      risk_ids: [],
-      ...where,
-    });
-  }
-  const futureEnvs = new Map<string | null, number>();
-  for (const set of normal) {
-    if (set.draft.future !== true) continue;
-    const env = set.resources.selected[0]?.env ?? set.draft.env ?? null;
-    futureEnvs.set(env, (futureEnvs.get(env) ?? 0) + 1);
-  }
-  for (const [env, count] of futureEnvs) {
-    if (count < 2) continue;
-    issues.push({
-      code: 'resource-sets-overlap',
-      message: `On "${account.display_name}", ${count} resource sets take the future resources of ${
-        env === null ? 'no environment' : `"${env}"`
-      }: only one set may, so a new resource knows where it goes.`,
-      ...where,
-    });
-  }
-  return { sets: normal, issues, notices };
+  issues.push(...ruleIssues(account, normal, where));
+  return { sets: normal, issues, notices: [] };
 }
 
-/** Each set previewed at its place: "resource set N" only when there are several. */
+/** Each holding previewed at its place: "holding N" only when there are several. */
 function previewSets(account: IssuanceAccount, sets: readonly NormalSet[], where: Where) {
   const several = sets.length > 1;
   return sets.map((set, index) =>
-    previewSet(account, set, index, several ? { ...where, resource_set_index: index } : where),
+    previewSet(account, set, index, several ? { ...where, holding_index: index } : where),
   );
 }
 
-/**
- * The normalized sets of an account and what each yields. A set a split made that
- * accepts nothing, and is refused for that alone (`no-accepted-risk`), is dropped while
- * another set of the split accepts something: the lines of a legacy draft apply to some
- * environments only (a macro-action of prod risks), and its other environments are left
- * out rather than refusing the draft. Any other issue keeps the set, so nothing is
- * narrowed silently.
- */
-function settledSets(
-  account: IssuanceAccount,
-  draft: DraftAccount,
-  where: Where,
-): { readonly normalized: ReturnType<typeof normalizeSets>; readonly outcomes: SetOutcome[] } {
-  const normalized = normalizeSets(account, draft, where);
-  const outcomes = previewSets(account, normalized.sets, where);
-  const idle = (o: SetOutcome): boolean =>
-    o.preview.passes.length === 0 && o.issues.every((i) => i.code === 'no-accepted-risk');
-  if (!outcomes.some((o) => !idle(o))) return { normalized, outcomes };
-  const kept = normalized.sets.filter((set, i) => {
-    const outcome = outcomes[i];
-    return !(set.split === true && outcome !== undefined && idle(outcome));
-  });
-  if (kept.length === normalized.sets.length) return { normalized, outcomes };
-  return {
-    normalized: { ...normalized, sets: kept },
-    outcomes: previewSets(account, kept, where),
-  };
+/** True when an account line gives `holdings` and, beside them, fields of its own. */
+function mixesHoldings(draft: DraftAccount): boolean {
+  return (
+    draft.holdings !== undefined &&
+    (draft.resources !== undefined ||
+      draft.label !== undefined ||
+      draft.policy !== undefined ||
+      draft.trust_levels !== undefined ||
+      draft.everything_i_hold !== undefined)
+  );
 }
 
 /** One account of a draft against the creator's authority on it. */
@@ -989,29 +887,22 @@ export function previewAccount(
 ): AccountOutcome {
   const where: Where = { account_index: index, account_id: account.id };
   const issues: PreviewIssue[] = [];
-  const mixed =
-    draft.resource_sets !== undefined &&
-    (draft.resources !== undefined ||
-      draft.future !== undefined ||
-      draft.env !== undefined ||
-      draft.policy !== undefined ||
-      draft.trust_levels !== undefined ||
-      draft.everything_i_hold !== undefined);
-  if (mixed) {
+  if (mixesHoldings(draft)) {
     issues.push({
       code: 'resource-sets-mixed',
-      message: `Account "${account.display_name}" gives resource_sets and, beside them, its own resources, policy, trust_levels or everything_i_hold: give each set its own, and nothing beside them.`,
+      message: `Account "${account.display_name}" gives holdings and, beside them, its own resources, label, policy, trust_levels or everything_i_hold: give each holding its own, and nothing beside them.`,
       ...where,
     });
   }
   if (draftSetsOf(draft).length === 0) {
     issues.push({
       code: 'no-resource-selected',
-      message: `Account "${account.display_name}" has no resource set: the mission could touch nothing on it.`,
+      message: `Account "${account.display_name}" has no holding: the mission could touch nothing on it.`,
       ...where,
     });
   }
-  const { normalized, outcomes } = settledSets(account, draft, where);
+  const normalized = normalizeSets(account, draft, where);
+  const outcomes = previewSets(account, normalized.sets, where);
   issues.push(...normalized.issues);
   const previews = outcomes.map((o) => o.preview);
   const resources = account.resources.filter((r) =>
@@ -1024,7 +915,7 @@ export function previewAccount(
       service: account.service,
       display_name: account.display_name,
       resources,
-      future: previews.some((set) => set.future),
+      labels: previews.flatMap((set) => (set.label === null ? [] : [set.label])),
       resources_total: resourcesTotal(account, resources),
       everything_i_hold: previews.some((set) => set.everything_i_hold),
       passes: previews.flatMap((set) => set.passes),
@@ -1034,7 +925,7 @@ export function previewAccount(
       missing_budget: [...new Set(previews.flatMap((set) => set.missing_budget))],
       left_out: previews.flatMap((set) => set.left_out),
       trust_levels: first?.trust_levels ?? {},
-      resource_sets: previews,
+      holdings: previews,
     },
     issues: [...issues, ...outcomes.flatMap((o) => o.issues)],
     notices: [...normalized.notices, ...outcomes.flatMap((o) => o.notices)],
@@ -1042,11 +933,11 @@ export function previewAccount(
 }
 
 /**
- * The draft with every account the context knows given as `resource_sets` of one
- * environment each — what `previewDraft` stores — and the notices the normalization
- * gave. An account that gives `resource_sets` beside its own fields is left as it is
- * (`resource-sets-mixed`). The edit's judgement reads the normalized draft, so that its
- * draft sets and the preview's sets are the same list.
+ * The draft with every account the context knows given as `holdings`, each an explicit
+ * list and its label — what `previewDraft` stores. An account that gives `holdings`
+ * beside its own fields is left as it is (`resource-sets-mixed`). The edit's judgement
+ * reads the normalized draft, so that its draft holdings and the preview's are the same
+ * list.
  */
 export function normalizeDraft(
   context: PreviewContext,
@@ -1055,22 +946,13 @@ export function normalizeDraft(
   const notices: PreviewNotice[] = [];
   const accounts = draft.accounts.map((line, index): DraftAccount => {
     const found = findAccount(context, line, index);
-    if ('issue' in found) return line;
-    const mixed =
-      line.resource_sets !== undefined &&
-      (line.resources !== undefined ||
-        line.future !== undefined ||
-        line.env !== undefined ||
-        line.policy !== undefined ||
-        line.trust_levels !== undefined ||
-        line.everything_i_hold !== undefined);
-    if (mixed) return line;
+    if ('issue' in found || mixesHoldings(line)) return line;
     const where: Where = { account_index: index, account_id: found.account.id };
-    const { normalized } = settledSets(found.account, line, where);
+    const normalized = normalizeSets(found.account, line, where);
     notices.push(...normalized.notices);
     return {
       account_id: found.account.id,
-      resource_sets: normalized.sets.map((set) => set.draft),
+      holdings: normalized.sets.map((set) => set.draft),
     };
   });
   return { draft: { ...draft, accounts }, notices };
@@ -1211,11 +1093,10 @@ export function previewDraft(context: PreviewContext, draft: MissionDraft): Miss
 
   const resolved: ResolvedDraftAccount[] = previews.map((p) => ({
     account_id: p.account_id,
-    resource_sets: p.resource_sets.map((set) => ({
+    holdings: p.holdings.map((set) => ({
       ...(set.id !== null ? { id: set.id } : {}),
       resources: { scope: 'selected', resource_ids: set.resources.map((r) => r.id) },
-      future: set.future,
-      env: set.env,
+      label: set.label,
       everything_i_hold: set.everything_i_hold,
       policy: set.passes,
       trust_levels: set.trust_levels,

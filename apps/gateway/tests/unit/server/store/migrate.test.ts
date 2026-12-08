@@ -442,7 +442,12 @@ describe('migration 0029: a mission connection is partitioned into resource sets
   it('starts the trust-raise count of every stored trust level at the upgrade', () => {
     seedAtVersion28();
     const before = new Date().toISOString();
-    runMigrations(db, loadMigrations(DEFAULT_MIGRATIONS_DIR), clock);
+    // Up to 0047: 0048 renames the sets into holdings.
+    runMigrations(
+      db,
+      loadMigrations(DEFAULT_MIGRATIONS_DIR).filter((m) => m.version < 48),
+      clock,
+    );
     const marks = db
       .prepare(
         'SELECT mission_id, resource_set_id, macro_action_id, level_changed_at, snoozed_at FROM mission_trust_marks',

@@ -22,9 +22,9 @@ import type { Store } from '../store';
 import { systemClock, type Clock } from '../store/clock';
 import { CredentialBroker } from './credentials';
 import { DiscoveryAfterCall } from './discovery-after-call';
-import { FutureResources } from './future-resources';
 import { AccountRefresher, type RefreshTimers } from './account-refresh';
 import { createAccountHandlers, type AccountHandlers } from './handlers';
+import { createLabelHandlers, type LabelHandlers } from './label-handlers';
 import { OAuth2Clients } from './oauth2-clients';
 import { productionAttestationKit } from './attestation-kit';
 import { OAuthBrokers } from './oauth-broker';
@@ -73,19 +73,14 @@ export interface AccountsModule {
   /** Decrypted credentials and their refresh — the hook the execution door calls. */
   readonly credentials: CredentialBroker;
   readonly notices: NoticeStore;
-  readonly handlers: AccountHandlers;
+  /** The form handlers of `handlers.ts`, and the JSON ones of labels and rules (`label-handlers.ts`). */
+  readonly handlers: AccountHandlers & LabelHandlers;
   /**
    * Runs an account's discovery after a call that created one of its
    * resources (ADR created-resources-join-the-mission): the execution door's
    * hook, stopped by `root.close()`.
    */
   readonly discoveryAfterCall: DiscoveryAfterCall;
-  /**
-   * Joins and leaves of the running missions' future resources after a discovery, a
-   * relabel or a resource a call created (ADR
-   * resource-set-is-one-environment-with-optional-future-resources).
-   */
-  readonly futureResources: FutureResources;
   /**
    * The automatic refresh of the accounts: hourly, and on a page that shows one stale
    * (`accounts.refresh_interval`); `start()` by the root.
@@ -142,13 +137,6 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     logger,
     notifications: deps.notifications,
   });
-  const futureResources = new FutureResources({
-    store: deps.store,
-    audit: deps.store.auditWriter,
-    selfResources: deps.config.selfResources,
-    logger,
-    clock,
-  });
   const service = new AccountService({
     store: deps.store,
     registry: deps.registry,
@@ -164,7 +152,6 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     clock,
     logger,
     ceilings: deps.ceilings,
-    futureResources,
     groupNames: deps.groupNames,
     notServed: deps.notServed ?? new Map(),
   });
@@ -178,7 +165,7 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     intervalMs: deps.config.accounts.refreshIntervalSeconds * 1000,
     timers: deps.refreshTimers,
   });
-  const handlers = createAccountHandlers({
+  const formHandlers = createAccountHandlers({
     publicUrl: deps.config.publicUrl,
     installed,
     authenticator: deps.authenticator,
@@ -205,6 +192,13 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
         file,
       ),
   });
+  const labelHandlers = createLabelHandlers({
+    publicUrl: deps.config.publicUrl,
+    authenticator: deps.authenticator,
+    accounts: service,
+    logger,
+  });
+  const handlers = { ...formHandlers, ...labelHandlers };
   const discoveryAfterCall = new DiscoveryAfterCall({
     registry: deps.registry,
     service,
@@ -224,7 +218,6 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     notices,
     handlers,
     discoveryAfterCall,
-    futureResources,
     refresher,
   };
 }
@@ -250,11 +243,6 @@ export {
   REGISTERED_CLIENT_NAME,
   registeredClientKey,
 } from './oauth2-clients';
-export {
-  FutureResources,
-  type FutureResourcesDeps,
-  type ResourceSnapshot,
-} from './future-resources';
 export {
   AccountRefresher,
   DEFAULT_REFRESH_INTERVAL_MS,
@@ -356,7 +344,6 @@ export {
   type ImportPastedInput,
   type ImportSshInput,
   type MissionResourceCheck,
-  type MissionResourceMoves,
   type NewOwner,
   type ResourcePatch,
   type StartInput,

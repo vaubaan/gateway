@@ -52,8 +52,8 @@ export function PermissionsUsage({
   // One group per account; per resource set when an account has several (risk model §4.7).
   const groups = accounts
     .flatMap((account) => {
-      const several = account.resource_sets.length > 1;
-      const sets = several ? account.resource_sets : [null];
+      const several = account.holdings.length > 1;
+      const sets = several ? account.holdings : [null];
       return sets.map((set) => ({
         key: set ? `${account.id}:${set.id}` : account.id,
         title: set
@@ -62,16 +62,16 @@ export function PermissionsUsage({
         note: set
           ? reachedOnAccount(
               set.resources.map((r) => r.display_name || r.ref),
-              set.future,
+              set.label_word === null ? [] : [set.label_word],
             )
           : reachedOnAccount(
               account.resources.map((r) => r.display_name || r.ref),
-              account.future,
+              account.holdings.flatMap((h) => (h.label_word === null ? [] : [h.label_word])),
             ),
         suffix: set && set.position > 1 ? `-set${set.position}` : '',
         entries: policy.filter((entry) =>
           set
-            ? entry.resource_set_id === set.id
+            ? entry.holding_id === set.id
             : parseRiskId(entry.risk_id)?.service === account.service,
         ),
       }));
@@ -85,7 +85,7 @@ export function PermissionsUsage({
     const used = entry.remaining === null ? null : entry.quota - entry.remaining;
     return (
       <PermissionRow
-        key={`${entry.resource_set_id ?? ''}:${entry.risk_id}`}
+        key={`${entry.holding_id ?? ''}:${entry.risk_id}`}
         label={entry.label}
         id={entry.risk_id}
         {...(entry.row !== null ? { row: entry.row } : {})}
@@ -121,7 +121,7 @@ export function PermissionsUsage({
             <GateControl
               missionId={mission.id}
               riskId={entry.risk_id}
-              {...(entry.resource_set_id ? { resourceSetId: entry.resource_set_id } : {})}
+              {...(entry.holding_id ? { holdingId: entry.holding_id } : {})}
               setSuffix={suffix}
               label={entry.label}
               gate={entry.gate}

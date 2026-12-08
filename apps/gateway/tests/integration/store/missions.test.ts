@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   InvariantError,
+  RuleBrokenError,
   TokenNotIssuableError,
   UnknownRiskIdError,
   type MissionPolicyLineInput,
@@ -20,6 +21,7 @@ import {
   openTestStore,
   type TestStore,
 } from '../../support/store/testing.ts';
+import { ruleSentence } from '../../../src/lib/labels/labels.ts';
 
 const POLICY: MissionPolicyLineInput[] = [
   { riskId: 'github.code-read', quota: 100, rateLimit: 30, rateWindowSeconds: 60, gate: 'auto' },
@@ -128,12 +130,23 @@ describe('missions repository', () => {
     );
   });
 
-  it('stores a set with future on and its environment, an explicit list like any other', async () => {
+  /** A label of Ada's own on the GitHub account, given by hand to nothing yet. */
+  const userLabel = (name: string) =>
+    store.labels.createUserLabel({
+      accountId: account,
+      level: 'repo',
+      name,
+      pattern: null,
+      itemIds: [],
+    });
+
+  it('stores a holding of a label now and later with its named items, an explicit list like any other', async () => {
+    await userLabel('web');
     const m = await create({
-      accounts: [{ accountId: account, resourceIds: [resourceA], future: true }],
+      accounts: [{ accountId: account, resourceIds: [resourceA], label: 'web' }],
     });
     expect(flatAccounts(m)).toEqual([
-      { accountId: account, resourceIds: [resourceA], future: true },
+      { accountId: account, resourceIds: [resourceA], label: 'web' },
     ]);
     expect(
       store.db
@@ -141,35 +154,32 @@ describe('missions repository', () => {
         .get(m.id),
     ).toEqual({ n: 1 });
     expect((await store.missions.getById(m.id))?.accounts).toEqual(m.accounts);
-    // A set of future resources only names its environment.
-    const empty = await create({
-      accounts: [{ accountId: account, resourceIds: [], future: true, env: 'prod' }],
+    // A holding of a label alone names no item.
+    const alone = await create({
+      accounts: [{ accountId: account, resourceIds: [], label: 'web' }],
     });
-    expect(flatAccounts(empty)).toEqual([
-      { accountId: account, resourceIds: [], future: true, env: 'prod' },
-    ]);
+    expect(flatAccounts(alone)).toEqual([{ accountId: account, resourceIds: [], label: 'web' }]);
   });
 
   it('rejects inconsistent resource selections', async () => {
+    await userLabel('web');
     await expect(
-      create({
-        accounts: [{ accountId: account, resourceIds: [resourceA], env: 'prod' }],
-      }),
-    ).rejects.toThrow(/several environments/);
+      create({ accounts: [{ accountId: account, resourceIds: [], label: 'nowhere' }] }),
+    ).rejects.toThrow(/has no label "nowhere"/);
     await expect(
       create({
         accounts: [
           {
             accountId: account,
-            resourceSets: [
-              { resourceIds: [resourceA], future: true, policy: [] },
-              { resourceIds: [], future: true, policy: [] },
+            holdings: [
+              { resourceIds: [resourceA], label: 'web', policy: [] },
+              { resourceIds: [], label: 'web', policy: [] },
             ],
           },
         ],
         policy: [],
       }),
-    ).rejects.toThrow(/two resource sets take the future resources of one environment/);
+    ).rejects.toThrow(/the label "web" is held twice/);
     await expect(
       create({
         accounts: [{ accountId: otherAccount, resourceIds: [resourceA] }],
@@ -177,6 +187,30 @@ describe('missions repository', () => {
       }),
     ).rejects.toThrow(/does not belong/);
     await expect(create({ accounts: [], policy: [] })).rejects.toThrow(/at least one account/);
+    expect(await store.missions.listForCreator(creator)).toEqual([]);
+  });
+
+  it('saving a mission that mixes what a rule excludes is refused by the server with the same sentence as the picker, whatever the client', async () => {
+    const web = await userLabel('web');
+    const ops = await userLabel('ops');
+    await store.labels.createRule(account, [web.id, ops.id]);
+    const mixed = create({
+      accounts: [
+        {
+          accountId: account,
+          holdings: [
+            { resourceIds: [], label: 'web', policy: [] },
+            { resourceIds: [], label: 'ops', policy: [] },
+          ],
+        },
+      ],
+      policy: [],
+    });
+    await expect(mixed).rejects.toBeInstanceOf(RuleBrokenError);
+    await expect(mixed).rejects.toMatchObject({
+      sentence: ruleSentence(['ops', 'web'], [web, ops]),
+      labels: ['ops', 'web'],
+    });
     expect(await store.missions.listForCreator(creator)).toEqual([]);
   });
 
@@ -199,12 +233,12 @@ describe('missions repository', () => {
   it('replaces the policy atomically and refuses unknown risks on replacement too', async () => {
     const m = await create();
     const updated = await store.missions.replacePolicy(m.id, [
-      { ...POLICY[0]!, resourceSetId: firstSetOf(m) },
+      { ...POLICY[0]!, holdingId: firstSetOf(m) },
     ]);
     expect(flatPolicy(updated)).toEqual([POLICY[0]]);
     await expect(
       store.missions.replacePolicy(m.id, [
-        { ...POLICY[0]!, riskId: 'nope', resourceSetId: firstSetOf(m) },
+        { ...POLICY[0]!, riskId: 'nope', holdingId: firstSetOf(m) },
       ]),
     ).rejects.toThrow(UnknownRiskIdError);
     expect(flatPolicy((await store.missions.getById(m.id))!)).toEqual([POLICY[0]]);
@@ -638,7 +672,7 @@ describe('missions repository', () => {
     );
     expect(result?.changes).toEqual([
       {
-        resourceSetId: firstSetOf(m),
+        holdingId: firstSetOf(m),
         riskId: 'github.code-read',
         before: { quota: 100, rateLimit: 30 },
         after: { quota: 7, rateLimit: 30 },
@@ -646,7 +680,7 @@ describe('missions repository', () => {
         changed: true,
       },
       {
-        resourceSetId: firstSetOf(m),
+        holdingId: firstSetOf(m),
         riskId: 'github.merge-protected',
         before: { quota: 2, rateLimit: 1 },
         after: { quota: 2, rateLimit: 1 },
@@ -751,7 +785,7 @@ describe('missions repository', () => {
         expiresAt: null,
         accounts: [
           { accountId: account, resourceIds: [resourceA] },
-          { accountId: otherAccount, resourceIds: [], future: true, env: 'staging' },
+          { accountId: otherAccount, resourceIds: [] },
         ],
         policy: [
           {
@@ -775,7 +809,7 @@ describe('missions repository', () => {
       expect(result?.mission).toMatchObject({ name: 'Ship feature Y' });
       expect(flatAccounts(result!.mission)).toMatchObject([
         { accountId: account, resourceIds: [resourceA] },
-        { accountId: otherAccount, resourceIds: [], future: true, env: 'staging' },
+        { accountId: otherAccount, resourceIds: [] },
       ]);
       // The kept account kept its one set: its counters follow it.
       expect(firstSetOf(result!.mission, account)).toBe(firstSetOf(m, account));

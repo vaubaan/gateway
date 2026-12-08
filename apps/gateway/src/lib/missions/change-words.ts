@@ -30,11 +30,11 @@ export function missionChangeClauses(summary: MissionChangedEventDetails): strin
   if (summary.accounts_removed > 0) {
     clauses.push(`${counted(summary.accounts_removed, 'account', 'accounts')} removed`);
   }
-  const setsAdded = summary.resource_sets_added ?? 0;
+  const setsAdded = summary.holdings_added ?? 0;
   if (setsAdded > 0) {
     clauses.push(`${counted(setsAdded, 'resource set', 'resource sets')} added`);
   }
-  const setsRemoved = summary.resource_sets_removed ?? 0;
+  const setsRemoved = summary.holdings_removed ?? 0;
   if (setsRemoved > 0) {
     clauses.push(`${counted(setsRemoved, 'resource set', 'resource sets')} removed`);
   }

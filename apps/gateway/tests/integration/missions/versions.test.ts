@@ -88,9 +88,7 @@ describe('mission versions', () => {
       config: { name: 'Test mission', expires_at: null },
     });
     expect(v1?.config.policy.map((p) => [p.risk_id, p.quota])).toEqual([[READ, 3]]);
-    expect(v1?.config.accounts[0]?.resource_sets[0]?.resource_ids).toEqual([
-      resourceId('app-staging'),
-    ]);
+    expect(v1?.config.accounts[0]?.holdings[0]?.resource_ids).toEqual([resourceId('app-staging')]);
   });
 
   it('a mission issued by an agent through the vaubaan plugin is version 1 by that mission', async () => {
@@ -177,8 +175,12 @@ describe('mission versions', () => {
   it('a resource the mission created joins as one version, by the gateway', async () => {
     const [created] = await rig.root.store.accounts
       .syncDiscoveredResources(rig.account.id, [
-        ...rig.resources.map((r) => ({ ref: r.ref, displayName: r.displayName, env: r.env })),
-        { ref: 'app-new', displayName: 'app-new', env: 'staging' },
+        ...rig.resources.map((r) => ({
+          ref: r.ref,
+          displayName: r.displayName,
+          serviceLabel: r.serviceLabel,
+        })),
+        { ref: 'app-new', displayName: 'app-new', serviceLabel: 'staging' },
       ])
       .then((rows) => rows.filter((r) => r.ref === 'app-new'));
     if (!created) throw new Error('no new resource');
@@ -206,27 +208,18 @@ describe('mission versions', () => {
     expect(await versions()).toHaveLength(2);
   });
 
-  it('a resource joining a set of future resources is one version, by the gateway', async () => {
+  it('an item given a held label later is reached without a version: nothing is written into the mission', async () => {
     const whole = await rig.issue({ policy: [line(READ, 3)], wholeAccount: true });
     expect(await versions(whole.mission.id)).toHaveLength(1);
-    const rows = await rig.root.store.accounts.syncDiscoveredResources(rig.account.id, [
-      ...rig.resources.map((r) => ({ ref: r.ref, displayName: r.displayName, env: r.env })),
-      { ref: 'app-later', displayName: 'app-later', env: 'staging' },
+    await rig.root.store.accounts.syncDiscoveredResources(rig.account.id, [
+      ...rig.resources.map((r) => ({
+        ref: r.ref,
+        displayName: r.displayName,
+        serviceLabel: r.serviceLabel,
+      })),
+      { ref: 'app-later', displayName: 'app-later', serviceLabel: 'staging' },
     ]);
-    const later = rows.find((r) => r.ref === 'app-later');
-    if (!later) throw new Error('no later resource');
-    const moves = await rig.root.store.missions.applyResourceChanges(
-      rig.account.id,
-      [{ resourceId: later.id, reason: 'discovered' }],
-      [],
-    );
-    expect(moves.filter((m) => m.missionId === whole.mission.id)).toHaveLength(1);
-    expect(await latest(whole.mission.id)).toMatchObject({
-      number: 2,
-      cause: 'resources-discovered',
-      author: { kind: 'gateway' },
-    });
-    // The mission that does not take future resources moved nothing: no version.
+    expect(await versions(whole.mission.id)).toHaveLength(1);
     expect(await versions()).toHaveLength(1);
   });
 
@@ -345,7 +338,7 @@ describe('mission versions', () => {
         rig.account.id,
         rig.resources
           .filter((r) => r.ref !== 'scratch')
-          .map((r) => ({ ref: r.ref, displayName: r.displayName, env: r.env })),
+          .map((r) => ({ ref: r.ref, displayName: r.displayName, serviceLabel: r.serviceLabel })),
       );
       rig.root.store.db
         .prepare(
@@ -357,7 +350,7 @@ describe('mission versions', () => {
       expect(restored).toMatchObject({ ok: true, version: 5 });
       if (!restored.ok) throw new Error('refused');
       expect(restored.dropped).toEqual(['scratch on Depot main is left out: it no longer exists.']);
-      expect((await latest()).config.accounts[0]?.resource_sets[0]?.resource_ids).toEqual([
+      expect((await latest()).config.accounts[0]?.holdings[0]?.resource_ids).toEqual([
         resourceId('app-staging'),
       ]);
     });
@@ -404,7 +397,7 @@ describe('mission versions', () => {
       expect(history?.versions[0]?.details).toEqual(
         expect.arrayContaining([
           'Renamed from “Test mission” to “Second name”',
-          'Depot main, resource set 1: added scratch',
+          'Depot main, holding 1: added scratch',
         ]),
       );
       expect(history?.versions[2]?.details).toEqual([]);

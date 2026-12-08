@@ -24,6 +24,7 @@ import {
 } from '../../support/execution/testing';
 import { missionView } from '../../../src/server/vaubaan/views';
 import type { AccountRecord, UserRecord } from '../../../src/server/store/types';
+import { withServiceLabels } from '../../support/store/testing.ts';
 
 const DEPOT_READ = 'depot.read';
 const ACME_READ = 'acme.read-things';
@@ -42,9 +43,10 @@ describe('a revoked account removes only its part of a mission', () => {
       displayName: 'Acme main',
       credential: serializeSecret({ kind: 'api-key', fields: { api_key: 'k' }, metadata: {} }),
     });
+    await withServiceLabels(root.store, acme.id);
     await root.store.accounts.syncDiscoveredResources(acme.id, [
-      // Labelled: Acme's catalog has env-qualified risks, so an unlabelled resource enters no set.
-      { ref: 'main', displayName: 'main', env: 'prod' },
+      // Labelled by the service: Acme's catalog qualifies risks by its service labels.
+      { ref: 'main', displayName: 'main', serviceLabel: 'prod' },
     ]);
     bob = await root.store.users.upsertFromIdp({
       issuer: 'http://idp.test',

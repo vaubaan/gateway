@@ -54,11 +54,11 @@ export {
   policyEntryOf,
   policyEntryRecordOf,
   policyLineInputOf,
-  resourceSetLabelOf,
+  holdingLabelOf,
   missionLogCounterOf,
   statedPeriodOf,
   type BudgetMission,
-  type BudgetResourceSet,
+  type BudgetHolding,
   type StatedPeriod,
 } from './mapping.ts';
 export {

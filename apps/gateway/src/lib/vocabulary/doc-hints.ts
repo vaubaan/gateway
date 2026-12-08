@@ -158,14 +158,14 @@ export const DOC_PAGES = {
     hint: 'Careful, Trusting or Autonomous. From how hard each permission is to undo, the level decides whether it runs freely, asks you first or is left out, and it raises the limits. Every line stays editable.',
   },
   futureResources: {
-    label: 'Resources found later',
-    path: 'missions#resources-found-later',
-    hint: 'A card can also take the resources that appear on the account later with its environment label, discovered or relabelled. Without it, the mission reaches the resources it lists and no other.',
+    label: 'Labels now and later',
+    path: 'missions#labels-now-and-later',
+    hint: 'A card can hold a label of the account: every item carrying it when the agent calls is covered, a new one included, and an item relabelled out of it no longer is. Without one, the mission reaches the items it names and no other.',
   },
   environmentLabels: {
-    label: 'Environment labels',
-    path: 'accounts#environment-labels',
-    hint: 'The owner labels each resource with its environment, such as staging or prod. Some permissions exist for one environment only, and a mission’s card holds resources of one environment.',
+    label: 'Labels',
+    path: 'accounts#labels',
+    hint: 'The service’s own words, such as Vercel’s preview, and your own labels on items, such as staging or prod. A mission holds labels, each at its own trust levels; a rule keeps two labels out of one mission.',
   },
 } as const satisfies Record<string, DocTarget>;
 

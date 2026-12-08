@@ -25,13 +25,13 @@ import type {
   DraftAccount,
   DraftPeriod,
   DraftPolicyEntry,
-  DraftResourceSet,
+  DraftHolding,
   IssuanceAccount,
   MissionDraft,
   MissionPreview,
   PreviewIssue,
   PreviewNotice,
-  ResourceSetPreview,
+  HoldingPreview,
 } from './model';
 import { draftSetsOf } from './model';
 import { defaultResources, normalizeDraft, previewDraft, type PreviewContext } from './preview';
@@ -49,13 +49,11 @@ export interface MissionSnapshotSet {
   readonly id: string | null;
   /** From 1, among the sets of the account. */
   readonly position: number;
-  /** The set's resources: an explicit list (ADR resource-set-is-one-environment-with-optional-future-resources). */
+  /** The items it names one by one: an explicit list. */
   readonly resource_ids: readonly string[];
-  /** Resources that later appear in `env` join the list. */
-  readonly future: boolean;
-  /** The set's environment; `null` for none. */
-  readonly env: string | null;
-  /** Its lines; each names the set by `resource_set_id` (`key`). */
+  /** The label it holds now and later, by name; `null` for none. */
+  readonly label: string | null;
+  /** Its lines; each names the set by `holding_id` (`key`). */
   readonly policy: readonly MissionPolicyEntry[];
   /** The trust levels the form recorded (risk model §4.6): they redraw it, they are no change. */
   readonly trust_levels?: Readonly<Record<string, string>>;
@@ -68,7 +66,7 @@ export interface MissionSnapshotAccount {
   /** The account's name, for the words of a change; not part of the revision. */
   readonly display_name: string;
   /** Its sets, by position; never empty. */
-  readonly resource_sets: readonly MissionSnapshotSet[];
+  readonly holdings: readonly MissionSnapshotSet[];
 }
 
 /** Everything an edit may move, and the period it may not. */
@@ -81,7 +79,7 @@ export interface MissionSnapshot {
 
 /** Every line of an account, all sets together. */
 export function policyOfAccount(c: MissionSnapshotAccount): MissionPolicyEntry[] {
-  return c.resource_sets.flatMap((set) => [...set.policy]);
+  return c.holdings.flatMap((set) => [...set.policy]);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -98,15 +96,14 @@ export interface RevisionInput {
   readonly period: DraftPeriod;
   readonly accounts: readonly {
     readonly account_id: string;
-    readonly resource_sets: readonly {
+    readonly holdings: readonly {
       readonly id: string;
       readonly position: number;
-      readonly future: boolean;
-      readonly env: string | null;
+      readonly label: string | null;
       readonly resource_ids: readonly string[];
     }[];
   }[];
-  /** Every line, naming its set (`resource_set_id`). */
+  /** Every line, naming its set (`holding_id`). */
   readonly policy: readonly MissionPolicyEntry[];
 }
 
@@ -120,18 +117,18 @@ function canonical(state: RevisionInput): string {
       .sort((a, b) => a.account_id.localeCompare(b.account_id))
       .map((c) => [
         c.account_id,
-        [...c.resource_sets]
+        [...c.holdings]
           .sort((a, b) => a.position - b.position)
-          .map((set) => [set.id, set.future, set.env, [...set.resource_ids].sort()]),
+          .map((set) => [set.id, set.label, [...set.resource_ids].sort()]),
       ]),
     [...state.policy]
       .sort(
         (a, b) =>
-          (a.resource_set_id ?? '').localeCompare(b.resource_set_id ?? '') ||
+          (a.holding_id ?? '').localeCompare(b.holding_id ?? '') ||
           a.risk_id.localeCompare(b.risk_id),
       )
       .map((p) => [
-        p.resource_set_id ?? '',
+        p.holding_id ?? '',
         p.risk_id,
         p.quota,
         p.rate_limit.max,
@@ -170,11 +167,10 @@ export function missionRevision(snapshot: MissionSnapshot): string {
     ...snapshot,
     accounts: snapshot.accounts.map((c) => ({
       account_id: c.account_id,
-      resource_sets: c.resource_sets.map((set) => ({
+      holdings: c.holdings.map((set) => ({
         id: set.id ?? set.key,
         position: set.position,
-        future: set.future,
-        env: set.env,
+        label: set.label,
         resource_ids: set.resource_ids,
       })),
     })),
@@ -188,8 +184,8 @@ export function missionRevision(snapshot: MissionSnapshot): string {
 
 /**
  * The mission as a draft, exactly: same name, expiry and period; each account with
- * its sets (`selected` with the stored ids, even stale ones; `future`; `env` on a set
- * that lists none) and their explicit lines. An account with one set is drafted
+ * its holdings (`selected` with the stored ids, even stale ones; the label it holds) and
+ * their explicit lines. An account with one set is drafted
  * without sets, as before sets existed; one with several lists them, each with its id.
  * Sent back unchanged, it is an edit that moves nothing.
  */
@@ -203,23 +199,22 @@ export function draftOfSnapshot(snapshot: MissionSnapshot): MissionDraft {
 }
 
 export function draftAccountOf(c: MissionSnapshotAccount): DraftAccount {
-  const [only] = c.resource_sets;
-  if (c.resource_sets.length === 1 && only) {
+  const [only] = c.holdings;
+  if (c.holdings.length === 1 && only) {
     const { id: _id, ...fields } = draftSetOf(only);
     return { account_id: c.account_id, ...fields };
   }
   return {
     account_id: c.account_id,
-    resource_sets: c.resource_sets.map(draftSetOf),
+    holdings: c.holdings.map(draftSetOf),
   };
 }
 
-function draftSetOf(set: MissionSnapshotSet): DraftResourceSet {
+function draftSetOf(set: MissionSnapshotSet): DraftHolding {
   return {
     ...(set.id !== null ? { id: set.id } : {}),
     resources: { scope: 'selected', resource_ids: [...set.resource_ids] },
-    future: set.future,
-    ...(set.resource_ids.length === 0 ? { env: set.env } : {}),
+    ...(set.label !== null ? { label: set.label } : {}),
     everything_i_hold: false,
     policy: set.policy.map((p) => ({
       risk_id: p.risk_id,
@@ -241,16 +236,17 @@ export interface AccountRef {
   readonly display_name: string;
 }
 
-/**
- * The selection of one resource set that moved. `null` future: the set (or its
- * account) was not there.
- */
+/** What one holding names or holds that moved. */
 export interface ResourceChange extends AccountRef {
   /** The set (`MissionSnapshotSet.key`) and its position after the edit (before, when removed). */
-  readonly resource_set_id: string;
+  readonly holding_id: string;
   readonly position: number;
-  readonly future_before: boolean | null;
-  readonly future_after: boolean | null;
+  /** The holding was there before the edit (is there after it). */
+  readonly existed_before: boolean;
+  readonly exists_after: boolean;
+  /** The label it held before (holds after); `null` for none or no holding. */
+  readonly label_before: string | null;
+  readonly label_after: string | null;
   readonly added: readonly string[];
   readonly removed: readonly string[];
 }
@@ -258,7 +254,7 @@ export interface ResourceChange extends AccountRef {
 export interface PermissionChange {
   readonly risk_id: RiskId;
   /** The set of the line (`MissionSnapshotSet.key`). */
-  readonly resource_set_id: string;
+  readonly holding_id: string;
   readonly before: MissionPolicyEntry;
   readonly after: MissionPolicyEntry;
 }
@@ -270,8 +266,8 @@ export interface MissionChanges {
   readonly accounts_added: readonly AccountRef[];
   readonly accounts_removed: readonly AccountRef[];
   /** Sets added to, or removed from, an account the edit keeps. */
-  readonly resource_sets_added: number;
-  readonly resource_sets_removed: number;
+  readonly holdings_added: number;
+  readonly holdings_removed: number;
   readonly resources: readonly ResourceChange[];
   readonly permissions_added: readonly MissionPolicyEntry[];
   readonly permissions_removed: readonly MissionPolicyEntry[];
@@ -303,7 +299,7 @@ function refOf(c: MissionSnapshotAccount): AccountRef {
 
 /** The key of a line in a diff: its set and its risk. */
 function lineKey(p: MissionPolicyEntry): string {
-  return `${p.resource_set_id ?? ''}\n${p.risk_id}`;
+  return `${p.holding_id ?? ''}\n${p.risk_id}`;
 }
 
 /** What moved from `before` to `after`. Nothing moved: every list empty, both fields `null`. */
@@ -315,43 +311,41 @@ export function diffSnapshots(before: MissionSnapshot, after: MissionSnapshot): 
   let setsRemoved = 0;
   for (const c of after.accounts) {
     const was = beforeById.get(c.account_id);
-    const wasSets = new Map((was?.resource_sets ?? []).map((set) => [set.key, set]));
-    for (const set of c.resource_sets) {
+    const wasSets = new Map((was?.holdings ?? []).map((set) => [set.key, set]));
+    for (const set of c.holdings) {
       const old = wasSets.get(set.key);
       if (was && !old) setsAdded += 1;
       const had = new Set(old?.resource_ids ?? []);
       const has = new Set(set.resource_ids);
       const added = set.resource_ids.filter((id) => !had.has(id));
       const removed = (old?.resource_ids ?? []).filter((id) => !has.has(id));
-      if (
-        !old ||
-        old.future !== set.future ||
-        old.env !== set.env ||
-        added.length > 0 ||
-        removed.length > 0
-      ) {
+      if (!old || old.label !== set.label || added.length > 0 || removed.length > 0) {
         resources.push({
           ...refOf(c),
-          resource_set_id: set.key,
+          holding_id: set.key,
           position: set.position,
-          future_before: old?.future ?? null,
-          future_after: set.future,
+          existed_before: old !== undefined,
+          exists_after: true,
+          label_before: old?.label ?? null,
+          label_after: set.label,
           added,
           removed,
         });
       }
     }
     if (!was) continue;
-    const kept = new Set(c.resource_sets.map((set) => set.key));
-    for (const old of was.resource_sets) {
+    const kept = new Set(c.holdings.map((set) => set.key));
+    for (const old of was.holdings) {
       if (kept.has(old.key)) continue;
       setsRemoved += 1;
       resources.push({
         ...refOf(was),
-        resource_set_id: old.key,
+        holding_id: old.key,
         position: old.position,
-        future_before: old.future,
-        future_after: null,
+        existed_before: true,
+        exists_after: false,
+        label_before: old.label,
+        label_after: null,
         added: [],
         removed: [...old.resource_ids],
       });
@@ -359,13 +353,15 @@ export function diffSnapshots(before: MissionSnapshot, after: MissionSnapshot): 
   }
   for (const c of before.accounts) {
     if (afterById.has(c.account_id)) continue;
-    for (const set of c.resource_sets) {
+    for (const set of c.holdings) {
       resources.push({
         ...refOf(c),
-        resource_set_id: set.key,
+        holding_id: set.key,
         position: set.position,
-        future_before: set.future,
-        future_after: null,
+        existed_before: true,
+        exists_after: false,
+        label_before: set.label,
+        label_after: null,
         added: [],
         removed: [...set.resource_ids],
       });
@@ -379,7 +375,7 @@ export function diffSnapshots(before: MissionSnapshot, after: MissionSnapshot): 
     if (was && !sameLine(was, line)) {
       permissionsChanged.push({
         risk_id: line.risk_id,
-        resource_set_id: line.resource_set_id ?? '',
+        holding_id: line.holding_id ?? '',
         before: was,
         after: line,
       });
@@ -392,8 +388,8 @@ export function diffSnapshots(before: MissionSnapshot, after: MissionSnapshot): 
       : { before: before.expires_at, after: after.expires_at },
     accounts_added: after.accounts.filter((c) => !beforeById.has(c.account_id)).map(refOf),
     accounts_removed: before.accounts.filter((c) => !afterById.has(c.account_id)).map(refOf),
-    resource_sets_added: setsAdded,
-    resource_sets_removed: setsRemoved,
+    holdings_added: setsAdded,
+    holdings_removed: setsRemoved,
     resources,
     permissions_added: [...linesAfter.entries()]
       .filter(([key]) => !linesBefore.has(key))
@@ -411,8 +407,8 @@ export function hasChanges(changes: MissionChanges): boolean {
     changes.expires_at !== null ||
     changes.accounts_added.length > 0 ||
     changes.accounts_removed.length > 0 ||
-    changes.resource_sets_added > 0 ||
-    changes.resource_sets_removed > 0 ||
+    changes.holdings_added > 0 ||
+    changes.holdings_removed > 0 ||
     changes.resources.length > 0 ||
     changes.permissions_added.length > 0 ||
     changes.permissions_removed.length > 0 ||
@@ -454,7 +450,7 @@ interface KeptOutcome {
   /** Ids and refs of what the edit adds to the reach (resource issues naming one count). */
   readonly addedKeys: ReadonlySet<string>;
   readonly selectionChanged: boolean;
-  /** Resources added, or future resources taken (newly, or in another environment). */
+  /** Items named, or a label held newly. */
   readonly reachWidens: boolean;
   /** Lines added, or whose quota, calls or window moved: judged. */
   readonly moving: ReadonlySet<RiskId>;
@@ -483,10 +479,10 @@ function askedLine(
 
 function keptOutcome(
   before: MissionSnapshotSet,
-  draft: DraftResourceSet,
+  draft: DraftHolding,
   position: number,
   context: IssuanceAccount | undefined,
-  resolved: ResourceSetPreview | null,
+  resolved: HoldingPreview | null,
   several: boolean,
 ): KeptOutcome {
   // ── The selection ──
@@ -511,8 +507,7 @@ function keptOutcome(
     }
     ids = [...new Set(ids)];
   }
-  const future = resolved ? resolved.future : draft.future === true;
-  const env = resolved ? resolved.env : before.env;
+  const label = resolved ? resolved.label : (draft.label ?? null);
   const had = new Set(before.resource_ids);
   const added = ids.filter((id) => !had.has(id));
   const refs = new Map((context?.resources ?? []).map((r) => [r.id, r.ref]));
@@ -525,12 +520,11 @@ function keptOutcome(
     ...foreign,
   ]);
   const selectionChanged =
-    future !== before.future ||
-    env !== before.env ||
+    label !== before.label ||
     ids.length !== before.resource_ids.length ||
     ids.some((id) => !had.has(id));
   const reachWidens =
-    added.length > 0 || foreign.length > 0 || (future && (!before.future || env !== before.env));
+    added.length > 0 || foreign.length > 0 || (label !== null && label !== before.label);
 
   // ── The lines ──
   const passes = resolved?.passes ?? null;
@@ -546,7 +540,7 @@ function keptOutcome(
   const listed = new Set<RiskId>();
   const inSet = (entry: MissionPolicyEntry): MissionPolicyEntry => ({
     ...entry,
-    resource_set_id: before.key,
+    holding_id: before.key,
   });
   for (const line of lines) {
     if (listed.has(line.risk_id)) continue;
@@ -584,8 +578,7 @@ function keptOutcome(
     after: {
       ...before,
       position,
-      future,
-      env,
+      label,
       resource_ids: ids,
       policy,
       ...trustLevelsOf(draft, context),
@@ -601,7 +594,7 @@ function keptOutcome(
 
 /** The trust levels a draft set records, kept to the macro-actions of the account. */
 function trustLevelsOf(
-  draft: DraftResourceSet,
+  draft: DraftHolding,
   context: IssuanceAccount | undefined,
 ): { readonly trust_levels?: Readonly<Record<string, string>> } {
   const known = new Set((context?.macro_actions ?? []).map((action) => action.id));
@@ -622,12 +615,6 @@ function countsOnKept(issue: PreviewIssue, kept: KeptOutcome): boolean {
   switch (issue.code) {
     case 'no-resource-selected':
       return kept.selectionChanged;
-    // A resource without a label binds the edit when the edit brings it in, or takes
-    // future resources newly; a kept one stays as issued.
-    case 'resource-unlabelled':
-      return (issue.resource_refs ?? []).length > 0
-        ? intersects(issue.resource_refs, kept.addedKeys)
-        : kept.reachWidens;
     case 'account-unavailable':
       return kept.reachWidens || kept.linesWiden;
     case 'account-unknown':
@@ -667,8 +654,8 @@ function accountIdOf(draft: DraftAccount, context: readonly IssuanceAccount[]): 
 function newSetOf(
   accountId: string,
   position: number,
-  set: ResourceSetPreview,
-  draft: DraftResourceSet | undefined,
+  set: HoldingPreview,
+  draft: DraftHolding | undefined,
   context: IssuanceAccount | undefined,
 ): MissionSnapshotSet {
   const key = `new:${accountId}:${position}`;
@@ -677,10 +664,9 @@ function newSetOf(
     key,
     id: null,
     position,
-    future: set.future,
-    env: set.env,
+    label: set.label,
     resource_ids: ids,
-    policy: set.passes.map((p) => ({ ...p, resource_set_id: key })),
+    policy: set.passes.map((p) => ({ ...p, holding_id: key })),
     ...(draft ? trustLevelsOf(draft, context) : {}),
   };
 }
@@ -694,8 +680,8 @@ const PERIOD_NOT_EDITABLE: PreviewIssue = {
 /** The stored set a draft set keeps, or `undefined` for a set the draft adds. */
 function keptSetOf(
   stored: readonly MissionSnapshotSet[],
-  drafted: readonly DraftResourceSet[],
-  set: DraftResourceSet,
+  drafted: readonly DraftHolding[],
+  set: DraftHolding,
 ): MissionSnapshotSet | undefined {
   if (set.id !== undefined) return stored.find((s) => s.id === set.id);
   // An account with one set, drafted with one set: the same set.
@@ -751,7 +737,7 @@ export function judgeEdit(
           account_id: id,
           service: ctx.service,
           display_name: ctx.display_name,
-          resource_sets: resolved.resource_sets.map((set) =>
+          holdings: resolved.holdings.map((set) =>
             newSetOf(id, set.index + 1, set, drafted[set.index], ctx),
           ),
         });
@@ -766,10 +752,10 @@ export function judgeEdit(
     const keptIds = new Set<string>();
     drafted.forEach((set, setIndex) => {
       const ofSet = own.filter((i) =>
-        several ? i.resource_set_index === setIndex : i.resource_set_index === undefined,
+        several ? i.holding_index === setIndex : i.holding_index === undefined,
       );
-      const setPreview = resolved?.resource_sets[setIndex] ?? null;
-      const stored = keptSetOf(was.resource_sets, drafted, set);
+      const setPreview = resolved?.holdings[setIndex] ?? null;
+      const stored = keptSetOf(was.holdings, drafted, set);
       if (!stored || keptIds.has(stored.key)) {
         // A set the edit adds: judged as a creation judges it.
         counting.push(...(several ? ofSet : ofSet.filter((i) => !accountWide(i))));
@@ -799,7 +785,7 @@ export function judgeEdit(
           message: `Account "${ctx?.display_name ?? was.display_name}" accepts no risk: tick a macro-action or accept at least one risk, or leave the account out.`,
           account_index: index,
           account_id: id,
-          ...(several ? { resource_set_index: setIndex } : {}),
+          ...(several ? { holding_index: setIndex } : {}),
         });
       }
       counting.push(...bound);
@@ -814,7 +800,7 @@ export function judgeEdit(
       if (setAdded || !account || countsOnKept(issue, account)) counting.push(issue);
     }
     issues.push(...counting);
-    accounts.push({ ...was, resource_sets: sets });
+    accounts.push({ ...was, holdings: sets });
   });
 
   const after: MissionSnapshot = {
@@ -880,17 +866,12 @@ export function changeSummaryOf(
     ...(changes.expires_at ? { expires_at: changes.expires_at.after } : {}),
     accounts_added: changes.accounts_added.length,
     accounts_removed: changes.accounts_removed.length,
-    ...(changes.resource_sets_added > 0
-      ? { resource_sets_added: changes.resource_sets_added }
-      : {}),
-    ...(changes.resource_sets_removed > 0
-      ? { resource_sets_removed: changes.resource_sets_removed }
-      : {}),
+    ...(changes.holdings_added > 0 ? { holdings_added: changes.holdings_added } : {}),
+    ...(changes.holdings_removed > 0 ? { holdings_removed: changes.holdings_removed } : {}),
     resources_added: changes.resources.reduce((n, r) => n + r.added.length, 0),
     resources_removed: changes.resources.reduce((n, r) => n + r.removed.length, 0),
     scopes_changed: changes.resources.filter(
-      (r) =>
-        r.future_before !== null && r.future_after !== null && r.future_before !== r.future_after,
+      (r) => r.existed_before && r.exists_after && r.label_before !== r.label_after,
     ).length,
     permissions_added: changes.permissions_added.map((p) => p.risk_id),
     permissions_removed: changes.permissions_removed.map((p) => p.risk_id),
@@ -923,10 +904,9 @@ export function changeSummaryOf(
 
 interface AuditSelection {
   readonly account_id: string;
-  readonly resource_set_id: string;
+  readonly holding_id: string;
   readonly position: number;
-  readonly future: boolean;
-  readonly env: string | null;
+  readonly label: string | null;
   readonly resource_ids: readonly string[];
 }
 
@@ -941,12 +921,11 @@ export interface MissionChangeAuditSide {
 }
 
 function selectionsOf(c: MissionSnapshotAccount): AuditSelection[] {
-  return c.resource_sets.map((set) => ({
+  return c.holdings.map((set) => ({
     account_id: c.account_id,
-    resource_set_id: set.key,
+    holding_id: set.key,
     position: set.position,
-    future: set.future,
-    env: set.env,
+    label: set.label,
     resource_ids: [...set.resource_ids],
   }));
 }

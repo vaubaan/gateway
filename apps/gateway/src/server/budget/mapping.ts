@@ -41,32 +41,32 @@ export interface BudgetMission {
   readonly status: MissionStatus;
   readonly expires_at: Iso8601 | null;
   readonly period: PeriodSpec;
-  /** Every line names its resource set (`resource_set_id`). */
+  /** Every line names its resource set (`holding_id`). */
   readonly policy: MissionPolicy;
   /**
    * The resource sets of the mission, to name one in a refusal when its account has
    * several (risk model §4.7). Absent: no set is named.
    */
-  readonly resource_sets?: readonly BudgetResourceSet[];
+  readonly holdings?: readonly BudgetHolding[];
 }
 
 /** What the budget knows of one resource set: where it is, to name it. */
-export interface BudgetResourceSet {
+export interface BudgetHolding {
   readonly id: string;
   readonly account_id: string;
   /** From 1, among the sets of its account. */
   readonly position: number;
 }
 
-/** "resource set 2" when the set's account has several sets; `null` otherwise. */
-export function resourceSetLabelOf(
-  sets: readonly BudgetResourceSet[] | undefined,
-  resourceSetId: string,
+/** "holding 2" when the holding's account has several; `null` otherwise. */
+export function holdingLabelOf(
+  sets: readonly BudgetHolding[] | undefined,
+  holdingId: string,
 ): string | null {
-  const set = sets?.find((s) => s.id === resourceSetId);
+  const set = sets?.find((s) => s.id === holdingId);
   if (!set) return null;
   const siblings = (sets ?? []).filter((s) => s.account_id === set.account_id);
-  return siblings.length > 1 ? `resource set ${set.position}` : null;
+  return siblings.length > 1 ? `holding ${set.position}` : null;
 }
 
 /** A period as a creator states it: no anchor, the store sets it at issuance. */
@@ -75,7 +75,7 @@ export type StatedPeriod =
 
 export function policyEntryOf(record: MissionPolicyEntryRecord): MissionPolicyEntry {
   return {
-    resource_set_id: record.resourceSetId,
+    holding_id: record.holdingId,
     risk_id: record.riskId,
     quota: record.quota,
     rate_limit: { max: record.rateLimit, window_seconds: record.rateWindowSeconds },
@@ -85,9 +85,9 @@ export function policyEntryOf(record: MissionPolicyEntryRecord): MissionPolicyEn
 
 /** The inverse of `policyEntryOf`: what `MissionsRepo.replacePolicy` persists. */
 export function policyEntryRecordOf(
-  entry: MissionPolicyEntry & { readonly resource_set_id: string },
+  entry: MissionPolicyEntry & { readonly holding_id: string },
 ): MissionPolicyEntryRecord {
-  return { resourceSetId: entry.resource_set_id, ...policyLineInputOf(entry) };
+  return { holdingId: entry.holding_id, ...policyLineInputOf(entry) };
 }
 
 /** A line as a writer gives it inside its set (`MissionsRepo.create` / `edit`). */
@@ -134,8 +134,8 @@ export function budgetMissionOf(record: MissionRecord): BudgetMission {
     expires_at: record.expiresAt,
     period: budgetPeriodOf(record),
     policy: record.policy.map(policyEntryOf),
-    resource_sets: record.accounts.flatMap((c) =>
-      c.resourceSets.map((set) => ({
+    holdings: record.accounts.flatMap((c) =>
+      c.holdings.map((set) => ({
         id: set.id,
         account_id: c.accountId,
         position: set.position,
@@ -147,7 +147,7 @@ export function budgetMissionOf(record: MissionRecord): BudgetMission {
 export function missionLogCounterOf(record: MissionLogCounterRecord): MissionLogCounter {
   return {
     mission_log_id: record.missionLogId,
-    resource_set_id: record.resourceSetId,
+    holding_id: record.holdingId,
     risk_id: record.riskId,
     period_start: record.periodStart,
     consumed: record.consumed,

@@ -29,7 +29,7 @@ export interface CreateMissionInput {
   /** The mission whose agent issued this one through its `vaubaan` account. */
   readonly issuedByMissionId?: string | null;
   /**
-   * Every account with its sets and their lines (`resourceSets`), or with its
+   * Every account with its sets and their lines (`holdings`), or with its
    * selection directly: it then has one set, whose lines are the `policy` lines of its
    * service.
    */
@@ -94,29 +94,9 @@ export interface CreatedBy {
 /** What `addResources` did on one account of a mission. */
 export interface AddedMissionResources {
   /** The set each given resource is in after the write, in the given order. */
-  readonly placed: readonly { readonly resourceId: string; readonly resourceSetId: string }[];
+  readonly placed: readonly { readonly resourceId: string; readonly holdingId: string }[];
   /** The ids written now, in the given order; an id already selected is not repeated. */
   readonly added: readonly string[];
-}
-
-/** Why a resource joined or left a set of a running mission after issuance. */
-export type ResourceMoveReason = 'discovered' | 'relabelled';
-
-/** A resource of an account that appeared, or whose effective environment changed. */
-export interface ResourceChange {
-  readonly resourceId: string;
-  readonly reason: ResourceMoveReason;
-}
-
-/** One join or leave `applyResourceChanges` wrote. */
-export interface ResourceMove {
-  readonly missionId: string;
-  readonly accountId: string;
-  readonly resourceSetId: string;
-  readonly resourceId: string;
-  readonly ref: string;
-  readonly change: 'joined' | 'left';
-  readonly reason: ResourceMoveReason;
 }
 
 /** What the `missions.status` column may hold: every `MissionStatus` but the derived one. */
@@ -165,22 +145,22 @@ export interface MissionsRepo {
   ): Promise<MissionRecord | null>;
   create(input: CreateMissionInput): Promise<MissionRecord>;
   /**
-   * Adds resources of one of the mission's accounts to the list of one of its sets,
-   * each row marked with `source` (ADR created-resources-join-the-mission: `created` for
-   * a resource the mission created). The set of each resource follows `judgedSetIds`,
-   * the sets the creating call was judged against (risk model §4.7): exactly one, that
-   * set; several, the candidate with future on in the resource's environment, else a
-   * candidate in its environment, else the first candidate by position — never a set the
-   * call was not judged against, so a resource made under a strict judgement never gets
-   * a looser set's rights (it may then sit in a set of another environment: the next
-   * edit refuses the set as mixed until it is relabelled or moved). Absent (or none of
-   * them a set of that account any more): the same order over every set of the
-   * account. An id already selected, in any set, keeps its row, its set and its
-   * source. One transaction. `NotFoundError` when the mission does not carry the
-   * account; `InvariantError` when a resource is not one of that account's. With
-   * `created`, the mission log (when it has one) records a `resources-created`
-   * event in the same transaction.
+   * Adds items of one of the mission's accounts, named one by one, to one of its
+   * holdings, each row marked with `source` (ADR created-resources-join-the-mission:
+   * `created` for a resource the mission created). The holding is the first of
+   * `judgedSetIds`, the holdings the creating call was judged against (risk model §4.7):
+   * never one the call was not judged against. Absent (or none of them a holding of that
+   * account any more): the first holding of the account. An id already named, in any
+   * holding, keeps its row, its holding and its source. One transaction. `NotFoundError`
+   * when the mission does not carry the account; `InvariantError` when a resource is not
+   * one of that account's. With `created`, the mission log (when it has one) records a
+   * `resources-created` event in the same transaction.
    */
+  /**
+   * The accounts on which a mission running at `now` holds a label: what the automatic
+   * refresh keeps current whatever their status (a label is resolved on the items found).
+   */
+  accountsHoldingLabels(now: string): Promise<string[]>;
   addResources(
     missionId: string,
     accountId: string,
@@ -189,31 +169,6 @@ export interface MissionsRepo {
     created?: CreatedBy,
     judgedSetIds?: readonly string[],
   ): Promise<AddedMissionResources>;
-  /**
-   * Future resources (ADR resource-set-is-one-environment-with-optional-future-resources):
-   * for every running mission (stored `active`, not past its expiry at `now`) with a set
-   * on the account, in one transaction, each changed resource
-   *
-   *   leaves  the set holding it when it was relabelled and its effective environment is
-   *           no longer the set's (a resource that appeared and is held already —
-   *           placed by its creating call — stays);
-   *   joins   the set with future on in its environment, unless a set of the mission
-   *           holds it, it is hidden, or its
-   *           id is in `neverJoin` (the instance's own) — row source `future`.
-   *
-   * Returns every move written, for the caller's audit. A resource of another
-   * account, or unknown, is ignored.
-   */
-  applyResourceChanges(
-    accountId: string,
-    changes: readonly ResourceChange[],
-    neverJoin: readonly string[],
-  ): Promise<ResourceMove[]>;
-  /**
-   * The accounts a running mission's set with future on depends on (hourly
-   * discovery), in id order.
-   */
-  accountsWithFutureSets(now: Iso): Promise<string[]>;
   getById(id: string): Promise<MissionRecord | null>;
   listForCreator(userId: string): Promise<MissionRecord[]>;
   /**
@@ -246,7 +201,7 @@ export interface MissionsRepo {
   setExpiresAt(id: string, expiresAt: Iso | null): Promise<MissionRecord>;
   /**
    * The creator enlarges or shrinks the mission; the whole policy is replaced atomically.
-   * Each line names a set of the mission (`resourceSetId`).
+   * Each line names a set of the mission (`holdingId`).
    */
   replacePolicy(id: string, policy: readonly MissionPolicyEntry[]): Promise<MissionRecord>;
   /**
@@ -351,11 +306,7 @@ export interface MissionsRepo {
    * "Not now" on a trust-raise proposal: stamps the macro-action of the set as put off
    * now. `false` (nothing written) when the set is not the mission's.
    */
-  snoozeTrustRaise(
-    missionId: string,
-    resourceSetId: string,
-    macroActionId: string,
-  ): Promise<boolean>;
+  snoozeTrustRaise(missionId: string, holdingId: string, macroActionId: string): Promise<boolean>;
 }
 
 /** What `MissionsRepo.edit` makes of a mission. */
@@ -400,7 +351,7 @@ export interface MissionEditResult {
 /** The new limits of one accepted line (`MissionsRepo.setLimits`). */
 export interface LimitChange {
   /** The set of the line; absent when exactly one set of the mission accepts the risk. */
-  readonly resourceSetId?: string;
+  readonly holdingId?: string;
   readonly riskId: RiskId;
   readonly quota: number;
   /** Calls allowed per rate window; the window itself does not change. */
@@ -409,7 +360,7 @@ export interface LimitChange {
 
 /** One listed line as `setLimits` found it and left it. */
 export interface AppliedLimitChange {
-  readonly resourceSetId: string;
+  readonly holdingId: string;
   readonly riskId: RiskId;
   readonly before: { readonly quota: number; readonly rateLimit: number };
   readonly after: { readonly quota: number; readonly rateLimit: number };

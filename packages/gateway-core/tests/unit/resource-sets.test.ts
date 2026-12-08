@@ -1,32 +1,36 @@
 /**
- * The candidate resource sets of a call and their label (risk model §4.7): the sets of
- * every ref each slice cites; a slice naming none brings every set in.
+ * The candidate holdings of a call and their label (risk model §4.7): the holdings of
+ * every ref each slice cites; a slice naming none brings every holding in; a holding of a
+ * label read on the path covers the slices whose path names it.
  */
 import { parseSlice } from '@vaubaan/policy-engine';
 import { describe, expect, it } from 'vitest';
 
-import { candidateResourceSets, resourceSetsLabel } from '../../src/risk-gateway.ts';
+import { candidateHoldings, holdingsLabel } from '../../src/risk-gateway.ts';
 
 const SETS = [
-  { id: 's1', position: 1, refs: ['alpha', 'gamma'] },
-  { id: 's2', position: 2, refs: ['beta'] },
-  { id: 's3', position: 3, refs: ['delta'] },
+  { id: 's1', position: 1, refs: ['alpha', 'gamma'], path_label: null },
+  { id: 's2', position: 2, refs: ['beta'], path_label: null },
+  { id: 's3', position: 3, refs: ['delta'], path_label: null },
 ];
 const slices = (...texts: string[]) => texts.map((t) => parseSlice(t));
-const ids = (sets: readonly { id: string }[]) => sets.map((s) => s.id);
+const ids = (
+  candidates: { kind: 'placed'; holdings: { id: string }[] } | { kind: 'uncovered' },
+): string[] | 'uncovered' =>
+  candidates.kind === 'placed' ? candidates.holdings.map((s) => s.id) : 'uncovered';
 
-describe('candidateResourceSets', () => {
+describe('candidateHoldings', () => {
   it('places a call naming one resource in its set', () => {
-    expect(ids(candidateResourceSets(slices('twin.space[beta].item[*].R'), SETS))).toEqual(['s2']);
+    expect(ids(candidateHoldings(slices('twin.space[beta].item[*].R'), SETS))).toEqual(['s2']);
   });
 
   it('places a call naming resources of two sets in both, in position order', () => {
     const named = slices('twin.space[delta].item[*].W', 'twin.space[alpha].item[*].R');
-    expect(ids(candidateResourceSets(named, SETS))).toEqual(['s1', 's3']);
+    expect(ids(candidateHoldings(named, SETS))).toEqual(['s1', 's3']);
   });
 
   it('judges a call naming no resource against every set', () => {
-    expect(ids(candidateResourceSets(slices('twin.account.profile.R'), SETS))).toEqual([
+    expect(ids(candidateHoldings(slices('twin.account.profile.R'), SETS))).toEqual([
       's1',
       's2',
       's3',
@@ -35,11 +39,11 @@ describe('candidateResourceSets', () => {
 
   it('brings every set in as soon as one slice names no resource', () => {
     const mixed = slices('twin.space[beta].item[*].R', 'twin.account.profile.R');
-    expect(ids(candidateResourceSets(mixed, SETS))).toHaveLength(3);
+    expect(ids(candidateHoldings(mixed, SETS))).toEqual(['s1', 's2', 's3']);
   });
 
   it('takes every identifier equal to a ref: a nested one of another set brings its set in', () => {
-    expect(ids(candidateResourceSets(slices('twin.space[gamma].item[beta].R'), SETS))).toEqual([
+    expect(ids(candidateHoldings(slices('twin.space[gamma].item[beta].R'), SETS))).toEqual([
       's1',
       's2',
     ]);
@@ -47,10 +51,10 @@ describe('candidateResourceSets', () => {
 
   it('is not fooled by an org slug equal to the ref of an app of another set (Fly)', () => {
     const fly = [
-      { id: 's1', position: 1, refs: ['acme'] },
-      { id: 's2', position: 2, refs: ['acme-db'] },
+      { id: 's1', position: 1, refs: ['acme'], path_label: null },
+      { id: 's2', position: 2, refs: ['acme-db'], path_label: null },
     ];
-    expect(ids(candidateResourceSets(slices('fly.org[acme].app[acme-db].deploy.W'), fly))).toEqual([
+    expect(ids(candidateHoldings(slices('fly.org[acme].app[acme-db].deploy.W'), fly))).toEqual([
       's1',
       's2',
     ]);
@@ -58,22 +62,45 @@ describe('candidateResourceSets', () => {
 
   it('judges a list naming resources of two sets against both', () => {
     const boards = [
-      { id: 's1', position: 1, refs: ['b1'] },
-      { id: 's2', position: 2, refs: ['b2'] },
+      { id: 's1', position: 1, refs: ['b1'], path_label: null },
+      { id: 's2', position: 2, refs: ['b2'], path_label: null },
     ];
-    expect(ids(candidateResourceSets(slices('miro.board[b1,b2].item[*].W'), boards))).toEqual([
+    expect(ids(candidateHoldings(slices('miro.board[b1,b2].item[*].W'), boards))).toEqual([
       's1',
       's2',
     ]);
   });
 });
 
-describe('resourceSetsLabel', () => {
-  it('names one set, two sets and more', () => {
-    expect(resourceSetsLabel([{ position: 2 }])).toBe('resource set 2');
-    expect(resourceSetsLabel([{ position: 1 }, { position: 2 }])).toBe('resource sets 1 and 2');
-    expect(resourceSetsLabel([{ position: 1 }, { position: 2 }, { position: 4 }])).toBe(
-      'resource sets 1, 2 and 4',
+describe("candidateHoldings — a label read on the call's path", () => {
+  const ENVS = [
+    { id: 'p', position: 1, refs: ['web', 'api'], path_label: 'prod' },
+    { id: 'v', position: 2, refs: ['web', 'api'], path_label: 'preview' },
+  ];
+  const onPath = (slice: unknown) => {
+    const text = JSON.stringify(slice);
+    return text.includes('"prod"') ? 'prod' : text.includes('"preview"') ? 'preview' : null;
+  };
+
+  it('places a call in the holding of the label its path names, and only there', () => {
+    expect(ids(candidateHoldings(slices('host.project[web].env[prod].W'), ENVS, onPath))).toEqual([
+      'p',
+    ]);
+  });
+
+  it('leaves a call uncovered when its path names a label the mission does not hold', () => {
+    expect(
+      ids(candidateHoldings(slices('host.project[web].env[dev].W'), ENVS, () => 'development')),
+    ).toBe('uncovered');
+  });
+});
+
+describe('holdingsLabel', () => {
+  it('names one holding, two holdings and more', () => {
+    expect(holdingsLabel([{ position: 2 }])).toBe('holding 2');
+    expect(holdingsLabel([{ position: 1 }, { position: 2 }])).toBe('holdings 1 and 2');
+    expect(holdingsLabel([{ position: 1 }, { position: 2 }, { position: 4 }])).toBe(
+      'holdings 1, 2 and 4',
     );
   });
 });

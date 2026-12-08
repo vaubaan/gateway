@@ -45,7 +45,7 @@ export interface MissionStateInput {
 /** A counter row as the derivation needs it: set, risk, period key, consumed. */
 export type PeriodCounter = Pick<
   MissionLogCounter,
-  'resource_set_id' | 'risk_id' | 'period_start' | 'consumed'
+  'holding_id' | 'risk_id' | 'period_start' | 'consumed'
 >;
 
 /** Consumed actions per line (set, risk) for the period that starts at `periodStart`. */
@@ -56,7 +56,7 @@ export function consumedInPeriod(
   const consumed = new Map<PolicyLineKey, number>();
   for (const counter of counters) {
     if (counter.period_start !== periodStart) continue;
-    const key = policyLineKey(counter.resource_set_id, counter.risk_id);
+    const key = policyLineKey(counter.holding_id, counter.risk_id);
     consumed.set(key, (consumed.get(key) ?? 0) + counter.consumed);
   }
   return consumed;

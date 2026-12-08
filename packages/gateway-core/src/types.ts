@@ -112,10 +112,13 @@ export type MissionAccount = Pick<Account, 'id' | 'service' | 'display_name' | '
    *  account-settings-live-outside-the-key), handed to the plugin's classifier
    *  and executor. Never secret. Absent: none. */
   readonly settings?: Readonly<Record<string, string>>;
-  /** A set of the mission takes the resources that later appear in its
-   *  environment (ADR resource-set-is-one-environment-with-optional-future-resources).
-   *  Said in the `resource-not-in-mission` hint. Absent: false. */
-  readonly takes_future_resources?: boolean;
+  /** The mission holds labels on the account, matched at each call: said in the
+   *  `resource-not-in-mission` hint. Absent: false. */
+  readonly holds_labels?: boolean;
+  /** The mission now holds on the account what a rule of the account keeps apart (an
+   *  item relabelled since it was saved): every call on it is refused with this
+   *  sentence (spec §3.1 "Labels and named items"). Absent: no rule broken. */
+  readonly rule_broken?: string;
 };
 
 /** One resource a mission may touch, hydrated from its selection (spec §0
@@ -125,17 +128,24 @@ export type MissionAccount = Pick<Account, 'id' | 'service' | 'display_name' | '
 export type MissionResource = AccountResource;
 
 /**
- * One resource set of an account of the mission (risk model §4.7): the resources it
- * holds now and, through the lines of `MissionContext.policy` that name it, its policy.
- * An account has one set or more; a resource is in exactly one.
+ * What a mission holds on one of its accounts, one label or list at a time (risk model
+ * §4.7): the resources it reaches now and, through the lines of `MissionContext.policy`
+ * that name it, its policy. A resource may be reached by several holdings (named in one,
+ * carrying the label of another): a call reaching it is judged against each.
  */
-export interface MissionResourceSet {
+export interface MissionHolding {
   readonly id: string;
   readonly account_id: string;
-  /** Its place among the sets of its account, from 1 ("Resource set 2"). */
+  /** Its place among the holdings of its account, from 1. */
   readonly position: number;
-  /** The ids of the mission resources (`MissionContext.resources`) it holds now. */
+  /** The ids of the mission resources (`MissionContext.resources`) it reaches now. */
   readonly resource_ids: readonly string[];
+  /** The label it holds now and later; `null`: named items only. */
+  readonly label: {
+    readonly name: string;
+    /** Read on the call's path (`env[prod]`), not on the items. */
+    readonly on_path: boolean;
+  } | null;
 }
 
 /** What the pipeline needs of the mission row. `period` is the shared
@@ -195,8 +205,8 @@ export interface MissionContext {
    *  means the mission may touch nothing on it. */
   readonly resources: readonly MissionResource[];
   /** The resource sets of every account, by account then position. */
-  readonly resource_sets: readonly MissionResourceSet[];
-  /** The explicit policy, every line naming its resource set (`resource_set_id`); the
+  readonly holdings: readonly MissionHolding[];
+  /** The explicit policy, every line naming its resource set (`holding_id`); the
    *  accepted risks of a set are the `risk_id`s of its lines. Nothing stores
    *  `accepted_risks` beside it. */
   readonly policy: MissionPolicy;

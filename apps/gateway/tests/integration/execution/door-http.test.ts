@@ -87,8 +87,8 @@ async function githubInstance(env: Record<string, string> = {}): Promise<GithubI
     }),
   });
   await store.accounts.syncDiscoveredResources(github.id, [
-    { ref: 'acme/app', displayName: 'acme/app', env: null },
-    { ref: 'acme/infra', displayName: 'acme/infra', env: null },
+    { ref: 'acme/app', displayName: 'acme/app', serviceLabel: null },
+    { ref: 'acme/infra', displayName: 'acme/infra', serviceLabel: null },
   ]);
   return {
     ...instance,

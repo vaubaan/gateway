@@ -257,7 +257,7 @@ describe('import of a v4 organization', () => {
     });
     // v4 kept no environment for an SSH host, and SSH permissions depend on it: an
     // unlabelled host enters no mission (ADR
-    // resource-set-is-one-environment-with-optional-future-resources). The host of these
+    // a-plugin-declares-levels-labels-and-rule-names-on-its-paths). The host of these
     // tests is labelled `prod` by its discovery, as an owner would label it before a rerun.
     const sshPlugin: typeof sshBase = {
       ...sshBase,
@@ -386,7 +386,7 @@ describe('import of a v4 organization', () => {
       metadata: { credential_kind: 'api-key', fields: {} },
     });
     await store.accounts.syncDiscoveredResources(account.id, [
-      { ref: 'acme/web', displayName: 'acme/web', env: null, metadata: null },
+      { ref: 'acme/web', displayName: 'acme/web', serviceLabel: null, metadata: null },
     ]);
   }
 
@@ -431,12 +431,13 @@ describe('import of a v4 organization', () => {
     expect(accounts.every((c) => c.owner.kind === 'user' && c.owner.id === owner)).toBe(true);
     expect(sshProbes).toBe(1);
 
-    // The Vercel project carried its `prod` label; the Cloudflare zone's `web` is not a v5 label.
+    // Vercel reads `prod` on the call's path, so the project carries no label of its own;
+    // the Cloudflare zone's `web` is not a v5 label.
     const vercel = accounts.find((c) => c.service === 'vercel')!;
     const [project] = await store.accounts.listResources(vercel.id);
-    expect(project).toMatchObject({ ref: 'prj_web', env: 'prod', envSource: 'owner' });
+    expect(project).toMatchObject({ ref: 'prj_web', labels: [] });
     const cloudflare = accounts.find((c) => c.service === 'cloudflare-dns')!;
-    expect((await store.accounts.listResources(cloudflare.id))[0]?.env).toBeNull();
+    expect((await store.accounts.listResources(cloudflare.id))[0]?.labels).toEqual([]);
     expect(stderr).toContain('zone_web: left unlabelled');
 
     // `web` waits for GitHub; `ops` is issued with both SSH risks: the fallback
@@ -479,7 +480,7 @@ describe('import of a v4 organization', () => {
         "SELECT user_id, after_json, act FROM audit WHERE kind = 'admin'",
       )
       .all();
-    expect(entries.length).toBeGreaterThanOrEqual(6);
+    expect(entries.length).toBeGreaterThanOrEqual(5);
     for (const entry of entries) {
       expect(entry.user_id).toBe(owner);
       expect(JSON.parse(entry.after_json ?? '{}')).toMatchObject({
@@ -781,7 +782,7 @@ describe('import of a v4 organization', () => {
       metadata: { credential_kind: 'api-key', fields: {} },
     });
     await store.accounts.syncDiscoveredResources(supabase.id, [
-      { ref: 'sbref01', displayName: 'web-db', env: null, metadata: null },
+      { ref: 'sbref01', displayName: 'web-db', serviceLabel: null, metadata: null },
     ]);
     const bundle = JSON.parse(bundleText) as {
       bindings: Record<string, unknown>[];
@@ -807,17 +808,18 @@ describe('import of a v4 organization', () => {
     expect(dry.stderr).not.toContain('refused by the issuance check');
     expect(dry.code).toBe(0);
     // Read as set, never written.
-    expect((await store.accounts.listResources(supabase.id))[0]?.env).toBeNull();
+    expect((await store.accounts.listResources(supabase.id))[0]?.labels).toEqual([]);
     expect(adminEntries()).toBe(entriesBefore);
 
     const applied = await run(['--owner', OWNER, '--apply'], { stdin });
     expect(applied.code).toBe(0);
     expect(applied.stderr).toContain('"web" (v4 token web-agent): issued');
-    expect((await store.accounts.listResources(supabase.id))[0]?.env).toBe('prod');
+    expect((await store.accounts.listResources(supabase.id))[0]?.labels).toEqual(['prod']);
     const web = (await store.missions.listForCreator(await ownerId())).find(
       (m) => m.name === 'web',
     )!;
-    expect(web.policy.map((p) => p.riskId)).toContain('supabase[prod].migration-write');
+    // Supabase's catalog qualifies nothing by a service label: the risk is the unqualified one.
+    expect(web.policy.map((p) => p.riskId)).toContain('supabase.migration-write');
   });
 
   it('refuses a --reissue id the bundle does not hold, before writing anything', async () => {

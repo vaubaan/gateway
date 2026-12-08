@@ -53,8 +53,8 @@ describe('self resources: never reachable by a mission', () => {
       accounts: [
         {
           accountId: account.id,
-          resourceSets: ['staging', 'prod'].map((env) => ({
-            resourceIds: resources.filter((r) => r.env === env).map((r) => r.id),
+          holdings: ['staging', 'prod'].map((env) => ({
+            resourceIds: resources.filter((r) => r.serviceLabel === env).map((r) => r.id),
             policy: [READ_LINE],
           })),
         },
@@ -80,7 +80,7 @@ describe('self resources: never reachable by a mission', () => {
     expect(listed.filter((r) => r.self).map((r) => r.ref)).toEqual([SELF]);
 
     const all = await instance.issue({ policy: [line('depot.read')] });
-    const stored = all.mission.accounts[0]?.resourceSets[0]?.resourceIds ?? [];
+    const stored = all.mission.accounts[0]?.holdings[0]?.resourceIds ?? [];
     const selfId = instance.resources.find((r) => r.ref === SELF)!.id;
     expect(stored).not.toContain(selfId);
     expect(stored).toHaveLength(2);

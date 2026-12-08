@@ -42,11 +42,12 @@ function accountOf(
   catalog: CardCatalog,
 ): IssuanceAccount {
   if (own) return own;
-  const setIds = new Set(detailAccount.resource_sets.map((set) => set.id));
+  const setIds = new Set(detailAccount.holdings.map((set) => set.id));
   const resources = new Map(
-    [...detailAccount.resources, ...detailAccount.resource_sets.flatMap((s) => s.resources)].map(
-      (r) => [r.id, r],
-    ),
+    [...detailAccount.resources, ...detailAccount.holdings.flatMap((s) => s.resources)].map((r) => [
+      r.id,
+      r,
+    ]),
   );
   return {
     id: detailAccount.id,
@@ -56,12 +57,13 @@ function accountOf(
     display_name: detailAccount.display_name,
     status: detailAccount.status,
     derives_env: catalog.derives_env,
-    default_env: null,
+    labels: [],
+    rules: [],
     basis: 'share',
     resources: [...resources.values()],
     risks: catalog.risks,
     authority: detail.policy
-      .filter((entry) => setIds.has(entry.resource_set_id ?? ''))
+      .filter((entry) => setIds.has(entry.holding_id ?? ''))
       .map((entry) => entry.risk_id),
     macro_actions: catalog.macro_actions,
   };
@@ -78,8 +80,8 @@ export function detailCards(
     if (!catalog) return [];
     const own = context.find((x) => x.id === c.id);
     const account = accountOf(c, detail, own, catalog);
-    return c.resource_sets.map((set): DetailCard => {
-      const lines = detail.policy.filter((entry) => entry.resource_set_id === set.id);
+    return c.holdings.map((set): DetailCard => {
+      const lines = detail.policy.filter((entry) => entry.holding_id === set.id);
       return {
         account,
         card: {
@@ -87,8 +89,9 @@ export function detailCards(
           id: set.id,
           accountId: c.id,
           resourceIds: set.resources.map((r) => r.id),
-          future: set.future,
-          env: set.env,
+          // The form's card: "future" on a group is the label it holds now and later.
+          future: set.label !== null,
+          env: set.label ?? set.resources[0]?.env ?? null,
           trustLevels: knownTrustLevels(account, set.trust_levels),
           entries: entriesOf(lines),
         },

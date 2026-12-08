@@ -78,17 +78,9 @@ export function createMissionLifecycle(
   /** Inserts one account with its sets, resources and lines. In-transaction. */
   function insertAccountWithSets(missionId: string, c: CheckedAccountInput): void {
     insertAccount.run(missionId, c.accountId);
-    c.resourceSets.forEach((set, index) => {
+    c.holdings.forEach((set, index) => {
       const setId = ctx.newId();
-      insertSet.run(
-        setId,
-        missionId,
-        c.accountId,
-        index + 1,
-        set.future ? 1 : 0,
-        set.env,
-        trustLevelsJsonOf(set),
-      );
+      insertSet.run(setId, missionId, c.accountId, index + 1, set.labelId, trustLevelsJsonOf(set));
       for (const resourceId of set.resourceIds) {
         insertResource.run(missionId, c.accountId, resourceId, setId, 'issuance');
       }

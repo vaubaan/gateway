@@ -50,9 +50,10 @@ export const ACCOUNT_WORDS = {
   status: 'Status',
   who: 'Who',
   since: 'Since',
-  environment: 'Environment',
-  defaultEnvironment: 'Default environment for unlabelled resources',
-  fromDefault: "from the account's default",
+  /** The labels column and the owner's label of a resource (spec §0 "Label"). */
+  label: 'Label',
+  /** A label the service itself gives a resource (Supabase preview, Stripe test). */
+  serviceLabel: 'Label of the service',
   hidden: 'hidden from new missions',
   /** Hidden by the service's discovery (a public repository the token likely cannot act on). */
   hiddenByDiscovery: 'hidden from new missions: the key may only read it',

@@ -18,6 +18,7 @@ import {
   type ExecutionInstance,
   type IssuedMission,
 } from '../../support/execution/testing';
+import { withServiceLabels } from '../../support/store/testing.ts';
 
 const SECOND_KEY = 'sk-depot-second-account';
 
@@ -34,8 +35,9 @@ describe('a mission with two accounts of one service', () => {
       displayName: 'Depot second',
       credential: serializeSecret(depotSecret(SECOND_KEY)),
     });
+    await withServiceLabels(instance.root.store, second.id);
     await instance.root.store.accounts.syncDiscoveredResources(second.id, [
-      { ref: 'beta', displayName: 'beta', env: 'staging' },
+      { ref: 'beta', displayName: 'beta', serviceLabel: 'staging' },
     ]);
     const result = await instance.root.missions.service.issue(instance.ada, {
       name: 'Two depots',

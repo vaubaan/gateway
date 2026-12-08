@@ -31,7 +31,7 @@ const missionCtx: MissionContext = {
   },
   accounts: [],
   resources: [],
-  resource_sets: [],
+  holdings: [],
   policy: [],
   missionLog: null,
 };

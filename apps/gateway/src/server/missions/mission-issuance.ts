@@ -9,12 +9,12 @@ import { toIso } from '../store/clock';
 import type {
   MissionAccountInput,
   MissionRecord,
-  MissionResourceSetInput,
-  MissionResourceSetRecord,
+  MissionHoldingInput,
+  MissionHoldingRecord,
 } from '../store/types';
 import type {
   DraftAccount,
-  DraftResourceSet,
+  DraftHolding,
   IssuanceAccount,
   MissionDraft,
   MissionPreview,
@@ -44,18 +44,19 @@ export function withAssumedEnvs(
   return accounts.map((account) => ({
     ...account,
     resources: account.resources.map((resource) => {
-      const env = assumed.get(resource.id);
-      return env === undefined ? resource : { ...resource, env };
+      const label = assumed.get(resource.id);
+      return label === undefined || resource.labels.includes(label)
+        ? resource
+        : { ...resource, labels: [...resource.labels, label] };
     }),
   }));
 }
 
-/** What a mission stores per resource set: its explicit list, `future` and environment. */
-function setInputOf(resolved: ResolvedDraftSet): MissionResourceSetInput {
+/** What a mission stores per holding: its named items and the label it holds. */
+function setInputOf(resolved: ResolvedDraftSet): MissionHoldingInput {
   return {
     resourceIds: resolved.resources.resource_ids,
-    future: resolved.future,
-    env: resolved.env,
+    label: resolved.label,
     ...(Object.keys(resolved.trust_levels).length > 0
       ? { trustLevels: resolved.trust_levels }
       : {}),
@@ -67,7 +68,7 @@ function setInputOf(resolved: ResolvedDraftSet): MissionResourceSetInput {
 function accountInputOf(resolved: ResolvedDraftAccount): MissionAccountInput {
   return {
     accountId: resolved.account_id,
-    resourceSets: resolved.resource_sets.map(setInputOf),
+    holdings: resolved.holdings.map(setInputOf),
   };
 }
 
@@ -76,12 +77,11 @@ function issuedAuditOf(mission: MissionRecord, tokenPrefix: string): MissionIssu
     name: mission.name,
     accounts: mission.accounts.map((c) => ({
       account_id: c.accountId,
-      resource_ids: c.resourceSets.flatMap((set) => [...set.resourceIds]),
-      resource_sets: c.resourceSets.map((set) => ({
-        resource_set_id: set.id,
+      resource_ids: c.holdings.flatMap((set) => [...set.resourceIds]),
+      holdings: c.holdings.map((set) => ({
+        holding_id: set.id,
         position: set.position,
-        future: set.future,
-        env: set.env,
+        label: set.label,
         resource_ids: [...set.resourceIds],
       })),
     })),
@@ -190,23 +190,22 @@ export class MissionIssuance {
       const account = await this.deps.store.accounts.getById(c.accountId);
       if (!account) continue;
       const service = account.service;
-      const sets: DraftResourceSet[] = [];
-      for (const set of c.resourceSets) {
+      const sets: DraftHolding[] = [];
+      for (const set of c.holdings) {
         const ids = await this.survivingResources(c.accountId, set, service);
-        // A set that holds nothing and takes nothing later: "all", resolved at the copy.
-        const nothing = ids.length === 0 && !set.future;
+        // A holding that names nothing and holds no label: "all", resolved at the copy.
+        const nothing = ids.length === 0 && set.label === null;
         sets.push({
           resources: nothing ? { scope: 'all' } : { scope: 'selected', resource_ids: ids },
-          future: set.future,
-          ...(ids.length === 0 ? { env: set.env } : {}),
+          ...(set.label !== null ? { label: set.label } : {}),
           everything_i_hold: false,
           policy: policy
-            .filter((entry) => entry.resource_set_id === set.id)
-            .map(({ resource_set_id: _set, ...line }) => line),
+            .filter((entry) => entry.holding_id === set.id)
+            .map(({ holding_id: _set, ...line }) => line),
           ...(set.trustLevels ? { trust_levels: set.trustLevels } : {}),
         });
       }
-      accounts.push({ account_id: c.accountId, resource_sets: sets });
+      accounts.push({ account_id: c.accountId, holdings: sets });
     }
     return {
       name: `${mission.name}${COPY_SUFFIX}`,
@@ -218,7 +217,7 @@ export class MissionIssuance {
 
   private async survivingResources(
     accountId: string,
-    set: MissionResourceSetRecord,
+    set: MissionHoldingRecord,
     service: string,
   ): Promise<string[]> {
     const current = await this.deps.store.accounts.listResources(accountId);

@@ -17,7 +17,7 @@ export interface LimitLine {
 }
 
 interface PolicyLine {
-  readonly resourceSetId: string;
+  readonly holdingId: string;
   readonly riskId: RiskId;
   readonly quota: number;
 }
@@ -38,10 +38,7 @@ export function nearestLimit(
   for (const entry of policy) {
     const left = Math.max(
       0,
-      Math.min(
-        entry.quota,
-        remaining[policyLineKey(entry.resourceSetId, entry.riskId)] ?? entry.quota,
-      ),
+      Math.min(entry.quota, remaining[policyLineKey(entry.holdingId, entry.riskId)] ?? entry.quota),
     );
     const used = entry.quota - left;
     const share = entry.quota <= 0 ? 1 : used / entry.quota;

@@ -96,8 +96,8 @@ success and otherwise a fixed keyword (`network`, `timeout`,
 - `decisions`: one per call the gateway decided. `decision` is `allowed` or
   the refusal code of the execution door (`account-ambiguous`, refused
   before any risk is read, is not sent); `risks` are the account-scoped
-  RiskIds of the plugin the call touched — never with the environment label
-  the company chose (`github.git-push`, never `github[prod].git-push`); `gate`
+  RiskIds of the plugin the call touched — never with the service label
+  that qualifies them (`vercel.deploy`, never `vercel[prod].deploy`); `gate`
   is `approval` or `none`; `tool` is null when the agent named a tool the
   plugin does not declare.
 - `instance_profiles`: one per instance and UTC day. Counts are buckets (`0`,
@@ -113,7 +113,7 @@ success and otherwise a fixed keyword (`network`, `timeout`,
 
 Never sent, and impossible to store here: the arguments of a call or a hash
 of them, payloads, service answers or error text, resource references,
-environment labels, mission, user or account identifiers, emails, account
+labels, rules, mission, user or account identifiers, emails, account
 names, host names, URLs, an identifier of the instance on a call, a network
 address. Every column is constrained to a closed vocabulary, a bounded shape
 or a bucket (`CHECK` constraints in `schema.sql`), so a client that tried to

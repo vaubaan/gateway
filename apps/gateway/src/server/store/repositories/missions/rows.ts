@@ -7,7 +7,7 @@ import {
   type MissionMemberRecord,
   type MissionPolicyEntry,
   type MissionRecord,
-  type MissionResourceSetRecord,
+  type MissionHoldingRecord,
   type MissionResourceSource,
   type MissionTokenRecord,
   type RiskId,
@@ -39,7 +39,7 @@ export interface IssuerRow {
 }
 
 export interface PolicyRow {
-  resource_set_id: string;
+  holding_id: string;
   risk_id: string;
   quota: number;
   rate_limit: number;
@@ -55,16 +55,21 @@ export interface SetRow {
   id: string;
   account_id: string;
   position: number;
-  future: number;
-  env: string | null;
+  label_id: string | null;
+  /** The name of `label_id`, read by a join (`SET_COLUMNS`). */
+  label: string | null;
   trust_levels_json: string | null;
 }
 
-export const SET_COLUMNS = 'id, account_id, position, future, env, trust_levels_json';
+/** The columns of a holding, its label's name joined (`h` the holding, `l` the label). */
+export const SET_COLUMNS = `h.id, h.account_id, h.position, h.label_id, l.name AS label,
+  h.trust_levels_json`;
+/** The join `SET_COLUMNS` reads from. */
+export const SET_FROM = 'mission_holdings h LEFT JOIN account_labels l ON l.id = h.label_id';
 
 export interface SelectedRow {
   resource_id: string;
-  resource_set_id: string;
+  holding_id: string;
   source: string;
 }
 
@@ -145,7 +150,7 @@ export function memberToRecord(row: MemberRow): MissionMemberRecord {
 
 export function policyToRecord(row: PolicyRow): MissionPolicyEntry {
   return {
-    resourceSetId: row.resource_set_id,
+    holdingId: row.holding_id,
     riskId: row.risk_id,
     quota: row.quota,
     rateLimit: row.rate_limit,
@@ -154,10 +159,7 @@ export function policyToRecord(row: PolicyRow): MissionPolicyEntry {
   };
 }
 
-export function setToRecord(
-  row: SetRow,
-  selected: readonly SelectedRow[],
-): MissionResourceSetRecord {
+export function setToRecord(row: SetRow, selected: readonly SelectedRow[]): MissionHoldingRecord {
   const sources: Record<string, MissionResourceSource> = {};
   for (const r of selected) {
     const source = parseEnum(MISSION_RESOURCE_SOURCES, r.source, 'mission_resources.source');
@@ -166,9 +168,8 @@ export function setToRecord(
   return {
     id: row.id,
     position: row.position,
+    label: row.label,
     resourceIds: selected.map((r) => r.resource_id),
-    future: row.future === 1,
-    env: row.env,
     ...(Object.keys(sources).length > 0 ? { resourceSources: sources } : {}),
     ...(row.trust_levels_json === null
       ? {}
@@ -180,12 +181,12 @@ export function setToRecord(
 function trustLevelsOf(json: string): Record<string, string> {
   const parsed: unknown = JSON.parse(json);
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new InvariantError('mission_resource_sets.trust_levels_json is not an object');
+    throw new InvariantError('mission_holdings.trust_levels_json is not an object');
   }
   const trustLevels: Record<string, string> = {};
   for (const [id, trustLevel] of Object.entries(parsed)) {
     if (typeof trustLevel !== 'string') {
-      throw new InvariantError(`mission_resource_sets.trust_levels_json: '${id}' is not a string`);
+      throw new InvariantError(`mission_holdings.trust_levels_json: '${id}' is not a string`);
     }
     trustLevels[id] = trustLevel;
   }
@@ -208,23 +209,21 @@ export function isRiskOfService(riskId: RiskId, service: string): boolean {
 
 /** The ids of every set of a mission. */
 export function setIdsOf(mission: MissionRecord): Set<string> {
-  return new Set(mission.accounts.flatMap((c) => c.resourceSets.map((set) => set.id)));
+  return new Set(mission.accounts.flatMap((c) => c.holdings.map((set) => set.id)));
 }
 
 /** The one key of a line, for maps: its set and its risk. */
-export function lineKey(line: { readonly resourceSetId: string; readonly riskId: RiskId }): string {
-  return `${line.resourceSetId}\n${line.riskId}`;
+export function lineKey(line: { readonly holdingId: string; readonly riskId: RiskId }): string {
+  return `${line.holdingId}\n${line.riskId}`;
 }
 
 /**
- * The set a resource joins among `candidates` (by position): the one with future on in
- * the resource's environment, else one in its environment, else the first (risk model
- * §4.7). `candidates` is never empty.
+ * The holding a resource the mission created joins among `candidates`, the holdings the
+ * creating call was judged against by position: the first (risk model §4.7), never one
+ * the call was not judged against. `candidates` is never empty.
  */
-export function placementOf(candidates: readonly SetRow[], env: string | null): SetRow {
-  const sameEnv = candidates.filter((set) => set.env === env);
+export function placementOf(candidates: readonly SetRow[]): SetRow {
   const [first] = candidates;
-  const chosen = sameEnv.find((set) => set.future === 1) ?? sameEnv[0] ?? first;
-  if (!chosen) throw new InvariantError('a mission account carries at least one resource set');
-  return chosen;
+  if (!first) throw new InvariantError('a mission account carries at least one holding');
+  return first;
 }

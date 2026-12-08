@@ -63,31 +63,32 @@ export function enumerateCatalog(catalog: RiskCatalog): CatalogRisk[] {
   );
 }
 
-/**
- * The environment labels the catalog knows: the environments its env-scoped
- * risks are acceptable in, in catalog order. What an account's owner may
- * choose as its default environment (ADR connect-driver-and-resource-curation);
- * empty for a catalog without env-scoped risks.
- */
-export function catalogEnvsOf(catalog: RiskCatalog): string[] {
-  return [
-    ...new Set(enumerateCatalog(catalog).flatMap((risk) => (risk.env === null ? [] : [risk.env]))),
-  ];
+/** The label a holding holds now and later, as resolvability reads it. */
+export interface HeldLabel {
+  readonly name: string;
+  /** A service label: the one a qualified risk of the catalog names. */
+  readonly service: boolean;
+  /** Read on the call's path (Vercel's `env[prod]`). */
+  readonly on_path: boolean;
 }
 
 /**
- * Can this id ever be touched with these resources? An account-scoped id
- * always can. An env-qualified id can when the plugin derives the
- * environment from the call itself, or when at least one selected resource
- * carries that environment label (spec §0 "Resource").
+ * Can this id ever be touched with these resources? An unqualified id always can. A
+ * qualified id (`vercel[prod].deploy`) can when the holding holds the service label it
+ * names, or holds no label read on the path while the plugin reads one there (the call
+ * names it), or when one item reached carries it (risk model §4.4: only a service label
+ * qualifies a risk).
  */
 export function isResolvable(
   risk: Pick<CatalogRisk, 'env'>,
   account: Pick<IssuanceAccount, 'derives_env'>,
   selected: readonly Pick<IssuanceResource, 'env'>[],
+  held: HeldLabel | null = null,
 ): boolean {
   if (risk.env === null) return true;
+  if (held?.on_path === true) return held.name === risk.env;
   if (account.derives_env) return true;
+  if (held?.service === true && held.name === risk.env) return true;
   return selected.some((r) => r.env === risk.env);
 }
 

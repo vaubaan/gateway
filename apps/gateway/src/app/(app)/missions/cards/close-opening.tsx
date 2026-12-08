@@ -19,12 +19,12 @@ import styles from './cards.styles';
 export function CloseOpening({
   missionId,
   riskId,
-  resourceSetId,
+  holdingId,
   label,
 }: {
   missionId: string;
   riskId: string;
-  resourceSetId: string;
+  holdingId: string;
   /** What the permission lets an agent do, for the confirmation. */
   label: string;
 }) {
@@ -42,7 +42,7 @@ export function CloseOpening({
         onClick={async () => {
           const answer = await run(`/api/missions/${encodeURIComponent(missionId)}/gate`, {
             risk_id: riskId,
-            resource_set_id: resourceSetId,
+            holding_id: holdingId,
             gate: 'approval',
           });
           if (!answer.ok) return;

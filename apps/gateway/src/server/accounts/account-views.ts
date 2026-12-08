@@ -22,7 +22,7 @@ import type { MissionGrounds } from '../authority';
 import type { RateLimiter } from '../compose/ports';
 import type { CeilingCheck } from '../limits';
 import type { Logger } from '../logging';
-import type { ResourceMoveReason, Store } from '../store';
+import type { Store } from '../store';
 import type { Clock } from '../store/clock';
 import type { AccountRecord, AccountResourceRecord, GroupRecord, UserRecord } from '../store/types';
 import type { CredentialBroker } from './credentials';
@@ -31,7 +31,6 @@ import type { OAuthBrokers } from './oauth-broker';
 import type { StoredCredentialKind } from './mapping';
 import type { PendingConnectStore } from './pending';
 import type { SshKeyPair } from './ssh-keypair';
-import type { FutureResources } from './future-resources';
 
 /**
  * The human behind a request, with their *current* groups (never a snapshot):
@@ -264,10 +263,9 @@ export interface AccountDetail extends AccountView {
   /** Each with its effective label: its own, else the account's `defaultEnv`. */
   readonly resources: readonly AccountResourceRecord[];
   /**
-   * The labels the owner may choose as the default environment for unlabelled
-   * resources (`catalogEnvsOf`); empty when the catalog has no env-scoped risk.
+   * The names of the account's own labels, offered in the Label cell of its items.
    */
-  readonly default_env_choices: readonly string[];
+  readonly label_choices: readonly string[];
 }
 
 export interface StartInput {
@@ -304,8 +302,11 @@ export type StartResult =
 export interface ResourcePatch {
   /** Blank hands the name back to discovery. */
   readonly displayName?: string;
-  /** Blank clears the label. Refused when the plugin sets it. */
-  readonly env?: string;
+  /**
+   * The user label the item carries by hand, by name; created when the account has none
+   * of that name. Blank takes the hand-given labels away. A service label is refused.
+   */
+  readonly label?: string;
   readonly hidden?: boolean;
   /** Raw list text per editable metadata key. */
   readonly metadata?: Readonly<Record<string, string>>;
@@ -353,7 +354,7 @@ export type NewOwner =
 
 export interface AccountServiceDeps {
   /** The repositories the service reads and writes; never the raw handle. */
-  readonly store: Pick<Store, 'accounts' | 'users' | 'groups' | 'missions'>;
+  readonly store: Pick<Store, 'accounts' | 'users' | 'groups' | 'missions' | 'labels'>;
   readonly registry: PluginRegistry;
   /** The OAuth client of an `oauth2` service, registered by the gateway. */
   readonly clients: OAuth2Clients;
@@ -375,13 +376,6 @@ export interface AccountServiceDeps {
    * reconnection. Absent: no ceiling.
    */
   readonly ceilings?: CeilingCheck;
-  /**
-   * Brings the running missions' future resources in line after a discovery, a
-   * relabel or a change of the default environment (ADR
-   * resource-set-is-one-environment-with-optional-future-resources). Absent: nothing
-   * joins or leaves a mission (tests of the connect flows alone).
-   */
-  readonly futureResources?: Pick<FutureResources, 'snapshot' | 'settle'>;
   /** How an owner group is named to a person (`root.groupNames`). */
   readonly groupNames: Pick<GroupNames, 'text'>;
   /**
@@ -397,13 +391,4 @@ export interface MissionResourceCheck {
   readonly discovery: DiscoveryRecord;
   /** When discovery last ran on the account: this one. */
   readonly last_checked_at: string;
-  /** What joined or left the sets of THIS mission, by set; other missions are audited only. */
-  readonly joined: readonly MissionResourceMoves[];
-  readonly left: readonly MissionResourceMoves[];
-}
-
-export interface MissionResourceMoves {
-  readonly resource_set_id: string;
-  readonly refs: readonly string[];
-  readonly reason: ResourceMoveReason;
 }

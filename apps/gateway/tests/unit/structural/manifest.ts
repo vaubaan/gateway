@@ -277,6 +277,20 @@ export const INVARIANTS: readonly Invariant[] = [
     ],
   },
   {
+    id: 'catalogs-qualify-by-service-labels-only',
+    statement:
+      "No shipped catalog qualifies a risk by a word that is not a service label its plugin declares: the owner's labels are held by missions, never named by a catalog.",
+    source: 'risk-model spec §4.4; ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths',
+    proofs: [
+      {
+        file: `${STRUCTURAL}/plugin-data-model-paths.test.ts`,
+        tests: [
+          'no shipped catalog qualifies a risk by a word that is not one of its service labels',
+        ],
+      },
+    ],
+  },
+  {
     id: 'macro-actions-group-the-catalog',
     statement:
       'Every shipped catalog groups each of its live risks but the fallback in exactly one macro-action of its own explicit risks, never a wildcard; no catalog ships presets or declares a macro-action named "anything-else" or "everything-i-hold".',

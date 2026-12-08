@@ -277,7 +277,7 @@ interface MissionLogRow {
 
 interface CounterRow {
   mission_log_id: string;
-  resource_set_id: string;
+  holding_id: string;
   risk_id: string;
   period_start: string;
   consumed: number;
@@ -285,7 +285,7 @@ interface CounterRow {
 
 interface LimitsRow {
   gate: string;
-  resource_set_id: string;
+  holding_id: string;
   risk_id: string;
   quota: number;
   rate_limit: number;
@@ -298,15 +298,15 @@ interface EventRow {
   ts: string;
   kind: string;
   risk_id: string | null;
-  resource_set_id: string | null;
+  holding_id: string | null;
   actor_user_id: string | null;
   details_json: string | null;
 }
 
 const MISSION_LOG_COLUMNS = 'id, mission_id, created_at';
-const COUNTER_COLUMNS = 'mission_log_id, resource_set_id, risk_id, period_start, consumed';
+const COUNTER_COLUMNS = 'mission_log_id, holding_id, risk_id, period_start, consumed';
 const EVENT_COLUMNS =
-  'id, mission_log_id, ts, kind, risk_id, resource_set_id, actor_user_id, details_json';
+  'id, mission_log_id, ts, kind, risk_id, holding_id, actor_user_id, details_json';
 /** `kind IN (…)` over the call kinds: constants of this file, never input. */
 const CALL_KINDS_SQL = CALL_EVENT_KINDS.map((kind) => `'${kind}'`).join(', ');
 
@@ -317,7 +317,7 @@ function missionLogToRecord(row: MissionLogRow): MissionLogRecord {
 function counterToRecord(row: CounterRow): MissionLogCounterRecord {
   return {
     missionLogId: row.mission_log_id,
-    resourceSetId: row.resource_set_id,
+    holdingId: row.holding_id,
     riskId: row.risk_id,
     periodStart: row.period_start,
     consumed: row.consumed,
@@ -331,7 +331,7 @@ function eventToRecord(row: EventRow): EventRecord {
     ts: row.ts,
     kind: row.kind,
     riskId: row.risk_id,
-    resourceSetId: row.resource_set_id,
+    holdingId: row.holding_id,
     actorUserId: row.actor_user_id,
     details: parseJsonObject(row.details_json, 'events.details_json'),
   };
@@ -383,11 +383,11 @@ export function createMissionLogPrimitives(ctx: RepoContext): MissionLogPrimitiv
   );
   const countersOfPeriod = db.prepare<[string, string], CounterRow>(
     `SELECT ${COUNTER_COLUMNS} FROM mission_log_counters
-     WHERE mission_log_id = ? AND period_start = ? ORDER BY risk_id, resource_set_id`,
+     WHERE mission_log_id = ? AND period_start = ? ORDER BY risk_id, holding_id`,
   );
   const creditOne = db.prepare<[number, string, string, string, string, number]>(
     `UPDATE mission_log_counters SET consumed = consumed - ?
-     WHERE mission_log_id = ? AND period_start = ? AND resource_set_id = ? AND risk_id = ?
+     WHERE mission_log_id = ? AND period_start = ? AND holding_id = ? AND risk_id = ?
        AND consumed >= ?`,
   );
 
@@ -405,7 +405,7 @@ export function createMissionLogPrimitives(ctx: RepoContext): MissionLogPrimitiv
         now,
         event.kind,
         event.riskId ?? null,
-        event.resourceSetId ?? null,
+        event.holdingId ?? null,
         event.actorUserId ?? null,
         toJson(event.details),
         agentLabelColumn(event),
@@ -419,7 +419,7 @@ export function createMissionLogPrimitives(ctx: RepoContext): MissionLogPrimitiv
     },
     creditCounter(missionLogId, periodStart, line, amount) {
       return (
-        creditOne.run(amount, missionLogId, periodStart, line.resourceSetId, line.riskId, amount)
+        creditOne.run(amount, missionLogId, periodStart, line.holdingId, line.riskId, amount)
           .changes === 1
       );
     },
@@ -447,14 +447,14 @@ export function createMissionLogsRepo(ctx: RepoContext): MissionLogsRepo {
      ON CONFLICT (mission_id) DO NOTHING`,
   );
   const increment = db.prepare<[string, string, string, string]>(
-    `INSERT INTO mission_log_counters (mission_log_id, resource_set_id, risk_id, period_start, consumed)
+    `INSERT INTO mission_log_counters (mission_log_id, holding_id, risk_id, period_start, consumed)
      VALUES (?, ?, ?, ?, 1)
-     ON CONFLICT (mission_log_id, resource_set_id, risk_id, period_start)
+     ON CONFLICT (mission_log_id, holding_id, risk_id, period_start)
      DO UPDATE SET consumed = mission_log_counters.consumed + 1`,
   );
   const countersAll = db.prepare<[string], CounterRow>(
     `SELECT ${COUNTER_COLUMNS} FROM mission_log_counters
-     WHERE mission_log_id = ? ORDER BY period_start, risk_id, resource_set_id`,
+     WHERE mission_log_id = ? ORDER BY period_start, risk_id, holding_id`,
   );
   const missionExists = db.prepare<[string], { one: number }>(
     'SELECT 1 AS one FROM missions WHERE id = ?',
@@ -523,7 +523,7 @@ export function createMissionLogsRepo(ctx: RepoContext): MissionLogsRepo {
     lines: readonly RequestLine[],
   ): Map<PolicyLineKey, number> {
     const result = new Map<PolicyLineKey, number>(
-      lines.map((l) => [policyLineKey(l.resourceSetId, l.riskId), 0]),
+      lines.map((l) => [policyLineKey(l.holdingId, l.riskId), 0]),
     );
     const riskIds = riskIdsOfLines(lines);
     if (riskIds.length === 0) return result;
@@ -534,7 +534,7 @@ export function createMissionLogsRepo(ctx: RepoContext): MissionLogsRepo {
       )
       .all(missionLogId, periodStart, ...riskIds);
     for (const row of rows) {
-      const key = policyLineKey(row.resource_set_id, row.risk_id);
+      const key = policyLineKey(row.holding_id, row.risk_id);
       if (result.has(key)) result.set(key, row.consumed);
     }
     return result;
@@ -547,18 +547,18 @@ export function createMissionLogsRepo(ctx: RepoContext): MissionLogsRepo {
     const result = new Map<PolicyLineKey, StoredLimits>();
     const riskIds = riskIdsOfLines(lines);
     if (riskIds.length === 0) return result;
-    const wanted = new Set(lines.map((l) => policyLineKey(l.resourceSetId, l.riskId)));
+    const wanted = new Set(lines.map((l) => policyLineKey(l.holdingId, l.riskId)));
     // A Postgres port reads these rows `FOR SHARE`, so that a limits update waits for
     // the decision (or the decision for the update) instead of interleaving.
     const rows = db
       .prepare<string[], LimitsRow>(
-        `SELECT resource_set_id, risk_id, quota, rate_limit, rate_window_seconds, gate
+        `SELECT holding_id, risk_id, quota, rate_limit, rate_window_seconds, gate
          FROM mission_policy
          WHERE mission_id = ? AND risk_id IN (${placeholders(riskIds.length)})`,
       )
       .all(missionId, ...riskIds);
     for (const row of rows) {
-      const key = policyLineKey(row.resource_set_id, row.risk_id);
+      const key = policyLineKey(row.holding_id, row.risk_id);
       if (!wanted.has(key)) continue;
       result.set(key, {
         gate: parseEnum(GATES, row.gate, 'mission_policy.gate'),
@@ -570,24 +570,24 @@ export function createMissionLogsRepo(ctx: RepoContext): MissionLogsRepo {
     return result;
   }
 
-  const setsOfRisk = db.prepare<[string, string], { resource_set_id: string }>(
-    `SELECT p.resource_set_id FROM mission_policy p
-       JOIN mission_resource_sets s ON s.id = p.resource_set_id
+  const setsOfRisk = db.prepare<[string, string], { holding_id: string }>(
+    `SELECT p.holding_id FROM mission_policy p
+       JOIN mission_holdings s ON s.id = p.holding_id
      WHERE p.mission_id = ? AND p.risk_id = ? ORDER BY s.account_id, s.position`,
   );
   const firstSetOf = db.prepare<[string], { id: string }>(
-    'SELECT id FROM mission_resource_sets WHERE mission_id = ? ORDER BY account_id, position LIMIT 1',
+    'SELECT id FROM mission_holdings WHERE mission_id = ? ORDER BY account_id, position LIMIT 1',
   );
 
   /** The lines of a decision: given, or each risk in every set that accepts it. */
   function linesOfInput(input: DecideInput): RequestLine[] {
     if ('lines' in input) return [...input.lines];
     return [...new Set(input.riskIds)].flatMap((riskId): RequestLine[] => {
-      const sets = setsOfRisk.all(input.missionId, riskId).map((r) => r.resource_set_id);
+      const sets = setsOfRisk.all(input.missionId, riskId).map((r) => r.holding_id);
       // A risk no set accepts is counted in the mission's first set: the decision refuses it.
       const fallback = sets.length === 0 ? firstSetOf.get(input.missionId)?.id : undefined;
       const all = fallback !== undefined ? [fallback] : sets;
-      return all.map((resourceSetId) => ({ resourceSetId, riskId }));
+      return all.map((holdingId) => ({ holdingId, riskId }));
     });
   }
 
@@ -672,7 +672,7 @@ export function createMissionLogsRepo(ctx: RepoContext): MissionLogsRepo {
       const now = nowIso(ctx);
       const seen = new Set<PolicyLineKey>();
       const lines = linesOfInput(input).filter((line) => {
-        const key = policyLineKey(line.resourceSetId, line.riskId);
+        const key = policyLineKey(line.holdingId, line.riskId);
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -700,7 +700,7 @@ export function createMissionLogsRepo(ctx: RepoContext): MissionLogsRepo {
         const outcome = decide(context);
         if (outcome.allow) {
           for (const line of lines) {
-            increment.run(missionLog.id, line.resourceSetId, line.riskId, input.periodStart);
+            increment.run(missionLog.id, line.holdingId, line.riskId, input.periodStart);
           }
         }
         if (outcome.event) primitives.recordEvent(missionLog.id, outcome.event, now);

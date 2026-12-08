@@ -33,7 +33,7 @@ const rateLimitSchema = z
 const entrySchema = z
   .object({
     risk_id: text.describe(
-      'One explicit RiskId of the account’s catalog, exactly as `get_catalog` lists it, e.g. `github.pr-write` or `supabase[staging].bulk-row-write`. Never a wildcard, never a pattern.',
+      'One explicit RiskId of the account’s catalog, exactly as `get_catalog` lists it, e.g. `github.pr-write` or `vercel[preview].deploy`. Never a wildcard, never a pattern.',
     ),
     quota: z
       .number()
@@ -56,13 +56,7 @@ const resourcesSchema = z.discriminatedUnion('scope', [
     .object({ scope: z.literal('all') })
     .strict()
     .describe(
-      'Every resource of the account known now that no other set selects, stored as that list and split into one set per environment: a resource discovered later is NOT reached. A resource without an environment label is left out when the service has environment-dependent permissions.',
-    ),
-  z
-    .object({ scope: z.literal('account') })
-    .strict()
-    .describe(
-      'Shorthand for `all` with `future: true`: every resource known now, split into one set per environment, each also taking the resources that later appear in its environment (except hidden ones). Only when the task creates resources or operates the whole account; the user sees the mission marked so.',
+      'Every item of the account known now that no other holding names, stored as that list: an item found later is NOT reached (hold a label for that).',
     ),
   z
     .object({
@@ -75,27 +69,17 @@ const resourcesSchema = z.discriminatedUnion('scope', [
         .describe('Resource refs as `list_my_accounts` shows them, e.g. `acme/app`.'),
     })
     .strict()
-    .describe(
-      'Exactly these resources. In a resource set they must all carry one environment label (or all none); given directly on the account they are split into one set per environment.',
-    ),
+    .describe('Exactly these items, named one by one.'),
 ]);
 
 const resourcesField = () =>
   resourcesSchema
     .optional()
     .describe(
-      'The resources the mission may touch. Default: `all` (every resource known now). A resource set holds the resources of one environment.',
+      'The items the mission names one by one. Default: `all` (every item known now) without a label, none with one.',
     );
 
-const futureField = () =>
-  z
-    .boolean()
-    .optional()
-    .describe(
-      '`true`: a resource that later appears on the account with this set’s environment (discovered, or relabelled into it) joins the set, unless another set of the mission holds it. Default `false`. One set per environment at most.',
-    );
-
-const envField = () =>
+const labelField = () =>
   z
     .string()
     .min(1)
@@ -103,7 +87,7 @@ const envField = () =>
     .nullable()
     .optional()
     .describe(
-      'The set’s environment label, needed only when it lists no resource yet (a set of future resources); `null` for no label. Every listed resource must carry it.',
+      'A label of the account, by name (`list_my_accounts`), held now and later: every item that carries it when a call is made is reached, items found later included. A label of the service read on the call (Vercel `production`) reaches only calls naming it. `null` or absent: the named items only. The account’s rules ("never in the same mission") refuse a mission that holds two labels they keep apart.',
     );
 
 const everythingField = () =>
@@ -129,21 +113,22 @@ const trustLevelsField = () =>
       'The trust level (`careful`, `trusting`, `autonomous`) of each macro-action of `get_catalog` to tick, by macro-action id. Without `policy`, the macro-actions at their trust levels write the policy (gate from each risk’s row, budget from its base budget ×1, ×3 or ×10), bounded by the user’s authority and the selected resources; with `policy`, `policy` is the whole list and the trust levels are only kept to redraw the form. The usual way to compose a mission: tick the macro-actions the task needs at the lowest trust level that does it.',
     );
 
-const resourceSetSchema = z
+const holdingSchema = z
   .object({
     id: text
       .optional()
-      .describe('The stored set an edit of the mission keeps; ignored when a mission is issued.'),
+      .describe(
+        'The stored holding an edit of the mission keeps; ignored when a mission is issued.',
+      ),
     resources: resourcesField(),
-    future: futureField(),
-    env: envField(),
+    label: labelField(),
     everything_i_hold: everythingField(),
     policy: policyField(),
     trust_levels: trustLevelsField(),
   })
   .strict()
   .describe(
-    'One resource set: resources of one environment of the account, optionally those that appear there later, with their own policy and budget.',
+    'One holding: a label held now and later and/or items named one by one, with its own policy and budget.',
   );
 
 const accountSchema = z
@@ -155,18 +140,17 @@ const accountSchema = z
         'Instead of `account_id`, when the user holds exactly one usable account of that service.',
       ),
     resources: resourcesField(),
-    future: futureField(),
-    env: envField(),
+    label: labelField(),
     everything_i_hold: everythingField(),
     policy: policyField(),
     trust_levels: trustLevelsField(),
-    resource_sets: z
-      .array(resourceSetSchema)
+    holdings: z
+      .array(holdingSchema)
       .min(1)
       .max(MAX_RESOURCE_SETS)
       .optional()
       .describe(
-        'Instead of `resources`, `future`, `env`, `everything_i_hold`, `policy` and `trust_levels` (which must then be absent): several resource sets on this account, each holding the resources of one environment with its own trust levels and policy, judged and budgeted apart. A resource belongs to one set only; at most one set takes `all` or `account` (every resource no other set selects). A call naming no resource, or resources of several sets, must be accepted in every set it may touch. Given without sets, the account is split into one set per environment of its resources, each with the policy lines that apply there.',
+        'Instead of `resources`, `label`, `everything_i_hold`, `policy` and `trust_levels` (which must then be absent): several holdings on this account, each a label and/or named items with its own trust levels and policy, judged and budgeted apart. An item is named in one holding only, a label held by one only; at most one holding takes `all`. A call that may touch several holdings must be accepted in each, the strictest budget applies.',
       ),
   })
   .strict();

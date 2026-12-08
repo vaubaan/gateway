@@ -1,6 +1,6 @@
 /**
  * Discovery after a creating call (ADR created-resources-join-the-mission), or
- * after a revealing one (ADR preview-branches-are-discovered-resources).
+ * after a revealing one (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths).
  *
  * A call that succeeded through the execution door, of a tool its plugin lists
  * in `resourceCreatingTools` (`fly__create_app`), created a resource the
@@ -50,11 +50,11 @@ export interface AnsweredCall {
   /** The account the call was resolved to (`CallAuditEntry.account_id`). */
   readonly accountId: string | null;
   /**
-   * The resource sets the call was judged against (`CallAuditEntry.resource_set_ids`,
+   * The resource sets the call was judged against (`CallAuditEntry.holding_ids`,
    * risk model §4.7): what it created joins the first. Absent: the first set of the
    * account.
    */
-  readonly resourceSetIds?: readonly string[];
+  readonly holdingIds?: readonly string[];
   /** What the plugin returned: an `isError` result is a call the plugin declined. */
   readonly result: unknown;
   /**

@@ -278,7 +278,7 @@ function ActionRowView({
       </td>
       {today && (
         <td className={styles.today}>
-          <Gauge row={row} today={today} resourceSetId={card.id ?? null} />
+          <Gauge row={row} today={today} holdingId={card.id ?? null} />
         </td>
       )}
     </tr>
@@ -388,11 +388,11 @@ function RowInfo({
 function Gauge({
   row,
   today,
-  resourceSetId,
+  holdingId,
 }: {
   row: ActionRow;
   today: CardToday;
-  resourceSetId: string | null;
+  holdingId: string | null;
 }) {
   if (row.lines.length === 0) return <span aria-hidden="true">—</span>;
   const usages: LineUsage[] = row.lines.map(({ risk, entry }) => ({
@@ -424,13 +424,13 @@ function Gauge({
                 <span data-testid={`open-until-${u.riskId}`}>
                   {' · '}
                   {CARD_WORDS.runsFreelyUntil} <LocalDate ts={today.openUntil[u.riskId]} />
-                  {today.closeOpenings && resourceSetId && (
+                  {today.closeOpenings && holdingId && (
                     <>
                       {' · '}
                       <CloseOpening
                         missionId={today.closeOpenings.missionId}
                         riskId={u.riskId}
-                        resourceSetId={resourceSetId}
+                        holdingId={holdingId}
                         label={u.label}
                       />
                     </>

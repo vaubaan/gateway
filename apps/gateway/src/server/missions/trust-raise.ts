@@ -26,9 +26,9 @@ export interface TrustRaiseOffer {
   readonly account_id: string;
   /** The account's display name. */
   readonly account_name: string;
-  readonly resource_set_id: string;
+  readonly holding_id: string;
   /** The set's place among the sets of its account, from 1. */
-  readonly resource_set_position: number;
+  readonly holding_position: number;
   /** The account holds several sets: the offer names the set. */
   readonly several_sets: boolean;
   readonly macro_action_id: string;
@@ -75,15 +75,15 @@ function baseOf(riskId: RiskId): RiskId | null {
 
 export function trustRaiseOffers(input: TrustRaiseInput): TrustRaiseOffer[] {
   const { mission, requests, threshold } = input;
-  const marks = new Map(input.marks.map((m) => [`${m.resourceSetId}::${m.macroActionId}`, m]));
+  const marks = new Map(input.marks.map((m) => [`${m.holdingId}::${m.macroActionId}`, m]));
   const approvals = requests.filter((r) => r.kind === 'approval' && r.decidedAt !== null);
   const offers: TrustRaiseOffer[] = [];
   for (const account of mission.accounts) {
     const known = input.accountOf(account.accountId);
     if (!known) continue;
     const actions = known.macroActions;
-    const several = account.resourceSets.length > 1;
-    for (const set of account.resourceSets) {
+    const several = account.holdings.length > 1;
+    for (const set of account.holdings) {
       for (const [actionId, level] of Object.entries(set.trustLevels ?? {})) {
         if (!isTrustLevel(level)) continue;
         const to = nextTrustLevel(level);
@@ -92,7 +92,7 @@ export function trustRaiseOffers(input: TrustRaiseInput): TrustRaiseOffer[] {
         const bases = new Set(action.entries.map((e) => e.risk_id));
         const onIt = approvals.filter((r) =>
           r.lines.some((line) => {
-            if (line.resourceSetId !== set.id) return false;
+            if (line.holdingId !== set.id) return false;
             const base = baseOf(line.riskId);
             return base !== null && bases.has(base);
           }),
@@ -109,8 +109,8 @@ export function trustRaiseOffers(input: TrustRaiseInput): TrustRaiseOffer[] {
         offers.push({
           account_id: account.accountId,
           account_name: known.name,
-          resource_set_id: set.id,
-          resource_set_position: set.position,
+          holding_id: set.id,
+          holding_position: set.position,
           several_sets: several,
           macro_action_id: actionId,
           macro_action_label: action.label,

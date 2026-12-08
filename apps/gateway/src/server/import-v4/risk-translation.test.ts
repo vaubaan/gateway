@@ -1,5 +1,6 @@
 import githubPlugin from '@vaubaan/plugin-github';
 import { readsLabelsOnPath, type ServicePlugin } from '@vaubaan/plugin-sdk';
+import stripePlugin from '@vaubaan/plugin-stripe';
 import supabasePlugin from '@vaubaan/plugin-supabase';
 import vercelPlugin from '@vaubaan/plugin-vercel';
 import { describe, expect, it } from 'vitest';
@@ -87,43 +88,38 @@ describe('v4 risk ids translated to the v5 catalog', () => {
   });
 
   it('writes out an account-scoped v4 id per environment of the selected resources', () => {
-    // v4: `supabase.migration-write` on every project; v5: env-scoped.
-    const supabase = accountOf(supabasePlugin);
-    const t = translateRisks(['supabase.migration-write'], supabase, [
-      { env: 'staging' },
-      { env: 'prod' },
-    ]);
+    // v4: `stripe.refund-create` on every key; v5: qualified by the mode's service label.
+    const stripe = accountOf(stripePlugin);
+    const t = translateRisks(['stripe.refund-create'], stripe, [{ env: 'test' }, { env: 'live' }]);
     expect(t.expanded).toEqual([
       {
-        v4RiskId: 'supabase.migration-write',
-        v5RiskIds: ['supabase[staging].migration-write', 'supabase[prod].migration-write'],
+        v4RiskId: 'stripe.refund-create',
+        v5RiskIds: ['stripe[test].refund-create', 'stripe[live].refund-create'],
       },
     ]);
     expect(t.entries.map((e) => e.risk_id)).toEqual([
-      'supabase[staging].migration-write',
-      'supabase[prod].migration-write',
+      'stripe[test].refund-create',
+      'stripe[live].refund-create',
     ]);
     expect(new Set(t.entries.map((e) => e.macroActionId)).size).toBe(1);
   });
 
   it('drops an env-scoped risk no selected resource is labelled for', () => {
-    const t = translateRisks(['supabase.migration-write'], accountOf(supabasePlugin), [
-      { env: null },
-    ]);
+    const t = translateRisks(['stripe.refund-create'], accountOf(stripePlugin), [{ env: null }]);
     expect(t.entries).toEqual([]);
     expect(t.dropped[0]).toMatchObject({
-      v4RiskId: 'supabase.migration-write',
+      v4RiskId: 'stripe.refund-create',
       reason: 'env-unresolvable',
     });
   });
 
   it('keeps an exact env-qualified id that a selected resource resolves', () => {
-    const t = translateRisks(['supabase[staging].migration-write'], accountOf(supabasePlugin), [
-      { env: 'staging' },
+    const t = translateRisks(['stripe[test].refund-create'], accountOf(stripePlugin), [
+      { env: 'test' },
     ]);
-    expect(t.entries.map((e) => e.risk_id)).toEqual(['supabase[staging].migration-write']);
-    const none = translateRisks(['supabase[staging].migration-write'], accountOf(supabasePlugin), [
-      { env: 'prod' },
+    expect(t.entries.map((e) => e.risk_id)).toEqual(['stripe[test].refund-create']);
+    const none = translateRisks(['stripe[test].refund-create'], accountOf(stripePlugin), [
+      { env: 'live' },
     ]);
     expect(none.dropped[0]!.reason).toBe('env-unresolvable');
   });
@@ -164,21 +160,21 @@ describe('v4 risk ids translated to the v5 catalog', () => {
   });
 
   it('drops the written-out environment a v4 denial names, by id or by base id', () => {
-    const supabase = accountOf(supabasePlugin);
-    const both = [{ env: 'staging' }, { env: 'prod' }];
-    const byEnv = translateRisks(['supabase.migration-write'], supabase, both, [
-      'supabase[prod].migration-write',
+    const stripe = accountOf(stripePlugin);
+    const both = [{ env: 'test' }, { env: 'live' }];
+    const byEnv = translateRisks(['stripe.refund-create'], stripe, both, [
+      'stripe[live].refund-create',
     ]);
-    expect(byEnv.entries.map((e) => e.risk_id)).toEqual(['supabase[staging].migration-write']);
+    expect(byEnv.entries.map((e) => e.risk_id)).toEqual(['stripe[test].refund-create']);
     expect(byEnv.dropped).toEqual([
       {
-        v4RiskId: 'supabase.migration-write',
+        v4RiskId: 'stripe.refund-create',
         reason: 'denied-in-v4',
-        v5RiskIds: ['supabase[prod].migration-write'],
+        v5RiskIds: ['stripe[live].refund-create'],
       },
     ]);
-    const byBase = translateRisks(['supabase[staging].migration-write'], supabase, both, [
-      'supabase.migration-write',
+    const byBase = translateRisks(['stripe[test].refund-create'], stripe, both, [
+      'stripe.refund-create',
     ]);
     expect(byBase.entries).toEqual([]);
     expect(byBase.dropped[0]!.reason).toBe('denied-in-v4');
@@ -238,10 +234,10 @@ describe('--carry-unbudgeted: risks no macro-action budgets, kept under approval
   });
 
   it('carries an env-qualified risk with an exact v5 counterpart', () => {
-    const supabase = { ...accountOf(supabasePlugin), macro_actions: [] };
-    const prod = supabase.risks.find((r) => r.env === 'prod' && !r.deprecated);
+    const stripe = { ...accountOf(stripePlugin), macro_actions: [] };
+    const prod = stripe.risks.find((r) => r.env === 'live' && !r.deprecated);
     expect(prod).toBeDefined();
-    const t = translateRisks([prod!.risk_id], supabase, [{ env: 'prod' }], [], carry);
+    const t = translateRisks([prod!.risk_id], stripe, [{ env: 'live' }], [], carry);
     expect(t.carried.map((c) => c.v5RiskId)).toEqual([prod!.risk_id]);
     expect(t.entries[0]).toMatchObject({ gate: 'approval', quota: 5 });
   });

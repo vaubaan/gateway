@@ -10,7 +10,7 @@ const line = z
      * that risk already in the mission, or, for an addition, the set the answered
      * request names for it, else the first set of its account.
      */
-    resource_set_id: z.string().min(1).max(300).optional(),
+    holding_id: z.string().min(1).max(300).optional(),
     quota: whole,
     rate_limit: z.object({ max: whole, window_seconds: whole }).strict(),
     gate: z.enum(['auto', 'approval']),
@@ -32,10 +32,10 @@ export function policyKey(policy: readonly MissionPolicyEntry[]): string {
       .sort(
         (a, b) =>
           a.risk_id.localeCompare(b.risk_id) ||
-          (a.resource_set_id ?? '').localeCompare(b.resource_set_id ?? ''),
+          (a.holding_id ?? '').localeCompare(b.holding_id ?? ''),
       )
       .map((p) => [
-        p.resource_set_id ?? '',
+        p.holding_id ?? '',
         p.risk_id,
         p.quota,
         p.rate_limit.max,

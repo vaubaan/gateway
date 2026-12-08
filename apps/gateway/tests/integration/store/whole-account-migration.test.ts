@@ -1,7 +1,7 @@
 /**
  * Migration 0018 — a mission may reach the whole connection (spec §3.1 "Resource
  * selection"; the ADR it applied was superseded by
- * resource-set-is-one-environment-with-optional-future-resources, and migration 0033
+ * a-plugin-declares-levels-labels-and-rule-names-on-its-paths, and migration 0033
  * turns those sets into explicit lists with future on).
  *
  * The rebuild of `mission_connections` and `mission_resources` keeps every row an

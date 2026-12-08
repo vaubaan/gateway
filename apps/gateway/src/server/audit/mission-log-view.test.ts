@@ -20,7 +20,7 @@ describe('eventView', () => {
         ts: '2026-10-13T09:00:00.000Z',
         kind: 'call-allowed',
         riskId: MERGE,
-        resourceSetId: null,
+        holdingId: null,
         actorUserId: 'u-1',
         details: {
           tool: 'github__merge_pull_request',
@@ -78,7 +78,7 @@ describe('eventView', () => {
           ts: '2026-10-13T09:00:00.000Z',
           kind: 'reset',
           riskId: null,
-          resourceSetId: null,
+          holdingId: null,
           actorUserId: null,
           details: null,
         },
@@ -95,7 +95,7 @@ describe('eventView', () => {
         ts: '2026-10-13T09:00:00.000Z',
         kind: 'call-allowed',
         riskId: MERGE,
-        resourceSetId: null,
+        holdingId: null,
         actorUserId: 'u-1',
         // A list with a non-text entry, a count that is not a number, missing keys.
         details: {

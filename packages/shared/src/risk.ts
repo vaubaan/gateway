@@ -118,7 +118,7 @@ export type RiskVector = {
  *
  * Format (cf. ADR `pivot-to-risk-based-model` §D2, parser in `risk-id.ts`) :
  *   - Env-scoped     : `<service>[<env>].<name>`
- *     ex: `supabase[staging].bulk-row-write`, `vercel[prod].env-var-write`
+ *     ex: `stripe[live].refund-create`, `vercel[prod].env-var-write`
  *   - Account-scoped : `<service>.<name>`
  *     ex: `github.mint-install-token`, `vercel.deploy`
  */

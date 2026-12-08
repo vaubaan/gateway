@@ -69,3 +69,44 @@ export class HostAccountTakenError extends StoreError {
 
 /** The migration directory or the applied history is inconsistent. */
 export class MigrationError extends StoreError {}
+
+/**
+ * A mission was about to hold what a rule of one of its accounts keeps apart (spec §0
+ * Rule, risk model §4.7): refused by the store whatever the client, with the picker's
+ * sentence.
+ */
+export class RuleBrokenError extends StoreError {
+  constructor(
+    readonly accountId: string,
+    /** "you cannot mix preview and production". */
+    readonly sentence: string,
+    /** The labels of the rule the mission would hold together. */
+    readonly labels: readonly string[],
+  ) {
+    super(`account ${accountId}: ${sentence}`);
+  }
+}
+
+export const LABEL_REFUSALS = [
+  /** Another label of the account has that name, or the plugin gives it as a service label. */
+  'name-taken',
+  /** No label of the account has that id or name. */
+  'unknown-label',
+  /** A service label: its plugin gives it, the owner cannot change or delete it. */
+  'service-label',
+  /** A mission holds the label: change the mission first. */
+  'label-held',
+  /** An item given by hand is not one of the account's. */
+  'unknown-item',
+] as const;
+export type LabelRefusal = (typeof LABEL_REFUSALS)[number];
+
+/** A write on labels or rules the store refuses, with its reason. */
+export class LabelWriteError extends StoreError {
+  constructor(
+    readonly reason: LabelRefusal,
+    message: string,
+  ) {
+    super(message);
+  }
+}

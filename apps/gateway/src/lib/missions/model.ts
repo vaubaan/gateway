@@ -39,24 +39,16 @@ export interface DraftPolicyEntry {
 }
 
 /**
- * The resources a mission may touch on one account (spec §3.1 "Resource
- * selection"; ADR resource-set-is-one-environment-with-optional-future-resources).
- * A set is always stored as an explicit list of one environment:
+ * The items a holding names one by one (spec §0 "Named item"; §3.1 "Resource
+ * selection"), stored as an explicit list:
  *
- * - `selected` names resources by id (the interface) or by ref (an agent's
- *   proposal, which only knows refs) — the set's list;
- * - `all` (legacy) is every resource known now that the owner did not hide and
- *   discovery still returns, and that no other set selects;
- * - `account` (legacy) is `all` with `future` on.
- *
- * `all` and `account`, and a selection given without `resource_sets`, are split
- * by environment into one set per environment, each with the policy lines that
- * apply there (`previewDraft`); a resource without a label is left out of `all` and
- * `account` when the service's catalog has env-qualified risks.
+ * - `selected` names items by id (the interface) or by ref (an agent's proposal,
+ *   which only knows refs);
+ * - `all` is every item known now that the owner did not hide and discovery still
+ *   returns, and that no other holding names.
  */
 export type DraftResources =
   | { readonly scope: 'all' }
-  | { readonly scope: 'account' }
   | {
       readonly scope: 'selected';
       readonly resource_ids?: readonly string[];
@@ -81,19 +73,16 @@ export interface DraftAccount {
   readonly account_id?: string;
   readonly service?: string;
   /**
-   * Several resource sets on the account (risk model §4.7), each with its
-   * resources, trust levels and policy, in order ("Resource set 1", "Resource set
-   * 2"). Given, it replaces `resources`, `future`, `env`, `everything_i_hold`,
-   * `policy` and `trust_levels`, which then must be absent; absent, those fields are
-   * the account's selection, split by environment into one set per environment.
+   * Several holdings on the account (risk model §4.7), each a label or a list with its
+   * trust levels and policy, in order. Given, it replaces `resources`, `label`,
+   * `everything_i_hold`, `policy` and `trust_levels`, which then must be absent; absent,
+   * those fields are the account's one holding.
    */
-  readonly resource_sets?: readonly DraftResourceSet[];
-  /** Default: `{ scope: 'all' }`. */
+  readonly holdings?: readonly DraftHolding[];
+  /** Default: `{ scope: 'all' }` without a label, none with one. */
   readonly resources?: DraftResources;
-  /** As `DraftResourceSet.future`, for every set the selection is split into. */
-  readonly future?: boolean;
-  /** As `DraftResourceSet.env`: the environment of a selection that lists no resource. */
-  readonly env?: string | null;
+  /** As `DraftHolding.label`. */
+  readonly label?: string | null;
   /**
    * True for the built-in "everything I hold", expanded against the selection
    * (ADR preset-everything-i-hold-expands-explicitly). Absent: false.
@@ -109,39 +98,33 @@ export interface DraftAccount {
 }
 
 /**
- * One resource set of a draft account (risk model §4.7): the fields an account
- * with one set gives directly. The sets of an account partition its selection: a
- * resource in one set only, and at most one set takes "the rest" (`all` or
- * `account`: every resource no other set selects).
+ * One holding of a draft account (risk model §4.7; spec §0 "Label", "Named item"): a
+ * label held now and later, and/or items named one by one; the fields an account with
+ * one holding gives directly. An item is named in one holding only, a label held by
+ * one only, and at most one takes "the rest" (`all`).
  */
-export interface DraftResourceSet {
-  /** The stored set an edit keeps (its counters and requests follow it); ignored at issuance. */
+export interface DraftHolding {
+  /** The stored holding an edit keeps (its counters and requests follow it); ignored at issuance. */
   readonly id?: string;
-  /** Default: `{ scope: 'all' }`. */
+  /** The items named one by one. Default: `{ scope: 'all' }` without a label, none with one. */
   readonly resources?: DraftResources;
   /**
-   * Resources that later appear on the account with the set's environment join its
-   * list. Absent: off, except under the legacy `{ scope: 'account' }`.
+   * A label of the account, by name, held now and later: every item that carries it at
+   * the call is reached (resolved at each call). Absent or `null`: the named items only.
    */
-  readonly future?: boolean;
-  /**
-   * The set's environment when it lists no resource (a set of future resources only):
-   * a label, or `null` for none. Given beside resources, every one must carry it.
-   */
-  readonly env?: string | null;
+  readonly label?: string | null;
   readonly everything_i_hold?: boolean;
   readonly policy?: readonly DraftPolicyEntry[];
   readonly trust_levels?: Readonly<Record<string, string>>;
 }
 
-/** The sets of a draft account: `resource_sets`, or the account's own fields as one set. */
-export function draftSetsOf(account: DraftAccount): readonly DraftResourceSet[] {
-  if (account.resource_sets) return account.resource_sets;
+/** The sets of a draft account: `holdings`, or the account's own fields as one set. */
+export function draftSetsOf(account: DraftAccount): readonly DraftHolding[] {
+  if (account.holdings) return account.holdings;
   return [
     {
       ...(account.resources ? { resources: account.resources } : {}),
-      ...(account.future !== undefined ? { future: account.future } : {}),
-      ...(account.env !== undefined ? { env: account.env } : {}),
+      ...(account.label !== undefined ? { label: account.label } : {}),
       ...(account.everything_i_hold !== undefined
         ? { everything_i_hold: account.everything_i_hold }
         : {}),
@@ -172,7 +155,7 @@ export type { Reason, Row } from '@vaubaan/policy-engine';
 /** One explicit `RiskId` of a service's catalog, with what the interface shows. */
 export interface CatalogRisk {
   readonly risk_id: RiskId;
-  /** The catalog entry's id (`supabase.bulk-row-write` for `supabase[staging].bulk-row-write`). */
+  /** The catalog entry's id (`vercel.deploy` for `vercel[preview].deploy`). */
   readonly base_id: RiskId;
   readonly env: string | null;
   readonly label: string;
@@ -195,7 +178,10 @@ export interface IssuanceResource {
   readonly id: string;
   readonly ref: string;
   readonly display_name: string;
+  /** The service label the discovery gave it (Supabase `preview`, Stripe `test`), or `null`. */
   readonly env: string | null;
+  /** Every label it carries now, service's and the owner's, by name. */
+  readonly labels: readonly string[];
   /**
    * Hidden by the account's owner: left out of "all resources", still
    * selectable explicitly.
@@ -208,6 +194,17 @@ export interface IssuanceResource {
    * 2026-10-15 H1): never part of a mission, whatever the selection says.
    */
   readonly self: boolean;
+}
+
+/** A label of an account, as a mission holds it. */
+export interface IssuanceLabel {
+  readonly name: string;
+  /** How a person reads it: the service's word, else its name. */
+  readonly word: string;
+  readonly kind: 'service' | 'user';
+  readonly level: string;
+  /** A service label read on the call's path (Vercel's `env[prod]`). */
+  readonly on_path: boolean;
 }
 
 /** An account the creator holds authority on, with everything issuance needs. */
@@ -225,12 +222,10 @@ export interface IssuanceAccount {
    * env-qualified risks need no labelled resource to be reachable.
    */
   readonly derives_env: boolean;
-  /**
-   * The account owner's default environment for resources without a label of
-   * their own (ADR connect-driver-and-resource-curation); `null` when none. Already
-   * applied to `resources[].env`: nothing reads it to resolve an environment.
-   */
-  readonly default_env: string | null;
+  /** The labels of the account, service's then the owner's (spec §0 "Label"). */
+  readonly labels: readonly IssuanceLabel[];
+  /** Its "Never in the same mission" rules, each the labels it keeps apart. */
+  readonly rules: readonly { readonly labels: readonly string[] }[];
   /**
    * Why the creator holds authority here (spec §3.1): `owner` — theirs, or their
    * group's — or `share`, an account shared with them. `authority` is the
@@ -276,19 +271,13 @@ export const PREVIEW_ISSUE_CODES = [
   'resource-stale',
   'resource-self',
   'no-resource-selected',
-  /**
-   * Two resource sets of one account hold the same resource, both take "the rest", or
-   * both take the future resources of one environment.
-   */
+  /** Two holdings of one account name the same item, hold the same label, or both take "the rest". */
   'resource-sets-overlap',
-  /** A resource set holds resources of several environments (a set is one environment). */
-  'resource-set-mixed-env',
-  /**
-   * A resource without an environment label (or a set of future resources without an
-   * environment) on a service whose catalog has env-qualified risks.
-   */
-  'resource-unlabelled',
-  /** `resource_sets` beside the account's own `resources`, `policy`, `trust_levels`… */
+  /** A holding holds a label the account does not have. */
+  'unknown-label',
+  /** The holdings of an account hold two labels a rule of the account keeps apart. */
+  'rule-broken',
+  /** `holdings` beside the account's own `resources`, `policy`, `trust_levels`… */
   'resource-sets-mixed',
   'unknown-macro-action',
   'unknown-risk',
@@ -313,7 +302,7 @@ export interface PreviewIssue {
   readonly account_index?: number;
   readonly account_id?: string;
   /** Index of the resource set of that account (0 for the first), when it is about one. */
-  readonly resource_set_index?: number;
+  readonly holding_index?: number;
   /** The offending ids: for `exceeds-authority`, the uncovered list (spec §3.1). */
   readonly risk_ids?: readonly RiskId[];
   readonly resource_refs?: readonly string[];
@@ -322,10 +311,6 @@ export interface PreviewIssue {
 export const PREVIEW_NOTICE_CODES = [
   'resource-without-env',
   'resource-env-not-in-catalog',
-  /** `all` or `account` left out resources without a label (`resource-unlabelled`). */
-  'unlabelled-resources-left-out',
-  /** A legacy selection was split into one resource set per environment. */
-  'split-by-environment',
   'everything-i-hold-expanded',
 ] as const;
 export type PreviewNoticeCode = (typeof PREVIEW_NOTICE_CODES)[number];
@@ -340,9 +325,6 @@ export type PreviewNoticeCode = (typeof PREVIEW_NOTICE_CODES)[number];
  * accepts. On such a resource the mission therefore reaches the account-scoped
  * risks only.
  *
- * `unlabelled-resources-left-out` and `split-by-environment` say what the
- * normalization of a legacy selection did (`DraftResources`).
- *
  * `everything-i-hold-expanded` is of another kind: it says what the built-in
  * expansion `everything-i-hold` wrote out on an account — how many explicit
  * lines, the hardest to repair, those that cannot be repaired running freely and the fallback,
@@ -353,7 +335,7 @@ export interface PreviewNotice {
   readonly message: string;
   readonly account_index?: number;
   readonly account_id?: string;
-  readonly resource_set_index?: number;
+  readonly holding_index?: number;
   /** The selected resources the notice is about. */
   readonly resource_refs: readonly string[];
   /**
@@ -382,17 +364,17 @@ export interface LeftOutEntry {
 }
 
 /** What the draft yields on one resource set of an account (risk model §4.7). */
-export interface ResourceSetPreview {
+export interface HoldingPreview {
   /** Its place among the sets of the account, from 0. */
   readonly index: number;
   /** The stored set an edit keeps; `null` for a set the draft adds. */
   readonly id: string | null;
-  /** The resources of the set as it would be stored. */
+  /** The items it names one by one, as they would be stored. */
   readonly resources: readonly IssuanceResource[];
-  /** Resources that later appear in `env` join the set. */
-  readonly future: boolean;
-  /** The set's environment: the label every resource carries; `null` for none. */
-  readonly env: string | null;
+  /** The label it holds now and later, by name; `null` for none. */
+  readonly label: string | null;
+  /** What it reaches now: its named items and the items carrying its label. */
+  readonly reached: readonly IssuanceResource[];
   readonly everything_i_hold: boolean;
   readonly passes: readonly MissionPolicyEntry[];
   readonly exceeds: readonly RiskId[];
@@ -406,7 +388,7 @@ export interface ResourceSetPreview {
 /**
  * What the draft yields on one account. With one resource set, the account's
  * fields are that set's; with several, they are the sets' together (`passes` lists
- * each set's lines) and `resource_sets` tells them apart.
+ * each set's lines) and `holdings` tells them apart.
  */
 export interface AccountPreview {
   readonly account_id: string;
@@ -414,8 +396,8 @@ export interface AccountPreview {
   readonly display_name: string;
   /** The resources the mission would be persisted with, every set together. */
   readonly resources: readonly IssuanceResource[];
-  /** One set at least takes the resources that later appear in its environment. */
-  readonly future: boolean;
+  /** The labels its holdings hold now and later, by name. */
+  readonly labels: readonly string[];
   /** Size of "all resources" on this account, plus the hidden ones selected explicitly. */
   readonly resources_total: number;
   /** The built-in "everything I hold" wrote (or budgets) this account's lines. */
@@ -437,7 +419,7 @@ export interface AccountPreview {
   /** The draft's trust levels that name a macro-action of the account (`knownTrustLevels`). */
   readonly trust_levels: Readonly<Record<string, TrustLevel>>;
   /** Each set of the account, in order; one for an account given without sets. */
-  readonly resource_sets: readonly ResourceSetPreview[];
+  readonly holdings: readonly HoldingPreview[];
 }
 
 /** The three lines of spec §4.2: what the mission can do, cannot do, in what quantity. */
@@ -454,7 +436,7 @@ export interface MissionSummaryLines {
 export interface ResolvedDraftAccount {
   readonly account_id: string;
   /** The sets of the account, in order. */
-  readonly resource_sets: readonly ResolvedDraftSet[];
+  readonly holdings: readonly ResolvedDraftSet[];
 }
 
 /** One set of a resolved draft account. */
@@ -462,8 +444,7 @@ export interface ResolvedDraftSet {
   /** The stored set an edit keeps; absent for a new set. */
   readonly id?: string;
   readonly resources: { readonly scope: 'selected'; readonly resource_ids: readonly string[] };
-  readonly future: boolean;
-  readonly env: string | null;
+  readonly label: string | null;
   readonly everything_i_hold: boolean;
   readonly policy: readonly MissionPolicyEntry[];
   /** The draft's trust levels that name a macro-action of the account. */

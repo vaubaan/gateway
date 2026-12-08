@@ -28,21 +28,19 @@ const MISSION: Pick<MissionRecord, 'createdAt' | 'accounts'> = {
   accounts: [
     {
       accountId: 'conn',
-      resourceSets: [
+      holdings: [
         {
           id: 's1',
           position: 1,
           resourceIds: ['r1'],
-          future: false,
-          env: null,
+          label: null,
           trustLevels: { change: 'careful', read: 'autonomous' },
         },
         {
           id: 's2',
           position: 2,
           resourceIds: ['r2'],
-          future: false,
-          env: null,
+          label: null,
           trustLevels: { change: 'trusting' },
         },
       ],
@@ -56,7 +54,7 @@ function approval(set: string, risk: string, minute: number, state: Req['state']
   return {
     kind: 'approval',
     state,
-    lines: [{ resourceSetId: set, riskId: risk }],
+    lines: [{ holdingId: set, riskId: risk }],
     decidedAt: at(minute),
   };
 }
@@ -79,8 +77,8 @@ describe('trustRaiseOffers', () => {
     ]);
     expect(found).toEqual([
       expect.objectContaining({
-        resource_set_id: 's2',
-        resource_set_position: 2,
+        holding_id: 's2',
+        holding_position: 2,
         several_sets: true,
         macro_action_id: 'change',
         from: 'trusting',
@@ -105,7 +103,7 @@ describe('trustRaiseOffers', () => {
     expect(offers(run)).toHaveLength(1);
     expect(offers([...run, approval('s1', 'acme.write', 3, 'refused')])).toEqual([]);
     const mark = (field: 'levelChangedAt' | 'snoozedAt'): MissionTrustMarkRecord => ({
-      resourceSetId: 's1',
+      holdingId: 's1',
       macroActionId: 'change',
       levelChangedAt: null,
       snoozedAt: null,

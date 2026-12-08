@@ -16,7 +16,7 @@ export type {
   MissionAccount,
   MissionContext,
   MissionResource,
-  MissionResourceSet,
+  MissionHolding,
   TokenHolder,
 } from './types.ts';
 export {
@@ -32,7 +32,7 @@ export {
   refuse,
   rpcError,
 } from './errors.ts';
-export type { AuthFailureReason, Refusal } from './errors.ts';
+export type { AuthFailureReason, ReachedResourceView, Refusal } from './errors.ts';
 export {
   BOOTSTRAP_ACTOR_ID,
   BOOTSTRAP_ACTOR_LABEL,
@@ -63,12 +63,12 @@ export { canonicalJson, fingerprintArguments } from './fingerprint.ts';
 export { MemoryCacheClient } from './cache.ts';
 export type { CacheClient } from './cache.ts';
 export {
-  candidateResourceSets,
+  candidateHoldings,
   evaluateCallForMission,
-  evaluateCallForResourceSets,
-  resourceSetsLabel,
+  evaluateCallForHoldings,
+  holdingsLabel,
 } from './risk-gateway.ts';
-export type { CallVerdict, ResourceSetToJudge } from './risk-gateway.ts';
+export type { CallVerdict, HoldingToJudge } from './risk-gateway.ts';
 export {
   ACCOUNT_ARGUMENT,
   callAuditBase,

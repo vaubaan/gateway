@@ -102,7 +102,7 @@ describe('trust-raise proposals', () => {
     for (let i = 0; i < THRESHOLD; i++) await answer(issued, 'grant');
     const [offer] = await offersOf(issued);
     const target = {
-      resource_set_id: offer!.resource_set_id,
+      holding_id: offer!.holding_id,
       macro_action_id: offer!.macro_action_id,
     };
     const stranger = await instance.root.store.users.upsertFromIdp({
@@ -116,7 +116,7 @@ describe('trust-raise proposals', () => {
     expect(
       await service.snoozeTrustRaise(instance.ada, issued.mission.id, {
         ...target,
-        resource_set_id: 'not-a-set',
+        holding_id: 'not-a-set',
       }),
     ).toBeNull();
     expect(await service.snoozeTrustRaise(instance.ada, issued.mission.id, target)).toEqual({

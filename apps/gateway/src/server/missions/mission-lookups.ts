@@ -25,9 +25,10 @@ import {
   type MissionLogService,
 } from '../budget';
 import { isSelfResource } from '../config';
+import { declaredServiceLabels } from '../accounts/account-labels';
 import { accountSummaryOf, lastDiscoveryAt } from '../accounts/mapping';
 import { membershipOf, type Membership } from '../store/membership';
-import { reachedResourcesBySet, takesFutureResources } from '../store/mission-reach';
+import { reachedResourcesByHolding } from '../store/mission-reach';
 import type {
   AccountRecord,
   AccountResourceRecord,
@@ -45,7 +46,13 @@ import { gitRemoteBase } from '../git/paths';
 import { enumerateCatalog } from '../../lib/missions/catalog-view';
 import { macroActionsOf } from '../../lib/missions/macro-actions';
 import { resourceNounOf } from '../../lib/services/resource-noun';
-import type { CatalogRisk, IssuanceAccount, IssuanceResource } from '../../lib/missions/model';
+import { labelWord } from '../../lib/labels/labels';
+import type {
+  CatalogRisk,
+  IssuanceAccount,
+  IssuanceLabel,
+  IssuanceResource,
+} from '../../lib/missions/model';
 import type {
   MissionServiceDeps,
   LimitReachedResult,
@@ -59,7 +66,7 @@ function createdIdsOf(
   reached: readonly Pick<AccountResourceRecord, 'id'>[],
 ): { readonly created_resource_ids?: readonly string[] } {
   const sources = new Map(
-    selection.resourceSets.flatMap((set) => Object.entries(set.resourceSources ?? {})),
+    selection.holdings.flatMap((set) => Object.entries(set.resourceSources ?? {})),
   );
   const ids = reached.filter((r) => sources.get(r.id) === 'created').map((r) => r.id);
   return ids.length > 0 ? { created_resource_ids: ids } : {};
@@ -70,11 +77,22 @@ function toIssuanceResource(r: AccountResourceRecord, self: boolean): IssuanceRe
     id: r.id,
     ref: r.ref,
     display_name: r.displayName,
-    env: r.env,
+    env: r.serviceLabel,
+    labels: r.labels,
     hidden: r.hidden,
     stale: isStale(r),
     self,
   };
+}
+
+/** How a person reads a label of the account, by name; `null` for none. */
+function wordOf(
+  labels: readonly { readonly name: string; readonly word: string | null }[],
+  name: string | null,
+): string | null {
+  if (name === null) return null;
+  const found = labels.find((label) => label.name === name);
+  return found ? labelWord(found) : name;
 }
 
 export class MissionLookups {
@@ -114,19 +132,37 @@ export class MissionLookups {
     if (!registered) return null;
     const authority = await this.deps.authority.authorityOf(user, account);
     if (authority.basis === 'none' || authority.riskIds.length === 0) return null;
-    const resources = await this.deps.store.accounts.listResources(account.id);
     const { plugin } = registered;
+    // The service's labels exist before a mission may hold one (an account never discovered).
+    const declared = declaredServiceLabels(plugin.paths);
+    if (declared.length > 0) await this.deps.store.labels.ensureServiceLabels(account.id, declared);
+    const resources = await this.deps.store.accounts.listResources(account.id);
     return {
       ...accountSummaryOf(account),
       service_label: plugin.displayName,
       resource_noun: resourceNounOf(plugin),
       derives_env: readsLabelsOnPath(plugin.paths),
-      default_env: account.defaultEnv,
+      ...this.labelsOf(account.id),
       basis: authority.basis,
       resources: resources.map((r) => toIssuanceResource(r, this.isSelf(account.service, r))),
       risks: this.risksOf(account.service),
       authority: authority.riskIds,
       macro_actions: this.macroActionsOf(account.service),
+    };
+  }
+
+  /** The labels and rules of an account, as a mission holds them. */
+  labelsOf(accountId: string): Pick<IssuanceAccount, 'labels' | 'rules'> {
+    const labels = this.deps.store.labels.labelsOf(accountId);
+    return {
+      labels: labels.map((label): IssuanceLabel => ({
+        name: label.name,
+        word: labelWord(label),
+        kind: label.kind,
+        level: label.level,
+        on_path: label.readFrom === 'path',
+      })),
+      rules: this.deps.store.labels.rulesOf(accountId).map((rule) => ({ labels: rule.labels })),
     };
   }
 
@@ -263,9 +299,9 @@ export class MissionLookups {
 
   /**
    * The accounts of a mission with the resources it reaches — the rule of
-   * `loadMissionContext`, the same function (`reachedResources`): the ids its
-   * resource sets store, never the ones discovery no longer returns nor the
-   * instance's own.
+   * `loadMissionContext`, the same function (`reachedResourcesByHolding`): the items its
+   * holdings name and the ones carrying the labels they hold, never the ones discovery no
+   * longer returns nor the instance's own.
    */
   async detailAccounts(
     mission: MissionRecord,
@@ -276,7 +312,14 @@ export class MissionLookups {
       const account = await this.deps.store.accounts.getById(c.accountId);
       if (!account) continue;
       const discovered = await this.deps.store.accounts.listResources(c.accountId);
-      const bySet = reachedResourcesBySet(c, discovered, (r) => this.isSelf(account.service, r));
+      const labels = this.deps.store.labels.labelsOf(c.accountId);
+      const pathLabels = new Set(labels.filter((l) => l.readFrom === 'path').map((l) => l.name));
+      const bySet = reachedResourcesByHolding(
+        c,
+        discovered,
+        (r) => this.isSelf(account.service, r),
+        pathLabels,
+      );
       const reachedIds = new Set([...bySet.values()].flat().map((r) => r.id));
       const reached = discovered.filter((r) => reachedIds.has(r.id));
       details.push({
@@ -285,14 +328,14 @@ export class MissionLookups {
           this.deps.registry.get(account.service)?.plugin.displayName ?? account.service,
         resource_noun: resourceNounOf(this.deps.registry.get(account.service)?.plugin ?? null),
         resources: reached.map((r) => toIssuanceResource(r, false)),
-        future: takesFutureResources(c),
+        labels: c.holdings.flatMap((set) => (set.label === null ? [] : [set.label])),
         last_checked_at: lastDiscoveryAt(account),
-        resource_sets: c.resourceSets.map((set) => ({
+        holdings: c.holdings.map((set) => ({
           id: set.id,
           position: set.position,
           resources: (bySet.get(set.id) ?? []).map((r) => toIssuanceResource(r, false)),
-          future: set.future,
-          env: set.env,
+          label: set.label,
+          label_word: wordOf(labels, set.label),
           ...(set.trustLevels ? { trust_levels: set.trustLevels } : {}),
         })),
         lost: lost.find((part) => part.accountId === c.accountId)?.cause ?? null,
@@ -328,17 +371,17 @@ export class MissionLookups {
     const rows = this.catalogRowsOf(accounts);
     const setLabel = new Map(
       accounts.flatMap((c) =>
-        c.resource_sets.length > 1
-          ? c.resource_sets.map((set) => [set.id, `resource set ${set.position}`] as const)
+        c.holdings.length > 1
+          ? c.holdings.map((set) => [set.id, `holding ${set.position}`] as const)
           : [],
       ),
     );
     const policy: KitPolicyLine[] = mission.policy.map(policyEntryOf).map((entry) => {
-      const label = setLabel.get(entry.resource_set_id ?? '');
+      const label = setLabel.get(entry.holding_id ?? '');
       return {
         ...entry,
         label: rows.get(entry.risk_id)?.label ?? entry.risk_id,
-        ...(label ? { resource_set: label } : {}),
+        ...(label ? { holding: label } : {}),
       };
     });
     return buildBootstrapKit({
@@ -353,13 +396,13 @@ export class MissionLookups {
         service_label: c.service_label,
         display_name: c.display_name,
         resources: c.resources.map((r) => ({ ref: r.ref, env: r.env })),
-        future: c.future,
-        ...(c.resource_sets.length > 1
+        holds: c.holdings.length === 1 ? (c.holdings[0]?.label_word ?? null) : null,
+        ...(c.holdings.length > 1
           ? {
-              resource_sets: c.resource_sets.map((set) => ({
-                label: `Resource set ${set.position}`,
+              holdings: c.holdings.map((set) => ({
+                label: `Holding ${set.position}`,
                 resources: set.resources.map((r) => ({ ref: r.ref, env: r.env })),
-                future: set.future,
+                holds: set.label_word,
               })),
             }
           : {}),

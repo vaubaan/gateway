@@ -50,7 +50,7 @@ export class MissionPolicyChanges {
     riskId: RiskId,
     gate: string,
     /** The set of the line; absent when exactly one set of the mission accepts the risk. */
-    resourceSetId?: string,
+    holdingId?: string,
   ): Promise<SetGateResult> {
     const mission = await this.lookups.ownMission(user, missionId);
     if (!mission) return { ok: false, reason: 'not-found' };
@@ -67,12 +67,12 @@ export class MissionPolicyChanges {
     // granted between them is missed. Not reachable while every store call is
     // synchronous in one process; with a second process, decide inside
     // `MissionsRepo.setGate`'s transaction (it owns the mission log's events).
-    const line = lineOfRisk(mission, riskId, resourceSetId);
+    const line = lineOfRisk(mission, riskId, holdingId);
     if (!line) return { ok: false, reason: 'risk-not-in-policy' };
     const openNow =
       gate === 'approval' &&
       (await this.lookups.openGatesIn(mission, this.lookups.periodNow(mission))).has(
-        policyLineKey(line.resourceSetId, riskId),
+        policyLineKey(line.holdingId, riskId),
       );
     const changed = await this.deps.store.missions.setGate(mission.id, line, gate, user.id, {
       closeOpening: openNow,
@@ -88,13 +88,13 @@ export class MissionPolicyChanges {
         object: { type: 'mission', id: mission.id },
         before: {
           risk_id: riskId,
-          resource_set_id: line.resourceSetId,
+          holding_id: line.holdingId,
           gate: previous,
           ...(openingClosed ? { open_for_period: true } : {}),
         },
         after: {
           risk_id: riskId,
-          resource_set_id: line.resourceSetId,
+          holding_id: line.holdingId,
           gate,
           ...(openingClosed ? { open_for_period: false } : {}),
         },
@@ -151,12 +151,10 @@ export class MissionPolicyChanges {
       return { ok: false, reason: 'invalid-limits', problem: 'No permission is listed.' };
     }
     const ids = edits.map((edit) => edit.risk_id);
-    const placed = edits.map((edit) => lineOfRisk(mission, edit.risk_id, edit.resource_set_id));
+    const placed = edits.map((edit) => lineOfRisk(mission, edit.risk_id, edit.holding_id));
     const outside = edits.filter((_, i) => placed[i] === null).map((edit) => edit.risk_id);
     if (outside.length > 0) return { ok: false, reason: 'risk-not-in-policy', risk_ids: outside };
-    const keys = placed.map((line) =>
-      line ? policyLineKey(line.resourceSetId, line.riskId) : null,
-    );
+    const keys = placed.map((line) => (line ? policyLineKey(line.holdingId, line.riskId) : null));
     const twice = [
       ...new Set(edits.filter((_, i) => keys.indexOf(keys[i] ?? null) !== i).map((e) => e.risk_id)),
     ];
@@ -168,9 +166,7 @@ export class MissionPolicyChanges {
       };
     }
     const stored = new Map(
-      mission.policy.map(
-        (entry) => [policyLineKey(entry.resourceSetId, entry.riskId), entry] as const,
-      ),
+      mission.policy.map((entry) => [policyLineKey(entry.holdingId, entry.riskId), entry] as const),
     );
 
     // The lines that move, as issuance would read them: same gate, same window.
@@ -182,7 +178,7 @@ export class MissionPolicyChanges {
         return;
       }
       moving.push({
-        resource_set_id: entry.resourceSetId,
+        holding_id: entry.holdingId,
         risk_id: edit.risk_id,
         quota: edit.quota,
         rate_limit: { max: edit.rate_limit_max, window_seconds: entry.rateWindowSeconds },
@@ -195,7 +191,7 @@ export class MissionPolicyChanges {
     const written = await this.deps.store.missions.setLimits(
       mission.id,
       edits.map((edit, i) => ({
-        ...(placed[i] ? { resourceSetId: placed[i].resourceSetId } : {}),
+        ...(placed[i] ? { holdingId: placed[i].holdingId } : {}),
         riskId: edit.risk_id,
         quota: edit.quota,
         rateLimit: edit.rate_limit_max,
@@ -207,7 +203,7 @@ export class MissionPolicyChanges {
       .filter((change) => change.changed)
       .map((change) => ({
         risk_id: change.riskId,
-        resource_set_id: change.resourceSetId,
+        holding_id: change.holdingId,
         before: {
           quota: change.before.quota,
           rate_limit: { max: change.before.rateLimit, window_seconds: change.rateWindowSeconds },
@@ -242,7 +238,7 @@ export class MissionPolicyChanges {
     const candidates: {
       risk_id: string;
       /** The set the line would join (risk model §4.7). */
-      resource_set_id: string;
+      holding_id: string;
       /** "Resource set 2" when the account has several; `null` otherwise. */
       resource_set_label: string | null;
       label: string;
@@ -257,7 +253,7 @@ export class MissionPolicyChanges {
       if (!account || account.status === 'revoked') continue;
       const context = await this.lookups.issuanceAccount(user, account);
       if (!context) continue;
-      const sets = reached.find((r) => r.id === account.id)?.resource_sets ?? [];
+      const sets = reached.find((r) => r.id === account.id)?.holdings ?? [];
       for (const set of sets) {
         for (const risk of context.risks) {
           const line: MissionPolicyEntry = {
@@ -269,7 +265,7 @@ export class MissionPolicyChanges {
           const issues = checkPolicyLines(context, set.resources, [line], 0).issues;
           candidates.push({
             risk_id: risk.risk_id,
-            resource_set_id: set.id,
+            holding_id: set.id,
             resource_set_label: sets.length > 1 ? `Resource set ${set.position}` : null,
             label: risk.label,
             row: risk.row,
@@ -305,7 +301,7 @@ export class MissionPolicyChanges {
     const firstSets = new Map<string, string>();
     for (const c of mission.accounts) {
       const account = await this.deps.store.accounts.getById(c.accountId);
-      const first = c.resourceSets[0];
+      const first = c.holdings[0];
       if (account && first) firstSets.set(account.service, first.id);
     }
     const expected = placeLines(mission, edit.expected_policy, asked, firstSets);
@@ -329,7 +325,7 @@ export class MissionPolicyChanges {
     const issues = await this.limitIssues(user, mission, additions);
     if (issues.length) return { ok: false as const, reason: 'refused', issues };
     const asStored = (lines: readonly MissionPolicyEntry[]) =>
-      lines.map((p) => policyEntryRecordOf({ ...p, resource_set_id: p.resource_set_id ?? '' }));
+      lines.map((p) => policyEntryRecordOf({ ...p, holding_id: p.holding_id ?? '' }));
     if (policyKey(before) === policyKey(policy) && !edit.request_id)
       return { ok: true as const, mission };
     const written = await this.deps.store.missions.changePermissions(
@@ -373,14 +369,13 @@ export class MissionPolicyChanges {
     for (const [index, c] of mission.accounts.entries()) {
       const account = await this.deps.store.accounts.getById(c.accountId);
       if (!account) continue;
-      const sets = reached.find((r) => r.id === account.id)?.resource_sets ?? [];
+      const sets = reached.find((r) => r.id === account.id)?.holdings ?? [];
       // A line placed in a set belongs to that set's account; an unplaced one to
       // every account of its service (several may be in the mission).
       const own = lines.filter(
         (line) =>
           parseRiskId(line.risk_id)?.service === account.service &&
-          (line.resource_set_id === undefined ||
-            sets.some((set) => set.id === line.resource_set_id)),
+          (line.holding_id === undefined || sets.some((set) => set.id === line.holding_id)),
       );
       if (own.length === 0) continue;
       for (const line of own) judged.add(line.risk_id);
@@ -400,7 +395,7 @@ export class MissionPolicyChanges {
         continue;
       }
       for (const set of sets) {
-        const ofSet = own.filter((line) => (line.resource_set_id ?? set.id) === set.id);
+        const ofSet = own.filter((line) => (line.holding_id ?? set.id) === set.id);
         if (ofSet.length === 0) continue;
         issues.push(...checkPolicyLines(context, set.resources, ofSet, index).issues);
       }
@@ -419,21 +414,20 @@ export class MissionPolicyChanges {
 }
 
 /**
- * The line of a risk in the mission: in `resourceSetId` when given, else the one set
+ * The line of a risk in the mission: in `holdingId` when given, else the one set
  * that accepts the risk. `null` when absent, or when the risk alone names several lines.
  */
 function lineOfRisk(
   mission: Pick<MissionRecord, 'policy'>,
   riskId: RiskId,
-  resourceSetId: string | undefined,
+  holdingId: string | undefined,
 ): RequestLine | null {
   const lines = mission.policy.filter(
     (entry) =>
-      entry.riskId === riskId &&
-      (resourceSetId === undefined || entry.resourceSetId === resourceSetId),
+      entry.riskId === riskId && (holdingId === undefined || entry.holdingId === holdingId),
   );
   const [only] = lines;
-  return lines.length === 1 && only ? { resourceSetId: only.resourceSetId, riskId } : null;
+  return lines.length === 1 && only ? { holdingId: only.holdingId, riskId } : null;
 }
 
 /**
@@ -451,7 +445,7 @@ function placeLines(
 ): MissionPolicyEntry[] | null {
   const placed: MissionPolicyEntry[] = [];
   for (const line of lines) {
-    if (line.resource_set_id !== undefined) {
+    if (line.holding_id !== undefined) {
       placed.push(line);
       continue;
     }
@@ -459,11 +453,11 @@ function placeLines(
     const [only] = held;
     if (held.length > 1) return null;
     const setId =
-      only?.resourceSetId ??
-      asked.find((a) => a.riskId === line.risk_id)?.resourceSetId ??
+      only?.holdingId ??
+      asked.find((a) => a.riskId === line.risk_id)?.holdingId ??
       firstSets.get(parseRiskId(line.risk_id)?.service ?? '');
     if (setId === undefined) return null;
-    placed.push({ ...line, resource_set_id: setId });
+    placed.push({ ...line, holding_id: setId });
   }
   return placed;
 }

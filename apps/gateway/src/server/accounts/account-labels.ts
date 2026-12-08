@@ -1,0 +1,549 @@
+/**
+ * The labels and rules of an account, as its owner writes them (spec §0 Label, User label,
+ * Rule, Suggestion; intent scope-a-mission-with-my-own-labels; ADR
+ * a-plugin-declares-levels-labels-and-rule-names-on-its-paths).
+ *
+ * Everything is checked here, on the server, against the plugin's `paths` declaration,
+ * whatever the client: a user label sits on a level the plugin declares for user labels,
+ * by pattern only where the plugin allows one and on what it says the pattern is matched
+ * against, by hand only where it allows it; a rule names labels on the levels the plugin
+ * says a rule may name. A new rule that existing missions break is not written until its
+ * owner confirms, having been shown those missions; no mission is changed by it.
+ *
+ * Service labels are the plugin's: created from its declaration (`ensureServiceLabels`)
+ * whenever the account's labels are read, never changed by the owner. Suggestions are
+ * shown, never applied.
+ */
+import type { PathsDeclaration, PathSuggestion } from '@vaubaan/plugin-sdk';
+
+import {
+  brokenRules,
+  LABEL_NAME_RE,
+  LABEL_PATTERN_MAX,
+  labelWord,
+  ruleSentence,
+  type LabelPatternTarget,
+} from '../../lib/labels/labels';
+import { LabelWriteError, NotFoundError } from '../store/errors';
+import type { DeclaredServiceLabel } from '../store';
+import type { AccountLabelRecord, AccountRecord, AccountRuleRecord } from '../store/types';
+import type { AccountServiceDeps, Actor } from './account-views';
+import { ConnectError } from './errors';
+
+/** What the owner's label edits read of the account service. */
+export interface AccountLabelsHost {
+  requireOwned(actor: Actor, accountId: string): Promise<AccountRecord>;
+  nowIso(): string;
+}
+
+/** An item a label is given to now, as the editor reads it back. */
+export interface LabelledItemView {
+  readonly id: string;
+  readonly ref: string;
+  readonly display_name: string;
+}
+
+/** A mission that holds a label, or that a rule would break. */
+export interface MissionRef {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** A label with what it touches today. */
+export interface LabelView {
+  readonly id: string;
+  readonly name: string;
+  /** How a person reads it: the service's word, else its name. */
+  readonly word: string;
+  readonly level: string;
+  readonly kind: 'service' | 'user';
+  /** A service label: where it is read, and what it does at the service. */
+  readonly read_from: 'path' | 'discovery' | null;
+  readonly effect: string | null;
+  readonly pattern: { readonly glob: string; readonly on: LabelPatternTarget } | null;
+  /** The items given it by hand (or by discovery). */
+  readonly by_hand: readonly string[];
+  /** Every item that carries it now: by hand, by discovery, by pattern. */
+  readonly items: readonly LabelledItemView[];
+  /** The editor's read-back: "customer = web, by hand". */
+  readonly read_back: string;
+  /** The missions that hold it now and later. */
+  readonly held_by: readonly MissionRef[];
+}
+
+/** A rule with what it touches today. */
+export interface RuleView {
+  readonly id: string;
+  readonly labels: readonly string[];
+  /** "you cannot mix preview and production". */
+  readonly sentence: string;
+  /** The missions that now hold two of its labels (refused at each call). */
+  readonly broken_by: readonly MissionRef[];
+}
+
+/** Everything the labels and rules screens of an account read. */
+export interface AccountLabelsView {
+  readonly account_id: string;
+  readonly labels: readonly LabelView[];
+  readonly rules: readonly RuleView[];
+  /** Where the owner may give labels of their own, as the plugin declares. */
+  readonly user_label_levels: PathsDeclaration['userLabels'];
+  /** The levels whose labels a rule may name. */
+  readonly rule_can_name: readonly string[];
+  /** What the plugin suggests: shown, never applied. */
+  readonly suggestions: readonly PathSuggestion[];
+  /** The one short line that reads the patterns and rules back. */
+  readonly summary: string;
+}
+
+/** A user label as the owner writes it. */
+export interface LabelInput {
+  readonly name: string;
+  readonly level?: string;
+  readonly pattern?: string | null;
+  readonly items?: readonly string[];
+}
+
+/** A rule as the owner writes it: the labels it keeps apart, by name. */
+export interface RuleInput {
+  readonly labels: readonly string[];
+  /** The owner saw the missions the rule breaks and writes it anyway. */
+  readonly confirm?: boolean;
+}
+
+/** A rule written, or not written because missions break it and the owner did not confirm. */
+export type RuleOutcome =
+  | { readonly kind: 'created'; readonly rule: RuleView }
+  | {
+      readonly kind: 'breaks';
+      readonly sentence: string;
+      readonly missions: readonly MissionRef[];
+    };
+
+/** The service labels a plugin declares, as the store creates them. Pure. */
+export function declaredServiceLabels(paths: PathsDeclaration | null): DeclaredServiceLabel[] {
+  return (paths?.serviceLabels ?? []).map((label) => ({
+    name: label.name,
+    level: label.level,
+    word: label.word ?? null,
+    readFrom: label.readFrom,
+  }));
+}
+
+function invalid(problem: string): ConnectError {
+  return new ConnectError('invalid-input', problem);
+}
+
+/** "customer = web, api, by hand" / "staging = names matching *-staging". */
+function readBack(label: AccountLabelRecord, items: readonly LabelledItemView[]): string {
+  const names = items.map((item) => item.display_name || item.ref);
+  const listed = names.length === 0 ? 'nothing yet' : names.join(', ');
+  if (label.kind === 'service') return `${labelWord(label)} = ${listed}, given by the service`;
+  const how = [
+    ...(label.pattern
+      ? [
+          `${label.pattern.on === 'identifier' ? 'identifiers' : 'names'} matching ${label.pattern.glob}`,
+        ]
+      : []),
+    ...(label.itemIds.length > 0 || !label.pattern ? ['by hand'] : []),
+  ].join(' and ');
+  return `${label.name} = ${listed}, ${how}`;
+}
+
+export class AccountLabels {
+  constructor(
+    private readonly deps: AccountServiceDeps,
+    private readonly host: AccountLabelsHost,
+  ) {}
+
+  /** The plugin's declaration of the account's service; `null` when its plugin is not loaded. */
+  declarationOf(service: string): PathsDeclaration | null {
+    return this.deps.registry.get(service)?.plugin.paths ?? null;
+  }
+
+  /** Creates the service labels the plugin declares that the account lacks. Idempotent. */
+  async ensureServiceLabels(account: Pick<AccountRecord, 'id' | 'service'>): Promise<void> {
+    const declared = declaredServiceLabels(this.declarationOf(account.service));
+    if (declared.length === 0) return;
+    await this.deps.store.labels.ensureServiceLabels(account.id, declared);
+  }
+
+  /** The labels and rules of an account its owner reads, with what each touches today. */
+  async overview(actor: Actor, accountId: string): Promise<AccountLabelsView> {
+    const account = await this.host.requireOwned(actor, accountId);
+    return this.viewOf(account);
+  }
+
+  /** "What a label touches today": its items now, the missions holding it, its rules. */
+  async touches(
+    actor: Actor,
+    accountId: string,
+    labelId: string,
+  ): Promise<{ readonly label: LabelView; readonly rules: readonly RuleView[] }> {
+    const account = await this.host.requireOwned(actor, accountId);
+    const view = await this.viewOf(account);
+    const label = view.labels.find((l) => l.id === labelId);
+    if (!label) throw new ConnectError('not-found');
+    return { label, rules: view.rules.filter((rule) => rule.labels.includes(label.name)) };
+  }
+
+  async createLabel(actor: Actor, accountId: string, input: LabelInput): Promise<LabelView> {
+    const account = await this.requireWritable(actor, accountId);
+    const paths = this.requirePaths(account);
+    const level = input.level ?? paths.userLabels[0]?.level;
+    const where = paths.userLabels.find((u) => u.level === level);
+    if (level === undefined || !where) {
+      throw invalid(
+        `labels of your own go on ${paths.userLabels.map((u) => u.level).join(', ') || 'no level'} for this service`,
+      );
+    }
+    const name = this.checkName(input.name, paths);
+    const pattern = this.checkPattern(input.pattern ?? null, where);
+    const items = input.items ?? [];
+    if (items.length > 0 && !where.byHand) throw invalid(`a ${level} is labelled by pattern only`);
+    const created = await this.write(() =>
+      this.deps.store.labels.createUserLabel({
+        accountId: account.id,
+        level,
+        name,
+        pattern,
+        itemIds: items,
+      }),
+    );
+    await this.auditLabel(actor, account, null, created);
+    return this.labelView(account, created.id);
+  }
+
+  async updateLabel(
+    actor: Actor,
+    accountId: string,
+    labelId: string,
+    input: Partial<LabelInput>,
+  ): Promise<LabelView> {
+    const account = await this.requireWritable(actor, accountId);
+    const paths = this.requirePaths(account);
+    const before = await this.deps.store.labels.getLabel(account.id, labelId);
+    if (!before) throw new ConnectError('not-found');
+    const where = paths.userLabels.find((u) => u.level === before.level);
+    const name = input.name === undefined ? undefined : this.checkName(input.name, paths, before);
+    const pattern =
+      input.pattern === undefined
+        ? undefined
+        : where
+          ? this.checkPattern(input.pattern, where)
+          : null;
+    if (input.items !== undefined && input.items.length > 0 && where?.byHand === false) {
+      throw invalid(`a ${before.level} is labelled by pattern only`);
+    }
+    const after = await this.write(() =>
+      this.deps.store.labels.updateUserLabel(account.id, labelId, {
+        ...(name !== undefined ? { name } : {}),
+        ...(pattern !== undefined ? { pattern } : {}),
+        ...(input.items !== undefined ? { itemIds: input.items } : {}),
+      }),
+    );
+    await this.auditLabel(actor, account, before, after);
+    return this.labelView(account, labelId);
+  }
+
+  async deleteLabel(actor: Actor, accountId: string, labelId: string): Promise<void> {
+    const account = await this.requireWritable(actor, accountId);
+    const before = await this.deps.store.labels.getLabel(account.id, labelId);
+    if (!before) throw new ConnectError('not-found');
+    await this.write(() => this.deps.store.labels.deleteUserLabel(account.id, labelId));
+    await this.auditLabel(actor, account, before, null);
+  }
+
+  /**
+   * The label an item carries by hand, from the Label cell of its row on the account
+   * page: the item leaves every user label given to it by hand and gets the one named,
+   * created by hand on the plugin's first level of user labels when the account has none
+   * of that name. A blank name only takes the hand-given labels away. A label read on the
+   * call's path, or given by discovery, cannot be given by hand.
+   */
+  async setItemLabel(account: AccountRecord, resourceId: string, raw: string): Promise<void> {
+    const name = raw.trim().toLowerCase();
+    const labels = this.deps.store.labels.labelsOf(account.id);
+    const target = name === '' ? undefined : labels.find((label) => label.name === name);
+    if (target?.kind === 'service') {
+      throw new ConnectError('label-read-only');
+    }
+    for (const label of labels) {
+      if (label.kind !== 'user' || !label.itemIds.includes(resourceId)) continue;
+      if (label.id === target?.id) continue;
+      await this.deps.store.labels.updateUserLabel(account.id, label.id, {
+        itemIds: label.itemIds.filter((id) => id !== resourceId),
+      });
+    }
+    if (name === '') return;
+    if (target) {
+      if (!target.itemIds.includes(resourceId)) {
+        await this.deps.store.labels.updateUserLabel(account.id, target.id, {
+          itemIds: [...target.itemIds, resourceId],
+        });
+      }
+      return;
+    }
+    const paths = this.requirePaths(account);
+    const where = paths.userLabels.find((u) => u.byHand);
+    if (!where) throw invalid('this service labels its items by pattern only');
+    await this.write(() =>
+      this.deps.store.labels.createUserLabel({
+        accountId: account.id,
+        level: where.level,
+        name: this.checkName(name, paths),
+        pattern: null,
+        itemIds: [resourceId],
+      }),
+    );
+  }
+
+  /**
+   * A "Never in the same mission" rule over labels of the account. When running missions
+   * hold two of its labels, nothing is written unless `confirm`: the answer lists them,
+   * and the owner decides; no mission is changed (they are refused at each call until
+   * their creator changes them or the owner the labels).
+   */
+  async createRule(actor: Actor, accountId: string, input: RuleInput): Promise<RuleOutcome> {
+    const account = await this.requireWritable(actor, accountId);
+    const paths = this.requirePaths(account);
+    const labels = this.deps.store.labels.labelsOf(account.id);
+    const names = [...new Set(input.labels.map((name) => name.trim().toLowerCase()))];
+    if (names.length < 2) throw invalid('a rule keeps two labels apart');
+    const chosen = names.map((name) => {
+      const label = labels.find((l) => l.name === name);
+      if (!label) throw invalid(`the account has no label "${name}"`);
+      if (!paths.ruleCanName.includes(label.level)) {
+        throw invalid(
+          paths.ruleCanName.length === 0
+            ? 'this service declares no rule'
+            : `a rule names labels of ${paths.ruleCanName.join(', ')} only`,
+        );
+      }
+      return label;
+    });
+    const sentence = ruleSentence(names, labels);
+    const breaking = await this.missionsBreaking(account, { id: 'new', labels: names });
+    if (breaking.length > 0 && input.confirm !== true) {
+      return { kind: 'breaks', sentence, missions: breaking };
+    }
+    const rule = await this.write(() =>
+      this.deps.store.labels.createRule(
+        account.id,
+        chosen.map((label) => label.id),
+      ),
+    );
+    await this.deps.audit.write({
+      kind: 'admin',
+      ts: this.host.nowIso(),
+      user_id: actor.user.id,
+      act: 'account-rule-changed',
+      object: { type: 'account', id: account.id },
+      before: { rule: null },
+      after: { rule: { labels: rule.labels }, breaks: breaking.map((m) => m.id) },
+    });
+    return { kind: 'created', rule: await this.ruleView(account, rule) };
+  }
+
+  async deleteRule(actor: Actor, accountId: string, ruleId: string): Promise<void> {
+    const account = await this.requireWritable(actor, accountId);
+    const rule = this.deps.store.labels.rulesOf(account.id).find((r) => r.id === ruleId);
+    if (!rule) throw new ConnectError('not-found');
+    await this.write(() => this.deps.store.labels.deleteRule(account.id, ruleId));
+    await this.deps.audit.write({
+      kind: 'admin',
+      ts: this.host.nowIso(),
+      user_id: actor.user.id,
+      act: 'account-rule-changed',
+      object: { type: 'account', id: account.id },
+      before: { rule: { labels: rule.labels } },
+      after: { rule: null },
+    });
+  }
+
+  // ── Reads ──────────────────────────────────────────────────────────────────
+
+  private async viewOf(account: AccountRecord): Promise<AccountLabelsView> {
+    await this.ensureServiceLabels(account);
+    const paths = this.declarationOf(account.service);
+    const labels = this.deps.store.labels.labelsOf(account.id);
+    const views = await Promise.all(labels.map((label) => this.labelView(account, label.id)));
+    const rules = await Promise.all(
+      this.deps.store.labels.rulesOf(account.id).map((rule) => this.ruleView(account, rule)),
+    );
+    const patterns = views
+      .filter((l) => l.pattern !== null)
+      .map((l) => `${l.name} = ${l.pattern?.glob ?? ''}`);
+    const summary = [
+      patterns.length > 0 ? `Patterns: ${patterns.join('; ')}.` : 'No pattern.',
+      rules.length > 0
+        ? `Never in the same mission: ${rules.map((r) => r.labels.join(' / ')).join('; ')}.`
+        : 'No rule.',
+      'Change the rules',
+    ].join(' ');
+    return {
+      account_id: account.id,
+      labels: views,
+      rules,
+      user_label_levels: paths?.userLabels ?? [],
+      rule_can_name: paths?.ruleCanName ?? [],
+      suggestions: paths?.suggest ?? [],
+      summary,
+    };
+  }
+
+  private async labelView(account: AccountRecord, labelId: string): Promise<LabelView> {
+    const label = await this.deps.store.labels.getLabel(account.id, labelId);
+    if (!label) throw new NotFoundError('account_label', labelId);
+    const resources = await this.deps.store.accounts.listResources(account.id);
+    const items = resources
+      .filter((r) => r.staleSince === null && r.labels.includes(label.name))
+      .map((r) => ({ id: r.id, ref: r.ref, display_name: r.displayName }));
+    const effect =
+      this.declarationOf(account.service)?.serviceLabels?.find((s) => s.name === label.name)
+        ?.effect ?? null;
+    const holders = await this.deps.store.labels.holdersOf(label.id);
+    return {
+      id: label.id,
+      name: label.name,
+      word: labelWord(label),
+      level: label.level,
+      kind: label.kind,
+      read_from: label.readFrom,
+      effect: label.kind === 'service' ? effect : null,
+      pattern: label.pattern,
+      by_hand: label.itemIds,
+      items,
+      read_back: readBack(label, items),
+      held_by: await this.missionRefs(holders.map((h) => h.missionId)),
+    };
+  }
+
+  private async ruleView(account: AccountRecord, rule: AccountRuleRecord): Promise<RuleView> {
+    return {
+      id: rule.id,
+      labels: rule.labels,
+      sentence: ruleSentence(rule.labels, this.deps.store.labels.labelsOf(account.id)),
+      broken_by: await this.missionsBreaking(account, rule),
+    };
+  }
+
+  /** The running missions of the account that hold two labels of the rule now. */
+  private async missionsBreaking(
+    account: AccountRecord,
+    rule: Pick<AccountRuleRecord, 'id' | 'labels'>,
+  ): Promise<MissionRef[]> {
+    const labels = this.deps.store.labels.labelsOf(account.id);
+    const resources = await this.deps.store.accounts.listResources(account.id);
+    const missions = await this.deps.store.missions.listForAccount(account.id);
+    return missions
+      .filter((mission) => mission.status !== 'revoked')
+      .filter((mission) => {
+        const held = mission.accounts.find((c) => c.accountId === account.id);
+        if (!held) return false;
+        const named = new Set(held.holdings.flatMap((h) => h.resourceIds));
+        return (
+          brokenRules(
+            {
+              labels: held.holdings.flatMap((h) => (h.label === null ? [] : [h.label])),
+              items: resources.filter((r) => named.has(r.id)),
+            },
+            labels,
+            [{ id: rule.id, labels: rule.labels }],
+          ).length > 0
+        );
+      })
+      .map((mission) => ({ id: mission.id, name: mission.name }));
+  }
+
+  private async missionRefs(ids: readonly string[]): Promise<MissionRef[]> {
+    const refs: MissionRef[] = [];
+    for (const id of new Set(ids)) {
+      const mission = await this.deps.store.missions.getById(id);
+      if (mission) refs.push({ id: mission.id, name: mission.name });
+    }
+    return refs;
+  }
+
+  // ── Checks ─────────────────────────────────────────────────────────────────
+
+  private async requireWritable(actor: Actor, accountId: string): Promise<AccountRecord> {
+    const account = await this.host.requireOwned(actor, accountId);
+    if (account.status === 'revoked') throw new ConnectError('account-revoked');
+    await this.ensureServiceLabels(account);
+    return account;
+  }
+
+  private requirePaths(account: AccountRecord): PathsDeclaration {
+    const paths = this.declarationOf(account.service);
+    if (!paths) throw invalid('the plugin of this service is not loaded');
+    return paths;
+  }
+
+  private checkName(
+    raw: string,
+    paths: PathsDeclaration,
+    self?: Pick<AccountLabelRecord, 'name'>,
+  ): string {
+    const name = raw.trim().toLowerCase();
+    if (!LABEL_NAME_RE.test(name)) {
+      throw invalid(
+        'a label is 1 to 40 lowercase letters, digits, dashes or underscores, starting with a letter or a digit',
+      );
+    }
+    if (name !== self?.name && (paths.serviceLabels ?? []).some((label) => label.name === name)) {
+      throw invalid(`"${name}" is a word of the service itself: choose another name`);
+    }
+    return name;
+  }
+
+  private checkPattern(
+    raw: string | null,
+    where: PathsDeclaration['userLabels'][number],
+  ): { readonly glob: string; readonly on: LabelPatternTarget } | null {
+    const glob = raw?.trim() ?? '';
+    if (glob === '') return null;
+    if (!where.pattern) throw invalid(`a ${where.level} is labelled by hand only`);
+    if (glob.length > LABEL_PATTERN_MAX || [...glob].some((c) => c.charCodeAt(0) < 0x20)) {
+      throw invalid(
+        `a pattern is at most ${LABEL_PATTERN_MAX} characters, without control characters`,
+      );
+    }
+    return { glob, on: where.pattern.on };
+  }
+
+  /** A store refusal in the owner's words. */
+  private async write<T>(run: () => Promise<T>): Promise<T> {
+    try {
+      return await run();
+    } catch (err) {
+      if (err instanceof LabelWriteError) {
+        if (err.reason === 'unknown-label') throw new ConnectError('not-found');
+        if (err.reason === 'service-label') throw new ConnectError('label-read-only');
+        throw invalid(err.message);
+      }
+      throw err;
+    }
+  }
+
+  private async auditLabel(
+    actor: Actor,
+    account: AccountRecord,
+    before: AccountLabelRecord | null,
+    after: AccountLabelRecord | null,
+  ): Promise<void> {
+    const view = (label: AccountLabelRecord | null) =>
+      label === null
+        ? null
+        : { name: label.name, level: label.level, pattern: label.pattern, items: label.itemIds };
+    await this.deps.audit.write({
+      kind: 'admin',
+      ts: this.host.nowIso(),
+      user_id: actor.user.id,
+      act: 'account-label-changed',
+      object: { type: 'account', id: account.id },
+      before: { label: view(before) },
+      after: { label: view(after) },
+    });
+  }
+}

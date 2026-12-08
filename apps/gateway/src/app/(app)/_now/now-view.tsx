@@ -303,7 +303,7 @@ function TrustRaisesSection({ view }: { view: View }) {
       {view.trust_raises.flatMap(({ mission_id, mission_name, offers }) =>
         offers.map((offer) => (
           <TrustRaiseOffer
-            key={`${mission_id}::${offer.resource_set_id}::${offer.macro_action_id}`}
+            key={`${mission_id}::${offer.holding_id}::${offer.macro_action_id}`}
             missionId={mission_id}
             missionName={mission_name}
             offer={offer}

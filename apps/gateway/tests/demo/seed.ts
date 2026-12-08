@@ -197,7 +197,7 @@ class Seeder {
     const detail = await service.get(actor, account.id);
     for (const resource of detail.resources) {
       const env = envByRef[resource.ref];
-      if (env) await service.updateResource(actor, account.id, resource.id, { env });
+      if (env) await service.updateResource(actor, account.id, resource.id, { label: env });
     }
   }
 
@@ -420,7 +420,7 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
         policy: [
           line('upstash-redis.read-database-metadata', 50),
           line('upstash-redis.read-data', 500),
-          line('upstash-redis[staging].write-data', 100),
+          line('upstash-redis.write-data', 100),
         ],
       },
     ],

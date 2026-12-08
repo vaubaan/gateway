@@ -17,14 +17,14 @@ const line = (riskId: string) => `${SET}::${riskId}` as const;
 
 const LOADED: MissionPolicy = [
   {
-    resource_set_id: SET,
+    holding_id: SET,
     risk_id: READ,
     quota: 5,
     rate_limit: { max: 50, window_seconds: 60 },
     gate: 'auto',
   },
   {
-    resource_set_id: SET,
+    holding_id: SET,
     risk_id: MERGE,
     quota: 2,
     rate_limit: { max: 10, window_seconds: 60 },
@@ -40,7 +40,7 @@ describe('livePolicy', () => {
     );
     expect(live).toEqual([
       {
-        resource_set_id: SET,
+        holding_id: SET,
         risk_id: READ,
         quota: 1,
         rate_limit: { max: 3, window_seconds: 60 },
@@ -67,15 +67,12 @@ describe('livePolicy', () => {
   });
 
   it('reads the limits of a line in its own set: the same risk in another set keeps its own', () => {
-    const twoSets: MissionPolicy = [
-      ...LOADED,
-      { ...LOADED[0]!, resource_set_id: 'set-2', quota: 50 },
-    ];
+    const twoSets: MissionPolicy = [...LOADED, { ...LOADED[0]!, holding_id: 'set-2', quota: 50 }];
     const live = livePolicy(
       twoSets,
       new Map([[line(READ), { quota: 1, rateLimit: 3, rateWindowSeconds: 60 }]]),
     );
-    expect(live.map((e) => [e.resource_set_id, e.risk_id, e.quota])).toEqual([
+    expect(live.map((e) => [e.holding_id, e.risk_id, e.quota])).toEqual([
       [SET, READ, 1],
       [SET, MERGE, 2],
       ['set-2', READ, 50],
@@ -83,7 +80,7 @@ describe('livePolicy', () => {
   });
 
   it('drops a touched line the store no longer holds: the decision fails closed', () => {
-    const live = livePolicy(LOADED, new Map(), [{ resourceSetId: SET, riskId: MERGE }]);
+    const live = livePolicy(LOADED, new Map(), [{ holdingId: SET, riskId: MERGE }]);
     expect(live.map((e) => e.risk_id)).toEqual([READ]);
   });
 });

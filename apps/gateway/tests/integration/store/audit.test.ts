@@ -44,7 +44,7 @@ function callEntry(ts: string, decision: 'allowed' | 'refused' = 'allowed'): Cal
     approval_id: null,
     // What the budget stage writes: the remaining budget of the touched risks.
     remaining_budget: { [WRITE]: 4 },
-    resource_set_ids: ['s1'],
+    holding_ids: ['s1'],
     agent_label: 'orchestrator',
     upstream_latency_ms: 120,
     upstream_error: null,

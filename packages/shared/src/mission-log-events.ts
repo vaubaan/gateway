@@ -34,7 +34,7 @@ interface CallEventDetails {
    * The resource sets the call was judged against (risk model §4.7): each touched risk
    * is charged in each when allowed. Absent on an event stored before sets existed.
    */
-  readonly resource_set_ids?: readonly string[];
+  readonly holding_ids?: readonly string[];
   /** Free-form agent label copied from the call; attribution only. */
   readonly agent_label: string | null;
   /**
@@ -230,8 +230,8 @@ export interface MissionChangedEventDetails {
   readonly accounts_added: number;
   readonly accounts_removed: number;
   /** Resource sets added to, or removed from, an account the edit kept (risk model §4.7). */
-  readonly resource_sets_added?: number;
-  readonly resource_sets_removed?: number;
+  readonly holdings_added?: number;
+  readonly holdings_removed?: number;
   readonly resources_added: number;
   readonly resources_removed: number;
   /** Accounts whose scope (every resource known now / the whole account / picked) moved. */
@@ -375,7 +375,7 @@ function isCallDetails(d: Fields): boolean {
     isText(d.tool) &&
     isText(d.fingerprint) &&
     isTextList(d.risk_ids) &&
-    isOptionalTextList(d.resource_set_ids) &&
+    isOptionalTextList(d.holding_ids) &&
     isTextOrNull(d.agent_label) &&
     isOptionalText(d.token_id) &&
     hasOptionalHolder(d)
@@ -495,8 +495,8 @@ function isMissionChanged(d: Fields): d is Fields & MissionChangedEventDetails {
     isOptionalText(d.expires_at) &&
     isCount(d.accounts_added) &&
     isCount(d.accounts_removed) &&
-    (d.resource_sets_added === undefined || isCount(d.resource_sets_added)) &&
-    (d.resource_sets_removed === undefined || isCount(d.resource_sets_removed)) &&
+    (d.holdings_added === undefined || isCount(d.holdings_added)) &&
+    (d.holdings_removed === undefined || isCount(d.holdings_removed)) &&
     isCount(d.resources_added) &&
     isCount(d.resources_removed) &&
     isCount(d.scopes_changed) &&

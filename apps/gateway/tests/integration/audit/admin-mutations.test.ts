@@ -375,6 +375,21 @@ const SYSTEM_REFRESH =
   'performed by the gateway during a call or a discovery, with no human actor: an administrative entry always names a user (spec §8); the outcome is in the call entry and the instance log';
 
 const accounts = (root: GatewayRoot) => root.accounts.service;
+const labels = (root: GatewayRoot) => root.accounts.service.labels;
+
+/** Alice's key account with two labels of her own, `blue` and `green`. */
+interface Labelled {
+  readonly account: AccountRecord;
+  readonly blue: string;
+}
+async function labelled(rig: Rig): Promise<Labelled> {
+  const account = await rig.connectByKey();
+  const blue = await rig.root.accounts.service.labels.createLabel(rig.alice, account.id, {
+    name: 'blue',
+  });
+  await rig.root.accounts.service.labels.createLabel(rig.alice, account.id, { name: 'green' });
+  return { account, blue: blue.id };
+}
 const signInAccounts = (root: GatewayRoot) => root.auth.signInAccounts;
 const LOCAL_OBJECT = 'sign-in-account:local';
 const LOCAL_PASSWORD = 'a sentence long enough';
@@ -428,15 +443,6 @@ const RULES: Readonly<Record<string, Rule>> = {
   'AccountService.service': READ,
   'AccountService.listFor': READ,
   'AccountService.get': READ,
-  'AccountService.defaultEnvChoices': READ,
-  'AccountService.setDefaultEnv': {
-    kind: 'mutation',
-    target: accounts,
-    prepare: (rig) => rig.connectByKey(),
-    drive: (rig, account: AccountRecord) =>
-      rig.root.accounts.service.setDefaultEnv(rig.alice, account.id, 'staging'),
-    writes: { act: 'account-default-env-set', object: 'account', actor: 'alice' },
-  },
   'AccountService.setSettings': {
     kind: 'mutation',
     target: accounts,
@@ -541,9 +547,6 @@ const RULES: Readonly<Record<string, Rule>> = {
   'AccountReads.service': exempt('the body of AccountService.service, classified there'),
   'AccountReads.listFor': exempt('the body of AccountService.listFor, classified there'),
   'AccountReads.get': exempt('the body of AccountService.get, classified there'),
-  'AccountReads.defaultEnvChoices': exempt(
-    'the body of AccountService.defaultEnvChoices, classified there',
-  ),
   'AccountReads.listOwnerless': exempt(
     'the body of AccountService.listOwnerless, classified there',
   ),
@@ -554,11 +557,69 @@ const RULES: Readonly<Record<string, Rule>> = {
   'AccountSettings.updateResource': exempt(
     'the body of AccountService.updateResource, classified there',
   ),
-  'AccountSettings.setDefaultEnv': exempt(
-    'the body of AccountService.setDefaultEnv, classified there',
-  ),
   'AccountSettings.setSettings': exempt('the body of AccountService.setSettings, classified there'),
   'AccountSettings.rename': exempt('the body of AccountService.rename, classified there'),
+  // Labels and rules of an account (account-labels.ts, migration 0048).
+  'AccountLabels.declarationOf': READ,
+  'AccountLabels.overview': READ,
+  'AccountLabels.touches': READ,
+  'AccountLabels.ensureServiceLabels': exempt(
+    'creates the labels the plugin declares the service gives, before a discovery or an issuance that is audited itself: nobody chooses them',
+  ),
+  'AccountLabels.setItemLabel': exempt(
+    'the body of AccountService.updateResource when the label of an item changes, classified there',
+  ),
+  'AccountLabels.createLabel': {
+    kind: 'mutation',
+    target: labels,
+    prepare: (rig) => rig.connectByKey(),
+    drive: (rig, account: AccountRecord) =>
+      rig.root.accounts.service.labels.createLabel(rig.alice, account.id, { name: 'blue' }),
+    writes: { act: 'account-label-changed', object: 'account', actor: 'alice' },
+  },
+  'AccountLabels.updateLabel': {
+    kind: 'mutation',
+    target: labels,
+    prepare: (rig) => labelled(rig),
+    drive: (rig, { account, blue }: Labelled) =>
+      rig.root.accounts.service.labels.updateLabel(rig.alice, account.id, blue, { name: 'navy' }),
+    writes: { act: 'account-label-changed', object: 'account', actor: 'alice' },
+  },
+  'AccountLabels.deleteLabel': {
+    kind: 'mutation',
+    target: labels,
+    prepare: (rig) => labelled(rig),
+    drive: (rig, { account, blue }: Labelled) =>
+      rig.root.accounts.service.labels.deleteLabel(rig.alice, account.id, blue),
+    writes: { act: 'account-label-changed', object: 'account', actor: 'alice' },
+  },
+  'AccountLabels.createRule': {
+    kind: 'mutation',
+    target: labels,
+    prepare: (rig) => labelled(rig),
+    drive: (rig, { account }: Labelled) =>
+      rig.root.accounts.service.labels.createRule(rig.alice, account.id, {
+        labels: ['blue', 'green'],
+      }),
+    writes: { act: 'account-rule-changed', object: 'account', actor: 'alice' },
+  },
+  'AccountLabels.deleteRule': {
+    kind: 'mutation',
+    target: labels,
+    prepare: async (rig) => {
+      const prepared = await labelled(rig);
+      const outcome = await rig.root.accounts.service.labels.createRule(
+        rig.alice,
+        prepared.account.id,
+        { labels: ['blue', 'green'] },
+      );
+      if (outcome.kind !== 'created') throw new Error('expected the rule written');
+      return { ...prepared, rule: outcome.rule.id };
+    },
+    drive: (rig, { account, rule }: Labelled & { rule: string }) =>
+      rig.root.accounts.service.labels.deleteRule(rig.alice, account.id, rule),
+    writes: { act: 'account-rule-changed', object: 'account', actor: 'alice' },
+  },
   // The bodies of AccountService's ownership acts (ownership.ts), each classified on the service.
   'AccountOwnership.revoke': exempt('the body of AccountService.revoke, classified there'),
   'AccountOwnership.transferTargets': exempt(
@@ -625,10 +686,6 @@ const RULES: Readonly<Record<string, Rule>> = {
   'AccountService.refreshOnItsOwn': exempt(
     'the refresh the gateway runs on its own (hourly, or a page showing the account stale), no human actor: it writes one resources-discovered entry (actor `discovery`, cause scheduled / on-open) only when it changed something, and none for a no-op (tests/integration/accounts/auto-refresh.test.ts)',
   ),
-  'FutureResources.snapshot': READ,
-  'FutureResources.settle': exempt(
-    'runs after an act that is audited itself (a discovery, a relabel, a default environment, a created resource) and writes one mission-resource-joined / mission-resource-left entry per move (tests/integration/accounts/future-resources.test.ts)',
-  ),
   'AccountRefresher.start': exempt('arms the tick of the automatic refresh at boot'),
   'AccountRefresher.stop': exempt(
     'the shutdown of the process (root.close): waits for the refreshes in progress',
@@ -650,7 +707,7 @@ const RULES: Readonly<Record<string, Rule>> = {
       if (!resource) throw new Error('expected a discovered resource');
       return rig.root.accounts.service.updateResource(rig.alice, account.id, resource.id, {
         displayName: 'Renamed',
-        env: 'prod',
+        label: 'blue',
         hidden: true,
       });
     },
@@ -789,6 +846,7 @@ const RULES: Readonly<Record<string, Rule>> = {
   'MissionLookups.issuanceContext': READ,
   'MissionLookups.issuanceAccount': READ,
   'MissionLookups.macroActionsOf': READ,
+  'MissionLookups.labelsOf': READ,
   'MissionLookups.risksOf': READ,
   'MissionLookups.isSelf': READ,
   'MissionLookups.activeMissionCeiling': READ,
@@ -2046,19 +2104,19 @@ describe('every administrative mutation writes an admin audit entry', () => {
       );
 
     await root.accounts.service.updateResource(alice, account.id, resource.id, {
-      env: 'staging',
+      label: 'blue',
       hidden: true,
     });
     expect(await edits()).toMatchObject([
       {
         object: { type: 'account', id: account.id },
-        before: { resource_id: resource.id, ref: 'acct-a', env: null, hidden: false },
-        after: { resource_id: resource.id, ref: 'acct-a', env: 'staging', hidden: true },
+        before: { resource_id: resource.id, ref: 'acct-a', labels: [], hidden: false },
+        after: { resource_id: resource.id, ref: 'acct-a', labels: ['blue'], hidden: true },
       },
     ]);
 
     await root.accounts.service.updateResource(alice, account.id, resource.id, {
-      env: 'staging',
+      label: 'blue',
       hidden: true,
     });
     expect(await edits()).toHaveLength(1);

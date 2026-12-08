@@ -115,6 +115,13 @@ export function depotPlugin(): DepotPlugin {
     paths: {
       levels: [{ entity: 'space', word: { one: 'space', other: 'spaces' } }],
       grant: ['space'],
+      // The words the qualified risk names: labels of the service, given at discovery.
+      serviceLabels: ['staging', 'prod'].map((name) => ({
+        name,
+        level: 'space',
+        readFrom: 'discovery' as const,
+        effect: `The service runs the space as ${name}.`,
+      })),
       userLabels: [{ level: 'space', byHand: true }],
       ruleCanName: ['space'],
     },
@@ -304,7 +311,7 @@ export interface SeedSpace {
 /**
  * The Depot spaces of every execution test. `scratch` carries `staging`: Depot's catalog
  * has env-qualified risks, so an unlabelled space could not enter a mission (ADR
- * resource-set-is-one-environment-with-optional-future-resources). A default mission
+ * a-plugin-declares-levels-labels-and-rule-names-on-its-paths). A default mission
  * (`all`) is therefore two resource sets: staging (`app-staging`, `scratch`) and prod.
  */
 export const DEFAULT_SPACES: readonly SeedSpace[] = [
@@ -332,6 +339,9 @@ export interface IssuedMission {
   readonly prefix: string;
 }
 
+/** The owner's label every space of the Depot carries (`wholeAccount`). */
+export const WHOLE_ACCOUNT_LABEL = 'everything';
+
 export interface ExecutionInstance {
   readonly root: GatewayRoot;
   readonly depot: DepotPlugin;
@@ -343,8 +353,13 @@ export interface ExecutionInstance {
     readonly policy: readonly MissionPolicyEntry[];
     /** Resource refs; default: every seeded space. */
     readonly spaces?: readonly string[];
-    /** Issue with future resources (legacy scope `account`); `spaces` is then ignored. */
+    /**
+     * Hold the label `everything` (a pattern `*` of the owner's): every space, found now or
+     * later; `spaces` is then ignored.
+     */
     readonly wholeAccount?: boolean;
+    /** Hold this label now and later (a service label, or one of the owner's); `spaces` is then ignored. */
+    readonly holds?: string;
     readonly period?: MissionDraft['period'];
     readonly name?: string;
   }): Promise<IssuedMission>;
@@ -405,12 +420,24 @@ export async function executionInstance(
     displayName: 'Depot main',
     credential: serializeSecret(depotSecret()),
   });
+  await root.store.labels.ensureServiceLabels(account.id, [
+    { name: 'staging', level: 'space', word: null, readFrom: 'discovery' },
+    { name: 'prod', level: 'space', word: null, readFrom: 'discovery' },
+  ]);
+  // "The whole account": a label of the owner's every space carries, now and later.
+  await root.store.labels.createUserLabel({
+    accountId: account.id,
+    level: 'space',
+    name: WHOLE_ACCOUNT_LABEL,
+    pattern: { glob: '*', on: 'identifier' },
+    itemIds: [],
+  });
   const resources = await root.store.accounts.syncDiscoveredResources(
     account.id,
     (options.spaces ?? DEFAULT_SPACES).map((s) => ({
       ref: s.ref,
       displayName: s.ref,
-      env: s.env ?? null,
+      serviceLabel: s.env ?? null,
     })),
   );
 
@@ -427,11 +454,13 @@ export async function executionInstance(
         accounts: [
           {
             account_id: account.id,
-            resources: input.wholeAccount
-              ? { scope: 'account' }
-              : input.spaces
-                ? { scope: 'selected', resource_refs: [...input.spaces] }
-                : { scope: 'all' },
+            ...(input.holds !== undefined || input.wholeAccount
+              ? { label: input.holds ?? WHOLE_ACCOUNT_LABEL }
+              : {
+                  resources: input.spaces
+                    ? { scope: 'selected' as const, resource_refs: [...input.spaces] }
+                    : { scope: 'all' as const },
+                }),
             policy: [...input.policy],
           },
         ],

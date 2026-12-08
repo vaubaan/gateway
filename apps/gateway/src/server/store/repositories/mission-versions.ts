@@ -152,22 +152,22 @@ export function createVersionPrimitives(ctx: RepoContext): VersionPrimitives {
       id: string;
       account_id: string;
       position: number;
-      future: number;
-      env: string | null;
+      label: string | null;
       trust_levels_json: string | null;
     }
   >(
-    `SELECT id, account_id, position, future, env, trust_levels_json
-     FROM mission_resource_sets WHERE mission_id = ? ORDER BY account_id, position, id`,
+    `SELECT h.id, h.account_id, h.position, l.name AS label, h.trust_levels_json
+     FROM mission_holdings h LEFT JOIN account_labels l ON l.id = h.label_id
+     WHERE h.mission_id = ? ORDER BY h.account_id, h.position, h.id`,
   );
-  const resourcesOf = db.prepare<[string], { resource_id: string; resource_set_id: string }>(
-    `SELECT resource_id, resource_set_id FROM mission_resources
+  const resourcesOf = db.prepare<[string], { resource_id: string; holding_id: string }>(
+    `SELECT resource_id, holding_id FROM mission_resources
      WHERE mission_id = ? ORDER BY resource_id`,
   );
   const policyOf = db.prepare<
     [string],
     {
-      resource_set_id: string;
+      holding_id: string;
       risk_id: string;
       quota: number;
       rate_limit: number;
@@ -175,8 +175,8 @@ export function createVersionPrimitives(ctx: RepoContext): VersionPrimitives {
       gate: string;
     }
   >(
-    `SELECT resource_set_id, risk_id, quota, rate_limit, rate_window_seconds, gate
-     FROM mission_policy WHERE mission_id = ? ORDER BY resource_set_id, risk_id`,
+    `SELECT holding_id, risk_id, quota, rate_limit, rate_window_seconds, gate
+     FROM mission_policy WHERE mission_id = ? ORDER BY holding_id, risk_id`,
   );
   const latest = db.prepare<[string], { number: number; config_json: string }>(
     `SELECT number, config_json FROM mission_versions
@@ -203,20 +203,19 @@ export function createVersionPrimitives(ctx: RepoContext): VersionPrimitives {
     if (!mission) return null;
     const ids = new Map<string, string[]>();
     for (const r of resourcesOf.all(missionId)) {
-      const list = ids.get(r.resource_set_id) ?? [];
+      const list = ids.get(r.holding_id) ?? [];
       list.push(r.resource_id);
-      ids.set(r.resource_set_id, list);
+      ids.set(r.holding_id, list);
     }
     const sets = setsOf.all(missionId);
     const accounts = accountsOf.all(missionId).map((c): MissionVersionAccount => ({
       account_id: c.account_id,
-      resource_sets: sets
+      holdings: sets
         .filter((set) => set.account_id === c.account_id)
         .map((set): MissionVersionSet => ({
           id: set.id,
           position: set.position,
-          future: set.future === 1,
-          env: set.env,
+          label: set.label,
           resource_ids: ids.get(set.id) ?? [],
           trust_levels:
             set.trust_levels_json === null
@@ -225,7 +224,7 @@ export function createVersionPrimitives(ctx: RepoContext): VersionPrimitives {
         })),
     }));
     const policy = policyOf.all(missionId).map((p): MissionVersionLine => ({
-      resource_set_id: p.resource_set_id,
+      holding_id: p.holding_id,
       risk_id: p.risk_id,
       quota: p.quota,
       rate_limit: { max: p.rate_limit, window_seconds: p.rate_window_seconds },

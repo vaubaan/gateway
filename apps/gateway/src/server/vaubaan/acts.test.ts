@@ -240,8 +240,8 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
       expires_at: null,
       accounts_added: [],
       accounts_removed: [],
-      resource_sets_added: 0,
-      resource_sets_removed: 0,
+      holdings_added: 0,
+      holdings_removed: 0,
       resources: [],
       permissions_added: [],
       permissions_removed: [],
@@ -874,7 +874,6 @@ describe('views', () => {
     expect(owner.authority).toMatchObject({ basis: 'owner' });
     expect(owner.env_qualified_risks).toEqual({
       derives_env: false,
-      default_env: null,
       labelled_envs: ['staging', 'prod'],
       unlabelled_resources: ['scratch'],
       usable_risk_ids: ['acme[staging].write', 'acme[prod].write', 'acme[staging].bulk-delete'],
@@ -915,6 +914,7 @@ describe('views', () => {
           ref: 'app-staging',
           display_name: 'App (staging)',
           env: 'staging',
+          labels: ['staging'],
           hidden: false,
           stale: false,
           self: false,
@@ -924,6 +924,7 @@ describe('views', () => {
           ref: 'app-prod',
           display_name: 'App (prod)',
           env: 'prod',
+          labels: ['prod'],
           hidden: false,
           stale: true,
           self: false,
@@ -979,6 +980,7 @@ describe('views', () => {
           ref: 'scratch',
           display_name: 'Scratch',
           env: null,
+          labels: [],
           hidden: false,
           stale: false,
           self: false,
@@ -1005,6 +1007,7 @@ describe('views', () => {
             ref: 'gone',
             display_name: 'Gone',
             env: 'prod',
+            labels: ['prod'],
             hidden: false,
             stale: true,
             self: false,
@@ -1014,6 +1017,7 @@ describe('views', () => {
             ref: 'archive',
             display_name: 'Archive',
             env: null,
+            labels: [],
             hidden: true,
             stale: false,
             self: false,
@@ -1022,7 +1026,7 @@ describe('views', () => {
       }),
     );
     expect(view.resources).toEqual([
-      { ref: 'archive', display_name: 'Archive', env: null, hidden: true },
+      { ref: 'archive', display_name: 'Archive', env: null, labels: [], hidden: true },
     ]);
     expect(view.env_qualified_risks.labelled_envs).toEqual([]);
   });
@@ -1036,6 +1040,7 @@ describe('views', () => {
             ref: 'gateway-host',
             display_name: 'Gateway host',
             env: 'prod',
+            labels: ['prod'],
             hidden: false,
             stale: false,
             self: true,
@@ -1150,20 +1155,19 @@ describe('views', () => {
         accounts: [
           {
             accountId: 'conn-acme',
-            resourceSets: [
+            holdings: [
               {
                 id: 'set-1',
                 position: 1,
                 resourceIds: [],
-                future: false,
-                env: null,
+                label: null,
               },
             ],
           },
         ],
         policy: [
           {
-            resourceSetId: 'set-1',
+            holdingId: 'set-1',
             riskId: 'acme.read',
             quota: 5,
             rateLimit: 2,
@@ -1257,10 +1261,12 @@ describe('tool definitions and results', () => {
       ...DRAFT,
       accounts: [{ ...DRAFT.accounts[0], resources }],
     });
-    expect(preview.inputSchema.safeParse(whole({ scope: 'account' })).success).toBe(true);
+    expect(preview.inputSchema.safeParse(whole({ scope: 'all' })).success).toBe(true);
     expect(
-      preview.inputSchema.safeParse(whole({ scope: 'account', resource_ids: ['r1'] })).success,
+      preview.inputSchema.safeParse(whole({ scope: 'all', resource_ids: ['r1'] })).success,
     ).toBe(false);
+    // Items found later are reached by holding a label, not by a scope.
+    expect(preview.inputSchema.safeParse(whole({ scope: 'account' })).success).toBe(false);
     expect(preview.inputSchema.safeParse(whole({ scope: 'everything' })).success).toBe(false);
     // A preview may name the mission it would edit; an edit must.
     expect(preview.inputSchema.safeParse({ ...DRAFT, mission_id: 'm1' }).success).toBe(true);

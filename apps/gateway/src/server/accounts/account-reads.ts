@@ -15,7 +15,6 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import { connectFileUrl } from '../plugins/connect-files';
-import { catalogEnvsOf } from '../../lib/missions/catalog-view';
 import { resourceNounOf } from '../../lib/services/resource-noun';
 import type { AccountRecord } from '../store/types';
 import type {
@@ -131,14 +130,11 @@ export class AccountReads {
     return {
       ...(await this.view(account)),
       resources: await this.deps.store.accounts.listResources(account.id),
-      default_env_choices: this.defaultEnvChoices(account.service),
+      label_choices: this.deps.store.labels
+        .labelsOf(account.id)
+        .filter((label) => label.kind === 'user')
+        .map((label) => label.name),
     };
-  }
-
-  /** The environment labels of the service's catalog: what a default may be. */
-  defaultEnvChoices(serviceId: string): string[] {
-    const registered = this.deps.registry.get(serviceId);
-    return registered ? catalogEnvsOf(registered.plugin.catalog) : [];
   }
 
   /** Operator: the accounts nobody owns any more (`unowned`, or expired with an empty owner group). */

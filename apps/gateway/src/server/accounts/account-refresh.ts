@@ -16,8 +16,8 @@
  *   success clears it. A key the service rejects turns the account `expired` (the
  *   service's rule), which takes it out of the next runs.
  *
- * Which accounts: every `active` one, and the ones a running mission's set with future on
- * depends on (an `unowned` account's missions keep running); never a host account (no
+ * Which accounts: every `active` one, and the ones on which a running mission holds a
+ * label (an `unowned` account's missions keep running); never a host account (no
  * secret, nothing to discover). `accounts.refresh_interval` = 0 turns all of it off.
  *
  * Single-process: one tick at a time, one refresh per account at a time (a page asking for
@@ -112,7 +112,7 @@ function timeOf(iso: string | null): number | null {
 
 export interface AccountRefresherDeps {
   readonly accounts: Pick<AccountsRepo, 'list' | 'getById'>;
-  readonly missions: Pick<MissionsRepo, 'accountsWithFutureSets'>;
+  readonly missions: Pick<MissionsRepo, 'accountsHoldingLabels'>;
   readonly service: Pick<AccountService, 'refreshOnItsOwn'>;
   readonly logger: Logger;
   readonly clock: Clock;
@@ -276,9 +276,9 @@ export class AccountRefresher {
     const now = this.deps.clock.now();
     const nowMs = now.getTime();
     const active = await this.deps.accounts.list({ status: 'active' });
-    const futureIds = await this.deps.missions.accountsWithFutureSets(toIso(now));
+    const labelIds = await this.deps.missions.accountsHoldingLabels(toIso(now));
     const byId = new Map(active.map((account) => [account.id, account] as const));
-    for (const id of futureIds) {
+    for (const id of labelIds) {
       if (byId.has(id)) continue;
       const account = await this.deps.accounts.getById(id);
       if (account) byId.set(id, account);

@@ -40,7 +40,7 @@ function context(conn: MissionAccount): MissionContext {
     token: { id: 't1', prefix: 'p', holder: { kind: 'named', name: 'agent' } },
     accounts: [conn],
     resources: [],
-    resource_sets: [{ id: 'set-1', account_id: conn.id, position: 1, resource_ids: [] }],
+    holdings: [{ id: 'set-1', account_id: conn.id, position: 1, resource_ids: [] }],
     policy: [],
     session: null,
   } as unknown as MissionContext;

@@ -50,7 +50,7 @@ export interface EvaluateCallInput {
    *
    *   - an `EnvResolver` — the host mode. Each slice's environment is
    *     resolved, the touched risks are qualified
-   *     (`supabase.bulk-row-write` → `supabase[staging].bulk-row-write`)
+   *     (`stripe.refund-create` → `stripe[live].refund-create`)
    *     and an env-scoped risk touched outside its `acceptable_in_envs`
    *     refuses the call. Build one with
    *     `envResolverFor(mission resources, serviceLabelOnPath(plugin.paths))`. ANY resolver
@@ -212,8 +212,8 @@ interface QualifiedRisks {
 /**
  * Compute `risks_touched` per slice and qualify each with the resolved
  * env. Without env qualification, a mission that accepted
- * `supabase[staging].bulk-row-write` would NEVER match a runtime
- * `supabase.bulk-row-write` from the catalog → silent deny.
+ * `stripe[live].refund-create` would NEVER match a runtime
+ * `stripe.refund-create` from the catalog → silent deny.
  *
  * A touched env-scoped risk whose `acceptable_in_envs` excludes the
  * slice's environment (or whose resource carries no label) is NOT dropped:

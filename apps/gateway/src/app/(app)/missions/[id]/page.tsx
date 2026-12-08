@@ -478,7 +478,7 @@ export default async function MissionPage({ params, searchParams }: Props) {
         <div className={[styles.block, styles.trustRaises].join(' ')} data-testid="trust-raises">
           {detail.trust_raises.map((offer) => (
             <TrustRaiseOffer
-              key={`${offer.resource_set_id}::${offer.macro_action_id}`}
+              key={`${offer.holding_id}::${offer.macro_action_id}`}
               missionId={mission.id}
               offer={offer}
               accountName={offer.account_name}

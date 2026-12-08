@@ -29,6 +29,7 @@ import type {
   ShareStatus,
 } from '@vaubaan/shared';
 
+import type { LabelDefinition, RuleDefinition } from '../../lib/labels/labels.ts';
 import type { MissionVersionCause, MissionVersionConfig } from '../../lib/missions/versions.ts';
 
 export type {
@@ -142,12 +143,6 @@ export interface AccountRecord {
    */
   readonly serviceGrant: ServiceGrantOutcome | null;
   /**
-   * The environment label its owner chose for the resources that carry none of
-   * their own (migration 0017); `null` when none was chosen. Resources read
-   * through the repository already carry it (`envSource: 'account-default'`).
-   */
-  readonly defaultEnv: string | null;
-  /**
    * The owner's settings of the account (migration 0045, ADR
    * account-settings-live-outside-the-key): the values of the settings its
    * plugin declares, by name, in clear; a setting left empty is absent.
@@ -160,19 +155,17 @@ export interface AccountResourceRecord {
   readonly accountId: string;
   readonly ref: string;
   /**
-   * The effective environment label: the resource's own, else its account's
-   * `defaultEnv`, else `null` (`effectiveResourceEnv`). Every reader of
-   * environments reads this one.
+   * The names of the labels it carries now (migration 0048, `labelsOfItem`): given by
+   * hand, by the plugin's discovery, or by a user label's pattern. Empty: none.
    */
-  readonly env: string | null;
+  readonly labels: readonly string[];
+  /**
+   * The service label the plugin's discovery gave it (`serviceLabelOfItem`): the one a
+   * label-qualified risk reads (risk model §6 step 2); `null` for none.
+   */
+  readonly serviceLabel: string | null;
   readonly displayName: string;
   readonly discoveredAt: Iso;
-  /**
-   * Who set `env`: the plugin at discovery (read-only for the owner), the owner, or
-   * the account's default (`account-default`: the resource has no label of its
-   * own). An unlabelled resource on an account without a default reads `owner`.
-   */
-  readonly envSource: ResourceEnvSource;
   /** Effective metadata: the service facts of the last discovery overlaid by the owner's edits. */
   readonly metadata: Record<string, unknown> | null;
   /** The owner's edits alone (keys that override the discovered metadata). */
@@ -190,17 +183,32 @@ export interface AccountResourceRecord {
   readonly staleSince: Iso | null;
 }
 
-/** The values `account_resources.env_source` stores (migration 0004's `CHECK`). */
-export const RESOURCE_ENV_SOURCES = ['owner', 'plugin'] as const;
-export type StoredResourceEnvSource = (typeof RESOURCE_ENV_SOURCES)[number];
-/** Where a resource's effective label comes from; the default is never stored on the resource. */
-export type ResourceEnvSource = StoredResourceEnvSource | 'account-default';
+/**
+ * A label of an account (migration 0048, spec §0 Label): a service label, created from
+ * its plugin's declaration, or a user label the owner wrote.
+ */
+export interface AccountLabelRecord extends LabelDefinition {
+  readonly accountId: string;
+  readonly createdAt: Iso;
+}
+
+/** A "Never in the same mission" rule of an account (migration 0048, spec §0 Rule). */
+export interface AccountRuleRecord extends RuleDefinition {
+  readonly accountId: string;
+  /** The ids of its labels, in the order of `labels`. */
+  readonly labelIds: readonly string[];
+  readonly createdAt: Iso;
+}
 
 export interface DiscoveredResource {
   readonly ref: string;
   readonly displayName: string;
-  /** Environment label; omitted keeps the label an owner already set. */
-  readonly env?: string | null;
+  /**
+   * The service label the plugin's discovery gives it (`Resource.env`), when its plugin
+   * declares that label as read at discovery; omitted by a creating call's answer keeps
+   * the one it had, `null` from a discovery takes it away.
+   */
+  readonly serviceLabel?: string | null;
   /** Service-specific, non-secret facts (`Resource.metadata`); only `syncDiscoveredResources` stores them. */
   readonly metadata?: Readonly<Record<string, unknown>> | null;
   /** The plugin's hint (`Resource.hiddenByDefault`); applied only while the owner never chose. */
@@ -224,7 +232,7 @@ export interface ShareRecord {
  *  status set and `Gate` are `@vaubaan/shared`'s. */
 export interface MissionPolicyEntry {
   /** The resource set of its account the line belongs to (risk model §4.7, migration 0029). */
-  readonly resourceSetId: string;
+  readonly holdingId: string;
   readonly riskId: RiskId;
   /** Actions per period. Always a number: no infinite budget (spec §3.2). */
   readonly quota: number;
@@ -235,16 +243,16 @@ export interface MissionPolicyEntry {
 }
 
 /** A policy line as a writer gives it, inside the set it belongs to. */
-export type MissionPolicyLineInput = Omit<MissionPolicyEntry, 'resourceSetId'>;
+export type MissionPolicyLineInput = Omit<MissionPolicyEntry, 'holdingId'>;
 
 /**
- * Where a selected resource came from (`mission_resources.source`, migrations 0024 and
- * 0033): stored at issuance, created by the mission itself (ADR
- * created-resources-join-the-mission), added by the creator after issuance ("Edit
- * mission"), or joined a set with future on after issuance (discovered, or relabelled
- * into its environment).
+ * Where a named item came from (`mission_resources.source`, migrations 0024 and 0048):
+ * stored at issuance, created by the mission itself (ADR
+ * created-resources-join-the-mission), or added by the creator after issuance ("Edit
+ * mission"). Nothing joins a mission when an item appears or is relabelled: a held label
+ * is matched at call time.
  */
-export const MISSION_RESOURCE_SOURCES = ['issuance', 'created', 'edit', 'future'] as const;
+export const MISSION_RESOURCE_SOURCES = ['issuance', 'created', 'edit'] as const;
 export type MissionResourceSource = (typeof MISSION_RESOURCE_SOURCES)[number];
 
 /**
@@ -286,34 +294,29 @@ export interface MissionVersionRecord {
  * and when the creator last answered "Not now". `null`: never.
  */
 export interface MissionTrustMarkRecord {
-  readonly resourceSetId: string;
+  readonly holdingId: string;
   readonly macroActionId: string;
   readonly levelChangedAt: Iso | null;
   readonly snoozedAt: Iso | null;
 }
 
 /**
- * One resource set of an account of a mission (risk model §4.7, ADRs
- * resource-sets-partition-a-mission-connection and
- * resource-set-is-one-environment-with-optional-future-resources, migrations 0029 and
- * 0033): an explicit list of resources of one environment, and the lines of the
- * mission's policy that name it. A resource is in exactly one set of its account.
- * What a mission reaches is these lists only (`reachedResources`).
+ * What a mission holds on one of its accounts, one label or list at a time (risk model
+ * §4.7, migration 0048): a label held now and later, the items it names one by one, and
+ * the lines of the mission's policy that name it. What a mission reaches is resolved at
+ * each call (`reachedResourcesByHolding`).
  */
-export interface MissionResourceSetRecord {
+export interface MissionHoldingRecord {
   readonly id: string;
-  /** Its place among the sets of the account, from 1: "Resource set 1", "Resource set 2". */
+  /** Its place among the holdings of the account, from 1. */
   readonly position: number;
-  /** The resource ids of the set; may be empty (none known, or every one left it). */
-  readonly resourceIds: readonly string[];
   /**
-   * True when a resource that later appears on the account with `env` (discovered,
-   * or relabelled into it) is written into `resourceIds`, unless another set of the
-   * mission holds it.
+   * The label it holds now and later, by name: an item that carries it when a call is
+   * made is reached, a new one included. `null`: the named items only.
    */
-  readonly future: boolean;
-  /** The effective environment every resource of the set carries; `null`: no label. */
-  readonly env: string | null;
+  readonly label: string | null;
+  /** The items it names one by one (with a label: the ones the mission created). */
+  readonly resourceIds: readonly string[];
   /**
    * The source of each selected id that was not stored at issuance, keyed by resource id;
    * absent when every id was.
@@ -328,20 +331,18 @@ export interface MissionResourceSetRecord {
 
 export interface MissionAccountRecord {
   readonly accountId: string;
-  /** The sets of the account, by `position`; never empty. */
-  readonly resourceSets: readonly MissionResourceSetRecord[];
+  /** The holdings of the account, by `position`; never empty. */
+  readonly holdings: readonly MissionHoldingRecord[];
 }
 
 /**
- * One set as a writer gives it: an `id` keeps a stored set (an edit), none makes a new one.
- * `env` absent: read from the resources (all must carry the same effective label); given,
- * every resource must carry it — it names the environment of a set with no resource yet.
+ * One holding as a writer gives it: an `id` keeps a stored one (an edit), none makes a new
+ * one. `label` names a label of the account, held now and later.
  */
-export interface MissionResourceSetInput {
+export interface MissionHoldingInput {
   readonly id?: string;
   readonly resourceIds: readonly string[];
-  readonly future?: boolean;
-  readonly env?: string | null;
+  readonly label?: string | null;
   readonly trustLevels?: Readonly<Record<string, string>>;
   /** Every line of the set. */
   readonly policy: readonly MissionPolicyLineInput[];
@@ -353,12 +354,11 @@ export interface MissionResourceSetInput {
  * once for the whole mission (`CreateMissionInput.policy`) and placed by service.
  */
 export type MissionAccountInput =
-  | { readonly accountId: string; readonly resourceSets: readonly MissionResourceSetInput[] }
+  | { readonly accountId: string; readonly holdings: readonly MissionHoldingInput[] }
   | {
       readonly accountId: string;
       readonly resourceIds: readonly string[];
-      readonly future?: boolean;
-      readonly env?: string | null;
+      readonly label?: string | null;
       readonly trustLevels?: Readonly<Record<string, string>>;
     };
 
@@ -456,7 +456,7 @@ export interface MissionLogRecord {
 
 export interface MissionLogCounterRecord {
   readonly missionLogId: string;
-  readonly resourceSetId: string;
+  readonly holdingId: string;
   readonly riskId: RiskId;
   readonly periodStart: Iso;
   readonly consumed: number;
@@ -469,7 +469,7 @@ export interface EventRecord {
   readonly kind: string;
   readonly riskId: RiskId | null;
   /** The resource set the event is about, beside its risk (migration 0029); `null` otherwise. */
-  readonly resourceSetId: string | null;
+  readonly holdingId: string | null;
   readonly actorUserId: string | null;
   readonly details: Record<string, unknown> | null;
 }
@@ -483,7 +483,7 @@ export interface EventRecord {
 export type NewEvent = MissionLogEventDetails & {
   readonly riskId?: RiskId | null;
   /** The resource set of `riskId`, for an event about one line of the policy. */
-  readonly resourceSetId?: string | null;
+  readonly holdingId?: string | null;
   readonly actorUserId?: string | null;
 };
 
@@ -494,7 +494,7 @@ export type NewEvent = MissionLogEventDetails & {
 export interface UntypedNewEvent {
   readonly kind: string;
   readonly riskId?: RiskId | null;
-  readonly resourceSetId?: string | null;
+  readonly holdingId?: string | null;
   readonly actorUserId?: string | null;
   /** A JSON object, stored as text. */
   readonly details?: object | null;
@@ -539,7 +539,7 @@ export interface RequestRecord {
 
 /** One line of the policy a request is about: a risk in one resource set. */
 export interface RequestLine {
-  readonly resourceSetId: string;
+  readonly holdingId: string;
   readonly riskId: RiskId;
 }
 

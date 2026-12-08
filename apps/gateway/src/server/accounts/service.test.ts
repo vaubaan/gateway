@@ -727,7 +727,7 @@ describe('resources — discovery merge and owner edits', () => {
 
     await h.service.updateResource(alice, account.id, domain!.id, {
       displayName: 'Transactional mail',
-      env: 'Prod',
+      label: 'Web',
       hidden: false,
       metadata: { internal_domains: 'acme.com, Acme.io' },
     });
@@ -750,8 +750,7 @@ describe('resources — discovery merge and owner edits', () => {
       id: domain!.id,
       displayName: 'Transactional mail', // owner edit kept
       displayNameEdited: true,
-      env: 'prod', // owner label kept
-      envSource: 'owner',
+      labels: ['web'], // owner label kept
       hidden: false,
       staleSince: null,
       metadata: {
@@ -775,16 +774,16 @@ describe('resources — discovery merge and owner edits', () => {
     state.resources = [resource('keyco', 'proj-a'), resource('keyco', 'proj-b')];
     const { account } = connectedOf(await h.service.start(alice, 'keyco', { fields }));
     const a = (await h.store.accounts.listResources(account.id))[0]!;
-    await h.service.updateResource(alice, account.id, a.id, { env: 'staging' });
+    await h.service.updateResource(alice, account.id, a.id, { label: 'web' });
 
     state.resources = [resource('keyco', 'proj-b')];
     // Past the grace a fresh row has (FRESH_RESOURCE_STALE_GRACE_MS, 15 minutes).
     h.clock.advance(16 * 60_000);
     await h.service.discover(alice, account.id);
     let rows = await h.store.accounts.listResources(account.id);
-    expect(rows.map((r) => [r.ref, r.staleSince, r.env])).toEqual([
-      ['proj-a', '2026-10-13T09:16:00.000Z', 'staging'],
-      ['proj-b', null, null],
+    expect(rows.map((r) => [r.ref, r.staleSince, r.labels])).toEqual([
+      ['proj-a', '2026-10-13T09:16:00.000Z', ['web']],
+      ['proj-b', null, []],
     ]);
     expect(rows[0]!.id).toBe(a.id);
 
@@ -797,40 +796,40 @@ describe('resources — discovery merge and owner edits', () => {
     state.resources = [resource('keyco', 'proj-a'), resource('keyco', 'proj-b')];
     await h.service.discover(alice, account.id);
     rows = await h.store.accounts.listResources(account.id);
-    expect(rows[0]).toMatchObject({ id: a.id, staleSince: null, env: 'staging' });
+    expect(rows[0]).toMatchObject({ id: a.id, staleSince: null, labels: ['web'] });
   });
 
-  it('makes a plugin-set environment read-only and keeps it in step with the plugin', async () => {
+  it('makes a label given by the service read-only and keeps it in step with the plugin', async () => {
     const { h, state } = harness();
     const alice = await h.actor('alice@example.com');
     state.resources = [
-      resource('keyco', 'acct_1:test', { env: 'test' }),
-      resource('keyco', 'acct_1:live', { env: 'live' }),
+      resource('keyco', 'acct_1:staging', { env: 'staging' }),
+      resource('keyco', 'acct_1:prod', { env: 'prod' }),
       resource('keyco', 'odd', { env: 'Not A Label!' }),
     ];
     const { account } = connectedOf(await h.service.start(alice, 'keyco', { fields }));
     const rows = await h.store.accounts.listResources(account.id);
-    expect(rows.map((r) => [r.ref, r.env, r.envSource])).toEqual([
-      ['acct_1:live', 'live', 'plugin'],
-      ['acct_1:test', 'test', 'plugin'],
-      ['odd', null, 'owner'], // an invalid plugin label is dropped; the owner decides
+    expect(rows.map((r) => [r.ref, r.labels, r.serviceLabel])).toEqual([
+      ['acct_1:prod', ['prod'], 'prod'],
+      ['acct_1:staging', ['staging'], 'staging'],
+      ['odd', [], null], // a word that is no service label of the plugin is dropped
     ]);
 
-    const live = rows[0]!;
+    const prod = rows[0]!;
     await expectConnectError(
-      h.service.updateResource(alice, account.id, live.id, { env: 'staging' }),
+      h.service.updateResource(alice, account.id, prod.id, { label: 'staging' }),
       'label-read-only',
     );
-    // Submitting the unchanged label with other edits is not a violation.
-    await h.service.updateResource(alice, account.id, live.id, {
-      env: 'live',
+    // A label of the owner's own sits beside the service's.
+    await h.service.updateResource(alice, account.id, prod.id, {
+      label: 'web',
       displayName: 'Live account',
     });
 
     await h.service.discover(alice, account.id);
-    expect((await h.store.accounts.getResource(live.id))!).toMatchObject({
-      env: 'live',
-      envSource: 'plugin',
+    expect((await h.store.accounts.getResource(prod.id))!).toMatchObject({
+      labels: ['prod', 'web'],
+      serviceLabel: 'prod',
       displayName: 'Live account',
     });
   });
@@ -863,81 +862,6 @@ describe('resources — discovery merge and owner edits', () => {
     await expectConnectError(h.service.rename(alice, account.id, 'Gone'), 'account-revoked');
   });
 
-  it('sets a default environment among the catalog labels, audited, that unlabelled resources carry', async () => {
-    const { h, state } = harness();
-    const alice = await h.actor('alice@example.com');
-    const bob = await h.actor('bob@example.com');
-    state.resources = [
-      resource('keyco', 'acct:live', { env: 'live' }),
-      resource('keyco', 'app-a'),
-      resource('keyco', 'app-b'),
-    ];
-    const { account } = connectedOf(await h.service.start(alice, 'keyco', { fields }));
-    expect((await h.service.get(alice, account.id)).default_env_choices).toEqual([
-      'staging',
-      'prod',
-    ]);
-
-    // Only a label the catalog knows; only by the owner.
-    await expectConnectError(
-      h.service.setDefaultEnv(alice, account.id, 'preview'),
-      'invalid-input',
-    );
-    await expectConnectError(h.service.setDefaultEnv(alice, account.id, 'Not!'), 'invalid-input');
-    await expectConnectError(h.service.setDefaultEnv(bob, account.id, 'staging'), 'not-found');
-
-    const updated = await h.service.setDefaultEnv(alice, account.id, ' Staging ');
-    expect(updated.defaultEnv).toBe('staging');
-    const detail = await h.service.get(alice, account.id);
-    expect(detail.resources.map((r) => [r.ref, r.env, r.envSource])).toEqual([
-      ['acct:live', 'live', 'plugin'], // a plugin label is never overridden
-      ['app-a', 'staging', 'account-default'],
-      ['app-b', 'staging', 'account-default'],
-    ]);
-    const entries = h.audit.admin.filter((e) => e.act === 'account-default-env-set');
-    expect(entries).toEqual([
-      expect.objectContaining({
-        user_id: alice.user.id,
-        object: { type: 'account', id: account.id },
-        before: { default_env: null },
-        after: { default_env: 'staging' },
-      }),
-    ]);
-    // The same value again writes nothing.
-    await h.service.setDefaultEnv(alice, account.id, 'staging');
-    expect(h.audit.admin.filter((e) => e.act === 'account-default-env-set')).toHaveLength(1);
-
-    // The owner pins the default's label on one resource: it becomes the resource's own,
-    // and it stays when the default changes.
-    const a = detail.resources[1]!;
-    await h.service.updateResource(alice, account.id, a.id, { env: 'staging' });
-    expect(await h.store.accounts.getResource(a.id)).toMatchObject({
-      env: 'staging',
-      envSource: 'owner',
-    });
-    expect(h.audit.admin.at(-1)).toMatchObject({
-      act: 'resource-edited',
-      before: { env: null },
-      after: { env: 'staging' },
-    });
-    await h.service.setDefaultEnv(alice, account.id, 'prod');
-    const rows = await h.store.accounts.listResources(account.id);
-    expect(rows.map((r) => [r.ref, r.env, r.envSource])).toEqual([
-      ['acct:live', 'live', 'plugin'],
-      ['app-a', 'staging', 'owner'],
-      ['app-b', 'prod', 'account-default'],
-    ]);
-
-    // Blank clears it; a revoked account takes no default.
-    await h.service.setDefaultEnv(alice, account.id, '');
-    expect((await h.store.accounts.getResource(rows[2]!.id))?.env).toBeNull();
-    await h.service.revoke(alice, account.id);
-    await expectConnectError(
-      h.service.setDefaultEnv(alice, account.id, 'staging'),
-      'account-revoked',
-    );
-  });
-
   it('validates owner edits before writing any of them', async () => {
     const { h, state } = harness();
     const alice = await h.actor('alice@example.com');
@@ -951,7 +875,7 @@ describe('resources — discovery merge and owner edits', () => {
     await expectConnectError(
       h.service.updateResource(alice, first.account.id, r1.id, {
         displayName: 'Renamed',
-        env: 'Not Valid',
+        label: 'Not Valid',
       }),
       'invalid-input',
     );

@@ -6,8 +6,9 @@ import { describe, expect, test } from 'vitest';
 
 import type { DataModel } from '@vaubaan/shared';
 
-import { pathsIssues } from '../../src/paths-issues.ts';
+import { pathsIssues, strayQualifiers, withServiceQualifiersOnly } from '../../src/paths-issues.ts';
 import type { PathsDeclaration } from '../../src/paths.ts';
+import { acmePlugin } from '../fixtures/acme/acme-plugin.ts';
 
 const model: DataModel = {
   service: 'hosting',
@@ -302,5 +303,23 @@ describe('pathsIssues', () => {
         "paths.suggest[0].rule.apart[1]: 'preview' sits on 'env', which paths.ruleCanName does not list",
       ]);
     });
+  });
+});
+
+describe('strayQualifiers / withServiceQualifiersOnly — only service labels qualify a risk', () => {
+  const unlabelled = { ...acmePlugin, paths: { ...acmePlugin.paths, serviceLabels: [] } };
+
+  test('a catalog qualified by its declared service labels strays nowhere and is kept as it is', () => {
+    expect(strayQualifiers(acmePlugin)).toEqual([]);
+    expect(withServiceQualifiersOnly(acmePlugin)).toBe(acmePlugin);
+  });
+
+  test('a qualifier that is no service label is named, then dropped whole with its overrides', () => {
+    expect(strayQualifiers(unlabelled)).toEqual(['acme.thing-write: staging, prod']);
+    const loaded = withServiceQualifiersOnly(unlabelled);
+    const risk = loaded.catalog.risks.find((entry) => entry.id === 'acme.thing-write');
+    expect(risk?.acceptable_in_envs).toBeUndefined();
+    expect(risk?.vector_overrides).toBeUndefined();
+    expect(strayQualifiers(loaded)).toEqual([]);
   });
 });

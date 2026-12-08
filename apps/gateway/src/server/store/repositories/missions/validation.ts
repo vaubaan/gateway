@@ -1,35 +1,37 @@
 import { assertKnownRiskIds } from '../../catalog-index.ts';
-import { InvariantError, NotFoundError } from '../../errors.ts';
+import { brokenRules, type LabelledItem } from '../../../../lib/labels/labels.ts';
+import { InvariantError, NotFoundError, RuleBrokenError } from '../../errors.ts';
 import type {
   MissionAccountInput,
   MissionPolicyEntry,
   MissionPolicyLineInput,
-  MissionResourceSetInput,
+  MissionHoldingInput,
 } from '../../types.ts';
 import type { RepoContext } from '../context.ts';
+import { createLabelReads } from '../labels.ts';
 import { isRiskOfService } from './rows.ts';
 
-/** An account of a write, with its sets and their lines. */
+/** An account of a write, with its holdings and their lines. */
 export interface ResolvedAccountInput {
   readonly accountId: string;
-  readonly resourceSets: readonly MissionResourceSetInput[];
+  readonly holdings: readonly MissionHoldingInput[];
 }
 
-/** A set of a write with its environment read from its resources (`assertAccountSelections`). */
-export interface CheckedSetInput extends MissionResourceSetInput {
-  readonly future: boolean;
-  readonly env: string | null;
+/** A holding of a write whose label was found among the account's (`assertAccountSelections`). */
+export interface CheckedSetInput extends MissionHoldingInput {
+  /** The id of the label it holds now and later; `null` for named items only. */
+  readonly labelId: string | null;
 }
 
-/** An account of a write whose sets were checked. */
+/** An account of a write whose holdings were checked. */
 export interface CheckedAccountInput {
   readonly accountId: string;
-  readonly resourceSets: readonly CheckedSetInput[];
+  readonly holdings: readonly CheckedSetInput[];
 }
 
 /**
- * The accounts of a write with their sets: an account given with its selection
- * directly becomes one set holding the `policy` lines of its service. A line no
+ * The accounts of a write with their holdings: an account given with its selection
+ * directly becomes one holding with the `policy` lines of its service. A line no
  * account of that shape is for is refused.
  */
 export function resolveAccountInputs(
@@ -42,18 +44,17 @@ export function resolveAccountInputs(
   );
   const placed = new Set<MissionPolicyLineInput>();
   const resolved = accounts.map((c): ResolvedAccountInput => {
-    if ('resourceSets' in c) return { accountId: c.accountId, resourceSets: c.resourceSets };
+    if ('holdings' in c) return { accountId: c.accountId, holdings: c.holdings };
     const service = serviceOf.get(c.accountId)?.service;
     if (service === undefined) throw new NotFoundError('account', c.accountId);
     const lines = policy.filter((line) => isRiskOfService(line.riskId, service));
     for (const line of lines) placed.add(line);
     return {
       accountId: c.accountId,
-      resourceSets: [
+      holdings: [
         {
           resourceIds: c.resourceIds,
-          ...(c.future !== undefined ? { future: c.future } : {}),
-          ...(c.env !== undefined ? { env: c.env } : {}),
+          ...(c.label !== undefined ? { label: c.label } : {}),
           ...(c.trustLevels ? { trustLevels: c.trustLevels } : {}),
           policy: lines,
         },
@@ -70,12 +71,12 @@ export function resolveAccountInputs(
 }
 
 /**
- * Every account carries at least one set; each set an explicit list of resources of
- * that account, all of one effective environment (own label, else the account's
- * default), which is the set's `env` — or the `env` given, which every resource must
- * carry (ADR resource-set-is-one-environment-with-optional-future-resources). The sets of
- * an account partition its selection: a resource in one set only, and one set at most
- * with future on per environment. Returns the sets with their environment.
+ * Every account carries at least one holding; each holding a label of that account,
+ * held now and later, and/or items of that account named one by one. An item is named
+ * in one holding of its account only, a label held by one only. What the holdings of
+ * an account hold together never breaks a rule of the account (spec §0 Rule):
+ * `RuleBrokenError`, with the picker's sentence, whatever the client. Returns the
+ * holdings with the id of their label.
  */
 export function assertAccountSelections(
   ctx: RepoContext,
@@ -84,34 +85,35 @@ export function assertAccountSelections(
   if (accounts.length === 0) {
     throw new InvariantError('a mission carries at least one account');
   }
-  const resourceOf = ctx.db.prepare<[string], { account_id: string; env: string | null }>(
-    `SELECT r.account_id, COALESCE(r.env, c.default_env) AS env
-     FROM account_resources r JOIN accounts c ON c.id = r.account_id WHERE r.id = ?`,
-  );
+  const labelReads = createLabelReads(ctx.db);
+  const resourceOf = ctx.db.prepare<
+    [string],
+    { account_id: string; ref: string; display_name: string }
+  >('SELECT account_id, ref, display_name FROM account_resources WHERE id = ?');
   const seenAccounts = new Set<string>();
   return accounts.map((c): CheckedAccountInput => {
     if (seenAccounts.has(c.accountId)) {
       throw new InvariantError(`account ${c.accountId} is listed twice`);
     }
     seenAccounts.add(c.accountId);
-    if (c.resourceSets.length === 0) {
-      throw new InvariantError(`account ${c.accountId}: no resource set`);
+    if (c.holdings.length === 0) {
+      throw new InvariantError(`account ${c.accountId}: holds nothing`);
     }
     const seenResources = new Set<string>();
     const seenSets = new Set<string>();
-    const futureEnvs = new Set<string | null>();
-    const resourceSets = c.resourceSets.map((set): CheckedSetInput => {
+    const seenLabels = new Set<string>();
+    const items: LabelledItem[] = [];
+    const holdings = c.holdings.map((set): CheckedSetInput => {
       if (set.id !== undefined) {
         if (seenSets.has(set.id)) {
-          throw new InvariantError(`resource set ${set.id} is listed twice`);
+          throw new InvariantError(`holding ${set.id} is listed twice`);
         }
         seenSets.add(set.id);
       }
-      const envs = new Set<string | null>();
       for (const resourceId of set.resourceIds) {
         if (seenResources.has(resourceId)) {
           throw new InvariantError(
-            `resource ${resourceId} is in two resource sets of account ${c.accountId}`,
+            `resource ${resourceId} is named twice on account ${c.accountId}`,
           );
         }
         seenResources.add(resourceId);
@@ -122,27 +124,27 @@ export function assertAccountSelections(
             `resource ${resourceId} does not belong to account ${c.accountId}`,
           );
         }
-        envs.add(owner.env);
+        items.push({ id: resourceId, ref: owner.ref, displayName: owner.display_name });
       }
-      if (set.env !== undefined) envs.add(set.env);
-      if (envs.size > 1) {
-        throw new InvariantError(
-          `account ${c.accountId}: a resource set holds several environments`,
-        );
+      const label = set.label ?? null;
+      if (label === null) return { ...set, labelId: null };
+      const labelId = labelReads.labelIdOf(c.accountId, label);
+      if (labelId === null) {
+        throw new InvariantError(`account ${c.accountId} has no label "${label}"`);
       }
-      const [env = null] = envs;
-      const future = set.future ?? false;
-      if (future) {
-        if (futureEnvs.has(env)) {
-          throw new InvariantError(
-            `account ${c.accountId}: two resource sets take the future resources of one environment`,
-          );
-        }
-        futureEnvs.add(env);
+      if (seenLabels.has(label)) {
+        throw new InvariantError(`account ${c.accountId}: the label "${label}" is held twice`);
       }
-      return { ...set, future, env };
+      seenLabels.add(label);
+      return { ...set, labelId };
     });
-    return { accountId: c.accountId, resourceSets };
+    const [broken] = brokenRules(
+      { labels: [...seenLabels], items },
+      labelReads.labelsOf(c.accountId),
+      labelReads.rulesOf(c.accountId),
+    );
+    if (broken !== undefined) throw new RuleBrokenError(c.accountId, broken.sentence, broken.held);
+    return { accountId: c.accountId, holdings };
   });
 }
 
@@ -172,8 +174,8 @@ function validateLines(
 /** Every line of every set, checked; a line of one set appears once in it. */
 export function validateSets(ctx: RepoContext, accounts: readonly ResolvedAccountInput[]): void {
   for (const c of accounts) {
-    for (const [index, set] of c.resourceSets.entries()) {
-      validateLines(ctx, set.policy, `resource set ${index + 1} of account ${c.accountId}`);
+    for (const [index, set] of c.holdings.entries()) {
+      validateLines(ctx, set.policy, `holding ${index + 1} of account ${c.accountId}`);
     }
   }
 }
@@ -184,17 +186,17 @@ export function validateFlatPolicy(
   policy: readonly MissionPolicyEntry[],
   sets: ReadonlySet<string>,
 ): void {
-  const keys = policy.map((p) => `${p.resourceSetId}\n${p.riskId}`);
+  const keys = policy.map((p) => `${p.holdingId}\n${p.riskId}`);
   if (new Set(keys).size !== keys.length) throw new InvariantError('duplicate line in policy');
   for (const line of policy) {
-    if (!sets.has(line.resourceSetId)) {
-      throw new InvariantError(`resource set ${line.resourceSetId} is not one of the mission's`);
+    if (!sets.has(line.holdingId)) {
+      throw new InvariantError(`holding ${line.holdingId} is not one of the mission's`);
     }
   }
   validateLines(
     ctx,
     policy
-      .map(({ resourceSetId: _set, ...line }) => line)
+      .map(({ holdingId: _set, ...line }) => line)
       .filter((line, i, all) => all.findIndex((other) => other.riskId === line.riskId) === i),
     'the mission',
   );

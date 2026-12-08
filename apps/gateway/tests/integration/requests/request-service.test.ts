@@ -236,7 +236,7 @@ describe('RequestService', () => {
       expect(view.period).toEqual({ index: 0, start: ANCHOR, end: DAY1 });
       expect(view.risk).toEqual({
         risk_id: WRITE,
-        resource_set_id: f.setId,
+        holding_id: f.setId,
         label: WRITE,
         quota: 1,
         consumed: 1,
@@ -245,7 +245,7 @@ describe('RequestService', () => {
       expect(view.other_risks).toEqual([
         {
           risk_id: READ,
-          resource_set_id: f.setId,
+          holding_id: f.setId,
           label: READ,
           quota: 10,
           consumed: 2,
@@ -253,7 +253,7 @@ describe('RequestService', () => {
         },
         {
           risk_id: MERGE,
-          resource_set_id: f.setId,
+          holding_id: f.setId,
           label: MERGE,
           quota: 2,
           consumed: 0,
@@ -504,10 +504,10 @@ describe('RequestService', () => {
     it('the store never lets a counter go below zero', async () => {
       const id = await exhaust();
       const result = await f.store.requests.decideClaim(id, f.creatorId, (ctx) => {
-        expect(ctx.creditCounter(ANCHOR, { resourceSetId: f.setId, riskId: WRITE }, 2)).toBe(false);
-        expect(ctx.creditCounter(ANCHOR, { resourceSetId: f.setId, riskId: WRITE }, 0)).toBe(false);
-        expect(ctx.creditCounter(ANCHOR, { resourceSetId: f.setId, riskId: READ }, 1)).toBe(false); // no row at all
-        expect(ctx.creditCounter(ANCHOR, { resourceSetId: f.setId, riskId: WRITE }, 1)).toBe(true);
+        expect(ctx.creditCounter(ANCHOR, { holdingId: f.setId, riskId: WRITE }, 2)).toBe(false);
+        expect(ctx.creditCounter(ANCHOR, { holdingId: f.setId, riskId: WRITE }, 0)).toBe(false);
+        expect(ctx.creditCounter(ANCHOR, { holdingId: f.setId, riskId: READ }, 1)).toBe(false); // no row at all
+        expect(ctx.creditCounter(ANCHOR, { holdingId: f.setId, riskId: WRITE }, 1)).toBe(true);
         return { state: 'granted', decision: { test: true } };
       });
       expect(result.status).toBe('decided');
@@ -791,7 +791,7 @@ describe('RequestService', () => {
       const id = await exhaust();
       await expect(
         f.store.requests.decideClaim(id, f.creatorId, (ctx) => {
-          ctx.resetCounter(ANCHOR, { resourceSetId: f.setId, riskId: WRITE });
+          ctx.resetCounter(ANCHOR, { holdingId: f.setId, riskId: WRITE });
           ctx.recordEvent({
             kind: 'reset',
             details: { request_id: id, period_start: ANCHOR, period_end: null, credits: {} },
@@ -863,7 +863,7 @@ describe('RequestService', () => {
       await requests.sweep();
       expect(await f.service.stateOf(oneOff, f.clock.now())).toMatchObject({
         kind: 'active',
-        exhausted: [`${oneOff.policy[0]?.resource_set_id ?? ''}::${WRITE}`],
+        exhausted: [`${oneOff.policy[0]?.holding_id ?? ''}::${WRITE}`],
       });
       expect((await call([READ], oneOff)).outcome).toBe('allowed');
       // The next refused call opens a new claim instead of reusing the expired one.

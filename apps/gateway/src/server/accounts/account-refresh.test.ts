@@ -46,7 +46,6 @@ function account(
     status: 'active',
     keyVersion: 1,
     credentialExpiresAt: null,
-    defaultEnv: null,
     settings: {},
     metadata: lastAt === null ? {} : { discovery: { at: lastAt, ok: true, count: 1, error: null } },
     createdAt: new Date(T0 - 24 * HOUR).toISOString(),
@@ -116,7 +115,7 @@ describe('the slots of the hourly refresh', () => {
 });
 
 describe('AccountRefresher', () => {
-  function rig(accounts: AccountRecord[], futureIds: string[] = []) {
+  function rig(accounts: AccountRecord[], labelIds: string[] = []) {
     const clock = new ManualClock(new Date(T0));
     const { timers, armed } = manualTimers();
     const ran: { id: string; cause: string }[] = [];
@@ -127,7 +126,7 @@ describe('AccountRefresher', () => {
           accounts.filter((a) => filter?.status === undefined || a.status === filter.status),
         getById: async (id) => accounts.find((a) => a.id === id) ?? null,
       },
-      missions: { accountsWithFutureSets: async () => futureIds },
+      missions: { accountsHoldingLabels: async () => labelIds },
       service: {
         refreshOnItsOwn: async (id, cause) => {
           ran.push({ id, cause });
@@ -258,7 +257,7 @@ describe('AccountRefresher', () => {
     const { timers, armed } = manualTimers();
     const off = new AccountRefresher({
       accounts: { list: async () => accounts, getById: async () => accounts[0]! },
-      missions: { accountsWithFutureSets: async () => [] },
+      missions: { accountsHoldingLabels: async () => [] },
       service: {
         refreshOnItsOwn: async () => {
           throw new Error('not expected');

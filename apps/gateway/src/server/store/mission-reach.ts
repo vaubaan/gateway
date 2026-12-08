@@ -1,71 +1,77 @@
 /**
  * What a mission reaches on one of its accounts — the one statement of the rule
- * (spec §3.1 "Resource selection"; ADR
- * resource-set-is-one-environment-with-optional-future-resources).
+ * (spec §3.1 "Labels and named items", "Resource selection"; risk model §4.7).
  *
- * A set reaches the ids stored in its list, nothing else: no resource is resolved from
- * the account at call time. A resource that appears later joins a list only by a
- * write (`MissionsRepo.applyResourceChanges`, `addResources`), audited on the mission.
- * Whatever the list says, a *stale* resource (the last discovery no longer returned it)
- * is not reached, and neither is one of the instance's own (`isSelf`, SEC 2026-10-15 H1).
- * A hidden resource in a list stays reached: hiding is a listing preference of the owner.
+ * A holding reaches, when it is read (at each call), the items it names one by one and
+ * every item that carries the label it holds now and later: a new item with the label is
+ * covered, an item relabelled out of it no longer is, and nothing is written into the
+ * mission when an item appears or is relabelled. A label read on the call's path (a
+ * hosting platform's `prod`) sits below the items a mission ticks: it reaches every item
+ * of the account, and the call's path then says which of its labels the call touches
+ * (`candidateHoldings` of gateway-core).
+ *
+ * Whatever the holding says, a *stale* resource (the last discovery no longer returned
+ * it) is not reached, and neither is one of the instance's own (`isSelf`, SEC 2026-10-15
+ * H1). A hidden resource stays reached: hiding is a listing preference of the owner.
  *
  * Pure, and in the store on purpose, like `membershipOf`: three readers call it — the
  * execution door (`loadMissionContext`), the mission page (`MissionService.get`) and
  * the bootstrap kit — so the agent is never told it may touch what the door refuses,
  * and a change of the rule cannot be made in one of them and forgotten in another.
  */
-import type {
-  AccountResourceRecord,
-  MissionAccountRecord,
-  MissionResourceSetRecord,
-} from './types.ts';
+import type { AccountResourceRecord, MissionAccountRecord, MissionHoldingRecord } from './types.ts';
 
-type Reachable = Pick<AccountResourceRecord, 'id' | 'staleSince'>;
-
-/** True when one set of the selection takes the resources that later appear in its environment. */
-export function takesFutureResources(
-  selection: Pick<MissionAccountRecord, 'resourceSets'>,
-): boolean {
-  return selection.resourceSets.some((set) => set.future);
-}
+type Reachable = Pick<AccountResourceRecord, 'id' | 'staleSince' | 'labels'>;
 
 /**
- * The resources of `discovered` (the account's rows, as `listResources` returns
- * them) that each set of the selection reaches now, in the account's own order.
+ * The resources of `discovered` (the account's rows, as `listResources` returns them,
+ * each with its labels now) that each holding of the selection reaches now, in the
+ * account's own order. `pathLabels`: the names of the account's labels read on the
+ * call's path.
  */
-export function reachedResourcesBySet<R extends Reachable>(
-  selection: Pick<MissionAccountRecord, 'resourceSets'>,
+export function reachedResourcesByHolding<R extends Reachable>(
+  selection: Pick<MissionAccountRecord, 'holdings'>,
   discovered: readonly R[],
   isSelf: (resource: R) => boolean,
+  pathLabels: ReadonlySet<string> = new Set(),
 ): Map<string, R[]> {
   const live = (r: R): boolean => r.staleSince === null && !isSelf(r);
   const reach = new Map<string, R[]>();
-  for (const set of selection.resourceSets) reach.set(set.id, reachedBySet(set, discovered, live));
+  for (const holding of selection.holdings) {
+    reach.set(holding.id, reachedByHolding(holding, discovered, live, pathLabels));
+  }
   return reach;
 }
 
-function reachedBySet<R extends Reachable>(
-  set: Pick<MissionResourceSetRecord, 'resourceIds'>,
+function reachedByHolding<R extends Reachable>(
+  holding: Pick<MissionHoldingRecord, 'resourceIds' | 'label'>,
   discovered: readonly R[],
   live: (r: R) => boolean,
+  pathLabels: ReadonlySet<string>,
 ): R[] {
-  const selected = new Set(set.resourceIds);
-  if (selected.size === 0) return [];
-  return discovered.filter((r) => selected.has(r.id) && live(r));
+  const named = new Set(holding.resourceIds);
+  const label = holding.label;
+  return discovered.filter(
+    (r) =>
+      live(r) &&
+      (named.has(r.id) || (label !== null && (pathLabels.has(label) || r.labels.includes(label)))),
+  );
 }
 
 /**
- * The resources of `discovered` that the selection reaches now, every set together, in
- * the account's own order.
+ * The resources of `discovered` that the selection reaches now, every holding together,
+ * in the account's own order.
  */
 export function reachedResources<R extends Reachable>(
-  selection: Pick<MissionAccountRecord, 'resourceSets'>,
+  selection: Pick<MissionAccountRecord, 'holdings'>,
   discovered: readonly R[],
   isSelf: (resource: R) => boolean,
+  pathLabels: ReadonlySet<string> = new Set(),
 ): R[] {
   const reached = new Set(
-    [...reachedResourcesBySet(selection, discovered, isSelf).values()].flat().map((r) => r.id),
+    [...reachedResourcesByHolding(selection, discovered, isSelf, pathLabels).values()]
+      .flat()
+      .map((r) => r.id),
   );
   return discovered.filter((r) => reached.has(r.id));
 }

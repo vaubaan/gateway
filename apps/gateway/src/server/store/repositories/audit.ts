@@ -302,7 +302,7 @@ export interface AuditRepo {
   /** Allowed call entries of the mission that touched the risk and were charged on the set. */
   countAllowedTouches(
     missionId: string,
-    resourceSetId: string,
+    holdingId: string,
     riskId: RiskId,
     since: Iso,
     until: Iso,
@@ -720,18 +720,18 @@ export function createAuditRepo(ctx: RepoContext): AuditRepo {
   const risksOf = db.prepare<[string], RiskRow>(
     'SELECT risk_id, accepted, touched, remaining FROM audit_risks WHERE audit_id = ? ORDER BY risk_id',
   );
-  const insertResourceSet = db.prepare<[string, string]>(
-    'INSERT INTO audit_resource_sets (audit_id, resource_set_id) VALUES (?, ?)',
+  const insertHolding = db.prepare<[string, string]>(
+    'INSERT INTO audit_holdings (audit_id, holding_id) VALUES (?, ?)',
   );
-  const resourceSetsOf = db.prepare<[string], { resource_set_id: string }>(
-    'SELECT resource_set_id FROM audit_resource_sets WHERE audit_id = ? ORDER BY resource_set_id',
+  const holdingsOf = db.prepare<[string], { holding_id: string }>(
+    'SELECT holding_id FROM audit_holdings WHERE audit_id = ? ORDER BY holding_id',
   );
   const countTouches = db.prepare<[string, string, string, string, string], { n: number }>(
     `SELECT COUNT(*) AS n FROM audit a
        JOIN audit_risks r ON r.audit_id = a.id
-       JOIN audit_resource_sets s ON s.audit_id = a.id
+       JOIN audit_holdings s ON s.audit_id = a.id
      WHERE a.kind = 'call' AND a.decision = 'allowed' AND a.mission_id = ?
-       AND s.resource_set_id = ? AND r.risk_id = ? AND r.touched = 1 AND a.ts >= ? AND a.ts < ?`,
+       AND s.holding_id = ? AND r.risk_id = ? AND r.touched = 1 AND a.ts >= ? AND a.ts < ?`,
   );
   const callsSince = db.prepare<[string], { readonly decision: string; readonly n: number }>(
     `SELECT decision, COUNT(*) AS n FROM audit
@@ -747,8 +747,8 @@ export function createAuditRepo(ctx: RepoContext): AuditRepo {
   const purgeRisks = db.prepare<[string, number]>(
     `DELETE FROM audit_risks WHERE audit_id IN (${BATCH})`,
   );
-  const purgeResourceSets = db.prepare<[string, number]>(
-    `DELETE FROM audit_resource_sets WHERE audit_id IN (${BATCH})`,
+  const purgeHoldings = db.prepare<[string, number]>(
+    `DELETE FROM audit_holdings WHERE audit_id IN (${BATCH})`,
   );
   const purge = db.prepare<[string, number]>(`DELETE FROM audit WHERE id IN (${BATCH})`);
   // The sets no remaining entry references, once the old entries are gone (same window).
@@ -920,7 +920,7 @@ export function createAuditRepo(ctx: RepoContext): AuditRepo {
       response_bytes: row.response_bytes,
       client_ip: row.client_ip,
       client_user_agent: row.client_user_agent,
-      resource_set_ids: resourceSetsOf.all(row.id).map((r) => r.resource_set_id),
+      holding_ids: holdingsOf.all(row.id).map((r) => r.holding_id),
       risks,
     };
   }
@@ -935,7 +935,7 @@ export function createAuditRepo(ctx: RepoContext): AuditRepo {
       openWindow.run(cutoff);
       try {
         purgeRisks.run(cutoff, batch);
-        purgeResourceSets.run(cutoff, batch);
+        purgeHoldings.run(cutoff, batch);
         const purged = purge.run(cutoff, batch).changes;
         if (purged < batch) {
           purgeSetMembers.run();
@@ -970,8 +970,8 @@ export function createAuditRepo(ctx: RepoContext): AuditRepo {
             : adminParams(id, entry);
         insert.run(...params);
         if (entry.kind === 'call') {
-          for (const setId of new Set(entry.resource_set_ids ?? [])) {
-            insertResourceSet.run(id, setId);
+          for (const setId of new Set(entry.holding_ids ?? [])) {
+            insertHolding.run(id, setId);
           }
         }
         for (const r of risks) {
@@ -1104,8 +1104,8 @@ export function createAuditRepo(ctx: RepoContext): AuditRepo {
             (a.holder ?? '').localeCompare(b.holder ?? ''),
         );
     },
-    async countAllowedTouches(missionId, resourceSetId, riskId, since, until) {
-      return countTouches.get(missionId, resourceSetId, riskId, since, until)?.n ?? 0;
+    async countAllowedTouches(missionId, holdingId, riskId, since, until) {
+      return countTouches.get(missionId, holdingId, riskId, since, until)?.n ?? 0;
     },
     async callTotals(query) {
       const scoped = missionScopePiece('mission_id', query.scope);

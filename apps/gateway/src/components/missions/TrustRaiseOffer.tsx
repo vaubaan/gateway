@@ -14,8 +14,8 @@ import { ROUTES, TRUST_LEVEL_LABELS, TRUST_RAISE_WORDS } from '@/lib/vocabulary'
 import type { TrustLevel } from '@vaubaan/policy-engine';
 
 export interface TrustRaiseOfferView {
-  readonly resource_set_id: string;
-  readonly resource_set_position: number;
+  readonly holding_id: string;
+  readonly holding_position: number;
   readonly several_sets: boolean;
   readonly macro_action_id: string;
   readonly macro_action_label: string;
@@ -26,16 +26,13 @@ export interface TrustRaiseOfferView {
 
 /** Where the offer is about: the account, and its set when the account has several. */
 export function whereOf(offer: TrustRaiseOfferView, accountName: string): string {
-  return TRUST_RAISE_WORDS.where(
-    accountName,
-    offer.several_sets ? offer.resource_set_position : null,
-  );
+  return TRUST_RAISE_WORDS.where(accountName, offer.several_sets ? offer.holding_position : null);
 }
 
 /** The edit page opened at the next level for this macro-action of this set. */
 export function raiseHref(missionId: string, offer: TrustRaiseOfferView): string {
   const query = new URLSearchParams({
-    raise: offer.resource_set_id,
+    raise: offer.holding_id,
     action: offer.macro_action_id,
   });
   return `${ROUTES.missions}/${encodeURIComponent(missionId)}/edit?${query.toString()}`;
@@ -58,11 +55,11 @@ export function TrustRaiseOffer({
   const { busy, error, run } = useAction();
   const from = TRUST_LEVEL_LABELS[offer.from];
   const to = TRUST_LEVEL_LABELS[offer.to];
-  const testId = `trust-raise-${offer.macro_action_id}-set${offer.resource_set_position}`;
+  const testId = `trust-raise-${offer.macro_action_id}-set${offer.holding_position}`;
 
   async function notNow() {
     const answer = await run(`/api/missions/${encodeURIComponent(missionId)}/trust-raise/not-now`, {
-      resource_set_id: offer.resource_set_id,
+      holding_id: offer.holding_id,
       macro_action_id: offer.macro_action_id,
     });
     if (!answer.ok) return;

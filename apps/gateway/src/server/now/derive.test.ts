@@ -8,9 +8,9 @@ describe('nearestLimit', () => {
   it('is the permission whose usage is the largest share of its limit', () => {
     const nearest = nearestLimit(
       [
-        { resourceSetId: 's', riskId: 'github.code-read', quota: 5000 },
-        { resourceSetId: 's', riskId: 'github.write-feature-branch', quota: 3000 },
-        { resourceSetId: 's', riskId: 'github.merge-protected', quota: 50 },
+        { holdingId: 's', riskId: 'github.code-read', quota: 5000 },
+        { holdingId: 's', riskId: 'github.write-feature-branch', quota: 3000 },
+        { holdingId: 's', riskId: 'github.merge-protected', quota: 50 },
       ],
       {
         's::github.code-read': 4000,
@@ -31,8 +31,8 @@ describe('nearestLimit', () => {
     expect(
       nearestLimit(
         [
-          { resourceSetId: 's', riskId: 'a.first', quota: 10 },
-          { resourceSetId: 's', riskId: 'a.second', quota: 10 },
+          { holdingId: 's', riskId: 'a.first', quota: 10 },
+          { holdingId: 's', riskId: 'a.second', quota: 10 },
         ],
         {},
         label,
@@ -42,11 +42,7 @@ describe('nearestLimit', () => {
 
   it('never reports more used than the limit, and a limit of zero is reached', () => {
     expect(
-      nearestLimit(
-        [{ resourceSetId: 's', riskId: 'a.spent', quota: 2 }],
-        { 's::a.spent': -3 },
-        label,
-      ),
+      nearestLimit([{ holdingId: 's', riskId: 'a.spent', quota: 2 }], { 's::a.spent': -3 }, label),
     ).toMatchObject({
       used: 2,
       limit: 2,
@@ -54,8 +50,8 @@ describe('nearestLimit', () => {
     expect(
       nearestLimit(
         [
-          { resourceSetId: 's', riskId: 'a.half', quota: 10 },
-          { resourceSetId: 's', riskId: 'a.none', quota: 0 },
+          { holdingId: 's', riskId: 'a.half', quota: 10 },
+          { holdingId: 's', riskId: 'a.none', quota: 0 },
         ],
         { 's::a.half': 5 },
         label,

@@ -23,7 +23,7 @@ import {
 } from '@vaubaan/policy-engine';
 import type { Gate, MacroAction, RiskId } from '@vaubaan/shared';
 
-import { isResolvable } from './catalog-view';
+import { isResolvable, type HeldLabel } from './catalog-view';
 import type { CatalogRisk, IssuanceAccount, IssuanceResource, LeftOutEntry } from './model';
 
 /** The trust level of each ticked macro-action of one account, by macro-action id. */
@@ -72,6 +72,7 @@ export function expandMacroAction(
   action: MacroAction,
   trustLevel: TrustLevel,
   resources: readonly Pick<IssuanceResource, 'env'>[],
+  heldLabel: HeldLabel | null = null,
 ): MacroActionExpansion {
   const held = new Set(account.authority);
   const base = new Map(action.entries.map((entry) => [entry.risk_id, entry]));
@@ -80,7 +81,7 @@ export function expandMacroAction(
   for (const risk of rowsOf(account, action)) {
     const entry = base.get(risk.base_id);
     if (!entry) continue;
-    if (!held.has(risk.risk_id) || !isResolvable(risk, account, resources)) {
+    if (!held.has(risk.risk_id) || !isResolvable(risk, account, resources, heldLabel)) {
       unavailable.push(risk);
       continue;
     }
@@ -102,6 +103,7 @@ export function prefillOfTrustLevels(
   account: TrustLevelsAccount,
   trustLevels: MacroActionTrustLevels,
   resources: readonly Pick<IssuanceResource, 'env'>[],
+  heldLabel: HeldLabel | null = null,
 ): { readonly lines: TrustLevelLine[]; readonly left_out: LeftOutEntry[] } {
   const byId = new Map<RiskId, TrustLevelLine>();
   const leftOut = new Map<RiskId, LeftOutEntry>();
@@ -110,7 +112,7 @@ export function prefillOfTrustLevels(
   for (const action of account.macro_actions) {
     const trustLevel = trustLevels[action.id];
     if (!trustLevel) continue;
-    const expansion = expandMacroAction(account, action, trustLevel, resources);
+    const expansion = expandMacroAction(account, action, trustLevel, resources, heldLabel);
     for (const line of expansion.lines) byId.set(line.risk_id, line);
     for (const { risk_id } of expansion.left_out) {
       leftOut.set(risk_id, { risk_id, reason: 'trust-level', env: envOf.get(risk_id) ?? null });

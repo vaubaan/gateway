@@ -27,7 +27,7 @@
 import {
   CallPipeline,
   checkMissionActive,
-  evaluateCallForResourceSets,
+  evaluateCallForHoldings,
   isRefusal,
   type CallRequest,
   type Refusal,
@@ -53,7 +53,7 @@ import {
   agentLabelOf,
   holdsVaubaanAccount,
   isDenial,
-  resourceSetsToJudge,
+  holdingsToJudge,
   type ExecutionStages,
   type MissionAdmission,
 } from '../execution';
@@ -148,11 +148,11 @@ export function createAccountImportModule(deps: AccountImportDeps): AccountImpor
     async evaluate(ctx, call, target) {
       const registered = deps.registry.get(VAUBAAN_SERVICE);
       if (!registered) return { kind: 'no-catalog', service: VAUBAAN_SERVICE };
-      return evaluateCallForResourceSets({
+      return evaluateCallForHoldings({
         tool: call.tool,
         args: call.args,
         resources: [],
-        sets: resourceSetsToJudge(ctx, target.account.id),
+        holdings: holdingsToJudge(ctx, target.account.id),
         adapter: { classify: (_tool, args) => classifyAccountImport(args.service) },
         catalog: registered.catalog,
       });

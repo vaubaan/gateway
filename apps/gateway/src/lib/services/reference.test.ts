@@ -34,10 +34,10 @@ function referenceOf(id: string) {
 }
 
 describe('links into the service reference', () => {
-  it('points a risk id at its catalog entry, whatever its environment', () => {
+  it('points a risk id at its catalog entry, whatever its service label', () => {
     expect(riskReferencePath('github.read-code')).toBe('/reference/github#risk-github.read-code');
-    expect(riskReferencePath('supabase[staging].bulk-row-write')).toBe(
-      '/reference/supabase#risk-supabase.bulk-row-write',
+    expect(riskReferencePath('vercel[preview].deploy')).toBe(
+      '/reference/vercel#risk-vercel.deploy',
     );
     expect(riskReferencePath('cloudflare-dns.read-zone')).toBe(
       '/reference/cloudflare-dns#risk-cloudflare-dns.read-zone',
@@ -198,8 +198,13 @@ describe('the reference of the shipped plugins', () => {
 
   it('says where the environment of a call comes from', () => {
     expect(referenceOf('vercel').environment).toMatchObject({ source: 'call' });
-    expect(referenceOf('supabase').environment.source).toBe('resource-label');
-    expect(referenceOf('supabase').environment.envs).toContain('staging');
+    // Stripe's mode is a service label given by discovery: test or live.
+    expect(referenceOf('stripe').environment).toMatchObject({
+      source: 'resource-label',
+      envs: ['test', 'live'],
+    });
+    // Supabase names no service label: its catalog keeps no qualified risk.
+    expect(referenceOf('supabase').environment).toMatchObject({ source: 'none', envs: [] });
     // GitHub's owner labels repositories (`paths.userLabels`), and has no env-scoped risk.
     expect(referenceOf('github').environment).toMatchObject({
       source: 'none',
@@ -228,8 +233,9 @@ describe('the reference of the shipped plugins', () => {
     const cards = serviceCards(registry);
     expect(cards.find((card) => card.id === 'supabase')).toMatchObject({
       plane_slugs: ['db', 'storage', 'auth', 'functions'],
-      envs: ['preview', 'staging', 'prod'],
+      envs: [],
     });
+    expect(cards.find((card) => card.id === 'stripe')).toMatchObject({ envs: ['test', 'live'] });
     expect(cards.find((card) => card.id === 'github')).toMatchObject({
       plane_slugs: ['repo'],
       envs: [],
@@ -272,14 +278,14 @@ describe('riskExplainer', () => {
 
   it('finds the catalog row of an explicit id, qualified or not', () => {
     expect(explain('github.read-code')).toMatchObject({ kind: 'read', env: null });
-    const staging = explain('supabase[staging].bulk-row-write');
-    expect(staging).toMatchObject({ base_id: 'supabase.bulk-row-write', env: 'staging' });
-    expect(staging?.vector.blast).toBe('bulk');
+    expect(explain('supabase.bulk-row-write')?.vector.blast).toBe('bulk');
+    const live = explain('stripe[live].catalog-write');
+    expect(live).toMatchObject({ base_id: 'stripe.catalog-write', env: 'live' });
   });
 
   it('answers null for an id no catalog declares', () => {
     expect(explain('github.no-such-risk')).toBeNull();
-    expect(explain('supabase[prod].bulk-row-write')).toBeNull();
+    expect(explain('stripe[prod].catalog-write')).toBeNull();
     expect(explain('nowhere.read')).toBeNull();
     expect(explain('not a risk id')).toBeNull();
   });
@@ -295,16 +301,16 @@ describe('the rows of the shipped catalogs (decision tree, 2026-11-13)', () => {
   // What moved when the tree replaced the tier rule: a moderate cost or a public effect now
   // asks at Careful (row 2), an unbounded cost asks until Autonomous (row 3).
   it.each<[string, 1 | 2 | 3, string | null | undefined]>([
-    ['fly[prod].machine-create', 2, 'moderate-cost'],
-    ['fly[prod].machine-power', 2, undefined],
+    ['fly.machine-create', 2, 'moderate-cost'],
+    ['fly.machine-power', 2, undefined],
     ['fly.volume-create', 2, undefined],
-    ['fly[prod].volume-backup-settings', 2, undefined],
+    ['fly.volume-backup-settings', 2, undefined],
     ['fly.volume-snapshot', 2, undefined],
-    ['fly[prod].ip-write', 2, undefined],
-    ['fly[prod].certificate-write', 2, undefined],
-    ['fly[prod].scale', 3, 'unbounded-cost'],
-    ['railway[staging].deploy', 2, 'moderate-cost'],
-    ['ssh[prod].exec-service-control', 2, undefined],
+    ['fly.ip-write', 2, undefined],
+    ['fly.certificate-write', 2, undefined],
+    ['fly.scale', 3, 'unbounded-cost'],
+    ['railway.deploy', 3, 'costly-to-undo'],
+    ['ssh.exec-service-control', 2, undefined],
     ['stripe[live].read-catalog', 2, undefined],
     ['vercel[preview].deploy', 2, undefined],
     ['vercel.fetch-deployment-url', 2, undefined],

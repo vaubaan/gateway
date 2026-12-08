@@ -99,7 +99,11 @@ export interface Resource {
   readonly service: string;
   /** The identifier the agent cites in its arguments and the gateway checks (`owner/repo`, `prj_xxx`). */
   readonly ref: string;
-  /** Environment label set by the owner (`prod`, `staging`) ; absent or null when not labelled. */
+  /**
+   * The service label the plugin's discovery gives the resource (a word of the service
+   * its `paths` declare as read at discovery: a Supabase preview branch's `preview`); the
+   * host hands back the one it stored. Never a user label. Absent or null: none.
+   */
   readonly env?: string | null;
   readonly displayName: string;
   /** Service-specific, non-secret facts the classifier may need (Gmail allowlists, etc.). */
@@ -119,6 +123,8 @@ export interface AccountResource extends Resource {
   readonly id: string;
   readonly account_id: string;
   readonly discovered_at: Iso8601;
+  /** Every label it carries now, service's and owner's, by name. Absent: none. */
+  readonly labels?: readonly string[];
 }
 
 export type ShareStatus = 'active' | 'revoked';
@@ -168,7 +174,7 @@ export interface MissionPolicyEntry extends Budget {
    * line of a stored mission names one. Absent on a draft's line, whose set is the one
    * it is written in.
    */
-  readonly resource_set_id?: string;
+  readonly holding_id?: string;
 }
 
 /**
@@ -177,16 +183,16 @@ export interface MissionPolicyEntry extends Budget {
  */
 export type PolicyLineKey = `${string}::${string}`;
 
-export function policyLineKey(resourceSetId: string, riskId: RiskId): PolicyLineKey {
-  return `${resourceSetId}::${riskId}`;
+export function policyLineKey(holdingId: string, riskId: RiskId): PolicyLineKey {
+  return `${holdingId}::${riskId}`;
 }
 
 /** The key of a line that names its set; a line without one keys under the empty set. */
 export function lineKeyOf(line: {
-  readonly resource_set_id?: string;
+  readonly holding_id?: string;
   readonly risk_id: RiskId;
 }): PolicyLineKey {
-  return policyLineKey(line.resource_set_id ?? '', line.risk_id);
+  return policyLineKey(line.holding_id ?? '', line.risk_id);
 }
 
 /**
@@ -297,7 +303,7 @@ export type MissionLogEventKind =
 /** Consumed actions for one risk of one resource set in one period. */
 export interface MissionLogCounter {
   readonly mission_log_id: string;
-  readonly resource_set_id: string;
+  readonly holding_id: string;
   readonly risk_id: RiskId;
   readonly period_start: Iso8601;
   readonly consumed: number;

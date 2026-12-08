@@ -58,26 +58,26 @@ export interface KitAccount {
   readonly display_name: string;
   /** What the mission reaches now. */
   readonly resources: readonly KitResource[];
-  /** A set takes the resources that later appear in its environment. */
-  readonly future?: boolean;
+  /** The label its one holding holds now and later, as a person reads it. */
+  readonly holds?: string | null;
   /**
    * The account's resource sets (risk model §4.7), only when it has several: each
    * with its label ("Resource set 1") and what it reaches. Absent with one set.
    */
-  readonly resource_sets?: readonly KitResourceSet[];
+  readonly holdings?: readonly KitHolding[];
 }
 
-export interface KitResourceSet {
+export interface KitHolding {
   readonly label: string;
   readonly resources: readonly KitResource[];
-  /** Resources that later appear in the set's environment join it. */
-  readonly future: boolean;
+  /** The label it holds now and later, as a person reads it; `null` for none. */
+  readonly holds: string | null;
 }
 
 export interface KitPolicyLine extends MissionPolicyEntry {
   readonly label: string;
   /** "Resource set 2", when its account has several sets; absent otherwise. */
-  readonly resource_set?: string;
+  readonly holding?: string;
 }
 
 export interface BootstrapKitInput {
@@ -206,11 +206,10 @@ function resourceLine(resource: KitResource): string {
   return resource.env ? `\`${resource.ref}\` (${resource.env})` : `\`${resource.ref}\``;
 }
 
-/** An account issued whole: what it reaches now, and that later resources join. */
-/** A list that takes future resources (ADR resource-set-is-one-environment-with-optional-future-resources). */
-function withFuture(resources: readonly KitResource[]): string {
+/** A holding that holds a label: what it reaches now, and that items labelled later join. */
+function withLabel(label: string, resources: readonly KitResource[]): string {
   const known = resources.length === 0 ? 'none known yet' : resources.map(resourceLine).join(', ');
-  return `${known}; resources found later in the same environment join it.`;
+  return `everything labelled "${label}" (now: ${known}); an item given that label later is reached too.`;
 }
 
 /**
@@ -223,18 +222,18 @@ export const CREATED_RESOURCES_LINE =
 function policyLine(entry: KitPolicyLine, period: DraftPeriod): string {
   const gate =
     entry.gate === 'approval' ? 'asks the mission creator first, each time' : 'runs freely';
-  const where = entry.resource_set ? ` (${entry.resource_set})` : '';
+  const where = entry.holding ? ` (${entry.holding})` : '';
   return `- \`${entry.risk_id}\`${where} — ${entry.label}: ${entry.quota} ${periodPhrase(period)}, at most ${entry.rate_limit.max} per ${entry.rate_limit.window_seconds}s, ${gate}`;
 }
 
 /** What resource sets mean for the agent: said once, when an account has several. */
 export const RESOURCE_SETS_LINE =
-  'Where an account is split into resource sets, each set has its own permissions and limits. A call is judged by the set of the resource it names; a call that names no resource of the mission, or resources of several sets, must be allowed in each of those sets, asks first if any of them asks first, and counts against the limits of each.';
+  'Where an account is split into holdings, each has its own permissions and limits. A call is judged by the holding that reaches what it names; a call that names nothing of the mission, or what several holdings reach, must be allowed in each of them, asks first if any of them asks first, and counts against the limits of each (the strictest wins).';
 
 /** The sets of an account, one line each. */
-function setLines(sets: readonly KitResourceSet[]): string[] {
+function setLines(sets: readonly KitHolding[]): string[] {
   return sets.map((set) => {
-    if (set.future) return `  - ${set.label}: ${withFuture(set.resources)}`;
+    if (set.holds) return `  - ${set.label}: ${withLabel(set.holds, set.resources)}`;
     const resources =
       set.resources.length === 0 ? 'no resource' : set.resources.map(resourceLine).join(', ');
     return `  - ${set.label}: ${resources}`;
@@ -323,13 +322,12 @@ function agentInstructions(input: BootstrapKitInput, endpoint: string): string {
   const { mission } = input;
   const gitRemotes = servedRemotes(input.git);
   const accounts = input.accounts.flatMap((c) => {
-    if (c.resource_sets && c.resource_sets.length > 1) {
-      return [
-        `- ${c.service_label} "${c.display_name}" — in resource sets:`,
-        ...setLines(c.resource_sets),
-      ];
+    if (c.holdings && c.holdings.length > 1) {
+      return [`- ${c.service_label} "${c.display_name}" — in holdings:`, ...setLines(c.holdings)];
     }
-    if (c.future) return `- ${c.service_label} "${c.display_name}" — ${withFuture(c.resources)}`;
+    if (c.holds) {
+      return `- ${c.service_label} "${c.display_name}" — ${withLabel(c.holds, c.resources)}`;
+    }
     const resources =
       c.resources.length === 0
         ? 'no resource (tools of the account itself only)'
@@ -355,7 +353,7 @@ function agentInstructions(input: BootstrapKitInput, endpoint: string): string {
     '### Accounts and resources you may touch',
     ...accounts,
     CREATED_RESOURCES_LINE,
-    ...(input.accounts.some((c) => (c.resource_sets?.length ?? 0) > 1) ? [RESOURCE_SETS_LINE] : []),
+    ...(input.accounts.some((c) => (c.holdings?.length ?? 0) > 1) ? [RESOURCE_SETS_LINE] : []),
     '',
     `### Permissions and limits (${resetPhrase(mission.period)}; the mission ${expiryPhrase(mission.expires_at)})`,
     ...input.policy.map((entry) => policyLine(entry, mission.period)),
@@ -427,8 +425,8 @@ export const SHORT_INSTRUCTIONS_MAX = 3_500;
 
 /** One account in a line of the short form: its resources, or how many when they are many. */
 function shortAccountLine(account: KitAccount): string {
-  const all = account.resource_sets?.length
-    ? account.resource_sets.flatMap((set) => set.resources)
+  const all = account.holdings?.length
+    ? account.holdings.flatMap((set) => set.resources)
     : account.resources;
   const shown = all.slice(0, 5).map(resourceLine).join(', ');
   const rest = all.length > 5 ? ` and ${all.length - 5} more` : '';

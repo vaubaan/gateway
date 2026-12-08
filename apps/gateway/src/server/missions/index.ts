@@ -188,6 +188,7 @@ export {
   type TokenVerification,
   type VerifiedToken,
 } from './mission-service';
+export { ruleSentence } from '../../lib/labels/labels';
 export { withAssumedEnvs } from './mission-issuance';
 export { tokenHolderOf } from './mission-tokens';
 export { createTeamHandlers, type TeamHandlers } from './team-handlers';
@@ -214,7 +215,7 @@ export {
 } from '../../lib/missions/token-name';
 export type * from '../../lib/missions/model';
 export { PREVIEW_ISSUE_CODES, PREVIEW_NOTICE_CODES } from '../../lib/missions/model';
-export { reachedResources, takesFutureResources } from '../store/mission-reach';
+export { reachedResources } from '../store/mission-reach';
 export {
   budgetProblem,
   defaultResources,

@@ -2,9 +2,9 @@
  * The explicit enumeration of a service's catalog (spec §3.1 "Enumeration":
  * no stage expresses "everything").
  *
- * An account-scoped entry contributes its id (`github.merge-protected`); an
- * env-scoped entry contributes one id per environment it is acceptable in
- * (`supabase[staging].bulk-row-write`, `supabase[preview].bulk-row-write`).
+ * An account-scoped entry contributes its id (`github.merge-protected`); a
+ * label-scoped entry contributes one id per service label it is acceptable in
+ * (`vercel[preview].deploy`, `vercel[prod].deploy`).
  * That list is what "the service's full catalog" means wherever an authority
  * is written down, and it is exactly the set of ids the store's catalog index
  * accepts (`RegistryCatalogIndex.has`).

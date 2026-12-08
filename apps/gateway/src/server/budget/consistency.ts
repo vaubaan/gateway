@@ -34,7 +34,7 @@ import { currentPeriod, type CurrentPeriod } from './period.ts';
 const OPEN_ENDED_UNTIL = '9999-12-31T23:59:59.999Z';
 
 export interface CounterAuditLine {
-  readonly resource_set_id: string;
+  readonly holding_id: string;
   readonly risk_id: RiskId;
   /** Sum of the mission log counters of the period. */
   readonly counted: number;
@@ -85,13 +85,13 @@ export async function countersAgreeWithAudit(
     : new Map<PolicyLineKey, number>();
   const risks = await Promise.all(
     mission.policy.map(async (entry) => ({
-      resource_set_id: entry.resource_set_id ?? '',
+      holding_id: entry.holding_id ?? '',
       risk_id: entry.risk_id,
       counted: counted.get(lineKeyOf(entry)) ?? 0,
       credited: credited.get(lineKeyOf(entry)) ?? 0,
       audited: await deps.audit.countAllowedTouches(
         mission.id,
-        entry.resource_set_id ?? '',
+        entry.holding_id ?? '',
         entry.risk_id,
         period.start,
         period.end ?? OPEN_ENDED_UNTIL,
@@ -118,9 +118,9 @@ function creditsOf(
   for (const event of events) {
     const parsed = parseEventDetails(event.kind, event.details);
     if (!parsed || !('credits' in parsed.details)) continue;
-    if (parsed.details.period_start !== periodStart || event.resourceSetId === null) continue;
+    if (parsed.details.period_start !== periodStart || event.holdingId === null) continue;
     for (const [riskId, amount] of Object.entries(parsed.details.credits)) {
-      const key = policyLineKey(event.resourceSetId, riskId);
+      const key = policyLineKey(event.holdingId, riskId);
       total.set(key, (total.get(key) ?? 0) + amount);
     }
   }

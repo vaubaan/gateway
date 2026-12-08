@@ -17,7 +17,7 @@ import type { MissionChangedEventDetails, MissionPolicyEntry, RiskId } from '@va
 
 import type {
   DraftAccount,
-  DraftResourceSet,
+  DraftHolding,
   IssuanceAccount,
   MissionDraft,
   DraftPeriod,
@@ -52,12 +52,12 @@ export type MissionVersionCause = (typeof MISSION_VERSION_CAUSES)[number];
 export const MISSION_VERSION_AUTHOR_KINDS = ['person', 'mission', 'gateway'] as const;
 export type MissionVersionAuthorKind = (typeof MISSION_VERSION_AUTHOR_KINDS)[number];
 
-/** One resource set as a version keeps it. */
+/** One holding as a version keeps it. */
 export interface MissionVersionSet {
   readonly id: string;
   readonly position: number;
-  readonly future: boolean;
-  readonly env: string | null;
+  /** The label it held now and later, by name; `null` for none. */
+  readonly label: string | null;
   readonly resource_ids: readonly string[];
   /** The trust levels the screen is redrawn from; `{}` for none. */
   readonly trust_levels: Readonly<Record<string, string>>;
@@ -65,11 +65,11 @@ export interface MissionVersionSet {
 
 export interface MissionVersionAccount {
   readonly account_id: string;
-  readonly resource_sets: readonly MissionVersionSet[];
+  readonly holdings: readonly MissionVersionSet[];
 }
 
 /** A line as a version keeps it: always in a set. */
-export type MissionVersionLine = MissionPolicyEntry & { readonly resource_set_id: string };
+export type MissionVersionLine = MissionPolicyEntry & { readonly holding_id: string };
 
 /** A mission's configuration, whole (`mission_versions.config_json`). */
 export interface MissionVersionConfig {
@@ -98,24 +98,22 @@ export function canonicalConfig(config: MissionVersionConfig): string {
       .sort((a, b) => a.account_id.localeCompare(b.account_id))
       .map((c) => [
         c.account_id,
-        [...c.resource_sets]
+        [...c.holdings]
           .sort((a, b) => a.position - b.position)
           .map((set) => [
             set.id,
             set.position,
-            set.future,
-            set.env,
+            set.label,
             [...set.resource_ids].sort(),
             sortedRecord(set.trust_levels),
           ]),
       ]),
     [...config.policy]
       .sort(
-        (a, b) =>
-          a.resource_set_id.localeCompare(b.resource_set_id) || a.risk_id.localeCompare(b.risk_id),
+        (a, b) => a.holding_id.localeCompare(b.holding_id) || a.risk_id.localeCompare(b.risk_id),
       )
       .map((p) => [
-        p.resource_set_id,
+        p.holding_id,
         p.risk_id,
         p.quota,
         p.rate_limit.max,
@@ -150,14 +148,13 @@ export function snapshotOfConfig(
         account_id: c.account_id,
         service: names?.service ?? '',
         display_name: names?.display_name ?? c.account_id,
-        resource_sets: c.resource_sets.map((set) => ({
+        holdings: c.holdings.map((set) => ({
           key: set.id,
           id: set.id,
           position: set.position,
-          future: set.future,
-          env: set.env,
+          label: set.label,
           resource_ids: [...set.resource_ids],
-          policy: config.policy.filter((p) => p.resource_set_id === set.id),
+          policy: config.policy.filter((p) => p.holding_id === set.id),
           ...(Object.keys(set.trust_levels).length > 0 ? { trust_levels: set.trust_levels } : {}),
         })),
       };
@@ -224,18 +221,17 @@ export function versionDetailLines(changes: MissionChanges, words: VersionWords)
   for (const r of changes.resources) {
     if (removedAccounts.has(r.account_id)) continue;
     const nameOf = (id: string) => words.resourceName(r.account_id, id);
-    const where = `${r.display_name}, resource set ${r.position}`;
-    if (r.future_before === null) lines.push(`${where}: added`);
-    if (r.future_after === null) {
+    const where = `${r.display_name}, holding ${r.position}`;
+    if (!r.existed_before) lines.push(`${where}: added`);
+    if (!r.exists_after) {
       lines.push(`${where}: removed`);
       continue;
     }
     if (r.added.length > 0) lines.push(`${where}: added ${names(r.added, nameOf)}`);
     if (r.removed.length > 0) lines.push(`${where}: removed ${names(r.removed, nameOf)}`);
-    if (r.future_before !== null && r.future_before !== r.future_after) {
-      lines.push(
-        `${where}: ${r.future_after ? 'takes new resources from now on' : 'no longer takes new resources'}`,
-      );
+    if (r.existed_before && r.label_before !== r.label_after) {
+      if (r.label_before !== null) lines.push(`${where}: no longer holds “${r.label_before}”`);
+      if (r.label_after !== null) lines.push(`${where}: holds “${r.label_after}”, now and later`);
     }
   }
   for (const p of changes.permissions_added) {
@@ -312,7 +308,7 @@ export function judgeRestore(
   const droppedResources: { account_id: string; resource_id: string }[] = [];
   const droppedLines: { account_id: string; risk_id: RiskId }[] = [];
   const currentSets = new Map(
-    current.accounts.flatMap((c) => c.resource_sets.map((set) => [set.key, c.account_id])),
+    current.accounts.flatMap((c) => c.holdings.map((set) => [set.key, c.account_id])),
   );
 
   const usableNow = (id: string): IssuanceAccount | undefined =>
@@ -338,13 +334,13 @@ export function judgeRestore(
   const shapes = kept.map(({ account, ctx }, accountIndex) => {
     const usable = new Set(ctx.resources.filter((r) => !r.stale && !r.self).map((r) => r.id));
     const authority = new Set(ctx.authority);
-    const sets = account.resource_sets.map((set, setIndex) => {
+    const sets = account.holdings.map((set, setIndex) => {
       const ids = set.resource_ids.filter((id) => {
         if (usable.has(id)) return true;
         droppedResources.push({ account_id: account.account_id, resource_id: id });
         return false;
       });
-      for (const line of config.policy.filter((p) => p.resource_set_id === set.id)) {
+      for (const line of config.policy.filter((p) => p.holding_id === set.id)) {
         if (authority.has(line.risk_id)) lines.push({ accountIndex, setIndex, line });
         else droppedLines.push({ account_id: account.account_id, risk_id: line.risk_id });
       }
@@ -359,7 +355,7 @@ export function judgeRestore(
     expires_at: expiryOf(config, current, context.now),
     accounts: shapes
       .map(({ account, sets }, accountIndex): DraftAccount => {
-        const drafted = sets.map(({ set, ids }, setIndex): DraftResourceSet & { id?: string } => {
+        const drafted = sets.map(({ set, ids }, setIndex): DraftHolding & { id?: string } => {
           const policy = remaining
             .filter((l) => l.accountIndex === accountIndex && l.setIndex === setIndex)
             .map(({ line }) => ({
@@ -371,8 +367,7 @@ export function judgeRestore(
           return {
             ...(currentSets.get(set.id) === account.account_id ? { id: set.id } : {}),
             resources: { scope: 'selected', resource_ids: [...ids] },
-            future: set.future,
-            ...(ids.length === 0 ? { env: set.env } : {}),
+            ...(set.label !== null ? { label: set.label } : {}),
             everything_i_hold: false,
             policy,
             ...(Object.keys(set.trust_levels).length > 0
@@ -386,7 +381,7 @@ export function judgeRestore(
           const { id: _id, ...fields } = only;
           return { account_id: account.account_id, ...fields };
         }
-        return { account_id: account.account_id, resource_sets: drafted };
+        return { account_id: account.account_id, holdings: drafted };
       })
       .concat(carried.map(draftAccountOf)),
   });
@@ -444,7 +439,7 @@ function refusedLines(
     for (const l of lines) {
       if (!risks.has(l.line.risk_id)) continue;
       if (issue.account_index !== undefined && issue.account_index !== l.accountIndex) continue;
-      if (issue.resource_set_index !== undefined && issue.resource_set_index !== l.setIndex) {
+      if (issue.holding_index !== undefined && issue.holding_index !== l.setIndex) {
         continue;
       }
       refused.add(l);

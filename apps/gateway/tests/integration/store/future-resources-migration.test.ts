@@ -1,7 +1,7 @@
 /**
  * Migration 0033 — a resource set is one environment, an explicit list, and optionally
  * the resources that appear there later (ADR
- * resource-set-is-one-environment-with-optional-future-resources).
+ * a-plugin-declares-levels-labels-and-rule-names-on-its-paths).
  *
  * A whole-connection set becomes the explicit list of what it reached (hidden ones
  * excepted) with `future` on; every set gets the environment of its resources, or

@@ -143,10 +143,10 @@ export async function openGitRig(options: GitRigOptions = {}): Promise<GitRig> {
     }),
   });
   await store.accounts.syncDiscoveredResources(github.id, [
-    { ref: REPOSITORY, displayName: REPOSITORY, env: null },
-    { ref: OTHER_REPOSITORY, displayName: OTHER_REPOSITORY, env: null },
-    { ref: EMPTY_REPOSITORY, displayName: EMPTY_REPOSITORY, env: null },
-    { ref: BLANK_REPOSITORY, displayName: BLANK_REPOSITORY, env: null },
+    { ref: REPOSITORY, displayName: REPOSITORY, serviceLabel: null },
+    { ref: OTHER_REPOSITORY, displayName: OTHER_REPOSITORY, serviceLabel: null },
+    { ref: EMPTY_REPOSITORY, displayName: EMPTY_REPOSITORY, serviceLabel: null },
+    { ref: BLANK_REPOSITORY, displayName: BLANK_REPOSITORY, serviceLabel: null },
   ]);
 
   const server = await serve(instance.root.git.handle);
@@ -194,7 +194,7 @@ export async function openGitRig(options: GitRigOptions = {}): Promise<GitRig> {
         credential: serializeSecret({ kind: 'api-key', fields: { token }, metadata: {} }),
       });
       await store.accounts.syncDiscoveredResources(account.id, [
-        { ref: REPOSITORY, displayName: REPOSITORY, env: null },
+        { ref: REPOSITORY, displayName: REPOSITORY, serviceLabel: null },
       ]);
       return account;
     },

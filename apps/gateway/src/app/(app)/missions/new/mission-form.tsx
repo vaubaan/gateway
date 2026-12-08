@@ -6,9 +6,9 @@
  *
  *   - Above the cards: the name (or a copy of a mission, or a pasted agent's
  *     proposal), how often the limits reset, when the mission ends.
- *   - A card is one account and the resources of ONE environment (ADR
- *     resource-set-is-one-environment-with-optional-future-resources); "+ Add an
- *     account" picks the account, then its resources grouped by environment. Each
+ *   - A card is one account and ONE holding: a label now and later, or items by
+ *     name (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths); "+ Add
+ *     an account" picks the account, then its resources grouped by label. Each
  *     macro-action of the card is ticked at a trust level, or Custom when its lines
  *     are edited one by one (`MissionCard`, `CustomModal`, `AccountPicker`).
  *   - A sticky bar says what changed (or what the mission holds) and saves.
@@ -126,7 +126,7 @@ export interface InitialDraft {
 
 /** "Raise this limit" on the mission page: the edit opens on the Custom modal of a macro-action. */
 export interface OpenCustom {
-  readonly resourceSetId: string;
+  readonly holdingId: string;
   readonly actionId: string;
 }
 
@@ -163,7 +163,7 @@ function issuesOfCard(
   return issues.filter(
     (issue) =>
       issue.account_id === card.accountId &&
-      (issue.resource_set_index === undefined ? index === 0 : issue.resource_set_index === index),
+      (issue.holding_index === undefined ? index === 0 : issue.holding_index === index),
   );
 }
 
@@ -199,7 +199,7 @@ export function MissionForm({
   const [picking, setPicking] = useState<Picking | null>(null);
   const [custom, setCustom] = useState<{ cardKey: string; actionId: string } | null>(() => {
     const card = openCustom
-      ? opening.state.cards.find((c) => c.id === openCustom.resourceSetId)
+      ? opening.state.cards.find((c) => c.id === openCustom.holdingId)
       : undefined;
     return card && openCustom ? { cardKey: card.key, actionId: openCustom.actionId } : null;
   });

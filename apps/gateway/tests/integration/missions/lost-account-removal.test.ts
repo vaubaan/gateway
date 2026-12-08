@@ -18,6 +18,7 @@ import {
   type IssuedMission,
 } from '../../support/execution/testing';
 import type { AccountRecord } from '../../../src/server/store/types';
+import { withServiceLabels } from '../../support/store/testing.ts';
 
 const DEPOT_READ = 'depot.read';
 const ACME_READ = 'acme.read-things';
@@ -36,8 +37,9 @@ describe('a lost account on its mission', () => {
       displayName: 'Acme main',
       credential: serializeSecret({ kind: 'api-key', fields: { api_key: 'k' }, metadata: {} }),
     });
+    await withServiceLabels(root.store, acme.id);
     await root.store.accounts.syncDiscoveredResources(acme.id, [
-      { ref: 'main', displayName: 'main', env: 'prod' },
+      { ref: 'main', displayName: 'main', serviceLabel: 'prod' },
     ]);
     const issued = await root.missions.service.issue(ada, {
       name: 'Two accounts',
@@ -190,7 +192,7 @@ describe('a lost account on its mission', () => {
     expect(
       after.snapshot.accounts
         .find((c) => c.account_id === acme.id)
-        ?.resource_sets[0]?.policy.map((p) => p.quota),
+        ?.holdings[0]?.policy.map((p) => p.quota),
     ).toEqual([5]);
     const detail = await service().get(instance.ada, mission.mission.id);
     expect(detail?.lost.map((p) => p.account_id)).toEqual([instance.account.id]);

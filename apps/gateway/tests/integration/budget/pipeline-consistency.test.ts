@@ -66,9 +66,13 @@ function contextOf(f: BudgetFixture, mission: BudgetMission): MissionContext {
       },
     ],
     resources: [],
-    resource_sets: [...new Set(mission.policy.map((entry) => entry.resource_set_id ?? ''))].map(
-      (id, i) => ({ id, account_id: f.accountId, position: i + 1, resource_ids: [] }),
-    ),
+    holdings: [...new Set(mission.policy.map((entry) => entry.holding_id ?? ''))].map((id, i) => ({
+      id,
+      account_id: f.accountId,
+      position: i + 1,
+      resource_ids: [],
+      label: null,
+    })),
     policy: mission.policy,
     missionLog: null,
   };
@@ -144,7 +148,7 @@ describe('budget stage in the pipeline — counters vs audit', () => {
 
     const report = await countersAgreeWithAudit(f.store, f.mission, f.clock.now());
     expect(report.mismatches).toEqual([]);
-    expect(new Map(report.risks.map(({ resource_set_id: _set, ...r }) => [r.risk_id, r]))).toEqual(
+    expect(new Map(report.risks.map(({ holding_id: _set, ...r }) => [r.risk_id, r]))).toEqual(
       new Map([
         [READ, { risk_id: READ, counted: 6, credited: 0, audited: 6 }],
         [WRITE, { risk_id: WRITE, counted: 1, credited: 0, audited: 1 }],
@@ -267,7 +271,7 @@ describe('budget stage in the pipeline — counters vs audit', () => {
 
     const report = await check();
     expect(report.mismatches).toEqual([]);
-    expect(new Map(report.risks.map(({ resource_set_id: _set, ...r }) => [r.risk_id, r]))).toEqual(
+    expect(new Map(report.risks.map(({ holding_id: _set, ...r }) => [r.risk_id, r]))).toEqual(
       new Map([
         // READ was never claimed: nothing was given back on it.
         [READ, { risk_id: READ, counted: 3, credited: 0, audited: 3 }],

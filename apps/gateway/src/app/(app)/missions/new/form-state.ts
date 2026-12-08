@@ -1,8 +1,8 @@
 /**
  * State of the mission screen — creation and edit are one screen (spec §4.2) — and
  * its transitions, pure, so the ergonomics that matter are unit-tested without a
- * browser: a card is one account and the resources of ONE environment (ADR
- * resource-set-is-one-environment-with-optional-future-resources), a macro-action
+ * browser: a card is one account and ONE holding, a label or items by name (ADR
+ * a-plugin-declares-levels-labels-and-rule-names-on-its-paths), a macro-action
  * at a trust level writes its lines, "Custom" replaces the lines of one macro-action,
  * and the draft sent to the server is always the explicit list. The decision itself
  * is `previewDraft`, shared with the server.
@@ -15,7 +15,7 @@ import type { Gate, MissionPolicyEntry, RiskId } from '@vaubaan/shared';
 import type {
   DraftAccount,
   DraftPeriod,
-  DraftResourceSet,
+  DraftHolding,
   IssuanceAccount,
   IssuanceResource,
   MissionDraft,
@@ -396,7 +396,7 @@ export function accountWithoutResources(account: Pick<IssuanceAccount, 'resource
 }
 
 /** One card as a draft writes it: its resources, its trust levels beside its lines, its lines. */
-function draftCard(account: IssuanceAccount, card: CardState): DraftResourceSet {
+function draftCard(account: IssuanceAccount, card: CardState): DraftHolding {
   const bare = card.resourceIds.length === 0;
   return {
     ...(card.id !== undefined ? { id: card.id } : {}),
@@ -405,9 +405,8 @@ function draftCard(account: IssuanceAccount, card: CardState): DraftResourceSet 
       bare && !card.future && accountWithoutResources(account)
         ? { scope: 'all' }
         : { scope: 'selected', resource_ids: card.resourceIds },
-    ...(card.future ? { future: true } : {}),
-    // The environment is said only when no resource says it.
-    ...(bare ? { env: card.env } : {}),
+    // "Future" on a labelled group: the card holds that label, now and later.
+    ...(card.future && card.env !== null ? { label: card.env } : {}),
     // The persisted policy is the explicit enumeration: "Everything I hold" is not sent.
     everything_i_hold: false,
     // Kept with the mission to redraw this screen. Sent beside lines only: without
@@ -541,7 +540,7 @@ export function starterMissionDraft(account: IssuanceAccount): MissionDraft {
 
 /**
  * The draft the screen stands for: one account per account, its cards as
- * `resource_sets` in screen order, explicit entries only.
+ * `holdings` in screen order, explicit entries only.
  */
 export function draftOf(
   context: readonly IssuanceAccount[],
@@ -552,7 +551,7 @@ export function draftOf(
     name: state.name,
     accounts: accountsOf(context, state).map((account): DraftAccount => ({
       account_id: account.id,
-      resource_sets: cardsOf(state, account.id).map((card) => draftCard(account, card)),
+      holdings: cardsOf(state, account.id).map((card) => draftCard(account, card)),
     })),
     period: periodOf(state.period),
     expires_at: expiryOf(state, now),
@@ -576,7 +575,7 @@ export function loadResolved(
   for (const line of resolved) {
     const account = context.find((c) => c.id === line.account_id);
     if (!account) continue;
-    line.resource_sets.forEach((set, index) => {
+    line.holdings.forEach((set, index) => {
       const base = set.id ?? `${account.id}:loaded-${index}`;
       const trustLevels = knownTrustLevels(account, set.trust_levels);
       const resources = cardResources(account, { resourceIds: set.resources.resource_ids });
@@ -585,8 +584,8 @@ export function loadResolved(
         ...(set.id !== undefined ? { id: set.id } : {}),
         accountId: account.id,
         resourceIds: resources.map((r) => r.id),
-        future: set.future,
-        env: resources[0]?.env ?? set.env,
+        future: set.label !== null,
+        env: set.label ?? resources[0]?.env ?? null,
         trustLevels,
         entries: entriesOf(set.policy),
       });
@@ -659,13 +658,11 @@ export function issueSentence(
         ? `${account}: ${refs} is this instance's own hosting. A mission can never reach it.`
         : issue.message;
     case 'resource-sets-overlap':
-      return `${account}: a resource, or the future resources of one environment, is in two cards.`;
-    case 'resource-set-mixed-env':
-      return `${account}: a card holds the resources of one environment. Split it.`;
-    case 'resource-unlabelled':
-      return refs
-        ? `${account}: ${refs} has no environment label. Label it on the page of the account, or leave it out.`
-        : `${account}: future resources need an environment. Pick one with “Change”.`;
+      return `${account}: a resource, or a label, is in two cards.`;
+    case 'unknown-label':
+      return `${account}: a card holds a label the account no longer has. Pick its items again.`;
+    case 'rule-broken':
+      return issue.message;
     case 'exceeds-authority':
       return ids
         ? `${account}: ${ids} ${several ? 'are' : 'is'} ${OUTSIDE_AUTHORITY} on this account.`

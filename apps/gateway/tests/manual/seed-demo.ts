@@ -44,8 +44,8 @@ async function main(): Promise<void> {
       }),
     });
     await store.accounts.syncDiscoveredResources(account.id, [
-      { ref: 'acme/app', displayName: 'acme/app', env: null },
-      { ref: 'acme/infra', displayName: 'acme/infra', env: null },
+      { ref: 'acme/app', displayName: 'acme/app', serviceLabel: null },
+      { ref: 'acme/infra', displayName: 'acme/infra', serviceLabel: null },
     ]);
     const issued = await root.missions.service.issue(user, {
       name: 'Read the app repository',

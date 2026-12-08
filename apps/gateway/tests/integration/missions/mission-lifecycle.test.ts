@@ -162,7 +162,7 @@ describe('missions: issue, rotate, revoke', () => {
       { ref: 'acme/new-repo', displayName: 'acme/new-repo' },
     ]);
     const reread = await root.store.missions.getById(mission.id);
-    expect(reread?.accounts[0]?.resourceSets[0]?.resourceIds).toHaveLength(3);
+    expect(reread?.accounts[0]?.holdings[0]?.resourceIds).toHaveLength(3);
     const detail = await missions.get(seeded.ada, mission.id);
     expect(detail?.accounts[0]?.resources.map((r) => r.ref).sort()).toEqual([
       'acme/app',
@@ -224,7 +224,7 @@ describe('missions: issue, rotate, revoke', () => {
       await root.store.accounts.setResourceHidden(resource.id, true);
     }
     const { mission, kit } = await issued();
-    expect(mission.accounts[0]?.resourceSets[0]?.resourceIds).toEqual([]);
+    expect(mission.accounts[0]?.holdings[0]?.resourceIds).toEqual([]);
     for (const resource of seeded.github.resources) {
       expect(kit.agent_instructions).not.toContain(`\`${resource.ref}\``);
     }
@@ -276,7 +276,7 @@ describe('missions: issue, rotate, revoke', () => {
     ]);
 
     const all = await issued();
-    expect(all.mission.accounts[0]?.resourceSets[0]?.resourceIds).toEqual([idOf('acme/app')]);
+    expect(all.mission.accounts[0]?.holdings[0]?.resourceIds).toEqual([idOf('acme/app')]);
 
     const withHidden = await issued(
       githubDraft({
@@ -290,9 +290,9 @@ describe('missions: issue, rotate, revoke', () => {
         ],
       }),
     );
-    expect(
-      [...(withHidden.mission.accounts[0]?.resourceSets[0]?.resourceIds ?? [])].sort(),
-    ).toEqual([idOf('acme/app'), idOf('acme/infra')].sort());
+    expect([...(withHidden.mission.accounts[0]?.holdings[0]?.resourceIds ?? [])].sort()).toEqual(
+      [idOf('acme/app'), idOf('acme/infra')].sort(),
+    );
 
     const withStale = await missions.issue(
       seeded.ada,
@@ -310,111 +310,78 @@ describe('missions: issue, rotate, revoke', () => {
     expect(withStale.preview.issues.map((i) => i.code)).toEqual(['resource-stale']);
   });
 
-  it('future resources: the whole account is the known list with future on, and a resource found later is written in', async () => {
+  it('a label held now and later: a repository given it later is reached at the next call, nothing written into the mission', async () => {
     const accountId = seeded.github.account.id;
     const before = await issued();
+    // Ada's own label, by pattern: every repository of acme, now and later.
+    await root.store.labels.createUserLabel({
+      accountId,
+      level: 'repo',
+      name: 'acme',
+      pattern: { glob: 'acme/*', on: 'identifier' },
+      itemIds: [],
+    });
     const { mission, token, kit } = await issued(
       githubDraft({
-        name: 'Run the whole account',
-        accounts: [
-          {
-            account_id: accountId,
-            trust_levels: DEVELOPER_TRUST_LEVELS,
-            resources: { scope: 'account' },
-          },
-        ],
+        name: 'Run every acme repository',
+        accounts: [{ account_id: accountId, trust_levels: DEVELOPER_TRUST_LEVELS, label: 'acme' }],
       }),
     );
     expect(flatAccounts(mission)).toEqual([
-      {
-        accountId,
-        resourceIds: seeded.github.resources.map((r) => r.id).sort(),
-        future: true,
-        trustLevels: DEVELOPER_TRUST_LEVELS,
-      },
+      { accountId, resourceIds: [], label: 'acme', trustLevels: DEVELOPER_TRUST_LEVELS },
     ]);
-    expect(kit.agent_instructions).toContain(
-      'resources found later in the same environment join it.',
-    );
-    // The audit of the issuance records the lists and `future`, so the width is on record.
+    expect(kit.agent_instructions).toContain('an item given that label later is reached too.');
+    // The audit of the issuance records the label held, so the width is on record.
     const issuedEntries = await root.store.audit.list({ kind: 'admin', act: 'mission-issued' });
     expect(
       issuedEntries.map((e) => e.kind === 'admin' && (e.after as { accounts: unknown }).accounts),
     ).toContainEqual([
-      {
+      expect.objectContaining({
         account_id: accountId,
-        resource_ids: seeded.github.resources.map((r) => r.id).sort(),
-        resource_sets: [
-          {
-            resource_set_id: expect.any(String) as string,
-            position: 1,
-            future: true,
-            env: null,
-            resource_ids: seeded.github.resources.map((r) => r.id).sort(),
-          },
-        ],
-      },
+        holdings: [expect.objectContaining({ position: 1, label: 'acme', resource_ids: [] })],
+      }),
     ]);
 
-    // Discovery finds a new repository, the owner hides one, another vanishes.
-    const idOf = (ref: string) => seeded.github.resources.find((r) => r.ref === ref)?.id ?? '';
-    await root.store.accounts.setResourceHidden(idOf('acme/infra'), true);
+    // Discovery finds a new repository, another vanishes.
     agePastStaleGrace(root.store, accountId); // past the grace of a fresh row
-    const snapshot = await root.accounts.futureResources.snapshot(accountId);
     await root.store.accounts.syncDiscoveredResources(accountId, [
       { ref: 'acme/app', displayName: 'acme/app' },
       { ref: 'acme/infra', displayName: 'acme/infra' },
       { ref: 'acme/new', displayName: 'acme/new' },
     ]);
-    const moves = await root.accounts.futureResources.settle(accountId, snapshot, seeded.ada.id);
-    expect(moves.map((m) => [m.missionId, m.ref, m.change, m.reason])).toEqual([
-      [mission.id, 'acme/new', 'joined', 'discovered'],
-    ]);
 
-    // The door loads the mission again at every request: the join is in its list.
+    // The door reads the label at every request: the new one is reached, the stale one is not.
     const reloaded = await root.store.missions.getById(mission.id);
+    expect(flatAccounts(reloaded!)[0]?.resourceIds).toEqual([]);
     const ctx = await loadMissionContext(
       root.store,
       reloaded!,
       { id: 'token', prefix: token.prefix, holder: { kind: 'named', name: 'test' } },
       [],
     );
-    // The hidden repository stays: it was in the list. The stale one is not reached.
     expect(ctx.resources.map((r) => r.ref).sort()).toEqual(['acme/app', 'acme/infra', 'acme/new']);
     const detail = await missions.get(seeded.ada, mission.id);
-    expect(detail?.accounts[0]?.future).toBe(true);
+    expect(detail?.accounts[0]?.labels).toEqual(['acme']);
     expect(detail?.accounts[0]?.resources.map((r) => r.ref).sort()).toEqual([
       'acme/app',
       'acme/infra',
       'acme/new',
     ]);
-    expect(detail?.kit?.agent_instructions).toContain('`acme/new`');
+    expect(detail?.kit?.agent_instructions).toContain('acme/new');
     expect(detail?.kit?.agent_instructions).not.toContain('`acme/web`');
-    const joined = await root.store.audit.list({ kind: 'admin', act: 'mission-resource-joined' });
-    expect(joined.map((e) => e.kind === 'admin' && [e.object.id, e.after])).toEqual([
-      [
-        mission.id,
-        {
-          account_id: accountId,
-          resource_set_id: mission.accounts[0]?.resourceSets[0]?.id,
-          refs: ['acme/new'],
-          reason: 'discovered',
-        },
-      ],
-    ]);
 
     // A mission issued on "every resource known now" is not widened by the same discovery.
     const known = await missions.get(seeded.ada, before.mission.id);
-    expect(known?.accounts[0]?.future).toBe(false);
+    expect(known?.accounts[0]?.labels).toEqual([]);
     expect(known?.accounts[0]?.resources.map((r) => r.ref)).not.toContain('acme/new');
 
-    // The owner's page of the account says it; a copy is as wide as its source.
+    // The owner's page of the account says it; a copy holds the same label.
     const onAccount = await missions.onAccount(seeded.ada, accountId);
-    expect(onAccount.find((m) => m.id === mission.id)?.future).toBe(true);
-    expect(onAccount.find((m) => m.id === before.mission.id)?.future).toBe(false);
+    expect(onAccount.find((m) => m.id === mission.id)?.labels).toEqual(['acme']);
+    expect(onAccount.find((m) => m.id === before.mission.id)?.labels).toEqual([]);
     const copy = await missions.duplicate(seeded.ada, mission.id);
     if (!copy.ok) throw new Error('duplicate refused');
-    expect(copy.mission.accounts[0]?.resourceSets[0]).toMatchObject({ future: true });
+    expect(copy.mission.accounts[0]?.holdings[0]).toMatchObject({ label: 'acme' });
   });
 
   it('drops a resource that turned stale when duplicating', async () => {
@@ -425,8 +392,8 @@ describe('missions: issue, rotate, revoke', () => {
     ]);
     const copy = await missions.duplicate(seeded.ada, source.mission.id);
     if (!copy.ok) throw new Error('duplicate refused');
-    expect(copy.mission.accounts[0]?.resourceSets[0]?.resourceIds).toHaveLength(1);
-    expect(source.mission.accounts[0]?.resourceSets[0]?.resourceIds).toHaveLength(3);
+    expect(copy.mission.accounts[0]?.holdings[0]?.resourceIds).toHaveLength(1);
+    expect(source.mission.accounts[0]?.holdings[0]?.resourceIds).toHaveLength(3);
   });
 
   describe('a token row of another algorithm', () => {
@@ -468,19 +435,18 @@ describe('missions: issue, rotate, revoke', () => {
         {
           account_id: seeded.github.account.id,
           resource_ids: seeded.github.resources.map((r) => r.id).sort(),
-          resource_sets: [
+          holdings: [
             {
-              resource_set_id: mission.accounts[0]?.resourceSets[0]?.id,
+              holding_id: mission.accounts[0]?.holdings[0]?.id,
               position: 1,
-              future: false,
-              env: null,
+              label: null,
               resource_ids: seeded.github.resources.map((r) => r.id).sort(),
             },
           ],
         },
       ],
       policy: mission.policy.map((e) => ({
-        resource_set_id: e.resourceSetId,
+        holding_id: e.holdingId,
         risk_id: e.riskId,
         quota: e.quota,
         rate_limit: { max: e.rateLimit, window_seconds: e.rateWindowSeconds },
@@ -585,58 +551,24 @@ describe('missions: issue, rotate, revoke', () => {
     expect(result.kit.agent_instructions).not.toContain('`acme/web`');
   });
 
-  it('refuses env-qualified entries no selected resource carries, and leaves them out of the trust levels', async () => {
-    const prodOnly = { scope: 'selected', resource_refs: ['prdprojectref'] } as const;
-    const explicit = await missions.preview(seeded.ada, {
+  it("only a service label qualifies a risk: Supabase's old qualified ids are no risk any more, the unqualified one is", async () => {
+    const draft = (riskId: string) => ({
       name: 'Prod only',
       accounts: [
         {
           account_id: seeded.supabase.account.id,
-          resources: prodOnly,
-          policy: [
-            {
-              risk_id: 'supabase[staging].bulk-row-write',
-              quota: 5,
-              rate_limit: { max: 1, window_seconds: 60 },
-            },
-            {
-              risk_id: 'supabase[prod].migration-write',
-              quota: 5,
-              rate_limit: { max: 1, window_seconds: 60 },
-            },
-          ],
+          resources: { scope: 'selected', resource_refs: ['prdprojectref'] } as const,
+          policy: [{ risk_id: riskId, quota: 5, rate_limit: { max: 1, window_seconds: 60 } }],
         },
       ],
       period: DAILY,
       expires_at: null,
     });
-    expect(explicit.ok).toBe(false);
-    expect(explicit.accounts[0]?.unresolvable).toEqual([
-      { risk_id: 'supabase[staging].bulk-row-write', env: 'staging' },
-    ]);
-
-    const fromTrustLevels = await missions.preview(seeded.ada, {
-      name: 'Prod only',
-      accounts: [
-        {
-          account_id: seeded.supabase.account.id,
-          resources: prodOnly,
-          trust_levels: SUPABASE_STAGING_TRUST_LEVELS,
-        },
-      ],
-      period: DAILY,
-      expires_at: null,
-    });
-    expect(fromTrustLevels.ok).toBe(true);
-    const leftOut = fromTrustLevels.accounts[0]?.left_out ?? [];
-    expect(leftOut.length).toBeGreaterThan(0);
-    // At Trusting no row is left out: only the environments no project carries.
-    expect(leftOut.every((s) => s.reason === 'unresolvable-env' && s.env !== 'prod')).toBe(true);
-    expect(leftOut.map((s) => s.risk_id)).toContain('supabase[staging].bulk-row-write');
-    expect(fromTrustLevels.policy.every((e) => !e.risk_id.includes('[staging]'))).toBe(true);
-    expect(fromTrustLevels.policy.map((e) => e.risk_id)).toContain(
-      'supabase[prod].migration-write',
-    );
+    const qualified = await missions.preview(seeded.ada, draft('supabase[staging].bulk-row-write'));
+    expect(qualified.ok).toBe(false);
+    const plain = await missions.preview(seeded.ada, draft('supabase.bulk-row-write'));
+    expect(plain.issues).toEqual([]);
+    expect(plain.policy.map((e) => e.risk_id)).toEqual(['supabase.bulk-row-write']);
   });
 
   it('duplicates a mission: same policy, its own token and budget, source untouched', async () => {
@@ -878,101 +810,24 @@ describe('missions: issuance context', () => {
     expect(preview.issues.map((i) => i.code)).toEqual(['account-unavailable']);
   });
 
-  it('leaves an unlabelled resource out of "all", and refuses it picked, on an env-scoped catalog', async () => {
+  it('an item with no label enters "all": only a service label qualifies a risk, and Supabase names none', async () => {
     const { service } = root.missions;
     const owner = { kind: 'user', id: seeded.bob.id } as const;
     const { account } = await seedAccount(root.store, {
       service: 'supabase',
       owner,
       displayName: 'supabase (bob)',
-      resources: [{ ref: 'unlabelled' }, { ref: 'stg', env: 'staging' }],
+      resources: [{ ref: 'unlabelled' }, { ref: 'stg' }],
     });
     const preview = await service.preview(seeded.bob, {
-      name: 'One project without a label',
+      name: 'Two projects, one without a label',
       accounts: [{ account_id: account.id, trust_levels: SUPABASE_STAGING_TRUST_LEVELS }],
       period: DAILY,
       expires_at: null,
     });
-    // It passes on the labelled one; the creator is told what was left out.
-    expect(preview.ok).toBe(true);
-    expect(preview.notices.map((n) => [n.code, n.resource_refs, n.account_id])).toEqual([
-      ['unlabelled-resources-left-out', ['unlabelled'], account.id],
-    ]);
-    expect(preview.resolved[0]?.resource_sets.map((set) => set.env)).toEqual(['staging']);
-    // Picked by name, it is refused: a resource enters a set only labelled.
-    const picked = await service.preview(seeded.bob, {
-      name: 'The unlabelled project',
-      accounts: [
-        {
-          account_id: account.id,
-          resources: { scope: 'selected', resource_refs: ['unlabelled'] },
-          trust_levels: SUPABASE_STAGING_TRUST_LEVELS,
-        },
-      ],
-      period: DAILY,
-      expires_at: null,
-    });
-    expect(picked.issues.map((i) => i.code)).toContain('resource-unlabelled');
-
-    // Vercel derives the environment from the call: nothing to say.
-    const vercel = await root.missions.service.preview(seeded.ada, {
-      name: 'Vercel',
-      accounts: [
-        { account_id: seeded.vercel.account.id, trust_levels: VERCEL_DEVELOPER_TRUST_LEVELS },
-      ],
-      period: DAILY,
-      expires_at: null,
-    });
-    expect(vercel.notices.filter((n) => n.code !== 'split-by-environment')).toEqual([]);
-  });
-
-  it("reads unlabelled resources under the account's default environment at issuance", async () => {
-    const { service } = root.missions;
-    const owner = { kind: 'user', id: seeded.bob.id } as const;
-    const { account } = await seedAccount(root.store, {
-      service: 'supabase',
-      owner,
-      displayName: 'supabase staging org (bob)',
-      resources: [
-        { ref: 'created-yesterday' },
-        { ref: 'created-today' },
-        { ref: 'p', env: 'prod' },
-      ],
-    });
-    const draft = {
-      name: 'On new projects',
-      accounts: [
-        {
-          account_id: account.id,
-          resources: {
-            scope: 'selected' as const,
-            resource_refs: ['created-yesterday', 'created-today'],
-          },
-          trust_levels: SUPABASE_STAGING_TRUST_LEVELS,
-        },
-      ],
-      period: DAILY,
-      expires_at: null,
-    };
-    const unlabelled = await service.preview(seeded.bob, draft);
-    expect(unlabelled.issues.map((n) => n.code)).toEqual(['resource-unlabelled']);
-    expect(unlabelled.issues[0]?.message).toContain('default environment');
-
-    await root.store.accounts.setDefaultEnv(account.id, 'staging');
-    const context = await service.issuanceContext(seeded.bob);
-    const issuance = context.find((c) => c.id === account.id);
-    expect(issuance?.default_env).toBe('staging');
-    expect(issuance?.resources.map((r) => [r.ref, r.env])).toEqual([
-      ['created-today', 'staging'],
-      ['created-yesterday', 'staging'],
-      ['p', 'prod'],
-    ]);
-    const preview = await service.preview(seeded.bob, draft);
-    expect(preview.ok).toBe(true);
-    expect(preview.notices).toEqual([]);
     expect(preview.issues).toEqual([]);
-    const issued = await service.issue(seeded.bob, draft);
-    expect(issued.ok).toBe(true);
+    expect(preview.policy.every((line) => !line.risk_id.includes('['))).toBe(true);
+    expect(preview.resolved[0]?.holdings).toHaveLength(1);
   });
 
   it('issues every macro-action of every registered plugin at every trust level cleanly for an owner with labelled resources', async () => {
@@ -1004,12 +859,12 @@ describe('missions: issuance context', () => {
           // The owner holds the whole catalog and every environment is labelled: one set
           // per environment, and only the trust level itself leaves a risk out of a set —
           // besides the risks of the other environments.
-          for (const set of preview.accounts[0]?.resource_sets ?? []) {
+          for (const set of preview.accounts[0]?.holdings ?? []) {
             expect(
               set.left_out.every(
                 (s) =>
                   s.reason === 'trust-level' ||
-                  (s.reason === 'unresolvable-env' && s.env !== set.env),
+                  (s.reason === 'unresolvable-env' && s.env !== set.label),
               ),
               where,
             ).toBe(true);

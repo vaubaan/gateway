@@ -10,9 +10,7 @@
  *   POST /accounts/<id>/transfer                  transfer ownership to a group of the owner
  *   POST /admin/accounts/<id>/reassign            give an ownerless account an owner (operator)
  *   POST /accounts/<id>/resources/<resourceId>    owner edits on a resource
- *   POST /accounts/<id>/default-env               the owner's default environment label
  *   POST /accounts/<id>/settings                  the owner's settings of the account (`setting.<name>`)
- *                                                    for the unlabelled resources
  *   POST /accounts/<id>/rename                    the owner's name for the account
  *   GET  /reference/<service>/connect/<file>        a screenshot of the connect guide
  *                                                    (signed-in users; read-only)
@@ -152,7 +150,6 @@ export interface AccountHandlers {
   transfer(request: Request, accountId: string): Promise<Response>;
   reassign(request: Request, accountId: string): Promise<Response>;
   updateResource(request: Request, accountId: string, resourceId: string): Promise<Response>;
-  setDefaultEnv(request: Request, accountId: string): Promise<Response>;
   /** `POST /accounts/<id>/settings` — the owner's settings, applied from the next call. */
   setSettings(request: Request, accountId: string): Promise<Response>;
   rename(request: Request, accountId: string): Promise<Response>;
@@ -591,7 +588,7 @@ export function createAccountHandlers(deps: AccountHandlerDeps): AccountHandlers
       try {
         const resource = await deps.accounts.updateResource(who.actor, accountId, resourceId, {
           ...(form.has('display_name') ? { displayName: stringField(form, 'display_name') } : {}),
-          ...(form.has('env') ? { env: stringField(form, 'env') } : {}),
+          ...(form.has('label') ? { label: stringField(form, 'label') } : {}),
           // A checkbox is absent when unchecked: `hidden_present` marks a form that carries it.
           ...(form.has('hidden_present') ? { hidden: form.get('hidden') === 'on' } : {}),
           metadata: prefixedFields(form, METADATA_PREFIX),
@@ -647,38 +644,6 @@ export function createAccountHandlers(deps: AccountHandlerDeps): AccountHandlers
           who.principal,
           missing ? ACCOUNTS_PATH : accountPath(accountId),
           failureNotice(err, 'Settings not saved'),
-        );
-      }
-    },
-
-    async setDefaultEnv(request, accountId) {
-      const who = await userOf(request);
-      if ('response' in who) return who.response;
-      const form = await readForm(request);
-      if (!form) return notAFormResponse();
-      try {
-        const updated = await deps.accounts.setDefaultEnv(
-          who.actor,
-          accountId,
-          form.has('default_env') ? stringField(form, 'default_env') : '',
-        );
-        return await redirectWithNotice(who.principal, accountPath(accountId), {
-          tone: 'success',
-          title: updated.defaultEnv
-            ? `Unlabelled resources are ${updated.defaultEnv}`
-            : 'No default environment',
-          lines: [
-            updated.defaultEnv
-              ? `Every resource of this account without a label of its own now carries ${updated.defaultEnv}, including the ones found later. A resource's own label still wins.`
-              : 'A resource without a label of its own carries no environment: permissions tied to an environment are refused on it.',
-          ],
-        });
-      } catch (err) {
-        const missing = err instanceof ConnectError && err.code === 'not-found';
-        return redirectWithNotice(
-          who.principal,
-          missing ? ACCOUNTS_PATH : accountPath(accountId),
-          failureNotice(err, 'Default environment not saved'),
         );
       }
     },

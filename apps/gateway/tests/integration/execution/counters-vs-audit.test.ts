@@ -195,7 +195,7 @@ describe('structural: mission log counters agree with the audit', () => {
     expect(report.mismatches).toEqual([]);
     expect(report.risks).toEqual([
       {
-        resource_set_id: expect.any(String) as string,
+        holding_id: expect.any(String) as string,
         risk_id: 'depot.read',
         counted: 7,
         credited: 0,

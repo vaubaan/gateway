@@ -10,7 +10,7 @@
  * `src/server/execution/testing.ts`) still names an `account` entity its
  * model does not declare, so it is held here until that fixture is fixed.
  */
-import { catalogPathIssues } from '@vaubaan/plugin-sdk';
+import { catalogPathIssues, strayQualifiers } from '@vaubaan/plugin-sdk';
 import { describe, expect, it } from 'vitest';
 
 import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
@@ -22,5 +22,14 @@ describe('shipped catalogs name only paths of their data model', () => {
       catalogPathIssues(plugin).map((issue) => `${plugin.id}: ${issue}`),
     );
     expect(offenders, 'patterns off their data model').toEqual([]);
+  });
+
+  it('no shipped catalog qualifies a risk by a word that is not one of its service labels', () => {
+    // Risk model §4.4: a host drops such a qualifier at load (`withServiceQualifiersOnly`);
+    // a catalog of this repository never relies on it.
+    const offenders = REPOSITORY_PLUGINS.flatMap((plugin) =>
+      strayQualifiers(plugin).map((stray) => `${plugin.id}: ${stray}`),
+    );
+    expect(offenders, 'qualifiers that are no service label').toEqual([]);
   });
 });

@@ -8,11 +8,12 @@
  * (`store/mission-reach.ts`), the rule the mission page and the bootstrap kit
  * read too:
  *
- * - a mission reaches exactly the rows whose id its resource sets store, never the
- *   account's live list: a resource found later is reached once a set with
- *   future on took it into its list (ADR
- *   resource-set-is-one-environment-with-optional-future-resources; handbook
- *   missions);
+ * - a mission reaches, at this call, the items it names and every item that
+ *   carries a label it holds now and later: a new item with the label is reached,
+ *   one relabelled out of it no longer is (risk model §4.7);
+ * - a mission that now holds on an account what a rule of the account keeps apart
+ *   (an item relabelled since it was saved) carries the rule's sentence there
+ *   (`rule_broken`): the resource stage refuses every call on that account;
  *
  * Either way a *stale* resource (the last discovery no longer returned it) is
  * left out of `resources`: the mission may not touch it any more, and the
@@ -44,8 +45,10 @@ import type {
   MissionAccount,
   MissionContext,
   MissionResource,
-  MissionResourceSet,
+  MissionHolding,
 } from '@vaubaan/gateway-core';
+
+import { brokenRules, ruleCallRefusal } from '../../lib/labels/labels';
 
 import { periodOf, policyEntryOf } from '../budget';
 import { isSelfResource, type SelfResource } from '../config';
@@ -57,10 +60,13 @@ import {
 } from '../accounts/mapping';
 import type { LostPart } from '../authority';
 import type { Store } from '../store';
-import { reachedResourcesBySet, takesFutureResources } from '../store/mission-reach';
+import { reachedResourcesByHolding } from '../store/mission-reach';
 import type { AccountRecord, AccountResourceRecord, MissionRecord } from '../store/types';
 
-export type MissionContextStore = Pick<Store, 'accounts' | 'users' | 'groups' | 'missionLogs'>;
+export type MissionContextStore = Pick<
+  Store,
+  'accounts' | 'labels' | 'users' | 'groups' | 'missionLogs'
+>;
 
 /** The shared `AccountResource` of a stored row — what `classify` and `execute` receive. */
 export function missionResourceOf(
@@ -72,7 +78,9 @@ export function missionResourceOf(
     account_id: account.id,
     service: account.service,
     ref: record.ref,
-    env: record.env,
+    // The service label discovery gave it: the only label a catalog's risk reads (§6).
+    env: record.serviceLabel,
+    labels: record.labels,
     displayName: record.displayName,
     discovered_at: record.discoveredAt,
     ...(record.metadata ? { metadata: record.metadata } : {}),
@@ -103,7 +111,7 @@ export async function loadMissionContext(
 ): Promise<MissionContext> {
   const accounts: MissionAccount[] = [];
   const resources: MissionResource[] = [];
-  const resourceSets: MissionResourceSet[] = [];
+  const holdings: MissionHolding[] = [];
   const lostOn = new Map(lost.map((part) => [part.accountId, part.cause] as const));
 
   for (const selection of mission.accounts) {
@@ -112,6 +120,24 @@ export async function loadMissionContext(
     // simply gives the mission nothing to call.
     if (!account) continue;
     const discovered = await store.accounts.listResources(account.id);
+    const labels = store.labels.labelsOf(account.id);
+    const pathLabels = new Set(
+      labels.filter((label) => label.readFrom === 'path').map((label) => label.name),
+    );
+    const isSelf = (r: AccountResourceRecord): boolean =>
+      isSelfResource(selfResources, account.service, r.ref);
+    const byHolding = reachedResourcesByHolding(selection, discovered, isSelf, pathLabels);
+    const named = new Set(selection.holdings.flatMap((holding) => holding.resourceIds));
+    const [broken] = brokenRules(
+      {
+        labels: selection.holdings.flatMap((holding) =>
+          holding.label === null ? [] : [holding.label],
+        ),
+        items: discovered.filter((r) => named.has(r.id)),
+      },
+      labels,
+      store.labels.rulesOf(account.id),
+    );
     const loss = lostOn.get(account.id);
     accounts.push({
       ...accountSummaryOf(account),
@@ -123,7 +149,10 @@ export async function loadMissionContext(
       settings: account.settings,
       // Any resource it reaches, selected or not, stale or not: the credential still reaches it.
       hosts_instance: discovered.some((r) => isSelfResource(selfResources, account.service, r.ref)),
-      ...(takesFutureResources(selection) ? { takes_future_resources: true } : {}),
+      ...(selection.holdings.some((holding) => holding.label !== null)
+        ? { holds_labels: true }
+        : {}),
+      ...(broken ? { rule_broken: ruleCallRefusal(account.displayName, broken) } : {}),
       // A revoked account is lost whatever the grounds said: its status is final.
       ...(loss === 'access-withdrawn'
         ? { lost: 'access-withdrawn' as const }
@@ -131,19 +160,20 @@ export async function loadMissionContext(
           ? { lost: 'account-revoked' as const }
           : {}),
     });
-    const bySet = reachedResourcesBySet(selection, discovered, (r) =>
-      isSelfResource(selfResources, account.service, r.ref),
-    );
-    for (const set of selection.resourceSets) {
-      const reached = bySet.get(set.id) ?? [];
-      resourceSets.push({
-        id: set.id,
+    for (const holding of selection.holdings) {
+      const reached = byHolding.get(holding.id) ?? [];
+      holdings.push({
+        id: holding.id,
         account_id: account.id,
-        position: set.position,
+        position: holding.position,
         resource_ids: reached.map((r) => r.id),
+        label:
+          holding.label === null
+            ? null
+            : { name: holding.label, on_path: pathLabels.has(holding.label) },
       });
     }
-    const reachedIds = new Set([...bySet.values()].flat().map((r) => r.id));
+    const reachedIds = new Set([...byHolding.values()].flat().map((r) => r.id));
     for (const record of discovered) {
       if (reachedIds.has(record.id)) resources.push(missionResourceOf(account, record));
     }
@@ -162,7 +192,7 @@ export async function loadMissionContext(
     token: { id: token.id, prefix: token.prefix, holder: token.holder },
     accounts,
     resources,
-    resource_sets: resourceSets,
+    holdings: holdings,
     policy: mission.policy.map(policyEntryOf),
     missionLog: missionLog ? { id: missionLog.id, started_at: missionLog.createdAt } : null,
   };

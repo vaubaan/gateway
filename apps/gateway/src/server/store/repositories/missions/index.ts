@@ -29,9 +29,6 @@ export type {
   MissionsRepo,
   MissionTokenKey,
   RemovedMember,
-  ResourceChange,
-  ResourceMove,
-  ResourceMoveReason,
   SetGateOptions,
   StoredMissionStatus,
 } from './types.ts';

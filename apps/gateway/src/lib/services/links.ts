@@ -37,7 +37,7 @@ export function macroActionAnchor(actionId: string): string {
 
 /**
  * The catalog entry of a risk id, qualified or not:
- * `supabase[staging].bulk-row-write` → `/reference/supabase#risk-supabase.bulk-row-write`.
+ * `vercel[preview].deploy` → `/reference/vercel#risk-vercel.deploy`.
  * `null` when the string is not a risk id; the caller then shows it as text.
  */
 export function riskReferencePath(riskId: RiskId): string | null {

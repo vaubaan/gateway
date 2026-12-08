@@ -14,7 +14,7 @@
 import { budgetAtTrustLevel } from '@vaubaan/policy-engine';
 import type { MissionPolicyEntry, RateLimit, RiskId } from '@vaubaan/shared';
 
-import { isResolvable } from './catalog-view';
+import { isResolvable, type HeldLabel } from './catalog-view';
 import { macroActionOfRisk } from './macro-actions';
 import type { CatalogRisk, IssuanceAccount, IssuanceResource, Row } from './model';
 import { SECONDS_PER_MINUTE } from '@vaubaan/shared/time';
@@ -83,11 +83,15 @@ export function budgetFor(
 export function everythingIHold(
   account: Pick<IssuanceAccount, 'risks' | 'authority' | 'macro_actions' | 'derives_env'>,
   selected: readonly Pick<IssuanceResource, 'env'>[],
+  heldLabel: HeldLabel | null = null,
 ): EverythingIHold {
   const held = new Set(account.authority);
   const entries = account.risks
     .filter(
-      (risk) => held.has(risk.risk_id) && !risk.deprecated && isResolvable(risk, account, selected),
+      (risk) =>
+        held.has(risk.risk_id) &&
+        !risk.deprecated &&
+        isResolvable(risk, account, selected, heldLabel),
     )
     .map((risk): MissionPolicyEntry => ({
       risk_id: risk.risk_id,

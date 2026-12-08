@@ -246,7 +246,7 @@ export interface ServicePlugin {
    * through the execution door, the host runs the account's discovery off the
    * request path, as after a creating tool, once : it adds nothing to the
    * mission by itself — a revealed resource reaches a mission like any
-   * discovered one (ADR preview-branches-are-discovered-resources). Each name
+   * discovered one (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths). Each name
    * is an MCP tool of the plugin, never one of `resourceCreatingTools`
    * (`definePlugin`). Absent : no listing triggers a discovery. A host older
    * than SDK 1.1 ignores it ; the hourly refresh still finds the resources.

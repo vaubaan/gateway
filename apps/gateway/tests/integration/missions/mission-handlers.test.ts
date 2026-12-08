@@ -156,11 +156,11 @@ describe('missions: HTTP handlers', () => {
     const { preview } = (await res.json()) as { preview: MissionPreview };
     expect(preview.ok).toBe(true);
     expect(preview.resolved[0]?.account_id).toBe(seeded.github.account.id);
-    expect(preview.resolved[0]?.resource_sets[0]?.resources).toMatchObject({ scope: 'selected' });
-    expect(preview.resolved[0]?.resource_sets[0]?.resources).toHaveProperty('resource_ids', [
+    expect(preview.resolved[0]?.holdings[0]?.resources).toMatchObject({ scope: 'selected' });
+    expect(preview.resolved[0]?.holdings[0]?.resources).toHaveProperty('resource_ids', [
       expect.any(String),
     ]);
-    expect(preview.resolved[0]?.resource_sets[0]?.trust_levels).toEqual({
+    expect(preview.resolved[0]?.holdings[0]?.trust_levels).toEqual({
       read: 'trusting',
       propose: 'trusting',
     });

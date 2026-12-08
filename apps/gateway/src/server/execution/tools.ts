@@ -119,10 +119,10 @@ export interface CatalogResource {
    */
   readonly git_remote?: string;
   /**
-   * "resource set 2": the set of the account the resource is in, when the mission
+   * "holding 2": the holding of the account the resource is in, when the mission
    * gives the account several (risk model §4.7). Absent with one set.
    */
-  readonly resource_set?: string;
+  readonly holding?: string;
 }
 
 /**
@@ -151,7 +151,7 @@ export interface CatalogAccount {
 export interface CatalogBudgetLine {
   readonly risk_id: RiskId;
   /** The set of the line, when its account has several (as `CatalogResource`). */
-  readonly resource_set?: string;
+  readonly holding?: string;
   readonly quota: number;
   readonly consumed: number;
   readonly remaining: number;
@@ -250,7 +250,7 @@ export function buildCatalog(
       const left = remaining ? (remaining[lineKeyOf(entry)] ?? entry.quota) : 0;
       return {
         risk_id: entry.risk_id,
-        ...setLabelOf(ctx, entry.resource_set_id),
+        ...setLabelOf(ctx, entry.holding_id),
         quota: entry.quota,
         consumed: Math.max(0, entry.quota - left),
         remaining: left,
@@ -261,21 +261,21 @@ export function buildCatalog(
   };
 }
 
-/** `{ resource_set: "resource set 2" }` when the set's account has several sets. */
+/** `{ holding: "holding 2" }` when the holding's account has several. */
 export function setLabelOf(
-  ctx: Pick<MissionContext, 'resource_sets'>,
-  resourceSetId: string | undefined,
-): { readonly resource_set?: string } {
-  const set = ctx.resource_sets.find((s) => s.id === resourceSetId);
+  ctx: Pick<MissionContext, 'holdings'>,
+  holdingId: string | undefined,
+): { readonly holding?: string } {
+  const set = ctx.holdings.find((s) => s.id === holdingId);
   if (!set) return {};
-  const several = ctx.resource_sets.filter((s) => s.account_id === set.account_id).length > 1;
-  return several ? { resource_set: `resource set ${set.position}` } : {};
+  const several = ctx.holdings.filter((s) => s.account_id === set.account_id).length > 1;
+  return several ? { holding: `holding ${set.position}` } : {};
 }
 
 function setLabelOfResource(
-  ctx: Pick<MissionContext, 'resource_sets'>,
+  ctx: Pick<MissionContext, 'holdings'>,
   resourceId: string,
-): { readonly resource_set?: string } {
-  const set = ctx.resource_sets.find((s) => s.resource_ids.includes(resourceId));
+): { readonly holding?: string } {
+  const set = ctx.holdings.find((s) => s.resource_ids.includes(resourceId));
   return setLabelOf(ctx, set?.id);
 }

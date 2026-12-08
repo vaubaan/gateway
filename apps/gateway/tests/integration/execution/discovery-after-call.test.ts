@@ -85,12 +85,12 @@ describe('execution door: discovery after a creating call', () => {
     });
   });
 
-  it('a mission with future resources reaches the new resource of its environment on its next call', async () => {
+  it('a mission holding a label reaches the new resource that carries it on its next call', async () => {
     const mission = await instance.issue({
       policy: [line(CREATE), line(READ)],
       wholeAccount: true,
     });
-    // Discovered in staging: it joins the staging set, whose future is on.
+    // Discovered in staging: the label everything carries reaches it.
     instance.depot.scriptDiscovery(async () => [...SEEDED, { ...space('fresh'), env: 'staging' }]);
 
     // Never discovered: the classifier's own reason, nothing executed.
@@ -106,16 +106,14 @@ describe('execution door: discovery after a creating call', () => {
     expect(instance.depot.calls.at(-1)?.ctx.resources.map((r) => r.ref)).toContain('fresh');
   });
 
-  it('a resource a mission with future resources does not reach is refused with a hint that says when one is', async () => {
-    // Hidden before issuance: not in the lists the mission was issued with.
-    const scratch = instance.resources.find((r) => r.ref === 'scratch')!;
-    await instance.root.store.accounts.setResourceHidden(scratch.id, true);
-    const mission = await instance.issue({ policy: [line(READ)], wholeAccount: true });
+  it('a resource a mission holding a label does not reach is refused with a hint that says when one is', async () => {
+    // `app-prod` carries the service's `prod`, not the `staging` the mission holds.
+    const mission = await instance.issue({ policy: [line(READ)], holds: 'staging' });
 
-    const body = await instance.call(mission, 'depot__read_item', { space: 'scratch' });
+    const body = await instance.call(mission, 'depot__read_item', { space: 'app-prod' });
     expect(body.error?.data?.code).toBe('resource-not-in-mission');
     expect(body.error?.data?.hint).toContain(
-      'A resource created through the gateway is reached right after its creation',
+      'an item labelled later is reached from the next call, one relabelled out of it no longer is. A resource this mission creates through the gateway is reached right after its creation.',
     );
   });
 

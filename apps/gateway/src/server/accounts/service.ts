@@ -19,6 +19,7 @@ import type { Resource } from '@vaubaan/plugin-sdk';
 import { toIso } from '../store/clock';
 import type { AccountRecord, AccountResourceRecord, GroupRecord } from '../store/types';
 import { AccountReads } from './account-reads';
+import { AccountLabels } from './account-labels';
 import { AccountSettings } from './account-settings';
 import { AccountConnect } from './connect';
 import { AccountDiscovery } from './discovery';
@@ -54,7 +55,6 @@ export type {
   NewOwner,
   AccountServiceDeps,
   MissionResourceCheck,
-  MissionResourceMoves,
 } from './account-views';
 import type {
   Actor,
@@ -106,13 +106,26 @@ export class AccountService {
   readonly #settings: AccountSettings;
   /** Revoke, transfer, reassign (`ownership.ts`). */
   readonly #ownership: AccountOwnership;
+  /**
+   * The labels and rules of an account, as its owner writes them (`account-labels.ts`):
+   * a public property rather than methods forwarded one by one.
+   */
+  readonly labels: AccountLabels;
 
   constructor(private readonly deps: AccountServiceDeps) {
     this.#discovery = new AccountDiscovery(deps, this);
     this.#connect = new AccountConnect(deps, this, this.#discovery);
     this.#reads = new AccountReads(deps, this);
-    this.#settings = new AccountSettings(deps, this);
     this.#ownership = new AccountOwnership(deps, this);
+    this.labels = new AccountLabels(deps, {
+      requireOwned: (actor, id) => this.requireOwned(actor, id),
+      nowIso: () => this.nowIso(),
+    });
+    this.#settings = new AccountSettings(deps, {
+      requireOwned: (actor, id) => this.requireOwned(actor, id),
+      setItemLabel: (account, resourceId, name) =>
+        this.labels.setItemLabel(account, resourceId, name),
+    });
   }
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -187,11 +200,6 @@ export class AccountService {
     return this.#reads.get(actor, accountId);
   }
 
-  /** The environment labels of the service's catalog: what a default may be. */
-  defaultEnvChoices(serviceId: string): string[] {
-    return this.#reads.defaultEnvChoices(serviceId);
-  }
-
   /** Operator: the accounts nobody owns any more (`unowned`, or expired with an empty owner group). */
   listOwnerless(): Promise<AccountView[]> {
     return this.#reads.listOwnerless();
@@ -237,11 +245,6 @@ export class AccountService {
     patch: ResourcePatch,
   ): Promise<AccountResourceRecord> {
     return this.#settings.updateResource(actor, accountId, resourceId, patch);
-  }
-
-  /** The owner's default environment for the account's unlabelled resources. */
-  setDefaultEnv(actor: Actor, accountId: string, raw: string): Promise<AccountRecord> {
-    return this.#settings.setDefaultEnv(actor, accountId, raw);
   }
 
   /** The owner's settings of the account (ADR account-settings-live-outside-the-key). */
@@ -305,13 +308,13 @@ export class AccountService {
   }
 }
 
-/** The plugin-facing `Resource` of a stored row (what `classify` and `execute` receive). */
+/** The plugin-facing `Resource` of a stored row (what `classify` and `execute` receive): `env` is the service label the discovery gave it. */
 
 export function toPluginResource(service: string, record: AccountResourceRecord): Resource {
   return {
     service,
     ref: record.ref,
-    env: record.env,
+    env: record.serviceLabel,
     displayName: record.displayName,
     ...(record.metadata ? { metadata: record.metadata } : {}),
   };

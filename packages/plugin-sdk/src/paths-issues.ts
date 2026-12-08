@@ -321,3 +321,42 @@ function suggestionIssues(
   });
   return issues;
 }
+
+/**
+ * The catalog entries qualified by a word that is not one of the plugin's service labels
+ * (`paths.serviceLabels`): only a service label qualifies a risk (risk model §4.4). One
+ * line per entry, naming the stray words. A host loads such a catalog with those
+ * qualifiers dropped (`withServiceQualifiersOnly`); a plugin rebuilt on labels has none.
+ * Pure.
+ */
+export function strayQualifiers(plugin: Pick<ServicePlugin, 'paths' | 'catalog'>): string[] {
+  const declared = declaredLabelNames(plugin);
+  return (plugin.catalog?.risks ?? []).flatMap((risk) => {
+    const stray = (risk.acceptable_in_envs ?? []).filter((word) => !declared.has(word));
+    return stray.length === 0 ? [] : [`${risk.id}: ${stray.join(', ')}`];
+  });
+}
+
+/**
+ * The plugin with its catalog qualified by service labels only, as a host loads it: an
+ * entry whose `acceptable_in_envs` names a word that is not a service label of the
+ * plugin loses its qualifier whole (and its per-word `vector_overrides`), becoming the
+ * one unqualified risk it now is (`fly[staging].deploy` → `fly.deploy`): what the labels
+ * migration wrote into the missions. The plugin itself when nothing strays. Pure.
+ */
+export function withServiceQualifiersOnly<P extends ServicePlugin>(plugin: P): P {
+  if (strayQualifiers(plugin).length === 0) return plugin;
+  const declared = declaredLabelNames(plugin);
+  const risks = plugin.catalog.risks.map((risk) => {
+    const words = risk.acceptable_in_envs ?? [];
+    if (words.every((word) => declared.has(word))) return risk;
+    const { acceptable_in_envs: _words, vector_overrides: _overrides, ...unqualified } = risk;
+    return unqualified;
+  });
+  return { ...plugin, catalog: { ...plugin.catalog, risks } };
+}
+
+function declaredLabelNames(plugin: Pick<ServicePlugin, 'paths'>): Set<string> {
+  const labels = plugin.paths?.serviceLabels;
+  return new Set((isList(labels) ? labels : []).map((label) => label.name));
+}

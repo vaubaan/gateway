@@ -9,7 +9,7 @@
  *   POST /api/missions/:id/revoke     the mission refuses everything from now on (the
  *                                     creator; or, while it is orphaned, an owner of one
  *                                     of its accounts)
- *   POST /api/missions/:id/gate       `{ risk_id, resource_set_id?, gate }`: the gate of one accepted risk
+ *   POST /api/missions/:id/gate       `{ risk_id, holding_id?, gate }`: the gate of one accepted risk
  *   POST /api/missions/:id/limits     `{ limits: [{ risk_id, quota, rate_limit: { max } }] }`:
  *                                     the limits of accepted risks (creator only)
  *   POST /api/missions/:id/edit       `{ draft, revision }`: the whole mission edited after
@@ -57,7 +57,7 @@ export interface MissionHandlers {
    */
   restoreVersion(request: Request, missionId: string, number: string): Promise<Response>;
   /**
-   * `POST /api/missions/:id/trust-raise/not-now` — body `{ resource_set_id,
+   * `POST /api/missions/:id/trust-raise/not-now` — body `{ holding_id,
    * macro_action_id }`: hides a trust-raise proposal until as many approvals again.
    */
   snoozeTrustRaise(request: Request, missionId: string): Promise<Response>;
@@ -65,13 +65,13 @@ export interface MissionHandlers {
 
 const INVALID_TRUST_RAISE = {
   error: 'invalid-trust-raise',
-  message: 'The body is { "resource_set_id": string, "macro_action_id": string }.',
+  message: 'The body is { "holding_id": string, "macro_action_id": string }.',
 };
 
 /** The two fields of a "Not now", or `null` when the body is not one. */
 async function trustRaiseTargetOf(
   request: Request,
-): Promise<{ resource_set_id: string; macro_action_id: string } | null> {
+): Promise<{ holding_id: string; macro_action_id: string } | null> {
   let raw: unknown;
   try {
     raw = await request.json();
@@ -80,16 +80,12 @@ async function trustRaiseTargetOf(
     return null;
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
-  const {
-    resource_set_id: set,
-    macro_action_id: action,
-    ...extra
-  } = raw as Record<string, unknown>;
+  const { holding_id: set, macro_action_id: action, ...extra } = raw as Record<string, unknown>;
   if (Object.keys(extra).length > 0) return null;
   if (typeof set !== 'string' || set === '' || typeof action !== 'string' || action === '') {
     return null;
   }
-  return { resource_set_id: set, macro_action_id: action };
+  return { holding_id: set, macro_action_id: action };
 }
 
 const INVALID_LIMITS_EDIT = {
@@ -106,14 +102,14 @@ function limitLineOf(raw: unknown): LimitEdit | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
   const {
     risk_id: riskId,
-    resource_set_id: resourceSetId,
+    holding_id: holdingId,
     quota,
     rate_limit: rate,
     ...extra
   } = raw as Record<string, unknown>;
   if (Object.keys(extra).length > 0) return null;
   if (typeof riskId !== 'string' || typeof quota !== 'number') return null;
-  if (resourceSetId !== undefined && typeof resourceSetId !== 'string') return null;
+  if (holdingId !== undefined && typeof holdingId !== 'string') return null;
   if (typeof rate !== 'object' || rate === null || Array.isArray(rate)) return null;
   const { max, ...rateExtra } = rate as Record<string, unknown>;
   // The window is the mission's: it is not part of a change, and naming it is refused.
@@ -121,7 +117,7 @@ function limitLineOf(raw: unknown): LimitEdit | null {
   if (Math.abs(quota) > LARGEST_LIMIT || Math.abs(max) > LARGEST_LIMIT) return null;
   return {
     risk_id: riskId,
-    ...(resourceSetId !== undefined ? { resource_set_id: resourceSetId } : {}),
+    ...(holdingId !== undefined ? { holding_id: holdingId } : {}),
     quota,
     rate_limit_max: max,
   };
@@ -150,14 +146,13 @@ async function limitsEditOf(request: Request): Promise<LimitEdit[] | null> {
 
 const INVALID_GATE_EDIT = {
   error: 'invalid-gate-edit',
-  message:
-    'The body is { "risk_id": string, "resource_set_id"?: string, "gate": "auto" | "approval" }.',
+  message: 'The body is { "risk_id": string, "holding_id"?: string, "gate": "auto" | "approval" }.',
 };
 
 /** The two fields of a gate edit, or `null` when the body is not one. */
 async function gateEditOf(
   request: Request,
-): Promise<{ riskId: string; resourceSetId?: string; gate: string } | null> {
+): Promise<{ riskId: string; holdingId?: string; gate: string } | null> {
   let raw: unknown;
   try {
     raw = await request.json();
@@ -166,16 +161,11 @@ async function gateEditOf(
     return null;
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
-  const {
-    risk_id: riskId,
-    resource_set_id: resourceSetId,
-    gate,
-    ...extra
-  } = raw as Record<string, unknown>;
+  const { risk_id: riskId, holding_id: holdingId, gate, ...extra } = raw as Record<string, unknown>;
   if (typeof riskId !== 'string' || typeof gate !== 'string') return null;
-  if (resourceSetId !== undefined && typeof resourceSetId !== 'string') return null;
+  if (holdingId !== undefined && typeof holdingId !== 'string') return null;
   if (Object.keys(extra).length > 0) return null;
-  return { riskId, gate, ...(resourceSetId !== undefined ? { resourceSetId } : {}) };
+  return { riskId, gate, ...(holdingId !== undefined ? { holdingId } : {}) };
 }
 
 function json(status: number, body: unknown): Response {
@@ -320,7 +310,7 @@ export function createMissionHandlers(deps: MissionHandlerDeps): MissionHandlers
         missionId,
         edit.riskId,
         edit.gate,
-        edit.resourceSetId,
+        edit.holdingId,
       );
       if (result.ok) {
         return json(200, {

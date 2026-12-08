@@ -62,8 +62,8 @@ const SAMPLES: Record<RefusalCode, () => Refusal> = {
       cited_ref: 'acme/billing',
       account: { id: 'con_1', name: 'GitHub (acme)' },
       allowed_resources: [
-        { ref: 'acme/api', env: null, display_name: 'API' },
-        { ref: 'acme/web', env: 'prod', display_name: null },
+        { ref: 'acme/api', labels: [], display_name: 'API' },
+        { ref: 'acme/web', labels: ['prod'], display_name: null },
       ],
     }),
   'account-ambiguous': () =>
@@ -75,12 +75,12 @@ const SAMPLES: Record<RefusalCode, () => Refusal> = {
         {
           id: 'con_1',
           name: 'acme/api',
-          resources: [{ ref: 'acme/api', env: null, display_name: 'API' }],
+          resources: [{ ref: 'acme/api', labels: [], display_name: 'API' }],
         },
         {
           id: 'con_2',
           name: 'acme/web',
-          resources: [{ ref: 'acme/web', env: 'prod', display_name: null }],
+          resources: [{ ref: 'acme/web', labels: ['prod'], display_name: null }],
         },
       ],
     }),
@@ -215,7 +215,7 @@ describe('refusal fields', () => {
     const r = refuse.resourceNotInMission({
       cited_ref: 'new-board',
       account: { id: 'con_1', name: 'Miro (acme)' },
-      allowed_resources: [{ ref: 'old-board', env: null, display_name: null }],
+      allowed_resources: [{ ref: 'old-board', labels: [], display_name: null }],
     });
     expect(r.hint).toContain(
       'A resource this mission creates through the gateway is reached right after its creation.',
@@ -225,23 +225,21 @@ describe('refusal fields', () => {
     );
   });
 
-  test('resource-not-in-mission: a mission with future resources says when a new resource is reached', () => {
+  test('resource-not-in-mission: a mission holding a label says that what it reaches is read at each call', () => {
     const r = refuse.resourceNotInMission({
       cited_ref: 'new-app',
       account: { id: 'con_1', name: 'Fly (acme)' },
-      allowed_resources: [{ ref: 'web', env: null, display_name: null }],
-      takes_future_resources: true,
+      allowed_resources: [{ ref: 'web', labels: ['prod'], display_name: null }],
+      holds_labels: true,
     });
     expect(r.code).toBe('resource-not-in-mission');
     expect(r.cited_ref).toBe('new-app');
     expect(r.hint).toContain(
-      'This mission reaches web today, and takes the resources that later appear in the environment of its sets',
+      'It also reaches, at each call, every item that then carries a label it holds: an item labelled later is reached from the next call, one relabelled out of it no longer is.',
     );
-    expect(r.hint).toContain('every hour, or when the mission creator checks now');
     expect(r.hint).toContain(
-      'A resource created through the gateway is reached right after its creation',
+      'A resource this mission creates through the gateway is reached right after its creation.',
     );
-    expect(r.hint).not.toContain('ask the mission creator to add the resource');
   });
 
   test('rate-limited: risk, limit, retry delay', () => {

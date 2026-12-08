@@ -63,7 +63,7 @@ export const CONNECT_ERROR_MESSAGES: Readonly<Record<ConnectErrorCode, string>> 
   'account-personal':
     'This account is your own place on the gateway: it holds no secret, cannot be given to a team and has nothing to reconnect.',
   'service-mismatch': 'This account belongs to another service.',
-  'label-read-only': 'The environment of this resource is set by the service and cannot be edited.',
+  'label-read-only': 'This label is given by the service itself and cannot be changed here.',
   'transfer-not-member':
     'An account can only be transferred to a team you belong to: you would otherwise lose it by mistake.',
   'not-ownerless':

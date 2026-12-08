@@ -419,7 +419,7 @@ describe('changing the limits of a mission after issuance', () => {
         changed: [
           {
             risk_id: READ,
-            resource_set_id: expect.any(String) as string,
+            holding_id: expect.any(String) as string,
             before: { quota: 5, rate_limit: { max: 50, window_seconds: 60 } },
             after: { quota: 12, rate_limit: { max: 6, window_seconds: 60 } },
           },

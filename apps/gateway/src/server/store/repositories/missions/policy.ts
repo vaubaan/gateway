@@ -34,52 +34,52 @@ export function createMissionPolicy(
     writePolicy,
   } = core;
   const deletePolicy = db.prepare<[string]>('DELETE FROM mission_policy WHERE mission_id = ?');
-  const setsOfRisk = db.prepare<[string, string], { resource_set_id: string }>(
-    'SELECT resource_set_id FROM mission_policy WHERE mission_id = ? AND risk_id = ?',
+  const setsOfRisk = db.prepare<[string, string], { holding_id: string }>(
+    'SELECT holding_id FROM mission_policy WHERE mission_id = ? AND risk_id = ?',
   );
   const lineOf = db.prepare<
     [string, string, string],
     { quota: number; rate_limit: number; rate_window_seconds: number; gate: string }
   >(
     `SELECT quota, rate_limit, rate_window_seconds, gate FROM mission_policy
-     WHERE mission_id = ? AND resource_set_id = ? AND risk_id = ?`,
+     WHERE mission_id = ? AND holding_id = ? AND risk_id = ?`,
   );
   const setGateStmt = db.prepare<[string, string, string]>(
-    'UPDATE mission_policy SET gate = ? WHERE resource_set_id = ? AND risk_id = ?',
+    'UPDATE mission_policy SET gate = ? WHERE holding_id = ? AND risk_id = ?',
   );
   const setLimitsStmt = db.prepare<[number, number, string, string]>(
-    'UPDATE mission_policy SET quota = ?, rate_limit = ? WHERE resource_set_id = ? AND risk_id = ?',
+    'UPDATE mission_policy SET quota = ?, rate_limit = ? WHERE holding_id = ? AND risk_id = ?',
   );
   const snoozeStmt = db.prepare<[string, string, string, string, string, string]>(
-    `INSERT INTO mission_trust_marks (mission_id, resource_set_id, macro_action_id, snoozed_at)
-     SELECT ?, ?, ?, ? FROM mission_resource_sets WHERE id = ? AND mission_id = ?
-     ON CONFLICT (resource_set_id, macro_action_id) DO UPDATE SET snoozed_at = excluded.snoozed_at`,
+    `INSERT INTO mission_trust_marks (mission_id, holding_id, macro_action_id, snoozed_at)
+     SELECT ?, ?, ?, ? FROM mission_holdings WHERE id = ? AND mission_id = ?
+     ON CONFLICT (holding_id, macro_action_id) DO UPDATE SET snoozed_at = excluded.snoozed_at`,
   );
   const trustMarksOf = db.prepare<
     [string],
     {
-      resource_set_id: string;
+      holding_id: string;
       macro_action_id: string;
       level_changed_at: string | null;
       snoozed_at: string | null;
     }
   >(
-    `SELECT resource_set_id, macro_action_id, level_changed_at, snoozed_at
-     FROM mission_trust_marks WHERE mission_id = ? ORDER BY resource_set_id, macro_action_id`,
+    `SELECT holding_id, macro_action_id, level_changed_at, snoozed_at
+     FROM mission_trust_marks WHERE mission_id = ? ORDER BY holding_id, macro_action_id`,
   );
 
   /** The set a line names: given, or the one set of the mission that accepts the risk. */
   function lineOfInput(
     missionId: string,
-    line: RiskId | { readonly resourceSetId?: string; readonly riskId: RiskId },
+    line: RiskId | { readonly holdingId?: string; readonly riskId: RiskId },
   ): RequestLine | null {
-    if (typeof line !== 'string' && line.resourceSetId !== undefined) {
-      return { resourceSetId: line.resourceSetId, riskId: line.riskId };
+    if (typeof line !== 'string' && line.holdingId !== undefined) {
+      return { holdingId: line.holdingId, riskId: line.riskId };
     }
     const riskId = typeof line === 'string' ? line : line.riskId;
     const sets = setsOfRisk.all(missionId, riskId);
     const [only] = sets;
-    return sets.length === 1 && only ? { resourceSetId: only.resource_set_id, riskId } : null;
+    return sets.length === 1 && only ? { holdingId: only.holding_id, riskId } : null;
   }
 
   return {
@@ -100,14 +100,7 @@ export function createMissionPolicy(
         JSON.stringify(
           [...lines]
             .sort((a, b) => lineKey(a).localeCompare(lineKey(b)))
-            .map((p) => [
-              p.resourceSetId,
-              p.riskId,
-              p.quota,
-              p.rateLimit,
-              p.rateWindowSeconds,
-              p.gate,
-            ]),
+            .map((p) => [p.holdingId, p.riskId, p.quota, p.rateLimit, p.rateWindowSeconds, p.gate]),
         );
       return withImmediateTransaction(db, () => {
         const mission = requireMission(id);
@@ -154,7 +147,7 @@ export function createMissionPolicy(
               {
                 kind: 'gate-changed',
                 riskId: p.riskId,
-                resourceSetId: p.resourceSetId,
+                holdingId: p.holdingId,
                 actorUserId: actor,
                 details: { gate: 'approval', gate_before: p.gate },
               },
@@ -186,13 +179,13 @@ export function createMissionPolicy(
         const mission = requireMission(id);
         const target = lineOfInput(id, line);
         if (!target) return null;
-        const row = lineOf.get(id, target.resourceSetId, target.riskId);
+        const row = lineOf.get(id, target.holdingId, target.riskId);
         if (!row) return null;
         const previous = parseEnum(GATES, row.gate, 'mission_policy.gate');
         const closing = previous === gate && gate === 'approval' && options.closeOpening === true;
         if (previous === gate && !closing) return { mission, previous, openingClosed: false };
         if (!closing) {
-          setGateStmt.run(gate, target.resourceSetId, target.riskId);
+          setGateStmt.run(gate, target.holdingId, target.riskId);
           versions.recordSync(id, { cause: 'edit', author: byPerson(actorUserId) }, now);
         }
         touch.run(now, id);
@@ -203,7 +196,7 @@ export function createMissionPolicy(
             {
               kind: 'gate-changed',
               riskId: target.riskId,
-              resourceSetId: target.resourceSetId,
+              holdingId: target.holdingId,
               actorUserId,
               details: { gate, gate_before: previous },
             } satisfies NewEvent,
@@ -236,11 +229,11 @@ export function createMissionPolicy(
           if (!target) return null;
           if (seen.has(lineKey(target))) throw new InvariantError('duplicate line in limits');
           seen.add(lineKey(target));
-          const row = lineOf.get(id, target.resourceSetId, target.riskId);
+          const row = lineOf.get(id, target.holdingId, target.riskId);
           if (!row) return null;
           const moved = row.quota !== change.quota || row.rate_limit !== change.rateLimit;
           applied.push({
-            resourceSetId: target.resourceSetId,
+            holdingId: target.holdingId,
             riskId: target.riskId,
             before: { quota: row.quota, rateLimit: row.rate_limit },
             after: { quota: change.quota, rateLimit: change.rateLimit },
@@ -251,7 +244,7 @@ export function createMissionPolicy(
         const moved = applied.filter((a) => a.changed);
         if (moved.length === 0) return { mission: requireMission(id), changes: applied };
         for (const a of moved) {
-          setLimitsStmt.run(a.after.quota, a.after.rateLimit, a.resourceSetId, a.riskId);
+          setLimitsStmt.run(a.after.quota, a.after.rateLimit, a.holdingId, a.riskId);
         }
         touch.run(now, id);
         versions.recordSync(id, { cause: 'edit', author: byPerson(actorUserId) }, now);
@@ -263,7 +256,7 @@ export function createMissionPolicy(
               {
                 kind: 'limits-changed',
                 riskId: a.riskId,
-                resourceSetId: a.resourceSetId,
+                holdingId: a.holdingId,
                 actorUserId,
                 details: {
                   quota: a.after.quota,
@@ -281,21 +274,21 @@ export function createMissionPolicy(
     },
     async trustMarks(missionId) {
       return trustMarksOf.all(missionId).map((row) => ({
-        resourceSetId: row.resource_set_id,
+        holdingId: row.holding_id,
         macroActionId: row.macro_action_id,
         levelChangedAt: row.level_changed_at,
         snoozedAt: row.snoozed_at,
       }));
     },
-    async snoozeTrustRaise(missionId, resourceSetId, macroActionId) {
+    async snoozeTrustRaise(missionId, holdingId, macroActionId) {
       if (macroActionId === '') return false;
       const now = nowIso(ctx);
       const { changes } = snoozeStmt.run(
         missionId,
-        resourceSetId,
+        holdingId,
         macroActionId,
         now,
-        resourceSetId,
+        holdingId,
         missionId,
       );
       return changes > 0;

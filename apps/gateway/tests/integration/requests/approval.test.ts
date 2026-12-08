@@ -61,7 +61,7 @@ interface StoredRequest {
 
 /** The one resource set of a mission of this suite. */
 function setOf(m: BudgetMission): string {
-  return m.policy[0]?.resource_set_id ?? '';
+  return m.policy[0]?.holding_id ?? '';
 }
 
 describe('approval gate: refusal, decision, replay', () => {
@@ -304,7 +304,7 @@ describe('approval gate: refusal, decision, replay', () => {
         risks: [
           {
             risk_id: READ,
-            resource_set_id: setOf(mission),
+            holding_id: setOf(mission),
             label: READ,
             quota: 10,
             consumed: 1,
@@ -313,7 +313,7 @@ describe('approval gate: refusal, decision, replay', () => {
           },
           {
             risk_id: MERGE,
-            resource_set_id: setOf(mission),
+            holding_id: setOf(mission),
             label: MERGE,
             quota: 3,
             consumed: 0,
@@ -1040,7 +1040,7 @@ describe('approval gate: refusal, decision, replay', () => {
         mission.id,
         POLICY.filter((entry) => entry.riskId !== MERGE).map((entry) => ({
           ...entry,
-          resourceSetId: setOf(mission),
+          holdingId: setOf(mission),
         })),
       );
       expect(

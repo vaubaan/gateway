@@ -167,10 +167,9 @@ test('create a mission card by card on one page, then replace its key and stop i
   await expect(modal.getByLabel('Limit for github.read-code')).toHaveValue('42');
   await modal.getByRole('button', { name: 'Cancel' }).click();
 
-  // On a prod card, what the catalog never accepts in prod is said, never offered; the
-  // plane chips only filter the list.
+  // On a prod card, Supabase's risks are offered unqualified (only a service label qualifies
+  // one, and prod is the owner's); the plane chips only filter the list.
   modal = await openCustom(page, prod, 'Change data');
-  await expect(modal).toContainText('never in prod');
   await expect(modal.getByLabel('Limit for supabase[prod].bulk-row-write')).toHaveCount(0);
   const all = await modal.locator('[data-permission], [data-never]').count();
   await modal.getByRole('button', { name: /^storage/ }).click();

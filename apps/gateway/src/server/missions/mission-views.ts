@@ -45,6 +45,7 @@ export interface MissionServiceDeps {
     | 'users'
     | 'auditWriter'
     | 'requests'
+    | 'labels'
   >;
   readonly registry: PluginRegistry;
   readonly authority: AuthorityService;
@@ -183,8 +184,8 @@ export interface MissionOnAccount {
   readonly part_lost: PartLossCause | null;
   /** The resources of THIS account the mission was issued on: explicit ids. */
   readonly resource_ids: readonly string[];
-  /** True when a set of it takes the resources that later appear in its environment. */
-  readonly future: boolean;
+  /** The labels its holdings on THIS account hold now and later, by name. */
+  readonly labels: readonly string[];
   /** Whether the reader may open the mission's own page: its creator, a current member. */
   readonly readable: boolean;
   readonly created_at: Iso8601;
@@ -217,7 +218,7 @@ export type SetGateResult =
 export interface LimitEdit {
   readonly risk_id: RiskId;
   /** The set of the line; absent when exactly one set of the mission accepts the risk. */
-  readonly resource_set_id?: string;
+  readonly holding_id?: string;
   /** Actions per period. */
   readonly quota: number;
   /** Calls per rate window; the window is the one the mission was issued with. */
@@ -227,7 +228,7 @@ export interface LimitEdit {
 /** One line whose limits moved, before and after. */
 export interface LimitChangeView {
   readonly risk_id: RiskId;
-  readonly resource_set_id: string;
+  readonly holding_id: string;
   readonly before: { readonly quota: number; readonly rate_limit: RateLimit };
   readonly after: { readonly quota: number; readonly rate_limit: RateLimit };
 }
@@ -400,17 +401,17 @@ export interface MissionOverview {
   readonly issued_via: MissionIssuer | null;
 }
 
-/** One resource set of an account of a mission, as its page reads it (risk model §4.7). */
+/** One holding of an account of a mission, as its page reads it (risk model §4.7). */
 export interface MissionDetailSet {
   readonly id: string;
-  /** From 1: "Resource set 2". */
+  /** From 1: "Holding 2". */
   readonly position: number;
-  /** What the set reaches now. */
+  /** What the holding reaches now: its named items and the items carrying its label. */
   readonly resources: readonly IssuanceResource[];
-  /** Resources that later appear in `env` join the set. */
-  readonly future: boolean;
-  /** The set's environment; `null` for none. */
-  readonly env: string | null;
+  /** The label it holds now and later, by name; `null` for none. */
+  readonly label: string | null;
+  /** How a person reads that label: the service's word, else its name. */
+  readonly label_word: string | null;
   /** The trust levels the set was composed from; absent when none was recorded. */
   readonly trust_levels?: Readonly<Record<string, string>>;
 }
@@ -425,15 +426,15 @@ export interface MissionDetailAccount {
   readonly status: string;
   /** What the mission reaches now (`reachedResources`). */
   readonly resources: readonly IssuanceResource[];
-  /** A set of it takes the resources that later appear in its environment. */
-  readonly future: boolean;
+  /** The labels its holdings hold now and later, by name. */
+  readonly labels: readonly string[];
   /**
    * When discovery last ran on the account (any trigger: connect, refresh, after a
    * creating call, hourly, "check now"); `null` when never.
    */
   readonly last_checked_at: Iso8601 | null;
   /** Its resource sets, in order; one for an account given without sets. */
-  readonly resource_sets: readonly MissionDetailSet[];
+  readonly holdings: readonly MissionDetailSet[];
   /** Why this account no longer serves the mission; `null` while it serves. */
   readonly lost: PartLossCause | null;
   /**
@@ -489,16 +490,15 @@ export interface MissionIssuedAudit {
     /** Every set's explicit ids together. */
     readonly resource_ids: readonly string[];
     /** The resource sets of the account (risk model §4.7). */
-    readonly resource_sets: readonly {
-      readonly resource_set_id: string;
+    readonly holdings: readonly {
+      readonly holding_id: string;
       readonly position: number;
-      /** Resources that later appear in `env` join the set. */
-      readonly future: boolean;
-      readonly env: string | null;
+      /** The label it holds now and later, by name; `null` for none. */
+      readonly label: string | null;
       readonly resource_ids: readonly string[];
     }[];
   }[];
-  /** Every line, naming its set (`resource_set_id`). */
+  /** Every line, naming its set (`holding_id`). */
   readonly policy: readonly MissionPolicyEntry[];
   readonly period: DraftPeriod;
   readonly expires_at: string | null;

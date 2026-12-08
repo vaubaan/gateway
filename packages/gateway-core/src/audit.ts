@@ -70,7 +70,7 @@ export interface CallAuditEntry {
   readonly remaining_budget: Readonly<Record<RiskId, number>> | null;
   /** The resource sets of its account the call was judged against (risk model
    *  §4.7) and, when allowed, charged on. Absent or empty: the risk step did not run. */
-  readonly resource_set_ids?: readonly string[];
+  readonly holding_ids?: readonly string[];
   /** Free-form attribution label sent by the agent; no effect on
    *  authorization. */
   readonly agent_label: string | null;
@@ -123,10 +123,18 @@ export type AdminAct =
    *  editable settings). Object: the account; `before` / `after` name the
    *  resource and carry the edited fields. */
   | 'resource-edited'
-  /** The owner set or cleared the account's default environment label for its
-   *  unlabelled resources. Object: the account; `before` / `after` carry
-   *  `default_env` (a label or null). */
+  /** History, before labels (migration 0048): the owner set or cleared the account's
+   *  default environment. Object: the account; `before` / `after` carry `default_env`. */
   | 'account-default-env-set'
+  /** The owner created, changed or deleted a user label of the account (spec §0 User
+   *  label). Object: the account; `before` / `after` carry `label` (`name`, `level`,
+   *  `pattern`, `items`), `null` on the side where it did not exist. */
+  | 'account-label-changed'
+  /** The owner wrote or deleted a "Never in the same mission" rule of the account
+   *  (spec §0 Rule). Object: the account; `before` / `after` carry `rule` (`labels`),
+   *  `null` on the side where it did not exist; `after.breaks` lists the missions the
+   *  new rule breaks, which the owner was shown and confirmed. */
+  | 'account-rule-changed'
   /** The owner changed the account's settings (ADR
    *  account-settings-live-outside-the-key). Object: the account; `before` /
    *  `after` carry `settings`, the whole record (never a secret). */
@@ -189,20 +197,15 @@ export type AdminAct =
    *  `created-by-the-mission` — the mission created them through a creating call
    *  and reaches them at once (ADR created-resources-join-the-mission); the actor is
    *  the human behind the call's key, `after` carries `account_id`, `tool`,
-   *  `refs`, `resource_set_ids` and `added_to_selection` (the refs written now; one
+   *  `refs`, `holding_ids` and `added_to_selection` (the refs written now; one
    *  already in a set is not). Object: the mission. */
   | 'mission-resources-added'
-  /** A resource joined a resource set with future on after issuance (ADR
-   *  resource-set-is-one-environment-with-optional-future-resources): it appeared on the
-   *  account (`after.reason` `discovered`) or was relabelled into the set's
-   *  environment (`relabelled`). `after` carries `account_id`, `resource_set_id`,
-   *  `refs`, `reason`. The actor is the human whose act caused it (an owner's relabel or
-   *  refresh, a creator's "check now"), or `DISCOVERY_ACTOR_ID`. Object: the mission. */
+  /** History, before labels (migration 0048): a resource joined a set with future on
+   *  after issuance. Nothing writes it since: a held label is matched at call time.
+   *  `after` carries `account_id`, `holding_id`, `refs`, `reason`. Object: the mission. */
   | 'mission-resource-joined'
-  /** A resource left a resource set because its environment is no longer the set's (a
-   *  relabel, or a change of the account's default environment); it may join the set
-   *  of its new environment in the same act (`mission-resource-joined`). Same `after`
-   *  as `mission-resource-joined`. Object: the mission. */
+  /** History, before labels (migration 0048): a resource left a set whose environment it
+   *  no longer carried. Same `after` as `mission-resource-joined`. Object: the mission. */
   | 'mission-resource-left'
   | 'permission-requested'
   | 'limits-changed'
@@ -394,8 +397,8 @@ export const SCHEDULE_ACTOR_LABEL = 'The gateway’s schedule';
 
 /**
  * The `user_id` of entries the gateway's own discovery writes: the hourly discovery of
- * the accounts a mission's future resources depend on, and the discovery after a
- * creating call (ADR resource-set-is-one-environment-with-optional-future-resources).
+ * the accounts whose labels a mission holds now and later, and the discovery after a
+ * creating call (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths).
  */
 export const DISCOVERY_ACTOR_ID = 'discovery';
 

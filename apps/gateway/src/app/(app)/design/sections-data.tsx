@@ -513,7 +513,7 @@ export function PermissionSections() {
                 <PermissionRow
                   label="Apply a migration"
                   tag={<EnvTag env="staging" />}
-                  id="supabase[staging].migration-write"
+                  id="supabase.migration-write"
                   row={2}
                   rowReason="personal-data"
                   perDay={500}

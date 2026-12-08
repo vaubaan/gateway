@@ -40,19 +40,19 @@ function inSet(overrides: Partial<DecideInput>): DecideInput {
 describe('combineSetDecisions', () => {
   it('charges every set and keeps each line’s remaining budget', () => {
     const combined = combineSetDecisions([
-      { resource_set_id: 's1', outcome: decide(inSet({})) },
+      { holding_id: 's1', outcome: decide(inSet({})) },
       {
-        resource_set_id: 's2',
+        holding_id: 's2',
         outcome: decide(inSet({ counters: new Map([[READ, 8]]) })),
       },
     ]);
     expect(combined).toMatchObject({
       kind: 'allow',
       decrements: [
-        { resource_set_id: 's1', risk_id: READ },
-        { resource_set_id: 's1', risk_id: WRITE },
-        { resource_set_id: 's2', risk_id: READ },
-        { resource_set_id: 's2', risk_id: WRITE },
+        { holding_id: 's1', risk_id: READ },
+        { holding_id: 's1', risk_id: WRITE },
+        { holding_id: 's2', risk_id: READ },
+        { holding_id: 's2', risk_id: WRITE },
       ],
       remaining: { [`s1::${READ}`]: 9, [`s2::${READ}`]: 1, [`s2::${WRITE}`]: 9 },
     });
@@ -69,13 +69,13 @@ describe('combineSetDecisions', () => {
     );
     const spent = decide(inSet({ counters: new Map([[WRITE, 10]]) }));
     const combined = combineSetDecisions([
-      { resource_set_id: 's1', outcome: gated },
-      { resource_set_id: 's2', outcome: spent },
+      { holding_id: 's1', outcome: gated },
+      { holding_id: 's2', outcome: spent },
     ]);
     expect(combined).toMatchObject({
       kind: 'refuse',
       code: 'budget-exhausted',
-      resource_set_id: 's2',
+      holding_id: 's2',
     });
   });
 
@@ -100,15 +100,15 @@ describe('combineSetDecisions', () => {
         }),
       );
     const combined = combineSetDecisions([
-      { resource_set_id: 's1', outcome: gate(READ) },
-      { resource_set_id: 's2', outcome: gate(WRITE) },
+      { holding_id: 's1', outcome: gate(READ) },
+      { holding_id: 's2', outcome: gate(WRITE) },
     ]);
     expect(combined).toMatchObject({
       kind: 'refuse',
       code: 'approval-required',
       gated_lines: [
-        { resource_set_id: 's1', risk_id: READ },
-        { resource_set_id: 's2', risk_id: WRITE },
+        { holding_id: 's1', risk_id: READ },
+        { holding_id: 's2', risk_id: WRITE },
       ],
     });
     expect(combined.kind === 'refuse' && combined.details).toMatchObject({

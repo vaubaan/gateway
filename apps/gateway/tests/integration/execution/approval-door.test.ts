@@ -70,7 +70,7 @@ async function openRig(): Promise<Rig> {
     credential: serializeSecret({ kind: 'api-key', fields: { token: PAT }, metadata: {} }),
   });
   await store.accounts.syncDiscoveredResources(github.id, [
-    { ref: 'acme/app', displayName: 'acme/app', env: null },
+    { ref: 'acme/app', displayName: 'acme/app', serviceLabel: null },
   ]);
   const issued = await missions.service.issue(instance.ada, {
     name: 'Develop acme/app',

@@ -26,17 +26,16 @@ const SNAPSHOT: MissionSnapshot = {
       account_id: acme.id,
       service: 'acme',
       display_name: acme.display_name,
-      resource_sets: [
+      holdings: [
         {
           key: 'set-1',
           id: 'set-1',
           position: 1,
           resource_ids: ['res-app-staging'],
-          future: false,
-          env: 'staging',
+          label: null,
           policy: [
             {
-              resource_set_id: 'set-1',
+              holding_id: 'set-1',
               risk_id: 'acme.read',
               quota: 10,
               rate_limit: { max: 10, window_seconds: 60 },
@@ -77,14 +76,13 @@ describe('the mission screen in edit mode', () => {
           account_id: 'conn-lost',
           service: 'lost',
           display_name: 'Lost',
-          resource_sets: [
+          holdings: [
             {
               key: 'set-lost',
               id: 'set-lost',
               position: 1,
               resource_ids: [],
-              future: false,
-              env: null,
+              label: null,
               policy: [],
             },
           ],
@@ -113,16 +111,14 @@ describe('the mission screen in edit mode — opened by "Raise"', () => {
       accounts: [
         {
           ...SNAPSHOT.accounts[0]!,
-          resource_sets: [
-            { ...SNAPSHOT.accounts[0]!.resource_sets[0]!, trust_levels: { read: 'careful' } },
-          ],
+          holdings: [{ ...SNAPSHOT.accounts[0]!.holdings[0]!, trust_levels: { read: 'careful' } }],
         },
       ],
     };
     const start = initialEditState(context, snapshot);
     const { state, replaced } = raisedEditState(context, start, {
       accountId: acme.id,
-      resourceSetId: 'set-1',
+      holdingId: 'set-1',
       macroActionId: 'read',
       to: 'trusting',
     });
@@ -138,7 +134,7 @@ describe('the mission screen in edit mode — opened by "Raise"', () => {
 
     const elsewhere = raisedEditState(context, start, {
       accountId: acme.id,
-      resourceSetId: 'not-a-set',
+      holdingId: 'not-a-set',
       macroActionId: 'read',
       to: 'trusting',
     });

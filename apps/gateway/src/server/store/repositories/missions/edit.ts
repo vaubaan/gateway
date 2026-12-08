@@ -4,7 +4,7 @@ import type {
   Iso,
   MissionPolicyEntry,
   MissionPolicyLineInput,
-  MissionResourceSetRecord,
+  MissionHoldingRecord,
   NewEvent,
 } from '../../types.ts';
 import { nowIso, type RepoContext } from '../context.ts';
@@ -45,29 +45,28 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
        closed_at = CASE WHEN status = 'expired' THEN NULL ELSE closed_at END
      WHERE id = ?`,
   );
-  const updateSetStmt = db.prepare<[number, number, string | null, string | null, string]>(
-    `UPDATE mission_resource_sets SET position = ?, future = ?, env = ?,
-       trust_levels_json = ? WHERE id = ?`,
+  const updateSetStmt = db.prepare<[number, string | null, string | null, string]>(
+    `UPDATE mission_holdings SET position = ?, label_id = ?, trust_levels_json = ? WHERE id = ?`,
   );
-  const deleteSetStmt = db.prepare<[string]>('DELETE FROM mission_resource_sets WHERE id = ?');
+  const deleteSetStmt = db.prepare<[string]>('DELETE FROM mission_holdings WHERE id = ?');
   // A trust level an edit changes restarts the count of its raise proposal (§4.7).
   const levelChangedStmt = db.prepare<[string, string, string, string]>(
-    `INSERT INTO mission_trust_marks (mission_id, resource_set_id, macro_action_id, level_changed_at)
+    `INSERT INTO mission_trust_marks (mission_id, holding_id, macro_action_id, level_changed_at)
      VALUES (?, ?, ?, ?)
-     ON CONFLICT (resource_set_id, macro_action_id) DO UPDATE SET level_changed_at = excluded.level_changed_at`,
+     ON CONFLICT (holding_id, macro_action_id) DO UPDATE SET level_changed_at = excluded.level_changed_at`,
   );
   const deleteAccountStmt = db.prepare<[string, string]>(
     'DELETE FROM mission_accounts WHERE mission_id = ? AND account_id = ?',
   );
   const moveResourceStmt = db.prepare<[string, string, string]>(
-    'UPDATE mission_resources SET resource_set_id = ? WHERE mission_id = ? AND resource_id = ?',
+    'UPDATE mission_resources SET holding_id = ? WHERE mission_id = ? AND resource_id = ?',
   );
   const deleteLineStmt = db.prepare<[string, string]>(
-    'DELETE FROM mission_policy WHERE resource_set_id = ? AND risk_id = ?',
+    'DELETE FROM mission_policy WHERE holding_id = ? AND risk_id = ?',
   );
   const updateLineStmt = db.prepare<[number, number, number, string, string, string]>(
     `UPDATE mission_policy SET quota = ?, rate_limit = ?, rate_window_seconds = ?, gate = ?
-     WHERE resource_set_id = ? AND risk_id = ?`,
+     WHERE holding_id = ? AND risk_id = ?`,
   );
   const openRequestsStmt = db.prepare<
     [string],
@@ -128,7 +127,7 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
       record({
         kind: 'request',
         riskId: row.risk_id,
-        resourceSetId: lines[0]?.resourceSetId ?? null,
+        holdingId: lines[0]?.holdingId ?? null,
         details: {
           request_id: row.id,
           request_kind: row.kind === 'claim' ? 'claim' : 'approval',
@@ -162,12 +161,12 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
           ...raw,
           accounts: resolved.map((c, i): CheckedAccountInput => {
             const given = raw.accounts[i];
-            const flat = given !== undefined && !('resourceSets' in given);
+            const flat = given !== undefined && !('holdings' in given);
             const stored = before.accounts.find((b) => b.accountId === c.accountId);
-            const [only] = stored?.resourceSets ?? [];
-            const [set] = c.resourceSets;
-            return flat && only && set && stored?.resourceSets.length === 1
-              ? { ...c, resourceSets: [{ ...set, id: only.id }] }
+            const [only] = stored?.holdings ?? [];
+            const [set] = c.holdings;
+            return flat && only && set && stored?.holdings.length === 1
+              ? { ...c, holdings: [{ ...set, id: only.id }] }
               : c;
           }),
         };
@@ -187,12 +186,12 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
         }
 
         // ── Which set is which: a stored id on the same account keeps its set. ──
-        const stored = new Map<string, { accountId: string; set: MissionResourceSetRecord }>();
+        const stored = new Map<string, { accountId: string; set: MissionHoldingRecord }>();
         for (const c of before.accounts) {
-          for (const set of c.resourceSets) stored.set(set.id, { accountId: c.accountId, set });
+          for (const set of c.holdings) stored.set(set.id, { accountId: c.accountId, set });
         }
         const planned: PlannedSet[] = input.accounts.flatMap((c) =>
-          c.resourceSets.map((set, index): PlannedSet => {
+          c.holdings.map((set, index): PlannedSet => {
             const kept = set.id !== undefined && stored.get(set.id)?.accountId === c.accountId;
             return {
               id: kept && set.id !== undefined ? set.id : ctx.newId(),
@@ -217,19 +216,19 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
         const linesAfter = new Map<string, MissionPolicyEntry>();
         for (const set of planned) {
           for (const line of set.input.policy) {
-            const entry: MissionPolicyEntry = { ...line, resourceSetId: set.id };
+            const entry: MissionPolicyEntry = { ...line, holdingId: set.id };
             linesAfter.set(lineKey(entry), entry);
           }
         }
         const removed = before.policy.filter((p) => !linesAfter.has(lineKey(p)));
         for (const p of removed) {
-          deleteLineStmt.run(p.resourceSetId, p.riskId);
+          deleteLineStmt.run(p.holdingId, p.riskId);
           // An approval must not survive the removal and re-addition of its risk.
           retireApprovalsStmt.run(now, id, p.riskId, p.riskId);
           record({
             kind: 'permission-removed',
             riskId: p.riskId,
-            resourceSetId: p.resourceSetId,
+            holdingId: p.holdingId,
             actorUserId,
             details: lineDetails(p),
           });
@@ -250,8 +249,7 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
             id,
             set.accountId,
             set.position,
-            set.input.future ? 1 : 0,
-            set.input.env,
+            set.input.labelId,
             trustLevelsJsonOf(set.input),
           );
         }
@@ -263,7 +261,7 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
         const placedBefore = new Map<string, string>();
         for (const c of before.accounts) {
           if (!nextAccounts.has(c.accountId)) continue;
-          for (const set of c.resourceSets) {
+          for (const set of c.holdings) {
             for (const resourceId of set.resourceIds) placedBefore.set(resourceId, set.id);
           }
         }
@@ -289,17 +287,10 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
           if (
             !was ||
             was.position !== set.position ||
-            was.future !== set.input.future ||
-            was.env !== set.input.env ||
+            was.label !== (set.input.label ?? null) ||
             trustLevelsJsonOf(was) !== trustLevels
           ) {
-            updateSetStmt.run(
-              set.position,
-              set.input.future ? 1 : 0,
-              set.input.env,
-              trustLevels,
-              set.id,
-            );
+            updateSetStmt.run(set.position, set.input.labelId, trustLevels, set.id);
           }
           if (was) {
             const before = was.trustLevels ?? {};
@@ -316,11 +307,11 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
         for (const [key, p] of linesAfter) {
           const old = linesBefore.get(key);
           if (!old) {
-            writeLine(id, p.resourceSetId, p);
+            writeLine(id, p.holdingId, p);
             record({
               kind: 'permission-added',
               riskId: p.riskId,
-              resourceSetId: p.resourceSetId,
+              holdingId: p.holdingId,
               actorUserId,
               details: lineDetails(p),
             });
@@ -333,7 +324,7 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
             p.rateLimit,
             p.rateWindowSeconds,
             p.gate,
-            p.resourceSetId,
+            p.holdingId,
             p.riskId,
           );
           if (limitsMove) {
@@ -341,7 +332,7 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
             record({
               kind: 'limits-changed',
               riskId: p.riskId,
-              resourceSetId: p.resourceSetId,
+              holdingId: p.holdingId,
               actorUserId,
               details: {
                 quota: p.quota,
@@ -361,7 +352,7 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
             record({
               kind: 'gate-changed',
               riskId: p.riskId,
-              resourceSetId: p.resourceSetId,
+              holdingId: p.holdingId,
               actorUserId,
               details: { gate: p.gate, gate_before: old.gate },
             });

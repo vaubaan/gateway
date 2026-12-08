@@ -204,13 +204,13 @@ export function decide(input: DecideInput): BudgetOutcome {
 
 /** One line of the policy a call is charged on: a risk in one resource set. */
 export interface BudgetLine {
-  readonly resource_set_id: string;
+  readonly holding_id: string;
   readonly risk_id: RiskId;
 }
 
 /** The decision of one candidate set: `decide()` over that set's lines. */
 export interface SetDecision {
-  readonly resource_set_id: string;
+  readonly holding_id: string;
   readonly outcome: BudgetOutcome;
 }
 
@@ -226,7 +226,7 @@ export interface AllowAcrossSets {
 
 /** A refusal of one set, with the set that caused it; an approval names every gated line. */
 export type RefuseAcrossSets = Refuse & {
-  readonly resource_set_id: string;
+  readonly holding_id: string;
   /** For `approval-required`: the gated line of each set whose gate asks now. */
   readonly gated_lines: readonly BudgetLine[];
 };
@@ -252,14 +252,14 @@ export function combineSetDecisions(decisions: readonly SetDecision[]): BudgetOu
     throw new BudgetInvariantError('a call is charged on at least one resource set');
   }
   const gatedLines: BudgetLine[] = [];
-  for (const { resource_set_id, outcome } of decisions) {
+  for (const { holding_id, outcome } of decisions) {
     const gated =
       outcome.kind === 'allow'
         ? outcome.approvals_to_consume.map((a) => a.risk_id)
         : outcome.code === 'approval-required'
           ? outcome.details.gated_risks
           : [];
-    for (const risk_id of gated) gatedLines.push({ resource_set_id, risk_id });
+    for (const risk_id of gated) gatedLines.push({ holding_id, risk_id });
   }
   for (const code of REFUSAL_ORDER) {
     const refused = decisions.find(
@@ -275,20 +275,20 @@ export function combineSetDecisions(decisions: readonly SetDecision[]): BudgetOu
           ...outcome.details,
           gated_risks: distinctRisks(gatedLines.map((line) => line.risk_id)),
         },
-        resource_set_id: refused.resource_set_id,
+        holding_id: refused.holding_id,
         gated_lines: gatedLines,
       };
     }
-    return { ...outcome, resource_set_id: refused.resource_set_id, gated_lines: [] };
+    return { ...outcome, holding_id: refused.holding_id, gated_lines: [] };
   }
   const decrements: BudgetLine[] = [];
   const remaining: Record<PolicyLineKey, number> = {};
   const approvals = new Map<string, ApprovalToConsume>();
-  for (const { resource_set_id, outcome } of decisions) {
+  for (const { holding_id, outcome } of decisions) {
     if (outcome.kind !== 'allow') continue;
-    for (const risk_id of outcome.decrements) decrements.push({ resource_set_id, risk_id });
+    for (const risk_id of outcome.decrements) decrements.push({ holding_id, risk_id });
     for (const [risk_id, left] of Object.entries(outcome.remaining)) {
-      remaining[policyLineKey(resource_set_id, risk_id)] = left;
+      remaining[policyLineKey(holding_id, risk_id)] = left;
     }
     for (const approval of outcome.approvals_to_consume) {
       if (!approvals.has(approval.approval_id)) approvals.set(approval.approval_id, approval);

@@ -131,8 +131,8 @@ export const MISSION_WORDS = {
   notServing: 'No key can be made now: the mission does not serve calls.',
   /** An account a mission was given whole (resource scope `account`). */
   wholeAccount: 'the whole account, including resources found later',
-  /** A set with future on (ADR resource-set-is-one-environment-with-optional-future-resources). */
-  futureResources: 'resources found later in the same environment',
+  /** A holding of a label, now and later (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths). */
+  futureResources: 'items given the same label later',
   /** After a resource the mission created itself (ADR created-resources-join-the-mission). */
   createdByMission: 'created by this mission',
   peopleLater: 'Just you for now; teammates and machine keys are added after creating.',
@@ -284,11 +284,14 @@ export function listed(items: readonly string[], max = 4): string {
  * "the account itself, no resource", or — for an account given whole — that later
  * resources join the ones known now.
  */
-export function reachedOnAccount(names: readonly string[], future: boolean, max = 3): string {
-  if (future) {
-    return names.length === 0
-      ? `${MISSION_WORDS.futureResources} (none known yet)`
-      : `${listed(names, max)}, and ${MISSION_WORDS.futureResources}`;
+export function reachedOnAccount(
+  names: readonly string[],
+  labels: readonly string[],
+  max = 3,
+): string {
+  if (labels.length > 0) {
+    const held = `everything labelled ${labels.map((l) => `“${l}”`).join(' or ')}`;
+    return names.length === 0 ? `${held} (none yet)` : `${listed(names, max)} — ${held}`;
   }
   return names.length === 0 ? 'the account itself, no resource' : listed(names, max);
 }

@@ -169,27 +169,25 @@ describe('mission screen — the draft', () => {
     const prod = setActionLevel(acme, card(['res-app-prod'], 'prod', 'b'), 'read', 'trusting');
     const draft = draftOf(context, withCards(staging, prod), NOW);
     expect(draft.accounts).toHaveLength(1);
-    const sets = draft.accounts[0]?.resource_sets ?? [];
+    const sets = draft.accounts[0]?.holdings ?? [];
     expect(sets.map((s) => s.resources)).toEqual([
       { scope: 'selected', resource_ids: ['res-app-staging'] },
       { scope: 'selected', resource_ids: ['res-app-prod'] },
     ]);
-    expect(sets.map((s) => s.future ?? false)).toEqual([true, false]);
-    // The environment is said only by a card without resources.
-    expect(sets.every((s) => s.env === undefined)).toBe(true);
+    // "Future" on a labelled group: the card holds that label, now and later.
+    expect(sets.map((s) => s.label ?? null)).toEqual(['staging', null]);
     expect(sets[1]?.trust_levels).toEqual({ read: 'trusting' });
     const preview = previewDraft({ accounts: context, now: NOW }, draft);
     expect(preview.ok).toBe(true);
-    expect(preview.resolved[0]?.resource_sets.map((s) => s.env)).toEqual(['staging', 'prod']);
+    expect(preview.resolved[0]?.holdings.map((s) => s.label)).toEqual(['staging', null]);
   });
 
-  it('names the environment of a card of future resources only', () => {
+  it('a card of future resources only holds the label of its group', () => {
     const future = setActionLevel(acme, card([], 'prod', 'a', true), 'read', 'careful');
-    const set = draftOf(context, withCards(future), NOW).accounts[0]?.resource_sets?.[0];
+    const set = draftOf(context, withCards(future), NOW).accounts[0]?.holdings?.[0];
     expect(set).toMatchObject({
       resources: { scope: 'selected', resource_ids: [] },
-      future: true,
-      env: 'prod',
+      label: 'prod',
     });
   });
 
@@ -202,7 +200,7 @@ describe('mission screen — the draft', () => {
       'careful',
     );
     const draft = draftOf([bare], withCards(c), NOW);
-    expect(draft.accounts[0]?.resource_sets?.[0]?.resources).toEqual({ scope: 'all' });
+    expect(draft.accounts[0]?.holdings?.[0]?.resources).toEqual({ scope: 'all' });
     expect(previewDraft({ accounts: [bare], now: NOW }, draft).ok).toBe(true);
   });
 
@@ -248,12 +246,11 @@ describe('mission screen — loading a mission', () => {
     const state = loadResolved(context, initialFormState(), [
       {
         account_id: acme.id,
-        resource_sets: [
+        holdings: [
           {
             id: 'set-1',
             resources: { scope: 'selected', resource_ids: ['res-app-staging'] },
-            future: true,
-            env: 'staging',
+            label: 'staging',
             everything_i_hold: false,
             policy: [line('acme.read')],
             trust_levels: { read: 'careful' },
@@ -291,15 +288,9 @@ describe('mission screen — what stands in the way, in words', () => {
     expect(issueSentence({ code: 'name-missing', message: '' }, context)).toBe(
       'Give the mission a name.',
     );
-    expect(issueSentence({ code: 'resource-set-mixed-env', message: '', ...at }, context)).toBe(
-      'Acme · Acme main: a card holds the resources of one environment. Split it.',
-    );
     expect(
-      issueSentence(
-        { code: 'resource-unlabelled', message: '', resource_refs: ['scratch'], ...at },
-        context,
-      ),
-    ).toContain('scratch has no environment label');
+      issueSentence({ code: 'rule-broken', message: 'As the rule says.', ...at }, context),
+    ).toBe('As the rule says.');
     expect(issueSentence({ code: 'resource-sets-overlap', message: '', ...at }, context)).toContain(
       'in two cards',
     );

@@ -51,13 +51,13 @@ export class MissionTrustRaises {
   async snoozeTrustRaise(
     user: Subject,
     missionId: string,
-    target: { readonly resource_set_id: string; readonly macro_action_id: string },
+    target: { readonly holding_id: string; readonly macro_action_id: string },
   ): Promise<{ readonly ok: true } | null> {
     const mission = await this.lookups.ownMission(user, missionId);
     if (!mission) return null;
     const done = await this.deps.store.missions.snoozeTrustRaise(
       mission.id,
-      target.resource_set_id,
+      target.holding_id,
       target.macro_action_id,
     );
     return done ? { ok: true } : null;
@@ -71,7 +71,7 @@ export class MissionTrustRaises {
   async trustRaiseOffer(
     user: Subject,
     missionId: string,
-    target: { readonly resource_set_id: string; readonly macro_action_id: string },
+    target: { readonly holding_id: string; readonly macro_action_id: string },
   ): Promise<TrustRaiseOffer | null> {
     const inspected = await this.lookups.ownInspected(user, missionId);
     if (!inspected || inspected.orphan) return null;
@@ -79,9 +79,7 @@ export class MissionTrustRaises {
     const offers = await this.trustRaisesOf(inspected.mission);
     return (
       offers.find(
-        (o) =>
-          o.resource_set_id === target.resource_set_id &&
-          o.macro_action_id === target.macro_action_id,
+        (o) => o.holding_id === target.holding_id && o.macro_action_id === target.macro_action_id,
       ) ?? null
     );
   }

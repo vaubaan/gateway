@@ -59,10 +59,10 @@ export function createPermissionRequests(ctx: RepoContext) {
         expires,
       );
       const line = db.prepare(
-        `INSERT INTO permission_refusal_lines (refusal_id, resource_set_id, risk_id)
+        `INSERT INTO permission_refusal_lines (refusal_id, holding_id, risk_id)
          VALUES (?, ?, ?) ON CONFLICT DO NOTHING`,
       );
-      for (const l of input.lines) line.run(id, l.resourceSetId, l.riskId);
+      for (const l of input.lines) line.run(id, l.holdingId, l.riskId);
       return id;
     },
     async permissionDetails(requestId: string): Promise<PermissionRequestDetails | null> {
@@ -92,12 +92,12 @@ export function createPermissionRequests(ctx: RepoContext) {
         if (row.request_id) return { ok: true, requestId: row.request_id, created: false };
         if (row.expires_at <= now) return { ok: false, reason: 'invalid-refusal' };
         const lines: RequestLine[] = db
-          .prepare<[string], { resource_set_id: string; risk_id: string }>(
-            `SELECT resource_set_id, risk_id FROM permission_refusal_lines
-             WHERE refusal_id = ? ORDER BY resource_set_id, risk_id`,
+          .prepare<[string], { holding_id: string; risk_id: string }>(
+            `SELECT holding_id, risk_id FROM permission_refusal_lines
+             WHERE refusal_id = ? ORDER BY holding_id, risk_id`,
           )
           .all(row.id)
-          .map((l) => ({ resourceSetId: l.resource_set_id, riskId: l.risk_id }));
+          .map((l) => ({ holdingId: l.holding_id, riskId: l.risk_id }));
         // What makes two refusals the same ask: their lines (sets and risks), else their risks.
         const riskSet = lines.length > 0 ? setRisksJsonOf(lines) : row.risk_ids_json;
         const existing = db
@@ -146,7 +146,7 @@ export function createPermissionRequests(ctx: RepoContext) {
               {
                 kind: 'request',
                 riskId: first,
-                resourceSetId: request.lines[0]?.resourceSetId ?? null,
+                holdingId: request.lines[0]?.holdingId ?? null,
                 details: {
                   request_id: requestId,
                   request_kind: 'permission',

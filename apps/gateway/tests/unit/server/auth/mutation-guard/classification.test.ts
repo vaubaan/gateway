@@ -24,6 +24,13 @@ import {
   type Rig,
 } from './support';
 
+/** A route file's source split in two: its mutating exports, and its `GET` / `HEAD` ones. */
+function byMethod(source: string): [string, string] {
+  const parts = source.split(/(?=export (?:async function|const) [A-Z]+\b)/);
+  const isRead = (part: string) => /^export (?:async function|const) (?:GET|HEAD)\b/.test(part);
+  return [parts.filter((part) => !isRead(part)).join(''), parts.filter(isRead).join('')];
+}
+
 describe('the mutation guard covers every mutating handler', () => {
   // Read only: the names of the handlers the composition root exposes.
   let rig: Rig;
@@ -57,10 +64,15 @@ describe('the mutation guard covers every mutating handler', () => {
   it.each(MUTATING_ROUTES.filter((route) => !SETUP_ROUTES.includes(route.name)))(
     '$name delegates to a guarded mutation only',
     ({ source }) => {
-      const delegations = [...source.matchAll(DELEGATION)]
+      // A `GET` beside the mutating methods (an account's labels) delegates to a read.
+      const [mutating, reading] = byMethod(source);
+      const delegations = [...mutating.matchAll(DELEGATION)]
         .map((match) => match[1] ?? '')
         .filter((delegation) => !BEARER_DOORS.test(delegation));
       for (const delegation of delegations) expect(Object.keys(MUTATIONS)).toContain(delegation);
+      for (const [, read] of reading.matchAll(DELEGATION)) {
+        expect(Object.keys(READS)).toContain(read);
+      }
       if (delegations.length === 0) {
         // A bearer door, or the retired management door, which answers 404 to anyone.
         expect(source).toMatch(

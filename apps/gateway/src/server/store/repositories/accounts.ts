@@ -12,8 +12,13 @@ import type {
   Principal,
   ServiceGrantOutcome,
 } from '../types.ts';
-import { SERVICE_GRANT_OUTCOMES, RESOURCE_ENV_SOURCES } from '../types.ts';
-import { effectiveResourceEnv } from '../resource-env.ts';
+import { SERVICE_GRANT_OUTCOMES } from '../types.ts';
+import {
+  labelsOfItem,
+  serviceLabelOfItem,
+  type LabelDefinition,
+} from '../../../lib/labels/labels.ts';
+import { createLabelReads } from './labels.ts';
 import { toIso } from '../clock.ts';
 import {
   nowIso,
@@ -110,19 +115,13 @@ export interface AccountsRepo {
    */
   listOwnerless(): Promise<AccountRecord[]>;
   setMetadata(id: string, metadata: Record<string, unknown> | null): Promise<AccountRecord>;
-  /**
-   * The owner's default environment label for the account's unlabelled resources;
-   * `null` removes it. The caller validates the label against the catalog.
-   */
-  setDefaultEnv(id: string, env: string | null): Promise<AccountRecord>;
   /** The owner's settings of the account, whole (`{}` clears them). */
   setSettings(id: string, settings: Readonly<Record<string, string>>): Promise<AccountRecord>;
   /** The owner's rename; the caller cleans the name (`cleanName`). */
   setDisplayName(id: string, displayName: string): Promise<AccountRecord>;
-  /** Every resource, each with its effective label (`effectiveResourceEnv`). */
+  /** Every resource, each with the labels it carries now (`labelsOfItem`). */
   listResources(accountId: string): Promise<AccountResourceRecord[]>;
   getResource(id: string): Promise<AccountResourceRecord | null>;
-  setResourceEnv(resourceId: string, env: string | null): Promise<AccountResourceRecord>;
 
   /**
    * Reconnection by an owner: new credential, status `active`. Only an `active` or an
@@ -163,11 +162,13 @@ export interface AccountsRepo {
   /**
    * Discovery merge (spec §0 "Resource"): service facts are refreshed, owner edits are
    * kept, nothing is deleted.
-   *  - a new ref is inserted; an `env` the plugin returns marks the label `plugin`-set;
-   *  - a known ref keeps its id, its owner label, its owner metadata, its `hidden` flag once
+   *  - a new ref is inserted;
+   *  - a known ref keeps its id, its user labels, its owner metadata, its `hidden` flag once
    *    the owner hid or showed it (else `hidden` follows the plugin's hint) and its display
    *    name once the owner renamed it; the discovered metadata replaces the
-   *    previous service facts; a plugin-set `env` always follows the plugin;
+   *    previous service facts;
+   *  - the service label discovery gives (`serviceLabel`, a service label of the account
+   *    read at discovery) replaces the one the item had; another name is ignored;
    *  - a ref the discovery no longer returns is marked stale (`staleSince`), unless it
    *    was first seen less than `FRESH_RESOURCE_STALE_GRACE_MS` ago; a stale ref that
    *    comes back is cleared (and counts as first seen again).
@@ -181,8 +182,8 @@ export interface AccountsRepo {
    * created-resources-join-the-mission): each ref is inserted, or — known already — has its
    * stale flag cleared and its service facts merged over the ones it had (the next
    * discovery replaces them whole). Owner edits are kept as by `syncDiscoveredResources`;
-   * no other row is touched, nothing is marked stale. A new row carries no label of its
-   * own unless the plugin set one, so it reads the account's default environment.
+   * no other row is touched, nothing is marked stale. A new row carries the service label
+   * the answer gives, and every user label whose pattern it matches.
    * Returns the rows of the given refs, in the given order.
    */
   upsertDiscoveredResources(
@@ -217,25 +218,17 @@ interface AccountRow {
   updated_at: string;
   revoked_at: string | null;
   service_grant: string | null;
-  default_env: string | null;
   settings_json: string | null;
-}
-
-/** A resource read with its account's default label (`RESOURCE_READ`). */
-interface ResourceReadRow extends ResourceRow {
-  default_env: string | null;
 }
 
 interface ResourceRow {
   id: string;
   account_id: string;
   ref: string;
-  env: string | null;
   display_name: string;
   discovered_at: string;
   metadata_json: string | null;
   owner_metadata_json: string | null;
-  env_source: string;
   display_name_edited: number;
   hidden: number;
   hidden_edited: number;
@@ -250,18 +243,10 @@ function isHostRecord(record: { readonly metadata?: Record<string, unknown> | nu
 
 const COLUMNS = `id, service, owner_kind, owner_user_id, owner_group_id, display_name, status,
   key_version, credential_expires_at, metadata_json, created_at, updated_at, revoked_at,
-  service_grant, default_env, settings_json`;
-const RESOURCE_COLUMNS = `id, account_id, ref, env, display_name, discovered_at, metadata_json,
-  owner_metadata_json, env_source, display_name_edited, hidden, hidden_edited, stale_since,
+  service_grant, settings_json`;
+const RESOURCE_COLUMNS = `id, account_id, ref, display_name, discovered_at, metadata_json,
+  owner_metadata_json, display_name_edited, hidden, hidden_edited, stale_since,
   first_seen_at`;
-/**
- * Every read that becomes a `AccountResourceRecord` goes through this join, so the
- * effective label (own label, else the account's default) is computed in one place.
- */
-const RESOURCE_READ = `SELECT r.id, r.account_id, r.ref, r.env, r.display_name, r.discovered_at,
-  r.metadata_json, r.owner_metadata_json, r.env_source, r.display_name_edited, r.hidden,
-  r.hidden_edited, r.stale_since, r.first_seen_at, c.default_env
-  FROM account_resources r JOIN accounts c ON c.id = r.account_id`;
 
 /** Every status of the schema's `CHECK`; a status added to the union fails to compile here. */
 const ACCOUNT_STATUSES = Object.keys({
@@ -296,32 +281,32 @@ function toRecord(row: AccountRow): AccountRecord {
       row.service_grant === null
         ? null
         : parseEnum(SERVICE_GRANT_OUTCOMES, row.service_grant, 'accounts.service_grant'),
-    defaultEnv: row.default_env,
     settings: parseStringRecord(row.settings_json, 'accounts.settings_json'),
   };
 }
 
-function resourceToRecord(row: ResourceReadRow): AccountResourceRecord {
+/**
+ * Every read that becomes an `AccountResourceRecord` goes through here, so the labels an
+ * item carries (by hand, by discovery, by pattern) are computed in one place.
+ */
+function resourceToRecord(
+  row: ResourceRow,
+  labels: readonly LabelDefinition[],
+): AccountResourceRecord {
   const discovered = parseJsonObject(row.metadata_json, 'account_resources.metadata_json');
   const ownerMetadata = parseJsonObject(
     row.owner_metadata_json,
     'account_resources.owner_metadata_json',
   );
-  const { env, envSource } = effectiveResourceEnv(
-    {
-      env: row.env,
-      envSource: parseEnum(RESOURCE_ENV_SOURCES, row.env_source, 'account_resources.env_source'),
-    },
-    row.default_env,
-  );
+  const item = { id: row.id, ref: row.ref, displayName: row.display_name };
   return {
     id: row.id,
     accountId: row.account_id,
     ref: row.ref,
-    env,
+    labels: labelsOfItem(item, labels),
+    serviceLabel: serviceLabelOfItem(item, labels),
     displayName: row.display_name,
     discoveredAt: row.discovered_at,
-    envSource,
     metadata: discovered || ownerMetadata ? { ...discovered, ...ownerMetadata } : null,
     ownerMetadata,
     displayNameEdited: row.display_name_edited === 1,
@@ -369,21 +354,35 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
   const setMetadataStmt = db.prepare<[string | null, string, string]>(
     'UPDATE accounts SET metadata_json = ?, updated_at = ? WHERE id = ?',
   );
-  const resourcesOf = db.prepare<[string], ResourceReadRow>(
-    `${RESOURCE_READ} WHERE r.account_id = ? ORDER BY r.ref`,
+  const labelReads = createLabelReads(db);
+  const resourcesOf = db.prepare<[string], ResourceRow>(
+    `SELECT ${RESOURCE_COLUMNS} FROM account_resources WHERE account_id = ? ORDER BY ref`,
   );
-  const resourceById = db.prepare<[string], ResourceReadRow>(`${RESOURCE_READ} WHERE r.id = ?`);
-  const setDefaultEnvStmt = db.prepare<[string | null, string, string]>(
-    'UPDATE accounts SET default_env = ?, updated_at = ? WHERE id = ?',
+  const resourceById = db.prepare<[string], ResourceRow>(
+    `SELECT ${RESOURCE_COLUMNS} FROM account_resources WHERE id = ?`,
+  );
+  /** The rows of an account, labelled. */
+  const labelledResources = (accountId: string): AccountResourceRecord[] => {
+    const labels = labelReads.labelsOf(accountId);
+    return resourcesOf.all(accountId).map((row) => resourceToRecord(row, labels));
+  };
+  // The service label discovery gives an item: one at a time, among those read at discovery.
+  const dropDiscoveryLabels = db.prepare<[string]>(
+    `DELETE FROM account_label_items WHERE resource_id = ? AND label_id IN (
+       SELECT l.id FROM account_labels l JOIN account_resources r ON r.account_id = l.account_id
+       WHERE r.id = account_label_items.resource_id AND l.kind = 'service'
+         AND l.read_from = 'discovery')`,
+  );
+  const giveDiscoveryLabel = db.prepare<[string, string, string]>(
+    `INSERT OR IGNORE INTO account_label_items (label_id, resource_id)
+     SELECT id, ? FROM account_labels
+     WHERE account_id = ? AND name = ? AND kind = 'service' AND read_from = 'discovery'`,
   );
   const setSettingsStmt = db.prepare<[string | null, string, string]>(
     'UPDATE accounts SET settings_json = ?, updated_at = ? WHERE id = ?',
   );
   const setAccountNameStmt = db.prepare<[string, string, string]>(
     'UPDATE accounts SET display_name = ?, updated_at = ? WHERE id = ?',
-  );
-  const setEnv = db.prepare<[string | null, string]>(
-    "UPDATE account_resources SET env = ?, env_source = 'owner' WHERE id = ?",
   );
   const reconnectStmt = db.prepare<[Buffer, number, string | null, string, string, ...string[]]>(
     `UPDATE accounts SET credential_blob = ?, key_version = ?, credential_expires_at = ?,
@@ -445,21 +444,19 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
     `SELECT ${RESOURCE_COLUMNS} FROM account_resources WHERE account_id = ? AND ref = ?`,
   );
   const insertDiscovered = db.prepare<
-    [string, string, string, string | null, string, string, string | null, string, string, number]
+    [string, string, string, string, string, string | null, string, number]
   >(
-    `INSERT INTO account_resources (id, account_id, ref, env, display_name, discovered_at,
-       metadata_json, env_source, first_seen_at, hidden)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO account_resources (id, account_id, ref, display_name, discovered_at,
+       metadata_json, first_seen_at, hidden)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   // The plugin's hidden hint, on a row whose owner never hid nor showed it (migration 0034).
   const hintHidden = db.prepare<[number, string]>(
     'UPDATE account_resources SET hidden = ? WHERE id = ? AND hidden_edited = 0',
   );
   // A stale row that comes back counts as first seen again: the grace protects it anew.
-  const updateDiscovered = db.prepare<
-    [string | null, string, string, string, string | null, string, string]
-  >(
-    `UPDATE account_resources SET env = ?, env_source = ?, display_name = ?, discovered_at = ?,
+  const updateDiscovered = db.prepare<[string, string, string | null, string, string]>(
+    `UPDATE account_resources SET display_name = ?, discovered_at = ?,
        metadata_json = ?,
        first_seen_at = CASE WHEN stale_since IS NULL THEN first_seen_at ELSE ? END,
        stale_since = NULL
@@ -500,32 +497,34 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
     now: Iso,
     keepMetadata: boolean,
   ): void {
-    const pluginEnv = r.env ?? null;
     const existing = resourceByRef.get(accountId, r.ref);
+    const giveServiceLabel = (resourceId: string): void => {
+      // Absent (a creating call's answer that says nothing of it) keeps the one it had.
+      if (r.serviceLabel === undefined) return;
+      dropDiscoveryLabels.run(resourceId);
+      if (r.serviceLabel !== null) giveDiscoveryLabel.run(resourceId, accountId, r.serviceLabel);
+    };
     if (!existing) {
+      const id = ctx.newId();
       insertDiscovered.run(
-        ctx.newId(),
+        id,
         accountId,
         r.ref,
-        pluginEnv,
         r.displayName,
         now,
         toJson(r.metadata ?? null),
-        pluginEnv !== null ? 'plugin' : 'owner',
         now,
         r.hidden === true ? 1 : 0,
       );
+      giveServiceLabel(id);
       return;
     }
     const known = keepMetadata
       ? parseJsonObject(existing.metadata_json, 'account_resources.metadata_json')
       : null;
     const metadata = known ? { ...known, ...(r.metadata ?? {}) } : (r.metadata ?? null);
+    giveServiceLabel(existing.id);
     updateDiscovered.run(
-      // A label the plugin sets follows the plugin; otherwise the owner's label stays
-      // (and becomes editable again if the plugin used to set it).
-      pluginEnv ?? existing.env,
-      pluginEnv !== null ? 'plugin' : 'owner',
       existing.display_name_edited === 1 ? existing.display_name : r.displayName,
       now,
       toJson(metadata),
@@ -539,7 +538,7 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
   function requireResource(id: string): AccountResourceRecord {
     const row = resourceById.get(id);
     if (!row) throw new NotFoundError('account_resource', id);
-    return resourceToRecord(row);
+    return resourceToRecord(row, labelReads.labelsOf(row.account_id));
   }
 
   return {
@@ -633,11 +632,6 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
       if (result.changes === 0) throw new NotFoundError('account', id);
       return requireAccount(id);
     },
-    async setDefaultEnv(id, env) {
-      const result = setDefaultEnvStmt.run(env, nowIso(ctx), id);
-      if (result.changes === 0) throw new NotFoundError('account', id);
-      return requireAccount(id);
-    },
     async setSettings(id, settings) {
       const json = Object.keys(settings).length > 0 ? JSON.stringify(settings) : null;
       const result = setSettingsStmt.run(json, nowIso(ctx), id);
@@ -650,16 +644,11 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
       return requireAccount(id);
     },
     async listResources(accountId) {
-      return resourcesOf.all(accountId).map(resourceToRecord);
+      return labelledResources(accountId);
     },
     async getResource(id) {
       const row = resourceById.get(id);
-      return row ? resourceToRecord(row) : null;
-    },
-    async setResourceEnv(resourceId, env) {
-      const result = setEnv.run(env, resourceId);
-      if (result.changes === 0) throw new NotFoundError('account_resource', resourceId);
-      return requireResource(resourceId);
+      return row ? resourceToRecord(row, labelReads.labelsOf(row.account_id)) : null;
     },
     async reconnect(id, plain, expiresAt = null) {
       const sealed = await sealText(encryptor, id, plain);
@@ -753,7 +742,7 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
           if (!seen.has(row.ref)) markStale.run(now, row.id, graceCutoff);
         }
       });
-      return resourcesOf.all(accountId).map(resourceToRecord);
+      return labelledResources(accountId);
     },
     async upsertDiscoveredResources(accountId, resources) {
       requireAccount(accountId);

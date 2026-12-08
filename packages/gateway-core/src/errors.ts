@@ -59,8 +59,8 @@ export interface BudgetExhaustedRefusal extends RefusalBase<'budget-exhausted'> 
   readonly period_end: string | null;
   /** Where the mission creator can reset or extend. */
   readonly claim_url: string;
-  /** The resource set whose budget is spent, when the account has several (risk model §4.7). */
-  readonly resource_set?: string;
+  /** The holding whose budget is spent, when the account has several (risk model §4.7). */
+  readonly holding?: string;
 }
 
 export interface ApprovalRequiredRefusal extends RefusalBase<'approval-required'> {
@@ -87,22 +87,21 @@ export interface ResourceNotInMissionRefusal extends RefusalBase<'resource-not-i
   readonly cited_ref: string;
   readonly account: { readonly id: string; readonly name: string };
   /** The resources the mission may touch on that account. */
-  readonly allowed_resources: readonly {
-    readonly ref: string;
-    readonly env: string | null;
-    readonly display_name: string | null;
-  }[];
+  readonly allowed_resources: readonly ReachedResourceView[];
 }
 
 /** One account a refused call could have meant, with what the mission reaches on it. */
 export interface CandidateAccount {
   readonly id: string;
   readonly name: string;
-  readonly resources: readonly {
-    readonly ref: string;
-    readonly env: string | null;
-    readonly display_name: string | null;
-  }[];
+  readonly resources: readonly ReachedResourceView[];
+}
+
+/** A resource a mission reaches, as a refusal names it: its ref, its labels now, its name. */
+export interface ReachedResourceView {
+  readonly ref: string;
+  readonly labels: readonly string[];
+  readonly display_name: string | null;
 }
 
 export interface AccountAmbiguousRefusal extends RefusalBase<'account-ambiguous'> {
@@ -116,8 +115,8 @@ export interface RateLimitedRefusal extends RefusalBase<'rate-limited'> {
   readonly risk_id: RiskId;
   readonly limit: RateLimit;
   readonly retry_after_seconds: number;
-  /** The resource set whose rate limit is reached, when the account has several. */
-  readonly resource_set?: string;
+  /** The holding whose rate limit is reached, when the account has several. */
+  readonly holding?: string;
 }
 
 /** Statuses that make an account unusable. An `unowned` account (its
@@ -234,13 +233,13 @@ export const refuse = {
     consumed: number;
     period_end: string | null;
     claim_url: string;
-    /** "resource set 2", when the account has several sets. */
-    resource_set?: string;
+    /** "holding 2", when the account has several holdings. */
+    holding?: string;
   }): BudgetExhaustedRefusal {
     const next = input.period_end
       ? `The quota reloads at ${input.period_end}.`
       : 'This mission has no next period; only a claim can reopen this risk.';
-    const where = input.resource_set ? ` in ${input.resource_set}` : '';
+    const where = input.holding ? ` in ${input.holding}` : '';
     return {
       code: 'budget-exhausted',
       risk_id: input.risk_id,
@@ -248,7 +247,7 @@ export const refuse = {
       consumed: input.consumed,
       period_end: input.period_end,
       claim_url: input.claim_url,
-      ...(input.resource_set ? { resource_set: input.resource_set } : {}),
+      ...(input.holding ? { holding: input.holding } : {}),
       hint: `Budget exhausted for '${input.risk_id}'${where}: ${input.consumed}/${input.quota} actions used this period. ${next} A claim for the mission creator is open at ${input.claim_url}. ${HAND_TO_HUMAN}`,
     };
   },
@@ -283,29 +282,24 @@ export const refuse = {
   resourceNotInMission(input: {
     cited_ref: string;
     account: { id: string; name: string };
-    allowed_resources: readonly { ref: string; env: string | null; display_name: string | null }[];
-    /** A set of the mission takes the resources that later appear in its environment. */
-    takes_future_resources?: boolean;
+    allowed_resources: readonly ReachedResourceView[];
+    /** The mission holds labels on the account: what it reaches is read at each call. */
+    holds_labels?: boolean;
   }): ResourceNotInMissionRefusal {
     const allowed =
       input.allowed_resources.length === 0
         ? 'no resource'
         : input.allowed_resources.map((r) => r.ref).join(', ');
-    if (input.takes_future_resources === true) {
-      return {
-        code: 'resource-not-in-mission',
-        cited_ref: input.cited_ref,
-        account: { id: input.account.id, name: input.account.name },
-        allowed_resources: input.allowed_resources,
-        hint: `Resource '${input.cited_ref}' is not reached on account '${input.account.name}'. This mission reaches ${allowed} today, and takes the resources that later appear in the environment of its sets (except hidden ones). A resource created through the gateway is reached right after its creation; one created elsewhere once discovery finds it — every hour, or when the mission creator checks now.`,
-      };
-    }
+    const labels =
+      input.holds_labels === true
+        ? ' It also reaches, at each call, every item that then carries a label it holds: an item labelled later is reached from the next call, one relabelled out of it no longer is.'
+        : '';
     return {
       code: 'resource-not-in-mission',
       cited_ref: input.cited_ref,
       account: { id: input.account.id, name: input.account.name },
       allowed_resources: input.allowed_resources,
-      hint: `Resource '${input.cited_ref}' is not part of this mission on account '${input.account.name}'. The mission may touch: ${allowed}. A resource this mission creates through the gateway is reached right after its creation. For one created elsewhere, use one of these refs, or ask the mission creator to add the resource: they edit the mission, your key stays the same and your next call reaches it.`,
+      hint: `Resource '${input.cited_ref}' is not part of this mission on account '${input.account.name}'. The mission may touch: ${allowed}.${labels} A resource this mission creates through the gateway is reached right after its creation. For one created elsewhere, use one of these refs, or ask the mission creator to add the resource: they edit the mission, your key stays the same and your next call reaches it.`,
     };
   },
 
@@ -339,16 +333,16 @@ export const refuse = {
     risk_id: RiskId;
     limit: RateLimit;
     retry_after_seconds: number;
-    /** "resource set 2", when the account has several sets. */
-    resource_set?: string;
+    /** "holding 2", when the account has several holdings. */
+    holding?: string;
   }): RateLimitedRefusal {
     return {
       code: 'rate-limited',
       risk_id: input.risk_id,
       limit: { max: input.limit.max, window_seconds: input.limit.window_seconds },
       retry_after_seconds: input.retry_after_seconds,
-      ...(input.resource_set ? { resource_set: input.resource_set } : {}),
-      hint: `Rate limit reached for '${input.risk_id}'${input.resource_set ? ` in ${input.resource_set}` : ''}: ${input.limit.max} actions per ${input.limit.window_seconds}s. Wait ${input.retry_after_seconds}s before retrying. The quota is not consumed by this refusal.`,
+      ...(input.holding ? { holding: input.holding } : {}),
+      hint: `Rate limit reached for '${input.risk_id}'${input.holding ? ` in ${input.holding}` : ''}: ${input.limit.max} actions per ${input.limit.window_seconds}s. Wait ${input.retry_after_seconds}s before retrying. The quota is not consumed by this refusal.`,
     };
   },
 

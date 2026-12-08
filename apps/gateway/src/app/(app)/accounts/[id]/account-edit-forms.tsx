@@ -1,10 +1,10 @@
 /**
  * The owner's edit forms of the account page that stand on their own: its settings, apart
- * from its key, and its default environment. Drawn by `account-view.tsx`.
+ * from its key. Drawn by `account-view.tsx`.
  */
-import { Button, Field, Input, Section, Select } from '@/components/ui';
+import { Button, Field, Input, Section } from '@/components/ui';
 import { shapeOfPattern } from '@/components/accounts/shape';
-import { ACCOUNT_ACTIONS, ACCOUNT_WORDS } from '@/lib/vocabulary';
+import { ACCOUNT_ACTIONS } from '@/lib/vocabulary';
 import { SETTING_PREFIX, type AccountSettingView } from '@/server/accounts';
 
 import styles from '../accounts.styles';
@@ -68,46 +68,6 @@ function AccountSettingsForm({
           </Field>
         );
       })}
-      <div className={styles.editorActions}>
-        <Button type="submit" size="sm">
-          {ACCOUNT_ACTIONS.save}
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-/**
- * The owner's default environment for the resources without a label of their own
- * (ADR connect-driver-and-resource-curation): one of the labels the service's
- * permissions know, or none.
- */
-export function DefaultEnvForm({
-  action,
-  current,
-  choices,
-}: {
-  action: string;
-  current: string | null;
-  choices: readonly string[];
-}) {
-  const id = 'account-default-env';
-  return (
-    <form method="post" action={action} className={styles.editor} data-testid="default-env-form">
-      <Field
-        label={ACCOUNT_WORDS.defaultEnvironment}
-        htmlFor={id}
-        hint="Applies to every resource without a label of its own, including the ones found later. A resource's own label always wins; none keeps them unlabelled, and permissions tied to an environment are refused on them."
-      >
-        <Select id={id} name="default_env" defaultValue={current ?? ''}>
-          <option value="">none</option>
-          {choices.map((env) => (
-            <option key={env} value={env}>
-              {env}
-            </option>
-          ))}
-        </Select>
-      </Field>
       <div className={styles.editorActions}>
         <Button type="submit" size="sm">
           {ACCOUNT_ACTIONS.save}

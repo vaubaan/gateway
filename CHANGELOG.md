@@ -9,6 +9,70 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Changed
+
+- **Labels, rules and what a mission holds replace environments, resource sets and the
+  default environment** (intent scope-a-mission-with-my-own-labels, "Have the gateway hold the
+  rules" and "Keep my missions working through the change"; migration 0048). A mission holds,
+  on each account, a label now and later and/or items named one by one; what a label reaches
+  is read at each call, so an item given it later is covered and one relabelled out of it no
+  longer is, and nothing is written into the mission when an item appears. A "Never in the
+  same mission" rule of the account is checked when a mission is saved (refused with the
+  picker's sentence, whatever the client) and at each call (a mission that now holds what a
+  rule keeps apart is refused on that account). An account's labels and rules are read and
+  written at `/api/accounts/<id>/labels` and `/api/accounts/<id>/rules`; the screens that
+  edit them come with the next release. **The upgrade applies these defaults; adapt what does
+  not fit, and expect a call to get another answer than before:**
+  - Vercel's `prod` (production), `preview` and `development` become service labels read on
+    the call's path; a Supabase preview branch's `preview` and Stripe's `test` and `live`
+    become service labels given by discovery. Every other environment of today becomes a label
+    of the owner's of the same name, given by hand to the items that carried it.
+  - The default environment of an account goes: an item without an environment of its own
+    gets no label.
+  - Each account with two environments or more gains one "Never in the same mission" rule
+    keeping those labels apart.
+  - A resource set with future resources on, in an environment, holds that label now and
+    later with its trust levels, and keeps by name only the items it created; any other set
+    keeps its items by name.
+  - Only a service label qualifies a risk: a line qualified by another word
+    (`fly[staging].deploy`, every Supabase qualifier) becomes the unqualified risk on the same
+    holding; two lines that fall together keep the strictest gate and limits, and their
+    counters add up. Vercel's and Stripe's qualified risks stay. A plugin catalog that still
+    qualifies a risk by a word that is not one of its service labels loses that qualifier
+    when the gateway loads it.
+- **Every plugin catalog qualifies a risk by its own service labels only** (ADR
+  a-plugin-declares-levels-labels-and-rule-names-on-its-paths, now accepted; risk model §4.4).
+  A merged risk carries the strictest vector it had (the production one), so the trust levels
+  of a new mission may ask first where they ran freely on staging before; set a holding's trust
+  level per label instead. A risk the catalog once refused on production says so in its reason.
+  - Fly.io 0.7.0 (catalog 7): the 17 writes on an app lose their staging and prod forms;
+    `machine-config-write` and `deploy` keep their public visibility everywhere.
+  - Supabase 6.7.0 (catalog 12): the 25 qualified entries lose staging, prod and preview alike;
+    `preview` stays a service label to hold and to name in rules. The bulk writes
+    (`bulk-row-write`, `storage.bulk-object-write`, `auth.bulk-user-write`), `branch-delete`
+    and `branch-reset`, once refused on prod, become account-wide.
+  - Upstash Redis 4.3.0 (catalog 11): the 7 write risks lose development, staging and prod.
+  - Railway 6.3.0 (catalog 9): `read-variables`, `deploy` and `upsert-variable` lose their four
+    forms; `deploy` and `upsert-variable` are costly to undo everywhere, so a deploy asks first
+    up to Trusting.
+  - Brevo 0.3.0 (catalog 2) and Resend 0.8.0 (catalog 9): `send-email-external-unbounded`,
+    once allowed from a staging or dev domain only, is one irreversible risk that Careful leaves
+    out.
+  - SSH 2.2.0 (catalog 9): the five command risks lose dev, staging and prod and carry the
+    production vector on every host.
+  - Stripe 0.7.0: `test` and `live` are service labels at the mode level, given by discovery
+    from the key's mode; its 17 risks keep their `[test]` and `[live]` forms. Vercel keeps
+    `preview`, `development` and `prod`.
+  - The plugin template 0.4.0 says that only a service label qualifies a risk.
+- **An agent reads "holding 2"** where a refusal or the mission catalog said "resource set 2",
+  when an account of the mission has several holdings.
+
+### Removed
+
+- The ADRs the labels replace: resource-set-is-one-environment-with-optional-future-resources,
+  resource-sets-partition-a-mission-connection and preview-branches-are-discovered-resources;
+  connect-driver-and-resource-curation loses its default environment.
+
 ## [2.0.0-alpha.38] - 2026-12-07
 
 ### Added

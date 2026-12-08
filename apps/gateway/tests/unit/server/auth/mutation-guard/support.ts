@@ -46,6 +46,11 @@ export interface Rig extends AuditRig {
   readonly mission: MissionRecord;
   /** An open claim on `mission`, addressed to Ada. */
   readonly claimId: string;
+  /**
+   * Ada's own labels on her GitHub account: `web` and `ops` (no rule between them), and
+   * the id of a rule keeping `api` and `jobs` apart.
+   */
+  readonly labels: { readonly web: string; readonly rule: string };
 }
 
 /** `user`: an identified user. `operator`: the admin rule. `origin-only`: no session is required. */
@@ -113,7 +118,7 @@ export const MUTATIONS: Readonly<Record<string, Mutation>> = {
   'missions.handlers.snoozeTrustRaise': json('user', 200, (rig, headers) =>
     rig.root.missions.handlers.snoozeTrustRaise(
       post(`/api/missions/${rig.mission.id}/trust-raise/not-now`, headers, {
-        resource_set_id: rig.mission.accounts[0]?.resourceSets[0]?.id,
+        holding_id: rig.mission.accounts[0]?.holdings[0]?.id,
         macro_action_id: 'read',
       }),
       rig.mission.id,
@@ -280,12 +285,41 @@ export const MUTATIONS: Readonly<Record<string, Mutation>> = {
       resourceId,
     );
   }),
-  'accounts.handlers.setDefaultEnv': form('user', 303, (rig, headers) =>
-    rig.root.accounts.handlers.setDefaultEnv(
-      post(`/accounts/${rig.seeded.github.account.id}/default-env`, headers, {
-        default_env: '',
+  'accounts.handlers.createLabel': json('user', 201, (rig, headers) =>
+    rig.root.accounts.handlers.createLabel(
+      post(`/api/accounts/${rig.seeded.github.account.id}/labels`, headers, { name: 'site' }),
+      rig.seeded.github.account.id,
+    ),
+  ),
+  'accounts.handlers.updateLabel': json('user', 200, (rig, headers) =>
+    rig.root.accounts.handlers.updateLabel(
+      post(`/api/accounts/${rig.seeded.github.account.id}/labels/${rig.labels.web}`, headers, {
+        name: 'site',
       }),
       rig.seeded.github.account.id,
+      rig.labels.web,
+    ),
+  ),
+  'accounts.handlers.deleteLabel': json('user', 200, (rig, headers) =>
+    rig.root.accounts.handlers.deleteLabel(
+      post(`/api/accounts/${rig.seeded.github.account.id}/labels/${rig.labels.web}`, headers, {}),
+      rig.seeded.github.account.id,
+      rig.labels.web,
+    ),
+  ),
+  'accounts.handlers.createRule': json('user', 201, (rig, headers) =>
+    rig.root.accounts.handlers.createRule(
+      post(`/api/accounts/${rig.seeded.github.account.id}/rules`, headers, {
+        labels: ['web', 'ops'],
+      }),
+      rig.seeded.github.account.id,
+    ),
+  ),
+  'accounts.handlers.deleteRule': json('user', 200, (rig, headers) =>
+    rig.root.accounts.handlers.deleteRule(
+      post(`/api/accounts/${rig.seeded.github.account.id}/rules/${rig.labels.rule}`, headers, {}),
+      rig.seeded.github.account.id,
+      rig.labels.rule,
     ),
   ),
   'accounts.handlers.setSettings': form('user', 303, (rig, headers) =>
@@ -738,6 +772,8 @@ export const MUTATIONS: Readonly<Record<string, Mutation>> = {
 
 /** Handlers that change nothing on behalf of a browser form or script: why they have no origin check. */
 export const READS: Readonly<Record<string, string>> = {
+  'accounts.handlers.overview': 'GET; the labels and rules of an account, for its owner',
+  'accounts.handlers.touches': 'GET; what one label of an account touches today, for its owner',
   'auth.handlers.loginStart': 'GET; starts a sign-in, the pending login is bound to a cookie',
   'auth.handlers.loginCallback': 'GET from the IdP; protected by the single-use state and PKCE',
   'auth.handlers.loopbackCallback':
@@ -880,5 +916,25 @@ export async function buildRig(): Promise<Rig> {
   if (refused.result.outcome !== 'refused' || !refused.result.request_id) {
     throw new Error('expected the third pull request to open a claim');
   }
-  return { ...base, operator, mission, claimId: refused.result.request_id };
+  const label = (name: string) =>
+    root.store.labels.createUserLabel({
+      accountId: seeded.github.account.id,
+      level: 'repo',
+      name,
+      pattern: null,
+      itemIds: [],
+    });
+  const web = await label('web');
+  await label('ops');
+  const rule = await root.store.labels.createRule(seeded.github.account.id, [
+    (await label('api')).id,
+    (await label('jobs')).id,
+  ]);
+  return {
+    ...base,
+    operator,
+    mission,
+    claimId: refused.result.request_id,
+    labels: { web: web.id, rule: rule.id },
+  };
 }

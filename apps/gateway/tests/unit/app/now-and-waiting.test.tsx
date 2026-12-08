@@ -142,7 +142,7 @@ function approval(overrides: Partial<ApprovalView> = {}): ApprovalView {
       risks: [
         {
           risk_id: MERGE,
-          resource_set_id: 'set-1',
+          holding_id: 'set-1',
           label: 'Merge to a protected branch',
           quota: 50,
           consumed: 0,
@@ -156,7 +156,7 @@ function approval(overrides: Partial<ApprovalView> = {}): ApprovalView {
     gates: [
       {
         risk_id: MERGE,
-        resource_set_id: 'set-1',
+        holding_id: 'set-1',
         label: 'Merge to a protected branch',
         policy: 'approval',
         open_until: null,
@@ -222,7 +222,7 @@ function claim(overrides: Partial<ClaimView> = {}): ClaimView {
     period: PERIOD,
     risk: {
       risk_id: READ,
-      resource_set_id: 'set-1',
+      holding_id: 'set-1',
       label: 'Read code',
       quota: 5000,
       consumed: 5000,
@@ -231,7 +231,7 @@ function claim(overrides: Partial<ClaimView> = {}): ClaimView {
     other_risks: [
       {
         risk_id: 'github.read-meta',
-        resource_set_id: 'set-1',
+        holding_id: 'set-1',
         label: 'Read metadata',
         quota: 100,
         consumed: 3,
@@ -474,7 +474,7 @@ describe('the page of an approval', () => {
   it('says one answer covers the call when it needs several permissions, and what is left of each', () => {
     const second = {
       risk_id: 'github.workflow-edit',
-      resource_set_id: 'set-1',
+      holding_id: 'set-1',
       label: 'Edit a workflow',
     };
     const html = page(
@@ -959,8 +959,8 @@ describe('the home, with a trust-raise proposal (risk model §4.7)', () => {
   const offer = {
     account_id: 'conn-gh',
     account_name: 'GitHub main',
-    resource_set_id: 'set-2',
-    resource_set_position: 2,
+    holding_id: 'set-2',
+    holding_position: 2,
     several_sets: true,
     macro_action_id: 'change',
     macro_action_label: 'Change',

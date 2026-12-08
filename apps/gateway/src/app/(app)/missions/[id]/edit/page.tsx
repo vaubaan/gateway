@@ -78,7 +78,7 @@ export default async function EditMissionPage({ params, searchParams }: Props) {
   const offer =
     raiseSet && raiseAction
       ? await service.trustRaiseOffer(session.user, view.mission.id, {
-          resource_set_id: raiseSet,
+          holding_id: raiseSet,
           macro_action_id: raiseAction,
         })
       : null;
@@ -118,7 +118,7 @@ export default async function EditMissionPage({ params, searchParams }: Props) {
     <>
       <AutoRefresh accountIds={stale} quiet />
       <MissionForm
-        key={`edit:${view.revision}${offer ? `:raise:${offer.resource_set_id}:${offer.macro_action_id}` : ''}`}
+        key={`edit:${view.revision}${offer ? `:raise:${offer.holding_id}:${offer.macro_action_id}` : ''}`}
         context={context}
         missions={[]}
         initial={null}
@@ -126,7 +126,7 @@ export default async function EditMissionPage({ params, searchParams }: Props) {
         icons={icons}
         openCustom={
           customSet && customAction && !offer
-            ? { resourceSetId: customSet, actionId: customAction }
+            ? { holdingId: customSet, actionId: customAction }
             : null
         }
         edit={{
@@ -138,14 +138,14 @@ export default async function EditMissionPage({ params, searchParams }: Props) {
             ? {
                 raise: {
                   accountId: offer.account_id,
-                  resourceSetId: offer.resource_set_id,
+                  holdingId: offer.holding_id,
                   macroActionId: offer.macro_action_id,
                   to: offer.to,
                   from: offer.from,
                   label: offer.macro_action_label,
                   where: TRUST_RAISE_WORDS.where(
                     offer.account_name,
-                    offer.several_sets ? offer.resource_set_position : null,
+                    offer.several_sets ? offer.holding_position : null,
                   ),
                 },
               }

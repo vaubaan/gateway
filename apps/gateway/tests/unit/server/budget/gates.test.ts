@@ -31,13 +31,13 @@ function opened(
   ts: string,
   riskId: string | null = MERGE,
   period = TODAY,
-  resourceSetId: string | null = SET,
+  holdingId: string | null = SET,
 ): GateEventLike {
   return {
     ts,
     kind: 'gate-opened',
     riskId,
-    resourceSetId,
+    holdingId,
     details: { request_id: 'r1', period_start: period.start, period_end: period.end },
   };
 }
@@ -46,13 +46,13 @@ function changed(
   ts: string,
   gate: 'auto' | 'approval',
   riskId = MERGE,
-  resourceSetId: string | null = SET,
+  holdingId: string | null = SET,
 ): GateEventLike {
   return {
     ts,
     kind: 'gate-changed',
     riskId,
-    resourceSetId,
+    holdingId,
     details: { gate, gate_before: gate === 'auto' ? 'approval' : 'auto' },
   };
 }
@@ -67,7 +67,7 @@ describe('openedGatesOf', () => {
       ts: '2026-10-13T10:00:00.000Z',
       kind: 'permission-removed',
       riskId: MERGE,
-      resourceSetId: SET,
+      holdingId: SET,
       details: { quota: 1, rate_limit_max: 1, rate_window_seconds: 60, gate: 'approval' },
     };
     const first = opened('2026-10-13T09:00:00.000Z');
@@ -141,7 +141,7 @@ describe('openedGatesOf', () => {
         ts: '2026-10-13T09:00:00.000Z',
         kind: 'gate-opened',
         riskId: MERGE,
-        resourceSetId: SET,
+        holdingId: SET,
         details: null,
       },
       // No period end: a period that never ends bounds nothing.
@@ -149,7 +149,7 @@ describe('openedGatesOf', () => {
         ts: '2026-10-13T09:00:00.000Z',
         kind: 'gate-opened',
         riskId: MERGE,
-        resourceSetId: SET,
+        holdingId: SET,
         details: { request_id: 'r1', period_start: TODAY.start, period_end: null },
       },
       // No risk on the event's own column.

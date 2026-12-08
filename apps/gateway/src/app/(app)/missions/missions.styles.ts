@@ -112,12 +112,12 @@ const styles: Readonly<Record<string, string>> = {
   limitChanges:
     'vb-missions-limitChanges [margin:0_0_8px] pl-4 [&_li_+_li]:mt-1 [&_code]:text-muted-foreground [&_code]:text-caption',
   wrapAnywhere: 'vb-missions-wrapAnywhere [overflow-wrap:anywhere] min-w-0',
-  resourceSet: 'vb-missions-resourceSet mt-3 pt-2 border-t border-t-border',
-  resourceSetHead:
-    'vb-missions-resourceSetHead flex flex-wrap items-center [gap:8px_12px] min-h-[var(--control-sm)] text-small',
-  resourceSetScope: 'vb-missions-resourceSetScope w-auto',
-  addResourceSet:
-    'vb-missions-addResourceSet block w-full mt-3 [padding:8px_12px] border border-border-strong border-dashed [border-radius:var(--radius-md)] [background:none] text-muted-foreground [font:inherit] text-small text-left cursor-pointer hover:border-primary hover:text-primary',
+  holding: 'vb-missions-holding mt-3 pt-2 border-t border-t-border',
+  holdingHead:
+    'vb-missions-holdingHead flex flex-wrap items-center [gap:8px_12px] min-h-[var(--control-sm)] text-small',
+  holdingScope: 'vb-missions-holdingScope w-auto',
+  addHolding:
+    'vb-missions-addHolding block w-full mt-3 [padding:8px_12px] border border-border-strong border-dashed [border-radius:var(--radius-md)] [background:none] text-muted-foreground [font:inherit] text-small text-left cursor-pointer hover:border-primary hover:text-primary',
   trustRaises: 'vb-missions-trustRaises grid grid-cols-[minmax(0,1fr)] gap-2',
   listFilter: 'vb-missions-listFilter [margin:-6px_0_18px]',
 };

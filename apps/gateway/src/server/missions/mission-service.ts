@@ -245,9 +245,9 @@ export class MissionService {
     riskId: RiskId,
     gate: string,
     /** The set of the line; absent when exactly one set of the mission accepts the risk. */
-    resourceSetId?: string,
+    holdingId?: string,
   ): Promise<SetGateResult> {
-    return this.#policy.setGate(user, missionId, riskId, gate, resourceSetId);
+    return this.#policy.setGate(user, missionId, riskId, gate, holdingId);
   }
 
   /** The creator changes the limits of accepted risks after issuance. */
@@ -305,7 +305,7 @@ export class MissionService {
   snoozeTrustRaise(
     user: Subject,
     missionId: string,
-    target: { readonly resource_set_id: string; readonly macro_action_id: string },
+    target: { readonly holding_id: string; readonly macro_action_id: string },
   ): Promise<{ readonly ok: true } | null> {
     return this.#trustRaises.snoozeTrustRaise(user, missionId, target);
   }
@@ -314,7 +314,7 @@ export class MissionService {
   trustRaiseOffer(
     user: Subject,
     missionId: string,
-    target: { readonly resource_set_id: string; readonly macro_action_id: string },
+    target: { readonly holding_id: string; readonly macro_action_id: string },
   ): Promise<TrustRaiseOffer | null> {
     return this.#trustRaises.trustRaiseOffer(user, missionId, target);
   }

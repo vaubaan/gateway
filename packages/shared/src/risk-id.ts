@@ -5,7 +5,7 @@
  *
  * Two forms exist :
  *   - account-scoped : `<service>.<name>`          e.g. `github.merge-protected`
- *   - env-scoped     : `<service>[<env>].<name>`   e.g. `supabase[prod].bulk-row-write`
+ *   - env-scoped     : `<service>[<env>].<name>`   e.g. `vercel[prod].deploy`
  *
  * The catalog YAML stores the account-scoped form ; the env qualifier is
  * added when a risk is accepted for a resource carrying an environment label

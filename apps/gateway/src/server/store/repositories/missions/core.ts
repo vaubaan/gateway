@@ -15,6 +15,7 @@ import { createVersionPrimitives, type VersionPrimitives } from '../mission-vers
 import {
   COLUMNS,
   SET_COLUMNS,
+  SET_FROM,
   policyToRecord,
   setToRecord,
   type AccountRow,
@@ -28,9 +29,7 @@ import {
 export interface MissionCore {
   readonly byId: Statement<[string], MissionRow>;
   readonly insertAccount: Statement<[string, string]>;
-  readonly insertSet: Statement<
-    [string, string, string, number, number, string | null, string | null]
-  >;
+  readonly insertSet: Statement<[string, string, string, number, string | null, string | null]>;
   readonly insertResource: Statement<[string, string, string, string, string]>;
   readonly setExpiry: Statement<[string | null, string, string]>;
   readonly touch: Statement<[string, string]>;
@@ -52,26 +51,24 @@ export function createMissionCore(ctx: RepoContext): MissionCore {
   const insertAccount = db.prepare<[string, string]>(
     'INSERT INTO mission_accounts (mission_id, account_id) VALUES (?, ?)',
   );
-  const insertSet = db.prepare<
-    [string, string, string, number, number, string | null, string | null]
-  >(
-    `INSERT INTO mission_resource_sets
-       (id, mission_id, account_id, position, future, env, trust_levels_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  const insertSet = db.prepare<[string, string, string, number, string | null, string | null]>(
+    `INSERT INTO mission_holdings
+       (id, mission_id, account_id, position, label_id, trust_levels_json)
+     VALUES (?, ?, ?, ?, ?, ?)`,
   );
   const insertResource = db.prepare<[string, string, string, string, string]>(
-    `INSERT INTO mission_resources (mission_id, account_id, resource_id, resource_set_id, source)
+    `INSERT INTO mission_resources (mission_id, account_id, resource_id, holding_id, source)
      VALUES (?, ?, ?, ?, ?)`,
   );
   const insertPolicy = db.prepare<[string, string, string, number, number, number, string]>(
     `INSERT INTO mission_policy
-       (mission_id, resource_set_id, risk_id, quota, rate_limit, rate_window_seconds, gate)
+       (mission_id, holding_id, risk_id, quota, rate_limit, rate_window_seconds, gate)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
   );
   // Risk order first, the order a policy was always read in; a risk in two sets by position.
   const policyOf = db.prepare<[string], PolicyRow>(
-    `SELECT p.resource_set_id, p.risk_id, p.quota, p.rate_limit, p.rate_window_seconds, p.gate
-     FROM mission_policy p JOIN mission_resource_sets s ON s.id = p.resource_set_id
+    `SELECT p.holding_id, p.risk_id, p.quota, p.rate_limit, p.rate_window_seconds, p.gate
+     FROM mission_policy p JOIN mission_holdings s ON s.id = p.holding_id
      WHERE p.mission_id = ? ORDER BY p.risk_id, s.account_id, s.position`,
   );
   const accountsOf = db.prepare<[string], AccountRow>(
@@ -79,10 +76,10 @@ export function createMissionCore(ctx: RepoContext): MissionCore {
   );
   const setsOf = db.prepare<[string], SetRow>(
     `SELECT ${SET_COLUMNS}
-     FROM mission_resource_sets WHERE mission_id = ? ORDER BY account_id, position, id`,
+     FROM ${SET_FROM} WHERE h.mission_id = ? ORDER BY h.account_id, h.position, h.id`,
   );
   const resourcesOf = db.prepare<[string], SelectedRow>(
-    'SELECT resource_id, resource_set_id, source FROM mission_resources WHERE mission_id = ? ORDER BY resource_id',
+    'SELECT resource_id, holding_id, source FROM mission_resources WHERE mission_id = ? ORDER BY resource_id',
   );
   const setExpiry = db.prepare<[string | null, string, string]>(
     'UPDATE missions SET expires_at = ?, updated_at = ? WHERE id = ?',
@@ -108,9 +105,9 @@ export function createMissionCore(ctx: RepoContext): MissionCore {
     // perf: three queries per mission (sets, resources, policy); a Postgres port joins.
     const selected = new Map<string, SelectedRow[]>();
     for (const r of resourcesOf.all(row.id)) {
-      const list = selected.get(r.resource_set_id) ?? [];
+      const list = selected.get(r.holding_id) ?? [];
       list.push(r);
-      selected.set(r.resource_set_id, list);
+      selected.set(r.holding_id, list);
     }
     const sets = setsOf.all(row.id);
     return {
@@ -128,7 +125,7 @@ export function createMissionCore(ctx: RepoContext): MissionCore {
       closedAt: row.closed_at,
       accounts: accountsOf.all(row.id).map((c): MissionAccountRecord => ({
         accountId: c.account_id,
-        resourceSets: sets
+        holdings: sets
           .filter((set) => set.account_id === c.account_id)
           .map((set) => setToRecord(set, selected.get(set.id) ?? [])),
       })),
@@ -147,7 +144,7 @@ export function createMissionCore(ctx: RepoContext): MissionCore {
   }
 
   function writePolicy(missionId: string, policy: readonly MissionPolicyEntry[]): void {
-    for (const p of policy) writeLine(missionId, p.resourceSetId, p);
+    for (const p of policy) writeLine(missionId, p.holdingId, p);
   }
 
   return {

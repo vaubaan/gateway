@@ -103,7 +103,9 @@ const ctx: MissionContext = {
   },
   accounts: [account],
   resources: [resource],
-  resource_sets: [{ id: 'set_1', account_id: 'con_1', position: 1, resource_ids: ['res_1'] }],
+  holdings: [
+    { id: 'set_1', account_id: 'con_1', position: 1, resource_ids: ['res_1'], label: null },
+  ],
   policy: [
     {
       risk_id: 'supabase.read-data',
@@ -432,7 +434,7 @@ describe('CallPipeline', () => {
     const refusal = refuse.resourceNotInMission({
       cited_ref: 'prj_other',
       account: { id: 'con_1', name: account.display_name },
-      allowed_resources: [{ ref: 'prj_x', env: 'staging', display_name: 'API staging' }],
+      allowed_resources: [{ ref: 'prj_x', labels: ['staging'], display_name: 'API staging' }],
     });
     const { p, audit } = pipeline({
       resources: { resolve: async () => ({ ok: false, refusal }) },

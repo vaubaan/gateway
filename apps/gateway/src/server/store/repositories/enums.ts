@@ -79,6 +79,8 @@ export const ADMIN_ACTS = membersOf<AdminAct>({
   'resources-discovered': true,
   'resource-edited': true,
   'account-default-env-set': true,
+  'account-label-changed': true,
+  'account-rule-changed': true,
   'account-settings-changed': true,
   'account-renamed': true,
   'share-created': true,

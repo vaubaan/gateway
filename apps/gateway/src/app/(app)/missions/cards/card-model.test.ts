@@ -211,7 +211,7 @@ describe('the gauge of a macro-action', () => {
 
   it('reads the use of the period from the mission, card by card', () => {
     const line = {
-      resource_set_id: 'set-1',
+      holding_id: 'set-1',
       risk_id: 'acme.read',
       quota: 100,
       rate_limit: { max: 60, window_seconds: 60 },
@@ -233,15 +233,15 @@ describe('the gauge of a macro-action', () => {
             display_name: 'Acme main',
             status: 'active',
             resources: [],
-            future: true,
+            labels: ['staging'],
             last_checked_at: '2026-11-04T08:00:00.000Z',
-            resource_sets: [
+            holdings: [
               {
                 id: 'set-1',
                 position: 1,
                 resources: acme.resources.filter((r) => r.id === 'res-app-staging'),
-                future: true,
-                env: 'staging',
+                label: 'staging',
+                label_word: 'staging',
                 trust_levels: { read: 'careful' },
               },
             ],

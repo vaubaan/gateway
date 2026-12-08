@@ -20,7 +20,7 @@ import styles from '../missions.styles';
 export function GateControl({
   missionId,
   riskId,
-  resourceSetId,
+  holdingId,
   setSuffix = '',
   label,
   gate,
@@ -29,7 +29,7 @@ export function GateControl({
   /** The protocol's id of the permission: what the API takes. */
   riskId: string;
   /** The resource set of the line (risk model §4.7). */
-  resourceSetId?: string;
+  holdingId?: string;
   /** Tells the switches of one risk in two sets apart ("-set2"); none for the first. */
   setSuffix?: string;
   /** What the permission lets an agent do, for the confirmation. */
@@ -48,7 +48,7 @@ export function GateControl({
     setAsked(next);
     const answer = await run(`/api/missions/${encodeURIComponent(missionId)}/gate`, {
       risk_id: riskId,
-      ...(resourceSetId ? { resource_set_id: resourceSetId } : {}),
+      ...(holdingId ? { holding_id: holdingId } : {}),
       gate: next,
     });
     if (!answer.ok) {

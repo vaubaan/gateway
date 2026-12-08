@@ -34,7 +34,7 @@ holder's name. A mission carries:
 - **resources** — within each account, the repositories, projects or
   databases you may touch, by ref. Anything else is refused;
 - **permissions** — a closed list, each named by its id (a `RiskId`:
-  `github.read-code`, `supabase[staging].bulk-row-write`). A call that
+  `github.read-code`, `vercel[preview].deploy`). A call that
   needs a permission outside the list is refused;
 - **limits** per permission — how many actions per period (`quota`) and how
   many per short window (`rate_limit`) — and whether it **runs freely**
@@ -151,7 +151,7 @@ of its key, which nothing you send can change.
 returns whose key you are using (`token.holder`: an email, or the name of a
 machine key) and who created the mission (`mission.creator`), the tools of the
 instance and which ones your mission can call, the resource refs and
-environment labels you may cite, and what is left of each permission's limit
+labels you may cite, and what is left of each permission's limit
 in the current period.
 
 ## 5. When a call is refused
@@ -247,8 +247,8 @@ Rules of a draft (the field names are the protocol's):
 - every permission needs a `quota` and a `rate_limit`: there is no unlimited
   permission, and no wildcard — a permission is always named by its explicit
   id (`risk_id`);
-- a permission held per environment (`supabase[staging].…`) needs a selected
-  resource carrying that environment label;
+- a permission qualified by a service label (`vercel[preview].…`) needs a
+  selected resource carrying that service label;
 - ask for the least that does the job. A narrow proposal is accepted faster.
 
 ## 7. Preparing missions: the Vaubaan account
@@ -283,8 +283,8 @@ How to compose a draft that passes the first time:
    `policy`, naming each by its explicit id: there is no wildcard.
 3. Give every permission in `policy` a `quota` and a `rate_limit` (the trust
    levels supply them for what they write).
-4. Take an id held per environment (`supabase[prod].…`) only when a selected
-   resource carries that label.
+4. Take an id qualified by a service label (`vercel[prod].…`) only when a
+   selected resource carries that label.
 5. `vaubaan__preview_policy` until it answers `ok: true`, then
    `vaubaan__issue_mission` with the same draft.
 

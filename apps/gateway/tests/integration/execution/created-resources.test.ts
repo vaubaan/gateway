@@ -19,6 +19,7 @@ import {
   line,
   type ExecutionInstance,
   type IssuedMission,
+  WHOLE_ACCOUNT_LABEL,
 } from '../../support/execution/testing';
 
 /** `depot__create_space` has no risk of its own: the fallback write covers it. */
@@ -65,7 +66,7 @@ describe('execution door: a resource the mission creates joins the mission', () 
   async function selectionOf(mission: IssuedMission) {
     const stored = await instance.root.store.missions.getById(mission.mission.id);
     // One set on the account: its selection.
-    return stored?.accounts[0]?.resourceSets[0];
+    return stored?.accounts[0]?.holdings[0];
   }
 
   it('an explicit selection reaches the space it created on its very next call', async () => {
@@ -84,7 +85,7 @@ describe('execution door: a resource the mission creates joins the mission', () 
     const row = await rowOf('fresh');
     expect(row).toMatchObject({ displayName: 'Space fresh', staleSince: null });
     const selection = await selectionOf(mission);
-    expect(selection).toMatchObject({ future: false, env: 'staging' });
+    expect(selection).toMatchObject({ label: null });
     expect(selection?.resourceIds).toContain(row?.id);
     expect(selection?.resourceSources).toEqual({ [row!.id]: 'created' });
 
@@ -112,7 +113,7 @@ describe('execution door: a resource the mission creates joins the mission', () 
         account_id: instance.account.id,
         tool: 'depot__create_space',
         refs: ['fresh'],
-        resource_set_ids: [selection?.id],
+        holding_ids: [selection?.id],
         added_to_selection: ['fresh'],
       },
     });
@@ -166,7 +167,7 @@ describe('execution door: a resource the mission creates joins the mission', () 
     const empty = await executionInstance({ spaces: [] });
     try {
       const mission = await empty.issue({ policy: [line(CREATE), line(READ)] });
-      expect(mission.mission.accounts[0]?.resourceSets[0]).toMatchObject({
+      expect(mission.mission.accounts[0]?.holdings[0]).toMatchObject({
         resourceIds: [],
       });
       empty.depot.script(async () => ({
@@ -175,7 +176,7 @@ describe('execution door: a resource the mission creates joins the mission', () 
 
       await empty.call(mission, 'depot__create_space', { space: 'first' });
       const stored = await empty.root.store.missions.getById(mission.mission.id);
-      expect(stored?.accounts[0]?.resourceSets[0]?.resourceIds).toHaveLength(1);
+      expect(stored?.accounts[0]?.holdings[0]?.resourceIds).toHaveLength(1);
 
       empty.depot.script(async () => ({ content: [{ type: 'text', text: 'ok' }] }));
       const read = await empty.call(mission, 'depot__read_item', { space: 'first' });
@@ -185,13 +186,12 @@ describe('execution door: a resource the mission creates joins the mission', () 
     }
   });
 
-  it('a mission with future resources gets it in its list like any other, and the other missions’ future sets too', async () => {
+  it('a mission holding a label gets it as a named item of the holding it was judged against; another mission holding the label reaches it through the label alone', async () => {
     const other = await instance.issue({
       policy: [line(READ)],
       wholeAccount: true,
-      name: 'Another mission, future resources',
+      name: 'Another mission, the same label',
     });
-    await instance.root.store.accounts.setDefaultEnv(instance.account.id, 'staging');
     const mission = await instance.issue({
       policy: [line(CREATE), line(READ)],
       wholeAccount: true,
@@ -201,46 +201,28 @@ describe('execution door: a resource the mission creates joins the mission', () 
 
     await instance.call(mission, 'depot__create_space', { space: 'fresh' });
     const fresh = await rowOf('fresh');
-    // The creating mission: in the set the call was judged against (staging, future on).
-    const sets = (await instance.root.store.missions.getById(mission.mission.id))!.accounts[0]!
-      .resourceSets;
-    const holding = sets.find((set) => set.resourceIds.includes(fresh!.id));
-    expect(holding).toMatchObject({ future: true, env: 'staging' });
+    // The creating mission: a named item of the holding the call was judged against.
+    const holdings = (await instance.root.store.missions.getById(mission.mission.id))!.accounts[0]!
+      .holdings;
+    const holding = holdings.find((h) => h.resourceIds.includes(fresh!.id));
+    expect(holding).toMatchObject({ label: WHOLE_ACCOUNT_LABEL });
     expect(holding?.resourceSources).toEqual({ [fresh!.id]: 'created' });
     expect((await addedEntries())[0]?.after).toMatchObject({
       added_to_selection: ['fresh'],
       refs: ['fresh'],
     });
-    // The other mission's staging set with future on takes it, audited on that mission.
-    const otherSets = (await instance.root.store.missions.getById(other.mission.id))!.accounts[0]!
-      .resourceSets;
-    const joinedOther = otherSets.find((set) => set.resourceIds.includes(fresh!.id));
-    expect(joinedOther).toMatchObject({ future: true, env: 'staging' });
-    expect(joinedOther?.resourceSources).toEqual({ [fresh!.id]: 'future' });
-    const joins = (await instance.root.store.audit.list({ kind: 'admin' })).filter(
-      (e) => e.kind === 'admin' && e.act === 'mission-resource-joined',
-    );
-    expect(joins.map((e) => e.kind === 'admin' && [e.object.id, e.after])).toEqual([
-      [
-        other.mission.id,
-        {
-          account_id: instance.account.id,
-          resource_set_id: joinedOther?.id,
-          refs: ['fresh'],
-          reason: 'discovered',
-        },
-      ],
-    ]);
-    const read = await instance.call(mission, 'depot__read_item', { space: 'fresh' });
+    // The other mission: nothing written into it, it reaches `fresh` by its label.
+    const otherHoldings = (await instance.root.store.missions.getById(other.mission.id))!
+      .accounts[0]!.holdings;
+    expect(otherHoldings.flatMap((h) => h.resourceIds)).not.toContain(fresh!.id);
+    const read = await instance.call(other, 'depot__read_item', { space: 'fresh' });
     expect(read.error).toBeUndefined();
   });
 
-  it('a new row inherits the default environment; a known one keeps its owner edits', async () => {
+  it('a new row carries the labels whose pattern it matches; a known one keeps its owner edits and its service label', async () => {
     const { accounts } = instance.root.store;
-    await accounts.setDefaultEnv(instance.account.id, 'staging');
     const scratch = instance.resources.find((r) => r.ref === 'scratch')!;
     await accounts.setResourceDisplayName(scratch.id, 'My scratch');
-    await accounts.setResourceEnv(scratch.id, 'prod');
     const mission = await instance.issue({
       policy: [line(CREATE)],
       spaces: ['app-staging'],
@@ -249,7 +231,10 @@ describe('execution door: a resource the mission creates joins the mission', () 
 
     createsSpace('fresh');
     await instance.call(mission, 'depot__create_space', { space: 'fresh' });
-    expect(await rowOf('fresh')).toMatchObject({ env: 'staging', envSource: 'account-default' });
+    expect(await rowOf('fresh')).toMatchObject({
+      labels: [WHOLE_ACCOUNT_LABEL],
+      serviceLabel: null,
+    });
 
     // The plugin answers a space the account already lists: owner edits stay.
     createsSpace('scratch', 'Scratch upstream');
@@ -257,7 +242,7 @@ describe('execution door: a resource the mission creates joins the mission', () 
     expect(await rowOf('scratch')).toMatchObject({
       id: scratch.id,
       displayName: 'My scratch',
-      env: 'prod',
+      serviceLabel: 'staging',
     });
     expect((await selectionOf(mission))?.resourceIds).toContain(scratch.id);
   });
@@ -342,7 +327,7 @@ describe('execution door: the instance’s own resource never joins', () => {
       const rows = await instance.root.store.accounts.listResources(instance.account.id);
       expect(rows.some((r) => r.ref === 'home')).toBe(false);
       const stored = await instance.root.store.missions.getById(mission.mission.id);
-      expect(stored?.accounts[0]?.resourceSets[0]?.resourceIds).toHaveLength(1);
+      expect(stored?.accounts[0]?.holdings[0]?.resourceIds).toHaveLength(1);
     } finally {
       await instance.close();
     }

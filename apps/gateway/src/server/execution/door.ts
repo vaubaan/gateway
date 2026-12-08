@@ -424,7 +424,7 @@ export class ExecutionDoor {
             await this.followCall(ctx, {
               tool: name,
               accountId: outcome.audit.account_id,
-              resourceSetIds: outcome.audit.resource_set_ids ?? [],
+              holdingIds: outcome.audit.holding_ids ?? [],
               result: outcome.result,
               args: callArgs,
             });

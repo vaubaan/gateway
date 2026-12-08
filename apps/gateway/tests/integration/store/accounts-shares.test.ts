@@ -5,7 +5,12 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NotFoundError, type Store } from '../../../src/server/store/index.ts';
-import { makeUnowned, openTestStore, type TestStore } from '../../support/store/testing.ts';
+import {
+  makeUnowned,
+  openTestStore,
+  withServiceLabels,
+  type TestStore,
+} from '../../support/store/testing.ts';
 
 describe('accounts repository', () => {
   let t: TestStore;
@@ -144,13 +149,14 @@ describe('accounts repository', () => {
     expect(await store.accounts.listOwnedBy([])).toEqual([]);
   });
 
-  it('syncs discovered resources by ref, keeping ids and owner labels', async () => {
+  it('syncs discovered resources by ref, keeping ids, the labels given by hand and by discovery', async () => {
     const c = await store.accounts.create({
       service: 'supabase',
       owner: { kind: 'user', id: owner },
       displayName: 'x',
       credential: null,
     });
+    await withServiceLabels(store, c.id);
     const first = await store.accounts.syncDiscoveredResources(c.id, [
       { ref: 'proj-a', displayName: 'Project A' },
       { ref: 'proj-b', displayName: 'Project B' },
@@ -158,91 +164,55 @@ describe('accounts repository', () => {
     expect(first.map((r) => r.ref)).toEqual(['proj-a', 'proj-b']);
     const a = first[0];
     if (!a) throw new Error('expected a resource');
-    await store.accounts.setResourceEnv(a.id, 'prod');
+    await store.labels.createUserLabel({
+      accountId: c.id,
+      level: 'project',
+      name: 'customer',
+      pattern: null,
+      itemIds: [a.id],
+    });
 
     // Past the grace a fresh row has (FRESH_RESOURCE_STALE_GRACE_MS).
     t.clock.advance(16 * 60_000);
     const second = await store.accounts.syncDiscoveredResources(c.id, [
       { ref: 'proj-a', displayName: 'Project A (renamed)' },
-      { ref: 'proj-c', displayName: 'Project C', env: 'staging' },
+      { ref: 'proj-c', displayName: 'Project C', serviceLabel: 'staging' },
     ]);
     // `proj-b` is no longer discovered: it is kept and marked stale, never deleted.
-    expect(second.map((r) => [r.ref, r.env, r.displayName, r.staleSince !== null])).toEqual([
-      ['proj-a', 'prod', 'Project A (renamed)', false],
-      ['proj-b', null, 'Project B', true],
-      ['proj-c', 'staging', 'Project C', false],
+    expect(second.map((r) => [r.ref, r.labels, r.displayName, r.staleSince !== null])).toEqual([
+      ['proj-a', ['customer'], 'Project A (renamed)', false],
+      ['proj-b', [], 'Project B', true],
+      ['proj-c', ['staging'], 'Project C', false],
     ]);
     expect(second[0]?.id).toBe(a.id);
     expect(await store.accounts.listResources(c.id)).toEqual(second);
     expect(await store.accounts.getResource(a.id)).toEqual(second[0]);
-    await expect(store.accounts.setResourceEnv('missing', null)).rejects.toThrow(/not found/);
   });
 
-  it('reads every unlabelled resource under the account default, never stores it, and lets own labels win', async () => {
+  it('a label given by discovery sticks only when the account has that service label; a discovery that gives none takes it away', async () => {
     const c = await store.accounts.create({
       service: 'stripe',
       owner: { kind: 'user', id: owner },
       displayName: 'x',
       credential: null,
     });
-    expect(c.defaultEnv).toBeNull();
-    await store.accounts.syncDiscoveredResources(c.id, [
-      { ref: 'acct:live', displayName: 'Live', env: 'live' },
+    await withServiceLabels(store, c.id, ['test', 'live']);
+    const first = await store.accounts.syncDiscoveredResources(c.id, [
+      { ref: 'acct:live', displayName: 'Live', serviceLabel: 'live' },
+      { ref: 'app-a', displayName: 'A', serviceLabel: 'staging' },
+      { ref: 'app-b', displayName: 'B' },
+    ]);
+    expect(first.map((r) => [r.ref, r.labels, r.serviceLabel])).toEqual([
+      ['acct:live', ['live'], 'live'],
+      ['app-a', [], null],
+      ['app-b', [], null],
+    ]);
+    const again = await store.accounts.syncDiscoveredResources(c.id, [
+      { ref: 'acct:live', displayName: 'Live', serviceLabel: null },
       { ref: 'app-a', displayName: 'A' },
       { ref: 'app-b', displayName: 'B' },
     ]);
-    const [, a] = await store.accounts.listResources(c.id);
-    await store.accounts.setResourceEnv(a!.id, 'prod');
-
-    const updated = await store.accounts.setDefaultEnv(c.id, 'staging');
-    expect(updated.defaultEnv).toBe('staging');
-    expect((await store.accounts.getById(c.id))?.defaultEnv).toBe('staging');
-    const read = await store.accounts.listResources(c.id);
-    expect(read.map((r) => [r.ref, r.env, r.envSource])).toEqual([
-      ['acct:live', 'live', 'plugin'],
-      ['app-a', 'prod', 'owner'],
-      ['app-b', 'staging', 'account-default'],
-    ]);
-    // `getResource` and the answer of a discovery read the same way; a new ref inherits it.
-    const b = read[2]!;
-    expect(await store.accounts.getResource(b.id)).toMatchObject({
-      env: 'staging',
-      envSource: 'account-default',
-    });
-    const synced = await store.accounts.syncDiscoveredResources(c.id, [
-      { ref: 'acct:live', displayName: 'Live', env: 'live' },
-      { ref: 'app-a', displayName: 'A' },
-      { ref: 'app-b', displayName: 'B' },
-      { ref: 'app-c', displayName: 'C, created since' },
-    ]);
-    expect(synced.find((r) => r.ref === 'app-c')).toMatchObject({
-      env: 'staging',
-      envSource: 'account-default',
-    });
-    // The default is never written on the resource: the stored label stays the resource's own.
-    const stored = store.db
-      .prepare<[string], { ref: string; env: string | null }>(
-        'SELECT ref, env FROM account_resources WHERE account_id = ? ORDER BY ref',
-      )
-      .all(c.id);
-    expect(stored).toEqual([
-      { ref: 'acct:live', env: 'live' },
-      { ref: 'app-a', env: 'prod' },
-      { ref: 'app-b', env: null },
-      { ref: 'app-c', env: null },
-    ]);
-
-    // Cleared: every inheriting resource is unlabelled again.
-    await store.accounts.setDefaultEnv(c.id, null);
-    expect(
-      (await store.accounts.listResources(c.id)).map((r) => [r.ref, r.env, r.envSource]),
-    ).toEqual([
-      ['acct:live', 'live', 'plugin'],
-      ['app-a', 'prod', 'owner'],
-      ['app-b', null, 'owner'],
-      ['app-c', null, 'owner'],
-    ]);
-    await expect(store.accounts.setDefaultEnv('missing', 'prod')).rejects.toThrow(/not found/);
+    expect(again.map((r) => r.labels)).toEqual([[], [], []]);
   });
 
   it('merges a discovery without touching owner edits, and never deletes', async () => {
@@ -252,20 +222,21 @@ describe('accounts repository', () => {
       displayName: 'x',
       credential: null,
     });
+    await withServiceLabels(store, c.id, ['live']);
     const first = await store.accounts.syncDiscoveredResources(c.id, [
       {
         ref: 'mail.acme.com',
         displayName: 'mail.acme.com (pending)',
         metadata: { kind: 'domain', status: 'pending', internal_domains: [] },
       },
-      { ref: 'acct:live', displayName: 'Acme (live)', env: 'live' },
+      { ref: 'acct:live', displayName: 'Acme (live)', serviceLabel: 'live' },
       { ref: 'gone', displayName: 'Gone soon' },
       { ref: 'gone', displayName: 'listed twice: the first wins' },
     ]);
-    expect(first.map((r) => [r.ref, r.env, r.envSource, r.hidden, r.staleSince])).toEqual([
-      ['acct:live', 'live', 'plugin', false, null],
-      ['gone', null, 'owner', false, null],
-      ['mail.acme.com', null, 'owner', false, null],
+    expect(first.map((r) => [r.ref, r.labels, r.hidden, r.staleSince])).toEqual([
+      ['acct:live', ['live'], false, null],
+      ['gone', [], false, null],
+      ['mail.acme.com', [], false, null],
     ]);
     const live = first[0]!;
     const gone = first[1]!;
@@ -274,7 +245,13 @@ describe('accounts repository', () => {
     expect(domain.metadata).toEqual({ kind: 'domain', status: 'pending', internal_domains: [] });
     expect(domain.ownerMetadata).toBeNull();
 
-    await store.accounts.setResourceEnv(domain.id, 'prod');
+    await store.labels.createUserLabel({
+      accountId: c.id,
+      level: 'domain',
+      name: 'transactional',
+      pattern: null,
+      itemIds: [domain.id],
+    });
     await store.accounts.setResourceDisplayName(domain.id, 'Transactional');
     await store.accounts.setResourceHidden(gone.id, true);
     await store.accounts.setResourceOwnerMetadata(domain.id, { internal_domains: ['acme.com'] });
@@ -286,12 +263,11 @@ describe('accounts repository', () => {
         displayName: 'mail.acme.com',
         metadata: { kind: 'domain', status: 'verified', internal_domains: [] },
       },
-      { ref: 'acct:live', displayName: 'Acme Inc (live)', env: 'live' },
+      { ref: 'acct:live', displayName: 'Acme Inc (live)', serviceLabel: 'live' },
     ]);
     expect(second).toHaveLength(3);
     expect(second.find((r) => r.id === domain.id)).toMatchObject({
-      env: 'prod',
-      envSource: 'owner',
+      labels: ['transactional'],
       displayName: 'Transactional',
       displayNameEdited: true,
       metadata: { kind: 'domain', status: 'verified', internal_domains: ['acme.com'] },
@@ -300,8 +276,7 @@ describe('accounts repository', () => {
       staleSince: null,
     });
     expect(second.find((r) => r.id === live.id)).toMatchObject({
-      env: 'live',
-      envSource: 'plugin',
+      labels: ['live'],
       displayName: 'Acme Inc (live)',
     });
     expect(second.find((r) => r.id === gone.id)).toMatchObject({
@@ -310,12 +285,12 @@ describe('accounts repository', () => {
       discoveredAt: '2026-10-13T09:00:00.000Z',
     });
 
-    // The plugin stops labelling: the label stays and becomes the owner's to edit.
+    // A discovery that says nothing of the label (absent, not null) keeps it.
     const third = await store.accounts.syncDiscoveredResources(c.id, [
       { ref: 'acct:live', displayName: 'Acme Inc' },
       { ref: 'gone', displayName: 'Back again' },
     ]);
-    expect(third.find((r) => r.id === live.id)).toMatchObject({ env: 'live', envSource: 'owner' });
+    expect(third.find((r) => r.id === live.id)).toMatchObject({ labels: ['live'] });
     expect(third.find((r) => r.id === gone.id)).toMatchObject({ staleSince: null, hidden: true });
 
     // Handing the name back to discovery, and clearing the owner metadata.

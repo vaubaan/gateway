@@ -12,6 +12,7 @@ import { splitToolName, toolPrefixFor, type McpToolDeclaration } from '@vaubaan/
 
 import { isBrokeredSpec } from './credential.ts';
 import { pluginIssues } from './define-plugin.ts';
+import { withServiceQualifiersOnly } from './paths-issues.ts';
 import type { ServicePlugin } from './plugin.ts';
 
 export interface RegisteredPlugin {
@@ -75,9 +76,14 @@ export class PluginRegistry {
 
   /** A plugin checked against itself and the registry, ready to add; never adds. */
   private prepare(
-    plugin: ServicePlugin,
+    given: ServicePlugin,
     { replacing = false }: { readonly replacing?: boolean } = {},
   ): { readonly registered: RegisteredPlugin } | { readonly issues: readonly string[] } {
+    // Only a service label qualifies a risk (risk model §4.4): a catalog still qualified by
+    // other words is loaded with those qualifiers dropped (`withServiceQualifiersOnly`). The
+    // repository's catalogs stray nowhere; this tolerates the installed 3.0 builds that still
+    // do, until the catalog republishes them, and goes at L5 with the host's `load` rules.
+    const plugin = withServiceQualifiersOnly(given);
     const own = pluginIssues(plugin, 'load');
     if (own.length > 0) return { issues: own.map((m) => `plugin '${String(plugin.id)}': ${m}`) };
     if (!replacing && this.byId.has(plugin.id)) {

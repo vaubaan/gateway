@@ -56,7 +56,7 @@ export interface ExecutionModuleDeps {
   readonly auth: Pick<AuthModule, 'sessions'>;
   readonly missions: Pick<MissionsModule, 'service'>;
   /** `discoveryAfterCall`: the account's discovery after a call that created a resource. */
-  readonly accounts: Pick<AccountsModule, 'credentials' | 'discoveryAfterCall' | 'futureResources'>;
+  readonly accounts: Pick<AccountsModule, 'credentials' | 'discoveryAfterCall'>;
   /** Re-checks the creator's authority on every request (handbook authority, Start here). */
   readonly grounds: Pick<MissionGrounds, 'inspect'>;
   /** The budget's mission log service (quota, rate windows, gate) — one per process. */
@@ -115,7 +115,7 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
         tool: call.tool,
         fingerprint: fingerprintArguments(call.args),
         riskIds: missing,
-        lines: lines.map((line) => ({ resourceSetId: line.resource_set_id, riskId: line.risk_id })),
+        lines: lines.map((line) => ({ holdingId: line.holding_id, riskId: line.risk_id })),
       }),
     resources: createResourceStage({
       registry: deps.registry,
@@ -159,7 +159,6 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
     selfResources: deps.config.selfResources,
     logger,
     clock,
-    futureResources: deps.accounts.futureResources,
   });
 
   const tokens = new TokenVerifier({ missions: deps.missions.service });
@@ -263,7 +262,7 @@ export {
   type DroppedAgentLabel,
 } from './request-meta';
 export { citedRefs, createResourceStage } from './resource-stage';
-export { createRiskStage, resourceSetsToJudge } from './risk-stage';
+export { createRiskStage, holdingsToJudge } from './risk-stage';
 export { TokenVerifier } from './token-verifier';
 export {
   buildCatalog,

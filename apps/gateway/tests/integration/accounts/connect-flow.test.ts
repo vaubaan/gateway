@@ -96,6 +96,7 @@ describe('accounts: registered client, connect, resources, revoke', () => {
             id: 'keyco',
             displayName: 'Key Co',
             credential: API_KEY_SPEC,
+            envs: ['test', 'live'],
             discoverResources: async () => [
               { service: 'keyco', ref: 'acct:live', env: 'live', displayName: 'Acme (live)' },
             ],
@@ -272,14 +273,14 @@ describe('accounts: registered client, connect, resources, revoke', () => {
 
     // ── Resources discovered, curated by the owner ──────────────────────────
     const discovered = await root.store.accounts.listResources(accountId);
-    expect(discovered.map((r) => [r.ref, r.displayName, r.env])).toEqual([
-      ['proj-a', 'Project A', null],
-      ['proj-b', 'Project B', null],
+    expect(discovered.map((r) => [r.ref, r.displayName, r.labels])).toEqual([
+      ['proj-a', 'Project A', []],
+      ['proj-b', 'Project B', []],
     ]);
     const edited = await handlers.updateResource(
       post(`/accounts/${accountId}/resources/${discovered[0]!.id}`, alice, {
         display_name: 'Main project',
-        env: 'prod',
+        label: 'prod',
         hidden_present: '1',
       }),
       accountId,
@@ -298,10 +299,10 @@ describe('accounts: registered client, connect, resources, revoke', () => {
     );
     expect(await noticeOf(refreshed, alice)).toMatchObject({ title: 'Refreshed' });
     const curated = await root.store.accounts.listResources(accountId);
-    expect(curated.map((r) => [r.ref, r.displayName, r.env, r.staleSince !== null])).toEqual([
-      ['proj-a', 'Main project', 'prod', false],
-      ['proj-b', 'Project B', null, true],
-      ['proj-c', 'Project C', null, false],
+    expect(curated.map((r) => [r.ref, r.displayName, r.labels, r.staleSince !== null])).toEqual([
+      ['proj-a', 'Main project', ['prod'], false],
+      ['proj-b', 'Project B', [], true],
+      ['proj-c', 'Project C', [], false],
     ]);
 
     // ── Replay, strangers ───────────────────────────────────────────────────
@@ -439,7 +440,7 @@ describe('accounts: registered client, connect, resources, revoke', () => {
     const keyId = location(keyRes).searchParams.get('account')!;
     expect(await noticeOf(keyRes, alice)).toMatchObject({ tone: 'success' });
     expect(await root.store.accounts.listResources(keyId)).toMatchObject([
-      { ref: 'acct:live', env: 'live', envSource: 'plugin' },
+      { ref: 'acct:live', serviceLabel: 'live', labels: ['live'] },
     ]);
 
     const sshRes = await handlers.connect(
@@ -464,12 +465,12 @@ describe('accounts: registered client, connect, resources, revoke', () => {
     // Editing a plugin-set label is refused; the row is unchanged.
     const live = (await root.store.accounts.listResources(keyId))[0]!;
     const refused = await handlers.updateResource(
-      post(`/accounts/${keyId}/resources/${live.id}`, alice, { env: 'test' }),
+      post(`/accounts/${keyId}/resources/${live.id}`, alice, { label: 'test' }),
       keyId,
       live.id,
     );
-    expect((await noticeOf(refused, alice))?.lines[0]).toContain('set by the service');
-    expect((await root.store.accounts.getResource(live.id))!.env).toBe('live');
+    expect((await noticeOf(refused, alice))?.lines[0]).toContain('given by the service');
+    expect((await root.store.accounts.getResource(live.id))!.serviceLabel).toBe('live');
   });
 
   it('guards every entry point: session, origin, bootstrap operator, foreign return URL', async () => {

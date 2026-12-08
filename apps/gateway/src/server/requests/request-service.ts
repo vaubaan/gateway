@@ -178,7 +178,7 @@ export interface RequestCall {
 export interface RiskBudgetLine {
   readonly risk_id: RiskId;
   /** The resource set of the line (risk model §4.7). */
-  readonly resource_set_id: string;
+  readonly holding_id: string;
   readonly label: string;
   readonly quota: number;
   readonly consumed: number;
@@ -280,7 +280,7 @@ export interface ApprovalCall {
 export interface ApprovalGateLine {
   readonly risk_id: RiskId;
   /** The resource set of the line (risk model §4.7). */
-  readonly resource_set_id: string;
+  readonly holding_id: string;
   readonly label: string;
   readonly policy: Gate | null;
   readonly open_until: Iso8601 | null;
@@ -515,9 +515,7 @@ export class RequestService {
     const lines = budget.policy.map((entry) => this.lineOf(entry, consumed));
     const claimed = claimLineOf(budget, request);
     const isClaimed = (line: RiskBudgetLine): boolean =>
-      claimed !== null &&
-      line.risk_id === claimed.riskId &&
-      line.resource_set_id === claimed.resourceSetId;
+      claimed !== null && line.risk_id === claimed.riskId && line.holding_id === claimed.holdingId;
     const risk = lines.find(isClaimed) ?? null;
     const events = await this.lastEvents(mission_log_id);
 
@@ -833,10 +831,10 @@ export class RequestService {
     const opened = openedGatesOf(gateEvents, period);
     const gates: ApprovalGateLine[] = requestLines(budget, request).map((line) => ({
       risk_id: line.riskId,
-      resource_set_id: line.resourceSetId,
+      holding_id: line.holdingId,
       label: this.labelOf(line.riskId),
       policy: entryOfLine(budget, line)?.gate ?? null,
-      open_until: opened.has(policyLineKey(line.resourceSetId, line.riskId)) ? period.end : null,
+      open_until: opened.has(policyLineKey(line.holdingId, line.riskId)) ? period.end : null,
     }));
     const [firstGate] = gates;
     if (!firstGate) throw new InvariantError(`approval request ${request.id} names no risk`);
@@ -853,15 +851,15 @@ export class RequestService {
     // The sets the call was judged against: the ones the audit entry names, else the
     // request's own.
     const sets = new Set(
-      audited?.resource_set_ids && audited.resource_set_ids.length > 0
-        ? audited.resource_set_ids
-        : requestLines(budget, request).map((line) => line.resourceSetId),
+      audited?.holding_ids && audited.holding_ids.length > 0
+        ? audited.holding_ids
+        : requestLines(budget, request).map((line) => line.holdingId),
     );
     const risks: TouchedRiskLine[] = budget.policy
-      .filter((entry) => touched.has(entry.risk_id) && sets.has(entry.resource_set_id ?? ''))
+      .filter((entry) => touched.has(entry.risk_id) && sets.has(entry.holding_id ?? ''))
       .map((entry) => ({
         ...this.lineOf(entry, consumed),
-        gate: effectiveGate(entry, openedInSet(opened, entry.resource_set_id ?? '')),
+        gate: effectiveGate(entry, openedInSet(opened, entry.holding_id ?? '')),
       }));
 
     const approval =
@@ -1041,7 +1039,7 @@ export class RequestService {
     const used = consumed.get(lineKeyOf(entry)) ?? 0;
     return {
       risk_id: entry.risk_id,
-      resource_set_id: entry.resource_set_id ?? '',
+      holding_id: entry.holding_id ?? '',
       label: this.labelOf(entry.risk_id),
       quota: entry.quota,
       consumed: used,
@@ -1103,7 +1101,7 @@ function requestLines(
   if (request.lines.length > 0) return [...request.lines];
   return mission.policy
     .filter((entry) => request.riskIds.includes(entry.risk_id))
-    .map((entry) => ({ resourceSetId: entry.resource_set_id ?? '', riskId: entry.risk_id }));
+    .map((entry) => ({ holdingId: entry.holding_id ?? '', riskId: entry.risk_id }));
 }
 
 /** The policy entry of one line; `undefined` once it left the policy. */
@@ -1112,7 +1110,7 @@ function entryOfLine(
   line: RequestLine,
 ): MissionPolicyEntry | undefined {
   return mission.policy.find(
-    (entry) => entry.risk_id === line.riskId && entry.resource_set_id === line.resourceSetId,
+    (entry) => entry.risk_id === line.riskId && entry.holding_id === line.holdingId,
   );
 }
 
@@ -1152,7 +1150,7 @@ function situationOf(
     period_end: period.end,
     risk_id: riskId,
     quota: line ? (entryOfLine(mission, line)?.quota ?? null) : null,
-    consumed: line ? (consumed.get(policyLineKey(line.resourceSetId, line.riskId)) ?? 0) : 0,
+    consumed: line ? (consumed.get(policyLineKey(line.holdingId, line.riskId)) ?? 0) : 0,
     request_expires_at: request.expiresAt,
   };
 }
@@ -1182,9 +1180,9 @@ function approvalSituationOf(
     period_end: period.end,
     risks: lines.map((line) => ({
       risk_id: line.riskId,
-      resource_set_id: line.resourceSetId,
+      holding_id: line.holdingId,
       gate: entryOfLine(mission, line)?.gate ?? null,
-      gate_open: opened.has(policyLineKey(line.resourceSetId, line.riskId)),
+      gate_open: opened.has(policyLineKey(line.holdingId, line.riskId)),
     })),
     tool: request.tool,
     approval_valid_seconds: approvalValiditySeconds,
@@ -1254,7 +1252,7 @@ function applyApproval(ctx: ApprovalDecisionContext, input: ApplyApprovalInput):
         const recorded = ctx.recordEvent({
           kind: 'gate-opened',
           riskId: line.risk_id,
-          resourceSetId: line.resource_set_id,
+          holdingId: line.holding_id,
           actorUserId: user.id,
           details: { request_id: request.id, ...span },
         });
@@ -1304,7 +1302,7 @@ function applyClaim(ctx: ClaimDecisionContext, input: ApplyInput): AppliedClaim 
   // A claim is about one line (risk model §4.7): its risk in the set whose budget was spent.
   const line = ctx.request.lines.find((l) => l.riskId === riskId);
   if (!line) throw new InvariantError(`claim ${ctx.request.id} names no resource set`);
-  const resourceSetId = line.resourceSetId;
+  const holdingId = line.holdingId;
   const base = { request_id: ctx.request.id };
   const span = { period_start: period.start, period_end: period.end };
 
@@ -1316,7 +1314,7 @@ function applyClaim(ctx: ClaimDecisionContext, input: ApplyInput): AppliedClaim 
       ctx.recordEvent({
         kind: 'reset',
         riskId,
-        resourceSetId,
+        holdingId,
         actorUserId: user.id,
         details: { ...base, ...span, credits },
       });
@@ -1339,7 +1337,7 @@ function applyClaim(ctx: ClaimDecisionContext, input: ApplyInput): AppliedClaim 
       ctx.recordEvent({
         kind: 'extension',
         riskId,
-        resourceSetId,
+        holdingId,
         actorUserId: user.id,
         details: { ...base, dimension: 'quota', amount: decision.amount, ...span, credits },
       });

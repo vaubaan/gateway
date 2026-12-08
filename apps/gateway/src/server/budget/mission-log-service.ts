@@ -69,7 +69,7 @@ import {
 import { BudgetInvariantError } from './errors.ts';
 import { fingerprintArguments } from './fingerprint.ts';
 import { GATE_EVENT_KINDS, openedGatesOf, openedInSet } from './gates.ts';
-import { resourceSetLabelOf, type BudgetMission } from './mapping.ts';
+import { holdingLabelOf, type BudgetMission } from './mapping.ts';
 import type { MissionState } from './mission-state.ts';
 import { readMissionUsage, type MissionUsage } from './mission-usage.ts';
 import { currentPeriod, type CurrentPeriod } from './period.ts';
@@ -88,7 +88,7 @@ export interface RecordCallInput {
    * pipeline): every set whose policy names a touched risk. Empty: a broken risk stage,
    * refused.
    */
-  readonly resource_set_ids?: readonly string[];
+  readonly holding_ids?: readonly string[];
   /** Free-form attribution; recorded on the event, no effect on the decision. */
   readonly agent_label?: string | null;
   /**
@@ -108,7 +108,7 @@ export interface RecordCallAllowed {
   /** Distinct risks decremented, in call order (in each set charged). */
   readonly decrements: readonly RiskId[];
   /** The sets charged. */
-  readonly resource_set_ids: readonly string[];
+  readonly holding_ids: readonly string[];
   /**
    * Remaining quota per touched risk after the decrement (from the stored counters): the
    * least left among the sets charged.
@@ -210,7 +210,7 @@ export class MissionLogService {
         period,
         fingerprint,
         decrements: risks,
-        resource_set_ids: sets,
+        holding_ids: sets,
         remaining: leastRemaining(policy, result.counters, sets, risks),
         approval_ids: approvalIds,
       };
@@ -242,7 +242,7 @@ export class MissionLogService {
     const gated = live.policy.filter(
       (entry) =>
         entry.gate === 'approval' &&
-        sets.includes(entry.resource_set_id ?? '') &&
+        sets.includes(entry.holding_id ?? '') &&
         risks.includes(entry.risk_id),
     );
     const opened = this.openedGates(ctx, distinctRisks(gated.map((e) => e.risk_id)), period);
@@ -251,19 +251,19 @@ export class MissionLogService {
     );
     const approvals = this.lookupApprovals(ctx, input.tool, needed, fingerprint);
     return combineSetDecisions(
-      sets.map((resourceSetId) => {
-        const policy = live.policy.filter((entry) => entry.resource_set_id === resourceSetId);
+      sets.map((holdingId) => {
+        const policy = live.policy.filter((entry) => entry.holding_id === holdingId);
         return {
-          resource_set_id: resourceSetId,
+          holding_id: holdingId,
           outcome: decide({
             policy,
             risks_touched: risks,
-            counters: countersOfSet(ctx.counters, resourceSetId, risks),
-            rate_windows: this.probeWindows(live.id, resourceSetId, policy, risks, input.now),
+            counters: countersOfSet(ctx.counters, holdingId, risks),
+            rate_windows: this.probeWindows(live.id, holdingId, policy, risks, input.now),
             period,
             fingerprint,
             approvals,
-            opened_gates: openedInSet(opened, resourceSetId),
+            opened_gates: openedInSet(opened, holdingId),
           }),
         };
       }),
@@ -293,15 +293,15 @@ export class MissionLogService {
           policy: livePolicy(mission.policy, ctx.limits, linesOf(sets, risks)),
         };
         const decision = combineSetDecisions(
-          sets.map((resourceSetId) => {
-            const policy = live.policy.filter((entry) => entry.resource_set_id === resourceSetId);
+          sets.map((holdingId) => {
+            const policy = live.policy.filter((entry) => entry.holding_id === holdingId);
             return {
-              resource_set_id: resourceSetId,
+              holding_id: holdingId,
               outcome: decide({
                 policy,
                 risks_touched: risks,
-                counters: countersOfSet(ctx.counters, resourceSetId, risks),
-                rate_windows: this.probeWindows(live.id, resourceSetId, policy, risks, now),
+                counters: countersOfSet(ctx.counters, holdingId, risks),
+                rate_windows: this.probeWindows(live.id, holdingId, policy, risks, now),
                 period,
                 fingerprint,
                 // Approvals are not this question: only the limits are.
@@ -371,7 +371,7 @@ export class MissionLogService {
   /** The rate windows of one set's lines among the touched risks. */
   private probeWindows(
     missionId: string,
-    resourceSetId: string,
+    holdingId: string,
     policy: MissionPolicy,
     risks: readonly RiskId[],
     now: Date,
@@ -380,7 +380,7 @@ export class MissionLogService {
     for (const entry of policy) {
       if (!risks.includes(entry.risk_id)) continue;
       const probe = this.deps.rateWindows.peek(
-        rateWindowKey(missionId, resourceSetId, entry.risk_id),
+        rateWindowKey(missionId, holdingId, entry.risk_id),
         entry.rate_limit.window_seconds * MS_PER_SECOND,
         now.getTime(),
       );
@@ -432,12 +432,12 @@ export class MissionLogService {
       }
     }
     const charged = new Set(
-      decision.decrements.map((line) => policyLineKey(line.resource_set_id, line.risk_id)),
+      decision.decrements.map((line) => policyLineKey(line.holding_id, line.risk_id)),
     );
     for (const entry of input.mission.policy) {
       if (!charged.has(lineKeyOf(entry))) continue;
       this.deps.rateWindows.push(
-        rateWindowKey(input.mission.id, entry.resource_set_id ?? '', entry.risk_id),
+        rateWindowKey(input.mission.id, entry.holding_id ?? '', entry.risk_id),
         entry.rate_limit.window_seconds * MS_PER_SECOND,
         now.getTime(),
       );
@@ -480,7 +480,7 @@ export class MissionLogService {
       event: {
         kind: 'call-refused',
         riskId: decision.risk_id,
-        resourceSetId: decision.resource_set_id,
+        holdingId: decision.holding_id,
         details: {
           ...callDetails(input, fingerprint),
           refusal_code: decision.code,
@@ -505,7 +505,7 @@ export class MissionLogService {
     if (decision.code === 'budget-exhausted') {
       // A claim is about one line: the risk in the set whose budget is spent.
       const line: RequestLine = {
-        resourceSetId: decision.resource_set_id,
+        holdingId: decision.holding_id,
         riskId: decision.risk_id,
       };
       const open = ctx.findOpenRequest({ kind: 'claim', line });
@@ -519,7 +519,7 @@ export class MissionLogService {
       ctx.recordEvent({
         kind: 'request',
         riskId: decision.risk_id,
-        resourceSetId: decision.resource_set_id,
+        holdingId: decision.holding_id,
         details: { request_id: claim.id, request_kind: 'claim', tool: input.tool, fingerprint },
       } satisfies NewEvent);
       return { record: claim, opened: true };
@@ -533,7 +533,7 @@ export class MissionLogService {
     }
     // Every gated line of every set the call was judged against (risk model §4.7).
     const lines: RequestLine[] = decision.gated_lines.map((line) => ({
-      resourceSetId: line.resource_set_id,
+      holdingId: line.holding_id,
       riskId: line.risk_id,
     }));
     const open = ctx.findOpenRequest({ kind: 'approval', tool: input.tool, fingerprint, lines });
@@ -552,7 +552,7 @@ export class MissionLogService {
     ctx.recordEvent({
       kind: 'request',
       riskId: firstRisk,
-      resourceSetId: lines[0]?.resourceSetId ?? null,
+      holdingId: lines[0]?.holdingId ?? null,
       details: {
         request_id: request.id,
         request_kind: 'approval',
@@ -584,8 +584,8 @@ export class MissionLogService {
     decision: RefuseAcrossSets,
     request: RequestRecord | null,
   ): Refusal {
-    const label = resourceSetLabelOf(mission.resource_sets, decision.resource_set_id);
-    const where = label === null ? {} : { resource_set: label };
+    const label = holdingLabelOf(mission.holdings, decision.holding_id);
+    const where = label === null ? {} : { holding: label };
     switch (decision.code) {
       case 'budget-exhausted':
         return refuse.budgetExhausted({
@@ -629,7 +629,7 @@ export function livePolicy(
   limits: ReadonlyMap<PolicyLineKey, StoredLimits>,
   touched: readonly RequestLine[] = [],
 ): MissionPolicy {
-  const touchedKeys = new Set(touched.map((l) => policyLineKey(l.resourceSetId, l.riskId)));
+  const touchedKeys = new Set(touched.map((l) => policyLineKey(l.holdingId, l.riskId)));
   return policy
     .filter((entry) => !touchedKeys.has(lineKeyOf(entry)) || limits.has(lineKeyOf(entry)))
     .map((entry) => {
@@ -646,13 +646,13 @@ export function livePolicy(
 
 /** The distinct candidate sets of a call; a call judged against none is a broken risk stage. */
 function setsOf(
-  input: Pick<RecordCallInput, 'resource_set_ids' | 'mission' | 'risks_touched'>,
+  input: Pick<RecordCallInput, 'holding_ids' | 'mission' | 'risks_touched'>,
 ): string[] {
   const named =
-    input.resource_set_ids ??
+    input.holding_ids ??
     input.mission.policy
       .filter((entry) => input.risks_touched.includes(entry.risk_id))
-      .map((entry) => entry.resource_set_id ?? '');
+      .map((entry) => entry.holding_id ?? '');
   const sets = [...new Set(named)];
   if (sets.length === 0) {
     throw new BudgetInvariantError(
@@ -664,17 +664,17 @@ function setsOf(
 
 /** Each touched risk in each set: the lines a call is charged on. */
 function linesOf(sets: readonly string[], risks: readonly RiskId[]): RequestLine[] {
-  return sets.flatMap((resourceSetId) => risks.map((riskId) => ({ resourceSetId, riskId })));
+  return sets.flatMap((holdingId) => risks.map((riskId) => ({ holdingId, riskId })));
 }
 
 /** One set's consumed counts, by risk, as `decide()` reads them. */
 function countersOfSet(
   counters: ReadonlyMap<PolicyLineKey, number>,
-  resourceSetId: string,
+  holdingId: string,
   risks: readonly RiskId[],
 ): Map<RiskId, number> {
   return new Map(
-    risks.map((riskId) => [riskId, counters.get(policyLineKey(resourceSetId, riskId)) ?? 0]),
+    risks.map((riskId) => [riskId, counters.get(policyLineKey(holdingId, riskId)) ?? 0]),
   );
 }
 
@@ -724,7 +724,7 @@ type CallDetails = Pick<
   | 'tool'
   | 'fingerprint'
   | 'risk_ids'
-  | 'resource_set_ids'
+  | 'holding_ids'
   | 'agent_label'
   | 'token_id'
   | 'token_kind'
@@ -736,7 +736,7 @@ function callDetails(input: RecordCallInput, fingerprint: string): CallDetails {
     tool: input.tool,
     fingerprint,
     risk_ids: distinctRisks(input.risks_touched),
-    resource_set_ids: setsOf(input),
+    holding_ids: setsOf(input),
     agent_label: input.agent_label ?? null,
     token_id: input.token?.token_id ?? null,
     token_kind: input.token?.token_kind ?? null,

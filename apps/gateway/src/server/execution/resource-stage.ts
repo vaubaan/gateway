@@ -43,6 +43,7 @@ import {
   type MissionAccount,
   type MissionContext,
   type MissionResource,
+  type ReachedResourceView,
   type ResourceResolution,
   type ResourceStage,
 } from '@vaubaan/gateway-core';
@@ -190,7 +191,7 @@ export function createResourceStage(deps: ResourceStageDeps): ResourceStage {
       refusal: refuse.resourceNotInMission({
         cited_ref: citedRef,
         account: { id: account.id, name: account.display_name },
-        ...(account.takes_future_resources === true ? { takes_future_resources: true } : {}),
+        ...(account.holds_labels === true ? { holds_labels: true } : {}),
         allowed_resources: allowed.map(resourceView),
       }),
     };
@@ -275,15 +276,16 @@ export function createResourceStage(deps: ResourceStageDeps): ResourceStage {
         resource: MissionResource | null,
       ): ResourceResolution => {
         const unavailable = toolUnavailableOn(plugin, account, call.tool);
-        return unavailable
-          ? { ok: false, reason: unavailable }
-          : { ok: true, target: { account, resource } };
+        if (unavailable) return { ok: false, reason: unavailable };
+        if (account.rule_broken !== undefined) return { ok: false, reason: account.rule_broken };
+        return { ok: true, target: { account, resource } };
       };
 
       /** The call on one account, read against that account's resources alone. */
       const on = async (account: MissionAccount): Promise<ResourceResolution> => {
         const unavailable = toolUnavailableOn(plugin, account, call.tool);
         if (unavailable) return { ok: false, reason: unavailable };
+        if (account.rule_broken !== undefined) return { ok: false, reason: account.rule_broken };
         const pool = await poolOf(account, ctx);
         const reading = read(plugin, call, account, pool, pool);
         if (reading.kind === 'foreign') {
@@ -403,10 +405,6 @@ function allowedOn(ctx: MissionContext, account: MissionAccount): MissionResourc
   return ctx.resources.filter((r) => r.account_id === account.id);
 }
 
-function resourceView(r: MissionResource): {
-  ref: string;
-  env: string | null;
-  display_name: string | null;
-} {
-  return { ref: r.ref, env: r.env ?? null, display_name: r.displayName };
+function resourceView(r: MissionResource): ReachedResourceView {
+  return { ref: r.ref, labels: r.labels ?? [], display_name: r.displayName };
 }

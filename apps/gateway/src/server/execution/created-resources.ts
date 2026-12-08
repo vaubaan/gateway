@@ -9,19 +9,17 @@
  *   read      the plugin reads the resource(s) the call created from its answer
  *             (`createdResources`, pure); a resource of another service, without
  *             a ref, or one of the instance's own (`isSelfResource`) is left out
- *   record    `AccountsRepo.upsertDiscoveredResources`: the row is inserted (it
- *             reads the account's default environment) or its stale flag cleared,
- *             owner edits kept, no other row touched
- *   join      `MissionsRepo.addResources(…, 'created')`: added to the list of the
- *             resource set the call was judged against (judged against several: the
- *             candidate with future on in its environment, else one in its
- *             environment, else the first of them, risk model §4.7)
+ *   record    `AccountsRepo.upsertDiscoveredResources`: the row is inserted (with the
+ *             service label the plugin gives it, when declared) or its stale flag
+ *             cleared, owner edits kept, no other row touched
+ *   join      `MissionsRepo.addResources(…, 'created')`: a named item of the label or
+ *             list the call was judged against (judged against several: the first of
+ *             them, risk model §4.7)
  *   audit     one `mission-resources-added` entry, cause `created-by-the-mission`,
  *             with the mission, the account, the tool and the refs; the actor is
  *             the human behind the call's key
- *   future    the other running missions' sets with future on in the new resource's
- *             environment take it (`FutureResources.settle`, ADR
- *             resource-set-is-one-environment-with-optional-future-resources)
+ *
+ * The other missions reach it when it carries a label they hold: resolved at their call.
  *
  * It returns the refs it recorded, for the discovery after the call (which looks
  * again while the service does not list them). A failure is logged — account,
@@ -33,7 +31,7 @@ import type { McpToolResult, PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import { isSelfResource, type SelfResource } from '../config';
 import { callerUserId, type AnsweredCall } from '../accounts/discovery-after-call';
-import type { FutureResources } from '../accounts/future-resources';
+import { withDiscoveryLabels } from '../accounts/discovery';
 import { usableResourcesOf } from '../accounts/input';
 import type { Logger } from '../logging';
 import type { Store } from '../store';
@@ -49,8 +47,6 @@ export interface CreatedResourcesDeps {
   readonly selfResources: readonly Pick<SelfResource, 'service' | 'ref'>[];
   readonly logger: Logger;
   readonly clock: Clock;
-  /** The other missions' future resources; absent, only the creating mission reaches it. */
-  readonly futureResources?: Pick<FutureResources, 'snapshot' | 'settle'>;
 }
 
 export class CreatedResources {
@@ -88,18 +84,22 @@ export class CreatedResources {
         });
       }
       if (created.length === 0) return [];
-      const before = await this.deps.futureResources?.snapshot(accountId);
-      const rows = await this.deps.store.accounts.upsertDiscoveredResources(accountId, created);
-      // The sets the creating call was judged against: the store places the resource in
-      // the one set, else the candidate in its environment (future first), else the
-      // first candidate (risk model §4.7).
+      const rows = await this.deps.store.accounts.upsertDiscoveredResources(
+        accountId,
+        // An answer that names no service label keeps the one a known row has.
+        withDiscoveryLabels(created, plugin).map(({ serviceLabel, ...item }) =>
+          serviceLabel == null ? item : { ...item, serviceLabel },
+        ),
+      );
+      // The labels and lists the creating call was judged against: the store makes the
+      // resource a named item of the first of them (risk model §4.7).
       const joined = await this.deps.store.missions.addResources(
         ctx.mission.id,
         accountId,
         rows.map((r) => r.id),
         'created',
         { tool: call.tool, actorUserId: callerUserId(ctx) },
-        call.resourceSetIds,
+        call.holdingIds,
       );
       const refs = rows.map((r) => r.ref);
       await this.deps.audit.write({
@@ -114,13 +114,10 @@ export class CreatedResources {
           account_id: accountId,
           tool: call.tool,
           refs,
-          resource_set_ids: [...new Set(joined.placed.map((p) => p.resourceSetId))],
+          holding_ids: [...new Set(joined.placed.map((p) => p.holdingId))],
           added_to_selection: rows.filter((r) => joined.added.includes(r.id)).map((r) => r.ref),
         },
       });
-      if (before) {
-        await this.deps.futureResources?.settle(accountId, before, callerUserId(ctx));
-      }
       this.deps.logger.info('created resources reached by the mission', {
         ...context,
         refs: refs.length,

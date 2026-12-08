@@ -1,7 +1,7 @@
 /**
- * Resource sets through the execution door (risk model §4.7; ADR
- * resource-sets-partition-a-mission-connection): one account of a mission split in
- * two sets, each with its own policy and budget.
+ * Holdings through the execution door (risk model §4.7; ADR
+ * a-plugin-declares-levels-labels-and-rule-names-on-its-paths): one account of a mission split
+ * in two holdings, each with its own policy and budget.
  *
  *   - a call naming a resource is judged, gated and counted by that resource's set;
  *   - a call naming no resource is judged against every set of the account: each
@@ -244,7 +244,7 @@ describe('resource sets through the execution door', () => {
       accounts: [
         {
           account_id: twin.id,
-          resource_sets: [
+          holdings: [
             {
               resources: { scope: 'selected', resource_refs: ['alpha', 'gamma'] },
               policy: [...first],
@@ -262,7 +262,7 @@ describe('resource sets through the execution door', () => {
   }
 
   const setsOf = (mission: MissionRecord): [string, string] => {
-    const sets = mission.accounts[0]?.resourceSets ?? [];
+    const sets = mission.accounts[0]?.holdings ?? [];
     return [sets[0]?.id ?? '', sets[1]?.id ?? ''];
   };
 
@@ -302,9 +302,9 @@ describe('resource sets through the execution door', () => {
       code: 'budget-exhausted',
       risk_id: READ,
       quota: 2,
-      resource_set: 'resource set 2',
+      holding: 'holding 2',
     });
-    expect(String(spent.error?.data?.hint)).toContain(`'${READ}' in resource set 2`);
+    expect(String(spent.error?.data?.hint)).toContain(`'${READ}' in holding 2`);
     // The other set keeps its own budget.
     expect((await instance.call(issued, 'twin__read', { space: 'gamma' })).error).toBeUndefined();
     expect(await consumed(issued)).toEqual({ [`1:${READ}`]: 4, [`2:${READ}`]: 2 });
@@ -318,7 +318,7 @@ describe('resource sets through the execution door', () => {
       missing_risks: [PROFILE],
     });
     expect(String(refused.error?.data?.hint)).toContain(
-      'This call cannot be placed in one resource set of this account, so it is judged against resource sets 1 and 2',
+      'This call cannot be placed in one holding of this account, so it is judged against holdings 1 and 2',
     );
     // What cannot be placed in one set never gets the wider set's rights.
     expect(await consumed(issued)).toEqual({});
@@ -332,7 +332,7 @@ describe('resource sets through the execution door', () => {
     const request = await instance.root.store.requests.getById(requestId);
     const [first, second] = setsOf(issued.mission);
     // The request is about the gated line: the profile in set 2 only.
-    expect(request?.lines).toEqual([{ resourceSetId: second, riskId: PROFILE }]);
+    expect(request?.lines).toEqual([{ holdingId: second, riskId: PROFILE }]);
     expect(first).not.toBe(second);
 
     expect((await instance.call(issued, 'twin__whoami')).error).toBeUndefined();
@@ -364,7 +364,7 @@ describe('resource sets through the execution door', () => {
     const [first, second] = setsOf(issued.mission);
     const entries = await instance.root.store.audit.list({ missionId: issued.mission.id });
     const allowed = entries.find((e) => e.kind === 'call' && e.decision === 'allowed');
-    expect(allowed?.kind === 'call' && [...(allowed.resource_set_ids ?? [])].sort()).toEqual(
+    expect(allowed?.kind === 'call' && [...(allowed.holding_ids ?? [])].sort()).toEqual(
       [first, second].sort(),
     );
     const record = await instance.root.store.missions.getById(issued.mission.id);
@@ -381,7 +381,7 @@ describe('resource sets through the execution door', () => {
     const forked = await instance.call(issued, 'twin__fork', { space: 'beta' });
     expect(forked.error).toBeUndefined();
     const record = await instance.root.store.missions.getById(issued.mission.id);
-    const [, second] = record!.accounts[0]!.resourceSets;
+    const [, second] = record!.accounts[0]!.holdings;
     const forkId = (await instance.root.store.accounts.listResources(twin.id)).find(
       (r) => r.ref === 'beta-fork',
     )?.id;
@@ -402,15 +402,15 @@ describe('resource sets through the execution door', () => {
       }),
     );
     const catalog = (await response.json()) as {
-      accounts: { resources: { ref: string; resource_set?: string }[] }[];
-      budget: { risk_id: string; quota: number; resource_set?: string }[];
+      accounts: { resources: { ref: string; holding?: string }[] }[];
+      budget: { risk_id: string; quota: number; holding?: string }[];
     };
     const twinResources = catalog.accounts.flatMap((c) => c.resources);
-    expect(twinResources.find((r) => r.ref === 'beta')?.resource_set).toBe('resource set 2');
-    expect(twinResources.find((r) => r.ref === 'alpha')?.resource_set).toBe('resource set 1');
-    expect(catalog.budget.map((b) => [b.risk_id, b.quota, b.resource_set])).toEqual([
-      [READ, 100, 'resource set 1'],
-      [READ, 5, 'resource set 2'],
+    expect(twinResources.find((r) => r.ref === 'beta')?.holding).toBe('holding 2');
+    expect(twinResources.find((r) => r.ref === 'alpha')?.holding).toBe('holding 1');
+    expect(catalog.budget.map((b) => [b.risk_id, b.quota, b.holding])).toEqual([
+      [READ, 100, 'holding 1'],
+      [READ, 5, 'holding 2'],
     ]);
   });
 });

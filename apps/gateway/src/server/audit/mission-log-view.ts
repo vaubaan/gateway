@@ -444,11 +444,11 @@ function riskRows(
   const consumed = new Map(
     counters
       .filter((c) => active !== null && c.periodStart === active.period.start)
-      .map((c) => [policyLineKey(c.resourceSetId, c.riskId), c.consumed] as const),
+      .map((c) => [policyLineKey(c.holdingId, c.riskId), c.consumed] as const),
   );
   return detail.policy.map((entry) => ({
     risk_id: entry.risk_id,
-    resource_set_id: entry.resource_set_id ?? '',
+    holding_id: entry.holding_id ?? '',
     quota: entry.quota,
     rate_limit: entry.rate_limit,
     gate: entry.gate,
@@ -472,7 +472,7 @@ function periodRows(
   if (currentStart !== null) byStart.set(currentStart, {});
   for (const counter of counters) {
     const row = byStart.get(counter.periodStart) ?? {};
-    row[policyLineKey(counter.resourceSetId, counter.riskId)] = counter.consumed;
+    row[policyLineKey(counter.holdingId, counter.riskId)] = counter.consumed;
     byStart.set(counter.periodStart, row);
   }
   return [...byStart.entries()]

@@ -173,7 +173,7 @@ describe('editing a mission after issuance', () => {
     });
     const policy = new Map(budgetMissionOf(after).policy.map((p) => [p.risk_id, p]));
     expect(policy.get(READ)).toEqual({
-      resource_set_id: expect.any(String) as string,
+      holding_id: expect.any(String) as string,
       risk_id: READ,
       quota: 9,
       rate_limit: { max: 20, window_seconds: 120 },
@@ -199,7 +199,6 @@ describe('editing a mission after issuance', () => {
       resources: [
         {
           account_id: rig.seeded.github.account.id,
-          future: false,
           resource_ids: [resourceId('acme/app')],
         },
       ],
@@ -276,8 +275,8 @@ describe('editing a mission after issuance', () => {
     // acme/app goes stale at the service: a creation would refuse it, a lowered limit is not.
     agePastStaleGrace(rig.root.store, rig.seeded.github.account.id); // past the grace of a fresh row
     await rig.root.store.accounts.syncDiscoveredResources(rig.seeded.github.account.id, [
-      { ref: 'acme/web', displayName: 'acme/web', env: null },
-      { ref: 'acme/infra', displayName: 'acme/infra', env: null },
+      { ref: 'acme/web', displayName: 'acme/web', serviceLabel: null },
+      { ref: 'acme/infra', displayName: 'acme/infra', serviceLabel: null },
     ]);
     const lower = await edited((draft) => {
       const github = githubLine(draft);
@@ -297,7 +296,7 @@ describe('editing a mission after issuance', () => {
     expect(await service().edit(rig.seeded.ada, mission.id, lower)).toMatchObject({ ok: true });
     const after = await fresh();
     // The stale resource stays where it was: it comes back if discovery returns it.
-    expect(after.accounts[0]?.resourceSets[0]?.resourceIds).toEqual([resourceId('acme/app')]);
+    expect(after.accounts[0]?.holdings[0]?.resourceIds).toEqual([resourceId('acme/app')]);
     expect(after.policy.find((p) => p.riskId === READ)?.quota).toBe(3);
 
     // Moved to acme/web; adding the stale acme/app back is judged, with the creation's words.
@@ -357,7 +356,7 @@ describe('editing a mission after issuance', () => {
       }),
     );
     const stored = await rig.root.store.missions.getById(recorded.id);
-    expect(stored?.accounts[0]?.resourceSets[0]?.trustLevels).toEqual({ read: 'trusting' });
+    expect(stored?.accounts[0]?.holdings[0]?.trustLevels).toEqual({ read: 'trusting' });
 
     const current = await service().editView(rig.seeded.ada, recorded.id);
     if (!current) throw new Error('no edit view');
@@ -377,7 +376,7 @@ describe('editing a mission after issuance', () => {
       await service().edit(rig.seeded.ada, recorded.id, { draft, revision: current.revision }),
     ).toMatchObject({ ok: true });
     const after = await rig.root.store.missions.getById(recorded.id);
-    expect(after?.accounts[0]?.resourceSets[0]?.trustLevels).toEqual({ read: 'autonomous' });
+    expect(after?.accounts[0]?.holdings[0]?.trustLevels).toEqual({ read: 'autonomous' });
   });
 
   it('is the creator’s alone; a revoked mission is not edited, an expired one is and comes back', async () => {

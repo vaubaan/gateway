@@ -15,7 +15,7 @@ import type {
   GroupRecord,
   MissionPolicyEntry,
   MissionRecord,
-  MissionResourceSetRecord,
+  MissionHoldingRecord,
   RequestRecord,
   RiskId,
 } from '../../../src/server/store/types.ts';
@@ -174,6 +174,22 @@ export function agePastStaleGrace(store: Pick<Store, 'db'>, accountId: string): 
 }
 
 /**
+ * Gives an account the service labels its discovery reads (migration 0048): what the
+ * host does from the plugin's `paths.serviceLabels` before storing a discovery. A
+ * discovered `serviceLabel` sticks only once the account has that label.
+ */
+export async function withServiceLabels(
+  store: Pick<Store, 'labels'>,
+  accountId: string,
+  names: readonly string[] = ['staging', 'prod'],
+): Promise<void> {
+  await store.labels.ensureServiceLabels(
+    accountId,
+    names.map((name) => ({ name, level: 'space', word: null, readFrom: 'discovery' })),
+  );
+}
+
+/**
  * The arguments a request holds, read the way the request page reads them: with
  * the request's mission (`RequestsRepo.getArguments` takes both). `null` for an
  * unknown request.
@@ -188,16 +204,15 @@ export async function heldArguments(
 }
 
 /**
- * An account of a mission with one resource set, in the shape before sets existed;
- * `future` and `env` only when set, so that a test about something else compares lists.
+ * An account of a mission with one holding, flat; `label` only when it holds one, so that
+ * a test about something else compares lists.
  */
 export interface FlatSelection {
   readonly accountId: string;
   readonly resourceIds: readonly string[];
-  readonly future?: true;
-  readonly env?: string;
-  readonly resourceSources?: MissionResourceSetRecord['resourceSources'];
-  readonly trustLevels?: MissionResourceSetRecord['trustLevels'];
+  readonly label?: string;
+  readonly resourceSources?: MissionHoldingRecord['resourceSources'];
+  readonly trustLevels?: MissionHoldingRecord['trustLevels'];
 }
 
 /**
@@ -207,15 +222,14 @@ export interface FlatSelection {
  */
 export function flatAccounts(mission: Pick<MissionRecord, 'accounts'>): FlatSelection[] {
   return mission.accounts.map((c) => {
-    const [only, ...more] = c.resourceSets;
+    const [only, ...more] = c.holdings;
     if (!only || more.length > 0) {
-      throw new Error(`account ${c.accountId} has ${c.resourceSets.length} resource sets`);
+      throw new Error(`account ${c.accountId} has ${c.holdings.length} resource sets`);
     }
     return {
       accountId: c.accountId,
       resourceIds: only.resourceIds,
-      ...(only.future ? { future: true as const } : {}),
-      ...(only.env !== null ? { env: only.env } : {}),
+      ...(only.label !== null ? { label: only.label } : {}),
       ...(only.resourceSources ? { resourceSources: only.resourceSources } : {}),
       ...(only.trustLevels ? { trustLevels: only.trustLevels } : {}),
     };
@@ -225,8 +239,8 @@ export function flatAccounts(mission: Pick<MissionRecord, 'accounts'>): FlatSele
 /** The policy of a mission without the set of each line: what a one-set test compares. */
 export function flatPolicy(
   mission: Pick<MissionRecord, 'policy'>,
-): Omit<MissionPolicyEntry, 'resourceSetId'>[] {
-  return mission.policy.map(({ resourceSetId: _set, ...line }) => line);
+): Omit<MissionPolicyEntry, 'holdingId'>[] {
+  return mission.policy.map(({ holdingId: _set, ...line }) => line);
 }
 
 /** The one resource set of a mission's account (the first when it has several). */
@@ -235,7 +249,7 @@ export function firstSetOf(mission: Pick<MissionRecord, 'accounts'>, accountId?:
     accountId === undefined
       ? mission.accounts[0]
       : mission.accounts.find((x) => x.accountId === accountId);
-  const id = c?.resourceSets[0]?.id;
+  const id = c?.holdings[0]?.id;
   if (!id) throw new Error('the mission has no resource set there');
   return id;
 }

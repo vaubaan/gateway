@@ -29,7 +29,7 @@ import {
  */
 export interface EditRaise {
   readonly accountId: string;
-  readonly resourceSetId: string;
+  readonly holdingId: string;
   readonly macroActionId: string;
   readonly to: TrustLevel;
 }
@@ -44,9 +44,7 @@ export function raisedEditState(
   raise: EditRaise,
 ): { readonly state: FormState; readonly replaced: readonly RiskId[] } {
   const account = context.find((c) => c.id === raise.accountId);
-  const card = state.cards.find(
-    (c) => c.accountId === raise.accountId && c.id === raise.resourceSetId,
-  );
+  const card = state.cards.find((c) => c.accountId === raise.accountId && c.id === raise.holdingId);
   if (!account || !card) return { state, replaced: [] };
   const raised = raiseMacroAction(account, card, raise.macroActionId, raise.to);
   return { state: replaceCard(state, raised.card), replaced: raised.replaced };
@@ -75,11 +73,10 @@ export interface EditSource {
 export function resolvedOfSnapshot(snapshot: MissionSnapshot): ResolvedDraftAccount[] {
   return snapshot.accounts.map((c) => ({
     account_id: c.account_id,
-    resource_sets: c.resource_sets.map((set) => ({
+    holdings: c.holdings.map((set) => ({
       ...(set.id !== null ? { id: set.id } : {}),
       resources: { scope: 'selected' as const, resource_ids: [...set.resource_ids] },
-      future: set.future,
-      env: set.env,
+      label: set.label,
       everything_i_hold: false,
       policy: set.policy,
       trust_levels: trustLevelsOf(set.trust_levels),

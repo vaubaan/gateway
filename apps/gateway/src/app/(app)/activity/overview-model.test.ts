@@ -44,27 +44,27 @@ describe('actionUsages', () => {
         lines: [
           {
             risk_id: 'github.read-code',
-            resource_set_id: 's1',
+            holding_id: 's1',
             quota: 100,
             used: 30,
             gate: 'auto',
           },
           {
             risk_id: 'github.read-issues',
-            resource_set_id: 's1',
+            holding_id: 's1',
             quota: 10,
             used: 9,
             gate: 'auto',
           },
           {
             risk_id: 'github.create-pr',
-            resource_set_id: 's1',
+            holding_id: 's1',
             quota: 5,
             used: 0,
             gate: 'approval',
           },
           // A permission the catalog no longer knows belongs to no action.
-          { risk_id: 'github.gone', resource_set_id: 's1', quota: 5, used: 5, gate: 'auto' },
+          { risk_id: 'github.gone', holding_id: 's1', quota: 5, used: 5, gate: 'auto' },
         ],
       },
       catalog,
@@ -83,7 +83,7 @@ describe('actionUsages', () => {
           lines: [
             {
               risk_id: 'github.read-code',
-              resource_set_id: 's1',
+              holding_id: 's1',
               quota: 5,
               used: null,
               gate: 'auto',

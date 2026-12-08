@@ -65,6 +65,10 @@ export const acmePaths: PathsDeclaration = {
     { entity: 'thing', word: { one: 'thing', other: 'things' } },
   ],
   grant: ['space'],
+  serviceLabels: [
+    { name: 'staging', level: 'space', readFrom: 'discovery', effect: 'A staging space.' },
+    { name: 'prod', level: 'space', readFrom: 'discovery', effect: 'A production space.' },
+  ],
   userLabels: [{ level: 'space', pattern: { on: 'name', example: 'prod-*' }, byHand: true }],
   ruleCanName: ['space'],
 };

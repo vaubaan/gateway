@@ -65,7 +65,7 @@ describe('mission logs repository', () => {
       ],
     });
     missionId = mission.id;
-    setId = mission.accounts[0]?.resourceSets[0]?.id ?? '';
+    setId = mission.accounts[0]?.holdings[0]?.id ?? '';
   });
   afterEach(() => store.close());
 
@@ -110,7 +110,7 @@ describe('mission logs repository', () => {
     expect(await store.missionLogs.counters(missionLog.id, PERIOD)).toEqual([
       {
         missionLogId: missionLog.id,
-        resourceSetId: setId,
+        holdingId: setId,
         riskId: WRITE,
         periodStart: PERIOD,
         consumed: 1,
@@ -345,13 +345,13 @@ describe('mission logs repository', () => {
     const decided = await store.requests.decideClaim(claim.id, creator, (ctx) => ({
       state: 'granted' as const,
       decision: { resolution: 'reset-period' },
-      given: ctx.resetCounter(PERIOD, { resourceSetId: setId, riskId: WRITE }),
+      given: ctx.resetCounter(PERIOD, { holdingId: setId, riskId: WRITE }),
       // Nothing left on that risk: a second reset gives nothing back and writes nothing.
-      again: ctx.resetCounter(PERIOD, { resourceSetId: setId, riskId: WRITE }),
+      again: ctx.resetCounter(PERIOD, { holdingId: setId, riskId: WRITE }),
       // A risk the mission log never counted, and a period that does not exist.
-      unknown: ctx.resetCounter(PERIOD, { resourceSetId: setId, riskId: 'github.never-touched' }),
+      unknown: ctx.resetCounter(PERIOD, { holdingId: setId, riskId: 'github.never-touched' }),
       elsewhere: ctx.resetCounter('2020-01-01T00:00:00.000Z', {
-        resourceSetId: setId,
+        holdingId: setId,
         riskId: READ,
       }),
     }));
@@ -430,7 +430,7 @@ describe('mission logs repository', () => {
         refusal_reason: null,
         approval_id: null,
         remaining_budget: { [READ]: 3 - (r.counters.get(`${setId}::${READ}`) ?? 0) },
-        resource_set_ids: [setId],
+        holding_ids: [setId],
         agent_label: null,
         upstream_latency_ms: null,
         upstream_error: null,

@@ -35,7 +35,7 @@ export interface ApprovalDecision {
 export interface ApprovalRiskSituation {
   readonly risk_id: RiskId;
   /** The resource set of the line (risk model §4.7): a risk gated in two sets is two lines. */
-  readonly resource_set_id: string;
+  readonly holding_id: string;
   /** The risk's gate in the mission's policy now; `null` when the risk left the policy. */
   readonly gate: Gate | null;
   /** The gate is already open for the current period. */

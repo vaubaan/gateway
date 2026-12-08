@@ -26,9 +26,9 @@ const line = (
   risk_id: string,
   quota = 10,
   gate: 'auto' | 'approval' = 'auto',
-  resource_set_id = 'set-1',
+  holding_id = 'set-1',
 ): MissionVersionLine => ({
-  resource_set_id,
+  holding_id,
   risk_id,
   quota,
   rate_limit: { max: 10, window_seconds: 60 },
@@ -42,12 +42,11 @@ const V1: MissionVersionConfig = {
   accounts: [
     {
       account_id: 'conn-acme',
-      resource_sets: [
+      holdings: [
         {
           id: 'set-1',
           position: 1,
-          future: false,
-          env: 'staging',
+          label: null,
           resource_ids: ['res-app-staging'],
           trust_levels: {},
         },
@@ -85,7 +84,7 @@ describe('sameness', () => {
       policy: [...V2.policy].reverse(),
       accounts: V2.accounts.map((c) => ({
         ...c,
-        resource_sets: c.resource_sets.map((s) => ({ ...s, resource_ids: [...s.resource_ids] })),
+        holdings: c.holdings.map((s) => ({ ...s, resource_ids: [...s.resource_ids] })),
       })),
     };
     expect(sameConfig(V2, shuffled)).toBe(true);
@@ -103,7 +102,7 @@ describe('sameness', () => {
       ...V1,
       accounts: V1.accounts.map((c) => ({
         ...c,
-        resource_sets: c.resource_sets.map((s) => ({ ...s, trust_levels: { read: 'careful' } })),
+        holdings: c.holdings.map((s) => ({ ...s, trust_levels: { read: 'careful' } })),
       })),
     };
     expect(sameConfig(V1, levelled)).toBe(false);
@@ -132,10 +131,10 @@ describe('the changes a version is listed with', () => {
       expires_at: '2027-01-01T00:00:00.000Z',
       accounts: V2.accounts.map((c) => ({
         ...c,
-        resource_sets: c.resource_sets.map((s) => ({
+        holdings: c.holdings.map((s) => ({
           ...s,
           resource_ids: [],
-          future: true,
+          label: 'staging',
         })),
       })),
       policy: [line('acme.read', 3, 'approval')],
@@ -144,8 +143,8 @@ describe('the changes a version is listed with', () => {
     expect(lines).toEqual([
       'Renamed from “Ship it” to “Ship it now”',
       'Ends: never → 2027-01-01',
-      'Acme main, resource set 1: removed App (staging)',
-      'Acme main, resource set 1: takes new resources from now on',
+      'Acme main, holding 1: removed App (staging)',
+      'Acme main, holding 1: holds “staging”, now and later',
       'Permission removed: label of acme[staging].write',
       'Permission removed: label of acme[staging].bulk-delete',
       'label of acme.read: 3 per period, 10 per 60s, runs freely → 3 per period, 10 per 60s, asks first',
@@ -163,7 +162,7 @@ describe('judgeRestore', () => {
       permissions: [],
       expiry_kept: false,
     });
-    const set = restored.judgement.after.accounts[0]?.resource_sets[0];
+    const set = restored.judgement.after.accounts[0]?.holdings[0];
     expect(set?.id).toBe('set-1');
     expect(set?.policy.map((p) => [p.risk_id, p.quota])).toEqual([
       ['acme.read', 10],

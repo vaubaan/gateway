@@ -157,6 +157,13 @@ export function fixturePlugin(options: FixturePluginOptions): ServicePlugin {
     paths: {
       levels: [{ entity: 'space', word: { one: 'space', other: 'spaces' } }],
       grant: ['space'],
+      // The words the qualified risk names: labels of the service, given at discovery.
+      serviceLabels: [...(options.envs ?? [])].map((name) => ({
+        name,
+        level: 'space',
+        readFrom: 'discovery' as const,
+        effect: `The service runs the space as ${name}.`,
+      })),
       userLabels: [{ level: 'space', byHand: true }],
       ruleCanName: ['space'],
     },

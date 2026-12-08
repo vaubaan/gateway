@@ -72,12 +72,15 @@ function rowPhrase(risk: Pick<CatalogRisk, 'row'>): string {
 function canLine(account: IssuanceAccount, preview: AccountPreview): string | null {
   if (preview.passes.length === 0) return null;
   const byId = new Map(account.risks.map((r) => [r.risk_id, r]));
-  // A risk accepted in several resource sets is one risk of the account.
+  // A risk accepted in several holdings is one risk of the account.
   const accepted = [...new Set(preview.passes.map((p) => p.risk_id))].flatMap(
     (id) => byId.get(id) ?? [],
   );
   const top = hardestToRepair(accepted);
-  const later = preview.future ? ', resources found later included' : '';
+  const later =
+    preview.labels.length > 0
+      ? `, and everything labelled ${preview.labels.map((l) => `"${l}"`).join(' or ')}`
+      : '';
   const where =
     preview.resources_total === 0
       ? `the account${later}`

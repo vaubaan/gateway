@@ -81,7 +81,7 @@ export interface OverviewCounts {
 /** One line of the policy with its use in the mission's current period. */
 export interface OverviewLine {
   readonly risk_id: RiskId;
-  readonly resource_set_id: string;
+  readonly holding_id: string;
   readonly quota: number;
   /** Counted this period; `null` when the mission is not active (no current period). */
   readonly used: number | null;
@@ -245,18 +245,16 @@ function callsOf(counts: OverviewCounts): number {
 /** The lines of one account of the mission, with the use of the current period. */
 function linesOf(mission: MissionRecord, accountId: string, state: MissionState): OverviewLine[] {
   const sets = new Set(
-    mission.accounts.find((a) => a.accountId === accountId)?.resourceSets.map((s) => s.id) ?? [],
+    mission.accounts.find((a) => a.accountId === accountId)?.holdings.map((s) => s.id) ?? [],
   );
   const remaining = state.kind === 'active' ? state.remaining : null;
   return mission.policy
-    .filter((entry) => sets.has(entry.resourceSetId))
+    .filter((entry) => sets.has(entry.holdingId))
     .map((entry) => {
-      const left = remaining
-        ? remaining[policyLineKey(entry.resourceSetId, entry.riskId)]
-        : undefined;
+      const left = remaining ? remaining[policyLineKey(entry.holdingId, entry.riskId)] : undefined;
       return {
         risk_id: entry.riskId,
-        resource_set_id: entry.resourceSetId,
+        holding_id: entry.holdingId,
         quota: entry.quota,
         used: remaining === null ? null : left === undefined ? 0 : Math.max(0, entry.quota - left),
         gate: entry.gate,

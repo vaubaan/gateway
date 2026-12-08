@@ -265,16 +265,17 @@ describe('1 · the model', () => {
   });
 
   it('gives the Account, Resource and Environment callouts from the summary and the catalog', () => {
-    const supabase = modelOf(byId('supabase'));
-    expect(supabase.account).toMatch(/^One account is one personal access token/);
-    expect(supabase.resource).toMatch(/^One resource is one project/);
-    expect(supabase.environmentNotes.join(' ')).toContain('one project per environment');
-    expect(supabase.envs).toEqual(['preview', 'staging', 'prod']);
-    const model = words(section(html('supabase'), 'model'));
+    const stripe = modelOf(byId('stripe'));
+    expect(stripe.account).toMatch(/^One account is one Stripe account/);
+    expect(stripe.resource).toMatch(/^Each mode is its own resource/);
+    expect(stripe.envs).toEqual(['test', 'live']);
+    const model = words(section(html('stripe'), 'model'));
     expect(model).toContain(
       'The environment is the label the owner of the account puts on each resource',
     );
-    expect(model).toContain('db.project');
+    expect(model).toContain('billing.mode');
+    const vercel = modelOf(byId('vercel'));
+    expect(vercel.environmentNotes.join(' ')).toContain('read from each call');
     expect(words(section(html('vercel'), 'model'))).toContain(
       'The environment is read from each call',
     );
@@ -377,10 +378,11 @@ describe('3 · the map', () => {
   it('draws the environment toggle only when the data model carries an environment the catalog names', () => {
     expect(section(html('github'), 'map')).not.toContain('name="map-env"');
     expect(toggleEnvsOf(byId('github'))).toEqual([]);
-    expect(toggleEnvsOf(byId('supabase'))).toEqual(['prod', 'staging', 'preview']);
-    const page = section(html('supabase'), 'map');
+    expect(toggleEnvsOf(byId('supabase'))).toEqual([]);
+    expect(toggleEnvsOf(byId('vercel'))).toEqual(['prod', 'development', 'preview']);
+    const page = section(html('vercel'), 'map');
     expect(page).toContain('id="env-0" name="map-env" checked=""');
-    expect(words(page)).toContain('Environment prod staging preview');
+    expect(words(page)).toContain('Environment prod development preview');
     for (const plugin of plugins) {
       expect(toggleEnvsOf(plugin).length, plugin.id).toBeLessThanOrEqual(ENV_TOGGLE_MAX);
       const toggled = section(html(plugin.id), 'map').includes('name="map-env"');
@@ -390,26 +392,25 @@ describe('3 · the map', () => {
     }
   });
 
-  it('takes an env-qualified permission’s vector per environment, and says "never on" where refused', () => {
-    const supabase = byId('supabase');
-    const map = mapOf(supabase);
-    const chips = map.rows.flatMap((r) => r.cells.flat());
-    const bulk = chips.filter((c) => c.riskId === 'supabase.bulk-row-write');
-    const refused = bulk.find((c) => c.refused)!;
-    expect(refused.envs).toEqual(['prod']);
-    expect(refused.values.every((v) => v.never && v.gate === 'off')).toBe(true);
-    for (const chip of chips.filter((c) => !c.refused)) {
-      const risk = supabase.risks.find((r) => r.id === chip.riskId)!;
+  it('takes a qualified permission’s vector per service label ; no shipped catalog refuses one', () => {
+    const vercel = byId('vercel');
+    const chips = mapOf(vercel).rows.flatMap((r) => r.cells.flat());
+    const deploy = chips.filter((c) => c.riskId === 'vercel.deploy');
+    expect(deploy.length).toBeGreaterThan(1);
+    for (const chip of chips) {
+      const risk = vercel.risks.find((r) => r.id === chip.riskId)!;
       for (const env of chip.envs ?? []) {
         const variant = risk.envVariants.find((v) => v.env === env)!;
         expect(variant.row, `${chip.riskId}[${env}]`).toBe(chip.row);
       }
     }
-    const page = section(html('supabase'), 'map');
-    expect(page).toMatch(
-      /<li [^>]*class="pp-ch eo pref e-0"[^>]*data-risk-id="supabase.bulk-row-write"/,
-    );
-    expect(words(page)).toContain('no · never on prod');
+    // A catalog qualifies only by its service labels and lists every one (risk model §4.4).
+    for (const plugin of plugins) {
+      const refused = mapOf(plugin)
+        .rows.flatMap((r) => r.cells.flat())
+        .filter((c) => c.refused);
+      expect(refused, plugin.id).toEqual([]);
+    }
   });
 
   it('sums each level (per environment) and keeps the fallback out of the map', () => {
@@ -419,10 +420,10 @@ describe('3 · the map', () => {
       expect.stringMatching(/^Trusting: /),
       expect.stringMatching(/^Autonomous: /),
     ]);
-    const supabase = mapOf(byId('supabase'));
-    expect(supabase.sums).toHaveLength(9);
-    expect(supabase.sums[0]!.text).toMatch(/^Careful on prod: /);
-    expect(supabase.notes.join(' ')).toContain('Not accepted on prod:');
+    const vercel = mapOf(byId('vercel'));
+    expect(vercel.sums).toHaveLength(9);
+    expect(vercel.sums[0]!.text).toMatch(/^Careful on prod: /);
+    expect(vercel.notes.join(' ')).toContain('In another row on prod:');
   });
 });
 

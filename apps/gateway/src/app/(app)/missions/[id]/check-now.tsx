@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * "checked 12 min ago · ↻ Check now" on a card with future resources (ADR
- * resource-set-is-one-environment-with-optional-future-resources): when discovery last
+ * "checked 12 min ago · ↻ Check now" on a card holding a label now and later (ADR
+ * a-plugin-declares-levels-labels-and-rule-names-on-its-paths): when discovery last
  * ran on the account, and running it now (`POST /api/missions/:id/resources/check`),
  * after which the page reads the cards again — what joined is on them, and in the
  * mission's activity.

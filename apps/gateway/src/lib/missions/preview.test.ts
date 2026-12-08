@@ -24,7 +24,7 @@ import {
 
 /** The explicit ids of the first set of a resolved line. */
 function idsOf(line: ResolvedDraftAccount | undefined): readonly string[] | undefined {
-  return line?.resource_sets[0]?.resources.resource_ids;
+  return line?.holdings[0]?.resources.resource_ids;
 }
 
 const NOW = new Date('2026-10-13T09:00:00.000Z');
@@ -247,11 +247,10 @@ describe('previewDraft — partition per account', () => {
 });
 
 describe('previewDraft — resource selection', () => {
-  it('resolves "all" to the explicit lists known now, one per environment, the unlabelled left out', () => {
+  it('resolves "all" to the explicit list known now, one holding, items without a label included', () => {
     const p = preview([{ account_id: 'conn-acme', trust_levels: { read: 'careful' } }]);
-    expect(p.resolved[0]?.resource_sets.map((set) => set.resources)).toEqual([
-      { scope: 'selected', resource_ids: ['res-app-staging'] },
-      { scope: 'selected', resource_ids: ['res-app-prod'] },
+    expect(p.resolved[0]?.holdings.map((set) => set.resources)).toEqual([
+      { scope: 'selected', resource_ids: ['res-app-staging', 'res-app-prod', 'res-scratch'] },
     ]);
   });
 
@@ -299,7 +298,11 @@ describe('previewDraft — resource selection', () => {
     const curated = acmeAccount({ resources: [...ACME_RESOURCES, ACME_HIDDEN, ACME_STALE] });
     const p = preview([{ account_id: 'conn-acme', trust_levels: { read: 'careful' } }], [curated]);
     expect(p.ok).toBe(true);
-    expect(p.accounts[0]?.resources.map((r) => r.id)).toEqual(['res-app-staging', 'res-app-prod']);
+    expect(p.accounts[0]?.resources.map((r) => r.id)).toEqual([
+      'res-app-staging',
+      'res-app-prod',
+      'res-scratch',
+    ]);
     expect(p.accounts[0]?.resources_total).toBe(3);
   });
 
@@ -515,10 +518,9 @@ describe('previewDraft — macro-actions at a trust level', () => {
     expect(p.ok).toBe(true);
     expect(p.accounts[0]?.everything_i_hold).toBe(false);
     expect(p.accounts[0]?.trust_levels).toEqual({ read: 'careful', change: 'trusting' });
-    // Split by environment: each set holds the lines its environment resolves.
-    expect(p.accounts[0]?.resource_sets.map((set) => set.passes.map((l) => l.risk_id))).toEqual([
-      ['acme.read', 'acme[staging].write', 'acme[staging].bulk-delete'],
-      ['acme.read', 'acme[prod].write'],
+    // One holding: the lines every item named resolves, qualified risks of each label.
+    expect(p.accounts[0]?.holdings.map((set) => set.passes.map((l) => l.risk_id))).toEqual([
+      ['acme.read', 'acme[staging].write', 'acme[prod].write', 'acme[staging].bulk-delete'],
     ]);
     const byRisk = [...new Map(p.policy.map((l) => [l.risk_id, l])).values()];
     expect(byRisk).toHaveLength(4);
@@ -618,8 +620,8 @@ describe('previewDraft — macro-actions at a trust level', () => {
         resources: { scope: 'selected', resource_refs: ['scratch'] },
       },
     ]);
-    // An unlabelled resource cannot enter a set where risks depend on the environment.
-    expect(codes(noLabel)).toEqual(['resource-unlabelled', 'no-accepted-risk']);
+    // An item without a label of the service resolves no risk qualified by one.
+    expect(codes(noLabel)).toEqual(['no-accepted-risk']);
   });
 
   it('beside explicit lines the trust levels decide nothing: the lines are the policy, each with its budget', () => {
@@ -756,21 +758,18 @@ describe('previewDraft — notices (never blocking)', () => {
     { account_id: 'conn-acme', trust_levels: { read: 'careful', change: 'trusting' } },
   ];
 
-  it('names the resources "all" left out for want of an environment label, and the split', () => {
+  it('names the items named without a label of the service the qualified risks read', () => {
     const p = preview(all);
     expect(p.ok).toBe(true);
     expect(p.issues).toEqual([]);
-    expect(p.notices.map((n) => n.code)).toEqual([
-      'unlabelled-resources-left-out',
-      'split-by-environment',
-    ]);
+    expect(p.notices.map((n) => n.code)).toEqual(['resource-without-env']);
     expect(p.notices[0]).toMatchObject({
       resource_refs: ['scratch'],
       account_index: 0,
       account_id: 'conn-acme',
     });
     // Named as the pages name it (its display name); the ref stays in `resource_refs`.
-    expect(p.notices[0]?.message).toContain('without an environment label: Scratch.');
+    expect(p.notices[0]?.message).toContain('No label of the service on Scratch');
   });
 
   it('says nothing about labels when every selected resource is labelled with an environment of the catalog', () => {
@@ -781,7 +780,7 @@ describe('previewDraft — notices (never blocking)', () => {
         resources: { scope: 'selected', resource_ids: ['res-app-staging', 'res-app-prod'] },
       },
     ]);
-    expect(p.notices.map((n) => n.code)).toEqual(['split-by-environment']);
+    expect(p.notices.map((n) => n.code)).toEqual([]);
   });
 
   it('names a resource labelled with an environment no risk of the catalog is acceptable in', () => {
@@ -819,221 +818,154 @@ describe('previewDraft — notices (never blocking)', () => {
   });
 });
 
-describe('previewDraft — one environment per set, future resources', () => {
+describe('previewDraft — labels held now and later, rules', () => {
   const prodLine = { risk_id: 'acme[prod].write', ...BUDGET };
   const stagingLine = { risk_id: 'acme[staging].write', ...BUDGET };
   const readLine = { risk_id: 'acme.read', ...BUDGET };
   const setsOf = (p: ReturnType<typeof preview>) =>
-    (p.resolved[0]?.resource_sets ?? []).map((set) => ({
+    (p.resolved[0]?.holdings ?? []).map((set) => ({
       ids: set.resources.resource_ids,
-      future: set.future,
-      env: set.env,
+      label: set.label,
       risks: set.policy.map((l) => l.risk_id),
     }));
-
-  it('`account` is the known list with future on, split by environment, unlabelled left out', () => {
-    const curated = acmeAccount({ resources: [...ACME_RESOURCES, ACME_HIDDEN, ACME_STALE] });
-    const p = preview(
-      [
-        {
-          account_id: 'conn-acme',
-          resources: { scope: 'account' },
-          policy: [readLine, prodLine, stagingLine],
-        },
-      ],
-      [curated],
-    );
-    expect(p.ok).toBe(true);
-    expect(setsOf(p)).toEqual([
-      {
-        ids: ['res-app-staging'],
-        future: true,
-        env: 'staging',
-        risks: ['acme.read', 'acme[staging].write'],
-      },
-      {
-        ids: ['res-app-prod'],
-        future: true,
-        env: 'prod',
-        risks: ['acme.read', 'acme[prod].write'],
-      },
-    ]);
-    expect(p.accounts[0]?.future).toBe(true);
-    expect(p.notices.map((n) => n.code)).toEqual(
-      expect.arrayContaining(['unlabelled-resources-left-out', 'split-by-environment']),
-    );
-    expect(
-      p.notices.find((n) => n.code === 'unlabelled-resources-left-out')?.resource_refs,
-    ).toEqual(['scratch']);
-    expect(p.summary.can).toContain('resources found later included');
+  /** The Acme account with a label of the owner's and a rule keeping it from prod. */
+  const labelled = acmeAccount({
+    resources: ACME_RESOURCES.map((r) =>
+      r.id === 'res-scratch' ? { ...r, labels: ['customer-a'] } : r,
+    ),
+    labels: [
+      ...acmeAccount().labels,
+      { name: 'customer-a', word: 'customer-a', kind: 'user', level: 'space', on_path: false },
+    ],
+    rules: [{ labels: ['customer-a', 'prod'] }],
   });
 
-  it('on an account with no resource yet, a future set takes the account’s default environment', () => {
-    const withDefault = acmeAccount({ resources: [], default_env: 'staging' });
+  it('a holding of a label names no item: it reaches every item carrying it, the qualified risks of a service label resolve', () => {
+    const p = preview([{ account_id: 'conn-acme', label: 'prod', policy: [readLine, prodLine] }]);
+    expect(p.ok).toBe(true);
+    expect(setsOf(p)).toEqual([
+      { ids: [], label: 'prod', risks: ['acme.read', 'acme[prod].write'] },
+    ]);
+    expect(p.accounts[0]?.labels).toEqual(['prod']);
+    expect(p.accounts[0]?.holdings[0]?.reached.map((r) => r.id)).toEqual(['res-app-prod']);
+    expect(p.summary.can).toContain('everything labelled "prod"');
+    // A risk qualified with another label stays out of reach.
+    expect(
+      codes(preview([{ account_id: 'conn-acme', label: 'prod', policy: [stagingLine] }])),
+    ).toEqual(['unresolvable-env']);
+  });
+
+  it('refuses a label the account does not have', () => {
+    const p = preview([{ account_id: 'conn-acme', label: 'nowhere', policy: [readLine] }]);
+    expect(codes(p)).toContain('unknown-label');
+  });
+
+  it('refuses a draft that mixes what a rule excludes, with the sentence of the picker', () => {
     const p = preview(
       [
         {
           account_id: 'conn-acme',
-          trust_levels: { read: 'careful' },
-          resources: { scope: 'account' },
+          holdings: [
+            { label: 'customer-a', policy: [readLine] },
+            { label: 'prod', policy: [readLine] },
+          ],
         },
       ],
-      [withDefault],
+      [labelled],
     );
-    expect(p.ok).toBe(true);
-    expect(setsOf(p)).toEqual([{ ids: [], future: true, env: 'staging', risks: ['acme.read'] }]);
-    // Without a default, future resources would carry no label: refused where labels matter.
-    const bare = preview(
-      [
-        {
-          account_id: 'conn-acme',
-          trust_levels: { read: 'careful' },
-          resources: { scope: 'account' },
-        },
-      ],
-      [acmeAccount({ resources: [] })],
-    );
-    expect(codes(bare)).toEqual(['resource-unlabelled']);
-    // A set of future resources names its environment itself.
+    expect(codes(p)).toEqual(['rule-broken']);
+    expect(p.issues[0]?.message).toContain('You cannot mix customer-a and prod');
+    // A named item carrying the label counts as holding it.
     const named = preview(
       [
         {
           account_id: 'conn-acme',
-          resource_sets: [
-            {
-              resources: { scope: 'selected', resource_ids: [] },
-              future: true,
-              env: 'prod',
-              policy: [prodLine],
-            },
-          ],
+          resources: { scope: 'selected', resource_ids: ['res-scratch', 'res-app-prod'] },
+          policy: [readLine],
         },
       ],
-      [acmeAccount({ resources: [] })],
+      [labelled],
     );
-    expect(codes(named)).toEqual(['unresolvable-env']);
+    expect(codes(named)).toEqual(['rule-broken']);
   });
 
-  it('refuses a set of `resource_sets` that mixes environments', () => {
+  it('refuses a label held by two holdings, and an item named in two', () => {
     const p = preview([
       {
         account_id: 'conn-acme',
-        resource_sets: [
-          {
-            resources: { scope: 'selected', resource_ids: ['res-app-staging', 'res-app-prod'] },
-            policy: [readLine],
-          },
-        ],
-      },
-    ]);
-    expect(codes(p)).toEqual(['resource-set-mixed-env']);
-  });
-
-  it('splits a selection given on the account, each set with the lines of its environment', () => {
-    const p = preview([
-      {
-        account_id: 'conn-acme',
-        resources: { scope: 'selected', resource_ids: ['res-app-staging', 'res-app-prod'] },
-        future: true,
-        policy: [readLine, prodLine],
-      },
-    ]);
-    expect(p.ok).toBe(true);
-    expect(setsOf(p)).toEqual([
-      { ids: ['res-app-staging'], future: true, env: 'staging', risks: ['acme.read'] },
-      {
-        ids: ['res-app-prod'],
-        future: true,
-        env: 'prod',
-        risks: ['acme.read', 'acme[prod].write'],
-      },
-    ]);
-    expect(p.notices.map((n) => n.code)).toContain('split-by-environment');
-  });
-
-  it('refuses an unlabelled resource where the catalog has env-qualified risks, not where the plugin derives it', () => {
-    const draft: DraftAccount = {
-      account_id: 'conn-acme',
-      resources: { scope: 'selected', resource_ids: ['res-scratch'] },
-      policy: [readLine],
-    };
-    expect(codes(preview([draft]))).toEqual(['resource-unlabelled']);
-    expect(preview([draft], [acmeAccount({ derives_env: true })]).ok).toBe(true);
-  });
-
-  it('refuses two sets taking the future resources of one environment', () => {
-    const p = preview([
-      {
-        account_id: 'conn-acme',
-        resource_sets: [
-          {
-            resources: { scope: 'selected', resource_ids: ['res-app-prod'] },
-            future: true,
-            policy: [readLine],
-          },
-          {
-            resources: { scope: 'selected', resource_ids: [] },
-            future: true,
-            env: 'prod',
-            policy: [readLine],
-          },
+        holdings: [
+          { label: 'prod', policy: [readLine] },
+          { label: 'prod', policy: [readLine] },
         ],
       },
     ]);
     expect(codes(p)).toEqual(['resource-sets-overlap']);
   });
 
-  it('`all` stays the list known now: future off', () => {
-    const p = preview([{ account_id: 'conn-acme', trust_levels: { read: 'careful' } }]);
-    expect(p.accounts[0]?.future).toBe(false);
-    expect(p.resolved[0]?.resource_sets.every((set) => !set.future)).toBe(true);
-  });
-
-  it('a normalized draft previews to the same sets (what the edit judges)', () => {
-    const context = { accounts: [acmeAccount()], now: NOW };
-    const draft = draftOf([
+  it('a selection of several service labels is one holding: no split by environment', () => {
+    const p = preview([
       {
         account_id: 'conn-acme',
-        resources: { scope: 'account' },
+        resources: { scope: 'selected', resource_ids: ['res-app-staging', 'res-app-prod'] },
         policy: [readLine, prodLine],
       },
+    ]);
+    expect(p.ok).toBe(true);
+    expect(setsOf(p)).toEqual([
+      {
+        ids: ['res-app-staging', 'res-app-prod'],
+        label: null,
+        risks: ['acme.read', 'acme[prod].write'],
+      },
+    ]);
+  });
+
+  it('`all` stays the list known now: no label held', () => {
+    const p = preview([{ account_id: 'conn-acme', trust_levels: { read: 'careful' } }]);
+    expect(p.accounts[0]?.labels).toEqual([]);
+    expect(p.resolved[0]?.holdings.every((set) => set.label === null)).toBe(true);
+  });
+
+  it('a normalized draft previews to the same holdings (what the edit judges)', () => {
+    const context = { accounts: [acmeAccount()], now: NOW };
+    const draft = draftOf([
+      { account_id: 'conn-acme', label: 'prod', policy: [readLine, prodLine] },
     ]);
     const normalized = normalizeDraft(context, draft);
     expect(previewDraft(context, normalized.draft).resolved).toEqual(
       previewDraft(context, draft).resolved,
     );
-    expect(normalized.notices.map((n) => n.code)).toContain('split-by-environment');
   });
 });
 
-describe('previewDraft — resource sets (risk model §4.7)', () => {
+describe('previewDraft — holdings (risk model §4.7)', () => {
   const read = [{ risk_id: 'acme.read', ...BUDGET }];
 
   it('resolves each set on its own, the set taking the rest without what others select', () => {
     const p = preview([
       {
         account_id: 'conn-acme',
-        resource_sets: [
+        holdings: [
           { resources: { scope: 'all' }, policy: read },
           { resources: { scope: 'selected', resource_refs: ['app-prod'] }, policy: read },
         ],
       },
     ]);
     expect(codes(p)).toEqual([]);
-    const sets = p.resolved[0]?.resource_sets ?? [];
-    // The rest is the staging resource: `scratch` has no label and is left out.
+    const sets = p.resolved[0]?.holdings ?? [];
+    // The rest is every item the other holding does not name.
     expect(sets.map((s) => s.resources)).toEqual([
-      { scope: 'selected', resource_ids: ['res-app-staging'] },
+      { scope: 'selected', resource_ids: ['res-app-staging', 'res-scratch'] },
       { scope: 'selected', resource_ids: ['res-app-prod'] },
     ]);
-    expect(p.accounts[0]?.resource_sets).toHaveLength(2);
+    expect(p.accounts[0]?.holdings).toHaveLength(2);
   });
 
   it('refuses a resource in two sets, and two sets taking the rest', () => {
     const twice = preview([
       {
         account_id: 'conn-acme',
-        resource_sets: [
+        holdings: [
           { resources: { scope: 'selected', resource_refs: ['scratch'] }, policy: read },
           { resources: { scope: 'selected', resource_refs: ['scratch'] }, policy: read },
         ],
@@ -1043,10 +975,7 @@ describe('previewDraft — resource sets (risk model §4.7)', () => {
     const rests = preview([
       {
         account_id: 'conn-acme',
-        resource_sets: [
-          { resources: { scope: 'all' }, policy: read },
-          { resources: { scope: 'account' }, policy: read },
-        ],
+        holdings: [{ resources: { scope: 'all' }, policy: read }, { policy: read }],
       },
     ]);
     expect(rests.ok).toBe(false);
@@ -1058,7 +987,7 @@ describe('previewDraft — resource sets (risk model §4.7)', () => {
       {
         account_id: 'conn-acme',
         policy: read,
-        resource_sets: [{ resources: { scope: 'all' }, policy: read }],
+        holdings: [{ resources: { scope: 'all' }, policy: read }],
       },
     ]);
     expect(codes(p)).toContain('resource-sets-mixed');
@@ -1068,7 +997,7 @@ describe('previewDraft — resource sets (risk model §4.7)', () => {
     const p = preview([
       {
         account_id: 'conn-acme',
-        resource_sets: [
+        holdings: [
           { resources: { scope: 'all' }, policy: read },
           {
             resources: { scope: 'selected', resource_refs: ['app-prod'] },

@@ -74,11 +74,10 @@ function revisionOfRecord(mission: MissionRecord): string {
     period: statedPeriodOf(mission),
     accounts: mission.accounts.map((c) => ({
       account_id: c.accountId,
-      resource_sets: c.resourceSets.map((set) => ({
+      holdings: c.holdings.map((set) => ({
         id: set.id,
         position: set.position,
-        future: set.future,
-        env: set.env,
+        label: set.label,
         resource_ids: set.resourceIds,
       })),
     })),
@@ -108,14 +107,13 @@ export class MissionEdits {
         account_id: c.accountId,
         service: account?.service ?? '',
         display_name: account?.displayName ?? c.accountId,
-        resource_sets: c.resourceSets.map((set) => ({
+        holdings: c.holdings.map((set) => ({
           key: set.id,
           id: set.id,
           position: set.position,
-          future: set.future,
-          env: set.env,
+          label: set.label,
           resource_ids: [...set.resourceIds],
-          policy: policy.filter((entry) => entry.resource_set_id === set.id),
+          policy: policy.filter((entry) => entry.holding_id === set.id),
           ...(set.trustLevels ? { trust_levels: set.trustLevels } : {}),
         })),
       });
@@ -256,11 +254,10 @@ export class MissionEdits {
       expiresAt: after.expires_at,
       accounts: after.accounts.map((c) => ({
         accountId: c.account_id,
-        resourceSets: c.resource_sets.map((set) => ({
+        holdings: c.holdings.map((set) => ({
           ...(set.id !== null ? { id: set.id } : {}),
           resourceIds: [...set.resource_ids],
-          future: set.future,
-          env: set.env,
+          label: set.label,
           ...(set.trust_levels && Object.keys(set.trust_levels).length > 0
             ? { trustLevels: set.trust_levels }
             : {}),

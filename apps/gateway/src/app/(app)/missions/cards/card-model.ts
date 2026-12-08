@@ -1,12 +1,12 @@
 /**
  * What a mission card shows, read from its state — pure, so the screen's words and
  * counts are unit-tested without a browser (spec §4.2; risk model §4.6, §4.7; ADR
- * resource-set-is-one-environment-with-optional-future-resources).
+ * a-plugin-declares-levels-labels-and-rule-names-on-its-paths).
  *
  * Every word a card prints comes from a field every plugin declares or from a
  * generic word of the gateway: the word of the level its plugin grants ("boards", else
  * "resources"), the catalog's macro-action and risk labels, the data model's plane
- * slugs, the resources' environment labels, the trust level labels, and "Custom",
+ * slugs, the resources' labels, the trust level labels, and "Custom",
  * "never in <env>", "future", "Check now". Nothing here is written for one service.
  *
  * The creation/edit screen and the mission page draw the same cards from these
