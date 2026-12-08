@@ -23,6 +23,10 @@ status: stable
 > amendment "Gmail's correspondents qualify its permissions" of
 > [a-plugin-declares-levels-labels-and-rule-names-on-its-paths](../decisions/a-plugin-declares-levels-labels-and-rule-names-on-its-paths.md)).
 >
+> 2026-12-08 — an organization's secrets and variables, and which repositories read them, are
+> served by a plugin of their own whose account is one organization (§7.2bis; amendment of
+> [github-projects-is-its-own-plugin](../decisions/github-projects-is-its-own-plugin.md)).
+>
 > 2026-12-08 — a GitHub account is one repository and a mission holds its branches (§7.4); the
 > open point on GitHub calls that name no branch is closed there (owner decision, recorded in the
 > amendment of
@@ -75,6 +79,11 @@ macro-action, trust level, level, grant, label (service and user), rule and reso
   the trust level (§4.6).
 - **Trust-raise proposal** — the offer to raise a macro-action's trust level by one, after 10
   approvals with no refusal (§4.7).
+- **Secret** — a named value a code host hands to the CI runs that may read it, a repository's
+  or an organization's; written, never read back: a person or an agent sees its name, never its
+  value (§7.2bis).
+- **Variable** — a named value in clear that the same runs read, a repository's or an
+  organization's; read and written like any setting (§7.2bis).
 
 The environment carrier and the resource set are gone (ADR
 [a-plugin-declares-levels-labels-and-rule-names-on-its-paths](../decisions/a-plugin-declares-levels-labels-and-rule-names-on-its-paths.md),
@@ -449,6 +458,26 @@ key before it leaves the gateway, and is in no answer, refusal, activity entry, 
 person reads; the argument fingerprint keeps it bound to an approval like any argument (threat
 model A9). An environment's secrets and variables are not exposed: reaching them takes a token
 permission that also changes the environment's protection rules.
+
+An **organization's** secrets and variables are served by a plugin of their own, whose account is
+one organization
+([ADR](../decisions/github-projects-is-its-own-plugin.md#amendment-2026-12-08-an-organizations-actions-secrets-and-variables)).
+The account holds them **by name**, never a value; a mission ticks names or the owner's labels (by
+name pattern or by hand), and one created since the last discovery is held when a label the
+mission holds matches its name. Listing the names and what reads them, and reading the variables,
+are reads. Setting a secret, deleting one, writing a variable and deleting one are each a risk of
+their own, **Repairable, at a price**, for the reason above; the value is sealed with the
+organization's public key, the same way. **Which repositories read** a secret or a variable, its
+**reach**, is an act of its own, never a qualifier of the write: naming the repositories a secret
+reaches, and widening it to every repository or every private one of the organization (those to
+come included), are two risks, both **Repairable, at a price** (a repository that read a secret
+cannot un-read it: the repair is a new value at its source); a variable's reach is one risk,
+**Worth a look**. A secret created with no reach given reaches no repository, and asks for no reach risk since
+nothing is widened; a repository is
+named `owner/name` and must belong to the organization, checked before anything is sent. The key
+is a fine-grained token over the organization: Secrets and Variables in read and write, and the
+repositories' metadata in read, to turn a name into what the service expects; nothing else. An
+owner of the organization may have to approve it before it works.
 
 ### 7.3 A resource placed by a filter
 

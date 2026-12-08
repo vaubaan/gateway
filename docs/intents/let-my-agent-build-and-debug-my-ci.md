@@ -2,7 +2,7 @@
 title: Let my agent build and debug my CI
 status: implemented
 actors: [developer]
-spec: ../spec/vaubaan-gateway.md
+spec: [../spec/vaubaan-gateway.md, ../spec/gateway-risk-model.md]
 last_reviewed: 2026-12-08
 ---
 
@@ -74,6 +74,48 @@ acceptance:
 - Writing or deleting a variable is a permission of its own under Administer.
 
 Not in this lot: an environment's secrets and variables. They need the token's Environments permission in read and write, which also lets the key change an environment's protection rules, its required reviewers included: no tool needs that, and it would undo the review gate of "Follow my deployments and the environments they wait on".
+
+## Keep my organization's Actions secrets and variables in order
+
+A plugin of its own, `github-org`, whose account is one organization; not in it: GitHub Packages, which needs a classic token.
+
+### See my organization's secret names and variables
+
+status: proposed
+requires: account, plugin
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/gateway-risk-model.md#72bis-acting-on-ci
+acceptance:
+
+- Connecting a `github-org` account names the organization and lists its secret names and variable names as the items a mission ticks; the owner labels them by name pattern (`DEPLOY_*`) or by hand.
+- An agent lists the secret names (never a value) and the variables with their values, and, for each, which repositories read it: all, private, or the ones named.
+- A key not yet approved by an owner of the organization is refused at paste with a sentence saying where the owner approves it; a classic token is refused.
+
+### Set or delete an organization secret or variable
+
+status: proposed
+requires: mission, user-label
+creates: secret, variable
+delivers: my-agent-works-alone-on-real-things
+spec: ../spec/gateway-risk-model.md#72bis-acting-on-ci
+acceptance:
+
+- Setting a secret, deleting one, writing a variable and deleting one are four permissions, each "Repairable, at a price".
+- A secret's value is sealed with the organization's public key before it leaves the gateway, and appears in no tool result, activity, log, refusal or approval view.
+- A secret or variable created since the last discovery is held when a label the mission holds matches its name by pattern, and refused otherwise.
+
+### Choose which repositories read an organization secret or variable
+
+status: proposed
+requires: mission, secret, variable
+relieves: a-token-that-can-do-anything
+delivers: stopped-at-the-right-place
+spec: ../spec/gateway-risk-model.md#72bis-acting-on-ci
+acceptance:
+
+- Changing which repositories read a secret is a permission of its own, apart from setting its value; widening it to every repository or every private one is a separate permission from naming repositories.
+- A new secret set with no reach given reaches no repository, and needs no reach permission.
+- A repository is named `owner/name`; one outside the organization is refused before anything is sent.
 
 ## Publish a release with its files
 

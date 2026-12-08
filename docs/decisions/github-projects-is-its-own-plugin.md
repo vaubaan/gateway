@@ -46,3 +46,39 @@ guided as one repository's.
 Avoids the copy, but needs an exception to the plugin import rule (ADR
 [plugin-contract-and-credential-spec](plugin-contract-and-credential-spec.md)) for a few dozen
 lines that change rarely.
+
+## Amendment 2026-12-08: an organization's Actions secrets and variables
+
+### Context
+
+Agents that release from several repositories of one organization need its Actions secrets and
+variables, and which repositories read them. The GitHub plugin's account is one repository and a
+mission holds its branches (risk model §7.4); these belong to the organization, and their
+fine-grained token permissions are organization permissions, like Projects.
+
+### Decision
+
+An organization-level GitHub service is a plugin of its own, next to the GitHub plugin, as GitHub
+Projects is: `github-org` (`plugins/github-org`) has its own account (a fine-grained token over one
+organization, the account's top level), its own data model rooted at the organization, risk
+catalog and verbs. Its token handling and its secret sealing are copies of the GitHub plugin's,
+adapted, under the rules above.
+
+### Consequences
+
+- An organization act is never added to the GitHub plugin, and a repository act never to
+  `github-org`; a later organization act that fits the same token joins `github-org`.
+- A change to how GitHub tokens are checked or secrets sealed is made in every GitHub plugin, in
+  the same pull request.
+
+### Rejected alternatives
+
+#### Widen the GitHub plugin's account to the organization
+
+One token for both, but the account stops being one repository: the per-repository grant and the
+branch slices of §7.4 no longer hold.
+
+#### One plugin with two tokens, one per account kind
+
+The SDK holds one token, one set of grants, one expiry and one top level per account; two keys
+under one account mix what each may do and when each expires.
