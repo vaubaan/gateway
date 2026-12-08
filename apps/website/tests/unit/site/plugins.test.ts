@@ -352,10 +352,10 @@ describe('the plugin catalog of the site', () => {
     expect(deleteRelease?.atCareful.outcome).toBe('cannot');
   });
 
-  it('opens each page with the counts: 22 GitHub permissions, neither the fallback nor the retired', () => {
+  it('opens each page with the counts: 23 GitHub permissions, neither the fallback nor the retired', () => {
     const github = byId('github');
     expect(github.counts).toEqual({
-      permissions: 22,
+      permissions: 23,
       macroActions: github.macroActions.length,
       tools: github.tools.length,
       excludedTools: github.excludedTools.length,

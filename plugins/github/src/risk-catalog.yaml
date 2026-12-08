@@ -3,7 +3,7 @@
 # Spec : docs/spec/gateway-risk-model.md §4 (schema), §4.6 (macro-actions).
 # Handbook : docs/handbook/services/github.md.
 #
-# 22 fine-grained risks, 2 deprecated ones + 1 fallback (`github.uncategorized-write`). Each
+# 23 fine-grained risks, 2 deprecated ones + 1 fallback (`github.uncategorized-write`). Each
 # `matches` is one slice pattern or a list ; the risk is touched when at
 # least one pattern intersects the concrete slice the classifier emitted.
 # Bracket lists mix exact names and globs (`[main,master,release-*]`).
@@ -55,8 +55,13 @@
 # (`branch[B].artifact[A]`) read under `github.read-code`, whose `branch[**].R` spans the
 # branch ; `github.artifact-delete` (`delete_artifact`, `branch[B].artifact-delete[A]`) in
 # `run-ci`.
+# catalog_version 21 (2026-12-08) : deployments and environments (risk model §7.2bis) : the
+# deployments, their statuses, the environments and what a run waits on
+# (`deployment[D].deployment-status`, `environment`, `workflow-run[N].pending-deployment`) read
+# under `github.read-meta`, repository-wide ; `github.deployment-review`
+# (`review_pending_deployments`, `branch[B].environment-review[E]`) in `run-ci`.
 service: github
-catalog_version: 20
+catalog_version: 21
 catalog_date: 2026-12-08
 
 risks:
@@ -85,13 +90,16 @@ risks:
       cost: free
       visibility: internal
   - id: github.read-meta
-    label: 'Read PRs, reviews, issues, comments, releases, workflows, runs and job logs, commit statuses, branch-protection'
+    label: 'Read PRs, reviews, issues, comments, releases, workflows, runs and job logs, commit statuses, deployments, environments, branch-protection'
     reason: >-
       Repository metadata. Issue/PR bodies, comments and reviews are
       attacker-controlled (OWASP LLM01) — handle with care on the agent
       side. So are the statuses of a commit, which a workflow of a pull
       request can write. Reading branch protection
-      rules is diagnostic only, never dangerous in itself.
+      rules is diagnostic only, never dangerous in itself. Deployments and
+      environments (their reviewers, wait timers, branch policies) are
+      metadata of the repository too ; a deployment's payload is never
+      returned.
     matches:
       - 'github.repo[**].pull_request[**].R'
       - 'github.repo[**].pull_request[**].review[**].R'
@@ -105,6 +113,8 @@ risks:
       - 'github.repo[**].workflow-run[**].job[**].R'
       - 'github.repo[**].job[**].log[**].R'
       - 'github.repo[**].commit-status[**].R'
+      - 'github.repo[**].deployment[**].R'
+      - 'github.repo[**].environment[**].R'
       - 'github.repo[**].branch-protection[**].R'
     vector:
       reversibility: reversible
@@ -258,6 +268,24 @@ risks:
       reversibility: costly
       blast: single
       data: data
+      cost: free
+      visibility: team
+  - id: github.deployment-review
+    label: 'Approve or reject a run waiting on an environment'
+    reason: >-
+      An approval lets a run's deployment jobs go on with the environment's
+      secrets : the review a person set on production is given by the
+      agent, under the name of the key's owner, who must be one of its
+      reviewers. A rejection fails the run. Undoing it means undoing what
+      the deployment did, outside GitHub, or starting the run again. Each
+      review names its environment (`environment-review[E]`), on the run's
+      branch.
+    matches:
+      - 'github.repo[**].branch[**].environment-review[**].W'
+    vector:
+      reversibility: costly
+      blast: account
+      data: secret
       cost: free
       visibility: team
   # ---------------------------------------------------------------
@@ -534,7 +562,7 @@ macro_actions:
     description: "Code and metadata of the mission's repositories."
     narrative: >-
       Reading the code, issues, pull requests and their reviews, comments, releases, workflow runs,
-      their job logs and artifacts of the mission's repositories. Nothing here changes a repository, but what is
+      their job logs and artifacts, deployments and environments of the mission's repositories. Nothing here changes a repository, but what is
       read lands in the agent's context: a README, an issue body or a review comment can carry
       instructions someone else wrote.
     entries:
@@ -615,11 +643,12 @@ macro_actions:
         rate_limit: { max: 1, window_seconds: 60 }
   - id: run-ci
     label: 'Run CI'
-    description: 'Start workflows, re-run and cancel runs, delete their artifacts, on the branches of the mission.'
+    description: 'Start workflows, re-run and cancel runs, review their deployments, delete their artifacts, on the branches of the mission.'
     narrative: >-
-      Starting a workflow, re-running a run or its failed jobs, cancelling one, and deleting
-      what a run produced. Each runs the workflow as it is written, with the repository's
-      secrets, on a branch the mission holds: a deploy workflow deploys. Kept apart from Propose
+      Starting a workflow, re-running a run or its failed jobs, cancelling one, approving or
+      rejecting one waiting on an environment's review, and deleting what a run produced. Each
+      runs the workflow as it is written, with the repository's secrets, on a branch the mission
+      holds: a deploy workflow deploys, an approval lets it. Kept apart from Propose
       and Ship because what a run does is undone outside GitHub, not by a revert; a deleted
       artifact is not undone at all.
     entries:
@@ -635,6 +664,9 @@ macro_actions:
       - risk_id: github.artifact-delete
         quota: 50
         rate_limit: { max: 5, window_seconds: 60 }
+      - risk_id: github.deployment-review
+        quota: 20
+        rate_limit: { max: 2, window_seconds: 60 }
   - id: administer
     label: 'Administer'
     description: 'Branch protection and workflow files.'

@@ -164,6 +164,40 @@ export const githubExamples: ToolSamples = samplesOn(EXAMPLE_BRANCHES, {
   ],
   [TOOL.cancelWorkflowRun]: [{ args: { ...repo, run_id: 7, branch: feature } }],
   [TOOL.deleteArtifact]: [{ args: { ...repo, artifact_id: 11, branch: feature } }],
+  [TOOL.listDeployments]: [
+    { args: { ...repo } },
+    { args: { ...repo, environment: 'production', ref: 'main', per_page: 10 } },
+    { args: { ...repo, ref: 'a..b' }, expectDenied: true },
+  ],
+  [TOOL.listDeploymentStatuses]: [{ args: { ...repo, deployment_id: 5 } }],
+  [TOOL.listEnvironments]: [{ args: { ...repo } }],
+  [TOOL.listPendingDeployments]: [{ args: { ...repo, run_id: 7 } }],
+  [TOOL.reviewPendingDeployments]: [
+    {
+      args: {
+        ...repo,
+        run_id: 7,
+        branch: 'main',
+        environment: 'production',
+        state: 'approved',
+        comment: 'Checks green.',
+      },
+    },
+    {
+      args: {
+        ...repo,
+        run_id: 7,
+        branch: feature,
+        environment: 'staging',
+        state: 'rejected',
+        comment: 'No.',
+      },
+    },
+    {
+      args: { ...repo, run_id: 7, environment: 'production', state: 'approved', comment: 'x' },
+      expectDenied: true,
+    },
+  ],
   [TOOL.listCommitStatuses]: [{ args: { ...repo, ref: 'a'.repeat(40) } }],
   [TOOL.getBranchProtection]: [{ args: { ...repo, branch: 'main' } }],
   [TOOL.mergePullRequest]: [

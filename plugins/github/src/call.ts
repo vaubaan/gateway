@@ -28,6 +28,7 @@ import { isList } from '@vaubaan/plugin-sdk';
 import { isArtifactTool, readArtifactCall, type ArtifactCall } from './artifact-call.ts';
 import { isCiActTool, readCiActCall, type CiActCall } from './ci-act.ts';
 import { isCiTool, readCiCall, type CiCall } from './ci-call.ts';
+import { isDeploymentTool, readDeploymentCall, type DeploymentCall } from './deploy-call.ts';
 import { TOOL } from './identity.ts';
 import {
   branchNotHeld,
@@ -296,7 +297,7 @@ export function readPage(args: Readonly<Record<string, unknown>>): PageRequest |
 export const MAX_COMMENT_BODY_LENGTH = 65536;
 
 /** A comment body : non-blank text up to `MAX_COMMENT_BODY_LENGTH` characters, sent as given. */
-function commentBody(value: unknown): string | null {
+export function commentBody(value: unknown): string | null {
   if (typeof value !== 'string' || value.trim().length === 0) return null;
   return value.length <= MAX_COMMENT_BODY_LENGTH ? value : null;
 }
@@ -337,11 +338,11 @@ function isFileEntry(item: unknown): item is FileEntry {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** A repository-scoped call : `target` is one of the mission's repositories. */
-export type RepoCall = CiCall | CiActCall | ArtifactCall | NonCiCall;
+export type RepoCall = CiCall | CiActCall | ArtifactCall | DeploymentCall | NonCiCall;
 
 /**
- * A repository-scoped call other than a CI read (`ci-call.ts`), act (`ci-act.ts`) or
- * artifact call (`artifact-call.ts`).
+ * A repository-scoped call other than a CI read (`ci-call.ts`), act (`ci-act.ts`),
+ * artifact call (`artifact-call.ts`) or deployment call (`deploy-call.ts`).
  */
 type NonCiCall = { readonly target: RepoTarget } & (
   | {
@@ -480,6 +481,7 @@ export function readGithubCall(
   if (isCiTool(tool)) return readCiCall(tool, args, target);
   if (isCiActTool(tool)) return readCiActCall(tool, args, target, scope);
   if (isArtifactTool(tool)) return readArtifactCall(tool, args, target);
+  if (isDeploymentTool(tool)) return readDeploymentCall(tool, args, target);
 
   switch (tool) {
     case TOOL.listBranches:

@@ -30,6 +30,8 @@
  *     `branch[X].run-cancel[N]` : the CI acts, on the branch they run on
  *   - `branch[X].run-artifacts[N]`, `branch[X].artifact[A]`,
  *     `branch[X].artifact-delete[A]` : what a run produced, on the run's branch
+ *   - `branch[X].environment-review[E]` : the review of a run on branch X
+ *     waiting on environment E
  *   - `<ref>.push`, `<ref>.force`, `<ref>.delete` : emitted by the git remote
  *
  * Account-plane entities (`org`, organization-level collaborators…) are
@@ -208,6 +210,41 @@ export const githubDataModel: DataModel = {
             'The log of a job (`get_job_logs`, slice ' +
             '`workflow[*].workflow-run[*].job[<id>].log.R`). Read-only ; ' +
             'what a step printed, secrets masked by GitHub.',
+        },
+        {
+          name: 'pending-deployment',
+          parent: 'workflow-run',
+          cardinalities: ['one'],
+          description:
+            'The environments a run waits on before its deployment jobs go on, with their ' +
+            'reviewers and whether the key can approve (`list_pending_deployments`, slice ' +
+            "`workflow[*].workflow-run[<run>].pending-deployment.R`). Reviewed on the run's " +
+            'branch : `branch[X].environment-review[E]`, a virtual leaf.',
+        },
+        {
+          name: 'deployment',
+          parent: 'repo',
+          cardinalities: ['one', 'unbounded'],
+          description:
+            'A deployment of a ref to an environment, as GitHub records it (`list_deployments`, ' +
+            'slice `deployment.R`). Read-only via tools : no tool creates one.',
+        },
+        {
+          name: 'deployment-status',
+          parent: 'deployment',
+          cardinalities: ['one'],
+          description:
+            'The statuses of a deployment (`list_deployment_statuses`, slice ' +
+            '`deployment[<id>].deployment-status.R`). Read-only via tools.',
+        },
+        {
+          name: 'environment',
+          parent: 'repo',
+          cardinalities: ['one', 'unbounded'],
+          description:
+            "GitHub's environment : a deployment target with its protection rules (required " +
+            'reviewers, wait timer, branch policy), read here (`list_environments`, slice ' +
+            "`environment.R`). The service's word, not a label of the account : it decides no grant.",
         },
         {
           name: 'commit-status',

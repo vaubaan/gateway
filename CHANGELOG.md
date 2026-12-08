@@ -40,6 +40,25 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   "Repairable, at a price" (a re-run makes the artifacts again), in Run CI: asked first under
   Careful and Trusting, free under Autonomous. Listing and reading need Actions read; deleting needs Actions write, which the token
   asks since 6.1.0.
+- **An agent follows deployments and the environments they wait on** (GitHub plugin 6.3.0;
+  intent let-my-agent-build-and-debug-my-ci; risk model §7.2bis, §7.4). `list_deployments`
+  (filtered by environment or ref, never a payload), `list_deployment_statuses`,
+  `list_environments` (required reviewers, wait timer, which branches may deploy) and
+  `list_pending_deployments` (what a run waits on, and whether the key can approve each) are
+  reads under Read (`github.read-meta`), repository-wide; a `ref` filter narrows the listing and
+  is not checked as a held branch. `review_pending_deployments` approves or rejects a run waiting
+  on one environment's review: a permission of its own (catalog 21), `github.deployment-review`,
+  "Repairable, at a price", in Run CI. It acts on the run's branch, which the agent names and the
+  plugin checks against the run, and goes ahead only when GitHub says the key's owner can approve
+  that environment; otherwise it is declined naming it. The environment is in what the call
+  touched, so the activity names it. No tool creates a deployment or a deployment status.
+- **The GitHub token asks Deployments in read and write** (new). The connect guide's link opens the
+  new token with it. **Operators: add Deployments: Read and write to the token of each existing
+  GitHub account** (GitHub › Settings › Developer settings › Fine-grained tokens › the token ›
+  Edit; the same token keeps working, no reconnection). Until then `list_deployments`,
+  `list_deployment_statuses` and `review_pending_deployments` are refused by GitHub, the refusal
+  naming the permission to add; every other tool, environments and pending deployments included
+  (Actions read), keeps working.
 
 ### Changed
 
@@ -186,9 +205,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   `allowlist_domains` and `allowlist_addresses`. `describe_zones` answers the labels. Needs its
   catalog entry once the catalog's toolchain moves to this release (a 3.3 build declares
   `^3.3.0`).
-- **Plugin GitHub 6.2.0** (built on SDK 3.2): the account's items are branches
+- **Plugin GitHub 6.3.0** (built on SDK 3.2): the account's items are branches
   (`owner/repo:branch`); the account listing of `GET /user/repos` and its hidden public
-  repositories are gone; the CI acts and the verb Run CI, a run's artifacts (above). Needs its catalog entry once
+  repositories are gone; the CI acts and the verb Run CI, a run's artifacts, deployments and
+  environments (above). Needs its catalog entry once
   the catalog's toolchain moves to this release (a 3.2 build declares `^3.2.0`).
 
 ### Fixed

@@ -2,13 +2,13 @@
   "totals": {
     "services": 27,
     "planes": 35,
-    "permissions": 315,
+    "permissions": 316,
     "macroActions": 108
   },
   "services": {
     "github": {
       "name": "GitHub",
-      "permissions": 22,
+      "permissions": 23,
       "planes": [
         "repo"
       ],
@@ -220,7 +220,7 @@
         {
           "id": "run-ci",
           "label": "Run CI",
-          "description": "Start workflows, re-run and cancel runs, delete their artifacts, on the branches of the mission.",
+          "description": "Start workflows, re-run and cancel runs, review their deployments, delete their artifacts, on the branches of the mission.",
           "entries": [
             {
               "id": "github.workflow-start",
@@ -260,6 +260,17 @@
               "row": 3,
               "reason": "costly-to-undo",
               "quota": 50,
+              "careful": "approval",
+              "trusting": "approval",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            },
+            {
+              "id": "github.deployment-review",
+              "row": 3,
+              "reason": "costly-to-undo",
+              "quota": 20,
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",

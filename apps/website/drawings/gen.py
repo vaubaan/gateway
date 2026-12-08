@@ -74,6 +74,7 @@ SHORT = {
  'github.workflow-write-via-file': 'Workflow files', 'github.branch-protection-write': 'Branch protection',
  'github.workflow-start': 'Start a run', 'github.workflow-rerun': 'Re-run a run',
  'github.workflow-cancel': 'Cancel a run', 'github.artifact-delete': 'Delete artifact',
+ 'github.deployment-review': 'Review a deploy',
  'gmail.read-mailbox': 'Mailbox structure', 'gmail.read-from-zone-automated': 'Notifications',
  'gmail.read-from': 'From a label', 'gmail.read-drafts': 'Drafts',
  'gmail.read-sensitive-label': 'Sensitive labels', 'gmail.bulk-read': 'Bulk search',

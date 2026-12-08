@@ -95,7 +95,7 @@ const MAX_QUOTED_GITHUB_MESSAGE = 200;
  * trigger") as a declined call quoting it ; anything else, a missing permission
  * included, as it is.
  */
-function asDeclinedByGithub(e: unknown, tool: string): unknown {
+export function asDeclinedByGithub(e: unknown, tool: string): unknown {
   if (!isRecord(e) || typeof e.status !== 'number' || !DECLINED_STATUSES.has(e.status)) return e;
   const message = e instanceof Error ? e.message : '';
   if (isMissingPermissionRefusal(e.status, message)) return e;

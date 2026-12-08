@@ -23,6 +23,7 @@ import { ExecutorRefusal, UpstreamProtocolError, isList, isRecord } from '@vauba
 import { branchName, revisionOf, type GithubCall, type RepoCall } from './call.ts';
 import { deleteArtifact, listRunArtifacts } from './artifact-dispatch.ts';
 import { dispatchCiAct } from './ci-act-dispatch.ts';
+import { dispatchDeployment } from './deploy-dispatch.ts';
 import { TOOL } from './identity.ts';
 
 export type OctokitLike = Pick<OctokitType, 'rest' | 'request'>;
@@ -308,6 +309,12 @@ export async function dispatchGithubTool(
       return listRunArtifacts(octokit, call);
     case TOOL.deleteArtifact:
       return deleteArtifact(octokit, call);
+    case TOOL.listDeployments:
+    case TOOL.listDeploymentStatuses:
+    case TOOL.listEnvironments:
+    case TOOL.listPendingDeployments:
+    case TOOL.reviewPendingDeployments:
+      return dispatchDeployment(octokit, call);
     case TOOL.listCommitStatuses: {
       const { data } = await octokit.rest.repos.getCombinedStatusForRef({
         ...repo,

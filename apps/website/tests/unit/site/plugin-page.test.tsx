@@ -122,7 +122,7 @@ describe('the rendered page, in ten sections', () => {
     expect(words(hero)).toContain(`GitHub ${github.version}`);
     expect(words(hero)).toContain(github.description);
     expect(words(hero)).toMatch(
-      /22 permissions · 6 macro-actions · \d+ tools and the git remote · /,
+      /23 permissions · 6 macro-actions · \d+ tools and the git remote · /,
     );
   });
 

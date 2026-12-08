@@ -44,6 +44,9 @@
  *   - `branch[X].artifact[A].R`       — `read_artifact` : the files of artifact A
  *   - `branch[X].artifact-delete[A].W` — `delete_artifact` ; X is the branch
  *     the caller declares, the run's, checked by the dispatcher before answering
+ *   - `branch[X].environment-review[E].W` — `review_pending_deployments` : the
+ *     review of a run on branch X waiting on environment E (GitHub's word, not
+ *     a label) ; X is declared, checked against the run before posting
  *
  * "List all <entity>" reads emit the entity name without an identifier
  * (`repo[X].branch.R`) and the catalog's terminal `[**]` absorbs the missing
@@ -244,6 +247,24 @@ function repoSlices(call: Extract<GithubCall, { target: unknown }>): Slice[] {
     case TOOL.deleteArtifact:
       return [
         build(`${repo}.branch[${identOrAny(call.branch)}].artifact-delete[${call.artifactId}].W`),
+      ];
+
+    // ── Deployments and environments — repository-wide reads (§7.4) ────────
+    // A `ref` or `environment` filter of the listing narrows it ; it is no segment.
+    case TOOL.listDeployments:
+      return [build(`${repo}.deployment.R`)];
+    case TOOL.listDeploymentStatuses:
+      return [build(`${repo}.deployment[${call.deploymentId}].deployment-status.R`)];
+    case TOOL.listEnvironments:
+      return [build(`${repo}.environment.R`)];
+    case TOOL.listPendingDeployments:
+      return [build(`${repo}.workflow[${ANY}].workflow-run[${call.runId}].pending-deployment.R`)];
+    // The review acts on one run : on its branch, which the mission must hold.
+    case TOOL.reviewPendingDeployments:
+      return [
+        build(
+          `${repo}.branch[${identOrAny(call.branch)}].environment-review[${identOrAny(call.environment)}].W`,
+        ),
       ];
 
     // Statuses sit under the repository, never under `commit[…]` : `read-code`

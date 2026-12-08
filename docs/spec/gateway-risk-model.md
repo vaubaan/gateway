@@ -423,7 +423,11 @@ each is read **Repairable, at a price** at least (`reversibility: costly`, `data
 Autonomous. They belong to a verb of their own, **Run CI**, never to Propose or Ship. Each must hit
 a branch the mission holds (§7.4): the ref given, or the default branch when omitted, for a start;
 the run's branch for a re-run or a cancel. Approving or rejecting a run waiting on an
-environment's review is a risk of its own in the same verb. A file write on a workflow definition
+environment's review is a risk of its own in the same verb, **Repairable, at a price**: it acts on
+the run's branch, like a re-run, one environment at a time, named in what the call touches so the
+activity says which; it goes ahead only when the service says the key's owner may review that
+environment (one of its reviewers), and is refused otherwise, naming it. Creating deployments or
+their statuses is not exposed: a deploy is a workflow started. A file write on a workflow definition
 stays a named risk under Administer.
 
 What a run produced, its **artifacts**, is read like the files of its branch: listing a run's
@@ -463,8 +467,10 @@ it, never silently.
   branch to check.
 - **A call that covers the whole repository passes when the mission holds a branch of it now**:
   issues, pull requests (a pull request's base is where a change is proposed, it writes nothing
-  there), workflows and their runs (not their artifacts: §7.2bis), releases listed or deleted, tags, branches listed, the start
-  point a new branch is copied from, a fetch. Each stays gated by its own risk and trust level.
+  there), workflows and their runs (not their artifacts: §7.2bis), deployments, their statuses and
+  the environments, releases listed or deleted, tags, branches listed, the start
+  point a new branch is copied from, a fetch. A branch or ref given as a filter of such a listing
+  narrows what is read; it is not checked as a held branch. Each stays gated by its own risk and trust level.
 - **A tag names a commit, never a branch**: pushing a tag over git is repository-wide, gated by the
   risk of writing a tag (the plugin has no other tool that creates a bare tag); a release, which
   creates its tag, checks the branch it is cut from, as above. Known limit: a tag pushed on a commit only an unheld branch carries publishes that commit

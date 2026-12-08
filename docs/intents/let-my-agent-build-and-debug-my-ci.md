@@ -50,9 +50,10 @@ acceptance:
 
 ## Follow my deployments and the environments they wait on
 
-status: proposed
+status: implemented
 requires: mission, service, plugin
 relieves: an-agent-that-keeps-hitting-walls
+anchors: plugins/github/src/deploy-call.ts, plugins/github/src/deploy-dispatch.ts, plugins/github/src/deploy-tools.ts, plugins/github/src/run-branch.ts, plugins/github/src/classify.ts, plugins/github/src/risk-catalog.yaml, plugins/github/src/permissions.ts, plugins/github/src/credential.ts, plugins/github/tests/unit/deployments.test.ts, plugins/github/tests/unit/risk-catalog.test.ts, plugins/github/tests/unit/plugin.test.ts, apps/gateway/tests/integration/execution/github-deployments.test.ts
 acceptance:
 
 - An agent lists the repository's deployments with their statuses, and its GitHub environments with their protection rules (required reviewers, wait timer, branch policy), as reads.

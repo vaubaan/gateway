@@ -10,7 +10,8 @@ last_reviewed: 2026-12-08
 
 `@vaubaan/plugin-github`: repositories, pull requests, issues, releases, workflow runs and logs,
 commit statuses, starting, re-running and cancelling workflows (6.1.0, verb Run CI), a run's
-artifacts listed, read and deleted (6.2.0),
+artifacts listed, read and deleted (6.2.0), deployments and environments read and a run waiting
+on an environment approved or rejected (6.3.0),
 and the instance's git remote ([git-remote](../git-remote.md),
 [gateway-as-git-remote](../../decisions/gateway-as-git-remote.md)). One account is one
 repository and a fine-grained personal access token made for it
@@ -32,7 +33,11 @@ repository and a fine-grained personal access token made for it
   [`src/artifact-dispatch.ts`](../../../plugins/github/src/artifact-dispatch.ts) over the zip
   reader [`src/artifact-zip.ts`](../../../plugins/github/src/artifact-zip.ts). The guard that
   places a run or an artifact on its declared branch is
-  [`src/run-branch.ts`](../../../plugins/github/src/run-branch.ts), shared by both.
+  [`src/run-branch.ts`](../../../plugins/github/src/run-branch.ts), shared by both. The
+  deployment tools are declared in [`src/deploy-tools.ts`](../../../plugins/github/src/deploy-tools.ts),
+  read in [`src/deploy-call.ts`](../../../plugins/github/src/deploy-call.ts) and answered by
+  [`src/deploy-dispatch.ts`](../../../plugins/github/src/deploy-dispatch.ts), which reuses
+  `run-branch.ts` for the review.
 - [`src/octokit-dispatch.ts`](../../../plugins/github/src/octokit-dispatch.ts) — checked call →
   Octokit; the merge-base guard.
 - [`src/permissions.ts`](../../../plugins/github/src/permissions.ts) — the one list of token
@@ -71,6 +76,25 @@ repository and a fine-grained personal access token made for it
   **requires `branch`**, checked like a re-run: the run (`list`) or the artifact's
   `workflow_run` (`read`, `delete`: `head_repository_id` must equal `repository_id`, a fork's
   run is declined) is read first, then the tag check, before anything is downloaded or deleted.
+- **Deployments and environments are repository-wide reads** (risk model §7.4), under
+  `read-meta`: `list_deployments` `deployment.R`, `list_deployment_statuses`
+  `deployment[D].deployment-status.R`, `list_environments` `environment.R`,
+  `list_pending_deployments` `workflow[*].workflow-run[N].pending-deployment.R`. The `ref` and
+  `environment` filters of `list_deployments` narrow a listing the mission may read whole: they
+  are sent as given (`ref` held to the revision grammar), never checked as a held branch, like the
+  `branch` filter of `list_workflow_runs`. A deployment's `payload` is never returned.
+  "Environment" is GitHub's word: an entity of the data model, not a level, a label or a grant.
+- **Reviewing a waiting run is an act on the run's branch** (§7.2bis):
+  `review_pending_deployments` is classified `branch[B].environment-review[E].W`, risk
+  `deployment-review` in `run-ci`, row 3 (`costly`): approval under Careful and Trusting, free
+  under Autonomous. One environment per call, named in the slice (`[*]` when the name is outside
+  the slice grammar, `Prod EU`), so the audit entry's slices and an approval request name it. It
+  **requires `branch`**, checked like a re-run (`assertRunOnDeclaredBranch`: fork and branch/tag
+  clash declined). Then `GET …/runs/N/pending_deployments` is read: the call is declined, naming
+  the environment, unless the run waits on it (name compared exactly, then case aside, as GitHub
+  does) and `current_user_can_approve` is true (the key's owner is one of its reviewers, and not
+  barred by "prevent self-review"). Only then is the review posted, with that one environment's
+  id and the required `comment`.
 - **An artifact is read in memory, bounded** (`ARTIFACT_LIMITS`): the zip at most 32 MiB (refused
   before the download when GitHub's `size_in_bytes` is over, and the download read bounded), at
   most 1000 entries (read off the end of the central directory before any entry), and only the
@@ -150,6 +174,16 @@ repository and a fine-grained personal access token made for it
   (`asDeclinedByGithub`), never read as a rejected key; a missing permission still names it.
 - `run_workflow` answers no run id (GitHub's dispatch returns 204): the answer tells the agent to
   find it with `list_workflow_runs` (`event: workflow_dispatch`, the branch).
+- **A deployment run from a tag cannot be reviewed**: GitHub gives a tag's run its tag as
+  `head_branch`, which no mission holds as a branch, so `review_pending_deployments` on a release
+  workflow triggered by `on: push: tags` is declined by the run-branch guard (or by the host when
+  the tag name is not a held branch). The person approves it at GitHub.
+- The run's pending deployments are read, then the review posted: two requests, not atomic.
+  Another reviewer approving in between makes GitHub refuse the second review (declined in its
+  words, `asDeclinedByGithub`).
+- `list_environments` reads each environment's name patterns with one more request when its
+  branch policy is custom (`deployment-branch-policies`, 100 at most): a page of 100 environments
+  is up to 101 requests.
 - An **expired artifact** is still listed by GitHub (`expired: true`); reading it is declined
   before any download, GitHub keeps none of its files. `size_in_bytes` is the zip's size, not the
   files': a small zip may hold a file over 256 KiB, which is named, not returned.
@@ -161,7 +195,12 @@ repository and a fine-grained personal access token made for it
   and write** since 6.1.0: a key made before it has Actions read only, and every CI act and
   artifact deletion is refused by GitHub, the refusal naming "Actions: Read and write"; its owner
   edits the same token at GitHub, no reconnection; listing and reading artifacts need Actions
-  read only); they are the hard
+  read only; **Deployments in read and write** since 6.3.0, for `list_deployments`,
+  `list_deployment_statuses` and `review_pending_deployments`: a key made before it gets those
+  three refused, naming "Deployments: Read and write", until its owner adds it the same way;
+  `list_environments` and `list_pending_deployments` are read with Actions read, the review
+  posted with Deployments write, as GitHub's "Permissions required for fine-grained personal
+  access tokens" table lists them (checked 2026-12-08)); they are the hard
   ceiling at GitHub, which matters where a private repo on a free plan has no branch protection.
   The guide's link (`GITHUB_NEW_TOKEN_URL`) opens GitHub's new-token page with the name, the
   description and every permission already set, read off `permissions.ts` (`TEMPLATE_KEYS` maps
@@ -213,9 +252,13 @@ repository and a fine-grained personal access token made for it
   call names the permissions of its tool, read off `permissions.ts`, to add to the same token
   (`missingPermissionSentence`); a git-remote ref move names those of the push.
 - A merge declined although accepted → the PR targets another branch: call again with its base.
-- A re-run, cancel or artifact call declined "run N (artifact N) is on the branch 'X', not the
-  declared branch" → call again with branch X; refused `resource-not-in-mission` then → the
+- A re-run, cancel, review or artifact call declined "run N (artifact N) is on the branch 'X', not
+  the declared branch" → call again with branch X; refused `resource-not-in-mission` then → the
   mission does not hold X.
+- A review declined "GitHub does not let the key's owner review the environment 'E'" → the key's
+  owner is not one of E's required reviewers (`list_environments`), or E forbids reviewing a run
+  they started; "waits on no review of the environment 'E'" → already reviewed, timed out, or
+  another environment (the sentence lists those the run waits on).
 - `read_artifact` declined "cannot be read here: …" → the zip is over a bound (entries) or not a
   zip GitHub's format allows (the reason follows); "over the 33554432 bytes read here" → download
   it from the run's page.

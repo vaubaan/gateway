@@ -39,12 +39,12 @@ const samples = githubPlugin.examples;
 const resources: readonly Resource[] = [appRepo];
 
 describe('github plugin — structural kit', () => {
-  test('43 tools declared, all prefixed ; the names are those of identity.ts', () => {
+  test('48 tools declared, all prefixed ; the names are those of identity.ts', () => {
     expect(TOOL_PREFIX).toBe(toolPrefixFor(SERVICE_ID));
     expect(githubPlugin.id).toBe(SERVICE_ID);
-    expect(githubPlugin.tools).toHaveLength(43);
+    expect(githubPlugin.tools).toHaveLength(48);
     for (const t of githubPlugin.tools) expect(t.name.startsWith(TOOL_PREFIX)).toBe(true);
-    // The 43 MCP tools, then the git remote's two.
+    // The 48 MCP tools, then the git remote's two.
     expect([
       ...githubPlugin.tools.map((t) => t.name),
       githubPlugin.gitRemote.fetchTool,
@@ -60,9 +60,9 @@ describe('github plugin — structural kit', () => {
 
   test('every tool classifies to slices a named risk covers ; no sample slice lands on the fallback', () => {
     const report = assertCatalogCoverage(githubPlugin);
-    // The 43 MCP tools and the git remote's two.
-    expect(report.toolsChecked).toBe(45);
-    // The 22 named risks, in catalog order ; the fallback is not among them.
+    // The 48 MCP tools and the git remote's two.
+    expect(report.toolsChecked).toBe(50);
+    // The 23 named risks, in catalog order ; the fallback is not among them.
     expect(report.risksTouched).toEqual([
       'github.read-code',
       'github.read-meta',
@@ -74,6 +74,7 @@ describe('github plugin — structural kit', () => {
       'github.workflow-rerun',
       'github.workflow-cancel',
       'github.artifact-delete',
+      'github.deployment-review',
       'github.bulk-file-write',
       'github.create-pr',
       'github.comment-write',
@@ -103,7 +104,7 @@ describe('github plugin — structural kit', () => {
       resources,
       context: (fetch, missionResources) => executeCtx(fetch, missionResources),
     });
-    expect(report.toolsChecked).toBe(43);
+    expect(report.toolsChecked).toBe(48);
     // Found by running the samples : the arguments that are a segment of a request path.
     expect([...new Set(report.pathIdentifiers.map((p) => p.argument))].sort()).toEqual([
       'branch',
@@ -134,7 +135,7 @@ describe('github plugin — structural kit', () => {
 
   test('the fallback is the one catalog risk the samples leave out', () => {
     const named = githubCatalog.catalog.risks.filter((r) => !r.fallback).map((r) => r.id);
-    expect(named).toHaveLength(24);
+    expect(named).toHaveLength(25);
     expect(githubCatalog.catalog.risks.filter((r) => r.fallback).map((r) => r.id)).toEqual([
       'github.uncategorized-write',
     ]);
@@ -166,7 +167,7 @@ describe('github catalog — macro-actions at a trust level', () => {
       policyFromMacroActions(githubPlugin, trustLevels).map((l) => [l.risk_id, l.gate]),
     );
 
-  test('read, search, propose, ship, run-ci, administer ; catalog version 20', () => {
+  test('read, search, propose, ship, run-ci, administer ; catalog version 21', () => {
     expect(githubCatalog.catalog.macro_actions.map((a) => a.id)).toEqual([
       'read',
       'search',
@@ -175,7 +176,7 @@ describe('github catalog — macro-actions at a trust level', () => {
       'run-ci',
       'administer',
     ]);
-    expect(githubCatalog.catalog.catalog_version).toBe(20);
+    expect(githubCatalog.catalog.catalog_version).toBe(21);
   });
 
   test('run-ci : starting, re-running and cancelling ask first under Careful and Trusting, run freely only under Autonomous', () => {
@@ -291,7 +292,8 @@ describe('github credential spec — a fine-grained token', () => {
     expect(githubCredential.createUrl).toBe(
       'https://github.com/settings/personal-access-tokens/new?name=Vaubaan' +
         '&description=Vaubaan%20gateway%3A%20one%20repository%2C%20the%20permissions%20its%20tools%20use' +
-        '&actions=write&administration=write&statuses=read&contents=write&issues=write' +
+        '&actions=write&administration=write&statuses=read&contents=write&deployments=write' +
+        '&issues=write' +
         '&pull_requests=write&workflows=write',
     );
     // In the order of GitHub's token page, alphabetical, so the guide reads down it.
@@ -300,6 +302,7 @@ describe('github credential spec — a fine-grained token', () => {
       'Administration',
       'Commit statuses',
       'Contents',
+      'Deployments',
       'Issues',
       'Metadata',
       'Pull requests',

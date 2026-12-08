@@ -7,8 +7,9 @@
  * checks `owner/repo` against the mission's resources.
  *
  * The CI acts (`run_workflow`, `rerun_workflow_run`, `rerun_failed_jobs`,
- * `cancel_workflow_run`, risk-model spec §7.2bis) run with the repository's
- * secrets : each hits a branch the mission holds, in a verb of its own.
+ * `cancel_workflow_run`, `review_pending_deployments`, risk-model spec
+ * §7.2bis) run with the repository's secrets : each hits a branch the mission
+ * holds, in a verb of its own. The deployment tools are in `deploy-tools.ts`.
  */
 
 import type { McpToolDeclaration } from '@vaubaan/plugin-sdk';
@@ -22,25 +23,10 @@ import {
   MAX_ISSUE_TYPE_LENGTH,
   MAX_LABEL_LENGTH,
   MAX_LABELS_PER_CALL,
-  MAX_PER_PAGE,
 } from './call.ts';
+import { deploymentTools } from './deploy-tools.ts';
 import { TOOL } from './identity.ts';
-
-const repoArgs = {
-  owner: { type: 'string', description: 'Repository owner (user or org).' },
-  repo: { type: 'string', description: 'Repository name.' },
-};
-
-/** `per_page` and `page` of a listing GitHub paginates. */
-const pageArgs = {
-  per_page: {
-    type: 'number',
-    minimum: 1,
-    maximum: MAX_PER_PAGE,
-    description: `Items per page (default 30, at most ${MAX_PER_PAGE}).`,
-  },
-  page: { type: 'number', minimum: 1, description: 'Page number, from 1 (default 1).' },
-};
+import { pageArgs, repoArgs } from './tool-args.ts';
 
 export const githubTools: readonly McpToolDeclaration[] = [
   // Read - list
@@ -535,6 +521,8 @@ export const githubTools: readonly McpToolDeclaration[] = [
       required: ['owner', 'repo', 'artifact_id', 'branch'],
     },
   },
+  // Deployments and environments : repository-wide reads, and the review of a waiting run
+  ...deploymentTools,
   // Read - statuses of a commit
   {
     name: TOOL.listCommitStatuses,

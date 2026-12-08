@@ -84,6 +84,17 @@ const READS: readonly Row[] = [
   ],
   // Statuses : metadata beside the runs, never `read-code` (no slice under `commit[…]`).
   ['list_commit_statuses', 'of a commit', { ...repo, ref: 'a'.repeat(40) }, ['read-meta']],
+  // Deployments and environments : repository-wide metadata, a `ref` filter included.
+  ['list_deployments', 'all', { ...repo }, ['read-meta']],
+  [
+    'list_deployments',
+    'filtered by environment and ref',
+    { ...repo, environment: 'production', ref: 'feature/x' },
+    ['read-meta'],
+  ],
+  ['list_deployment_statuses', 'of one', { ...repo, deployment_id: 5 }, ['read-meta']],
+  ['list_environments', 'all', { ...repo }, ['read-meta']],
+  ['list_pending_deployments', 'of a run', { ...repo, run_id: 7 }, ['read-meta']],
   ['list_commit_statuses', 'of a branch head', { ...repo, ref: 'main' }, ['read-meta']],
   [
     'list_commit_statuses',
@@ -287,6 +298,33 @@ const CI_ACTS: readonly Row[] = [
     'on feature/*',
     { ...repo, artifact_id: 11, branch: 'feature/x' },
     ['artifact-delete'],
+  ],
+  // Reviewing a run waiting on an environment : its own risk, never a branch write.
+  [
+    'review_pending_deployments',
+    'approve production on main',
+    {
+      ...repo,
+      run_id: 7,
+      branch: 'main',
+      environment: 'production',
+      state: 'approved',
+      comment: 'ok',
+    },
+    ['deployment-review'],
+  ],
+  [
+    'review_pending_deployments',
+    'reject an environment whose name the slice grammar cannot carry',
+    {
+      ...repo,
+      run_id: 7,
+      branch: 'feature/x',
+      environment: 'Prod EU',
+      state: 'rejected',
+      comment: 'no',
+    },
+    ['deployment-review'],
   ],
 ];
 

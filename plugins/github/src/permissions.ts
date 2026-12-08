@@ -15,6 +15,7 @@ import { TOOL } from './identity.ts';
 
 export const GITHUB_TOKEN_PERMISSIONS: readonly TokenPermission[] = [
   // Write: starting, re-running and cancelling a run, deleting an artifact (risk model §7.2bis).
+  // Read: the environments and what a run waits on, as GitHub's reference lists them.
   {
     name: 'Actions',
     access: 'read-write',
@@ -31,6 +32,8 @@ export const GITHUB_TOKEN_PERMISSIONS: readonly TokenPermission[] = [
       TOOL.rerunFailedJobs,
       TOOL.cancelWorkflowRun,
       TOOL.deleteArtifact,
+      TOOL.listEnvironments,
+      TOOL.listPendingDeployments,
     ],
   },
   {
@@ -59,6 +62,13 @@ export const GITHUB_TOKEN_PERMISSIONS: readonly TokenPermission[] = [
       TOOL.deleteRelease,
       TOOL.gitPush,
     ],
+  },
+  // Write: reviewing a run waiting on an environment (risk model §7.2bis); no tool creates
+  // a deployment or a deployment status.
+  {
+    name: 'Deployments',
+    access: 'read-write',
+    tools: [TOOL.listDeployments, TOOL.listDeploymentStatuses, TOOL.reviewPendingDeployments],
   },
   {
     name: 'Issues',
