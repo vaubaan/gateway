@@ -1,6 +1,6 @@
 /**
  * `POST /accounts/<id>/resources/<resourceId>` — the owner's edits on one
- * resource (display name, environment label, hidden flag, list settings).
+ * resource (display name, hidden flag, list settings).
  * One-line adapter over the host-agnostic handler.
  */
 import { getRoot } from '@/server/compose';

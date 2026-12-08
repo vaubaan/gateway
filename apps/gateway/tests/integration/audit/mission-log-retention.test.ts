@@ -56,7 +56,7 @@ describe('retention of the mission log history', () => {
   afterEach(() => t.store.close());
 
   /** A mission issued 100 days ago; `periodSeconds: null` is a one-off mission. */
-  /** The one resource set of each mission log's mission. */
+  /** The one holding of each mission log's mission. */
   const setOf = new Map<string, string>();
 
   async function mission(periodSeconds: number | null) {

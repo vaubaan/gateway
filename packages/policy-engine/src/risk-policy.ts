@@ -1,46 +1,20 @@
 /**
- * Risk catalog validation + acceptance-time env restriction.
+ * Risk catalog validation.
  *
  * Spec : docs/spec/gateway-risk-model.md §4, §9.
  * ADR  : docs/decisions/unified-gates-drop-confirm.md.
  *
  * The policy layer has a single structural guardrail : `acceptable_in_envs`
- * on a catalog entry restricts which resource environments can ever accept
- * the risk. There is no project-level override and no 3-gate resolution — a
- * risk is either accepted by the mission (allow) or it isn't (deny at
- * runtime).
+ * on a catalog entry restricts which service labels can ever accept the risk
+ * (`isAcceptableInEnv`). There is no project-level override and no 3-gate
+ * resolution — a risk is either accepted by the mission (allow) or it isn't
+ * (deny at runtime).
  */
 
-import type { RiskCatalog, RiskEntry } from '@vaubaan/shared';
+import type { RiskCatalog } from '@vaubaan/shared';
 import { isRiskId } from '@vaubaan/shared/risk-id';
 
-import { isAcceptableInEnv, isEnvScopedEntry } from './qualify.ts';
 import { hasFallbackRisk, indexCatalog, type IndexedRiskCatalog } from './risk-evaluator.ts';
-
-/**
- * Acceptance-time guard — refuse to accept a risk at issuance if the
- * catalog declares `acceptable_in_envs` and the resource's environment
- * label is not in that list.
- *
- * Returns `null` if OK to accept, or a denial reason string.
- */
-export function checkAcceptableInEnv(entry: RiskEntry, env: string | null): string | null {
-  if (!isEnvScopedEntry(entry)) return null;
-  const envs = entry.acceptable_in_envs ?? [];
-  if (env === null) {
-    return (
-      `risk '${entry.id}' restricts acceptance to envs ` +
-      `[${envs.join(', ')}] but the resource has no environment label`
-    );
-  }
-  if (!isAcceptableInEnv(entry, env)) {
-    return (
-      `risk '${entry.id}' is not acceptable in env '${env}' ` +
-      `(catalog restricts to [${envs.join(', ')}])`
-    );
-  }
-  return null;
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Catalog boot helper

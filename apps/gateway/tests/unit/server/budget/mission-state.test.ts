@@ -144,7 +144,7 @@ describe('consumedInPeriod', () => {
     expect([...consumed]).toEqual([[L(READ), 5]]);
   });
 
-  it('keeps two resource sets apart: a risk counted in each is two lines', () => {
+  it('keeps two holdings apart: a risk counted in each is two lines', () => {
     const consumed = consumedInPeriod(
       [counter(READ, ANCHOR, 2), { ...counter(READ, ANCHOR, 4), holding_id: 'set-2' }],
       ANCHOR,

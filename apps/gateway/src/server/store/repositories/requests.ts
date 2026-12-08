@@ -249,23 +249,19 @@ const COLUMNS = `r.id, r.mission_id, r.mission_log_id, r.kind, r.state, r.risk_i
   r.decided_at, r.decided_by_user_id, r.decision_json`;
 
 /**
- * The (set, risk) lines of a request, from its `request_lines` rows (migration 0029). A
- * request written before 0029 has one row, for its first risk: the other risks it lists
- * are read in the same set, which was its account's only one. Rows in several sets
- * are read as they are.
+ * The risks a request lists, read off its lines: a migration that rewrites a
+ * permission's id rewrites the lines (0051), so a request reads what it asks today,
+ * never an id it was written with. In the order it was written, the rewritten ones
+ * after; its stored `risk_id` / `risk_ids_json` only when no line is left.
  */
-export function requestLinesOf(
-  riskIds: readonly RiskId[],
-  rows: readonly RequestLine[],
-): RequestLine[] {
-  const sets = [...new Set(rows.map((row) => row.holdingId))];
-  const [only] = sets;
-  if (sets.length !== 1 || only === undefined) return [...rows];
-  const held = new Set(rows.map((row) => row.riskId));
-  return [
-    ...rows,
-    ...riskIds.filter((r) => !held.has(r)).map((riskId) => ({ holdingId: only, riskId })),
-  ];
+export function requestRiskIdsOf(
+  row: { readonly risk_id: string; readonly risk_ids_json: string | null },
+  lines: readonly RequestLine[],
+): readonly RiskId[] {
+  const stored = riskIdsOf(row.risk_id, row.risk_ids_json);
+  if (lines.length === 0) return stored;
+  const held = new Set(lines.map((line) => line.riskId));
+  return [...new Set([...stored.filter((r) => held.has(r)), ...lines.map((l) => l.riskId)])];
 }
 
 /** The `request_lines` rows of one request. */
@@ -293,16 +289,17 @@ export function setRisksJsonOf(lines: readonly RequestLine[]): string {
 }
 
 function toRecord(ctx: RepoContext, row: RequestRow): RequestRecord {
-  const riskIds = riskIdsOf(row.risk_id, row.risk_ids_json);
+  const lines = storedLinesOf(ctx, row.id);
+  const riskIds = requestRiskIdsOf(row, lines);
   return {
     id: row.id,
     missionId: row.mission_id,
     missionLogId: row.mission_log_id,
     kind: parseEnum(REQUEST_KINDS, row.kind, 'requests.kind'),
     state: parseEnum(REQUEST_STATES, row.state, 'requests.state'),
-    riskId: row.risk_id,
+    riskId: riskIds[0] ?? row.risk_id,
     riskIds,
-    lines: requestLinesOf(riskIds, storedLinesOf(ctx, row.id)),
+    lines,
     tool: row.tool,
     fingerprint: row.fingerprint,
     hasArguments: row.has_args === 1,

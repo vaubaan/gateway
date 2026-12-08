@@ -10,7 +10,7 @@
  * ADR). What does not move is carried over from the stored mission as it is: a
  * stale resource kept in a selection stays, an unchanged line keeps its values.
  *
- * Every account holds one resource set or more (risk model §4.7). A draft set
+ * Every account holds one holding or more (risk model §4.7). A draft set
  * names the stored set it keeps by `id`; an account drafted with one set and
  * stored with one set keeps it without an id. Any other draft set is added, and is
  * judged as a creation judges it; a stored set no draft set keeps is removed.
@@ -38,7 +38,7 @@ import { defaultResources, normalizeDraft, previewDraft, type PreviewContext } f
 
 export { describeMissionChange, missionChangeClauses } from './change-words';
 
-/** One resource set of an account of a mission, with its part of the policy. */
+/** One holding of an account of a mission, with its part of the policy. */
 export interface MissionSnapshotSet {
   /**
    * What the set is called in this snapshot: its stored id, or, for a set an edit
@@ -59,7 +59,7 @@ export interface MissionSnapshotSet {
   readonly trust_levels?: Readonly<Record<string, string>>;
 }
 
-/** One account of a mission, with its resource sets. */
+/** One account of a mission, with its holdings. */
 export interface MissionSnapshotAccount {
   readonly account_id: string;
   readonly service: string;
@@ -439,7 +439,7 @@ const LINE_ISSUES = new Set([
   'unknown-risk',
   'duplicate-risk',
   'exceeds-authority',
-  'unresolvable-env',
+  'unresolvable-label',
   'missing-budget',
   'invalid-budget',
 ]);
@@ -831,8 +831,8 @@ function accountWide(issue: PreviewIssue): boolean {
     issue.code === 'account-unknown' ||
     issue.code === 'account-ambiguous' ||
     issue.code === 'duplicate-account' ||
-    issue.code === 'resource-sets-overlap' ||
-    issue.code === 'resource-sets-mixed'
+    issue.code === 'holdings-overlap' ||
+    issue.code === 'holdings-mixed'
   );
 }
 

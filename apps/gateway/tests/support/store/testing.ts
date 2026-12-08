@@ -216,7 +216,7 @@ export interface FlatSelection {
 }
 
 /**
- * The accounts of a mission whose accounts have one resource set each, read flat
+ * The accounts of a mission whose accounts have one holding each, read flat
  * (risk model §4.7): what a test about something else than sets compares. An account
  * with several sets is a test error.
  */
@@ -224,7 +224,7 @@ export function flatAccounts(mission: Pick<MissionRecord, 'accounts'>): FlatSele
   return mission.accounts.map((c) => {
     const [only, ...more] = c.holdings;
     if (!only || more.length > 0) {
-      throw new Error(`account ${c.accountId} has ${c.holdings.length} resource sets`);
+      throw new Error(`account ${c.accountId} has ${c.holdings.length} holdings`);
     }
     return {
       accountId: c.accountId,
@@ -243,13 +243,13 @@ export function flatPolicy(
   return mission.policy.map(({ holdingId: _set, ...line }) => line);
 }
 
-/** The one resource set of a mission's account (the first when it has several). */
+/** The one holding of a mission's account (the first when it has several). */
 export function firstSetOf(mission: Pick<MissionRecord, 'accounts'>, accountId?: string): string {
   const c =
     accountId === undefined
       ? mission.accounts[0]
       : mission.accounts.find((x) => x.accountId === accountId);
   const id = c?.holdings[0]?.id;
-  if (!id) throw new Error('the mission has no resource set there');
+  if (!id) throw new Error('the mission has no holding there');
   return id;
 }

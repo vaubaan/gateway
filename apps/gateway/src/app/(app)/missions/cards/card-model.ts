@@ -18,7 +18,7 @@ import type { Gate, RiskId } from '@vaubaan/shared';
 import { isResolvable } from '@/lib/missions/catalog-view';
 import { expandMacroAction, rowsOf, type TrustLevel } from '@/lib/missions/macro-actions';
 import type { CatalogRisk, IssuanceAccount, IssuanceResource } from '@/lib/missions/model';
-import { needsEnvLabel } from '@/lib/missions/preview';
+import { needsServiceLabel } from '@/lib/missions/preview';
 import type { RiskPlanes } from '@/lib/services/planes';
 import {
   CARD_WORDS,
@@ -116,11 +116,11 @@ export function holdingLine(
 
 /**
  * True when the card names its environment in its head: the service has permissions
- * that depend on an environment read from resource labels (`needsEnvLabel`). A
+ * that depend on an environment read from resource labels (`needsServiceLabel`). A
  * service that reads it from the call itself, or has none, shows no badge.
  */
-export function showsEnv(account: Pick<IssuanceAccount, 'risks' | 'derives_env'>): boolean {
-  return needsEnvLabel(account);
+export function showsEnv(account: Pick<IssuanceAccount, 'risks' | 'label_on_call'>): boolean {
+  return needsServiceLabel(account);
 }
 
 /**
@@ -179,7 +179,7 @@ function lineOf(card: Pick<CardState, 'entries'>) {
 
 /** Why a permission cannot be given on a card, or `null`. */
 export function unavailableOn(
-  account: Pick<IssuanceAccount, 'authority' | 'derives_env'>,
+  account: Pick<IssuanceAccount, 'authority' | 'label_on_call'>,
   risk: Pick<CatalogRisk, 'risk_id' | 'env' | 'qualified_by'>,
   resources: readonly Pick<IssuanceResource, 'env'>[],
 ): string | null {
@@ -196,7 +196,7 @@ export function unavailableOn(
  * correspondents: the macro-action is offered once per label).
  */
 function rowsOnCard(
-  account: Pick<IssuanceAccount, 'risks' | 'derives_env'>,
+  account: Pick<IssuanceAccount, 'risks' | 'label_on_call'>,
   card: Pick<CardState, 'env'>,
   action: Parameters<typeof rowsOf>[1],
 ): CatalogRisk[] {
@@ -204,7 +204,7 @@ function rowsOnCard(
     (risk) =>
       risk.env === null ||
       risk.qualified_by !== undefined ||
-      account.derives_env ||
+      account.label_on_call ||
       risk.env === card.env,
   );
 }
@@ -318,7 +318,7 @@ export function customView(
     }));
   const env = card.env;
   const never: NeverRow[] = [];
-  if (env !== null && !account.derives_env) {
+  if (env !== null && !account.label_on_call) {
     const shown = new Set(rows.map((row) => row.risk.base_id));
     const variants = rowsOf(account, action);
     for (const entry of action.entries) {

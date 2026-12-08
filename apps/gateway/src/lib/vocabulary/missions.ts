@@ -30,9 +30,9 @@ export const TRUST_RAISE_WORDS = {
   /** Why it is offered: what was approved, where. */
   because: (approvals: number, where: string, from: string): string =>
     `You approved it ${approvals} times on ${where}, with no refusal since it was set to ${from}.`,
-  /** The account, and its set when the account has several ("Acme main, resource set 2"). */
-  where: (accountName: string, setPosition: number | null): string =>
-    setPosition === null ? accountName : `${accountName}, resource set ${setPosition}`,
+  /** The account, and its card when the account has several ("Acme main, card 2"). */
+  where: (accountName: string, cardPosition: number | null): string =>
+    cardPosition === null ? accountName : `${accountName}, card ${cardPosition}`,
   rule: 'Raising is an ordinary edit of the mission, shown before it is saved. Nothing is raised without you.',
   raise: 'Raise',
   notNow: 'Not now',
@@ -47,25 +47,14 @@ export const TRUST_RAISE_WORDS = {
 } as const;
 
 /**
- * Resource sets (risk model §4.7): the resources of one account split in groups, each
- * with its own trust levels and limits. Never "Set" alone; nothing is said of sets
- * while an account has one.
+ * A holding as the screen names it (risk model §4.7): a card, a label held now and later
+ * or items named one by one, with its own trust levels and limits. The screen never says
+ * "holding"; nothing is said of cards while an account has one.
  */
-export const RESOURCE_SET_WORDS = {
-  /** "Resource set 2". */
-  title: (position: number): string => `Resource set ${position}`,
-  add: '+ Add a resource set',
-  remove: 'Remove this resource set',
-  /** The scope select of a set's head. */
-  scope: 'Resources',
-  /** A resource another set of the account holds. */
-  heldBy: (position: number): string => `in resource set ${position}`,
-  /** Why a set takes no "rest" scope: another set of the account does. */
-  restTaken: 'another resource set of this account already takes the rest',
-  /** What `all` and `account` mean once an account has several sets. */
-  rest: 'every resource the other resource sets of this account do not pick',
-  explanation:
-    'Each resource set has its own trust levels and limits. A call is judged by the set of the resource it names; a call that names none, or resources of several sets, must be allowed in each.',
+export const HOLDING_CARD_WORDS = {
+  /** "Card 2: partners", "Card 1". */
+  title: (position: number, label: string | null): string =>
+    label === null ? `Card ${position}` : `Card ${position}: ${label}`,
 } as const;
 
 /** The filter of the missions list: running ones by default, stopped ones one click away. */
@@ -145,7 +134,7 @@ export const MISSION_WORDS = {
  * The cards of the mission screen and page (spec §4.2): generic words only. What a card
  * names comes from fields every plugin declares — its resource noun, the catalog's
  * macro-action and permission labels, the data model's plane slugs — and the
- * environment labels the owner gave; nothing here is written for one service.
+ * labels of the account; nothing here is written for one service.
  */
 export const CARD_WORDS = {
   addAccount: '+ Add an account',
@@ -195,7 +184,7 @@ export const CARD_WORDS = {
   apply: 'Apply',
   permission: 'Permission',
   behaviour: 'Behaviour',
-  /** A card with future resources: when discovery last ran, and running it now. */
+  /** A card holding a label now and later: when discovery last ran, and running it now. */
   checked: (ago: string): string => `checked ${ago}`,
   neverChecked: 'not checked yet',
   checkNow: '↻ Check now',

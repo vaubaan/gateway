@@ -34,7 +34,7 @@ account, because Axonaut's endpoints are flat: `company`, `contact` (Axonaut's "
 `opportunity`, `quotation`, `invoice`, `payment`, `project`, `task`, `ticket`, `event` (a CRM note,
 call, meeting or e-mail log on a company), `product`. Verb leaves: `delete` under `company`,
 `contact`, `opportunity`, `task`; `outcome` under `opportunity` and `quotation`; `comment` under
-`ticket`. No entity carries an environment: Axonaut has no test mode.
+`ticket`. No service label: Axonaut has no test mode.
 
 ## 2. Tool → slice mapping
 

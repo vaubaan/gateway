@@ -53,7 +53,12 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
   the call was judged against; a permission request, the missing lines
   (`permission_refusal_lines`). A gate opened or a claim granted acts on those
   lines only. A caller giving only risk ids (`riskId`/`riskIds`) gets each risk
-  in every holding accepting it — the reading of a request made before 0029.
+  in every holding accepting it.
+- **The lines are what a request asks.** A request's `riskId`/`riskIds` are read off
+  its lines (`requestRiskIdsOf`); the stored `risk_id`/`risk_ids_json` only when no
+  line is left. A migration that renames a permission rewrites `request_lines` and
+  nothing else (0051): the request page, the grant and a closing event then read the
+  new id.
 
 ## Traps
 

@@ -13,7 +13,7 @@ last_reviewed: 2026-11-27
 instance is enrolled with
 ([google-calendar-through-an-oauth-broker](../../decisions/google-calendar-through-an-oauth-broker.md),
 [oauth-broker-stateless-in-an-attested-enclave](../../decisions/oauth-broker-stateless-in-an-attested-enclave.md),
-[broker contract](../oauth-broker-contract.md)). One resource per calendar; no environment. Rules
+[broker contract](../oauth-broker-contract.md)). One resource per calendar; no service label. Rules
 common to every plugin: [services README](README.md).
 
 ## Start here

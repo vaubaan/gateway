@@ -81,7 +81,7 @@ describe('a card’s words', () => {
 
   it('shows the environment only where it comes from resource labels', () => {
     expect(showsEnv(acme)).toBe(true);
-    expect(showsEnv(acmeAccount({ derives_env: true }))).toBe(false);
+    expect(showsEnv(acmeAccount({ label_on_call: true }))).toBe(false);
     expect(showsEnv(acmeAccount({ risks: acme.risks.filter((r) => r.env === null) }))).toBe(false);
   });
 
@@ -214,7 +214,7 @@ describe('the gauge of a macro-action', () => {
         ],
       },
       [],
-      () => ({ risks: acme.risks, macro_actions: acme.macro_actions, derives_env: false }),
+      () => ({ risks: acme.risks, macro_actions: acme.macro_actions, label_on_call: false }),
     );
     expect(cards).toHaveLength(1);
     expect(cards[0]?.used).toEqual({ 'acme.read': 24 });

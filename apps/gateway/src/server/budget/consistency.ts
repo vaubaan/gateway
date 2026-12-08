@@ -1,7 +1,7 @@
 /**
  * Structural check: the mission log counters agree with the audit (spec §3.3 "the two
  * must agree; a structural test checks it", §10 "mission log counters agree with the
- * audit"). Per `(mission, resource set, risk, period)` (risk model §4.7: a call charged
+ * audit"). Per `(mission, holding, risk, period)` (risk model §4.7: a call charged
  * on several sets counts once in each):
  *
  *   SUM(mission_log_counters.consumed) + credits given back by granted claims
@@ -54,7 +54,7 @@ export const CREDIT_EVENT_KINDS = [
 export interface CounterAuditReport {
   readonly mission_id: string;
   readonly period: CurrentPeriod;
-  /** One line per accepted line of the policy (a risk in a resource set). */
+  /** One line per accepted line of the policy (a risk in a holding). */
   readonly risks: readonly CounterAuditLine[];
   readonly mismatches: readonly CounterAuditMismatch[];
 }

@@ -28,7 +28,7 @@ export function GateControl({
   missionId: string;
   /** The protocol's id of the permission: what the API takes. */
   riskId: string;
-  /** The resource set of the line (risk model §4.7). */
+  /** The holding of the line (risk model §4.7). */
   holdingId?: string;
   /** Tells the switches of one risk in two sets apart ("-set2"); none for the first. */
   setSuffix?: string;

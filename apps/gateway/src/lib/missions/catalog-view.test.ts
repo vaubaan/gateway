@@ -86,7 +86,7 @@ describe('enumerateCatalog', () => {
 });
 
 describe('isResolvable', () => {
-  const plain = { derives_env: false };
+  const plain = { label_on_call: false };
   it('always resolves an account-scoped id', () => {
     expect(isResolvable({ env: null }, plain, [])).toBe(true);
   });
@@ -96,7 +96,7 @@ describe('isResolvable', () => {
     expect(isResolvable({ env: 'staging' }, plain, [])).toBe(false);
   });
   it('resolves any env when the plugin derives it from the call', () => {
-    expect(isResolvable({ env: 'prod' }, { derives_env: true }, [])).toBe(true);
+    expect(isResolvable({ env: 'prod' }, { label_on_call: true }, [])).toBe(true);
   });
 });
 

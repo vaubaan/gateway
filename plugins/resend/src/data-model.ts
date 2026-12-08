@@ -41,7 +41,7 @@ export const resendDataModel: DataModel = {
           parent: null,
           cardinalities: ['bounded'],
           description:
-            'A verified sending domain — a mission resource, labelled with an environment by ' +
+            'A verified sending domain — a mission resource, labelled by ' +
             'the owner. Every send is rooted at the domain of its from address. The recipient ' +
             'zone lists (internal_domains, allowlist_domains, allowlist_addresses) are its metadata.',
         },

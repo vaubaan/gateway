@@ -5,7 +5,7 @@
  * one under the creator's authority now.
  *
  * A version keeps what an edit may move — name, end, period, accounts with their
- * resource sets, policy lines — and the trust levels the screen is redrawn from. Keys,
+ * holdings, policy lines — and the trust levels the screen is redrawn from. Keys,
  * teammates and counters are no configuration: a rollback resets no usage and rotates no
  * key.
  *
@@ -272,7 +272,7 @@ export interface RestoreJudgement {
 const LINE_DROPPING = new Set<PreviewIssue['code']>([
   'exceeds-authority',
   'unknown-risk',
-  'unresolvable-env',
+  'unresolvable-label',
 ]);
 
 /** How many times the restore drops refused lines and judges again. */

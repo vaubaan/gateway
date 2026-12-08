@@ -70,7 +70,7 @@ export type DecideInput = {
 } & (
   | {
       /**
-       * The lines the call is charged on — each touched risk in each resource set the
+       * The lines the call is charged on — each touched risk in each holding the
        * call was judged against (risk model §4.7); the counters of exactly these are read
        * and, on allow, incremented.
        */

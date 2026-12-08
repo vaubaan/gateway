@@ -1,6 +1,6 @@
 /**
  * The cards of the mission page (spec §4.2 "On a mission"): the creation screen
- * frozen, one card per resource set, with what each line used this period. Pure, so
+ * frozen, one card per holding, with what each line used this period. Pure, so
  * that the page and the screen cannot draw a mission differently.
  *
  * The rows of a card compare its lines with what each stored trust level writes. For
@@ -21,7 +21,7 @@ import { cardEnvOf, entriesOf, type CardState } from '../new/form-state';
 export interface CardCatalog {
   readonly risks: readonly CatalogRisk[];
   readonly macro_actions: readonly MacroAction[];
-  readonly derives_env: boolean;
+  readonly label_on_call: boolean;
 }
 
 export interface DetailCard {
@@ -56,7 +56,7 @@ function accountOf(
     resource_noun: detailAccount.resource_noun,
     display_name: detailAccount.display_name,
     status: detailAccount.status,
-    derives_env: catalog.derives_env,
+    label_on_call: catalog.label_on_call,
     labels: [],
     rules: [],
     basis: 'share',

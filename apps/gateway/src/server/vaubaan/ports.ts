@@ -74,7 +74,7 @@ export interface ServiceCatalog {
   readonly service: string;
   readonly service_label: string;
   /** The plugin derives the environment from the call: env-qualified ids need no labelled resource. */
-  readonly derives_env: boolean;
+  readonly label_on_call: boolean;
   /** The whole catalog as explicit `RiskId`s, catalog order. */
   readonly risks: readonly CatalogRisk[];
   /** The catalog's macro-actions, then "Anything else" holding the fallback (`macroActionsOf`). */

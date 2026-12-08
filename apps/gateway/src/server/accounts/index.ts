@@ -329,7 +329,7 @@ export {
   cleanName,
   echoOfForm,
   editableMetadataKeys,
-  parseEnvLabel,
+  serviceLabelOf,
   parseListValue,
   readCredentialFields,
   readCredentialForm,

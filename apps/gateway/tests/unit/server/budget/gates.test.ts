@@ -154,7 +154,7 @@ describe('openedGatesOf', () => {
       },
       // No risk on the event's own column.
       opened('2026-10-13T09:00:00.000Z', null),
-      // No resource set: an opening is about one line, never every set of the risk.
+      // No holding: an opening is about one line, never every set of the risk.
       opened('2026-10-13T09:00:00.000Z', MERGE, TODAY, null),
       { ...opened('not-a-date'), ts: 'not-a-date' },
       // Another kind carrying the same details.
@@ -163,7 +163,7 @@ describe('openedGatesOf', () => {
     expect(openedGatesOf(malformed, TODAY)).toEqual(new Set());
   });
 
-  it('an opening is about one resource set: the same risk in another set stays gated', () => {
+  it('an opening is about one holding: the same risk in another set stays gated', () => {
     const open = openedGatesOf([opened('2026-10-13T09:00:00.000Z')], TODAY);
     expect(open).toEqual(new Set([MERGE_LINE]));
     expect(openedInSet(open, SET)).toEqual(new Set([MERGE]));

@@ -9,7 +9,7 @@ import type {
 } from './model';
 import {
   budgetProblem,
-  envNotices,
+  serviceLabelNotices,
   normalizeDraft,
   previewAccount,
   previewDraft,
@@ -31,7 +31,7 @@ const NOW = new Date('2026-10-13T09:00:00.000Z');
 const BUDGET = { quota: 10, rate_limit: { max: 5, window_seconds: 60 } } as const;
 /**
  * One environment of the Acme account: a test about something else than environments
- * selects it, so that its draft is one resource set (a set holds one environment).
+ * selects it, so that its draft is one holding (a set holds one environment).
  */
 const STAGING = { scope: 'selected', resource_ids: ['res-app-staging'] } as const;
 const PROD = { scope: 'selected', resource_ids: ['res-app-prod'] } as const;
@@ -450,7 +450,7 @@ describe('previewDraft — resource selection', () => {
       ],
       [onlyStaleStaging],
     );
-    expect(codes(p)).toEqual(['unresolvable-env']);
+    expect(codes(p)).toEqual(['unresolvable-label']);
   });
 
   it('lets an account with no known resource through with an empty list', () => {
@@ -481,7 +481,7 @@ describe('previewDraft — env-qualified risks resolve against the selected reso
         resources: { scope: 'selected', resource_refs: ['app-prod'] },
       },
     ]);
-    expect(codes(p)).toEqual(['unresolvable-env']);
+    expect(codes(p)).toEqual(['unresolvable-label']);
     expect(p.accounts[0]?.unresolvable).toEqual([
       { risk_id: 'acme[staging].write', env: 'staging' },
     ]);
@@ -498,7 +498,7 @@ describe('previewDraft — env-qualified risks resolve against the selected reso
           resources: { scope: 'selected', resource_refs: ['scratch'] },
         },
       ],
-      [acmeAccount({ derives_env: true })],
+      [acmeAccount({ label_on_call: true })],
     );
     expect(p.ok).toBe(true);
   });
@@ -630,7 +630,7 @@ describe('previewDraft — macro-actions at a trust level', () => {
       ['acme[prod].write', 'approval'],
     ]);
     // Each set also leaves out what the other environment resolves.
-    expect(p.accounts[0]?.left_out.filter((l) => l.reason !== 'unresolvable-env')).toEqual([
+    expect(p.accounts[0]?.left_out.filter((l) => l.reason !== 'unresolvable-label')).toEqual([
       { risk_id: 'acme[staging].bulk-delete', reason: 'trust-level', env: 'staging' },
     ]);
   });
@@ -648,7 +648,7 @@ describe('previewDraft — macro-actions at a trust level', () => {
     // Each set says what it left out (the same risk in both sets, once here).
     const leftOut = new Map(
       (p.accounts[0]?.left_out ?? [])
-        .filter((l) => l.reason !== 'unresolvable-env')
+        .filter((l) => l.reason !== 'unresolvable-label')
         .map((l) => [l.risk_id, l]),
     );
     expect([...leftOut.values()]).toEqual(
@@ -671,8 +671,8 @@ describe('previewDraft — macro-actions at a trust level', () => {
     expect(p.ok).toBe(true);
     expect(p.policy.map((e) => e.risk_id)).toEqual(['acme.read', 'acme[prod].write']);
     expect(p.accounts[0]?.left_out.map((s) => [s.risk_id, s.reason])).toEqual([
-      ['acme[staging].write', 'unresolvable-env'],
-      ['acme[staging].bulk-delete', 'unresolvable-env'],
+      ['acme[staging].write', 'unresolvable-label'],
+      ['acme[staging].bulk-delete', 'unresolvable-label'],
     ]);
 
     const noLabel = preview([
@@ -824,7 +824,7 @@ describe('previewDraft — notices (never blocking)', () => {
     const p = preview(all);
     expect(p.ok).toBe(true);
     expect(p.issues).toEqual([]);
-    expect(p.notices.map((n) => n.code)).toEqual(['resource-without-env']);
+    expect(p.notices.map((n) => n.code)).toEqual(['resource-without-service-label']);
     expect(p.notices[0]).toMatchObject({
       resource_refs: ['scratch'],
       account_index: 0,
@@ -859,7 +859,7 @@ describe('previewDraft — notices (never blocking)', () => {
     );
     expect(p.ok).toBe(true);
     expect(p.notices.map((n) => [n.code, n.resource_refs, n.risk_ids])).toEqual([
-      ['resource-env-not-in-catalog', ['app-dev'], []],
+      ['resource-label-not-in-catalog', ['app-dev'], []],
     ]);
   });
 
@@ -867,10 +867,12 @@ describe('previewDraft — notices (never blocking)', () => {
     const where = { account_index: 0, account_id: 'conn-acme' };
     const unlabelled = [{ ref: 'scratch', env: null }];
     const acme = acmeAccount();
-    expect(envNotices({ ...acme, derives_env: true }, unlabelled, [], where)).toEqual([]);
+    expect(serviceLabelNotices({ ...acme, label_on_call: true }, unlabelled, [], where)).toEqual(
+      [],
+    );
     const accountOnly = acme.risks.filter((r) => r.env === null);
-    expect(envNotices({ ...acme, risks: accountOnly }, unlabelled, [], where)).toEqual([]);
-    expect(envNotices(acme, unlabelled, [], where)).toHaveLength(1);
+    expect(serviceLabelNotices({ ...acme, risks: accountOnly }, unlabelled, [], where)).toEqual([]);
+    expect(serviceLabelNotices(acme, unlabelled, [], where)).toHaveLength(1);
   });
 
   it('keeps a notice out of `ok`: a draft with a notice and no issue is issuable', () => {
@@ -914,7 +916,7 @@ describe('previewDraft — labels held now and later, rules', () => {
     // A risk qualified with another label stays out of reach.
     expect(
       codes(preview([{ account_id: 'conn-acme', label: 'prod', policy: [stagingLine] }])),
-    ).toEqual(['unresolvable-env']);
+    ).toEqual(['unresolvable-label']);
   });
 
   it('refuses a label the account does not have', () => {
@@ -961,7 +963,7 @@ describe('previewDraft — labels held now and later, rules', () => {
         ],
       },
     ]);
-    expect(codes(p)).toEqual(['resource-sets-overlap']);
+    expect(codes(p)).toEqual(['holdings-overlap']);
   });
 
   it('a flat selection of several service labels is one holding per label, never merged', () => {
@@ -1030,7 +1032,7 @@ describe('previewDraft — holdings (risk model §4.7)', () => {
         ],
       },
     ]);
-    expect(codes(twice)).toContain('resource-sets-overlap');
+    expect(codes(twice)).toContain('holdings-overlap');
     const rests = preview([
       {
         account_id: 'conn-acme',
@@ -1038,7 +1040,7 @@ describe('previewDraft — holdings (risk model §4.7)', () => {
       },
     ]);
     expect(rests.ok).toBe(false);
-    expect(codes(rests)).toContain('resource-sets-overlap');
+    expect(codes(rests)).toContain('holdings-overlap');
   });
 
   it('refuses sets given beside an account-level policy', () => {
@@ -1049,7 +1051,7 @@ describe('previewDraft — holdings (risk model §4.7)', () => {
         holdings: [{ resources: { scope: 'all' }, policy: read }],
       },
     ]);
-    expect(codes(p)).toContain('resource-sets-mixed');
+    expect(codes(p)).toContain('holdings-mixed');
   });
 
   it('judges each set against the authority: a risk outside it is refused in any set', () => {

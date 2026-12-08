@@ -14,8 +14,9 @@ tools on Microsoft Graph v1.0 (`https://graph.microsoft.com/v1.0`), called with 
 the OAuth broker's `microsoft` provider
 ([outlook-through-the-oauth-broker-microsoft-provider](../../decisions/outlook-through-the-oauth-broker-microsoft-provider.md),
 [broker contract](../oauth-broker-contract.md)). One resource per account, the account's
-mailbox; no environment. Mail is Gmail's zoning model, the calendar Google Calendar's. Rules
-common to every plugin: [services README](README.md).
+mailbox; no service label. Mail keeps the zoning model Gmail had before its correspondent
+labels, the calendar Google Calendar's. Rules common to every plugin:
+[services README](README.md).
 
 ## Start here
 

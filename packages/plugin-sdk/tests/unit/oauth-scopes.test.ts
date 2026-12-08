@@ -91,13 +91,14 @@ describe('the scopes of an oauth2 way', () => {
   });
 });
 
-describe('a build of an earlier SDK, as a host loads it', () => {
-  test('an installed 1.x build that lists its scopes without scopeUses still loads; definePlugin refuses it', () => {
+describe('a build as a host loads it', () => {
+  test('a host refuses a build that lists its scopes without scopeUses, as definePlugin does', () => {
     const built = withUses(['things:read', 'things:write'], undefined);
-    expect(pluginIssues(built, 'load')).toEqual([]);
     expect(pluginIssues(built)).toContain(
       'credential.scopeUses: expected what each scope is for, with its tools or its sign-in reason',
     );
-    expect(createRegistry([built]).get(built.id)).toBeDefined();
+    expect(() => createRegistry([built])).toThrow(
+      /credential\.scopeUses: expected what each scope/,
+    );
   });
 });

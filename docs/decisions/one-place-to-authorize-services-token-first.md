@@ -380,5 +380,5 @@ guide asks the coarser grant the service offers and says why in one line, and a 
 service can pre-fill is used. `definePlugin` refuses a permission or scope no tool uses, a tool no
 permission serves, a `read-write` no writing tool needs, and an empty list: a service without choice
 says so (`noPermissionChoice`); an OAuth scope the sign-in alone needs gives its reason (`signIn`). These rules bind a
-build; a host loads an installed 1.x plugin under the rules of its own SDK until the catalog is
-rebuilt on SDK 3.0, whose close-out removes that tolerance.
+build, and a host holds every build it loads to them: the catalog is rebuilt on SDK 3.0, and the
+tolerance once kept for installed 1.x plugins is gone.

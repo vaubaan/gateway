@@ -55,7 +55,7 @@ import type { GatewayRoot } from '@/server/compose';
 import { accountPath, type Actor, type AccountView } from '@/server/accounts';
 import type { MissionOnAccount } from '@/server/missions/mission-service';
 import { SERVICES_PATH } from '@/lib/services/links';
-import { needsEnvLabels } from '@/lib/services/reference';
+import { needsServiceLabels } from '@/lib/services/reference';
 import { sharePath, SHARED_WITH_YOU, unshareableReason, type ReceivedShare } from '@/server/shares';
 
 export const dynamic = 'force-dynamic';
@@ -69,7 +69,7 @@ interface OwnedRow {
   readonly ownership: string;
   /** Resources discovery still returns. */
   readonly resources: number;
-  /** Among them, the ones that need an environment label and have none. */
+  /** Among them, the ones that need a service label and have none. */
   readonly unlabelled: number;
   readonly holders: number;
   readonly teamOwned: boolean;
@@ -357,7 +357,7 @@ async function ownedRow(root: GatewayRoot, actor: Actor, view: AccountView): Pro
       : undefined;
   const reachable = detail.resources.filter((resource) => resource.staleSince === null);
   // A label matters only where a permission depends on one and the plugin does not read it from the call.
-  const needsLabels = needsEnvLabels(root.registry, account.service);
+  const needsLabels = needsServiceLabels(root.registry, account.service);
   return {
     view,
     ownership: ownership({ you: true, team }),

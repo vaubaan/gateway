@@ -983,7 +983,7 @@ describe('the home, with a trust-raise proposal (risk model §4.7)', () => {
     const words = text(html);
     expect(words).toContain('Ship it: Raise “Change” to Autonomous?');
     expect(words).toContain(
-      'You approved it 10 times on GitHub main, resource set 2, with no refusal since it was set to Trusting.',
+      'You approved it 10 times on GitHub main, card 2, with no refusal since it was set to Trusting.',
     );
     expect(html).toContain('href="/missions/m-1/edit?raise=set-2&amp;action=change"');
     expect(words).toContain('Not now');

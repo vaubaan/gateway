@@ -8,8 +8,7 @@ import type {
   NewEvent,
 } from '../../types.ts';
 import { nowIso, type RepoContext } from '../context.ts';
-import { riskIdsOf } from '../approvals.ts';
-import { requestLinesOf, storedLinesOf } from '../requests.ts';
+import { requestRiskIdsOf, storedLinesOf } from '../requests.ts';
 import type { MissionCore } from './core.ts';
 import { lineKey, trustLevelsJsonOf } from './rows.ts';
 import type { MissionsRepo } from './types.ts';
@@ -115,10 +114,7 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
     const closed: { id: string; kind: string }[] = [];
     if (gone.size === 0) return closed;
     for (const row of openRequestsStmt.all(missionId)) {
-      const lines = requestLinesOf(
-        riskIdsOf(row.risk_id, row.risk_ids_json),
-        storedLinesOf(ctx, row.id),
-      );
+      const lines = storedLinesOf(ctx, row.id);
       const moot = [...new Set(lines.filter((l) => gone.has(lineKey(l))).map((l) => l.riskId))];
       if (moot.length === 0) continue;
       const decision = JSON.stringify({ resolution: 'mission-changed', removed: moot });
@@ -126,7 +122,7 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
       closed.push({ id: row.id, kind: row.kind });
       record({
         kind: 'request',
-        riskId: row.risk_id,
+        riskId: requestRiskIdsOf(row, lines)[0] ?? row.risk_id,
         holdingId: lines[0]?.holdingId ?? null,
         details: {
           request_id: row.id,

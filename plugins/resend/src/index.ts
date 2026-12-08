@@ -36,12 +36,12 @@ export const resendPlugin = definePlugin({
   displayName: 'Resend',
   icon: RESEND_ICON,
   iconColor: RESEND_ICON_COLOR,
-  version: '0.8.0',
+  version: '0.8.1',
   description:
     'Outbound email : transactional sends classified by recipient zone, segments and contacts, ' +
     'broadcast campaigns, sending domains — one resource per domain and per segment.',
   summary:
-    'One account is one Resend API key; resources are its sending domains and its contact segments. Sends are told apart by who the email goes to (internal, allow-listed, anyone), and the owner of the account labels each domain and segment with an environment so that staging and production are held separately.',
+    'One account is one Resend API key; resources are its sending domains and its contact segments. Sends are told apart by who the email goes to (internal, allow-listed, anyone), and the owner of the account labels the domains and segments, so that a mission holds staging apart from production.',
   manualRevocation: 'Delete the API key in the Resend dashboard, under API Keys.',
   docsUrl: 'https://github.com/vaubaan/gateway/blob/main/docs/handbook/services/resend.md',
   tools: resendTools,

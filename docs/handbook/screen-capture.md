@@ -29,7 +29,7 @@ signed-in person, on a real gateway (with that person's session) or on demo mode
 - **Controls are opened, never submitted.** On each page the capture, then reloads the page to start clean:
   - lists the options of every `<select>` and takes the list unfolded;
   - unfolds every folded section (`<details>`, a button with `aria-expanded="false"`) into one picture;
-  - takes each tab, each choice of a radio group (a trust level, an environment), each filter;
+  - takes each tab, each choice of a radio group (a trust level, a service label), each filter;
   - opens each menu (`aria-haspopup="menu"`) and each of its items that is not a link;
   - presses each other `type="button"` button and keeps what appears (a dialog, a confirmation);
   - inside a dialog, takes its choices and presses the buttons of its body (the next step of a picker), at most two steps deep.

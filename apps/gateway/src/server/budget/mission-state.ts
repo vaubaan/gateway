@@ -29,7 +29,7 @@ export type MissionState =
   | {
       readonly kind: 'active';
       readonly period: CurrentPeriod;
-      /** Accepted lines (a risk in a resource set) whose quota is spent for the current period (spec §2.3). */
+      /** Accepted lines (a risk in a holding) whose quota is spent for the current period (spec §2.3). */
       readonly exhausted: readonly PolicyLineKey[];
       /** Remaining actions per accepted line in the current period (`lineKeyOf`). */
       readonly remaining: Readonly<Record<PolicyLineKey, number>>;

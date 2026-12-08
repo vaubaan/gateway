@@ -81,7 +81,7 @@ export function budgetFor(
  * only, catalog order, each with its budget and the gate `auto`.
  */
 export function everythingIHold(
-  account: Pick<IssuanceAccount, 'risks' | 'authority' | 'macro_actions' | 'derives_env'>,
+  account: Pick<IssuanceAccount, 'risks' | 'authority' | 'macro_actions' | 'label_on_call'>,
   selected: readonly Pick<IssuanceResource, 'env'>[],
   heldLabel: HeldLabel | null = null,
 ): EverythingIHold {

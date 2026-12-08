@@ -96,7 +96,7 @@ export function vaubaanCatalogOf(registry: PluginRegistry): VaubaanCatalog {
     const catalog = Object.freeze({
       service: id,
       service_label: plugin.displayName,
-      derives_env: readsLabelsOnPath(plugin.paths),
+      label_on_call: readsLabelsOnPath(plugin.paths),
       risks: enumerateCatalog(plugin.catalog),
       macro_actions: macroActionsOf(plugin.catalog),
     });

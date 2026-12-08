@@ -79,8 +79,8 @@ Ids are `mux.<name>`.
 - `live-delete` — delete a live stream (touched with `live-write`).
 - `uncategorized-write` — the fallback; no tool reaches it.
 
-No risk is environment-scoped: the owner's label on the environment qualifies the mission, and
-staging versus production is decided by which accounts the mission holds.
+No risk is label-scoped: the owner labels Mux environments (by name or by hand), a mission holds
+the labels or environments it needs, and staging versus production is decided by what it holds.
 
 ## 6. Classification
 

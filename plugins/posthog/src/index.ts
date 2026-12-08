@@ -29,11 +29,11 @@ export const posthogPlugin = definePlugin({
   icon: POSTHOG_ICON,
   iconColor: POSTHOG_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.2.0',
+  version: '0.2.1',
   description:
     'PostHog product analytics through its REST API: read dashboards, insights, experiments and errors, query events in SQL, save analyses, and change feature flags.',
   summary:
-    "One account is one PostHog personal API key, in the US or EU region; one resource is one project the key reaches, labelled with an environment by the account's owner. Reading analyses, querying raw events (personal data), saving analyses and changing feature flags are four separate permissions; a flag change reaches the product's users at once.",
+    "One account is one PostHog personal API key, in the US or EU region; one resource is one project the key reaches, labelled by the account's owner. Reading analyses, querying raw events (personal data), saving analyses and changing feature flags are four separate permissions; a flag change reaches the product's users at once.",
   manualRevocation:
     'In PostHog, open Settings, then Personal API keys, and delete the key this gateway was given.',
   docsUrl: 'https://github.com/vaubaan/gateway/blob/main/docs/handbook/services/posthog.md',

@@ -1,6 +1,6 @@
 /**
  * `trust_raise.after_approvals` (risk model §4.7): how many approvals granted on one
- * macro-action of one resource set before a raise is offered. Default 10, a whole
+ * macro-action of one holding before a raise is offered. Default 10, a whole
  * number >= 1.
  */
 import { describe, expect, it } from 'vitest';

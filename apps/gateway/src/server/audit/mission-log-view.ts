@@ -130,7 +130,7 @@ export interface MissionLogPeriodRow {
   /** `null` for a one-off mission (its single period never ends). */
   readonly end: string | null;
   readonly current: boolean;
-  /** Actions counted per line (`lineKeyOf`: a risk in a resource set); a line with no row consumed nothing. */
+  /** Actions counted per line (`lineKeyOf`: a risk in a holding); a line with no row consumed nothing. */
   readonly consumed: Readonly<Record<PolicyLineKey, number>>;
 }
 

@@ -8,9 +8,9 @@
  *
  *   Alice (operator)  five accounts — a GitHub organisation, a second one
  *                     transferred to the local group "GitHub admins", Upstash
- *                     Redis (databases labelled prod / staging), Resend (the
- *                     production domain left without a label, which the
- *                     mission form warns about), Cloudflare DNS; a share of
+ *                     Redis (databases labelled prod / staging), Resend (its
+ *                     staging domain labelled by hand, the production one
+ *                     not), Cloudflare DNS; a share of
  *                     the first GitHub account to Bob; missions in every
  *                     state: active with a session of calls under two agent
  *                     labels, quota spent with an open claim, an open approval
@@ -190,14 +190,14 @@ class Seeder {
     return result.account;
   }
 
-  /** Labels resources of an account, by ref. */
-  async label(user: UserRecord, account: AccountRecord, envByRef: Record<string, string>) {
+  /** Gives items of an account a label by hand, by ref. */
+  async label(user: UserRecord, account: AccountRecord, labelByRef: Record<string, string>) {
     const actor = await this.actor(user);
     const { service } = this.ctx.root.accounts;
     const detail = await service.get(actor, account.id);
     for (const resource of detail.resources) {
-      const env = envByRef[resource.ref];
-      if (env) await service.updateResource(actor, account.id, resource.id, { label: env });
+      const label = labelByRef[resource.ref];
+      if (label) await service.updateResource(actor, account.id, resource.id, { label });
     }
   }
 
@@ -357,8 +357,7 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     [stagingCache.database_id]: 'staging',
   });
 
-  // The production sending domain keeps no label: the mission form warns that
-  // environment-scoped risks are refused on it.
+  // The production sending domain keeps no label: a label is the owner's to give.
   const resend = await seeder.connectWithKey(alice.user, 'resend', 'Acme transactional mail', {
     api_key: 're_demo_AcmeTransactionalMail',
   });

@@ -21,7 +21,7 @@ function accountOf(plugin: ServicePlugin, authority?: readonly string[]): Transl
   const risks = enumerateCatalog(plugin.catalog);
   return {
     risks,
-    derives_env: readsLabelsOnPath(plugin.paths),
+    label_on_call: readsLabelsOnPath(plugin.paths),
     macro_actions: macroActionsOf(plugin.catalog),
     authority: authority ?? risks.map((r) => r.risk_id),
   };

@@ -32,9 +32,9 @@ const line = (
   gate,
 });
 
-/** The one resource set of the mission's account. */
+/** The one holding of the mission's account. */
 const SET = 'set-1';
-/** An account of the snapshot with one resource set. */
+/** An account of the snapshot with one holding. */
 function account(
   c: Omit<MissionSnapshotAccount, 'holdings'> & {
     readonly resource_ids: readonly string[];

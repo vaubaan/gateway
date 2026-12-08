@@ -1,6 +1,6 @@
 /**
  * The pure count behind trust-raise proposals (risk model §4.7): per macro-action of
- * one resource set, approvals granted since the latest of issuance, level change,
+ * one holding, approvals granted since the latest of issuance, level change,
  * "Not now" and the last refusal; claims never count; Autonomous is never offered.
  */
 import type { MacroAction } from '@vaubaan/shared';

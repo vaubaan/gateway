@@ -88,7 +88,7 @@ export async function authorityRig(options: ExecutionInstanceOptions = {}): Prom
       return root.missions.service.issue(user, {
         name,
         accounts: [
-          // The staging spaces: one environment, so one resource set.
+          // The staging spaces: one environment, so one holding.
           {
             account_id: instance.account.id,
             resources: { scope: 'selected', resource_refs: ['app-staging', 'scratch'] },

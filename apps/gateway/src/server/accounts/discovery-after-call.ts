@@ -7,9 +7,8 @@
  * account does not know yet. The door hands the call to `afterCall` once it
  * has its answer; the account's discovery then runs again — the owner's
  * "Refresh", same merge (`AccountService.discoverAfterCall`) — so the new
- * resource is listed, labelled by the account's default environment, and
- * written into the sets with future on of its environment (`FutureResources`),
- * reached from the next call on.
+ * resource is listed with the labels the account's patterns give it, and a
+ * mission holding one of them now and later reaches it from the next call on.
  *
  *   off the request path   `afterCall` returns at once; the discovery starts on
  *                          a later turn of the event loop (`defer`), so the
@@ -50,7 +49,7 @@ export interface AnsweredCall {
   /** The account the call was resolved to (`CallAuditEntry.account_id`). */
   readonly accountId: string | null;
   /**
-   * The resource sets the call was judged against (`CallAuditEntry.holding_ids`,
+   * The holdings the call was judged against (`CallAuditEntry.holding_ids`,
    * risk model §4.7): what it created joins the first. Absent: the first set of the
    * account.
    */

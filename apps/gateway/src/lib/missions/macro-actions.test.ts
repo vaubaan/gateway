@@ -100,7 +100,7 @@ describe('macro-actions of an account', () => {
     );
     expect(lines.map((l) => l.risk_id)).toEqual(['acme.read']);
     expect(left_out.map((l) => [l.risk_id, l.reason])).toEqual([
-      ['acme[staging].write', 'unresolvable-env'],
+      ['acme[staging].write', 'unresolvable-label'],
       ['acme[prod].write', 'outside-authority'],
       ['acme[staging].bulk-delete', 'outside-authority'],
     ]);

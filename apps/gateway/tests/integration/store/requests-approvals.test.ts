@@ -65,6 +65,22 @@ describe('requests repository', () => {
   });
   afterEach(() => store.close());
 
+  it('reads what a request asks off its lines, as a migration rewrote them (0051)', async () => {
+    const request = await store.requests.create({
+      missionId,
+      kind: 'claim',
+      riskId: MERGE,
+      expiresAt: '2026-10-13T10:00:00.000Z',
+    });
+    // A migration renames the permission: it rewrites the lines, never the stored columns.
+    t.store.db
+      .prepare(`UPDATE request_lines SET risk_id = 'github[main].merge' WHERE request_id = ?`)
+      .run(request.id);
+    const read = await store.requests.getById(request.id);
+    expect(read).toMatchObject({ riskId: 'github[main].merge', riskIds: ['github[main].merge'] });
+    expect(read?.lines.map((line) => line.riskId)).toEqual(['github[main].merge']);
+  });
+
   it('stores approval-request arguments encrypted with the request id as associated data', async () => {
     const request = await store.requests.create({
       missionId,

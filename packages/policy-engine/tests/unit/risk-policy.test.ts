@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { RiskCatalog } from '@vaubaan/shared';
 
-import { checkAcceptableInEnv, prepareCatalog } from '../../src/risk-policy.ts';
+import { prepareCatalog } from '../../src/risk-policy.ts';
 import { hasFallbackRisk } from '../../src/risk-evaluator.ts';
 
 const catalog: RiskCatalog = {
@@ -49,35 +49,6 @@ const catalog: RiskCatalog = {
     },
   ],
 };
-
-describe('checkAcceptableInEnv', () => {
-  const bulkEntry = catalog.risks[1]!;
-
-  test('OK on allowed env', () => {
-    expect(checkAcceptableInEnv(bulkEntry, 'staging')).toBeNull();
-    expect(checkAcceptableInEnv(bulkEntry, 'preview')).toBeNull();
-  });
-
-  test('refuses on prod', () => {
-    expect(checkAcceptableInEnv(bulkEntry, 'prod')).toContain("not acceptable in env 'prod'");
-  });
-
-  test('refuses on account-scope when restricted', () => {
-    expect(checkAcceptableInEnv(bulkEntry, null)).toContain('no environment label');
-  });
-
-  test('no restriction → OK', () => {
-    const free = catalog.risks[0]!;
-    expect(checkAcceptableInEnv(free, 'prod')).toBeNull();
-    expect(checkAcceptableInEnv(free, null)).toBeNull();
-  });
-
-  test('an empty list is "not env-scoped", like isEnvScopedEntry says', () => {
-    const empty = { ...catalog.risks[0]!, acceptable_in_envs: [] };
-    expect(checkAcceptableInEnv(empty, 'prod')).toBeNull();
-    expect(checkAcceptableInEnv(empty, null)).toBeNull();
-  });
-});
 
 describe('prepareCatalog', () => {
   test('OK with valid catalog', () => {

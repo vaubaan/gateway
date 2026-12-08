@@ -145,7 +145,7 @@ spec §4.1 quater. Two pieces, neither in the plugin:
 
 ## The catalog, row by row
 
-Ten risks and the fallback, one per act a person tells apart; no environment (the gateway has
+Ten risks and the fallback, one per act a person tells apart; no service label (the gateway has
 none). Rows are read from the five facts by the decision tree
 ([gateway-risk-model](../../spec/gateway-risk-model.md) §4):
 

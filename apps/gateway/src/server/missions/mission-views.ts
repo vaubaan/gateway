@@ -433,7 +433,7 @@ export interface MissionDetailAccount {
    * creating call, hourly, "check now"); `null` when never.
    */
   readonly last_checked_at: Iso8601 | null;
-  /** Its resource sets, in order; one for an account given without sets. */
+  /** Its holdings, in order; one for an account given without sets. */
   readonly holdings: readonly MissionDetailSet[];
   /** Why this account no longer serves the mission; `null` while it serves. */
   readonly lost: PartLossCause | null;
@@ -489,7 +489,7 @@ export interface MissionIssuedAudit {
     readonly account_id: string;
     /** Every set's explicit ids together. */
     readonly resource_ids: readonly string[];
-    /** The resource sets of the account (risk model §4.7). */
+    /** The holdings of the account (risk model §4.7). */
     readonly holdings: readonly {
       readonly holding_id: string;
       readonly position: number;

@@ -253,7 +253,7 @@ describe('plugins.json', () => {
         'row_reason',
         'rate_ceiling_per_minute',
         'patterns',
-        'env_variants',
+        'label_variants',
         'replaced_by',
       ]),
     );

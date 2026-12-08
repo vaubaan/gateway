@@ -1,6 +1,6 @@
 /**
  * Trust-raise proposals (risk model §4.7): after enough approvals granted on one
- * macro-action of one resource set, with no refusal since its trust level last
+ * macro-action of one holding, with no refusal since its trust level last
  * changed, the creator is offered to raise that trust level by one.
  *
  * Pure: the mission, its requests, its marks and the catalog's macro-actions in, the

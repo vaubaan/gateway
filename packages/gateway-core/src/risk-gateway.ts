@@ -53,7 +53,7 @@ export interface AcceptedRisksSnapshot {
 }
 
 /** Verdict returned by `evaluateCallForMission`. */
-/** What the verdict of a call judged against resource sets adds (risk model §4.7). */
+/** What the verdict of a call judged against holdings adds (risk model §4.7). */
 interface HoldingsJudged {
   /** The candidate sets the call was judged against, in position order. Absent: no set. */
   holding_ids?: readonly string[];

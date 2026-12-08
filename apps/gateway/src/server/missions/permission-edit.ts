@@ -6,7 +6,7 @@ const line = z
   .object({
     risk_id: z.string().min(1).max(300),
     /**
-     * The resource set of the line (risk model §4.7). Absent: the set of the line of
+     * The holding of the line (risk model §4.7). Absent: the set of the line of
      * that risk already in the mission, or, for an addition, the set the answered
      * request names for it, else the first set of its account.
      */

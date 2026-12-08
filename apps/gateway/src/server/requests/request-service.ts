@@ -177,7 +177,7 @@ export interface RequestCall {
 
 export interface RiskBudgetLine {
   readonly risk_id: RiskId;
-  /** The resource set of the line (risk model §4.7). */
+  /** The holding of the line (risk model §4.7). */
   readonly holding_id: string;
   readonly label: string;
   readonly quota: number;
@@ -279,7 +279,7 @@ export interface ApprovalCall {
 /** The gate of one risk an approval request covers, as the mission holds it now. */
 export interface ApprovalGateLine {
   readonly risk_id: RiskId;
-  /** The resource set of the line (risk model §4.7). */
+  /** The holding of the line (risk model §4.7). */
   readonly holding_id: string;
   readonly label: string;
   readonly policy: Gate | null;
@@ -1301,7 +1301,7 @@ function applyClaim(ctx: ClaimDecisionContext, input: ApplyInput): AppliedClaim 
   const riskId = ctx.request.riskId;
   // A claim is about one line (risk model §4.7): its risk in the set whose budget was spent.
   const line = ctx.request.lines.find((l) => l.riskId === riskId);
-  if (!line) throw new InvariantError(`claim ${ctx.request.id} names no resource set`);
+  if (!line) throw new InvariantError(`claim ${ctx.request.id} names no holding`);
   const holdingId = line.holdingId;
   const base = { request_id: ctx.request.id };
   const span = { period_start: period.start, period_end: period.end };

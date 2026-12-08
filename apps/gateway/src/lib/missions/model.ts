@@ -226,7 +226,7 @@ export interface IssuanceAccount {
    * (`readsLabelsOnPath`, e.g. Vercel's `env[prod]` segment): its
    * env-qualified risks need no labelled resource to be reachable.
    */
-  readonly derives_env: boolean;
+  readonly label_on_call: boolean;
   /** The labels of the account, service's then the owner's (spec §0 "Label"). */
   readonly labels: readonly IssuanceLabel[];
   /** Its "Never in the same mission" rules, each the labels it keeps apart. */
@@ -277,18 +277,18 @@ export const PREVIEW_ISSUE_CODES = [
   'resource-self',
   'no-resource-selected',
   /** Two holdings of one account name the same item, hold the same label, or both take "the rest". */
-  'resource-sets-overlap',
+  'holdings-overlap',
   /** A holding holds a label the account does not have. */
   'unknown-label',
   /** The holdings of an account hold two labels a rule of the account keeps apart. */
   'rule-broken',
   /** `holdings` beside the account's own `resources`, `policy`, `trust_levels`… */
-  'resource-sets-mixed',
+  'holdings-mixed',
   'unknown-macro-action',
   'unknown-risk',
   'duplicate-risk',
   'exceeds-authority',
-  'unresolvable-env',
+  'unresolvable-label',
   'missing-budget',
   'invalid-budget',
   'no-accepted-risk',
@@ -306,7 +306,7 @@ export interface PreviewIssue {
   /** Index of the draft account the issue is about, when it is about one. */
   readonly account_index?: number;
   readonly account_id?: string;
-  /** Index of the resource set of that account (0 for the first), when it is about one. */
+  /** Index of the holding of that account (0 for the first), when it is about one. */
   readonly holding_index?: number;
   /** The offending ids: for `exceeds-authority`, the uncovered list (spec §3.1). */
   readonly risk_ids?: readonly RiskId[];
@@ -314,8 +314,8 @@ export interface PreviewIssue {
 }
 
 export const PREVIEW_NOTICE_CODES = [
-  'resource-without-env',
-  'resource-env-not-in-catalog',
+  'resource-without-service-label',
+  'resource-label-not-in-catalog',
   'everything-i-hold-expanded',
 ] as const;
 export type PreviewNoticeCode = (typeof PREVIEW_NOTICE_CODES)[number];
@@ -364,11 +364,11 @@ export interface UnresolvableEntry {
  */
 export interface LeftOutEntry {
   readonly risk_id: RiskId;
-  readonly reason: 'outside-authority' | 'unresolvable-env' | 'trust-level';
+  readonly reason: 'outside-authority' | 'unresolvable-label' | 'trust-level';
   readonly env: string | null;
 }
 
-/** What the draft yields on one resource set of an account (risk model §4.7). */
+/** What the draft yields on one holding of an account (risk model §4.7). */
 export interface HoldingPreview {
   /** Its place among the sets of the account, from 0. */
   readonly index: number;
@@ -391,7 +391,7 @@ export interface HoldingPreview {
 }
 
 /**
- * What the draft yields on one account. With one resource set, the account's
+ * What the draft yields on one account. With one holding, the account's
  * fields are that set's; with several, they are the sets' together (`passes` lists
  * each set's lines) and `holdings` tells them apart.
  */

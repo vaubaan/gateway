@@ -35,7 +35,7 @@ export interface BudgetFixture extends TestStore {
   readonly creatorId: string;
   readonly accountId: string;
   readonly mission: BudgetMission;
-  /** The one resource set of the mission's account. */
+  /** The one holding of the mission's account. */
   readonly setId: string;
   readonly service: MissionLogService;
   readonly rateWindows: SlidingWindowRateLimiter;

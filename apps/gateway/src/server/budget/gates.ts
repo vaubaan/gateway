@@ -19,7 +19,7 @@
  * Details are read through `parseEventDetails` only: an event whose stored details do
  * not have the shape of its kind opens nothing.
  *
- * An opening is about one line: a risk in one resource set (risk model §4.7, the
+ * An opening is about one line: a risk in one holding (risk model §4.7, the
  * event's `holding_id` column). An opening that names no set opens nothing; a
  * change that names no set closes the risk in every set — the strict reading.
  */

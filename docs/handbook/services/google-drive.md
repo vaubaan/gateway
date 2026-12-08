@@ -13,7 +13,7 @@ last_reviewed: 2026-12-04
 the client serving `google` on the instance: Vaubaan's installed-app client on a local instance
 ([local-instance-carries-installed-oauth-clients](../../decisions/local-instance-carries-installed-oauth-clients.md)),
 a broker or an own client elsewhere ([broker contract](../oauth-broker-contract.md)). One resource
-per account, its drive, or one per folder the owner names; no environment. Rules common to every
+per account, its drive, or one per folder the owner names; no service label. Rules common to every
 plugin: [services README](README.md).
 
 ## Start here

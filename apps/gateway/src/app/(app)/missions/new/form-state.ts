@@ -685,7 +685,7 @@ export function issueSentence(
       return refs
         ? `${account}: ${refs} is this instance's own hosting. A mission can never reach it.`
         : issue.message;
-    case 'resource-sets-overlap':
+    case 'holdings-overlap':
       return `${account}: a ${noun.one}, or a label, is in two cards.`;
     case 'unknown-label':
       return `${account}: a card holds a label the account no longer has. Pick its items again.`;
@@ -695,7 +695,7 @@ export function issueSentence(
       return ids
         ? `${account}: ${ids} ${several ? 'are' : 'is'} ${OUTSIDE_AUTHORITY} on this account.`
         : issue.message;
-    case 'unresolvable-env':
+    case 'unresolvable-label':
       return ids
         ? `${account}: no ${noun.one} of the card carries the label of ${ids}.`
         : issue.message;

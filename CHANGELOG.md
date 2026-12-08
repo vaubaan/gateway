@@ -152,6 +152,45 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   repositories are gone. Needs its catalog entry once the catalog's toolchain moves to this
   release (a 3.2 build declares `^3.2.0`).
 
+### Fixed
+
+- **A permission request a migration rewrote reads what it asks** (labels L5). An open Gmail
+  request kept the old zone id in its display field while migration 0051 rewrote its lines,
+  and the grant read both: granting it failed. A request's permissions are now read off its
+  lines, so a renamed permission shows, and is granted, under its new id.
+- **The plugin page words a label by what it is** (intent scope-a-mission-with-my-own-labels).
+  Its "Environment" callout is "Labels": the rule comes from the plugin's `paths` (a service
+  label read on each call, one the service gives the item, or the owner's labels of a level
+  that qualifies permissions), and each label the catalog names reads as what it is: "the
+  environment production" for Vercel, "the mode live" for Stripe, "anyone not labelled" for
+  Gmail's `unlabelled`, never an environment. The map's toggle takes the service's word
+  ("Environment", "Mode"), and a note names the permissions a label of the owner moves to
+  another row ("In another row for anyone not labelled"). `plugins.json` writes `labels` and
+  `label_variants` in place of `environment` and `env_variants`.
+- **Plugin summaries and descriptions in the labels' words**: Railway 6.3.1, PostHog 0.2.1,
+  Upstash Redis 4.3.1, Resend 0.8.1 and Brevo 0.3.1 no longer say the owner labels items
+  "with an environment" or that a send leaves only from a staging domain. Each needs its
+  catalog entry.
+- **Plugin Vaubaan 0.8.1**: its tool descriptions describe holdings, labels held now and later
+  and the account's rules; `default_env`, `future: true`, `{ scope: 'account' }` and
+  `resource-set-mixed-env` are gone from them.
+
+### Removed
+
+- **What environments left behind** (labels L5). The registry holds every plugin it loads to
+  the rules `definePlugin` applies: the lighter `load` rules kept for 1.x builds are gone, and
+  every build the catalog publishes passes. The management door speaks of labels:
+  `list_my_accounts` gives `qualified_risks` (`read_on_call`, `service_labels`,
+  `without_service_label`) and each resource's `service_label` in place of
+  `env_qualified_risks` and `env`; `get_catalog` gives each risk's `qualifier` and
+  `label_read_on_call`; the preview's codes are `holdings-overlap`, `holdings-mixed`,
+  `unresolvable-label`, and its notices `resource-without-service-label` and
+  `resource-label-not-in-catalog`. A refusal says "an item with no service label". The
+  mission History counts cards added and removed, the permissions table and a trust-raise
+  offer name a card ("Card 2: partners"), never a resource set. The unused service
+  reference's environment section, `checkAcceptableInEnv` and the unread
+  `resource_set_label` are removed.
+
 ### Plugin SDK
 
 - **3.3.0 — labels of a level that qualify permissions** (ADR
@@ -164,6 +203,9 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   `qualifyingLevels`, `qualifierOnPath`, `labelOnPath`, `qualifierIssues`, `sampleAccount`;
   `SampleCall.labels`. A pattern may hold several globs separated by commas. Additive:
   `SDK_CONTRACT_SINCE` stays 3.0.0.
+  The registry holds every build it loads to the rules `definePlugin` applies: the lighter
+  `load` rules kept for 1.x and 2.x builds (refused by their range since 3.0) are removed;
+  every build the catalog publishes passes them.
 - **3.2.0 — a level qualified by another, a suggested label marked by discovery** (ADR
   a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-08 "GitHub
   granted by branch"). New optional `PathLevel.qualifiedBy`: its items' refs join the parent's

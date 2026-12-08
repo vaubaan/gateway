@@ -379,7 +379,7 @@ describe('strayQualifiers — only service labels qualify a risk', () => {
     expect(() => definePlugin(unlabelled)).toThrow(
       /acme\.thing-write: staging, prod: only a service label of paths\.serviceLabels qualifies a risk/,
     );
-    expect(pluginIssues(unlabelled, 'load')).toContain(
+    expect(pluginIssues(unlabelled)).toContain(
       'catalog: acme.thing-write: staging, prod: only a service label of paths.serviceLabels qualifies a risk',
     );
   });

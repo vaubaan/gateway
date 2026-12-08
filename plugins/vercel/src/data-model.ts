@@ -108,7 +108,7 @@ export const vercelDataModel: DataModel = {
           description:
             'The triad of Vercel environments `{prod, preview, development}`. Closed set — ' +
             'Vercel does not accept custom env slugs at this layer. The ident of this segment ' +
-            'IS the environment label the runtime qualifies env-scoped risks with.',
+            'IS the service label the runtime qualifies the label-scoped risks with.',
         },
         {
           name: 'deployment',

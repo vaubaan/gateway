@@ -143,7 +143,7 @@ export class MissionLookups {
       ...accountSummaryOf(account),
       service_label: plugin.displayName,
       resource_noun: resourceNounOf(plugin),
-      derives_env: readsLabelsOnPath(plugin.paths),
+      label_on_call: readsLabelsOnPath(plugin.paths),
       ...this.labelsOf(account.id, qualifyingLevels(plugin.paths)),
       basis: authority.basis,
       resources: resources.map((r) => toIssuanceResource(r, this.isSelf(account.service, r))),

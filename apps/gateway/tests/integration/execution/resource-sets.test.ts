@@ -64,7 +64,7 @@ function twinPlugin(): ServicePlugin {
     id: TWIN,
     displayName: 'Twin',
     version: '0.0.1',
-    description: 'Fixture service of the resource sets tests.',
+    description: 'Fixture service of the holdings tests.',
     tools: [
       tool('read', 'Read an item of a space.'),
       tool('copy', 'Copy an item from one space to another.'),
@@ -209,7 +209,7 @@ function twinPlugin(): ServicePlugin {
 const ask = (riskId: string, quota = 100): MissionPolicyEntry =>
   line(riskId, quota, { gate: 'approval' });
 
-describe('resource sets through the execution door', () => {
+describe('holdings through the execution door', () => {
   let instance: ExecutionInstance;
   let twin: AccountRecord;
   const idOf = new Map<string, string>();

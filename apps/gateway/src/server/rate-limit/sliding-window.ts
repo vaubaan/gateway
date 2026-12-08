@@ -145,7 +145,7 @@ export class SlidingWindowRateLimiter implements SlidingWindows, RateLimiter {
 }
 
 /**
- * The window key of one line of one mission: a risk in one resource set (spec §3.2:
+ * The window key of one line of one mission: a risk in one holding (spec §3.2:
  * one budget per mission; risk model §4.7: each set keeps its own).
  */
 export function rateWindowKey(missionId: string, holdingId: string, riskId: string): string {

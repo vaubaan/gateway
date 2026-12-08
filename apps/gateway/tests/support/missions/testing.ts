@@ -170,7 +170,7 @@ export function acmeAccount(overrides: Partial<IssuanceAccount> = {}): IssuanceA
     resource_noun: { one: 'thing', other: 'things' },
     display_name: 'Acme main',
     status: 'active',
-    derives_env: false,
+    label_on_call: false,
     labels: [
       { name: 'staging', word: 'staging', kind: 'service', level: 'space', on_path: false },
       { name: 'prod', word: 'prod', kind: 'service', level: 'space', on_path: false },

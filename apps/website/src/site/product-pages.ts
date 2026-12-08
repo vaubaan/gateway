@@ -286,7 +286,7 @@ export const WRITE_A_PLUGIN: ProductPage = {
       id: 'model-the-service',
       heading: 'Model the service first',
       drawing: 'modelled-then-verbs',
-      body: 'Name its planes and entities, and where the labels sit. Cut each act into permissions on the facts that change the harm — a branch, a recipient, a service’s own environment — and fold them into a few verbs a person ticks.',
+      body: 'Name its planes and entities, and where the labels sit. Cut each act into permissions on the facts that change the harm — a branch, a recipient, a service’s own label — and fold them into a few verbs a person ticks.',
     },
     {
       id: 'the-kit',

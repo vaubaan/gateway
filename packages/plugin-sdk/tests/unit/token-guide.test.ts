@@ -128,12 +128,6 @@ describe('the token guide of an api-key credential', () => {
     ).toEqual(['credential.guide.noPermissionChoice: set only when the guide asks no permission']);
   });
 
-  test('an installed 1.x build with an empty list and no sentence still loads; definePlugin refuses it', () => {
-    const built = withGuide({ ...GUIDE, permissions: [] });
-    expect(pluginIssues(built, 'load')).toEqual([]);
-    expect(pluginIssues(built)).toHaveLength(1);
-  });
-
   test('every step is a sentence to act on, its page https, its command not empty', () => {
     expect(pluginIssues(withGuide({ ...GUIDE, steps: [] }))).toContain(
       'credential.guide.steps: expected at least one step',

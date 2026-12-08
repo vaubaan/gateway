@@ -163,7 +163,7 @@ describe('mission screen — a card and its macro-actions', () => {
 });
 
 describe('mission screen — the draft', () => {
-  it('sends one account per account, its cards as resource sets, in screen order', () => {
+  it('sends one account per account, its cards as holdings, in screen order', () => {
     const staging = setActionLevel(
       acme,
       card(['res-app-staging'], 'staging', 'a', true),
@@ -225,7 +225,7 @@ describe('mission screen — the draft', () => {
       { accounts: context, now: NOW },
       draftOf(context, withCards(a, b), NOW),
     );
-    expect(twice.issues.map((i) => i.code)).toContain('resource-sets-overlap');
+    expect(twice.issues.map((i) => i.code)).toContain('holdings-overlap');
   });
 
   it('maps the period and the end', () => {
@@ -295,7 +295,7 @@ describe('mission screen — what stands in the way, in words', () => {
     expect(
       issueSentence({ code: 'rule-broken', message: 'As the rule says.', ...at }, context),
     ).toBe('As the rule says.');
-    expect(issueSentence({ code: 'resource-sets-overlap', message: '', ...at }, context)).toContain(
+    expect(issueSentence({ code: 'holdings-overlap', message: '', ...at }, context)).toContain(
       'in two cards',
     );
     expect(

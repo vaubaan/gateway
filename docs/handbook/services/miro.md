@@ -12,7 +12,7 @@ last_reviewed: 2026-11-04
 [rewrap-official-mcps](../../decisions/rewrap-official-mcps.md)), connected by OAuth with a client
 the gateway registers itself
 ([oauth-client-registered-by-the-gateway](../../decisions/oauth-client-registered-by-the-gateway.md)).
-One resource per board; no environment. Rules common to every plugin:
+One resource per board; no service label. Rules common to every plugin:
 [services README](README.md).
 
 ## Start here

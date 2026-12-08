@@ -34,14 +34,13 @@ import {
   brokerAdminSentences,
   callsOf,
   connectSentences,
-  ENV_TOGGLE_MAX,
   isResourceEntity,
   MAP_ROWS,
   mapOf,
   modelOf,
   summaryParts,
-  toggleEnvsOf,
 } from '../../src/page-data';
+import { LABEL_TOGGLE_MAX, toggleLabelsOf } from '../../src/label-notes';
 import { ServicePage, type ServicePageProps } from '../../src/ServicePage';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
@@ -248,7 +247,7 @@ describe('1 · the model', () => {
     );
     // The repository holds the branches: no resource of its own (an account is one).
     expect(model).toMatch(/class="pp-bx"><div class="pp-hd"><b>repo<\/b>/);
-    expect(words(model)).toContain('carries the environment, in the model only');
+    expect(words(model)).toContain('carries labels, in the model only');
   });
 
   it('marks cardinalities, dashes what no tool touches, and keeps each description behind an (i)', () => {
@@ -264,24 +263,37 @@ describe('1 · the model', () => {
     expect(tips.length).toBe(github.dataModel.planes.reduce((n, p) => n + p.entities.length, 0));
   });
 
-  it('gives the Account, Resource and Environment callouts from the summary and the catalog', () => {
+  it('gives the Account, Resource and Labels callouts from the summary, the catalog and the paths', () => {
     const stripe = modelOf(byId('stripe'));
     expect(stripe.account).toMatch(/^One account is one Stripe account/);
     expect(stripe.resource).toMatch(/^Each mode is its own resource/);
-    expect(stripe.envs).toEqual(['test', 'live']);
+    expect(stripe.named.map((n) => n.label)).toEqual(['test', 'live']);
     const model = words(section(html('stripe'), 'model'));
-    expect(model).toContain(
-      'The environment is the label the owner of the account puts on each resource',
-    );
+    expect(model).toContain("The mode is the service's own label of each item");
     expect(model).toContain('billing.mode');
     const vercel = modelOf(byId('vercel'));
-    expect(vercel.environmentNotes.join(' ')).toContain('read from each call');
+    expect(vercel.labelNotes.join(' ')).toContain('read from');
     expect(words(section(html('vercel'), 'model'))).toContain(
       'The environment is read from each call',
     );
+    expect(vercel.named.find((n) => n.label === 'prod')?.words).toBe('the environment production');
   });
 
-  it('cuts a summary in account, resource and environment sentences', () => {
+  it('words Gmail’s correspondent labels as the owner’s, and its unlabelled as anyone not labelled', () => {
+    const gmail = byId('gmail');
+    expect(gmail.labels).toMatchObject({ source: 'owner', serviceLabels: [] });
+    const draft = gmail.risks.find((r) => r.id === 'gmail.draft-to');
+    expect(draft?.labelVariants.map((v) => [v.label, v.words])).toEqual([
+      ['unlabelled', 'anyone not labelled'],
+    ]);
+    const model = words(section(html('gmail'), 'model'));
+    expect(model).toContain('Your labels of the correspondents qualify permissions');
+    expect(model).toMatch(/unlabelled ?, anyone not labelled/);
+    expect(model).not.toMatch(/environment/i);
+    expect(mapOf(gmail).notes.join(' ')).toContain('In another row for anyone not labelled:');
+  });
+
+  it('cuts a summary in account, resource and label sentences', () => {
     expect(
       summaryParts(
         'One account is a key; one resource is a box. It has no environment. It is fine.',
@@ -289,9 +301,9 @@ describe('1 · the model', () => {
     ).toEqual({
       account: 'One account is a key.',
       resource: 'One resource is a box. It is fine.',
-      environment: ['It has no environment.'],
+      labels: ['It has no environment.'],
     });
-    expect(summaryParts(null)).toEqual({ account: null, resource: null, environment: [] });
+    expect(summaryParts(null)).toEqual({ account: null, resource: null, labels: [] });
   });
 
   it('finds the resource entity from the levels a mission ticks', () => {
@@ -377,17 +389,17 @@ describe('3 · the map', () => {
 
   it('draws the environment toggle only when the data model carries an environment the catalog names', () => {
     expect(section(html('github'), 'map')).not.toContain('name="map-env"');
-    expect(toggleEnvsOf(byId('github'))).toEqual([]);
-    expect(toggleEnvsOf(byId('supabase'))).toEqual([]);
-    expect(toggleEnvsOf(byId('vercel'))).toEqual(['prod', 'development', 'preview']);
+    expect(toggleLabelsOf(byId('github'))).toEqual([]);
+    expect(toggleLabelsOf(byId('supabase'))).toEqual([]);
+    expect(toggleLabelsOf(byId('vercel'))).toEqual(['prod', 'development', 'preview']);
     const page = section(html('vercel'), 'map');
     expect(page).toContain('id="env-0" name="map-env" checked=""');
     expect(words(page)).toContain('Environment prod development preview');
     for (const plugin of plugins) {
-      expect(toggleEnvsOf(plugin).length, plugin.id).toBeLessThanOrEqual(ENV_TOGGLE_MAX);
+      expect(toggleLabelsOf(plugin).length, plugin.id).toBeLessThanOrEqual(LABEL_TOGGLE_MAX);
       const toggled = section(html(plugin.id), 'map').includes('name="map-env"');
       expect(toggled, plugin.id).toBe(
-        plugin.environment.carriers.length > 0 && plugin.environment.envs.length > 0,
+        plugin.labels.carriers.length > 0 && plugin.labels.serviceLabels.length > 0,
       );
     }
   });
@@ -400,7 +412,7 @@ describe('3 · the map', () => {
     for (const chip of chips) {
       const risk = vercel.risks.find((r) => r.id === chip.riskId)!;
       for (const env of chip.envs ?? []) {
-        const variant = risk.envVariants.find((v) => v.env === env)!;
+        const variant = risk.labelVariants.find((v) => v.label === env)!;
         expect(variant.row, `${chip.riskId}[${env}]`).toBe(chip.row);
       }
     }
@@ -605,7 +617,7 @@ describe('the style sheet', () => {
   });
 
   it('writes the toggles for every environment and alternative a plugin may need', () => {
-    for (let i = 0; i < ENV_TOGGLE_MAX; i += 1) expect(css).toContain(`#env-${i}:checked`);
+    for (let i = 0; i < LABEL_TOGGLE_MAX; i += 1) expect(css).toContain(`#env-${i}:checked`);
     for (let i = 0; i < 4; i += 1) expect(css).toContain(`#alt-${i}:checked`);
   });
 });

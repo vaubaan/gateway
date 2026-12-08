@@ -31,7 +31,6 @@ import {
   type TokenReach,
   grantWord,
   labelledLevels,
-  readsLabelsOnPath,
   type ServiceWord,
 } from '@vaubaan/plugin-sdk';
 import {
@@ -77,8 +76,10 @@ import {
   type ExampleInfo,
   type WorkedMission,
 } from './examples';
+import { labelsInfo, labelsNamedBy, labelWords, type LabelsInfo } from './labels-info';
 
 export type { Reason, Row } from '@vaubaan/policy-engine';
+export { labelWords, type LabelSource, type LabelsInfo } from './labels-info';
 export {
   ExampleError,
   classifyExamples,
@@ -151,17 +152,23 @@ function undoWordOf(vector: RiskVector): UndoWord {
   return WHY_VALUES.reversibility[vector.reversibility];
 }
 
-/** A permission in one environment its catalog names (`acceptable_in_envs`, `vector_overrides`). */
-export interface RiskEnvVariant {
-  readonly env: string;
+/**
+ * A permission under one label its catalog names (`acceptable_in_envs`, `vector_overrides`):
+ * a service label of the plugin, or `unlabelled` on a level whose labels qualify it.
+ */
+export interface RiskLabelVariant {
+  /** The label as the id carries it (`gmail[unlabelled].draft-to`). */
+  readonly label: string;
+  /** What the label is, in words (`labelWords`): "the environment production", "anyone not labelled". */
+  readonly words: string;
   readonly vector: RiskVector;
   readonly facts: readonly FactInfo[];
-  /** `rowOf` in this environment: what the trust levels read. */
+  /** `rowOf` under this label: what the trust levels read. */
   readonly row: Row;
-  /** `reasonOf` in this environment; `null` in row 1. */
+  /** `reasonOf` under this label; `null` in row 1. */
   readonly rowReason: Reason | null;
   readonly undo: UndoWord;
-  /** False when `acceptable_in_envs` leaves this environment out: no mission holds it there. */
+  /** False when `acceptable_in_envs` leaves this label out: no mission holds it there. */
   readonly acceptable: boolean;
 }
 
@@ -183,12 +190,10 @@ export interface RiskInfo {
   /** The slice patterns the permission covers (`matches`). */
   readonly patterns: readonly string[];
   readonly replacedBy: string | null;
-  /** One row per environment the catalog names for this permission. */
-  readonly envVariants: readonly RiskEnvVariant[];
+  /** One row per label the catalog names for this permission. */
+  readonly labelVariants: readonly RiskLabelVariant[];
   readonly kind: RiskKind;
-  /** Environment labels whose own vector gives another row (`prod: 3`). */
-  readonly rowByEnv: readonly { readonly env: string; readonly row: Row }[];
-  /** The only environment labels this permission may be accepted for, when the catalog restricts it. */
+  /** The only service labels this permission may be accepted for, when the catalog restricts it. */
   readonly acceptableInEnvs: readonly string[] | null;
   readonly fallback: boolean;
   readonly deprecated: boolean;
@@ -218,8 +223,8 @@ export interface MacroActionEntryInfo {
   readonly rateWindowSeconds: number;
   /** The line each trust level writes, for the catalog's vector. */
   readonly levels: LevelBudgets;
-  /** The lines in each acceptable environment of the permission, whose vector may move the gate. */
-  readonly envLevels: readonly { readonly env: string; readonly levels: LevelBudgets }[];
+  /** The lines under each acceptable service label of the permission, whose vector may move the gate. */
+  readonly labelLevels: readonly { readonly label: string; readonly levels: LevelBudgets }[];
 }
 
 /** A macro-action of the catalog (ADR macro-actions-and-trust-levels-prefill-the-policy). */
@@ -357,21 +362,6 @@ export interface ModelPlaneInfo {
   readonly entities: readonly ModelEntityInfo[];
 }
 
-/**
- * Where the environment of a call comes from (risk model §6), as the gateway's
- * service reference says it: the call itself (a service label read on the path), the
- * label the owner puts on the resource, or nowhere (no catalog entry names one).
- */
-export type EnvironmentSource = 'call' | 'resource-label' | 'none';
-
-export interface EnvironmentInfo {
-  readonly source: EnvironmentSource;
-  /** Every environment an entry of the catalog can be accepted in, in the order the catalog first names them. */
-  readonly envs: readonly string[];
-  /** `plane.entity` of each entity a label sits on. */
-  readonly carriers: readonly string[];
-}
-
 export interface PluginInfo {
   readonly id: string;
   readonly name: string;
@@ -411,7 +401,7 @@ export interface PluginInfo {
   readonly gitRemote: boolean;
   /** The plugin's data model: its planes and their entities, declaration order. */
   readonly dataModel: { readonly planes: readonly ModelPlaneInfo[] };
-  readonly environment: EnvironmentInfo;
+  readonly labels: LabelsInfo;
   /** The file declaring the examples, from the repository root, when the plugin has one. */
   readonly examplesSource: string | null;
 }
@@ -420,31 +410,26 @@ function patternsOf(entry: Pick<RiskEntry, 'matches'>): readonly string[] {
   return typeof entry.matches === 'string' ? [entry.matches] : entry.matches;
 }
 
-/** The environments a catalog entry names: its acceptable ones, then those it overrides. */
-function envsNamedBy(entry: RiskEntry): string[] {
-  return [
-    ...new Set([...(entry.acceptable_in_envs ?? []), ...Object.keys(entry.vector_overrides ?? {})]),
-  ];
-}
-
-function envVariant(entry: RiskEntry, env: string): RiskEnvVariant {
-  const vector = resolveVector(entry, env);
+function labelVariant(
+  entry: RiskEntry,
+  label: string,
+  paths: ServicePlugin['paths'],
+): RiskLabelVariant {
+  const vector = resolveVector(entry, label);
   return {
-    env,
+    label,
+    words: labelWords(paths, label),
     vector: { ...vector },
     facts: factsOf(vector),
     row: rowOf(vector),
     rowReason: reasonOf(vector),
     undo: undoWordOf(vector),
-    acceptable: isAcceptableInEnv(entry, env),
+    acceptable: isAcceptableInEnv(entry, label),
   };
 }
 
-function riskInfo(entry: RiskEntry): RiskInfo {
+function riskInfo(entry: RiskEntry, paths: ServicePlugin['paths']): RiskInfo {
   const row = rowOf(entry.vector);
-  const rowByEnv = Object.entries(entry.vector_overrides ?? {})
-    .map(([env, override]) => ({ env, row: rowOf({ ...entry.vector, ...override }) }))
-    .filter((variant) => variant.row !== row);
   return {
     id: entry.id,
     label: entry.label,
@@ -457,9 +442,8 @@ function riskInfo(entry: RiskEntry): RiskInfo {
     rateCeilingPerMinute: entry.infra_limits?.calls_per_minute_max ?? null,
     patterns: [...patternsOf(entry)],
     replacedBy: entry.replaced_by ?? null,
-    envVariants: envsNamedBy(entry).map((env) => envVariant(entry, env)),
+    labelVariants: labelsNamedBy(entry).map((label) => labelVariant(entry, label, paths)),
     kind: riskKindOf(entry, entry.vector),
-    rowByEnv,
     acceptableInEnvs: entry.acceptable_in_envs ? [...entry.acceptable_in_envs] : null,
     fallback: entry.fallback === true,
     deprecated: entry.deprecated === true,
@@ -502,9 +486,12 @@ function macroActionEntryInfo(
     rateMax: entry.rate_limit.max,
     rateWindowSeconds: entry.rate_limit.window_seconds,
     levels: levelBudgets(risk.vector, entry, ceiling),
-    envLevels: envsNamedBy(risk)
-      .filter((env) => isAcceptableInEnv(risk, env))
-      .map((env) => ({ env, levels: levelBudgets(resolveVector(risk, env), entry, ceiling) })),
+    labelLevels: labelsNamedBy(risk)
+      .filter((label) => isAcceptableInEnv(risk, label))
+      .map((label) => ({
+        label,
+        levels: levelBudgets(resolveVector(risk, label), entry, ceiling),
+      })),
   };
 }
 
@@ -665,20 +652,6 @@ function dataModelInfo(
   };
 }
 
-/** Where the environment comes from, as the gateway's service reference decides it. */
-function environmentInfo(plugin: ServicePlugin): EnvironmentInfo {
-  const labelled = new Set(labelledLevels(plugin.paths));
-  const envs = [...new Set(plugin.catalog.risks.flatMap((r) => r.acceptable_in_envs ?? []))];
-  return {
-    source:
-      envs.length === 0 ? 'none' : readsLabelsOnPath(plugin.paths) ? 'call' : 'resource-label',
-    envs,
-    carriers: plugin.dataModel.planes.flatMap((plane) =>
-      plane.entities.filter((e) => labelled.has(e.name)).map((e) => `${plane.slug}.${e.name}`),
-    ),
-  };
-}
-
 /** The declared examples, classified; none on a lenient page whose plugin refuses one. */
 function examplesOf(plugin: ServicePlugin, mode: ServicePageContext['examples']): ExampleInfo[] {
   if (mode !== 'lenient') return classifyExamples(plugin);
@@ -700,7 +673,7 @@ export function pluginInfo(plugin: ServicePlugin, context: ServicePageContext): 
   const catalog = plugin.catalog;
   const risksById = new Map(catalog.risks.map((r) => [r.id, r]));
   const order = new Map(catalog.risks.map((r, i) => [r.id, i]));
-  const risks = catalog.risks.map(riskInfo);
+  const risks = catalog.risks.map((entry) => riskInfo(entry, plugin.paths));
   const all = macroActionsOf(catalog).map((action) => macroActionInfo(action, risksById, order));
   const macroActions = all.filter((action) => action.id !== ANYTHING_ELSE_MACRO_ACTION);
   const examples = examplesOf(plugin, context.examples);
@@ -752,7 +725,7 @@ export function pluginInfo(plugin: ServicePlugin, context: ServicePageContext): 
       touchedEntities(examples),
       new Set(labelledLevels(plugin.paths)),
     ),
-    environment: environmentInfo(plugin),
+    labels: labelsInfo(plugin),
     examplesSource: context.examplesSource ?? null,
   };
 }

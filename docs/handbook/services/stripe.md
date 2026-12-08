@@ -65,7 +65,7 @@ discovery writes one resource per mode (`acct_…/test`, `acct_…/live`).
 - `account: argument missing and the mission touches 2 Stripe resources` → the mission holds test
   and live; pass `account`.
 - `this account has no live-mode key` → re-run discovery.
-- `… is a live-mode resource but its environment label is not 'live'` → service label and key mode diverge;
+- `… is a live-mode resource but its service label is not 'live'` → service label and key mode diverge;
   re-run discovery.
 - `list_invoices` refused with `read-customer-pii` missing → the PII overlay; `read-only` leaves it
   out.

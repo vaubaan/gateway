@@ -421,7 +421,7 @@ describe('evaluateCall — env-qualified subset check', () => {
       expect(d.outcome).toBe('denied');
       if (d.outcome === 'denied') {
         expect(d.missing_risks).toEqual(['supabase.bulk-row-write']);
-        expect(d.hint).toContain('a resource with no environment label');
+        expect(d.hint).toContain('an item with no service label');
       }
     }
   });
@@ -596,7 +596,7 @@ describe('evaluateCall — env-scoped risk outside its acceptable envs', () => {
   });
 
   test.each([
-    ['no environment label', null, 'acme.read-variables'],
+    ['no service label', null, 'acme.read-variables'],
     ['a label outside the list', 'production', 'acme[production].read-variables'],
   ])(
     'resource with %s: the broad co-touched risk does not carry the call alone',

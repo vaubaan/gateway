@@ -775,8 +775,8 @@ describe('missions: issuance context', () => {
     const byService = new Map(context.map((c) => [c.service, c]));
     expect([...byService.keys()].sort()).toEqual(['github', 'gmail', 'supabase', 'vercel']);
     expect(byService.get('gmail')).not.toHaveProperty('experimental');
-    expect(byService.get('vercel')?.derives_env).toBe(true);
-    expect(byService.get('supabase')?.derives_env).toBe(false);
+    expect(byService.get('vercel')?.label_on_call).toBe(true);
+    expect(byService.get('supabase')?.label_on_call).toBe(false);
     for (const account of context) {
       const registered = root.registry.get(account.service);
       // Gmail's catalog is read on the account's labels of its correspondents: none here.
@@ -870,7 +870,7 @@ describe('missions: issuance context', () => {
               set.left_out.every(
                 (s) =>
                   s.reason === 'trust-level' ||
-                  (s.reason === 'unresolvable-env' && s.env !== set.label),
+                  (s.reason === 'unresolvable-label' && s.env !== set.label),
               ),
               where,
             ).toBe(true);

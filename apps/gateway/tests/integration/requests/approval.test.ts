@@ -59,7 +59,7 @@ interface StoredRequest {
   decision_json: string | null;
 }
 
-/** The one resource set of a mission of this suite. */
+/** The one holding of a mission of this suite. */
 function setOf(m: BudgetMission): string {
   return m.policy[0]?.holding_id ?? '';
 }

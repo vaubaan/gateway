@@ -100,7 +100,7 @@ export interface Translation {
 
 export type TranslatableAccount = Pick<
   IssuanceAccount,
-  'risks' | 'derives_env' | 'macro_actions' | 'authority'
+  'risks' | 'label_on_call' | 'macro_actions' | 'authority'
 >;
 
 /** The service a v4 risk id belongs to, or `null` when it is not a risk id. */

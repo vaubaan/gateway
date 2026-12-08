@@ -237,10 +237,8 @@ export class MissionPolicyChanges {
     const reached = await this.lookups.detailAccounts(mission);
     const candidates: {
       risk_id: string;
-      /** The set the line would join (risk model §4.7). */
+      /** The holding the line would join (risk model §4.7). */
       holding_id: string;
-      /** "Resource set 2" when the account has several; `null` otherwise. */
-      resource_set_label: string | null;
       label: string;
       row: Row;
       reason: string;
@@ -266,7 +264,6 @@ export class MissionPolicyChanges {
           candidates.push({
             risk_id: risk.risk_id,
             holding_id: set.id,
-            resource_set_label: sets.length > 1 ? `Resource set ${set.position}` : null,
             label: risk.label,
             row: risk.row,
             reason: issues.map((i) => i.message).join(' '),

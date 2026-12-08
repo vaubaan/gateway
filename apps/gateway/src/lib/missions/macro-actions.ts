@@ -76,7 +76,7 @@ function candidateOf(
 }
 
 export function expandMacroAction(
-  account: Pick<IssuanceAccount, 'risks' | 'authority' | 'derives_env'>,
+  account: Pick<IssuanceAccount, 'risks' | 'authority' | 'label_on_call'>,
   action: MacroAction,
   trustLevel: TrustLevel,
   resources: readonly Pick<IssuanceResource, 'env'>[],
@@ -100,7 +100,7 @@ export function expandMacroAction(
 
 type TrustLevelsAccount = Pick<
   IssuanceAccount,
-  'risks' | 'authority' | 'derives_env' | 'macro_actions'
+  'risks' | 'authority' | 'label_on_call' | 'macro_actions'
 >;
 
 /**
@@ -126,7 +126,7 @@ export function prefillOfTrustLevels(
       leftOut.set(risk_id, { risk_id, reason: 'trust-level', env: envOf.get(risk_id) ?? null });
     }
     for (const risk of expansion.unavailable) {
-      const reason = held.has(risk.risk_id) ? 'unresolvable-env' : 'outside-authority';
+      const reason = held.has(risk.risk_id) ? 'unresolvable-label' : 'outside-authority';
       leftOut.set(risk.risk_id, { risk_id: risk.risk_id, reason, env: risk.env });
     }
   }

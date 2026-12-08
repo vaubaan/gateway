@@ -215,9 +215,9 @@ export interface MissionContext {
   /** Resource selection, all accounts together. Empty for an account
    *  means the mission may touch nothing on it. */
   readonly resources: readonly MissionResource[];
-  /** The resource sets of every account, by account then position. */
+  /** The holdings of every account, by account then position. */
   readonly holdings: readonly MissionHolding[];
-  /** The explicit policy, every line naming its resource set (`holding_id`); the
+  /** The explicit policy, every line naming its holding (`holding_id`); the
    *  accepted risks of a set are the `risk_id`s of its lines. Nothing stores
    *  `accepted_risks` beside it. */
   readonly policy: MissionPolicy;

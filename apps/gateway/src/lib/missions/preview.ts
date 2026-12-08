@@ -1,8 +1,7 @@
 /**
- * The issuance decision, as a pure function: a draft, checked against the
- * accounts the creator holds authority on, yields a preview — what passes,
- * what exceeds the authority, what cannot resolve, and whether the draft can
- * be issued as written.
+ * The issuance decision, as a pure function: a draft, checked against the accounts the
+ * creator holds authority on, yields a preview — what passes, what exceeds the
+ * authority, what cannot resolve, and whether the draft can be issued as written.
  *
  * `MissionService.preview()` and `issue()` call it with the context read from
  * the store; the creation form calls it with the context the page was
@@ -237,7 +236,7 @@ interface AccountOutcome {
 interface Where {
   readonly account_index: number;
   readonly account_id: string;
-  /** The resource set of the account, when the account has several. */
+  /** The holding of the account, when the account has several. */
   readonly holding_index?: number;
 }
 
@@ -370,7 +369,11 @@ function classifyLines(lines: readonly DraftPolicyEntry[], input: ClassifyInput)
     }
     if (!isResolvable(risk, account, selected, held)) {
       if (prefillOnly) {
-        buckets.leftOut.push({ risk_id: line.risk_id, reason: 'unresolvable-env', env: risk.env });
+        buckets.leftOut.push({
+          risk_id: line.risk_id,
+          reason: 'unresolvable-label',
+          env: risk.env,
+        });
       } else buckets.unresolvable.push({ risk_id: line.risk_id, env: risk.env ?? '' });
       continue;
     }
@@ -425,7 +428,7 @@ function issuesOf(
   if (unresolvable.length > 0) {
     const envs = [...new Set(unresolvable.map((u) => u.env))];
     issues.push({
-      code: 'unresolvable-env',
+      code: 'unresolvable-label',
       message: `Nothing "${name}" holds carries ${list(
         envs.map((e) => `"${e}"`),
       )}, so these entries could never be touched: ${list(unresolvable.map((u) => u.risk_id))}.`,
@@ -453,24 +456,20 @@ function issuesOf(
 }
 
 /**
- * What the creator is not told by an issue: a selected resource on which no
- * env-scoped risk can ever be touched. At call time an env-scoped risk
- * touched on a resource whose label is absent, or is not an environment the
- * risk is acceptable in, refuses the call (`risk-not-accepted`), whatever the
- * mission accepts. Nothing to say when the plugin derives the environment
- * from the call itself, or when the catalog has no env-scoped risk.
- *
- * The sentence names a resource as the pages do, by its display name; the
- * refs are in `resource_refs`, for whoever reads the notice as data.
+ * What no issue tells the creator: a selected item on which no label-qualified risk can
+ * ever be touched. At call time such a risk refuses (`risk-not-accepted`) on an item with
+ * no service label, or one the risk is not acceptable in, whatever the mission accepts.
+ * Nothing to say when the plugin reads the label on the call, or no risk is qualified.
+ * The sentence names an item by its display name; its ref is in `resource_refs`.
  */
-export function envNotices(
-  account: Pick<IssuanceAccount, 'risks' | 'derives_env' | 'display_name' | 'service_label'>,
+export function serviceLabelNotices(
+  account: Pick<IssuanceAccount, 'risks' | 'label_on_call' | 'display_name' | 'service_label'>,
   selected: readonly (Pick<IssuanceResource, 'ref' | 'env'> &
     Partial<Pick<IssuanceResource, 'display_name'>>)[],
   passes: readonly Pick<MissionPolicyEntry, 'risk_id'>[],
   where: Where,
 ): PreviewNotice[] {
-  if (account.derives_env) return [];
+  if (account.label_on_call) return [];
   const envScoped = account.risks.filter((r) => r.env !== null);
   if (envScoped.length === 0) return [];
   const envs = [...new Set(envScoped.flatMap((r) => (r.env === null ? [] : [r.env])))];
@@ -486,7 +485,7 @@ export function envNotices(
   const unlabelled = selected.filter((r) => r.env === null);
   if (unlabelled.length > 0) {
     notices.push({
-      code: 'resource-without-env',
+      code: 'resource-without-service-label',
       message: `No label of the service on ${list(unlabelled.map(called))} ("${name}"). ${consequence}`,
       resource_refs: unlabelled.map((r) => r.ref),
       risk_ids: accepted,
@@ -496,7 +495,7 @@ export function envNotices(
   const foreign = selected.filter((r) => r.env !== null && !envs.includes(r.env));
   if (foreign.length > 0) {
     notices.push({
-      code: 'resource-env-not-in-catalog',
+      code: 'resource-label-not-in-catalog',
       message: `${list(foreign.map((r) => `${called(r)} (labelled "${r.env}")`))} on "${name}": no ${account.service_label} risk is acceptable there. ${consequence}`,
       resource_refs: foreign.map((r) => r.ref),
       risk_ids: accepted,
@@ -507,13 +506,12 @@ export function envNotices(
 }
 
 /**
- * Lines of a policy checked exactly as issuance checks the explicit lines of a draft
- * on one account (`classifyLines`, then `issuesOf`): known to the catalog, inside
- * the creator's authority now, resolvable on the selected resources, with a budget
- * that `budgetProblem` accepts. A change of a mission's limits after issuance
- * (`MissionService.setLimits`) is judged by this and nothing else, so that whatever
- * caps a creation caps the change. Each line names its quota, rate and gate: no
- * macro-action fills anything in.
+ * Lines of a policy checked exactly as issuance checks the explicit lines of a draft on
+ * one account (`classifyLines`, then `issuesOf`): known to the catalog, inside the
+ * creator's authority now, resolvable on the selected resources, with a budget that
+ * `budgetProblem` accepts. A change of a mission's limits after issuance
+ * (`MissionService.setLimits`) is judged by this and nothing else, so that whatever caps
+ * a creation caps the change. Each line names its own quota, rate and gate.
  */
 export function checkPolicyLines(
   account: IssuanceAccount,
@@ -674,18 +672,21 @@ function previewSet(
     issues,
     notices: [
       ...(prefill.everything ? [everythingNotice(named, buckets.passes, where)] : []),
-      ...(held === null ? envNotices(named, resources.selected, buckets.passes, where) : []),
+      ...(held === null
+        ? serviceLabelNotices(named, resources.selected, buckets.passes, where)
+        : []),
     ],
   };
 }
 
 /**
- * True when a qualified risk of this account reads its label on the items rather than
- * on the call: its catalog has qualified risks and the plugin reads no label on the
- * path. The cards then show each item's service label.
+ * True when the account's qualified risks read their label on the items, the plugin
+ * reading none on the path: the cards then show each item's service label.
  */
-export function needsEnvLabel(account: Pick<IssuanceAccount, 'risks' | 'derives_env'>): boolean {
-  return !account.derives_env && account.risks.some((r) => r.env !== null);
+export function needsServiceLabel(
+  account: Pick<IssuanceAccount, 'risks' | 'label_on_call'>,
+): boolean {
+  return !account.label_on_call && account.risks.some((r) => r.env !== null);
 }
 
 /** True when a holding takes "the rest" of the account: every item no other holding names. */
@@ -777,7 +778,7 @@ function normalizeSets(
   });
   if (twice.size > 0) {
     issues.push({
-      code: 'resource-sets-overlap',
+      code: 'holdings-overlap',
       message: `On "${account.display_name}", ${[...twice].join(', ')} ${
         twice.size === 1 ? 'is' : 'are'
       } named in two holdings: an item is named in one holding only.`,
@@ -789,7 +790,7 @@ function normalizeSets(
   const heldTwice = [...new Set(heldNames.filter((name, i) => heldNames.indexOf(name) !== i))];
   if (heldTwice.length > 0) {
     issues.push({
-      code: 'resource-sets-overlap',
+      code: 'holdings-overlap',
       message: `On "${account.display_name}", ${list(heldTwice.map((n) => `"${n}"`))} ${
         heldTwice.length === 1 ? 'is' : 'are'
       } held by two holdings: a label is held by one holding only.`,
@@ -799,7 +800,7 @@ function normalizeSets(
   const rest = sets.filter(takesTheRest);
   if (rest.length > 1) {
     issues.push({
-      code: 'resource-sets-overlap',
+      code: 'holdings-overlap',
       message: `On "${account.display_name}", ${rest.length} holdings take every item no other holding names ("All resources"): only one may.`,
       ...where,
     });
@@ -878,7 +879,7 @@ export function previewAccount(
   const issues: PreviewIssue[] = [];
   if (mixesHoldings(draft)) {
     issues.push({
-      code: 'resource-sets-mixed',
+      code: 'holdings-mixed',
       message: `Account "${account.display_name}" gives holdings and, beside them, its own resources, label, policy, trust_levels or everything_i_hold: give each holding its own, and nothing beside them.`,
       ...where,
     });
@@ -924,9 +925,8 @@ export function previewAccount(
 /**
  * The draft with every account the context knows given as `holdings`, each an explicit
  * list and its label — what `previewDraft` stores. An account that gives `holdings`
- * beside its own fields is left as it is (`resource-sets-mixed`). The edit's judgement
- * reads the normalized draft, so that its draft holdings and the preview's are the same
- * list.
+ * beside its own fields is left as it is (`holdings-mixed`). The edit's judgement reads
+ * the normalized draft, so that its draft holdings and the preview's are the same list.
  */
 export function normalizeDraft(
   context: PreviewContext,

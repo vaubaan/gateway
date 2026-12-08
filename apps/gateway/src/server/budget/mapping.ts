@@ -41,16 +41,16 @@ export interface BudgetMission {
   readonly status: MissionStatus;
   readonly expires_at: Iso8601 | null;
   readonly period: PeriodSpec;
-  /** Every line names its resource set (`holding_id`). */
+  /** Every line names its holding (`holding_id`). */
   readonly policy: MissionPolicy;
   /**
-   * The resource sets of the mission, to name one in a refusal when its account has
+   * The holdings of the mission, to name one in a refusal when its account has
    * several (risk model §4.7). Absent: no set is named.
    */
   readonly holdings?: readonly BudgetHolding[];
 }
 
-/** What the budget knows of one resource set: where it is, to name it. */
+/** What the budget knows of one holding: where it is, to name it. */
 export interface BudgetHolding {
   readonly id: string;
   readonly account_id: string;

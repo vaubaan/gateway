@@ -9,7 +9,7 @@ last_reviewed: 2026-11-20
 # Cloudflare DNS plugin — handbook
 
 `@vaubaan/plugin-cloudflare-dns`: zones, records, settings, DNSSEC, cache purge. One resource per
-zone the token reaches; no environment. Rules common to every plugin: [services README](README.md).
+zone the token reaches; no service label. Rules common to every plugin: [services README](README.md).
 
 ## Start here
 

@@ -231,7 +231,7 @@ export interface ShareRecord {
 /** `exhausted` is per risk and derived from counters; it is never a stored status. The
  *  status set and `Gate` are `@vaubaan/shared`'s. */
 export interface MissionPolicyEntry {
-  /** The resource set of its account the line belongs to (risk model §4.7, migration 0029). */
+  /** The holding of its account the line belongs to (risk model §4.7, migration 0029). */
   readonly holdingId: string;
   readonly riskId: RiskId;
   /** Actions per period. Always a number: no infinite budget (spec §3.2). */
@@ -289,7 +289,7 @@ export interface MissionVersionRecord {
 }
 
 /**
- * The marks of one macro-action of one resource set that start the count of a
+ * The marks of one macro-action of one holding that start the count of a
  * trust-raise proposal (risk model §4.7): when an edit last changed its trust level,
  * and when the creator last answered "Not now". `null`: never.
  */
@@ -468,7 +468,7 @@ export interface EventRecord {
   readonly ts: Iso;
   readonly kind: string;
   readonly riskId: RiskId | null;
-  /** The resource set the event is about, beside its risk (migration 0029); `null` otherwise. */
+  /** The holding the event is about, beside its risk (migration 0029); `null` otherwise. */
   readonly holdingId: string | null;
   readonly actorUserId: string | null;
   readonly details: Record<string, unknown> | null;
@@ -482,7 +482,7 @@ export interface EventRecord {
  */
 export type NewEvent = MissionLogEventDetails & {
   readonly riskId?: RiskId | null;
-  /** The resource set of `riskId`, for an event about one line of the policy. */
+  /** The holding of `riskId`, for an event about one line of the policy. */
   readonly holdingId?: string | null;
   readonly actorUserId?: string | null;
 };
@@ -537,7 +537,7 @@ export interface RequestRecord {
   readonly decision: Record<string, unknown> | null;
 }
 
-/** One line of the policy a request is about: a risk in one resource set. */
+/** One line of the policy a request is about: a risk in one holding. */
 export interface RequestLine {
   readonly holdingId: string;
   readonly riskId: RiskId;

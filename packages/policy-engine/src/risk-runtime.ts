@@ -262,9 +262,7 @@ interface RiskOutsideItsEnvs {
 
 function describeOutsideItsEnvs(risk: RiskOutsideItsEnvs): string {
   const where =
-    risk.env === null
-      ? 'a resource with no environment label'
-      : `a resource labelled '${risk.env}'`;
+    risk.env === null ? 'an item with no service label' : `an item labelled '${risk.env}'`;
   const envs = risk.acceptable_in_envs.join(', ');
   return `'${risk.id}' is touched on ${where}, but is acceptable only in [${envs}]`;
 }

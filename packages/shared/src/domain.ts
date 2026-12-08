@@ -170,7 +170,7 @@ export interface MissionPolicyEntry extends Budget {
   readonly risk_id: RiskId;
   readonly gate: Gate;
   /**
-   * The resource set of its account the line belongs to (risk model §4.7): every
+   * The holding of its account the line belongs to (risk model §4.7): every
    * line of a stored mission names one. Absent on a draft's line, whose set is the one
    * it is written in.
    */
@@ -178,7 +178,7 @@ export interface MissionPolicyEntry extends Budget {
 }
 
 /**
- * The key of one line of a mission's policy in a map: its resource set and its risk. A
+ * The key of one line of a mission's policy in a map: its holding and its risk. A
  * plain `RiskId` is not one, so a map of lines cannot be read by risk alone by mistake.
  */
 export type PolicyLineKey = `${string}::${string}`;
@@ -300,7 +300,7 @@ export type MissionLogEventKind =
   | 'rotation'
   | 'revocation';
 
-/** Consumed actions for one risk of one resource set in one period. */
+/** Consumed actions for one risk of one holding in one period. */
 export interface MissionLogCounter {
   readonly mission_log_id: string;
   readonly holding_id: string;

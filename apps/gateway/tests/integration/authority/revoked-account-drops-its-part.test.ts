@@ -65,7 +65,7 @@ describe('a revoked account removes only its part of a mission', () => {
       accounts: [
         {
           account_id: instance.account.id,
-          // The staging spaces: one environment, so one resource set.
+          // The staging spaces: one environment, so one holding.
           resources: { scope: 'selected', resource_refs: ['app-staging', 'scratch'] },
           policy: [line(DEPOT_READ)],
         },

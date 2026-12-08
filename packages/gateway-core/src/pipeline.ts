@@ -338,7 +338,7 @@ export type BudgetDecision =
       readonly remaining: Readonly<Record<RiskId, number>>;
       /** Approval consumed, when the gate was `approval`. */
       readonly approval_id: string | null;
-      /** The resource sets charged (risk model §4.7); absent: the risk stage's. */
+      /** The holdings charged (risk model §4.7); absent: the risk stage's. */
       readonly holding_ids?: readonly string[];
     }
   | { readonly outcome: 'refused'; readonly refusal: Refusal };
@@ -351,7 +351,7 @@ export type BudgetDecision =
 /** What the budget is asked about a call the risk stage allowed. */
 export interface BudgetInput {
   readonly risks_touched: readonly RiskId[];
-  /** The resource sets the risk stage judged the call against (risk model §4.7): each
+  /** The holdings the risk stage judged the call against (risk model §4.7): each
    *  is checked and charged. Absent: a risk stage that does not judge by set; the
    *  budget then charges the sets whose policy names a touched risk. */
   readonly holding_ids?: readonly string[];
@@ -578,7 +578,7 @@ export interface CallPipelineDeps {
     ctx: MissionContext,
     call: CallRequest,
     missing: readonly RiskId[],
-    /** Each missing risk in each resource set it is missing from (risk model §4.7). */
+    /** Each missing risk in each holding it is missing from (risk model §4.7). */
     lines: readonly MissingLine[],
   ) => Promise<string>;
   readonly resources: ResourceStage;
@@ -630,7 +630,7 @@ interface TargetedCall {
   readonly entry: CallAuditEntry;
 }
 
-/** A risk a refused call needs, in one resource set it was judged against. */
+/** A risk a refused call needs, in one holding it was judged against. */
 export interface MissingLine {
   readonly holding_id: string;
   readonly risk_id: RiskId;

@@ -49,10 +49,9 @@ export function credentialSpecIssues(
   spec: CredentialSpec,
   tools: ReadonlySet<unknown>,
   writes: ToolWrites = new Map(),
-  rules: 'build' | 'load' = 'build',
 ): string[] {
   const at = 'credential';
-  const issues = kindSpecIssues(spec, tools, writes, rules);
+  const issues = kindSpecIssues(spec, tools, writes);
   if (!isRecord(spec) || typeof spec.kind !== 'string') return issues;
   // The instructions are part of the contract (ADR
   // one-place-to-authorize-services-token-first, amended 2026-10-31).
@@ -66,7 +65,7 @@ export function credentialSpecIssues(
     if (!isHttpsUrl(spec.createUrl)) {
       issues.push(`${at}.createUrl: expected the https URL of the token page`);
     }
-    issues.push(...guideIssues(spec.guide, tools, writes, `${at}.guide`, rules));
+    issues.push(...guideIssues(spec.guide, tools, writes, `${at}.guide`));
     if (spec.alternatives !== undefined) {
       issues.push(...alternativesIssues(spec.alternatives, spec.fields, `${at}.alternatives`));
     }
@@ -233,7 +232,6 @@ function guideIssues(
   tools: ReadonlySet<unknown>,
   writes: ToolWrites,
   at: string,
-  rules: 'build' | 'load',
 ): string[] {
   if (!isRecord(guide)) {
     return [`${at}: expected { steps, reach, permissions, expiry, docsUrl }`];
@@ -243,7 +241,7 @@ function guideIssues(
     ...reachIssues(guide.reach, `${at}.reach`),
     ...expiryIssues(guide.expiry, `${at}.expiry`),
     ...(isHttpsUrl(guide.docsUrl) ? [] : [`${at}.docsUrl: expected an https URL`]),
-    ...permissionIssues(guide.permissions, guide.noPermissionChoice, tools, writes, at, rules),
+    ...permissionIssues(guide.permissions, guide.noPermissionChoice, tools, writes, at),
   ];
 }
 
@@ -316,13 +314,10 @@ function permissionIssues(
   tools: ReadonlySet<unknown>,
   writes: ToolWrites,
   at: string,
-  rules: 'build' | 'load',
 ): string[] {
   if (!isList(permissions)) {
     return [`${at}.permissions: expected the permissions the tools use`];
   }
-  // A 1.x build listed none for a token without choice, and said nothing more.
-  if (rules === 'load' && permissions.length === 0) return [];
   if (noChoice !== undefined) {
     if (!isSentence(noChoice, CREDENTIAL_SENTENCE_MAX_LENGTH)) {
       return [
@@ -460,7 +455,6 @@ function kindSpecIssues(
   spec: CredentialSpec,
   tools: ReadonlySet<unknown>,
   writes: ToolWrites,
-  rules: 'build' | 'load',
 ): string[] {
   if (!spec || typeof spec !== 'object') return ['credential: missing CredentialSpec'];
   if (typeof spec.kind !== 'string' || !isCredentialKind(spec.kind)) {
@@ -475,7 +469,7 @@ function kindSpecIssues(
         issues.push('credential.fields: an api-key spec needs at least one secret field');
       break;
     case 'oauth2':
-      issues.push(...oauth2Issues(spec, tools, writes, rules));
+      issues.push(...oauth2Issues(spec, tools, writes));
       break;
     case 'ssh-key':
       if (spec.algorithm !== 'ed25519')
@@ -522,7 +516,6 @@ function oauth2Issues(
   spec: OAuth2CredentialSpec,
   tools: ReadonlySet<unknown>,
   writes: ToolWrites,
-  rules: 'build' | 'load',
 ): string[] {
   const record = spec as unknown as Record<string, unknown>;
   const hasBroker = record.broker !== undefined;
@@ -530,10 +523,7 @@ function oauth2Issues(
   if (hasBroker && hasRegistration) {
     return ['credential: declare one client source, clientRegistration or broker, not both'];
   }
-  const issues: string[] = [];
-  // A 1.x build lists its scopes and says nothing of what each is for.
-  if (rules === 'build') issues.push(...scopeIssues(spec.scopes, record.scopeUses, tools, writes));
-  else if (!Array.isArray(spec.scopes)) issues.push('credential.scopes: expected a list');
+  const issues = scopeIssues(spec.scopes, record.scopeUses, tools, writes);
   if (hasBroker) {
     const broker: unknown = record.broker;
     if (

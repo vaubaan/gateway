@@ -312,7 +312,7 @@ export interface SeedSpace {
  * The Depot spaces of every execution test. `scratch` carries `staging`: Depot's catalog
  * has env-qualified risks, so an unlabelled space could not enter a mission (ADR
  * a-plugin-declares-levels-labels-and-rule-names-on-its-paths). A default mission
- * (`all`) is therefore two resource sets: staging (`app-staging`, `scratch`) and prod.
+ * (`all`) is therefore two holdings: staging (`app-staging`, `scratch`) and prod.
  */
 export const DEFAULT_SPACES: readonly SeedSpace[] = [
   { ref: 'app-staging', env: 'staging' },

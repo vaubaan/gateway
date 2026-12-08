@@ -68,11 +68,11 @@ export interface DrawingFacts {
 function byLabelOf(
   risk: PluginInfo['risks'][number] | undefined,
 ): Readonly<Record<string, DrawnRow>> | null {
-  const variants = (risk?.envVariants ?? []).filter((v) => v.row !== risk?.row);
+  const variants = (risk?.labelVariants ?? []).filter((v) => v.row !== risk?.row);
   if (variants.length === 0) return null;
   return Object.fromEntries(
     variants.map((v) => [
-      v.env,
+      v.label,
       {
         row: v.row,
         reason: v.rowReason,

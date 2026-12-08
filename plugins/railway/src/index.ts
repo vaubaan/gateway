@@ -42,11 +42,11 @@ export const railwayPlugin = definePlugin({
   icon: RAILWAY_ICON,
   iconColor: RAILWAY_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '6.3.0',
+  version: '6.3.1',
   description:
     'Deploy, redeploy, read logs and manage variables of Railway projects through the official Railway MCP server and GraphQL API.',
   summary:
-    'One account is one workspace token (or an account token) pasted by hand; every tool runs with it. One resource is one project. Its owner labels each project with an environment (prod, staging, preview or dev); deploys and variable changes are held per label, and a project without a label can only be inspected.',
+    'One account is one workspace token (or an account token) pasted by hand; every tool runs with it. One resource is one project. Its owner labels the projects (prod, staging…), and a mission holds labels or projects by name, each at its own trust levels; deploys and variable changes are permissions of their own.',
   manualRevocation:
     'Delete the token in Railway, signed in as the account that created it: Account settings, Tokens.',
   docsUrl: 'https://github.com/vaubaan/gateway/blob/main/docs/handbook/services/railway.md',

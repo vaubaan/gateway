@@ -192,20 +192,13 @@ export function accountTopOf(raw: unknown): { word: string; name: string } | nul
 
 export { resolveReturnTo } from '../http/return-to';
 
-/** `prod`, `staging`… (`ENV_LABEL_PATTERN`); blank clears the label. */
-export function parseEnvLabel(
-  raw: string,
-): { ok: true; env: string | null } | { ok: false; problem: string } {
+/**
+ * The service label discovery gives an item (`live`, `preview`), in the label grammar
+ * (`ENV_LABEL_PATTERN`); `null` for a blank or a word outside it.
+ */
+export function serviceLabelOf(raw: string): string | null {
   const label = raw.trim().toLowerCase();
-  if (label.length === 0) return { ok: true, env: null };
-  if (!ENV_LABEL_PATTERN.test(label)) {
-    return {
-      ok: false,
-      problem:
-        'an environment label is lower-case letters, digits and dashes, starting with a letter',
-    };
-  }
-  return { ok: true, env: label };
+  return ENV_LABEL_PATTERN.test(label) ? label : null;
 }
 
 /**
@@ -293,11 +286,10 @@ export function usableResourcesOf(
       unusable += 1;
       continue;
     }
-    const label = typeof r.env === 'string' ? parseEnvLabel(r.env) : null;
     usable.push({
       ref: r.ref,
       displayName: cleanName(r.displayName) ?? r.ref,
-      serviceLabel: label?.ok ? label.env : null,
+      serviceLabel: typeof r.env === 'string' ? serviceLabelOf(r.env) : null,
       metadata: r.metadata ?? null,
       ...(r.hiddenByDefault === true ? { hidden: true } : {}),
     });

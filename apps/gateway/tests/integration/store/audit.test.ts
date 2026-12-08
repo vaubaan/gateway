@@ -247,7 +247,7 @@ describe('audit repository', () => {
     await store.audit.append(callEntry('2026-10-13T09:02:00.000Z', 'refused'));
     const day = ['2026-10-13T00:00:00.000Z', '2026-10-14T00:00:00.000Z'] as const;
     expect(await store.audit.countAllowedTouches('m1', 's1', WRITE, ...day)).toBe(2);
-    // Counted per resource set: another set of the mission charged nothing.
+    // Counted per holding: another set of the mission charged nothing.
     expect(await store.audit.countAllowedTouches('m1', 's2', WRITE, ...day)).toBe(0);
     expect(await store.audit.countAllowedTouches('m1', 's1', READ, ...day)).toBe(0);
   });

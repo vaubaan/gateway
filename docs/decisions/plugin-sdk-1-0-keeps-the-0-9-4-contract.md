@@ -50,3 +50,7 @@ uses, and an `oauth2` way needs `scopeUses` (intent connect-a-service-with-a-key
 guide's `permissions` stay a list (`noPermissionChoice` is added beside it) and `scopes` stay
 strings. `SDK_CONTRACT_SINCE` stays 0.9.4, and a 2.x build declares
 `^0.9.4 || ^1.0.0 || ^<its SDK>`: no flag day for the catalog or the gateways.
+SDK 3.0 ends that contract (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths): a
+3.x host refuses 1.x and 2.x builds by their range, so it no longer holds a build to lighter
+rules than its own, and `pluginIssues` has one rule set, the build's, at `definePlugin` and at
+load.

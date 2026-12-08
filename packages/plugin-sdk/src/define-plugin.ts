@@ -48,18 +48,10 @@ export class PluginDefinitionError extends Error {
 }
 
 /**
- * Which rules a definition is held to. `build`: every rule of this SDK, what
- * `definePlugin` checks. `load`: what a host requires of a build it loads, which
- * may come from an earlier SDK of the same contract (ADR
- * plugin-sdk-1-0-keeps-the-0-9-4-contract): the permission and scope rules of 2.0
- * (each grant used by a tool, `read-write` only for a writing tool, `noPermissionChoice`,
- * `scopeUses`) bind the build, never an installed 1.x plugin. Temporary: the SDK 3.0
- * close-out (labels L5) removes `load` once the catalog plugins are rebuilt on 3.0.
+ * Every issue with a definition. Empty array = well-formed. Pure. One rule set:
+ * what `definePlugin` checks at build is what a host requires of a build it loads.
  */
-export type PluginRules = 'build' | 'load';
-
-/** Every issue with a definition. Empty array = well-formed. Pure. */
-export function pluginIssues(plugin: ServicePlugin, rules: PluginRules = 'build'): string[] {
+export function pluginIssues(plugin: ServicePlugin): string[] {
   return [
     ...identityIssues(plugin),
     ...toolIssues(plugin),
@@ -73,12 +65,7 @@ export function pluginIssues(plugin: ServicePlugin, rules: PluginRules = 'build'
     ),
     ...(isRecord(plugin.paths) ? qualifierIssues(plugin) : []).map((issue) => `catalog: ${issue}`),
     ...catalogIssues(plugin),
-    ...credentialSpecIssues(
-      plugin.credential,
-      declaredToolNames(plugin),
-      rules === 'build' ? toolWrites(plugin) : new Map(),
-      rules,
-    ),
+    ...credentialSpecIssues(plugin.credential, declaredToolNames(plugin), toolWrites(plugin)),
     ...accountSettingsIssues(plugin.accountSettings),
     ...settingFieldClashes(plugin),
     ...hookIssues(plugin),

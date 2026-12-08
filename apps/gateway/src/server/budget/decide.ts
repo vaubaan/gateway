@@ -199,10 +199,10 @@ export function decide(input: DecideInput): BudgetOutcome {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Several resource sets (risk model §4.7)
+// Several holdings (risk model §4.7)
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** One line of the policy a call is charged on: a risk in one resource set. */
+/** One line of the policy a call is charged on: a risk in one holding. */
 export interface BudgetLine {
   readonly holding_id: string;
   readonly risk_id: RiskId;
@@ -249,7 +249,7 @@ const REFUSAL_ORDER: readonly BudgetRefusalCode[] = [
  */
 export function combineSetDecisions(decisions: readonly SetDecision[]): BudgetOutcomeAcrossSets {
   if (decisions.length === 0) {
-    throw new BudgetInvariantError('a call is charged on at least one resource set');
+    throw new BudgetInvariantError('a call is charged on at least one holding');
   }
   const gatedLines: BudgetLine[] = [];
   for (const { holding_id, outcome } of decisions) {

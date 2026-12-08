@@ -21,7 +21,7 @@ import {
   formatNumber,
   gateWordOf,
   reachedOnAccount,
-  RESOURCE_SET_WORDS,
+  HOLDING_CARD_WORDS,
   usage,
   usedColumn,
 } from '@/lib/vocabulary';
@@ -49,7 +49,7 @@ export function PermissionsUsage({
   editable: boolean;
 }) {
   const { mission, policy, accounts } = detail;
-  // One group per account; per resource set when an account has several (risk model §4.7).
+  // One group per account; per holding when an account has several (risk model §4.7).
   const groups = accounts
     .flatMap((account) => {
       const several = account.holdings.length > 1;
@@ -57,7 +57,7 @@ export function PermissionsUsage({
       return sets.map((set) => ({
         key: set ? `${account.id}:${set.id}` : account.id,
         title: set
-          ? `${account.service_label} · ${account.display_name} · ${RESOURCE_SET_WORDS.title(set.position)}`
+          ? `${account.service_label} · ${account.display_name} · ${HOLDING_CARD_WORDS.title(set.position, set.label_word)}`
           : `${account.service_label} · ${account.display_name}`,
         note: set
           ? reachedOnAccount(

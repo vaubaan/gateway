@@ -153,7 +153,7 @@ describe('the reference of the shipped plugins', () => {
         expect(entry.patterns.length).toBeGreaterThan(0);
         // Every pattern of a shipped catalog reads as words, not as the raw pattern.
         for (const { pattern, words } of entry.patterns) expect(words).not.toBe(pattern);
-        expect(entry.variants.length).toBe(entry.env_scoped ? entry.envs.length : 1);
+        expect(entry.variants.length).toBe(entry.label_scoped ? entry.labels.length : 1);
       }
       expect(entries.filter((entry) => entry.fallback)).toHaveLength(1);
     }
@@ -196,27 +196,6 @@ describe('the reference of the shipped plugins', () => {
     }
   });
 
-  it('says where the environment of a call comes from', () => {
-    expect(referenceOf('vercel').environment).toMatchObject({ source: 'call' });
-    // Stripe's mode is a service label given by discovery: test or live.
-    expect(referenceOf('stripe').environment).toMatchObject({
-      source: 'resource-label',
-      envs: ['test', 'live'],
-    });
-    // Supabase names no service label: its catalog keeps no qualified risk.
-    expect(referenceOf('supabase').environment).toMatchObject({ source: 'none', envs: [] });
-    // GitHub's owner labels repositories (`paths.userLabels`), and has no env-scoped risk.
-    expect(referenceOf('github').environment).toMatchObject({
-      source: 'none',
-      envs: [],
-      carriers: ['repo.branch'],
-    });
-    expect(referenceOf('cloudflare-dns').environment).toMatchObject({
-      source: 'none',
-      carriers: ['dns.zone'],
-    });
-  });
-
   it('describes each tool with its arguments, required apart from optional', () => {
     const tool = referenceOf('github').tools.find((t) => t.name === 'github__list_commits');
     expect(tool).toMatchObject({ required: ['owner', 'repo'], optional: ['sha', 'per_page'] });
@@ -229,17 +208,12 @@ describe('the reference of the shipped plugins', () => {
     expect(github.tools.find((t) => t.name === 'github__mint_install_token')).toBeUndefined();
   });
 
-  it('says, on a card, the planes of the model and the environments of the catalog', () => {
+  it('says, on a card, the planes of the model', () => {
     const cards = serviceCards(registry);
     expect(cards.find((card) => card.id === 'supabase')).toMatchObject({
       plane_slugs: ['db', 'storage', 'auth', 'functions'],
-      envs: [],
     });
-    expect(cards.find((card) => card.id === 'stripe')).toMatchObject({ envs: ['test', 'live'] });
-    expect(cards.find((card) => card.id === 'github')).toMatchObject({
-      plane_slugs: ['repo'],
-      envs: [],
-    });
+    expect(cards.find((card) => card.id === 'github')).toMatchObject({ plane_slugs: ['repo'] });
   });
 
   it('names, on each risk, its macro-action', () => {

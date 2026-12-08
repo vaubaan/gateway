@@ -4,7 +4,7 @@ import {
   cleanName,
   echoOfForm,
   editableMetadataKeys,
-  parseEnvLabel,
+  serviceLabelOf,
   parseListValue,
   readCredentialFields,
   readCredentialForm,
@@ -173,13 +173,13 @@ describe('owner edits', () => {
     expect(cleanName('x'.repeat(200))).toHaveLength(80);
   });
 
-  it('validates environment labels and lets a blank clear the label', () => {
-    expect(parseEnvLabel(' Prod ')).toEqual({ ok: true, env: 'prod' });
-    expect(parseEnvLabel('')).toEqual({ ok: true, env: null });
-    expect(parseEnvLabel('pre-prod-2')).toEqual({ ok: true, env: 'pre-prod-2' });
-    expect(parseEnvLabel('2prod').ok).toBe(false);
-    expect(parseEnvLabel('prod*').ok).toBe(false);
-    expect(parseEnvLabel('prod staging').ok).toBe(false);
+  it('reads the service label discovery gives, in the label grammar, or none', () => {
+    expect(serviceLabelOf(' Live ')).toBe('live');
+    expect(serviceLabelOf('pre-prod-2')).toBe('pre-prod-2');
+    expect(serviceLabelOf('')).toBeNull();
+    expect(serviceLabelOf('2prod')).toBeNull();
+    expect(serviceLabelOf('prod*')).toBeNull();
+    expect(serviceLabelOf('prod staging')).toBeNull();
   });
 
   it('offers only string-list metadata keys for editing', () => {

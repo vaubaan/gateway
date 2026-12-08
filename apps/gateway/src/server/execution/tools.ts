@@ -14,7 +14,7 @@
  *
  * `GET /mcp/catalog` is the agent's source of discovery for upstream refs: the
  * whole tool surface of the instance with a `callable` flag, the accounts
- * and resources the mission may touch with their environment labels, what
+ * and resources the mission may touch with their labels, what
  * is left of the budget per accepted risk in the current period, and whose
  * token the caller is using (`token`): an agent can then say "I am using
  * Xavier's token on mission X" (spec §0 "Mission token": the holder is

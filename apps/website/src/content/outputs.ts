@@ -194,8 +194,9 @@ function riskJson(r: RiskInfo): Record<string, unknown> {
     patterns: r.patterns,
     facts: r.facts,
     acceptable_in_envs: r.acceptableInEnvs,
-    env_variants: r.envVariants.map((v) => ({
-      env: v.env,
+    label_variants: r.labelVariants.map((v) => ({
+      label: v.label,
+      words: v.words,
       vector: v.vector,
       facts: v.facts,
       row: v.row,
@@ -220,8 +221,8 @@ function macroActionJson(action: MacroActionInfo): Record<string, unknown> {
       quota: e.quota,
       rate_limit: rateJson(e.rateMax, e.rateWindowSeconds),
       trust_levels: levelsJson(e.levels),
-      env_trust_levels: e.envLevels.map((row) => ({
-        env: row.env,
+      label_trust_levels: e.labelLevels.map((row) => ({
+        label: row.label,
         trust_levels: levelsJson(row.levels),
       })),
     })),
@@ -270,7 +271,7 @@ function pluginJson(p: PluginWithHealth): Record<string, unknown> {
         })),
       })),
     },
-    environment: p.environment,
+    labels: p.labels,
     risks: p.risks.map(riskJson),
     macro_actions: p.macroActions.map(macroActionJson),
     anything_else: p.anythingElse ? macroActionJson(p.anythingElse) : null,

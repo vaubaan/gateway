@@ -60,7 +60,7 @@ export const githubDataModel: DataModel = {
           parent: 'repo',
           cardinalities: ['one', 'bounded', 'unbounded'],
           description:
-            'A named ref (branch). Acts as the *env* for files and commits ' +
+            'A named ref (branch). Scopes the files and commits under it ' +
             '(risk-model spec §2.3) : `branch[main]` ≠ `branch[feature/x]`. Cardinality ' +
             'emerges from the selector — `[main]` is `one`, `[feature/*]` is ' +
             '`unbounded`. The item a mission holds, `<owner>/<repo>:<branch>` (risk-model ' +

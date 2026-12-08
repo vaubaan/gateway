@@ -88,7 +88,7 @@ export interface HeldLabel {
  */
 export function isResolvable(
   risk: Pick<CatalogRisk, 'env' | 'qualified_by'>,
-  account: Pick<IssuanceAccount, 'derives_env'>,
+  account: Pick<IssuanceAccount, 'label_on_call'>,
   selected: readonly Pick<IssuanceResource, 'env'>[],
   held: HeldLabel | null = null,
 ): boolean {
@@ -96,7 +96,7 @@ export function isResolvable(
   // An owner's label at a level that qualifies risks (Gmail's correspondents): the call names it.
   if (risk.qualified_by !== undefined) return true;
   if (held?.on_path === true) return held.name === risk.env;
-  if (account.derives_env) return true;
+  if (account.label_on_call) return true;
   if (held?.service === true && held.name === risk.env) return true;
   return selected.some((r) => r.env === risk.env);
 }

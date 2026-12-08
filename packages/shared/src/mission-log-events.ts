@@ -31,7 +31,7 @@ interface CallEventDetails {
   /** Every risk the call touches. */
   readonly risk_ids: readonly RiskId[];
   /**
-   * The resource sets the call was judged against (risk model §4.7): each touched risk
+   * The holdings the call was judged against (risk model §4.7): each touched risk
    * is charged in each when allowed. Absent on an event stored before sets existed.
    */
   readonly holding_ids?: readonly string[];
@@ -229,7 +229,7 @@ export interface MissionChangedEventDetails {
   readonly expires_at?: Iso8601 | null;
   readonly accounts_added: number;
   readonly accounts_removed: number;
-  /** Resource sets added to, or removed from, an account the edit kept (risk model §4.7). */
+  /** Holdings added to, or removed from, an account the edit kept (risk model §4.7). */
   readonly holdings_added?: number;
   readonly holdings_removed?: number;
   readonly resources_added: number;

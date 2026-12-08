@@ -61,8 +61,8 @@ export interface KitAccount {
   /** The label its one holding holds now and later, as a person reads it. */
   readonly holds?: string | null;
   /**
-   * The account's resource sets (risk model §4.7), only when it has several: each
-   * with its label ("Resource set 1") and what it reaches. Absent with one set.
+   * The account's holdings (risk model §4.7), only when it has several: each
+   * with its label ("Holding 1") and what it reaches. Absent with one holding.
    */
   readonly holdings?: readonly KitHolding[];
 }
@@ -76,7 +76,7 @@ export interface KitHolding {
 
 export interface KitPolicyLine extends MissionPolicyEntry {
   readonly label: string;
-  /** "Resource set 2", when its account has several sets; absent otherwise. */
+  /** "Holding 2", when its account has several holdings; absent otherwise. */
   readonly holding?: string;
 }
 
@@ -226,8 +226,8 @@ function policyLine(entry: KitPolicyLine, period: DraftPeriod): string {
   return `- \`${entry.risk_id}\`${where} — ${entry.label}: ${entry.quota} ${periodPhrase(period)}, at most ${entry.rate_limit.max} per ${entry.rate_limit.window_seconds}s, ${gate}`;
 }
 
-/** What resource sets mean for the agent: said once, when an account has several. */
-export const RESOURCE_SETS_LINE =
+/** What holdings mean for the agent: said once, when an account has several. */
+export const HOLDINGS_LINE =
   'Where an account is split into holdings, each has its own permissions and limits. A call is judged by the holding that reaches what it names; a call that names nothing of the mission, or what several holdings reach, must be allowed in each of them, asks first if any of them asks first, and counts against the limits of each (the strictest wins).';
 
 /** The sets of an account, one line each. */
@@ -353,7 +353,7 @@ function agentInstructions(input: BootstrapKitInput, endpoint: string): string {
     '### Accounts and resources you may touch',
     ...accounts,
     CREATED_RESOURCES_LINE,
-    ...(input.accounts.some((c) => (c.holdings?.length ?? 0) > 1) ? [RESOURCE_SETS_LINE] : []),
+    ...(input.accounts.some((c) => (c.holdings?.length ?? 0) > 1) ? [HOLDINGS_LINE] : []),
     '',
     `### Permissions and limits (${resetPhrase(mission.period)}; the mission ${expiryPhrase(mission.expires_at)})`,
     ...input.policy.map((entry) => policyLine(entry, mission.period)),

@@ -118,7 +118,7 @@ function rig(
         ? {
             service: 'acme',
             service_label: 'Acme',
-            derives_env: false,
+            label_on_call: false,
             risks: enumerateCatalog(ACME_CATALOG),
             macro_actions: macroActionsOf(ACME_CATALOG),
           }
@@ -872,10 +872,10 @@ describe('views', () => {
   it('an account shows its authority and which env-qualified ids are usable', () => {
     const owner = accountView(acmeAccount());
     expect(owner.authority).toMatchObject({ basis: 'owner' });
-    expect(owner.env_qualified_risks).toEqual({
-      derives_env: false,
-      labelled_envs: ['staging', 'prod'],
-      unlabelled_resources: ['scratch'],
+    expect(owner.qualified_risks).toEqual({
+      read_on_call: false,
+      service_labels: ['staging', 'prod'],
+      without_service_label: ['scratch'],
       usable_risk_ids: ['acme[staging].write', 'acme[prod].write', 'acme[staging].bulk-delete'],
       unusable_risk_ids: [],
     });
@@ -931,8 +931,8 @@ describe('views', () => {
         },
       ],
     });
-    const view = accountView(onlyStaleProd).env_qualified_risks;
-    expect(view.labelled_envs).toEqual(['staging']);
+    const view = accountView(onlyStaleProd).qualified_risks;
+    expect(view.service_labels).toEqual(['staging']);
     expect(view.usable_risk_ids).toEqual(['acme[staging].write', 'acme[staging].bulk-delete']);
     expect(view.unusable_risk_ids).toEqual(['acme[prod].write']);
   });
@@ -987,14 +987,14 @@ describe('views', () => {
         },
       ],
     });
-    const view = accountView(unlabelled).env_qualified_risks;
+    const view = accountView(unlabelled).qualified_risks;
     expect(view.usable_risk_ids).toEqual([]);
     expect(view.unusable_risk_ids).toEqual([
       'acme[staging].write',
       'acme[prod].write',
       'acme[staging].bulk-delete',
     ]);
-    const derived = accountView({ ...unlabelled, derives_env: true }).env_qualified_risks;
+    const derived = accountView({ ...unlabelled, label_on_call: true }).qualified_risks;
     expect(derived.unusable_risk_ids).toEqual([]);
   });
 
@@ -1026,9 +1026,9 @@ describe('views', () => {
       }),
     );
     expect(view.resources).toEqual([
-      { ref: 'archive', display_name: 'Archive', env: null, labels: [], hidden: true },
+      { ref: 'archive', display_name: 'Archive', service_label: null, labels: [], hidden: true },
     ]);
-    expect(view.env_qualified_risks.labelled_envs).toEqual([]);
+    expect(view.qualified_risks.service_labels).toEqual([]);
   });
 
   it("the instance's own resource is never offered, nor does its label count", () => {
@@ -1049,7 +1049,7 @@ describe('views', () => {
       }),
     );
     expect(view.resources).toEqual([]);
-    expect(view.env_qualified_risks.labelled_envs).toEqual([]);
+    expect(view.qualified_risks.service_labels).toEqual([]);
   });
 
   it('the catalog is explicit ids; an account flags each one', () => {
@@ -1057,7 +1057,7 @@ describe('views', () => {
     const catalog = {
       service: 'acme',
       service_label: 'Acme',
-      derives_env: false,
+      label_on_call: false,
       risks: enumerateCatalog(ACME_CATALOG),
       macro_actions: macroActionsOf(ACME_CATALOG),
     };
@@ -1095,7 +1095,7 @@ describe('views', () => {
     const catalog = {
       service: 'acme',
       service_label: 'Acme',
-      derives_env: false,
+      label_on_call: false,
       risks: enumerateCatalog(ACME_CATALOG),
       macro_actions: macroActionsOf(ACME_CATALOG),
     };
@@ -1219,21 +1219,20 @@ describe('tool definitions and results', () => {
       vaubaanTools.map((tool) => [tool.name.replace('vaubaan__', ''), tool.description]),
     );
     expect(text.list_my_accounts).toContain('exact list of RiskIds');
-    expect(text.list_my_accounts).toContain('unlabelled resources refuse it');
+    expect(text.list_my_accounts).toContain('each needs an item carrying that service label');
     expect(text.get_catalog).toContain('explicit RiskIds');
     expect(text.get_catalog).toContain('macro_actions');
     expect(text.preview_policy).toContain('explicit RiskIds only');
     // Several accounts of one service may be in a mission: no rule says otherwise.
     expect(text.preview_policy).not.toContain('one account per service');
     expect(text.preview_policy).toContain('a quota and a rate limit for every risk');
-    expect(text.preview_policy).toContain('labelled with that environment');
-    // `all` and future resources are told apart where a draft is composed.
-    expect(text.preview_policy).toContain("`{ scope: 'account' }` — `all` with `future: true`");
-    expect(text.preview_policy).toContain('a resource discovered later is not reached');
-    expect(text.preview_policy).toContain('`resource-set-mixed-env`');
-    expect(text.issue_mission).toContain("`resources: { scope: 'account' }`");
+    expect(text.preview_policy).toContain('`unresolvable-label`');
+    // `all` and a label held now and later are told apart where a draft is composed.
+    expect(text.preview_policy).toContain('an item found later is not reached');
+    expect(text.preview_policy).toContain('A `label` is held now and later');
+    expect(text.preview_policy).toContain('`holdings-overlap`');
+    expect(text.issue_mission).toContain('A label held now and later');
     expect(text.list_my_missions).toContain('`resource_selections`');
-    expect(text.preview_policy).toContain('A set holds one environment');
     expect(text.list_my_accounts).toContain('Order of the calls');
     expect(text.issue_mission).toContain('`vaubaan-account-not-allowed`');
     expect(text.rotate_mission_token).toContain('`self-not-allowed`');

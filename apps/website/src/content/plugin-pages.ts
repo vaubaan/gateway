@@ -140,7 +140,7 @@ function permissionWords(label: string, riskId: string): string {
   return `${text(label)} ${code(riskId)}`;
 }
 
-/** "Careful: no · Trusting: ask me, 150 a day · …" for the values of one environment (or none). */
+/** "Careful: no · Trusting: ask me, 150 a day · …" for the values under one service label (or none). */
 function levelsWords(values: MapChip['values'], env: string | null): string {
   return TRUST_LEVELS.map((level) => {
     const value = values.find((v) => v.level === level && v.env === env);
@@ -161,27 +161,28 @@ function fallbackLevels(levels: LevelBudgets): string[] {
 }
 
 /** One entity of the model as an outline line, then its children, indented. */
-function entityLines(node: ModelNode, depth: number, envs: readonly string[]): string[] {
+function entityLines(node: ModelNode, depth: number, tags: readonly string[] | null): string[] {
   const facts = [
     node.marks.join(' '),
     ...(node.resource ? ['the resource'] : []),
     ...(node.carriesLabels
       ? [
-          envs.length > 0
-            ? `carries the environment (${envs.join(', ')})`
-            : 'carries the environment, in the model only',
+          tags === null
+            ? 'carries labels, in the model only'
+            : `carries labels${tags.length > 0 ? ` (${tags.join(', ')})` : ''}`,
         ]
       : []),
     ...(node.touched ? [] : ['no tool touches it']),
   ];
   return [
     `${'  '.repeat(depth + 1)}- ${code(node.name)} (${facts.join('; ')}) — ${text(node.description)}`,
-    ...node.children.flatMap((child) => entityLines(child, depth + 1, envs)),
+    ...node.children.flatMap((child) => entityLines(child, depth + 1, tags)),
   ];
 }
 
 function modelMarkdown(plugin: PluginInfo): string[] {
   const model = modelOf(plugin);
+  const tags = model.named.length > 0 ? model.tags : null;
   return [
     `## How ${text(plugin.name)} is modelled`,
     '',
@@ -190,14 +191,14 @@ function modelMarkdown(plugin: PluginInfo): string[] {
     ...(model.account ? [`- **Account** — ${text(model.account)}`] : []),
     ...model.planes.flatMap((plane) => [
       `  - Plane ${code(plane.slug)}${plane.description ? ` — ${text(plane.description)}` : ''}`,
-      ...plane.roots.flatMap((root) => entityLines(root, 1, model.envs)),
+      ...plane.roots.flatMap((root) => entityLines(root, 1, tags)),
     ]),
     '',
     `Marks: ${(['one', 'bounded', 'unbounded'] as const).map((c) => `${CARDINALITY_MARKS[c]} ${CARDINALITY_WORDS[c]}`).join('; ')}.`,
     '',
     `- **Account**: ${text(model.account ?? '')}`,
     `- **Resource**: ${text(model.resource ?? '')}`,
-    `- **Environment**: ${model.environmentRule} Known: ${model.envs.length > 0 ? model.envs.map(code).join(', ') : 'none'}. Carried by: ${model.carriers.length > 0 ? model.carriers.map(code).join(', ') + (model.envInModelOnly ? ', in the model only' : '') : 'nothing in the model'}.${model.environmentNotes.map((note) => ` ${text(note)}`).join('')}`,
+    `- **Labels**: ${model.labelRule} Named by the catalog: ${model.named.length > 0 ? model.named.map((n) => `${code(n.label)}, ${text(n.words)}`).join('; ') : 'none'}. Carried by: ${model.carriers.length > 0 ? model.carriers.map(code).join(', ') + (model.labelsInModelOnly ? ', in the model only' : '') : 'nothing in the model'}.${model.labelNotes.map((note) => ` ${text(note)}`).join('')}`,
     '',
   ];
 }
@@ -216,7 +217,7 @@ function macroActionsMarkdown(plugin: PluginInfo): string[] {
   ];
 }
 
-/** The map as one list per row: each permission, its reason, its three gates and quotas, per environment. */
+/** The map as one list per row: each permission, its reason, its three gates and quotas, per service label. */
 function mapMarkdown(plugin: PluginInfo): string[] {
   const map = mapOf(plugin);
   const lines = [

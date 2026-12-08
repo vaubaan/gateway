@@ -29,7 +29,7 @@ interface PolicyLine {
  */
 export function nearestLimit(
   policy: readonly PolicyLine[],
-  /** Per line (`policyLineKey`): a risk in two resource sets is two lines. */
+  /** Per line (`policyLineKey`): a risk in two holdings is two lines. */
   remaining: Readonly<Record<PolicyLineKey, number>>,
   labelOf: (riskId: RiskId) => string,
 ): LimitLine | null {

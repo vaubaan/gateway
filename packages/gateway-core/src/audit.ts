@@ -72,10 +72,10 @@ export interface CallAuditEntry {
   /** The approval consumed by this call, if any (spec §3.5). */
   readonly approval_id: string | null;
   /** Remaining quota per risk after the call, for the risks the call touched:
-   *  the least left in the resource sets it was charged on. Null when the budget
+   *  the least left in the holdings it was charged on. Null when the budget
    *  was not consulted. */
   readonly remaining_budget: Readonly<Record<RiskId, number>> | null;
-  /** The resource sets of its account the call was judged against (risk model
+  /** The holdings of its account the call was judged against (risk model
    *  §4.7) and, when allowed, charged on. Absent or empty: the risk step did not run. */
   readonly holding_ids?: readonly string[];
   /** Free-form attribution label sent by the agent; no effect on
@@ -138,7 +138,7 @@ export type AdminAct =
    *  when it changed something, `after` adds `added`, `removed`,
    *  `rights_changed` and `expired` when the key was rejected). */
   | 'resources-discovered'
-  /** The owner edited one resource (name, environment label, hidden flag,
+  /** The owner edited one resource (name, hidden flag,
    *  editable settings). Object: the account; `before` / `after` name the
    *  resource and carry the edited fields. */
   | 'resource-edited'

@@ -35,8 +35,8 @@ and later" is resolved against the call's path.
   no longer the whole repository. Where calls that name no branch (issues, pull requests,
   workflows, releases) sit on that path is settled with the CI/CD coverage of the GitHub plugin.
 - Nothing is labelled or ruled in advance; a plugin's `suggest` is shown, never applied.
-- The close-out (L5) comes once the catalog republishes the plugins rebuilt on 3.0: the old shape
-  goes, and so do the host's `load` rules (a host then holds every build to its own SDK's rules).
+- Every catalog plugin is rebuilt on 3.0 and a pre-labels build is replaced at start, so a host
+  holds every build it loads to its own SDK's rules: one rule set, no tolerant `load` mode.
 - Environments, the default environment and resource sets are gone (migration 0048): a mission's
   holding keeps a label now and later, resolved at each call, or items named one by one; a
   Supabase preview branch carries the service label `preview` given by discovery.

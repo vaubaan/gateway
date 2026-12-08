@@ -210,14 +210,14 @@ export default async function MissionPage({ params, searchParams }: Props) {
   const period = periodWord(periodSeconds);
 
   const missionPath = `${ROUTES.missions}/${mission.id}`;
-  // The creation screen, frozen: one card per resource set, with the use of the period.
+  // The creation screen, frozen: one card per holding, with the use of the period.
   const cards = detailCards(detail, context, (service) => {
     const plugin = root.registry.get(service)?.plugin;
     return plugin
       ? {
           risks: enumerateCatalog(plugin.catalog),
           macro_actions: macroActionsOf(plugin.catalog),
-          derives_env: readsLabelsOnPath(plugin.paths),
+          label_on_call: readsLabelsOnPath(plugin.paths),
         }
       : null;
   });

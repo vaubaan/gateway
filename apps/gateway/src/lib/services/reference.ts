@@ -16,7 +16,6 @@ import {
   type PluginRegistry,
   type RegisteredPlugin,
   type ServiceIcon,
-  type ServicePlugin,
 } from '@vaubaan/plugin-sdk';
 import type {
   CredentialKind,
@@ -62,7 +61,7 @@ import { hasSeveralPlanes, OTHER_PLANE, planesOfPatterns, planesOfToolName } fro
 export interface ServiceCounts {
   /** Catalog entries (the fallback included). */
   readonly risks: number;
-  /** Explicit ids: an env-scoped entry counts once per environment. */
+  /** Explicit ids: an entry qualified by labels counts once per label. */
   readonly risk_ids: number;
   /** The catalog's macro-actions, "Anything else" not counted. */
   readonly macro_actions: number;
@@ -82,8 +81,6 @@ export interface ServiceCard {
   readonly counts: ServiceCounts;
   /** The planes of the data model, declaration order (`db`, `storage`, …). */
   readonly plane_slugs: readonly string[];
-  /** Every environment an entry of the catalog can be accepted in, catalog order. */
-  readonly envs: readonly string[];
 }
 
 function countsOf({ plugin }: RegisteredPlugin, risks: readonly CatalogRisk[]): ServiceCounts {
@@ -93,11 +90,6 @@ function countsOf({ plugin }: RegisteredPlugin, risks: readonly CatalogRisk[]): 
     macro_actions: plugin.catalog.macro_actions?.length ?? 0,
     tools: plugin.tools.length,
   };
-}
-
-/** Every environment the catalog names, in the order it first names them. */
-function catalogEnvs(entries: readonly RiskEntry[]): string[] {
-  return [...new Set(entries.flatMap((entry) => entry.acceptable_in_envs ?? []))];
 }
 
 function cardOf(registered: RegisteredPlugin, risks: readonly CatalogRisk[]): ServiceCard {
@@ -114,7 +106,6 @@ function cardOf(registered: RegisteredPlugin, risks: readonly CatalogRisk[]): Se
     credential_kind: plugin.credential.kind,
     counts: countsOf(registered, risks),
     plane_slugs: plugin.dataModel.planes.map((plane) => plane.slug),
-    envs: catalogEnvs(plugin.catalog.risks),
   };
 }
 
@@ -184,54 +175,6 @@ export function dataModelTrees(model: DataModel, labelled: ReadonlySet<string>):
       .map((entity) => nodeOf(entity, plane.entities, labelled)),
     entity_count: plane.entities.length,
   }));
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// The environment: who carries it, where a call gets it from
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * Where the environment of a call comes from (risk model §6): the call itself
- * (the plugin derives it), the label the account owner puts on the
- * resource, or nowhere because no risk of the catalog depends on it.
- */
-export type EnvironmentSource = 'call' | 'resource-label' | 'none';
-
-export interface EnvironmentReference {
-  readonly source: EnvironmentSource;
-  /** Every environment an entry of the catalog can be accepted in, catalog order. */
-  readonly envs: readonly string[];
-  /** `plane.entity` of each level a label sits on (`paths`: service and user labels). */
-  readonly carriers: readonly string[];
-  /** The rule in one or two sentences. */
-  readonly explanation: string;
-}
-
-const ENVIRONMENT_EXPLANATIONS: Readonly<Record<EnvironmentSource, string>> = {
-  call: 'The environment is read from each call: the plugin derives it from what the call names, whatever label the resource carries. A permission tied to an environment is held once per environment, and a call counts against the one it touches.',
-  'resource-label':
-    'The environment is the label the owner of the account puts on each resource. A permission tied to an environment is held once per label, and is refused on a resource that has no label or a label the permission does not list.',
-  none: 'No permission of this service depends on an environment: each is held once, whatever the resource.',
-};
-
-/** `plane.entity` of each level the plugin's labels sit on, service's or person's. */
-function labelCarriers(plugin: ServicePlugin): string[] {
-  const labelled = new Set(labelledLevels(plugin.paths));
-  return plugin.dataModel.planes.flatMap((plane) =>
-    plane.entities.filter((e) => labelled.has(e.name)).map((e) => `${plane.slug}.${e.name}`),
-  );
-}
-
-function environmentOf({ plugin }: RegisteredPlugin): EnvironmentReference {
-  const envs = catalogEnvs(plugin.catalog.risks);
-  const source: EnvironmentSource =
-    envs.length === 0 ? 'none' : readsLabelsOnPath(plugin.paths) ? 'call' : 'resource-label';
-  return {
-    source,
-    envs,
-    carriers: labelCarriers(plugin),
-    explanation: ENVIRONMENT_EXPLANATIONS[source],
-  };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -305,10 +248,10 @@ export interface RiskReference extends RiskFamily {
   readonly anchor: string;
   /** The kind of its worst variant (read, write, destructive): where the entry is listed. */
   readonly kind: RiskKind;
-  /** Accepted per environment (`acceptable_in_envs`), or once for the account. */
-  readonly env_scoped: boolean;
-  readonly envs: readonly string[];
-  /** True when at least one environment changes an axis of the vector. */
+  /** Accepted per label (`acceptable_in_envs`, `qualified_by`), or once for the account. */
+  readonly label_scoped: boolean;
+  readonly labels: readonly string[];
+  /** True when at least one label changes an axis of the vector. */
   readonly vector_varies: boolean;
   readonly patterns: readonly PatternReference[];
   readonly replaced_by: RiskId | null;
@@ -386,8 +329,8 @@ function riskReferenceOf(
     ...family,
     anchor: riskAnchor(entry.id),
     kind: worstKind(family.variants),
-    env_scoped: family.variants.some((risk) => risk.env !== null),
-    envs: family.variants.flatMap((risk) => (risk.env === null ? [] : [risk.env])),
+    label_scoped: family.variants.some((risk) => risk.env !== null),
+    labels: family.variants.flatMap((risk) => (risk.env === null ? [] : [risk.env])),
     vector_varies: Object.keys(entry.vector_overrides ?? {}).length > 0,
     patterns: patternsOf(entry).map((pattern) => ({ pattern, words: describePattern(pattern) })),
     replaced_by: entry.replaced_by ?? null,
@@ -431,7 +374,7 @@ export interface MacroActionReference {
 }
 
 /**
- * Every macro-action against the whole catalog, every environment reached and
+ * Every macro-action against the whole catalog, every label reached and
  * every risk held: what each trust level writes for each explicit id. What a mission
  * gets is this bounded by the creator's authority and by the resources
  * selected.
@@ -443,7 +386,7 @@ function trustLevelCellsOf(
   const whole = {
     risks,
     authority: risks.map((risk) => risk.risk_id),
-    derives_env: true,
+    label_on_call: true,
   };
   const cells = new Map<RiskId, Record<TrustLevel, TrustLevelCell['line']>>();
   for (const action of actions) {
@@ -526,7 +469,6 @@ export interface ServiceReference extends ServiceCard {
    * `other` comes last, and only when something is filed there.
    */
   readonly plane_filters: readonly PlaneFilter[];
-  readonly environment: EnvironmentReference;
   readonly risk_groups: readonly RiskReferenceGroup[];
   /** The macro-actions a creator ticks, "Anything else" last. */
   readonly macro_actions: readonly MacroActionReference[];
@@ -586,7 +528,6 @@ export function serviceReferenceOf(registered: RegisteredPlugin): ServiceReferen
     catalog_date: plugin.catalog.catalog_date ?? null,
     planes: dataModelTrees(model, new Set(labelledLevels(plugin.paths))),
     plane_filters: planeFiltersOf(model, riskGroups, tools),
-    environment: environmentOf(registered),
     risk_groups: riskGroups,
     macro_actions: macroActions,
     tools,
@@ -633,10 +574,10 @@ export function riskExplainer(registry: PluginRegistry): (riskId: RiskId) => Cat
 }
 
 /**
- * Whether a resource of this service needs an environment label: its catalog names
- * environments and its plugin does not read the environment from the call itself.
+ * Whether an item of this service needs a service label: its catalog qualifies a
+ * permission by one and its plugin does not read it from the call itself.
  */
-export function needsEnvLabels(registry: PluginRegistry, service: string): boolean {
+export function needsServiceLabels(registry: PluginRegistry, service: string): boolean {
   const plugin = registry.get(service)?.plugin;
   if (!plugin || readsLabelsOnPath(plugin.paths)) return false;
   return enumerateCatalog(plugin.catalog).some((risk) => risk.env !== null);

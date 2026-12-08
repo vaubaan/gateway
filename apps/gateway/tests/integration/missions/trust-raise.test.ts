@@ -1,6 +1,6 @@
 /**
  * Trust-raise proposals (risk model §4.7) through the real root: approvals granted on
- * one macro-action of one resource set are counted until the threshold, then the
+ * one macro-action of one holding are counted until the threshold, then the
  * mission page offers to raise its trust level by one; a "Not now" or an edit of that
  * trust level starts the count again; nothing is ever raised without an edit. The count
  * itself (a refusal starts it again, Autonomous is never offered) is the pure

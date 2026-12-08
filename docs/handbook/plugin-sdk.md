@@ -114,6 +114,8 @@ host reads a build's `paths` where it read `resourceNoun`, `envOf` and the model
 all three removed. `SDK_CONTRACT_SINCE` is `3.0.0` and a 3.x build declares `^<SDK_VERSION>`: a
 3.x gateway refuses every 1.x and 2.x build by its range (an installed one is replaced from the
 catalog at the start, [plugin-loading](plugin-loading.md)), and a 2.x gateway refuses 3.x builds.
+The registry holds every build it loads to the rules `definePlugin` applies: there is no lighter
+rule set for a build of an earlier SDK.
 3.1 adds `missionCard` and `CredentialCheck.top`, nothing removed: `SDK_CONTRACT_SINCE` stays
 3.0.0, a 3.1 gateway runs the 3.0 builds the catalog published, and a 3.1 build declares
 `^3.1.0` (a 3.0 gateway refuses it, so the gateway moves before the catalog). 3.2 adds

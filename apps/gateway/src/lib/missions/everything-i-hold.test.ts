@@ -92,7 +92,7 @@ describe('everything I hold — the expansion', () => {
   });
 
   it('a plugin that derives the environment from the call reaches every environment', () => {
-    const account = acmeAccount({ derives_env: true });
+    const account = acmeAccount({ label_on_call: true });
     expect(idsOf(account, [])).toContain('acme[prod].write');
     expect(idsOf(account, [])).toContain('acme[staging].bulk-delete');
   });
@@ -140,7 +140,7 @@ describe('everything I hold — the expansion', () => {
   });
 
   it('never yields a wildcard, a pattern or a base id of an env-scoped risk', () => {
-    const account = acmeAccount({ derives_env: true });
+    const account = acmeAccount({ label_on_call: true });
     const explicit = new Set(account.risks.map((r) => r.risk_id));
     for (const entry of everythingIHold(account, []).entries) {
       expect(entry.risk_id).not.toMatch(/[*?]/);
@@ -150,7 +150,7 @@ describe('everything I hold — the expansion', () => {
 });
 
 describe('everything I hold — the preview', () => {
-  /** The labelled resources of one environment: "all" is then one resource set. */
+  /** The labelled resources of one environment: "all" is then one holding. */
   const STAGING = ACME_RESOURCES.filter((r) => r.env === 'staging');
 
   it('passes at once, and the policy is the explicit list, not "everything"', () => {

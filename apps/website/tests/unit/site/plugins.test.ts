@@ -138,9 +138,9 @@ describe('the plugin catalog of the site', () => {
 
   it('gives a permission qualified by service labels one variant per label, with its own word and row', () => {
     const deploy = byId('vercel').risks.find((r) => r.id === 'vercel.deploy');
-    expect(deploy?.envVariants.map((v) => v.env)).toEqual(['preview', 'development', 'prod']);
-    const preview = deploy?.envVariants.find((v) => v.env === 'preview');
-    const prod = deploy?.envVariants.find((v) => v.env === 'prod');
+    expect(deploy?.labelVariants.map((v) => v.label)).toEqual(['preview', 'development', 'prod']);
+    const preview = deploy?.labelVariants.find((v) => v.label === 'preview');
+    const prod = deploy?.labelVariants.find((v) => v.label === 'prod');
     expect(preview).toMatchObject({
       undo: 'easy',
       row: 2,
@@ -154,7 +154,7 @@ describe('the plugin catalog of the site', () => {
       .macroActions.find((a) => a.id === 'deploy')
       ?.entries.find((e) => e.riskId === 'vercel.deploy');
     const careful = (env: string) =>
-      entry?.envLevels.find((row) => row.env === env)?.levels.careful.gate;
+      entry?.labelLevels.find((row) => row.label === env)?.levels.careful.gate;
     // A deploy spends compute: it asks first at Careful under every label (2026-11-13).
     expect(careful('preview')).toBe('approval');
     expect(careful('prod')).toBe('approval');
@@ -330,7 +330,7 @@ describe('the plugin catalog of the site', () => {
         for (const { riskId, gate } of example.atCareful.gates) {
           const base = risks.get(riskId.replace(/\[[^\]]*\]/, ''));
           if (base === undefined) throw new Error(`${where}: ${riskId}`);
-          if (base.envVariants.length === 0) {
+          if (base.labelVariants.length === 0) {
             expect(gate, `${where} ${riskId}`).toBe(TRUST_LEVEL_GATES.careful[base.row]);
           }
         }
@@ -578,16 +578,24 @@ describe('the data model of a plugin page', () => {
     expect(entities.some((e) => !e.touched)).toBe(true);
   });
 
-  it('says where the environment comes from, as the gateway reference decides it', async () => {
-    expect(byId('vercel').environment.source).toBe('call');
-    expect(byId('stripe').environment).toMatchObject({
-      source: 'resource-label',
-      envs: ['test', 'live'],
+  it('says where the labels that qualify a permission come from, read off the paths', async () => {
+    expect(byId('vercel').labels.source).toBe('call');
+    expect(byId('stripe').labels).toMatchObject({
+      source: 'discovery',
+      serviceLabels: ['test', 'live'],
+      serviceWord: { one: 'mode' },
       carriers: ['billing.mode'],
     });
-    expect(byId('github').environment).toEqual({
+    expect(byId('gmail').labels).toMatchObject({
+      source: 'owner',
+      serviceLabels: [],
+      qualifyingWord: { one: 'correspondent' },
+    });
+    expect(byId('github').labels).toEqual({
       source: 'none',
-      envs: [],
+      serviceLabels: [],
+      serviceWord: null,
+      qualifyingWord: null,
       carriers: ['repo.branch'],
     });
     const vercel = await importPlugin(REPO_ROOT, 'plugins/vercel');

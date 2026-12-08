@@ -242,7 +242,7 @@ const KEY_TABLE = [
     default: '24h',
   },
   // Trust-raise proposals (risk model §4.7): granted approvals on one macro-action of
-  // one resource set, with no refusal since its trust level changed, before a raise is
+  // one holding, with no refusal since its trust level changed, before a raise is
   // offered to the creator.
   {
     path: 'trust_raise.after_approvals',

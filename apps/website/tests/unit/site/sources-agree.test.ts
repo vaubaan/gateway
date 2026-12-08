@@ -20,7 +20,7 @@ import {
   CONFIG_HANDBOOK,
   parseConfigKeys,
 } from '../../../src/content/config-keys';
-import { CARDINALITY_WORDS, ENVIRONMENT_RULES } from '@vaubaan/plugin-page/page-data';
+import { CARDINALITY_WORDS } from '@vaubaan/plugin-page/page-data';
 import { factsOf, loadPlugins } from '../../../src/content/plugins';
 import { readRepoFile, REPO_ROOT } from '../../../src/content/repo';
 import { trustLevelsMarkdown } from '../../../src/content/references';
@@ -150,12 +150,6 @@ describe('the data model words of the plugin page', () => {
   it('say each cardinality as the gateway reference says it', () => {
     for (const [cardinality, words] of Object.entries(CARDINALITY_WORDS)) {
       expect(reference, cardinality).toContain(`${cardinality}: '${words}'`);
-    }
-  });
-
-  it('say the rule of the environment as the gateway reference says it', () => {
-    for (const [source, rule] of Object.entries(ENVIRONMENT_RULES)) {
-      expect(reference, source).toContain(rule);
     }
   });
 });

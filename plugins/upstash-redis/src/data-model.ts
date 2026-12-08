@@ -45,7 +45,7 @@ export const upstashRedisDataModel: DataModel = {
           cardinalities: ['bounded'],
           description:
             'An Upstash Redis database — the resource discovered when the account is connected (database id ' +
-            'ref), labelled with an environment by the owner, selected by a mission.',
+            'ref), labelled by the owner, held by a mission.',
         },
         {
           name: 'key-space',

@@ -13,7 +13,7 @@
  * written here.
  *
  * Static HTML, complete without scripts (spec §2.6): the trust level, the
- * environment and the shape of the key are CSS-only radio groups — every
+ * service label and the shape of the key are CSS-only radio groups — every
  * state is in the DOM, the radios placed before what they switch so the
  * style sheet shows one state with `:checked ~` (`plugin-page.css`). Every
  * permission has an anchor `#risk-<id>`, every macro-action `#macro-<id>`:
@@ -212,10 +212,10 @@ function Marks({ marks }: { marks: readonly string[] }) {
   );
 }
 
-function EnvTags({ envs }: { envs: readonly string[] }) {
+function LabelTags({ labels }: { labels: readonly string[] }) {
   return (
     <span className="pp-envs">
-      {envs.map((e) => (
+      {labels.map((e) => (
         <span key={e} className="pp-env">
           {e}
         </span>
@@ -233,7 +233,7 @@ function Entity({
   node: ModelNode;
   depth: number;
   envs: readonly string[];
-  /** The catalog names environments: a carrier is drawn with them; else dashed, in the model only. */
+  /** The catalog names labels: a carrier is drawn with them; else dashed, in the model only. */
   envLive: boolean;
 }) {
   const info = <Info label={node.name} text={node.description} />;
@@ -257,7 +257,7 @@ function Entity({
         <b>{node.name}</b>
         <Marks marks={node.marks} />
         {node.resource && <span className="pp-lbl">Resource</span>}
-        {node.carriesLabels && envLive && <EnvTags envs={envs} />}
+        {node.carriesLabels && envLive && envs.length > 0 && <LabelTags labels={envs} />}
         {info}
       </div>
       {leaves.length > 0 && (
@@ -280,7 +280,7 @@ function Entity({
 
 function ModelSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: Ctx }) {
   const model = modelOf(plugin);
-  const envLive = model.envs.length > 0;
+  const envLive = model.named.length > 0;
   return (
     <Section
       id="model"
@@ -314,7 +314,7 @@ function ModelSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: 
               <div className="pp-roots">
                 {plane.roots.map((root, i) => (
                   <div key={root.name} className={i === 0 ? 'pp-root main' : 'pp-root'}>
-                    <Entity node={root} depth={0} envs={model.envs} envLive={envLive} />
+                    <Entity node={root} depth={0} envs={model.tags} envLive={envLive} />
                   </div>
                 ))}
               </div>
@@ -333,7 +333,7 @@ function ModelSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: 
         </span>
         <span>
           <span className={envLive ? 'pp-sw env' : 'pp-sw env none'} aria-hidden="true" /> carries
-          the environment{model.envInModelOnly ? ', in the model only' : ''}
+          labels{model.labelsInModelOnly ? ', in the model only' : ''}
         </span>
         {model.someUntouched && (
           <span>
@@ -356,31 +356,30 @@ function ModelSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: 
         </div>
         <div className="pp-def wide">
           <H depth={ctx.depth} level={3}>
-            Environment
+            Labels
           </H>
           <dl>
             <dt>Rule</dt>
-            <dd>{model.environmentRule}</dd>
-            <dt>Known</dt>
-            <dd>{model.envs.length > 0 ? <EnvTags envs={model.envs} /> : 'none'}</dd>
+            <dd>{model.labelRule}</dd>
+            <dt>Named by the catalog</dt>
+            <dd>
+              <Inline
+                text={model.named.map((l) => `\`${l.label}\`, ${l.words}`).join('; ') || 'none'}
+                links={false}
+              />
+            </dd>
             <dt>Carried by</dt>
             <dd>
-              {model.carriers.length > 0 ? (
-                <>
-                  {model.carriers.map((c, i) => (
-                    <Fragment key={c}>
-                      {i > 0 && ', '}
-                      <code>{c}</code>
-                    </Fragment>
-                  ))}
-                  {model.envInModelOnly ? ', in the model only' : ''}
-                </>
-              ) : (
-                'nothing in the model'
-              )}
+              <Inline
+                text={
+                  model.carriers.map((c) => `\`${c}\``).join(', ') +
+                    (model.labelsInModelOnly ? ', in the model only' : '') || 'nothing in the model'
+                }
+                links={false}
+              />
             </dd>
           </dl>
-          {model.environmentNotes.map((note) => (
+          {model.labelNotes.map((note) => (
             <p key={note}>
               <Inline text={note} links={false} />
             </p>
@@ -432,7 +431,7 @@ function MacroActionsSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number
 
 // ── 3 · The map ──────────────────────────────────────────────────────────────
 
-/** The class of a value: switched by the trust level, and by the environment when it has one. */
+/** The class of a value: switched by the trust level, and by the service label when it has one. */
 function valueClass(value: CellValue, envIndex: (env: string) => number): string {
   const level = `l-${LEVEL_KEY[value.level]}`;
   return value.env === null ? `q ${level}` : `qe ${level} e-${envIndex(value.env)}`;
@@ -448,7 +447,7 @@ function Chip({
   /** This chip carries the permission's anchor (`#risk-<id>`). */
   anchor: boolean;
 }) {
-  // A chip of some environments only is shown when one of them is chosen (`eo`); a chip
+  // A chip of some service labels only is shown when one of them is chosen (`eo`); a chip
   // the catalog refuses there is dashed (`pref`) when one of them is chosen.
   const envs = chip.envs ?? [...new Set(chip.values.flatMap((v) => (v.env ? [v.env] : [])))];
   const classes = [
@@ -563,7 +562,7 @@ function MapSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: Ct
         </fieldset>
         {map.envs.length > 0 && (
           <fieldset className="pp-envf">
-            <legend>Environment</legend>
+            <legend>{map.toggleWord[0]!.toUpperCase() + map.toggleWord.slice(1)}</legend>
             {map.envs.map((env, i) => (
               <label key={env} htmlFor={`env-${i}`}>
                 {env}

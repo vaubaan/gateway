@@ -3,8 +3,7 @@ import { InvariantError } from '../../errors.ts';
 import type { MissionPolicyEntry, NewEvent, RequestLine, RiskId } from '../../types.ts';
 import { nowIso, parseEnum, type RepoContext } from '../context.ts';
 import { GATES } from '../enums.ts';
-import { riskIdsOf } from '../approvals.ts';
-import { requestLinesOf, storedLinesOf } from '../requests.ts';
+import { storedLinesOf } from '../requests.ts';
 import type { MissionCore } from './core.ts';
 import { lineKey, setIdsOf } from './rows.ts';
 import type { AppliedLimitChange, MissionsRepo } from './types.ts';
@@ -113,19 +112,13 @@ export function createMissionPolicy(
           return null;
         const now = nowIso(ctx);
         if (requestId) {
-          const request = db.prepare<
-            [string, string, string],
-            { risk_id: string; risk_ids_json: string | null }
-          >(
-            `SELECT risk_id, risk_ids_json FROM requests
+          const request = db.prepare<[string, string, string], { id: string }>(
+            `SELECT id FROM requests
              WHERE id = ? AND mission_id = ? AND kind = 'permission' AND state = 'open' AND expires_at > ?`,
           );
           const row = request.get(requestId, id, now);
           if (!row) return null;
-          const asked = requestLinesOf(
-            riskIdsOf(row.risk_id, row.risk_ids_json),
-            storedLinesOf(ctx, requestId),
-          );
+          const asked = storedLinesOf(ctx, requestId);
           const granted = new Set(policy.map(lineKey));
           if (asked.length === 0 || !asked.every((line) => granted.has(lineKey(line)))) return null;
         }

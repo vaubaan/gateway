@@ -27,13 +27,13 @@ import type { CarefulOutcome, ExampleInfo } from './examples';
 import type {
   ConnectStepInfo,
   CredentialInfo,
-  EnvironmentSource,
   LevelBudgets,
   MacroActionEntryInfo,
   ModelEntityInfo,
   PluginInfo,
   RiskInfo,
 } from './info';
+import { labelRuleOf, mapLabelNotes, toggleLabelsOf } from './label-notes';
 
 // ---------------------------------------------------------------------------
 // Small words
@@ -149,17 +149,6 @@ export const CARDINALITY_WORDS: Readonly<Record<DataModelCardinality, string>> =
   unbounded: 'an unknown number, possibly all',
 };
 
-/**
- * The rule of the environment (risk model §6), as the gateway's service
- * reference says it (`ENVIRONMENT_EXPLANATIONS`; compared by `sources-agree.test.ts`).
- */
-export const ENVIRONMENT_RULES: Readonly<Record<EnvironmentSource, string>> = {
-  call: 'The environment is read from each call: the plugin derives it from what the call names, whatever label the resource carries. A permission tied to an environment is held once per environment, and a call counts against the one it touches.',
-  'resource-label':
-    'The environment is the label the owner of the account puts on each resource. A permission tied to an environment is held once per label, and is refused on a resource that has no label or a label the permission does not list.',
-  none: 'No permission of this service depends on an environment: each is held once, whatever the resource.',
-};
-
 export const MODEL_SENTENCE =
   'The things that exist at the service and how they nest. Every permission is written over these; a resource of an account is one of them, named by its ref.';
 
@@ -192,13 +181,16 @@ export interface ModelView {
   readonly account: string | null;
   /** The summary's resource sentences. */
   readonly resource: string | null;
-  /** The summary's sentences about the environment. */
-  readonly environmentNotes: readonly string[];
-  readonly environmentRule: string;
-  readonly envs: readonly string[];
+  /** The summary's sentences about the labels. */
+  readonly labelNotes: readonly string[];
+  readonly labelRule: string;
+  /** The labels the catalog names, each with what it is ("the environment production", "anyone not labelled"). */
+  readonly named: readonly { readonly label: string; readonly words: string }[];
+  /** The service labels, tagged on the entities that carry them. */
+  readonly tags: readonly string[];
   readonly carriers: readonly string[];
-  /** The model marks a carrier but no catalog entry names an environment (GitHub's branch). */
-  readonly envInModelOnly: boolean;
+  /** The model marks a carrier but no catalog entry names a label of it (GitHub's branch). */
+  readonly labelsInModelOnly: boolean;
   /** Some entity is touched by no tool: the legend says what dashed means. */
   readonly someUntouched: boolean;
 }
@@ -210,25 +202,25 @@ export function isResourceEntity(name: string, grantLevels: PluginInfo['grantLev
 
 /**
  * The plugin's summary cut in three: the account (its first clause), the
- * environment (the sentences that name it) and the resource (the rest).
+ * labels (the sentences that name the service's environment) and the resource (the rest).
  */
 export function summaryParts(summary: string | null): {
   account: string | null;
   resource: string | null;
-  environment: string[];
+  labels: string[];
 } {
-  if (!summary) return { account: null, resource: null, environment: [] };
+  if (!summary) return { account: null, resource: null, labels: [] };
   const sentences = summary.trim().split(/(?<=[.!?])\s+(?=[A-Z`(])/);
   const [first = '', ...others] = sentences;
   const cut = first.indexOf('; ');
   const account = sentence(cut < 0 ? first : first.slice(0, cut));
   const rest = [...(cut < 0 ? [] : [capitalise(sentence(first.slice(cut + 2)))]), ...others];
-  const environment = rest.filter((s) => /environment/i.test(s));
+  const labels = rest.filter((s) => /environment/i.test(s));
   const resource = rest.filter((s) => !/environment/i.test(s));
   return {
     account,
     resource: resource.length > 0 ? resource.join(' ') : null,
-    environment,
+    labels,
   };
 }
 
@@ -258,7 +250,16 @@ export function modelOf(plugin: PluginInfo): ModelView {
   }));
   const things = plugin.dataModel.planes.reduce((n, p) => n + p.entities.length, 0);
   const parts = summaryParts(plugin.summary);
-  const env = plugin.environment;
+  const labels = plugin.labels;
+  const named = [
+    ...labels.serviceLabels,
+    ...(labels.source === 'owner'
+      ? [...new Set(plugin.risks.flatMap((r) => r.labelVariants.map((v) => v.label)))]
+      : []),
+  ];
+  const wordsOf = new Map(
+    plugin.risks.flatMap((r) => r.labelVariants.map((v) => [v.label, v.words])),
+  );
   return {
     counts: `${plural(planes.length, 'plane', 'planes')}, ${plural(things, 'thing', 'things')}.`,
     planes,
@@ -267,11 +268,12 @@ export function modelOf(plugin: PluginInfo): ModelView {
       .join('; ')}`,
     account: parts.account,
     resource: parts.resource,
-    environmentNotes: parts.environment,
-    environmentRule: ENVIRONMENT_RULES[env.source],
-    envs: env.envs,
-    carriers: env.carriers,
-    envInModelOnly: env.source === 'none' && env.carriers.length > 0,
+    labelNotes: parts.labels,
+    labelRule: labelRuleOf(labels),
+    named: [...new Set(named)].map((label) => ({ label, words: wordsOf.get(label) ?? label })),
+    tags: labels.serviceLabels,
+    carriers: labels.carriers,
+    labelsInModelOnly: labels.source === 'none' && labels.carriers.length > 0,
     someUntouched: plugin.dataModel.planes.some((p) => p.entities.some((e) => !e.touched)),
   };
 }
@@ -294,9 +296,6 @@ export function macroActionsTitle(plugin: PluginInfo): string {
 /** The rows of the map, worst first. */
 export const MAP_ROWS: readonly Row[] = [4, 3, 2, 1];
 
-/** The most environments the map's toggle draws (its CSS is written for this many). */
-export const ENV_TOGGLE_MAX = 6;
-
 /** A gate in one short word, in a cell of the map; the legend gives the gateway's words beside it. */
 export const GATE_SHORT: Readonly<Record<GateWord, string>> = {
   free: 'yes',
@@ -304,14 +303,14 @@ export const GATE_SHORT: Readonly<Record<GateWord, string>> = {
   off: 'no',
 };
 
-/** What a trust level does with a permission in one environment (or in all, `env: null`). */
+/** What a trust level does with a permission under one service label (or under all, `env: null`). */
 export interface CellValue {
   readonly level: TrustLevel;
   readonly env: string | null;
   readonly gate: GateWord;
   /** Calls a day; `null` when not included. */
   readonly quota: number | null;
-  /** The catalog does not accept the permission on this environment. */
+  /** The catalog does not accept the permission under this service label. */
   readonly never: boolean;
 }
 
@@ -326,7 +325,7 @@ export function cellWords(value: CellValue): string {
   return `${GATE_SHORT[value.gate]}${cellSuffix(value)}`;
 }
 
-/** A permission in one cell of the map: one row, for some environments or all. */
+/** A permission in one cell of the map: one row, for some service labels or all. */
 export interface MapChip {
   readonly riskId: string;
   readonly label: string;
@@ -335,11 +334,11 @@ export interface MapChip {
   readonly row: Row;
   /** The branch of the tree that put it in its row; `null` in the harmless row. */
   readonly rowReason: Reason | null;
-  /** The environments this chip is drawn in; `null`: in every one (or there is no toggle). */
+  /** The service labels this chip is drawn in; `null`: in every one (or there is no toggle). */
   readonly envs: readonly string[] | null;
-  /** The catalog does not accept it on these environments: dashed. */
+  /** The catalog does not accept it under these service labels: dashed. */
   readonly refused: boolean;
-  /** One per trust level, and per environment of the chip when it is environment-scoped. */
+  /** One per trust level, and per service label of the chip when it is held per label. */
   readonly values: readonly CellValue[];
 }
 
@@ -365,25 +364,16 @@ export interface MapView {
     readonly description: string;
   }[];
   readonly rows: readonly MapRowView[];
-  /** The environments of the toggle, the catalog's last-named (its production) first; empty: no toggle. */
+  /** The service labels of the toggle, the catalog's last-named (its production) first; empty: no toggle. */
   readonly envs: readonly string[];
-  /** The intro, cut where the page names the chosen environment ("For the chosen trust level[ and environment (…)]"). */
+  /** The service's word for them, the toggle's legend ("environment", "mode"). */
+  readonly toggleWord: string;
+  /** The intro, cut where the page names the chosen service label ("For the chosen trust level[ and environment (…)]"). */
   readonly introLead: string;
   readonly introTail: string;
   readonly sums: readonly MapSum[];
-  /** What changes from one environment to another, when there is a toggle. */
+  /** What changes from one service label to another, and what a label of the owner moves. */
   readonly notes: readonly string[];
-}
-
-/**
- * The environments of the map's toggle: only when the data model carries an
- * environment and the catalog names some; in the reverse of the order the
- * catalog first names them, so its production comes first.
- */
-export function toggleEnvsOf(plugin: PluginInfo): string[] {
-  const { envs, carriers } = plugin.environment;
-  if (carriers.length === 0 || envs.length === 0) return [];
-  return [...envs].reverse();
 }
 
 function levelValues(levels: LevelBudgets, env: string | null): CellValue[] {
@@ -404,9 +394,9 @@ function neverValues(env: string): CellValue[] {
 }
 
 /**
- * The chips of one entry: one when it is not environment-scoped (or there is no
- * toggle), else one per row and reason its environments land in — an
- * environment the catalog does not accept lands in the permission's own row, dashed.
+ * The chips of one entry: one when it is not held per service label (or there is no
+ * toggle), else one per row and reason its labels land in — a label the catalog
+ * does not accept lands in the permission's own row, dashed.
  */
 function chipsOf(entry: MacroActionEntryInfo, risk: RiskInfo, envs: readonly string[]): MapChip[] {
   const base = { riskId: risk.id, label: risk.label, reason: risk.reason };
@@ -428,8 +418,8 @@ function chipsOf(entry: MacroActionEntryInfo, risk: RiskInfo, envs: readonly str
   >();
   for (const env of envs) {
     const accepted = risk.acceptableInEnvs.includes(env);
-    const variant = risk.envVariants.find((v) => v.env === env);
-    const levels = entry.envLevels.find((l) => l.env === env)?.levels;
+    const variant = risk.labelVariants.find((v) => v.label === env);
+    const levels = entry.labelLevels.find((l) => l.label === env)?.levels;
     const row = accepted && variant ? variant.row : risk.row;
     const rowReason = accepted && variant ? variant.rowReason : risk.rowReason;
     const refused = !accepted || levels === undefined;
@@ -458,7 +448,8 @@ function sumText(level: TrustLevel, env: string | null, counts: Record<GateWord,
 
 export function mapOf(plugin: PluginInfo): MapView {
   const risks = new Map(plugin.risks.map((r) => [r.id, r]));
-  const envs = toggleEnvsOf(plugin);
+  const envs = toggleLabelsOf(plugin);
+  const word = plugin.labels.serviceWord?.one ?? 'service label';
   // Each permission once, at its first macro-action: what the sums and notes count.
   const firstChips = new Map<string, MapChip[]>();
   const chipsByColumn = plugin.macroActions.map((action) =>
@@ -490,35 +481,7 @@ export function mapOf(plugin: PluginInfo): MapView {
     }
   }
 
-  const notes: string[] = [];
-  if (envs.length > 0) {
-    const distinct = [...firstChips.values()].map((chips) => chips[0]!);
-    const held = distinct.filter((c) => risks.get(c.riskId)?.acceptableInEnvs !== null);
-    const once = distinct.filter((c) => risks.get(c.riskId)?.acceptableInEnvs === null);
-    if (held.length > 0 && held.length <= once.length) {
-      notes.push(`Held once per environment: ${held.map((c) => c.label).join('; ')}.`);
-    } else if (once.length > 0) {
-      notes.push(
-        `Held once, whatever the ${plugin.grantWord.one}: ${once.map((c) => c.label).join('; ')}. Every other permission is held once per environment.`,
-      );
-    }
-    for (const env of envs) {
-      const refused = held.filter((c) => !risks.get(c.riskId)!.acceptableInEnvs!.includes(env));
-      if (refused.length > 0) {
-        notes.push(`Not accepted on ${env}: ${refused.map((c) => c.label).join('; ')}.`);
-      }
-    }
-    for (const env of envs) {
-      const moved = held.filter((c) => {
-        const risk = risks.get(c.riskId)!;
-        const variant = risk.envVariants.find((v) => v.env === env);
-        return variant !== undefined && variant.acceptable && variant.row !== risk.row;
-      });
-      if (moved.length > 0) {
-        notes.push(`In another row on ${env}: ${moved.map((c) => c.label).join('; ')}.`);
-      }
-    }
-  }
+  const notes = mapLabelNotes(plugin, firstChips, envs);
 
   const permissions = firstChips.size;
   return {
@@ -529,7 +492,8 @@ export function mapOf(plugin: PluginInfo): MapView {
     })),
     rows,
     envs,
-    introLead: `${plural(permissions, 'permission', 'permissions')} of ${plural(plugin.macroActions.length, 'macro-action', 'macro-actions')}, in the four rows of the tree. For the chosen trust level${envs.length > 0 ? ' and environment' : ''}`,
+    toggleWord: word,
+    introLead: `${plural(permissions, 'permission', 'permissions')} of ${plural(plugin.macroActions.length, 'macro-action', 'macro-actions')}, in the four rows of the tree. For the chosen trust level${envs.length > 0 ? ` and ${word}` : ''}`,
     introTail: `, each cell gives ${GATE_SHORT.free}, ${GATE_SHORT.ask} or ${GATE_SHORT.off}, and the quota a day.`,
     sums,
     notes,

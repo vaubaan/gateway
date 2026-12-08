@@ -8,7 +8,7 @@
  * **The authority** on an account is the `authority` list of its issuance
  * context — the full catalog, for an owner as for someone it is shared with
  * (ADR a-share-gives-the-whole-connection) — together with whether its
- * env-qualified ids can be touched at all with the resources the account has.
+ * label-qualified ids can be touched at all with the items the account has.
  *
  * A mission's state is the mission service's: `orphaned` is derived there
  * from the creator's current authority at every read (spec §2.3), with the
@@ -16,7 +16,7 @@
  *
  * **No mission rule is restated here.** What a macro-action yields at a trust level
  * on an account is `expandMacroAction`, what the built-in `everything-i-hold`
- * writes out is `everythingIHold`, whether an env-qualified id can be reached is
+ * writes out is `everythingIHold`, whether a label-qualified id can be reached is
  * `isResolvable`, whether an orphaned mission can serve again is
  * `explainOrphan` — the functions the interface and the preview use, so the
  * agent's tools and the web pages cannot answer differently.
@@ -59,24 +59,24 @@ import type { ServiceCatalog } from './ports';
 export interface ResourceView {
   readonly ref: string;
   readonly display_name: string;
-  /** The service label the discovery gave it (Supabase `preview`); `null` when none. */
-  readonly env: string | null;
+  /** The service label the discovery gave it (Stripe `live`, Supabase `preview`); `null` when none. */
+  readonly service_label: string | null;
   /** Every label it carries now, by name: what a mission holding one of them reaches. */
   readonly labels: readonly string[];
   /** Hidden by the owner: left out of `{ scope: 'all' }`, still selectable by ref. */
   readonly hidden: boolean;
 }
 
-export interface EnvUsabilityView {
-  /** The service reads the environment from the call itself: no label is needed. */
-  readonly derives_env: boolean;
-  /** Environments at least one resource of the account is labelled with. */
-  readonly labelled_envs: readonly string[];
-  /** Resources with no label: an env-qualified risk is refused on them at call time. */
-  readonly unlabelled_resources: readonly string[];
-  /** Env-qualified ids of the authority a mission can actually reach here. */
+export interface QualifiedRisksView {
+  /** The service label is read on each call (Vercel's environments): no item needs to carry it. */
+  readonly read_on_call: boolean;
+  /** Service labels at least one item of the account carries. */
+  readonly service_labels: readonly string[];
+  /** Items with no service label: a label-qualified risk is refused on them at call time. */
+  readonly without_service_label: readonly string[];
+  /** Label-qualified ids of the authority a mission can actually reach here. */
   readonly usable_risk_ids: readonly RiskId[];
-  /** Env-qualified ids of the authority whose environment no resource carries: a draft naming one is refused. */
+  /** Label-qualified ids of the authority whose label no item carries: a draft naming one is refused. */
   readonly unusable_risk_ids: readonly RiskId[];
 }
 
@@ -130,7 +130,7 @@ export interface AccountView {
   readonly labels: IssuanceAccount['labels'];
   /** Its "Never in the same mission" rules: a draft holding two of their labels is refused. */
   readonly rules: readonly { readonly labels: readonly string[]; readonly sentence: string }[];
-  readonly env_qualified_risks: EnvUsabilityView;
+  readonly qualified_risks: QualifiedRisksView;
   /** What the user may tick here, catalog order, "Anything else" last. */
   readonly macro_actions: readonly MacroActionSummaryView[];
   readonly everything_i_hold: EverythingSummaryView;
@@ -175,19 +175,19 @@ function everythingOf(account: IssuanceAccount) {
   return everythingIHold(account, defaultResources(account));
 }
 
-function envUsability(account: IssuanceAccount): EnvUsabilityView {
+function qualifiedRisks(account: IssuanceAccount): QualifiedRisksView {
   const resources = selectable(account);
   const labelled = [...new Set(resources.flatMap((r) => (r.env === null ? [] : [r.env])))];
   const held = new Set(account.authority);
-  const envQualified = account.risks.filter((r) => r.env !== null && held.has(r.risk_id));
-  const reachable = (risk: (typeof envQualified)[number]): boolean =>
+  const qualified = account.risks.filter((r) => r.env !== null && held.has(r.risk_id));
+  const reachable = (risk: (typeof qualified)[number]): boolean =>
     isResolvable(risk, account, resources);
   return {
-    derives_env: account.derives_env,
-    labelled_envs: labelled,
-    unlabelled_resources: resources.filter((r) => r.env === null).map((r) => r.ref),
-    usable_risk_ids: envQualified.filter(reachable).map((r) => r.risk_id),
-    unusable_risk_ids: envQualified.filter((r) => !reachable(r)).map((r) => r.risk_id),
+    read_on_call: account.label_on_call,
+    service_labels: labelled,
+    without_service_label: resources.filter((r) => r.env === null).map((r) => r.ref),
+    usable_risk_ids: qualified.filter(reachable).map((r) => r.risk_id),
+    unusable_risk_ids: qualified.filter((r) => !reachable(r)).map((r) => r.risk_id),
   };
 }
 
@@ -205,7 +205,7 @@ export function accountView(account: IssuanceAccount): AccountView {
     resources: selectable(account).map((r) => ({
       ref: r.ref,
       display_name: r.display_name,
-      env: r.env,
+      service_label: r.env,
       labels: r.labels,
       hidden: r.hidden,
     })),
@@ -214,7 +214,7 @@ export function accountView(account: IssuanceAccount): AccountView {
       labels: rule.labels,
       sentence: ruleSentence(rule.labels, account.labels),
     })),
-    env_qualified_risks: envUsability(account),
+    qualified_risks: qualifiedRisks(account),
     macro_actions: account.macro_actions.map((action) => macroActionSummary(account, action)),
     everything_i_hold: (() => {
       const everything = everythingOf(account);
@@ -233,8 +233,8 @@ export function accountView(account: IssuanceAccount): AccountView {
 
 export interface CatalogRiskView {
   readonly risk_id: RiskId;
-  /** The environment the id is qualified with; `null` for an account-scoped risk. */
-  readonly env: string | null;
+  /** The label the id is qualified with (`prod`, `partners`, `unlabelled`); `null` for an account-scoped risk. */
+  readonly qualifier: string | null;
   readonly label: string;
   readonly reason: string;
   /**
@@ -258,11 +258,12 @@ export interface CatalogRiskView {
 export interface CatalogView {
   readonly service: string;
   readonly service_label: string;
-  readonly derives_env: boolean;
+  /** The service label is read on each call (Vercel's environments), not off the items. */
+  readonly label_read_on_call: boolean;
   /** The account the `in_my_authority` flags are about; `null` when none was named. */
   readonly account_id: string | null;
   readonly risks: readonly CatalogRiskView[];
-  /** The macro-actions, each risk with its base budget (unqualified ids: one line per environment reached). */
+  /** The macro-actions, each risk with its base budget (unqualified ids: one line per label reached). */
   readonly macro_actions: readonly CatalogMacroActionView[];
   /** Per trust level: the gate of each row (`null`: not accepted) and the factor on the base budget. */
   readonly trust_levels: Readonly<Record<TrustLevel, TrustLevelRuleView>>;
@@ -306,11 +307,11 @@ export function catalogView(catalog: ServiceCatalog, account: IssuanceAccount | 
   return {
     service: catalog.service,
     service_label: catalog.service_label,
-    derives_env: catalog.derives_env,
+    label_read_on_call: catalog.label_on_call,
     account_id: account?.id ?? null,
     risks: catalog.risks.map((risk) => ({
       risk_id: risk.risk_id,
-      env: risk.env,
+      qualifier: risk.env,
       label: risk.label,
       reason: risk.reason,
       row: risk.row,
@@ -387,7 +388,7 @@ export interface LostAccountView {
 
 export interface MissionPolicyView {
   readonly risk_id: RiskId;
-  /** The resource set of its account the line belongs to (risk model §4.7). */
+  /** The holding of its account the line belongs to (risk model §4.7). */
   readonly holding_id: string;
   readonly quota: number;
   readonly rate_limit: { readonly max: number; readonly window_seconds: number };
@@ -564,13 +565,16 @@ export interface MissionDetailView extends MissionView {
     /** When discovery last ran on the account; `null` when never. */
     readonly last_checked_at: string | null;
     /** The resources the mission reaches now: its lists, less what discovery no longer finds. */
-    readonly resources: readonly { readonly ref: string; readonly env: string | null }[];
+    readonly resources: readonly { readonly ref: string; readonly service_label: string | null }[];
     /** Present when the account has several holdings (risk model §4.7). */
     readonly holdings?: readonly {
       readonly holding_id: string;
       readonly position: number;
       readonly label: string | null;
-      readonly resources: readonly { readonly ref: string; readonly env: string | null }[];
+      readonly resources: readonly {
+        readonly ref: string;
+        readonly service_label: string | null;
+      }[];
     }[];
   }[];
   /** Risk labels, and until when a gated risk was opened by the creator for the period. */
@@ -596,14 +600,14 @@ export function missionDetailView(
       status: c.status,
       labels: c.labels,
       last_checked_at: c.last_checked_at,
-      resources: c.resources.map((r) => ({ ref: r.ref, env: r.env })),
+      resources: c.resources.map((r) => ({ ref: r.ref, service_label: r.env })),
       ...(c.holdings.length > 1
         ? {
             holdings: c.holdings.map((set) => ({
               holding_id: set.id,
               position: set.position,
               label: set.label,
-              resources: set.resources.map((r) => ({ ref: r.ref, env: r.env })),
+              resources: set.resources.map((r) => ({ ref: r.ref, service_label: r.env })),
             })),
           }
         : {}),
@@ -652,7 +656,7 @@ export interface PreviewView {
     readonly display_name: string;
     /** The labels its holdings would hold now and later, by name. */
     readonly labels: readonly string[];
-    readonly resources: readonly { readonly ref: string; readonly env: string | null }[];
+    readonly resources: readonly { readonly ref: string; readonly service_label: string | null }[];
     /** The built-in everything-i-hold wrote this account's lines. */
     readonly everything_i_hold: boolean;
     readonly passes: MissionPreview['policy'];
@@ -664,9 +668,9 @@ export interface PreviewView {
     /** The trust levels kept with the mission: the ones naming a macro-action of the account. */
     readonly trust_levels: MissionPreview['accounts'][number]['trust_levels'];
     /**
-     * Present when the draft gives the account several resource sets (risk model
-     * §4.7): what each set yields, in order. The account's own fields are then the
-     * sets' together.
+     * Present when the draft gives the account several holdings (risk model
+     * §4.7): what each yields, in order. The account's own fields are then the
+     * holdings' together.
      */
     readonly holdings?: readonly PreviewSetView[];
   }[];
@@ -676,12 +680,12 @@ export interface PreviewView {
   readonly summary: MissionPreview['summary'];
 }
 
-/** What one resource set of a draft account yields, as the door answers it. */
+/** What one holding of a draft account yields, as the door answers it. */
 export interface PreviewSetView {
   readonly index: number;
   /** The label it would hold now and later; `null` for none. */
   readonly label: string | null;
-  readonly resources: readonly { readonly ref: string; readonly env: string | null }[];
+  readonly resources: readonly { readonly ref: string; readonly service_label: string | null }[];
   readonly everything_i_hold: boolean;
   readonly passes: MissionPreview['policy'];
   readonly exceeds: readonly RiskId[];
@@ -702,7 +706,7 @@ export function previewView(preview: MissionPreview): PreviewView {
       service: c.service,
       display_name: c.display_name,
       labels: c.labels,
-      resources: c.resources.map((r) => ({ ref: r.ref, env: r.env })),
+      resources: c.resources.map((r) => ({ ref: r.ref, service_label: r.env })),
       everything_i_hold: c.everything_i_hold,
       passes: c.passes,
       exceeds: c.exceeds,
@@ -716,7 +720,7 @@ export function previewView(preview: MissionPreview): PreviewView {
             holdings: c.holdings.map((set) => ({
               index: set.index,
               label: set.label,
-              resources: set.resources.map((r) => ({ ref: r.ref, env: r.env })),
+              resources: set.resources.map((r) => ({ ref: r.ref, service_label: r.env })),
               everything_i_hold: set.everything_i_hold,
               passes: set.passes,
               exceeds: set.exceeds,

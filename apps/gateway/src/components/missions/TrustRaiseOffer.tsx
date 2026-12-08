@@ -2,7 +2,7 @@
 
 /**
  * One trust-raise proposal (risk model §4.7): after enough approvals granted on one
- * macro-action of one resource set, with no refusal since its trust level last changed,
+ * macro-action of one holding, with no refusal since its trust level last changed,
  * the creator is offered to raise it by one. "Raise" opens the ordinary edit at the new
  * level; "Not now" hides the offer until as many approvals again. Nothing is raised here.
  */

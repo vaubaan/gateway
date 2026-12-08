@@ -83,7 +83,7 @@ export interface RecordCallInput {
   readonly args: unknown;
   readonly risks_touched: readonly RiskId[];
   /**
-   * The resource sets the risk stage judged the call against (risk model §4.7): every
+   * The holdings the risk stage judged the call against (risk model §4.7): every
    * touched risk is checked and charged in each. Absent (a caller outside the
    * pipeline): every set whose policy names a touched risk. Empty: a broken risk stage,
    * refused.
@@ -656,7 +656,7 @@ function setsOf(
   const sets = [...new Set(named)];
   if (sets.length === 0) {
     throw new BudgetInvariantError(
-      'a call reached the budget without the resource sets it was judged against',
+      'a call reached the budget without the holdings it was judged against',
     );
   }
   return sets;
