@@ -175,6 +175,14 @@ owner doing anything:
    previous image on the copy the upgrade left in `pre-migration/` beside the store
    (`restore.mjs <copy> --force`, handbook [store](../handbook/store.md)).
 
+#### The hosted console pins each release from it
+
+vaubaan/cloud pins a gateway release by itself: it polls `vaubaan.com/versions.json`, and for a
+new `gateway.latest` `X` it takes the image tagged exactly `X` on GHCR only once that image's
+build-provenance attestation names the signer workflow `.github/workflows/release.yml` and the
+source ref `refs/tags/vX`. Renaming or moving `release.yml`, dropping the attestation, or changing
+the `vX` tag or the `X` image tag breaks the console's pin: tell cloud before such a change.
+
 #### On a private repository
 
 - No arm runner nor artifact attestation on this plan: a release ships `linux/amd64` only,

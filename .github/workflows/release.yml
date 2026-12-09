@@ -1,5 +1,7 @@
 name: release
 
+# vaubaan/cloud pins releases by this file's path, its attestation and the vX / X tags: tell it before changing them (coding-workflow.md, "Release").
+
 # Publishes a release of the gateway. Policy and procedure:
 # docs/workflow/coding-workflow.md ("Release"); decision: the amendment "Release"
 # of docs/decisions/repository-layout-and-contribution-workflow.md.
