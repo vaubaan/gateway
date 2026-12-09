@@ -1,9 +1,9 @@
 {
   "totals": {
-    "services": 27,
-    "planes": 35,
-    "permissions": 324,
-    "macroActions": 108
+    "services": 28,
+    "planes": 36,
+    "permissions": 332,
+    "macroActions": 112
   },
   "services": {
     "github": {

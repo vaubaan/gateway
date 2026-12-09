@@ -44,8 +44,9 @@ request: the agent that writes the change checks these rules itself, then merges
   dynamic code, `child_process` only in allowed modules, encryption only in the crypto module, no
   weak hash, no secret-bearing value logged, no TLS verification off, no plugin `fetch` without a
   redirect policy. The encryption rule covers the gateway's own encryption of stored data; a
-  plugin sealing a value with its service's public key (the GitHub plugin's `secrets-seal.ts`,
-  libsodium's sealed box for an Actions secret) is the service's protocol, not that.
+  plugin sealing a value with its service's public key (the GitHub plugin's `secrets-seal.ts`
+  and the GitHub Organization plugin's `seal.ts`, libsodium's sealed box for an Actions secret)
+  is the service's protocol, not that.
 - **Supply chain** — `scripts/audit-gate.mjs` (npm audit against the reviewed allowlist),
   `scripts/lockfile-gate.mjs` (every entry from the npm registry with a sha512 integrity),
   actionlint on the workflows, shellcheck on every `*.sh` and git hook.

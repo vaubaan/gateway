@@ -1,0 +1,32 @@
+/**
+ * Identity of the `github-org` service — the one place its ids are written.
+ * Everything else (the plugin id, the data-model service, the tool names, the
+ * resources discovery returns, the credential fields) is derived from here.
+ *
+ * ADR : github-projects-is-its-own-plugin (amendment 2026-12-08, an
+ *       organization's Actions secrets and variables).
+ */
+
+import { toolPrefixFor } from '@vaubaan/plugin-sdk';
+
+/** The service id. Tool prefix : `github_org__`. */
+export const SERVICE_ID = 'github-org';
+
+const prefix = toolPrefixFor(SERVICE_ID);
+
+/** The MCP tool names. Declared in `tools.ts`, read in `call.ts`, dispatched in `execute.ts`. */
+export const TOOL = {
+  listSecrets: `${prefix}list_secrets`,
+  listSecretRepositories: `${prefix}list_secret_repositories`,
+  setSecret: `${prefix}set_secret`,
+  setSecretRepositories: `${prefix}set_secret_repositories`,
+  deleteSecret: `${prefix}delete_secret`,
+  listVariables: `${prefix}list_variables`,
+  getVariable: `${prefix}get_variable`,
+  listVariableRepositories: `${prefix}list_variable_repositories`,
+  setVariable: `${prefix}set_variable`,
+  setVariableRepositories: `${prefix}set_variable_repositories`,
+  deleteVariable: `${prefix}delete_variable`,
+} as const;
+
+export type GithubOrgTool = (typeof TOOL)[keyof typeof TOOL];

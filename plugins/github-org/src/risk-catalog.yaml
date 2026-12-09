@@ -1,0 +1,196 @@
+# Risk catalog of the `github-org` service.
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (schema), §4.6 (macro-actions), §7.2bis (an
+# organization's secrets and variables). Handbook : docs/handbook/services/github-org.md.
+#
+# 8 risks + 1 fallback (`github-org.uncategorized-write`). Writing a value, deleting it and
+# choosing which repositories read it are separate decisions ; naming the repositories a
+# secret reaches and widening it to every (private) repository are two. A `set_*` that
+# gives a visibility touches both its write and its reach.
+#
+# Adding a risk : append an entry, bump `catalog_version`, update `catalog_date`.
+# Renaming or removing a risk : forbidden — `deprecated: true` + `replaced_by`.
+service: github-org
+catalog_version: 1
+catalog_date: 2026-12-08
+
+risks:
+  - id: github-org.read
+    label: 'Read secret names, variables, and which repositories read them'
+    reason: >-
+      Nothing is modified. GitHub returns no secret's value, only names, reach and
+      dates; variables are read with their values, which are not secrets, and the names
+      of the repositories that read them show.
+    matches:
+      - 'github-org.actions[**].secret[**].R'
+      - 'github-org.actions[**].variable[**].R'
+    vector:
+      reversibility: reversible
+      blast: single
+      data: data
+      cost: free
+      visibility: internal
+
+  - id: github-org.secret-write
+    label: 'Set an organization secret'
+    reason: >-
+      Every repository that reads it gets the new value at its next run. GitHub keeps no
+      former value: undoing means setting it again from its source.
+    matches: 'github-org.actions[**].secret[**].set.W'
+    vector:
+      reversibility: costly
+      blast: account
+      data: secret
+      cost: free
+      visibility: team
+  - id: github-org.secret-delete
+    label: 'Delete an organization secret'
+    reason: >-
+      Runs that read it get an empty string until it is set again from its source;
+      GitHub keeps no copy.
+    matches: 'github-org.actions[**].secret[**].delete.W'
+    vector:
+      reversibility: costly
+      blast: account
+      data: secret
+      cost: free
+      visibility: team
+  - id: github-org.variable-write
+    label: 'Set an organization variable'
+    reason: >-
+      A region, a target or a flag every workflow that reads it obeys; the former value
+      is gone unless read first.
+    matches: 'github-org.actions[**].variable[**].set.W'
+    vector:
+      reversibility: costly
+      blast: account
+      data: data
+      cost: free
+      visibility: team
+  - id: github-org.variable-delete
+    label: 'Delete an organization variable'
+    reason: >-
+      Workflows that read it get an empty string; GitHub keeps no copy.
+    matches: 'github-org.actions[**].variable[**].delete.W'
+    vector:
+      reversibility: costly
+      blast: account
+      data: data
+      cost: free
+      visibility: team
+
+  - id: github-org.secret-reach
+    label: 'Name the repositories that read an organization secret'
+    reason: >-
+      A repository added reads the secret in any of its workflows, on any branch someone
+      can push to; taking it off again does not un-read it, so the repair is a new value
+      at its source.
+    matches: 'github-org.actions[**].secret[**].access[selected].W'
+    vector:
+      reversibility: costly
+      blast: single
+      data: secret
+      cost: free
+      visibility: team
+  - id: github-org.secret-reach-wide
+    label: 'Let every repository, or every private one, read an organization secret'
+    reason: >-
+      Every repository of the organization, or every private one, those to come
+      included, reads it: one weak workflow anywhere leaks it, and the repair is a new
+      value at its source. Kept apart so a mission can name repositories without ever
+      widening.
+    matches:
+      - 'github-org.actions[**].secret[**].access[all].W'
+      - 'github-org.actions[**].secret[**].access[private].W'
+    vector:
+      reversibility: costly
+      blast: account
+      data: secret
+      cost: free
+      visibility: team
+  - id: github-org.variable-reach
+    label: 'Choose which repositories read an organization variable'
+    reason: >-
+      Changes which repositories' workflows see a value; nothing secret, and set back in
+      one call.
+    matches: 'github-org.actions[**].variable[**].access[**].W'
+    vector:
+      reversibility: reversible
+      blast: account
+      data: data
+      cost: free
+      visibility: team
+
+  # Fallback — touched only by a write no entry above covers ; in no macro-action.
+  - id: github-org.uncategorized-write
+    label: 'Uncategorized write'
+    reason: >-
+      Catch-all for writes without a dedicated entry. A mission creator who includes it
+      allows the writes this catalog has not reviewed.
+    matches: 'github-org.**.W'
+    fallback: true
+    vector:
+      reversibility: costly
+      blast: env
+      data: data
+      cost: moderate
+      visibility: internal
+
+macro_actions:
+  - id: read
+    label: 'Read'
+    description: 'Read secret names, variables, and which repositories read them.'
+    narrative: >-
+      Reading what the organization's workflows run with: the names of its secrets (GitHub
+      never returns a value), its variables with their values, and which repositories read
+      each. Nothing is modified.
+    entries:
+      - risk_id: github-org.read
+        quota: 1000
+        rate_limit: { max: 60, window_seconds: 60 }
+  - id: secrets
+    label: 'Secrets'
+    description: 'Set and delete organization secrets.'
+    narrative: >-
+      Rotating a token, adding the key a new deploy needs, removing one no workflow uses.
+      The value is sealed before it leaves the gateway and shown to no one. GitHub keeps no
+      former value, so setting and deleting are each a permission of their own.
+    entries:
+      - risk_id: github-org.secret-write
+        quota: 20
+        rate_limit: { max: 5, window_seconds: 60 }
+      - risk_id: github-org.secret-delete
+        quota: 5
+        rate_limit: { max: 2, window_seconds: 60 }
+  - id: variables
+    label: 'Variables'
+    description: 'Set and delete organization variables.'
+    narrative: >-
+      Changing a region, a target or a flag the organization's workflows read. Writing and
+      deleting are kept apart: a deleted variable reads as an empty string everywhere it
+      was used.
+    entries:
+      - risk_id: github-org.variable-write
+        quota: 50
+        rate_limit: { max: 10, window_seconds: 60 }
+      - risk_id: github-org.variable-delete
+        quota: 10
+        rate_limit: { max: 2, window_seconds: 60 }
+  - id: reach
+    label: 'Reach'
+    description: 'Choose which repositories read secrets and variables.'
+    narrative: >-
+      Who reads a secret is how it leaks, so it is kept apart from setting its value.
+      Naming the repositories that read a secret and widening it to every repository of
+      the organization are two permissions: a mission can do the first and never the
+      second.
+    entries:
+      - risk_id: github-org.secret-reach
+        quota: 20
+        rate_limit: { max: 5, window_seconds: 60 }
+      - risk_id: github-org.secret-reach-wide
+        quota: 5
+        rate_limit: { max: 1, window_seconds: 60 }
+      - risk_id: github-org.variable-reach
+        quota: 20
+        rate_limit: { max: 5, window_seconds: 60 }

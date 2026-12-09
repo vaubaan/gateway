@@ -1,0 +1,146 @@
+---
+title: GitHub Organization plugin
+tracks:
+  - plugins/github-org/src/
+  - plugins/github-org/README.md
+last_reviewed: 2026-12-08
+---
+
+# GitHub Organization plugin — handbook
+
+`@vaubaan/plugin-github-org`: one GitHub organization's Actions secrets and variables, and which
+of its repositories read each. One account is one organization (its top level,
+`organization acme`), opened by a fine-grained personal access token whose resource owner is the
+organization. Separate from the GitHub plugin, whose account is one repository
+([ADR](../../decisions/github-projects-is-its-own-plugin.md), amendment 2026-12-08). The rule is
+the risk model's [§7.2bis](../../spec/gateway-risk-model.md#72bis-acting-on-ci); rules common to
+every plugin: [services README](README.md).
+
+Written from GitHub's REST reference (docs.github.com, read 2026-12-08): "REST API endpoints for
+GitHub Actions Secrets" and "… Variables" (organization endpoints), "Permissions required for
+fine-grained personal access tokens", "Setting a personal access token policy for your
+organization". **No call was made against GitHub**: the plugin has not met a real token yet
+(Traps). Not in this plugin: GitHub Packages, which needs a classic token.
+
+## Start here
+
+- [`src/call.ts`](../../../plugins/github-org/src/call.ts) — `readOrgCall`, the one reader of
+  `classify` and `execute`: names, values, visibility, repositories, pages.
+- [`src/classify.ts`](../../../plugins/github-org/src/classify.ts) — what a checked call touches.
+- [`src/execute.ts`](../../../plugins/github-org/src/execute.ts) and
+  [`src/reach.ts`](../../../plugins/github-org/src/reach.ts) — requests, the reach kept or given,
+  discovery.
+- [`src/credential.ts`](../../../plugins/github-org/src/credential.ts) and
+  [`src/seal.ts`](../../../plugins/github-org/src/seal.ts) — the token check and the sealed box,
+  copies of the GitHub plugin's.
+
+## Data model and items
+
+One plane, `actions`: the organization's two stores, `actions[secrets]` and
+`actions[variables]` (the organization is the account, never on a path), then `secret[<NAME>]` or
+`variable[<NAME>]`, each `qualifiedBy` its store. Items are `secrets:DEPLOY_KEY` and
+`variables:REGION` (`qualifiedRef`): a secret and a variable may share a name, and the store keeps
+the two refs apart (an account's refs are unique). Virtual leaves: `set`, `delete`,
+`access[all|private|selected]`.
+
+A mission ticks names or the owner's labels (`pattern: { on: 'name' }`, `DEPLOY_*`, or by hand).
+A name made since the last discovery is checked by the host (`later-items.ts`): held when a label
+the mission holds now and later matches it, `resource-not-in-mission` otherwise. A listing names
+the store and no item (`actions[secrets].secret.R`): it passes when the mission holds an item of
+that store now. Suggested label `org-wide` on secrets, given by hand to those discovery marks
+`wide` (visibility `all` or `private`).
+
+## Tool → slice → risk
+
+`S` = `github-org.actions[secrets].secret`, `V` = `github-org.actions[variables].variable`.
+
+| Tool                         | Request                                                                        | Slice(s)                                                       | Risk                                  |
+| ---------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------- | ------------------------------------- |
+| `list_secrets`               | `GET …/secrets`                                                                | `S.R`                                                          | `read`                                |
+| `list_secret_repositories`   | `GET …/secrets/{n}/repositories`                                               | `S[n].R`                                                       | `read`                                |
+| `set_secret`                 | `GET …/secrets/{n}`, (`GET /repos/…`), `GET …/public-key`, `PUT …/secrets/{n}` | `S[n].set.W` (+ `S[n].access[v].W` when `visibility` is given) | `secret-write` (+ reach)              |
+| `set_secret_repositories`    | `GET …/secrets/{n}`, `GET /repos/…`, `PUT …/secrets/{n}/repositories`          | `S[n].access[selected].W`                                      | `secret-reach`                        |
+| `delete_secret`              | `DELETE …/secrets/{n}`                                                         | `S[n].delete.W`                                                | `secret-delete`                       |
+| `list_variables`             | `GET …/variables`                                                              | `V.R`                                                          | `read`                                |
+| `get_variable`               | `GET …/variables/{n}`                                                          | `V[n].R`                                                       | `read`                                |
+| `list_variable_repositories` | `GET …/variables/{n}/repositories`                                             | `V[n].R`                                                       | `read`                                |
+| `set_variable`               | `GET …/variables/{n}`, (`GET /repos/…`), `PATCH` or `POST`                     | `V[n].set.W` (+ `V[n].access[v].W`)                            | `variable-write` (+ `variable-reach`) |
+| `set_variable_repositories`  | `GET …/variables/{n}`, `GET /repos/…`, `PUT …/variables/{n}/repositories`      | `V[n].access[selected].W`                                      | `variable-reach`                      |
+| `delete_variable`            | `DELETE …/variables/{n}`                                                       | `V[n].delete.W`                                                | `variable-delete`                     |
+
+`…` is `/orgs/{org}/actions`. `access[selected]` → `secret-reach`, `access[all]` and
+`access[private]` → `secret-reach-wide`; any `access` of a variable → `variable-reach`.
+
+## Risk table
+
+| Risk                  | Row (reason)                   | Verb      | Quota / rate |
+| --------------------- | ------------------------------ | --------- | ------------ |
+| `read`                | 1 Harmless                     | Read      | 1000 / 60    |
+| `secret-write`        | 3 Repairable (costly-to-undo)  | Secrets   | 20 / 5       |
+| `secret-delete`       | 3 Repairable (costly-to-undo)  | Secrets   | 5 / 2        |
+| `variable-write`      | 3 Repairable (costly-to-undo)  | Variables | 50 / 10      |
+| `variable-delete`     | 3 Repairable (costly-to-undo)  | Variables | 10 / 2       |
+| `secret-reach`        | 3 Repairable (costly-to-undo)  | Reach     | 20 / 5       |
+| `secret-reach-wide`   | 3 Repairable (costly-to-undo)  | Reach     | 5 / 1        |
+| `variable-reach`      | 2 Worth a look (whole-account) | Reach     | 20 / 5       |
+| `uncategorized-write` | 3 (fallback)                   | —         | —            |
+
+No tool lands on the fallback.
+
+## Invariants
+
+- **A `set_*` that gives no `visibility` touches no reach** (supervisor decision 2026-12-08): an
+  existing secret keeps its own — the executor reads it and, when `selected`, the ids of the
+  repositories that read it (up to 1000), and sends them again, since GitHub's `PUT` always takes
+  a visibility; a new one is created `selected` with no repository. A variable is `PATCH`ed
+  without reach fields.
+- **Every read a write needs is made before it**: the secret or variable as it is, each named
+  repository (`GET /repos/{owner}/{name}`, its id, its owner checked to be the organization), the
+  public key. A decline (`Decline`, `upstream.ts`) sends nothing and says "Nothing was changed".
+- **A secret's value leaves only sealed** (`seal.ts`, libsodium-wrappers-sumo 0.8.4, pinned
+  exactly as in the GitHub plugin): it is no slice, `secretArguments` masks it in the approval
+  view, no answer or refusal quotes it; it stays in the audit's argument fingerprint (threat model
+  A9).
+- **Repositories** are `owner/name`; the owner is checked against the organization by the reader
+  at `classify` (the account's public `organization` field) and at `execute` (its credential),
+  then against GitHub's answer. `set_*_repositories` sends the whole list and is declined on one
+  read by `all` or `private`: to name repositories, `set_*` with `visibility: 'selected'`.
+- **Names** are GitHub's grammar (the GitHub plugin's, copied), in capitals, `GITHUB_` refused.
+
+## Traps
+
+- **Not yet met a real token.** Three facts are the documentation's word only: that a token
+  waiting for an owner's approval answers 403 or 404 on `/orgs/{org}/actions/secrets` (GitHub
+  sends nothing that tells it from a missing permission or another resource owner, so the refusal
+  at paste names every cause, the approval first); that `PUT …/secrets/{name}` needs
+  `visibility` on an update; that the per-repository add/remove endpoints need a permission
+  GitHub's table does not name (not used: the whole-list `PUT` does the same).
+- **A label's pattern reaches both kinds**: the host matches a pattern on an item's name whatever
+  the label's level, so `DEPLOY_*` given at the secret level also reaches a variable
+  `DEPLOY_REGION`. Each act still needs its own risk (secret-write is not variable-write).
+- The organization's spelling at the account's top is GitHub's (`GET /orgs/{org}` at paste); the
+  stored field keeps what the person typed, compared case aside.
+
+## Outside the repo
+
+- **Fine-grained token** only (`github_pat_…`; a classic token is refused by the field pattern
+  and at paste). Resource owner: the organization. Repository access: All repositories, for
+  repository **Metadata: Read** only. Organization permissions: **Secrets: Read and write**,
+  **Variables: Read and write**. No Administration. Checked at paste: `GET /user` (login, expiry
+  header), `GET /orgs/{org}`, `GET …/actions/secrets?per_page=1`, `…/variables?per_page=1`.
+- **An owner of the organization may have to approve the token** (GitHub's default for
+  fine-grained tokens): Organization settings → Personal access tokens → Pending requests. Until
+  then the token reads public resources only, and the paste is refused with that sentence.
+- The token's user must hold an organization role that manages Actions secrets and variables
+  (an owner, or a custom role with those rights): GitHub's own check.
+- The gateway cannot change or revoke the token: delete it on GitHub's token page, or an owner
+  revokes it in the organization settings.
+
+## Debug
+
+- `… was refused by GitHub for a permission the account's token lacks` → add the permission the
+  sentence names to the same token at GitHub; no reconnection.
+- `repository 'acme/x' was not found in acme` → a typo, or the token's Repository access is not
+  All repositories (Metadata is read per repository).
+- `resource-not-in-mission` on a new name → no label the mission holds matches it: label it, or
+  run a discovery and tick it.

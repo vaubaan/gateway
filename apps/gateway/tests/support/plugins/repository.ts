@@ -14,6 +14,7 @@ import cloudflareDnsPlugin from '@vaubaan/plugin-cloudflare-dns';
 import context7Plugin from '@vaubaan/plugin-context7';
 import flyPlugin from '@vaubaan/plugin-fly';
 import githubPlugin from '@vaubaan/plugin-github';
+import githubOrgPlugin from '@vaubaan/plugin-github-org';
 import githubProjectsPlugin from '@vaubaan/plugin-github-projects';
 import gmailPlugin from '@vaubaan/plugin-gmail';
 import googleCalendarPlugin from '@vaubaan/plugin-google-calendar';
@@ -62,6 +63,7 @@ export const REPOSITORY_PLUGINS: readonly ServicePlugin[] = [
   muxPlugin,
   brevoPlugin,
   metaAdsPlugin,
+  githubOrgPlugin,
   vaubaanPlugin,
 ];
 

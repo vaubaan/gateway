@@ -47,35 +47,36 @@ read in `src/tools.ts`, `src/classify.ts` and `src/risk-catalog.yaml`. Model: sp
 
 ## Index
 
-| Plugin          | Handbook                                     | Credential | In one line                                                             |
-| --------------- | -------------------------------------------- | ---------- | ----------------------------------------------------------------------- |
-| Asana           | [`asana.md`](./asana.md)                     | `api-key`  | Personal access token; one resource per project, task proven in it.     |
-| Axonaut         | [`axonaut.md`](./axonaut.md)                 | `api-key`  | User API key; one resource, the account; flat records.                  |
-| Brevo           | [`brevo.md`](./brevo.md)                     | `api-key`  | Resend's recipient zones on Brevo; email only, campaigns to one list.   |
-| CalDAV Calendar | [`caldav.md`](./caldav.md)                   | `api-key`  | App password over Basic auth to any CalDAV server; not Google.          |
-| Cloudflare DNS  | [`cloudflare-dns.md`](./cloudflare-dns.md)   | `api-key`  | Zone-scoped token; critical-record overlay.                             |
-| Context7        | [`context7.md`](./context7.md)               | `api-key`  | Rewrap of mcp.context7.com; one resource per key.                       |
-| Fly.io          | [`fly.md`](./fly.md)                         | `api-key`  | Organization token; image guard, fresh snapshot, secrets masked.        |
-| GitHub          | [`github.md`](./github.md)                   | `api-key`  | Fine-grained token; also the agents' git remote.                        |
-| GitHub Projects | [`github-projects.md`](./github-projects.md) | `api-key`  | Fine-grained token; one organization project per account.               |
-| Gmail           | [`gmail.md`](./gmail.md)                     | `api-key`  | App password over IMAP; sends over SMTP.                                |
-| Google Calendar | [`google-calendar.md`](./google-calendar.md) | `oauth2`   | Calendar REST API v3; OAuth client held by a broker.                    |
-| Google Drive    | [`google-drive.md`](./google-drive.md)       | `oauth2`   | Drive API v3; list, search, read as text, upload, no share or delete.   |
-| Meta Ads        | [`meta-ads.md`](./meta-ads.md)               | `api-key`  | System User token; budget and bid ceilings set by the owner.            |
-| Miro            | [`miro.md`](./miro.md)                       | `oauth2`   | Rewrap of Miro's MCP; OAuth client registered by the gateway.           |
-| Mux             | [`mux.md`](./mux.md)                         | `api-key`  | Access token over one environment; stream keys withheld.                |
-| Notion          | [`notion.md`](./notion.md)                   | `oauth2`   | Rewrap of Notion's MCP as the person; one resource per teamspace.       |
-| OneDrive        | [`onedrive.md`](./onedrive.md)               | `oauth2`   | Graph `/me/drive`; list, search, read text, upload, no share or delete. |
-| Outlook         | [`outlook.md`](./outlook.md)                 | `oauth2`   | Mail and calendar over Microsoft Graph; OAuth client held by a broker.  |
-| PostHog         | [`posthog.md`](./posthog.md)                 | `api-key`  | Personal API key and region; one resource per project, REST not MCP.    |
-| Railway         | [`railway.md`](./railway.md)                 | `api-key`  | Workspace or account token; services bound to their project.            |
-| Resend          | [`resend.md`](./resend.md)                   | `api-key`  | Recipient zones from the domain resource.                               |
-| SSH             | [`ssh.md`](./ssh.md)                         | `ssh-key`  | Pinned host key; command classes.                                       |
-| Stripe          | [`stripe.md`](./stripe.md)                   | `api-key`  | One resource per mode (test / live).                                    |
-| Supabase        | [`supabase.md`](./supabase.md)               | `api-key`  | Management API; `execute_sql` read-only.                                |
-| Upstash Redis   | [`upstash-redis.md`](./upstash-redis.md)     | `api-key`  | Env from the owner's database label.                                    |
-| Vaubaan         | [`vaubaan.md`](./vaubaan.md)                 | `host`     | The gateway's own management tools; one click, bound by the host.       |
-| Vercel          | [`vercel.md`](./vercel.md)                   | `api-key`  | Service labels read on the path (the `env[<label>]` segment).           |
+| Plugin              | Handbook                                     | Credential | In one line                                                             |
+| ------------------- | -------------------------------------------- | ---------- | ----------------------------------------------------------------------- |
+| Asana               | [`asana.md`](./asana.md)                     | `api-key`  | Personal access token; one resource per project, task proven in it.     |
+| Axonaut             | [`axonaut.md`](./axonaut.md)                 | `api-key`  | User API key; one resource, the account; flat records.                  |
+| Brevo               | [`brevo.md`](./brevo.md)                     | `api-key`  | Resend's recipient zones on Brevo; email only, campaigns to one list.   |
+| CalDAV Calendar     | [`caldav.md`](./caldav.md)                   | `api-key`  | App password over Basic auth to any CalDAV server; not Google.          |
+| Cloudflare DNS      | [`cloudflare-dns.md`](./cloudflare-dns.md)   | `api-key`  | Zone-scoped token; critical-record overlay.                             |
+| Context7            | [`context7.md`](./context7.md)               | `api-key`  | Rewrap of mcp.context7.com; one resource per key.                       |
+| Fly.io              | [`fly.md`](./fly.md)                         | `api-key`  | Organization token; image guard, fresh snapshot, secrets masked.        |
+| GitHub              | [`github.md`](./github.md)                   | `api-key`  | Fine-grained token; also the agents' git remote.                        |
+| GitHub Organization | [`github-org.md`](./github-org.md)           | `api-key`  | Fine-grained token; one organization's Actions secrets and variables.   |
+| GitHub Projects     | [`github-projects.md`](./github-projects.md) | `api-key`  | Fine-grained token; one organization project per account.               |
+| Gmail               | [`gmail.md`](./gmail.md)                     | `api-key`  | App password over IMAP; sends over SMTP.                                |
+| Google Calendar     | [`google-calendar.md`](./google-calendar.md) | `oauth2`   | Calendar REST API v3; OAuth client held by a broker.                    |
+| Google Drive        | [`google-drive.md`](./google-drive.md)       | `oauth2`   | Drive API v3; list, search, read as text, upload, no share or delete.   |
+| Meta Ads            | [`meta-ads.md`](./meta-ads.md)               | `api-key`  | System User token; budget and bid ceilings set by the owner.            |
+| Miro                | [`miro.md`](./miro.md)                       | `oauth2`   | Rewrap of Miro's MCP; OAuth client registered by the gateway.           |
+| Mux                 | [`mux.md`](./mux.md)                         | `api-key`  | Access token over one environment; stream keys withheld.                |
+| Notion              | [`notion.md`](./notion.md)                   | `oauth2`   | Rewrap of Notion's MCP as the person; one resource per teamspace.       |
+| OneDrive            | [`onedrive.md`](./onedrive.md)               | `oauth2`   | Graph `/me/drive`; list, search, read text, upload, no share or delete. |
+| Outlook             | [`outlook.md`](./outlook.md)                 | `oauth2`   | Mail and calendar over Microsoft Graph; OAuth client held by a broker.  |
+| PostHog             | [`posthog.md`](./posthog.md)                 | `api-key`  | Personal API key and region; one resource per project, REST not MCP.    |
+| Railway             | [`railway.md`](./railway.md)                 | `api-key`  | Workspace or account token; services bound to their project.            |
+| Resend              | [`resend.md`](./resend.md)                   | `api-key`  | Recipient zones from the domain resource.                               |
+| SSH                 | [`ssh.md`](./ssh.md)                         | `ssh-key`  | Pinned host key; command classes.                                       |
+| Stripe              | [`stripe.md`](./stripe.md)                   | `api-key`  | One resource per mode (test / live).                                    |
+| Supabase            | [`supabase.md`](./supabase.md)               | `api-key`  | Management API; `execute_sql` read-only.                                |
+| Upstash Redis       | [`upstash-redis.md`](./upstash-redis.md)     | `api-key`  | Env from the owner's database label.                                    |
+| Vaubaan             | [`vaubaan.md`](./vaubaan.md)                 | `host`     | The gateway's own management tools; one click, bound by the host.       |
+| Vercel              | [`vercel.md`](./vercel.md)                   | `api-key`  | Service labels read on the path (the `env[<label>]` segment).           |
 
 ## Revoking an account: what happens at the service
 

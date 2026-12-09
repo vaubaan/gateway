@@ -9,6 +9,25 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Added
+
+- **A plugin for one GitHub organization's Actions secrets and variables, `github-org` 0.1.0**
+  (intent let-my-agent-build-and-debug-my-ci, "Keep my organization's Actions secrets and
+  variables in order"; risk model §7.2bis; ADR github-projects-is-its-own-plugin, amendment
+  2026-12-08). One account is one organization, opened with a fine-grained token (organization
+  Secrets and Variables read and write, repository Metadata read; an owner may have to approve
+  it, and the refusal at paste says where); a classic token is refused. A mission holds the
+  organization's secrets and variables by name or by the owner's labels (`DEPLOY_*`); one made
+  since the last discovery is held when a held label's pattern matches it. Eleven tools: list
+  the secret names (never a value) and the variables, which repositories read each, set and
+  delete them, and choose who reads them. `set_secret` seals the value with the organization's
+  public key (libsodium-wrappers-sumo 0.8.4, as the GitHub plugin; masked in the approval view).
+  Eight permissions in four verbs: Read; Secrets and Variables (set and delete, each "Repairable,
+  at a price"); Reach, where naming the repositories that read a secret is apart from widening it
+  to every (private) repository, and a variable's reach is "Worth a look". A new secret set with
+  no reach reaches no repository and asks no reach permission. Not in the catalog until its
+  first catalog release.
+
 ### Changed
 
 - **A catalog plugin every published version of which an advisory withdrew is shown as
