@@ -22,6 +22,9 @@ fine-grained personal access tokens", "Setting a personal access token policy fo
 organization". **No call was made against GitHub**: the plugin has not met a real token yet
 (Traps). Not in this plugin: GitHub Packages, which needs a classic token.
 
+**Not published in the catalog**, by the operator's choice on 2026-12-09: the plugin is built and
+tested in this repository but has no catalog entry, so no gateway installs it.
+
 ## Start here
 
 - [`src/call.ts`](../../../plugins/github-org/src/call.ts) — `readOrgCall`, the one reader of

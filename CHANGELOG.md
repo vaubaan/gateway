@@ -14,7 +14,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 - **A plugin for one GitHub organization's Actions secrets and variables, `github-org` 0.1.0**
   (intent let-my-agent-build-and-debug-my-ci, "Keep my organization's Actions secrets and
   variables in order"; risk model §7.2bis; ADR github-projects-is-its-own-plugin, amendment
-  2026-12-08). One account is one organization, opened with a fine-grained token (organization
+  2026-12-08). Not published in the catalog, by the operator's choice (2026-12-09): no gateway
+  installs it. One account is one organization, opened with a fine-grained token (organization
   Secrets and Variables read and write, repository Metadata read; an owner may have to approve
   it, and the refusal at paste says where); a classic token is refused. A mission holds the
   organization's secrets and variables by name or by the owner's labels (`DEPLOY_*`); one made
@@ -66,16 +67,6 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 - **A successful replacement no longer logs an error**: the old version's "no longer loads; it is
   left out" line is gone, only the `info` "replaced by <version> from the catalog" line remains;
   a version nothing replaces still logs at `error`.
-
-### Upgrade notes
-
-1. **GitHub Organization (`github-org`) needs an owner's approval of its key**:
-   the key is a fine-grained token whose resource owner is the organization
-   (organization Secrets and Variables in read and write, repository metadata
-   in read). Unless the organization lets fine-grained tokens through without
-   review, an owner of the organization approves the token in its settings
-   (Personal access tokens › Pending requests) before the account can be
-   connected; until then the gateway refuses the key and names that cause first.
 
 ## [2.0.0-alpha.40] - 2026-12-08
 
