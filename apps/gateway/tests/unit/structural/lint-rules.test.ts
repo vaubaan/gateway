@@ -23,8 +23,8 @@ const eslint = new ESLint({ cwd: REPO });
 
 /** The rules `eslint.config.js` gives `file` that report `code`, by rule name. */
 async function reported(file: string, ruleName: string, code: string): Promise<string[]> {
-  const config = (await eslint.calculateConfigForFile(join(REPO, file))) as Linter.Config;
-  const rule = config.rules?.[ruleName];
+  const config = await eslint.calculateConfigForFile(join(REPO, file));
+  const rule = config?.rules?.[ruleName];
   if (rule === undefined) return [`no ${ruleName} for ${file}`];
   const linter = new Linter({ configType: 'flat', cwd: REPO });
   const messages = linter.verify(

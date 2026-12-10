@@ -43,6 +43,13 @@ updates:
       # says when to remove this entry).
       - dependency-name: typescript
         versions: ['>=7.0.0']
+      # better-sqlite3 13.1 bundles SQLite 3.54, where a scalar subquery no
+      # longer carries the JSON subtype: `json_object('k', (SELECT
+      # json_group_array(...)))` stores the array as a string. Released
+      # migrations 0040 and 0044 rely on it and are immutable (checksum at
+      # boot): stay on 13.0.x until their output is handled another way.
+      - dependency-name: better-sqlite3
+        versions: ['>=13.1.0']
     groups:
       # One pull request for every minor and patch, production and development.
       npm:
