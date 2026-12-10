@@ -11,6 +11,14 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [2.0.0-alpha.44] - 2026-12-10
 
+### Added
+
+- **GitHub plugin 6.6.0 pinned: an agent takes its pull request from draft to merged** (intent
+  let-my-agent-carry-a-pull-request-to-its-merge; listed under 2.0.0-alpha.41, published by the
+  catalog since). A new install gets 6.6.0 and its tool `github__update_pull_request`. An upgraded
+  gateway keeps the GitHub plugin it has installed (6.5.0) until an administrator presses
+  **Update to 6.6.0** on Administration › Plugins, as with Vercel 4.7.0.
+
 ### Changed
 
 - **A new mission card starts on the unlabelled items for every service, not GitHub alone**
@@ -41,10 +49,11 @@ risk-not-accepted`: no hint, no approval or claim URL, no `refusal_id` to ask fo
   repository (its row or one of its branches); a card that named only other repositories keeps
   them, listed as no longer found, reaches nothing, and reads "holds only branches no longer
   found: choose branches or a label". Its owner decides.
-- **2.0.0-alpha.41's list of changes, corrected**: Vercel 4.8.0, GitHub 6.6.0 and Supabase 6.9.0
-  are catalog releases, not part of the gateway: each arrives when the catalog publishes it, and
-  until then Vercel lists its tools as before on a key scoped to one project, GitHub has no
-  `update_pull_request` and the Supabase guide is the one before. The unlabelled items are ticked
+- **2.0.0-alpha.41's list of changes, corrected**: Vercel 4.8.0 is a catalog release, not part
+  of the gateway: until the catalog publishes it, Vercel lists its tools as before on a key scoped
+  to one project. GitHub 6.6.0 is pinned by this release (Added), Supabase 6.9.0 since
+  2.0.0-alpha.41; an upgraded gateway keeps its installed version of each until an administrator
+  presses Update. The unlabelled items are ticked
   in advance for every service since this release (Changed), not GitHub alone.
 
 ### Upgrade notes
