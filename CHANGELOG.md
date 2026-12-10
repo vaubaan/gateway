@@ -11,6 +11,16 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **A new mission card starts on the unlabelled items for every service, not GitHub alone**
+  (intent scope-a-mission-with-my-own-labels, "Reach every unlabelled item, now and later"; ADR
+  a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-10). Adding an
+  account of any service that offers it ticks "Every unlabelled <item>, now and later" (or "Every
+  <item>, now and later" while the account has no label of its own) in advance, on the account's
+  first card of the mission: an account nobody sorted has nothing to protect, and the creator
+  unticks it to narrow. A second card of the same account starts with nothing ticked: its
+  unlabelled items may take in the first card's, since a service label (Supabase's staging)
+  leaves its items unlabelled.
+
 - **A refused call tells the agent why, in the text it reads** (intent
   let-my-agent-work-alone-on-a-mission, "Tell my agent, in the text it reads, why a call was
   refused and what to do next"). MCP clients such as Claude Code show the model a JSON-RPC
@@ -18,6 +28,44 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 risk-not-accepted`: no hint, no approval or claim URL, no `refusal_id` to ask for the
   permission. The message now reads `Vaubaan refused the call: <code>. <hint>`; the structured
   fields still travel in `data`.
+
+### Fixed
+
+- **The repair at the start and at each connect or reconnect never gives a mission a repository it
+  did not name.** Since 2.0.0-alpha.42, on a GitHub account that names its repository, a mission
+  card left only with items no longer found (the rows of the repositories an account connected
+  before 2026-11-16 kept) was switched to the unlabelled branches of the account's repository,
+  even when it had named another repository. Now it is switched only when it had named that
+  repository (its row or one of its branches); a card that named only other repositories keeps
+  them, listed as no longer found, reaches nothing, and reads "holds only branches no longer
+  found: choose branches or a label". Its owner decides.
+- **2.0.0-alpha.41's list of changes, corrected**: Vercel 4.8.0, GitHub 6.6.0 and Supabase 6.9.0
+  are catalog releases, not part of the gateway: each arrives when the catalog publishes it, and
+  until then Vercel lists its tools as before on a key scoped to one project, GitHub has no
+  `update_pull_request` and the Supabase guide is the one before. The unlabelled items are ticked
+  in advance for every service since this release (Changed), not GitHub alone.
+
+### Upgrade notes
+
+- **The one manual step: reconnect each GitHub account connected before 2026-11-16.** Such an
+  account names no repository, so it is not served: every call of its missions is refused, and
+  its page reads "The last check failed: this GitHub account was connected before an account
+  named its one repository…". Only one of its owners can fix it, not an administrator: on
+  Accounts, open the account, press **Reconnect**, fill in **Repository** (`owner/name`) once,
+  leave the token blank (the stored one is checked again; a token typed replaces it) and press
+  **Reconnect**. A mission that named that repository is then repaired with no edit: it holds the
+  repository's unlabelled branches, now and later. A mission that named only other repositories
+  of the old key is left as it was, reaching nothing, and its card reads "holds only branches no
+  longer found: choose branches or a label"; its owner connects an account for that repository
+  and chooses its branches in the mission (Edit), or removes the card. Catalog 6.5.0's sentence
+  may end "then edits its missions to hold branches": no longer needed.
+- **If this gateway ran 2.0.0-alpha.42 or 2.0.0-alpha.43**, its first start may have given a
+  mission the branches of a repository it did not name (above). Nothing undoes it on its own. To
+  find such a mission: the log line `items no longer found: cleaned` names each account
+  repaired, with `holdings` (cards switched) and `removed` (rows deleted); a card switched reads,
+  on the mission's page, "every unlabelled branch, now and later" (or "every branch") on a GitHub
+  account whose repository the mission never named. Its owner edits the mission and picks the
+  branches it should reach, or removes the card.
 
 ## [2.0.0-alpha.43] - 2026-12-10
 

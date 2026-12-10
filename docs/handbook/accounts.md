@@ -100,6 +100,16 @@ discovering and curating its resources. Spec:
 - **Hosted, several processes**: replace the two `// single-process only` guards (`PendingConnectStore`, `CredentialBroker` refresh) with an atomic get-and-delete and a shared lock.
 - No test connects a real account: after changing a token way, connect one real account by hand, following the guide as written, and check its resources; the demo (`tests/demo/services.ts`) and the v4 import test answer each plugin's `verify` and need a route when a check at paste changes.
 
+- **A gateway that ran 2.0.0-alpha.42 or alpha.43: find the missions its repair widened.** Those
+  releases' repair (`accounts/unlabelled-at-start.ts`, `cleanGoneItems`) switched a GitHub card
+  left only with items no longer found to the account's unlabelled branches even when the card
+  had named another repository; later releases never do, and nothing undoes it on its own. Each
+  account repaired logged `items no longer found: cleaned` with `account_id`, `holdings` (cards
+  switched) and `removed` (rows deleted); `holdings` > 0 is where to look. On the mission's page,
+  such a card reads "every unlabelled branch, now and later" (or "every branch") on an account
+  whose repository the mission never named. Its owner edits the mission back (the branches it
+  should reach, or no card).
+
 ## Debug
 
 - **`state-invalid` after consent** → over 10 minutes, callback opened twice, session changed.

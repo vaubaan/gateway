@@ -91,10 +91,12 @@ test('label an account, pick a mission by label, keep two labels apart, connect 
       .click();
     const step = page.getByTestId('resource-picker');
     // Titled in the service's word; the branches with no label of the owner ticked in
-    // advance, read without repeating the level's word, counted today.
+    // advance on the account's first card only, read without repeating the level's word,
+    // counted today.
     await expect(step.getByRole('heading')).toHaveText('Which branches may the agent touch?');
     const unlabelled = step.getByRole('checkbox', { name: UNLABELLED_CHOICE });
-    await expect(unlabelled).toBeChecked();
+    if (label === 'stable') await expect(unlabelled).toBeChecked();
+    else await expect(unlabelled).not.toBeChecked();
     await expect(step.getByTestId('pick-labels')).toContainText(
       /Every unlabelled branch, now and later · \d+ today/,
     );

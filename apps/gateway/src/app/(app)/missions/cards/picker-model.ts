@@ -44,19 +44,19 @@ export function unlabelledChoice(account: Pick<IssuanceAccount, 'labels'>): Issu
 
 /**
  * What a new card of the account starts with: its unlabelled items, now and later, where
- * they are held by default (`unlabelled.by_default`: a GitHub account) and no other card
- * holds them; else nothing (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths,
- * amendment 2026-12-10). Pure.
+ * they are held by default (`unlabelled.by_default`, every service) and it is the account's
+ * first card in the mission; else nothing. A second card is the creator splitting the
+ * account: its unlabelled items may overlap the first card's (a service label such as
+ * Supabase's `staging` leaves its items unlabelled), so nothing is ticked for them (ADR
+ * a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-10). Pure.
  */
 export function defaultPick(
   account: Pick<IssuanceAccount, 'id' | 'unlabelled'>,
   state: Pick<FormState, 'cards'>,
 ): Picked {
   if (account.unlabelled?.by_default !== true) return NOTHING_PICKED;
-  const heldElsewhere = state.cards.some(
-    (c) => c.accountId === account.id && isUnlabelled(c.label),
-  );
-  return heldElsewhere ? NOTHING_PICKED : { label: UNLABELLED, resourceIds: [] };
+  const anotherCard = state.cards.some((c) => c.accountId === account.id);
+  return anotherCard ? NOTHING_PICKED : { label: UNLABELLED, resourceIds: [] };
 }
 
 /** A label offered "now and later". */

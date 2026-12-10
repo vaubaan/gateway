@@ -25,6 +25,7 @@ import {
   missionMenu,
   openCreatedMission,
   openCustom,
+  pickResources,
   pickTrustLevel,
   revealedKey,
   savedKey,
@@ -129,6 +130,9 @@ test('create a mission card by card on one page, then replace its key and stop i
   await picker.getByRole('button', { name: /^Supabase · Acme Supabase/ }).click();
   // The staging project is in the other card; the prod label is the one left.
   await expect(step.getByTestId('pick-items')).toContainText('in another card');
+  // A second card of the account starts with nothing ticked: its unlabelled projects would
+  // take in the staging one (a service label leaves it unlabelled).
+  await expect(step.getByTestId('pick-unlabelled')).not.toBeChecked();
   await step.getByRole('checkbox', { name: /^Every prod project, now and later/ }).check();
   await expect(step.locator('input[data-ref="prdprojectref"]')).toBeChecked();
   await expect(step.getByTestId('pick-items')).toContainText('included above');
@@ -137,11 +141,18 @@ test('create a mission card by card on one page, then replace its key and stop i
   await pickTrustLevel(page, prod, 'Query', 'Careful');
   await pickTrustLevel(page, prod, 'Change data', 'Careful');
   await expect(cardOf(page, prod)).toHaveAttribute('data-label', 'prod');
-  // Vercel: projects by name; its environments are read from each call, so nothing is greyed.
-  await includeWithTrustLevels(page, 'Vercel · Acme Vercel', {
-    Watch: 'Careful',
-    'Deploy and review': 'Careful',
-  });
+  // Vercel: like GitHub's, its first card starts on every project, now and later (no label
+  // of the owner yet); unticked, then projects by name. Its environments are read from each
+  // call, so nothing is greyed.
+  await page.getByTestId('add-account').click();
+  await picker.getByRole('button', { name: /^Vercel · Acme Vercel/ }).click();
+  await expect(step.getByTestId('pick-unlabelled')).toBeChecked();
+  await expect(step.getByTestId('pick-unlabelled')).toHaveAccessibleName(
+    /^Every project, now and later/,
+  );
+  await pickResources(page, {}, 'Add card');
+  await pickTrustLevel(page, 'Vercel · Acme Vercel', 'Watch', 'Careful');
+  await pickTrustLevel(page, 'Vercel · Acme Vercel', 'Deploy and review', 'Careful');
   await expect(page.getByTestId('issues')).toHaveCount(0);
   await expect(page.getByTestId('card-issues')).toHaveCount(0);
   await expect(cards.getByRole('region')).toHaveCount(4);

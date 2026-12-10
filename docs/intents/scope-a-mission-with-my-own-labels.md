@@ -62,6 +62,15 @@ status: implemented
 requires: account, mission, unlabelled-item
 anchors: apps/gateway/migrations/0054_unlabelled_holdings.sql, apps/gateway/src/server/store/mission-reach.ts, apps/gateway/src/server/execution/later-items.ts, apps/gateway/src/lib/missions/held-reach.ts, apps/gateway/src/app/(app)/missions/cards/picker-model.ts, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/server/accounts/unlabelled-at-start.ts, apps/gateway/src/server/store/repositories/missions/gone-items.ts, apps/gateway/tests/integration/accounts/unlabelled-at-start.test.ts, apps/gateway/tests/integration/git/git-remote.test.ts
 
+## See which card holds an item the ticked choice brings in
+
+status: proposed
+requires: account, mission
+acceptance:
+
+- In the picker of a card, an item another card of the mission already holds reads "in another card", even when the label or the unlabelled items ticked on this card bring it in; it never reads "included above".
+- The unlabelled choice, or a label, that would take in an item another card holds says so before "Add card", instead of the save refusing the overlap.
+
 ## Never take a capped discovery for a complete one
 
 status: proposed

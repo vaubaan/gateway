@@ -16,6 +16,7 @@ import { useState } from 'react';
 import { Button, Checkbox, Dialog, LabelTag, SearchField, ServiceMark } from '@/components/ui';
 import type { ServiceMarkIcon } from '@/components/ui';
 import { alphabetical } from '@/lib/alphabetical';
+import { isUnlabelled } from '@/lib/labels/labels';
 import { ACTIONS, CARD_WORDS, formatNumber, LABEL_WORDS, ROUTES } from '@/lib/vocabulary';
 import type { IssuanceAccount } from '@/lib/missions/model';
 
@@ -263,6 +264,7 @@ function ResourceStep({
               checked={pick.label === label.name}
               disabled={blocked !== null}
               onChange={(e) => tickLabel(label.name, e.target.checked)}
+              {...(isUnlabelled(label.name) ? { 'data-testid': 'pick-unlabelled' } : {})}
             >
               {LABEL_WORDS.everyLabel(label.word, noun, label.every === true)}
               <span className={styles.groupNote}>

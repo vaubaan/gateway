@@ -231,8 +231,10 @@ the (i) itself never leaves the page.
   titled with the level it grants in the service's word ("Which branches may the agent touch?"):
   a label ("Every preview, now and later"), the unlabelled items ("Every unlabelled branch, now and
   later"; "Every branch, now and later" while the account has no label there), or items one by one;
-  nothing is ticked by itself but the unlabelled items of a GitHub account, which the creator
-  unticks to narrow; the hidden ones collapsed and never ticked; an item a rule excludes is greyed with the rule in plain
+  nothing is ticked by itself but the unlabelled items on the account's first card, on every
+  service that offers them (an account nobody sorted has nothing to protect), which the creator
+  unticks to narrow; a second card of the same account starts with nothing ticked, since its
+  unlabelled items may take in the first card's (a service label leaves its items unlabelled); the hidden ones collapsed and never ticked; an item a rule excludes is greyed with the rule in plain
   words ("you cannot mix preview and production"), and a line under the picker names the account's
   rules. A card reads what was ticked, "now and later", then today's matches ("every preview, now
   and later · today web, api"); a plugin may add its own section to it (the Git remote address)

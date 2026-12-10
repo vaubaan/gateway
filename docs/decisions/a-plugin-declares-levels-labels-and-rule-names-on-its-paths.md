@@ -130,10 +130,16 @@ that a GitHub mission reaches every branch by default without a label to make. A
 label, or the unlabelled items, and items by name. Unlabelled means carrying none of the owner's
 user labels at the granted level (service labels aside); an item not known yet is unlabelled when
 no pattern label of that level matches it, so it is reached like one a held label's pattern
-matches. Generic across plugins; the editor ticks it by default only where the granted level sits
-under the account's one top (`qualifiedBy`: GitHub), one switch. At every start and reconnect, an
+matches. Generic across plugins; the editor ticks it by default on every service that offers it
+(owner decision, same day: the owner sorts items by criticality with labels and rules, so an
+account nobody sorted has nothing to protect), on the account's first card in the mission only:
+a second card's unlabelled items may take in the first card's, a service label leaving its items
+unlabelled; one switch. At every start and reconnect, an
 account that names its top loses its items no longer found, and a holding left with only those
-holds the unlabelled items instead (migration 0050's rule, widened). Rejected: a default label
+holds the unlabelled items instead when one of them was the top or under it (migration 0050's
+rule, widened); a repair never gives a mission a top it did not name (owner decision, same day),
+so a holding left only with items of another top keeps them, no longer found, for its owner to
+decide. Rejected: a default label
 over every item (`all-branches`), which puts on the account a label its owner did not make and
 that labelling cannot narrow; a holding of the whole account, which ignores labels altogether.
 

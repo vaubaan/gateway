@@ -317,10 +317,13 @@ repository and a fine-grained personal access token made for it
 - **Accounts made before 2026-11-16** hold no `repository` field: they are **not served**
   (6.0.0). Discovery throws a `CredentialRefusal`, recorded as the account's discovery error with
   no refresh (the account stays `active`, it is not marked expired), and every call is refused with
-  `NOT_ONE_REPOSITORY`, which asks the owner to reconnect from Accounts naming the repository,
-  then to edit its missions to hold branches.
-  Their missions keep their rows; after the reconnect and a discovery, the owner edits them to
-  hold branches. The former listing (`GET /user/repos`, `hiddenByDefault` for public repositories
+  `NOT_ONE_REPOSITORY`, which asks the owner to reconnect from Accounts naming the repository
+  (catalog 6.5.0 may add "then edits its missions to hold branches": no longer needed).
+  Their missions keep their rows; the reconnect's discovery finds the repository rows gone, and
+  the repair that follows every connect or reconnect (`accounts/unlabelled-at-start.ts`) makes each holding
+  that named the repository (its row or a branch) and is left with none of what stays hold its
+  unlabelled branches, with no edit. A holding that named only other repositories of the old key
+  is never widened: it keeps those rows, no longer found, and its card asks to choose branches. The former listing (`GET /user/repos`, `hiddenByDefault` for public repositories
   outside the grant) is gone.
 - **Discovery** reads `GET /repos/{owner}/{repo}` (the default branch) then the branches, 100 a
   page, at most 10 pages; a branch name outside the slice grammar is skipped with a warning. Each
@@ -351,8 +354,10 @@ repository and a fine-grained personal access token made for it
   zip GitHub's format allows (the reason follows); "over the 33554432 bytes read here" → download
   it from the run's page.
 - Write refused on `github.uncategorized-write` → neither a working prefix nor a protected name.
-- "connected before an account named its one repository" → reconnect the account with its
-  repository, refresh, then edit its missions to hold branches.
+- "connected before an account named its one repository" → an owner reconnects the account
+  (Accounts › the account › Reconnect: fill in **Repository** once, leave the token blank to keep
+  the stored one); the missions that named that repository are repaired with no edit, those that
+  named only another repository read "holds only branches no longer found".
 - "The branches of owner/repo are still being read / could not be read after the gateway's
   update" → the start's discovery of the branches (above) is running or failed: refresh the
   account from its page (reconnect it first when GitHub refused the key).

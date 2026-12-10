@@ -114,8 +114,8 @@ function goneOf(
 
 /**
  * Whether a card of an account may hold its unlabelled items (a granted level the owner
- * labels), and whether a new card holds them by default: where the granted level sits
- * under the account's one top (`qualifiedBy`: a GitHub repository's branches). The one
+ * labels), and whether a new card holds them by default: always, for every service (an
+ * account nobody sorted has nothing to protect; the creator unticks to narrow). The one
  * switch of that default (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths,
  * amendment 2026-12-10). Pure.
  */
@@ -127,7 +127,7 @@ export function unlabelledOffer(
     paths.userLabels.some((u) => u.level === l.entity && u.qualifies !== true),
   );
   if (labelled.length === 0) return {};
-  return { unlabelled: { by_default: labelled.some((l) => l.qualifiedBy !== undefined) } };
+  return { unlabelled: { by_default: true } };
 }
 
 export class MissionLookups {

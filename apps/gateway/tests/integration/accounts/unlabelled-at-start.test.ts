@@ -28,6 +28,26 @@ function fakeGithub() {
   const fetch: typeof globalThis.fetch = async (input) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     paths.push(`${url.pathname}${url.search}`);
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    // The repository a reconnect names, and its one branch.
+    if (url.pathname === '/user') return json({ login: 'ada', id: 1 });
+    if (url.pathname === '/repos/acme/a') {
+      return json({
+        full_name: 'acme/a',
+        name: 'a',
+        owner: { login: 'acme' },
+        default_branch: 'main',
+        private: true,
+        permissions: { admin: false, push: true, pull: true },
+      });
+    }
+    if (url.pathname === '/repos/acme/a/branches') {
+      return json(url.searchParams.get('page') === '2' ? [] : [{ name: 'main', protected: false }]);
+    }
     if (url.pathname.includes('/contents/')) {
       return new Response(
         JSON.stringify({
@@ -139,6 +159,12 @@ const holdingsOf = (r: Pick<ExecutionInstance, 'root'>, missionId: string) =>
     )
     .all(missionId);
 
+/** Per holding, how many named items the service no longer lists (the card's "holds only … no longer found"). */
+const goneOf = async (r: Pick<ExecutionInstance, 'root' | 'ada'>, missionId: string) =>
+  ((await r.root.missions.service.get(r.ada, missionId))?.accounts ?? []).flatMap((a) =>
+    a.holdings.map((h) => h.gone ?? 0),
+  );
+
 describe('the update to alpha.41: items no longer found and the unlabelled items', () => {
   let r: Rig | null = null;
   afterEach(async () => {
@@ -146,9 +172,12 @@ describe('the update to alpha.41: items no longer found and the unlabelled items
     r = null;
   });
 
-  it('cleans the stale repositories of a reconnected account; a holding left empty holds its unlabelled items, one that still names a branch keeps it', async () => {
+  it('cleans the old repository row of a reconnected account: a holding left with it holds the unlabelled branches of that repository; one left with another repository only is never widened, its card says so', async () => {
     r = await rig();
+    const onlyTop = await issue(r, r.multi.id, { refs: ['acme/app'] });
     const onlyOld = await issue(r, r.multi.id, { refs: ['acme/old'] });
+    // Both repositories named: it named the one the account holds, so it gains nothing new.
+    const topAndOld = await issue(r, r.multi.id, { refs: ['acme/app', 'acme/old'] });
     const oldAndMain = await issue(r, r.multi.id, {
       refs: ['acme/old', branchRef('acme/app', 'main')],
     });
@@ -158,22 +187,30 @@ describe('the update to alpha.41: items no longer found and the unlabelled items
 
     await r.root.accounts.unlabelledAtStart.runAll();
 
-    expect(await refsOf(r, r.multi.id)).toEqual(['acme/app:main']);
-    expect(holdingsOf(r, onlyOld.mission.id)).toEqual([{ unlabelled: 1, label: null, named: 0 }]);
+    // The repository's own row goes; acme/old stays, listed as no longer found.
+    expect(await refsOf(r, r.multi.id)).toEqual(['acme/app:main', 'acme/old']);
+    expect(holdingsOf(r, onlyTop.mission.id)).toEqual([{ unlabelled: 1, label: null, named: 0 }]);
+    expect(holdingsOf(r, topAndOld.mission.id)).toEqual([{ unlabelled: 1, label: null, named: 0 }]);
+    // Never given a repository it did not name: left as it was, holding nothing live.
+    expect(holdingsOf(r, onlyOld.mission.id)).toEqual([{ unlabelled: 0, label: null, named: 1 }]);
+    expect(await goneOf(r, onlyOld.mission.id)).toEqual([1]);
     expect(holdingsOf(r, oldAndMain.mission.id)).toEqual([
-      { unlabelled: 0, label: null, named: 1 },
+      { unlabelled: 0, label: null, named: 2 },
     ]);
     // Idempotent: a second start changes nothing.
     await r.root.accounts.unlabelledAtStart.runAll();
-    expect(holdingsOf(r, onlyOld.mission.id)).toEqual([{ unlabelled: 1, label: null, named: 0 }]);
-    // The mission that held only a stale repository now reads a branch of the repository.
-    const body = await r.call(onlyOld, 'github__get_file_contents', {
-      owner: 'acme',
-      repo: 'app',
-      path: 'README.md',
-      ref: 'main',
-    });
-    expect(body.error).toBeUndefined();
+    expect(holdingsOf(r, onlyTop.mission.id)).toEqual([{ unlabelled: 1, label: null, named: 0 }]);
+    expect(holdingsOf(r, onlyOld.mission.id)).toEqual([{ unlabelled: 0, label: null, named: 1 }]);
+    // The mission that held the repository reads its branches; the other reads nothing there.
+    const read = (mission: typeof onlyTop) =>
+      r!.call(mission, 'github__get_file_contents', {
+        owner: 'acme',
+        repo: 'app',
+        path: 'README.md',
+        ref: 'main',
+      });
+    expect((await read(onlyTop)).error).toBeUndefined();
+    expect((await read(onlyOld)).error).toBeDefined();
   });
 
   it('leaves an account connected before 2026-11-16 alone: its repository is not known', async () => {
@@ -187,6 +224,37 @@ describe('the update to alpha.41: items no longer found and the unlabelled items
 
     expect(await refsOf(r, r.before.id)).toEqual(['acme/a', 'acme/b']);
     expect(holdingsOf(r, named.mission.id)).toEqual([{ unlabelled: 0, label: null, named: 1 }]);
+  });
+
+  it('an account connected before 2026-11-16, reconnected naming one of its repositories, its token left blank: a mission that named it holds its unlabelled branches with no edit; one that named another repository is left empty and its card says so', async () => {
+    r = await rig();
+    const namedA = await issue(r, r.before.id, { refs: ['acme/a'] });
+    const namedB = await issue(r, r.before.id, { refs: ['acme/b'] });
+    // Rows listed long ago: the reconnect's discovery finds them gone, past the grace.
+    r.root.store.db
+      .prepare(`UPDATE account_resources SET first_seen_at = ? WHERE account_id = ?`)
+      .run(STALE, r.before.id);
+
+    // Accounts › the account › Reconnect: Repository filled in once, the token left blank (the
+    // stored one is checked again).
+    await r.root.accounts.service.start({ user: r.ada, groups: [] }, 'github', {
+      reconnectId: r.before.id,
+      fields: { token: '', repository: 'acme/a' },
+    });
+
+    expect(await refsOf(r, r.before.id)).toEqual(['acme/a:main', 'acme/b']);
+    expect(holdingsOf(r, namedA.mission.id)).toEqual([{ unlabelled: 1, label: null, named: 0 }]);
+    // Another repository of the old key: never widened to acme/a. Its row stays, no longer
+    // found, for the card to read "holds only branches no longer found".
+    expect(holdingsOf(r, namedB.mission.id)).toEqual([{ unlabelled: 0, label: null, named: 1 }]);
+    expect(await goneOf(r, namedB.mission.id)).toEqual([1]);
+    const body = await r.call(namedA, 'github__get_file_contents', {
+      owner: 'acme',
+      repo: 'a',
+      path: 'README.md',
+      ref: 'main',
+    });
+    expect(body.error).toBeUndefined();
   });
 
   it('leaves an account connected after 2026-11-16, its holdings and a hand-made "*" label as they are', async () => {

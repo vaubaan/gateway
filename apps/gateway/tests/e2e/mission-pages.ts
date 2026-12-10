@@ -24,8 +24,9 @@ export interface CardPick {
    */
   readonly resources?: readonly string[];
   /**
-   * Keep the unlabelled items a GitHub card ticks in advance ("Every unlabelled branch, now
-   * and later"); absent, they are unticked unless `label` picks them.
+   * Keep the unlabelled items a new card ticks in advance, on every service that offers them
+   * ("Every unlabelled branch, now and later"); absent, they are unticked unless `label` picks
+   * them.
    */
   readonly unlabelled?: boolean;
 }
@@ -37,7 +38,8 @@ export const UNLABELLED_CHOICE = /^Every (unlabelled )?\S+, now and later/;
 export async function pickResources(page: Page, pick: CardPick, done: string): Promise<void> {
   const step = page.getByTestId('resource-picker');
   await expect(step).toBeVisible();
-  const unlabelled = step.getByRole('checkbox', { name: UNLABELLED_CHOICE });
+  // By its test id: its words ("Every <item>", "Every unlabelled <item>") vary by service.
+  const unlabelled = step.getByTestId('pick-unlabelled');
   if (!pick.unlabelled && !pick.label && (await unlabelled.count()) > 0) {
     if (await unlabelled.isChecked()) await unlabelled.uncheck();
   }

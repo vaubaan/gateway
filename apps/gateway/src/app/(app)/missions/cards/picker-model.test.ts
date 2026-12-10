@@ -111,7 +111,7 @@ describe('the unlabelled items in the picker (risk model §4.7)', () => {
     expect(unlabelledChoice(acmeAccount()).every).toBe(true);
   });
 
-  it('ticks them on a new card of an account that holds them by default, once per mission', () => {
+  it('ticks them on the first card of an account that holds them by default, never on a second', () => {
     expect(defaultPick(github, empty)).toEqual({ label: UNLABELLED, resourceIds: [] });
     expect(defaultPick(ruled, empty)).toEqual(NOTHING_PICKED);
     const held = addCard(
@@ -119,6 +119,12 @@ describe('the unlabelled items in the picker (risk model §4.7)', () => {
       newCard(github.id, 'other', { resourceIds: [], label: UNLABELLED, env: null }),
     );
     expect(defaultPick(github, held)).toEqual(NOTHING_PICKED);
+    // A second card by a label: its unlabelled items may overlap the first card's.
+    const labelled = addCard(
+      empty,
+      newCard(github.id, 'other', { resourceIds: [], label: 'staging', env: null }),
+    );
+    expect(defaultPick(github, labelled)).toEqual(NOTHING_PICKED);
     expect(pickReady(github, defaultPick(github, empty))).toBe(true);
   });
 });
