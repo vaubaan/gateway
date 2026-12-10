@@ -39,13 +39,13 @@ import {
   bumpLockfile,
   bumpImageReferences,
   bumpManifest,
-  catalogVersionsFrom,
   parseVersion,
   PLUGIN_TEMPLATE,
   prepareChangelog,
   releasesData,
   serializeReleasesData,
 } from './release-lib.mjs';
+import { catalogVersionsFrom } from './release-catalog.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const USAGE =

@@ -38,9 +38,8 @@ import {
   serializeReleasesData,
   unreleasedNotes,
   versionOfTag,
-  catalogVersionsFrom,
-  sdkRunsRange,
 } from './release-lib.mjs';
+import { catalogVersionsFrom, sdkRunsRange } from './release-catalog.mjs';
 import { sdkInRange } from '../apps/gateway/src/server/plugins/loader.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -390,7 +389,12 @@ describe('the command-line scripts', () => {
   beforeEach(() => {
     sandbox = mkdtempSync(join(tmpdir(), 'vaubaan-release-'));
     mkdirSync(join(sandbox, 'scripts'));
-    for (const script of ['release-lib.mjs', 'release-prepare.mjs', 'release-plan.mjs']) {
+    for (const script of [
+      'release-lib.mjs',
+      'release-catalog.mjs',
+      'release-prepare.mjs',
+      'release-plan.mjs',
+    ]) {
       cpSync(join(HERE, script), join(sandbox, 'scripts', script));
     }
     // The scripts read the SDK version and semver from the repository's packages.
@@ -614,6 +618,27 @@ describe('the command-line scripts', () => {
 
 // The repository's own files must stay something the release can cut.
 describe('the repository', () => {
+  it('plans a release with no package installed: release-plan imports only node: modules', () => {
+    // The release workflow's plan job runs it on a bare checkout (no npm ci): a bare
+    // package import there fails the tag's run, and a tag never moves (2.0.0-alpha.41).
+    const seen = new Set();
+    const bare = [];
+    const visit = (file) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const text = readFileSync(file, 'utf8');
+      for (const [, spec] of text.matchAll(/^\s*(?:import|export)\b[^'"]*?from\s+'([^']+)'/gm)) {
+        if (spec.startsWith('node:')) continue;
+        if (spec.startsWith('.')) visit(resolve(dirname(file), spec));
+        else bare.push(`${file.slice(HERE.length + 1)}: ${spec}`);
+      }
+      for (const [, spec] of text.matchAll(/^import\s+'([^']+)'/gm)) bare.push(spec);
+    };
+    visit(join(HERE, 'release-plan.mjs'));
+    expect(seen.size).toBeGreaterThan(1);
+    expect(bare).toEqual([]);
+  });
+
   it('has an Unreleased section and a version the scripts accept', () => {
     const changelog = readFileSync(resolve(HERE, '../CHANGELOG.md'), 'utf8');
     expect(changelog).toMatch(/^## \[Unreleased\]$/m);

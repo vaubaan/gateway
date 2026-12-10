@@ -9,6 +9,14 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A release tag publishes again.** The release workflow plans a release on a checkout with no
+  package installed, and its planning script had come to need one (`semver`, since the catalog
+  versions are checked against the release's SDK): the tag of 2.0.0-alpha.41 published nothing.
+  The catalog check moved to a script of its own that only `release:prepare` loads, and a test
+  holds the planning script to Node's own modules.
+
 ## [2.0.0-alpha.41] - 2026-12-10
 
 ### Added
