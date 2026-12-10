@@ -1,8 +1,8 @@
 /**
  * A GitHub account as github 6.0.0 serves it, for tests: one repository named by the
  * account (`repository`, a public field of the form and a field of the credential), and
- * its branches as items (`owner/repo:branch`, as discovery lists them). Not for
- * production.
+ * its branches as items (`owner/repo:branch`, as discovery lists them); or one connected
+ * before 2026-11-16, which names none. Not for production.
  */
 import { serializeSecret } from '../../../src/server/accounts';
 import type { Store } from '../../../src/server/store';
@@ -43,6 +43,24 @@ export async function createGithubAccount(
     protectedBranches: input.protectedBranches,
   });
   return account;
+}
+
+/**
+ * A GitHub account as connected before 2026-11-16, kept by every update since: its
+ * credential and its form name no repository, and it lists no item (migration 0050 left
+ * the repository rows of such an account alone; a test that needs them adds them).
+ */
+export async function createGithubAccountNamingNoRepository(
+  store: Pick<Store, 'accounts'>,
+  input: Pick<GithubAccountInput, 'owner' | 'displayName' | 'token'>,
+): Promise<AccountRecord> {
+  return store.accounts.create({
+    service: 'github',
+    owner: input.owner,
+    displayName: input.displayName,
+    credential: serializeSecret({ kind: 'api-key', fields: { token: input.token }, metadata: {} }),
+    metadata: { fields: {} },
+  });
 }
 
 /** Lists `branches` as the account's items, the first the default one. */

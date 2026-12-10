@@ -4,7 +4,7 @@
  * resource (spec §4.2). The account service delegates these acts here and lends ownership and
  * the clock (`AccountDiscoveryHost`).
  */
-import { isUpstreamAuthError, UpstreamAuthError } from '@vaubaan/shared';
+import { isCredentialRefusal, isUpstreamAuthError, UpstreamAuthError } from '@vaubaan/shared';
 import {
   type AccountContext,
   type CredentialCheck,
@@ -146,7 +146,8 @@ export class AccountDiscovery {
 
   /**
    * The owner's "refresh discovery". On a rejected credential the broker
-   * refreshes once; a second rejection leaves the account `expired`. The
+   * refreshes once; a second rejection leaves the account `expired`. A
+   * `CredentialRefusal` is recorded as it is, with no refresh. The
    * outcome is recorded on the account and returned, never thrown: a
    * failed discovery leaves the known resources as they were.
    */
@@ -374,7 +375,8 @@ export class AccountDiscovery {
   /**
    * One discovery of an account that is not revoked, merged into its
    * resources, its outcome recorded on the account and returned — never
-   * thrown. On a rejected credential the broker refreshes once.
+   * thrown. On a rejected credential the broker refreshes once; a plugin's
+   * `CredentialRefusal` is recorded with no refresh, the status left alone.
    */
   private async rediscover(
     account: AccountRecord,
@@ -391,7 +393,10 @@ export class AccountDiscovery {
       try {
         resources = await this.discoverWith(resolved.plugin, this.discoveryContextOf(resolved));
       } catch (err) {
-        if (!isUpstreamAuthError(err)) throw err;
+        // A `CredentialRefusal` is the plugin's own sentence on what the account lacks
+        // (a GitHub account that names no repository): no refresh changes it, so the
+        // key is never tried again and the account's status is left alone.
+        if (isCredentialRefusal(err) || !isUpstreamAuthError(err)) throw err;
         try {
           resolved = await this.deps.broker.refresh(account.id);
         } catch (refreshErr) {

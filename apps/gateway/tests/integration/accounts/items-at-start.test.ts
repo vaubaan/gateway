@@ -11,7 +11,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { openMemoryStore } from '../../../src/server/store';
 import type { AccountRecord } from '../../../src/server/store/types';
-import { createGithubAccount } from '../../support/accounts/github';
+import {
+  createGithubAccount,
+  createGithubAccountNamingNoRepository,
+} from '../../support/accounts/github';
 import {
   executionInstance,
   line,
@@ -23,6 +26,9 @@ const TOKEN = 'github_pat_11AAAAAAA0ITEMSATSTART_0123456789abcdefghijklmnop';
 const REPOSITORY = 'acme/app';
 /** The label migration 0050 gives a holding that named the repository. */
 const EVERY_BRANCH = 'app';
+/** The start of the plugin's sentence for an account that names no repository (`NOT_ONE_REPOSITORY`). */
+const NOT_ONE_REPOSITORY =
+  'this GitHub account was connected before an account named its one repository';
 const README = { owner: 'acme', repo: 'app', path: 'README.md' };
 
 type Behaviour = 'answers' | 'network' | 'refused' | 'hangs';
@@ -230,5 +236,75 @@ describe('items at start: the branches migration 0050 cleared', () => {
       ref: 'main',
     });
     expect(body.error).toBeUndefined();
+  });
+});
+
+describe('items at start: a GitHub account connected before 2026-11-16, which names no repository', () => {
+  let instance: ExecutionInstance | null = null;
+  afterEach(async () => {
+    await instance?.close();
+    instance = null;
+  });
+
+  it("the start's discovery keeps the account active, records the plugin's sentence and never asks GitHub; a call reads that sentence, not account-unavailable", async () => {
+    const upstream = fakeGithub('answers');
+    let github: AccountRecord | null = null;
+    instance = await executionInstance({
+      plugins: [githubPlugin],
+      deps: {
+        serviceFetch: upstream.fetch,
+        openStore: async ({ encryptor, catalog }) => {
+          const store = openMemoryStore({ encryptor, catalog });
+          const ada = await store.users.upsertFromIdp({
+            issuer: 'http://idp.test',
+            subject: 'idp|ada',
+            email: 'ada@example.com',
+            displayName: 'Ada',
+          });
+          github = await createGithubAccountNamingNoRepository(store, {
+            owner: { kind: 'user', id: ada.id },
+            displayName: 'acme',
+            token: TOKEN,
+          });
+          await store.labels.createUserLabel({
+            accountId: github.id,
+            level: 'branch',
+            name: EVERY_BRANCH,
+            pattern: { glob: '*', on: 'name' },
+            itemIds: [],
+          });
+          return store;
+        },
+      },
+    });
+    if (github === null) throw new Error('the store was not opened');
+    const account: AccountRecord = github;
+    await instance.root.accounts.itemsAtStart.idle();
+
+    const after = await instance.root.store.accounts.getById(account.id);
+    expect(after?.status).toBe('active');
+    const discovery = after?.metadata?.['discovery'] as { ok: boolean; error: string } | undefined;
+    expect(discovery?.ok).toBe(false);
+    expect(discovery?.error).toContain(NOT_ONE_REPOSITORY);
+    expect(upstream.paths).toEqual([]);
+
+    const issued = await instance.root.missions.service.issue(instance.ada, {
+      name: 'Read the app',
+      accounts: [
+        { account_id: account.id, label: EVERY_BRANCH, policy: [line('github.read-code')] },
+      ],
+      period: { kind: 'recurring', length_seconds: 86_400 },
+      expires_at: null,
+    });
+    if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
+    const body = await instance.call(
+      { mission: issued.mission, token: issued.token.secret, prefix: issued.token.prefix },
+      'github__get_file_contents',
+      README,
+    );
+    const error = JSON.stringify(body.error ?? null);
+    expect(error).toContain(NOT_ONE_REPOSITORY);
+    expect(error).not.toContain('account-unavailable');
+    expect((await instance.root.store.accounts.getById(account.id))?.status).toBe('active');
   });
 });

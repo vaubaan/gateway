@@ -306,7 +306,8 @@ repository and a fine-grained personal access token made for it
   the account…") and "refresh from the account page". A call naming a branch a held pattern
   reaches is served meanwhile.
 - **Accounts made before 2026-11-16** hold no `repository` field: they are **not served**
-  (6.0.0). Discovery throws a `CredentialRefusal` and every call is refused with
+  (6.0.0). Discovery throws a `CredentialRefusal`, recorded as the account's discovery error with
+  no refresh (the account stays `active`, it is not marked expired), and every call is refused with
   `NOT_ONE_REPOSITORY`, which asks the owner to reconnect from Accounts naming the repository,
   then to edit its missions to hold branches.
   Their missions keep their rows; after the reconnect and a discovery, the owner edits them to

@@ -68,6 +68,25 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   left out" line is gone, only the `info` "replaced by <version> from the catalog" line remains;
   a version nothing replaces still logs at `error`.
 
+### Fixed
+
+- **A GitHub account connected before 2026-11-16 is no longer marked expired by its discovery**
+  (handbook accounts, "Accounts refresh themselves"). Since 2.0.0-alpha.40 the plugin refuses the
+  discovery of an account that names no repository with its own sentence (`CredentialRefusal`);
+  the gateway took it for a rejected key, tried a refresh a fine-grained token cannot have, and
+  marked the account `expired` at the first start, every such account on every gateway. The
+  discovery now records the plugin's sentence with no refresh and leaves the status alone: the
+  account reads "connected before an account named its one repository… reconnect it from
+  Accounts, naming the repository", as the 2.0.0-alpha.40 notes said.
+
+### Upgrade notes
+
+- **On a GitHub account connected before 2026-11-16, migration 0050 (2.0.0-alpha.40) cleared the
+  items of the owner's hand-made repository labels**: the labels are kept, at the branch level,
+  given to nothing. After reconnecting the account naming its repository, its owner gives them
+  again (by hand, or pattern `*` for every branch) before editing its missions to hold branches.
+  An account already marked expired by 2.0.0-alpha.40 stays so until that reconnect.
+
 ## [2.0.0-alpha.40] - 2026-12-08
 
 ### Added
@@ -239,8 +258,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
       once with a sentence saying why (still being read; the network did not answer in time or
       could not reach GitHub; GitHub refused the key, reconnect) and to refresh from the account
       page.
-    - **A GitHub account that names no repository (connected before 2026-11-16, holding several
-      repositories) is no longer served**: its discovery and its missions' calls are refused
+    - **Every GitHub account connected before 2026-11-16 (it names no repository, whatever the
+      repositories its token reaches) is no longer served**: its discovery and its missions' calls are refused
       with a sentence asking its owner to reconnect it from Accounts, naming the repository,
       then to edit its missions to hold branches. **The dogfood's own `vaubaan-gateway` GitHub
       account, if it was connected before 2026-11-16, needs reconnecting after the update.**
