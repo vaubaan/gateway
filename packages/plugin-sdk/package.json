@@ -69,6 +69,6 @@
   "dependencies": {
     "@vaubaan/policy-engine": "*",
     "@vaubaan/shared": "*",
-    "js-yaml": "^5.5.0"
+    "js-yaml": "^5.5.1"
   }
 }

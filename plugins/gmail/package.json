@@ -15,7 +15,7 @@
     "@vaubaan/plugin-sdk": "*",
     "html-to-text": "^10.0.1",
     "imapflow": "^2.12.2",
-    "nodemailer": "^10.6.3"
+    "nodemailer": "^10.6.4"
   },
   "devDependencies": {
     "@types/html-to-text": "^9.0.4"
