@@ -33,6 +33,7 @@ import { readRepoFile, REPO_ROOT } from '../../../src/content/repo';
 import { parseThresholds, THRESHOLDS_SOURCE } from '../../../src/content/thresholds';
 import { liveLlmsFull, livePluginsJson, liveSiteFrom, pageMarkdown } from '../../../src/site/live';
 import { markdownTwinOf, twinRouteOf } from '../../../src/site/routing';
+import { MAC_DOWNLOADS } from '../../../src/site/desktop-download';
 
 let site: BuiltSite;
 
@@ -317,8 +318,8 @@ describe('links into the repository', () => {
     expect([...missing]).toEqual([]);
   });
 
-  it('inside the site name pages that exist', () => {
-    const paths = new Set(site.pages.map((p) => p.path));
+  it("inside the site name pages that exist, or the Mac app's downloads", () => {
+    const paths = new Set([...site.pages.map((p) => p.path), ...MAC_DOWNLOADS.map((d) => d.path)]);
     const files = servedFiles();
     const missing = new Set<string>();
     for (const page of site.pages) {

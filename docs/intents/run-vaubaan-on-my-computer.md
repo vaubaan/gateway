@@ -3,7 +3,7 @@ title: Run Vaubaan on my computer
 status: proposed
 actors: [developer, consultant]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-08
+last_reviewed: 2026-12-10
 ---
 
 # Run Vaubaan on my computer
@@ -34,7 +34,8 @@ docker command, which proves the instance without a domain name or a sign-in pro
 
 ### Install Vaubaan on my Mac
 
-status: proposed
+status: implemented
+anchors: apps/desktop/src-tauri/src/main.rs, .github/workflows/desktop.yml, .github/workflows/release.yml
 relieves: a-lost-evening-on-pre-release-software, no-way-to-try-without-a-terminal
 delivers: installed-like-any-other-app, my-first-governed-call-in-minutes
 creates: instance
@@ -46,6 +47,21 @@ acceptance:
 - The master key lives in the macOS Keychain, never in a file next to the store; the instance reads it on its standard input
 - The setup still asks me to download a copy of the key: the only way to open a backup on another computer
 - Quitting the app stops the instance; reopening it finds my accounts and missions unchanged
+
+### Download the Mac app from vaubaan.com
+
+status: implemented
+anchors: apps/website/src/site/desktop-download.ts, apps/website/src/components/site/MacDownload.tsx, apps/website/next.config.ts, apps/website/tests/unit/site/desktop-download.test.ts
+relieves: no-way-to-try-without-a-terminal
+delivers: installed-like-any-other-app
+spec: ../spec/website.md#21-landing--
+acceptance:
+
+- The home page shows **Download for Mac** above the fold, beside **Try it**; it downloads the `.dmg` of the released version for Apple silicon, the Intel one is one click away, and the version and its alpha stage are said next to it
+- Windows is said not available yet, with no button; one `docker run` is offered for Linux and Windows
+- `/try` and the install docs lead to the same download
+- The links follow the released version (`releases.json`) with no page edited at a release, as `/desktop/latest.json` does
+- No page of the site still says the Mac app is planned
 
 ### Install Vaubaan on Windows
 

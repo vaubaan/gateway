@@ -3,6 +3,7 @@ import { createMDX } from 'fumadocs-mdx/next';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { macDownloadRedirects } from './src/site/desktop-download';
 import { desktopUpdateRedirect } from './src/site/desktop-update';
 import { SITE_REDIRECTS } from './src/site/redirects';
 
@@ -40,8 +41,13 @@ const nextConfig: NextConfig = {
   transpilePackages: workspaceDependencies(),
   poweredByHeader: false,
   // The former connect pages answer on the plugin page (src/site/redirects.ts); the
-  // desktop app's update manifest is the released version's (src/site/desktop-update.ts).
-  redirects: async () => [...SITE_REDIRECTS, desktopUpdateRedirect(releasedGateway())],
+  // desktop app's update manifest and its downloads are the released version's
+  // (src/site/desktop-update.ts, src/site/desktop-download.ts).
+  redirects: async () => [
+    ...SITE_REDIRECTS,
+    desktopUpdateRedirect(releasedGateway()),
+    ...macDownloadRedirects(releasedGateway()),
+  ],
 
   // The site sets no cookie and loads nothing from a third party (website spec §1.1).
   async headers() {

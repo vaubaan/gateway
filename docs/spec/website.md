@@ -67,8 +67,10 @@ work alone; it stops where you said"), the category in the line under it ("an op
 you run yourself"), and nine sections in order:
 
 1. **Hero** — the promise, the category, a call log with a call refused and one waiting for a yes,
-   the pre-release line linking to the known limitations. One primary call to action, **Try it**
-   (`/try`), and a link to how it works.
+   the pre-release line linking to the known limitations. The primary call to action, **Download
+   for Mac**, beside **Try it** (`/try`) and a link to how it works. Under them, one line: the
+   released version and its stage (`alpha`), the Intel build one click away, Windows said not
+   available yet with no button, and one `docker run` for Linux and Windows.
 2. **Not a token** — a token in the agent's configuration against a mission; answers "my client
    already asks before tool calls".
 3. **The mission** — named permissions, limits, ask me first; ticking verbs writes the lines; links
@@ -103,13 +105,13 @@ that says what it shows; a reader without images or styles reads the same facts 
 Each page opens with a defining sentence, has one primary call to action and a Markdown twin
 (§2.6), and promises nothing that is not built.
 
-| Path              | For whom, and its job                                                                                                                                                                                                        | Primary action                 |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| `/how-it-works`   | Anyone at three minutes: the path of a call, the repair question, a service modelled then folded into verbs, the trust levels, ask me first, and what the agent sees                                                         | Try it                         |
-| `/consultants`    | The landing with the consultant's project shown first, its own title and description                                                                                                                                         | Try it                         |
-| `/try`            | The honest choice of how to start today: the demo on a laptop, an instance for a team, the install with a coding agent; what each needs, how long, what one sees; the desktop app named planned, without a download          | Run the demo                   |
-| `/teams`          | The team lead: the same missions on a server, sign-in, accounts shared with a teammate or a team, one key per person, the yes from a phone, who did what; what one process means; a link to forward to the security reviewer | Install with your coding agent |
-| `/write-a-plugin` | The plugin author: five questions per permission, the kit (what is built and what is planned), a real catalog to read; the author guide holds the procedure                                                                  | Start a plugin project         |
+| Path              | For whom, and its job                                                                                                                                                                                                                                                  | Primary action                 |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `/how-it-works`   | Anyone at three minutes: the path of a call, the repair question, a service modelled then folded into verbs, the trust levels, ask me first, and what the agent sees                                                                                                   | Try it                         |
+| `/consultants`    | The landing with the consultant's project shown first, its own title and description                                                                                                                                                                                   | Try it                         |
+| `/try`            | The honest choice of how to start today: the Mac app, one `docker run` on Linux or Windows, the demo on a laptop, an instance for a team, the install with a coding agent; what each needs, how long, what one sees; the Windows app named planned, without a download | Download for Mac               |
+| `/teams`          | The team lead: the same missions on a server, sign-in, accounts shared with a teammate or a team, one key per person, the yes from a phone, who did what; what one process means; a link to forward to the security reviewer                                           | Install with your coding agent |
+| `/write-a-plugin` | The plugin author: five questions per permission, the kit (what is built and what is planned), a real catalog to read; the author guide holds the procedure                                                                                                            | Start a plugin project         |
 
 The navigation names five destinations — How it works, Services, Teams, Security, Docs — and one
 button, **Try it**. The foot of every page holds the long tail in four groups (product, docs, trust,
@@ -119,7 +121,7 @@ tracker.
 ### 2.2 User docs — `/docs`
 
 In English; every command works on the released image. Concepts in the interface's words, quick look
-(the demo), the interface page by page, install, configuration (every key of gateway §4.3), connecting a service (the three
+(the demo), the interface page by page, install (on a server, and on one's own computer in local mode), configuration (every key of gateway §4.3), connecting a service (the three
 ways; each service's guide is on its plugin page, §2.3 item 9, and the former per-service pages
 redirect there), missions and agents (clients, platform management, git remote), operations (backup, key rotation,
 upgrade, retention, telemetry), accounts, administration, known limitations. Every page of the
@@ -136,7 +138,7 @@ heading anchors (a moved page leaves a redirect, §2.6).
   a call flows, on the two worked projects.
 - **The docs home routes each reader** (one person, developer or consultant; a team's administrator;
   a security reviewer; a plugin author; an agent) to the pages that exist.
-- **No page for what is not built**: a planned feature (the desktop app) appears only as its
+- **No page for what is not built**: a planned feature (the Windows app) appears only as its
   proposed intent in the roadmap.
 
 ### 2.2 bis Author guide — `/docs/plugins-guide`
@@ -268,7 +270,9 @@ request, no payload.
 
 `/desktop/latest.json` sends the desktop app to the update manifest of the released version, attached
 to its GitHub release: a temporary redirect, moved by each release, with nothing served by the site
-itself.
+itself. `/download/mac` and `/download/mac-intel` do the same for the released version's `.dmg`, Apple
+silicon and Intel: every page that offers the app links to them, so a release moves every link
+with no edit of a page.
 
 ### 2.5 Trust center — `/trust`
 

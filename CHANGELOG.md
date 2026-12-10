@@ -11,6 +11,15 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Added
 
+- **The Mac app is downloaded from vaubaan.com** (intents "Install Vaubaan on my Mac" and
+  "Download the Mac app from vaubaan.com", now implemented; website spec §2.1, §2.2, §2.4 bis).
+  The home page's primary action is **Download for Mac**, beside **Try it**, with the released
+  version and its stage, the Intel build one click away, Windows said not available yet and one
+  `docker run` for Linux and Windows. `/download/mac` and `/download/mac-intel` are temporary
+  redirects, built from `releases.json` like `/desktop/latest.json`, to the release's signed and
+  notarized `Vaubaan-<version>-<arm64|x64>.dmg`. `/try` opens on the Mac app, and a new docs page,
+  Install › On your computer, runs a local instance with one `docker run`. The README no longer
+  says the Mac app is planned.
 - **A plugin for one GitHub organization's Actions secrets and variables, `github-org` 0.1.0**
   (intent let-my-agent-build-and-debug-my-ci, "Keep my organization's Actions secrets and
   variables in order"; risk model §7.2bis; ADR github-projects-is-its-own-plugin, amendment

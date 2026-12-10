@@ -30,8 +30,10 @@ npm run demo
 ```
 
 It prints a URL, three people to sign in as and a guided tour ([quick look](https://vaubaan.com/docs/quick-look)).
-The demo is a development tool, never an instance. **On your computer without a server: a desktop
-app for macOS and Windows is planned, not built** ([every way to start](https://vaubaan.com/try)).
+The demo is a development tool, never an instance. **A real instance on your computer, for you
+alone: the Mac app** ([download](https://vaubaan.com/download/mac), [Intel](https://vaubaan.com/download/mac-intel)),
+**or one `docker run` on Linux and Windows** ([on your computer](https://vaubaan.com/docs/install/on-your-computer));
+a Windows app is not available yet ([every way to start](https://vaubaan.com/try)).
 
 ## What a mission is
 

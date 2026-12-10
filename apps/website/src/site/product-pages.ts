@@ -5,7 +5,9 @@
  * `{ dev, consultant }`; the page shows the one the switch picks, the twin
  * both. Every claim is true today; a planned thing says so where it is named.
  */
+import releases from '../content/releases.json';
 import { githubBlob } from './constants';
+import { MAC_DOWNLOAD, MAC_INTEL_DOWNLOAD, releasedAppLabel } from './desktop-download';
 import { drawingMarkdown, type DrawingName, type Project } from './drawings';
 
 /** Markdown, the same for both projects or one per project. */
@@ -226,12 +228,26 @@ export const TRY_PAGE: ProductPage = {
   path: '/try',
   title: 'Try it',
   description:
-    'How to start with Vaubaan today: the demo on a laptop, your own instance on a server, or an install by your coding agent; what each needs and what you will see. A desktop app is planned.',
+    'How to start with Vaubaan today: the Mac app, one docker run on Linux or Windows, the demo on a laptop, your own instance on a server, or an install by your coding agent; what each needs and what you will see.',
   heading: 'Try Vaubaan',
-  lede: 'Three ways to start today, from a demo on your laptop to your own instance behind your sign-in; a desktop app for macOS and Windows is planned, and this page will offer it first the day it ships.',
-  primary: { label: 'Run the demo', href: '/docs/quick-look' },
-  secondary: { label: 'Install for a team', href: '/teams' },
+  lede: 'Five ways to start today, from the Mac app to your own instance behind your sign-in. A Windows app is not available yet: on Windows and Linux, one docker run starts the same instance.',
+  primary: { label: 'Download for Mac', href: MAC_DOWNLOAD.path },
+  secondary: { label: 'Run the demo', href: '/docs/quick-look' },
   sections: [
+    {
+      id: 'the-mac-app',
+      heading: 'On your Mac: the app',
+      status: 'built',
+      body: `${releasedAppLabel(releases)}: Vaubaan installed like any other app, signed and notarized by Apple. Open it: it keeps your encryption key in the Keychain, asks for an email and a password (or your Google, Microsoft or GitHub sign-in), and offers each release when it is out. No Docker, no domain name, no sign-in provider to set up. For ${MAC_DOWNLOAD.label} Macs; the ${MAC_INTEL_DOWNLOAD.label} build is [one click away](${MAC_INTEL_DOWNLOAD.path}).`,
+      link: { label: 'Download for Mac', href: MAC_DOWNLOAD.path },
+    },
+    {
+      id: 'with-docker',
+      heading: 'On Linux or Windows: one docker run',
+      status: 'built',
+      body: 'Vaubaan for you alone, on your own machine: one `docker run` with Docker Desktop, no domain name, no certificate, no sign-in provider. It prints a setup link; you keep your encryption key, create your account and give a mission to the agent on the same computer. Count ten minutes.',
+      link: { label: 'Run it on your computer', href: '/docs/install/on-your-computer' },
+    },
     {
       id: 'the-demo',
       heading: 'See it work: the demo',
@@ -254,11 +270,11 @@ export const TRY_PAGE: ProductPage = {
       link: { label: 'The block to paste', href: INSTALL_WITH_AGENT },
     },
     {
-      id: 'on-your-computer',
-      heading: 'On your computer, without a server',
+      id: 'on-windows',
+      heading: 'A Windows app',
       status: 'planned',
       drawing: 'alone-then-team',
-      body: `A desktop app for macOS and Windows: Vaubaan on your own machine, without a DNS name or an identity provider. It is not built; there is nothing to download yet. What it will do is written down as [proposed intents](${githubBlob('docs/intents/run-vaubaan-on-my-computer.md')}).`,
+      body: `The same app for Windows, without Docker. It is not built; there is nothing to download yet, and one docker run starts the same instance meanwhile. What it will do is written down as [proposed intents](${githubBlob('docs/intents/run-vaubaan-on-my-computer.md')}).`,
     },
   ],
 };

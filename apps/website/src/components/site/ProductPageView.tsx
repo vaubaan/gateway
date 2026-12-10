@@ -28,8 +28,9 @@ export function productPageMetadata(page: ProductPage): Metadata {
   };
 }
 
+/** Another site, or a download (`/download/…` redirects to a file): a plain link, no router. */
 function isExternal(href: string): boolean {
-  return /^https?:/.test(href);
+  return /^https?:/.test(href) || href.startsWith('/download/');
 }
 
 function Anchor({

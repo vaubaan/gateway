@@ -4,7 +4,8 @@ tracks:
   - apps/desktop/
   - .github/workflows/desktop.yml
   - apps/website/src/site/desktop-update.ts
-last_reviewed: 2026-12-02
+  - apps/website/src/site/desktop-download.ts
+last_reviewed: 2026-12-10
 ---
 
 # Desktop app — handbook
@@ -37,6 +38,7 @@ Intent: [run Vaubaan on my computer](../intents/run-vaubaan-on-my-computer.md).
 - **Nothing is downloaded before a yes**: the check reads the manifest only; a declined version is not offered again until the app restarts.
 - **The bundle's version is the gateway's whole version** (`2.0.0-alpha.33`), `CFBundleVersion` its numeric core: the updater compares the full version with the manifest's (semver, pre-release included), and `tauri build` writes it in the archive's signature, which the plugin checks against the manifest (`requireSignedVersion`).
 - **The update chain**: the app reads `https://vaubaan.com/desktop/latest.json` (`plugins.updater.endpoints`), a temporary redirect the site builds from `src/content/releases.json` to `https://github.com/vaubaan/gateway/releases/download/v<version>/latest.json`; that file names `Vaubaan-<version>-<arm64|x64>.app.tar.gz` and its signature. `security: true` (a `### Security` heading in the version's CHANGELOG section, or a gateway advisory of `advisories.json` fixed by it) turns the dialog into a security update.
+- **The download links**: every page of the site that offers the app links to `/download/mac` and `/download/mac-intel` (`src/site/desktop-download.ts`), temporary redirects built from the same `releases.json` to `Vaubaan-<version>-<arm64|x64>.dmg` of that release. A file renamed in `desktop.yml` breaks them: rename it in `macDiskImageUrl` too. Between the site's deployment and the release job's end they answer 404.
 
 ## Traps
 

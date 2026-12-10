@@ -12,6 +12,7 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
 import { REPO_ROOT } from '../../../src/content/repo';
+import { MAC_DOWNLOAD, MAC_INTEL_DOWNLOAD } from '../../../src/site/desktop-download';
 import { landingMarkdown, LANDING_LEDE, PROMISE, TODAY_STEPS } from '../../../src/site/landing';
 import { PRODUCT_PAGES, productPageMarkdown, TRY_PAGE } from '../../../src/site/product-pages';
 import { twinRouteOf } from '../../../src/site/routing';
@@ -108,16 +109,26 @@ describe('the product pages', () => {
     expect(how).toContain('For a consultant');
   });
 
-  it('offer nothing planned as a button: the desktop app is named planned, without a download', () => {
+  it('offer nothing planned as a button: Windows is named planned, without a download', () => {
     const planned = TRY_PAGE.sections.filter((s) => s.status === 'planned');
-    expect(planned.map((s) => s.heading)).toEqual(['On your computer, without a server']);
+    expect(planned.map((s) => s.heading)).toEqual(['A Windows app']);
+    expect(planned.every((s) => s.link === undefined)).toBe(true);
     const all = [
       ...PRODUCT_PAGES.map(productPageMarkdown),
       landingMarkdown([{ id: 'github', name: 'GitHub' }]),
     ].join('\n');
-    expect(all).not.toMatch(/\bdownload (for|vaubaan)|\.dmg|\.exe\b/i);
+    expect(all).not.toMatch(/\.exe\b|\.msi\b/i);
     expect(TODAY_STEPS.filter((s) => s.status === 'planned').length).toBeGreaterThan(0);
-    expect(TRY_PAGE.primary.href).toBe('/docs/quick-look');
+  });
+
+  it("offer the Mac app through the site's download addresses, never a file of one release", () => {
+    expect(TRY_PAGE.primary).toEqual({ label: 'Download for Mac', href: MAC_DOWNLOAD.path });
+    const all = [
+      ...PRODUCT_PAGES.map(productPageMarkdown),
+      landingMarkdown([{ id: 'github', name: 'GitHub' }]),
+    ].join('\n');
+    expect(all).not.toMatch(/\.dmg\b/);
+    expect(all).toContain(`](${MAC_INTEL_DOWNLOAD.path})`);
   });
 });
 

@@ -23,6 +23,7 @@ import {
   type LogLine,
 } from '../../site/landing';
 import { JsonLd } from '../JsonLd';
+import { MacDownloadButton, MacDownloadNote } from './MacDownload';
 import { MarkdownBody } from '../MarkdownBody';
 import { buttonVariants } from '../ui/button';
 import { ForProject, ProjectSwitch } from './Project';
@@ -151,13 +152,19 @@ export function Landing({
           </h1>
           <p className="mt-6 max-w-measure text-lg text-muted-foreground">{LANDING_LEDE}</p>
           <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
-            <Link className={buttonVariants({ size: 'lg' })} href="/try" prefetch={false}>
+            <MacDownloadButton />
+            <Link
+              className={buttonVariants({ size: 'lg', variant: 'secondary' })}
+              href="/try"
+              prefetch={false}
+            >
               Try it
             </Link>
             <Link className="font-semibold" href="/how-it-works" prefetch={false}>
               How it works →
             </Link>
           </div>
+          <MacDownloadNote className="mt-3 max-w-measure text-sm text-muted-foreground" />
           <p className="mt-6 max-w-measure text-sm text-muted-foreground">
             {PRE_RELEASE}{' '}
             <Link href="/docs/known-limitations" prefetch={false}>

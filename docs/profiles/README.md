@@ -8,7 +8,7 @@ Intents: [Believe what the site says](../intents/believe-what-the-site-says.md),
 
 Pains, most severe first:
 
-- **No way to try without a terminal** (`no-way-to-try-without-a-terminal`) — [Install Vaubaan on my Mac](../intents/run-vaubaan-on-my-computer.md), [Install Vaubaan on Windows](../intents/run-vaubaan-on-my-computer.md)
+- **No way to try without a terminal** (`no-way-to-try-without-a-terminal`) — [Install Vaubaan on my Mac](../intents/run-vaubaan-on-my-computer.md), [Download the Mac app from vaubaan.com](../intents/run-vaubaan-on-my-computer.md), [Install Vaubaan on Windows](../intents/run-vaubaan-on-my-computer.md)
 - **A mail sent to a client without me** (`a-mail-sent-to-a-client-without-me`) — [Approve or refuse the exact call](../intents/let-my-agent-work-alone-on-a-mission.md)
 - **A configuration file to edit** (`a-configuration-file-to-edit`) — [Connect a desktop assistant without editing a config file](../intents/bring-my-agent-into-a-mission.md)
 - **My own Google client to create** (`my-own-google-client-to-create`) — [Sign in to Google Calendar through Vaubaan's broker](../intents/connect-google-calendar-without-my-own-google-client.md), [Enrol my instance with Vaubaan's broker at first launch](../intents/connect-google-calendar-without-my-own-google-client.md), [Connect Google Calendar and Outlook with no client of my own](../intents/run-vaubaan-on-my-computer.md), [Reach my Google Drive](../intents/run-vaubaan-on-my-computer.md)
@@ -18,7 +18,7 @@ Gains:
 
 - **The client mail stopped and shown before it leaves** (`the-client-mail-stopped-and-shown-before-it-leaves`) — [Approve or refuse the exact call](../intents/let-my-agent-work-alone-on-a-mission.md)
 - **The recap prepared while I do something else** (`the-recap-prepared-while-i-do-something-else`) — [Let my agent call within its mission's limits](../intents/let-my-agent-work-alone-on-a-mission.md)
-- **Installed like any other app** (`installed-like-any-other-app`) — [Install Vaubaan on my Mac](../intents/run-vaubaan-on-my-computer.md), [Install Vaubaan on Windows](../intents/run-vaubaan-on-my-computer.md)
+- **Installed like any other app** (`installed-like-any-other-app`) — [Install Vaubaan on my Mac](../intents/run-vaubaan-on-my-computer.md), [Download the Mac app from vaubaan.com](../intents/run-vaubaan-on-my-computer.md), [Install Vaubaan on Windows](../intents/run-vaubaan-on-my-computer.md)
 - **Examples in my own work** (`examples-in-my-own-work`) — [Read the site as a developer or as a consultant](../intents/believe-what-the-site-says.md)
 
 ## [A developer who gives missions to their coding agent](./developer.md) — hypothesis

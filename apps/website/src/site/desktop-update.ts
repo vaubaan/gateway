@@ -17,11 +17,16 @@ export interface DesktopUpdateRedirect {
   readonly permanent: false;
 }
 
-/** The redirect for the released gateway `version` (as `releases.json` names it). */
-export function desktopUpdateRedirect(version: string): DesktopUpdateRedirect {
+/** Refuses what is not a release version: the redirects never name another path. */
+export function assertReleaseVersion(version: string): void {
   if (!/^\d+\.\d+\.\d+(-[a-z]+\.\d+)?$/.test(version)) {
     throw new Error(`releases.json names "${version}", not a release version`);
   }
+}
+
+/** The redirect for the released gateway `version` (as `releases.json` names it). */
+export function desktopUpdateRedirect(version: string): DesktopUpdateRedirect {
+  assertReleaseVersion(version);
   return {
     source: DESKTOP_UPDATE_PATH,
     destination: `${GITHUB_REPO}/releases/download/v${version}/latest.json`,
