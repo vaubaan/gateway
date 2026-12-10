@@ -210,6 +210,11 @@ export interface IssuanceLabel {
   readonly level: string;
   /** A service label read on the call's path (Vercel's `env[prod]`). */
   readonly on_path: boolean;
+  /**
+   * It reaches every item, now and later: a user label of pattern `*`, or the unlabelled
+   * items of an account with no user label. Read "every branch", never its name.
+   */
+  readonly every?: boolean;
 }
 
 /** An account the creator holds authority on, with everything issuance needs. */
@@ -231,6 +236,11 @@ export interface IssuanceAccount {
   readonly labels: readonly IssuanceLabel[];
   /** Its "Never in the same mission" rules, each the labels it keeps apart. */
   readonly rules: readonly { readonly labels: readonly string[] }[];
+  /**
+   * Whether a card may hold the unlabelled items, now and later (`UNLABELLED`; risk model
+   * §4.7), and whether a new card holds them by default. Absent: not offered.
+   */
+  readonly unlabelled?: { readonly by_default: boolean };
   /**
    * Why the creator holds authority here (spec §3.1): `owner` — theirs, or their
    * group's — or `share`, an account shared with them. `authority` is the

@@ -71,6 +71,30 @@ export interface LabelledItem {
 /** A label name: lowercase letters, digits, `-` and `_`, starting with a letter or digit. */
 export const LABEL_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 
+/**
+ * What a holding holds in place of a label when it holds the account's unlabelled items,
+ * now and later (risk model §4.7; stored as `mission_holdings.unlabelled`). Outside the
+ * label grammar on purpose (`LABEL_NAME_RE`, the service labels' too): no label is ever
+ * named so, and every place that carries a held label's name carries it unchanged.
+ */
+export const UNLABELLED = '*unlabelled';
+
+/**
+ * Whether an item carries one of the owner's labels (`kind: 'user'`) of the account:
+ * service labels aside, the test of a holding of the unlabelled items. Pure.
+ */
+export function carriesUserLabel(
+  itemLabels: readonly string[],
+  accountLabels: readonly { readonly name: string; readonly kind: string }[],
+): boolean {
+  return itemLabels.some((name) => accountLabels.some((l) => l.name === name && l.kind === 'user'));
+}
+
+/** Whether a holding's label is the unlabelled items (`UNLABELLED`). */
+export function isUnlabelled(label: string | null | undefined): boolean {
+  return label === UNLABELLED;
+}
+
 /** At most this many characters in a pattern, its globs together. */
 export const LABEL_PATTERN_MAX = 1000;
 

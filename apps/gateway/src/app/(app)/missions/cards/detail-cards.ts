@@ -90,6 +90,7 @@ export function detailCards(
           accountId: c.id,
           resourceIds: set.resources.map((r) => r.id),
           label: set.label,
+          ...(set.gone ? { gone: set.gone } : {}),
           // Without the account's labels (a member who is not its creator), the label held
           // stands for the service label it may be: its qualified lines show as written.
           env: own

@@ -29,7 +29,9 @@ import {
 export interface MissionCore {
   readonly byId: Statement<[string], MissionRow>;
   readonly insertAccount: Statement<[string, string]>;
-  readonly insertSet: Statement<[string, string, string, number, string | null, string | null]>;
+  readonly insertSet: Statement<
+    [string, string, string, number, string | null, number, string | null]
+  >;
   readonly insertResource: Statement<[string, string, string, string, string]>;
   readonly setExpiry: Statement<[string | null, string, string]>;
   readonly touch: Statement<[string, string]>;
@@ -51,10 +53,12 @@ export function createMissionCore(ctx: RepoContext): MissionCore {
   const insertAccount = db.prepare<[string, string]>(
     'INSERT INTO mission_accounts (mission_id, account_id) VALUES (?, ?)',
   );
-  const insertSet = db.prepare<[string, string, string, number, string | null, string | null]>(
+  const insertSet = db.prepare<
+    [string, string, string, number, string | null, number, string | null]
+  >(
     `INSERT INTO mission_holdings
-       (id, mission_id, account_id, position, label_id, trust_levels_json)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+       (id, mission_id, account_id, position, label_id, unlabelled, trust_levels_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
   );
   const insertResource = db.prepare<[string, string, string, string, string]>(
     `INSERT INTO mission_resources (mission_id, account_id, resource_id, holding_id, source)

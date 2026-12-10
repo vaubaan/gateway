@@ -414,6 +414,8 @@ export interface MissionDetailSet {
   readonly label_word: string | null;
   /** The trust levels the set was composed from; absent when none was recorded. */
   readonly trust_levels?: Readonly<Record<string, string>>;
+  /** How many items it names that the service no longer lists; absent when none. */
+  readonly gone?: number;
 }
 
 export interface MissionDetailAccount {

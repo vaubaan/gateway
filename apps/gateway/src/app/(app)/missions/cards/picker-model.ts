@@ -2,12 +2,14 @@
  * Step 2 of "+ Add an account" (or "Change"), pure (intent
  * scope-a-mission-with-my-own-labels, "Choose what a mission may touch, by label or by
  * name"): a card holds a label of the account now and later ("Every dev branch, now and
- * later"), items by name, or both. Nothing is ticked in advance. An item a label above
+ * later"), the unlabelled items ("Every unlabelled branch, now and later"), items by name, or
+ * both. Nothing is ticked in advance but a GitHub account's unlabelled items (`defaultPick`). An item a label above
  * already brings in reads "included above"; one that another card of the mission holds
  * reads "in another card"; one that would break a "Never in the same mission" rule of the
  * account, with what the mission already holds there, is greyed with the rule in plain
  * words ("you cannot mix stable and dev"), the sentence the server refuses with.
  */
+import { isUnlabelled, UNLABELLED } from '@/lib/labels/labels';
 import { ruleSentence } from '@/lib/labels/labels';
 import type { IssuanceAccount, IssuanceLabel, IssuanceResource } from '@/lib/missions/model';
 import { CARD_WORDS } from '@/lib/vocabulary';
@@ -22,6 +24,40 @@ export interface Picked {
 }
 
 export const NOTHING_PICKED: Picked = { label: null, resourceIds: [] };
+
+/**
+ * The unlabelled items as the picker offers them, beside the account's labels: "Every
+ * unlabelled branch, now and later", or "Every branch" while the account has no label of
+ * its own. Pure.
+ */
+export function unlabelledChoice(account: Pick<IssuanceAccount, 'labels'>): IssuanceLabel {
+  const none = !account.labels.some((l) => l.kind === 'user');
+  return {
+    name: UNLABELLED,
+    word: 'unlabelled',
+    kind: 'user',
+    level: '',
+    on_path: false,
+    ...(none ? { every: true } : {}),
+  };
+}
+
+/**
+ * What a new card of the account starts with: its unlabelled items, now and later, where
+ * they are held by default (`unlabelled.by_default`: a GitHub account) and no other card
+ * holds them; else nothing (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths,
+ * amendment 2026-12-10). Pure.
+ */
+export function defaultPick(
+  account: Pick<IssuanceAccount, 'id' | 'unlabelled'>,
+  state: Pick<FormState, 'cards'>,
+): Picked {
+  if (account.unlabelled?.by_default !== true) return NOTHING_PICKED;
+  const heldElsewhere = state.cards.some(
+    (c) => c.accountId === account.id && isUnlabelled(c.label),
+  );
+  return heldElsewhere ? NOTHING_PICKED : { label: UNLABELLED, resourceIds: [] };
+}
 
 /** A label offered "now and later". */
 export interface PickerLabel {
@@ -63,7 +99,10 @@ function carries(
 
 /** The labels a card holds on the account now: the one it holds, and its items' labels. */
 function namesOf(account: IssuanceAccount, held: Picked): Set<string> {
-  const names = new Set<string>(held.label === null ? [] : [held.label]);
+  // The unlabelled items carry no label a rule could name.
+  const names = new Set<string>(
+    held.label === null || isUnlabelled(held.label) ? [] : [held.label],
+  );
   for (const r of account.resources) {
     if (held.resourceIds.includes(r.id)) for (const name of r.labels) names.add(name);
   }
@@ -104,7 +143,8 @@ export function pickerView(
   for (const card of others) for (const name of namesOf(account, card)) around.add(name);
 
   const listed = account.resources.filter((r) => !r.stale && !r.self);
-  const labels = account.labels.map((label): PickerLabel => {
+  const offered = account.unlabelled ? [unlabelledChoice(account)] : [];
+  const labels = [...offered, ...account.labels].map((label): PickerLabel => {
     const names = new Set([
       ...around,
       ...namesOf(account, { label: null, resourceIds: pick.resourceIds }),

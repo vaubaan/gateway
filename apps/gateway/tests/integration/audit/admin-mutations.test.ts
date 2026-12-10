@@ -693,6 +693,13 @@ const RULES: Readonly<Record<string, Rule>> = {
     'the shutdown of the process (root.close): it waits for the discoveries in flight, which audit themselves',
   ),
   'ItemsAtStart.idle': READ,
+  'UnlabelledAtStart.runAll': exempt(
+    "the start's repair of migration 0050's rule (items no longer found, holdings left empty on the unlabelled items): a data migration run by the gateway, logged, its failures shown on Administration › Plugins",
+  ),
+  'UnlabelledAtStart.forAccount': exempt(
+    'the same repair after a connection or reconnection, which audits itself (account-connected, account-reconnected)',
+  ),
+  'UnlabelledAtStart.failures': READ,
   'ItemsAtStart.stateOf': READ,
   'ItemsAtStart.pendingSentence': READ,
   'AccountRefresher.start': exempt('arms the tick of the automatic refresh at boot'),

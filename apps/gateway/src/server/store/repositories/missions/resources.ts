@@ -29,7 +29,7 @@ export function createMissionResources(
 
   const labelAccounts = db.prepare<[string], { account_id: string }>(
     `SELECT DISTINCT h.account_id FROM mission_holdings h JOIN missions m ON m.id = h.mission_id
-     WHERE h.label_id IS NOT NULL AND m.status = 'active'
+     WHERE (h.label_id IS NOT NULL OR h.unlabelled = 1) AND m.status = 'active'
        AND (m.expires_at IS NULL OR m.expires_at > ?)
      ORDER BY h.account_id`,
   );

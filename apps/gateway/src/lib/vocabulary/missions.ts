@@ -1,5 +1,7 @@
 import { formatDay } from '../dates';
 import { LIMIT_WORDS, ago, formatNumber, limitsReset } from './common';
+import { UNLABELLED } from '../labels/labels';
+import { everyItemsPhrase } from './labels';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Missions: the list, the mission page, "New mission", the key and its kit.
@@ -54,7 +56,9 @@ export const TRUST_RAISE_WORDS = {
 export const HOLDING_CARD_WORDS = {
   /** "Card 2: partners", "Card 1". */
   title: (position: number, label: string | null): string =>
-    label === null ? `Card ${position}` : `Card ${position}: ${label}`,
+    label === null
+      ? `Card ${position}`
+      : `Card ${position}: ${label === UNLABELLED ? 'unlabelled items' : label}`,
 } as const;
 
 /** The filter of the missions list: running ones by default, stopped ones one click away. */
@@ -149,8 +153,15 @@ export const CARD_WORDS = {
   /** A card of an account that lists no item. */
   accountItself: 'the account itself',
   /** The head of a card holding a label: "every preview project, now and later". */
-  everyLabel: (word: string, one: string): string => `every ${word} ${one}, now and later`,
+  everyLabel: (
+    word: string,
+    noun: { readonly one: string; readonly other: string },
+    everyItem = false,
+  ): string => `${everyItemsPhrase(word, noun, everyItem)}, now and later`,
   noneToday: 'none today',
+  /** A card naming only items the service no longer lists. */
+  onlyGone: (other: string): string =>
+    `holds only ${other} no longer found: choose ${other} or a label`,
   /** Beside a label of the picker: "2 branches today". */
   todayCount: (count: string): string => `${count} today`,
   /** The collapsed list of the items hidden from new missions: "Hidden from new missions (12)". */
@@ -275,7 +286,11 @@ export function reachedOnAccount(
   max = 3,
 ): string {
   if (labels.length > 0) {
-    const held = `everything labelled ${labels.map((l) => `“${l}”`).join(' or ')}`;
+    const own = labels.filter((l) => l !== UNLABELLED);
+    const held = [
+      ...(own.length > 0 ? [`everything labelled ${own.map((l) => `“${l}”`).join(' or ')}`] : []),
+      ...(own.length < labels.length ? ['every unlabelled item'] : []),
+    ].join(' and ');
     return names.length === 0 ? `${held} (none yet)` : `${listed(names, max)} — ${held}`;
   }
   return names.length === 0 ? 'the account itself, no resource' : listed(names, max);

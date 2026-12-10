@@ -10,6 +10,10 @@
  * of the account, and the call's path then says which of its labels the call touches
  * (`candidateHoldings` of gateway-core).
  *
+ * A holding of the unlabelled items (`UNLABELLED`, migration 0054) reaches each item that
+ * carries none of the owner's user labels (`userLabels`): service labels aside, an item
+ * given a user label leaves it, one found later joins it while unlabelled.
+ *
  * Whatever the holding says, a *stale* resource (the last discovery no longer returned
  * it) is not reached, and neither is one of the instance's own (`isSelf`, SEC 2026-10-15
  * H1). A hidden resource stays reached: hiding is a listing preference of the owner.
@@ -19,7 +23,13 @@
  * the bootstrap kit — so the agent is never told it may touch what the door refuses,
  * and a change of the rule cannot be made in one of them and forgotten in another.
  */
-import type { AccountResourceRecord, MissionAccountRecord, MissionHoldingRecord } from './types.ts';
+import { isUnlabelled } from '../../lib/labels/labels.ts';
+import type {
+  AccountLabelRecord,
+  AccountResourceRecord,
+  MissionAccountRecord,
+  MissionHoldingRecord,
+} from './types.ts';
 
 type Reachable = Pick<AccountResourceRecord, 'id' | 'staleSince' | 'labels'>;
 
@@ -34,13 +44,21 @@ export function reachedResourcesByHolding<R extends Reachable>(
   discovered: readonly R[],
   isSelf: (resource: R) => boolean,
   pathLabels: ReadonlySet<string> = new Set(),
+  userLabels: ReadonlySet<string> = new Set(),
 ): Map<string, R[]> {
   const live = (r: R): boolean => r.staleSince === null && !isSelf(r);
   const reach = new Map<string, R[]>();
   for (const holding of selection.holdings) {
-    reach.set(holding.id, reachedByHolding(holding, discovered, live, pathLabels));
+    reach.set(holding.id, reachedByHolding(holding, discovered, live, pathLabels, userLabels));
   }
   return reach;
+}
+
+/** The names of the account's user labels: what makes an item labelled. Pure. */
+export function userLabelNames(
+  labels: readonly Pick<AccountLabelRecord, 'name' | 'kind'>[],
+): ReadonlySet<string> {
+  return new Set(labels.filter((l) => l.kind === 'user').map((l) => l.name));
 }
 
 function reachedByHolding<R extends Reachable>(
@@ -48,14 +66,16 @@ function reachedByHolding<R extends Reachable>(
   discovered: readonly R[],
   live: (r: R) => boolean,
   pathLabels: ReadonlySet<string>,
+  userLabels: ReadonlySet<string>,
 ): R[] {
   const named = new Set(holding.resourceIds);
   const label = holding.label;
-  return discovered.filter(
-    (r) =>
-      live(r) &&
-      (named.has(r.id) || (label !== null && (pathLabels.has(label) || r.labels.includes(label)))),
-  );
+  const byLabel = (r: R): boolean => {
+    if (label === null) return false;
+    if (isUnlabelled(label)) return !r.labels.some((name) => userLabels.has(name));
+    return pathLabels.has(label) || r.labels.includes(label);
+  };
+  return discovered.filter((r) => live(r) && (named.has(r.id) || byLabel(r)));
 }
 
 /**
@@ -67,9 +87,10 @@ export function reachedResources<R extends Reachable>(
   discovered: readonly R[],
   isSelf: (resource: R) => boolean,
   pathLabels: ReadonlySet<string> = new Set(),
+  userLabels: ReadonlySet<string> = new Set(),
 ): R[] {
   const reached = new Set(
-    [...reachedResourcesByHolding(selection, discovered, isSelf, pathLabels).values()]
+    [...reachedResourcesByHolding(selection, discovered, isSelf, pathLabels, userLabels).values()]
       .flat()
       .map((r) => r.id),
   );

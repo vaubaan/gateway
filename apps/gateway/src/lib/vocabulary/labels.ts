@@ -7,6 +7,31 @@
  */
 import { formatNumber } from './common';
 
+function capitalizeFirst(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * The items a label held now and later reaches, in a few words, never stuttering: "every
+ * branch" for a label over every item (pattern `*`, a GitHub account's `all-branches`),
+ * "every dev branch", "every feature branch" for `feature-branches`. The label's own
+ * words drop a leading "all" or "every" and a trailing word of the level; none left reads
+ * as every item. Pure.
+ */
+export function everyItemsPhrase(
+  word: string,
+  noun: { readonly one: string; readonly other: string },
+  everyItem = false,
+): string {
+  const one = noun.one.toLowerCase();
+  const other = noun.other.toLowerCase();
+  const parts = everyItem ? [] : word.split(/[\s_-]+/).filter((p) => p !== '');
+  if (parts.length > 0 && ['all', 'every'].includes(parts[0]!.toLowerCase())) parts.shift();
+  const last = parts.at(-1)?.toLowerCase();
+  if (last === one || last === other) parts.pop();
+  return parts.length === 0 ? `every ${noun.one}` : `every ${parts.join(' ')} ${noun.one}`;
+}
+
 export const LABEL_WORDS = {
   /** The end of the read-back line on the account page, and of the picker's rule line. */
   changeTheRules: 'Change the rules',
@@ -111,8 +136,12 @@ export const LABEL_WORDS = {
   // ── The mission picker ─────────────────────────────────────────────────────
   /** "Which branches may the agent touch?" */
   whichItems: (other: string): string => `Which ${other} may the agent touch?`,
-  /** "Every dev branch, now and later" */
-  everyLabel: (word: string, one: string): string => `Every ${word} ${one}, now and later`,
+  /** "Every dev branch, now and later"; "Every branch, now and later" for `all-branches`. */
+  everyLabel: (
+    word: string,
+    noun: { readonly one: string; readonly other: string },
+    everyItem = false,
+  ): string => `${capitalizeFirst(everyItemsPhrase(word, noun, everyItem))}, now and later`,
   orByName: 'Or by name',
   includedAbove: 'included above',
   /** "Rules of this account: you cannot mix stable and dev; nor test and preview" */
@@ -120,6 +149,13 @@ export const LABEL_WORDS = {
     `${sentences.length === 1 ? 'Rule' : 'Rules'} of this account: ${sentences.join('; nor ')}`,
   noRuleOnAccount: (other: string): string =>
     `No rule on this account: any ${other} can go together`,
+  /**
+   * Said before a label is given where missions hold the unlabelled items: "2 missions
+   * reach this branch as unlabelled: a label of yours takes it out of them from the next
+   * call."
+   */
+  leavesUnlabelled: (n: number, what: string): string =>
+    `${formatNumber(n)} ${n === 1 ? 'mission reaches' : 'missions reach'} ${what} as unlabelled: a label of yours takes it out of ${n === 1 ? 'that mission' : 'them'} from the next call.`,
   /** The footer: "2 branches today". */
   itemsToday: (count: string): string => `${count} today`,
 } as const;

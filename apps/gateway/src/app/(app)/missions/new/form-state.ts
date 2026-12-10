@@ -56,6 +56,11 @@ export interface CardState {
   /** The label it holds now and later ("every preview"), by name; `null` for none. */
   readonly label: string | null;
   /**
+   * On the mission page: how many items it names that the service no longer lists (they
+   * are not among the account's items there). Absent: none, or counted from the items.
+   */
+  readonly gone?: number;
+  /**
    * The service label its qualified permissions read (`cardEnvOf`): never chosen, it
    * follows what was ticked.
    */

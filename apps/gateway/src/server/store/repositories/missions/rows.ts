@@ -1,4 +1,5 @@
 import { InvariantError } from '../../errors.ts';
+import { UNLABELLED } from '../../../../lib/labels/labels.ts';
 import { MISSION_TOKEN_KINDS } from '@vaubaan/shared';
 
 import {
@@ -61,9 +62,12 @@ export interface SetRow {
   trust_levels_json: string | null;
 }
 
+/** A holding's label as the code reads it: its name, or `UNLABELLED` (migration 0054). */
+export const HELD_LABEL = `CASE WHEN h.unlabelled = 1 THEN '${UNLABELLED}' ELSE l.name END`;
+
 /** The columns of a holding, its label's name joined (`h` the holding, `l` the label). */
-export const SET_COLUMNS = `h.id, h.account_id, h.position, h.label_id, l.name AS label,
-  h.trust_levels_json`;
+export const SET_COLUMNS = `h.id, h.account_id, h.position, h.label_id,
+  ${HELD_LABEL} AS label, h.trust_levels_json`;
 /** The join `SET_COLUMNS` reads from. */
 export const SET_FROM = 'mission_holdings h LEFT JOIN account_labels l ON l.id = h.label_id';
 

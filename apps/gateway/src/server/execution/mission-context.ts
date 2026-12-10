@@ -49,7 +49,7 @@ import type {
 } from '@vaubaan/gateway-core';
 import type { IdentifierLabel } from '@vaubaan/shared';
 
-import { brokenRules, ruleCallRefusal } from '../../lib/labels/labels';
+import { brokenRules, isUnlabelled, ruleCallRefusal } from '../../lib/labels/labels';
 
 import { periodOf, policyEntryOf } from '../budget';
 import { isSelfResource, type SelfResource } from '../config';
@@ -61,7 +61,7 @@ import {
 } from '../accounts/mapping';
 import type { LostPart } from '../authority';
 import type { Store } from '../store';
-import { reachedResourcesByHolding } from '../store/mission-reach';
+import { reachedResourcesByHolding, userLabelNames } from '../store/mission-reach';
 import type {
   AccountLabelRecord,
   AccountRecord,
@@ -99,6 +99,12 @@ function heldLabelOf(
   labels: readonly AccountLabelRecord[],
   pathLabels: ReadonlySet<string>,
 ): NonNullable<MissionHolding['label']> {
+  if (isUnlabelled(name)) {
+    const except = labels.flatMap((label) =>
+      label.kind === 'user' && label.pattern ? [label.pattern] : [],
+    );
+    return { name, on_path: false, unlabelled_except: except };
+  }
   const pattern = labels.find((label) => label.name === name)?.pattern ?? null;
   return { name, on_path: pathLabels.has(name), ...(pattern ? { pattern } : {}) };
 }
@@ -166,12 +172,18 @@ export async function loadMissionContext(
     );
     const isSelf = (r: AccountResourceRecord): boolean =>
       isSelfResource(selfResources, account.service, r.ref);
-    const byHolding = reachedResourcesByHolding(selection, discovered, isSelf, pathLabels);
+    const byHolding = reachedResourcesByHolding(
+      selection,
+      discovered,
+      isSelf,
+      pathLabels,
+      userLabelNames(labels),
+    );
     const named = new Set(selection.holdings.flatMap((holding) => holding.resourceIds));
     const [broken] = brokenRules(
       {
         labels: selection.holdings.flatMap((holding) =>
-          holding.label === null ? [] : [holding.label],
+          holding.label === null || isUnlabelled(holding.label) ? [] : [holding.label],
         ),
         items: discovered.filter((r) => named.has(r.id)),
       },

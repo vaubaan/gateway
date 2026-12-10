@@ -9,7 +9,15 @@ import { describe, expect, it } from 'vitest';
 import { ACME_RESOURCES, acmeAccount } from '../../../../../tests/support/missions/testing';
 
 import { addCard, initialFormState, newCard, type FormState } from '../new/form-state';
-import { NOTHING_PICKED, pickerView, pickReady } from './picker-model';
+import { UNLABELLED } from '@/lib/labels/labels';
+
+import {
+  defaultPick,
+  NOTHING_PICKED,
+  pickerView,
+  pickReady,
+  unlabelledChoice,
+} from './picker-model';
 
 const ruled = acmeAccount({
   labels: [
@@ -84,5 +92,33 @@ describe('the mission picker', () => {
     const view = pickerView(hidden, empty, null, NOTHING_PICKED);
     expect(view.hidden.map((item) => item.resource.id)).toEqual(['h']);
     expect(view.items.map((item) => item.resource.id)).not.toContain('h');
+  });
+});
+
+describe('the unlabelled items in the picker (risk model §4.7)', () => {
+  const github = acmeAccount({ ...ruled, unlabelled: { by_default: true } });
+
+  it('offers them first, beside the labels, counting the items that carry no label of the owner', () => {
+    const view = pickerView(github, empty, null, NOTHING_PICKED);
+    expect(view.labels[0]?.label).toMatchObject({ name: UNLABELLED, word: 'unlabelled' });
+    expect(view.labels[0]?.today).toBe(ACME_RESOURCES.length - 1);
+    // Not offered where the plugin does not offer them.
+    expect(pickerView(ruled, empty, null, NOTHING_PICKED).labels[0]?.label.name).toBe('staging');
+  });
+
+  it('reads every item while the owner has no label of their own', () => {
+    expect(unlabelledChoice(github).every).toBeUndefined();
+    expect(unlabelledChoice(acmeAccount()).every).toBe(true);
+  });
+
+  it('ticks them on a new card of an account that holds them by default, once per mission', () => {
+    expect(defaultPick(github, empty)).toEqual({ label: UNLABELLED, resourceIds: [] });
+    expect(defaultPick(ruled, empty)).toEqual(NOTHING_PICKED);
+    const held = addCard(
+      empty,
+      newCard(github.id, 'other', { resourceIds: [], label: UNLABELLED, env: null }),
+    );
+    expect(defaultPick(github, held)).toEqual(NOTHING_PICKED);
+    expect(pickReady(github, defaultPick(github, empty))).toBe(true);
   });
 });

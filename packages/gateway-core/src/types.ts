@@ -156,6 +156,15 @@ export interface MissionHolding {
      * Absent: none.
      */
     readonly pattern?: { readonly glob: string; readonly on: 'identifier' | 'name' };
+    /**
+     * Present when the holding holds the account's unlabelled items, now and later (risk
+     * model §4.7): the patterns of the owner's user labels. An item not known yet is
+     * reached when it matches none of them.
+     */
+    readonly unlabelled_except?: readonly {
+      readonly glob: string;
+      readonly on: 'identifier' | 'name';
+    }[];
   } | null;
 }
 

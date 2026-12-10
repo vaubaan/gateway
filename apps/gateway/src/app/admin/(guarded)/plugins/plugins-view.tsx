@@ -30,6 +30,7 @@ import {
 } from '@/components/ui';
 import { servicePath } from '@/lib/services/links';
 import { DOC_PAGES, PLUGIN_WORDS, SETTINGS_PAGES } from '@/lib/vocabulary';
+import type { RepairFailure } from '@/server/accounts/unlabelled-at-start';
 import type { OutgrownPluginsReport } from '@/server/compose/outgrown-plugins';
 import type { PluginInventoryEntry } from '@/server/plugins';
 import {
@@ -77,6 +78,8 @@ export interface PluginsView {
   readonly install: InstallView;
   /** What this start did about the plugins the gateway's SDK outgrew. */
   readonly outgrown: OutgrownPluginsReport;
+  /** The accounts whose items no longer found this start could not clean (`unlabelled-at-start.ts`). */
+  readonly notRepaired: readonly RepairFailure[];
 }
 
 /** The plugin's display name, or its id when the inventory does not know it. */
@@ -404,7 +407,7 @@ export function PluginsPage({ view }: { view: PluginsView }) {
       />
       <Flash flash={install.flash} />
       <InstallNotices view={install} restart={restart} />
-      <OutgrownNotices report={view.outgrown} />
+      <OutgrownNotices report={view.outgrown} notRepaired={view.notRepaired} />
       {report && <Advisories advisories={report.advisories} lines={lines} />}
       {report?.gateway.behind === true && (
         <Callout tone="info" title={PLUGIN_WORDS.gatewayBehind} testId="update-gateway">

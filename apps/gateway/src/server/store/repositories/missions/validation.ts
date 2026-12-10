@@ -1,4 +1,5 @@
 import { assertKnownRiskIds } from '../../catalog-index.ts';
+import { isUnlabelled } from '../../../../lib/labels/labels.ts';
 import { brokenRules, type LabelledItem } from '../../../../lib/labels/labels.ts';
 import { InvariantError, NotFoundError, RuleBrokenError } from '../../errors.ts';
 import type {
@@ -19,8 +20,10 @@ export interface ResolvedAccountInput {
 
 /** A holding of a write whose label was found among the account's (`assertAccountSelections`). */
 export interface CheckedSetInput extends MissionHoldingInput {
-  /** The id of the label it holds now and later; `null` for named items only. */
+  /** The id of the label it holds now and later; `null` for none (named items, or unlabelled). */
   readonly labelId: string | null;
+  /** It holds the account's unlabelled items, now and later (`UNLABELLED`, migration 0054). */
+  readonly unlabelled: boolean;
 }
 
 /** An account of a write whose holdings were checked. */
@@ -102,6 +105,7 @@ export function assertAccountSelections(
     const seenResources = new Set<string>();
     const seenSets = new Set<string>();
     const seenLabels = new Set<string>();
+    let seenUnlabelled = false;
     const items: LabelledItem[] = [];
     const holdings = c.holdings.map((set): CheckedSetInput => {
       if (set.id !== undefined) {
@@ -127,7 +131,14 @@ export function assertAccountSelections(
         items.push({ id: resourceId, ref: owner.ref, displayName: owner.display_name });
       }
       const label = set.label ?? null;
-      if (label === null) return { ...set, labelId: null };
+      if (label === null) return { ...set, labelId: null, unlabelled: false };
+      if (isUnlabelled(label)) {
+        if (seenUnlabelled) {
+          throw new InvariantError(`account ${c.accountId}: the unlabelled items are held twice`);
+        }
+        seenUnlabelled = true;
+        return { ...set, labelId: null, unlabelled: true };
+      }
       const labelId = labelReads.labelIdOf(c.accountId, label);
       if (labelId === null) {
         throw new InvariantError(`account ${c.accountId} has no label "${label}"`);
@@ -136,7 +147,7 @@ export function assertAccountSelections(
         throw new InvariantError(`account ${c.accountId}: the label "${label}" is held twice`);
       }
       seenLabels.add(label);
-      return { ...set, labelId };
+      return { ...set, labelId, unlabelled: false };
     });
     const [broken] = brokenRules(
       { labels: [...seenLabels], items },

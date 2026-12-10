@@ -10,6 +10,7 @@
  * plugin's lists. Both post to `/accounts/<id>/resources/<itemId>`, which keeps the fields
  * a form does not carry.
  */
+import { isUnlabelled } from '@/lib/labels/labels';
 import Link from 'next/link';
 
 import { AutoRefresh } from '@/components/accounts/AutoRefresh';
@@ -80,17 +81,38 @@ function onEveryItem(labels: AccountLabelsView | null): Set<string> {
 
 /**
  * The running missions that reach an item: those naming it, and those holding, now and
- * later, a label it carries or a label read on every item's path.
+ * later, a label it carries, a label read on every item's path, or the unlabelled items
+ * when it carries none of the owner's labels (`userLabels`).
  */
 export function missionsOnItem(
   missions: readonly MissionOnAccount[],
   item: Pick<AccountResourceRecord, 'id' | 'labels'>,
   everyItem: ReadonlySet<string>,
+  userLabels: ReadonlySet<string> = new Set(),
 ): number {
+  const unlabelled = !item.labels.some((name) => userLabels.has(name));
   return missions.filter(
     (mission) =>
       mission.resource_ids.includes(item.id) ||
-      mission.labels.some((label) => item.labels.includes(label) || everyItem.has(label)),
+      mission.labels.some((label) =>
+        isUnlabelled(label) ? unlabelled : item.labels.includes(label) || everyItem.has(label),
+      ),
+  ).length;
+}
+
+/**
+ * The running missions that reach an item only as unlabelled: none names it, one of its
+ * holdings holds the unlabelled items, and it carries no label of the owner. What a label
+ * given to it takes it out of.
+ */
+export function unlabelledReaching(
+  missions: readonly MissionOnAccount[],
+  item: Pick<AccountResourceRecord, 'id' | 'labels'>,
+  userLabels: ReadonlySet<string>,
+): number {
+  if (item.labels.some((name) => userLabels.has(name))) return 0;
+  return missions.filter(
+    (mission) => !mission.resource_ids.includes(item.id) && mission.labels.some(isUnlabelled),
   ).length;
 }
 
@@ -101,16 +123,26 @@ function ItemLabelForm({
   choices,
   action,
   cancelHref,
+  leaves,
+  one,
 }: {
   item: AccountResourceRecord;
   own: string;
   choices: readonly string[];
   action: string;
   cancelHref: string;
+  /** The running missions that reach the item as unlabelled: a label takes it out of them. */
+  leaves: number;
+  one: string;
 }) {
   const id = `item-${item.id}-label`;
   return (
     <form method="post" action={action} className={styles.editor} data-testid="item-label-form">
+      {leaves > 0 && (
+        <p className={shared.quiet} data-testid="leaves-unlabelled">
+          {LABEL_WORDS.leavesUnlabelled(leaves, `this ${one}`)}
+        </p>
+      )}
       <Field
         label={ACCOUNT_WORDS.label}
         shape="lower-case letters, digits, dashes and underscores"
@@ -276,11 +308,19 @@ export function ItemsSection({
   revoked: boolean;
   now: Date;
 }) {
-  const { account, resources: items } = detail;
+  const { account } = detail;
+  // The items no longer found after the live ones, each part in the account's own order.
+  const items = [
+    ...detail.resources.filter((item) => item.staleSince === null),
+    ...detail.resources.filter((item) => item.staleSince !== null),
+  ];
   const noun = detail.resource_noun;
   const reachable = items.filter((item) => item.staleSince === null && !selfRefs.has(item.ref));
   const kinds = new Map((labels?.labels ?? []).map((label) => [label.name, label] as const));
   const everyItem = onEveryItem(labels);
+  const userLabels = new Set(
+    (labels?.labels ?? []).filter((l) => l.kind === 'user').map((l) => l.name),
+  );
   // A level whose items are never listed (Gmail's correspondents) gives no item a label.
   const byHand = (labels?.user_label_levels ?? []).some(
     (level) => level.byHand && level.qualifies !== true,
@@ -330,7 +370,8 @@ export function ItemsSection({
         <span className={shared.namedText}>
           <span>
             <Mono>{item.ref}</Mono>{' '}
-            {item.hidden && (
+            {/* A reason the service gave before means nothing once it no longer lists the item. */}
+            {item.hidden && (item.hiddenEdited || item.staleSince === null) && (
               <Tag>
                 {item.hiddenEdited ? ACCOUNT_WORDS.hidden : ACCOUNT_WORDS.hiddenByDiscovery}
               </Tag>
@@ -354,7 +395,7 @@ export function ItemsSection({
       nowrap: true,
       width: '1%',
       cell: (item) => {
-        const n = missionsOnItem(running, item, everyItem);
+        const n = missionsOnItem(running, item, everyItem, userLabels);
         return n === 0 ? <span className={shared.quiet}>—</span> : formatNumber(n);
       },
     },
@@ -392,6 +433,8 @@ export function ItemsSection({
           return (
             <ItemLabelForm
               item={item}
+              leaves={unlabelledReaching(running, item, userLabels)}
+              one={noun.one}
               own={own}
               choices={detail.label_choices}
               action={action}

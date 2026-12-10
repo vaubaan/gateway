@@ -44,8 +44,9 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
        closed_at = CASE WHEN status = 'expired' THEN NULL ELSE closed_at END
      WHERE id = ?`,
   );
-  const updateSetStmt = db.prepare<[number, string | null, string | null, string]>(
-    `UPDATE mission_holdings SET position = ?, label_id = ?, trust_levels_json = ? WHERE id = ?`,
+  const updateSetStmt = db.prepare<[number, string | null, number, string | null, string]>(
+    `UPDATE mission_holdings SET position = ?, label_id = ?, unlabelled = ?, trust_levels_json = ?
+     WHERE id = ?`,
   );
   const deleteSetStmt = db.prepare<[string]>('DELETE FROM mission_holdings WHERE id = ?');
   // A trust level an edit changes restarts the count of its raise proposal (§4.7).
@@ -246,6 +247,7 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
             set.accountId,
             set.position,
             set.input.labelId,
+            set.input.unlabelled ? 1 : 0,
             trustLevelsJsonOf(set.input),
           );
         }
@@ -286,7 +288,13 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
             was.label !== (set.input.label ?? null) ||
             trustLevelsJsonOf(was) !== trustLevels
           ) {
-            updateSetStmt.run(set.position, set.input.labelId, trustLevels, set.id);
+            updateSetStmt.run(
+              set.position,
+              set.input.labelId,
+              set.input.unlabelled ? 1 : 0,
+              trustLevels,
+              set.id,
+            );
           }
           if (was) {
             const before = was.trustLevels ?? {};

@@ -153,7 +153,7 @@ export {
   agoSentence,
 } from './missions';
 export { TOKEN_CONNECT, TOKEN_EXPIRY_NOTICE_DAYS } from './connect';
-export { LABEL_WORDS } from './labels';
+export { LABEL_WORDS, everyItemsPhrase } from './labels';
 export {
   DOC_HINT_MAX,
   DOC_PAGES,

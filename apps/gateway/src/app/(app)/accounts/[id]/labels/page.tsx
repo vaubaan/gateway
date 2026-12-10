@@ -30,6 +30,8 @@ import {
   type AccountLabelsView,
 } from '@/server/accounts';
 
+import { isUnlabelled } from '@/lib/labels/labels';
+import type { MissionOnAccount } from '@/server/missions/mission-service';
 import { LabelsPanel } from './label-editor';
 import { levelWordOf, marksOf } from './labels-model';
 import { RulesPanel } from './rule-editor';
@@ -50,9 +52,11 @@ export default async function AccountLabelsPage({
   const { id } = await params;
   let detail: AccountDetail;
   let view: AccountLabelsView;
+  let missions: readonly MissionOnAccount[];
   try {
     detail = await root.accounts.service.get(actor, id);
     view = await root.accounts.service.labels.overview(actor, id);
+    missions = await root.missions.service.onAccount(actor.user, id);
   } catch (err) {
     if (isConnectError(err, 'not-found')) notFound();
     throw err;
@@ -73,17 +77,28 @@ export default async function AccountLabelsPage({
       name: item.displayName,
       marks: marksOf(view.suggestions, item.metadata),
     }));
+  // Running missions that hold the unlabelled items: a label given here takes items out.
+  const unlabelledHolders = missions.filter(
+    (m) => m.state === 'active' && m.part_lost === null && m.labels.some(isUnlabelled),
+  ).length;
   const labels = (
-    <LabelsPanel
-      labelsUrl={`${api}/labels`}
-      serviceName={detail.service_label}
-      noun={noun}
-      items={items}
-      labels={view.labels}
-      levels={view.levels}
-      userLevels={view.user_label_levels}
-      suggestions={view.suggestions}
-    />
+    <>
+      {unlabelledHolders > 0 && (
+        <p data-testid="leaves-unlabelled">
+          {LABEL_WORDS.leavesUnlabelled(unlabelledHolders, `the unlabelled ${noun.other}`)}
+        </p>
+      )}
+      <LabelsPanel
+        labelsUrl={`${api}/labels`}
+        serviceName={detail.service_label}
+        noun={noun}
+        items={items}
+        labels={view.labels}
+        levels={view.levels}
+        userLevels={view.user_label_levels}
+        suggestions={view.suggestions}
+      />
+    </>
   );
   const rules = (
     <RulesPanel

@@ -208,6 +208,10 @@ export const CONFIG_WORDS = {
  * version and a path are printed with `Mono` by the page, never inside these words.
  */
 export const PLUGIN_WORDS = {
+  /** The accounts the start's repair failed on (`accounts/unlabelled-at-start.ts`). */
+  notRepaired: 'Not repaired at this start',
+  notRepairedLine: (account: string, reason: string): string =>
+    `${account}: its items no longer found could not be cleaned (${reason}). A mission that held only those may reach nothing; the gateway tries again at its next start and when the account is reconnected.`,
   listTitle: 'Installed',
   browseCatalog: 'Browse the catalog',
   update: (version: string) => `Update to ${version}`,

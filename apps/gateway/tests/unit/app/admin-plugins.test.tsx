@@ -95,6 +95,7 @@ function view(overrides: Partial<PluginsView> = {}): PluginsView {
     failure: null,
     install: INSTALL,
     outgrown: { replaced: [], notServed: new Map() },
+    notRepaired: [],
     ...overrides,
   };
 }
@@ -390,6 +391,24 @@ describe('Administration › Plugins', () => {
     const quiet = render(view());
     expect(quiet).not.toContain('plugins-replaced');
     expect(quiet).not.toContain('plugins-not-served');
+  });
+
+  it("names each account the start's repair failed on, with the reason, and that its missions may reach nothing", () => {
+    const html = render(
+      view({
+        notRepaired: [
+          { account_id: 'acc-1', display_name: 'acme-app', reason: 'database is locked' },
+        ],
+      }),
+    );
+    expect(html).toContain('data-testid="accounts-not-repaired"');
+    const words = text(html);
+    expect(words).toContain('Not repaired at this start');
+    expect(words).toContain(
+      'acme-app: its items no longer found could not be cleaned (database is locked)',
+    );
+    expect(words).toContain('may reach nothing');
+    expect(render(view())).not.toContain('accounts-not-repaired');
   });
 });
 

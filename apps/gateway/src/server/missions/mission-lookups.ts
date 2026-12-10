@@ -7,7 +7,12 @@
  * `mission-trust-raises.ts`, `mission-edits.ts`) read them here; this module imports none
  * of them.
  */
-import { qualifyingLevels, readsLabelsOnPath, topRefOf } from '@vaubaan/plugin-sdk';
+import {
+  qualifyingLevels,
+  readsLabelsOnPath,
+  topRefOf,
+  type ServicePlugin,
+} from '@vaubaan/plugin-sdk';
 import { hasQualifiedEntries } from '@vaubaan/policy-engine';
 import type { Iso8601, MacroAction, PolicyLineKey, RiskCatalog } from '@vaubaan/shared';
 
@@ -29,7 +34,7 @@ import { isSelfResource } from '../config';
 import { declaredServiceLabels } from '../accounts/account-labels';
 import { accountSummaryOf, lastDiscoveryAt } from '../accounts/mapping';
 import { membershipOf, type Membership } from '../store/membership';
-import { reachedResourcesByHolding } from '../store/mission-reach';
+import { reachedResourcesByHolding, userLabelNames } from '../store/mission-reach';
 import type {
   AccountRecord,
   AccountResourceRecord,
@@ -48,7 +53,7 @@ import { catalogOfAccount } from '../../lib/authority/catalog-authority';
 import { enumerateCatalog } from '../../lib/missions/catalog-view';
 import { macroActionsOf } from '../../lib/missions/macro-actions';
 import { resourceNounOf } from '../../lib/services/resource-noun';
-import { labelWord } from '../../lib/labels/labels';
+import { isUnlabelled, labelWord } from '../../lib/labels/labels';
 import type {
   CatalogRisk,
   IssuanceAccount,
@@ -95,6 +100,34 @@ function wordOf(
   if (name === null) return null;
   const found = labels.find((label) => label.name === name);
   return found ? labelWord(found) : name;
+}
+
+/** How many of the named items the service no longer lists, when any (`MissionDetailSet.gone`). */
+function goneOf(
+  resourceIds: readonly string[],
+  discovered: readonly { readonly id: string; readonly staleSince: string | null }[],
+): { gone?: number } {
+  const named = new Set(resourceIds);
+  const gone = discovered.filter((r) => named.has(r.id) && r.staleSince !== null).length;
+  return gone > 0 ? { gone } : {};
+}
+
+/**
+ * Whether a card of an account may hold its unlabelled items (a granted level the owner
+ * labels), and whether a new card holds them by default: where the granted level sits
+ * under the account's one top (`qualifiedBy`: a GitHub repository's branches). The one
+ * switch of that default (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths,
+ * amendment 2026-12-10). Pure.
+ */
+export function unlabelledOffer(
+  paths: Pick<ServicePlugin['paths'], 'levels' | 'grant' | 'userLabels'>,
+): Pick<IssuanceAccount, 'unlabelled'> {
+  const granted = paths.levels.filter((l) => paths.grant.includes(l.entity));
+  const labelled = granted.filter((l) =>
+    paths.userLabels.some((u) => u.level === l.entity && u.qualifies !== true),
+  );
+  if (labelled.length === 0) return {};
+  return { unlabelled: { by_default: labelled.some((l) => l.qualifiedBy !== undefined) } };
 }
 
 export class MissionLookups {
@@ -145,6 +178,7 @@ export class MissionLookups {
       resource_noun: resourceNounOf(plugin),
       label_on_call: readsLabelsOnPath(plugin.paths),
       ...this.labelsOf(account.id, qualifyingLevels(plugin.paths)),
+      ...unlabelledOffer(plugin.paths),
       basis: authority.basis,
       resources: resources.map((r) => toIssuanceResource(r, this.isSelf(account.service, r))),
       risks: this.risksOf(account.service, account.id),
@@ -172,6 +206,7 @@ export class MissionLookups {
         kind: label.kind,
         level: label.level,
         on_path: label.readFrom === 'path',
+        ...(label.kind === 'user' && label.pattern?.glob === '*' ? { every: true } : {}),
       })),
       rules: this.deps.store.labels.rulesOf(accountId).map((rule) => ({ labels: rule.labels })),
     };
@@ -348,6 +383,7 @@ export class MissionLookups {
         discovered,
         (r) => this.isSelf(account.service, r),
         pathLabels,
+        userLabelNames(labels),
       );
       const reachedIds = new Set([...bySet.values()].flat().map((r) => r.id));
       const reached = discovered.filter((r) => reachedIds.has(r.id));
@@ -357,7 +393,9 @@ export class MissionLookups {
           this.deps.registry.get(account.service)?.plugin.displayName ?? account.service,
         resource_noun: resourceNounOf(this.deps.registry.get(account.service)?.plugin ?? null),
         resources: reached.map((r) => toIssuanceResource(r, false)),
-        labels: c.holdings.flatMap((set) => (set.label === null ? [] : [set.label])),
+        labels: c.holdings.flatMap((set) =>
+          set.label === null || isUnlabelled(set.label) ? [] : [set.label],
+        ),
         last_checked_at: lastDiscoveryAt(account),
         holdings: c.holdings.map((set) => ({
           id: set.id,
@@ -366,6 +404,7 @@ export class MissionLookups {
           label: set.label,
           label_word: wordOf(labels, set.label),
           ...(set.trustLevels ? { trust_levels: set.trustLevels } : {}),
+          ...goneOf(set.resourceIds, discovered),
         })),
         lost: lost.find((part) => part.accountId === c.accountId)?.cause ?? null,
         ...createdIdsOf(c, reached),

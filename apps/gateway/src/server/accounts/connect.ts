@@ -16,6 +16,7 @@
  * The import from v4 creates accounts through the same path. The account service
  * delegates these acts here and lends ownership and the callback URL (`AccountConnectHost`).
  */
+import { unlabelledAtStartOf } from './unlabelled-at-start';
 import { isUpstreamAuthError } from '@vaubaan/shared';
 import {
   type ApiKeyCredentialSpec,
@@ -643,6 +644,9 @@ export class AccountConnect {
     } else if (first.error) {
       discovery = await this.discovery.recordDiscovery(account.id, 0, first.error);
     }
+
+    // Its items no longer found cleaned; a holding they leave empty holds the unlabelled items.
+    await unlabelledAtStartOf(this.deps).forAccount(account.id);
 
     this.deps.logger.info(options.reconnectId ? 'account reconnected' : 'account created', {
       account_id: account.id,

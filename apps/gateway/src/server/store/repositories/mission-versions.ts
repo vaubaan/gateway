@@ -10,6 +10,7 @@
  * one. Versions are never updated, and deleted only with their mission (triggers of
  * 0039): the audit's retention never reaches them.
  */
+import { HELD_LABEL } from './missions/rows.ts';
 import type { MissionChangedEventDetails } from '@vaubaan/shared';
 
 import { InvariantError } from '../errors.ts';
@@ -156,7 +157,7 @@ export function createVersionPrimitives(ctx: RepoContext): VersionPrimitives {
       trust_levels_json: string | null;
     }
   >(
-    `SELECT h.id, h.account_id, h.position, l.name AS label, h.trust_levels_json
+    `SELECT h.id, h.account_id, h.position, ${HELD_LABEL} AS label, h.trust_levels_json
      FROM mission_holdings h LEFT JOIN account_labels l ON l.id = h.label_id
      WHERE h.mission_id = ? ORDER BY h.account_id, h.position, h.id`,
   );

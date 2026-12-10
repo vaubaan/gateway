@@ -99,3 +99,38 @@ describe('reachesLater', () => {
     expect(reachesLater({ glob: 'main', on: 'name' })(item)).toBe(false);
   });
 });
+
+describe('qualifiedReading — a holding of the unlabelled items, later', () => {
+  const unlabelled = (except: { glob: string; on: 'name' | 'identifier' }[]): MissionHolding => ({
+    id: 'h1',
+    account_id: 'acc',
+    position: 1,
+    resource_ids: [],
+    label: { name: '*unlabelled', on_path: false, unlabelled_except: except },
+  });
+  const readWith = (text: string, except: { glob: string; on: 'name' | 'identifier' }[]) =>
+    qualifiedReading({
+      paths: githubPaths,
+      slices: [parseSlice(text)],
+      account: { id: 'acc' },
+      ctx: { holdings: [unlabelled(except)] },
+      allowed: [],
+      known,
+    });
+
+  it('reaches a branch made since when no pattern label of the owner matches it', () => {
+    expect(readWith('github.repo[acme/web].branch[feat/x].W', [])).toEqual({
+      kind: 'named',
+      resource: null,
+    });
+    expect(
+      readWith('github.repo[acme/web].branch[feat/x].W', [{ glob: 'release-*', on: 'name' }]),
+    ).toEqual({ kind: 'named', resource: null });
+  });
+
+  it('refuses one a pattern label of the owner matches: it is labelled', () => {
+    expect(
+      readWith('github.repo[acme/web].branch[release-2].W', [{ glob: 'release-*', on: 'name' }]),
+    ).toMatchObject({ kind: 'foreign' });
+  });
+});

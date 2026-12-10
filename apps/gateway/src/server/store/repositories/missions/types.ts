@@ -115,6 +115,16 @@ export interface MissionTokenKey {
 
 export interface MissionsRepo {
   /**
+   * The account's own top row (`topRef`, case aside: a GitHub repository) and every item
+   * of it no longer found leave the account, with the mission rows naming them; each
+   * holding with no label that named only such rows holds the unlabelled items instead.
+   * One transaction; idempotent.
+   */
+  cleanGoneItems(
+    accountId: string,
+    topRef: string,
+  ): Promise<{ readonly holdings: number; readonly removed: number }>;
+  /**
    * The creator's edit of the whole mission after issuance (ADR
    * mission-editable-after-issuance): the mission becomes `accounts` and `policy`,
    * named `name`, expiring at `expiresAt`. In one `BEGIN IMMEDIATE` transaction: the

@@ -23,7 +23,8 @@ import { GATES } from '@vaubaan/shared/domain';
 
 // The file, not the barrel: `catalog-authority.ts` is pure and browser-safe, the barrel is not.
 import { uncoveredRisks } from '../authority/catalog-authority';
-import { ruleRefusal, ruleSentence } from '../labels/labels';
+import { isUnlabelled, ruleRefusal, ruleSentence } from '../labels/labels';
+import { reachedBy, UNLABELLED_HELD } from './held-reach';
 import { isResolvable, type HeldLabel } from './catalog-view';
 import { EVERYTHING_I_HOLD, everythingIHold, expansionDigest } from './everything-i-hold';
 import { splitByGroup, type NormalSet, type ResourceResolution } from './holding-split';
@@ -589,24 +590,6 @@ function heldLabelOf(label: IssuanceLabel | null): HeldLabel | null {
     : { name: label.name, service: label.kind === 'service', on_path: label.on_path };
 }
 
-/**
- * What a holding reaches now: its named items and the live items carrying its label
- * (every live item when the label is read on the path: the call names it). Resolved
- * again at each call; this is what the page shows.
- */
-function reachedBy(
-  account: IssuanceAccount,
-  named: readonly IssuanceResource[],
-  label: IssuanceLabel | null,
-): IssuanceResource[] {
-  const ids = new Set(named.map((r) => r.id));
-  return account.resources.filter(
-    (r) =>
-      ids.has(r.id) ||
-      (label !== null && !r.stale && !r.self && (label.on_path || r.labels.includes(label.name))),
-  );
-}
-
 /** One holding of a draft account, on the items it names and the label it holds. */
 function previewSet(
   account: IssuanceAccount,
@@ -744,6 +727,8 @@ function normalizeSets(
   const issues: PreviewIssue[] = [];
   const labelOf = (set: DraftHolding, index: number): IssuanceLabel | null => {
     if (set.label === undefined || set.label === null) return null;
+    // The unlabelled items: held in place of a label, never one of the account's.
+    if (isUnlabelled(set.label) && account.unlabelled) return UNLABELLED_HELD;
     const found = account.labels.find((l) => l.name === set.label);
     if (!found) {
       issues.push({

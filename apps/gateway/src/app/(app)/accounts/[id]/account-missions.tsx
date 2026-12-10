@@ -43,7 +43,7 @@ function missionFacts(
       ? []
       : [reached.length <= 2 ? reached.join(', ') : nounCount(reached.length, held.noun)];
   const labelled = mission.labels.map((name) =>
-    LABEL_WORDS.everyLabel(held.wordOf(name), held.noun.one).toLowerCase(),
+    LABEL_WORDS.everyLabel(held.wordOf(name), held.noun).toLowerCase(),
   );
   const facts = [
     mission.creator.id === youId ? 'you' : mission.creator.label,

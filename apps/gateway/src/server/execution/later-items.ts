@@ -107,6 +107,17 @@ function laterReach(
   if (account.hosts_instance === true) return () => false;
   const reaches = ctx.holdings
     .filter((holding) => holding.account_id === account.id)
-    .flatMap((holding) => (holding.label?.pattern ? [reachesLater(holding.label.pattern)] : []));
+    .flatMap((holding) => {
+      const label = holding.label;
+      if (label?.unlabelled_except) {
+        // The unlabelled items: an item no pattern label of the owner matches.
+        const labelled = label.unlabelled_except.map(reachesLater);
+        return [
+          (item: { readonly ref: string; readonly ident: string }) =>
+            !labelled.some((reach) => reach(item)),
+        ];
+      }
+      return label?.pattern ? [reachesLater(label.pattern)] : [];
+    });
   return (item) => reaches.some((reach) => reach(item));
 }

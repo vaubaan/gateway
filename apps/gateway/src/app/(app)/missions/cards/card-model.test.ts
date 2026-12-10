@@ -6,6 +6,8 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import { UNLABELLED } from '@/lib/labels/labels';
+
 import { acmeAccount } from '../../../../../tests/support/missions/testing';
 
 import {
@@ -265,5 +267,29 @@ describe('the summary bar', () => {
         { before: null, after: null },
       ),
     ).toEqual(['Acme · Acme main removed']);
+  });
+});
+
+describe('a card holding the unlabelled items', () => {
+  const labelled = acmeAccount({
+    labels: [
+      ...acme.labels,
+      { name: 'customer', word: 'customer', kind: 'user', level: 'space', on_path: false },
+    ],
+  });
+
+  it('reads "every unlabelled", or every item without stutter while the owner has no label', () => {
+    expect(holdingLine(labelled, { label: UNLABELLED, resourceIds: [] })).toMatch(
+      /^every unlabelled thing, now and later/i,
+    );
+    expect(holdingLine(acme, { label: UNLABELLED, resourceIds: [] })).toMatch(
+      /^every thing, now and later/i,
+    );
+  });
+
+  it('says when it names only items no longer found', () => {
+    expect(holdingLine(acme, { label: null, resourceIds: [], gone: 2 })).toBe(
+      'holds only things no longer found: choose things or a label',
+    );
   });
 });

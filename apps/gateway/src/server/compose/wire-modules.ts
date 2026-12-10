@@ -307,6 +307,8 @@ export async function wireModules(
   // The items a migration cleared (GitHub's branches, migration 0050) are read again, in
   // the background: the start never waits for them, nor stops on them.
   opened.push(() => accounts.itemsAtStart.stop());
+  // Before the items are read again: the items no longer found are cleaned first.
+  await accounts.unlabelledAtStart.runAll();
   accounts.itemsAtStart.start();
   const shares = createSharesModule({
     config,

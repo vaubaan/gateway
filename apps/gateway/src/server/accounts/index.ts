@@ -24,6 +24,7 @@ import { CredentialBroker } from './credentials';
 import { DiscoveryAfterCall } from './discovery-after-call';
 import { AccountRefresher, type RefreshTimers } from './account-refresh';
 import { ItemsAtStart } from './items-at-start';
+import { UnlabelledAtStart } from './unlabelled-at-start';
 import { createAccountHandlers, type AccountHandlers } from './handlers';
 import { createLabelHandlers, type LabelHandlers } from './label-handlers';
 import { OAuth2Clients } from './oauth2-clients';
@@ -95,6 +96,12 @@ export interface AccountsModule {
    * call refused meanwhile says (`pendingSentence`).
    */
   readonly itemsAtStart: ItemsAtStart;
+  /**
+   * The items no longer found cleaned, the holdings they leave empty on the unlabelled
+   * items (`unlabelled-at-start.ts`); `runAll()` by the root at the start, before
+   * `itemsAtStart`.
+   */
+  readonly unlabelledAtStart: UnlabelledAtStart;
 }
 
 export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
@@ -174,6 +181,12 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     intervalMs: deps.config.accounts.refreshIntervalSeconds * 1000,
     timers: deps.refreshTimers,
   });
+  const unlabelledAtStart = new UnlabelledAtStart({
+    accounts: deps.store.accounts,
+    missions: deps.store.missions,
+    registry: deps.registry,
+    logger,
+  });
   const itemsAtStart = new ItemsAtStart({
     accounts: deps.store.accounts,
     registry: deps.registry,
@@ -234,6 +247,7 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     discoveryAfterCall,
     refresher,
     itemsAtStart,
+    unlabelledAtStart,
   };
 }
 

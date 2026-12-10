@@ -23,6 +23,7 @@
  * Pure: the instance URL comes from the configuration (`public_url`), nothing
  * is hard-coded but the path of the MCP door on this instance.
  */
+import { isUnlabelled } from '../../lib/labels/labels';
 import { AUTH_FAILURE_REASONS, type AuthFailureReason } from '@vaubaan/gateway-core';
 import { REFUSAL_CODES, type MissionPolicyEntry, type RefusalCode } from '@vaubaan/shared';
 
@@ -213,6 +214,9 @@ function resourceLine(resource: KitResource): string {
 /** A holding that holds a label: what it reaches now, and that items labelled later join. */
 function withLabel(label: string, resources: readonly KitResource[]): string {
   const known = resources.length === 0 ? 'none known yet' : resources.map(resourceLine).join(', ');
+  if (isUnlabelled(label)) {
+    return `every item that carries none of its owner's labels (now: ${known}); one found later is reached too, and one given a label leaves it.`;
+  }
   return `everything labelled "${label}" (now: ${known}); an item given that label later is reached too.`;
 }
 

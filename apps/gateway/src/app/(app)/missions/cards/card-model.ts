@@ -12,6 +12,7 @@
  * The creation/edit screen and the mission page draw the same cards from these
  * functions: the page is the screen frozen, plus the use of the period.
  */
+import { carriesUserLabel, isUnlabelled } from '@/lib/labels/labels';
 import type { ServiceWord } from '@vaubaan/plugin-sdk';
 import type { Gate, RiskId } from '@vaubaan/shared';
 
@@ -75,9 +76,19 @@ export function itemsWithLabel(
   name: string,
 ): IssuanceResource[] {
   const onPath = account.labels.some((label) => label.name === name && label.on_path);
-  return account.resources.filter(
-    (r) => !r.stale && !r.self && (onPath || r.labels.includes(name)),
-  );
+  const reaches = (r: IssuanceResource): boolean => {
+    if (isUnlabelled(name)) return !carriesUserLabel(r.labels, account.labels);
+    return onPath || r.labels.includes(name);
+  };
+  return account.resources.filter((r) => !r.stale && !r.self && reaches(r));
+}
+
+/** The unlabelled items as a card names them: "unlabelled", or every item while none is labelled. */
+function unlabelledWord(account: Pick<IssuanceAccount, 'labels'>): {
+  readonly word: string;
+  readonly every: boolean;
+} {
+  return { word: 'unlabelled', every: !account.labels.some((l) => l.kind === 'user') };
 }
 
 /** The items a card reaches today: its label's matches, then the items it names. Pure. */
@@ -97,16 +108,28 @@ export function itemsToday(
  */
 export function holdingLine(
   account: Pick<IssuanceAccount, 'labels' | 'resources' | 'resource_noun'>,
-  card: Pick<CardState, 'label' | 'resourceIds'>,
+  card: Pick<CardState, 'label' | 'resourceIds' | 'gone'>,
   accountItself = false,
 ): string {
   const noun = account.resource_noun;
-  const named = cardResources(account, card);
+  const all = cardResources(account, card);
+  const named = all.filter((r) => !r.stale);
+  const gone = all.length - named.length + (card.gone ?? 0);
+  if (card.label === null && named.length === 0 && gone > 0) {
+    return CARD_WORDS.onlyGone(noun.other);
+  }
   if (card.label === null) {
     if (named.length === 0) return accountItself ? CARD_WORDS.accountItself : nounCount(0, noun);
     return `${nounCount(named.length, noun)}: ${listed(named.map(resourceName), 3)}`;
   }
-  const head = CARD_WORDS.everyLabel(labelWordOn(account, card.label), noun.one);
+  const held = isUnlabelled(card.label)
+    ? unlabelledWord(account)
+    : account.labels.find((l) => l.name === card.label);
+  const head = CARD_WORDS.everyLabel(
+    held?.word ?? labelWordOn(account, card.label),
+    noun,
+    held?.every === true,
+  );
   const also = named.length > 0 ? `, and ${listed(named.map(resourceName), 3)}` : '';
   const today = itemsToday(account, card);
   return `${head}${also} · ${

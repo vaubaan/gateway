@@ -16,7 +16,7 @@ import { useState } from 'react';
 import { Button, Checkbox, Dialog, LabelTag, SearchField, ServiceMark } from '@/components/ui';
 import type { ServiceMarkIcon } from '@/components/ui';
 import { alphabetical } from '@/lib/alphabetical';
-import { ACTIONS, CARD_WORDS, LABEL_WORDS, ROUTES } from '@/lib/vocabulary';
+import { ACTIONS, CARD_WORDS, formatNumber, LABEL_WORDS, ROUTES } from '@/lib/vocabulary';
 import type { IssuanceAccount } from '@/lib/missions/model';
 
 import {
@@ -28,6 +28,7 @@ import {
 } from '../new/form-state';
 import { accountLabel, nounCount, resourceName } from './card-model';
 import {
+  defaultPick,
   NOTHING_PICKED,
   pickerView,
   pickOf,
@@ -185,8 +186,9 @@ function ResourceStep({
   onCancel: () => void;
   onDone: (resources: CardResources) => void;
 }) {
-  // Nothing is ticked in advance: a new card starts empty, "Change" from the card.
-  const [pick, setPick] = useState<Picked>(editing ? pickOf(editing) : NOTHING_PICKED);
+  // A new card starts empty, but on the unlabelled items of an account that holds them by
+  // default (`defaultPick`: GitHub); "Change" from the card starts from what it holds.
+  const [pick, setPick] = useState<Picked>(editing ? pickOf(editing) : defaultPick(account, state));
   const [openHidden] = useState(() =>
     (editing?.resourceIds ?? []).some((id) => account.resources.find((r) => r.id === id)?.hidden),
   );
@@ -262,10 +264,10 @@ function ResourceStep({
               disabled={blocked !== null}
               onChange={(e) => tickLabel(label.name, e.target.checked)}
             >
-              {LABEL_WORDS.everyLabel(label.word, noun.one)}
+              {LABEL_WORDS.everyLabel(label.word, noun, label.every === true)}
               <span className={styles.groupNote}>
                 {' '}
-                {blocked ?? CARD_WORDS.todayCount(nounCount(today, noun))}
+                {blocked ?? `· ${CARD_WORDS.todayCount(formatNumber(today))}`}
               </span>
             </Checkbox>
           ))}

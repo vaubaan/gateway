@@ -76,6 +76,7 @@ export default async function AdminPluginsPage({ searchParams }: Props) {
         failure: root.updates.lastFailure(),
         install,
         outgrown: root.pluginInstall.outgrown,
+        notRepaired: root.accounts.unlabelledAtStart.failures(),
       }}
     />
   );

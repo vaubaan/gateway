@@ -80,7 +80,15 @@ export function createMissionLifecycle(
     insertAccount.run(missionId, c.accountId);
     c.holdings.forEach((set, index) => {
       const setId = ctx.newId();
-      insertSet.run(setId, missionId, c.accountId, index + 1, set.labelId, trustLevelsJsonOf(set));
+      insertSet.run(
+        setId,
+        missionId,
+        c.accountId,
+        index + 1,
+        set.labelId,
+        set.unlabelled ? 1 : 0,
+        trustLevelsJsonOf(set),
+      );
       for (const resourceId of set.resourceIds) {
         insertResource.run(missionId, c.accountId, resourceId, setId, 'issuance');
       }

@@ -21,6 +21,7 @@ import {
   ACME_STALE,
   acmeAccount,
 } from '../../../tests/support/missions/testing';
+import { UNLABELLED } from '../labels/labels';
 
 /** The explicit ids of the first set of a resolved line. */
 function idsOf(line: ResolvedDraftAccount | undefined): readonly string[] | undefined {
@@ -917,6 +918,25 @@ describe('previewDraft — labels held now and later, rules', () => {
     expect(
       codes(preview([{ account_id: 'conn-acme', label: 'prod', policy: [stagingLine] }])),
     ).toEqual(['unresolvable-label']);
+  });
+
+  it('holds the unlabelled items where the account offers them: every live item without a label of the owner', () => {
+    const offered = { ...labelled, unlabelled: { by_default: true } };
+    const p = preview(
+      [{ account_id: 'conn-acme', label: UNLABELLED, policy: [readLine] }],
+      [offered],
+    );
+    expect(p.ok).toBe(true);
+    expect(setsOf(p)).toEqual([{ ids: [], label: UNLABELLED, risks: ['acme.read'] }]);
+    // The service labels do not count: only Scratch carries a label of the owner.
+    expect(p.accounts[0]?.holdings[0]?.reached.map((r) => r.id)).not.toContain('res-scratch');
+    expect(p.accounts[0]?.holdings[0]?.reached.length).toBeGreaterThan(0);
+    // Refused where the plugin does not offer them.
+    expect(
+      codes(
+        preview([{ account_id: 'conn-acme', label: UNLABELLED, policy: [readLine] }], [labelled]),
+      ),
+    ).toContain('unknown-label');
   });
 
   it('refuses a label the account does not have', () => {
