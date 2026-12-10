@@ -50,6 +50,9 @@ describe('creator permission edits and deliberate agent requests', () => {
     const body = await rig.call(mission, 'depot__write_item', { space: 'app-staging' });
     expect(body.error?.data?.code).toBe('risk-not-accepted');
     expect(body.error?.data?.refusal_id).toEqual(expect.any(String));
+    // The text a client shows the model names the missing risk and the reference to ask with.
+    expect(body.error?.message).toContain(`refusal_id=${String(body.error?.data?.refusal_id)}`);
+    expect(body.error?.message).toMatch(/^Vaubaan refused the call: risk-not-accepted\. /);
     return String(body.error?.data?.refusal_id);
   }
   async function ask(refusalId: string) {

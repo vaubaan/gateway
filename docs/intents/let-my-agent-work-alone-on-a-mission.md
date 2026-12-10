@@ -113,6 +113,28 @@ acceptance:
 - A call that reached the service keeps its credit, whatever the service answered
 - The mission's remaining budget in the catalog counts only the calls that reached the service
 
+### Tell my agent, in the text it reads, why a call was refused and what to do next
+
+status: implemented
+requires: mission-token
+creates: event
+anchors: packages/gateway-core/src/errors.ts, apps/gateway/src/server/execution/door.ts, packages/gateway-core/tests/unit/errors.test.ts, apps/gateway/tests/integration/missions/permissions.test.ts, apps/gateway/tests/integration/execution/pipeline.test.ts
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
+
+### Let my agent ask for the label or the account a refusal says the mission lacks
+
+status: proposed
+requires: mission-token
+creates: permission-request
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/vaubaan-gateway-03-authority.md#33-bis-editing-permissions-and-asking-for-a-missing-permission
+acceptance:
+
+- A call refused because the mission does not hold the label it reaches, or holds nothing on its account, carries a `refusal_id` and a hint that names the label or the account.
+- `vaubaan__request_permission` with that `refusal_id` opens a permission request that names the label or the account to add, and the creator sees it in their inbox.
+- Once the creator adds it, the same call goes through; refused, the call stays refused and nothing in the mission changes.
+
 ## Answer when it reaches what I kept
 
 ### Hear on my phone that a yes waits for me

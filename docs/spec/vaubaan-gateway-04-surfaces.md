@@ -30,7 +30,8 @@ agents speak git, the git remote of §4.1 ter: same token, admission, decision a
   Arguments that are not JSON values (a non-finite number…) are refused before any stage, audited,
   no budget spent. The audit copy of a structural refusal reason replaces argument values with
   `[argument]`.
-- **Structured refusals**, each with an agent-readable `hint`:
+- **Structured refusals**, each with an agent-readable `hint`, in the error's text as well as in
+  its structured fields (a client may show the agent the text alone):
   - `risk-not-accepted`: missing risks, slices executed, and a short-lived refusal reference for a
     permission request (§3.3 bis).
   - `budget-exhausted`: `RiskId`, quota for the period, consumed, end of period, **claim URL**.

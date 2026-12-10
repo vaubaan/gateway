@@ -430,6 +430,27 @@ describe('refusalToRpcError', () => {
     expect(err.error.data).toBe(r);
   });
 
+  test.each(REFUSAL_CODES.map((code) => [code]))(
+    '%s : the message a client shows the model holds the code and the whole hint',
+    (code: RefusalCode) => {
+      const r = SAMPLES[code]();
+      expect(refusalToRpcError(1, r).error.message).toBe(
+        `Vaubaan refused the call: ${code}. ${r.hint}`,
+      );
+    },
+  );
+
+  test('a refusal no mission could lift carries its hint in the message, and no refusal_id', () => {
+    const r = refuse.riskNotAccepted({
+      missing_risks: [],
+      executed_slices: [slice],
+      hint: "no risk in the 'github' catalog matches the executed slice(s).",
+    });
+    const { message } = refusalToRpcError(1, r).error;
+    expect(message).toContain("no risk in the 'github' catalog matches");
+    expect(message).not.toContain('refusal_id');
+  });
+
   test('null id is preserved', () => {
     const err = refusalToRpcError(null, SAMPLES['rate-limited']());
     expect(err.id).toBeNull();

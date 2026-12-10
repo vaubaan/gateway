@@ -64,8 +64,9 @@ describe('execution door: the call pipeline', () => {
   function refusalOf(body: RpcBody, code: string): Record<string, unknown> {
     expect(body.result).toBeUndefined();
     expect(body.error?.code).toBe(REFUSAL_RPC_CODE);
-    expect(body.error?.message).toBe(`Vaubaan refused the call: ${code}`);
     const data = body.error?.data ?? {};
+    // MCP clients show the model the message alone : it carries the hint the agent acts on.
+    expect(body.error?.message).toBe(`Vaubaan refused the call: ${code}. ${String(data.hint)}`);
     expect(data.code).toBe(code);
     expect(typeof data.hint).toBe('string');
     expect((data.hint as string).length).toBeGreaterThan(20);

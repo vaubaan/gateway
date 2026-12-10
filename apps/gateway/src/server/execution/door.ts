@@ -45,8 +45,9 @@
  *
  * Refusals travel whole: a refused `tools/call` is the JSON-RPC error
  * `refusalToRpcError` describes — code `-32603`, `data` = the refusal with its
- * fields and its `hint` (claim URL, approval URL, allowed resources…). The v4
- * route forwarded only `error.message`, which hid them.
+ * fields and its `hint` (claim URL, approval URL, allowed resources…). MCP
+ * clients hand the model `error.message` alone, so the message carries the
+ * code and the hint, `refusal_id` included.
  *
  * Nothing here imports `next`; `src/app/mcp/**` are one-line adapters.
  */

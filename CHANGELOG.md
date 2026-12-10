@@ -9,6 +9,16 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Changed
+
+- **A refused call tells the agent why, in the text it reads** (intent
+  let-my-agent-work-alone-on-a-mission, "Tell my agent, in the text it reads, why a call was
+  refused and what to do next"). MCP clients such as Claude Code show the model a JSON-RPC
+  error's message and drop its `data`, so an agent saw only `Vaubaan refused the call:
+risk-not-accepted`: no hint, no approval or claim URL, no `refusal_id` to ask for the
+  permission. The message now reads `Vaubaan refused the call: <code>. <hint>`; the structured
+  fields still travel in `data`.
+
 ## [2.0.0-alpha.43] - 2026-12-10
 
 ### Changed

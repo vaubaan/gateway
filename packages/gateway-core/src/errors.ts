@@ -496,10 +496,19 @@ export function rpcSuccess(id: string | number | null, result: unknown): JsonRpc
   return { jsonrpc: '2.0', id, result };
 }
 
-/** A refusal as a JSON-RPC error: `-32603`, message naming the code, the
- *  whole refusal (fields and hint) in `data`. */
+/**
+ * A refusal as a JSON-RPC error: `-32603`, the whole refusal (fields and hint) in `data`, and a
+ * message naming the code followed by the hint. MCP clients hand the model the message alone and
+ * drop `data`: the hint carries what the agent acts on (the approval or claim URL, the
+ * `refusal_id`), so it travels in the message too.
+ */
 export function refusalToRpcError(id: string | number | null, refusal: Refusal): JsonRpcError {
-  return rpcError(id, REFUSAL_RPC_CODE, `Vaubaan refused the call: ${refusal.code}`, refusal);
+  return rpcError(id, REFUSAL_RPC_CODE, refusalMessage(refusal), refusal);
+}
+
+/** The text of a refusal an agent reads: `Vaubaan refused the call: <code>. <hint>`. */
+function refusalMessage(refusal: Refusal): string {
+  return `Vaubaan refused the call: ${refusal.code}. ${refusal.hint}`;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
