@@ -9,6 +9,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+## [2.0.0-alpha.43] - 2026-12-10
+
 ### Changed
 
 - **Reconnecting an account no longer asks for its token again** (intent
@@ -4472,7 +4474,8 @@ permission Workflows …`, with nothing sent to GitHub (it used to be stored at 
   package with a review date, and an audit that printed nothing is a broken gate, not a
   pass.
 
-[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.42...HEAD
+[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.43...HEAD
+[2.0.0-alpha.43]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.42...v2.0.0-alpha.43
 [2.0.0-alpha.42]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.41...v2.0.0-alpha.42
 [2.0.0-alpha.41]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.40...v2.0.0-alpha.41
 [2.0.0-alpha.40]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.39...v2.0.0-alpha.40

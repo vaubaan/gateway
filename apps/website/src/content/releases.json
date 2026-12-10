@@ -1,5 +1,5 @@
 {
-  "gateway": "2.0.0-alpha.42",
+  "gateway": "2.0.0-alpha.43",
   "prerelease": true,
   "date": "2026-12-10",
   "sdk": "3.5.0",
@@ -28,7 +28,7 @@
     "resend": "0.8.1",
     "ssh": "2.2.0",
     "stripe": "0.7.0",
-    "supabase": "6.8.0",
+    "supabase": "6.9.0",
     "upstash-redis": "4.3.1",
     "vaubaan": "0.8.1",
     "vercel": "4.7.0"
