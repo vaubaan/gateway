@@ -155,7 +155,8 @@ export function cardGroup(
   card: Pick<CardState, 'env' | 'label'>,
 ): string | null {
   const name = card.label ?? card.env;
-  return name === null ? null : labelWordOn(account, name);
+  if (name === null) return null;
+  return isUnlabelled(name) ? 'unlabelled' : labelWordOn(account, name);
 }
 
 /** "Miro · Renaud Perso". */

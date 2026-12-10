@@ -22,7 +22,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { connectAgent, type Agent } from './agent';
 import { routeToInstance, signInAs } from './browser';
 import { E2E_FIRST_CALL_USER, E2E_OTHER_USER, MOCK_GITHUB, PUBLIC_URL } from './instance';
-import { pickResources, pickTrustLevel } from './mission-pages';
+import { pickResources, pickTrustLevel, UNLABELLED_CHOICE } from './mission-pages';
 
 const REPOSITORY = MOCK_GITHUB.repository;
 const [OWNER, REPO] = REPOSITORY.split('/');
@@ -107,12 +107,13 @@ test('from a first account, connected like any other, to the first governed call
   // ── Create the mission, from the account's page ──────────────────────────
   await missions.getByRole('link', { name: 'New mission' }).click();
   // The blank form with this account picked, as "+ Add an account" would: its step 2
-  // is open on the account, nothing ticked; no card yet, no name, no trust level.
+  // is open on the account, its unlabelled branches ticked in advance (GitHub); no card
+  // yet, no name, no trust level.
   const step = page.getByTestId('resource-picker');
   await expect(step).toBeVisible();
   await expect(step).toContainText(`GitHub · ${ACCOUNT}`);
-  for (const box of await step.getByRole('checkbox').all()) await expect(box).not.toBeChecked();
-  await expect(step.getByRole('button', { name: 'Add card' })).toBeDisabled();
+  await expect(step.getByRole('checkbox', { name: UNLABELLED_CHOICE })).toBeChecked();
+  await expect(step.getByRole('button', { name: 'Add card' })).toBeEnabled();
   await pickResources(page, {}, 'Add card');
   // Under it, the blank form: the one card just added, no name.
   await expect(page.getByRole('heading', { name: 'New mission', level: 1 })).toBeVisible();

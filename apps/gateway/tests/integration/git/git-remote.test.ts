@@ -11,6 +11,7 @@ import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { UNLABELLED } from '../../../src/lib/labels/labels';
 import { budgetMissionOf } from '../../../src/server/budget';
 import type { AuditCallRecord } from '../../../src/server/store';
 import { line, type IssuedMission } from '../../support/execution/testing';
@@ -162,6 +163,53 @@ describe('push', () => {
     ok(await rig.git(repo, ['push', 'origin', 'feature/x'], developer.token));
     expect(await rig.host.refOf(REPOSITORY, 'refs/heads/feature/x')).toBe(next);
     expect((await counters(developer))['github.git-push']).toBe(2);
+  });
+
+  it("a mission holding the unlabelled branches clones and pushes a new branch, and is refused one a label of the owner's pattern names", async () => {
+    // An account of the repository whose owner labels only the release branches.
+    const token = 'github_pat_11AAAAAAA0UNLABELLEDGIT_0123456789abcdefghijklmnop';
+    const account = await rig.tokenHolding(token, {
+      metadata: 'read',
+      contents: 'write',
+      workflows: 'write',
+    });
+    const { store } = rig.root;
+    for (const label of store.labels.labelsOf(account.id)) {
+      if (label.kind === 'user') await store.labels.deleteUserLabel(account.id, label.id);
+    }
+    await store.labels.createUserLabel({
+      accountId: account.id,
+      level: 'branch',
+      name: 'release',
+      pattern: { glob: 'release/*', on: 'name' },
+      itemIds: [],
+    });
+    const issued = await rig.root.missions.service.issue(rig.ada, {
+      name: 'Unlabelled branches',
+      accounts: [
+        { account_id: account.id, label: UNLABELLED, trust_levels: DEVELOPER_TRUST_LEVELS },
+      ],
+      period: { kind: 'recurring', length_seconds: 86_400 },
+      expires_at: null,
+    });
+    if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
+    const mission = {
+      mission: issued.mission,
+      token: issued.token.secret,
+      prefix: issued.token.prefix,
+    };
+
+    const repo = await clone(mission);
+    ok(await rig.git(repo, ['checkout', '-q', '-b', 'feature/unlabelled'], null));
+    const sha = await commitFile(repo, 'src/u.ts', 'export const u = 1;\n');
+    ok(await rig.git(repo, ['push', '-u', 'origin', 'feature/unlabelled'], mission.token));
+    expect(await rig.host.refOf(REPOSITORY, 'refs/heads/feature/unlabelled')).toBe(sha);
+
+    ok(await rig.git(repo, ['checkout', '-q', '-b', 'release/9'], null));
+    await commitFile(repo, 'src/r.ts', 'export const r = 1;\n');
+    const refused = await rig.git(repo, ['push', 'origin', 'release/9'], mission.token);
+    expect(refused.code).not.toBe(0);
+    expect(await rig.host.refOf(REPOSITORY, 'refs/heads/release/9')).toBeNull();
   });
 
   it('refuses a push to main with the missing permission, and stores nothing upstream', async () => {

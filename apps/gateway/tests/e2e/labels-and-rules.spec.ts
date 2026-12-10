@@ -19,7 +19,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { passSecondFactor, routeToInstance, signInAs } from './browser';
 import { controlUrl, E2E_LABELS_USER, MOCK_GITHUB, mockBranchRef } from './instance';
-import { cardOf, createMission, pickTrustLevel } from './mission-pages';
+import { cardOf, createMission, pickTrustLevel, UNLABELLED_CHOICE } from './mission-pages';
 
 const ACCOUNT = 'hedwige-repos';
 const SECOND = 'hedwige-second';
@@ -90,9 +90,14 @@ test('label an account, pick a mission by label, keep two labels apart, connect 
       .getByRole('button', { name: new RegExp(`^GitHub · ${ACCOUNT}`) })
       .click();
     const step = page.getByTestId('resource-picker');
-    // Titled in the service's word; nothing ticked in advance.
+    // Titled in the service's word; the branches with no label of the owner ticked in
+    // advance, read without repeating the level's word, counted today.
     await expect(step.getByRole('heading')).toHaveText('Which branches may the agent touch?');
-    await expect(step.getByRole('checkbox', { checked: true })).toHaveCount(0);
+    const unlabelled = step.getByRole('checkbox', { name: UNLABELLED_CHOICE });
+    await expect(unlabelled).toBeChecked();
+    await expect(step.getByTestId('pick-labels')).toContainText(
+      /Every unlabelled branch, now and later · \d+ today/,
+    );
     await expect(step.getByTestId('pick-rules')).toContainText(
       'No rule on this account: any branches can go together',
     );

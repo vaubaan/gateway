@@ -27,6 +27,17 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   `draft: true` turns it back into a draft. Under `github.create-pr` ("Open or edit a pull
   request"), which a merge already touches: a mission that merges needs nothing more. Token
   permission: Pull requests (read-write), already asked.
+
+- **A mission may hold an account's unlabelled items, now and later** (intent
+  scope-a-mission-with-my-own-labels, "Reach every unlabelled item, now and later"; risk model
+  §4.7; ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-10).
+  A card holds "Every unlabelled branch, now and later": every item that carries none of the
+  owner's labels at the granted level (service labels do not count), a branch pushed after the
+  last discovery included when no pattern label of the owner matches it, through the github tools
+  and the git remote alike. An item given a label of the owner leaves it from the next call. While
+  the account has no label of its own the picker reads "Every branch, now and later · 53 today".
+  Adding a GitHub account to a new mission ticks it in advance; the creator unticks it to narrow.
+  No label is created. A draft or an agent names it `"label": "*unlabelled"`.
 - **A plugin for one GitHub organization's Actions secrets and variables, `github-org` 0.1.0**
   (intent let-my-agent-build-and-debug-my-ci, "Keep my organization's Actions secrets and
   variables in order"; risk model §7.2bis; ADR github-projects-is-its-own-plugin, amendment
@@ -79,6 +90,16 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   the page itself, with the project's "Protection Bypass for Automation" secret when previews are
   protected; the agent never sees the secret. A protected preview without that secret is refused
   with where the owner creates it at Vercel. Team accounts are unchanged.
+
+- **The account page lists the items no longer found after the live ones**, without the reason
+  the service gave before ("hidden from new missions: the key may only read it" came from rows a
+  5.x key left). A card naming only such items reads "holds only branches no longer found: choose
+  branches or a label", on the editor and the mission's page.
+- **Giving a label to an item that missions reach as unlabelled says how many** ("2 missions
+  reach this branch as unlabelled: a label of yours takes it out of them from the next call"), on
+  the item's label form and on the labels page.
+- **No sentence repeats the level's word**: "every branch, now and later", never "every
+  all-branches branch".
 
 - **A catalog plugin every published version of which an advisory withdrew is shown as
   unavailable** (intent install-a-plugin-on-my-gateway, "Install the newest catalog version my
@@ -135,6 +156,22 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   given to nothing. After reconnecting the account naming its repository, its owner gives them
   again (by hand, or pattern `*` for every branch) before editing its missions to hold branches.
   An account already marked expired by 2.0.0-alpha.40 stays so until that reconnect.
+- **At every start and right after each connection, a GitHub account that names its repository
+  is cleaned** (`accounts/unlabelled-at-start.ts`): its old repository row and its items no longer
+  found go, and a mission holding left with no label naming none of what stays holds the account's
+  unlabelled items instead. This repairs the missions of an account connected before 2026-11-16
+  and reconnected naming its repository: they reach the branches again with no edit. An account
+  that names no repository is left as it is until it is reconnected. A label made by hand (the
+  dogfood's `*` label, or any `all-branches`) is left alone, with the missions that hold it; its
+  owner may move them to the unlabelled items and delete it. Only a discovery that answered marks
+  an item no longer found: a GitHub outage, a refused key or a timeout cleans nothing. A repair
+  that fails is logged at `error` with the account and shown on Administration › Plugins ("Not
+  repaired at this start"); the gateway tries again at its next start and at the account's
+  reconnection. Migration 0054 adds the holding's flag.
+- **Known limit**: the GitHub discovery reads at most 1,000 branches; on a repository with more,
+  the branches past the first 1,000 count as no longer found and the start's cleaning removes them
+  (a holding left empty holds the unlabelled items). The next GitHub plugin release makes such a
+  discovery fail instead.
 
 ### Plugin SDK
 

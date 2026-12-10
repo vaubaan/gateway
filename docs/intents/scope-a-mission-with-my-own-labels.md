@@ -3,7 +3,7 @@ title: Scope a mission with my own labels
 status: implemented
 actors: [developer, team-lead]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-08
+last_reviewed: 2026-12-10
 ---
 
 # Scope a mission with my own labels
@@ -58,16 +58,18 @@ acceptance:
 
 ## Reach every unlabelled item, now and later
 
-status: proposed
+status: implemented
 requires: account, mission, unlabelled-item
+anchors: apps/gateway/migrations/0054_unlabelled_holdings.sql, apps/gateway/src/server/store/mission-reach.ts, apps/gateway/src/server/execution/later-items.ts, apps/gateway/src/lib/missions/held-reach.ts, apps/gateway/src/app/(app)/missions/cards/picker-model.ts, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/server/accounts/unlabelled-at-start.ts, apps/gateway/src/server/store/repositories/missions/gone-items.ts, apps/gateway/tests/integration/accounts/unlabelled-at-start.test.ts, apps/gateway/tests/integration/git/git-remote.test.ts
+
+## Never take a capped discovery for a complete one
+
+status: proposed
+requires: account, plugin
 acceptance:
 
-- A mission card can hold "every unlabelled <item>, now and later": it reaches each live item of the account that carries none of the owner's labels at that level, one found after the mission was written included, and no label is created.
-- Adding a GitHub account to a new mission ticks it in advance; an account of any other service offers it unticked.
-- A GitHub mission holding it reaches a branch pushed after the last discovery, through the github tools and through `git fetch` and `git push` on `/git/github/<owner>/<repo>.git`; a branch given an owner's label is no longer reached from the next call.
-- Giving a label to an item that missions reach as unlabelled first says how many missions it leaves.
-- After the update, and right after a reconnect naming the repository, a GitHub mission left holding only items no longer found holds the unlabelled items and reaches the branches with no edit; the account's items no longer found are gone.
-- The account page lists items no longer found after the live ones, without "may only read it"; a card holding only such items says so; no sentence repeats the level's word ("Every branch, now and later · 53 today").
+- A GitHub discovery that reaches its page cap (1,000 branches) fails, saying the repository has more branches than it reads, instead of returning the branches it read.
+- After such a discovery no branch of the account goes stale, and the start's cleaning removes none.
 
 ## Have the gateway hold the rules
 

@@ -192,6 +192,8 @@ repository and a fine-grained personal access token made for it
 
 ## Traps
 
+- **Discovery stops at 1,000 branches** (`DISCOVERY_MAX_PAGES` × `DISCOVERY_PAGE_SIZE`, `execute.ts`) and returns what it read as if complete: on a repository with more, the branches past the cap go stale, and the gateway's start then deletes them ([missions](../missions.md), "The start's repair deletes items"). Known limit of alpha.41 (operator repositories are far below); the next plugin release throws at the cap instead (intent scope-a-mission-with-my-own-labels, "Never take a capped discovery for a complete one").
+
 - Octokit's `encodeURIComponent` leaves `.` and `..`, which URL parsers then drop: `path: '..'` on
   `delete_file` would send `DELETE /repos/{owner}/{repo}/`. Hence grammars, never escapes.
 - The merge-base check is a read then the merge, not atomic: a PR retargeted in between merges into

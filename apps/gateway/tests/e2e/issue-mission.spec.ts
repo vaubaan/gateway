@@ -29,6 +29,7 @@ import {
   revealedKey,
   savedKey,
   trustLevelChoice,
+  UNLABELLED_CHOICE,
 } from './mission-pages';
 
 /** Keeps a screenshot of a step when `E2E_V5_SCREENSHOT_DIR` names a folder (design review). */
@@ -76,12 +77,20 @@ test('create a mission card by card on one page, then replace its key and stop i
   await expect(picker.getByRole('button', { name: /^Gmail · ops mailbox/ })).toBeVisible();
   await expect(picker.getByText(/experimental/i)).toHaveCount(0);
   await picker.getByRole('button', { name: /^GitHub · acme-org/ }).click();
-  // Step 2, titled in the service's word: a label now and later, or branches by name;
-  // nothing ticked in advance, and no "All" scope.
+  // Step 2, titled in the service's word: a label now and later, or branches by name; the
+  // unlabelled branches ticked in advance (GitHub), every branch they bring in "included
+  // above", and no "All" scope.
   const step = page.getByTestId('resource-picker');
   await expect(step).toContainText('Which branches may the agent touch?');
-  await expect(step.locator('input[data-ref="acme/app:main"]')).not.toBeChecked();
+  const unlabelled = step.getByRole('checkbox', { name: UNLABELLED_CHOICE });
+  await expect(unlabelled).toBeChecked();
+  await expect(step.locator('input[data-ref="acme/app:main"]')).toBeChecked();
+  await expect(step.locator('input[data-ref="acme/app:main"]')).toBeDisabled();
   await expect(step.getByText(/^All$/)).toHaveCount(0);
+  await expect(step.getByRole('button', { name: 'Add card' })).toBeEnabled();
+  // Unticked to narrow: nothing is held, and the branches are ticked by name instead.
+  await unlabelled.uncheck();
+  await expect(step.locator('input[data-ref="acme/app:main"]')).not.toBeChecked();
   await expect(step.getByRole('button', { name: 'Add card' })).toBeDisabled();
   for (const ref of ['acme/app:main', 'acme/app:feature/billing', 'acme/app:release-1']) {
     await step.locator(`input[data-ref="${ref}"]`).check();

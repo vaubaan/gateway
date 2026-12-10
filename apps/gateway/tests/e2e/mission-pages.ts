@@ -19,16 +19,28 @@ export interface CardPick {
   /** The label to hold now and later ("Every staging repository, now and later"), by its word. */
   readonly label?: string;
   /**
-   * Exactly these items (refs) are ticked by name; absent, every listed one that can be
-   * (nothing is ticked in advance), unless a label is picked.
+   * Exactly these items (refs) are ticked by name; absent, every listed one that can be,
+   * unless a label is picked.
    */
   readonly resources?: readonly string[];
+  /**
+   * Keep the unlabelled items a GitHub card ticks in advance ("Every unlabelled branch, now
+   * and later"); absent, they are unticked unless `label` picks them.
+   */
+  readonly unlabelled?: boolean;
 }
+
+/** The choice of the unlabelled items, "Every branch" while the account has no label. */
+export const UNLABELLED_CHOICE = /^Every (unlabelled )?\S+, now and later/;
 
 /** Step 2 of "+ Add an account" (or "Change"): picks a label and items, then adds or applies. */
 export async function pickResources(page: Page, pick: CardPick, done: string): Promise<void> {
   const step = page.getByTestId('resource-picker');
   await expect(step).toBeVisible();
+  const unlabelled = step.getByRole('checkbox', { name: UNLABELLED_CHOICE });
+  if (!pick.unlabelled && !pick.label && (await unlabelled.count()) > 0) {
+    if (await unlabelled.isChecked()) await unlabelled.uncheck();
+  }
   if (pick.label) {
     await step
       .getByRole('checkbox', {
