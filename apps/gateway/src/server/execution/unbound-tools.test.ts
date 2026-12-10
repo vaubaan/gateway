@@ -14,6 +14,7 @@ const AGENT = 'railway__railway-agent';
 const OTHER = 'railway__list-projects';
 
 const account = (hostsInstance: boolean) => ({
+  id: 'acc_ops',
   display_name: 'ops',
   credential_kind: null,
   hosts_instance: hostsInstance,
@@ -26,8 +27,13 @@ describe('unbound tools on an account that hosts the instance', () => {
 
   it('the agent is refused on an account that reaches the hosting project, with the reason', () => {
     const refusal = toolUnavailableOn(railwayPlugin, account(true), AGENT);
-    expect(refusal).toContain(`tool '${AGENT}' is not available on the Railway account 'ops'`);
-    expect(refusal).toContain('hosts this gateway');
+    expect(refusal).toMatchObject({
+      code: 'tool-unavailable',
+      tool: AGENT,
+      account: { name: 'ops' },
+    });
+    expect(refusal?.hint).toContain(`Tool '${AGENT}' cannot run on account 'ops'`);
+    expect(refusal?.reason).toContain('hosts this gateway');
   });
 
   it('every other tool, and the agent on any other account, stay available', () => {

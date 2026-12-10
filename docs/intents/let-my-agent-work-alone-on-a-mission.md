@@ -77,8 +77,9 @@ delivers: my-agent-works-alone-on-real-things
 
 ### Not be shown a tool the account cannot run
 
-status: proposed
+status: implemented
 requires: mission-token, account
+anchors: packages/plugin-sdk/src/credential.ts, apps/gateway/src/server/execution/resource-stage.ts, apps/gateway/src/server/execution/tools.ts, plugins/vercel/src/credential.ts, apps/gateway/src/server/execution/unavailable-tools.test.ts
 relieves: an-agent-that-keeps-hitting-walls
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
 acceptance:
@@ -89,13 +90,14 @@ acceptance:
 
 ### Read why a plugin declined my agent's call, and what to do next
 
-status: proposed
+status: implemented
 requires: mission-token
+anchors: packages/plugin-sdk/src/refusal.ts, packages/gateway-core/src/errors.ts, apps/gateway/src/server/execution/upstream-stage.ts, apps/gateway/tests/integration/execution/call-declined.test.ts
 relieves: an-agent-that-keeps-hitting-walls
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
 acceptance:
 
-- A call the plugin declines before anything is sent to the service is answered like the gateway's own refusals: a code, the plugin's reason and a hint saying what to change or whom to ask
+- A call the plugin declines itself (an argument, a target, a guard; not a failure of the service) is answered like the gateway's own refusals: a code, the plugin's reason and a hint saying what to change or whom to ask
 - A plugin that gives no hint gets the gateway's default one; the reason is never lost
 - The record of the call says the plugin declined it, apart from a failure of the service
 

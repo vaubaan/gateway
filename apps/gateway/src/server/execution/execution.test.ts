@@ -244,25 +244,35 @@ describe('an account connected a way the plugin no longer offers', () => {
     });
     const call = { tool: 'dual__list_things', args: { space: 's' } } as unknown as CallRequest;
     const refused = await stage.resolve(context('oauth2'), call);
-    expect(refused).toEqual({
+    expect(refused).toMatchObject({
       ok: false,
-      reason:
-        "tool 'dual__list_things' is not available on the Dual account 'Dual bot': this account was connected a way Dual no longer offers on this gateway (oauth2); its owner reconnects it from Accounts.",
+      refusal: {
+        code: 'tool-unavailable',
+        tool: 'dual__list_things',
+        account: { name: 'Dual bot' },
+        reason:
+          'this account was connected a way Dual no longer offers on this gateway (oauth2); its owner reconnects it from Accounts.',
+      },
     });
     expect(
       toolUnavailableOn(
         dual,
-        { display_name: 'x', credential_kind: 'api-key' },
+        { id: 'acc_x', display_name: 'x', credential_kind: 'api-key' },
         'dual__list_things',
       ),
     ).toBeNull();
     const allowed = await stage.resolve(context('api-key'), call);
     expect(allowed.ok).toBe(true);
     const retired = await stage.resolve(context('app-install'), call);
-    expect(retired).toEqual({
+    expect(retired).toMatchObject({
       ok: false,
-      reason:
-        "tool 'dual__list_things' is not available on the Dual account 'Dual bot': this account was connected a way Dual no longer offers on this gateway (app-install); its owner reconnects it from Accounts.",
+      refusal: {
+        code: 'tool-unavailable',
+        tool: 'dual__list_things',
+        account: { name: 'Dual bot' },
+        reason:
+          'this account was connected a way Dual no longer offers on this gateway (app-install); its owner reconnects it from Accounts.',
+      },
     });
   });
 });

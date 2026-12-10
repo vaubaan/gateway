@@ -32,7 +32,13 @@ export {
   refuse,
   rpcError,
 } from './errors.ts';
-export type { AuthFailureReason, ReachedResourceView, Refusal } from './errors.ts';
+export type {
+  AuthFailureReason,
+  CallDeclinedRefusal,
+  ReachedResourceView,
+  Refusal,
+  ToolUnavailableRefusal,
+} from './errors.ts';
 export {
   BOOTSTRAP_ACTOR_ID,
   BOOTSTRAP_ACTOR_LABEL,

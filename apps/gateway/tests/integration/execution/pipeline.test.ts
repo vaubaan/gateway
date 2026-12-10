@@ -265,10 +265,14 @@ describe('execution door: the call pipeline', () => {
   });
 
   describe('structured refusals — every code, every field, the hint', () => {
-    it('covers the ten codes of the spec', () => {
-      // `account-ambiguous` is exercised in several-accounts.test.ts.
+    it('covers the twelve codes of the spec', () => {
+      // `account-ambiguous` is exercised in several-accounts.test.ts, `call-declined` in
+      // call-declined.test.ts, `tool-unavailable` in src/server/execution/unavailable-tools.test.ts
+      // and execution.test.ts (a way the plugin no longer offers).
       expect([...REFUSAL_CODES].sort()).toEqual(
         [
+          'call-declined',
+          'tool-unavailable',
           'approval-required',
           'budget-exhausted',
           'account-ambiguous',

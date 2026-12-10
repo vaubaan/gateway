@@ -174,3 +174,23 @@ describe('vercel token — verify at paste', () => {
     await expect(verifyVercelToken(ctx(fetch))).rejects.toBeInstanceOf(UpstreamProtocolError);
   });
 });
+
+describe('the "One project" alternative declares the tools it cannot run', () => {
+  test('every rewrapped tool but the REST reads and web_fetch_vercel_url', async () => {
+    const { vercelCredential } = await import('../../src/credential.ts');
+    const { REST_READ_TOOLS } = await import('../../src/rest-reads.ts');
+    const { isCustomTool, vercelTools } = await import('../../src/tools.ts');
+    const project =
+      vercelCredential.kind === 'api-key'
+        ? vercelCredential.alternatives?.find((a) => a.id === 'project')
+        : undefined;
+    const expected = vercelTools
+      .map((t) => t.name)
+      .filter(
+        (n) => !isCustomTool(n) && !REST_READ_TOOLS.has(n) && n !== 'vercel__web_fetch_vercel_url',
+      );
+    expect(project?.unavailableTools?.tools).toEqual(expected);
+    expect(project?.unavailableTools?.tools).toContain('vercel__get_access_to_vercel_url');
+    expect(project?.unavailableTools?.next).toContain('scoped to the team');
+  });
+});

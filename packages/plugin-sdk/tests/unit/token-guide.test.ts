@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vitest';
 
 import {
+  alternativeOfFields,
   screenshotAttribution,
+  unavailableOnAccount,
   type ApiKeyCredentialSpec,
   type CredentialSpec,
   type TokenGuide,
@@ -276,6 +278,63 @@ describe('the alternatives of an api-key credential', () => {
       withAlternatives([{ ...WORKSPACE, fields: ['workspace_id', 'token'] }, PROJECT]),
     );
     expect(issues).toContain('credential.alternatives[1]: asks for no secret field');
+  });
+
+  describe('unavailableTools', () => {
+    const tool = acmePlugin.tools[0]!.name;
+    const declared = {
+      tools: [tool],
+      reason: 'A project key cannot.',
+      next: 'A workspace key can.',
+    };
+
+    test('a well-formed declaration passes', () => {
+      expect(
+        pluginIssues(withAlternatives([WORKSPACE, { ...PROJECT, unavailableTools: declared }])),
+      ).toEqual([]);
+    });
+
+    test('names tools of the plugin, one sentence each, on fields kept in clear', () => {
+      const issues = pluginIssues(
+        withAlternatives([
+          WORKSPACE,
+          { ...PROJECT, unavailableTools: { tools: ['acme__nope'], reason: '', next: 'x' } },
+        ]),
+      );
+      expect(issues).toEqual(
+        expect.arrayContaining([
+          "credential.alternatives[1].unavailableTools.tools: 'acme__nope' is not a tool of this plugin",
+          'credential.alternatives[1].unavailableTools.reason: expected one sentence',
+        ]),
+      );
+      expect(
+        pluginIssues(
+          withAlternatives([
+            WORKSPACE,
+            { ...PROJECT, unavailableTools: { ...declared, tools: [] } },
+          ]),
+        ),
+      ).toContain(
+        'credential.alternatives[1].unavailableTools: expected { tools, reason, next } with at least one tool',
+      );
+    });
+
+    test('the alternative is read from the fields kept in clear', () => {
+      const spec = {
+        ...SPLIT,
+        alternatives: [WORKSPACE!, { ...PROJECT!, unavailableTools: declared }],
+      };
+      expect(alternativeOfFields(spec, { project_id: 'p1' })?.id).toBe(PROJECT!.id);
+      expect(alternativeOfFields(spec, { workspace_id: 'w1' })?.id).toBe(WORKSPACE!.id);
+      expect(alternativeOfFields(spec, {})).toBeUndefined();
+      expect(alternativeOfFields(spec, { project_id: 'p1', workspace_id: 'w1' })).toBeUndefined();
+      expect(unavailableOnAccount(spec, { project_id: 'p1' }, tool)).toEqual({
+        reason: declared.reason,
+        next: declared.next,
+      });
+      expect(unavailableOnAccount(spec, { workspace_id: 'w1' }, tool)).toBeNull();
+      expect(unavailableOnAccount(spec, { project_id: 'p1' }, 'acme__other')).toBeNull();
+    });
   });
 });
 

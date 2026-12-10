@@ -68,6 +68,9 @@ export function credentialSpecIssues(
     issues.push(...guideIssues(spec.guide, tools, writes, `${at}.guide`));
     if (spec.alternatives !== undefined) {
       issues.push(...alternativesIssues(spec.alternatives, spec.fields, `${at}.alternatives`));
+      issues.push(
+        ...unavailableToolsIssues(spec.alternatives, spec.fields, tools, `${at}.alternatives`),
+      );
     }
     issues.push(...screenshotsIssues(spec.guide, spec.alternatives, `${at}.guide.screenshots`));
   }
@@ -215,6 +218,45 @@ function alternativesIssues(
     const asked = fields.filter((f) => !owner.has(f.name) || owner.get(f.name) === i);
     if (!asked.some((f) => f.secret)) {
       issues.push(`${at}[${i}]: asks for no secret field`);
+    }
+  });
+  return issues;
+}
+
+/**
+ * An alternative's `unavailableTools` names tools of the plugin, says why and
+ * what runs them in one sentence each, and sits on an alternative whose own
+ * fields are kept in clear: the host tells the shape from them.
+ */
+function unavailableToolsIssues(
+  alternatives: unknown,
+  fields: readonly CredentialField[],
+  tools: ReadonlySet<unknown>,
+  at: string,
+): string[] {
+  if (!isList(alternatives)) return [];
+  const secret = new Set(fields.filter((f) => f.secret).map((f) => f.name));
+  const issues: string[] = [];
+  alternatives.forEach((alt, i) => {
+    if (!isRecord(alt) || alt.unavailableTools === undefined) return;
+    const where = `${at}[${i}].unavailableTools`;
+    const declared = alt.unavailableTools;
+    if (!isRecord(declared) || !isList(declared.tools) || declared.tools.length === 0) {
+      issues.push(`${where}: expected { tools, reason, next } with at least one tool`);
+      return;
+    }
+    for (const tool of declared.tools) {
+      if (!tools.has(tool))
+        issues.push(`${where}.tools: '${String(tool)}' is not a tool of this plugin`);
+    }
+    if (!isSentence(declared.reason, CREDENTIAL_SENTENCE_MAX_LENGTH)) {
+      issues.push(`${where}.reason: expected one sentence`);
+    }
+    if (!isSentence(declared.next, CREDENTIAL_SENTENCE_MAX_LENGTH)) {
+      issues.push(`${where}.next: expected one sentence`);
+    }
+    if (isList(alt.fields) && alt.fields.some((name) => secret.has(String(name)))) {
+      issues.push(`${where}: the alternative's own fields must not be secret, the host reads them`);
     }
   });
   return issues;

@@ -331,6 +331,56 @@ export interface CredentialAlternative {
   readonly fields: readonly string[];
   /** What to do at the service for this alternative, shown before the guide's own steps. */
   readonly steps: readonly GuideStep[];
+  /**
+   * The tools a key of this shape cannot run, whatever the mission allows
+   * (Vercel's MCP server refuses a key scoped to one project). The host leaves
+   * them out of `tools/list` when no account of the mission runs them, and
+   * refuses a call `tool-unavailable` before the budget (spec §4.1). It tells
+   * the shape from the fields it keeps in clear, so this alternative's own
+   * fields are not secret.
+   */
+  readonly unavailableTools?: UnavailableTools;
+}
+
+/** Tools one shape of a key cannot run, why, and what runs them. */
+export interface UnavailableTools {
+  /** Tool names of the plugin, at least one. */
+  readonly tools: readonly string[];
+  /** One sentence: why this shape cannot run them. */
+  readonly reason: string;
+  /** One sentence: the account that runs them (the shape to connect). */
+  readonly next: string;
+}
+
+/**
+ * The alternative an account was connected with, read from the fields the
+ * host keeps in clear (`public_fields`): the one whose own fields are all
+ * there and not empty. `undefined` when the key has one shape, or when none
+ * or several match.
+ */
+export function alternativeOfFields(
+  spec: CredentialSpec,
+  publicFields: Readonly<Record<string, string>>,
+): CredentialAlternative | undefined {
+  if (spec.kind !== 'api-key' || spec.alternatives === undefined) return undefined;
+  const matching = spec.alternatives.filter((alt) =>
+    alt.fields.every((name) => (publicFields[name] ?? '').length > 0),
+  );
+  return matching.length === 1 ? matching[0] : undefined;
+}
+
+/**
+ * Why an account connected this way cannot run `tool`, or `null`: its
+ * alternative's `unavailableTools`.
+ */
+export function unavailableOnAccount(
+  spec: CredentialSpec,
+  publicFields: Readonly<Record<string, string>>,
+  tool: string,
+): { readonly reason: string; readonly next: string } | null {
+  const declared = alternativeOfFields(spec, publicFields)?.unavailableTools;
+  if (declared === undefined || !declared.tools.includes(tool)) return null;
+  return { reason: declared.reason, next: declared.next };
 }
 
 /** At most this many alternatives per spec: a radio a person reads at a glance. */

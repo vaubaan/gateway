@@ -173,8 +173,9 @@ describe('Follow deployments through the door: reads under Read, the review unde
   it("a key whose owner is not one of the environment's reviewers is declined naming it", async () => {
     rig = await openRig({ 'run-ci': 'autonomous' }, false);
     const body = await rig.call(rig.mission, 'github__review_pending_deployments', review());
-    expect(body.result?.isError).toBe(true);
-    expect(JSON.stringify(body.result)).toContain(
+    // Declined by the plugin: the structured refusal call-declined (spec §4.1).
+    expect((body.error?.data as { code?: string } | undefined)?.code).toBe('call-declined');
+    expect(JSON.stringify(body.error)).toContain(
       "GitHub does not let the key's owner review the environment 'production' of run 42",
     );
     expect(postsOf(rig)).toEqual([]);

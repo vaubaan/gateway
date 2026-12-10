@@ -220,8 +220,9 @@ describe('Fetch what a run produced through the door', () => {
       artifact_id: 11,
       branch: 'main',
     });
-    expect(body.result?.isError).toBe(true);
-    expect(JSON.stringify(body.result)).toContain(
+    // Declined by the plugin: the structured refusal call-declined (spec §4.1).
+    expect((body.error?.data as { code?: string } | undefined)?.code).toBe('call-declined');
+    expect(JSON.stringify(body.error)).toContain(
       "artifact 11 is on the branch 'feature/x', not the declared branch 'main'",
     );
     expect(rig.upstream.calls.map((c) => c.url)).toEqual([`${API}/actions/artifacts/11`]);

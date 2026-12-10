@@ -173,6 +173,10 @@ export const REFUSAL_GUIDANCE: Readonly<Record<RefusalCode, string>> = {
     'the mission is expired, without an owner (`orphaned`: none of its accounts serves it any more) or stopped (`revoked`). Stop calling with this key and report to the human: a stopped mission needs a new one, an expired one more time, and one without an owner works again with this same key once its creator may allow its permissions again. A request opened before the mission lost its owner can be answered only until it expires; after that, your next refused call opens a new one.',
   'wrong-credential-kind':
     'this key was presented on the wrong door. A mission key only opens the execution endpoint above; do not send it anywhere else.',
+  'tool-unavailable':
+    'the account behind this call cannot run this tool, whatever the mission allows (the way it was connected, for instance). Nothing was consumed. Use another account of the mission that runs it if there is one, else tell the human which account the tool needs (`hint`); do not retry through this account.',
+  'call-declined':
+    'the plugin declined the call itself (`reason`): an argument it cannot read, a target outside the mission, a guard that did not hold; the service did not fail. Change what the reason names and call again, or stop this action; the same call gets the same answer.',
 };
 
 /**

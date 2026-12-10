@@ -39,7 +39,9 @@ import {
   type CredentialSecret,
 } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, VERCEL_API_BASE } from './identity.ts';
+import { SERVICE_ID, TOOL, VERCEL_API_BASE } from './identity.ts';
+import { PROJECT_MODE_NEXT, PROJECT_MODE_REASON, REST_READ_TOOLS } from './rest-reads.ts';
+import { isCustomTool, vercelTools } from './tools.ts';
 
 /** Where a person creates and deletes their access tokens. */
 export const VERCEL_TOKENS_URL = 'https://vercel.com/account/tokens';
@@ -93,6 +95,17 @@ export const vercelCredential: ApiKeyCredentialSpec = {
       label: 'One project',
       help: 'A token scoped to one project: the account reaches that project only. One account per project.',
       fields: [FIELD.projectId],
+      // Vercel's MCP server refuses such a key: only what the plugin serves itself runs.
+      unavailableTools: {
+        tools: vercelTools
+          .map((t) => t.name)
+          .filter(
+            (name) =>
+              !isCustomTool(name) && !REST_READ_TOOLS.has(name) && name !== TOOL.webFetchVercelUrl,
+          ),
+        reason: PROJECT_MODE_REASON,
+        next: PROJECT_MODE_NEXT,
+      },
       steps: [
         {
           do: 'Open the project on Vercel and copy the Project ID (prj_…).',

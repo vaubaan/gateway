@@ -59,8 +59,11 @@ environment is a slice segment read as a service label, not a label of the proje
   (Vercel infers team and project from the token); a resolved project other than `project_id` is
   refused, so a mission holding two projects cannot reach the second through this account.
   Nothing of this account reaches Vercel's MCP server (see Traps): only the REST reads below and
-  `web_fetch_vercel_url` run; every other rewrapped tool is refused before any request, naming the
-  team account as the way. A
+  `web_fetch_vercel_url` run. Every other rewrapped tool is declared `unavailableTools` of the
+  "One project" alternative (4.8.0, `credential.ts`): the host leaves it out of `tools/list` when
+  no team account of the mission runs it, and refuses a call `tool-unavailable` naming the team
+  account as the way; the executor still refuses it before any request (`projectModeRefusal`),
+  for a gateway older than SDK 3.4. A
   deployment lookup skips the `ownerId` check (no team to compare) and keeps the `projectId` one.
   Discovery still keeps the project's `accountId` as `team_id`, for display only.
 - **Reads served without the MCP server, both modes** (`REST_READ_TOOLS`,
@@ -178,7 +181,8 @@ environment is a slice segment read as a service label, not a label of the proje
   use a team account for the other.
 - `Vercel's MCP server does not accept a token scoped to one project` → by design in project mode:
   that tool needs a team account (Scope = the team, All Projects). `web_fetch_vercel_url` refused
-  that way → plugin older than 4.7.0.
+  that way → plugin older than 4.7.0. Since 4.8.0 on a gateway of SDK 3.4, the same tools are
+  refused `tool-unavailable` and missing from `tools/list` on such an account.
 - `this preview is protected (Vercel Authentication) and the project has no "Protection Bypass for
 Automation" secret` → the owner creates it at Vercel (Project Settings → Deployment Protection);
   nothing to change at the gateway.

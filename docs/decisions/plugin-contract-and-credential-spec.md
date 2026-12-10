@@ -253,3 +253,49 @@ that may not be redistributed.
 
 Most providers' documentation is not openly licensed; an allowlist of licences that permit
 redistribution with attribution is the only rule a test can hold.
+
+## Amendment 2026-12-10: tools a shape of the key cannot run, and a decline the agent can act on
+
+### Context
+
+A Vercel key scoped to one project cannot reach Vercel's MCP server (401 `invalid_token`): the
+tools that need it were listed to the agent and refused by the executor with a bare text, no code
+and no hint (reported from a mission on 2026-12-09). Every executor decline had the same shape:
+the agent read text it could not tell from the service's own error. The `unavailableTools` of
+`alternativeCredentials` had gone with them on 2026-10-20.
+
+### Decision
+
+- `CredentialAlternative` gains an optional `unavailableTools: { tools, reason, next }`. The host
+  tells an account's alternative from its fields kept in clear (`alternativeOfFields`; an
+  alternative declaring it has no secret field of its own, `definePlugin` checks it), leaves those
+  tools out of `tools/list` when no account of the mission runs them, and refuses a call
+  `tool-unavailable` before the budget, with `reason` and `next` in the hint. The ways a host
+  already knew (a retired way, an unbound tool on an account hosting the gateway) answer the same
+  code instead of an unstructured rejection.
+- `refusalResult` marks its result `declined: { hint? }` and `ExecutorRefusal` takes
+  `{ hint }`: the host answers the structured refusal `call-declined` (tool, account, the
+  plugin's reason scrubbed, the plugin's hint or its own) in place of the result. A service's
+  answer never carries the mark (`upstreamToolResult` copies known fields only). The credit
+  stays counted (giving it back is a proposed intent).
+- Optional members: SDK 3.4.0, the contract still from 3.0.0. A 3.0–3.3 build sets no mark and
+  is forwarded as before; a 3.4 build declares `^3.4.0`, so a 3.3 gateway does not load it.
+
+### Consequences
+
+- Two refusal codes (spec §4.1); the telemetry collector does not know them, so no decision
+  report carries them.
+- A decline is recorded as a failed call whose `upstream_error` is `call-declined`, apart from
+  the service's failures.
+- Vercel declares the tools of its "One project" shape; it serves `web_fetch_vercel_url` itself.
+
+### Rejected alternatives
+
+#### A required hint on every refusal
+
+28 plugins rewritten at once for a sentence the gateway can write generically.
+
+#### A plugin hook deciding availability from the decrypted credential
+
+`tools/list` would decrypt every account of the mission at each listing; the shape is already in
+the fields kept in clear.

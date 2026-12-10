@@ -145,6 +145,10 @@ export const PERSON_NEXT: Readonly<Record<RefusalCode, string>> = {
     'Expired: only its creator can extend it. Stopped (`revoked`): it never runs again; duplicate it into a new mission. Without an owner (`orphaned`): give back the access it was built on, and it serves calls again with the same keys.',
   'wrong-credential-kind':
     "Give the agent the mission's key from the setup kit, and point it at the instance's `/mcp`. Your browser session never opens that door.",
+  'tool-unavailable':
+    'If the task needs that tool, connect an account of the service that runs it (the hint names which: for Vercel, a key scoped to the team rather than one project) and add it to the mission.',
+  'call-declined':
+    'Nothing, usually: the plugin said what was wrong with the call and the agent corrects it. If it keeps being declined, read the reason under **Activity**.',
 };
 
 const EXAMPLE_ACCOUNT = { id: 'acc_01', name: 'acme-supabase' };
@@ -212,6 +216,18 @@ const EXAMPLES: Readonly<Record<RefusalCode, Refusal>> = {
     door: 'execution',
     presented: 'human-session',
     expected: 'mission-token',
+  }),
+  'tool-unavailable': refuse.toolUnavailable({
+    tool: 'vercel__get_runtime_logs',
+    account: { id: 'acc_05', name: 'acme-app' },
+    reason:
+      "Vercel's MCP server does not accept a key scoped to one project (it answers 401 invalid_token), and this account is scoped to one project.",
+    next: 'A Vercel account scoped to the team (token Scope = the team, All Projects) runs it; ask the human for one if the task needs this tool.',
+  }),
+  'call-declined': refuse.callDeclined({
+    tool: 'vercel__web_fetch_vercel_url',
+    account: { id: 'acc_05', name: 'acme-app' },
+    reason: 'url: a deployment URL names no port.',
   }),
 };
 

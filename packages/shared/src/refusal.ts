@@ -36,6 +36,13 @@ export const REFUSAL_CODES = [
   'mission-inactive',
   /** A mission token on the management surface, or a delegated token on the execution surface. */
   'wrong-credential-kind',
+  /**
+   * The account cannot run this tool, whatever the mission allows: the way it was
+   * connected, its reach of the gateway's hosting, or a way its plugin no longer offers.
+   */
+  'tool-unavailable',
+  /** The plugin declined the call itself: an argument, a target or a guard; not a failure of the service. */
+  'call-declined',
 ] as const;
 
 export type RefusalCode = (typeof REFUSAL_CODES)[number];

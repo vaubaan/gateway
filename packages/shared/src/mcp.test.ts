@@ -35,9 +35,11 @@ describe('toolPrefixFor / splitToolName', () => {
 });
 
 describe('refusal codes', () => {
-  test('exactly the ten codes of spec §4.1 and §6', () => {
+  test('exactly the twelve codes of spec §4.1 and §6', () => {
     expect([...REFUSAL_CODES].sort()).toEqual(
       [
+        'call-declined',
+        'tool-unavailable',
         'approval-required',
         'budget-exhausted',
         'account-ambiguous',

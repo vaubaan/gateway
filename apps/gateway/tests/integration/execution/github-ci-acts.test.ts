@@ -168,8 +168,9 @@ describe('Run CI through the door: start, re-run and cancel on a branch the miss
       run_id: 42,
       branch: 'main',
     });
-    expect(body.result?.isError).toBe(true);
-    expect(JSON.stringify(body.result)).toContain(
+    // Declined by the plugin: the structured refusal call-declined (spec §4.1).
+    expect((body.error?.data as { code?: string } | undefined)?.code).toBe('call-declined');
+    expect(JSON.stringify(body.error)).toContain(
       "run 42 is on the branch 'feature/x', not the declared branch 'main'",
     );
     expect(postsOf(rig)).toEqual([]);

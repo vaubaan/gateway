@@ -209,6 +209,7 @@ describe('results', () => {
         },
       ],
       isError: true,
+      declined: {},
     });
   });
 });

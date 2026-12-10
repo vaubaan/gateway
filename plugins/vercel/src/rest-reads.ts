@@ -56,6 +56,12 @@ export const LIST_DEPLOYMENTS_LIMIT = 20;
 export const BUILD_LOGS_DEFAULT_LIMIT = 100;
 export const BUILD_LOGS_MAX_LIMIT = 1000;
 
+/** Why a project-scoped account cannot run a rewrapped tool, and what runs it (`unavailableTools`). */
+export const PROJECT_MODE_REASON =
+  "Vercel's MCP server does not accept a key scoped to one project (it answers 401 invalid_token), and this account is scoped to one project.";
+export const PROJECT_MODE_NEXT =
+  'A Vercel account scoped to the team (token Scope = the team, All Projects) runs it; ask the human for one if the task needs this tool.';
+
 /** The refusal of a rewrapped tool Vercel's MCP server would answer 401. */
 export function projectModeRefusal(tool: string, projectId: string): string {
   return (

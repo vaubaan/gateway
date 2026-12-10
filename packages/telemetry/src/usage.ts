@@ -38,7 +38,8 @@ export const DECISION_REPORT_KEYS = [
  * not a decision about a call; a call that does not say which account of its
  * service it means (`account-ambiguous`) is refused before any risk is read,
  * and the collector's schema, external, does not know the code: neither is
- * reported.
+ * reported. Nor are `tool-unavailable` and `call-declined` (2026-12-10), which the
+ * collector's schema does not know either.
  */
 /**
  * The collector's names of the refusal codes renamed since its schema was written (ADR
@@ -60,7 +61,12 @@ export function wireDecisionOf(decision: string): string {
 }
 
 /** The refusal codes no decision report carries (see above). */
-const NOT_REPORTED = ['wrong-credential-kind', 'account-ambiguous'] as const;
+const NOT_REPORTED = [
+  'wrong-credential-kind',
+  'account-ambiguous',
+  'tool-unavailable',
+  'call-declined',
+] as const;
 type NotReported = (typeof NOT_REPORTED)[number];
 
 export type DecisionOutcome = 'allowed' | WireName<Exclude<RefusalCode, NotReported>>;

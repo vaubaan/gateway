@@ -154,6 +154,20 @@ export interface MissionInactiveRefusal extends RefusalBase<'mission-inactive'> 
   readonly reason: string;
 }
 
+export interface ToolUnavailableRefusal extends RefusalBase<'tool-unavailable'> {
+  readonly tool: string;
+  readonly account: { readonly id: string; readonly name: string };
+  /** Why this account cannot run it, in the host's or the plugin's words. */
+  readonly reason: string;
+}
+
+export interface CallDeclinedRefusal extends RefusalBase<'call-declined'> {
+  readonly tool: string;
+  readonly account: { readonly id: string; readonly name: string };
+  /** The plugin's own sentence. */
+  readonly reason: string;
+}
+
 export interface WrongCredentialKindRefusal extends RefusalBase<'wrong-credential-kind'> {
   readonly door: Door;
   readonly presented: BearerKind;
@@ -170,7 +184,9 @@ export type Refusal =
   | AccountUnavailableRefusal
   | AccountRevokedRefusal
   | MissionInactiveRefusal
-  | WrongCredentialKindRefusal;
+  | WrongCredentialKindRefusal
+  | ToolUnavailableRefusal
+  | CallDeclinedRefusal;
 
 /** Narrow a refusal to one code. */
 export type RefusalOf<C extends RefusalCode> = Extract<Refusal, { code: C }>;
@@ -409,6 +425,44 @@ export const refuse = {
       presented: input.presented,
       expected: input.expected,
       hint: `A ${input.presented} cannot open the ${input.door} door; it expects a ${input.expected}. ${ACCEPTED_AT[input.presented]} Credentials never cross over: use the ${input.expected} issued for this door.`,
+    };
+  },
+
+  toolUnavailable(input: {
+    tool: string;
+    account: { id: string; name: string };
+    reason: string;
+    /** What runs the tool instead, in the plugin's words; the host's default when absent. */
+    next?: string;
+  }): ToolUnavailableRefusal {
+    const next =
+      input.next ??
+      'Another account of this service in the mission may run it; otherwise tell the human which account it needs.';
+    return {
+      code: 'tool-unavailable',
+      tool: input.tool,
+      account: { id: input.account.id, name: input.account.name },
+      reason: input.reason,
+      hint: `Tool '${input.tool}' cannot run on account '${input.account.name}', whatever the mission allows: ${input.reason} ${next} Nothing was consumed; do not retry it through this account.`,
+    };
+  },
+
+  callDeclined(input: {
+    tool: string;
+    account: { id: string; name: string };
+    reason: string;
+    /** The plugin's hint; the host's default when absent. */
+    hint?: string;
+  }): CallDeclinedRefusal {
+    const next =
+      input.hint ??
+      'Change what the reason names and call again, or stop this action; retrying the same call gets the same answer.';
+    return {
+      code: 'call-declined',
+      tool: input.tool,
+      account: { id: input.account.id, name: input.account.name },
+      reason: input.reason,
+      hint: `The plugin of account '${input.account.name}' declined '${input.tool}': ${input.reason} ${next}`,
     };
   },
 } as const;

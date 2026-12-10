@@ -18,7 +18,10 @@ agents speak git, the git remote of §4.1 ter: same token, admission, decision a
   listed once per service whatever the number of its accounts in the mission (with several, each
   tool takes one more optional argument, `vaubaan_account`, listing them),
   filtered per service, not per tool: a listed tool may still be refused `risk-not-accepted`
-  (§11.2).
+  (§11.2). A tool none of the mission's accounts of its service can run is left out: the way the
+  account was connected cannot run it (a key scoped to one project and the tools the service only
+  serves to a wider key), the account reaches the resource hosting the gateway and the tool cannot be
+  bound to one resource, or the account was connected a way its plugin no longer offers.
 - **Call** (`tools/call`): the account that serves it (the one the agent names with
   `vaubaan_account`, by id or name, taken out of the arguments before any stage, so no plugin sees
   it; else the one holding the resource the call names; else the only one of its service). A call
@@ -49,6 +52,14 @@ agents speak git, the git remote of §4.1 ter: same token, admission, decision a
   - `mission-inactive`: `expired`, `orphaned` or `revoked`, with the reason.
   - `wrong-credential-kind`: the bearer is not a mission token, naming the door that would accept
     it.
+  - `tool-unavailable`: the account cannot run this tool, whatever the mission allows (the cases
+    of Discovery above): the tool, the account (id, name), the reason; the hint names the kind of
+    account that runs it, in the plugin's words, or says to reconnect the account. Decided before
+    the budget: nothing is consumed.
+  - `call-declined`: the plugin declined the call itself, the service did not fail (an argument it
+    cannot read, a target it could not bind to the mission, a guard that did not hold): the tool,
+    the account, the plugin's reason; the hint is the plugin's, else the gateway's own (change what the reason
+    names, or stop this action). The credit taken stays counted.
 - **A token that stopped working** is not a structured refusal: `401`, with a reason stated only to
   a caller whose secret was recognised (an unknown bearer gets a bare `401`): `token-rotated`,
   `token-revoked`, `holder-removed`, `holder-deactivated`. It consumes nothing and leaves no call

@@ -109,12 +109,25 @@ const SAMPLES: Record<RefusalCode, () => Refusal> = {
       presented: 'human-session',
       expected: 'mission-token',
     }),
+  'tool-unavailable': () =>
+    refuse.toolUnavailable({
+      tool: 'vercel__get_runtime_logs',
+      account: { id: 'acc_1', name: 'Vercel app' },
+      reason: "Vercel's MCP server does not accept a key scoped to one project.",
+      next: 'A Vercel account scoped to the team runs it.',
+    }),
+  'call-declined': () =>
+    refuse.callDeclined({
+      tool: 'vercel__web_fetch_vercel_url',
+      account: { id: 'acc_1', name: 'Vercel app' },
+      reason: 'url: a deployment URL names no port.',
+    }),
 };
 
 describe('refusal codes', () => {
-  test('there are exactly ten codes and a builder sample for each', () => {
-    expect(REFUSAL_CODES).toHaveLength(10);
-    expect(new Set(REFUSAL_CODES).size).toBe(10);
+  test('there are exactly twelve codes and a builder sample for each', () => {
+    expect(REFUSAL_CODES).toHaveLength(12);
+    expect(new Set(REFUSAL_CODES).size).toBe(12);
     expect(Object.keys(SAMPLES).sort()).toEqual([...REFUSAL_CODES].sort());
   });
 
@@ -376,8 +389,8 @@ describe('a mission token that stopped working', () => {
       expect(error.message).toMatch(/human/);
       expect((REFUSAL_CODES as readonly string[]).includes(reason)).toBe(false);
     }
-    // The ten refusal codes are untouched.
-    expect(REFUSAL_CODES).toHaveLength(10);
+    // The twelve refusal codes are untouched.
+    expect(REFUSAL_CODES).toHaveLength(12);
   });
 
   test('an unknown bearer carries no reason: nothing is said about a token that was never proven', () => {
@@ -420,5 +433,36 @@ describe('refusalToRpcError', () => {
   test('null id is preserved', () => {
     const err = refusalToRpcError(null, SAMPLES['rate-limited']());
     expect(err.id).toBeNull();
+  });
+});
+
+describe('tool-unavailable and call-declined', () => {
+  test('tool-unavailable says nothing was consumed, and what runs the tool', () => {
+    const r = refuse.toolUnavailable({
+      tool: 't',
+      account: { id: 'a', name: 'acct' },
+      reason: 'the key is scoped to one project.',
+      next: 'A team account runs it.',
+    });
+    expect(r.hint).toContain('the key is scoped to one project.');
+    expect(r.hint).toContain('A team account runs it.');
+    expect(r.hint).toContain('Nothing was consumed');
+  });
+
+  test("call-declined keeps the plugin's reason, and its hint or the gateway's", () => {
+    const own = refuse.callDeclined({
+      tool: 't',
+      account: { id: 'a', name: 'acct' },
+      reason: 'url is required.',
+      hint: 'Pass the deployment URL.',
+    });
+    expect(own.hint).toContain('url is required.');
+    expect(own.hint).toContain('Pass the deployment URL.');
+    const fallback = refuse.callDeclined({
+      tool: 't',
+      account: { id: 'a', name: 'acct' },
+      reason: 'url is required.',
+    });
+    expect(fallback.hint).toContain('Change what the reason names');
   });
 });

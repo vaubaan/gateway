@@ -46,8 +46,10 @@ import {
   type ReachedResourceView,
   type ResourceResolution,
   type ResourceStage,
+  type ToolUnavailableRefusal,
 } from '@vaubaan/gateway-core';
 import {
+  unavailableOnAccount,
   type ClassifyAccount,
   type ClassifyOutcome,
   type PluginRegistry,
@@ -120,41 +122,65 @@ function classifySafely(
 }
 
 /**
- * Why this account cannot run the tool, or `null`: the plugin's
- * `unavailableTools` for the way the account was made (ADR
- * one-place-to-authorize-services-token-first). The sentence names the tool
- * and the account, then the plugin's reason ("needs the GitHub App: …").
+ * The refusal `tool-unavailable` when this account cannot run the tool, or
+ * `null` (spec §4.1): the reason, then what runs the tool, in the plugin's
+ * words when it declared them (`unavailableTools` of the key's alternative).
  */
 export function toolUnavailableOn(
   plugin: ServicePlugin,
-  account: Pick<MissionAccount, 'display_name' | 'credential_kind' | 'hosts_instance'>,
+  account: Pick<
+    MissionAccount,
+    'id' | 'display_name' | 'credential_kind' | 'hosts_instance' | 'public_fields'
+  >,
   tool: string,
-): string | null {
-  const reason = unavailableReason(plugin, account, tool);
-  return reason === null
-    ? null
-    : `tool '${tool}' is not available on the ${plugin.displayName} account '${account.display_name}': ${reason}`;
+): ToolUnavailableRefusal | null {
+  const found = unavailability(plugin, account, tool);
+  if (found === null) return null;
+  return refuse.toolUnavailable({
+    tool,
+    account: { id: account.id, name: account.display_name },
+    reason: found.reason,
+    ...(found.next !== undefined ? { next: found.next } : {}),
+  });
 }
 
 /**
- * Why the tool cannot run on this account, or `null`: the way the account
- * was made (`unavailableTools`), or an account that reaches a resource hosting
- * this gateway and a tool that cannot be bound to one resource (`unboundTools`,
- * SEC 2026-10-15 re-check M-1). One rule for the resource stage and `tools/list`.
+ * Why the tool cannot run on this account, or `null`. One rule for the
+ * resource stage and `tools/list`.
  */
 export function unavailableReason(
   plugin: ServicePlugin,
-  account: Pick<MissionAccount, 'credential_kind' | 'hosts_instance'> | undefined,
+  account: Pick<MissionAccount, 'credential_kind' | 'hosts_instance' | 'public_fields'> | undefined,
   tool: string,
 ): string | null {
+  return unavailability(plugin, account, tool)?.reason ?? null;
+}
+
+/**
+ * Why, and what runs the tool instead when known: the way the account was
+ * made, a way the plugin no longer declares or one of its key's shapes that
+ * cannot run the tool (`unavailableTools`, read from the fields kept in
+ * clear), or an account that reaches a resource hosting this gateway and a
+ * tool that cannot be bound to one resource (`unboundTools`, SEC 2026-10-15
+ * re-check M-1).
+ */
+function unavailability(
+  plugin: ServicePlugin,
+  account: Pick<MissionAccount, 'credential_kind' | 'hosts_instance' | 'public_fields'> | undefined,
+  tool: string,
+): { readonly reason: string; readonly next?: string } | null {
   const kind = account?.credential_kind ?? plugin.credential.kind;
   // An account connected a way the plugin no longer declares (the GitHub App
   // of catalog v8, an OAuth app of Supabase or Railway) runs nothing until it
   // is reconnected the way the service now offers.
-  if (isRetiredWay(kind, plugin.credential.kind)) return retiredWayReason(plugin.displayName, kind);
+  if (isRetiredWay(kind, plugin.credential.kind)) {
+    return { reason: retiredWayReason(plugin.displayName, kind) };
+  }
+  const shape = unavailableOnAccount(plugin.credential, account?.public_fields ?? {}, tool);
+  if (shape !== null) return shape;
   const unbound = plugin.unboundTools?.[tool];
   if (account?.hosts_instance === true && unbound !== undefined) {
-    return `this account can reach the resource that hosts this gateway. ${unbound}`;
+    return { reason: `this account can reach the resource that hosts this gateway. ${unbound}` };
   }
   return null;
 }
@@ -324,7 +350,7 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
         resource: MissionResource | null,
       ): ResourceResolution => {
         const unavailable = toolUnavailableOn(plugin, account, call.tool);
-        if (unavailable) return { ok: false, reason: unavailable };
+        if (unavailable) return { ok: false, refusal: unavailable };
         if (account.rule_broken !== undefined) return { ok: false, reason: account.rule_broken };
         return { ok: true, target: { account, resource } };
       };
@@ -332,7 +358,7 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
       /** The call on one account, read against that account's resources alone. */
       const on = async (account: MissionAccount): Promise<ResourceResolution> => {
         const unavailable = toolUnavailableOn(plugin, account, call.tool);
-        if (unavailable) return { ok: false, reason: unavailable };
+        if (unavailable) return { ok: false, refusal: unavailable };
         if (account.rule_broken !== undefined) return { ok: false, reason: account.rule_broken };
         const pool = await poolOf(account, ctx);
         const reading = read(plugin, call, account, pool, pool, ctx);

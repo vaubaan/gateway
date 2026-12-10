@@ -168,6 +168,8 @@ export const REFUSAL_WORDS = {
   'account-revoked': 'account no longer in this mission',
   'mission-inactive': 'mission not running',
   'wrong-credential-kind': 'wrong kind of key',
+  'tool-unavailable': 'tool not run by this account',
+  'call-declined': 'declined by the plugin',
 } as const;
 
 /** What a person did, after their name. Keyed by the protocol's administrative act. */

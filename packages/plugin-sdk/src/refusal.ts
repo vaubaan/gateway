@@ -27,8 +27,11 @@ import { brandError, hasErrorBrand, type McpToolResult } from '@vaubaan/shared';
 
 /** The executor declines the call : thrown inside `execute`, never out of it. */
 export class ExecutorRefusal extends Error {
-  constructor(message: string) {
+  /** What the agent does next, in the plugin's words ; the host's default when absent. */
+  readonly hint?: string;
+  constructor(message: string, options?: { readonly hint?: string }) {
     super(message);
+    if (options?.hint !== undefined) this.hint = options.hint;
     this.name = 'ExecutorRefusal';
     brandError(this, 'ExecutorRefusal');
   }
@@ -39,9 +42,18 @@ export function isExecutorRefusal(x: unknown): x is ExecutorRefusal {
   return hasErrorBrand(x, 'ExecutorRefusal');
 }
 
-/** The `isError` result of a declined call : one text block, the reason. */
-export function refusalResult(message: string): McpToolResult {
-  return { content: [{ type: 'text', text: message }], isError: true };
+/**
+ * The `isError` result of a declined call : one text block, the reason, and
+ * the `declined` mark the host turns into the structured refusal
+ * `call-declined` (spec §4.1), carrying `hint` when given. A host older than
+ * SDK 3.4 ignores the mark and forwards the text, as before.
+ */
+export function refusalResult(message: string, hint?: string): McpToolResult {
+  return {
+    content: [{ type: 'text', text: message }],
+    isError: true,
+    declined: hint === undefined ? {} : { hint },
+  };
 }
 
 /**
@@ -53,7 +65,10 @@ export async function declining(run: () => Promise<McpToolResult>): Promise<McpT
   try {
     return await run();
   } catch (error) {
-    if (isExecutorRefusal(error)) return refusalResult(error.message);
+    if (isExecutorRefusal(error)) {
+      const { hint } = error as { readonly hint?: unknown };
+      return refusalResult(error.message, typeof hint === 'string' ? hint : undefined);
+    }
     throw error;
   }
 }

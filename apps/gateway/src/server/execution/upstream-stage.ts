@@ -459,10 +459,10 @@ export function createUpstreamStage(deps: UpstreamStageDeps): UpstreamStage {
       const limits = limitsOf(call, deps.callTimeoutSeconds);
       const relay = partRelayOf(call, limits);
       const secrets = new Set<string>();
+      let result: unknown;
       try {
-        const result = await attempt(ctx, call, target, relay, limits, secrets);
+        result = await attempt(ctx, call, target, relay, limits, secrets);
         report(call, { ok: true, result });
-        return result;
       } catch (thrown) {
         if (isUpstreamRefusalError(thrown)) {
           if (!call.signal?.aborted) report(call, { ok: false, error: thrown });
@@ -475,6 +475,45 @@ export function createUpstreamStage(deps: UpstreamStageDeps): UpstreamStage {
         if (!(err instanceof CallerGoneError)) report(call, { ok: false, error: err });
         throw asUpstreamFailure(err, target.account.service, relay.count, secrets);
       }
+      // Reported above as the executor's refusal; answered as the structured one.
+      const declined = declinedRefusal(call, target, result, secrets);
+      if (declined !== null) throw declined;
+      return result;
     },
   };
+}
+
+/**
+ * A result the plugin SDK marked `declined` (`refusalResult`): the executor
+ * declined the call itself, so the agent reads the refusal
+ * `call-declined` (spec §4.1) with the plugin's reason, scrubbed like any
+ * text of the call, and its hint. `null` for any other result. A plugin built
+ * on an SDK older than 3.4 sets no mark: its text is forwarded as before.
+ */
+function declinedRefusal(
+  call: CallRequest,
+  target: CallTarget,
+  result: unknown,
+  secrets: ReadonlySet<string>,
+): UpstreamRefusalError | null {
+  if (typeof result !== 'object' || result === null) return null;
+  const { declined, content } = result as Partial<Record<keyof McpToolResult, unknown>>;
+  if (typeof declined !== 'object' || declined === null) return null;
+  const blocks = Array.isArray(content) ? (content as unknown[]) : [];
+  const text = blocks
+    .map((b) =>
+      typeof b === 'object' && b !== null && typeof (b as { text?: unknown }).text === 'string'
+        ? (b as { text: string }).text
+        : '',
+    )
+    .filter((t) => t.length > 0)
+    .join(' ');
+  const { hint } = declined as { hint?: unknown };
+  const refusal = refuse.callDeclined({
+    tool: call.tool,
+    account: { id: target.account.id, name: target.account.display_name },
+    reason: scrubSecrets(text.length > 0 ? text : 'no reason given.', secrets),
+    ...(typeof hint === 'string' && hint.length > 0 ? { hint: scrubSecrets(hint, secrets) } : {}),
+  });
+  return new UpstreamRefusalError(refusal);
 }

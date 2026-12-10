@@ -34,6 +34,8 @@ const LINE_OF: { readonly [C in Refusal['code']]: (r: Extract<Refusal, { code: C
   'mission-inactive': (r) => `the mission is ${r.status}: ${r.reason}`,
   'wrong-credential-kind': (r) =>
     `this is not a mission key; the ${r.door} door expects a ${r.expected}`,
+  'tool-unavailable': (r) => `the account ${r.account.name} cannot run ${r.tool}: ${r.reason}`,
+  'call-declined': (r) => `the plugin declined ${r.tool}: ${r.reason}`,
 };
 
 export function refusalLine(refusal: Refusal): string {

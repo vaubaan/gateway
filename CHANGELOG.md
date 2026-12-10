@@ -9,16 +9,6 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
-### Changed
-
-- **Plugin Vercel 4.7.0**: on an account scoped to one project, `web_fetch_vercel_url` reads a
-  page of a deployment of that project (intent let-my-agent-work-on-preview-branches, "Read a
-  page of my Vercel project's preview with a key scoped to that project"). Vercel's MCP server
-  refuses such a key, so the plugin checks that the URL is a deployment of the project and reads
-  the page itself, with the project's "Protection Bypass for Automation" secret when previews are
-  protected; the agent never sees the secret. A protected preview without that secret is refused
-  with where the owner creates it at Vercel. Team accounts are unchanged.
-
 ### Added
 
 - **A plugin for one GitHub organization's Actions secrets and variables, `github-org` 0.1.0**
@@ -40,6 +30,28 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   first catalog release.
 
 ### Changed
+
+- **An agent is no longer shown a tool its account cannot run, and reads why a plugin declined
+  a call** (intent let-my-agent-work-alone-on-a-mission, "Not be shown a tool the account cannot
+  run" and "Read why a plugin declined my agent's call, and what to do next"; spec §4.1, ADR
+  plugin-contract-and-credential-spec, amendment 2026-12-10). Two structured refusal codes:
+  `tool-unavailable` (the way the account was connected cannot run the tool, the account reaches
+  the gateway's hosting, or a way the plugin no longer offers; before the budget, nothing
+  consumed; these were unstructured rejections) and `call-declined` (the plugin declined the call
+  itself: its reason and a hint, the gateway's own when the plugin gives none; the credit stays
+  counted). `tools/list` leaves out a tool none of the mission's accounts of its service runs.
+  Agents that matched the text of a declined result read the error's `data` instead; a plugin
+  built on SDK 3.3 or older is answered as before.
+- **Plugin Vercel 4.8.0** (SDK 3.4): an account scoped to one project no longer lists the tools
+  that need Vercel's MCP server; a call names the team account as the way. Needs this release.
+
+- **Plugin Vercel 4.7.0**: on an account scoped to one project, `web_fetch_vercel_url` reads a
+  page of a deployment of that project (intent let-my-agent-work-on-preview-branches, "Read a
+  page of my Vercel project's preview with a key scoped to that project"). Vercel's MCP server
+  refuses such a key, so the plugin checks that the URL is a deployment of the project and reads
+  the page itself, with the project's "Protection Bypass for Automation" secret when previews are
+  protected; the agent never sees the secret. A protected preview without that secret is refused
+  with where the owner creates it at Vercel. Team accounts are unchanged.
 
 - **A catalog plugin every published version of which an advisory withdrew is shown as
   unavailable** (intent install-a-plugin-on-my-gateway, "Install the newest catalog version my
@@ -96,6 +108,13 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   given to nothing. After reconnecting the account naming its repository, its owner gives them
   again (by hand, or pattern `*` for every branch) before editing its missions to hold branches.
   An account already marked expired by 2.0.0-alpha.40 stays so until that reconnect.
+
+### Plugin SDK
+
+- **3.4.0 — tools a shape of the key cannot run, and declines the host can read** (ADR
+  plugin-contract-and-credential-spec, amendment 2026-12-10): `CredentialAlternative.unavailableTools`,
+  `alternativeOfFields`, `unavailableOnAccount`, `ExecutorRefusal`'s `{ hint }` and the `declined`
+  mark of `refusalResult`. A 3.4 build declares `^3.4.0`.
 
 ## [2.0.0-alpha.40] - 2026-12-08
 

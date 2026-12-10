@@ -77,6 +77,13 @@ export interface McpToolResult {
   /** Optional machine-readable twin of the text content. */
   readonly structuredContent?: Readonly<Record<string, unknown>>;
   readonly isError?: boolean;
+  /**
+   * Set by the plugin SDK's `refusalResult` only: the executor declined the
+   * call itself (the service did not fail). The host answers the
+   * structured refusal `call-declined` instead of this result (spec §4.1),
+   * with `hint` when the plugin gave one. Never copied from a service's answer.
+   */
+  readonly declined?: { readonly hint?: string };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
