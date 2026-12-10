@@ -47,6 +47,17 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **The Supabase guide follows Supabase's "Generate token" screen** (Supabase plugin 6.9.0;
+  intent connect-a-service-with-a-key-i-make-there, "Choose the preset the service offers instead
+  of ticking its permissions"). The connect and Reconnect pages asked to choose Full access, then
+  to check thirteen permissions one by one in a flat list Supabase's screen does not show. The
+  step is gone: the permissions the tools use are listed folded, as what Full access covers, under
+  Supabase's categories in its order (Project, Database, Application services, Infrastructure and
+  delivery, Account and organization), in its words ("Read only", "Read and write"). The steps
+  follow the screen (Expires in, Resource access, the preset, Review access), and the expiry step
+  says why about 90 days rather than the 7 Supabase recommends. A service whose guide names no
+  preset keeps its list to tick.
+
 - **An agent is no longer shown a tool its account cannot run, and reads why a plugin declined
   a call** (intent let-my-agent-work-alone-on-a-mission, "Not be shown a tool the account cannot
   run" and "Read why a plugin declined my agent's call, and what to do next"; spec §4.1, ADR
@@ -126,6 +137,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   An account already marked expired by 2.0.0-alpha.40 stays so until that reconnect.
 
 ### Plugin SDK
+
+- **3.5.0 — a preset that sets every permission, grouped by the service's categories** (intent
+  connect-a-service-with-a-key-i-make-there, "Choose the preset the service offers instead of
+  ticking its permissions"): optional `TokenGuide.preset`, `TokenGuide.accessWords` and
+  `TokenPermission.category`, checked by `definePlugin` (a preset never beside
+  `noPermissionChoice`, a category on every permission or none). A 3.5 build declares `^3.5.0`.
 
 - **3.4.0 — tools a shape of the key cannot run, and declines the host can read** (ADR
   plugin-contract-and-credential-spec, amendment 2026-12-10): `CredentialAlternative.unavailableTools`,

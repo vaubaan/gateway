@@ -9,6 +9,8 @@ const styles: Readonly<Record<string, string>> = {
   link: 'vb-tokenguide-link [margin:8px_0] text-small [&_a]:text-primary',
   access: 'vb-tokenguide-access text-muted-foreground text-caption whitespace-nowrap',
   code: 'vb-tokenguide-code mt-2',
+  group: 'vb-tokenguide-group [&_+_.vb-tokenguide-group]:mt-4',
+  groupTitle: 'vb-tokenguide-groupTitle m-0 mb-1 text-foreground text-small font-semibold',
   alternatives:
     'vb-tokenguide-alternatives flex flex-wrap [gap:8px_24px] [margin:16px_0] p-0 border-0',
   alternativesLegend:

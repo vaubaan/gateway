@@ -284,7 +284,46 @@ function guideIssues(
     ...expiryIssues(guide.expiry, `${at}.expiry`),
     ...(isHttpsUrl(guide.docsUrl) ? [] : [`${at}.docsUrl: expected an https URL`]),
     ...permissionIssues(guide.permissions, guide.noPermissionChoice, tools, writes, at),
+    ...presetIssues(guide, at),
   ];
+}
+
+/**
+ * A preset names the choice of the service's token page that sets every
+ * permission at once, so it comes with permissions, never with
+ * `noPermissionChoice`; the service's access words are two names; a category
+ * is on every permission or on none (the page groups them all, or lists them flat).
+ */
+function presetIssues(guide: Readonly<Record<string, unknown>>, at: string): string[] {
+  const issues: string[] = [];
+  if (guide.preset !== undefined) {
+    if (!isSentence(guide.preset, CREDENTIAL_SENTENCE_MAX_LENGTH)) {
+      issues.push(`${at}.preset: expected the name of the service's preset, such as 'Full access'`);
+    } else if (guide.noPermissionChoice !== undefined) {
+      issues.push(`${at}.preset: a preset sets permissions: not with noPermissionChoice`);
+    }
+  }
+  if (guide.accessWords !== undefined) {
+    const words = guide.accessWords;
+    if (!isRecord(words) || !isName(words.read) || !isName(words.readWrite)) {
+      issues.push(`${at}.accessWords: expected { read, readWrite }, the service's two words`);
+    }
+  }
+  if (isList(guide.permissions)) {
+    const grants = guide.permissions.filter(isRecord);
+    const categorised = grants.filter((p) => p.category !== undefined);
+    grants.forEach((p, i) => {
+      if (p.category !== undefined && !isName(p.category)) {
+        issues.push(`${at}.permissions[${i}].category: expected the service's group name`);
+      }
+    });
+    if (categorised.length > 0 && categorised.length < grants.length) {
+      issues.push(
+        `${at}.permissions: a category on every permission or on none (${categorised.length} of ${grants.length})`,
+      );
+    }
+  }
+  return issues;
 }
 
 /**

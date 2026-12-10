@@ -96,8 +96,14 @@ export class AccountReads {
         ? {
             steps: steps(guide.steps),
             reach: guide.reach,
-            permissions: guide.permissions.map((p) => ({ name: p.name, access: p.access })),
+            permissions: guide.permissions.map((p) => ({
+              name: p.name,
+              access: p.access,
+              category: p.category ?? null,
+            })),
             noChoice: guide.noPermissionChoice ?? null,
+            preset: guide.preset ?? null,
+            accessWords: guide.accessWords ?? null,
             expiry: guide.expiry,
             docsUrl: guide.docsUrl,
           }

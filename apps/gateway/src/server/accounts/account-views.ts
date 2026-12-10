@@ -12,6 +12,7 @@ import type {
   PluginRegistry,
   ServiceWord,
   ServiceIcon,
+  TokenAccessWords,
   TokenExpiry,
   TokenPermission,
   TokenPermissionAccess,
@@ -49,6 +50,8 @@ export interface Actor {
 export interface TokenPermissionView {
   readonly name: string;
   readonly access: TokenPermissionAccess;
+  /** The group the service's token page files it under; `null` when the plugin names none. */
+  readonly category: string | null;
 }
 
 /**
@@ -74,6 +77,13 @@ export interface TokenGuideView {
   readonly permissions: readonly TokenPermissionView[];
   /** The service's token offers no permission choice: the sentence that says so; `null` otherwise. */
   readonly noChoice: string | null;
+  /**
+   * The preset the steps choose, which sets every permission: the permissions are then
+   * what it covers, for reference, not a list to tick; `null` when the guide names none.
+   */
+  readonly preset: string | null;
+  /** The service's words for the two accesses; `null`: the gateway's own. */
+  readonly accessWords: TokenAccessWords | null;
   readonly expiry: TokenExpiry;
   readonly docsUrl: string;
 }

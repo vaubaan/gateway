@@ -3,12 +3,18 @@
  * markup from a `ConnectableService`: how wide to grant and why, the steps
  * with their menu path drawn as a bar, page, command and screenshot, the documentation, the
  * expiry by who knows it; the permissions by name and access, without the
- * tools they serve.
+ * tools they serve; under a preset, what it covers, grouped by the service's
+ * categories, nothing to tick.
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { expiryWords, permissionLines, TokenGuide } from '@/components/accounts/TokenGuide';
+import {
+  expiryWords,
+  permissionGroups,
+  permissionLines,
+  TokenGuide,
+} from '@/components/accounts/TokenGuide';
 import type { ConnectableService, TokenGuideView } from '@/server/accounts';
 
 const GUIDE: TokenGuideView = {
@@ -37,11 +43,13 @@ const GUIDE: TokenGuideView = {
     why: 'Each mission narrows what an agent may do.',
   },
   permissions: [
-    { name: 'Contents', access: 'read' },
-    { name: 'Contents', access: 'read-write' },
-    { name: 'Metadata', access: 'read' },
+    { name: 'Contents', access: 'read', category: null },
+    { name: 'Contents', access: 'read-write', category: null },
+    { name: 'Metadata', access: 'read', category: null },
   ],
   noChoice: null,
+  preset: null,
+  accessWords: null,
   expiry: { kind: 'service-reports' },
   docsUrl: 'https://service.example.com/docs/tokens',
 };
@@ -220,5 +228,59 @@ describe('the token guide of a key with alternatives', () => {
       html.indexOf('Open the tokens page.'),
     );
     expect(html).toMatch(/<li><ol class="path [^"]*"[^>]*>.*?<\/ol>Open the tokens page\./);
+  });
+});
+
+describe('the token guide of a service whose steps choose a preset', () => {
+  const guide: TokenGuideView = {
+    ...GUIDE,
+    preset: 'Full access',
+    accessWords: { read: 'Read only', readWrite: 'Read and write' },
+    permissions: [
+      { name: 'Project settings', access: 'read', category: 'Project' },
+      { name: 'Database', access: 'read', category: 'Database' },
+      { name: 'Advisors', access: 'read', category: 'Project' },
+      { name: 'Migrations', access: 'read-write', category: 'Database' },
+    ],
+  };
+  const html = renderToStaticMarkup(
+    <TokenGuide serviceName="Acme" service={service(guide)} formId="f" />,
+  );
+  const permissions = html.slice(html.indexOf('data-testid="token-permissions"'));
+
+  it('asks to tick nothing: the preset sets every permission', () => {
+    expect(html).not.toContain('Permissions to tick');
+    expect(html).not.toContain('Tick all of them');
+    expect(permissions).toContain('What Full access covers');
+    expect(permissions).toContain('Nothing to tick: Full access sets every permission.');
+  });
+
+  it('lists what the preset covers folded, for reference', () => {
+    expect(permissions).toContain('data-testid="token-preset-covers"');
+    expect(permissions).toContain('aria-expanded="false"');
+    expect(permissions).toContain('Show the 4 permissions the tools use');
+    expect(permissions).toMatch(/<div id="[^"]*" class="[^"]*" hidden="">/);
+  });
+
+  it("groups the permissions under the service's categories, in the order the plugin gives", () => {
+    expect(permissionGroups(guide.permissions).map((g) => g.category)).toEqual([
+      'Project',
+      'Database',
+    ]);
+    expect(permissions.indexOf('>Project<')).toBeLessThan(permissions.indexOf('>Advisors<'));
+    expect(permissions.indexOf('>Advisors<')).toBeLessThan(permissions.indexOf('>Database<'));
+    expect(permissions.indexOf('>Database<')).toBeLessThan(permissions.indexOf('>Migrations<'));
+  });
+
+  it("words each access in the service's words", () => {
+    expect(permissions).toContain('Read only');
+    expect(permissions).toContain('Read and write');
+    expect(permissions).not.toContain('>read and write<');
+  });
+
+  it('keeps the list to tick for a service whose guide names no preset', () => {
+    expect(permissionGroups(GUIDE.permissions)).toEqual([
+      { category: null, lines: permissionLines(GUIDE.permissions) },
+    ]);
   });
 });

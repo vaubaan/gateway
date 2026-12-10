@@ -64,6 +64,23 @@ export interface TokenPermission {
   readonly access: TokenPermissionAccess;
   /** Tools of the plugin that need it ; at least one. */
   readonly tools: readonly string[];
+  /**
+   * The group the service's token page files it under (Supabase "Database",
+   * "Application services"), in its words. Set on every permission of a guide
+   * or on none: the connect page then lists them group by group, the groups in
+   * the order their first permission comes, so the plugin lists them in the
+   * service's order. Since SDK 3.5.0.
+   */
+  readonly category?: string;
+}
+
+/**
+ * The service's own words for the two accesses (Supabase "Read only", "Read and
+ * write"), which the connect page shows instead of its own. Since SDK 3.5.0.
+ */
+export interface TokenAccessWords {
+  readonly read: string;
+  readonly readWrite: string;
 }
 
 /**
@@ -262,6 +279,17 @@ export interface TokenGuide {
    * what the token opens, and that the service offers nothing narrower.
    */
   readonly noPermissionChoice?: string;
+  /**
+   * The preset of the service's token page the steps choose (Supabase "Full
+   * access"), which sets every permission at once: `permissions` are then what
+   * the preset covers that the tools use, shown for reference, never as a list
+   * to tick (ADR one-place-to-authorize-services-token-first, amendment
+   * 2026-12-07: the coarser grant where the narrow one means ticking rows one by
+   * one). Never with `noPermissionChoice`. Since SDK 3.5.0.
+   */
+  readonly preset?: string;
+  /** The service's words for the accesses; the gateway's own when absent. */
+  readonly accessWords?: TokenAccessWords;
   readonly expiry: TokenExpiry;
   /** The service's documentation of this kind of token (https). */
   readonly docsUrl: string;

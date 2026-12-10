@@ -75,7 +75,9 @@ describe('a service connected with a pasted token', () => {
       createUrl: 'https://service.example.com/tokens',
     });
     // By name and access only: the tools stay in the declaration, not on the connect page.
-    expect(service?.guide?.permissions).toEqual([{ name: 'Things', access: 'read' }]);
+    expect(service?.guide?.permissions).toEqual([
+      { name: 'Things', access: 'read', category: null },
+    ]);
   });
 
   it('a pasted token is checked first; who it acts as and its expiry are kept, never the token', async () => {

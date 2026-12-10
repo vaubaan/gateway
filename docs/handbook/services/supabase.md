@@ -3,7 +3,7 @@ title: Supabase plugin
 tracks:
   - plugins/supabase/src/
   - plugins/supabase/README.md
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-10
 ---
 
 # Supabase plugin — handbook
@@ -112,14 +112,21 @@ plain risks now: keep production apart with a rule, or hold its label at Careful
 ## Outside the repo
 
 - A Management API **personal access token** (`sbp_…`), scoped (a "Legacy" token has full account
-  access). The guide asks for Resource access › Project with the projects the missions will use and
-  only the permissions listed, each at its access; the person picks Expires in, which the gateway cannot read back. Each
-  permission carries Supabase's own name (token screen and personal-access-tokens guide, read
-  2026-12-02): Projects (account-wide) (discovery's `GET /v1/projects`), Project settings, API keys,
-  API key secrets (the data plane reads the service role key), Database, Migrations, Development
-  branches (also read by discovery), Advisors, Storage (`list_buckets`), Storage config, Auth
-  config, Edge Functions, Edge function secrets. Organizations is not asked for: it only names the
-  account.
+  access). The guide follows the "Generate token" screen (operator's screenshot, 2026-12-10): Name
+  and Expires in (about 90 days rather than the 7 Supabase recommends, said in the step: the token
+  stays encrypted here and each expiry stops the missions; the gateway cannot read the date back),
+  Resource access › Project with the organization and the projects the missions will use,
+  Permissions › Preset › Full access, then Review access before the token is generated. Full
+  access sets every permission, so the connect page lists the ones the tools use folded, as what
+  the preset covers (`preset`), never to tick. Each carries Supabase's own name, category and
+  access words (personal-access-tokens guide, read 2026-12-10), in its order: Project (Project
+  settings, Advisors), Database (Database, Migrations), Application services (API keys, API key
+  secrets — the data plane reads the service role key —, Auth config, Edge Functions, Edge function
+  secrets, Storage for `list_buckets`, Storage config), Infrastructure and delivery (Development
+  branches, also read by discovery), Account and organization (Projects (account-wide), discovery's
+  `GET /v1/projects`). Organizations is not listed: it only names the account. Nothing checks the
+  permissions at paste (Supabase documents no endpoint that lists a token's): a missing one shows
+  as Supabase's 403 at the first call that needs it.
 - **The check at paste** lists `GET /v1/projects` (a 403 there, or no project with a ref, is a
   `CredentialRefusal` saying what to choose) and `GET /v1/organizations`, whose 403 a token limited
   to projects gets: the account is then named after its projects. A 401 on either is a rejected

@@ -13,8 +13,11 @@
  * with either. The guide asks for Resource access › Project with the projects
  * the missions will use and the Full access preset (the missions narrow it) ;
  * a scoped token's permissions only narrow what the account's role already
- * allows. The permission names are the ones the token screen and the guide
- * give ("Project settings", "Projects (account-wide)").
+ * allows. The permission names, their categories and the two access words are
+ * the ones the token screen and the guide give ("Project settings" under
+ * "Project", "Read only") ; Full access sets them all, so the connect page
+ * lists them for reference, not to tick (read on 2026-12-10 with the
+ * operator's screenshot of the "Generate token" screen).
  *
  * Checked at paste : `GET /v1/projects` (Projects (account-wide), Read only)
  * lists the projects the token reaches, which become the account's resources
@@ -55,6 +58,13 @@ export const SUPABASE_TOKENS_PAGE = 'https://supabase.com/dashboard/account/toke
 /** At most this many organisation or project names are kept as the token's account. */
 const ACCOUNT_NAMES_SHOWN = 3;
 
+/** The categories of Supabase's token page that hold the permissions the tools use, in its order. */
+const PROJECT = 'Project';
+const DATABASE = 'Database';
+const APPLICATION_SERVICES = 'Application services';
+const INFRASTRUCTURE_AND_DELIVERY = 'Infrastructure and delivery';
+const ACCOUNT_AND_ORGANIZATION = 'Account and organization';
+
 export const supabaseCredential: ApiKeyCredentialSpec = {
   kind: 'api-key',
   label: 'personal access token',
@@ -78,49 +88,53 @@ export const supabaseCredential: ApiKeyCredentialSpec = {
         url: SUPABASE_TOKENS_PAGE,
       },
       {
+        do: 'Name the token and choose about 90 days rather than the 7 Supabase recommends: the token stays encrypted here, no agent sees it, and each expiry stops the missions until you reconnect.',
+        path: ['Expires in'],
+      },
+      {
         do: 'Choose Project, then the organization and the projects the agents will use.',
         path: ['Resource access', 'Project'],
       },
       {
-        do: 'Choose Full access: each mission narrows what the agents may do.',
-        path: ['Preset', 'Full access'],
+        do: 'Choose Full access: it sets every permission, and each mission narrows what the agents may do.',
+        path: ['Permissions', 'Preset', 'Full access'],
       },
-      { do: 'Check that every permission below is granted at the access shown.' },
-      { do: 'Choose how long the token lasts, then generate it.', path: ['Expires in'] },
+      {
+        do: 'Open Review access, check the organization and the projects, then generate the token.',
+        path: ['Review access'],
+      },
       { do: 'Copy the token and paste it here. Supabase shows it once.' },
     ],
+    preset: 'Full access',
+    accessWords: { read: 'Read only', readWrite: 'Read and write' },
+    // Supabase's categories and their order (personal-access-tokens guide, read on 2026-12-10).
     permissions: [
-      // Discovery lists the projects with it ; `list_projects` answers what it found.
-      { name: 'Projects (account-wide)', access: 'read', tools: [TOOL.listProjects] },
-      { name: 'Project settings', access: 'read', tools: [TOOL.getProject] },
-      {
-        name: 'API keys',
-        access: 'read',
-        tools: [TOOL.getAnonKey, ...SUPABASE_DATA_PLANE_TOOLS],
-      },
-      { name: 'API key secrets', access: 'read', tools: [...SUPABASE_DATA_PLANE_TOOLS] },
+      { name: 'Project settings', access: 'read', tools: [TOOL.getProject], category: PROJECT },
+      { name: 'Advisors', access: 'read', tools: [TOOL.getAdvisors], category: PROJECT },
       {
         name: 'Database',
         access: 'read',
         tools: [TOOL.listTables, TOOL.listMigrations, TOOL.executeSql],
-      },
-      { name: 'Migrations', access: 'read-write', tools: [TOOL.applyMigration] },
-      // A preview branch is a development branch. Discovery lists the branches with it too.
-      {
-        name: 'Development branches',
-        access: 'read',
-        tools: [TOOL.listBranches, TOOL.getBranch],
+        category: DATABASE,
       },
       {
-        name: 'Development branches',
+        name: 'Migrations',
         access: 'read-write',
-        tools: [TOOL.deleteBranch, TOOL.resetBranch],
+        tools: [TOOL.applyMigration],
+        category: DATABASE,
       },
-      { name: 'Advisors', access: 'read', tools: [TOOL.getAdvisors] },
-      // `GET /projects/{ref}/storage/buckets` : Storage, not Storage config.
-      { name: 'Storage', access: 'read', tools: [TOOL.listBuckets] },
-      { name: 'Storage config', access: 'read', tools: [TOOL.getStorageConfig] },
-      { name: 'Storage config', access: 'read-write', tools: [TOOL.updateStorageConfig] },
+      {
+        name: 'API keys',
+        access: 'read',
+        tools: [TOOL.getAnonKey, ...SUPABASE_DATA_PLANE_TOOLS],
+        category: APPLICATION_SERVICES,
+      },
+      {
+        name: 'API key secrets',
+        access: 'read',
+        tools: [...SUPABASE_DATA_PLANE_TOOLS],
+        category: APPLICATION_SERVICES,
+      },
       {
         name: 'Auth config',
         access: 'read',
@@ -131,6 +145,7 @@ export const supabaseCredential: ApiKeyCredentialSpec = {
           TOOL.listThirdPartyAuth,
           TOOL.getThirdPartyAuth,
         ],
+        category: APPLICATION_SERVICES,
       },
       {
         name: 'Auth config',
@@ -143,22 +158,70 @@ export const supabaseCredential: ApiKeyCredentialSpec = {
           TOOL.createThirdPartyAuth,
           TOOL.deleteThirdPartyAuth,
         ],
+        category: APPLICATION_SERVICES,
       },
       {
         name: 'Edge Functions',
         access: 'read',
         tools: [TOOL.listFunctions, TOOL.getFunction, TOOL.getFunctionBody],
+        category: APPLICATION_SERVICES,
       },
       {
         name: 'Edge Functions',
         access: 'read-write',
         tools: [TOOL.createFunction, TOOL.updateFunction, TOOL.deleteFunction, TOOL.deployFunction],
+        category: APPLICATION_SERVICES,
       },
-      { name: 'Edge function secrets', access: 'read', tools: [TOOL.listFunctionSecrets] },
+      {
+        name: 'Edge function secrets',
+        access: 'read',
+        tools: [TOOL.listFunctionSecrets],
+        category: APPLICATION_SERVICES,
+      },
       {
         name: 'Edge function secrets',
         access: 'read-write',
         tools: [TOOL.createFunctionSecrets, TOOL.deleteFunctionSecrets],
+        category: APPLICATION_SERVICES,
+      },
+      // `GET /projects/{ref}/storage/buckets` : Storage, not Storage config.
+      {
+        name: 'Storage',
+        access: 'read',
+        tools: [TOOL.listBuckets],
+        category: APPLICATION_SERVICES,
+      },
+      {
+        name: 'Storage config',
+        access: 'read',
+        tools: [TOOL.getStorageConfig],
+        category: APPLICATION_SERVICES,
+      },
+      {
+        name: 'Storage config',
+        access: 'read-write',
+        tools: [TOOL.updateStorageConfig],
+        category: APPLICATION_SERVICES,
+      },
+      // A preview branch is a development branch. Discovery lists the branches with it too.
+      {
+        name: 'Development branches',
+        access: 'read',
+        tools: [TOOL.listBranches, TOOL.getBranch],
+        category: INFRASTRUCTURE_AND_DELIVERY,
+      },
+      {
+        name: 'Development branches',
+        access: 'read-write',
+        tools: [TOOL.deleteBranch, TOOL.resetBranch],
+        category: INFRASTRUCTURE_AND_DELIVERY,
+      },
+      // Discovery lists the projects with it ; `list_projects` answers what it found.
+      {
+        name: 'Projects (account-wide)',
+        access: 'read',
+        tools: [TOOL.listProjects],
+        category: ACCOUNT_AND_ORGANIZATION,
       },
     ],
     reach: {

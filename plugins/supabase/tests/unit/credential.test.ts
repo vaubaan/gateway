@@ -37,6 +37,45 @@ describe('supabase token — the declaration', () => {
   });
 });
 
+describe('supabase token — the guide follows the Generate token screen', () => {
+  const guide = supabaseCredential.kind === 'api-key' ? supabaseCredential.guide : undefined;
+  const steps = guide?.steps.map((step) => step.do).join(' ') ?? '';
+
+  test('the guide chooses the Full access preset and asks to check no permission one by one', () => {
+    expect(guide?.preset).toBe('Full access');
+    expect(guide?.steps.some((step) => step.path?.includes('Full access'))).toBe(true);
+    expect(steps).not.toMatch(/check that every permission/i);
+    expect(steps).not.toMatch(/\btick\b/i);
+  });
+
+  test("the permissions sit under Supabase's categories, in its order, with its access words", () => {
+    const categories = [...new Set(guide?.permissions.map((p) => p.category))];
+    expect(categories).toEqual([
+      'Project',
+      'Database',
+      'Application services',
+      'Infrastructure and delivery',
+      'Account and organization',
+    ]);
+    expect(guide?.accessWords).toEqual({ read: 'Read only', readWrite: 'Read and write' });
+  });
+
+  test('the steps follow the screen: Expires in, Resource access, the preset, then Review access', () => {
+    const at = (label: string): number =>
+      guide?.steps.findIndex((step) => step.path?.includes(label)) ?? -1;
+    expect(at('Expires in')).toBeGreaterThan(-1);
+    expect(at('Expires in')).toBeLessThan(at('Resource access'));
+    expect(at('Resource access')).toBeLessThan(at('Full access'));
+    expect(at('Full access')).toBeLessThan(at('Review access'));
+  });
+
+  test('the expiry step says why about 90 days rather than the 7 Supabase recommends', () => {
+    expect(guide?.expiry).toEqual({ kind: 'person-types', recommendedDays: 90 });
+    const expiresIn = guide?.steps.find((step) => step.path?.includes('Expires in'));
+    expect(expiresIn?.do).toMatch(/about 90 days rather than the 7 Supabase recommends: .+/);
+  });
+});
+
 describe('supabase token — verify at paste', () => {
   const projects = (body: unknown, status = 200) => ({
     method: 'GET',

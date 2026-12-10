@@ -385,7 +385,7 @@ describe('sdkInRange', () => {
   });
 
   it('runs on this host the builds published for SDK 3.0 and 3.1: 3.1 to 3.4 only add to the contract', () => {
-    expect(SDK_VERSION).toBe('3.4.0');
+    expect(SDK_VERSION).toBe('3.5.0');
     expect(sdkInRange(SDK_VERSION, '^3.0.0')).toBe(true);
     expect(sdkInRange(SDK_VERSION, '^3.1.0')).toBe(true);
   });

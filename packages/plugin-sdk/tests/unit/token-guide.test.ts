@@ -212,6 +212,45 @@ describe('the token guide of an api-key credential', () => {
   });
 });
 
+describe('a preset, its categories and access words', () => {
+  const categorised = GUIDE.permissions.map((p) => ({ ...p, category: 'Things' }));
+
+  test('a preset with categorised permissions and the service access words passes', () => {
+    const guide = {
+      ...GUIDE,
+      preset: 'Full access',
+      accessWords: { read: 'Read only', readWrite: 'Read and write' },
+      permissions: categorised,
+    };
+    expect(pluginIssues(withGuide(guide))).toEqual([]);
+  });
+
+  test('a category on some permissions only fails', () => {
+    const [first, second] = GUIDE.permissions;
+    const permissions = [{ ...first, category: 'Things' }, second];
+    expect(pluginIssues(withGuide({ ...GUIDE, permissions }))).toEqual([
+      'credential.guide.permissions: a category on every permission or on none (1 of 2)',
+    ]);
+  });
+
+  test('a preset never comes with noPermissionChoice, and is a name', () => {
+    expect(
+      pluginIssues(
+        withGuide({ ...GUIDE, permissions: [], noPermissionChoice: 'None.', preset: 'All' }),
+      ),
+    ).toContain('credential.guide.preset: a preset sets permissions: not with noPermissionChoice');
+    expect(pluginIssues(withGuide({ ...GUIDE, preset: '' }))).toEqual([
+      "credential.guide.preset: expected the name of the service's preset, such as 'Full access'",
+    ]);
+  });
+
+  test('access words are two names', () => {
+    expect(pluginIssues(withGuide({ ...GUIDE, accessWords: { read: 'Read only' } }))).toEqual([
+      "credential.guide.accessWords: expected { read, readWrite }, the service's two words",
+    ]);
+  });
+});
+
 describe('the alternatives of an api-key credential', () => {
   const SPLIT: ApiKeyCredentialSpec = {
     ...TOKEN,

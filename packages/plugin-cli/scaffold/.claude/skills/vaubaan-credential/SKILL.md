@@ -34,7 +34,11 @@ environment, never sees an OAuth client secret. One way of connecting per plugin
      - `permissions`: `{ name, access, tools }` as the service's page names them, exactly what the
        tools use: every tool in one, none without a tool, `read-write` only for a tool whose
        samples write; `[]` with `noPermissionChoice: '<sentence>'` beside it when the service's
-       token offers no choice;
+       token offers no choice; `category: '<group>'` on every permission (or none) when the
+       service's page groups them, listed in its order;
+     - `preset: '<name>'` when the steps choose a preset that sets every permission (the page then
+       lists them for reference, nothing to tick), `accessWords: { read, readWrite }` in the
+       service's words;
      - `expiry`: `{ kind: 'service-reports' }` when `verify` reads it, `{ kind: 'person-types',
        recommendedDays }` when the person picks it, `{ kind: 'none', reason }` otherwise;
      - `docsUrl`: the service's page on this kind of token.

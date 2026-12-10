@@ -5,14 +5,16 @@
  * screenshots (a figure with its provenance line), the token page, who knows the expiry
  * and the service's documentation (step 1), or the plugin's sentence when the
  * service's token offers no permission choice; the permissions to tick, each with
- * its access (step 2) — not the tools they serve: the person is configuring a
+ * its access (step 2), grouped under the service's categories when the plugin
+ * names them — or, when the steps choose a preset that sets them all, what the
+ * preset covers, folded, for reference — not the tools they serve: the person is configuring a
  * service here, not reading the detail of what each permission is for. The connect page adds the last step, the
  * form. Nothing about a service is written here; the frame's words are
  * `TOKEN_CONNECT`.
  */
 import type { CredentialAlternative } from '@vaubaan/plugin-sdk';
 
-import { Callout, CodeBlock, FormStep, Hint, Radio, Row, Rows } from '@/components/ui';
+import { Callout, CodeBlock, Disclosure, FormStep, Hint, Radio, Row, Rows } from '@/components/ui';
 import { TOKEN_CONNECT } from '@/lib/vocabulary';
 import {
   ALTERNATIVE_FIELD,
@@ -31,6 +33,12 @@ interface PermissionLine {
   readonly write: boolean;
 }
 
+/** The lines of one category of the service's token page; `null`: the plugin names none. */
+interface PermissionGroup {
+  readonly category: string | null;
+  readonly lines: readonly PermissionLine[];
+}
+
 export function permissionLines(permissions: readonly TokenPermissionView[]): PermissionLine[] {
   const lines = new Map<string, boolean>();
   for (const permission of permissions) {
@@ -40,6 +48,21 @@ export function permissionLines(permissions: readonly TokenPermissionView[]): Pe
     );
   }
   return [...lines].map(([name, write]) => ({ name, write }));
+}
+
+/**
+ * The lines by category, the categories in the order their first permission comes
+ * (the plugin lists them in the service's order); one group without a name when
+ * the plugin names no category.
+ */
+export function permissionGroups(permissions: readonly TokenPermissionView[]): PermissionGroup[] {
+  const byCategory = new Map<string | null, TokenPermissionView[]>();
+  for (const permission of permissions) {
+    const list = byCategory.get(permission.category) ?? [];
+    list.push(permission);
+    byCategory.set(permission.category, list);
+  }
+  return [...byCategory].map(([category, list]) => ({ category, lines: permissionLines(list) }));
 }
 
 /** What the page says about the token's lifetime, by who knows it. */
@@ -191,7 +214,12 @@ export function TokenGuide({
 }) {
   const guide = service.guide;
   if (!guide) return null;
-  const lines = permissionLines(guide.permissions);
+  const groups = permissionGroups(guide.permissions);
+  const lineCount = groups.reduce((n, group) => n + group.lines.length, 0);
+  const words = guide.accessWords ?? {
+    read: TOKEN_CONNECT.readAccess,
+    readWrite: TOKEN_CONNECT.writeAccess,
+  };
   return (
     <div className={styles.guide} data-testid="token-guide">
       <FormStep n={1} title={TOKEN_CONNECT.stepsTitle(serviceName)}>
@@ -229,28 +257,63 @@ export function TokenGuide({
         </Hint>
       </FormStep>
 
-      {lines.length > 0 && (
-        <FormStep
-          n={2}
-          title={TOKEN_CONNECT.permissionsTitle}
-          hint={TOKEN_CONNECT.permissionsNote}
-          testId="token-permissions"
-        >
-          <Rows label={TOKEN_CONNECT.permissionsTitle}>
-            {lines.map((line) => (
+      {groups.length > 0 &&
+        (guide.preset ? (
+          <FormStep
+            n={2}
+            title={TOKEN_CONNECT.presetTitle(guide.preset)}
+            hint={TOKEN_CONNECT.presetNote(guide.preset)}
+            testId="token-permissions"
+          >
+            <Disclosure
+              id={`token-guide:${service.id}:preset`}
+              show={TOKEN_CONNECT.presetShow(lineCount)}
+              hide={TOKEN_CONNECT.presetHide}
+              testId="token-preset-covers"
+            >
+              <PermissionGroups groups={groups} words={words} />
+            </Disclosure>
+          </FormStep>
+        ) : (
+          <FormStep
+            n={2}
+            title={TOKEN_CONNECT.permissionsTitle}
+            hint={TOKEN_CONNECT.permissionsNote}
+            testId="token-permissions"
+          >
+            <PermissionGroups groups={groups} words={words} />
+          </FormStep>
+        ))}
+    </div>
+  );
+}
+
+/** The permission rows, under the name of their category when the plugin names one. */
+function PermissionGroups({
+  groups,
+  words,
+}: {
+  groups: readonly PermissionGroup[];
+  words: { readonly read: string; readonly readWrite: string };
+}) {
+  return (
+    <>
+      {groups.map((group) => (
+        <div key={group.category ?? ''} className={styles.group}>
+          {group.category && <p className={styles.groupTitle}>{group.category}</p>}
+          <Rows label={group.category ?? TOKEN_CONNECT.permissionsTitle}>
+            {group.lines.map((line) => (
               <Row
                 key={line.name}
                 title={line.name}
                 aside={
-                  <span className={styles.access}>
-                    {line.write ? TOKEN_CONNECT.writeAccess : TOKEN_CONNECT.readAccess}
-                  </span>
+                  <span className={styles.access}>{line.write ? words.readWrite : words.read}</span>
                 }
               />
             ))}
           </Rows>
-        </FormStep>
-      )}
-    </div>
+        </div>
+      ))}
+    </>
   );
 }

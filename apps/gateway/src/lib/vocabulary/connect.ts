@@ -12,6 +12,11 @@ export const TOKEN_CONNECT = {
   permissionsTitle: 'Permissions to tick',
   permissionsNote:
     'Tick all of them: each mission narrows what an agent may do, and a permission left out means a new token.',
+  presetTitle: (preset: string) => `What ${preset} covers`,
+  presetNote: (preset: string) =>
+    `Nothing to tick: ${preset} sets every permission. The tools of this gateway use these; each mission narrows what an agent may do.`,
+  presetShow: (count: number) => `Show the ${count} permissions the tools use`,
+  presetHide: 'Hide the permissions',
   readAccess: 'read',
   writeAccess: 'read and write',
   usedBy: (titles: string) => `for ${titles}`,
