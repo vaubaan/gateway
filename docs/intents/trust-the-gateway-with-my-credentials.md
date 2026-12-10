@@ -3,7 +3,7 @@ title: Trust the gateway with my credentials
 status: proposed
 actors: [team-lead, security-reviewer]
 spec: [../spec/vaubaan-gateway.md, ../spec/website.md]
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-10
 ---
 
 # Trust the gateway with my credentials
@@ -57,3 +57,16 @@ acceptance:
 - A start that migrates the store first leaves a copy of it beside the store, and keeps the three most recent
 - The former image, given that copy with `restore.mjs --force`, starts on the data as it was before the update
 - A copy that cannot be written stops the start before any migration runs, and says why
+
+## Update the store's engine without changing what released migrations write
+
+status: proposed
+requires: instance, mission, account
+relieves: an-update-that-breaks-on-a-monday
+spec: ../spec/vaubaan-gateway-06-security.md#6-security
+acceptance:
+
+- The gateway runs on better-sqlite3 13.1 or later (SQLite 3.54 or later), and `.github/dependabot.yml` no longer holds better-sqlite3 back
+- Migration 0040, run on that engine, writes each revoked account's `mission_ids` in its audit entry as a JSON array, never as a string
+- Migration 0044, run on that engine, writes each split resource set's `resource_ids` in the stored mission versions as a JSON array, never as a string
+- An instance that already applied 0040 and 0044 starts on the new engine without a checksum error, its data unchanged
