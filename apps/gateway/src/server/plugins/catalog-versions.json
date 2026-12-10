@@ -171,8 +171,8 @@
     },
     "vercel": {
       "name": "Vercel",
-      "version": "4.6.0",
-      "sha256": "19c8edb944ab905ca71d3b0d24fa6ab7cec4ece4f6c16307e9a6d4a12cb49165",
+      "version": "4.7.0",
+      "sha256": "52ceb7965305d95b5fd29f207f2299265feabf8638d517e8940237925c967dde",
       "icon": "m12 1.608 12 20.784H0Z",
       "iconColor": "#000000"
     }

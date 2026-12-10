@@ -9,6 +9,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+## [2.0.0-alpha.41] - 2026-12-10
+
 ### Added
 
 - **The Mac app is downloaded from vaubaan.com** (intents "Install Vaubaan on my Mac" and
@@ -4445,7 +4447,8 @@ permission Workflows …`, with nothing sent to GitHub (it used to be stored at 
   package with a review date, and an audit that printed nothing is a broken gate, not a
   pass.
 
-[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.40...HEAD
+[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.41...HEAD
+[2.0.0-alpha.41]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.40...v2.0.0-alpha.41
 [2.0.0-alpha.40]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.39...v2.0.0-alpha.40
 [2.0.0-alpha.39]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.38...v2.0.0-alpha.39
 [2.0.0-alpha.38]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.37...v2.0.0-alpha.38
