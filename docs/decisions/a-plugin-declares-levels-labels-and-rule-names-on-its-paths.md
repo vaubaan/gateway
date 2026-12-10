@@ -123,6 +123,20 @@ defaulting to a branch must hit a held one. Rejected: refusing repository-wide c
 pull requests, CI) unless every branch is held, which no mission scoped to a working branch
 could meet. Migration 0050 moves repository holdings and labels to branches.
 
+## Amendment 2026-12-10: a holding may hold the unlabelled items, now and later
+
+Owner decision: a mission must be able to hold an account's unlabelled items, now and later, so
+that a GitHub mission reaches every branch by default without a label to make. A holding holds a
+label, or the unlabelled items, and items by name. Unlabelled means carrying none of the owner's
+user labels at the granted level (service labels aside); an item not known yet is unlabelled when
+no pattern label of that level matches it, so it is reached like one a held label's pattern
+matches. Generic across plugins; the editor ticks it by default only where the granted level sits
+under the account's one top (`qualifiedBy`: GitHub), one switch. At every start and reconnect, an
+account that names its top loses its items no longer found, and a holding left with only those
+holds the unlabelled items instead (migration 0050's rule, widened). Rejected: a default label
+over every item (`all-branches`), which puts on the account a label its owner did not make and
+that labelling cannot narrow; a holding of the whole account, which ignores labels altogether.
+
 ## Amendment 2026-12-08: Gmail's correspondents qualify its permissions, SDK 3.3
 
 A Gmail mission gets the whole mailbox, and its permissions are written with the owner's labels of

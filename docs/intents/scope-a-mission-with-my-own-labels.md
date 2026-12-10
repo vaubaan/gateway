@@ -56,6 +56,19 @@ acceptance:
 - The Activity's "Where" shows the whole path of a call, level by level (repository › branch, team › project › environment), not only the item it named.
 - A Gmail mission gets the whole mailbox, with no exclusion rule; its permissions are written with the user's correspondent labels ("Draft to internal and partners"), which replace Internal, Allow-list and External.
 
+## Reach every unlabelled item, now and later
+
+status: proposed
+requires: account, mission, unlabelled-item
+acceptance:
+
+- A mission card can hold "every unlabelled <item>, now and later": it reaches each live item of the account that carries none of the owner's labels at that level, one found after the mission was written included, and no label is created.
+- Adding a GitHub account to a new mission ticks it in advance; an account of any other service offers it unticked.
+- A GitHub mission holding it reaches a branch pushed after the last discovery, through the github tools and through `git fetch` and `git push` on `/git/github/<owner>/<repo>.git`; a branch given an owner's label is no longer reached from the next call.
+- Giving a label to an item that missions reach as unlabelled first says how many missions it leaves.
+- After the update, and right after a reconnect naming the repository, a GitHub mission left holding only items no longer found holds the unlabelled items and reaches the branches with no edit; the account's items no longer found are gone.
+- The account page lists items no longer found after the live ones, without "may only read it"; a card holding only such items says so; no sentence repeats the level's word ("Every branch, now and later · 53 today").
+
 ## Have the gateway hold the rules
 
 status: implemented

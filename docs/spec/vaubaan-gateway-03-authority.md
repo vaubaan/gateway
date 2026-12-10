@@ -39,14 +39,15 @@ Executor(s)                   same token, same budget, optional agent label
   neither while two accounts of its service could serve it is refused `account-ambiguous` (§4.1),
   never sent to one of them by default; so is a call naming resources of two of them.
 - **Labels and named items.** Within one account, a mission holds, at the levels of the plugin's
-  grant, labels or items named one by one, and can give each label or list different policies and
-  budgets. A call that cannot be placed in one is judged by the strictest of its candidates (risk
+  grant, labels, its unlabelled items (now and later), or items named one by one, and can give each
+  label or list different policies and budgets. A call that cannot be placed in one is judged by the strictest of its candidates (risk
   model §4.7). Two labels a rule of the account keeps apart are never held together: a save that
   mixes them is refused by the server with the picker's sentence; at each call, a mission whose
   holdings now break a rule (an item relabelled since the mission was saved) is refused with the
   rule's sentence, until its owner fixes the mission or the labels.
 - **Resource selection.** A call is matched, when it is made, against what the mission holds: an
-  item carrying a held label then, a new one included, or an item it names. A call citing a
+  item carrying a held label then, a new one included, an item carrying no user label when the
+  mission holds the unlabelled items, or an item it names. A call citing a
   resource outside it is refused `resource-not-in-mission` before any risk is evaluated; an item
   relabelled out of a held label is no longer reached, and nothing is written into the mission when
   an item appears or is relabelled. **What a mission creates, it reaches**: a

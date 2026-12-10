@@ -217,12 +217,17 @@ the (i) itself never leaves the page.
   screen: a name (or a copy of a mission, or a pasted agent proposal), the period and the end, and
   one **card** per label or list of named items. "Add an account" picks an account, then a picker
   titled with the level it grants in the service's word ("Which branches may the agent touch?"):
-  a label ("Every preview, now and later") or items one by one, nothing ticked by itself, the
-  hidden ones collapsed and never ticked; an item a rule excludes is greyed with the rule in plain
+  a label ("Every preview, now and later"), the unlabelled items ("Every unlabelled branch, now and
+  later"; "Every branch, now and later" while the account has no label there), or items one by one;
+  nothing is ticked by itself but the unlabelled items of a GitHub account, which the creator
+  unticks to narrow; the hidden ones collapsed and never ticked; an item a rule excludes is greyed with the rule in plain
   words ("you cannot mix preview and production"), and a line under the picker names the account's
   rules. A card reads what was ticked, "now and later", then today's matches ("every preview, now
   and later · today web, api"); a plugin may add its own section to it (the Git remote address)
-  without restating the rights. Only the cards of the mission are shown. A card lists the account's macro-actions, each ticked at a trust level — Careful, Trusting,
+  without restating the rights. No sentence repeats the level's word ("Every branch, now and later ·
+  53 today", never "every all-branches branch"). A card that holds only items no longer found says so
+  ("holds only branches no longer found: choose branches or a label"), on the screen and on the
+  mission's page. Only the cards of the mission are shown. A card lists the account's macro-actions, each ticked at a trust level — Careful, Trusting,
   Autonomous, or Custom when its lines were edited by hand ([risk model](gateway-risk-model.md)
   §4.6); Custom opens the macro-action's permissions one by one (behaviour and limits, filterable by
   level, in the service's word), and hovering the line shows the same content read-only. The trust levels are sent only to
@@ -265,7 +270,10 @@ the (i) itself never leaves the page.
   only: it opens on the account's top level in the service's word ("team acme", "repository
   acme-org/web"), as the service named it when the key was checked, else on the kind of key, never
   on the service's name alone; who has access; its resources at each level in the service's words, with a Label column and
-  one short line that reads the patterns and rules back, ending with "Change the rules"; every mission that
+  one short line that reads the patterns and rules back, ending with "Change the rules"; the items
+  no longer found at the service are listed after the live ones, with no reason the service gave
+  them before; giving a label to an item that missions reach as unlabelled says first how many it
+  leaves; every mission that
   carries it, whoever created it — name, creator, state and who holds it, only this account's part,
   nothing of the mission's other accounts; removing an access or disconnecting says how many
   missions stop. Its resources and its key's rights read "Updated 12 min ago" and refresh themselves

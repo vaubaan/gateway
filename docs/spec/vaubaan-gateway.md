@@ -152,6 +152,10 @@ in the interface, the code, the store and the protocol:
   separated by commas) or by hand to identifiers they write; a mission holds none of these labels,
   its permissions name them ("Draft to internal and partners"), and anyone no label is given to is
   "not labelled" ([gateway-risk-model](./gateway-risk-model.md) §7.5).
+- **Unlabelled item** — an item of an account that carries none of its owner's user labels at the
+  level a mission is granted; service labels do not count. A mission may hold the unlabelled items
+  "now and later", like a label: an item found later is covered while no user label reaches it, and
+  an item given a user label leaves it ([gateway-risk-model](./gateway-risk-model.md) §4.7).
 - **Rule** — "Never in the same mission": two labels of one account a mission may not hold
   together, written by the owner on the levels its plugin declares a rule may name, and read back
   in plain words with what it touches today. Checked when a mission is saved, by the server

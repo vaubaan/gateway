@@ -315,11 +315,15 @@ What a creator ticks per account, in the connector's words
 - An account of a mission holds, at the levels of its grant, **labels** (service or user labels,
   "every preview, now and later") or **items named one by one**. Each label, or list of named
   items, has its macro-actions at their trust levels and its explicit policy, and keeps its own
-  budget counters.
+  budget counters. In place of a label it may hold the account's **unlabelled items, now and
+  later** ("every unlabelled branch"): each item carrying none of the owner's user labels at the
+  granted level, service labels aside, and an item not known yet that no pattern label of that
+  level matches. A GitHub account's card holds them by default; no label is created for it.
 - **Matched at call time.** A held label is resolved against the call's path when the call is
   made: an item that carries it then is covered, a new one included; an item relabelled out of it
   no longer is. Nothing is written into the mission when an item appears or is relabelled. A named
-  item stays covered whatever its labels.
+  item stays covered whatever its labels. An item given a user label leaves the unlabelled items
+  from the next call; the label's dialog says first how many missions it leaves.
 - **Rules.** A mission never holds two labels a rule of the account keeps apart. Saving one that
   does is refused by the server, whatever the client, with the sentence the picker shows ("you
   cannot mix preview and production"). At each call, a mission whose holdings now break a rule (an
