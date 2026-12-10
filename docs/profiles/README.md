@@ -98,7 +98,7 @@ Pains, most severe first:
 
 Gains:
 
-- **One command, then forget** (`one-command-then-forget`) — [Receive security patches automatically](../intents/install-a-plugin-on-my-gateway.md)
+- **One command, then forget** (`one-command-then-forget`) — [Reconnect an account without typing again what has not changed](../intents/change-an-account-setting-without-a-new-key.md), [Receive security patches automatically](../intents/install-a-plugin-on-my-gateway.md)
 - **The instance is mine** (`the-instance-is-mine`) — [Take over my instance and its master key](../intents/bring-my-team-onto-vaubaan.md)
 - **Nobody holds a token** (`nobody-holds-a-token`) — [Share an account with a teammate](../intents/bring-my-team-onto-vaubaan.md)
 - **Each mission gets less** (`each-mission-gets-less`) — [Share an account with a teammate](../intents/bring-my-team-onto-vaubaan.md), [Choose a mission's Notion pages by teamspace or Private](../intents/give-my-agent-my-teams-notion.md), [Name the folders a Drive account reaches](../intents/give-my-agent-some-of-my-drive-folders.md), [Choose a mission's Drive folders](../intents/give-my-agent-some-of-my-drive-folders.md), [Choose what a mission may touch, by label or by name](../intents/scope-a-mission-with-my-own-labels.md)

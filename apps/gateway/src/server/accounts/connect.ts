@@ -45,6 +45,7 @@ import type {
   StartResult,
 } from './account-views';
 import { serializeSecret, type BrokerGrant } from './credential-codec';
+import { withStoredSecrets } from './stored-secrets';
 import { DISCOVERY_TIMEOUT_MS, isTransportFailure, type AccountDiscovery } from './discovery';
 import { ConnectError } from './errors';
 import { namedByService, serviceFailureReason } from './failure-reason';
@@ -160,8 +161,13 @@ export class AccountConnect {
     switch (spec.kind) {
       case 'oauth2':
         return isBrokeredSpec(spec) ? this.startBrokered(flow, spec) : this.startOAuth2(flow, spec);
-      case 'api-key':
-        return this.connectWithApiKey(flow, spec, input);
+      case 'api-key': {
+        const fields = await withStoredSecrets(this.deps.store, flow, spec, input.fields ?? {});
+        return {
+          kind: 'connected',
+          ...(await this.connectPasted(flow, spec, { ...input, fields }, {})),
+        };
+      }
       case 'ssh-key':
         return this.connectWithSshKey(flow, spec, input);
       case 'host':
@@ -284,15 +290,6 @@ export class AccountConnect {
       brokerFailureCode(err),
       namedByService(plugin.displayName, err.message),
     );
-  }
-
-  private async connectWithApiKey(
-    flow: FlowStart,
-    spec: ApiKeyCredentialSpec,
-    input: StartInput,
-  ): Promise<StartResult> {
-    const connected = await this.connectPasted(flow, spec, input, {});
-    return { kind: 'connected', ...connected };
   }
 
   /**

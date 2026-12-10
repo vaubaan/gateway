@@ -334,4 +334,53 @@ describe('a GitHub account connected with a token', () => {
       /Fine-grained tokens/,
     );
   });
+
+  it('reconnects with the token left blank: the stored token is kept; a token typed again replaces it', async () => {
+    const alice = await signIn('alice@example.com');
+    await root.accounts.handlers.connect(
+      post('/accounts/connect/github', alice.cookie, {
+        'field.token': PAT,
+        'field.repository': 'acme/app',
+      }),
+      'github',
+    );
+    const [account] = await root.store.accounts.list();
+    const storedToken = async (): Promise<unknown> => {
+      const sealed = await root.store.accounts.getCredential(account!.id);
+      return (JSON.parse(sealed ?? '{}') as { fields?: Record<string, string> }).fields?.token;
+    };
+
+    // The page fills the repository and says a token is stored; the person leaves it blank.
+    const detail = await root.accounts.service.get({ user: alice.user, groups: [] }, account!.id);
+    expect(detail.fields).toEqual({ repository: 'acme/app' });
+    const calls = github.calls.length;
+    const kept = await root.accounts.handlers.connect(
+      post('/accounts/connect/github', alice.cookie, {
+        account_id: account!.id,
+        'field.token': '',
+        'field.repository': 'acme/app',
+      }),
+      'github',
+    );
+    expect(new URL(kept.headers.get('location') ?? '', PUBLIC_URL).pathname).not.toBe(
+      '/accounts/new/github',
+    );
+    // GitHub was asked again, with the stored token.
+    const checks = github.calls.slice(calls);
+    expect(checks.length).toBeGreaterThan(0);
+    expect(checks[0]?.headers.authorization).toBe(`Bearer ${PAT}`);
+    expect(await storedToken()).toBe(PAT);
+    expect((await root.store.accounts.list()).length).toBe(1);
+
+    const NEW_PAT = 'github_pat_11BBBBBBB0PLAINTEXT_0123456789abcdefghijklmnopqrstuvwxyz';
+    await root.accounts.handlers.connect(
+      post('/accounts/connect/github', alice.cookie, {
+        account_id: account!.id,
+        'field.token': NEW_PAT,
+        'field.repository': 'acme/app',
+      }),
+      'github',
+    );
+    expect(await storedToken()).toBe(NEW_PAT);
+  });
 });

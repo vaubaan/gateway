@@ -116,12 +116,34 @@ export function fieldErrorWords(field: CredentialField, problem: FieldProblem): 
   return field.secret ? `${what} A secret is never kept: type it again.` : what;
 }
 
+/**
+ * Reconnect: the fields an account holds no value for although it needs one. A required
+ * field outside the alternatives always holds a value once connected, so one missing was
+ * declared by the plugin after the account was made (GitHub's repository, 2026-11-16).
+ */
+export function fieldsAddedSince(
+  fields: readonly CredentialField[],
+  alternatives: readonly { readonly fields: readonly string[] }[],
+  values: Readonly<Record<string, string>>,
+): string[] {
+  return fields
+    .filter(
+      (field) =>
+        !field.secret &&
+        field.required !== false &&
+        !alternatives.some((alt) => alt.fields.includes(field.name)) &&
+        !values[field.name],
+    )
+    .map((field) => field.name);
+}
+
 export function CredentialFieldInputs({
   idPrefix,
   fields,
   alternatives = [],
   values = {},
   secretsSet = [],
+  notKept = [],
   invalid = {},
   disabled = false,
 }: {
@@ -136,6 +158,11 @@ export function CredentialFieldInputs({
   alternatives?: readonly CredentialAlternative[];
   values?: Readonly<Record<string, string>>;
   secretsSet?: readonly string[];
+  /**
+   * Reconnect: the fields the account holds no value for because the plugin asked
+   * them after it was connected; each says so under itself.
+   */
+  notKept?: readonly string[];
   /** The fields a refused form got wrong: each is marked and says why under itself. */
   invalid?: Readonly<Record<string, FieldProblem>>;
   disabled?: boolean;
@@ -146,7 +173,13 @@ export function CredentialFieldInputs({
         const stored = secretsSet.includes(field.name);
         const panel = alternatives.findIndex((a) => a.fields.includes(field.name));
         const required = field.required !== false && !stored && panel < 0;
-        const hint = [field.help, stored ? 'A value is stored; leave blank to keep it.' : null]
+        const hint = [
+          field.help,
+          stored ? 'A value is stored; leave blank to keep it.' : null,
+          notKept.includes(field.name)
+            ? 'This account was connected before this field existed: fill it once.'
+            : null,
+        ]
           .filter(Boolean)
           .join(' ');
         const id = credentialFieldId(idPrefix, field.name);

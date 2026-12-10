@@ -29,7 +29,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { NeedsUser } from '@/components/auth/NeedsUser';
-import { CredentialFieldInputs, NoticeBanner } from '@/components/accounts/parts';
+import { CredentialFieldInputs, fieldsAddedSince, NoticeBanner } from '@/components/accounts/parts';
 import { TokenGuide } from '@/components/accounts/TokenGuide';
 import {
   Button,
@@ -232,6 +232,15 @@ export default async function ConnectOneAccountPage({
   const name = service.displayName;
   const back = reconnect ? accountPath(reconnect.account.id) : ROUTES.accounts;
   const values = { ...reconnect?.fields, ...typed?.values };
+  // Reconnecting a pasted key: a secret left blank keeps the stored one (`withStoredSecrets`).
+  const secretsSet =
+    reconnect?.credential_kind === 'api-key'
+      ? service.fields.filter((field) => field.secret).map((field) => field.name)
+      : [];
+  const notKept =
+    reconnect && reconnect.credential_kind === service.kind
+      ? fieldsAddedSince(service.fields, service.alternatives, values)
+      : [];
   // The alternative checked: the one the refused form was read with, or the
   // one the account's fields belong to; the first one otherwise.
   const choice = chooseAlternative(service, values, typed?.alternative);
@@ -325,6 +334,8 @@ export default async function ConnectOneAccountPage({
               fields={service.fields}
               alternatives={service.alternatives}
               values={values}
+              secretsSet={secretsSet}
+              notKept={notKept}
               invalid={typed?.invalid}
             />
             <div className={styles.formActions}>

@@ -3,7 +3,7 @@ title: Change an account setting without a new key
 status: implemented
 actors: [team-lead, developer, plugin-author]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-10
 ---
 
 # Change an account setting without a new key
@@ -17,6 +17,14 @@ it never sends me back to the service for a new key, through Reconnect or to a r
 status: implemented
 requires: owner, account
 anchors: apps/gateway/src/app/(app)/accounts/[id]/account-edit-forms.tsx, apps/gateway/src/app/(app)/accounts/[id]/settings/route.ts, apps/gateway/src/server/accounts/account-settings.ts, plugins/fly/src/settings.ts, plugins/fly/tests/unit/execute.test.ts, apps/gateway/src/server/accounts/service.test.ts
+spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
+
+## Reconnect an account without typing again what has not changed
+
+status: implemented
+requires: owner, account
+delivers: one-command-then-forget
+anchors: apps/gateway/src/app/(app)/accounts/new/[service]/page.tsx, apps/gateway/src/server/accounts/stored-secrets.ts, apps/gateway/src/components/accounts/parts.tsx, apps/gateway/src/server/accounts/shipped-services.test.ts, apps/gateway/tests/integration/accounts/token-connect.test.ts, apps/gateway/tests/unit/app/field.test.tsx
 spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
 
 ## Declare the settings of an account apart from its key

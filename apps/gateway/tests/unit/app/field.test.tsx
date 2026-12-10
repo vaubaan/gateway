@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CredentialFieldInputs,
+  fieldsAddedSince,
   credentialFieldId,
   fieldErrorWords,
 } from '@/components/accounts/parts';
@@ -115,6 +116,49 @@ describe('CredentialFieldInputs', () => {
     expect(html).toMatch(/<input[^>]*id="c-team_id"[^>]*value="nope"/);
     expect(html).toMatch(/<input[^>]*id="c-note"[^>]*value="kept as typed"/);
     expect(html).not.toMatch(/<input[^>]*id="c-test_key"[^>]*value=/);
+  });
+
+  it('on Reconnect, fills what is not secret and says a stored secret may be left blank', () => {
+    const fields: readonly CredentialField[] = [
+      { name: 'token', label: 'Token', secret: true },
+      { name: 'repository', label: 'Repository', secret: false },
+    ];
+    const html = renderToStaticMarkup(
+      <CredentialFieldInputs
+        idPrefix="r"
+        fields={fields}
+        values={{ repository: 'acme/app' }}
+        secretsSet={['token']}
+      />,
+    );
+    expect(html).toMatch(/<input[^>]*id="r-repository"[^>]*value="acme\/app"/);
+    expect(html).toContain('A value is stored; leave blank to keep it.');
+    // The stored secret is never drawn, and the field may stay empty.
+    expect(html).not.toMatch(/<input[^>]*id="r-token"[^>]*value=/);
+    expect(html).not.toMatch(/<input[^>]*id="r-token"[^>]*required/);
+    expect(html).toMatch(/<input[^>]*id="r-repository"[^>]*required/);
+  });
+
+  it('on Reconnect, says under an empty field the account was connected before it existed', () => {
+    const fields: readonly CredentialField[] = [
+      { name: 'token', label: 'Token', secret: true },
+      { name: 'repository', label: 'Repository', secret: false },
+      { name: 'note', label: 'Note', secret: false, required: false },
+      { name: 'org', label: 'Organization', secret: false },
+    ];
+    const alternatives = [{ fields: ['org'] }];
+    expect(fieldsAddedSince(fields, alternatives, {})).toEqual(['repository']);
+    expect(fieldsAddedSince(fields, alternatives, { repository: 'acme/app' })).toEqual([]);
+    const html = renderToStaticMarkup(
+      <CredentialFieldInputs
+        idPrefix="r"
+        fields={fields}
+        secretsSet={['token']}
+        notKept={fieldsAddedSince(fields, alternatives, {})}
+      />,
+    );
+    expect(html).toContain('This account was connected before this field existed: fill it once.');
+    expect(html.match(/connected before this field existed/g)).toHaveLength(1);
   });
 
   it('says what is wrong with a field in the words of the form', () => {

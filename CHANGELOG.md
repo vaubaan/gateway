@@ -9,6 +9,18 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Changed
+
+- **Reconnecting an account no longer asks for its token again** (intent
+  change-an-account-setting-without-a-new-key, "Reconnect an account without typing again what
+  has not changed"). On the Reconnect page of an account connected with a pasted key, each
+  secret field says "A value is stored; leave blank to keep it." and may stay empty: the gateway
+  checks the stored token again with the service and reconnects with it; a token typed replaces
+  it. The fields that are not secret were already filled from the values the account was
+  connected with; a field its plugin added later (a GitHub account connected before 2026-11-16
+  has no Repository) stays empty and says "This account was connected before this field
+  existed: fill it once."
+
 ## [2.0.0-alpha.42] - 2026-12-10
 
 2.0.0-alpha.41 was tagged but never published (see Fixed): this release is the first to ship

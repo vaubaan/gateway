@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { REPOSITORY_PLUGINS } from '../../../tests/support/plugins/repository';
 import { toolTitleOf } from '../services/tool-titles';
 import { canWithdraw } from './credentials';
+import { serializeSecret } from './credential-codec';
 import { accountsHarness, stateOf } from '../../../tests/support/accounts/testing';
 
 describe('shipped plugins through the generic connect driver', () => {
@@ -195,5 +196,42 @@ describe('shipped plugins through the generic connect driver', () => {
       }
     }
     expect(h.fetch.calls).toHaveLength(0);
+  });
+
+  it('the Reconnect page of every shipped service shows the fields that are not secret, as connected', async () => {
+    // What the Reconnect page fills its form with (`AccountDetail.fields`): the values the
+    // account was connected with, kept in clear in its metadata, for every field the
+    // plugin still asks.
+    const h = accountsHarness({ plugins: REPOSITORY_PLUGINS });
+    const alice = await h.actor('alice@example.com');
+    let checked = 0;
+    for (const plugin of REPOSITORY_PLUGINS) {
+      const spec = plugin.credential;
+      if (spec.kind !== 'api-key' && spec.kind !== 'ssh-key') continue;
+      const visible = Object.fromEntries(
+        spec.fields.filter((f) => !f.secret).map((f) => [f.name, `${plugin.id}-${f.name}`]),
+      );
+      if (Object.keys(visible).length === 0) continue;
+      const secrets = Object.fromEntries(
+        spec.fields.filter((f) => f.secret).map((f) => [f.name, 'stored-secret']),
+      );
+      const account = await h.store.accounts.create({
+        service: plugin.id,
+        owner: { kind: 'user', id: alice.user.id },
+        displayName: plugin.displayName,
+        credential: serializeSecret({
+          kind: 'api-key',
+          fields: { ...secrets, ...visible },
+          metadata: visible,
+        }),
+        credentialExpiresAt: null,
+        metadata: { credential_kind: spec.kind, fields: visible },
+      });
+      const detail = await h.service.get(alice, account.id);
+      expect(detail.fields, plugin.id).toEqual(visible);
+      checked += 1;
+    }
+    // GitHub (Repository), Vercel (Team ID, Project ID), SSH (host, user…) at least.
+    expect(checked).toBeGreaterThanOrEqual(3);
   });
 });
