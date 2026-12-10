@@ -19,7 +19,7 @@ import { mockFetch, type MockFetch, type RecordedCall } from '@vaubaan/plugin-sd
 
 import { UNBOUND_TOOLS } from '../../src/classify.ts';
 import { TEAMLESS_UPSTREAM_TOOLS } from '../../src/execute.ts';
-import { vercelPlugin, VERCEL_API_BASE } from '../../src/index.ts';
+import { TOOL, vercelPlugin, VERCEL_API_BASE } from '../../src/index.ts';
 import { REST_READ_TOOLS } from '../../src/rest-reads.ts';
 import { isCustomTool } from '../../src/tools.ts';
 import type { ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
@@ -79,8 +79,14 @@ function vercel(): MockFetch {
     },
     mcpRoute,
     { url: (u) => u.startsWith(`${VERCEL_API_BASE}/`), body: {} },
+    // The page `web_fetch_vercel_url` reads, on a project-scoped account.
+    { method: 'GET', url: (u) => new URL(u).hostname.endsWith('.vercel.app'), body: 'page' },
   ]);
 }
+
+/** A request to the deployment itself, not to Vercel's API or MCP server. */
+const isPageCall = (call: RecordedCall): boolean =>
+  new URL(call.url).hostname.endsWith('.vercel.app');
 
 /** The team a recorded request acts for, or `null` when it names none. */
 function teamOf(call: RecordedCall): unknown {
@@ -251,7 +257,7 @@ describe('project pin — an account scoped to one project', () => {
         expect(fetch.calls).toHaveLength(0);
         return;
       }
-      if (!isCustomTool(tool) && !REST_READ_TOOLS.has(tool)) {
+      if (!isCustomTool(tool) && !REST_READ_TOOLS.has(tool) && tool !== TOOL.webFetchVercelUrl) {
         expect(result.isError, tool).toBe(true);
         expect(JSON.stringify(result.content)).toContain(
           "Vercel's MCP server does not accept a token scoped to one project",
@@ -266,6 +272,11 @@ describe('project pin — an account scoped to one project', () => {
       }
       expect(fetch.calls.length, `${tool} made no call`).toBeGreaterThan(0);
       for (const call of fetch.calls) {
+        if (isPageCall(call)) {
+          // The account's token never leaves for the deployment's host.
+          expect(call.headers.authorization, tool).toBeUndefined();
+          continue;
+        }
         expect(call.headers.authorization, tool).toBe('Bearer vcp_secret');
         expect(teamOf(call), `${tool} → ${call.method} ${call.url}`).toBeNull();
       }

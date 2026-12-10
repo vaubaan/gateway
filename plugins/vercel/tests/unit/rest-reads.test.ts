@@ -229,7 +229,12 @@ describe('project mode — the essential reads go to the REST API', () => {
 describe('project mode — every other rewrapped tool is refused before any request', () => {
   const refused = vercelPlugin.tools
     .map((t) => t.name)
-    .filter((name) => !isCustomTool(name) && !REST_READ_TOOLS.has(name));
+    .filter(
+      (name) =>
+        !isCustomTool(name) &&
+        !REST_READ_TOOLS.has(name) &&
+        name !== 'vercel__web_fetch_vercel_url',
+    );
 
   test.each(refused)('%s', async (tool) => {
     const fetch = mockFetch([]);

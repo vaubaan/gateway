@@ -57,3 +57,19 @@ creates: event
 anchors: plugins/supabase/src/risk-catalog.yaml, plugins/supabase/src/execute.ts, plugins/supabase/tests/unit/execute.test.ts, plugins/supabase/tests/unit/risk-catalog.test.ts
 relieves: an-agent-that-keeps-hitting-walls
 spec: ../spec/vaubaan-gateway-03-authority.md#32-the-budget
+
+## Check a preview with a key scoped to its project
+
+### Read a page of my Vercel project's preview with a key scoped to that project
+
+status: implemented
+requires: mission, resource
+anchors: plugins/vercel/src/preview-fetch.ts, plugins/vercel/src/execute.ts, plugins/vercel/tests/unit/preview-fetch.test.ts
+relieves: an-agent-that-keeps-hitting-walls, a-token-that-can-do-anything
+spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
+acceptance:
+
+- On a Vercel account scoped to one project, `web_fetch_vercel_url` answers a page of a deployment of that project: no team-wide key is needed to check a preview
+- A URL that is not a deployment of the account's project is refused before any request leaves
+- A protected preview is read with the project's "Protection Bypass for Automation" secret; the agent never sees that secret, and without one the refusal tells the owner where to create it
+- The same call through a team account answers as it does today

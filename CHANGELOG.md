@@ -9,6 +9,16 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Changed
+
+- **Plugin Vercel 4.7.0**: on an account scoped to one project, `web_fetch_vercel_url` reads a
+  page of a deployment of that project (intent let-my-agent-work-on-preview-branches, "Read a
+  page of my Vercel project's preview with a key scoped to that project"). Vercel's MCP server
+  refuses such a key, so the plugin checks that the URL is a deployment of the project and reads
+  the page itself, with the project's "Protection Bypass for Automation" secret when previews are
+  protected; the agent never sees the secret. A protected preview without that secret is refused
+  with where the owner creates it at Vercel. Team accounts are unchanged.
+
 ### Added
 
 - **A plugin for one GitHub organization's Actions secrets and variables, `github-org` 0.1.0**

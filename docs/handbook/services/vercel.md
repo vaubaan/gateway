@@ -3,7 +3,7 @@ title: Vercel plugin
 tracks:
   - plugins/vercel/src/
   - plugins/vercel/README.md
-last_reviewed: 2026-11-20
+last_reviewed: 2026-12-10
 ---
 
 # Vercel plugin — handbook
@@ -23,7 +23,9 @@ environment is a slice segment read as a service label, not a label of the proje
   the field there), `verifyVercelToken`, the two alternatives.
 - [`src/execute.ts`](../../../plugins/vercel/src/execute.ts) — `pinArgs`, `bindDeployments`,
   `executeRestRead`, `discoverOneProject`; [`src/rest-reads.ts`](../../../plugins/vercel/src/rest-reads.ts)
-  — the reads served without the MCP server, in both modes.
+  — the reads served without the MCP server, in both modes;
+  [`src/preview-fetch.ts`](../../../plugins/vercel/src/preview-fetch.ts) — `web_fetch_vercel_url`
+  of a project-scoped account.
 - [`src/redact.ts`](../../../plugins/vercel/src/redact.ts) and
   [`src/project-redact.ts`](../../../plugins/vercel/src/project-redact.ts) — redaction of metadata
   reads.
@@ -56,8 +58,9 @@ environment is a slice segment read as a service label, not a label of the proje
   every `teamId` argument is refused, the right one included; REST requests carry no `teamId`
   (Vercel infers team and project from the token); a resolved project other than `project_id` is
   refused, so a mission holding two projects cannot reach the second through this account.
-  Nothing of this account reaches Vercel's MCP server (see Traps): only the REST reads below run;
-  every other rewrapped tool is refused before any request, naming the team account as the way. A
+  Nothing of this account reaches Vercel's MCP server (see Traps): only the REST reads below and
+  `web_fetch_vercel_url` run; every other rewrapped tool is refused before any request, naming the
+  team account as the way. A
   deployment lookup skips the `ownerId` check (no team to compare) and keeps the `projectId` one.
   Discovery still keeps the project's `accountId` as `team_id`, for display only.
 - **Reads served without the MCP server, both modes** (`REST_READ_TOOLS`,
@@ -69,6 +72,16 @@ environment is a slice segment read as a service label, not a label of the proje
   same names, declared schemas, classification and redaction. `list_projects` makes no request: it
   answers the mission's projects of the account from the resources (`id`, `name`, `framework`,
   team), so the names it lists are the names `projectId` accepts.
+- **`web_fetch_vercel_url` in project mode** (4.7.0, `preview-fetch.ts`): served by the plugin.
+  The URL's host is bound like any deployment argument, then `GET /v9/projects/{id}` gives the
+  project's "Protection Bypass for Automation" secret (the key of `protectionBypass` whose `scope`
+  is `automation-bypass`), sent as `x-vercel-protection-bypass`; then one GET of the page, https on
+  the default port (a port is refused, `http:` is upgraded), no redirect followed (the `Location`
+  is answered; the next call is bound again), no `authorization` header: the API token never goes
+  to the deployment's host. Answer: `url`, `status`, a few headers (`content-type`, `location`,
+  `x-robots-tag`, cache ones; never `set-cookie`), `body` as text cut at 1 MB with `truncated`. A
+  401 without a secret is refused with where the owner creates one; with a secret, a 401 is the
+  page's answer. The secret never reaches the agent. Team mode still forwards to the MCP server.
 - **A project is named by its id or its name** (`resolveProject`): the resource's `ref` (`prj_…`)
   or its `displayName` (Vercel's project slug, as discovered); a name two mission projects share is
   refused, asking for the id. The slice and every request carry the id. Refusals name the mission's
@@ -115,6 +128,9 @@ environment is a slice segment read as a service label, not a label of the proje
   REST API accepts the same token. Before 4.2.2 every rewrapped tool of a "One project" account
   failed with that 401, and the host marked the account `expired`. A rewrapped tool added to
   project mode needs a REST equivalent in `rest-reads.ts`, never a forward.
+- The shape of `protectionBypass` (secret as key, `{ scope: "automation-bypass", … }` as value) is
+  read from Vercel's REST reference, not yet seen live on a project token (2026-12-10): if a
+  protected preview is refused although the owner created the secret, check that answer first.
 - `GET /v1/security/firewall/config/active` answers `404 {"error":{"code":"not_found","message":
 "Config not found"}}` for a project whose firewall was never configured: `get_firewall_config`
   answers `active: null` (both modes); any other 404 is still an upstream failure.
@@ -161,7 +177,11 @@ environment is a slice segment read as a service label, not a label of the proje
 - `not the project this account is scoped to` → a project-mode account reaches its one project;
   use a team account for the other.
 - `Vercel's MCP server does not accept a token scoped to one project` → by design in project mode:
-  that tool needs a team account (Scope = the team, All Projects).
+  that tool needs a team account (Scope = the team, All Projects). `web_fetch_vercel_url` refused
+  that way → plugin older than 4.7.0.
+- `this preview is protected (Vercel Authentication) and the project has no "Protection Bypass for
+Automation" secret` → the owner creates it at Vercel (Project Settings → Deployment Protection);
+  nothing to change at the gateway.
 - A rewrapped tool failing with `401 invalid_token` on a project account → plugin older than
   4.2.2: update it.
 - `get_firewall_config` or `deploy_to_vercel` refused on a mission without `watch`, or without

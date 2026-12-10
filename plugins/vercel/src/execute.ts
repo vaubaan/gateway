@@ -34,8 +34,8 @@
  *     refuses every `teamId` argument and names no team to the REST API
  *     (Vercel infers it from the token) ; Vercel's MCP server rejects such a
  *     token (401 `invalid_token`) : only the reads the REST API serves run
- *     (`REST_READ_TOOLS`), every other rewrapped tool is refused before any
- *     request ; a call
+ *     (`REST_READ_TOOLS`) and `web_fetch_vercel_url` (`preview-fetch.ts`),
+ *     every other rewrapped tool is refused before any request ; a call
  *     naming another project is refused, and discovery returns that project
  *     alone ;
  *   - the project is the one the classifier resolved (`resolveProject`, the
@@ -93,6 +93,12 @@ import {
   REST_READ_TOOLS,
   shapeBuildLogs,
 } from './rest-reads.ts';
+import {
+  automationBypassSecret,
+  fetchPreview,
+  previewRequestUrl,
+  type PreviewPage,
+} from './preview-fetch.ts';
 import { PROJECT_TOOLS, redactProjectResult } from './project-redact.ts';
 import { redactEncryptedEnvListing } from './redact.ts';
 import { isCustomTool, toUpstreamName, toolAcceptsArgument, vercelToolByName } from './tools.ts';
@@ -161,7 +167,9 @@ export async function executeVercel(
       ? jsonResult(await executeCustom(call, tool, bound.args))
       : REST_READ_TOOLS.has(tool)
         ? jsonResult(await executeRestRead(call, tool, bound, ctx.resources))
-        : await callUpstreamTool(ctx, VERCEL_MCP_SERVER, token, toUpstreamName(tool), bound.args);
+        : auth.mode === 'project' && tool === TOOL.webFetchVercelUrl
+          ? jsonResult(await executeProjectFetch(call, bound, auth.projectId))
+          : await callUpstreamTool(ctx, VERCEL_MCP_SERVER, token, toUpstreamName(tool), bound.args);
     // A project object carries env values and deploy-hook URLs (`project-redact.ts`).
     return PROJECT_TOOLS.has(tool) ? redactProjectResult(result) : result;
   });
@@ -333,7 +341,12 @@ function pinArgs(
   }
   // Vercel's MCP server answers 401 to a project token : only the reads the
   // REST API serves run (`rest-reads.ts`).
-  if (auth.mode === 'project' && !isCustomTool(tool) && !REST_READ_TOOLS.has(tool)) {
+  if (
+    auth.mode === 'project' &&
+    !isCustomTool(tool) &&
+    !REST_READ_TOOLS.has(tool) &&
+    tool !== TOOL.webFetchVercelUrl
+  ) {
     throw new ExecutorRefusal(projectModeRefusal(tool, auth.projectId));
   }
   if (auth.mode === 'project' && args.teamId !== undefined) {
@@ -515,6 +528,25 @@ async function executeRestRead(
     return rest(call, 'GET', '/v6/deployments', query, anyJson);
   }
   throw new ExecutorRefusal(`${tool}: not served through the REST API.`);
+}
+
+/**
+ * `web_fetch_vercel_url` of a project-scoped account (`preview-fetch.ts`) :
+ * `bindDeployments` verified the URL's host as a deployment of the project,
+ * the project's automation bypass secret is read, then the page is fetched.
+ */
+async function executeProjectFetch(
+  call: VercelCall,
+  bound: BoundArgs,
+  projectId: string,
+): Promise<PreviewPage> {
+  const href = bound.args.url;
+  if (typeof href !== 'string' || bound.deployments.length === 0) {
+    throw new ExecutorRefusal(`${TOOL.webFetchVercelUrl}: url is required.`);
+  }
+  const url = previewRequestUrl(href);
+  const project = await rest(call, 'GET', `/v9/projects/${projectId}`, {}, anyJson);
+  return fetchPreview(call.io, url, automationBypassSecret(project));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

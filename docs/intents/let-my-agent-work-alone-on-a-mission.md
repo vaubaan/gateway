@@ -75,6 +75,42 @@ requires: audit, mission-log
 anchors: apps/gateway/src/app/(app)/activity/record/page.tsx, apps/gateway/src/server/audit/filters.ts, apps/gateway/src/server/audit/query-service.ts, apps/gateway/src/server/store/repositories/audit-sql.ts, apps/gateway/src/server/requests/request-service.ts, apps/gateway/src/server/requests/expiry.ts, apps/gateway/src/app/(app)/missions/[id]/activity/record-links.ts, apps/gateway/tests/integration/audit/record-mission-events.test.ts, apps/gateway/tests/e2e/activity-pages.spec.ts
 delivers: my-agent-works-alone-on-real-things
 
+### Not be shown a tool the account cannot run
+
+status: proposed
+requires: mission-token, account
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
+acceptance:
+
+- `tools/list` leaves out a tool that none of the mission's accounts of its service can run, given the way each account was connected (a Vercel key scoped to one project cannot run the tools that need Vercel's MCP server)
+- The same tool through another account of the mission that can run it stays listed
+- A call that names such a tool anyway is refused before the budget, with a code and a hint naming the kind of account that runs it
+
+### Read why a plugin declined my agent's call, and what to do next
+
+status: proposed
+requires: mission-token
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
+acceptance:
+
+- A call the plugin declines before anything is sent to the service is answered like the gateway's own refusals: a code, the plugin's reason and a hint saying what to change or whom to ask
+- A plugin that gives no hint gets the gateway's default one; the reason is never lost
+- The record of the call says the plugin declined it, apart from a failure of the service
+
+### Not pay for a call the plugin declined before reaching the service
+
+status: proposed
+requires: mission-token
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/vaubaan-gateway-03-authority.md#32-the-budget
+acceptance:
+
+- A call the plugin declines before any request leaves for the service gives back the credit it took
+- A call that reached the service keeps its credit, whatever the service answered
+- The mission's remaining budget in the catalog counts only the calls that reached the service
+
 ## Answer when it reaches what I kept
 
 ### Hear on my phone that a yes waits for me
