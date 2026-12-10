@@ -3,7 +3,8 @@
  *
  * Each tool name in `tools.ts` maps to one Octokit call (or a short
  * sequence for `create_branch` and `push_files`, which the REST API has no
- * one-shot endpoint for). The result is the raw Octokit `data` payload.
+ * one-shot endpoint for, and for `update_pull_request`, whose draft state
+ * GitHub changes in GraphQL only). The result is the raw Octokit `data` payload.
  *
  * The dispatcher takes the `GithubCall` the classifier was given
  * (`call.ts`) : every identifier that reaches a request path, a query string
@@ -28,7 +29,7 @@ import { TOOL } from './identity.ts';
 import { dispatchRelease } from './release-dispatch.ts';
 import { dispatchSecrets } from './secrets-dispatch.ts';
 
-export type OctokitLike = Pick<OctokitType, 'rest' | 'request'>;
+export type OctokitLike = Pick<OctokitType, 'rest' | 'request' | 'graphql'>;
 
 /**
  * Every call but the job log and the read of an artifact, which `execute.ts` answers
@@ -249,6 +250,8 @@ export async function dispatchGithubTool(
       });
       return issueSummary(data);
     }
+    case TOOL.updatePullRequest:
+      return pullRequestSummary(await updatePullRequest(octokit, call));
     case TOOL.mergePullRequest: {
       await assertPullRequestTargetsDeclaredBase(octokit, call);
       const { data } = await octokit.rest.pulls.merge({
@@ -442,6 +445,68 @@ async function assertPullRequestTargetsDeclaredBase(
       `${TOOL.mergePullRequest}: pull request #${pullNumber} targets '${actual}', not the declared base '${declared}'. Call again with base '${actual}'.`,
     );
   }
+}
+
+/** GitHub's two mutations of the draft state ; REST has none. */
+const READY_FOR_REVIEW = `mutation ($id: ID!) {
+  markPullRequestReadyForReview(input: { pullRequestId: $id }) { clientMutationId }
+}`;
+const BACK_TO_DRAFT = `mutation ($id: ID!) {
+  convertPullRequestToDraft(input: { pullRequestId: $id }) { clientMutationId }
+}`;
+
+/**
+ * `update_pull_request` : the title, body and base over REST (`PATCH
+ * /pulls/{n}`), then the draft state over GraphQL, only when it changes
+ * (marking ready a pull request that is not a draft is an error at GitHub).
+ * Answers the pull request as it reads after both.
+ */
+async function updatePullRequest(
+  octokit: OctokitLike,
+  call: Extract<RepoCall, { tool: typeof TOOL.updatePullRequest }>,
+): Promise<unknown> {
+  const ref = { owner: call.target.owner, repo: call.target.repo, pull_number: call.pullNumber };
+  const fields = {
+    ...(call.title === undefined ? {} : { title: call.title }),
+    ...(call.body === undefined ? {} : { body: call.body }),
+    ...(call.base === undefined ? {} : { base: call.base }),
+  };
+  const pull =
+    Object.keys(fields).length > 0
+      ? (await octokit.rest.pulls.update({ ...ref, ...fields })).data
+      : (await octokit.rest.pulls.get(ref)).data;
+  if (call.draft === undefined || (isRecord(pull) && pull.draft === call.draft)) return pull;
+  const id = isRecord(pull) && typeof pull.node_id === 'string' ? pull.node_id : undefined;
+  if (id === undefined) {
+    throw new UpstreamProtocolError(
+      `${TOOL.updatePullRequest}: GitHub answered no node id for pull request #${call.pullNumber}; its draft state is unchanged.`,
+    );
+  }
+  await octokit.graphql(call.draft ? BACK_TO_DRAFT : READY_FOR_REVIEW, { id });
+  return (await octokit.rest.pulls.get(ref)).data;
+}
+
+/**
+ * GitHub's pull request — the author's profile, the head and base repositories
+ * whole, a dozen URLs — cut down to what an edit changes and what the agent
+ * checks before merging.
+ */
+function pullRequestSummary(data: unknown): unknown {
+  if (!isRecord(data)) return data;
+  const { number, title, body, state, draft, mergeable_state, html_url, updated_at } = data;
+  const refOf = (side: unknown): unknown => (isRecord(side) ? side.ref : null);
+  return {
+    number,
+    title,
+    body,
+    state,
+    draft,
+    base: refOf(data.base),
+    head: refOf(data.head),
+    mergeable_state,
+    html_url,
+    updated_at,
+  };
 }
 
 /** `base.ref` of a pull-request payload, when it is there as a non-empty string. */

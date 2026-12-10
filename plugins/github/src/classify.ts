@@ -7,6 +7,7 @@
  *
  * Pure : no IO, no credential, no `Date`. A call returns one OR MORE slices
  * (multi-slice tools : `merge_pull_request`, `create_pull_request`,
+ * `update_pull_request` with a new base,
  * `create_release`, `push_files`, `add_labels` — one per label —, file
  * writes under `.github/workflows/`).
  * A call the plugin cannot place on the data model is `denied`, never
@@ -323,6 +324,16 @@ function repoSlices(call: Extract<GithubCall, { target: unknown }>): Slice[] {
         build(`${repo}.pull_request.W`),
         build(`${repo}.branch[${identOrAny(call.head)}].propose-to[${identOrAny(call.base)}].W`),
       ];
+    case TOOL.updatePullRequest:
+      // An edit of the pull request, its draft state included. A new base is a
+      // proposal to that branch, as `create_pull_request` : the head is not in
+      // the arguments, so it is "any".
+      return call.base === undefined
+        ? [build(`${repo}.pull_request[${call.pullNumber}].W`)]
+        : [
+            build(`${repo}.pull_request[${call.pullNumber}].W`),
+            build(`${repo}.branch[${ANY}].propose-to[${identOrAny(call.base)}].W`),
+          ];
     case TOOL.mergePullRequest:
       return [
         build(`${repo}.pull_request[${call.pullNumber}].W`),

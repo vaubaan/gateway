@@ -225,6 +225,38 @@ export const githubTools: readonly McpToolDeclaration[] = [
     },
   },
   {
+    name: TOOL.updatePullRequest,
+    description:
+      'Edit a pull request: its title, its body, its base branch, or its draft state. `draft: false` marks a draft ready for review (a draft cannot be merged); `draft: true` turns it back into a draft. An absent field is left unchanged; an empty body clears the description. Returns the pull request as it now reads.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...repoArgs,
+        pull_number: { type: 'number' },
+        title: {
+          type: 'string',
+          minLength: 1,
+          maxLength: MAX_ISSUE_TITLE_LENGTH,
+          description: `The new title, at most ${MAX_ISSUE_TITLE_LENGTH} characters; blanks around it are trimmed.`,
+        },
+        body: {
+          type: 'string',
+          maxLength: MAX_ISSUE_BODY_LENGTH,
+          description: 'The new body (Markdown), replacing the whole description.',
+        },
+        base: {
+          type: 'string',
+          description: 'The new base branch: the pull request then proposes its head to it.',
+        },
+        draft: {
+          type: 'boolean',
+          description: 'false: ready for review. true: back to draft.',
+        },
+      },
+      required: ['owner', 'repo', 'pull_number'],
+    },
+  },
+  {
     name: TOOL.addIssueComment,
     description: 'Add a comment on an issue or pull request.',
     inputSchema: {

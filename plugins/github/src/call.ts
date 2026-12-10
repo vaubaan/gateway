@@ -30,6 +30,7 @@ import { isCiActTool, readCiActCall, type CiActCall } from './ci-act.ts';
 import { isCiTool, readCiCall, type CiCall } from './ci-call.ts';
 import { isDeploymentTool, readDeploymentCall, type DeploymentCall } from './deploy-call.ts';
 import { TOOL } from './identity.ts';
+import { readPullEditCall, type PullEditCall } from './pull-call.ts';
 import { isReleaseTool, readReleaseCall, type ReleaseCall } from './release-call.ts';
 import { isSecretsTool, readSecretsCall, type SecretsCall } from './secrets-call.ts';
 import {
@@ -248,7 +249,7 @@ export const MAX_ISSUE_BODY_LENGTH = 65536;
  * A new issue title, trimmed : 1 to `MAX_ISSUE_TITLE_LENGTH` characters, no
  * control character or line separator (GitHub refuses an empty title).
  */
-function issueTitle(value: unknown): string | null {
+export function issueTitle(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const title = value.trim();
   if (title.length === 0 || title.length > MAX_ISSUE_TITLE_LENGTH) return null;
@@ -259,7 +260,7 @@ function issueTitle(value: unknown): string | null {
  * A new issue body : any text up to `MAX_ISSUE_BODY_LENGTH` characters, sent
  * as given. An empty string is a body : it clears the description.
  */
-function issueBody(value: unknown): string | null {
+export function issueBody(value: unknown): string | null {
   return typeof value === 'string' && value.length <= MAX_ISSUE_BODY_LENGTH ? value : null;
 }
 
@@ -341,7 +342,14 @@ function isFileEntry(item: unknown): item is FileEntry {
 
 /** A repository-scoped call : `target` is one of the mission's repositories. */
 export type RepoCall =
-  CiCall | CiActCall | ArtifactCall | DeploymentCall | SecretsCall | ReleaseCall | NonCiCall;
+  | CiCall
+  | CiActCall
+  | ArtifactCall
+  | DeploymentCall
+  | SecretsCall
+  | ReleaseCall
+  | PullEditCall
+  | NonCiCall;
 
 /**
  * A repository-scoped call other than a CI read (`ci-call.ts`), act (`ci-act.ts`),
@@ -488,6 +496,7 @@ export function readGithubCall(
   if (isDeploymentTool(tool)) return readDeploymentCall(tool, args, target);
   if (isSecretsTool(tool)) return readSecretsCall(tool, args, target);
   if (isReleaseTool(tool)) return readReleaseCall(tool, args, target, scope);
+  if (tool === TOOL.updatePullRequest) return readPullEditCall(tool, args, target);
 
   switch (tool) {
     case TOOL.listBranches:

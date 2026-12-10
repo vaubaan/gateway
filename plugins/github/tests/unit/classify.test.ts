@@ -570,6 +570,44 @@ describe('classifyGithub — PRs, comments, releases', () => {
     expect(r).toHaveProperty('denied');
   });
 
+  test('update_pull_request → pull_request[N].W, for a title, a body or the draft state', () => {
+    for (const fields of [{ title: 'New' }, { body: '' }, { draft: false }, { draft: true }]) {
+      const r = classifyGithub(
+        'github__update_pull_request',
+        { ...baseArgs, pull_number: 10, ...fields },
+        resources,
+      );
+      expect(expectSlices(r)).toEqual([`github.repo[${repoRef}].pull_request[10].W`]);
+    }
+  });
+
+  test('update_pull_request with a new base is a proposal to that base', () => {
+    const r = classifyGithub(
+      'github__update_pull_request',
+      { ...baseArgs, pull_number: 10, base: 'release-1' },
+      resources,
+    );
+    expect(expectSlices(r)).toEqual([
+      `github.repo[${repoRef}].pull_request[10].W`,
+      `github.repo[${repoRef}].branch[*].propose-to[release-1].W`,
+    ]);
+  });
+
+  test.each([
+    ['no field to change', {}],
+    ['a blank title', { title: '  ' }],
+    ['a body over 65536 characters', { body: 'x'.repeat(65537) }],
+    ['a draft that is not a boolean', { draft: 'false' }],
+    ['a base that is not a branch name', { base: 'a..b' }],
+  ])('update_pull_request refuses %s', (_label, fields) => {
+    const r = classifyGithub(
+      'github__update_pull_request',
+      { ...baseArgs, pull_number: 1, ...fields },
+      resources,
+    );
+    expect(r).toHaveProperty('denied');
+  });
+
   test('add_labels : a name the slice grammar cannot carry is "any", never repaired', () => {
     const r = classifyGithub(
       'github__add_labels',

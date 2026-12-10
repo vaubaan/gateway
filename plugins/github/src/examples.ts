@@ -109,6 +109,13 @@ export const githubExamples: ToolSamples = samplesOn(EXAMPLE_BRANCHES, {
     },
   ],
   [TOOL.createPullRequest]: [{ args: { ...repo, title: 't', head: feature, base: 'main' } }],
+  [TOOL.updatePullRequest]: [
+    { args: { ...repo, pull_number: 1, draft: false } },
+    { args: { ...repo, pull_number: 1, title: 't', body: '' } },
+    { args: { ...repo, pull_number: 1, base: 'main' } },
+    { args: { ...repo, pull_number: 1, draft: 'no' }, expectDenied: true },
+    { args: { ...repo, pull_number: 1 }, expectDenied: true },
+  ],
   [TOOL.addIssueComment]: [{ args: { ...repo, issue_number: 1, body: 'b' } }],
   [TOOL.replyToPullRequestComment]: [
     { args: { ...repo, pull_number: 1, comment_id: 42, body: 'Done.' } },

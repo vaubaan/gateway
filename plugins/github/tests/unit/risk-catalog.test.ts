@@ -217,6 +217,25 @@ const OTHER_WRITES: readonly Row[] = [
     { ...repo, title: 't', head: 'feature/x', base: 'main' },
     ['create-pr'],
   ],
+  // Editing a pull request, its draft state included, is the risk of opening one.
+  [
+    'update_pull_request',
+    'ready for review',
+    { ...repo, pull_number: 1, draft: false },
+    ['create-pr'],
+  ],
+  [
+    'update_pull_request',
+    'title and body',
+    { ...repo, pull_number: 1, title: 't', body: 'b' },
+    ['create-pr'],
+  ],
+  [
+    'update_pull_request',
+    'a new base, main',
+    { ...repo, pull_number: 1, base: 'main' },
+    ['create-pr'],
+  ],
   // `pull_request[N].W` is a pattern of `create-pr` : a merge touches it too.
   [
     'merge_pull_request',

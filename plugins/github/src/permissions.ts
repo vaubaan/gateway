@@ -102,6 +102,7 @@ export const GITHUB_TOKEN_PERMISSIONS: readonly TokenPermission[] = [
       TOOL.getPullRequestComments,
       TOOL.getPullRequestFiles,
       TOOL.createPullRequest,
+      TOOL.updatePullRequest,
       TOOL.replyToPullRequestComment,
       TOOL.mergePullRequest,
     ],

@@ -72,9 +72,12 @@
 # `release[N].publish`), `github.release-asset-upload` (`upload_release_asset`,
 # `release[N].asset-upload[F]`) and `github.release-asset-delete` (`delete_release_asset`,
 # `release[N].asset-delete[A]`) in `ship`, beside `create-release` and `delete-release`.
+# catalog_version 24 (2026-12-10) : `github.create-pr` also covers editing a pull request
+# (`update_pull_request` : `pull_request[N].W`, and `branch[*].propose-to[base].W` for a new
+# base) ; its label says so. No pattern or macro-action changed.
 service: github
-catalog_version: 23
-catalog_date: 2026-12-08
+catalog_version: 24
+catalog_date: 2026-12-10
 
 risks:
   # ---------------------------------------------------------------
@@ -326,10 +329,13 @@ risks:
   # WRITES — pull requests, comments & labels
   # ---------------------------------------------------------------
   - id: github.create-pr
-    label: 'Open a pull request'
+    label: 'Open or edit a pull request'
     reason: >-
       No prod mutation. Notifies reviewers (visibility=team). PR title and
-      body are reviewer-injectable.
+      body are reviewer-injectable. Editing one — its title, body, base, or
+      its draft state (`update_pull_request`) — is the same act : a merge
+      already touches this risk, so a mission that merges can also mark its
+      pull request ready.
     matches:
       - 'github.repo[**].pull_request[**].W'
       - 'github.repo[**].branch[**].propose-to[**].W'

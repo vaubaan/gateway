@@ -39,12 +39,12 @@ const samples = githubPlugin.examples;
 const resources: readonly Resource[] = [appRepo];
 
 describe('github plugin — structural kit', () => {
-  test('60 tools declared, all prefixed ; the names are those of identity.ts', () => {
+  test('61 tools declared, all prefixed ; the names are those of identity.ts', () => {
     expect(TOOL_PREFIX).toBe(toolPrefixFor(SERVICE_ID));
     expect(githubPlugin.id).toBe(SERVICE_ID);
-    expect(githubPlugin.tools).toHaveLength(60);
+    expect(githubPlugin.tools).toHaveLength(61);
     for (const t of githubPlugin.tools) expect(t.name.startsWith(TOOL_PREFIX)).toBe(true);
-    // The 60 MCP tools, then the git remote's two.
+    // The 61 MCP tools, then the git remote's two.
     expect([
       ...githubPlugin.tools.map((t) => t.name),
       githubPlugin.gitRemote.fetchTool,
@@ -60,8 +60,8 @@ describe('github plugin — structural kit', () => {
 
   test('every tool classifies to slices a named risk covers ; no sample slice lands on the fallback', () => {
     const report = assertCatalogCoverage(githubPlugin);
-    // The 60 MCP tools and the git remote's two.
-    expect(report.toolsChecked).toBe(62);
+    // The 61 MCP tools and the git remote's two.
+    expect(report.toolsChecked).toBe(63);
     // The 31 named risks, in catalog order ; the fallback is not among them.
     expect(report.risksTouched).toEqual([
       'github.read-code',
@@ -112,7 +112,7 @@ describe('github plugin — structural kit', () => {
       resources,
       context: (fetch, missionResources) => executeCtx(fetch, missionResources),
     });
-    expect(report.toolsChecked).toBe(60);
+    expect(report.toolsChecked).toBe(61);
     // Found by running the samples : the arguments that are a segment of a request path.
     expect([...new Set(report.pathIdentifiers.map((p) => p.argument))].sort()).toEqual([
       'branch',
@@ -177,7 +177,7 @@ describe('github catalog — macro-actions at a trust level', () => {
       policyFromMacroActions(githubPlugin, trustLevels).map((l) => [l.risk_id, l.gate]),
     );
 
-  test('read, search, propose, ship, run-ci, administer ; catalog version 23', () => {
+  test('read, search, propose, ship, run-ci, administer ; catalog version 24', () => {
     expect(githubCatalog.catalog.macro_actions.map((a) => a.id)).toEqual([
       'read',
       'search',
@@ -186,7 +186,7 @@ describe('github catalog — macro-actions at a trust level', () => {
       'run-ci',
       'administer',
     ]);
-    expect(githubCatalog.catalog.catalog_version).toBe(23);
+    expect(githubCatalog.catalog.catalog_version).toBe(24);
   });
 
   test('run-ci : starting, re-running and cancelling ask first under Careful and Trusting, run freely only under Autonomous', () => {

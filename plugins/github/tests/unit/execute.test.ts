@@ -251,6 +251,112 @@ describe('execute — update_issue', () => {
   });
 });
 
+describe('execute — update_pull_request', () => {
+  const R = 'https://api.github.com/repos/acme/app/pulls/10';
+  const pull = (draft: boolean, title = 'T') => ({
+    number: 10,
+    node_id: 'PR_kwDO10',
+    title,
+    body: 'b',
+    state: 'open',
+    draft,
+    base: { ref: 'main', repo: { full_name: 'acme/app' } },
+    head: { ref: 'feature/x', repo: { full_name: 'acme/app' } },
+    mergeable_state: 'clean',
+    html_url: 'https://github.com/acme/app/pull/10',
+    updated_at: '2026-12-10T10:00:00Z',
+    user: { login: 'someone' },
+  });
+  const args = { owner: 'acme', repo: 'app', pull_number: 10 };
+
+  test('draft false marks a draft ready for review in GraphQL, then answers it as it reads', async () => {
+    const fetch = mockFetch([
+      { method: 'GET', url: R, body: pull(true), times: 1 },
+      {
+        method: 'POST',
+        url: 'https://api.github.com/graphql',
+        body: { data: { markPullRequestReadyForReview: { clientMutationId: null } } },
+      },
+      { method: 'GET', url: R, body: pull(false), times: 1 },
+    ]);
+    const result = await githubPlugin.execute(executeCtx(fetch), 'github__update_pull_request', {
+      ...args,
+      draft: false,
+    });
+    const mutation = fetch.calls[1]!.json as { query: string; variables: { id: string } };
+    expect(mutation.query).toContain('markPullRequestReadyForReview');
+    expect(mutation.variables).toEqual({ id: 'PR_kwDO10' });
+    expect(fetch.calls[1]!.headers.authorization).toBe(`token ${PAT}`);
+    expect(JSON.parse(text(result))).toEqual({
+      number: 10,
+      title: 'T',
+      body: 'b',
+      state: 'open',
+      draft: false,
+      base: 'main',
+      head: 'feature/x',
+      mergeable_state: 'clean',
+      html_url: 'https://github.com/acme/app/pull/10',
+      updated_at: '2026-12-10T10:00:00Z',
+    });
+  });
+
+  test('draft true turns a ready pull request back into a draft', async () => {
+    const fetch = mockFetch([
+      { method: 'GET', url: R, body: pull(false), times: 1 },
+      {
+        method: 'POST',
+        url: 'https://api.github.com/graphql',
+        body: { data: { convertPullRequestToDraft: { clientMutationId: null } } },
+      },
+      { method: 'GET', url: R, body: pull(true), times: 1 },
+    ]);
+    await githubPlugin.execute(executeCtx(fetch), 'github__update_pull_request', {
+      ...args,
+      draft: true,
+    });
+    expect((fetch.calls[1]!.json as { query: string }).query).toContain(
+      'convertPullRequestToDraft',
+    );
+  });
+
+  test('sends no mutation when the pull request is already in the asked state', async () => {
+    const fetch = mockFetch([{ method: 'GET', url: R, body: pull(false) }]);
+    await githubPlugin.execute(executeCtx(fetch), 'github__update_pull_request', {
+      ...args,
+      draft: false,
+    });
+    expect(fetch.calls).toHaveLength(1);
+  });
+
+  test('PATCHes only the fields given : the trimmed title, an empty body, the base', async () => {
+    const fetch = mockFetch([{ method: 'PATCH', url: R, body: pull(false, 'New') }]);
+    const result = await githubPlugin.execute(executeCtx(fetch), 'github__update_pull_request', {
+      ...args,
+      title: '  New ',
+      body: '',
+      base: 'main',
+    });
+    expect(fetch.calls).toHaveLength(1);
+    expect(fetch.calls[0]!.json).toEqual({ title: 'New', body: '', base: 'main' });
+    expect(JSON.parse(text(result))).toMatchObject({ number: 10, title: 'New', draft: false });
+  });
+
+  test('a new title and ready for review : the PATCH, then the mutation, then the read', async () => {
+    const fetch = mockFetch([
+      { method: 'PATCH', url: R, body: pull(true, 'New') },
+      { method: 'POST', url: 'https://api.github.com/graphql', body: { data: {} } },
+      { method: 'GET', url: R, body: pull(false, 'New') },
+    ]);
+    await githubPlugin.execute(executeCtx(fetch), 'github__update_pull_request', {
+      ...args,
+      title: 'New',
+      draft: false,
+    });
+    expect(fetch.calls.map((c) => c.method)).toEqual(['PATCH', 'POST', 'GET']);
+  });
+});
+
 describe('execute — reading and answering a review', () => {
   const repo = { owner: 'acme', repo: 'app' };
   const R = 'https://api.github.com/repos/acme/app';

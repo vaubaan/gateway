@@ -127,7 +127,9 @@ export const githubDataModel: DataModel = {
           description:
             'A pull request from a head ref to a base ref. Merging produces a ' +
             'commit on the base branch — captured by a secondary slice ' +
-            '`branch[<base>].merge-into.W`.',
+            '`branch[<base>].merge-into.W`. Editing it (`update_pull_request` : title, ' +
+            'body, base, draft state) is `pull_request[N].W` ; a new base adds ' +
+            '`branch[*].propose-to[<base>].W`.',
         },
         {
           name: 'review',

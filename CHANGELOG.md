@@ -20,6 +20,13 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   notarized `Vaubaan-<version>-<arm64|x64>.dmg`. `/try` opens on the Mac app, and a new docs page,
   Install › On your computer, runs a local instance with one `docker run`. The README no longer
   says the Mac app is planned.
+- **An agent takes its pull request from draft to merged** (intent
+  let-my-agent-carry-a-pull-request-to-its-merge; GitHub plugin 6.6.0, catalog 24). New tool
+  `github__update_pull_request`: the title, the body, the base branch, and the draft state —
+  `draft: false` marks a draft ready for review, which GitHub requires before a merge;
+  `draft: true` turns it back into a draft. Under `github.create-pr` ("Open or edit a pull
+  request"), which a merge already touches: a mission that merges needs nothing more. Token
+  permission: Pull requests (read-write), already asked.
 - **A plugin for one GitHub organization's Actions secrets and variables, `github-org` 0.1.0**
   (intent let-my-agent-build-and-debug-my-ci, "Keep my organization's Actions secrets and
   variables in order"; risk model §7.2bis; ADR github-projects-is-its-own-plugin, amendment

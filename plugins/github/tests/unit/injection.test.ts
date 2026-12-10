@@ -354,6 +354,7 @@ const POSITIONS: readonly Position[] = [
       ['github__add_issue_comment', 'issue_number', { body: 'hi' }],
       ['github__add_labels', 'issue_number', { labels: ['e2e'] }],
       ['github__update_issue', 'issue_number', { title: 't' }],
+      ['github__update_pull_request', 'pull_number', { title: 't' }],
       ['github__get_issue_comments', 'issue_number', {}],
       ['github__get_pull_request_reviews', 'pull_number', {}],
       ['github__get_pull_request_comments', 'pull_number', {}],

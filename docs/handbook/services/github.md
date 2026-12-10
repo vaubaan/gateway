@@ -209,6 +209,13 @@ repository and a fine-grained personal access token made for it
   issue edit too. `type: null` removes the type (an omitted `type` leaves it), `body: ''` clears
   the description. GitHub **drops a type change silently** when the token's user lacks push
   access: the answer carries the type the issue really has, read it.
+- **A draft pull request cannot be merged**, and REST cannot change the draft state:
+  `update_pull_request` sends `draft` through GraphQL (`markPullRequestReadyForReview`,
+  `convertPullRequestToDraft`, on the pull request's `node_id`), after the REST `PATCH` of the
+  title, body and base, and only when the state differs (GitHub errors on marking ready a pull
+  request that is not a draft). Classified `pull_request[N].W` (`create-pr`, which a merge
+  already touches); a new base adds `branch[*].propose-to[<base>].W`, the head being outside the
+  arguments. Retargeting to `main` is no merge: `merge_pull_request` still judges the real base.
 - **A review lives in three places at GitHub**, one tool each: the conversation is the issue's
   comments (`get_issue_comments`, the pull request's number is an issue number), the verdicts and
   summaries are the reviews (`get_pull_request_reviews`), the comments on lines are the review

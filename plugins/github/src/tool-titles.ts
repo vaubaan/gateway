@@ -30,6 +30,7 @@ export const githubToolTitles: Readonly<Record<string, string>> = {
   [TOOL.createOrUpdateFile]: 'Write a file on a branch',
   [TOOL.pushFiles]: 'Push files to a branch',
   [TOOL.createPullRequest]: 'Open a pull request',
+  [TOOL.updatePullRequest]: 'Edit a pull request or mark it ready',
   [TOOL.addIssueComment]: 'Comment on an issue or pull request',
   [TOOL.replyToPullRequestComment]: 'Reply to a pull request code comment',
   [TOOL.addLabels]: 'Add labels to an issue or pull request',
