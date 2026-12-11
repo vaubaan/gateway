@@ -7,6 +7,7 @@ import type { RiskId } from '@vaubaan/shared';
 import { describe, expect, it } from 'vitest';
 
 import { draftAccountOf, hasChanges, type MissionSnapshot } from './mission-edit';
+import type { DraftAccount } from './model';
 import {
   canonicalConfig,
   changesBetween,
@@ -76,6 +77,11 @@ const names = () => ({ service: 'acme', display_name: 'Acme main' });
 
 /** The mission as it stands now: V2. */
 const CURRENT: MissionSnapshot = snapshotOfConfig(V2, names);
+
+/** The one set of a drafted account: drafted flat, or as the set the mission still has. */
+function onlySetOf(account: DraftAccount | undefined) {
+  return account?.holdings ? account.holdings[0] : account;
+}
 
 describe('sameness', () => {
   it('ignores the order of rows and of resource ids', () => {
@@ -179,7 +185,9 @@ describe('judgeRestore', () => {
     expect(restored.dropped.permissions).toEqual([
       { account_id: 'conn-acme', risk_id: 'acme[staging].write' },
     ]);
-    expect(restored.draft.accounts[0]?.policy?.map((p) => p.risk_id)).toEqual(['acme.read']);
+    expect(onlySetOf(restored.draft.accounts[0])?.policy?.map((p) => p.risk_id)).toEqual([
+      'acme.read',
+    ]);
   });
 
   it('leaves out a resource that no longer exists, and says so', () => {
@@ -190,7 +198,7 @@ describe('judgeRestore', () => {
     expect(restored.dropped.resources).toEqual([
       { account_id: 'conn-acme', resource_id: 'res-app-staging' },
     ]);
-    const resources = restored.draft.accounts[0]?.resources;
+    const resources = onlySetOf(restored.draft.accounts[0])?.resources;
     expect(resources).toEqual({ scope: 'selected', resource_ids: [] });
   });
 

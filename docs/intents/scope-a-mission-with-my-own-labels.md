@@ -3,7 +3,7 @@ title: Scope a mission with my own labels
 status: implemented
 actors: [developer, team-lead]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-11
 ---
 
 # Scope a mission with my own labels
@@ -86,6 +86,12 @@ status: implemented
 requires: mission, account
 relieves: an-agent-that-keeps-hitting-walls
 anchors: apps/gateway/src/server/store/repositories/missions/validation.ts, apps/gateway/src/server/store/mission-reach.ts, apps/gateway/src/server/execution/mission-context.ts, apps/gateway/src/server/execution/resource-stage.ts, apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/lib/missions/preview.ts, apps/gateway/src/lib/missions/holding-split.ts, apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/tests/integration/store/missions.test.ts, apps/gateway/tests/integration/execution/pipeline.test.ts
+
+## Save an edit to a mission that already breaks a rule
+
+status: implemented
+requires: mission, account, rule
+anchors: apps/gateway/src/server/store/repositories/missions/edit.ts, apps/gateway/src/server/store/repositories/missions/validation.ts, apps/gateway/src/server/missions/store-refusals.ts, apps/gateway/src/server/missions/mission-edits.ts, apps/gateway/src/lib/missions/edit-issues.ts, apps/gateway/src/lib/missions/versions.ts, apps/gateway/tests/integration/missions/edit-broken-state.test.ts, apps/gateway/src/app/(app)/missions/new/form-state.test.ts
 
 ## Keep my missions working through the change
 

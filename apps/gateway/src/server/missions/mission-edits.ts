@@ -38,6 +38,7 @@ import { parseMissionDraft } from './draft-schema';
 import type { MissionDraft } from '../../lib/missions/model';
 import { revisionOf } from '../../lib/missions/mission-edit';
 import { gateEditBlockedBy } from './gate-edit';
+import { storeRefusalIssue } from './store-refusals';
 import type { MissionLookups } from './mission-lookups';
 
 /** The body of an edit: the edited draft and the revision it was made from. */
@@ -245,31 +246,44 @@ export class MissionEdits {
       if (ceiling) return ceiling;
     }
 
-    const written = await this.deps.store.missions.edit(mission.id, {
-      actorUserId: user.id,
-      ...(restoredFrom !== undefined ? { restoredFrom } : {}),
-      ...(viaMissionId !== undefined ? { viaMissionId } : {}),
-      unchanged: (current) => revisionOfRecord(current) === revision,
-      name: after.name,
-      expiresAt: after.expires_at,
-      accounts: after.accounts.map((c) => ({
-        accountId: c.account_id,
-        holdings: c.holdings.map((set) => ({
-          ...(set.id !== null ? { id: set.id } : {}),
-          resourceIds: [...set.resource_ids],
-          label: set.label,
-          ...(set.trust_levels && Object.keys(set.trust_levels).length > 0
-            ? { trustLevels: set.trust_levels }
-            : {}),
-          policy: set.policy.map(policyLineInputOf),
-        })),
-      })),
-      summary: (closed) => ({
-        kind: 'mission-changed',
+    let written: Awaited<ReturnType<typeof this.deps.store.missions.edit>>;
+    try {
+      written = await this.deps.store.missions.edit(mission.id, {
         actorUserId: user.id,
-        details: changeSummaryOf(changes, closed),
-      }),
-    });
+        ...(restoredFrom !== undefined ? { restoredFrom } : {}),
+        ...(viaMissionId !== undefined ? { viaMissionId } : {}),
+        unchanged: (current) => revisionOfRecord(current) === revision,
+        name: after.name,
+        expiresAt: after.expires_at,
+        accounts: after.accounts.map((c) => ({
+          accountId: c.account_id,
+          holdings: c.holdings.map((set) => ({
+            ...(set.id !== null ? { id: set.id } : {}),
+            resourceIds: [...set.resource_ids],
+            label: set.label,
+            ...(set.trust_levels && Object.keys(set.trust_levels).length > 0
+              ? { trustLevels: set.trust_levels }
+              : {}),
+            policy: set.policy.map(policyLineInputOf),
+          })),
+        })),
+        summary: (closed) => ({
+          kind: 'mission-changed',
+          actorUserId: user.id,
+          details: changeSummaryOf(changes, closed),
+        }),
+      });
+    } catch (err) {
+      // A store check the judgement passed: said to the creator, never a 500.
+      const issue = storeRefusalIssue(err, snapshot);
+      if (!issue) throw err;
+      this.deps.logger.warn('mission edit refused by the store', {
+        mission_id: mission.id,
+        error: err instanceof Error ? err.name : 'unknown',
+        code: issue.code,
+      });
+      return { ok: false, reason: 'refused', issues: [issue], changes };
+    }
     if (!written) return { ok: false, reason: 'conflict' };
     const closed = written.closedRequests.map((r) => r.id);
     const audit = auditOfChanges(snapshot, after, changes);

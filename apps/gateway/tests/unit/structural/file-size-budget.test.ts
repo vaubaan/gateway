@@ -23,7 +23,7 @@ const LINE_BUDGET = 800;
 const FILE_SIZE_BASELINE: Readonly<Record<string, number>> = {
   'apps/gateway/src/app/(app)/missions/new/mission-form.tsx': 904,
   'apps/gateway/src/app/(app)/waiting/request-view.tsx': 1049,
-  'apps/gateway/src/lib/missions/mission-edit.ts': 978,
+  'apps/gateway/src/lib/missions/mission-edit.ts': 908,
   'apps/gateway/src/lib/missions/preview.ts': 1102,
   'apps/gateway/src/server/auth/handlers.ts': 856,
   'apps/gateway/src/server/auth/local-handlers.ts': 836,

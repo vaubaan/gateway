@@ -861,7 +861,7 @@ describe('missions repository', () => {
       expect(await store.missions.edit(m.id, { ...input, unchanged: () => true })).toBeNull();
     });
 
-    it('refuses a policy the catalog does not know before it opens the transaction', async () => {
+    it('refuses a line it adds that the catalog does not know, and writes nothing', async () => {
       const m = await create();
       await expect(
         store.missions.edit(m.id, {
@@ -876,6 +876,7 @@ describe('missions repository', () => {
           summary,
         }),
       ).rejects.toThrow(UnknownRiskIdError);
+      expect((await store.missions.getById(m.id))?.policy).toEqual(m.policy);
     });
   });
 });

@@ -30,6 +30,15 @@ requires: mission
 anchors: apps/gateway/src/server/vaubaan/acts.ts, apps/gateway/src/server/vaubaan/acts.test.ts
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-bis-management-surface-the-vaubaan-plugin
 
+### Edit a mission from an agent without its cards being split again
+
+status: proposed
+requires: mission, account
+acceptance:
+
+- An edit sent with an account in the flat shape (no `holdings`) on a mission that holds that account in one card keeps that card and its counters, even when the account's rules tell its items apart: the edit's changes list no holding added or removed.
+- Such an edit of an account whose items a rule added since keeps apart saves when it moves only permissions, as the edit form's does, and the account stays refused at the call.
+
 ## Connect my accounts through an agent
 
 ### Connect an account of a service by giving its key, from an agent

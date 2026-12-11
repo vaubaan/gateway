@@ -80,10 +80,17 @@ export function resolveAccountInputs(
  * an account hold together never breaks a rule of the account (spec §0 Rule):
  * `RuleBrokenError`, with the picker's sentence, whatever the client. Returns the
  * holdings with the id of their label.
+ *
+ * `settled`: the accounts whose holdings an edit leaves exactly as stored. Their items are
+ * not looked up again and their rules not read again: what they held before the edit
+ * they hold after it, and a rule they break since (added later, an item relabelled) is
+ * refused at each call (`rule_broken`), never at the save of an edit that moves
+ * something else (intent scope-a-mission-with-my-own-labels).
  */
 export function assertAccountSelections(
   ctx: RepoContext,
   accounts: readonly ResolvedAccountInput[],
+  settled: ReadonlySet<string> = new Set(),
 ): CheckedAccountInput[] {
   if (accounts.length === 0) {
     throw new InvariantError('a mission carries at least one account');
@@ -102,6 +109,7 @@ export function assertAccountSelections(
     if (c.holdings.length === 0) {
       throw new InvariantError(`account ${c.accountId}: holds nothing`);
     }
+    const isSettled = settled.has(c.accountId);
     const seenResources = new Set<string>();
     const seenSets = new Set<string>();
     const seenLabels = new Set<string>();
@@ -121,6 +129,7 @@ export function assertAccountSelections(
           );
         }
         seenResources.add(resourceId);
+        if (isSettled) continue;
         const owner = resourceOf.get(resourceId);
         if (!owner) throw new NotFoundError('account_resource', resourceId);
         if (owner.account_id !== c.accountId) {
@@ -149,6 +158,7 @@ export function assertAccountSelections(
       seenLabels.add(label);
       return { ...set, labelId, unlabelled: false };
     });
+    if (isSettled) return { accountId: c.accountId, holdings };
     const [broken] = brokenRules(
       { labels: [...seenLabels], items },
       labelReads.labelsOf(c.accountId),

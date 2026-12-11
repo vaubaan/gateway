@@ -376,8 +376,10 @@ export function judgeRestore(
           };
         });
         const [only] = drafted;
-        // One set: drafted flat, so that it keeps the mission's one set (and its counters).
-        if (drafted.length === 1 && only) {
+        // One set: drafted flat, so that it keeps the mission's one set (and its counters),
+        // unless it names a set the mission still has: then as that set, by id, never split
+        // again by the account's rules as a flat proposal is.
+        if (drafted.length === 1 && only && only.id === undefined) {
           const { id: _id, ...fields } = only;
           return { account_id: account.account_id, ...fields };
         }

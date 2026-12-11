@@ -34,6 +34,13 @@ import type {
   HoldingPreview,
 } from './model';
 import { draftSetsOf } from './model';
+import {
+  accountOutcome,
+  accountWide,
+  countsOnKept,
+  intersects,
+  type KeptOutcome,
+} from './edit-issues';
 import { defaultResources, normalizeDraft, previewDraft, type PreviewContext } from './preview';
 
 export { describeMissionChange, missionChangeClauses } from './change-words';
@@ -432,34 +439,6 @@ export interface EditJudgement {
   readonly changes: MissionChanges;
 }
 
-/** The resource issues a creation names its resources in. */
-const RESOURCE_ISSUES = new Set(['resource-not-in-account', 'resource-stale', 'resource-self']);
-/** The issues about the lines of an account's policy. */
-const LINE_ISSUES = new Set([
-  'unknown-risk',
-  'duplicate-risk',
-  'exceeds-authority',
-  'unresolvable-label',
-  'missing-budget',
-  'invalid-budget',
-]);
-
-/** What moves on one set the edit keeps, and the set as it would be stored. */
-interface KeptOutcome {
-  readonly after: MissionSnapshotSet;
-  /** Ids and refs of what the edit adds to the reach (resource issues naming one count). */
-  readonly addedKeys: ReadonlySet<string>;
-  readonly selectionChanged: boolean;
-  /** Items named, or a label held newly. */
-  readonly reachWidens: boolean;
-  /** Lines added, or whose quota, calls or window moved: judged. */
-  readonly moving: ReadonlySet<RiskId>;
-  /** Lines added, or whose quota or rate went up. */
-  readonly linesWiden: boolean;
-  /** A line added or removed. */
-  readonly membershipChanged: boolean;
-}
-
 function rateOf(rate: { max: number; window_seconds: number }): number {
   return rate.max / rate.window_seconds;
 }
@@ -602,43 +581,6 @@ function trustLevelsOf(
     Object.entries(draft.trust_levels ?? {}).filter(([id]) => known.has(id)),
   );
   return Object.keys(levels).length > 0 ? { trust_levels: levels } : {};
-}
-
-function intersects(values: readonly string[] | undefined, set: ReadonlySet<string>): boolean {
-  return (values ?? []).some((v) => set.has(v));
-}
-
-/** Whether an issue about a kept set (or its account) binds the edit (the ADR's table). */
-function countsOnKept(issue: PreviewIssue, kept: KeptOutcome): boolean {
-  if (RESOURCE_ISSUES.has(issue.code)) return intersects(issue.resource_refs, kept.addedKeys);
-  if (LINE_ISSUES.has(issue.code)) return intersects(issue.risk_ids, kept.moving);
-  switch (issue.code) {
-    case 'no-resource-selected':
-      return kept.selectionChanged;
-    case 'account-unavailable':
-      return kept.reachWidens || kept.linesWiden;
-    case 'account-unknown':
-      return kept.reachWidens || kept.selectionChanged || kept.moving.size > 0;
-    case 'no-accepted-risk':
-      return kept.membershipChanged;
-    default:
-      return true;
-  }
-}
-
-/** The outcomes of the kept sets of one account, as one: what the account-wide issues read. */
-function accountOutcome(sets: readonly KeptOutcome[]): KeptOutcome | null {
-  const [first] = sets;
-  if (!first) return null;
-  return {
-    after: first.after,
-    addedKeys: new Set(sets.flatMap((s) => [...s.addedKeys])),
-    selectionChanged: sets.some((s) => s.selectionChanged),
-    reachWidens: sets.some((s) => s.reachWidens),
-    moving: new Set(sets.flatMap((s) => [...s.moving])),
-    linesWiden: sets.some((s) => s.linesWiden),
-    membershipChanged: sets.some((s) => s.membershipChanged),
-  };
 }
 
 /** The account a draft line names, as the preview resolves it. */
@@ -822,18 +764,6 @@ export function judgeEdit(
     after: ok ? after : before,
     changes: ok ? diffSnapshots(before, after) : diffSnapshots(before, safeAfter(before, after)),
   };
-}
-
-/** An issue about a whole account, not one of its sets. */
-function accountWide(issue: PreviewIssue): boolean {
-  return (
-    issue.code === 'account-unavailable' ||
-    issue.code === 'account-unknown' ||
-    issue.code === 'account-ambiguous' ||
-    issue.code === 'duplicate-account' ||
-    issue.code === 'holdings-overlap' ||
-    issue.code === 'holdings-mixed'
-  );
 }
 
 function previewOf(

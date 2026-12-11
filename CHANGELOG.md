@@ -9,6 +9,18 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Saving an edit of a mission that already broke a rule answered 500** (intent
+  scope-a-mission-with-my-own-labels, "Save an edit to a mission that already breaks a rule"; ADR
+  mission-editable-after-issuance, amendment 2026-12-11). A mission holding what a rule added or an
+  item relabelled since keeps apart, a permission no catalog knows any more or an item no longer
+  found could not be saved at all: "Not saved: The gateway answered 500." The gateway now checks
+  again only what the edit moves: an edit that leaves that account as it is saves, and the account
+  stays refused at each call until its creator changes it. An edit that moves it into breaking a
+  rule is refused with the rule's sentence on its card. A restore follows the same rule, and
+  neither ever answers 500 for what the mission already held.
+
 ## [2.0.0-alpha.44] - 2026-12-10
 
 ### Added

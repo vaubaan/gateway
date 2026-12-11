@@ -5,6 +5,7 @@ import type {
   MissionPolicyEntry,
   MissionPolicyLineInput,
   MissionHoldingRecord,
+  MissionRecord,
   NewEvent,
 } from '../../types.ts';
 import { nowIso, type RepoContext } from '../context.ts';
@@ -16,9 +17,60 @@ import {
   assertAccountSelections,
   resolveAccountInputs,
   validateSets,
-  type CheckedAccountInput,
   type CheckedSetInput,
+  type ResolvedAccountInput,
 } from './validation.ts';
+
+/**
+ * The accounts an edit leaves exactly as stored: the same holdings, by id, each with the
+ * same label and the same items. Pure.
+ */
+function settledAccountsOf(
+  before: MissionRecord,
+  given: readonly ResolvedAccountInput[],
+): Set<string> {
+  const settled = new Set<string>();
+  for (const c of given) {
+    const stored = before.accounts.find((b) => b.accountId === c.accountId);
+    if (!stored || stored.holdings.length !== c.holdings.length) continue;
+    const same = c.holdings.every((set) => {
+      const was = stored.holdings.find((h) => h.id === set.id);
+      if (!was || was.label !== (set.label ?? null)) return false;
+      const items = new Set(set.resourceIds);
+      return items.size === was.resourceIds.length && was.resourceIds.every((r) => items.has(r));
+    });
+    if (same) settled.add(c.accountId);
+  }
+  return settled;
+}
+
+/**
+ * The accounts of an edit with, on each holding, only the lines it adds or changes: a
+ * line stored on that holding with the same limits and gate is not checked again. Pure.
+ */
+function movingLinesOf(
+  before: MissionRecord,
+  given: readonly ResolvedAccountInput[],
+): ResolvedAccountInput[] {
+  const stored = new Map(before.policy.map((p) => [lineKey(p), p]));
+  return given.map((c) => ({
+    accountId: c.accountId,
+    holdings: c.holdings.map((set) => ({
+      ...set,
+      policy: set.policy.filter((line) => {
+        const was =
+          set.id === undefined ? undefined : stored.get(lineKey({ ...line, holdingId: set.id }));
+        return (
+          !was ||
+          was.quota !== line.quota ||
+          was.rateLimit !== line.rateLimit ||
+          was.rateWindowSeconds !== line.rateWindowSeconds ||
+          was.gate !== line.gate
+        );
+      }),
+    })),
+  }));
+}
 
 export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<MissionsRepo, 'edit'> {
   const { db } = ctx;
@@ -147,33 +199,36 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
 
   return {
     async edit(id, raw) {
-      const unchecked = resolveAccountInputs(ctx, raw.accounts, raw.policy);
-      validateSets(ctx, unchecked);
-      const resolved = assertAccountSelections(ctx, unchecked);
       const now = nowIso(ctx);
       return withImmediateTransaction(db, () => {
         const before = requireMission(id);
+        if (
+          before.creatorUserId !== raw.actorUserId ||
+          before.status === 'revoked' ||
+          !raw.unchanged(before)
+        ) {
+          return null;
+        }
         // An account given flat keeps its one stored set.
-        const input = {
-          ...raw,
-          accounts: resolved.map((c, i): CheckedAccountInput => {
-            const given = raw.accounts[i];
-            const flat = given !== undefined && !('holdings' in given);
+        const given = resolveAccountInputs(ctx, raw.accounts, raw.policy).map(
+          (c, i): ResolvedAccountInput => {
+            const line = raw.accounts[i];
+            const flat = line !== undefined && !('holdings' in line);
             const stored = before.accounts.find((b) => b.accountId === c.accountId);
             const [only] = stored?.holdings ?? [];
             const [set] = c.holdings;
             return flat && only && set && stored?.holdings.length === 1
               ? { ...c, holdings: [{ ...set, id: only.id }] }
               : c;
-          }),
+          },
+        );
+        // Only what the edit moves is checked again: the lines it adds or changes, the
+        // accounts whose holdings it changes (intent scope-a-mission-with-my-own-labels).
+        validateSets(ctx, movingLinesOf(before, given));
+        const input = {
+          ...raw,
+          accounts: assertAccountSelections(ctx, given, settledAccountsOf(before, given)),
         };
-        if (
-          before.creatorUserId !== input.actorUserId ||
-          before.status === 'revoked' ||
-          !input.unchanged(before)
-        ) {
-          return null;
-        }
         if (before.name !== input.name) renameStmt.run(input.name, id);
         if (before.expiresAt !== input.expiresAt) {
           // An end moved into the future, or removed, brings an expired mission back.

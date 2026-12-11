@@ -303,6 +303,11 @@ describe('mission screen — what stands in the way, in words', () => {
       issueSentence({ code: 'unknown-risk', message: 'As the server said.', ...at }, context),
     ).toBe('As the server said.');
   });
+
+  it('says what the store refused of a save as the gateway worded it, never a status code', () => {
+    const refused = 'The mission was not saved: account acme: the label "prod" is held twice.';
+    expect(issueSentence({ code: 'store-refused', message: refused }, context)).toBe(refused);
+  });
 });
 
 describe('mission screen — "New mission" from an account page', () => {

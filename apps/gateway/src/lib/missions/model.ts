@@ -306,6 +306,8 @@ export const PREVIEW_ISSUE_CODES = [
   'invalid-expiry',
   /** An edit after issuance asks for another period (ADR mission-editable-after-issuance). */
   'period-not-editable',
+  /** The store refused what the judgement passed, in its own words (`store-refusals.ts`). */
+  'store-refused',
 ] as const;
 export type PreviewIssueCode = (typeof PREVIEW_ISSUE_CODES)[number];
 

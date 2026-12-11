@@ -51,3 +51,21 @@ invariant.
 
 An enlargement of a live mission that nobody sees issued; an agent would authorize its own
 escalation.
+
+## Amendment 2026-12-11 — the store checks again only what an edit moves
+
+Owner decision (dogfood: an edit of "vaubaan cloud" answered 500). `judgeEdit` already kept only
+the issues about what moves, but `MissionsRepo.edit` checked the whole mission again and threw on
+anything it held from before: a rule added since or an item relabelled since
+(`RuleBrokenError`), a line no catalog knows any more, an item no longer found. Nothing caught
+it, so the creator could not save anything on that mission. Now the store checks, in the edit's
+transaction, only the lines the edit adds or changes and the accounts whose holdings it changes.
+An account left as stored keeps what it held, and what it breaks stays refused at each call
+(`rule_broken`). `judgeEdit` counts `rule-broken` only when the account's selection moves. A
+store refusal the judgement did not foresee is answered as an issue (422), never a 500
+(`store-refusals.ts`).
+
+Rejected: **refuse the whole edit while any part is broken** (the creator must first repair an
+account the edit does not touch, and gets nothing saved until then, the very lock the dogfood hit);
+**repair the broken part during the edit** (changes a mission the creator did not touch, without
+them seeing it: an edit never moves what the creator did not see).
