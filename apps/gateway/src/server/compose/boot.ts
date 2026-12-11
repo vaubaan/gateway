@@ -14,26 +14,52 @@
  */
 import { buildInfoFromEnv, ConfigError, secretValues, type LoadOptions } from '../config';
 import { publishLocalMode } from '../http/local-mode';
-import { createLogger, createRedactor, guardConsole } from '../logging';
+import {
+  createLogger,
+  createRedactor,
+  guardConsole,
+  installRequestLog,
+  logUncaughtError,
+  type FailedAt,
+  type FailedRequest,
+  type Logger,
+  type Redactor,
+} from '../logging';
 import { SlidingWindowRateLimiter } from '../rate-limit';
 import { setupMissesFile } from '../setup/misses';
 import { currentSetup, publishSetup } from '../setup/state';
 import { loadBootConfig, loadBootConfigOrSetup, localBootstrapToken } from './boot-config';
 import { getRoot, rootStarted, type RootDeps } from './root';
 
+/** The logger of the built root, or of the setup state. */
+async function frameworkLogger(): Promise<{ logger: Logger; redactor: Redactor }> {
+  const setup = currentSetup();
+  if (setup) return { logger: setup.logger, redactor: setup.redactor };
+  const root = await getRoot();
+  return { logger: root.logger, redactor: createRedactor(secretValues(root.config)) };
+}
+
 /**
  * Routes Next.js's own error printing through the redactor of the built root — or
- * of the setup state —, with error messages withheld (`logging/console-guard.ts`).
- * Called by `instrumentation.ts` after a successful boot; a failed boot has exited before.
+ * of the setup state —, with error messages withheld but the gateway's own
+ * (`logging/console-guard.ts`), and writes one line per request it serves
+ * (`logging/request-log.ts`, ADR request-lines-from-nexts-own-spans). Called by
+ * `instrumentation.ts` after a successful boot; a failed boot has exited before.
  */
 export async function guardFrameworkLogging(): Promise<void> {
-  const setup = currentSetup();
-  if (setup) {
-    guardConsole(setup.redactor);
-    return;
-  }
-  const root = await getRoot();
-  guardConsole(createRedactor(secretValues(root.config)));
+  const { logger, redactor } = await frameworkLogger();
+  guardConsole(redactor);
+  installRequestLog(logger.child({ component: 'http' }));
+}
+
+/** `onRequestError` of `instrumentation.ts`: an error no handler caught, one line. */
+export async function logRequestError(
+  error: unknown,
+  request: FailedRequest,
+  at: FailedAt,
+): Promise<void> {
+  const { logger } = await frameworkLogger();
+  logUncaughtError(logger.child({ component: 'http' }), error, request, at);
 }
 
 export interface BootIo {

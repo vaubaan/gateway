@@ -58,3 +58,20 @@ holds the credential anyway — through a notice readable once; nothing stores, 
 Every other path (refresh, a later discovery, a discovery failure recorded on the account, logs)
 keeps the status alone. The rejected "per-call redactor" stays rejected for those: a partial or
 encoded echo is acceptable only in front of the person who typed the value.
+
+## Amendment 2026-12-11 — an error the gateway words itself is logged with its message and code
+
+Owner decision (dogfood: an edit answered 500 and the log read only `mE: [message withheld]`, a
+minified class and frames, so nobody could tell which check had thrown). An error class the
+gateway writes the message of, and that never quotes a call's arguments nor a service's answer,
+extends `GatewayError` (`server/logging/gateway-error.ts`) and carries a stable `code`
+(`store.rule-broken`, `budget.invariant`, `config.invalid`…): its log line and the line of an
+error no handler caught carry the code, the message (redacted like every line) and the stack
+frames. Every other error keeps its message withheld: its class, a safe `code` when it has one
+(a Node or SQLite code), its frames. A class joins `GatewayError` only when review confirms its
+messages are the gateway's own words; a plugin's error, an upstream error, or one wrapping either
+never does.
+
+Rejected: **log every message through the redactor** (the reason this ADR exists: the redactor
+knows only the configured secrets, not a service's echo); **a per-throw "safe" flag** (rejected
+above for `UpstreamAuthError`: a class is what review and tests can hold).

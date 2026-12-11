@@ -3,6 +3,7 @@
  * message names every missing or invalid key at once (spec §4.3: "anything
  * missing makes startup fail with a message naming the variable").
  */
+import { GatewayError } from '../logging/gateway-error';
 
 export interface ConfigIssue {
   /** Dotted YAML path, e.g. `encryption.master_key`. */
@@ -12,7 +13,8 @@ export interface ConfigIssue {
   readonly message: string;
 }
 
-export class ConfigError extends Error {
+export class ConfigError extends GatewayError {
+  override readonly code: string = 'config.invalid';
   readonly issues: readonly ConfigIssue[];
 
   constructor(issues: readonly ConfigIssue[]) {

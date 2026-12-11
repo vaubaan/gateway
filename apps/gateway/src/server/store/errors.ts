@@ -3,7 +3,11 @@
  * so callers can tell a domain violation from a driver failure.
  */
 
-export class StoreError extends Error {
+import { GatewayError } from '../logging/gateway-error.ts';
+
+export class StoreError extends GatewayError {
+  override readonly code: string = 'store.error';
+
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
     this.name = new.target.name;
@@ -11,6 +15,8 @@ export class StoreError extends Error {
 }
 
 export class NotFoundError extends StoreError {
+  override readonly code = 'store.not-found';
+
   constructor(
     readonly entity: string,
     readonly id: string,
@@ -21,13 +27,17 @@ export class NotFoundError extends StoreError {
 
 /** A risk id that is not in the loaded catalog was about to be persisted. */
 export class UnknownRiskIdError extends StoreError {
+  override readonly code = 'store.unknown-risk-id';
+
   constructor(readonly riskIds: readonly string[]) {
     super(`risk ids not in the loaded catalog: ${riskIds.join(', ')}`);
   }
 }
 
 /** A write that violates a domain rule the schema or the repository enforces. */
-export class InvariantError extends StoreError {}
+export class InvariantError extends StoreError {
+  override readonly code = 'store.invariant';
+}
 
 export const TOKEN_NOT_ISSUABLE_REASONS = [
   'mission-not-active',
@@ -45,6 +55,8 @@ export type TokenNotIssuableReason = (typeof TOKEN_NOT_ISSUABLE_REASONS)[number]
  * answer each reason in its own words.
  */
 export class TokenNotIssuableError extends StoreError {
+  override readonly code = 'store.token-not-issuable';
+
   constructor(
     readonly reason: TokenNotIssuableReason,
     missionId: string,
@@ -59,6 +71,8 @@ export class TokenNotIssuableError extends StoreError {
  * The person's account already exists; the caller reads it back.
  */
 export class HostAccountTakenError extends StoreError {
+  override readonly code = 'store.host-account-taken';
+
   constructor(
     readonly service: string,
     readonly ownerUserId: string,
@@ -68,7 +82,9 @@ export class HostAccountTakenError extends StoreError {
 }
 
 /** The migration directory or the applied history is inconsistent. */
-export class MigrationError extends StoreError {}
+export class MigrationError extends StoreError {
+  override readonly code = 'store.migration';
+}
 
 /**
  * A mission was about to hold what a rule of one of its accounts keeps apart (spec §0
@@ -76,6 +92,8 @@ export class MigrationError extends StoreError {}
  * sentence.
  */
 export class RuleBrokenError extends StoreError {
+  override readonly code = 'store.rule-broken';
+
   constructor(
     readonly accountId: string,
     /** "you cannot mix preview and production". */
@@ -103,6 +121,8 @@ export type LabelRefusal = (typeof LABEL_REFUSALS)[number];
 
 /** A write on labels or rules the store refuses, with its reason. */
 export class LabelWriteError extends StoreError {
+  override readonly code = 'store.label-write';
+
   constructor(
     readonly reason: LabelRefusal,
     message: string,

@@ -17,6 +17,7 @@ minutes.
 ## Running an instance
 
 - [configuration](configuration.md) — configuration keys, crypto, the composition root.
+- [logs](logs.md) — the JSON lines on stdout and stderr: requests, uncaught errors, what is never logged.
 - [store](store.md) — the embedded SQLite store, migrations, backups.
 - [limits-and-counters](limits-and-counters.md) — ceilings on users, accounts, active missions; `GET /ops/stats`.
 - [oauth-broker-contract](oauth-broker-contract.md) — the calls between an instance and an OAuth broker.

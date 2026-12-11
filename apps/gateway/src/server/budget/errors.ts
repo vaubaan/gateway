@@ -4,8 +4,11 @@
  * thrown when an upstream invariant the pipeline guarantees does not hold, and the
  * transaction they interrupt rolls back.
  */
+import { GatewayError } from '../logging/gateway-error.ts';
 
-export class BudgetInvariantError extends Error {
+export class BudgetInvariantError extends GatewayError {
+  override readonly code = 'budget.invariant';
+
   constructor(message: string) {
     super(message);
     this.name = 'BudgetInvariantError';

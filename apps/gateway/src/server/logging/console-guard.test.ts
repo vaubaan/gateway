@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { RuleBrokenError } from '../store/errors';
+
 import { describeArgument, guardConsole } from './console-guard';
 import { createRedactor } from './redact';
 
@@ -12,6 +14,20 @@ describe('console guard: what Next.js prints goes through the redactor, error me
     expect(text).toMatch(/^Error: \[message withheld\]/);
     expect(text).toContain('at ');
     expect(text).not.toContain(SECRET);
+  });
+
+  it("says the gateway's own errors with their code and message, still redacted", () => {
+    const err = new RuleBrokenError('acct-1', 'you cannot mix api and front', ['api', 'front']);
+    const text = String(describeArgument(err));
+    expect(text).toMatch(
+      /^RuleBrokenError \[store\.rule-broken\]: account acct-1: you cannot mix api and front/,
+    );
+    const printed: string[] = [];
+    const target = { error: (...a: unknown[]) => printed.push(a.join(' ')), warn: () => 0 };
+    guardConsole(createRedactor([SECRET]), target);
+    target.error(new RuleBrokenError('acct-1', `label ${SECRET}`, []));
+    expect(printed[0]).toContain('[redacted]');
+    expect(printed[0]).not.toContain(SECRET);
   });
 
   it('keeps the digest Next.js shows to the browser', () => {

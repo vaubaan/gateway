@@ -100,6 +100,8 @@ export type OutgrownCause = 'sdk-range' | 'before-labels';
  * otherwise). Carries what the start names it by.
  */
 export class OutgrownRefusal extends ConfigError {
+  override readonly code = 'config.plugin-outgrown';
+
   constructor(
     path: string,
     message: string,

@@ -3,14 +3,16 @@
  * `console.error`, outside `createLogger`: the message of such an error can quote a
  * service's answer (and a credential the service echoed) or a configured secret.
  * `guardConsole` replaces `console.error` and `console.warn` so that what they print
- * goes through the redactor, and an `Error` argument is printed as its class and its
- * stack frames — never its message (ADR provider-error-text-stays-with-the-agent).
+ * goes through the redactor, and an `Error` argument is printed as its class, its code and
+ * its stack frames — never its message, unless the gateway wrote it (`GatewayError`; ADR
+ * provider-error-text-stays-with-the-agent, amendment 2026-12-11).
  *
  * The gateway's own logger writes to the streams directly and is not affected.
  */
 import { format } from 'node:util';
 
-import { stackFramesOf } from './error-fields';
+import { errorCodeOf, stackFramesOf } from './error-fields';
+import { isGatewayError } from './gateway-error';
 import type { Redactor } from './redact';
 
 const WITHHELD = '[message withheld]';
@@ -29,7 +31,10 @@ export function describeArgument(arg: unknown): unknown {
     .map((frame) => `\n    ${frame}`)
     .join('');
   const name = /^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/.test(arg.name) ? arg.name : 'Error';
-  return `${name}: ${WITHHELD}${typeof digest === 'string' ? ` (digest ${digest})` : ''}${frames}`;
+  const code = errorCodeOf(arg);
+  // The gateway's own words are said; anything else may quote a service (ADR amendment 2026-12-11).
+  const message = isGatewayError(arg) ? arg.message : WITHHELD;
+  return `${name}${code !== undefined ? ` [${code}]` : ''}: ${message}${typeof digest === 'string' ? ` (digest ${digest})` : ''}${frames}`;
 }
 
 /** The line a guarded method prints for these arguments. */

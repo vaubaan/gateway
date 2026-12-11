@@ -9,6 +9,18 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Added
+
+- **The gateway logs every request it answers, and why one failed** (intent
+  find-why-my-gateway-failed; ADR request-lines-from-nexts-own-spans; ADR
+  provider-error-text-stays-with-the-agent, amendment 2026-12-11). One JSON line per request on
+  stdout (`"component":"http","msg":"request"`: method, path without its query string, status,
+  duration, route), read from the spans Next.js opens; one line per error no handler caught
+  (`"msg":"request failed"`) with the error's stable `code` (`store.rule-broken`…) and its stack
+  frames. An error the gateway words itself carries its message; any other keeps it withheld, as
+  before. No header, cookie, query string or body is logged; every line is redacted. A log
+  console no longer reads only `mE: [message withheld]`.
+
 ### Fixed
 
 - **Saving an edit of a mission that already broke a rule answered 500** (intent
