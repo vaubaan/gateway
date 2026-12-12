@@ -9,6 +9,18 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Added
+
+- **A label's pattern leaves names out with `!`** (intent scope-a-mission-with-my-own-labels,
+  "Leave items out of a label by pattern"; ADR
+  a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-12). `*, !main`
+  gives the label to every branch but main, now and later; `!main` alone reads the same. The
+  editor reads it back before saving, and a mission's reach and branches made since follow it, so
+  "main never with not-main" keeps main apart from every other branch. Refused on Gmail's
+  correspondents for now. The rule editor now warns when both labels are given to the same
+  branches today (main by hand and `*`): such a rule refuses a mission naming them and lets one
+  holding either label reach them.
+
 ### Changed
 
 - **"Set every row to" on a mission's card** (intent let-my-agent-work-alone-on-a-mission, "Give

@@ -17,7 +17,7 @@
  * Browser-safe, no IO.
  */
 
-import { matchesLabelPattern, NOT_LABELLED } from '@vaubaan/shared/label-pattern';
+import { matchesLabelPattern, NOT_LABELLED, patternGlobs } from '@vaubaan/shared/label-pattern';
 
 export { NOT_LABELLED };
 
@@ -108,14 +108,34 @@ export const LABEL_IDENTIFIERS_MAX = 500;
  */
 export const QUALIFIER_LABEL_NAME_RE = /^[a-z][a-z0-9-]{0,39}$/;
 
+/** What starts a glob that leaves out what it matches (`*, !main`). */
+export const EXCLUDE_GLOB = '!';
+
+/** Whether the pattern has a glob that leaves names out (`!main`). Pure. */
+export function hasExclusion(pattern: string): boolean {
+  return patternGlobs(pattern).some((glob) => glob.startsWith(EXCLUDE_GLOB));
+}
+
 /**
  * Whether `value` matches the pattern: one glob or several separated by commas
  * (`main, release-*`), where `*` stands for any run of characters (none included) and
- * every other character for itself, case aside. The rule of `@vaubaan/shared`, which a
- * plugin's classifier reads through the SDK too. Pure.
+ * every other character for itself, case aside; a glob starting with `!` leaves out
+ * what it matches, and a pattern of such globs only starts from `*` (`!main` reads
+ * `*, !main`). Each glob is matched by the rule of `@vaubaan/shared`; the exclusion is
+ * the gateway's own, never handed to a plugin's classifier, which reads only patterns
+ * without `!` (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths,
+ * amendment 2026-12-12). Pure.
  */
 export function matchesPattern(pattern: string, value: string): boolean {
-  return matchesLabelPattern(pattern, value);
+  const globs = patternGlobs(pattern);
+  const kept = globs.filter((glob) => !glob.startsWith(EXCLUDE_GLOB));
+  const left = globs
+    .filter((glob) => glob.startsWith(EXCLUDE_GLOB))
+    .map((glob) => glob.slice(EXCLUDE_GLOB.length).trim())
+    .filter((glob) => glob !== '');
+  const included =
+    kept.length > 0 ? kept.some((glob) => matchesLabelPattern(glob, value)) : left.length > 0;
+  return included && !left.some((glob) => matchesLabelPattern(glob, value));
 }
 
 /** Whether the label is given to the item now: by hand, by discovery, or by its pattern. */

@@ -52,6 +52,29 @@ acceptance:
 - A label the permissions of a running mission name (Gmail's correspondents) is still refused
   deletion until those missions change: taking it out would rewrite their permissions.
 
+## Leave items out of a label by pattern
+
+status: implemented
+requires: account, plugin
+anchors: apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/src/server/execution/later-items.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/rule-editor.tsx, apps/gateway/src/lib/labels/labels.test.ts, apps/gateway/src/server/execution/later-items.test.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.test.ts, apps/gateway/tests/integration/accounts/label-patterns.test.ts, apps/gateway/tests/integration/execution/correspondent-labels.test.ts
+acceptance:
+
+- A label's pattern may leave names out with `!`: an item carries the label when its name matches
+  one of the pattern's globs without `!` and none with it. `*, !main` gives the label to every
+  branch but main; a pattern made only of `!` globs starts from every item, so `!main` reads the
+  same as `*, !main`.
+- The editor reads the result back before saving ("not-main = *, !main: today staging, fix/login,
+  feature/billing"), and the account page, the mission picker and a mission's reach follow it.
+- A branch created since the last discovery is reached by a held label's pattern only when its
+  name is not left out; a branch the pattern leaves out stays unlabelled, so a mission holding the
+  unlabelled items reaches it.
+- At a level whose labels the plugin itself matches (Gmail's correspondents), a pattern with `!`
+  is refused, saying it is not offered there yet.
+- A rule "main never with not-main" then keeps main apart from every other branch, now and later.
+- A rule whose two labels are both given to an item today says so before it is written ("main and
+  sbw-sofiam-masterclass are both given to main"): a mission naming that item breaks it, and one
+  holding either label reaches it anyway.
+
 ## Choose what a mission may touch, by label or by name
 
 status: implemented

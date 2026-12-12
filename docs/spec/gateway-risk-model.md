@@ -535,7 +535,7 @@ it, never silently.
   listens to a release published, like creating a published release; deleting a file is
   repaired by uploading it again from its build, under the same name and address.
 - **A branch made since the last discovery** is held when a label the mission holds matches its
-  name by pattern; otherwise the call is refused until a discovery shows it. Never on the account
+  name by pattern, a `!` glob of that pattern leaving it out (`*, !main`); otherwise the call is refused until a discovery shows it. Never on the account
   of the repository that hosts the gateway.
 - **Branch protection is a suggested label**, `protected`, given by hand to the branches GitHub
   protects at the time the owner adds it; GitHub's protection is never read as a rule.

@@ -28,6 +28,7 @@ import {
   ruleReadBack,
   ruleSides,
   ruleSuggestions,
+  sharedItems,
   type RuleSuggestionView,
   sideToday,
   type LabelLine,
@@ -235,6 +236,7 @@ function RuleEditor({
   const b = offered.find((label) => label.name === second);
   const ready = a !== undefined && b !== undefined && a.name !== b.name;
   const sides = ready ? ruleSides(a, b) : null;
+  const shared = sides ? sharedItems(sides[0], sides[1]) : [];
 
   async function save(confirm: boolean) {
     if (!a || !b) return;
@@ -294,6 +296,15 @@ function RuleEditor({
             sideToday(sides[1], levels, LABEL_WORDS.nothingYet),
           )}
         </p>
+      )}
+      {sides && shared.length > 0 && (
+        <Callout
+          tone="warn"
+          title={LABEL_WORDS.sharedTitle(sides[0].word, sides[1].word, shared)}
+          testId="rule-shared"
+        >
+          <p>{LABEL_WORDS.sharedBody(shared.length)}</p>
+        </Callout>
       )}
       {breaking && (
         <Callout

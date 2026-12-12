@@ -242,6 +242,17 @@ export function ruleSides(a: LabelLine, b: LabelLine): [LabelLine, LabelLine] {
   return a.name <= b.name ? [a, b] : [b, a];
 }
 
+/**
+ * The items both labels of a rule are given to today, by name (`main` by hand and `*`):
+ * rules compare the labels a mission holds, not the items they reach, so a mission naming
+ * one of them breaks the rule and one holding either label reaches it anyway (ADR
+ * a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-12). Pure.
+ */
+export function sharedItems(a: LabelLine, b: LabelLine): string[] {
+  const other = new Set(b.items.map((item) => item.id));
+  return a.items.filter((item) => other.has(item.id)).map((item) => item.display_name || item.ref);
+}
+
 /** The rule editor's read-back: "you cannot mix dev and stable". Pure. */
 export function ruleReadBack(names: readonly string[], labels: readonly LabelLine[]): string {
   return ruleSentence(names, labels);

@@ -41,6 +41,18 @@ describe('matchesPattern', () => {
     ['exact', 'exact', true],
     ['exact', 'exactly', false],
     ['web.(x)+', 'web.(x)+', true],
+    // A glob starting with "!" leaves out what it matches; "!" globs only start from "*".
+    ['*, !main', 'feature/x', true],
+    ['*, !main', 'main', false],
+    ['*, !main', 'MAIN', false],
+    ['!main', 'staging', true],
+    ['!main', 'main', false],
+    ['!main, !release-*', 'release-1', false],
+    ['feat*, !feat/old*', 'feat/new', true],
+    ['feat*, !feat/old*', 'feat/old-1', false],
+    ['feat*, !feat/old*', 'fix/a', false],
+    ['*, ! main', 'main', false],
+    ['!', 'main', false],
   ])('%s against %s is %s', (glob, value, expected) => {
     expect(matchesPattern(glob, value)).toBe(expected);
   });

@@ -10,6 +10,7 @@ import {
   draftReadBack,
   draftReady,
   EMPTY_DRAFT,
+  sharedItems,
   labelSuggestions,
   marksOf,
   qualifierDraftReadBack,
@@ -68,6 +69,13 @@ describe('the "+ New label" editor', () => {
     expect(draftReadBack(byName, draftMatches(ITEMS, byName, 'name'), 'nothing yet')).toBe(
       'live = d*: today docs.',
     );
+  });
+
+  it('reads back a pattern leaving names out with "!" as it will be saved', () => {
+    const draft = { ...EMPTY_DRAFT, name: 'not-web', how: 'pattern' as const, pattern: '*, !web' };
+    expect(draftMatches(ITEMS, draft, 'name').map((i) => i.name)).toEqual(['api', 'docs']);
+    const only = { ...draft, pattern: '!web' };
+    expect(draftMatches(ITEMS, only, 'name').map((i) => i.name)).toEqual(['api', 'docs']);
   });
 });
 
@@ -232,5 +240,28 @@ describe('what the plugin suggests, shown until the owner has it', () => {
 
   it('is gone once the account has the rule, whatever its order', () => {
     expect(ruleSuggestions(suggestions, labels, [{ labels: ['prod', 'preview'] }])).toHaveLength(1);
+  });
+});
+
+describe('a rule over two labels given to the same items', () => {
+  const line = (name: string, ids: readonly string[]) => ({
+    id: name,
+    name,
+    word: name,
+    level: 'branch',
+    kind: 'user' as const,
+    read_from: null,
+    pattern: null,
+    by_hand: [],
+    items: ITEMS.filter((item) => ids.includes(item.id)).map((item) => ({
+      id: item.id,
+      ref: item.ref,
+      display_name: item.name,
+    })),
+  });
+
+  it('names the items both are given to today, none when they are apart', () => {
+    expect(sharedItems(line('main', ['1']), line('all', ['1', '2', '3']))).toEqual(['web']);
+    expect(sharedItems(line('main', ['1']), line('not-main', ['2', '3']))).toEqual([]);
   });
 });

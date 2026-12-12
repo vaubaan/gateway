@@ -72,7 +72,8 @@ export const LABEL_WORDS = {
   byPattern: (one: string): string => `To every ${one} matching a pattern`,
   byHand: (other: string): string => `By hand, to the ${other} I tick`,
   pattern: 'Pattern',
-  patternShape: '* stands for any run of characters',
+  patternShape:
+    '* stands for any run of characters; separate several patterns with commas; ! leaves out what it matches (*, !main)',
   /** At a level whose items are never listed (Gmail's correspondents). */
   patternsShape: '* stands for any run of characters; separate several patterns with commas',
   /** "By hand, to the correspondents I write" */
@@ -127,6 +128,11 @@ export const LABEL_WORDS = {
   /** "Today: web on one side, api on the other." */
   todaySides: (one: string, other: string): string =>
     `Today: ${one} on one side, ${other} on the other.`,
+  /** Both labels of a rule given to the same items today: the rule cannot keep them apart. */
+  sharedTitle: (a: string, b: string, items: readonly string[]): string =>
+    `${a} and ${b} are both given to ${items.join(', ')}`,
+  sharedBody: (n: number): string =>
+    `A mission naming ${n === 1 ? 'it' : 'them'} breaks this rule, and one holding either label reaches ${n === 1 ? 'it' : 'them'} anyway. Leave ${n === 1 ? 'it' : 'them'} out of one label first, by hand or with "!" in its pattern (*, !main).`,
   /** The answer of a rule that running missions break. */
   breaksTitle: (n: number): string =>
     `${formatNumber(n)} ${n === 1 ? 'mission holds' : 'missions hold'} both today`,

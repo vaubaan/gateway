@@ -98,6 +98,12 @@ describe('reachesLater', () => {
     expect(reachesLater({ glob: 'acme/web:*', on: 'identifier' })(item)).toBe(true);
     expect(reachesLater({ glob: 'main', on: 'name' })(item)).toBe(false);
   });
+
+  it('leaves out a branch a "!" glob names', () => {
+    const notMain = reachesLater({ glob: '*, !main', on: 'name' });
+    expect(notMain({ ref: 'acme/web:feat/x', ident: 'feat/x' })).toBe(true);
+    expect(notMain({ ref: 'acme/web:main', ident: 'main' })).toBe(false);
+  });
 });
 
 describe('qualifiedReading — a holding of the unlabelled items, later', () => {
@@ -126,6 +132,15 @@ describe('qualifiedReading — a holding of the unlabelled items, later', () => 
     expect(
       readWith('github.repo[acme/web].branch[feat/x].W', [{ glob: 'release-*', on: 'name' }]),
     ).toEqual({ kind: 'named', resource: null });
+  });
+
+  it('reaches a branch made since that a pattern label leaves out with "!": it is unlabelled', () => {
+    expect(
+      readWith('github.repo[acme/web].branch[hotfix].W', [{ glob: '*, !hotfix', on: 'name' }]),
+    ).toEqual({ kind: 'named', resource: null });
+    expect(
+      readWith('github.repo[acme/web].branch[feat/x].W', [{ glob: '*, !hotfix', on: 'name' }]),
+    ).toMatchObject({ kind: 'foreign' });
   });
 
   it('refuses one a pattern label of the owner matches: it is labelled', () => {

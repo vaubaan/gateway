@@ -183,3 +183,27 @@ that person's act. A label a running mission's permissions name (Gmail) is still
 it out would rewrite permissions, not narrow a reach. Rejected: the former refusal ("change the
 mission before deleting the label"), which left the owner editing every mission, someone else's
 included, before a label could go.
+
+## Amendment 2026-12-12: a pattern leaves names out with `!`
+
+Owner decision (P549): "every branch except main" is a label whose pattern leaves main out,
+`*, !main`. An item carries the label when its name matches a glob without `!` and none with it;
+a pattern of `!` globs only starts from `*`. The gateway reads it wherever it matches a pattern
+itself: the labels an item carries, the editor's read-back, a mission's reach, and a branch made
+since the last discovery (`matchesPattern` of `lib/labels`). The shared matcher of
+`@vaubaan/shared`, which the SDK hands to a plugin's classifier, is left as it is: at a level
+whose labels qualify permissions (Gmail's correspondents) a pattern with `!` is refused, so no SDK
+release and no plugin rebuild are needed; offering it there means a new SDK minor and the
+plugins rebuilt on it.
+
+A rule compares the labels a mission holds, not the items they reach: over two labels both given
+to an item today (`main` by hand and `*`), it refuses a mission naming that item and lets one
+holding either label reach it. The rule editor says so before such a rule is written.
+
+Rejected: a rule naming the unlabelled items ("main never with unlabelled branches"), which
+needed a new kind of rule and keeps main apart only while no other label exists; an "except" list
+by hand on a pattern label, which cannot leave out a branch not made yet; a label meaning "every
+item without label L", a second notion beside the unlabelled items; a negation on the rule's
+side, which rules over held names cannot read. A pattern with `!` gives every other item a label
+of the owner's, so those items leave the unlabelled items a card holds by default: the owner's
+choice, read back before saving.

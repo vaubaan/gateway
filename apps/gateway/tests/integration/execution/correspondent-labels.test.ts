@@ -345,4 +345,14 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
       }),
     ).rejects.toThrow(/is not one identifier/);
   });
+
+  it('refuses a pattern leaving names out with "!": the classifier matches it, not the gateway', async () => {
+    const labels = instance.root.accounts.service.labels;
+    await expect(
+      labels.createLabel(owner, post.id, { name: 'others', level: LEVEL, pattern: '*, !*@x.com' }),
+    ).rejects.toThrow(/leaving names out with "!" is not offered/);
+    await expect(
+      labels.updateLabel(owner, post.id, partners, { pattern: '*@vendor.com, !boss@vendor.com' }),
+    ).rejects.toThrow(/leaving names out with "!" is not offered/);
+  });
 });

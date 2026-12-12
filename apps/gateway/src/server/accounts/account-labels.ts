@@ -16,10 +16,13 @@
  */
 import type { PathsDeclaration, PathSuggestion } from '@vaubaan/plugin-sdk';
 
+import { patternGlobs } from '@vaubaan/shared/label-pattern';
 import { parseRiskId } from '@vaubaan/shared/risk-id';
 
 import {
   brokenRules,
+  EXCLUDE_GLOB,
+  hasExclusion,
   LABEL_IDENTIFIERS_MAX,
   LABEL_NAME_RE,
   LABEL_PATTERN_MAX,
@@ -692,6 +695,17 @@ export class AccountLabels {
       throw invalid(
         `a pattern is at most ${LABEL_PATTERN_MAX} characters, without control characters`,
       );
+    }
+    if (hasExclusion(glob)) {
+      if (where.qualifies === true) {
+        throw invalid(
+          `leaving names out with "!" is not offered for a ${where.level} yet: list what the label is given to instead`,
+        );
+      }
+      const empty = patternGlobs(glob).some(
+        (g) => g.startsWith(EXCLUDE_GLOB) && g.slice(EXCLUDE_GLOB.length).trim() === '',
+      );
+      if (empty) throw invalid('a "!" names what it leaves out: "*, !main"');
     }
     return { glob, on: where.pattern.on };
   }
