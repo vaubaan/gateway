@@ -11,14 +11,24 @@
  * label and "not labelled: anyone else". Nothing is chosen in advance. The server checks everything again
  * (`AccountLabels.createLabel`).
  */
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import type { PathLevel, PathSuggestion, ServiceWord, UserLabelLevel } from '@vaubaan/plugin-sdk';
 
-import { Button, Checkbox, Field, Input, LabelTag, Radio, Textarea } from '@/components/ui';
+import {
+  Button,
+  Callout,
+  Checkbox,
+  Field,
+  Input,
+  LabelTag,
+  Radio,
+  Textarea,
+} from '@/components/ui';
 import { deleteJson, useAction } from '@/lib/http/post-json';
-import { ACTIONS, LABEL_WORDS } from '@/lib/vocabulary';
+import { ACTIONS, LABEL_WORDS, ROUTES } from '@/lib/vocabulary';
 
 import {
   draftMatches,
@@ -38,6 +48,33 @@ import {
   type LabelLine,
 } from './labels-model';
 import styles from './labels.styles';
+
+/** A mission a label's deletion would change, as the server lists it (409 `label-held`). */
+interface HeldBy {
+  readonly id: string;
+  readonly name: string;
+  readonly reaches_nothing: boolean;
+}
+
+/** The label the owner asked to delete while missions hold it, with those missions. */
+interface PendingDelete {
+  readonly label: LabelLine;
+  readonly missions: readonly HeldBy[];
+}
+
+function heldByOf(body: unknown): HeldBy[] | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const { error, missions } = body as { error?: unknown; missions?: unknown };
+  if (error !== 'label-held' || !Array.isArray(missions)) return null;
+  return missions.filter(
+    (m): m is HeldBy =>
+      typeof m === 'object' &&
+      m !== null &&
+      typeof (m as { id?: unknown }).id === 'string' &&
+      typeof (m as { name?: unknown }).name === 'string' &&
+      typeof (m as { reaches_nothing?: unknown }).reaches_nothing === 'boolean',
+  );
+}
 
 export function LabelsPanel({
   labelsUrl,
@@ -65,6 +102,7 @@ export function LabelsPanel({
   // `null`: closed; a draft: open, empty or filled from a suggestion given by hand.
   const [editing, setEditing] = useState<LabelDraft | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingDelete | null>(null);
   const suggest = useAction();
   const fromService = labels.filter((label) => label.kind === 'service');
   const own = labels.filter((label) => label.kind === 'user');
@@ -86,11 +124,19 @@ export function LabelsPanel({
     if (answer.ok) router.refresh();
   }
 
-  async function remove(label: LabelLine) {
+  // A label missions hold is deleted only once the owner saw which missions it leaves.
+  async function remove(label: LabelLine, confirm = false) {
     setError(null);
-    const answer = await deleteJson(`${labelsUrl}/${encodeURIComponent(label.id)}`);
-    if (!answer.ok) setError(answer.message);
-    else router.refresh();
+    const url = `${labelsUrl}/${encodeURIComponent(label.id)}${confirm ? '?confirm=true' : ''}`;
+    const answer = await deleteJson(url);
+    if (answer.ok) {
+      setPending(null);
+      router.refresh();
+      return;
+    }
+    const missions = heldByOf(answer.body);
+    if (missions && !confirm) setPending({ label, missions });
+    else setError(answer.message);
   }
 
   return (
@@ -156,6 +202,40 @@ export function LabelsPanel({
               </li>
             ))}
           </ul>
+        )}
+        {pending && (
+          <Callout
+            tone="warn"
+            title={LABEL_WORDS.heldTitle(pending.label.name, pending.missions.length)}
+            testId="label-held"
+          >
+            <ul className={styles.list}>
+              {pending.missions.map((mission) => (
+                <li key={mission.id}>
+                  <Link href={`${ROUTES.missions}/${encodeURIComponent(mission.id)}`}>
+                    {mission.name}
+                  </Link>
+                  {mission.reaches_nothing && (
+                    <span className={styles.quiet}> {LABEL_WORDS.reachesNothing}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <p>{LABEL_WORDS.heldBody(noun.other)}</p>
+            <div className={styles.actions}>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => void remove(pending.label, true)}
+              >
+                {LABEL_WORDS.heldDelete}
+              </Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setPending(null)}>
+                {ACTIONS.cancel}
+              </Button>
+            </div>
+          </Callout>
         )}
         {(error ?? suggest.error) && (
           <p role="alert" className={styles.error}>

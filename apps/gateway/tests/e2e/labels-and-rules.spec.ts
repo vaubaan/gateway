@@ -11,6 +11,7 @@
  *   today's matches;
  * - a new rule that this mission breaks lists it and asks; written anyway, the picker
  *   greys what it excludes, with the rule in plain words;
+ * - deleting a label the mission holds lists the mission first, then takes it out of it;
  * - a new connection lands on the connect flow's two steps, the labels then the rules,
  *   nothing set in advance and no counter of steps; the labels step offers the branches
  *   GitHub protects as a suggested label, added only on "Add".
@@ -157,6 +158,19 @@ test('label an account, pick a mission by label, keep two labels apart, connect 
   );
   await step.getByRole('button', { name: 'Back' }).click();
   await page.keyboard.press('Escape');
+
+  // ── Deleting a label the mission holds: listed first, then taken out of it ─
+  await page.goto(`/accounts/${accountId}/labels`);
+  await page.getByTestId('label-dev').getByRole('button', { name: 'Remove dev' }).click();
+  const held = page.getByTestId('label-held');
+  await expect(held).toContainText('1 mission holds dev');
+  await expect(held).toContainText('Hedwige’s stable and dev');
+  // Its stable card still reaches main: the mission does not reach nothing.
+  await expect(held).not.toContainText('then reaches nothing on this account');
+  await expect(page.getByTestId('label-dev')).toHaveCount(1);
+  await held.getByRole('button', { name: 'Delete it and take it out of them' }).click();
+  await expect(page.getByTestId('label-dev')).toHaveCount(0);
+  await expect(page.getByTestId('rule')).toHaveCount(0);
 
   // ── A new connection: the labels, then the rules ─────────────────────────
   await page.goto('/accounts/new/github');

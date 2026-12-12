@@ -159,6 +159,8 @@ export const CARD_WORDS = {
     everyItem = false,
   ): string => `${everyItemsPhrase(word, noun, everyItem)}, now and later`,
   noneToday: 'none today',
+  /** A card left with nothing to hold (its label deleted). */
+  holdsNothing: (other: string): string => `holds no ${other}: choose ${other} or a label`,
   /** A card naming only items the service no longer lists. */
   onlyGone: (other: string): string =>
     `holds only ${other} no longer found: choose ${other} or a label`,

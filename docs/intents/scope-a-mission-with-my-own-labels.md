@@ -33,6 +33,25 @@ requires: account, plugin
 relieves: a-mission-on-production-i-know-nothing-about
 anchors: apps/gateway/src/app/(app)/accounts/[id]/labels/page.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/rule-editor.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.ts, apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.test.ts, apps/gateway/tests/integration/accounts/token-connect.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 
+## Delete a label the missions hold
+
+status: implemented
+requires: account, mission
+anchors: apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/src/server/accounts/label-handlers.ts, apps/gateway/src/server/store/repositories/labels.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/label-editor.tsx, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/tests/integration/accounts/label-delete.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
+acceptance:
+
+- Deleting a label of mine that running missions hold is never refused for that: the delete first
+  names each mission it changes, and which of them then reach nothing on the account; once I
+  confirm, the label is taken out of those missions and deleted.
+- A card that held the label and named items keeps reaching those items; a card that held only
+  the label keeps its permissions and reaches nothing on the account, and reads "holds no branch:
+  choose branches or a label" until its mission is edited.
+- Each mission changed gets a new version, written as an edit by the person who deleted the
+  label; the audit of the deletion names the missions it changed. The rules naming the label go
+  with it, as before.
+- A label the permissions of a running mission name (Gmail's correspondents) is still refused
+  deletion until those missions change: taking it out would rewrite their permissions.
+
 ## Choose what a mission may touch, by label or by name
 
 status: implemented

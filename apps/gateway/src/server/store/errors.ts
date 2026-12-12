@@ -112,8 +112,6 @@ export const LABEL_REFUSALS = [
   'unknown-label',
   /** A service label: its plugin gives it, the owner cannot change or delete it. */
   'service-label',
-  /** A mission holds the label: change the mission first. */
-  'label-held',
   /** An item given by hand is not one of the account's. */
   'unknown-item',
 ] as const;

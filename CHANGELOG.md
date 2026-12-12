@@ -9,6 +9,19 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Changed
+
+- **Deleting a label that missions hold takes it out of them** (intent
+  scope-a-mission-with-my-own-labels, "Delete a label the missions hold"; ADR
+  a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-12). It was
+  refused with "a mission holds … change the mission before deleting the label". The labels page
+  now lists the missions first, saying which of them then reach nothing on the account, and
+  "Delete it and take it out of them" deletes the label and its rules. A card that also named
+  branches keeps them; one that held only the label keeps its permissions and reads "holds no
+  branch: choose branches or a label" until its mission is edited. Each mission changed gets a
+  version, an edit by the person who deleted the label. A label Gmail permissions name is still
+  refused until those missions change.
+
 ## [2.0.0-alpha.45] - 2026-12-12
 
 ### Added

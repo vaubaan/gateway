@@ -133,6 +133,13 @@ export const LABEL_WORDS = {
   breaksBody:
     'Nothing is changed in them. Once the rule is written, each of their calls on this account is refused until the mission is changed.',
   breaksKeep: 'Add the rule anyway',
+  // ── Deleting a label missions hold ─────────────────────────────────────────
+  heldTitle: (name: string, n: number): string =>
+    `${formatNumber(n)} ${n === 1 ? 'mission holds' : 'missions hold'} ${name}`,
+  heldBody: (noun: string): string =>
+    `Deleting it takes it out of them. A card that also names ${noun} keeps them; one that held only this label keeps its permissions and reaches nothing here until its mission is edited.`,
+  reachesNothing: 'then reaches nothing on this account',
+  heldDelete: 'Delete it and take it out of them',
   // ── The mission picker ─────────────────────────────────────────────────────
   /** "Which branches may the agent touch?" */
   whichItems: (other: string): string => `Which ${other} may the agent touch?`,

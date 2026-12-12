@@ -163,9 +163,18 @@ export function createLabelHandlers(deps: LabelHandlerDeps): LabelHandlers {
     async deleteLabel(request, accountId, labelId) {
       const actor = await writer(request);
       if (actor instanceof Response) return actor;
+      const confirm = new URL(request.url).searchParams.get('confirm') === 'true';
       return answer(async () => {
-        await labels().deleteLabel(actor, accountId, labelId);
-        return json(200, { deleted: labelId });
+        const outcome = await labels().deleteLabel(actor, accountId, labelId, confirm);
+        if (outcome.kind === 'deleted') {
+          return json(200, { deleted: labelId, missions: outcome.missions });
+        }
+        return json(409, {
+          error: 'label-held',
+          message:
+            'Missions hold this label: deleting it takes it out of them, and those holding nothing else then reach nothing on this account. Send again with ?confirm=true to delete it.',
+          missions: outcome.missions,
+        });
       });
     },
 

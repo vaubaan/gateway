@@ -170,3 +170,16 @@ mailbox could not apply to recipients it does not list; keeping the plugin's bui
 permissions of a running mission name cannot be renamed or deleted until the mission changes.
 Migration 0051 turns the zone lists into the labels `internal` and `partners` and rewrites the
 missions' lines on them.
+
+## Amendment 2026-12-12: a deleted label leaves the missions that hold it
+
+Owner decision ("tant pis pour la mission"): deleting a label takes it out of the missions that
+hold it, once the owner confirmed with those missions listed. A holding that also named items
+keeps them; one that held only the label stays, with its permissions, and reaches nothing on the
+account until its mission is edited, rather than going (an account of a mission carries at least
+one holding, and its permissions are what the creator would restore). Each mission changed gets a
+version written as an `edit` by the person who deleted the label: no new cause, the deletion is
+that person's act. A label a running mission's permissions name (Gmail) is still refused: taking
+it out would rewrite permissions, not narrow a reach. Rejected: the former refusal ("change the
+mission before deleting the label"), which left the owner editing every mission, someone else's
+included, before a label could go.

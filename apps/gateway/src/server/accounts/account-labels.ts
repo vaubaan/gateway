@@ -134,6 +134,19 @@ export type RuleOutcome =
       readonly missions: readonly MissionRef[];
     };
 
+/** A mission a label's deletion changes: whether it then reaches nothing on the account. */
+export interface ReleasedMission extends MissionRef {
+  readonly reaches_nothing: boolean;
+}
+
+/**
+ * A label deleted, with the missions it was taken out of, or not deleted because missions
+ * hold it and the owner did not confirm.
+ */
+export type LabelDeleteOutcome =
+  | { readonly kind: 'deleted'; readonly missions: readonly ReleasedMission[] }
+  | { readonly kind: 'held'; readonly missions: readonly ReleasedMission[] };
+
 /** The service labels a plugin declares, as the store creates them. Pure. */
 export function declaredServiceLabels(paths: PathsDeclaration | null): DeclaredServiceLabel[] {
   return (paths?.serviceLabels ?? []).map((label) => ({
@@ -294,13 +307,61 @@ export class AccountLabels {
     return this.labelView(account, labelId);
   }
 
-  async deleteLabel(actor: Actor, accountId: string, labelId: string): Promise<void> {
+  /**
+   * Deletes a user label. When missions hold it, nothing is deleted unless `confirm`: the
+   * answer lists them, each saying whether it then reaches nothing on the account; once
+   * confirmed the label is taken out of them and deleted (ADR
+   * a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-12).
+   * A label a running mission's permissions name is still refused.
+   */
+  async deleteLabel(
+    actor: Actor,
+    accountId: string,
+    labelId: string,
+    confirm = false,
+  ): Promise<LabelDeleteOutcome> {
     const account = await this.requireWritable(actor, accountId);
     const before = await this.deps.store.labels.getLabel(account.id, labelId);
     if (!before) throw new ConnectError('not-found');
     await this.refuseWhileNamed(account, before, 'delete');
-    await this.write(() => this.deps.store.labels.deleteUserLabel(account.id, labelId));
-    await this.auditLabel(actor, account, before, null);
+    const missions = await this.missionsReleased(account, labelId);
+    if (missions.length > 0 && !confirm) return { kind: 'held', missions };
+    await this.write(() =>
+      this.deps.store.labels.deleteUserLabel(account.id, labelId, actor.user.id),
+    );
+    await this.auditLabel(
+      actor,
+      account,
+      before,
+      null,
+      missions.map((m) => m.id),
+    );
+    return { kind: 'deleted', missions };
+  }
+
+  /**
+   * The missions holding the label, each saying whether, the label taken out, its
+   * holdings on the account still hold a label, the unlabelled items or a named item.
+   */
+  private async missionsReleased(
+    account: AccountRecord,
+    labelId: string,
+  ): Promise<ReleasedMission[]> {
+    const holders = await this.deps.store.labels.holdersOf(labelId);
+    const released: ReleasedMission[] = [];
+    for (const missionId of new Set(holders.map((h) => h.missionId))) {
+      const mission = await this.deps.store.missions.getById(missionId);
+      if (!mission) continue;
+      const taken = new Set(
+        holders.filter((h) => h.missionId === missionId).map((h) => h.holdingId),
+      );
+      const holdings = mission.accounts.find((c) => c.accountId === account.id)?.holdings ?? [];
+      const reachesSomething = holdings.some(
+        (h) => h.resourceIds.length > 0 || (h.label !== null && !taken.has(h.id)),
+      );
+      released.push({ id: mission.id, name: mission.name, reaches_nothing: !reachesSomething });
+    }
+    return released;
   }
 
   /**
@@ -561,8 +622,10 @@ export class AccountLabels {
     if (!this.qualifies(account, label.level)) return;
     const naming = await this.missionsNaming(account, label.name);
     if (naming.length === 0) return;
+    const missions = naming.map((m) => `"${m.name}"`).join(', ');
+    const those = naming.length === 1 ? 'that mission' : 'those missions';
     throw invalid(
-      `the permissions of ${naming.map((m) => `"${m.name}"`).join(', ')} are written with "${label.name}": change ${naming.length === 1 ? 'that mission' : 'those missions'} before you ${what} the label`,
+      `the permissions of ${missions} are written with "${label.name}": to ${what} the label would rewrite what ${those} may do, not only what ${naming.length === 1 ? 'it reaches' : 'they reach'}. Edit ${those} to drop the permissions on "${label.name}" first, then ${what} the label.`,
     );
   }
 
@@ -652,6 +715,7 @@ export class AccountLabels {
     account: AccountRecord,
     before: AccountLabelRecord | null,
     after: AccountLabelRecord | null,
+    missionsChanged: readonly string[] = [],
   ): Promise<void> {
     const view = (label: AccountLabelRecord | null) =>
       label === null
@@ -664,7 +728,10 @@ export class AccountLabels {
       act: 'account-label-changed',
       object: { type: 'account', id: account.id },
       before: { label: view(before) },
-      after: { label: view(after) },
+      after: {
+        label: view(after),
+        ...(missionsChanged.length > 0 ? { missions_changed: missionsChanged } : {}),
+      },
     });
   }
 }

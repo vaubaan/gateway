@@ -22,6 +22,7 @@ import { withImmediateTransaction, type StoreDb } from '../db.ts';
 import { LabelWriteError, NotFoundError } from '../errors.ts';
 import type { AccountLabelRecord, AccountRuleRecord, Iso } from '../types.ts';
 import { isUniqueViolation, nowIso, parseEnum, placeholders, type RepoContext } from './context.ts';
+import { createVersionPrimitives } from './mission-versions.ts';
 
 interface LabelRow {
   id: string;
@@ -191,10 +192,18 @@ export interface LabelsRepo extends LabelReads {
     change: UserLabelChange,
   ): Promise<AccountLabelRecord>;
   /**
-   * Deletes a user label and the rules that name it. `LabelWriteError` `unknown-label`,
-   * `service-label`, or `label-held` while a mission holds it.
+   * Deletes a user label and the rules that name it, taking it out of every holding that
+   * holds it (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment
+   * 2026-12-12): a holding keeps its named items and its permissions, and one that held
+   * only the label reaches nothing until its mission is edited. Each mission changed gets
+   * a version, an `edit` by `byUserId`. Returns the ids of those missions.
+   * `LabelWriteError` `unknown-label` or `service-label`.
    */
-  deleteUserLabel(accountId: string, labelId: string): Promise<void>;
+  deleteUserLabel(
+    accountId: string,
+    labelId: string,
+    byUserId: string,
+  ): Promise<{ readonly missionIds: readonly string[] }>;
   /** The missions holding the label now and later, by holding. */
   holdersOf(labelId: string): Promise<LabelHolder[]>;
   /** A rule over these labels of the account (two or more). `unknown-label` otherwise. */
@@ -245,6 +254,10 @@ export function createLabelsRepo(ctx: RepoContext): LabelsRepo {
     'INSERT OR IGNORE INTO account_label_items (label_id, resource_id) VALUES (?, ?)',
   );
   const deleteLabel = db.prepare<[string]>('DELETE FROM account_labels WHERE id = ?');
+  const releaseHoldings = db.prepare<[string]>(
+    'UPDATE mission_holdings SET label_id = NULL WHERE label_id = ?',
+  );
+  const versions = createVersionPrimitives(ctx);
   const holders = db.prepare<[string], { mission_id: string; id: string }>(
     'SELECT mission_id, id FROM mission_holdings WHERE label_id = ? ORDER BY mission_id, position',
   );
@@ -387,19 +400,24 @@ export function createLabelsRepo(ctx: RepoContext): LabelsRepo {
       return readLabel(accountId, labelId);
     },
 
-    async deleteUserLabel(accountId, labelId) {
-      withImmediateTransaction(db, () => {
-        const row = requireUserLabel(accountId, labelId);
-        if (holders.all(labelId).length > 0) {
-          throw new LabelWriteError(
-            'label-held',
-            `a mission holds "${row.name}": change the mission before deleting the label`,
-          );
-        }
+    async deleteUserLabel(accountId, labelId, byUserId) {
+      return withImmediateTransaction(db, () => {
+        requireUserLabel(accountId, labelId);
+        const missionIds = [...new Set(holders.all(labelId).map((row) => row.mission_id))];
+        releaseHoldings.run(labelId);
         for (const { rule_id: ruleId } of rulesNaming.all(labelId)) {
           deleteRuleStmt.run(accountId, ruleId);
         }
         deleteLabel.run(labelId);
+        const now = nowIso(ctx);
+        for (const missionId of missionIds) {
+          versions.recordSync(
+            missionId,
+            { cause: 'edit', author: { kind: 'person', userId: byUserId } },
+            now,
+          );
+        }
+        return { missionIds };
       });
     },
 

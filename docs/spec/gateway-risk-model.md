@@ -324,6 +324,11 @@ What a creator ticks per account, in the connector's words
   no longer is. Nothing is written into the mission when an item appears or is relabelled. A named
   item stays covered whatever its labels. An item given a user label leaves the unlabelled items
   from the next call; the label's dialog says first how many missions it leaves.
+- **A label deleted** is taken out of the missions holding it, after its owner confirmed with the
+  list of those missions in front of them: a card that also named items keeps them, a card that
+  held only the label keeps its permissions and reaches nothing on the account until its mission
+  is edited. Each mission changed gets a version, an edit by the person who deleted the label. A
+  label a mission's permissions name (§7.5) is still refused deletion.
 - **Rules.** A mission never holds two labels a rule of the account keeps apart. Saving one that
   does is refused by the server, whatever the client, with the sentence the picker shows ("you
   cannot mix preview and production"). At each call, a mission whose holdings now break a rule (an

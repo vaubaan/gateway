@@ -175,7 +175,8 @@ describe('push', () => {
     });
     const { store } = rig.root;
     for (const label of store.labels.labelsOf(account.id)) {
-      if (label.kind === 'user') await store.labels.deleteUserLabel(account.id, label.id);
+      if (label.kind === 'user')
+        await store.labels.deleteUserLabel(account.id, label.id, rig.ada.id);
     }
     await store.labels.createUserLabel({
       accountId: account.id,

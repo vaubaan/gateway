@@ -119,7 +119,9 @@ export function holdingLine(
     return CARD_WORDS.onlyGone(noun.other);
   }
   if (card.label === null) {
-    if (named.length === 0) return accountItself ? CARD_WORDS.accountItself : nounCount(0, noun);
+    if (named.length === 0) {
+      return accountItself ? CARD_WORDS.accountItself : CARD_WORDS.holdsNothing(noun.other);
+    }
     return `${nounCount(named.length, noun)}: ${listed(named.map(resourceName), 3)}`;
   }
   const held = isUnlabelled(card.label)

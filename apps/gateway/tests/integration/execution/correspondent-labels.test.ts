@@ -318,10 +318,10 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
     await issue([line('post[partners].send-to')]);
     const labels = instance.root.accounts.service.labels;
     await expect(labels.updateLabel(owner, post.id, partners, { name: 'vendors' })).rejects.toThrow(
-      /written with "partners": change that mission before you rename the label/,
+      /written with "partners": to rename the label would rewrite what that mission may do, not only what it reaches\. Edit that mission to drop the permissions on "partners" first, then rename the label\./,
     );
     await expect(labels.deleteLabel(owner, post.id, partners)).rejects.toThrow(
-      /change that mission before you delete the label/,
+      /Edit that mission to drop the permissions on "partners" first, then delete the label\./,
     );
     // Its pattern and its list may change: the permissions keep their meaning.
     await expect(
