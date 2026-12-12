@@ -43,6 +43,13 @@ export const brevoDataModel: DataModel = {
           description: 'Synthetic: emitted by a batch send only; its one value is batch.',
         },
         {
+          name: 'template',
+          parent: 'domain',
+          cardinalities: ['one', 'unbounded'],
+          description:
+            "A transactional email template, under the domain of its sender's address; written and read, never sent by the plugin.",
+        },
+        {
           name: 'list',
           parent: null,
           cardinalities: ['one', 'bounded'],

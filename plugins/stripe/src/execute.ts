@@ -46,7 +46,11 @@ import {
   type UpstreamIo,
 } from '@vaubaan/plugin-sdk';
 
-import { DECLARED_ARGUMENTS, undeclaredStripeArgument } from './classify.ts';
+import {
+  DECLARED_ARGUMENTS,
+  malformedStripeArgument,
+  undeclaredStripeArgument,
+} from './classify.ts';
 import { SERVICE_ID, STRIPE_API_BASE, TOOL } from './identity.ts';
 import {
   KEY_FIELD_BY_MODE,
@@ -106,13 +110,19 @@ const ROUTES: Readonly<Record<string, Route>> = {
   [TOOL.listPaymentIntents]: { method: 'GET', path: () => '/payment_intents' },
   [TOOL.getBalance]: { method: 'GET', path: () => '/balance', forward: false },
   [TOOL.listEvents]: { method: 'GET', path: () => '/events' },
+  [TOOL.listCoupons]: { method: 'GET', path: () => '/coupons' },
+  [TOOL.retrieveCoupon]: { method: 'GET', ...byId('coupons'), forward: false },
+  [TOOL.listPromotionCodes]: { method: 'GET', path: () => '/promotion_codes' },
+  [TOOL.listWebhookEndpoints]: { method: 'GET', path: () => '/webhook_endpoints' },
   // writes — catalog
   [TOOL.createProduct]: { method: 'POST', path: () => '/products' },
   [TOOL.updateProduct]: { method: 'POST', ...byId('products') },
   [TOOL.createPrice]: { method: 'POST', path: () => '/prices' },
   [TOOL.updatePrice]: { method: 'POST', ...byId('prices') },
   [TOOL.createCoupon]: { method: 'POST', path: () => '/coupons' },
+  [TOOL.updateCoupon]: { method: 'POST', ...byId('coupons') },
   [TOOL.createPromotionCode]: { method: 'POST', path: () => '/promotion_codes' },
+  [TOOL.updatePromotionCode]: { method: 'POST', ...byId('promotion_codes') },
   // writes — subscriptions
   [TOOL.createSubscription]: { method: 'POST', path: () => '/subscriptions' },
   [TOOL.updateSubscription]: { method: 'POST', ...byId('subscriptions') },
@@ -134,6 +144,7 @@ const ROUTES: Readonly<Record<string, Route>> = {
   [TOOL.deleteCustomer]: { method: 'DELETE', ...byId('customers'), forward: false },
   // writes — webhooks
   [TOOL.createWebhookEndpoint]: { method: 'POST', path: () => '/webhook_endpoints' },
+  [TOOL.updateWebhookEndpoint]: { method: 'POST', ...byId('webhook_endpoints') },
 };
 
 // ─── Entry points ─────────────────────────────────────────────────────────────
@@ -161,6 +172,8 @@ async function executeDeclared(
   if (!route) return refusalResult(`unknown tool '${tool}'`);
   const undeclared = undeclaredStripeArgument(tool, args);
   if (undeclared !== null) throw new ExecutorRefusal(undeclared);
+  const malformed = malformedStripeArgument(tool, args);
+  if (malformed !== null) throw new ExecutorRefusal(`stripe: ${malformed}`);
 
   const target = resolveStripeResource(args, ctx.resources);
   if ('denied' in target) throw new ExecutorRefusal(`stripe: ${target.denied}`);
@@ -187,7 +200,29 @@ async function executeDeclared(
     anyJson,
   );
   // An empty answer (Stripe sends none in practice) reads as `{}`, as it always has.
-  return jsonResult(payload ?? {});
+  return jsonResult(WITHOUT_SECRET.has(tool) ? withoutWebhookSecret(payload) : (payload ?? {}));
+}
+
+/**
+ * Tools whose answer is a webhook endpoint, or a list of them, that must not
+ * carry its signing secret. Stripe returns `secret` at creation only ; the
+ * gateway drops it from these answers anyway, since the slices they classify
+ * to read no secret (`create_webhook_endpoint` keeps it : it mints one).
+ */
+const WITHOUT_SECRET: ReadonlySet<string> = new Set([
+  TOOL.listWebhookEndpoints,
+  TOOL.updateWebhookEndpoint,
+]);
+
+function withoutWebhookSecret(payload: unknown): unknown {
+  if (!isRecord(payload)) return payload ?? {};
+  const strip = (endpoint: unknown): unknown => {
+    if (!isRecord(endpoint)) return endpoint;
+    const { secret: _secret, ...rest } = endpoint;
+    return rest;
+  };
+  const data = payload.data;
+  return Array.isArray(data) ? { ...payload, data: data.map(strip) } : strip(payload);
 }
 
 interface AccountDto {

@@ -8,7 +8,9 @@
  * key in the `api-key` header. The request comes from `readCall`, which
  * `classify` ran on the same arguments. Lists of domains, lists and campaigns
  * are filtered to the mission ; a campaign is read before it is sent, and
- * declined unless it targets exactly the named list.
+ * declined unless it targets exactly the named list ; a template is read
+ * before it is answered or changed, and declined unless its sender is on the
+ * named mission domain.
  */
 
 import {
@@ -29,7 +31,7 @@ import {
 
 import { readCall, type BrevoRequest } from './call.ts';
 import { API_KEY_FIELD, BREVO_API_BASE, SERVICE_ID } from './identity.ts';
-import { domainName, domainResources, listResources, zoneConfigOf } from './zones.ts';
+import { domainName, domainResources, listResources, parseAddress, zoneConfigOf } from './zones.ts';
 
 /** At most this many contact lists are read at discovery (Brevo pages by 50). */
 export const MAX_DISCOVERED_LISTS = 500;
@@ -89,7 +91,38 @@ export async function executeBrevo(
       await send(ctx, action.then);
       return jsonResult({ sent: action.campaignId, list: action.listId });
     }
+
+    case 'list-templates': {
+      const mission = new Set(domainResources(ctx.resources).map((r) => r.ref));
+      const answer = await send(ctx, action.request);
+      // Brevo's `count` counts every template of the account : not answered.
+      const templates = (
+        isRecord(answer) && isList(answer.templates) ? answer.templates : []
+      ).filter((t) => {
+        const domain = senderDomain(t);
+        return domain !== null && mission.has(domain);
+      });
+      return jsonResult({ templates });
+    }
+
+    case 'template': {
+      const template = await request(ctx, 'GET', `/smtp/templates/${action.templateId}`, isRecord);
+      if (senderDomain(template) !== action.domain) {
+        return refusalResult(
+          `template ${action.templateId} does not send from ${action.domain}: it is not acted on`,
+        );
+      }
+      if (action.then === null) return jsonResult(template);
+      await send(ctx, action.then);
+      return jsonResult({ updated: action.templateId, domain: action.domain });
+    }
   }
+}
+
+/** The domain of a template's sender address, or `null` when it names none. */
+export function senderDomain(template: unknown): string | null {
+  if (!isRecord(template) || !isRecord(template.sender)) return null;
+  return parseAddress(template.sender.email)?.domain ?? null;
 }
 
 /**

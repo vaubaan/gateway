@@ -91,6 +91,13 @@ describe('stripe risk-catalog — slices resolve to the expected risk', () => {
       `${root}.webhook-endpoint[we_x].secret.W`,
       ['stripe.webhook-endpoint-write', 'stripe.mint-webhook-secret'],
     ],
+    [`${root}.coupon[co_x].R`, ['stripe.read-catalog']],
+    [`${root}.coupon[*].promotion-code[*].R`, ['stripe.read-catalog']],
+    [`${root}.coupon[co_x].W`, ['stripe.catalog-write']],
+    [`${root}.coupon[*].promotion-code[promo_x].W`, ['stripe.catalog-write']],
+    [`${root}.product[*].price[*].W`, ['stripe.catalog-write']],
+    [`${root}.webhook-endpoint[*].R`, ['stripe.read-webhook-endpoints']],
+    [`${root}.webhook-endpoint[we_x].W`, ['stripe.webhook-endpoint-write']],
   ])('%s → %j', (raw, risks) => {
     expect(touched(raw)).toEqual(risks);
   });

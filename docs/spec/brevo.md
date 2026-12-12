@@ -5,7 +5,7 @@ status: draft
 
 # Brevo service — spec
 
-> **Status:** draft, 2026-12-01. _What_ the Brevo service exposes and _why_; _how_: the
+> **Status:** draft, 2026-12-01; templates added 2026-12-12. _What_ the Brevo service exposes and _why_; _how_: the
 > [Brevo handbook](../handbook/services/brevo.md). Vocabulary:
 > [vaubaan-gateway](./vaubaan-gateway.md) §0; risk model:
 > [gateway-risk-model](./gateway-risk-model.md). The model is
@@ -32,6 +32,8 @@ authenticates: one Brevo account.
 - **Contact** — a subscriber; personal data; in zero or more lists. **Member** — a contact as a
   member of one list.
 - **Campaign** — an email campaign targeting one list; a draft until sent.
+- **Template** — a transactional email template (name, subject, body with placeholders) with a
+  sender; the product sends it with its own key. It belongs to the domain of its sender's address.
 - **Transactional email** — one email sent through the API to its recipients. **Batch** — 2 to 100
   versions of one email, each to its own recipients, in one call.
 - **Recipient zone** and **zone lists** — as Resend's ([resend](./resend.md) §1, §4): per sending
@@ -39,10 +41,11 @@ authenticates: one Brevo account.
 
 ## 2. Data model
 
-One plane, `email`: `domain` (with the synthetic `to-zone` and `recipient-count[batch]`), `list`
+One plane, `email`: `domain` (with the synthetic `to-zone` and `recipient-count[batch]`, and
+`template`), `list`
 (with the synthetic `member`, and `campaign` with the verb leaf `send`), `contact`, `email`.
 
-- `domain` roots every transactional send; `list` roots every campaign.
+- `domain` roots every transactional send and every template; `list` roots every campaign.
 - **Contacts and email events are not confined by resource selection**: a contact risk reaches
   every contact of the account; only membership is confined to the selected lists.
 
@@ -64,7 +67,9 @@ recipient is `external-unbounded` until the owner fills them. A refresh never er
 - A send whose sender is not on a mission domain is refused; exact match.
 - An operation naming a list or a campaign outside the mission is refused; a campaign is acted on
   only if it targets exactly the named list (§7).
-- Lists of domains, lists and campaigns return only the mission's.
+- A template is acted on only if its sender is on the named mission domain; a new sender must be
+  on a mission domain too (§7).
+- Lists of domains, lists, campaigns and templates return only the mission's.
 
 ## 4. Identity zoning
 
@@ -90,16 +95,20 @@ Ids are `brevo.<name>`.
 - `contact-write` — create a contact, add or remove members (**personal data**).
 - `campaign-draft` — create a campaign draft targeting one list; nothing leaves.
 - `campaign-send` — send a campaign now: bulk, irreversible, **the highest risk**.
+- `read-templates` — template names, subjects and bodies; no recipient.
+- `template-write` — create or change a template: nothing leaves, but every later send of it,
+  the product's own included, carries the new content.
 - `uncategorized-write` — the fallback; no tool reaches it.
 
 ## 6. Classification
 
-1. Sends are rooted at the sender's domain, campaigns at their list.
+1. Sends and templates are rooted at the sender's domain, campaigns at their list; a template
+   moved to another mission domain is written on both.
 2. One slice, one named risk; a campaign send ends in a `send` leaf.
 3. Refused at classification: a sender missing, malformed or off the mission; a malformed or
    missing recipient; more than 50 recipients on a single send; a malformed batch; an attachment,
-   a scheduled send, a template, custom headers (none is declared); a list outside the mission; an
-   unknown tool.
+   a scheduled send, a template id on a send, custom headers (none is declared); a list or a
+   template domain outside the mission; an update with nothing to change; an unknown tool.
 
 ## 7. Guarantees at execution
 
@@ -107,7 +116,10 @@ Ids are `brevo.<name>`.
 2. Requests are built field by field from declared arguments.
 3. Before reading or sending a campaign, the plugin reads it and declines unless it targets exactly
    the named list, with no other list or segment.
-4. Lists of domains, lists and campaigns are filtered to the mission.
+4. Before reading or changing a template, the plugin reads it and declines unless its sender's
+   domain is the named mission domain.
+5. Lists of domains, lists, campaigns and templates are filtered to the mission; the template
+   list drops Brevo's account-wide count.
 
 ## 8. Sending outside the zone lists
 
@@ -118,9 +130,10 @@ first.
 
 ## 9. Out of scope
 
-SMS, WhatsApp, push and every non-email channel; templates; attachments; scheduled sends and
-campaigns; sending domains and senders management; contact import and export; deleting contacts,
-lists or campaigns; Brevo's MCP server (a key of its own, full access).
+SMS, WhatsApp, push and every non-email channel; attachments; scheduled sends and campaigns;
+sending a template (a send takes no template id); deleting a template; sending domains and senders
+management; contact import and export; deleting contacts, lists or campaigns; Brevo's MCP server (a
+key of its own, full access).
 
 ## 10. Open points
 

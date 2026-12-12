@@ -3,7 +3,7 @@ title: Stripe plugin
 tracks:
   - plugins/stripe/src/
   - plugins/stripe/README.md
-last_reviewed: 2026-10-27
+last_reviewed: 2026-12-12
 ---
 
 # Stripe plugin — handbook
@@ -43,6 +43,15 @@ discovery writes one resource per mode (`acct_…/test`, `acct_…/live`).
   `false` or a non-empty `cancel_at` makes an update a cancellation; `auto_advance` other than
   `false` makes `create_invoice` a finalization. `execute` sends `auto_advance=false` when unset,
   whatever the account's API version defaults to.
+- **An argument that changes the nature of a call adds its slice** (`classify.ts` rule 7):
+  `transfer_lookup_key` on `create_price` also writes `product[*].price[*]`, the price that loses
+  the key. `tax_behavior` outside inclusive/exclusive/unspecified and a `lookup_key` over 200
+  characters are refused by classify and execute alike (`malformedStripeArgument`).
+- **Only creation mints a webhook secret**: `update_webhook_endpoint` emits the endpoint write
+  alone; its answer and `list_webhook_endpoints`'s have any `secret` field dropped
+  (`withoutWebhookSecret`), whatever Stripe sends.
+- Coupons cannot be deactivated at Stripe: only `name` and `metadata` change. To stop a discount,
+  deactivate its promotion codes (`update_promotion_code`, `active: false`).
 - `STRIPE_ID` must start with a letter or digit: `/customers/..` would reach `/v1/`. It also admits
   account-chosen ids (`SUMMER-25`)
   ([ADR](../../decisions/plugin-identifiers-one-grammar-for-classify-and-execute.md)).

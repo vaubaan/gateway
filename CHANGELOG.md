@@ -9,6 +9,28 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Added
+
+- **Stripe 0.8.0: coupons, promotion codes, webhook endpoints and tax-inclusive prices** (intent
+  give-my-agent-my-product-services, "Let my agent change my Stripe catalog and webhooks, in test
+  and live"; catalog 10). `stripe__create_price` takes `tax_behavior` (inclusive, exclusive,
+  unspecified), `lookup_key` and `transfer_lookup_key` (which also writes the price losing the
+  key). New tools: `stripe__list_coupons`, `stripe__retrieve_coupon`, `stripe__update_coupon`
+  (name, metadata), `stripe__list_promotion_codes`, `stripe__update_promotion_code` (active,
+  metadata), `stripe__list_webhook_endpoints`, `stripe__update_webhook_endpoint` (url,
+  enabled_events, disabled, description, metadata). Coupons and codes ride on `read-catalog` and
+  `catalog-write`; an endpoint update on `webhook-endpoint-write`, never the secret mint. One new
+  risk, `stripe.read-webhook-endpoints` (macro-action Set up), which existing missions accept
+  before the list runs; no answer of these tools carries a `whsec_` secret.
+- **Brevo 0.4.0: transactional templates** (intent give-my-agent-my-product-services, "Write the
+  transactional templates of a mission's sending domains"; spec brevo §2, §5–§7; catalog 3). New
+  tools `brevo__list_templates`, `brevo__get_template`, `brevo__create_template`,
+  `brevo__update_template`, rooted at the domain of the template's sender: the list answers only
+  the mission domains' templates, get and update read the template first and decline one sent
+  from another domain. New risks `brevo.read-templates` (macro-action Check) and
+  `brevo.template-write` (new macro-action Write email templates); `read-domains` now matches
+  `domain[*].R`, so a template read does not touch it. No tool sends a template.
+
 ## [2.0.0-alpha.46] - 2026-12-12
 
 ### Added

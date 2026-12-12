@@ -36,4 +36,8 @@ export const TOOL = {
   getCampaign: `${prefix}get_campaign`,
   createCampaign: `${prefix}create_campaign`,
   sendCampaign: `${prefix}send_campaign`,
+  listTemplates: `${prefix}list_templates`,
+  getTemplate: `${prefix}get_template`,
+  createTemplate: `${prefix}create_template`,
+  updateTemplate: `${prefix}update_template`,
 } as const;

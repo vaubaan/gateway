@@ -7,7 +7,7 @@
 #        docs/decisions/unified-gates-drop-confirm.md (no default_gate),
 #        docs/decisions/plugin-contract-and-credential-spec.md (loader).
 #
-# 16 named risks + 1 fallback. Every risk, fallback included, lives under
+# 17 named risks + 1 fallback. Every risk, fallback included, lives under
 # `account[**].mode[**]` and is label-scoped on the Stripe mode
 # (`acceptable_in_envs: [test, live]`, the service labels `paths.ts` declares,
 # given at discovery) : the runtime qualifies it from the resource the call
@@ -38,9 +38,12 @@
 # no risk, pattern or macro-action changed.
 # catalog_version 9 (2026-11-13) : the persistence axis is retired (spec §4.2) ;
 # no risk, pattern or macro-action changed.
+# catalog_version 10 (2026-12-12) : `read-webhook-endpoints` (list_webhook_endpoints),
+# in the macro-action set-up ; coupons and promotion codes read and updated under
+# the existing catalog risks. No other risk, pattern or macro-action changed.
 service: stripe
-catalog_version: 9
-catalog_date: 2026-11-13
+catalog_version: 10
+catalog_date: 2026-12-12
 
 risks:
   # ─── Reads ───────────────────────────────────────────────────────────────
@@ -311,6 +314,20 @@ risks:
       data: secret
       cost: free
       visibility: internal
+  - id: stripe.read-webhook-endpoints
+    label: 'Read webhook endpoints (URL, events, status)'
+    reason: >-
+      Lists where the account sends its events and which ones. No signing
+      secret : Stripe returns it at creation only, and the gateway drops the
+      field anyway. Lets an agent find the endpoint it must update.
+    matches: 'stripe.account[**].mode[**].webhook-endpoint[**].R'
+    acceptable_in_envs: [test, live]
+    vector:
+      reversibility: reversible
+      blast: account
+      data: metadata
+      cost: free
+      visibility: internal
   # ─── Fallback (required) ─────────────────────────────────────────────────
 
   - id: stripe.uncategorized-write
@@ -358,7 +375,8 @@ macro_actions:
     label: 'Set up'
     description: 'Catalog and webhooks.'
     narrative: >-
-      Shaping the offer and the plumbing: products, prices, coupons and webhook endpoints.
+      Shaping the offer and the plumbing: products, prices, coupons and webhook endpoints, and
+      reading the endpoints to change them.
       Catalog changes can be archived and redone, but every future checkout sees them. A webhook
       endpoint decides where events and customer data are sent, and creating one hands back its
       signing secret once, which is why that secret is a permission of its own.
@@ -366,6 +384,9 @@ macro_actions:
       - risk_id: stripe.catalog-write
         quota: 1000
         rate_limit: { max: 60, window_seconds: 60 }
+      - risk_id: stripe.read-webhook-endpoints
+        quota: 200
+        rate_limit: { max: 30, window_seconds: 60 }
       - risk_id: stripe.webhook-endpoint-write
         quota: 50
         rate_limit: { max: 10, window_seconds: 60 }

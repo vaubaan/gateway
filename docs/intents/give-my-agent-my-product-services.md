@@ -3,7 +3,7 @@ title: Give my agent my product's services
 status: proposed
 actors: [developer, team-lead]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-12
 ---
 
 # Give my agent my product's services
@@ -173,6 +173,64 @@ acceptance:
 
 - Reading a list's contacts touches `brevo.read-lists`; creating a contact or changing membership touches `brevo.contact-write`.
 - A list outside the mission is refused.
+
+### Write the transactional templates of a mission's sending domains
+
+status: implemented
+requires: mission, resource
+creates: event
+relieves: an-agent-that-keeps-hitting-walls
+anchors: plugins/brevo/src/tools.ts, plugins/brevo/src/call.ts, plugins/brevo/src/execute.ts, plugins/brevo/src/risk-catalog.yaml, plugins/brevo/tests/unit/plugin.test.ts
+spec: ../spec/brevo.md#5-risk-catalog
+acceptance:
+
+- `brevo__list_templates` answers only the templates whose sender is on a mission domain; `brevo__get_template` and `brevo__update_template` read the template first and decline one whose sender is on another domain.
+- Reading touches `brevo.read-templates`; creating or updating touches `brevo.template-write` on the sender's domain, and a new sender off the mission's domains is refused.
+- No tool sends a template: `send_email` still takes no template id.
+
+## Let my agent change my Stripe catalog and webhooks, in test and live
+
+Spec: [gateway-risk-model](../spec/gateway-risk-model.md) §7; handbook
+[stripe](../handbook/services/stripe.md).
+
+### Set a price's tax behavior and lookup key
+
+status: implemented
+requires: mission, resource
+creates: event
+relieves: an-agent-that-keeps-hitting-walls
+anchors: plugins/stripe/src/tools.ts, plugins/stripe/src/classify.ts, plugins/stripe/src/execute.ts, plugins/stripe/src/risk-catalog.yaml, plugins/stripe/tests/unit/classify.test.ts, plugins/stripe/tests/unit/execute.test.ts, plugins/stripe/tests/unit/policy.test.ts
+spec: ../spec/gateway-risk-model.md#4-the-risk-catalog
+acceptance:
+
+- `stripe__create_price` accepts `tax_behavior` (inclusive, exclusive, unspecified), `lookup_key` and `transfer_lookup_key`; any other value of `tax_behavior` is refused.
+- It touches `stripe.catalog-write` on the named product; `transfer_lookup_key` also touches a write on another price of the account, under the same risk.
+
+### Read and change coupons and promotion codes
+
+status: implemented
+requires: mission, resource
+creates: event
+relieves: an-agent-that-keeps-hitting-walls
+anchors: plugins/stripe/src/tools.ts, plugins/stripe/src/classify.ts, plugins/stripe/src/execute.ts, plugins/stripe/src/risk-catalog.yaml, plugins/stripe/tests/unit/classify.test.ts, plugins/stripe/tests/unit/execute.test.ts, plugins/stripe/tests/unit/policy.test.ts
+spec: ../spec/gateway-risk-model.md#4-the-risk-catalog
+acceptance:
+
+- `stripe__list_coupons`, `stripe__retrieve_coupon` and `stripe__list_promotion_codes` touch `stripe.read-catalog`.
+- `stripe__update_coupon` (name, metadata) and `stripe__update_promotion_code` (active, metadata) touch `stripe.catalog-write`; on a live resource they wait for a yes wherever the mission asks one for the catalog.
+
+### Read and change webhook endpoints
+
+status: implemented
+requires: mission, resource
+creates: event
+relieves: an-agent-that-keeps-hitting-walls
+anchors: plugins/stripe/src/tools.ts, plugins/stripe/src/classify.ts, plugins/stripe/src/execute.ts, plugins/stripe/src/risk-catalog.yaml, plugins/stripe/tests/unit/classify.test.ts, plugins/stripe/tests/unit/execute.test.ts, plugins/stripe/tests/unit/policy.test.ts
+spec: ../spec/gateway-risk-model.md#4-the-risk-catalog
+acceptance:
+
+- `stripe__list_webhook_endpoints` touches the new risk `stripe.read-webhook-endpoints` and never a secret.
+- `stripe__update_webhook_endpoint` (url, enabled_events, disabled, description, metadata) touches `stripe.webhook-endpoint-write` and not `stripe.mint-webhook-secret`: an update mints no secret.
 
 ## Let my agent steer my Meta ads within a budget ceiling
 

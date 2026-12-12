@@ -424,3 +424,89 @@ describe('classifyStripe — money-out and irreversible tools carry their own sl
     expect(result).toEqual({ denied: 'id: missing' });
   });
 });
+
+describe('classifyStripe — coupons, promotion codes, tax-inclusive prices, webhook updates', () => {
+  const root = 'stripe.account[acct_live].mode[live]';
+
+  test('list_coupons → coupon[*].R ; retrieve_coupon → coupon[id].R', () => {
+    expect(classify('stripe__list_coupons')).toEqual([`${root}.coupon[*].R`]);
+    expect(classify('stripe__retrieve_coupon', { id: 'SUMMER-25' })).toEqual([
+      `${root}.coupon[SUMMER-25].R`,
+    ]);
+  });
+
+  test('list_promotion_codes names its coupon, or the glob', () => {
+    expect(classify('stripe__list_promotion_codes', { coupon: 'co_x', code: 'NOEL' })).toEqual([
+      `${root}.coupon[co_x].promotion-code[*].R`,
+    ]);
+    expect(classify('stripe__list_promotion_codes')).toEqual([
+      `${root}.coupon[*].promotion-code[*].R`,
+    ]);
+  });
+
+  test('update_coupon → coupon[id].W ; update_promotion_code → coupon[*].promotion-code[id].W', () => {
+    expect(classify('stripe__update_coupon', { id: 'co_x', name: 'Noël' })).toEqual([
+      `${root}.coupon[co_x].W`,
+    ]);
+    expect(classify('stripe__update_promotion_code', { id: 'promo_x', active: false })).toEqual([
+      `${root}.coupon[*].promotion-code[promo_x].W`,
+    ]);
+  });
+
+  test('create_price with a tax behavior and a lookup key stays one catalog write', () => {
+    expect(
+      classify('stripe__create_price', {
+        product: 'prod_x',
+        tax_behavior: 'inclusive',
+        lookup_key: 'masterclass',
+      }),
+    ).toEqual([`${root}.product[prod_x].price.W`]);
+  });
+
+  test('transfer_lookup_key also writes the price that loses the key', () => {
+    expect(
+      classify('stripe__create_price', {
+        product: 'prod_x',
+        lookup_key: 'masterclass',
+        transfer_lookup_key: true,
+      }),
+    ).toEqual([`${root}.product[prod_x].price.W`, `${root}.product[*].price[*].W`]);
+    expect(
+      classify('stripe__create_price', { product: 'prod_x', transfer_lookup_key: false }),
+    ).toEqual([`${root}.product[prod_x].price.W`]);
+  });
+
+  test('a tax behavior Stripe does not know, or an oversized lookup key, is refused', () => {
+    expect(
+      classifyStripe('stripe__create_price', { product: 'prod_x', tax_behavior: 'ttc' }, [
+        liveResource,
+      ]),
+    ).toEqual({ denied: 'tax_behavior: expected inclusive, exclusive or unspecified' });
+    expect(
+      classifyStripe('stripe__create_price', { product: 'prod_x', lookup_key: 'k'.repeat(201) }, [
+        liveResource,
+      ]),
+    ).toHaveProperty('denied');
+  });
+
+  test('list_webhook_endpoints reads ; update_webhook_endpoint writes and mints no secret', () => {
+    expect(classify('stripe__list_webhook_endpoints')).toEqual([`${root}.webhook-endpoint[*].R`]);
+    expect(
+      classify('stripe__update_webhook_endpoint', {
+        id: 'we_x',
+        enabled_events: ['checkout.session.completed'],
+      }),
+    ).toEqual([`${root}.webhook-endpoint[we_x].W`]);
+  });
+
+  test('an update without its id is refused', () => {
+    for (const tool of [
+      'stripe__update_coupon',
+      'stripe__update_promotion_code',
+      'stripe__update_webhook_endpoint',
+      'stripe__retrieve_coupon',
+    ]) {
+      expect(classifyStripe(tool, {}, [liveResource]), tool).toEqual({ denied: 'id: missing' });
+    }
+  });
+});

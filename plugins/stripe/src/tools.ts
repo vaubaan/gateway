@@ -1,8 +1,10 @@
 /**
  * Stripe MCP tools — thin wrappers over the Stripe REST API v1.
  *
- * 27 tools : 10 reads (GET) and 17 writes (POST / DELETE). Names follow the
+ * 34 tools : 14 reads (GET) and 20 writes (POST / DELETE). Names follow the
  * `<service>__<verb>_<noun>` convention of the SDK (`TOOL` in `identity.ts`).
+ *
+ * The read tools are declared in `read-tools.ts`, the writes here.
  *
  * Every tool accepts an optional `account` argument : the ref of the Stripe
  * resource the call targets (`acct_123/test` or `acct_123/live`, as listed in
@@ -21,6 +23,7 @@
 import type { McpToolDeclaration } from '@vaubaan/plugin-sdk';
 
 import { TOOL } from './identity.ts';
+import { READ_TOOLS } from './read-tools.ts';
 
 /** Argument shared by every tool ; added by `withAccountArg` below. */
 const ACCOUNT_ARG = {
@@ -41,239 +44,6 @@ function withAccountArg(tool: McpToolDeclaration): McpToolDeclaration {
     },
   };
 }
-
-// ─── Read tools ─────────────────────────────────────────────────────────────
-
-const READ_TOOLS: readonly McpToolDeclaration[] = [
-  {
-    name: TOOL.listProducts,
-    description: 'List all products. Backed by GET /v1/products.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        limit: {
-          type: 'number',
-          description: 'Number of results to return (1–100, default 10).',
-        },
-        starting_after: {
-          type: 'string',
-          description: 'Cursor for pagination — the id of the last product in the previous page.',
-        },
-        active: {
-          type: 'boolean',
-          description: 'Filter by active status.',
-        },
-      },
-    },
-  },
-  {
-    name: TOOL.listPrices,
-    description: 'List all prices, optionally filtered by product. Backed by GET /v1/prices.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        limit: {
-          type: 'number',
-          description: 'Number of results to return (1–100, default 10).',
-        },
-        starting_after: {
-          type: 'string',
-          description: 'Cursor for pagination — the id of the last price in the previous page.',
-        },
-        product: {
-          type: 'string',
-          description: 'Filter prices by product id (prod_xxx).',
-        },
-        active: {
-          type: 'boolean',
-          description: 'Filter by active status.',
-        },
-        type: {
-          type: 'string',
-          description: 'Filter by price type: "one_time" or "recurring".',
-        },
-      },
-    },
-  },
-  {
-    name: TOOL.listCustomers,
-    description:
-      'List all customers. Returns PII fields (email, name, address, phone). Backed by GET /v1/customers.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        limit: {
-          type: 'number',
-          description: 'Number of results to return (1–100, default 10).',
-        },
-        starting_after: {
-          type: 'string',
-          description: 'Cursor for pagination — the id of the last customer in the previous page.',
-        },
-        email: {
-          type: 'string',
-          description: 'Filter by exact email address.',
-        },
-      },
-    },
-  },
-  {
-    name: TOOL.retrieveCustomer,
-    description:
-      'Retrieve a single customer by id. Returns PII fields (email, name, address, phone, shipping). Backed by GET /v1/customers/:id.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        id: {
-          type: 'string',
-          description: 'The customer id (cus_xxx).',
-        },
-      },
-      required: ['id'],
-    },
-  },
-  {
-    name: TOOL.listSubscriptions,
-    description:
-      'List subscriptions, optionally filtered by customer or status. Backed by GET /v1/subscriptions.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        limit: {
-          type: 'number',
-          description: 'Number of results to return (1–100, default 10).',
-        },
-        starting_after: {
-          type: 'string',
-          description:
-            'Cursor for pagination — the id of the last subscription in the previous page.',
-        },
-        customer: {
-          type: 'string',
-          description: 'Filter by customer id (cus_xxx).',
-        },
-        status: {
-          type: 'string',
-          description:
-            'Filter by status: "active", "past_due", "unpaid", "canceled", "incomplete", "incomplete_expired", "trialing", "paused", or "all".',
-        },
-        price: {
-          type: 'string',
-          description: 'Filter by price id (price_xxx).',
-        },
-      },
-    },
-  },
-  {
-    name: TOOL.listInvoices,
-    description:
-      'List invoices, optionally filtered by customer or status. Backed by GET /v1/invoices.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        limit: {
-          type: 'number',
-          description: 'Number of results to return (1–100, default 10).',
-        },
-        starting_after: {
-          type: 'string',
-          description: 'Cursor for pagination — the id of the last invoice in the previous page.',
-        },
-        customer: {
-          type: 'string',
-          description: 'Filter by customer id (cus_xxx).',
-        },
-        status: {
-          type: 'string',
-          description: 'Filter by status: "draft", "open", "paid", "uncollectible", or "void".',
-        },
-        subscription: {
-          type: 'string',
-          description: 'Filter by subscription id (sub_xxx).',
-        },
-      },
-    },
-  },
-  {
-    name: TOOL.listCharges,
-    description: 'List charges, optionally filtered by customer. Backed by GET /v1/charges.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        limit: {
-          type: 'number',
-          description: 'Number of results to return (1–100, default 10).',
-        },
-        starting_after: {
-          type: 'string',
-          description: 'Cursor for pagination — the id of the last charge in the previous page.',
-        },
-        customer: {
-          type: 'string',
-          description: 'Filter by customer id (cus_xxx).',
-        },
-        payment_intent: {
-          type: 'string',
-          description: 'Filter by payment intent id (pi_xxx).',
-        },
-      },
-    },
-  },
-  {
-    name: TOOL.listPaymentIntents,
-    description:
-      'List payment intents, optionally filtered by customer. Backed by GET /v1/payment_intents.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        limit: {
-          type: 'number',
-          description: 'Number of results to return (1–100, default 10).',
-        },
-        starting_after: {
-          type: 'string',
-          description:
-            'Cursor for pagination — the id of the last payment intent in the previous page.',
-        },
-        customer: {
-          type: 'string',
-          description: 'Filter by customer id (cus_xxx).',
-        },
-      },
-    },
-  },
-  {
-    name: TOOL.getBalance,
-    description:
-      'Retrieve the current account balance (available, pending, connect_reserved). Backed by GET /v1/balance.',
-    inputSchema: {
-      type: 'object',
-      properties: {},
-    },
-  },
-  {
-    name: TOOL.listEvents,
-    description: 'List events (webhook delivery log / audit feed). Backed by GET /v1/events.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        limit: {
-          type: 'number',
-          description: 'Number of results to return (1–100, default 10).',
-        },
-        starting_after: {
-          type: 'string',
-          description: 'Cursor for pagination — the id of the last event in the previous page.',
-        },
-        type: {
-          type: 'string',
-          description:
-            'Filter by event type (e.g. "charge.succeeded", "invoice.paid"). Supports wildcards like "charge.*".',
-        },
-      },
-    },
-  },
-];
 
 // ─── Write tools ────────────────────────────────────────────────────────────
 
@@ -371,6 +141,22 @@ const WRITE_TOOLS: readonly McpToolDeclaration[] = [
           type: 'boolean',
           description: 'Whether the price is active (default true).',
         },
+        tax_behavior: {
+          type: 'string',
+          enum: ['inclusive', 'exclusive', 'unspecified'],
+          description:
+            'Whether the amount includes tax ("inclusive", a tax-inclusive price), excludes it ("exclusive"), or is left "unspecified". Cannot be changed once set to inclusive or exclusive.',
+        },
+        lookup_key: {
+          type: 'string',
+          description:
+            'A key to fetch the price by instead of its id (200 characters at most), e.g. "pro_monthly".',
+        },
+        transfer_lookup_key: {
+          type: 'boolean',
+          description:
+            'If true, move `lookup_key` from the price that holds it to this one — that other price loses it.',
+        },
         metadata: {
           type: 'object',
           description: 'Arbitrary key-value metadata.',
@@ -445,6 +231,29 @@ const WRITE_TOOLS: readonly McpToolDeclaration[] = [
     },
   },
   {
+    name: TOOL.updateCoupon,
+    description:
+      'Update a coupon: only its name and metadata can change; its discount cannot. Backed by POST /v1/coupons/:id.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: {
+          type: 'string',
+          description: 'The coupon id.',
+        },
+        name: {
+          type: 'string',
+          description: 'Display name of the coupon, shown to customers.',
+        },
+        metadata: {
+          type: 'object',
+          description: 'Arbitrary key-value metadata.',
+        },
+      },
+      required: ['id'],
+    },
+  },
+  {
     name: TOOL.createPromotionCode,
     description:
       'Create a customer-facing promotion code for an existing coupon. Backed by POST /v1/promotion_codes.',
@@ -474,6 +283,29 @@ const WRITE_TOOLS: readonly McpToolDeclaration[] = [
         },
       },
       required: ['coupon'],
+    },
+  },
+  {
+    name: TOOL.updatePromotionCode,
+    description:
+      'Update a promotion code: `active: false` stops customers from redeeming it. Backed by POST /v1/promotion_codes/:id.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: {
+          type: 'string',
+          description: 'The promotion code id (promo_xxx), not the customer-facing code.',
+        },
+        active: {
+          type: 'boolean',
+          description: 'Whether customers can redeem the code.',
+        },
+        metadata: {
+          type: 'object',
+          description: 'Arbitrary key-value metadata.',
+        },
+      },
+      required: ['id'],
     },
   },
   {
@@ -758,6 +590,43 @@ const WRITE_TOOLS: readonly McpToolDeclaration[] = [
         },
       },
       required: ['url', 'enabled_events'],
+    },
+  },
+  {
+    name: TOOL.updateWebhookEndpoint,
+    description:
+      'Update a webhook endpoint: its URL, the events it receives, or whether it is disabled. Its signing secret stays the same and is not returned. Backed by POST /v1/webhook_endpoints/:id.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: {
+          type: 'string',
+          description: 'The webhook endpoint id (we_xxx).',
+        },
+        url: {
+          type: 'string',
+          description: 'The URL that will receive webhook events.',
+        },
+        enabled_events: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            'The whole list of event types to receive, replacing the current one (e.g. ["checkout.session.completed", "invoice.paid"]).',
+        },
+        disabled: {
+          type: 'boolean',
+          description: 'True disables the endpoint, false enables it again.',
+        },
+        description: {
+          type: 'string',
+          description: 'Description of the endpoint.',
+        },
+        metadata: {
+          type: 'object',
+          description: 'Arbitrary key-value metadata.',
+        },
+      },
+      required: ['id'],
     },
   },
   {

@@ -6,8 +6,9 @@
  *
  * Resource arguments are explicit : the sender's address (its domain is the
  * resource), `list_id` for lists and campaigns. The schemas declare only what
- * `call.ts` reads : attachments, schedules, templates and headers are not
- * declared, so asking for them is refused.
+ * `call.ts` reads : attachments, schedules, a template id on a send and
+ * headers are not declared, so asking for them is refused. Templates are
+ * written and read, never sent from here.
  */
 
 import type { McpToolDeclaration } from '@vaubaan/plugin-sdk';
@@ -73,6 +74,36 @@ function tool(
     },
   };
 }
+
+const templateRef = {
+  domain: {
+    type: 'string',
+    description: "The mission sending domain the template's sender is on, e.g. mail.acme.com.",
+  },
+  template_id: { type: 'integer', description: 'Id of the transactional template.' },
+};
+
+const templateFields = {
+  templateName: { type: 'string', description: 'Internal name of the template.' },
+  subject: {
+    type: 'string',
+    description: 'Subject line; may hold Brevo placeholders such as {{params.NAME}}.',
+  },
+  htmlContent: {
+    type: 'string',
+    description: 'HTML body, at least 10 characters; may hold Brevo placeholders.',
+  },
+  replyTo: { type: 'string', description: 'Reply-to address.' },
+  toField: {
+    type: 'string',
+    description: 'How the recipient is named in To, e.g. {{contact.FIRSTNAME}}.',
+  },
+  tag: { type: 'string', description: 'A tag to find the template by.' },
+  isActive: {
+    type: 'boolean',
+    description: 'Whether the template can be used to send (Brevo default false).',
+  },
+};
 
 export const brevoTools: readonly McpToolDeclaration[] = [
   tool(
@@ -205,6 +236,36 @@ export const brevoTools: readonly McpToolDeclaration[] = [
     { ...listId, campaign_id: { type: 'integer', description: 'Id of the campaign.' } },
     ['list_id', 'campaign_id'],
   ),
+  tool(
+    TOOL.listTemplates,
+    'List the transactional email templates whose sender is on a sending domain of the mission.',
+    {
+      templateStatus: {
+        type: 'boolean',
+        description: 'True for active templates only, false for inactive ones only.',
+      },
+      limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Page size (1 to 50).' },
+      offset: { type: 'integer', minimum: 0, description: 'How many to skip.' },
+    },
+  ),
+  tool(
+    TOOL.getTemplate,
+    'Read a transactional template, its content included. Declined unless its sender is on the named mission domain.',
+    { ...templateRef },
+    ['domain', 'template_id'],
+  ),
+  tool(
+    TOOL.createTemplate,
+    'Create a transactional email template with a sender on a mission domain. Nothing is sent.',
+    { ...sender, ...templateFields },
+    ['sender', 'templateName', 'subject', 'htmlContent'],
+  ),
+  tool(
+    TOOL.updateTemplate,
+    'Change a transactional template whose sender is on the named mission domain; a new sender must be on a mission domain too. Nothing is sent, but every later send of the template uses the new content.',
+    { ...templateRef, ...sender, ...templateFields },
+    ['domain', 'template_id'],
+  ),
 ];
 
 /** What each tool does, in a few words a person reads at a glance. Never part of `tools/list`. */
@@ -223,4 +284,8 @@ export const brevoToolTitles: Readonly<Record<string, string>> = {
   [TOOL.getCampaign]: 'Read a campaign',
   [TOOL.createCampaign]: 'Draft a campaign',
   [TOOL.sendCampaign]: 'Send a campaign',
+  [TOOL.listTemplates]: 'List email templates',
+  [TOOL.getTemplate]: 'Read an email template',
+  [TOOL.createTemplate]: 'Create an email template',
+  [TOOL.updateTemplate]: 'Change an email template',
 };

@@ -101,4 +101,24 @@ export const brevoExamples: ToolSamples = samplesOn([EXAMPLE_DOMAIN, EXAMPLE_LIS
     },
   ],
   [TOOL.sendCampaign]: [{ args: { list_id: '12', campaign_id: '7' } }],
+  [TOOL.listTemplates]: [{ args: { templateStatus: true } }],
+  [TOOL.getTemplate]: [
+    { args: { domain: 'mail.acme.com', template_id: 3 } },
+    { args: { domain: 'other.example', template_id: 3 }, expectDenied: true },
+  ],
+  [TOOL.createTemplate]: [
+    {
+      args: {
+        sender,
+        templateName: 'Gift voucher',
+        subject: 'Your gift voucher',
+        htmlContent: '<p>Here is your voucher {{params.CODE}}</p>',
+        isActive: true,
+      },
+    },
+  ],
+  [TOOL.updateTemplate]: [
+    { args: { domain: 'mail.acme.com', template_id: 3, subject: 'Your voucher' } },
+    { args: { domain: 'mail.acme.com', template_id: 3 }, expectDenied: true },
+  ],
 });

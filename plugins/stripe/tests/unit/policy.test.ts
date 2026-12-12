@@ -155,6 +155,13 @@ const SAMPLES: Readonly<Record<string, Args>> = {
   stripe__create_payout: { amount: 100, currency: 'eur' },
   stripe__delete_customer: { id: 'cus_x' },
   stripe__create_webhook_endpoint: { url: 'https://example.test/hook', enabled_events: ['*'] },
+  stripe__list_coupons: {},
+  stripe__retrieve_coupon: { id: 'co_x' },
+  stripe__list_promotion_codes: { coupon: 'co_x' },
+  stripe__list_webhook_endpoints: {},
+  stripe__update_coupon: { id: 'co_x', name: 'Noel' },
+  stripe__update_promotion_code: { id: 'promo_x', active: false },
+  stripe__update_webhook_endpoint: { id: 'we_x', enabled_events: ['invoice.paid'] },
 };
 const TOOLS = Object.keys(SAMPLES);
 
@@ -344,6 +351,9 @@ describe('missions from macro-actions : what they describe on their mode, nothin
     'stripe__list_prices',
     'stripe__list_subscriptions',
     'stripe__get_balance',
+    'stripe__list_coupons',
+    'stripe__retrieve_coupon',
+    'stripe__list_promotion_codes',
   ];
 
   test.each([
@@ -388,6 +398,10 @@ describe('missions from macro-actions : what they describe on their mode, nothin
       'stripe__create_coupon',
       'stripe__create_promotion_code',
       'stripe__create_webhook_endpoint',
+      'stripe__update_coupon',
+      'stripe__update_promotion_code',
+      'stripe__list_webhook_endpoints',
+      'stripe__update_webhook_endpoint',
     ];
     for (const tool of TOOLS) {
       const expected = refusedOnLive.includes(tool) ? 'deny' : 'allow';

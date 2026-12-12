@@ -78,7 +78,7 @@ describe('stripe plugin — structural kit', () => {
     const report = assertCatalogCoverage(stripePlugin);
     // Paths only : this model's cardinalities count instances, not how a slice names them.
     assertSlicesOnDataModel(stripePlugin, SAMPLES, { resources: [liveRes], cardinalities: false });
-    expect(report.toolsChecked).toBe(27);
+    expect(report.toolsChecked).toBe(34);
     // Every named risk is reached ; the fallback is reachable by design only
     // and left out of `risksUntouched` ; no sample lands on it.
     expect(report.risksUntouched).toEqual([]);
@@ -101,7 +101,7 @@ describe('stripe plugin — structural kit', () => {
         resources,
       }),
     });
-    expect(report.toolsChecked).toBe(27);
+    expect(report.toolsChecked).toBe(34);
     // Found by running the samples : the arguments that are a segment of a request path.
     expect([...new Set(report.pathIdentifiers.map((p) => p.argument))].sort()).toEqual(['id']);
     // Whatever classify refused, execute sent nothing for.

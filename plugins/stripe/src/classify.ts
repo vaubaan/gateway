@@ -36,7 +36,12 @@
  *      subscription write and a `payment-intent.W` (worst case).
  *   7. **An argument that changes the nature of a call adds its slice** —
  *      `update_subscription` scheduling a cancellation also emits `cancel.W`,
- *      `create_invoice` with `auto_advance` also emits `finalize.W`.
+ *      `create_invoice` with `auto_advance` also emits `finalize.W`,
+ *      `create_price` with `transfer_lookup_key` also emits a write on the
+ *      price that loses its key (`product[*].price[*].W`).
+ *   8. **Updating a webhook endpoint mints no secret** — Stripe returns the
+ *      `whsec_*` at creation only, so `update_webhook_endpoint` emits the
+ *      endpoint write alone ; listing endpoints reads no secret either.
  *
  * Identifiers coming from the arguments are read by `readIdArgs` (grammar
  * `stripeId` : one path segment, no dot segment, no separator, no escape) —
@@ -109,6 +114,43 @@ function autoAdvances(args: Args): boolean {
   return value !== undefined && value !== null && value !== false;
 }
 
+/** The values Stripe takes for a price's `tax_behavior`. */
+const TAX_BEHAVIORS: ReadonlySet<unknown> = new Set(['inclusive', 'exclusive', 'unspecified']);
+
+/** Stripe's bound on a lookup key. */
+const MAX_LOOKUP_KEY = 200;
+
+/**
+ * The refusal of an argument whose value the tool does not take, or `null`.
+ * `classify` refuses with it ; `execute` declines with the same sentence.
+ */
+export function malformedStripeArgument(tool: string, args: Args): string | null {
+  return tool === TOOL.createPrice ? priceArgumentDenial(args) : null;
+}
+
+/** The refusal of a malformed price argument, or `null`. */
+function priceArgumentDenial(args: Args): string | null {
+  const tax = args.tax_behavior;
+  if (tax !== undefined && tax !== null && !TAX_BEHAVIORS.has(tax)) {
+    return 'tax_behavior: expected inclusive, exclusive or unspecified';
+  }
+  const key = args.lookup_key;
+  if (
+    key !== undefined &&
+    key !== null &&
+    (typeof key !== 'string' || key === '' || key.length > MAX_LOOKUP_KEY)
+  ) {
+    return `lookup_key: expected a non-empty string of at most ${MAX_LOOKUP_KEY} characters`;
+  }
+  return null;
+}
+
+/** `transfer_lookup_key` takes the key from another price ; only an explicit "no" leaves it there. */
+function transfersLookupKey(args: Args): boolean {
+  const value = args.transfer_lookup_key;
+  return value !== undefined && value !== null && value !== false;
+}
+
 /** Event families whose objects carry no customer field (payouts, balance, the commercial catalog). */
 const EVENT_TYPE_WITHOUT_CUSTOMER_DATA =
   /^(balance|payout|product|price|plan|coupon|promotion_code)\.[a-z_.*]+$/;
@@ -142,6 +184,8 @@ export function classifyStripe(
   if (!DECLARED_ARGUMENTS.has(tool)) return { denied: unknownTool(tool) };
   const undeclared = undeclaredStripeArgument(tool, args);
   if (undeclared !== null) return { denied: undeclared };
+  const malformed = malformedStripeArgument(tool, args);
+  if (malformed !== null) return { denied: malformed };
 
   const target = resolveStripeResource(args, resources);
   if ('denied' in target) return target;
@@ -220,21 +264,49 @@ export function classifyStripe(
         ],
       };
 
+    // ─── Reads — coupons, promotion codes, webhook endpoints ────────────────
+    case TOOL.listCoupons:
+      return { slices: [slice('R', [...root, name('coupon'), ANY_IDENT])] };
+    case TOOL.retrieveCoupon:
+      if (id === ANY_IDENT) return { denied: 'id: missing' };
+      return { slices: [slice('R', [...root, name('coupon'), id])] };
+    case TOOL.listPromotionCodes:
+      return {
+        slices: [slice('R', [...root, name('coupon'), coupon, name('promotion-code'), ANY_IDENT])],
+      };
+    case TOOL.listWebhookEndpoints:
+      return { slices: [slice('R', [...root, name('webhook-endpoint'), ANY_IDENT])] };
+
     // ─── Writes — catalog ─────────────────────────────────────────────────
     case TOOL.createProduct:
       return { slices: [slice('W', [...root, name('product')])] };
     case TOOL.updateProduct:
       return { slices: [slice('W', [...root, name('product'), id])] };
     case TOOL.createPrice:
-      return { slices: [slice('W', [...root, name('product'), product, name('price')])] };
+      return {
+        slices: [
+          slice('W', [...root, name('product'), product, name('price')]),
+          ...(transfersLookupKey(args)
+            ? [slice('W', [...root, name('product'), ANY_IDENT, name('price'), ANY_IDENT])]
+            : []),
+        ],
+      };
     case TOOL.updatePrice:
       return {
         slices: [slice('W', [...root, name('product'), ANY_IDENT, name('price'), id])],
       };
     case TOOL.createCoupon:
       return { slices: [slice('W', [...root, name('coupon')])] };
+    case TOOL.updateCoupon:
+      if (id === ANY_IDENT) return { denied: 'id: missing' };
+      return { slices: [slice('W', [...root, name('coupon'), id])] };
     case TOOL.createPromotionCode:
       return { slices: [slice('W', [...root, name('coupon'), coupon, name('promotion-code')])] };
+    case TOOL.updatePromotionCode:
+      if (id === ANY_IDENT) return { denied: 'id: missing' };
+      return {
+        slices: [slice('W', [...root, name('coupon'), ANY_IDENT, name('promotion-code'), id])],
+      };
 
     // ─── Writes — subscriptions ───────────────────────────────────────────
     case TOOL.createSubscription:
@@ -324,6 +396,10 @@ export function classifyStripe(
           slice('W', [...root, name('webhook-endpoint'), ANY_IDENT, name('secret')]),
         ],
       };
+
+    case TOOL.updateWebhookEndpoint:
+      if (id === ANY_IDENT) return { denied: 'id: missing' };
+      return { slices: [slice('W', [...root, name('webhook-endpoint'), id])] };
 
     default:
       return { denied: unknownTool(tool) };

@@ -3,7 +3,7 @@ title: Brevo plugin
 tracks:
   - plugins/brevo/src/
   - plugins/brevo/README.md
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-12
 ---
 
 # Brevo plugin — handbook
@@ -36,10 +36,15 @@ Resend's handbook [`resend.md`](./resend.md) explains the zoning rules both shar
 - **A campaign targets one list**: `create_campaign` sets `recipients.listIds` to the named list;
   `get_campaign` and `send_campaign` read the campaign first and decline unless its lists are
   exactly the named one and it targets no segment.
-- `list_domains`, `list_lists` and `list_campaigns` are filtered to the mission; contacts and email
+- **A template belongs to its sender's domain**: `get_template` and `update_template` take the
+  mission `domain` and read the template first (`GET /smtp/templates/{id}`), declining one whose
+  `sender.email` is on another domain; `list_templates` keeps only the mission domains' templates
+  and drops Brevo's account-wide `count`. A new `sender` on update must be on a mission domain; a
+  move writes on both domains. No tool sends a template.
+- `list_domains`, `list_lists`, `list_campaigns` and `list_templates` are filtered to the mission; contacts and email
   events are account-level and are not.
-- Attachments, schedules, templates, custom headers and `messageVersions` as such are not declared
-  arguments: asking for them is refused.
+- Attachments, schedules, a `templateId` on a send, custom headers and `messageVersions` as such are
+  not declared arguments: asking for them is refused.
 
 ## Traps
 
@@ -48,6 +53,10 @@ Resend's handbook [`resend.md`](./resend.md) explains the zoning rules both shar
   instance's outbound address must be authorised, or every call answers 401.
 - `sendNow` answers 204 with no body; a campaign already sent answers 400.
 - Brevo pages lists by 50: discovery reads at most 500.
+- `read-domains` matches `domain[*].R`, not `domain[**].R`: a trailing `[**]` also matches deeper
+  paths, so every template read would have touched it too.
+- `PUT /smtp/templates/{id}` answers 204; a template body under 10 characters answers 400, so the
+  plugin refuses it first.
 
 ## Outside the repo
 

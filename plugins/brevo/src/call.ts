@@ -16,6 +16,8 @@
  *   campaigns           list[<id>].campaign[<c>|*].R, list[<id>].campaign.W,
  *                       list[<id>].campaign[<c>].send.W
  *   events              email[*].R ; domains, zones  domain[*].R
+ *   templates           domain[<d>|*].template[<t>|*].R, domain[<d>].template.W,
+ *                       domain[<d>].template[<t>].W
  */
 
 import {
@@ -31,6 +33,7 @@ import { SERVICE_ID, TOOL } from './identity.ts';
 import { brevoTools } from './tools.ts';
 import {
   displayName,
+  domainName,
   domainResources,
   listResources,
   parseAddress,
@@ -41,7 +44,7 @@ import {
 
 /** A request to Brevo, relative to `https://api.brevo.com/v3`. */
 export interface BrevoRequest {
-  readonly method: 'GET' | 'POST';
+  readonly method: 'GET' | 'POST' | 'PUT';
   readonly path: string;
   readonly query?: Readonly<Record<string, string | number | undefined>>;
   readonly body?: Readonly<Record<string, unknown>>;
@@ -61,6 +64,14 @@ export type BrevoAction =
       readonly kind: 'campaign';
       readonly listId: number;
       readonly campaignId: number;
+      readonly then: BrevoRequest | null;
+    }
+  | { readonly kind: 'list-templates'; readonly request: BrevoRequest }
+  | {
+      readonly kind: 'template';
+      /** The mission domain the template's current sender must be on. */
+      readonly domain: string;
+      readonly templateId: number;
       readonly then: BrevoRequest | null;
     };
 
@@ -207,6 +218,52 @@ function listOf(value: unknown, resources: readonly Resource[], name = 'list_id'
     refuse(`${name}: '${id}' is not a contact list of this mission`);
   }
   return id;
+}
+
+/** The mission sending domain `domain` names. */
+function domainOf(value: unknown, resources: readonly Resource[]): string {
+  const ref = domainName(value);
+  if (ref === null) refuse('domain: expected a domain name');
+  if (!domainResources(resources).some((r) => r.ref === ref)) {
+    refuse(`domain: '${ref}' is not a sending domain of this mission`);
+  }
+  return ref;
+}
+
+function optionalBoolean(
+  args: Readonly<Record<string, unknown>>,
+  name: string,
+): boolean | undefined {
+  const value = args[name];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'boolean') refuse(`${name}: expected true or false`);
+  return value;
+}
+
+/** Brevo's smallest template body. */
+const MIN_TEMPLATE_HTML = 10;
+
+/** The fields of a template a create or an update sends, sender apart. */
+function templateFieldsOf(args: Readonly<Record<string, unknown>>, creating: boolean) {
+  const html = creating
+    ? requiredText(args, 'htmlContent', 1_000_000)
+    : optionalText(args, 'htmlContent', 1_000_000);
+  if (html !== undefined && html.length < MIN_TEMPLATE_HTML) {
+    refuse(`htmlContent: Brevo requires at least ${MIN_TEMPLATE_HTML} characters`);
+  }
+  const replyTo = args.replyTo === undefined ? undefined : parseAddress(args.replyTo)?.address;
+  if (args.replyTo !== undefined && replyTo === undefined) refuse('replyTo: malformed address');
+  return {
+    templateName: creating
+      ? requiredText(args, 'templateName', 255)
+      : optionalText(args, 'templateName', 255),
+    subject: creating ? requiredText(args, 'subject', 998) : optionalText(args, 'subject', 998),
+    htmlContent: html,
+    replyTo,
+    toField: optionalText(args, 'toField', 255),
+    tag: optionalText(args, 'tag', 255),
+    isActive: optionalBoolean(args, 'isActive'),
+  };
 }
 
 function emailList(args: Readonly<Record<string, unknown>>): readonly string[] {
@@ -533,6 +590,71 @@ function readTool(
               recipients: { listIds: [list] },
             }),
           },
+        },
+      };
+    }
+
+    case TOOL.listTemplates:
+      return {
+        slices: [slice('R', [name('domain'), ANY_IDENT, name('template'), ANY_IDENT])],
+        action: {
+          kind: 'list-templates',
+          request: {
+            method: 'GET',
+            path: '/smtp/templates',
+            query: {
+              templateStatus:
+                optionalBoolean(args, 'templateStatus') === undefined
+                  ? undefined
+                  : String(args.templateStatus),
+              limit: optionalInteger(args, 'limit', 1, 50) ?? 50,
+              offset: optionalInteger(args, 'offset', 0, 1_000_000),
+            },
+          },
+        },
+      };
+
+    case TOOL.getTemplate: {
+      const domain = domainOf(args.domain, resources);
+      const id = requiredId(args, 'template_id');
+      return {
+        slices: [slice('R', [name('domain'), ident(domain), name('template'), ident(String(id))])],
+        action: { kind: 'template', domain, templateId: id, then: null },
+      };
+    }
+
+    case TOOL.createTemplate: {
+      const sender = senderOf(args, resources);
+      return {
+        slices: [slice('W', [name('domain'), ident(sender.resource.ref), name('template')])],
+        action: {
+          kind: 'request',
+          request: {
+            method: 'POST',
+            path: '/smtp/templates',
+            body: defined({ sender: sender.person, ...templateFieldsOf(args, true) }),
+          },
+        },
+      };
+    }
+
+    case TOOL.updateTemplate: {
+      const domain = domainOf(args.domain, resources);
+      const id = requiredId(args, 'template_id');
+      const sender = args.sender === undefined ? undefined : senderOf(args, resources);
+      const fields = defined({ sender: sender?.person, ...templateFieldsOf(args, false) });
+      if (Object.keys(fields).length === 0) refuse('nothing to change: name a field to update');
+      const written = (d: string) =>
+        slice('W', [name('domain'), ident(d), name('template'), ident(String(id))]);
+      const moved = sender !== undefined && sender.resource.ref !== domain;
+      return {
+        // A template moved to another mission domain is written on both.
+        slices: moved ? [written(domain), written(sender.resource.ref)] : [written(domain)],
+        action: {
+          kind: 'template',
+          domain,
+          templateId: id,
+          then: { method: 'PUT', path: `/smtp/templates/${id}`, body: fields },
         },
       };
     }

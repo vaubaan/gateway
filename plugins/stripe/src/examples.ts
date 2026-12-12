@@ -40,12 +40,34 @@ export const stripeExamples: ToolSamples = samplesOn([EXAMPLE_LIVE_MODE], {
   [TOOL.listPaymentIntents]: [{ args: {} }],
   [TOOL.getBalance]: [{ args: {} }],
   [TOOL.listEvents]: [{ args: {} }],
+  [TOOL.listCoupons]: [{ args: {} }],
+  [TOOL.retrieveCoupon]: [{ args: { id: 'SUMMER-25' } }],
+  [TOOL.listPromotionCodes]: [{ args: { coupon: 'SUMMER-25', active: true } }],
+  [TOOL.listWebhookEndpoints]: [{ args: {} }],
   [TOOL.createProduct]: [{ args: { name: 'Pro' } }],
   [TOOL.updateProduct]: [{ args: { id: 'prod_x' } }],
-  [TOOL.createPrice]: [{ args: { product: 'prod_x', unit_amount: 1, currency: 'eur' } }],
+  [TOOL.createPrice]: [
+    { args: { product: 'prod_x', unit_amount: 1, currency: 'eur' } },
+    {
+      args: {
+        product: 'prod_x',
+        unit_amount: 9500,
+        currency: 'eur',
+        tax_behavior: 'inclusive',
+        lookup_key: 'masterclass',
+        transfer_lookup_key: true,
+      },
+    },
+    {
+      args: { product: 'prod_x', unit_amount: 1, currency: 'eur', tax_behavior: 'included' },
+      expectDenied: true,
+    },
+  ],
   [TOOL.updatePrice]: [{ args: { id: 'price_x' } }],
   [TOOL.createCoupon]: [{ args: { percent_off: 10 } }],
+  [TOOL.updateCoupon]: [{ args: { id: 'SUMMER-25', name: 'Summer' } }],
   [TOOL.createPromotionCode]: [{ args: { coupon: 'co_x' } }],
+  [TOOL.updatePromotionCode]: [{ args: { id: 'promo_x', active: false } }],
   [TOOL.createSubscription]: [{ args: { customer: 'cus_x', items: [] } }],
   [TOOL.updateSubscription]: [
     { args: { id: 'sub_x' } },
@@ -64,4 +86,8 @@ export const stripeExamples: ToolSamples = samplesOn([EXAMPLE_LIVE_MODE], {
   [TOOL.createPayout]: [{ args: { amount: 100, currency: 'eur' } }],
   [TOOL.deleteCustomer]: [{ args: { id: 'cus_x' } }, { args: {}, expectDenied: true }],
   [TOOL.createWebhookEndpoint]: [{ args: { url: 'https://x', enabled_events: [] } }],
+  [TOOL.updateWebhookEndpoint]: [
+    { args: { id: 'we_x', enabled_events: ['checkout.session.completed', 'invoice.paid'] } },
+    { args: { id: 'we_x', disabled: true } },
+  ],
 });

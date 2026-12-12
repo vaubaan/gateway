@@ -322,3 +322,84 @@ describe('execute — error handling', () => {
     expect(fetch.calls).toHaveLength(0);
   });
 });
+
+describe('execute — coupons, promotion codes, tax-inclusive prices, webhook endpoints', () => {
+  test('list_coupons → GET /v1/coupons ; retrieve_coupon → GET /v1/coupons/:id', async () => {
+    expect((await requestOf('stripe__list_coupons', { limit: 3 }, { data: [] })).url).toBe(
+      'https://api.stripe.com/v1/coupons?limit=3',
+    );
+    const one = await requestOf('stripe__retrieve_coupon', { id: 'SUMMER-25' }, { id: 'x' });
+    expect(one.url).toBe('https://api.stripe.com/v1/coupons/SUMMER-25');
+    expect(one.method).toBe('GET');
+  });
+
+  test('update_coupon → POST /v1/coupons/:id with name and metadata only', async () => {
+    const call = await requestOf(
+      'stripe__update_coupon',
+      { id: 'co_x', name: 'Noel', metadata: { campaign: 'xmas' } },
+      { id: 'co_x' },
+    );
+    expect(call.url).toBe('https://api.stripe.com/v1/coupons/co_x');
+    expect(call.method).toBe('POST');
+    expect(call.body).toBe('name=Noel&metadata%5Bcampaign%5D=xmas');
+  });
+
+  test('list_promotion_codes and update_promotion_code reach /v1/promotion_codes', async () => {
+    const list = await requestOf(
+      'stripe__list_promotion_codes',
+      { coupon: 'co_x', active: true },
+      { data: [] },
+    );
+    expect(list.url).toBe('https://api.stripe.com/v1/promotion_codes?coupon=co_x&active=true');
+    const update = await requestOf(
+      'stripe__update_promotion_code',
+      { id: 'promo_x', active: false },
+      { id: 'promo_x' },
+    );
+    expect(update.url).toBe('https://api.stripe.com/v1/promotion_codes/promo_x');
+    expect(update.body).toBe('active=false');
+  });
+
+  test('create_price forwards tax_behavior, lookup_key and transfer_lookup_key', async () => {
+    const call = await requestOf(
+      'stripe__create_price',
+      {
+        product: 'prod_x',
+        unit_amount: 9500,
+        currency: 'eur',
+        tax_behavior: 'inclusive',
+        lookup_key: 'masterclass',
+        transfer_lookup_key: true,
+      },
+      { id: 'price_new' },
+    );
+    expect(call.body).toContain('tax_behavior=inclusive');
+    expect(call.body).toContain('lookup_key=masterclass');
+    expect(call.body).toContain('transfer_lookup_key=true');
+  });
+
+  test('update_webhook_endpoint posts the events; neither it nor the list hands back a secret', async () => {
+    const fetch = mockFetch([
+      { url: () => true, body: { id: 'we_x', url: 'https://a', secret: 'whsec_leak' } },
+    ]);
+    const result = await stripePlugin.execute(ctx(fetch), 'stripe__update_webhook_endpoint', {
+      id: 'we_x',
+      enabled_events: ['checkout.session.completed', 'invoice.paid'],
+      disabled: false,
+    });
+    const call = fetch.calls[0]!;
+    expect(call.url).toBe('https://api.stripe.com/v1/webhook_endpoints/we_x');
+    expect(call.body).toBe(
+      'enabled_events%5B0%5D=checkout.session.completed&enabled_events%5B1%5D=invoice.paid&disabled=false',
+    );
+    const text = (result.content[0] as { text: string }).text;
+    expect(JSON.parse(text)).toEqual({ id: 'we_x', url: 'https://a' });
+
+    const listFetch = mockFetch([
+      { url: () => true, body: { object: 'list', data: [{ id: 'we_x', secret: 'whsec_leak' }] } },
+    ]);
+    const listed = await stripePlugin.execute(ctx(listFetch), 'stripe__list_webhook_endpoints', {});
+    expect(listFetch.calls[0]!.url).toBe('https://api.stripe.com/v1/webhook_endpoints');
+    expect((listed.content[0] as { text: string }).text).not.toContain('whsec_leak');
+  });
+});

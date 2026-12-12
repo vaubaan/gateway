@@ -420,3 +420,126 @@ describe('executeBrevo with mockFetch', () => {
     expect(fetch.calls).toHaveLength(0);
   });
 });
+
+describe('transactional templates', () => {
+  const ref = { domain: 'mail.acme.com', template_id: 3 };
+  const template = (email: string) => ({ id: 3, name: 'Voucher', sender: { email } });
+
+  test('reads touch read-templates only ; writes template-write only, on the sender domain', () => {
+    expect(touched(TOOL.listTemplates, {})).toEqual(['brevo.read-templates']);
+    expect(touched(TOOL.getTemplate, ref)).toEqual(['brevo.read-templates']);
+    expect(
+      slices(TOOL.createTemplate, {
+        sender,
+        templateName: 'V',
+        subject: 'S',
+        htmlContent: '<p>voucher</p>',
+      }),
+    ).toEqual(['brevo.domain[mail.acme.com].template.W']);
+    expect(touched(TOOL.updateTemplate, { ...ref, subject: 'New' })).toEqual([
+      'brevo.template-write',
+    ]);
+  });
+
+  test('a domain or a new sender off the mission is refused ; an empty update too', () => {
+    expect(denied(TOOL.getTemplate, { domain: 'other.example', template_id: 3 })).toMatch(
+      /not a sending domain of this mission/,
+    );
+    expect(denied(TOOL.updateTemplate, { ...ref, sender: { email: 'x@other.example' } })).toMatch(
+      /not a sending domain of this mission/,
+    );
+    expect(denied(TOOL.updateTemplate, ref)).toMatch(/nothing to change/);
+    expect(
+      denied(TOOL.createTemplate, { sender, templateName: 'V', subject: 'S', htmlContent: 'x' }),
+    ).toMatch(/at least 10/);
+  });
+
+  test('moving a template to another mission domain writes on both', () => {
+    expect(
+      slices(TOOL.updateTemplate, { ...ref, sender: { email: 'qa@staging.acme.com' } }, [
+        domain,
+        EXAMPLE_STAGING_DOMAIN,
+      ]),
+    ).toEqual([
+      'brevo.domain[mail.acme.com].template[3].W',
+      'brevo.domain[staging.acme.com].template[3].W',
+    ]);
+  });
+
+  test('the list answers only templates sent from a mission domain, without the account count', async () => {
+    const fetch = mockFetch([
+      {
+        method: 'GET',
+        url: `${BREVO_API_BASE}/smtp/templates?templateStatus=true&limit=50`,
+        body: {
+          count: 3,
+          templates: [
+            template('news@mail.acme.com'),
+            { ...template('a@other.example'), id: 4 },
+            { id: 5, name: 'no sender' },
+          ],
+        },
+      },
+    ]);
+    const result = await brevoPlugin.execute(ctx(fetch), TOOL.listTemplates, {
+      templateStatus: true,
+    });
+    expect(JSON.parse((result.content[0] as { text: string }).text)).toEqual({
+      templates: [template('news@mail.acme.com')],
+    });
+  });
+
+  test('a template sent from another domain is neither read nor changed', async () => {
+    for (const tool of [TOOL.getTemplate, TOOL.updateTemplate]) {
+      const fetch = mockFetch([
+        {
+          method: 'GET',
+          url: `${BREVO_API_BASE}/smtp/templates/3`,
+          body: template('a@other.example'),
+        },
+      ]);
+      const args = tool === TOOL.updateTemplate ? { ...ref, subject: 'S' } : ref;
+      const result = await brevoPlugin.execute(ctx(fetch), tool, args);
+      expect(result.isError, tool).toBe(true);
+      expect(fetch.calls.map((c) => c.method)).toEqual(['GET']);
+    }
+  });
+
+  test('a template of the named domain is changed with PUT and only the given fields', async () => {
+    const fetch = mockFetch([
+      {
+        method: 'GET',
+        url: `${BREVO_API_BASE}/smtp/templates/3`,
+        body: template('news@mail.acme.com'),
+      },
+      { method: 'PUT', url: `${BREVO_API_BASE}/smtp/templates/3`, status: 204 },
+    ]);
+    const result = await brevoPlugin.execute(ctx(fetch), TOOL.updateTemplate, {
+      ...ref,
+      subject: 'Votre bon cadeau',
+      isActive: true,
+    });
+    expect(result.isError).toBeUndefined();
+    expect(fetch.calls[1]!.json).toEqual({ subject: 'Votre bon cadeau', isActive: true });
+  });
+
+  test('create posts the sender and the declared fields to /smtp/templates', async () => {
+    const fetch = mockFetch([
+      { method: 'POST', url: `${BREVO_API_BASE}/smtp/templates`, status: 201, body: { id: 9 } },
+    ]);
+    await brevoPlugin.execute(ctx(fetch), TOOL.createTemplate, {
+      sender: { email: 'News@mail.acme.com', name: 'Acme' },
+      templateName: 'Voucher',
+      subject: 'Your voucher',
+      htmlContent: '<p>Code {{params.CODE}}</p>',
+      replyTo: 'help@acme.com',
+    });
+    expect(fetch.calls[0]!.json).toEqual({
+      sender: { email: 'news@mail.acme.com', name: 'Acme' },
+      templateName: 'Voucher',
+      subject: 'Your voucher',
+      htmlContent: '<p>Code {{params.CODE}}</p>',
+      replyTo: 'help@acme.com',
+    });
+  });
+});
