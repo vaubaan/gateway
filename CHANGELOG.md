@@ -11,6 +11,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **"Set every row to" on a mission's card** (intent let-my-agent-work-alone-on-a-mission, "Give
+  every macro-action of a card one trust level at once"): the foot of a card with two rows or
+  more offers it as soon as the card opens, and it sets every row to the level chosen, ticking
+  the unticked ones. It read "Set every ticked row to" and waited for two ticked rows.
+
 - **Deleting a label that missions hold takes it out of them** (intent
   scope-a-mission-with-my-own-labels, "Delete a label the missions hold"; ADR
   a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-12). It was

@@ -94,13 +94,18 @@ describe('mission screen — a card and its macro-actions', () => {
     expect(levelOf(back, 'read')).toBe('trusting');
   });
 
-  it('sets every ticked row to one trust level at once, custom ones included', () => {
+  it('sets every row to one trust level at once, custom and unticked ones included', () => {
     let c = setActionLevel(acme, card(['res-app-staging'], 'staging'), 'read', 'careful');
     c = setActionLevel(acme, c, 'administer', 'careful');
     const line = c.entries['acme.read'];
     if (!line) throw new Error('no line');
     c = applyCustom(acme, c, 'read', { 'acme.read': { ...line, quota: '7' } }, 'careful');
     expect(levelOf(c, 'read')).toBe('custom');
+    // An unticked row is ticked at the level.
+    const untouched = setActionLevel(acme, c, 'administer', null);
+    expect(levelOf(untouched, 'administer')).toBeNull();
+    const careful = setActionLevels(acme, untouched, ['read', 'administer'], 'careful');
+    expect(levelOf(careful, 'administer')).toBe('careful');
     const all = setActionLevels(acme, c, ['read', 'administer'], 'autonomous');
     expect(levelOf(all, 'read')).toBe('autonomous');
     expect(levelOf(all, 'administer')).toBe('autonomous');

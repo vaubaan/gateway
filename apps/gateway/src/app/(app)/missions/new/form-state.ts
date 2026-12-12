@@ -295,7 +295,7 @@ export function setActionLevel<C extends CardState>(
   return { ...withActionEntries(account, card, actionId, lines), trustLevels };
 }
 
-/** One row's level, or "Set every ticked row to": the same level on each of `actionIds`. */
+/** One row's level, or "Set every row to": the same level on each of `actionIds`, ticked or not. */
 export function setActionLevels<C extends CardState>(
   account: IssuanceAccount,
   card: C,

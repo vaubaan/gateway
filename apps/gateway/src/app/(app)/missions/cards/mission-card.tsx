@@ -101,7 +101,7 @@ export function MissionCard({
   checked?: React.ReactNode;
   /** The plugin's own section (the Git remote address), on the mission page. */
   section?: MissionCardSection | null;
-  /** One row's level (`[row]`), or "Set every ticked row to" (every ticked row). */
+  /** One row's level (`[row]`), or "Set every row to" (every row that can be ticked). */
   onLevel?: (actionIds: readonly string[], level: TrustLevel | null) => void;
   onCustom?: (actionId: string) => void;
   onChange?: () => void;
@@ -109,7 +109,8 @@ export function MissionCard({
 }) {
   const rows = actionRows(account, card);
   const digest = cardDigest(rows);
-  const ticked = rows.filter((row) => row.level !== null && !row.empty).map((row) => row.id);
+  // Every row that can be ticked, ticked or not: "Set every row to" ticks the others too.
+  const settable = rows.filter((row) => !row.empty).map((row) => row.id);
   const label = accountLabel(account);
   const group = cardGroup(account, card);
   const where = group ? `${label} (${group})` : label;
@@ -195,7 +196,7 @@ export function MissionCard({
         <span data-testid="card-digest">
           {CARD_WORDS.digest(digest.total, digest.free, digest.asks)}
         </span>
-        {!readOnly && onLevel && ticked.length > 1 && (
+        {!readOnly && onLevel && settable.length > 1 && (
           <span className={styles.setAll} data-testid="card-set-all">
             {CARD_WORDS.setAll}
             {TRUST_LEVELS.map((level) => (
@@ -206,7 +207,7 @@ export function MissionCard({
                 variant="ghost"
                 title={TRUST_LEVEL_HINTS[level]}
                 aria-label={CARD_WORDS.setAllTo(TRUST_LEVEL_LABELS[level], where)}
-                onClick={() => onLevel(ticked, level)}
+                onClick={() => onLevel(settable, level)}
               >
                 {TRUST_LEVEL_LABELS[level]}
               </Button>

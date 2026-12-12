@@ -23,12 +23,16 @@ relieves: a-token-that-can-do-anything
 delivers: never-handing-over-a-credential
 spec: ../spec/vaubaan-gateway-07-workflows.md#74-create-a-mission
 
-### Give every ticked macro-action one trust level at once
+### Give every macro-action of a card one trust level at once
 
 status: implemented
 requires: mission, macro-action
 anchors: apps/gateway/src/app/(app)/missions/cards/mission-card.tsx, apps/gateway/src/app/(app)/missions/new/form-state.ts, apps/gateway/src/app/(app)/missions/new/form-state.test.ts
 spec: ../spec/vaubaan-gateway-07-workflows.md#74-create-a-mission
+acceptance:
+
+- The foot of a card reads "Set every row to" with each trust level ("Careful"…), as soon as the card opens, without waiting for a first tick.
+- It sets every row of the card to that level, ticked or not: an unticked row is ticked at it.
 
 ### See which environment a permission needs while I create the mission
 
