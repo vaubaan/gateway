@@ -9,6 +9,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+## [2.0.0-alpha.46] - 2026-12-12
+
 ### Added
 
 - **A label's pattern leaves names out with `!`** (intent scope-a-mission-with-my-own-labels,
@@ -4599,7 +4601,8 @@ permission Workflows …`, with nothing sent to GitHub (it used to be stored at 
   package with a review date, and an audit that printed nothing is a broken gate, not a
   pass.
 
-[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.45...HEAD
+[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.46...HEAD
+[2.0.0-alpha.46]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.45...v2.0.0-alpha.46
 [2.0.0-alpha.45]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.44...v2.0.0-alpha.45
 [2.0.0-alpha.44]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.43...v2.0.0-alpha.44
 [2.0.0-alpha.43]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.42...v2.0.0-alpha.43
