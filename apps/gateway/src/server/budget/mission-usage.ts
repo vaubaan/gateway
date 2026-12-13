@@ -45,7 +45,12 @@ export async function readMissionUsage(
   const period = currentPeriod(mission.period, now);
   const periods = linePeriods(mission.period, mission.policy, now);
   const missionLog = await missionLogs.getByMission(mission.id);
-  const records = missionLog ? await missionLogs.counters(missionLog.id) : [];
+  // Only the counters of the current periods: one read per distinct period start among the
+  // rights, never the whole history of an old mission.
+  const starts = [...new Set([...periods.values()].map((p) => p.start))].sort();
+  const records = missionLog
+    ? (await Promise.all(starts.map((start) => missionLogs.counters(missionLog.id, start)))).flat()
+    : [];
   const counters = records.map(missionLogCounterOf);
   return {
     mission_log_id: missionLog?.id ?? null,

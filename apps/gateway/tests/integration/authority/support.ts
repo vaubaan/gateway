@@ -7,6 +7,8 @@
 import type { AdminAuditEntry } from '@vaubaan/gateway-core';
 import type { MissionPolicyEntry } from '@vaubaan/shared';
 
+import { sortAccount, type LabelSpec } from '../../support/store/labels';
+
 import type { Actor } from '../../../src/server/accounts';
 import {
   DEPOT,
@@ -76,6 +78,39 @@ export async function authorityRig(options: ExecutionInstanceOptions = {}): Prom
     displayName: 'Ops',
   });
 
+  /**
+   * The label a mission with these lines picks (ADR
+   * each-label-carries-its-rights-a-mission-picks-labels): one label per distinct set of
+   * rights. The first holds the staging spaces (one environment); a label with other rights
+   * cannot hold them too (a resource is in one label), so it holds nothing: a call through it
+   * is refused, never allowed by mistake.
+   */
+  const labels: Record<string, LabelSpec> = {};
+  const labelOf = (policy: readonly MissionPolicyEntry[]): string => {
+    const rights = Object.fromEntries(
+      policy.map((p) => [
+        p.risk_id,
+        {
+          gate: p.gate,
+          quota: p.quota,
+          periodSeconds: 86_400,
+          rateLimit: p.rate_limit.max,
+          rateWindowSeconds: p.rate_limit.window_seconds,
+        },
+      ]),
+    );
+    const key = JSON.stringify(rights);
+    const found = Object.entries(labels).find(([, l]) => JSON.stringify(l.rights) === key);
+    if (found) return found[0];
+    const name = `rights-${Object.keys(labels).length + 1}`;
+    labels[name] =
+      Object.keys(labels).length === 0
+        ? { when: ['identifier app-staging', 'identifier scratch'], rights }
+        : { rights };
+    sortAccount(root.store, instance.account.id, { labels });
+    return name;
+  };
+
   const rig: AuthorityRig = {
     ...instance,
     bob,
@@ -84,18 +119,10 @@ export async function authorityRig(options: ExecutionInstanceOptions = {}): Prom
       return { user, groups: await root.store.groups.groupsOf(user.id) };
     },
     tryIssue(user, riskIds, name = 'Shared mission', entryOf = (id) => line(id)) {
-      const policy: MissionPolicyEntry[] = riskIds.map(entryOf);
+      const label = labelOf(riskIds.map(entryOf));
       return root.missions.service.issue(user, {
         name,
-        accounts: [
-          // The staging spaces: one environment, so one holding.
-          {
-            account_id: instance.account.id,
-            resources: { scope: 'selected', resource_refs: ['app-staging', 'scratch'] },
-            policy,
-          },
-        ],
-        period: { kind: 'recurring', length_seconds: 86_400 },
+        accounts: [{ account_id: instance.account.id, labels: [label] }],
         expires_at: null,
       });
     },

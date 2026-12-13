@@ -74,8 +74,9 @@ describe('MissionLogService.recordCall', () => {
   it('the mission log is born on the first call; N risks decrement N counters', async () => {
     expect(await f.store.missionLogs.getByMission(f.mission.id)).toBeNull();
     const result = allowed(await call([READ, WRITE, READ]));
+    // The mission's own period is its anchor, never ending: each right has its own.
     expect(result).toMatchObject({
-      period: { index: 0, start: ANCHOR, end: DAY1 },
+      period: { index: 0, start: ANCHOR, end: null },
       decrements: [READ, WRITE],
       remaining: { [READ]: 9, [WRITE]: 0 },
       approval_ids: [],
@@ -143,14 +144,20 @@ describe('MissionLogService.recordCall', () => {
     allowed(await call([WRITE]));
     refused(await call([WRITE]));
     const next = allowed(await call([WRITE], { now: at('2026-10-14T00:00:00.000Z') }));
-    expect(next.period).toEqual({ index: 1, start: DAY1, end: '2026-10-15T00:00:00.000Z' });
+    const state = await f.service.stateOf(f.mission, at('2026-10-14T00:00:00.000Z'));
+    if (state.kind !== 'active') throw new Error('expected an active mission');
+    expect(state.periods.get(`${f.setId}::${WRITE}`)).toEqual({
+      index: 1,
+      start: DAY1,
+      end: '2026-10-15T00:00:00.000Z',
+    });
     expect(await countersOf(next.mission_log_id, ANCHOR)).toEqual({ [WRITE]: 1 });
     expect(await countersOf(next.mission_log_id, DAY1)).toEqual({ [WRITE]: 1 });
   });
 
-  it('reload for recurring missions is arithmetic; a one-off mission never reloads', async () => {
+  it('reload is arithmetic, on each right’s own period', async () => {
     const hourly = await f.createMission({ periodSeconds: 3600 });
-    const oneOff = await f.createMission({ periodSeconds: null });
+    const yearly = await f.createMission({ periodSeconds: 365 * DAY_SECONDS });
     const on = (mission: typeof hourly, now: Date) =>
       f.service.recordCall({ mission, tool: 't', args: {}, risks_touched: [WRITE], now });
 
@@ -159,9 +166,13 @@ describe('MissionLogService.recordCall', () => {
     allowed(await on(hourly, at('2026-10-13T01:00:00.000Z')));
     allowed(await on(hourly, at('2026-10-13T07:30:00.000Z')));
 
-    allowed(await on(oneOff, at('2026-10-13T00:10:00.000Z')));
-    const later = refused(await on(oneOff, at('2027-10-13T00:10:00.000Z')));
-    expect(later.refusal).toMatchObject({ code: 'budget-exhausted', period_end: null });
+    allowed(await on(yearly, at('2026-10-13T00:10:00.000Z')));
+    const later = refused(await on(yearly, at('2027-10-12T23:59:59.000Z')));
+    expect(later.refusal).toMatchObject({
+      code: 'budget-exhausted',
+      period_end: '2027-10-13T00:00:00.000Z',
+    });
+    allowed(await on(yearly, at('2027-10-13T00:00:00.000Z')));
   });
 
   it('N concurrent calls on the last credit: exactly one allow, one claim, counter at 1', async () => {
@@ -347,11 +358,10 @@ describe('MissionLogService.stateOf', () => {
     expect(spent).toMatchObject({ kind: 'active', exhausted: [`${f.setId}::${WRITE}`] });
     if (spent.kind !== 'active') throw new Error('expected an active mission');
     expect(byRisk(spent.remaining)).toEqual({ [READ]: 10, [WRITE]: 0, [MERGE]: 2 });
-    expect(await f.service.stateOf(f.mission, at('2026-10-14T00:00:00.000Z'))).toMatchObject({
-      kind: 'active',
-      period: { index: 1 },
-      exhausted: [],
-    });
+    const next = await f.service.stateOf(f.mission, at('2026-10-14T00:00:00.000Z'));
+    expect(next).toMatchObject({ kind: 'active', exhausted: [] });
+    if (next.kind !== 'active') throw new Error('expected an active mission');
+    expect(next.periods.get(`${f.setId}::${WRITE}`)?.index).toBe(1);
   });
 
   it('reads the counters of the current period only, however old the mission is', async () => {
@@ -388,8 +398,12 @@ describe('MissionLogService.stateOf', () => {
     const usage = await service.usageOf(f.mission, later);
     expect(usage).toMatchObject({
       mission_log_id: missionLog?.id,
-      period: { index: 2, start: '2026-10-15T00:00:00.000Z' },
       state: { kind: 'active', remaining: { [`${f.setId}::${READ}`]: 9 } },
+    });
+    if (usage.state.kind !== 'active') throw new Error('expected an active mission');
+    expect(usage.state.periods.get(`${f.setId}::${READ}`)).toMatchObject({
+      index: 2,
+      start: '2026-10-15T00:00:00.000Z',
     });
     expect([...usage.consumed]).toEqual([[`${f.setId}::${READ}`, 1]]);
     expect(reads).toEqual(['2026-10-15T00:00:00.000Z']);

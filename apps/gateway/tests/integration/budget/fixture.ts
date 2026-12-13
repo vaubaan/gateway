@@ -3,8 +3,6 @@
  * creator, one account, one mission with a three-risk policy, and a `MissionLogService`
  * over an in-memory sliding window.
  */
-// The store's camelCase policy line, inside its set: not the shared domain type.
-import type { MissionPolicyLineInput as MissionPolicyEntryRecord } from '../../../src/server/store/types.ts';
 import {
   budgetMissionOf,
   MissionLogService,
@@ -12,7 +10,20 @@ import {
 } from '../../../src/server/budget/index.ts';
 import { SlidingWindowRateLimiter } from '../../../src/server/rate-limit/index.ts';
 import type { Store } from '../../../src/server/store/index.ts';
+import { sortAccount, type LabelSpec } from '../../support/store/labels.ts';
 import { openTestStore, type TestStore } from '../../support/store/testing.ts';
+
+/** A right of the mission's label, camelCase as the tests write it. */
+export interface MissionPolicyEntryRecord {
+  readonly riskId: string;
+  readonly quota: number;
+  readonly rateLimit: number;
+  readonly rateWindowSeconds: number;
+  readonly gate: 'auto' | 'approval';
+}
+
+/** A right with no period end (`periodSeconds: null`): longer than any test runs. */
+const NO_RESET_SECONDS = 10 * 365 * 86_400;
 
 export const READ = 'github.code-read';
 export const WRITE = 'github.write-feature-branch';
@@ -79,19 +90,37 @@ export async function openBudgetFixture(
     approvalValiditySeconds: APPROVAL_VALIDITY_SECONDS,
   });
 
+  // Each mission picks a label of its own whose rights are its policy (ADR
+  // each-label-carries-its-rights-a-mission-picks-labels); the account has no resource.
+  const labels: Record<string, LabelSpec> = {};
   async function createMission(input: {
     periodSeconds: number | null;
     policy?: readonly MissionPolicyEntryRecord[];
     expiresAt?: string | null;
   }): Promise<BudgetMission> {
+    const name = `mission-${Object.keys(labels).length + 1}`;
+    const periodSeconds = input.periodSeconds ?? NO_RESET_SECONDS;
+    labels[name] = {
+      rights: Object.fromEntries(
+        (input.policy ?? DEFAULT_POLICY).map((p) => [
+          p.riskId,
+          {
+            gate: p.gate,
+            quota: p.quota,
+            periodSeconds,
+            rateLimit: p.rateLimit,
+            rateWindowSeconds: p.rateWindowSeconds,
+          },
+        ]),
+      ),
+    };
+    const ids = sortAccount(store, accountId, { labels });
     const record = await store.missions.create({
       name: 'm',
       creatorUserId: creatorId,
       periodAnchor: ANCHOR,
-      periodSeconds: input.periodSeconds,
       expiresAt: input.expiresAt ?? null,
-      accounts: [{ accountId, resourceIds: [] }],
-      policy: input.policy ?? DEFAULT_POLICY,
+      accounts: [{ accountId, labelIds: [ids[name]!] }],
     });
     return budgetMissionOf(record);
   }

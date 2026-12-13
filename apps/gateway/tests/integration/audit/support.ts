@@ -18,6 +18,7 @@ import type { GatewayRoot } from '../../../src/server/compose/root';
 import type { MissionDraft } from '../../../src/server/missions';
 import type { MissionRecord, UserRecord } from '../../../src/server/store/types';
 import { buildTestRoot, seedInstance, type SeededInstance } from '../missions/support';
+import { sortAccount } from '../../support/store/labels';
 
 export const OPERATOR_EMAIL = 'ops@example.com';
 export const READ = 'github.read-code';
@@ -56,26 +57,28 @@ export async function openAuditRig(): Promise<OperatorRig> {
   return { ...auditRigOn(root, seeded), operator };
 }
 
-/** A daily GitHub mission of Ada: reads (5), pull requests (2), protected merges under approval. */
+/**
+ * A daily GitHub mission of Ada: reads (5), pull requests (2), protected merges under
+ * approval. The rights are the label `work` of the account, catching every repository; the
+ * mission picks it (ADR each-label-carries-its-rights-a-mission-picks-labels).
+ */
 export function githubDraft(rig: AuditRig, overrides: Partial<MissionDraft> = {}): MissionDraft {
+  const rate = { rateLimit: 50, rateWindowSeconds: 60, periodSeconds: DAY_SECONDS };
+  sortAccount(rig.root.store, rig.seeded.github.account.id, {
+    labels: {
+      work: {
+        when: ['name *'],
+        rights: {
+          [READ]: { quota: 5, ...rate },
+          [PR]: { quota: 2, ...rate },
+          [MERGE]: { gate: 'approval', quota: 2, ...rate },
+        },
+      },
+    },
+  });
   return {
     name: 'Ship the billing page',
-    accounts: [
-      {
-        account_id: rig.seeded.github.account.id,
-        policy: [
-          { risk_id: READ, quota: 5, rate_limit: { max: 50, window_seconds: 60 } },
-          { risk_id: PR, quota: 2, rate_limit: { max: 50, window_seconds: 60 } },
-          {
-            risk_id: MERGE,
-            quota: 2,
-            rate_limit: { max: 50, window_seconds: 60 },
-            gate: 'approval',
-          },
-        ],
-      },
-    ],
-    period: { kind: 'recurring', length_seconds: DAY_SECONDS },
+    accounts: [{ account_id: rig.seeded.github.account.id, labels: ['work'] }],
     expires_at: null,
     ...overrides,
   };
@@ -167,7 +170,7 @@ export async function seedCall(
     arguments_hash: fingerprintArguments(args),
     slices_executed: [],
     risks_touched: risks,
-    accepted_risks_snapshot: mission.policy.map((p) => p.riskId),
+    accepted_risks_snapshot: mission.lines.map((p) => p.riskId),
     decision: allowed ? 'allowed' : 'refused',
     refusal_code: allowed ? null : result.refusal.code,
     refusal_reason: allowed ? null : result.refusal.hint,
