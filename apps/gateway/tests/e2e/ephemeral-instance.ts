@@ -56,6 +56,7 @@ import { VERCEL_API_BASE } from '@vaubaan/plugin-vercel';
 import { SUPABASE_API_BASE } from '@vaubaan/plugin-supabase';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 
+import type { MacroActionTrustLevels } from '../../src/lib/missions/macro-actions';
 import { getRoot, type GatewayRoot } from '../../src/server/compose/root';
 import { serializeSecret } from '../../src/server/accounts';
 import type { AccountRecord } from '../../src/server/store/types';
@@ -63,7 +64,12 @@ import { createGithubAccount } from '../support/accounts/github';
 import { seedAccount } from '../support/missions/testing';
 import { heldBy, rightsAtTrustLevels, sortAccount } from '../support/store/labels';
 import type { UserRecord } from '../../src/server/store/types';
-import { seedDayOfWork, seedLongData, type AuditRig } from '../integration/audit/support';
+import {
+  seedDayOfWork,
+  seedLongData,
+  sortGithub,
+  type AuditRig,
+} from '../integration/audit/support';
 import { FakeGithub, routeFetch } from '../integration/auth/fake-github';
 import { FakeGithubHost } from '../integration/git/fake-github-host';
 import { FakeIdp } from '../integration/auth/fake-idp';
@@ -361,13 +367,14 @@ async function issueSmallMission(
   return { mission_id: issued.mission.id, token: issued.token.secret };
 }
 
-/** The Vaubaan plugin's macro-actions at Careful: reads run freely, every write asks first. */
-const PLATFORM_CAREFUL = {
-  read: 'careful',
-  prepare: 'careful',
-  rotate: 'careful',
-  stop: 'careful',
-} as const;
+/** The body of `/account-labels`: each label's rules and macro-action levels. */
+interface AccountLabelsBody {
+  readonly account_id: string;
+  readonly labels?: Readonly<
+    Record<string, { readonly when: readonly string[]; readonly levels: MacroActionTrustLevels }>
+  >;
+  readonly account?: MacroActionTrustLevels;
+}
 
 /**
  * What a developer mission ticks on GitHub: Read and Propose at Trusting
@@ -712,15 +719,33 @@ async function main(): Promise<void> {
         });
         return;
       }
-      if (url.pathname === `${CONTROL_PREFIX}/platform-rights` && req.method === 'POST') {
-        // What an owner sets on a freshly connected Vaubaan account's "account" label until
-        // the account screen's presets land (Lot 6): the old Careful preset, every
-        // macro-action at Careful.
-        const { account_id } = JSON.parse(await readBody(req)) as { account_id: string };
-        const vaubaan = root.registry.get('vaubaan');
-        if (!vaubaan) throw new Error('the vaubaan plugin is not registered');
-        sortAccount(root.store, account_id, {
-          account: rightsAtTrustLevels(vaubaan.plugin.catalog, PLATFORM_CAREFUL),
+      if (url.pathname === `${CONTROL_PREFIX}/github-account` && req.method === 'POST') {
+        // A GitHub account of Ada's own on the mocked repository (its three branches), for a
+        // spec that sorts it into labels of its own without touching the shared acme-org.
+        const { name } = JSON.parse(await readBody(req)) as { name: string };
+        const account = await seedGithub(root, seeded.ada.id, name);
+        sendJson(res, 200, { account_id: account.id });
+        return;
+      }
+      if (url.pathname === `${CONTROL_PREFIX}/account-labels` && req.method === 'POST') {
+        // What an owner sets on an account's labels until the account screen edits rights and
+        // offers presets (Lot 6): its labels, their rules, and the rights the plugin's
+        // macro-actions give at these levels; `account`: the built-in label's.
+        const body = JSON.parse(await readBody(req)) as AccountLabelsBody;
+        const account = await root.store.accounts.getById(body.account_id);
+        if (!account) throw new Error(`no account ${body.account_id}`);
+        const plugin = root.registry.get(account.service);
+        if (!plugin) throw new Error(`the ${account.service} plugin is not registered`);
+        const rightsAt = (levels: MacroActionTrustLevels) =>
+          rightsAtTrustLevels(plugin.plugin.catalog, levels);
+        sortAccount(root.store, account.id, {
+          labels: Object.fromEntries(
+            Object.entries(body.labels ?? {}).map(([name, label]) => [
+              name,
+              { when: label.when, rights: rightsAt(label.levels) },
+            ]),
+          ),
+          ...(body.account ? { account: rightsAt(body.account) } : {}),
         });
         sendJson(res, 200, { ok: true });
         return;
@@ -888,6 +913,8 @@ async function main(): Promise<void> {
           seeded: { ...seeded, ada: user, github: account },
           budget: root.budget,
         };
+        // The account sorted as the audit suites sort theirs: the label the day's mission picks.
+        sortGithub(root, rig.seeded);
         sendJson(res, 200, await seedDayOfWork(rig));
         return;
       }
@@ -916,6 +943,7 @@ async function main(): Promise<void> {
           seeded: { ...seeded, ada: user, github: account },
           budget: root.budget,
         };
+        sortGithub(root, rig.seeded);
         longData = { ...(await seedLongData(rig, LONG_DATA)), account_id: account.account.id };
         sendJson(res, 200, longData);
         return;

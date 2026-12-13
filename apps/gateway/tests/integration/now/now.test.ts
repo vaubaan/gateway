@@ -80,7 +80,9 @@ describe('the home and the inbox: read models', () => {
       });
       expect(item?.budget).toHaveLength(1);
       expect(item?.budget[0]).toMatchObject({ risk_id: PR, quota: 2, consumed: 2, remaining: 0 });
-      expect(item?.period_seconds).toBe(86_400);
+      // A mission has no period of its own; the request's right restarts each day.
+      expect(item?.period_seconds).toBeNull();
+      expect(lengthOf(item?.period)).toBe(86_400);
     });
 
     it('a machine key is named by its name, and an approval lists every permission it covers', async () => {
@@ -148,7 +150,9 @@ describe('the home and the inbox: read models', () => {
         refused_calls: 1,
       });
       expect(approval.view.asker).toMatchObject({ holder: 'Ada', agent_label: 'coder' });
-      expect(claim.view.mission.period_seconds).toBe(86_400);
+      expect(claim.view.mission.period_seconds).toBeNull();
+      if (claim.view.kind !== 'claim') throw new Error('expected the claim view');
+      expect(lengthOf(claim.view.period)).toBe(86_400);
     });
   });
 
@@ -315,3 +319,9 @@ describe('the home and the inbox: read models', () => {
     });
   });
 });
+
+/** The length in seconds of a period a request reads (its right's current one). */
+function lengthOf(period: { start: string; end: string | null } | undefined): number | null {
+  if (!period?.end) return null;
+  return (Date.parse(period.end) - Date.parse(period.start)) / 1000;
+}

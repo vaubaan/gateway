@@ -23,65 +23,10 @@
 import type { MissionHolding } from '@vaubaan/gateway-core';
 import type { MissionPolicyEntry } from '@vaubaan/shared';
 
-import {
-  IDENTIFIER_FIELD,
-  NAME_FIELD,
-  labelOfResource,
-  resourceFields,
-  type FieldReader,
-  type SortingRule,
-} from '../../lib/labels/sorting';
+import { IDENTIFIER_FIELD, NAME_FIELD, labelOfResource } from '../../lib/labels/sorting';
+import { resourcesByLabel, rulesOf } from '../accounts/label-placement';
 import type { AccountSorting } from '../store/repositories/account-sorting';
 import type { AccountResourceRecord } from '../store/types';
-
-/**
- * TEMPORARY (until the catalog publishes the plugins declaring `paths.ruleFields`, batch 7):
- * the value of a field a discovery label gives when discovery gave none, as the migration
- * command reads it.
- */
-const FIELD_DEFAULTS: Readonly<Record<string, string>> = { 'supabase:type': 'main' };
-
-/** A resource's value for a rule's field: name, identifier, else the label discovery gave it. */
-export function fieldsOfResource(
-  service: string,
-  resource: Pick<AccountResourceRecord, 'ref' | 'displayName' | 'serviceLabel'>,
-): FieldReader {
-  return resourceFields(
-    resource,
-    (field) => resource.serviceLabel ?? FIELD_DEFAULTS[`${service}:${field}`] ?? null,
-  );
-}
-
-/** The rules of an account as the sorting function reads them. */
-function rulesOf(sorting: AccountSorting): SortingRule[] {
-  return sorting.rules.map((rule) => ({
-    labelId: rule.labelId,
-    operator: rule.operator,
-    conditions: rule.conditions,
-  }));
-}
-
-/**
- * The live resources of an account by the label its rules put them in now: a stale
- * resource, or one of the instance's own hosting, is in none; a resource no rule matches
- * is in none ("no label"). The one placement the engine, issuance and the mission page read.
- */
-export function resourcesByLabel(
-  service: string,
-  sorting: AccountSorting,
-  discovered: readonly AccountResourceRecord[],
-  isSelf: (r: AccountResourceRecord) => boolean,
-): Map<string, AccountResourceRecord[]> {
-  const rules = rulesOf(sorting);
-  const byLabel = new Map<string, AccountResourceRecord[]>();
-  for (const resource of discovered) {
-    if (resource.staleSince !== null || isSelf(resource)) continue;
-    const labelId = labelOfResource(rules, fieldsOfResource(service, resource));
-    if (labelId === null) continue;
-    byLabel.set(labelId, [...(byLabel.get(labelId) ?? []), resource]);
-  }
-  return byLabel;
-}
 
 export interface LabelHoldings {
   readonly holdings: MissionHolding[];

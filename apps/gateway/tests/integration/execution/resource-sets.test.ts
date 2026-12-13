@@ -36,7 +36,7 @@ import {
   type ExecutionInstance,
   type IssuedMission,
 } from '../../support/execution/testing';
-import { resourcesByLabel } from '../../../src/server/execution/label-holdings';
+import { resourcesByLabel } from '../../../src/server/accounts/label-placement';
 import { rightsOfLines, sortAccount } from '../../support/store/labels';
 
 const TWIN = 'twin';

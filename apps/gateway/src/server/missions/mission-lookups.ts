@@ -20,7 +20,7 @@ import {
 } from '../budget';
 import { isSelfResource } from '../config';
 import { accountSummaryOf, lastDiscoveryAt } from '../accounts/mapping';
-import { resourcesByLabel } from '../execution/label-holdings';
+import { resourcesByLabel } from '../accounts/label-placement';
 import { membershipOf, type Membership } from '../store/membership';
 import type { SortingLabelRecord } from '../store/repositories/account-sorting';
 import type {

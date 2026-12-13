@@ -30,7 +30,7 @@ import { loadInstanceConfig } from '../../../src/server/config';
 import { validEnv } from '../config/testing';
 import { serializeSecret } from '../../../src/server/accounts';
 import { conditionHolds } from '../../../src/lib/labels/sorting';
-import { fieldsOfResource } from '../../../src/server/execution/label-holdings';
+import { fieldsOfResource } from '../../../src/server/accounts/label-placement';
 import { conditionOf, sortAccount, type LabelSpec } from '../store/labels';
 import type {
   AccountRecord,

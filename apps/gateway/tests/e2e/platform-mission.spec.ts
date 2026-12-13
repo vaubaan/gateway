@@ -17,8 +17,8 @@
 import { expect, test } from '@playwright/test';
 
 import { connectAgent } from './agent';
-import { routeToInstance, signInAs } from './browser';
-import { controlUrl, E2E_PLATFORM_USER } from './instance';
+import { routeToInstance, setAccountLabels, signInAs } from './browser';
+import { E2E_PLATFORM_USER } from './instance';
 import { createMission } from './mission-pages';
 
 test.beforeEach(async ({ context, request }) => {
@@ -45,10 +45,9 @@ test('connect Vaubaan in one click, create the platform mission, and its key rea
   // The owner gives the account's "account" label its rights (Careful: reads run freely,
   // every write asks first). Until the presets land, a control endpoint does it.
   const accountId = new URL(page.url()).pathname.split('/').pop() ?? '';
-  const sorted = await request.post(controlUrl('/platform-rights'), {
-    data: { account_id: accountId },
+  await setAccountLabels(request, accountId, {
+    account: { read: 'careful', prepare: 'careful', rotate: 'careful', stop: 'careful' },
   });
-  expect(sorted.ok()).toBe(true);
   await page.reload();
   await page.getByRole('link', { name: 'Create the platform management mission' }).click();
 

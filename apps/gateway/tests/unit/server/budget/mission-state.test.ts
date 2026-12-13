@@ -87,6 +87,11 @@ describe('deriveMissionState', () => {
     expect(state).toEqual({
       kind: 'active',
       period: { index: 0, start: ANCHOR, end: DAY1 },
+      // Each right's own current period: both rights here are a day long.
+      periods: new Map([
+        [L(READ), { index: 0, start: ANCHOR, end: DAY1 }],
+        [L(WRITE), { index: 0, start: ANCHOR, end: DAY1 }],
+      ]),
       exhausted: [L(WRITE)],
       remaining: { [L(READ)]: 6, [L(WRITE)]: 0 },
     });

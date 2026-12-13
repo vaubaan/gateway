@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { AccountSorting } from '../store/repositories/account-sorting';
 import type { AccountResourceRecord } from '../store/types';
-import { fieldsOfResource, labelHoldingsOf } from './label-holdings';
+import { fieldsOfResource } from '../accounts/label-placement';
+import { labelHoldingsOf } from './label-holdings';
 
 function resource(
   id: string,

@@ -68,7 +68,7 @@ describe('deactivating a user: sessions end, member keys are revoked, missions f
     const issued = await agent.call<{
       mission: { mission_id: string };
       token: { secret: string };
-    }>('issue_mission', draftOn(rig.seeded.github.account.id, ['github.read-code']));
+    }>('issue_mission', draftOn(rig.seeded.github.account.id, ['code']));
     if (issued.isError) throw new Error(`issue refused: ${issued.text}`);
     missionId = issued.data.mission.mission_id;
     missionToken = issued.data.token.secret;
@@ -85,7 +85,7 @@ describe('deactivating a user: sessions end, member keys are revoked, missions f
     // A mission of Ada with Bob as a teammate holding his own key.
     const adas = await rig.root.missions.service.issue(
       rig.seeded.ada,
-      draftOn(rig.seeded.github.account.id, ['github.read-meta']) as never,
+      draftOn(rig.seeded.github.account.id, ['infra']) as never,
     );
     if (!adas.ok) throw new Error('Ada’s issuance was refused');
     teamMissionId = adas.mission.id;
