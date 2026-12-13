@@ -118,8 +118,12 @@ describe('a share restricted before migration 0046', () => {
       id: 'm1',
       creatorUserId: 'bob',
       status: 'active',
-      accounts: [{ accountId: 'acme-1' }],
-      policy: [{ riskId: READ }, { riskId: WRITE_PROD }],
+      accounts: [{ accountId: 'acme-1', labelIds: ['l1'] }],
+      holdings: [{ id: 'l1', accountId: 'acme-1', position: 1 }],
+      lines: [
+        { holdingId: 'l1', riskId: READ },
+        { holdingId: 'l1', riskId: WRITE_PROD },
+      ],
     } as unknown as MissionRecord;
     expect(await grounds.check(mission)).toEqual({ grounded: true, lost: [] });
   });

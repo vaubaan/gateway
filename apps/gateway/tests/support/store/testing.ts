@@ -5,7 +5,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { SetCatalogIndex } from '../../../src/server/store/catalog-index.ts';
+import { SetCatalogIndex, type CatalogIndex } from '../../../src/server/store/catalog-index.ts';
 import { ManualClock } from '../../../src/server/store/clock.ts';
 import type { EncryptedBlob, Encryptor } from '../../../src/server/store/encryptor.ts';
 import { InvariantError } from '../../../src/server/store/errors.ts';
@@ -65,6 +65,8 @@ export const TEST_RISK_IDS: readonly RiskId[] = [
 
 export interface TestStoreOptions {
   readonly riskIds?: readonly RiskId[];
+  /** In place of the index over `riskIds`: one that also knows rate ceilings. */
+  readonly catalog?: CatalogIndex;
   readonly clock?: ManualClock;
   readonly encryptor?: StubEncryptor;
 }
@@ -80,7 +82,7 @@ export function openTestStore(options: TestStoreOptions = {}): TestStore {
   const encryptor = options.encryptor ?? new StubEncryptor();
   const store = openMemoryStore({
     encryptor,
-    catalog: new SetCatalogIndex(options.riskIds ?? TEST_RISK_IDS),
+    catalog: options.catalog ?? new SetCatalogIndex(options.riskIds ?? TEST_RISK_IDS),
     clock,
   });
   return { store, clock, encryptor };
@@ -210,10 +212,7 @@ export function flatLines(
 }
 
 /** The first label a mission picks on an account (the first account when none is named). */
-export function firstLabelOf(
-  mission: Pick<MissionRecord, 'accounts'>,
-  accountId?: string,
-): string {
+export function firstLabelOf(mission: Pick<MissionRecord, 'accounts'>, accountId?: string): string {
   const c =
     accountId === undefined
       ? mission.accounts[0]

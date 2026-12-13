@@ -440,9 +440,11 @@ export function insertRequestSync(
     [...listed].flatMap((riskId) =>
       ctx.db
         .prepare<[string, string], { holding_id: string }>(
-          `SELECT p.holding_id FROM mission_policy p
-             JOIN mission_holdings s ON s.id = p.holding_id
-           WHERE p.mission_id = ? AND p.risk_id = ? ORDER BY s.account_id, s.position`,
+          // The labels the mission picks that grant the risk, in `labelHoldingsOf`'s order.
+          `SELECT g.label_id AS holding_id FROM label_rights g
+             JOIN mission_labels m ON m.label_id = g.label_id
+             JOIN labels l ON l.id = g.label_id
+           WHERE m.mission_id = ? AND g.risk_id = ? ORDER BY m.account_id, l.created_at, l.id`,
         )
         .all(input.missionId, riskId)
         .map((row) => ({ holdingId: row.holding_id, riskId })),

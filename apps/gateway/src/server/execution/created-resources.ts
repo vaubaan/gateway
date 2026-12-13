@@ -18,6 +18,8 @@
  *   audit     one `mission-resources-added` entry, cause `created-by-the-mission`,
  *             with the mission, the account, the tool and the refs; the actor is
  *             the human behind the call's key
+ *   activity  one `resources-created` event in the mission's log: what it created,
+ *             whether or not its labels place it there
  *
  * Every mission picking the label the rules put it in reaches it: resolved at its call.
  *
@@ -42,7 +44,7 @@ export const CREATED_BY_THE_MISSION = 'created-by-the-mission';
 
 export interface CreatedResourcesDeps {
   readonly registry: Pick<PluginRegistry, 'serviceForTool'>;
-  readonly store: Pick<Store, 'accounts'>;
+  readonly store: Pick<Store, 'accounts' | 'missionLogs'>;
   readonly audit: AuditWriter;
   readonly selfResources: readonly Pick<SelfResource, 'service' | 'ref'>[];
   readonly logger: Logger;
@@ -106,6 +108,14 @@ export class CreatedResources {
           refs,
         },
       });
+      const missionLog = await this.deps.store.missionLogs.getByMission(ctx.mission.id);
+      if (missionLog) {
+        await this.deps.store.missionLogs.recordEvent(missionLog.id, {
+          kind: 'resources-created',
+          actorUserId: callerUserId(ctx),
+          details: { tool: call.tool, account_id: accountId, refs },
+        });
+      }
       this.deps.logger.info('created resources recorded on the account', {
         ...context,
         refs: refs.length,

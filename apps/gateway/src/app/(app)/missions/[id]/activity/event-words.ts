@@ -100,7 +100,7 @@ export function eventWords(
       const refs = event.created_refs ?? [];
       return {
         outcome:
-          refs.length > 1 ? 'reached the resources it created' : 'reached a resource it created',
+          refs.length > 1 ? 'created resources' : 'created a resource',
         tone: null,
         lines: refs.map(identifier),
       };

@@ -15,9 +15,11 @@ import {
   type RuleFuture,
   type RuleOperator,
 } from '../../../lib/labels/sorting.ts';
+import { assertRightsWithinCatalog } from '../catalog-index.ts';
 import { withImmediateTransaction, type StoreDb } from '../db.ts';
 import { LabelWriteError } from '../errors.ts';
 import { nowIso, parseEnum, type RepoContext } from './context.ts';
+import { createVersionPrimitives } from './mission-versions.ts';
 
 export const BUILTIN_LABELS = ['account', 'open'] as const;
 export type BuiltinLabel = (typeof BUILTIN_LABELS)[number];
@@ -204,6 +206,24 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
     'INSERT INTO labels (id, account_id, name, builtin, created_at) VALUES (?, ?, ?, ?, ?)',
   );
   const deleteLabel = db.prepare<[string]>('DELETE FROM labels WHERE id = ?');
+  const pickersOf = db.prepare<[string], { mission_id: string }>(
+    'SELECT DISTINCT mission_id FROM mission_labels WHERE label_id = ?',
+  );
+  const versions = createVersionPrimitives(ctx);
+  // Each right of the account's labels with the missions picking its label.
+  const heldRights = db.prepare<
+    [string],
+    { label_id: string; risk_id: string; mission_id: string }
+  >(
+    `SELECT g.label_id, g.risk_id, m.mission_id FROM label_rights g
+       JOIN labels l ON l.id = g.label_id
+       JOIN mission_labels m ON m.label_id = g.label_id
+     WHERE l.account_id = ?`,
+  );
+  const retireApprovals = db.prepare<[string, string, string, string]>(
+    `UPDATE approvals SET consumed_at = ? WHERE mission_id = ? AND consumed_at IS NULL
+     AND (risk_id = ? OR EXISTS (SELECT 1 FROM json_each(approvals.risk_ids_json) WHERE value = ?))`,
+  );
   const deleteRules = db.prepare<[string]>('DELETE FROM label_rules WHERE account_id = ?');
   const insertRule = db.prepare<[string, string, number, string | null, string, string, string]>(
     `INSERT INTO label_rules (id, account_id, position, label_id, operator, future, created_at)
@@ -236,7 +256,11 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
     },
     replaceSorting(accountId, input) {
       return withImmediateTransaction(db, () => {
+        // Inside the transaction, before any write: an unknown risk or a rate above the
+        // catalog's ceiling leaves the account as it was.
+        assertRightsWithinCatalog(ctx.catalog, input.rights);
         ensureBuiltins(accountId);
+        const heldBefore = heldRights.all(accountId);
         const idOf = new Map(labelIdsStmt.all(accountId).map((row) => [row.name, row.id]));
         const wanted = new Set(input.labels);
         for (const name of input.labels) {
@@ -249,11 +273,19 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
             idOf.set(name, id);
           }
         }
+        // A label deleted leaves the missions picking it (its picks go with it): each of
+        // them gets a version, as every write of a mission's configuration does.
+        const moved = new Set<string>();
         for (const row of labelIdsStmt.all(accountId)) {
           if (row.builtin === null && !wanted.has(row.name)) {
+            for (const { mission_id: missionId } of pickersOf.all(row.id)) moved.add(missionId);
             deleteLabel.run(row.id);
             idOf.delete(row.name);
           }
+        }
+        const now = nowIso(ctx);
+        for (const missionId of moved) {
+          versions.recordSync(missionId, { cause: 'edit', author: { kind: 'gateway' } }, now);
         }
         const required = (name: string): string => {
           const id = idOf.get(name);
@@ -289,6 +321,13 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
             right.rateLimit,
             right.rateWindowSeconds,
           );
+        }
+        // A one-call approval must not survive the removal (and re-addition) of the right it
+        // was given under: each mission that held a right now gone loses its unused ones.
+        const kept = new Set(input.rights.map((r) => `${idOf.get(r.label)}::${r.riskId}`));
+        for (const row of heldBefore) {
+          if (kept.has(`${row.label_id}::${row.risk_id}`)) continue;
+          retireApprovals.run(now, row.mission_id, row.risk_id, row.risk_id);
         }
         return reads.sortingOf(accountId);
       });

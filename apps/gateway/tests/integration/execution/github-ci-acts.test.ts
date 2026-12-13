@@ -20,6 +20,8 @@ import {
   type IssuedMission,
   type RpcBody,
 } from '../../support/execution/testing';
+import type { MacroActionTrustLevels } from '../../../src/lib/missions/macro-actions';
+import { heldBy, rightsAtTrustLevels } from '../../support/store/labels';
 
 const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
 const API = 'https://api.github.com/repos/acme/app';
@@ -61,13 +63,16 @@ async function openRig(
   const issued = await instance.root.missions.service.issue(instance.ada, {
     name: 'Keep the CI of acme/app green',
     accounts: [
-      {
-        account_id: github.id,
-        resources: { scope: 'selected', resource_refs: ['acme/app:main'] },
-        trust_levels: trustLevels,
-      },
+      heldBy(
+        instance.root.store,
+        github.id,
+        ['acme/app:main'],
+        rightsAtTrustLevels(
+          instance.root.registry.get('github')!.plugin.catalog,
+          trustLevels as MacroActionTrustLevels,
+        ),
+      ),
     ],
-    period: { kind: 'recurring', length_seconds: 86_400 },
     expires_at: null,
   });
   if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
@@ -94,7 +99,7 @@ describe('Run CI through the door: start, re-run and cancel on a branch the miss
 
   it('each act is a permission of Run CI that asks first under Careful and runs freely under Autonomous', async () => {
     rig = await openRig({ read: 'careful', 'run-ci': 'careful' });
-    const gates = Object.fromEntries(rig.mission.mission.policy.map((e) => [e.riskId, e.gate]));
+    const gates = Object.fromEntries(rig.mission.mission.lines.map((e) => [e.riskId, e.gate]));
     expect(gates).toMatchObject({
       'github.workflow-start': 'approval',
       'github.workflow-rerun': 'approval',

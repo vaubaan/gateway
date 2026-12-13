@@ -224,6 +224,21 @@ async function openRig(): Promise<Rig> {
       if (started.kind !== 'connected') throw new Error('expected an immediate account');
       return started.account;
     },
+    /**
+     * The account's whole reach in a label carrying the rights of these trust levels (with
+     * `gates` over them), as an owner sorts it; the draft account that picks it.
+     */
+    held(account: AccountRecord, levels: MacroActionTrustLevels, gates: Record<string, Gate> = {}) {
+      const rights = rightsAtTrustLevels(
+        root.registry.get(account.service)!.plugin.catalog,
+        levels,
+      );
+      for (const [riskId, gate] of Object.entries(gates)) {
+        const spec = rights[riskId];
+        if (spec !== undefined && typeof spec !== 'string') rights[riskId] = { ...spec, gate };
+      }
+      return heldBy(root.store, account.id, 'all', rights);
+    },
     async registerOAuthApp() {
       // The client the gateway would have registered at the service (not what is audited here).
       await seedRegisteredClient(root.store.config, {
@@ -238,8 +253,7 @@ async function openRig(): Promise<Rig> {
       const account = await rig.connectByKey();
       const result = await root.missions.service.issue(alice.user, {
         name: 'Read the things',
-        accounts: [{ account_id: account.id, trust_levels: { read: 'careful' } }],
-        period: { kind: 'recurring', length_seconds: 86_400 },
+        accounts: [rig.held(account, { read: 'careful' })],
         expires_at: null,
       });
       if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);
@@ -247,7 +261,7 @@ async function openRig(): Promise<Rig> {
     },
     async claim() {
       const mission = await rig.issue();
-      const riskId = mission.policy[0]?.riskId;
+      const riskId = mission.lines[0]?.riskId;
       if (!riskId) throw new Error('expected a policy');
       const decided = await root.store.missionLogs.decideAndDecrement(
         { missionId: mission.id, riskIds: [riskId], periodStart: mission.periodAnchor },
@@ -264,9 +278,13 @@ async function openRig(): Promise<Rig> {
     },
     async approvalRequest() {
       const mission = await rig.issue();
-      const riskId = mission.policy[0]?.riskId;
+      const riskId = mission.lines[0]?.riskId;
       if (!riskId) throw new Error('expected a policy');
-      await root.missions.service.setGate(alice.user, mission.id, riskId, 'approval');
+      // An owner of the account gates the right on the label the mission picks.
+      const [carried] = mission.accounts;
+      const account = carried ? await root.store.accounts.getById(carried.accountId) : null;
+      if (!account) throw new Error('expected an account');
+      rig.held(account, { read: 'careful' }, { [riskId]: 'approval' });
       const gated = await root.store.missions.getById(mission.id);
       if (!gated) throw new Error('the mission vanished');
       // The refusal the execution door would answer: it drops the request.
@@ -317,17 +335,13 @@ async function openRig(): Promise<Rig> {
       const issued = await root.missions.service.issue(alice.user, {
         name: 'Platform management',
         accounts: [
-          {
-            account_id: started.account.id,
-            trust_levels: {
-              read: 'careful',
-              prepare: 'careful',
-              rotate: 'careful',
-              stop: 'careful',
-            },
-          },
+          rig.held(started.account, {
+            read: 'careful',
+            prepare: 'careful',
+            rotate: 'careful',
+            stop: 'careful',
+          }),
         ],
-        period: { kind: 'one-off' },
         expires_at: null,
       });
       if (!issued.ok) throw new Error(`platform mission refused: ${issued.reason}`);
@@ -859,8 +873,7 @@ const RULES: Readonly<Record<string, Rule>> = {
     drive: (rig, account: AccountRecord) =>
       rig.root.missions.service.issue(rig.alice.user, {
         name: 'Read the things',
-        accounts: [{ account_id: account.id, trust_levels: { read: 'careful' } }],
-        period: { kind: 'one-off' },
+        accounts: [rig.held(account, { read: 'careful' })],
         expires_at: null,
       }),
     writes: { act: 'mission-issued', object: 'mission', actor: 'alice' },
@@ -892,42 +905,7 @@ const RULES: Readonly<Record<string, Rule>> = {
     writes: { act: 'mission-revoked', object: 'mission', actor: 'alice' },
   },
 
-  'MissionService.setGate': {
-    kind: 'mutation',
-    target: missions,
-    prepare: (rig) => rig.issue(),
-    drive: (rig, mission: MissionRecord) =>
-      rig.root.missions.service.setGate(
-        rig.alice.user,
-        mission.id,
-        mission.policy[0]?.riskId ?? '',
-        'approval',
-      ),
-    writes: { act: 'gate-changed', object: 'mission', actor: 'alice' },
-  },
-
-  'MissionService.changePermissions': {
-    kind: 'mutation',
-    target: missions,
-    prepare: (rig) => rig.issue(),
-    drive: (rig, mission: MissionRecord) =>
-      rig.root.missions.service.changePermissions(rig.alice.user, mission.id, {
-        policy: [],
-        expected_policy: mission.policy.map((p) => ({
-          risk_id: p.riskId,
-          quota: p.quota,
-          rate_limit: { max: p.rateLimit, window_seconds: p.rateWindowSeconds },
-          gate: p.gate,
-        })),
-      }),
-    writes: { act: 'permissions-changed', object: 'mission', actor: 'alice' },
-  },
   'MissionService.editView': READ,
-  'MissionService.trustRaisesFor': READ,
-  'MissionService.trustRaiseOffer': READ,
-  'MissionService.snoozeTrustRaise': exempt(
-    'puts off a trust-raise offer on the creator’s own screens (risk model §4.7): nothing the mission allows moves, and a raise itself is an audited edit',
-  ),
   'MissionService.previewEdit': READ,
   'MissionService.edit': {
     kind: 'mutation',
@@ -960,21 +938,6 @@ const RULES: Readonly<Record<string, Rule>> = {
       rig.root.missions.service.restore(rig.alice.user, mission.id, 1),
     writes: { act: 'mission-changed', object: 'mission', actor: 'alice' },
   },
-  'MissionService.setLimits': {
-    kind: 'mutation',
-    target: missions,
-    prepare: (rig) => rig.issue(),
-    drive: (rig, mission: MissionRecord) =>
-      rig.root.missions.service.setLimits(rig.alice.user, mission.id, [
-        {
-          risk_id: mission.policy[0]?.riskId ?? '',
-          quota: (mission.policy[0]?.quota ?? 1) + 1,
-          rate_limit_max: mission.policy[0]?.rateLimit ?? 1,
-        },
-      ]),
-    writes: { act: 'limits-changed', object: 'mission', actor: 'alice' },
-  },
-
   // ── missions: members and per-holder tokens ───────────────────────────────
   'MissionTeamService.team': READ,
   'UserNames.get': READ,

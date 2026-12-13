@@ -27,6 +27,7 @@ import {
   sessionHeaders,
   type SeededInstance,
 } from './support';
+import { labelled } from './labelled';
 
 /** The files of a zip of stored entries, read from its central directory. */
 function unzipStored(archive: Buffer): Map<string, Buffer> {
@@ -83,8 +84,7 @@ describe('the Claude Desktop bundle of a mission', () => {
     seeded = await seedInstance(root);
     const issued = await root.missions.service.issue(seeded.ada, {
       name: 'Read the code',
-      accounts: [{ account_id: seeded.github.account.id, trust_levels: { read: 'careful' } }],
-      period: { kind: 'recurring', length_seconds: 86_400 },
+      accounts: [labelled(root, seeded.github.account, { trustLevels: { read: 'careful' } })],
       expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);

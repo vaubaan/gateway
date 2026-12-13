@@ -32,9 +32,9 @@ import {
   sessionHeaders,
   type SeededInstance,
 } from './support';
+import { labelled } from './labelled';
 
 const SECRET_SHAPE = /^vbn_live_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/;
-const READ = 'github.code-read';
 
 describe('missions: members and per-holder tokens', () => {
   let root: GatewayRoot;
@@ -70,12 +70,10 @@ describe('missions: members and per-holder tokens', () => {
     return {
       name: 'Ship the billing page',
       accounts: [
-        {
-          account_id: seeded.github.account.id,
-          trust_levels: { read: 'trusting', propose: 'trusting' },
-        },
+        labelled(root, seeded.github.account, {
+          trustLevels: { read: 'trusting', propose: 'trusting' },
+        }),
       ],
-      period: { kind: 'recurring', length_seconds: 86_400 },
       expires_at: null,
       ...overrides,
     };
@@ -491,10 +489,11 @@ describe('missions: members and per-holder tokens', () => {
       expect(detail).toMatchObject({
         role: 'member',
         creator: { id: ada.id, email: ada.email },
-        gates_editable: false,
       });
       expect(detail?.policy.length).toBeGreaterThan(0);
-      expect((await root.missions.service.get(ada, mission.id))?.gates_editable).toBe(true);
+      // Only the creator edits: a member has no edit view.
+      expect(await root.missions.service.editView(bob, mission.id)).toBeNull();
+      expect(await root.missions.service.editView(ada, mission.id)).not.toBeNull();
       const view = await teamOf(bob);
       expect(view.role).toBe('member');
       // His own token is the only one he may revoke.
@@ -506,14 +505,18 @@ describe('missions: members and per-holder tokens', () => {
 
     it.each([
       [
-        'edit a gate',
-        (s: GatewayRoot, m: string, u: UserRecord) =>
-          s.missions.service.setGate(u, m, READ, 'approval'),
+        'edit the mission',
+        async (s: GatewayRoot, m: string, u: UserRecord) => {
+          const view = await s.missions.service.editView(ada, m);
+          return s.missions.service.edit(u, m, {
+            revision: view?.revision,
+            draft: { ...view?.draft, name: 'Renamed by a member' },
+          });
+        },
       ],
       [
-        'change its limits',
-        (s: GatewayRoot, m: string, u: UserRecord) =>
-          s.missions.service.setLimits(u, m, [{ risk_id: READ, quota: 999, rate_limit_max: 1 }]),
+        'restore a version',
+        (s: GatewayRoot, m: string, u: UserRecord) => s.missions.service.restore(u, m, 1),
       ],
       [
         'rotate the creator’s token',
@@ -567,7 +570,7 @@ describe('missions: members and per-holder tokens', () => {
     });
 
     it('cannot see or answer the requests of the mission: they are the creator’s', async () => {
-      const riskId = mission.policy[0]?.riskId ?? '';
+      const riskId = mission.lines[0]?.riskId ?? '';
       const decided = await root.store.missionLogs.decideAndDecrement(
         { missionId: mission.id, riskIds: [riskId], periodStart: mission.periodAnchor },
         () => ({ allow: true }),
@@ -606,7 +609,7 @@ describe('missions: members and per-holder tokens', () => {
       const stored = await root.store.missions.getById(mission.id);
       return {
         status: stored?.status,
-        policy: stored?.policy,
+        labels: stored?.accounts,
         members: await root.store.missions.listMembers(mission.id),
         tokens: (await root.store.missions.listTokens(mission.id)).map((t) => [t.id, t.status]),
         missions: (await root.store.missions.listForCreator(ada.id)).length,

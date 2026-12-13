@@ -18,6 +18,7 @@ import {
   refuseRequest,
   type TestStore,
 } from '../../support/store/testing.ts';
+import { labelWith } from './mission-labels.ts';
 
 const MERGE = 'github.merge-protected';
 
@@ -55,10 +56,15 @@ describe('requests repository', () => {
       await store.missions.create({
         name: 'm',
         creatorUserId: creator,
-        periodSeconds: null,
-        accounts: [{ accountId: account.id, resourceIds: [] }],
-        policy: [
-          { riskId: MERGE, quota: 1, rateLimit: 1, rateWindowSeconds: 60, gate: 'approval' },
+        accounts: [
+          {
+            accountId: account.id,
+            labelIds: [
+              labelWith(store, account.id, [
+                { riskId: MERGE, quota: 1, rateLimit: 1, rateWindowSeconds: 60, gate: 'approval' },
+              ]),
+            ],
+          },
         ],
       })
     ).id;
@@ -234,10 +240,15 @@ describe('approvals repository', () => {
       await store.missions.create({
         name: 'm',
         creatorUserId: creator,
-        periodSeconds: null,
-        accounts: [{ accountId: account.id, resourceIds: [] }],
-        policy: [
-          { riskId: MERGE, quota: 5, rateLimit: 1, rateWindowSeconds: 60, gate: 'approval' },
+        accounts: [
+          {
+            accountId: account.id,
+            labelIds: [
+              labelWith(store, account.id, [
+                { riskId: MERGE, quota: 5, rateLimit: 1, rateWindowSeconds: 60, gate: 'approval' },
+              ]),
+            ],
+          },
         ],
       })
     ).id;
@@ -332,9 +343,16 @@ describe('approvals repository', () => {
     const elsewhere = await store.missions.create({
       name: 'other',
       creatorUserId: creator,
-      periodSeconds: null,
-      accounts: [{ accountId, resourceIds: [] }],
-      policy: [{ riskId: MERGE, quota: 5, rateLimit: 1, rateWindowSeconds: 60, gate: 'approval' }],
+      accounts: [
+        {
+          accountId: accountId,
+          labelIds: [
+            labelWith(store, accountId, [
+              { riskId: MERGE, quota: 5, rateLimit: 1, rateWindowSeconds: 60, gate: 'approval' },
+            ]),
+          ],
+        },
+      ],
     });
     const stolen = await store.missionLogs.decideAndDecrement(
       { missionId: elsewhere.id, riskIds: [MERGE], periodStart: PERIOD },

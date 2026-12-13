@@ -14,6 +14,7 @@ import {
   sessionHeaders,
   type SeededInstance,
 } from './support';
+import { sortInto } from './labelled';
 
 interface IssuedBody {
   mission: { id: string; name: string };
@@ -28,6 +29,29 @@ describe('missions: HTTP handlers', () => {
   beforeEach(async () => {
     root = await buildTestRoot();
     seeded = await seedInstance(root);
+    // `app` holds acme/app with two rights; `work` the other repositories at Trusting.
+    sortInto(root, seeded.github.account, {
+      app: {
+        when: ['name acme/app'],
+        with: {
+          policy: [
+            {
+              risk_id: 'github.read-code',
+              quota: 100,
+              rate_limit: { max: 10, window_seconds: 60 },
+              gate: 'auto',
+            },
+            {
+              risk_id: 'github.merge-protected',
+              quota: 2,
+              rate_limit: { max: 1, window_seconds: 60 },
+              gate: 'approval',
+            },
+          ],
+        },
+      },
+      work: { when: ['name *'], with: { trustLevels: { read: 'trusting', propose: 'trusting' } } },
+    });
   });
   afterEach(async () => {
     await root.close();
@@ -36,13 +60,7 @@ describe('missions: HTTP handlers', () => {
   function draft(overrides: Partial<MissionDraft> = {}): MissionDraft {
     return {
       name: 'Ship the billing page',
-      accounts: [
-        {
-          account_id: seeded.github.account.id,
-          trust_levels: { read: 'trusting', propose: 'trusting' },
-        },
-      ],
-      period: { kind: 'recurring', length_seconds: 86_400 },
+      accounts: [{ account_id: seeded.github.account.id, labels: ['work'] }],
       expires_at: null,
       ...overrides,
     };
@@ -126,49 +144,23 @@ describe('missions: HTTP handlers', () => {
       post(
         '/api/missions/preview',
         await sessionHeaders(root, seeded.ada),
-        // An agent's proposal names the service and the refs, not the ids.
-        draft({
-          accounts: [
-            {
-              service: 'github',
-              // Trust levels beside a policy decide nothing: they only redraw the form.
-              trust_levels: { read: 'trusting', propose: 'trusting' },
-              resources: { scope: 'selected', resource_refs: ['acme/app'] },
-              policy: [
-                {
-                  risk_id: 'github.read-code',
-                  quota: 100,
-                  rate_limit: { max: 10, window_seconds: 60 },
-                },
-                {
-                  risk_id: 'github.merge-protected',
-                  quota: 2,
-                  rate_limit: { max: 1, window_seconds: 60 },
-                  gate: 'approval',
-                },
-              ],
-            },
-          ],
-        }),
+        // An agent's proposal names the service and the labels, not the ids.
+        draft({ accounts: [{ service: 'github', labels: ['app'] }] }),
       ),
     );
     expect(res.status).toBe(200);
     const { preview } = (await res.json()) as { preview: MissionPreview };
     expect(preview.ok).toBe(true);
     expect(preview.resolved[0]?.account_id).toBe(seeded.github.account.id);
-    expect(preview.resolved[0]?.holdings[0]?.resources).toMatchObject({ scope: 'selected' });
-    expect(preview.resolved[0]?.holdings[0]?.resources).toHaveProperty('resource_ids', [
-      expect.any(String),
-    ]);
-    expect(preview.resolved[0]?.holdings[0]?.trust_levels).toEqual({
-      read: 'trusting',
-      propose: 'trusting',
-    });
-    expect(preview.policy.map((e) => [e.risk_id, e.gate])).toEqual([
-      ['github.read-code', 'auto'],
+    const labels = root.store.accountSorting.sortingOf(seeded.github.account.id).labels;
+    expect(preview.resolved[0]?.label_ids).toEqual([labels.find((l) => l.name === 'app')?.id]);
+    expect(preview.accounts[0]?.reached.map((r) => r.ref)).toEqual(['acme/app']);
+    // The rights are the label's, as the account's owners set them.
+    expect(preview.accounts[0]?.labels[0]?.rights.map((r) => [r.risk_id, r.gate]).sort()).toEqual([
       ['github.merge-protected', 'approval'],
+      ['github.read-code', 'auto'],
     ]);
-    expect(preview.summary.can).toContain('GitHub "acme-org": 2 risks on 1 of 3 resources');
+    expect(preview.summary.can).toMatch(/^GitHub "acme-org": 2 risks on "app" \(1 \w+\)/);
     expect(await root.store.missions.listForCreator(seeded.ada.id)).toEqual([]);
   });
 

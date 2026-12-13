@@ -60,7 +60,7 @@ describe("a label's rights changed by an owner, at the next call", () => {
             [PR]: right(2),
             [MERGE]: right(2, { gate: 'approval' }),
             ...rights,
-          } as Record<string, RightSpec>,
+          },
         },
       },
     });

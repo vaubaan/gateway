@@ -148,3 +148,27 @@ export function rightsAtTrustLevels(
   );
   return rightsOfLines(lines);
 }
+
+/**
+ * What a mission that used to select resources and carry rights picks now: the account's
+ * label `held` catching those resources by identifier (`'all'`: every resource, now and
+ * later), and the built-in "account" for the calls naming none, both with `rights`. Writes
+ * the account's labels; returns the draft account.
+ */
+export function heldBy(
+  store: Pick<Store, 'accountSorting'>,
+  accountId: string,
+  refs: readonly string[] | 'all',
+  rights: Readonly<Record<string, RightSpec>>,
+): { readonly account_id: string; readonly labels: readonly string[] } {
+  sortAccount(store, accountId, {
+    labels: {
+      held: {
+        when: refs === 'all' ? ['name *'] : refs.map((ref) => `identifier ${ref}`),
+        rights,
+      },
+    },
+    account: rights,
+  });
+  return { account_id: accountId, labels: ['held', '*account'] };
+}

@@ -244,7 +244,6 @@ export interface MissionPolicyEntry {
   readonly periodSeconds: number;
 }
 
-
 /**
  * Who wrote a version of a mission's configuration (migration 0039): a person; a
  * mission whose key made the change through the `vaubaan` plugin, for the person it

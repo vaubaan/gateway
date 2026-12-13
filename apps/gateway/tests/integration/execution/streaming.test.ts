@@ -317,16 +317,22 @@ describe('streaming on the execution door', () => {
     expect(await consumed()).toBe(0);
 
     // Exhausted: refused on the budget; still nothing streamed, nothing executed.
-    const tight = await instance.issue({ policy: [line(READ, 1)], name: 'Tight' });
-    await instance.call(tight, TOOL, ARGS);
-    instance.depot.calls.length = 0;
-    const exhausted: Record<string, unknown>[] = [];
-    for await (const message of sseMessages(await progressCall(instance, tight))) {
-      exhausted.push(message);
+    // On its own instance: a label's rights are the mission's, and `scratch` is taken here.
+    const other = await executionInstance();
+    try {
+      const tight = await other.issue({ policy: [line(READ, 1)], name: 'Tight' });
+      await other.call(tight, TOOL, ARGS);
+      other.depot.calls.length = 0;
+      const exhausted: Record<string, unknown>[] = [];
+      for await (const message of sseMessages(await progressCall(other, tight))) {
+        exhausted.push(message);
+      }
+      expect(exhausted).toHaveLength(1);
+      expect(exhausted[0]).toMatchObject({ error: { data: { code: 'budget-exhausted' } } });
+      expect(other.depot.calls).toHaveLength(0);
+    } finally {
+      await other.close();
     }
-    expect(exhausted).toHaveLength(1);
-    expect(exhausted[0]).toMatchObject({ error: { data: { code: 'budget-exhausted' } } });
-    expect(instance.depot.calls).toHaveLength(0);
   });
 
   it('records a stream that breaks midway: allowed, upstream_error, credit consumed, no replay', async () => {

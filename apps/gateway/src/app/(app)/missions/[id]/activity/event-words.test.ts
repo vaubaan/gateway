@@ -41,12 +41,12 @@ function event(kind: string, over: Partial<MissionLogEventView> = {}): MissionLo
 const words = (e: MissionLogEventView, requestOpen = false) => eventWords(e, { requestOpen });
 
 describe('what the activity of a mission says of an event', () => {
-  it('says the mission reached what it created, with the refs (ADR created-resources-join-the-mission)', () => {
+  it('says what the mission created, with the refs (ADR each-label-carries-its-rights-a-mission-picks-labels)', () => {
     expect(
       words(event('resources-created', { tool: 'miro__board_create', created_refs: ['uXj~'] })),
-    ).toMatchObject({ outcome: 'reached a resource it created', tone: null });
+    ).toMatchObject({ outcome: 'created a resource', tone: null });
     expect(words(event('resources-created', { created_refs: ['a', 'b'] })).outcome).toBe(
-      'reached the resources it created',
+      'created resources',
     );
   });
 

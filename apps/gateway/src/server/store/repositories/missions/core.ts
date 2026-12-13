@@ -1,4 +1,4 @@
-import { NotFoundError, StoreError } from '../../errors.ts';
+import { InvariantError, NotFoundError, StoreError } from '../../errors.ts';
 import type { MissionAccountInput, MissionRecord, MissionVersionStamp } from '../../types.ts';
 import { parseEnum, type RepoContext } from '../context.ts';
 import { STORED_MISSION_STATUSES } from '../enums.ts';
@@ -132,6 +132,8 @@ export function createMissionCore(ctx: RepoContext): MissionCore {
   }
 
   function writeAccounts(missionId: string, accounts: readonly MissionAccountInput[]): void {
+    // Inside the caller's transaction: a mission with no account is refused, nothing written.
+    if (accounts.length === 0) throw new InvariantError('a mission carries at least one account');
     const wanted = new Map(accounts.map((a) => [a.accountId, new Set(a.labelIds)]));
     for (const p of picksOf.all(missionId)) {
       if (!wanted.get(p.account_id)?.has(p.label_id)) deletePick.run(missionId, p.label_id);

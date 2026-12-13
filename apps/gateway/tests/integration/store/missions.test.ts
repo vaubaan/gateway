@@ -7,23 +7,21 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   InvariantError,
-  RuleBrokenError,
+  LabelNotOfAccountError,
   TokenNotIssuableError,
-  UnknownRiskIdError,
-  type MissionPolicyLineInput,
   type Store,
   type TokenHolderRecord,
 } from '../../../src/server/store/index.ts';
 import {
-  firstSetOf,
-  flatAccounts,
-  flatPolicy,
+  firstLabelOf,
+  flatLines,
   openTestStore,
   type TestStore,
 } from '../../support/store/testing.ts';
-import { ruleSentence } from '../../../src/lib/labels/labels.ts';
+import { labelWith, type LineInput } from './mission-labels.ts';
 
-const POLICY: MissionPolicyLineInput[] = [
+const WEEK = 7 * 86_400;
+const POLICY: LineInput[] = [
   { riskId: 'github.code-read', quota: 100, rateLimit: 30, rateWindowSeconds: 60, gate: 'auto' },
   {
     riskId: 'github.merge-protected',
@@ -39,8 +37,9 @@ describe('missions repository', () => {
   let store: Store;
   let creator: string;
   let account: string;
-  let resourceA: string;
   let otherAccount: string;
+  /** The label of the GitHub account carrying POLICY, which `create` picks. */
+  let rights: string;
 
   beforeEach(async () => {
     t = openTestStore();
@@ -60,11 +59,7 @@ describe('missions repository', () => {
         credential: null,
       })
     ).id;
-    const resources = await store.accounts.syncDiscoveredResources(account, [
-      { ref: 'acme/a', displayName: 'A' },
-      { ref: 'acme/b', displayName: 'B' },
-    ]);
-    resourceA = resources[0]?.id ?? '';
+    rights = labelWith(store, account, POLICY, { periodSeconds: WEEK });
     otherAccount = (
       await store.accounts.create({
         service: 'supabase',
@@ -80,168 +75,106 @@ describe('missions repository', () => {
     return store.missions.create({
       name: 'Ship feature X',
       creatorUserId: creator,
-      periodSeconds: 7 * 86_400,
-      accounts: [{ accountId: account, resourceIds: [] }],
-      policy: POLICY,
+      accounts: [{ accountId: account, labelIds: [rights] }],
       ...overrides,
     });
   }
 
-  it('creates a mission with its accounts and policy rows', async () => {
+  it('creates a mission with its accounts and the lines of the labels it picks', async () => {
     const m = await create({ expiresAt: '2026-12-31T00:00:00.000Z' });
     expect(m).toMatchObject({
       name: 'Ship feature X',
       creatorUserId: creator,
       status: 'active',
       periodAnchor: '2026-10-13T09:00:00.000Z',
-      periodSeconds: 604_800,
       expiresAt: '2026-12-31T00:00:00.000Z',
       issuedByMissionId: null,
       issuedViaClientName: null,
     });
-    expect(flatAccounts(m)).toEqual([{ accountId: account, resourceIds: [] }]);
-    expect(flatPolicy(m)).toEqual(POLICY);
+    expect(m.accounts).toEqual([{ accountId: account, labelIds: [rights] }]);
+    // Its lines are the label's rights, each on the label's period.
+    expect(flatLines(m)).toEqual(POLICY.map((line) => ({ ...line, periodSeconds: WEEK })));
+    expect(m.lines.map((l) => l.holdingId)).toEqual([rights, rights]);
     expect(
       store.db
         .prepare<[string], { n: number }>(
-          'SELECT COUNT(*) AS n FROM mission_policy WHERE mission_id = ?',
+          'SELECT COUNT(*) AS n FROM mission_labels WHERE mission_id = ?',
         )
         .get(m.id)?.n,
-    ).toBe(2);
+    ).toBe(1);
     expect(await store.missions.getById(m.id)).toEqual(m);
     expect((await store.missions.listForCreator(creator)).map((x) => x.id)).toEqual([m.id]);
     expect((await store.missions.listForAccount(account)).map((x) => x.id)).toEqual([m.id]);
   });
 
-  it('records a resource selection per account', async () => {
+  it('refuses a mission with no account, on create and on edit: nothing written', async () => {
+    const count = (table: string) =>
+      store.db.prepare<[], { n: number }>(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n;
+    await expect(create({ accounts: [] })).rejects.toThrow(
+      new InvariantError('a mission carries at least one account'),
+    );
+    expect(count('missions')).toBe(0);
+    expect(count('mission_versions')).toBe(0);
+
+    const m = await create();
+    await expect(
+      store.missions.edit(m.id, {
+        actorUserId: creator,
+        unchanged: () => true,
+        name: 'Ship nothing',
+        expiresAt: null,
+        accounts: [],
+        summary: () => ({ kind: 'mission-changed', details: {} }) as never,
+      }),
+    ).rejects.toBeInstanceOf(InvariantError);
+    expect(await store.missions.getById(m.id)).toEqual(m);
+    expect(count('mission_versions')).toBe(1);
+  });
+
+  it('records the labels picked per account', async () => {
+    const supabase = labelWith(store, otherAccount, []);
     const m = await create({
       accounts: [
-        { accountId: account, resourceIds: [resourceA] },
-        { accountId: otherAccount, resourceIds: [] },
+        { accountId: account, labelIds: [rights] },
+        { accountId: otherAccount, labelIds: [supabase] },
       ],
     });
     const byId = (a: { accountId: string }, b: { accountId: string }) =>
       a.accountId.localeCompare(b.accountId);
-    expect([...flatAccounts(m)].sort(byId)).toEqual(
+    expect([...m.accounts].sort(byId)).toEqual(
       [
-        { accountId: account, resourceIds: [resourceA] },
-        { accountId: otherAccount, resourceIds: [] },
+        { accountId: account, labelIds: [rights] },
+        { accountId: otherAccount, labelIds: [supabase] },
       ].sort(byId),
     );
-  });
-
-  /** A label of Ada's own on the GitHub account, given by hand to nothing yet. */
-  const userLabel = (name: string) =>
-    store.labels.createUserLabel({
-      accountId: account,
-      level: 'repo',
-      name,
-      pattern: null,
-      itemIds: [],
-    });
-
-  it('stores a holding of a label now and later with its named items, an explicit list like any other', async () => {
-    await userLabel('web');
-    const m = await create({
-      accounts: [{ accountId: account, resourceIds: [resourceA], label: 'web' }],
-    });
-    expect(flatAccounts(m)).toEqual([
-      { accountId: account, resourceIds: [resourceA], label: 'web' },
-    ]);
-    expect(
-      store.db
-        .prepare('SELECT COUNT(*) AS n FROM mission_resources WHERE mission_id = ?')
-        .get(m.id),
-    ).toEqual({ n: 1 });
     expect((await store.missions.getById(m.id))?.accounts).toEqual(m.accounts);
-    // A holding of a label alone names no item.
-    const alone = await create({
-      accounts: [{ accountId: account, resourceIds: [], label: 'web' }],
-    });
-    expect(flatAccounts(alone)).toEqual([{ accountId: account, resourceIds: [], label: 'web' }]);
   });
 
-  it('rejects inconsistent resource selections', async () => {
-    await userLabel('web');
-    await expect(
-      create({ accounts: [{ accountId: account, resourceIds: [], label: 'nowhere' }] }),
-    ).rejects.toThrow(/has no label "nowhere"/);
-    await expect(
-      create({
-        accounts: [
-          {
-            accountId: account,
-            holdings: [
-              { resourceIds: [resourceA], label: 'web', policy: [] },
-              { resourceIds: [], label: 'web', policy: [] },
-            ],
-          },
-        ],
-        policy: [],
-      }),
-    ).rejects.toThrow(/the label "web" is held twice/);
-    await expect(
-      create({
-        accounts: [{ accountId: otherAccount, resourceIds: [resourceA] }],
-        policy: [],
-      }),
-    ).rejects.toThrow(/does not belong/);
-    await expect(create({ accounts: [], policy: [] })).rejects.toThrow(/at least one account/);
-    expect(await store.missions.listForCreator(creator)).toEqual([]);
-  });
-
-  it('saving a mission that mixes what a rule excludes is refused by the server with the same sentence as the picker, whatever the client', async () => {
-    const web = await userLabel('web');
-    const ops = await userLabel('ops');
-    await store.labels.createRule(account, [web.id, ops.id]);
-    const mixed = create({
-      accounts: [
-        {
-          accountId: account,
-          holdings: [
-            { resourceIds: [], label: 'web', policy: [] },
-            { resourceIds: [], label: 'ops', policy: [] },
-          ],
-        },
-      ],
-      policy: [],
-    });
-    await expect(mixed).rejects.toBeInstanceOf(RuleBrokenError);
-    await expect(mixed).rejects.toMatchObject({
-      sentence: ruleSentence(['ops', 'web'], [web, ops]),
-      labels: ['ops', 'web'],
-    });
-    expect(await store.missions.listForCreator(creator)).toEqual([]);
-  });
-
-  it('refuses a policy whose risk is not in the catalog, or without a numeric budget', async () => {
-    await expect(create({ policy: [{ ...POLICY[0]!, riskId: 'github.*' }] })).rejects.toThrow(
-      UnknownRiskIdError,
-    );
-    await expect(create({ policy: [{ ...POLICY[0]!, quota: -1 }] })).rejects.toThrow(/quota/);
-    await expect(create({ policy: [{ ...POLICY[0]!, quota: 1.5 }] })).rejects.toThrow(/quota/);
-    await expect(create({ policy: [{ ...POLICY[0]!, rateLimit: -1 }] })).rejects.toThrow(
-      /rate limit/,
-    );
-    await expect(create({ policy: [{ ...POLICY[0]!, rateWindowSeconds: 0 }] })).rejects.toThrow(
-      /rate window/,
-    );
-    await expect(create({ policy: [POLICY[0]!, POLICY[0]!] })).rejects.toThrow(/duplicate/);
-    expect(await store.missions.listForCreator(creator)).toEqual([]);
-  });
-
-  it('replaces the policy atomically and refuses unknown risks on replacement too', async () => {
-    const m = await create();
-    const updated = await store.missions.replacePolicy(m.id, [
-      { ...POLICY[0]!, holdingId: firstSetOf(m) },
+  it('picks several labels of one account once each, as holdings in the order of its labels', async () => {
+    const web = labelWith(store, account, []);
+    // Picked out of order and twice: stored once each, in the account's order.
+    const m = await create({ accounts: [{ accountId: account, labelIds: [web, rights, web] }] });
+    expect(m.accounts).toEqual([{ accountId: account, labelIds: [rights, web] }]);
+    expect(m.holdings.map((h) => [h.id, h.accountId, h.position])).toEqual([
+      [rights, account, 1],
+      [web, account, 2],
     ]);
-    expect(flatPolicy(updated)).toEqual([POLICY[0]]);
+    expect((await store.missions.getById(m.id))?.accounts).toEqual(m.accounts);
+  });
+
+  it('refuses a label of another account, and writes nothing', async () => {
+    const supabase = labelWith(store, otherAccount, []);
     await expect(
-      store.missions.replacePolicy(m.id, [
-        { ...POLICY[0]!, riskId: 'nope', holdingId: firstSetOf(m) },
-      ]),
-    ).rejects.toThrow(UnknownRiskIdError);
-    expect(flatPolicy((await store.missions.getById(m.id))!)).toEqual([POLICY[0]]);
+      create({ accounts: [{ accountId: account, labelIds: [rights, supabase] }] }),
+    ).rejects.toMatchObject({
+      constructor: LabelNotOfAccountError,
+      accountId: account,
+      labelId: supabase,
+    });
+    await expect(
+      create({ accounts: [{ accountId: account, labelIds: ['no-such-label'] }] }),
+    ).rejects.toBeInstanceOf(LabelNotOfAccountError);
+    expect(await store.missions.listForCreator(creator)).toEqual([]);
   });
 
   it('transitions status and expiry', async () => {
@@ -660,94 +593,16 @@ describe('missions repository', () => {
     expect((await store.missions.listMembers(shared.id)).map((x) => x.userId)).toEqual([bob]);
     expect(await store.missions.revokeMemberTokensOf(bob)).toEqual([]);
   });
-  it('setLimits moves the quota and the rate of listed risks, in one transaction, and nothing else', async () => {
+  it('the decision reads the rights of the picked labels inside its transaction', async () => {
     const m = await create();
-    const missionLog = await store.missionLogs.getOrCreate(m.id);
-    const result = await store.missions.setLimits(
-      m.id,
-      [
-        { riskId: 'github.code-read', quota: 7, rateLimit: 30 },
-        { riskId: 'github.merge-protected', quota: 2, rateLimit: 1 },
-      ],
-      creator,
-    );
-    expect(result?.changes).toEqual([
-      {
-        holdingId: firstSetOf(m),
-        riskId: 'github.code-read',
-        before: { quota: 100, rateLimit: 30 },
-        after: { quota: 7, rateLimit: 30 },
-        rateWindowSeconds: 60,
-        changed: true,
-      },
-      {
-        holdingId: firstSetOf(m),
-        riskId: 'github.merge-protected',
-        before: { quota: 2, rateLimit: 1 },
-        after: { quota: 2, rateLimit: 1 },
-        rateWindowSeconds: 600,
-        changed: false,
-      },
-    ]);
-    expect(flatPolicy(result!.mission)).toEqual([{ ...POLICY[0], quota: 7 }, POLICY[1]]);
-    // One event, for the risk that moved.
-    expect(await store.missionLogs.listEvents(missionLog.id)).toMatchObject([
-      {
-        kind: 'limits-changed',
-        riskId: 'github.code-read',
-        actorUserId: creator,
-        details: { quota: 7, quota_before: 100, rate_limit_max: 30, rate_limit_max_before: 30 },
-      },
-    ]);
-  });
-
-  it('setLimits writes nothing when one listed risk is not in the policy, and refuses a negative or repeated line', async () => {
-    const m = await create();
-    expect(
-      await store.missions.setLimits(
-        m.id,
-        [
-          { riskId: 'github.code-read', quota: 1, rateLimit: 1 },
-          { riskId: 'github.bulk-file-write', quota: 1, rateLimit: 1 },
-        ],
-        creator,
-      ),
-    ).toBeNull();
-    expect(flatPolicy((await store.missions.getById(m.id))!)).toEqual(POLICY);
-    await expect(
-      store.missions.setLimits(
-        m.id,
-        [{ riskId: 'github.code-read', quota: -1, rateLimit: 1 }],
-        creator,
-      ),
-    ).rejects.toThrow(InvariantError);
-    await expect(
-      store.missions.setLimits(
-        m.id,
-        [
-          { riskId: 'github.code-read', quota: 1, rateLimit: 1 },
-          { riskId: 'github.code-read', quota: 2, rateLimit: 1 },
-        ],
-        creator,
-      ),
-    ).rejects.toThrow(InvariantError);
-  });
-
-  it('the decision reads the stored limits of the touched risks inside its transaction', async () => {
-    const m = await create();
-    await store.missions.setLimits(
-      m.id,
-      [{ riskId: 'github.code-read', quota: 3, rateLimit: 4 }],
-      creator,
-    );
     const seen = await store.missionLogs.decideAndDecrement(
       { missionId: m.id, riskIds: ['github.code-read'], periodStart: m.periodAnchor },
       (ctx) => ({ allow: false, limits: ctx.limits }),
     );
     expect([...seen.outcome.limits]).toEqual([
       [
-        `${firstSetOf(m)}::github.code-read`,
-        { quota: 3, rateLimit: 4, rateWindowSeconds: 60, gate: 'auto' },
+        `${firstLabelOf(m)}::github.code-read`,
+        { quota: 100, rateLimit: 30, rateWindowSeconds: 60, gate: 'auto' },
       ],
     ]);
   });
@@ -772,70 +627,50 @@ describe('missions repository', () => {
         },
       }) as const;
 
-    it('makes the mission the edited state in one transaction, with an event per risk that moved', async () => {
+    it('makes the mission the edited state in one transaction, with its summary event', async () => {
       const m = await create();
       // A mission log, so the events have somewhere to go.
       await store.missionLogs.decideAndDecrement(
         { missionId: m.id, riskIds: ['github.code-read'], periodStart: m.periodAnchor },
         () => ({ allow: true }),
       );
+      const staging = labelWith(store, otherAccount, [
+        {
+          riskId: 'supabase[staging].bulk-row-write',
+          quota: 5,
+          rateLimit: 5,
+          rateWindowSeconds: 60,
+          gate: 'auto',
+        },
+      ]);
       const result = await store.missions.edit(m.id, {
         actorUserId: creator,
         unchanged: () => true,
         name: 'Ship feature Y',
         expiresAt: null,
         accounts: [
-          { accountId: account, resourceIds: [resourceA] },
-          { accountId: otherAccount, resourceIds: [] },
-        ],
-        policy: [
-          {
-            riskId: 'github.code-read',
-            quota: 50,
-            rateLimit: 30,
-            rateWindowSeconds: 120,
-            gate: 'approval',
-          },
-          {
-            riskId: 'supabase[staging].bulk-row-write',
-            quota: 5,
-            rateLimit: 5,
-            rateWindowSeconds: 60,
-            gate: 'auto',
-          },
+          { accountId: account, labelIds: [rights] },
+          { accountId: otherAccount, labelIds: [staging] },
         ],
         summary,
       });
       expect(result?.before.name).toBe('Ship feature X');
       expect(result?.mission).toMatchObject({ name: 'Ship feature Y' });
-      expect(flatAccounts(result!.mission)).toMatchObject([
-        { accountId: account, resourceIds: [resourceA] },
-        { accountId: otherAccount, resourceIds: [] },
+      expect(result?.mission.accounts).toEqual([
+        { accountId: account, labelIds: [rights] },
+        { accountId: otherAccount, labelIds: [staging] },
       ]);
-      // The kept account kept its one set: its counters follow it.
-      expect(firstSetOf(result!.mission, account)).toBe(firstSetOf(m, account));
-      expect(result?.mission.policy.map((p) => p.riskId).sort()).toEqual([
+      // The kept label is the same holding: its counters follow it.
+      expect(firstLabelOf(result!.mission, account)).toBe(firstLabelOf(m, account));
+      expect(result?.mission.lines.map((p) => p.riskId).sort()).toEqual([
         'github.code-read',
+        'github.merge-protected',
         'supabase[staging].bulk-row-write',
       ]);
       const missionLog = await store.missionLogs.getByMission(m.id);
       const events = missionLog ? await store.missionLogs.listEvents(missionLog.id) : [];
-      expect(events.map((e) => [e.kind, e.riskId])).toEqual(
-        expect.arrayContaining([
-          ['permission-removed', 'github.merge-protected'],
-          ['permission-added', 'supabase[staging].bulk-row-write'],
-          ['limits-changed', 'github.code-read'],
-          ['gate-changed', 'github.code-read'],
-          ['mission-changed', null],
-        ]),
-      );
-      const limits = events.find((e) => e.kind === 'limits-changed');
-      expect(limits?.details).toMatchObject({
-        quota: 50,
-        quota_before: 100,
-        rate_window_seconds: 120,
-        rate_window_seconds_before: 60,
-      });
+      expect(events.map((e) => [e.kind, e.riskId])).toEqual([['mission-changed', null]]);
+      expect(events[0]?.details).toMatchObject({ name_changed: true, requests_closed: 0 });
     });
 
     it('writes nothing when the state it was judged against moved, or for anyone but the creator', async () => {
@@ -845,8 +680,7 @@ describe('missions repository', () => {
         unchanged: () => false,
         name: 'Never',
         expiresAt: null,
-        accounts: flatAccounts(m),
-        policy: flatPolicy(m),
+        accounts: m.accounts,
         summary,
       };
       expect(await store.missions.edit(m.id, input)).toBeNull();
@@ -862,22 +696,20 @@ describe('missions repository', () => {
       expect(await store.missions.edit(m.id, { ...input, unchanged: () => true })).toBeNull();
     });
 
-    it('refuses a line it adds that the catalog does not know, and writes nothing', async () => {
+    it('refuses a label it adds that is not of the account, and writes nothing', async () => {
       const m = await create();
+      const supabase = labelWith(store, otherAccount, []);
       await expect(
         store.missions.edit(m.id, {
           actorUserId: creator,
           unchanged: () => true,
-          name: m.name,
+          name: 'Never',
           expiresAt: null,
-          accounts: flatAccounts(m),
-          policy: [
-            { riskId: 'github.nope', quota: 1, rateLimit: 1, rateWindowSeconds: 60, gate: 'auto' },
-          ],
+          accounts: [{ accountId: account, labelIds: [rights, supabase] }],
           summary,
         }),
-      ).rejects.toThrow(UnknownRiskIdError);
-      expect((await store.missions.getById(m.id))?.policy).toEqual(m.policy);
+      ).rejects.toBeInstanceOf(LabelNotOfAccountError);
+      expect(await store.missions.getById(m.id)).toEqual(m);
     });
   });
 });

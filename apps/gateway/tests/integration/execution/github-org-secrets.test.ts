@@ -25,6 +25,8 @@ import {
   type IssuedMission,
   type RpcBody,
 } from '../../support/execution/testing';
+import type { MacroActionTrustLevels } from '../../../src/lib/missions/macro-actions';
+import { heldBy, rightsAtTrustLevels, sortAccount } from '../../support/store/labels';
 
 const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
 const API = 'https://api.github.com/orgs/acme/actions';
@@ -123,27 +125,25 @@ async function openRig(
     },
   ]);
   const held = holding ?? { refs: ['secrets:NPM_TOKEN', 'variables:REGION'] };
-  if ('label' in held) {
-    await store.labels.createUserLabel({
-      accountId: account.id,
-      level: 'secret',
-      name: held.label,
-      pattern: { glob: 'DEPLOY_*', on: 'name' },
-      itemIds: [],
-    });
-  }
+  const rights = rightsAtTrustLevels(
+    instance.root.registry.get(account.service)!.plugin.catalog,
+    trustLevels as MacroActionTrustLevels,
+  );
+  // A label of the owner's rule (every secret named DEPLOY_*, now and later), or the
+  // secrets and variables named one by one.
+  const picked =
+    'label' in held
+      ? (() => {
+          sortAccount(store, account.id, {
+            labels: { [held.label]: { when: ['name DEPLOY_*'], rights } },
+            account: rights,
+          });
+          return { account_id: account.id, labels: [held.label, '*account'] };
+        })()
+      : heldBy(store, account.id, held.refs, rights);
   const issued = await instance.root.missions.service.issue(instance.ada, {
     name: 'Keep acme in order',
-    accounts: [
-      {
-        account_id: account.id,
-        trust_levels: trustLevels,
-        ...('label' in held
-          ? { label: held.label }
-          : { resources: { scope: 'selected' as const, resource_refs: [...held.refs] } }),
-      },
-    ],
-    period: { kind: 'recurring', length_seconds: 86_400 },
+    accounts: [picked],
     expires_at: null,
   });
   if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);

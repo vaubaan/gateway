@@ -365,6 +365,8 @@ export interface ExecutionInstance {
     readonly wholeAccount?: boolean;
     /** Hold this label now and later (a service label, or one of the owner's); `spaces` is then ignored. */
     readonly holds?: string;
+    /** Also pick the built-in "account" with the same rights: the calls naming no space. */
+    readonly accountWide?: boolean;
     /** The length of every right's period; `one-off`: a period longer than any test. */
     readonly period?:
       | { readonly kind: 'recurring'; readonly length_seconds: number }
@@ -455,6 +457,8 @@ export async function executionInstance(
   let nextLabel = 1;
   /** The labels the issues wrote on the Depot account, in order (first match wins). */
   const labels: Record<string, LabelSpec> = {};
+  /** The rights the built-in "account" carries, as the first issue gave them. */
+  let accountRights: string | undefined;
   const instance: ExecutionInstance = {
     root,
     depot,
@@ -508,11 +512,27 @@ export async function executionInstance(
           );
         }
         labels[name] = spec;
-        sortAccount(root.store, account.id, { labels });
       }
+      // `accountWide`: the calls naming no space go to the built-in "account", with the same
+      // rights; other rights there would widen an earlier mission, a test error.
+      if (input.accountWide) {
+        const key = JSON.stringify(rights);
+        if (accountRights !== undefined && accountRights !== key) {
+          throw new Error('issue: "account" already carries other rights');
+        }
+        accountRights = key;
+      }
+      sortAccount(root.store, account.id, {
+        labels,
+        ...(accountRights !== undefined
+          ? { account: JSON.parse(accountRights) as typeof rights }
+          : {}),
+      });
       const result = await root.missions.service.issue(ada, {
         name: input.name ?? 'Test mission',
-        accounts: [{ account_id: account.id, labels: [name] }],
+        accounts: [
+          { account_id: account.id, labels: input.accountWide ? [name, '*account'] : [name] },
+        ],
         expires_at: null,
       });
       if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);

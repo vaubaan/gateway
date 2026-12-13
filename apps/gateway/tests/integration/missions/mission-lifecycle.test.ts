@@ -3,28 +3,23 @@
  * ephemeral instance"): the composition root on the `:memory:` store, real
  * plugin catalogs and their macro-actions, accounts and resources seeded through the
  * repositories. Issue → the token verifies → rotate → the old token is
- * refused → revoke → `mission-inactive`.
+ * refused → revoke → `mission-inactive`. A mission picks labels of its accounts and holds
+ * no right of its own (ADR each-label-carries-its-rights-a-mission-picks-labels).
  */
 import { checkMissionActive } from '@vaubaan/gateway-core';
-import { unqualifyRiskId } from '@vaubaan/policy-engine';
 import { digestApiKey } from '@vaubaan/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { catalogOfAccount } from '../../../src/lib/authority/catalog-authority';
 import type { GatewayRoot } from '../../../src/server/compose/root';
 import { loadMissionContext } from '../../../src/server/execution/mission-context';
-import {
-  macroActionsOf,
-  MissionService,
-  TRUST_LEVELS,
-  type MissionDraft,
-} from '../../../src/server/missions';
-import { catalogEnvs, seedAccount } from '../../support/missions/testing';
+import { MissionService, type MissionDraft } from '../../../src/server/missions';
+import { seedAccount } from '../../support/missions/testing';
 import { ManualClock } from '../../../src/server/store/clock';
-import { agePastStaleGrace, flatAccounts, flatPolicy } from '../../support/store/testing';
+import { rightsAtTrustLevels } from '../../support/store/labels';
+import { agePastStaleGrace } from '../../support/store/testing';
+import { labelled, sortInto } from './labelled';
 import { buildTestRoot, seedInstance, type SeededInstance } from './support';
 
-const DAILY = { kind: 'recurring', length_seconds: 86_400 } as const;
 /**
  * Read and propose at Trusting: reads, pushes and pull requests run freely,
  * a force-push or a branch delete asks first.
@@ -44,11 +39,14 @@ describe('missions: issue, rotate, revoke', () => {
   let root: GatewayRoot;
   let seeded: SeededInstance;
   let missions: MissionService;
+  /** The GitHub account's label `work`: every repository, read and propose at Trusting. */
+  let work: ReturnType<typeof labelled>;
 
   beforeEach(async () => {
     root = await buildTestRoot();
     seeded = await seedInstance(root);
     missions = root.missions.service;
+    work = labelled(root, seeded.github.account, { trustLevels: DEVELOPER_TRUST_LEVELS });
   });
   afterEach(async () => {
     await root.close();
@@ -57,21 +55,25 @@ describe('missions: issue, rotate, revoke', () => {
   function githubDraft(overrides: Partial<MissionDraft> = {}): MissionDraft {
     return {
       name: 'Ship the billing page',
-      accounts: [{ account_id: seeded.github.account.id, trust_levels: DEVELOPER_TRUST_LEVELS }],
-      period: DAILY,
+      accounts: [work],
       expires_at: null,
       ...overrides,
     };
   }
 
-  /** The risk ids the named GitHub macro-actions hold, as the catalog ships them. */
-  function githubActionRows(ids: readonly string[]): string[] {
+  /** The risk ids of `work`'s rights, as the trust levels prefilled them. */
+  function workRights(): string[] {
     const github = root.registry.get('github');
     if (!github) throw new Error('github is not registered');
-    return macroActionsOf(github.plugin.catalog)
-      .filter((action) => ids.includes(action.id))
-      .flatMap((action) => action.entries.map((entry) => entry.risk_id));
+    return Object.keys(rightsAtTrustLevels(github.plugin.catalog, DEVELOPER_TRUST_LEVELS));
   }
+  const labelId = (accountId: string, name: string) =>
+    root.store.accountSorting.sortingOf(accountId).labels.find((l) => l.name === name)?.id;
+  const tokenOf = (prefix: string) => ({
+    id: 'token',
+    prefix,
+    holder: { kind: 'named' as const, name: 'test' },
+  });
 
   async function issued(draft: MissionDraft = githubDraft(), user = seeded.ada) {
     const result = await missions.issue(user, draft);
@@ -131,106 +133,66 @@ describe('missions: issue, rotate, revoke', () => {
     }
   });
 
-  it('persists the explicit enumeration: resource ids, policy entries, no preset reference', async () => {
+  it('persists the labels picked and the rights they carry now: no right of its own, no preset', async () => {
     const { mission, preview } = await issued();
     expect(mission.creatorUserId).toBe(seeded.ada.id);
-    expect(mission.periodSeconds).toBe(86_400);
     expect(mission.expiresAt).toBeNull();
-    expect(flatAccounts(mission)).toEqual([
+    expect(mission.accounts).toEqual([
       {
         accountId: seeded.github.account.id,
-        resourceIds: seeded.github.resources.map((r) => r.id).sort(),
-        // Kept only to redraw the form: the policy below is what decides.
-        trustLevels: DEVELOPER_TRUST_LEVELS,
+        labelIds: [labelId(seeded.github.account.id, 'work')],
       },
     ]);
-    // Every row of the two macro-actions: at Trusting, none is left out.
-    expect(mission.policy.map((e) => e.riskId).sort()).toEqual(
-      githubActionRows(Object.keys(DEVELOPER_TRUST_LEVELS)).sort(),
+    // Every right of the label, read from it: at Trusting, none of the two macro-actions is left out.
+    expect(mission.lines.map((e) => e.riskId).sort()).toEqual(workRights().sort());
+    expect(mission.lines.map((e) => e.riskId).sort()).toEqual(
+      (preview.accounts[0]?.labels[0]?.rights ?? []).map((e) => e.risk_id).sort(),
     );
-    expect(mission.policy.map((e) => e.riskId).sort()).toEqual(
-      preview.policy.map((e) => e.risk_id).sort(),
-    );
-    expect(mission.policy.every((e) => e.quota >= 1 && e.rateLimit >= 1)).toBe(true);
-    expect(preview.accounts[0]?.left_out).toEqual([]);
+    expect(mission.lines.every((e) => e.quota >= 1 && e.rateLimit >= 1)).toBe(true);
     expect(JSON.stringify(mission)).not.toContain('preset');
   });
 
-  it('does not cover a resource discovered after issuance', async () => {
-    const { mission } = await issued();
-    await root.store.accounts.syncDiscoveredResources(seeded.github.account.id, [
-      ...seeded.github.resources.map((r) => ({ ref: r.ref, displayName: r.displayName })),
-      { ref: 'acme/new-repo', displayName: 'acme/new-repo' },
+  it('a repository the rules put in a picked label later is reached at the next call, nothing written into the mission; a stale one is not', async () => {
+    const accountId = seeded.github.account.id;
+    const { mission, token, kit } = await issued();
+    expect(kit.agent_instructions).toContain(
+      "a resource the account's rules put in it later is reached too",
+    );
+    // The audit of the issuance records the labels picked, so the width is on record.
+    const issuedEntries = await root.store.audit.list({ kind: 'admin', act: 'mission-issued' });
+    expect(
+      issuedEntries.map((e) => e.kind === 'admin' && (e.after as { accounts: unknown }).accounts),
+    ).toContainEqual([{ account_id: accountId, label_ids: [labelId(accountId, 'work')] }]);
+
+    // Discovery finds a new repository, another vanishes.
+    agePastStaleGrace(root.store, accountId); // past the grace of a fresh row
+    await root.store.accounts.syncDiscoveredResources(accountId, [
+      { ref: 'acme/app', displayName: 'acme/app' },
+      { ref: 'acme/infra', displayName: 'acme/infra' },
+      { ref: 'acme/new', displayName: 'acme/new' },
     ]);
-    const reread = await root.store.missions.getById(mission.id);
-    expect(reread?.accounts[0]?.holdings[0]?.resourceIds).toHaveLength(3);
+
+    // The door reads the label at every request: the new one is reached, the stale one is not.
+    const reloaded = await root.store.missions.getById(mission.id);
+    expect(reloaded?.accounts).toEqual(mission.accounts);
+    const ctx = await loadMissionContext(root.store, reloaded!, tokenOf(token.prefix), []);
+    expect(ctx.resources.map((r) => r.ref).sort()).toEqual(['acme/app', 'acme/infra', 'acme/new']);
     const detail = await missions.get(seeded.ada, mission.id);
+    expect(detail?.accounts[0]?.labels.map((l) => l.name)).toEqual(['work']);
     expect(detail?.accounts[0]?.resources.map((r) => r.ref).sort()).toEqual([
       'acme/app',
       'acme/infra',
-      'acme/web',
+      'acme/new',
     ]);
-  });
+    expect(detail?.kit?.agent_instructions).toContain('acme/new');
+    expect(detail?.kit?.agent_instructions).not.toContain('`acme/web`');
 
-  it('reaches nothing on an account that had no resource at issuance, even once discovery finds some', async () => {
-    const empty = await seedAccount(root.store, {
-      service: 'github',
-      owner: { kind: 'user', id: seeded.bob.id },
-      displayName: 'empty-org',
-      resources: [],
-    });
-    const { mission, token } = await issued(
-      {
-        name: 'Nothing to touch yet',
-        accounts: [{ account_id: empty.account.id, trust_levels: { read: 'careful' } }],
-        period: DAILY,
-        expires_at: null,
-      },
-      seeded.bob,
-    );
-    expect(flatAccounts(mission)).toEqual([
-      {
-        accountId: empty.account.id,
-        resourceIds: [],
-        trustLevels: { read: 'careful' },
-      },
-    ]);
-
-    await root.store.accounts.syncDiscoveredResources(empty.account.id, [
-      { ref: 'acme/later', displayName: 'acme/later' },
-    ]);
-
-    // The door: scope `all` with no stored id is "none known at issuance".
-    const ctx = await loadMissionContext(
-      root.store,
-      mission,
-      {
-        id: 'token',
-        prefix: token.prefix,
-        holder: { kind: 'named', name: 'test' },
-      },
-      [],
-    );
-    expect(ctx.resources).toEqual([]);
-    // The page and the kit say what the door enforces.
-    const detail = await missions.get(seeded.bob, mission.id);
-    expect(detail?.accounts.map((c) => c.resources)).toEqual([[]]);
-    expect(detail?.kit?.agent_instructions).not.toContain('acme/later');
-    const rotated = await missions.rotate(seeded.bob, mission.id);
-    expect(rotated.ok && rotated.kit.agent_instructions).not.toContain('acme/later');
-  });
-
-  it('lists no hidden resource in the kit of a mission issued on "all" when every resource is hidden', async () => {
-    for (const resource of seeded.github.resources) {
-      await root.store.accounts.setResourceHidden(resource.id, true);
-    }
-    const { mission, kit } = await issued();
-    expect(mission.accounts[0]?.holdings[0]?.resourceIds).toEqual([]);
-    for (const resource of seeded.github.resources) {
-      expect(kit.agent_instructions).not.toContain(`\`${resource.ref}\``);
-    }
-    const detail = await missions.get(seeded.ada, mission.id);
-    expect(detail?.accounts[0]?.resources).toEqual([]);
+    // The owner's page of the account says it; a copy picks the same label.
+    const onAccount = await missions.onAccount(seeded.ada, accountId);
+    expect(onAccount.find((m) => m.id === mission.id)?.labels).toEqual(['work']);
+    const copy = await missions.duplicate(seeded.ada, mission.id);
+    if (!copy.ok) throw new Error('duplicate refused');
+    expect(copy.mission.accounts).toEqual(mission.accounts);
   });
 
   it('drops a resource that turned stale from the detail and the kit, like the door does', async () => {
@@ -240,16 +202,7 @@ describe('missions: issue, rotate, revoke', () => {
       { ref: 'acme/app', displayName: 'acme/app' },
       { ref: 'acme/infra', displayName: 'acme/infra' },
     ]);
-    const ctx = await loadMissionContext(
-      root.store,
-      mission,
-      {
-        id: 'token',
-        prefix: token.prefix,
-        holder: { kind: 'named', name: 'test' },
-      },
-      [],
-    );
+    const ctx = await loadMissionContext(root.store, mission, tokenOf(token.prefix), []);
     const reachable = ctx.resources.map((r) => r.ref).sort();
     expect(reachable).toEqual(['acme/app', 'acme/infra']);
     const detail = await missions.get(seeded.ada, mission.id);
@@ -257,7 +210,7 @@ describe('missions: issue, rotate, revoke', () => {
     expect(detail?.kit?.agent_instructions).not.toContain('`acme/web`');
   });
 
-  it('resolves "all" without hidden and stale resources; a hidden one only when ticked', async () => {
+  it('a label reaches a hidden resource but not a stale one; the issuance context flags both', async () => {
     const accountId = seeded.github.account.id;
     const idOf = (ref: string) => seeded.github.resources.find((r) => r.ref === ref)?.id ?? '';
     await root.store.accounts.setResourceHidden(idOf('acme/infra'), true);
@@ -276,125 +229,13 @@ describe('missions: issue, rotate, revoke', () => {
       ['acme/web', false, true],
     ]);
 
-    const all = await issued();
-    expect(all.mission.accounts[0]?.holdings[0]?.resourceIds).toEqual([idOf('acme/app')]);
-
-    const withHidden = await issued(
-      githubDraft({
-        name: 'With the hidden one',
-        accounts: [
-          {
-            account_id: accountId,
-            trust_levels: DEVELOPER_TRUST_LEVELS,
-            resources: { scope: 'selected', resource_refs: ['acme/app', 'acme/infra'] },
-          },
-        ],
-      }),
-    );
-    expect([...(withHidden.mission.accounts[0]?.holdings[0]?.resourceIds ?? [])].sort()).toEqual(
-      [idOf('acme/app'), idOf('acme/infra')].sort(),
-    );
-
-    const withStale = await missions.issue(
-      seeded.ada,
-      githubDraft({
-        accounts: [
-          {
-            account_id: accountId,
-            trust_levels: DEVELOPER_TRUST_LEVELS,
-            resources: { scope: 'selected', resource_refs: ['acme/app', 'acme/web'] },
-          },
-        ],
-      }),
-    );
-    if (withStale.ok || withStale.reason !== 'refused') throw new Error('expected a refusal');
-    expect(withStale.preview.issues.map((i) => i.code)).toEqual(['resource-stale']);
-  });
-
-  it('a label held now and later: a repository given it later is reached at the next call, nothing written into the mission', async () => {
-    const accountId = seeded.github.account.id;
-    const before = await issued();
-    // Ada's own label, by pattern: every repository of acme, now and later.
-    await root.store.labels.createUserLabel({
-      accountId,
-      level: 'repo',
-      name: 'acme',
-      pattern: { glob: 'acme/*', on: 'identifier' },
-      itemIds: [],
-    });
-    const { mission, token, kit } = await issued(
-      githubDraft({
-        name: 'Run every acme repository',
-        accounts: [{ account_id: accountId, trust_levels: DEVELOPER_TRUST_LEVELS, label: 'acme' }],
-      }),
-    );
-    expect(flatAccounts(mission)).toEqual([
-      { accountId, resourceIds: [], label: 'acme', trustLevels: DEVELOPER_TRUST_LEVELS },
-    ]);
-    expect(kit.agent_instructions).toContain('an item given that label later is reached too.');
-    // The audit of the issuance records the label held, so the width is on record.
-    const issuedEntries = await root.store.audit.list({ kind: 'admin', act: 'mission-issued' });
-    expect(
-      issuedEntries.map((e) => e.kind === 'admin' && (e.after as { accounts: unknown }).accounts),
-    ).toContainEqual([
-      expect.objectContaining({
-        account_id: accountId,
-        holdings: [expect.objectContaining({ position: 1, label: 'acme', resource_ids: [] })],
-      }),
-    ]);
-
-    // Discovery finds a new repository, another vanishes.
-    agePastStaleGrace(root.store, accountId); // past the grace of a fresh row
-    await root.store.accounts.syncDiscoveredResources(accountId, [
-      { ref: 'acme/app', displayName: 'acme/app' },
-      { ref: 'acme/infra', displayName: 'acme/infra' },
-      { ref: 'acme/new', displayName: 'acme/new' },
-    ]);
-
-    // The door reads the label at every request: the new one is reached, the stale one is not.
-    const reloaded = await root.store.missions.getById(mission.id);
-    expect(flatAccounts(reloaded!)[0]?.resourceIds).toEqual([]);
-    const ctx = await loadMissionContext(
-      root.store,
-      reloaded!,
-      { id: 'token', prefix: token.prefix, holder: { kind: 'named', name: 'test' } },
-      [],
-    );
-    expect(ctx.resources.map((r) => r.ref).sort()).toEqual(['acme/app', 'acme/infra', 'acme/new']);
+    // Hiding is the owner's listing preference: the label still reaches acme/infra.
+    const { mission } = await issued();
     const detail = await missions.get(seeded.ada, mission.id);
-    expect(detail?.accounts[0]?.labels).toEqual(['acme']);
     expect(detail?.accounts[0]?.resources.map((r) => r.ref).sort()).toEqual([
       'acme/app',
       'acme/infra',
-      'acme/new',
     ]);
-    expect(detail?.kit?.agent_instructions).toContain('acme/new');
-    expect(detail?.kit?.agent_instructions).not.toContain('`acme/web`');
-
-    // A mission issued on "every resource known now" is not widened by the same discovery.
-    const known = await missions.get(seeded.ada, before.mission.id);
-    expect(known?.accounts[0]?.labels).toEqual([]);
-    expect(known?.accounts[0]?.resources.map((r) => r.ref)).not.toContain('acme/new');
-
-    // The owner's page of the account says it; a copy holds the same label.
-    const onAccount = await missions.onAccount(seeded.ada, accountId);
-    expect(onAccount.find((m) => m.id === mission.id)?.labels).toEqual(['acme']);
-    expect(onAccount.find((m) => m.id === before.mission.id)?.labels).toEqual([]);
-    const copy = await missions.duplicate(seeded.ada, mission.id);
-    if (!copy.ok) throw new Error('duplicate refused');
-    expect(copy.mission.accounts[0]?.holdings[0]).toMatchObject({ label: 'acme' });
-  });
-
-  it('drops a resource that turned stale when duplicating', async () => {
-    const source = await issued();
-    agePastStaleGrace(root.store, seeded.github.account.id); // past the grace of a fresh row
-    await root.store.accounts.syncDiscoveredResources(seeded.github.account.id, [
-      { ref: 'acme/app', displayName: 'acme/app' },
-    ]);
-    const copy = await missions.duplicate(seeded.ada, source.mission.id);
-    if (!copy.ok) throw new Error('duplicate refused');
-    expect(copy.mission.accounts[0]?.holdings[0]?.resourceIds).toHaveLength(1);
-    expect(source.mission.accounts[0]?.holdings[0]?.resourceIds).toHaveLength(3);
   });
 
   describe('a token row of another algorithm', () => {
@@ -435,31 +276,22 @@ describe('missions: issue, rotate, revoke', () => {
       accounts: [
         {
           account_id: seeded.github.account.id,
-          resource_ids: seeded.github.resources.map((r) => r.id).sort(),
-          holdings: [
-            {
-              holding_id: mission.accounts[0]?.holdings[0]?.id,
-              position: 1,
-              label: null,
-              resource_ids: seeded.github.resources.map((r) => r.id).sort(),
-            },
-          ],
+          label_ids: [labelId(seeded.github.account.id, 'work')],
         },
       ],
-      policy: mission.policy.map((e) => ({
+      // The rights the labels carried at issuance, so the width is on record.
+      policy: mission.lines.map((e) => ({
         holding_id: e.holdingId,
         risk_id: e.riskId,
         quota: e.quota,
         rate_limit: { max: e.rateLimit, window_seconds: e.rateWindowSeconds },
         gate: e.gate,
+        period_seconds: e.periodSeconds,
       })),
-      period: { kind: 'recurring', length_seconds: 86_400 },
       expires_at: null,
       token_prefix: token.prefix,
     });
-    expect(mission.policy).toHaveLength(
-      githubActionRows(Object.keys(DEVELOPER_TRUST_LEVELS)).length,
-    );
+    expect(mission.lines).toHaveLength(workRights().length);
     expect(JSON.stringify(entry)).not.toMatch(/accountId|resourceScope|resourceIds|riskId/);
     const secretPart = token.secret.slice(-32);
     expect(JSON.stringify(audit)).not.toContain(secretPart);
@@ -473,19 +305,15 @@ describe('missions: issue, rotate, revoke', () => {
     const result = await missions.issue(
       seeded.ada,
       githubDraft({
-        accounts: [
-          {
-            account_id: seeded.github.account.id,
-            policy: [{ risk_id: 'github.merge-protected' }, { risk_id: 'github.*', quota: 1 }],
-          },
-        ],
+        name: ' ',
+        accounts: [{ account_id: seeded.github.account.id, labels: ['work', 'no-such-label'] }],
       }),
     );
     expect(result.ok).toBe(false);
     if (result.ok || result.reason !== 'refused') throw new Error('expected a refusal');
     expect(result.preview.issues.map((i) => i.code).sort()).toEqual([
-      'missing-budget',
-      'unknown-risk',
+      'name-missing',
+      'unknown-label',
     ]);
     expect(await root.store.missions.listForCreator(seeded.ada.id)).toEqual([]);
   });
@@ -509,95 +337,64 @@ describe('missions: issue, rotate, revoke', () => {
     expect((await missions.issue(seeded.bob, githubDraft())).ok).toBe(false);
   });
 
-  it('issues a three-account mission with one partition per account', async () => {
+  it('issues a three-account mission, each account with its own labels and rights', async () => {
+    sortInto(root, seeded.github.account, {
+      app: { when: ['name acme/app'], with: { trustLevels: { read: 'careful' } } },
+    });
     const result = await issued({
       name: 'Three services',
       accounts: [
-        {
-          account_id: seeded.github.account.id,
-          trust_levels: { read: 'careful' },
-          resources: { scope: 'selected', resource_refs: ['acme/app'] },
-        },
-        {
-          account_id: seeded.supabase.account.id,
-          trust_levels: SUPABASE_STAGING_TRUST_LEVELS,
-        },
-        { account_id: seeded.vercel.account.id, trust_levels: VERCEL_DEVELOPER_TRUST_LEVELS },
+        { account_id: seeded.github.account.id, labels: ['app'] },
+        labelled(
+          root,
+          seeded.supabase.account,
+          { trustLevels: SUPABASE_STAGING_TRUST_LEVELS },
+          { name: 'staging', when: ['env staging'] },
+        ),
+        labelled(root, seeded.vercel.account, { trustLevels: VERCEL_DEVELOPER_TRUST_LEVELS }),
       ],
-      period: DAILY,
       expires_at: null,
     });
-    const services = result.mission.policy.map((e) => e.riskId.split(/[.[]/)[0]);
+    const services = result.mission.lines.map((e) => e.riskId.split(/[.[]/)[0]);
     expect(new Set(services)).toEqual(new Set(['github', 'supabase', 'vercel']));
-    // One partition per account: each holds its own service's lines, all of them.
-    expect(result.preview.accounts.map((c) => c.passes.length)).toEqual(
-      ['github', 'supabase', 'vercel'].map((p) => services.filter((q) => q === p).length),
-    );
+    // Each account's labels carry its own service's rights, all of them in the mission.
+    expect(
+      result.preview.accounts.map((c) => c.labels.reduce((n, l) => n + l.rights.length, 0)),
+    ).toEqual(['github', 'supabase', 'vercel'].map((p) => services.filter((q) => q === p).length));
     for (const [index, service] of ['github', 'supabase', 'vercel'].entries()) {
-      const passes = result.preview.accounts[index]?.passes ?? [];
-      expect(passes.length, service).toBeGreaterThan(0);
+      const rights = result.preview.accounts[index]?.labels.flatMap((l) => l.rights) ?? [];
+      expect(rights.length, service).toBeGreaterThan(0);
       expect(
-        passes.every((e) => e.risk_id.startsWith(service)),
+        rights.every((e) => e.risk_id.startsWith(service)),
         service,
       ).toBe(true);
     }
-    // Careful on Read: the mission's repositories only; the global search is not in it.
-    expect(result.preview.accounts[0]?.passes.map((e) => [e.risk_id, e.gate])).toEqual([
+    // Careful on Read: the label's repositories only; the global search is not in it.
+    expect(
+      result.preview.accounts[0]?.labels[0]?.rights.map((e) => [e.risk_id, e.gate]).sort(),
+    ).toEqual([
       ['github.read-code', 'auto'],
       ['github.read-meta', 'auto'],
     ]);
     // Vercel resources carry no label: the plugin derives the env from the call.
-    expect(result.mission.policy.some((e) => e.riskId === 'vercel[preview].deploy')).toBe(true);
+    expect(result.mission.lines.some((e) => e.riskId === 'vercel[preview].deploy')).toBe(true);
     expect(result.kit.agent_instructions).toContain('`acme/app`');
     expect(result.kit.agent_instructions).not.toContain('`acme/web`');
   });
 
-  it("only a service label qualifies a risk: Supabase's old qualified ids are no risk any more, the unqualified one is", async () => {
-    const draft = (riskId: string) => ({
-      name: 'Prod only',
-      accounts: [
-        {
-          account_id: seeded.supabase.account.id,
-          resources: { scope: 'selected', resource_refs: ['prdprojectref'] } as const,
-          policy: [{ risk_id: riskId, quota: 5, rate_limit: { max: 1, window_seconds: 60 } }],
-        },
-      ],
-      period: DAILY,
-      expires_at: null,
-    });
-    const qualified = await missions.preview(seeded.ada, draft('supabase[staging].bulk-row-write'));
-    expect(qualified.ok).toBe(false);
-    const plain = await missions.preview(seeded.ada, draft('supabase.bulk-row-write'));
-    expect(plain.issues).toEqual([]);
-    expect(plain.policy.map((e) => e.risk_id)).toEqual(['supabase.bulk-row-write']);
-  });
-
-  it('duplicates a mission: same policy, its own token and budget, source untouched', async () => {
+  it('duplicates a mission: same labels, its own token and counters, source untouched', async () => {
     const source = await issued(
-      githubDraft({
-        accounts: [
-          {
-            account_id: seeded.github.account.id,
-            trust_levels: DEVELOPER_TRUST_LEVELS,
-            resources: { scope: 'selected', resource_refs: ['acme/app', 'acme/web'] },
-            // Beside a policy the trust levels decide nothing: each line carries its budget.
-            policy: [
-              { risk_id: 'github.read-code', quota: 7, rate_limit: { max: 5, window_seconds: 60 } },
-              { risk_id: 'github.create-pr', quota: 3, rate_limit: { max: 1, window_seconds: 60 } },
-            ],
-          },
-        ],
-        expires_at: new Date(Date.now() + 3_600_000).toISOString(),
-      }),
+      githubDraft({ expires_at: new Date(Date.now() + 3_600_000).toISOString() }),
     );
     const copy = await missions.duplicate(seeded.ada, source.mission.id);
     if (!copy.ok) throw new Error('duplicate refused');
     expect(copy.mission.id).not.toBe(source.mission.id);
     expect(copy.mission.name).toBe('Ship the billing page (copy)');
-    // Same lines, in the copy's own set: the copy counts on its own.
-    expect(flatPolicy(copy.mission)).toEqual(flatPolicy(source.mission));
-    expect(flatAccounts(copy.mission)).toEqual(flatAccounts(source.mission));
-    expect(copy.mission.periodSeconds).toBe(source.mission.periodSeconds);
+    // Same labels, hence the same rights; the copy counts on its own.
+    expect(copy.mission.accounts).toEqual(source.mission.accounts);
+    expect(copy.mission.lines.map((l) => [l.holdingId, l.riskId])).toEqual(
+      source.mission.lines.map((l) => [l.holdingId, l.riskId]),
+    );
     expect(copy.mission.expiresAt).toBeNull();
     expect(copy.token.prefix).not.toBe(source.token.prefix);
     expect((await missions.verifyToken(source.token.secret)).outcome).toBe('verified');
@@ -724,14 +521,6 @@ describe('missions: issue, rotate, revoke', () => {
     });
   });
 
-  it('issues a one-off mission with a single period', async () => {
-    const { mission } = await issued(githubDraft({ period: { kind: 'one-off' } }));
-    expect(mission.periodSeconds).toBeNull();
-    const detail = await missions.get(seeded.ada, mission.id);
-    expect(detail?.period).toEqual({ kind: 'one-off' });
-    expect(detail?.state.kind === 'active' && detail.state.period.end).toBeNull();
-  });
-
   it('re-draws a token prefix that is already taken', async () => {
     const first = await issued();
     const { mintMissionToken } = await import('../../../src/server/missions');
@@ -770,7 +559,7 @@ describe('missions: issuance context', () => {
     await root.close();
   });
 
-  it('carries resources, catalog, authority and macro-actions; flags env-deriving plugins', async () => {
+  it('carries resources, labels and catalog; flags env-deriving plugins', async () => {
     const context = await root.missions.service.issuanceContext(seeded.ada);
     const byService = new Map(context.map((c) => [c.service, c]));
     expect([...byService.keys()].sort()).toEqual(['github', 'gmail', 'supabase', 'vercel']);
@@ -778,20 +567,13 @@ describe('missions: issuance context', () => {
     expect(byService.get('vercel')?.label_on_call).toBe(true);
     expect(byService.get('supabase')?.label_on_call).toBe(false);
     for (const account of context) {
-      const registered = root.registry.get(account.service);
-      // Gmail's catalog is read on the account's labels of its correspondents: none here.
-      expect(account.macro_actions).toEqual(
-        registered ? macroActionsOf(catalogOfAccount(registered.plugin.catalog, [])) : undefined,
-      );
-      expect(account.macro_actions.length).toBeGreaterThan(0);
+      expect(account.risks.length).toBeGreaterThan(0);
       expect(account).not.toHaveProperty('presets');
-      expect(account.authority).toEqual(account.risks.map((r) => r.risk_id));
-      expect(account.authority.every((id) => !/[*?]/.test(id))).toBe(true);
+      expect(account.risks.every((r) => !/[*?]/.test(r.risk_id))).toBe(true);
     }
-    expect(byService.get('gmail')?.macro_actions.map((action) => action.label)).toContain(
-      'Send to anyone not labelled',
+    expect(byService.get('gmail')?.risks.map((r) => r.risk_id)).toContain(
+      'gmail[unlabelled].send-to',
     );
-    expect(byService.get('gmail')?.authority).toContain('gmail[unlabelled].send-to');
     expect(
       byService
         .get('supabase')
@@ -809,14 +591,13 @@ describe('missions: issuance context', () => {
     expect(context.find((c) => c.service === 'github')?.status).toBe('expired');
     const preview = await service.preview(seeded.ada, {
       name: 'On an expired account',
-      accounts: [{ account_id: seeded.github.account.id, trust_levels: { read: 'careful' } }],
-      period: DAILY,
+      accounts: [labelled(root, seeded.github.account, { trustLevels: { read: 'careful' } })],
       expires_at: null,
     });
     expect(preview.issues.map((i) => i.code)).toEqual(['account-unavailable']);
   });
 
-  it('an item with no label enters "all": only a service label qualifies a risk, and Supabase names none', async () => {
+  it('an item with no service label can be held: only a service label qualifies a risk, and Supabase names none', async () => {
     const { service } = root.missions;
     const owner = { kind: 'user', id: seeded.bob.id } as const;
     const { account } = await seedAccount(root.store, {
@@ -827,133 +608,13 @@ describe('missions: issuance context', () => {
     });
     const preview = await service.preview(seeded.bob, {
       name: 'Two projects, one without a label',
-      accounts: [{ account_id: account.id, trust_levels: SUPABASE_STAGING_TRUST_LEVELS }],
-      period: DAILY,
+      accounts: [labelled(root, account, { trustLevels: SUPABASE_STAGING_TRUST_LEVELS })],
       expires_at: null,
     });
     expect(preview.issues).toEqual([]);
-    expect(preview.policy.every((line) => !line.risk_id.includes('['))).toBe(true);
-    expect(preview.resolved[0]?.holdings).toHaveLength(1);
-  });
-
-  it('issues every macro-action of every registered plugin at every trust level cleanly for an owner with labelled resources', async () => {
-    const { service: missions } = root.missions;
-    const owner = { kind: 'user', id: seeded.bob.id } as const;
-    let composed = 0;
-    for (const service of root.registry.ids) {
-      const envs = catalogEnvs(root.registry, service);
-      const { account } = await seedAccount(root.store, {
-        service,
-        owner,
-        displayName: `${service} (bob)`,
-        resources: [{ ref: 'unlabelled' }, ...envs.map((env) => ({ ref: `res-${env}`, env }))],
-      });
-      const issuance = (await missions.issuanceContext(seeded.bob)).find(
-        (c) => c.id === account.id,
-      );
-      const known = new Set(issuance?.risks.map((r) => r.risk_id));
-      for (const action of issuance?.macro_actions ?? []) {
-        for (const trustLevel of TRUST_LEVELS) {
-          const where = `${service}/${action.id}@${trustLevel}`;
-          const preview = await missions.preview(seeded.bob, {
-            name: where,
-            accounts: [{ account_id: account.id, trust_levels: { [action.id]: trustLevel } }],
-            period: DAILY,
-            expires_at: null,
-          });
-          const leftOut = preview.accounts[0]?.left_out ?? [];
-          // The owner holds the whole catalog and every environment is labelled: one set
-          // per environment, and only the trust level itself leaves a risk out of a set —
-          // besides the risks of the other environments.
-          for (const set of preview.accounts[0]?.holdings ?? []) {
-            expect(
-              set.left_out.every(
-                (s) =>
-                  s.reason === 'trust-level' ||
-                  (s.reason === 'unresolvable-label' && s.env !== set.label),
-              ),
-              where,
-            ).toBe(true);
-          }
-          if (preview.policy.length === 0) {
-            // Said by each set of the account (one per environment).
-            expect([...new Set(preview.issues.map((i) => i.code))], where).toEqual([
-              'no-accepted-risk',
-            ]);
-            continue;
-          }
-          expect(preview.issues, where).toEqual([]);
-          expect(
-            preview.policy.every((e) => known.has(e.risk_id)),
-            where,
-          ).toBe(true);
-          // Explicit ids pass as they are; an env-scoped entry becomes one line per environment.
-          const written = new Set(preview.policy.map((e) => unqualifyRiskId(e.risk_id)));
-          const dropped = new Set(leftOut.map((e) => unqualifyRiskId(e.risk_id)));
-          for (const entry of action.entries) {
-            expect(written.has(entry.risk_id) || dropped.has(entry.risk_id), where).toBe(true);
-          }
-          expect(
-            [...written].every((id) => action.entries.some((e) => e.risk_id === id)),
-            where,
-          ).toBe(true);
-          // The fallback is only ever written by "Anything else".
-          expect(
-            preview.policy.some((e) => e.risk_id.includes('uncategorized')),
-            where,
-          ).toBe(action.id === 'anything-else');
-          composed += 1;
-        }
-      }
-    }
-    expect(composed).toBeGreaterThanOrEqual(root.registry.size);
-  });
-
-  it('issues "Everything I hold" on every registered plugin: the explicit list of the authority, within every ceiling', async () => {
-    const { service: missions } = root.missions;
-    const owner = { kind: 'user', id: seeded.bob.id } as const;
-    for (const service of root.registry.ids) {
-      const registered = root.registry.get(service);
-      expect(
-        registered ? macroActionsOf(registered.plugin.catalog).map((a) => a.id) : [],
-        `${service} must not ship the built-in id`,
-      ).not.toContain('everything-i-hold');
-      const envs = catalogEnvs(root.registry, service);
-      const { account } = await seedAccount(root.store, {
-        service,
-        owner,
-        displayName: `${service} (everything)`,
-        resources: [{ ref: 'unlabelled' }, ...envs.map((env) => ({ ref: `res-${env}`, env }))],
-      });
-      const draft = {
-        name: `${service} wide`,
-        accounts: [{ account_id: account.id, everything_i_hold: true }],
-        period: DAILY,
-        expires_at: null,
-      };
-      const preview = await missions.preview(seeded.bob, draft);
-      expect(preview.issues, service).toEqual([]);
-      const issuance = (await missions.issuanceContext(seeded.bob)).find(
-        (c) => c.id === account.id,
-      );
-      // Every non-deprecated id of the owner's authority: every env is labelled here.
-      const expected = (issuance?.risks ?? [])
-        .filter((r) => !r.deprecated && issuance?.authority.includes(r.risk_id))
-        .map((r) => r.risk_id);
-      // One set per environment: a risk of several sets is listed once here.
-      expect([...new Set(preview.policy.map((e) => e.risk_id))].sort(), service).toEqual(
-        [...expected].sort(),
-      );
-      const fallback = issuance?.risks.filter((r) => r.fallback).map((r) => r.risk_id) ?? [];
-      // One notice per set: the fallback of each environment in the notice of its set.
-      const noticed = preview.notices
-        .filter((n) => n.code === 'everything-i-hold-expanded')
-        .flatMap((n) => n.risk_ids);
-      for (const id of fallback) expect(noticed, service).toContain(id);
-      const issued = await missions.issue(seeded.bob, draft);
-      expect(issued.ok, service).toBe(true);
-      if (!issued.ok) continue;
-      expect(JSON.stringify(issued.mission)).not.toContain('everything');
-    }
+    expect(preview.accounts[0]?.reached.map((r) => r.ref).sort()).toEqual(['stg', 'unlabelled']);
+    expect(
+      preview.accounts[0]?.labels.flatMap((l) => l.rights).every((r) => !r.risk_id.includes('[')),
+    ).toBe(true);
   });
 });

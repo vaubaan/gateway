@@ -6,17 +6,28 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { LabelWriteError } from '../../../src/server/store/errors.ts';
+import {
+  InvariantError,
+  LabelWriteError,
+  UnknownRiskIdError,
+} from '../../../src/server/store/errors.ts';
 import type { Store } from '../../../src/server/store/index.ts';
 import { sortAccount, conditionOf } from '../../support/store/labels.ts';
 import { openTestStore } from '../../support/store/testing.ts';
+
+/** The catalog these tests write against: `github.actions.X` caps its rate at 30 a minute. */
+const CATALOG = {
+  has: (riskId: string) =>
+    ['github.contents.W', 'github.issues.W', 'github.actions.X'].includes(riskId),
+  rateCeilingPerMinute: (riskId: string) => (riskId === 'github.actions.X' ? 30 : null),
+};
 
 describe("store: an account's labels, rules and rights", () => {
   let store: Store;
   let accountId: string;
 
   beforeEach(async () => {
-    store = openTestStore().store;
+    store = openTestStore({ catalog: CATALOG }).store;
     const owner = (
       await store.users.upsertFromIdp({ issuer: 'http://idp.test', subject: 'o', email: 'o@x' })
     ).id;
@@ -106,5 +117,50 @@ describe("store: an account's labels, rules and rights", () => {
     );
     // Nothing of a refused write stays.
     expect(store.accountSorting.sortingOf(accountId).labels).toHaveLength(2);
+  });
+
+  it('refuses a right on a risk the catalog does not know, inside the transaction: nothing written', () => {
+    const before = sortAccount(store, accountId, {
+      labels: { prod: { when: ['name main'], rights: { 'github.contents.W': 'approval' } } },
+    });
+    const sorting = store.accountSorting.sortingOf(accountId);
+    expect(() =>
+      sortAccount(store, accountId, {
+        labels: {
+          prod: { when: ['name main'], rights: { 'github.contents.W': 'auto' } },
+          dev: { when: ['name *'], rights: { 'github.no-such-risk': 'auto' } },
+        },
+      }),
+    ).toThrow(UnknownRiskIdError);
+    // Neither the new label, nor its rule, nor the changed gate: the account as it was.
+    expect(store.accountSorting.sortingOf(accountId)).toEqual(sorting);
+    expect(sorting.labels.find((l) => l.name === 'prod')?.id).toBe(before.prod);
+  });
+
+  it("refuses a rate faster than the catalog's ceiling, and accepts one at the ceiling", () => {
+    const sorting = store.accountSorting.sortingOf(accountId);
+    expect(() =>
+      sortAccount(store, accountId, {
+        labels: {},
+        // 31 a minute, over the ceiling of 30.
+        account: { 'github.actions.X': { rateLimit: 31, rateWindowSeconds: 60 } },
+      }),
+    ).toThrow(InvariantError);
+    expect(() =>
+      sortAccount(store, accountId, {
+        labels: {},
+        // 1 a second is 60 a minute: over it too, whatever the window.
+        account: { 'github.actions.X': { rateLimit: 1, rateWindowSeconds: 1 } },
+      }),
+    ).toThrow(/rate limit exceeds the catalog ceiling of 30 per minute/);
+    expect(store.accountSorting.sortingOf(accountId)).toEqual(sorting);
+
+    sortAccount(store, accountId, {
+      labels: {},
+      account: { 'github.actions.X': { rateLimit: 30, rateWindowSeconds: 60 } },
+    });
+    expect(store.accountSorting.sortingOf(accountId).rights).toEqual([
+      expect.objectContaining({ riskId: 'github.actions.X', rateLimit: 30, rateWindowSeconds: 60 }),
+    ]);
   });
 });

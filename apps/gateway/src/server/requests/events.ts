@@ -150,7 +150,7 @@ function describeWithoutDetails(kind: string): string {
     case 'limits-changed':
       return 'The creator changed the limits of a risk';
     case 'resources-created':
-      return 'Reached a resource it created';
+      return 'Created a resource';
     case 'permission-added':
       return 'The creator added a risk to the mission';
     case 'permission-removed':

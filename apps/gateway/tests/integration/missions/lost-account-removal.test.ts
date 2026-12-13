@@ -19,6 +19,7 @@ import {
 } from '../../support/execution/testing';
 import type { AccountRecord } from '../../../src/server/store/types';
 import { withServiceLabels } from '../../support/store/testing.ts';
+import { labelled, sortInto } from './labelled';
 
 const DEPOT_READ = 'depot.read';
 const ACME_READ = 'acme.read-things';
@@ -41,17 +42,24 @@ describe('a lost account on its mission', () => {
     await root.store.accounts.syncDiscoveredResources(acme.id, [
       { ref: 'main', displayName: 'main', serviceLabel: 'prod' },
     ]);
+    // `main` holds every Acme item with a read quota of 5; "account" grants the same read.
+    sortInto(
+      root,
+      acme,
+      { main: { when: ['name *'], with: { policy: [line(ACME_READ, 5)] } } },
+      { policy: [line(ACME_READ, 9)] },
+    );
     const issued = await root.missions.service.issue(ada, {
       name: 'Two accounts',
       accounts: [
-        {
-          account_id: instance.account.id,
-          resources: { scope: 'selected', resource_refs: ['app-staging', 'scratch'] },
-          policy: [line(DEPOT_READ)],
-        },
-        { account_id: acme.id, resources: { scope: 'all' }, policy: [line(ACME_READ, 5)] },
+        labelled(
+          root,
+          instance.account,
+          { policy: [line(DEPOT_READ)] },
+          { when: ['identifier app-staging', 'identifier scratch'] },
+        ),
+        { account_id: acme.id, labels: ['main'] },
       ],
-      period: { kind: 'recurring', length_seconds: 86_400 },
       expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
@@ -164,13 +172,13 @@ describe('a lost account on its mission', () => {
   });
 
   it('restoring a version neither removes a lost account still on the mission nor changes it', async () => {
-    // v2: Acme's limit raised.
+    // v2: Acme picks the built-in "account" label too.
     const current = await view();
     const edited = await service().edit(instance.ada, mission.mission.id, {
       draft: {
         ...current.draft,
         accounts: current.draft.accounts.map((c) =>
-          c.account_id === acme.id ? { ...c, policy: [line(ACME_READ, 9)] } : c,
+          c.account_id === acme.id ? { ...c, labels: ['main', '*account'] } : c,
         ),
       },
       revision: current.revision,
@@ -190,10 +198,8 @@ describe('a lost account on its mission', () => {
       lostBefore,
     );
     expect(
-      after.snapshot.accounts
-        .find((c) => c.account_id === acme.id)
-        ?.holdings[0]?.policy.map((p) => p.quota),
-    ).toEqual([5]);
+      after.snapshot.accounts.find((c) => c.account_id === acme.id)?.labels.map((l) => l.name),
+    ).toEqual(['main']);
     const detail = await service().get(instance.ada, mission.mission.id);
     expect(detail?.lost.map((p) => p.account_id)).toEqual([instance.account.id]);
   });

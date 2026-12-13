@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AdminAuditEntry } from '@vaubaan/gateway-core';
 import { InvariantError, type Store } from '../../../src/server/store/index.ts';
 import { openTestStore, type TestStore } from '../../support/store/testing.ts';
+import { labelWith } from './mission-labels.ts';
 
 const RISK = 'github.code-read';
 const BOGUS = 'bogus';
@@ -31,6 +32,8 @@ describe('store rows with a value outside a closed set', () => {
   let userId: string;
   let accountId: string;
   let missionId: string;
+  /** The label the mission picks: one right, on RISK. */
+  let labelId: string;
 
   beforeEach(async () => {
     t = openTestStore();
@@ -50,13 +53,19 @@ describe('store rows with a value outside a closed set', () => {
         credential: null,
       })
     ).id;
+    labelId = labelWith(store, accountId, [
+      { riskId: RISK, quota: 1, rateLimit: 1, rateWindowSeconds: 60, gate: 'auto' },
+    ]);
     missionId = (
       await store.missions.create({
         name: 'm',
         creatorUserId: userId,
-        periodSeconds: null,
-        accounts: [{ accountId, resourceIds: [] }],
-        policy: [{ riskId: RISK, quota: 1, rateLimit: 1, rateWindowSeconds: 60, gate: 'auto' }],
+        accounts: [
+          {
+            accountId: accountId,
+            labelIds: [labelId],
+          },
+        ],
       })
     ).id;
   });
@@ -119,24 +128,21 @@ describe('store rows with a value outside a closed set', () => {
     await expectLoudFailure(() => store.missions.getById(missionId), 'missions.status');
   });
 
-  it('refuses an unknown mission_resources.source', async () => {
-    const [resource] = await store.accounts.syncDiscoveredResources(accountId, [
-      { ref: 'corrupt/src', displayName: 'src' },
-    ]);
-    const mission = await store.missions.create({
-      name: 'With a resource',
-      creatorUserId: userId,
-      periodSeconds: 86_400,
-      accounts: [{ accountId, resourceIds: [resource!.id] }],
-      policy: [],
-    });
-    corrupt('mission_resources', 'source', 'mission_id', mission.id);
-    await expectLoudFailure(() => store.missions.getById(mission.id), 'mission_resources.source');
+  // A mission holds no rights or resources of its own any more: its lines are the rights of
+  // the labels it picks, its reach the account's rules (the old mission_resources.source and
+  // mission_policy.gate are no longer read).
+  it('refuses an unknown label_rights.gate, read as a line of the mission', async () => {
+    corrupt('label_rights', 'gate', 'label_id', labelId);
+    await expectLoudFailure(() => store.missions.getById(missionId), 'label_rights.gate');
   });
 
-  it('refuses an unknown mission_policy.gate', async () => {
-    corrupt('mission_policy', 'gate', 'mission_id', missionId);
-    await expectLoudFailure(() => store.missions.getById(missionId), 'mission_policy.gate');
+  it('refuses an unknown label_rules.operator', async () => {
+    const ruled = labelWith(store, accountId, [], { when: ['name corrupt/*'] });
+    corrupt('label_rules', 'operator', 'label_id', ruled);
+    await expectLoudFailure(
+      async () => store.accountSorting.sortingOf(accountId),
+      'label_rules.operator',
+    );
   });
 
   it('refuses an unknown mission_tokens.status', async () => {

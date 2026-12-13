@@ -25,6 +25,7 @@ import {
 import { systemClock } from '../../../src/server/store';
 import type { MissionRecord, UserRecord } from '../../../src/server/store/types';
 import { buildTestRoot, seedInstance, type SeededInstance } from './support';
+import { labelled } from './labelled';
 
 describe('missions: a token insert that lost the race is refused', () => {
   let root: GatewayRoot;
@@ -40,12 +41,10 @@ describe('missions: a token insert that lost the race is refused', () => {
     const draft: MissionDraft = {
       name: 'Ship the billing page',
       accounts: [
-        {
-          account_id: seeded.github.account.id,
-          trust_levels: { read: 'trusting', propose: 'trusting' },
-        },
+        labelled(root, seeded.github.account, {
+          trustLevels: { read: 'trusting', propose: 'trusting' },
+        }),
       ],
-      period: { kind: 'recurring', length_seconds: 86_400 },
       expires_at: null,
     };
     const issued = await root.missions.service.issue(ada, draft);

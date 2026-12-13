@@ -157,6 +157,8 @@ export interface CatalogBudgetLine {
   readonly remaining: number;
   readonly rate_limit: { readonly max: number; readonly window_seconds: number };
   readonly gate: Gate;
+  /** When this right's quota reloads: the end of its own current period; `null` when inactive. */
+  readonly resets_at: string | null;
 }
 
 /** Whose token authenticated the request. */
@@ -178,7 +180,10 @@ export interface MissionCatalog {
     /** `active`, or why calls are refused. */
     readonly state: MissionState['kind'];
     readonly expires_at: string | null;
-    /** Current period; `end` is when the budget reloads, `null` for a one-off mission. */
+    /**
+     * The mission's anchor: where every right's periods start counting; it never ends
+     * (`end: null`). Each right reloads on its own period: `budget[].resets_at`.
+     */
     readonly period: { readonly start: string; readonly end: string | null } | null;
   };
   /** The token this request presented, and who it belongs to. */
@@ -211,6 +216,7 @@ export function buildCatalog(
 
   const period: CurrentPeriod | null = state.kind === 'active' ? state.period : null;
   const remaining = state.kind === 'active' ? state.remaining : null;
+  const periods = state.kind === 'active' ? state.periods : null;
   return {
     mission: {
       id: ctx.mission.id,
@@ -256,6 +262,7 @@ export function buildCatalog(
         remaining: left,
         rate_limit: entry.rate_limit,
         gate: entry.gate,
+        resets_at: periods?.get(lineKeyOf(entry))?.end ?? null,
       };
     }),
   };

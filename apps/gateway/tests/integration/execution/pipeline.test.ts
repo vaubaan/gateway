@@ -35,6 +35,22 @@ const READ = 'depot.read';
 const WRITE_STAGING = 'depot[staging].write';
 const PURGE = 'depot.purge';
 
+/**
+ * The labels a stored mission picks on an account, by name, with their rules: a mission
+ * keeps label ids and nothing of the resources (ADR
+ * each-label-carries-its-rights-a-mission-picks-labels).
+ */
+function pickedOf(
+  instance: ExecutionInstance,
+  mission: { readonly accounts: readonly { readonly labelIds: readonly string[] }[] } | null,
+) {
+  const sorting = instance.root.store.accountSorting.sortingOf(instance.account.id);
+  return (mission?.accounts[0]?.labelIds ?? []).map((id) => ({
+    name: sorting.labels.find((l) => l.id === id)?.name,
+    rules: sorting.rules.filter((r) => r.labelId === id).length,
+  }));
+}
+
 describe('execution door: the call pipeline', () => {
   let instance: ExecutionInstance;
 
@@ -170,10 +186,7 @@ describe('execution door: the call pipeline', () => {
           holds: 'staging',
           policy: [line(READ), line(WRITE_STAGING, 5)],
         });
-        expect(mission.mission.accounts[0]?.holdings[0]).toMatchObject({
-          label: 'staging',
-          resourceIds: [],
-        });
+        expect(pickedOf(labelled, mission.mission)).toEqual([{ name: 'staging', rules: 1 }]);
         expect(
           (await labelled.call(mission, 'depot__write_item', { space: 'app-staging' })).error,
         ).toBeUndefined();
@@ -186,51 +199,12 @@ describe('execution door: the call pipeline', () => {
         expect(joined.error).toBeUndefined();
         const left = await labelled.call(mission, 'depot__write_item', { space: 'app-staging' });
         expect(left.error?.data).toMatchObject({ code: 'resource-not-in-mission' });
-        // Nothing was written into the mission: it still holds the label alone.
+        // Nothing was written into the mission: it still picks the label alone.
         const stored = await labelled.root.store.missions.getById(mission.mission.id);
-        expect(stored?.accounts[0]?.holdings[0]).toMatchObject({
-          label: 'staging',
-          resourceIds: [],
-        });
+        expect(pickedOf(labelled, stored)).toEqual([{ name: 'staging', rules: 1 }]);
+        expect(stored?.accounts).toEqual(mission.mission.accounts);
       } finally {
         await labelled.close();
-      }
-    });
-
-    it("a call made while the mission holds what a rule keeps apart is refused with the rule's sentence, whatever was saved", async () => {
-      const ruled = await executionInstance();
-      try {
-        const { labels } = ruled.root.store;
-        const idOf = (ref: string) => ruled.resources.find((r) => r.ref === ref)?.id ?? '';
-        const web = await labels.createUserLabel({
-          accountId: ruled.account.id,
-          level: 'space',
-          name: 'web',
-          pattern: null,
-          itemIds: [idOf('app-staging')],
-        });
-        const ops = await labels.createUserLabel({
-          accountId: ruled.account.id,
-          level: 'space',
-          name: 'ops',
-          pattern: null,
-          itemIds: [idOf('scratch')],
-        });
-        const mission = await ruled.issue({
-          policy: [line(READ)],
-          spaces: ['app-staging', 'scratch'],
-        });
-        const before = await ruled.call(mission, 'depot__read_item', { space: 'scratch' });
-        expect(before.error).toBeUndefined();
-
-        // The owner writes the rule after the mission was saved: the call is refused.
-        await labels.createRule(ruled.account.id, [web.id, ops.id]);
-        const after = await ruled.call(mission, 'depot__read_item', { space: 'scratch' });
-        expect(after.error?.message).toContain(
-          'You cannot mix ops and web: this mission now holds on "Depot main" what a rule of the account keeps apart',
-        );
-      } finally {
-        await ruled.close();
       }
     });
 
@@ -392,10 +366,16 @@ describe('execution door: the call pipeline', () => {
     it('never hydrates "all resources" from the live list: a resource discovered later is not covered', async () => {
       const empty = await executionInstance({ spaces: [] });
       try {
-        const mission = await empty.issue({ policy: [line(READ), line('depot.profile')] });
-        expect(mission.mission.accounts[0]?.holdings[0]).toMatchObject({
-          resourceIds: [],
+        const mission = await empty.issue({
+          policy: [line(READ), line('depot.profile')],
+          accountWide: true,
         });
+        // The label names the resources known at issuance one by one: none here; "account"
+        // (the calls naming no space) holds no resource by nature.
+        expect(pickedOf(empty, mission.mission)).toEqual([
+          { name: '*account', rules: 0 },
+          { name: 'mission-1', rules: 0 },
+        ]);
         await empty.root.store.accounts.syncDiscoveredResources(empty.account.id, [
           { ref: 'late', displayName: 'late' },
         ]);
@@ -418,10 +398,7 @@ describe('execution door: the call pipeline', () => {
       try {
         const { accounts } = empty.root.store;
         const mission = await empty.issue({ policy: [line(READ)], wholeAccount: true });
-        expect(mission.mission.accounts[0]?.holdings[0]).toMatchObject({
-          label: WHOLE_ACCOUNT_LABEL,
-          resourceIds: [],
-        });
+        expect(pickedOf(empty, mission.mission)).toEqual([{ name: WHOLE_ACCOUNT_LABEL, rules: 1 }]);
         await accounts.syncDiscoveredResources(empty.account.id, [
           { ref: 'late', displayName: 'late' },
         ]);

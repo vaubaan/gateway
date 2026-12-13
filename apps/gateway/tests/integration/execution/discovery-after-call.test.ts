@@ -49,7 +49,11 @@ describe('execution door: discovery after a creating call', () => {
   }
 
   it('a successful creating call schedules one discovery, audited with its cause', async () => {
-    const mission = await instance.issue({ policy: [line(CREATE)], wholeAccount: true });
+    const mission = await instance.issue({
+      policy: [line(CREATE)],
+      wholeAccount: true,
+      accountWide: true,
+    });
     instance.depot.scriptDiscovery(async () => [...SEEDED, space('fresh')]);
 
     const body = await instance.call(mission, 'depot__create_space', { space: 'fresh' });
@@ -89,6 +93,7 @@ describe('execution door: discovery after a creating call', () => {
     const mission = await instance.issue({
       policy: [line(CREATE), line(READ)],
       wholeAccount: true,
+      accountWide: true,
     });
     // Discovered in staging: the label everything carries reaches it.
     instance.depot.scriptDiscovery(async () => [...SEEDED, { ...space('fresh'), env: 'staging' }]);
@@ -130,7 +135,11 @@ describe('execution door: discovery after a creating call', () => {
   });
 
   it('a creating call that failed upstream, or that the plugin declined, schedules nothing', async () => {
-    const mission = await instance.issue({ policy: [line(CREATE)], wholeAccount: true });
+    const mission = await instance.issue({
+      policy: [line(CREATE)],
+      wholeAccount: true,
+      accountWide: true,
+    });
 
     instance.depot.script(async () => {
       throw new Error('upstream 500');
@@ -153,7 +162,11 @@ describe('execution door: discovery after a creating call', () => {
   // scheduler's own rules, pinned by `src/server/accounts/discovery-after-call.test.ts`.
   // This one stays: it proves the door's wiring does not wait for the discovery.
   it('the agent is answered before the discovery runs', async () => {
-    const mission = await instance.issue({ policy: [line(CREATE)], wholeAccount: true });
+    const mission = await instance.issue({
+      policy: [line(CREATE)],
+      wholeAccount: true,
+      accountWide: true,
+    });
     let started = false;
     instance.depot.scriptDiscovery(async () => {
       started = true;

@@ -19,6 +19,7 @@ import {
   type IssuedMission,
 } from '../../support/execution/testing';
 import { withServiceLabels } from '../../support/store/testing.ts';
+import { heldBy, rightsOfLines } from '../../support/store/labels';
 
 const SECOND_KEY = 'sk-depot-second-account';
 
@@ -42,14 +43,14 @@ describe('a mission with two accounts of one service', () => {
     const result = await instance.root.missions.service.issue(instance.ada, {
       name: 'Two depots',
       accounts: [
-        {
-          account_id: instance.account.id,
-          resources: { scope: 'all' },
-          policy: [line('depot.read')],
-        },
-        { account_id: second.id, resources: { scope: 'all' }, policy: [line('depot.read')] },
+        heldBy(
+          instance.root.store,
+          instance.account.id,
+          'all',
+          rightsOfLines([line('depot.read')]),
+        ),
+        heldBy(instance.root.store, second.id, 'all', rightsOfLines([line('depot.read')])),
       ],
-      period: { kind: 'recurring', length_seconds: 86_400 },
       expires_at: null,
     });
     if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);
@@ -117,5 +118,39 @@ describe('a mission with two accounts of one service', () => {
       ],
     });
     expect(instance.depot.calls).toHaveLength(0);
+  });
+
+  it('a draft with no account: the preview, the issuance and an edit refuse it, and nothing is written', async () => {
+    const { service } = instance.root.missions;
+    const draft = { name: 'Nothing', accounts: [], expires_at: null };
+    const count = () =>
+      instance.root.store.db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM missions').get()
+        ?.n;
+    const before = count();
+
+    const preview = await service.preview(instance.ada, draft);
+    expect(preview.ok).toBe(false);
+    expect(preview.issues.map((i) => i.code)).toContain('no-account');
+
+    const refused = await service.issue(instance.ada, draft);
+    expect(refused).toMatchObject({ ok: false, reason: 'refused' });
+    expect(count()).toBe(before);
+
+    // An edit that would leave the mission with no account: judged as issuance judges it.
+    const previewed = await service.previewEdit(instance.ada, issued.mission.id, {
+      draft,
+      revision: 'any',
+    });
+    if (previewed.reason !== undefined) throw new Error(`not judged: ${previewed.reason}`);
+    expect(previewed.ok).toBe(false);
+    expect(previewed.issues.map((i) => i.code)).toContain('no-account');
+    const edit = { draft, revision: previewed.revision };
+    expect(await service.edit(instance.ada, issued.mission.id, edit)).toMatchObject({
+      ok: false,
+      reason: 'refused',
+    });
+    expect((await instance.root.store.missions.getById(issued.mission.id))?.accounts).toHaveLength(
+      2,
+    );
   });
 });

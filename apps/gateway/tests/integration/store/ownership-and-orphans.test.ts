@@ -14,6 +14,7 @@ import { loadMigrations, runMigrations } from '../../../src/server/store/migrate
 import { STORED_MISSION_STATUSES } from '../../../src/server/store/repositories/enums.ts';
 import { openTestStore, type TestStore } from '../../support/store/testing.ts';
 import type { AccountRecord, Principal } from '../../../src/server/store/types.ts';
+import { labelWith } from './mission-labels.ts';
 
 describe('ownership and orphan states in the store', () => {
   let t: TestStore;
@@ -157,15 +158,20 @@ describe('ownership and orphan states in the store', () => {
       return store.missions.create({
         name: 'm',
         creatorUserId: ada,
-        periodSeconds: null,
-        accounts: [{ accountId: c.id, resourceIds: [] }],
-        policy: [
+        accounts: [
           {
-            riskId: 'github.code-read',
-            quota: 1,
-            rateLimit: 1,
-            rateWindowSeconds: 60,
-            gate: 'auto',
+            accountId: c.id,
+            labelIds: [
+              labelWith(store, c.id, [
+                {
+                  riskId: 'github.code-read',
+                  quota: 1,
+                  rateLimit: 1,
+                  rateWindowSeconds: 60,
+                  gate: 'auto',
+                },
+              ]),
+            ],
           },
         ],
       });
