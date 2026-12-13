@@ -10,7 +10,7 @@ tracks:
   - apps/gateway/src/server/execution/connect-guide.ts
   - apps/gateway/src/server/account-import/
   - apps/gateway/src/server/services/tool-titles.ts
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 ---
 
 # Vaubaan plugin — handbook
@@ -23,13 +23,15 @@ Careful — and the agent calls the `vaubaan__*` tools on `/mcp` with that missi
 [platform-management-is-a-plugin-on-the-execution-door](../../decisions/platform-management-is-a-plugin-on-the-execution-door.md).
 Rules common to every plugin: [services README](README.md).
 
-Seven tools keep the names, arguments and answers of the retired management door
-(`list_my_accounts`, `get_catalog`, `list_my_missions`, `preview_policy`, `issue_mission`,
-`rotate_mission_token`, `revoke_mission`), prefixed `vaubaan__`, so an agent instruction written for
-the door still names the right tool. One answer changed: `issued_via` names the issuing mission
-(`mission_id`, `mission_name`, `this_mission`) where it named the OAuth client. Two came later
+Seven tools came from the retired management door (`list_my_accounts`, `get_catalog`,
+`list_my_missions`, `preview_mission` — `preview_policy` until labels —, `issue_mission`,
+`rotate_mission_token`, `revoke_mission`), prefixed `vaubaan__`. Since labels (ADR
+[each-label-carries-its-rights-a-mission-picks-labels](../../decisions/each-label-carries-its-rights-a-mission-picks-labels.md))
+a draft is a name, an end and accounts each with the labels it picks (`labels` left out: all of
+them); the answers show each account's labels, their resources and their rights, which no tool
+writes. `issued_via` names the issuing mission (`mission_id`, `mission_name`, `this_mission`). Two came later
 (ADR amendment 2026-11-16): `rename_mission` and `edit_mission`, the creator's own "Edit mission";
-`preview_policy` with `mission_id` previews an edit, and `list_my_missions` with `mission_id` answers
+`preview_mission` with `mission_id` previews an edit, and `list_my_missions` with `mission_id` answers
 the mission as a `draft` to edit. Two more (plugin 0.5.0; ADR
 [plugins-activated-by-an-administrator-on-trial](../../decisions/plugins-activated-by-an-administrator-on-trial.md)):
 `upload_plugin` hands over an archive, which stays pending, and `plugin_status` reads the plugins
@@ -60,8 +62,8 @@ or removes a plugin), and live in `server/vaubaan/plugin-acts.ts`.
   name of the mission's **creator**, within their current authority. The SDK contract is untouched
   but for the `host` credential kind; the caller exists only in the host's context type.
 - **The hard deny is the dependency list**: the host module holds two ports (ten mission-service
-  methods — `edit` with its reads `editView` and `previewEdit`, but not `setGate`, `setLimits`,
-  `changePermissions`, `restore`, `duplicate`, `verifyToken` — and the catalogs as data) and a
+  methods — `edit` with its reads `editView` and `previewEdit`, but not `restore`, `duplicate`,
+  `verifyToken`, nor anything of the accounts' labels and rights — and the catalogs as data) and a
   logger. `server/vaubaan/hard-deny.test.ts` (types, imports) and
   `tests/integration/vaubaan/hard-deny.test.ts` (object graph of the real root) hold it.
 - **The self rule, at every call, whatever the stored selection says** (like `isSelfResource`):
@@ -80,15 +82,15 @@ or removes a plugin), and live in `server/vaubaan/plugin-acts.ts`.
   `issuedBy`: the version they leave is authored `{ kind: 'mission' }` (History "by <mission>"),
   the `mission-changed` entry carries `via_mission_id`. The edit is applied from the revision read
   in the same call, so the agent sends no revision; a write racing it is
-  `mission-changed-meanwhile`. An edit of the whole mission needs the stored set `id`s, which only
-  the `draft` of `list_my_missions` gives: a set sent without its id is a new set, fresh counters.
+  `mission-changed-meanwhile`. Labels are named by name in a draft: a label kept keeps its
+  counters, a label added starts at zero.
 - The mission it issues names the calling one (`issued_by_mission_id`), and the admin entry of every
   act stores it in `audit.mission_id` (`via_mission_id`): the act is also in the calling mission's
   activity, beside the call entry.
 - `tool-schemas.json` (what an agent reads in `tools/list`) is generated from the host's zod schemas
   by `npm run vaubaan:schemas` in `apps/gateway`; `acts.test.ts` fails until it matches.
-- A `host` account carries no resource: missions on it use the "account without resources" path
-  (`{ scope: 'all' }` of nothing); `discoverResources` answers `[]`.
+- A `host` account carries no resource (`discoverResources` answers `[]`): every call lands in its
+  built-in `*account` label, the one a mission on it picks.
 - **A host account takes no owner act**: never shared, transferred or reassigned, nothing to
   reconnect (`ownerActRefusal` → `account-personal`); it is not marked `unowned` when its person
   is deactivated (the derived rule stops its missions) and is not listed among the ownerless
@@ -149,20 +151,20 @@ Ten risks and the fallback, one per act a person tells apart; no service label (
 none). Rows are read from the five facts by the decision tree
 ([gateway-risk-model](../../spec/gateway-risk-model.md) §4):
 
-| Risk                         | Facts that decide                               | Row | Why                                                                                      |
-| ---------------------------- | ----------------------------------------------- | --- | ---------------------------------------------------------------------------------------- |
-| `vaubaan.read-setup`         | reversible, metadata, internal                  | 1   | names, ids and permissions; no key or account secret ever leaves                         |
-| `vaubaan.read-missions`      | reversible, metadata, internal                  | 1   | a key is shown by its masked prefix only                                                 |
-| `vaubaan.mission-issue`      | reversible, **`data: secret`**                  | 2   | the answer carries a new mission key, which the agent can hand on; revoked in one click  |
-| `vaubaan.mission-rename`     | reversible, metadata, internal                  | 1   | a name only; nothing the agent may do moves                                              |
-| `vaubaan.mission-edit`       | reversible, **`blast: account`**, team          | 2   | one edit may widen a mission to all the person holds; edited back or restored in one act |
-| `vaubaan.mission-key-rotate` | reversible, **`data: secret`**                  | 2   | the answer carries the new key and cuts off whoever held the old one                     |
-| `vaubaan.mission-revoke`     | **`reversibility: costly`**, `visibility: team` | 3   | cannot be undone; the work resumes only on a new mission whose key a person hands over   |
-| `vaubaan.plugin-read`        | reversible, metadata, internal                  | 1   | ids, versions and states of the plugins; only for a mission an administrator created     |
-| `vaubaan.plugin-upload`      | reversible, metadata, team                      | 1   | an inert archive an administrator must activate; refused and deleted in one click        |
-| `vaubaan.account-connect`    | reversible, **`data: secret`**                  | 2   | the gateway then holds a long-lived key acting as the person; removed in one click       |
+| Risk                         | Facts that decide                               | Row | Why                                                                                             |
+| ---------------------------- | ----------------------------------------------- | --- | ----------------------------------------------------------------------------------------------- |
+| `vaubaan.read-setup`         | reversible, metadata, internal                  | 1   | names, ids and permissions; no key or account secret ever leaves                                |
+| `vaubaan.read-missions`      | reversible, metadata, internal                  | 1   | a key is shown by its masked prefix only                                                        |
+| `vaubaan.mission-issue`      | reversible, **`data: secret`**                  | 2   | the answer carries a new mission key, which the agent can hand on; revoked in one click         |
+| `vaubaan.mission-rename`     | reversible, metadata, internal                  | 1   | a name only; nothing the agent may do moves                                                     |
+| `vaubaan.mission-edit`       | reversible, **`blast: account`**, team          | 2   | one edit may give a mission every label the person may pick; edited back or restored in one act |
+| `vaubaan.mission-key-rotate` | reversible, **`data: secret`**                  | 2   | the answer carries the new key and cuts off whoever held the old one                            |
+| `vaubaan.mission-revoke`     | **`reversibility: costly`**, `visibility: team` | 3   | cannot be undone; the work resumes only on a new mission whose key a person hands over          |
+| `vaubaan.plugin-read`        | reversible, metadata, internal                  | 1   | ids, versions and states of the plugins; only for a mission an administrator created            |
+| `vaubaan.plugin-upload`      | reversible, metadata, team                      | 1   | an inert archive an administrator must activate; refused and deleted in one click               |
+| `vaubaan.account-connect`    | reversible, **`data: secret`**                  | 2   | the gateway then holds a long-lived key acting as the person; removed in one click              |
 
-Macro-actions: **Read my setup** (both reads; preview is a read of the authority, of a mission
+Macro-actions: **Read my setup** (both reads; preview is a read of the accounts and labels, of a mission
 too with `mission_id`), **Prepare missions** (issue, rename, edit), **Rotate a key**, **Stop
 missions** (revoke), **Install plugins** (read, upload), **Connect accounts** (connect, reached only by the import route). Rotate is
 apart from Prepare because it cuts off an agent holding the old key. `account-connect` is not row
@@ -178,24 +180,24 @@ A "no" of an act is a tool error (`isError: true`, `structuredContent.error`), s
 correct itself; a "no" of the door (risk not accepted, budget, approval) is the door's structured
 refusal, as for any service. `acts.test.ts` holds this table to `VAUBAAN_REFUSAL_CODES`, both ways:
 
-| `error.code`                  | When                                                                                                                                  | Extra fields                                                 |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `invalid-arguments`           | the arguments do not match the tool's input schema                                                                                    | `issues`                                                     |
-| `draft-refused`               | `issue_mission` or `edit_mission` on a draft the preview does not accept                                                              | `uncovered`, `issues`, `preview` (issue) or `changes` (edit) |
-| `vaubaan-account-not-allowed` | `issue_mission` or `edit_mission` on a draft that names a Vaubaan account                                                             | `account_ids`                                                |
-| `outlives-calling-mission`    | `issue_mission` on a draft ending after the calling mission, or never, when the calling mission has an end                            | `mission_id`, `expires_at` (the calling mission's end)       |
-| `self-not-allowed`            | any tool naming the calling mission but `list_my_missions`                                                                            | `mission_id`                                                 |
-| `teammate-key-not-allowed`    | any tool, called with a teammate's key rather than the creator's or a machine key                                                     |                                                              |
-| `mission-not-found`           | no such mission of this user (another user's, or one they are only a member of for a change)                                          | `mission_id`                                                 |
-| `mission-inactive`            | rotate on a revoked, expired or orphaned mission; rename or edit on a revoked or orphaned one                                         | `mission_id`, `state`, `orphan`                              |
-| `mission-not-issued-here`     | `rotate_mission_token` on a mission the calling mission did not issue                                                                 | `mission_id`                                                 |
-| `mission-changed-meanwhile`   | `rename_mission` or `edit_mission` raced another write of the mission; nothing was changed                                            | `mission_id`                                                 |
-| `unknown-service`             | `get_catalog` on a service the instance does not ship                                                                                 | `services`                                                   |
-| `unknown-account`             | `get_catalog` with a `account_id` the user holds nothing on                                                                           | `account_id`                                                 |
-| `instance-limit-reached`      | `issue_mission`, or a new end reviving an ended mission, at `limits.active_missions`                                                  | `count`, `ceiling`                                           |
-| `administrator-only`          | `upload_plugin`, `plugin_status`: the mission's creator is not an administrator of the instance                                       | —                                                            |
-| `plugin-refused`              | `upload_plugin`: the archive is not one this gateway reads, built for another SDK, unsigned and not allowed, or of an id of the image | `reason`: the upload's problem code                          |
-| `internal-error`              | a port threw (logged `vaubaan tool failed`); the message never carries details                                                        |                                                              |
+| `error.code`                  | When                                                                                                                                  | Extra fields                                           |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `invalid-arguments`           | the arguments do not match the tool's input schema                                                                                    | `issues`                                               |
+| `draft-refused`               | `issue_mission` or `edit_mission` on a draft the preview does not accept                                                              | `issues`, `preview` (issue) or `changes` (edit)        |
+| `vaubaan-account-not-allowed` | `issue_mission` or `edit_mission` on a draft that names a Vaubaan account                                                             | `account_ids`                                          |
+| `outlives-calling-mission`    | `issue_mission` on a draft ending after the calling mission, or never, when the calling mission has an end                            | `mission_id`, `expires_at` (the calling mission's end) |
+| `self-not-allowed`            | any tool naming the calling mission but `list_my_missions`                                                                            | `mission_id`                                           |
+| `teammate-key-not-allowed`    | any tool, called with a teammate's key rather than the creator's or a machine key                                                     |                                                        |
+| `mission-not-found`           | no such mission of this user (another user's, or one they are only a member of for a change)                                          | `mission_id`                                           |
+| `mission-inactive`            | rotate on a revoked, expired or orphaned mission; rename or edit on a revoked or orphaned one                                         | `mission_id`, `state`, `orphan`                        |
+| `mission-not-issued-here`     | `rotate_mission_token` on a mission the calling mission did not issue                                                                 | `mission_id`                                           |
+| `mission-changed-meanwhile`   | `rename_mission` or `edit_mission` raced another write of the mission; nothing was changed                                            | `mission_id`                                           |
+| `unknown-service`             | `get_catalog` on a service the instance does not ship                                                                                 | `services`                                             |
+| `unknown-account`             | `get_catalog` with a `account_id` the user holds nothing on                                                                           | `account_id`                                           |
+| `instance-limit-reached`      | `issue_mission`, or a new end reviving an ended mission, at `limits.active_missions`                                                  | `count`, `ceiling`                                     |
+| `administrator-only`          | `upload_plugin`, `plugin_status`: the mission's creator is not an administrator of the instance                                       | —                                                      |
+| `plugin-refused`              | `upload_plugin`: the archive is not one this gateway reads, built for another SDK, unsigned and not allowed, or of an id of the image | `reason`: the upload's problem code                    |
+| `internal-error`              | a port threw (logged `vaubaan tool failed`); the message never carries details                                                        |                                                        |
 
 ## Traps
 
@@ -207,8 +209,8 @@ refusal, as for any service. `acts.test.ts` holds this table to `VAUBAAN_REFUSAL
   each risk are the limit.
 - `/mcp/manage` answers 404 with a JSON hint (`retired-door.ts`), needing no root; an MCP client
   configured for it says so to its person.
-- A mission issued before catalog 4 does not hold `account-connect`: the route refuses it
-  `risk-not-accepted` until the creator ticks "Connect accounts" (no migration, no default grant).
+- `account-connect` runs only where the Vaubaan account's label grants it: the route refuses
+  `risk-not-accepted` until an owner opens it on that label (no default grant).
 - The import route never echoes its body (it holds the key): a body its schema refuses answers the
   paths and messages of the issues only. `account-import.test.ts` searches the answers, the logs and
   the database for the key.

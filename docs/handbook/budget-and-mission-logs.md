@@ -8,7 +8,7 @@ tracks:
   - packages/gateway-core/src/fingerprint.ts
   - packages/shared/src/mission-log-events.ts
   - apps/gateway/src/server/compose/wire-modules.ts
-last_reviewed: 2026-11-25
+last_reviewed: 2026-12-13
 ---
 
 # Budget and mission logs — handbook
@@ -18,19 +18,20 @@ How a call that passed the risk check is counted against its mission's quota, ra
 ## Start here
 
 - [`decide.ts`](../../apps/gateway/src/server/budget/decide.ts) — the pure decision, and `combineSetDecisions` across the holdings of one call.
-- [`mission-log-service.ts`](../../apps/gateway/src/server/budget/mission-log-service.ts) — `recordCall`: runs `decide()` inside the store transaction, writes events, opens requests.
-- [`gates.ts`](../../apps/gateway/src/server/budget/gates.ts) — `effectiveGate`, `openedGatesOf`.
+- [`mission-log-service.ts`](../../apps/gateway/src/server/budget/mission-log-service.ts) — `recordCall`: runs `decide()` inside the store transaction, writes events.
+- [`refusal-requests.ts`](../../apps/gateway/src/server/budget/refusal-requests.ts) — what a refused call leaves: the claim or approval request it opens (or the one already open), and the refusal the agent is told.
+- [`mission-log-lines.ts`](../../apps/gateway/src/server/budget/mission-log-lines.ts) — `livePolicy` and the pure readings of a call's lines.
 - [`mapping.ts`](../../apps/gateway/src/server/budget/mapping.ts) — the only store ⇄ domain translation for missions.
 - [`sliding-window.ts`](../../apps/gateway/src/server/rate-limit/sliding-window.ts) — rate windows and surface limits.
 
 ## Invariants
 
-- **Decrement and decision are one transaction.** `missionLogs.decideAndDecrement` reads counters, the live policy (`livePolicy`: quota, rate, window and gate as stored now; a touched risk no longer stored fails closed), opened gates and usable approvals, then calls `decide()`: no call decided after an edit commits passes above the new limit.
+- **Decrement and decision are one transaction.** `missionLogs.decideAndDecrement` reads counters, the live policy (`livePolicy`: quota, rate, window and gate as stored now; a touched risk no longer stored fails closed) and usable approvals, then calls `decide()`: no call decided after an edit commits passes above the new limit.
 - **Dimension-major order**: every touched risk's quota, then every rate window, then every gate; the first failing risk names the refusal and refuses the whole call. An approved call still passes quota and rate first.
 - **A refused call changes nothing**: no counter, no window entry, no approval consumed. Windows are peeked before `decide()` and pushed only on allow, inside the transaction callback.
 - **Each holding keeps its budget** (risk model §4.7). `recordCall` runs `decide()` once per holding the call was judged against (`holding_ids` of the risk verdict; absent, the holdings whose policy names a touched risk — an empty list throws `BudgetInvariantError`), and `combineSetDecisions` keeps the dimension-major order across the holdings: a quota refusal in any before a rate refusal in any, before an approval. An allowed call is charged in every holding; the audit entry carries the charged holdings (`audit_holdings`), and `countersAgreeWithAudit` compares per `(holding, risk)`. An approval stays per call: it covers each gated line of each holding.
 - **Rollover is a key change.** Counters are keyed `(mission_log, holding, risk, period_start)`; after the period ends the new key has no row, so counters read zero. Nothing runs in the background.
-- **One spelling of the gate in force.** `effectiveGate` is used by `decide()`, the request page and the mission page. An opening counts only for the current `period_start` and while no later `gate-changed` or `permission-removed` of that line exists, ties included (the edit wins). Openings are per line (`openedGatesOf` → `Set<PolicyLineKey>`): an event with no `resource_set_id` (written before 0029 on an event the migration could not attribute) opens nothing, and closes every set.
+- **The gate in force is the label's right, as stored.** No request opens it for a period; an approval lets one call through, bound to its tool and arguments.
 - **One budget per mission.** `agent_label` and the token holder are copied into events, never a key nor an input of `decide`: adding a token or a label adds no budget.
 - **One fingerprint everywhere.** `fingerprintArguments` (canonical JSON, `@vaubaan/gateway-core`) binds approval requests, approvals, the `approval-required` refusal and the audit's `arguments_hash`. The approval key is mission + tool + fingerprint.
 - **One event contract.** `MissionLogEventDetails` (`packages/shared/src/mission-log-events.ts`) types every writer's `NewEvent`; readers call `parseEventDetails` only (`null` on an unknown kind or bad shape, never throws). Stored keys are data: renaming one needs a migration of `events`.
@@ -53,5 +54,5 @@ How a call that passed the risk check is counted against its mission's quota, ra
 ## Debug
 
 - **Usage disagrees with the audit** → `countersAgreeWithAudit(...)` lists `mismatches`; a one-off mission older than the retention mismatches by design ([audit](audit.md)).
-- **"Ask me first" yet calls pass** → a `gate-opened` event for the current period; a later `gate-changed` closes it.
+- **"Ask me first" yet calls pass** → the label's right reads `auto` now: an owner changed it.
 - **Exhausted yesterday, fine today** → expected: state reads the current period's counters only.

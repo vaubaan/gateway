@@ -60,8 +60,12 @@ answered by a validator of the account it touches: by default any of its owners,
   calendar's free/busy included, is not in it, and "account" stays closed. A fresh account allows nothing until a label exists.
 - A mission gets more only by asking a validator: one more label or account, yes or no; a
   temporary quota raise on its own counter (a claim); one action its label does not grant, for a
-  single call with those arguments (the single-use approval, the label unchanged); a rule change. Owners may narrow an account's validators to some of them; a share makes its
-  holder an owner, all or nothing.
+  single call with those arguments (the single-use approval, the label unchanged); a rule change.
+  An action a label sets to ask first is answered the same way, call by call: approve this call
+  or refuse. The answer "open the gate for the rest of the period" is gone, since a gate is the
+  label's and a request never changes a label's rights; an owner sets the action to auto instead.
+  Owners may narrow an account's validators to some of them; a share makes its holder an owner,
+  all or nothing.
 - **A resource is created where the rules place it.** Before a creating call, the gateway runs
   the requested name through the rules. If it lands in a label the mission holds, the creation
   goes through and the resource is born there, with that label's rights. If it lands in a label

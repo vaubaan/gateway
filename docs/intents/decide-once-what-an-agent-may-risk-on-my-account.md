@@ -82,6 +82,7 @@ acceptance:
 - Each label lists the actions of the service, each off, auto or ask first, with a quota and its period.
 - Where the service says more than the resource, an action is set per qualifier inside the label: a service label (Vercel's environment, Stripe's mode, Supabase's preview), a Gmail correspondent label.
 - A call naming resources of several labels (a pull request from dev into prod) passes only if each label accepts its action; the strictest gate applies, and the call counts against the quota of each label.
+- A call on an action set to ask first is answered by a validator with one of two answers: approve this call (single-use, bound to the tool and its arguments) or refuse. No answer opens the action for the rest of a period or for other calls; only an owner changing the label's right does.
 - Any owner edits a label; the change applies from the next call to every mission that holds it, and the audit holds before and after and the missions it reached.
 
 ## Choose who answers the requests on my account
