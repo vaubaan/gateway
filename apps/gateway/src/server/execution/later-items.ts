@@ -16,7 +16,11 @@
  *
  * A call that names the level above them and none of them (an issue of the repository)
  * covers the whole parent: it passes when the mission reaches one of its items now, and
- * is `resource-not-in-mission` on the parent otherwise.
+ * is `resource-not-in-mission` on the parent otherwise. On an account sorted by labels
+ * whose items all share that one parent, the parent is the account itself (GitHub's one
+ * repository): the call is an "account" call (risk model §7.4), passed here so the risk
+ * stage decides it on the built-in label "account" alone, refused when the mission does
+ * not pick it. Never on an account that reaches the instance's own hosting.
  */
 import type { MissionAccount, MissionContext, MissionResource } from '@vaubaan/gateway-core';
 import { qualifiedItemsOnSlice, topRefOf, type PathsDeclaration } from '@vaubaan/plugin-sdk';
@@ -46,7 +50,7 @@ export type QualifiedReading =
 export function qualifiedReading(input: {
   readonly paths: Pick<PathsDeclaration, 'levels'>;
   readonly slices: readonly Slice[];
-  readonly account: Pick<MissionAccount, 'id' | 'hosts_instance'>;
+  readonly account: Pick<MissionAccount, 'id' | 'hosts_instance' | 'sorted_by_labels'>;
   readonly ctx: Pick<MissionContext, 'holdings'>;
   /** What the mission reaches on the account now. */
   readonly allowed: readonly MissionResource[];
@@ -94,9 +98,10 @@ export function qualifiedReading(input: {
   const [parent] = named;
   if (parent === undefined) return null;
   const inside = allowed.find((r) => topRefOf(r.ref) === parent);
-  return inside === undefined
-    ? { kind: 'foreign', ref: parent }
-    : { kind: 'named', resource: null };
+  if (inside !== undefined) return { kind: 'named', resource: null };
+  const theAccountItself =
+    account.sorted_by_labels === true && account.hosts_instance !== true && parents.size === 1;
+  return theAccountItself ? { kind: 'named', resource: null } : { kind: 'foreign', ref: parent };
 }
 
 /** Whether a label held now and later on the account reaches an item it does not know yet. */

@@ -1,0 +1,96 @@
+/**
+ * A call that covers the whole repository is an "account" call (risk model §7.4): decided on
+ * the rights of the account's built-in label "account" alone. Through the real execution door,
+ * the real GitHub plugin, a mocked upstream (never GitHub): a mission picking only "account"
+ * lists the branches, and the call is charged to "account". The repository is the GitHub
+ * account's own top, never a resource a label must reach.
+ */
+import { githubPlugin } from '@vaubaan/plugin-github';
+import { mockFetch } from '@vaubaan/plugin-sdk/testing';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { createGithubAccount } from '../../support/accounts/github';
+import { executionInstance, type ExecutionInstance } from '../../support/execution/testing';
+import { rightsAtTrustLevels, sortAccount } from '../../support/store/labels';
+
+const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
+const BRANCHES = 'https://api.github.com/repos/acme/app/branches';
+
+describe('a repository-wide call on a mission that picks only "account"', () => {
+  let rig: ExecutionInstance | undefined;
+  afterEach(async () => {
+    await rig?.close();
+    rig = undefined;
+  });
+
+  async function onAccountOnly(withBranchLabel: boolean, withAccount = true) {
+    const upstream = mockFetch([
+      { method: 'GET', url: /\/repos\/acme\/app\/branches/, body: [{ name: 'main' }] },
+    ]);
+    rig = await executionInstance({ plugins: [githubPlugin], deps: { serviceFetch: upstream } });
+    const github = await createGithubAccount(rig.root.store, {
+      owner: { kind: 'user', id: rig.ada.id },
+      displayName: 'acme-org',
+      token: PAT,
+      repository: 'acme/app',
+      branches: ['main', 'feature/x'],
+    });
+    const rights = rightsAtTrustLevels(rig.root.registry.get('github')!.plugin.catalog, {
+      read: 'autonomous',
+    });
+    const ids = sortAccount(rig.root.store, github.id, {
+      labels: { branches: { when: ['name *'], rights } },
+      account: rights,
+    });
+    const issued = await rig.root.missions.service.issue(rig.ada, {
+      name: 'List the branches',
+      accounts: [
+        {
+          account_id: github.id,
+          labels: [...(withBranchLabel ? ['branches'] : []), ...(withAccount ? ['*account'] : [])],
+        },
+      ],
+      expires_at: null,
+    });
+    if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
+    const mission = {
+      mission: issued.mission,
+      token: issued.token.secret,
+      prefix: issued.token.prefix,
+    };
+    const accountLabelId = rig.root.store.accountSorting
+      .sortingOf(github.id)
+      .labels.find((l) => l.builtin === 'account')!.id;
+    return { upstream, mission, accountLabelId, branchesLabelId: ids['branches']! };
+  }
+
+  it('is allowed and charged to "account", the label it is decided on', async () => {
+    const { upstream, mission, accountLabelId } = await onAccountOnly(false);
+    const body = await rig!.call(mission, 'github__list_branches', { owner: 'acme', repo: 'app' });
+    expect(body.error).toBeUndefined();
+    expect(upstream.calls.map((c) => c.url)).toEqual([expect.stringContaining(BRANCHES)]);
+    const [entry] = (await rig!.root.store.audit.list({ missionId: mission.mission.id })).filter(
+      (e) => e.kind === 'call',
+    );
+    expect(entry).toMatchObject({ decision: 'allowed', holding_ids: [accountLabelId] });
+  });
+
+  it('with a branch label picked too, it is still charged to "account" alone', async () => {
+    const { mission, accountLabelId } = await onAccountOnly(true);
+    const body = await rig!.call(mission, 'github__list_branches', { owner: 'acme', repo: 'app' });
+    expect(body.error).toBeUndefined();
+    const [entry] = (await rig!.root.store.audit.list({ missionId: mission.mission.id })).filter(
+      (e) => e.kind === 'call',
+    );
+    expect(entry).toMatchObject({ decision: 'allowed', holding_ids: [accountLabelId] });
+  });
+
+  it('is refused on a mission that picks a branch label but not "account"', async () => {
+    const { upstream, mission } = await onAccountOnly(true, false);
+    const body = await rig!.call(mission, 'github__list_branches', { owner: 'acme', repo: 'app' });
+    // The engine's "account not picked": refused, the hint saying only "account" allows it.
+    expect(body.error?.data).toMatchObject({ code: 'risk-not-accepted' });
+    expect(JSON.stringify(body.error?.data)).toContain('only the label \\"account\\" allows');
+    expect(upstream.calls).toEqual([]);
+  });
+});
