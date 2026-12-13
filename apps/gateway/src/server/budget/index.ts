@@ -35,13 +35,6 @@ export {
   type Refuse,
 } from './decide.ts';
 export {
-  effectiveGate,
-  GATE_EVENT_KINDS,
-  openedGatesOf,
-  openedInSet,
-  type GateEventLike,
-} from './gates.ts';
-export {
   consumedInPeriod,
   consumedOfLines,
   deriveMissionState,
@@ -67,8 +60,8 @@ export {
   type MissionUsageReader,
   type MissionUsageLogs,
 } from './mission-usage.ts';
+export { livePolicy } from './mission-log-lines.ts';
 export {
-  livePolicy,
   MissionLogService,
   type RecordCallAllowed,
   type RecordCallInput,

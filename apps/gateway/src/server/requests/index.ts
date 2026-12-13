@@ -127,8 +127,8 @@ export {
   type RequestHandlers,
 } from './handlers';
 export { askedBy, REFUSED_CALL_KIND, type AskedBy } from './asker';
+export { RequestService } from './request-service';
 export {
-  RequestService,
   MISSION_LOG_EVENTS_SHOWN,
   type ApprovalCall,
   type ApprovalGateLine,
@@ -146,7 +146,7 @@ export {
   type RiskBudgetLine,
   type TouchedRiskLine,
   type ViewResult,
-} from './request-service';
+} from './request-shapes';
 export {
   effectiveState,
   isDecidable,

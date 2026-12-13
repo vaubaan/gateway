@@ -26,7 +26,6 @@ import type { MissionLogEventKind } from '@vaubaan/shared';
 import { toIso, type Clock } from '../store/clock.ts';
 import type { MissionsRepo, MissionLogsRepo } from '../store/index.ts';
 import { CREDIT_EVENT_KINDS } from './consistency.ts';
-import { GATE_EVENT_KINDS } from './gates.ts';
 import { budgetPeriodOf } from './mapping.ts';
 import { currentPeriod } from './period.ts';
 import { MS_PER_DAY } from '@vaubaan/shared/time';
@@ -37,10 +36,7 @@ const MS_PER_SECOND = 1000;
  * The events a decision or the counters' check reads back from the start of the
  * current period: they are state, not history, until the period is over.
  */
-export const PERIOD_STATE_EVENT_KINDS: readonly MissionLogEventKind[] = [
-  ...GATE_EVENT_KINDS,
-  ...CREDIT_EVENT_KINDS,
-];
+export const PERIOD_STATE_EVENT_KINDS: readonly MissionLogEventKind[] = [...CREDIT_EVENT_KINDS];
 
 export interface MissionLogPurge {
   readonly events: number;

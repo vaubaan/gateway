@@ -1,15 +1,15 @@
 /**
  * What the creator may do with an approval request — pure (spec §3.5).
  *
- * Three resolutions:
+ * Two resolutions:
  *
  *   grant       one approval for the call the creator read — this tool, these exact
  *               arguments — covering every gated risk the request lists, single-use,
  *               valid for the delay the operator configured
- *   open-gate   the gate of every listed risk still closed reads `auto` until the
- *               current period ends, for every call (this one included), then
- *               `approval` again
  *   refuse      nothing runs; a replay is refused again and asks again
+ *
+ * A gate is the label's, set by the account's owners (ADR
+ * each-label-carries-its-rights-a-mission-picks-labels): an answer never opens it.
  *
  * A request covers the call (spec §3.5): when the call touches several gated risks,
  * the creator answers once for all of them.
@@ -21,10 +21,10 @@
  */
 import type { Gate, Iso8601, RiskId } from '@vaubaan/shared';
 
-import { formatUtc, orphanedProblem, type ClaimMissionState } from './claim';
+import { orphanedProblem, type ClaimMissionState } from './claim';
 import { SECONDS_PER_MINUTE } from '@vaubaan/shared/time';
 
-export const APPROVAL_RESOLUTIONS = ['grant', 'open-gate', 'refuse'] as const;
+export const APPROVAL_RESOLUTIONS = ['grant', 'refuse'] as const;
 export type ApprovalResolution = (typeof APPROVAL_RESOLUTIONS)[number];
 
 export interface ApprovalDecision {
@@ -38,15 +38,11 @@ export interface ApprovalRiskSituation {
   readonly holding_id: string;
   /** The risk's gate in the mission's policy now; `null` when the risk left the policy. */
   readonly gate: Gate | null;
-  /** The gate is already open for the current period. */
-  readonly gate_open: boolean;
 }
 
 /** Everything the choice depends on, read at decision time. */
 export interface ApprovalSituation {
   readonly mission_state: ClaimMissionState;
-  /** End of the current period; `null` for a one-off mission. */
-  readonly period_end: Iso8601 | null;
   /** Every gated risk of the call the request covers, in its order. Never empty. */
   readonly risks: readonly ApprovalRiskSituation[];
   readonly tool: string;
@@ -61,8 +57,6 @@ export const APPROVAL_PROBLEM_CODES = [
   'mission-closed',
   'mission-expired',
   'risk-not-in-policy',
-  'gate-not-closed',
-  'no-period-end',
 ] as const;
 export type ApprovalProblemCode = (typeof APPROVAL_PROBLEM_CODES)[number];
 
@@ -82,7 +76,6 @@ export interface ApprovalOption {
 
 const LABELS: Readonly<Record<ApprovalResolution, string>> = {
   grant: 'Approve this action',
-  'open-gate': 'Open the gate for the rest of the period',
   refuse: 'Refuse',
 };
 
@@ -139,55 +132,11 @@ export function quoted(riskIds: readonly RiskId[]): string {
   return names.length === 0 ? last : `${names.join(', ')} and ${last}`;
 }
 
-/** The listed risks whose gate would ask again: `approval` on the mission, not open now. */
-/** The lines of the request whose gate is still closed: what "open the gate" opens. */
-export function closedGateLines(situation: ApprovalSituation): ApprovalRiskSituation[] {
-  return situation.risks.filter((risk) => risk.gate === 'approval' && !risk.gate_open);
-}
-
-/** The distinct risks of `closedGateLines`. */
-export function closedGates(situation: ApprovalSituation): RiskId[] {
-  return [...new Set(closedGateLines(situation).map((risk) => risk.risk_id))];
-}
-
-function openGateProblem(situation: ApprovalSituation): ApprovalProblem | null {
-  const problem = missionProblem(situation);
-  if (problem) return problem;
-  if (closedGates(situation).length === 0) {
-    const [only] = situation.risks;
-    if (situation.risks.length === 1 && only) {
-      return {
-        code: 'gate-not-closed',
-        message:
-          only.gate !== 'approval'
-            ? `The gate of '${only.risk_id}' is already auto on the mission: calls pass without asking.`
-            : `The gate of '${only.risk_id}' is already open for this period.`,
-      };
-    }
-    return {
-      code: 'gate-not-closed',
-      message: `No gate is closed any more among ${quoted(situation.risks.map((risk) => risk.risk_id))}: each is auto on the mission or already open for this period.`,
-    };
-  }
-  if (situation.period_end === null) {
-    return {
-      code: 'no-period-end',
-      message:
-        'This mission has a single period that never ends, so there is no "rest of the period". Set the gate to auto on the mission page instead.',
-    };
-  }
-  return null;
-}
-
-/** The three actions, always in the same order, each with its one-line consequence. */
+/** The two actions, always in the same order, each with its one-line consequence. */
 export function approvalOptions(situation: ApprovalSituation): ApprovalOption[] {
-  const { tool, period_end: periodEnd } = situation;
+  const { tool } = situation;
   const all = situation.risks.map((risk) => risk.risk_id);
-  const closed = closedGates(situation);
-  // What opening would open: the gates still closed; all of them when none is, for the sentence.
-  const opened = closed.length > 0 ? closed : all;
   const validity = formatDelay(situation.approval_valid_seconds);
-  const until = periodEnd ? `until the period ends (${formatUtc(periodEnd)})` : 'for the period';
   const covers =
     all.length === 1
       ? ''
@@ -198,12 +147,6 @@ export function approvalOptions(situation: ApprovalSituation): ApprovalOption[] 
       label: LABELS.grant,
       consequence: `The executor may replay this exact call — ${tool} with the arguments shown — once, within ${validity}.${covers} It counts against the quota and the rate limit of every risk it touches; any other call on ${quoted(all)} asks again.`,
       unavailable: missionProblem(situation),
-    },
-    {
-      resolution: 'open-gate',
-      label: LABELS['open-gate'],
-      consequence: `Every call touching ${quoted(opened)} passes without asking you ${until}, this one included and whatever its arguments, within the budget. ${opened.length === 1 ? 'The gate is' : 'The gates are'} approval again from the next period.`,
-      unavailable: openGateProblem(situation),
     },
     {
       resolution: 'refuse',
@@ -225,8 +168,6 @@ export function checkApprovalDecision(
       return null;
     case 'grant':
       return missionProblem(situation);
-    case 'open-gate':
-      return openGateProblem(situation);
   }
 }
 

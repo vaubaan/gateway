@@ -8,11 +8,10 @@
  *
  * `recordCall` runs, inside one `BEGIN IMMEDIATE` transaction of the store
  * (`MissionLogsRepo.decideAndDecrement`): mission log get-or-create, counter read for the
- * current period, the gates the creator opened for the period, approval lookup for
- * the risks still gated, the pure `decide()`, then — on allow — approval consumption,
- * the rate-window push and the counter increments; on refusal, the request drop (or
- * the reuse of the one already open). The event of the call is written in the same
- * transaction. Nothing here touches the audit: the pipeline writes the audit entry
+ * current period, approval lookup for the gated risks, the pure `decide()`, then — on
+ * allow — approval consumption, the rate-window push and the counter increments; on
+ * refusal, the request drop or the reuse of the one already open (`refusal-requests.ts`).
+ * The event of the call is written in the same transaction. Nothing here touches the audit: the pipeline writes the audit entry
  * from the decision this service returns.
  *
  * An approval and an approval request are bound to the call: the mission, the tool and
@@ -32,12 +31,10 @@
  * its increment (spec §3.2 counts allowed calls; see the ADR).
  */
 
-import { refuse, type Refusal, type UsualAnswerView } from '@vaubaan/gateway-core';
+import type { Refusal, UsualAnswerView } from '@vaubaan/gateway-core';
 import {
   lineKeyOf,
   policyLineKey,
-  type CallAllowedEventDetails,
-  type Iso8601,
   type MissionPolicy,
   type PolicyLineKey,
   type RiskId,
@@ -51,9 +48,7 @@ import type {
   RequestRecord,
   RequestsRepo,
   MissionLogsRepo,
-  StoredLimits,
 } from '../store/index.ts';
-import type { RequestLine } from '../store/types.ts';
 import type { NotificationEvents } from '../notifications/events.ts';
 import type { PreparedArguments } from '../store/repositories/requests.ts';
 import { rateWindowKey, type SlidingWindows } from '../rate-limit/index.ts';
@@ -66,13 +61,24 @@ import {
   type RateProbe,
   type RefuseAcrossSets,
 } from './decide.ts';
-import { BudgetInvariantError } from './errors.ts';
 import { fingerprintArguments } from './fingerprint.ts';
-import { GATE_EVENT_KINDS, openedGatesOf, openedInSet } from './gates.ts';
-import { holdingLabelOf, type BudgetMission } from './mapping.ts';
+import type { BudgetMission } from './mapping.ts';
 import type { MissionState } from './mission-state.ts';
 import { readMissionUsage, type MissionUsage } from './mission-usage.ts';
 import { currentPeriod, linePeriods, type CurrentPeriod } from './period.ts';
+import { requestForRefusal, refusalOf } from './refusal-requests.ts';
+import {
+  livePolicy,
+  setsOf,
+  linesOf,
+  startsOf,
+  periodsOfSet,
+  countersOfSet,
+  leastOfLines,
+  leastRemaining,
+  addSeconds,
+  callDetails,
+} from './mission-log-lines.ts';
 
 const MS_PER_SECOND = 1000;
 
@@ -156,12 +162,6 @@ export interface MissionLogServiceDeps {
   readonly usualAnswer?: (missionId: string) => Promise<UsualAnswerView | null>;
 }
 
-/** The request a refusal points to, and whether this call opened it. */
-interface AskedRequest {
-  readonly record: RequestRecord;
-  readonly opened: boolean;
-}
-
 /** A preflight that found the limits clear: nothing written. */
 interface PreflightPass extends DecisionOutcome {
   readonly pass: true;
@@ -240,7 +240,8 @@ export class MissionLogService {
       mission_log_id: result.missionLog.id,
       period,
       fingerprint,
-      refusal: this.refusalOf(
+      refusal: refusalOf(
+        this.deps,
         mission,
         decision,
         request,
@@ -271,10 +272,7 @@ export class MissionLogService {
         sets.includes(entry.holding_id ?? '') &&
         risks.includes(entry.risk_id),
     );
-    const opened = this.openedGates(ctx, distinctRisks(gated.map((e) => e.risk_id)), period);
-    const needed = distinctRisks(
-      gated.filter((entry) => !opened.has(lineKeyOf(entry))).map((entry) => entry.risk_id),
-    );
+    const needed = distinctRisks(gated.map((entry) => entry.risk_id));
     const approvals = this.lookupApprovals(ctx, input.tool, needed, fingerprint);
     return combineSetDecisions(
       sets.map((holdingId) => {
@@ -290,7 +288,6 @@ export class MissionLogService {
             periods: periodsOfSet(periods, holdingId, risks),
             fingerprint,
             approvals,
-            opened_gates: openedInSet(opened, holdingId),
           }),
         };
       }),
@@ -338,9 +335,9 @@ export class MissionLogService {
                 period,
                 periods: periodsOfSet(periods, holdingId, risks),
                 fingerprint,
-                // Approvals are not this question: only the limits are.
+                // Approvals are not this question: only the limits are, which `decide`
+                // checks before the gates.
                 approvals: new Map(),
-                opened_gates: new Set(risks),
               }),
             };
           }),
@@ -367,7 +364,13 @@ export class MissionLogService {
     const { decision, request } = outcome;
     return decision.kind === 'allow'
       ? null
-      : this.refusalOf(mission, decision, request, await this.usualAnswerOf(mission, decision));
+      : refusalOf(
+          this.deps,
+          mission,
+          decision,
+          request,
+          await this.usualAnswerOf(mission, decision),
+        );
   }
 
   /** Read for an `approval-required` refusal only; a failure tells nothing, never refuses. */
@@ -406,17 +409,6 @@ export class MissionLogService {
   ): Promise<PreparedArguments | null> {
     // A gate can change while encryption awaits; prepare for the policy read in the transaction.
     return risks.length > 0 ? this.deps.requests.prepareArguments(input.args ?? {}) : null;
-  }
-
-  /** The lines the creator opened for this period, among the gated risks of the call. */
-  private openedGates(
-    ctx: DecideContext,
-    gated: readonly RiskId[],
-    period: CurrentPeriod,
-  ): Set<PolicyLineKey> {
-    if (gated.length === 0) return new Set();
-    const events = ctx.riskEvents({ kinds: GATE_EVENT_KINDS, riskIds: gated, since: period.start });
-    return openedGatesOf(events, period);
   }
 
   /** The rate windows of one set's lines among the touched risks. */
@@ -519,7 +511,8 @@ export class MissionLogService {
     prepared: PreparedArguments | null,
     now: Date,
   ): TransactionOutcome {
-    const asked = this.requestFor(ctx, input, decision, fingerprint, prepared, now);
+    const expiresAt = addSeconds(now, this.deps.requestExpirySeconds);
+    const asked = requestForRefusal(ctx, input, decision, fingerprint, prepared, expiresAt);
     const request = asked?.record ?? null;
     return {
       allow: false,
@@ -541,80 +534,6 @@ export class MissionLogService {
     };
   }
 
-  /** The request a refusal points to: the one already open for the same ask, or a
-   *  new one. `rate-limited` asks nothing of the creator. */
-  private requestFor(
-    ctx: DecideContext,
-    input: RecordCallInput,
-    decision: RefuseAcrossSets,
-    fingerprint: string,
-    prepared: PreparedArguments | null,
-    now: Date,
-  ): AskedRequest | null {
-    if (decision.code === 'rate-limited') return null;
-    const expiresAt = addSeconds(now, this.deps.requestExpirySeconds);
-    if (decision.code === 'budget-exhausted') {
-      // A claim is about one line: the risk in the set whose budget is spent.
-      const line: RequestLine = {
-        holdingId: decision.holding_id,
-        riskId: decision.risk_id,
-      };
-      const open = ctx.findOpenRequest({ kind: 'claim', line });
-      if (open) return { record: open, opened: false };
-      const claim = ctx.createRequest({
-        kind: 'claim',
-        riskId: decision.risk_id,
-        lines: [line],
-        expiresAt,
-      });
-      ctx.recordEvent({
-        kind: 'request',
-        riskId: decision.risk_id,
-        holdingId: decision.holding_id,
-        details: { request_id: claim.id, request_kind: 'claim', tool: input.tool, fingerprint },
-      } satisfies NewEvent);
-      return { record: claim, opened: true };
-    }
-
-    // One request covers the call: every gated risk it touches, not only the first.
-    const gatedRisks = decision.details.gated_risks;
-    const [firstRisk] = gatedRisks;
-    if (firstRisk === undefined) {
-      throw new InvariantError('an approval-required refusal names the gated risks of the call');
-    }
-    // Every gated line of every set the call was judged against (risk model §4.7).
-    const lines: RequestLine[] = decision.gated_lines.map((line) => ({
-      holdingId: line.holding_id,
-      riskId: line.risk_id,
-    }));
-    const open = ctx.findOpenRequest({ kind: 'approval', tool: input.tool, fingerprint, lines });
-    if (open) return { record: open, opened: false };
-    if (!prepared) throw new InvariantError('approval request without sealed arguments');
-    const request = ctx.createRequest({
-      kind: 'approval',
-      riskId: firstRisk,
-      riskIds: gatedRisks,
-      lines,
-      tool: input.tool,
-      fingerprint,
-      prepared,
-      expiresAt,
-    });
-    ctx.recordEvent({
-      kind: 'request',
-      riskId: firstRisk,
-      holdingId: lines[0]?.holdingId ?? null,
-      details: {
-        request_id: request.id,
-        request_kind: 'approval',
-        tool: input.tool,
-        fingerprint,
-        risk_ids: gatedRisks,
-      },
-    } satisfies NewEvent);
-    return { record: request, opened: true };
-  }
-
   /** After commit: the creator hears of a request this call opened; nothing is awaited. */
   private notifyOpened(
     outcome: Pick<TransactionOutcome, 'request' | 'opened'>,
@@ -629,189 +548,4 @@ export class MissionLogService {
       tool,
     });
   }
-
-  private refusalOf(
-    mission: BudgetMission,
-    decision: RefuseAcrossSets,
-    request: RequestRecord | null,
-    usualAnswer: UsualAnswerView | null = null,
-  ): Refusal {
-    const label = holdingLabelOf(mission.holdings, decision.holding_id);
-    const where = label === null ? {} : { holding: label };
-    switch (decision.code) {
-      case 'budget-exhausted':
-        return refuse.budgetExhausted({
-          risk_id: decision.risk_id,
-          quota: decision.details.quota,
-          consumed: decision.details.consumed,
-          period_end: decision.details.period_end,
-          claim_url: this.deps.requestUrl(requireRequest(request, decision.code).id),
-          ...where,
-        });
-      case 'rate-limited':
-        return refuse.rateLimited({
-          risk_id: decision.risk_id,
-          limit: decision.details.limit,
-          retry_after_seconds: decision.details.retry_after_seconds,
-          ...where,
-        });
-      case 'approval-required': {
-        const approvalRequest = requireRequest(request, decision.code);
-        return refuse.approvalRequired({
-          // What the request covers, which is what the creator will be asked about.
-          risk_id: approvalRequest.riskId,
-          risk_ids: approvalRequest.riskIds,
-          fingerprint: decision.details.fingerprint,
-          approval_url: this.deps.requestUrl(approvalRequest.id),
-          expires_at: approvalRequest.expiresAt,
-          approval_valid_seconds: this.deps.approvalValiditySeconds,
-          ...(usualAnswer ? { usual_answer: usualAnswer } : {}),
-        });
-      }
-    }
-  }
-}
-
-/**
- * Reread the quota, rate and gate of the touched lines inside the decision transaction.
- * A touched line that was removed is dropped, so the decision fails closed instead of
- * executing with stale authority. Untouched lines stay available to the caller.
- */
-export function livePolicy(
-  policy: MissionPolicy,
-  limits: ReadonlyMap<PolicyLineKey, StoredLimits>,
-  touched: readonly RequestLine[] = [],
-): MissionPolicy {
-  const touchedKeys = new Set(touched.map((l) => policyLineKey(l.holdingId, l.riskId)));
-  return policy
-    .filter((entry) => !touchedKeys.has(lineKeyOf(entry)) || limits.has(lineKeyOf(entry)))
-    .map((entry) => {
-      const stored = limits.get(lineKeyOf(entry));
-      if (!stored) return entry;
-      return {
-        ...entry,
-        gate: stored.gate ?? entry.gate,
-        quota: stored.quota,
-        rate_limit: { max: stored.rateLimit, window_seconds: stored.rateWindowSeconds },
-      };
-    });
-}
-
-/** The distinct candidate sets of a call; a call judged against none is a broken risk stage. */
-function setsOf(
-  input: Pick<RecordCallInput, 'holding_ids' | 'mission' | 'risks_touched'>,
-): string[] {
-  const named =
-    input.holding_ids ??
-    input.mission.policy
-      .filter((entry) => input.risks_touched.includes(entry.risk_id))
-      .map((entry) => entry.holding_id ?? '');
-  const sets = [...new Set(named)];
-  if (sets.length === 0) {
-    throw new BudgetInvariantError(
-      'a call reached the budget without the holdings it was judged against',
-    );
-  }
-  return sets;
-}
-
-/** Each touched risk in each set: the lines a call is charged on. */
-function linesOf(sets: readonly string[], risks: readonly RiskId[]): RequestLine[] {
-  return sets.flatMap((holdingId) => risks.map((riskId) => ({ holdingId, riskId })));
-}
-
-/** The start of each line's own current period, as the store counts it. */
-function startsOf(periods: ReadonlyMap<PolicyLineKey, CurrentPeriod>): Map<PolicyLineKey, Iso8601> {
-  return new Map([...periods].map(([key, p]) => [key, p.start]));
-}
-
-/** One set's current period per risk, as `decide()` words an exhausted quota. */
-function periodsOfSet(
-  periods: ReadonlyMap<PolicyLineKey, CurrentPeriod>,
-  holdingId: string,
-  risks: readonly RiskId[],
-): Map<RiskId, CurrentPeriod> {
-  return new Map(
-    risks.flatMap((riskId) => {
-      const p = periods.get(policyLineKey(holdingId, riskId));
-      return p ? [[riskId, p] as const] : [];
-    }),
-  );
-}
-
-/** One set's consumed counts, by risk, as `decide()` reads them. */
-function countersOfSet(
-  counters: ReadonlyMap<PolicyLineKey, number>,
-  holdingId: string,
-  risks: readonly RiskId[],
-): Map<RiskId, number> {
-  return new Map(
-    risks.map((riskId) => [riskId, counters.get(policyLineKey(holdingId, riskId)) ?? 0]),
-  );
-}
-
-/** Per risk, the least of the values of its lines in the sets. */
-function leastOfLines(
-  values: Readonly<Record<PolicyLineKey, number>>,
-  sets: readonly string[],
-  risks: readonly RiskId[],
-): Record<RiskId, number> {
-  const least: Record<RiskId, number> = {};
-  for (const riskId of distinctRisks(risks)) {
-    const found = sets
-      .map((set) => values[policyLineKey(set, riskId)])
-      .filter((v): v is number => v !== undefined);
-    if (found.length > 0) least[riskId] = Math.min(...found);
-  }
-  return least;
-}
-
-/** Remaining quota per touched risk after the call: the least left among the sets charged. */
-function leastRemaining(
-  policy: MissionPolicy,
-  counters: ReadonlyMap<PolicyLineKey, number>,
-  sets: readonly string[],
-  risks: readonly RiskId[],
-): Record<RiskId, number> {
-  const left: Record<PolicyLineKey, number> = {};
-  for (const entry of policy) {
-    const key = lineKeyOf(entry);
-    if (counters.has(key)) left[key] = entry.quota - (counters.get(key) ?? 0);
-  }
-  return leastOfLines(left, sets, risks);
-}
-
-function requireRequest(request: RequestRecord | null, code: string): RequestRecord {
-  if (!request) throw new InvariantError(`a '${code}' refusal must carry a request`);
-  return request;
-}
-
-function addSeconds(instant: Date, seconds: number): Iso8601 {
-  return new Date(instant.getTime() + seconds * MS_PER_SECOND).toISOString();
-}
-
-/** What a call event carries whether the call is allowed or refused. */
-type CallDetails = Pick<
-  CallAllowedEventDetails,
-  | 'tool'
-  | 'fingerprint'
-  | 'risk_ids'
-  | 'holding_ids'
-  | 'agent_label'
-  | 'token_id'
-  | 'token_kind'
-  | 'holder'
->;
-
-function callDetails(input: RecordCallInput, fingerprint: string): CallDetails {
-  return {
-    tool: input.tool,
-    fingerprint,
-    risk_ids: distinctRisks(input.risks_touched),
-    holding_ids: setsOf(input),
-    agent_label: input.agent_label ?? null,
-    token_id: input.token?.token_id ?? null,
-    token_kind: input.token?.token_kind ?? null,
-    holder: input.token?.holder ?? null,
-  };
 }
