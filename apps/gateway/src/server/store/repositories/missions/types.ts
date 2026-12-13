@@ -1,19 +1,12 @@
 import type {
-  Gate,
   Iso,
   MissionAccountInput,
   MissionIssuerRecord,
   MissionMemberRecord,
-  MissionPolicyEntry,
-  MissionPolicyLineInput,
   MissionRecord,
-  MissionResourceSource,
   MissionStatus,
   MissionTokenRecord,
-  MissionTrustMarkRecord,
   NewEvent,
-  RequestLine,
-  RiskId,
   TokenHolderRecord,
 } from '../../types.ts';
 import type { EventScope } from '../mission-logs.ts';
@@ -21,25 +14,13 @@ import type { EventScope } from '../mission-logs.ts';
 export interface CreateMissionInput {
   readonly name: string;
   readonly creatorUserId: string;
-  /** Start of the first period; defaults to the creation instant. */
+  /** Where its quota periods start counting; defaults to the creation instant. */
   readonly periodAnchor?: Iso;
-  /** Period length in seconds; null for a one-off mission. */
-  readonly periodSeconds: number | null;
   readonly expiresAt?: Iso | null;
   /** The mission whose agent issued this one through its `vaubaan` account. */
   readonly issuedByMissionId?: string | null;
-  /**
-   * Every account with its sets and their lines (`holdings`), or with its
-   * selection directly: it then has one set, whose lines are the `policy` lines of its
-   * service.
-   */
+  /** Every account with the labels picked on it. */
   readonly accounts: readonly MissionAccountInput[];
-  /**
-   * The lines of the accounts given without sets, placed in the set of the
-   * account of their service (the first segment of the risk id). Every id must be in
-   * the catalog; a line no account is for is refused.
-   */
-  readonly policy?: readonly MissionPolicyLineInput[];
 }
 
 export interface IssueTokenInput {
@@ -51,6 +32,8 @@ export interface IssueTokenInput {
   readonly holder: TokenHolderRecord;
   /** The user who generates or creates it. */
   readonly createdBy: string;
+  /** When it stops working; absent or `null`: never. */
+  readonly expiresAt?: Iso | null;
   /**
    * A named token this one replaces (the creator's "Replace key" on a machine key):
    * its id. The old token is retired (`rotated`) and the new one inserted under the
@@ -84,21 +67,6 @@ export interface RemovedMember {
   readonly tokenRevoked: MissionTokenRecord | null;
 }
 
-/** The call that created the resources `addResources` adds (source `created`). */
-export interface CreatedBy {
-  readonly tool: string;
-  /** The human behind the call's key. */
-  readonly actorUserId: string | null;
-}
-
-/** What `addResources` did on one account of a mission. */
-export interface AddedMissionResources {
-  /** The set each given resource is in after the write, in the given order. */
-  readonly placed: readonly { readonly resourceId: string; readonly holdingId: string }[];
-  /** The ids written now, in the given order; an id already selected is not repeated. */
-  readonly added: readonly string[];
-}
-
 /** What the `missions.status` column may hold: every `MissionStatus` but the derived one. */
 export type StoredMissionStatus = Exclude<MissionStatus, 'orphaned'>;
 
@@ -120,65 +88,24 @@ export interface MissionsRepo {
    * holding with no label that named only such rows holds the unlabelled items instead.
    * One transaction; idempotent.
    */
-  cleanGoneItems(
-    accountId: string,
-    topRef: string,
-  ): Promise<{ readonly holdings: number; readonly removed: number }>;
+  cleanGoneItems(accountId: string, topRef: string): Promise<{ readonly removed: number }>;
   /**
-   * The creator's edit of the whole mission after issuance (ADR
-   * mission-editable-after-issuance): the mission becomes `accounts` and `policy`,
-   * named `name`, expiring at `expiresAt`. In one `BEGIN IMMEDIATE` transaction: the
-   * mission is read again, and nothing is written (`null`) unless `actorUserId` is its
-   * creator, its stored status is not `revoked` and `unchanged(mission)` holds — the
-   * edit was judged against that very state. Only the rows that move are written: a
-   * kept account or resource row is not rewritten (it keeps its `source`), and a
-   * resource row the edit adds carries `source = 'edit'`. An expiry moved into the future
-   * (or removed) brings a mission stored `expired` back to `active`. Open claims and
-   * approval requests about a removed risk are closed (`refused`, `mission-changed`),
-   * unconsumed approvals covering one are retired, and, when the mission has a
-   * mission log, one event per risk that moved is recorded (`permission-added`,
-   * `permission-removed`, `limits-changed`, `gate-changed`), the closed requests'
-   * `request` events, then `summary(requestsClosed)`.
+   * The creator's edit of the mission (ADR mission-editable-after-issuance, amendment
+   * 2026-12-13): its name, expiry, accounts and the labels picked on each. In one
+   * `BEGIN IMMEDIATE` transaction: the mission is read again, and nothing is written
+   * (`null`) unless `actorUserId` is its creator, its stored status is not `revoked` and
+   * `unchanged(mission)` holds. An expiry moved into the future (or removed) brings a
+   * mission stored `expired` back to `active`. Open claims about a label the mission no
+   * longer picks are closed (`refused`, `mission-changed`); when the mission has a mission
+   * log, `summary(requestsClosed)` is recorded.
    */
   edit(id: string, edit: MissionEditInput): Promise<MissionEditResult | null>;
-  /**
-   * Replaces the whole policy (every line names a set of the mission) when the stored one
-   * is still `expected`; with `requestId`, grants that open permission request, whose
-   * every line must be in `policy`. `null` (nothing written) otherwise.
-   */
-  changePermissions(
-    id: string,
-    policy: readonly MissionPolicyEntry[],
-    expected: readonly MissionPolicyEntry[],
-    actor: string,
-    requestId?: string,
-  ): Promise<MissionRecord | null>;
   create(input: CreateMissionInput): Promise<MissionRecord>;
   /**
-   * Adds items of one of the mission's accounts, named one by one, to one of its
-   * holdings, each row marked with `source` (ADR created-resources-join-the-mission:
-   * `created` for a resource the mission created). The holding is the first of
-   * `judgedSetIds`, the holdings the creating call was judged against (risk model §4.7):
-   * never one the call was not judged against. Absent (or none of them a holding of that
-   * account any more): the first holding of the account. An id already named, in any
-   * holding, keeps its row, its holding and its source. One transaction. `NotFoundError`
-   * when the mission does not carry the account; `InvariantError` when a resource is not
-   * one of that account's. With `created`, the mission log (when it has one) records a
-   * `resources-created` event in the same transaction.
-   */
-  /**
-   * The accounts on which a mission running at `now` holds a label: what the automatic
-   * refresh keeps current whatever their status (a label is resolved on the items found).
+   * The accounts of a mission running at `now`: what the automatic refresh keeps current
+   * whatever their status (the rules place the items found).
    */
   accountsHoldingLabels(now: string): Promise<string[]>;
-  addResources(
-    missionId: string,
-    accountId: string,
-    resourceIds: readonly string[],
-    source: MissionResourceSource,
-    created?: CreatedBy,
-    judgedSetIds?: readonly string[],
-  ): Promise<AddedMissionResources>;
   getById(id: string): Promise<MissionRecord | null>;
   listForCreator(userId: string): Promise<MissionRecord[]>;
   /**
@@ -209,51 +136,6 @@ export interface MissionsRepo {
    */
   setStatus(id: string, status: StoredMissionStatus): Promise<MissionRecord>;
   setExpiresAt(id: string, expiresAt: Iso | null): Promise<MissionRecord>;
-  /**
-   * The creator enlarges or shrinks the mission; the whole policy is replaced atomically.
-   * Each line names a set of the mission (`holdingId`).
-   */
-  replacePolicy(id: string, policy: readonly MissionPolicyEntry[]): Promise<MissionRecord>;
-  /**
-   * Sets the gate of one accepted line (spec §3.5 "at issuance, or later") and, when the
-   * mission has a mission log, records the `gate-changed` event in the same transaction: the
-   * event is what ends a gate opening granted earlier in the period, so the two must not
-   * come apart. The line is a risk in a set, or a risk alone when exactly one set of the
-   * mission accepts it. Returns the gate the line had; `null` (nothing written) when it
-   * is not in the mission's policy, or the risk alone names several lines. Setting the
-   * gate it already has writes nothing.
-   */
-  setGate(
-    id: string,
-    line: RiskId | RequestLine,
-    gate: Gate,
-    actorUserId: string,
-    options?: SetGateOptions,
-  ): Promise<{
-    readonly mission: MissionRecord;
-    readonly previous: Gate;
-    /** A `gate-changed` event was recorded although the stored gate did not move. */
-    readonly openingClosed: boolean;
-  } | null>;
-  /**
-   * Changes the limits of accepted risks after issuance (the creator's "Change limits"):
-   * the quota per period and the number of calls of the rate window, nothing else — the
-   * rate window, the gate and the list of accepted risks stay as they are. In one
-   * transaction: every listed risk is read, the ones whose values move are written, and,
-   * when the mission has a mission log, one `limits-changed` event per changed risk is
-   * recorded. Returns each listed risk with its limits before and after; `null` (nothing
-   * written) when a listed risk is not in the mission's policy. The budget reads the
-   * policy rows inside its own decision transaction, so no call decided after this
-   * commit sees the old values.
-   */
-  setLimits(
-    id: string,
-    changes: readonly LimitChange[],
-    actorUserId: string,
-  ): Promise<{
-    readonly mission: MissionRecord;
-    readonly changes: readonly AppliedLimitChange[];
-  } | null>;
   /**
    * Issues a token to one holder. A member's previous active token becomes `rotated`
    * in the same transaction (at most one active token per member of a mission); the
@@ -310,13 +192,6 @@ export interface MissionsRepo {
   getMember(missionId: string, userId: string): Promise<MissionMemberRecord | null>;
   /** The current members, in the order they were added. Never the creator. */
   listMembers(missionId: string): Promise<MissionMemberRecord[]>;
-  /** The trust-raise marks of the mission's sets (risk model §4.7). */
-  trustMarks(missionId: string): Promise<MissionTrustMarkRecord[]>;
-  /**
-   * "Not now" on a trust-raise proposal: stamps the macro-action of the set as put off
-   * now. `false` (nothing written) when the set is not the mission's.
-   */
-  snoozeTrustRaise(missionId: string, holdingId: string, macroActionId: string): Promise<boolean>;
 }
 
 /** What `MissionsRepo.edit` makes of a mission. */
@@ -326,16 +201,8 @@ export interface MissionEditInput {
   readonly unchanged: (current: MissionRecord) => boolean;
   readonly name: string;
   readonly expiresAt: Iso | null;
-  /**
-   * Every account of the mission after the edit, with its sets in order and their
-   * lines: a set with the `id` of a stored set of that account is that set (its
-   * counters and requests follow it); any other is a new set. An account given with
-   * its selection directly (one set, lines in `policy`) keeps the account's one
-   * stored set, when it has one.
-   */
+  /** Every account of the mission after the edit, with the labels picked on it. */
   readonly accounts: readonly MissionAccountInput[];
-  /** The lines of the accounts given without sets, as `CreateMissionInput.policy`. */
-  readonly policy?: readonly MissionPolicyLineInput[];
   /** The mission log's summary event of the edit, given how many requests it closed. */
   readonly summary: (requestsClosed: number) => NewEvent;
   /**
@@ -359,36 +226,4 @@ export interface MissionEditResult {
     readonly id: string;
     readonly kind: 'claim' | 'approval';
   }[];
-}
-
-/** The new limits of one accepted line (`MissionsRepo.setLimits`). */
-export interface LimitChange {
-  /** The set of the line; absent when exactly one set of the mission accepts the risk. */
-  readonly holdingId?: string;
-  readonly riskId: RiskId;
-  readonly quota: number;
-  /** Calls allowed per rate window; the window itself does not change. */
-  readonly rateLimit: number;
-}
-
-/** One listed line as `setLimits` found it and left it. */
-export interface AppliedLimitChange {
-  readonly holdingId: string;
-  readonly riskId: RiskId;
-  readonly before: { readonly quota: number; readonly rateLimit: number };
-  readonly after: { readonly quota: number; readonly rateLimit: number };
-  /** Its stored window, unchanged: what `rateLimit` counts over. */
-  readonly rateWindowSeconds: number;
-  /** False when the values asked were the ones it had: nothing was written for it. */
-  readonly changed: boolean;
-}
-
-export interface SetGateOptions {
-  /**
-   * The caller found the gate of this risk open for the period (a `gate-opened` event
-   * later than its last `gate-changed`): when the stored gate is already `approval`
-   * and `approval` is asked, a `gate-changed` event is still recorded, which is what
-   * ends an opening. Without it the edit would be a silent no-op and the opening stay.
-   */
-  readonly closeOpening?: boolean;
 }

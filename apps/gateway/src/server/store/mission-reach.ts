@@ -24,7 +24,18 @@
  * and a change of the rule cannot be made in one of them and forgotten in another.
  */
 import { isUnlabelled } from '../../lib/labels/labels.ts';
-import type { AccountLabelRecord, AccountResourceRecord, MissionHoldingRecord } from './types.ts';
+import type { AccountLabelRecord, AccountResourceRecord } from './types.ts';
+
+/**
+ * A holding of the model before labels carried rights (migrations 0048–0056): what the
+ * migration command reads (`migrate-labels/plan.ts`), until batch 8 drops those tables.
+ */
+export interface MissionHoldingRecord {
+  readonly id: string;
+  /** The label it held now and later, by name; `null`: its named items only. */
+  readonly label: string | null;
+  readonly resourceIds: readonly string[];
+}
 
 type Reachable = Pick<AccountResourceRecord, 'id' | 'staleSince' | 'labels'>;
 
