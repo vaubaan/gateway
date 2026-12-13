@@ -237,9 +237,22 @@ export function judgeEdit(
     }
   });
 
+  // An account left with fewer of the labels it picks only narrows: an account that needs
+  // reconnecting does not refuse it (ADR mission-editable-after-issuance, rejected "re-run the
+  // whole preview and refuse on any issue").
+  const narrowed = new Set<number>();
+  draft.accounts.forEach((d, index) => {
+    const stored = d.account_id === undefined ? undefined : beforeById.get(d.account_id);
+    if (!stored || d.labels === undefined || kept.has(index)) return;
+    const names = new Set(stored.labels.map((l) => l.name));
+    if (d.labels.every((n) => names.has(n))) narrowed.add(index);
+  });
+
   const issues = preview.issues.filter((issue) => {
     if (issue.account_index !== undefined) {
-      return !kept.has(issue.account_index) || issue.code === 'duplicate-account';
+      if (issue.code === 'duplicate-account') return true;
+      if (narrowed.has(issue.account_index)) return issue.code !== 'account-unavailable';
+      return !kept.has(issue.account_index);
     }
     if (issue.code === 'name-missing') return nameChanged;
     if (issue.code === 'invalid-expiry') return expiryChanged;

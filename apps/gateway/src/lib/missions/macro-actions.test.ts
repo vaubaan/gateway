@@ -10,10 +10,27 @@ import {
   macroActionsOf,
   prefillOfTrustLevels,
   unknownMacroActions,
+  type MacroActionAccount,
 } from './macro-actions';
 import { ACME_CATALOG, ACME_RESOURCES, acmeAccount } from '../../../tests/support/missions/testing';
 
-const acme = acmeAccount();
+/**
+ * What the expansion reads of an Acme account: its catalog, every risk granted, its
+ * macro-actions. The trust levels prefill a label's rights (risk model §4.6, Lot 6), so the
+ * account a mission issues on no longer carries them.
+ */
+function acmeActions(overrides: Partial<MacroActionAccount> = {}): MacroActionAccount {
+  const { risks, label_on_call } = acmeAccount();
+  return {
+    risks,
+    label_on_call,
+    authority: risks.map((r) => r.risk_id),
+    macro_actions: macroActionsOf(ACME_CATALOG),
+    ...overrides,
+  };
+}
+
+const acme = acmeActions();
 
 function action(id: string) {
   const found = acme.macro_actions.find((a) => a.id === id);
@@ -48,7 +65,7 @@ describe('macro-actions of an account', () => {
       'acme[staging].write',
       'acme[staging].bulk-delete',
     ]);
-    const narrow = acmeAccount({ authority: ['acme.read'] });
+    const narrow = acmeActions({ authority: ['acme.read'] });
     expect(expandMacroAction(narrow, action('change'), 'autonomous', ACME_RESOURCES).lines).toEqual(
       [],
     );
@@ -91,7 +108,7 @@ describe('macro-actions of an account', () => {
   });
 
   it('says what the trust levels leave out, and why', () => {
-    const narrow = acmeAccount({ authority: ['acme.read', 'acme[staging].write'] });
+    const narrow = acmeActions({ authority: ['acme.read', 'acme[staging].write'] });
     const prodOnly = ACME_RESOURCES.filter((r) => r.env !== 'staging');
     const { lines, left_out } = prefillOfTrustLevels(
       narrow,

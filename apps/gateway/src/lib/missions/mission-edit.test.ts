@@ -1,11 +1,13 @@
 /**
  * `judgeEdit` — the creation's preview kept on what an edit moves (ADR
- * mission-editable-after-issuance, the table of point 4) — and the revision.
+ * mission-editable-after-issuance, the table of point 4) — the revision, the changes and
+ * their words.
  */
-import type { MissionPolicyEntry } from '@vaubaan/shared';
 import { describe, expect, it } from 'vitest';
 
 import {
+  auditOfChanges,
+  changeSummaryOf,
   describeMissionChange,
   diffSnapshots,
   draftOfSnapshot,
@@ -15,76 +17,39 @@ import {
   type MissionSnapshot,
   type MissionSnapshotAccount,
 } from './mission-edit';
-import type { DraftAccount, MissionDraft } from './model';
+import type { IssuanceAccount, MissionDraft } from './model';
 import { previewDraft } from './preview';
-import { ACME_RESOURCES, ACME_STALE, acmeAccount } from '../../../tests/support/missions/testing';
+import { acmeAccount } from '../../../tests/support/missions/testing';
 
 const NOW = new Date('2026-10-24T09:00:00.000Z');
 
-const line = (
-  risk_id: string,
-  quota = 10,
-  gate: 'auto' | 'approval' = 'auto',
-): MissionPolicyEntry => ({
-  risk_id,
-  quota,
-  rate_limit: { max: 10, window_seconds: 60 },
-  gate,
-});
+const STAGING = { id: 'label-staging', name: 'staging', word: 'staging' } as const;
+const PROD = { id: 'label-prod', name: 'prod', word: 'prod' } as const;
 
-/** The one holding of the mission's account. */
-const SET = 'set-1';
-/** An account of the snapshot with one holding. */
-function account(
-  c: Omit<MissionSnapshotAccount, 'holdings'> & {
-    readonly resource_ids: readonly string[];
-    readonly label?: string | null;
-    readonly policy: readonly MissionPolicyEntry[];
-    readonly trust_levels?: Readonly<Record<string, string>>;
-    readonly set?: string;
-  },
-): MissionSnapshotAccount {
-  const { resource_ids, label = null, policy, trust_levels, set = SET, ...rest } = c;
+const ACME: MissionSnapshotAccount = {
+  account_id: 'conn-acme',
+  service: 'acme',
+  display_name: 'Acme main',
+  labels: [STAGING, PROD],
+};
+
+const BEFORE: MissionSnapshot = { name: 'Ship it', expires_at: null, accounts: [ACME] };
+
+function contextWith(...accounts: IssuanceAccount[]) {
+  return { accounts: accounts.length > 0 ? accounts : [acmeAccount()], now: NOW };
+}
+
+/** The mission's draft with Acme picking `labels`. */
+function picking(labels: readonly string[], draft: Partial<MissionDraft> = {}): MissionDraft {
   return {
-    ...rest,
-    holdings: [
-      {
-        key: set,
-        id: set,
-        position: 1,
-        resource_ids,
-        label,
-        policy: policy.map((p) => ({ ...p, holding_id: set })),
-        ...(trust_levels ? { trust_levels } : {}),
-      },
-    ],
+    ...draftOfSnapshot(BEFORE),
+    ...draft,
+    accounts: [{ account_id: 'conn-acme', labels }],
   };
 }
 
-const BEFORE: MissionSnapshot = {
-  name: 'Ship it',
-  expires_at: null,
-  period: { kind: 'recurring', length_seconds: 86_400 },
-  accounts: [
-    account({
-      account_id: 'conn-acme',
-      service: 'acme',
-      display_name: 'Acme main',
-      resource_ids: ['res-app-staging'],
-      policy: [line('acme.read'), line('acme[staging].write', 5)],
-    }),
-  ],
-};
-
-function contextWith(resources = ACME_RESOURCES, status = 'active') {
-  return { accounts: [acmeAccount({ resources: [...resources], status })], now: NOW };
-}
-
-function edit(change: (c: DraftAccount) => DraftAccount, draft: Partial<MissionDraft> = {}) {
-  const base = draftOfSnapshot(BEFORE);
-  const [acme] = base.accounts;
-  if (!acme) throw new Error('fixture');
-  return { ...base, ...draft, accounts: [change(acme)] };
+function codes(j: { issues: readonly { code: string }[] }): string[] {
+  return j.issues.map((i) => i.code);
 }
 
 describe('judgeEdit', () => {
@@ -95,180 +60,173 @@ describe('judgeEdit', () => {
     expect(judged.after).toEqual(BEFORE);
   });
 
-  it('keeps a stale resource and judges a lowered limit as it is', () => {
-    const stale = { ...ACME_RESOURCES[0]!, stale: true };
-    const context = contextWith([stale, ...ACME_RESOURCES.slice(1)]);
-    const draft = edit((c) => ({
-      ...c,
-      policy: [line('acme.read', 3), line('acme[staging].write', 5)],
-    }));
-    // A creation refuses the stale resource; the edit does not move it.
-    expect(previewDraft(context, draft).issues.map((i) => i.code)).toContain('resource-stale');
-    const judged = judgeEdit(context, BEFORE, draft);
+  it('carries over an account it does not move, even one the creator could no longer pick', () => {
+    // A creation refuses it: the creator holds nothing on the account any more.
+    const context = { accounts: [], now: NOW };
+    expect(codes(previewDraft(context, draftOfSnapshot(BEFORE)))).toEqual(['account-unknown']);
+    const judged = judgeEdit(context, BEFORE, { ...draftOfSnapshot(BEFORE), name: 'Ship it now' });
     expect(judged.issues).toEqual([]);
-    expect(judged.after.accounts[0]?.holdings[0]?.resource_ids).toEqual(['res-app-staging']);
-    expect(judged.changes.permissions_changed.map((c) => c.risk_id)).toEqual(['acme.read']);
+    expect(judged.after.accounts).toEqual(BEFORE.accounts);
+    expect(judged.changes.name).toEqual({ before: 'Ship it', after: 'Ship it now' });
   });
 
-  it('refuses an added stale resource with the creation’s words', () => {
-    const context = contextWith([...ACME_RESOURCES, ACME_STALE]);
-    const draft = edit((c) => ({
-      ...c,
-      resources: { scope: 'selected', resource_ids: ['res-app-staging', ACME_STALE.id] },
-    }));
-    const judged = judgeEdit(context, BEFORE, draft);
+  it('refuses a label the account does not have with the creation’s words', () => {
+    const draft = picking(['staging', 'prod', 'nowhere']);
+    const judged = judgeEdit(contextWith(), BEFORE, draft);
     expect(judged.ok).toBe(false);
     expect(judged.issues).toEqual(
-      previewDraft(context, draft).issues.filter((i) => i.code === 'resource-stale'),
+      previewDraft(contextWith(), draft).issues.filter((i) => i.code === 'unknown-label'),
     );
   });
 
   it('does not let an account that needs reconnecting refuse a narrowing, but refuses a widening', () => {
-    const context = contextWith(ACME_RESOURCES, 'needs-reconnect');
-    const lower = edit((c) => ({
-      ...c,
-      policy: [line('acme.read', 2), line('acme[staging].write', 5)],
-    }));
-    expect(judgeEdit(context, BEFORE, lower).ok).toBe(true);
-    const raise = edit((c) => ({
-      ...c,
-      policy: [line('acme.read', 20), line('acme[staging].write', 5)],
-    }));
-    expect(judgeEdit(context, BEFORE, raise).issues.map((i) => i.code)).toEqual([
-      'account-unavailable',
+    const context = contextWith(acmeAccount({ status: 'expired' }));
+    const narrower = judgeEdit(context, BEFORE, picking(['staging']));
+    expect(narrower.ok).toBe(true);
+    expect(narrower.after.accounts[0]?.labels).toEqual([STAGING]);
+    expect(narrower.changes.labels).toEqual([
+      {
+        account_id: 'conn-acme',
+        service: 'acme',
+        display_name: 'Acme main',
+        added: [],
+        removed: [PROD],
+      },
     ]);
+    const stagingOnly: MissionSnapshot = { ...BEFORE, accounts: [{ ...ACME, labels: [STAGING] }] };
+    const wider = judgeEdit(context, stagingOnly, picking(['staging', 'prod']));
+    expect(codes(wider)).toEqual(['account-unavailable']);
   });
 
-  it('judges an added permission like a creation: outside the authority is refused', () => {
-    const context = {
-      accounts: [acmeAccount({ authority: ['acme.read', 'acme[staging].write'] })],
-      now: NOW,
-    };
-    const draft = edit((c) => ({ ...c, policy: [...(c.policy ?? []), line('acme.admin')] }));
-    const judged = judgeEdit(context, BEFORE, draft);
-    expect(judged.issues).toEqual(
-      previewDraft(context, draft).issues.filter((i) => i.code === 'exceeds-authority'),
-    );
-  });
-
-  it('changes a gate alone without judging the line again', () => {
-    const context = { accounts: [acmeAccount({ authority: [] })], now: NOW };
-    const draft = edit((c) => ({
-      ...c,
-      policy: [line('acme.read', 10, 'approval'), line('acme[staging].write', 5)],
-    }));
-    // The creator holds nothing any more: a gate is not what a share restricts.
-    const judged = judgeEdit(context, BEFORE, draft);
-    expect(judged.ok).toBe(true);
-    expect(judged.after.accounts[0]?.holdings[0]?.policy[0]?.gate).toBe('approval');
-  });
-
-  it('refuses another period, and a past end date only when the end moves', () => {
-    const period = judgeEdit(contextWith(), BEFORE, {
+  it('judges an added account like a creation: one the creator holds nothing on is refused', () => {
+    const draft: MissionDraft = {
       ...draftOfSnapshot(BEFORE),
-      period: { kind: 'one-off' },
-    });
-    expect(period.issues.map((i) => i.code)).toEqual(['period-not-editable']);
+      accounts: [...draftOfSnapshot(BEFORE).accounts, { account_id: 'conn-else', labels: ['x'] }],
+    };
+    const judged = judgeEdit(contextWith(), BEFORE, draft);
+    expect(codes(judged)).toEqual(['account-unknown']);
+    expect(judged.after.accounts.map((c) => c.account_id)).toEqual(['conn-acme']);
+  });
+
+  it('adds an account the creator holds, with the labels picked, in the account order', () => {
+    const second = acmeAccount({ id: 'conn-acme-2', display_name: 'Acme second' });
+    const draft: MissionDraft = {
+      ...draftOfSnapshot(BEFORE),
+      accounts: [
+        ...draftOfSnapshot(BEFORE).accounts,
+        { account_id: 'conn-acme-2', labels: ['*account', 'staging'] },
+      ],
+    };
+    const judged = judgeEdit(contextWith(acmeAccount(), second), BEFORE, draft);
+    expect(judged.ok).toBe(true);
+    expect(judged.after.accounts[1]?.labels.map((l) => l.id)).toEqual([
+      'label-staging',
+      'label-account',
+    ]);
+    expect(judged.changes.accounts_added.map((c) => c.display_name)).toEqual(['Acme second']);
+  });
+
+  it('refuses a past end date only when the end moves, and a blank name only when the name moves', () => {
     const expired = { ...BEFORE, expires_at: '2026-10-01T00:00:00.000Z' };
     expect(judgeEdit(contextWith(), expired, draftOfSnapshot(expired)).ok).toBe(true);
     const past = judgeEdit(contextWith(), expired, {
       ...draftOfSnapshot(expired),
       expires_at: '2026-10-02T00:00:00.000Z',
     });
-    expect(past.issues.map((i) => i.code)).toEqual(['invalid-expiry']);
+    expect(codes(past)).toEqual(['invalid-expiry']);
+    expect(
+      codes(judgeEdit(contextWith(), BEFORE, { ...draftOfSnapshot(BEFORE), name: ' ' })),
+    ).toEqual(['name-missing']);
   });
 
-  it('refuses an account left with no permission, with the creation’s words', () => {
-    const judged = judgeEdit(
-      contextWith(),
-      BEFORE,
-      edit((c) => ({ ...c, policy: [] })),
-    );
-    expect(judged.issues.map((i) => i.code)).toEqual(['no-accepted-risk']);
+  it('refuses an account left with no label, with the creation’s words', () => {
+    const judged = judgeEdit(contextWith(), BEFORE, picking([]));
+    expect(codes(judged)).toEqual(['no-label-picked']);
+  });
+
+  it('refuses the same account twice, even given exactly as it stands', () => {
+    const same = draftOfSnapshot(BEFORE);
+    const judged = judgeEdit(contextWith(), BEFORE, {
+      ...same,
+      accounts: [...same.accounts, ...same.accounts],
+    });
+    expect(codes(judged)).toEqual(['duplicate-account']);
   });
 
   it('removes an account the draft leaves out, and lists it', () => {
+    const gone: MissionSnapshotAccount = {
+      account_id: 'conn-gone',
+      service: 'other',
+      display_name: 'Gone',
+      labels: [{ id: 'label-x', name: 'x', word: 'x' }],
+    };
     const judged = judgeEdit(
       contextWith(),
-      {
-        ...BEFORE,
-        accounts: [
-          ...BEFORE.accounts,
-          account({
-            account_id: 'conn-gone',
-            service: 'other',
-            display_name: 'Gone',
-            resource_ids: [],
-            policy: [line('other.read')],
-            set: 'set-gone',
-          }),
-        ],
-      },
+      { ...BEFORE, accounts: [...BEFORE.accounts, gone] },
       draftOfSnapshot(BEFORE),
     );
     expect(judged.ok).toBe(true);
     expect(judged.changes.accounts_removed.map((c) => c.account_id)).toEqual(['conn-gone']);
-    expect(judged.changes.permissions_removed.map((p) => p.risk_id)).toEqual(['other.read']);
+    expect(judged.after.accounts).toEqual(BEFORE.accounts);
   });
 });
 
-describe('the revision and the words of an edit', () => {
-  it('does not depend on the order of rows, and moves with any editable value', () => {
-    const [only] = BEFORE.accounts[0]!.holdings;
+describe('the revision, the summary and the words of an edit', () => {
+  it('does not depend on the order of accounts or labels, and moves with any editable value', () => {
+    const second: MissionSnapshotAccount = { ...ACME, account_id: 'conn-2', labels: [STAGING] };
+    const two: MissionSnapshot = { ...BEFORE, accounts: [ACME, second] };
     const reordered: MissionSnapshot = {
       ...BEFORE,
-      accounts: [
-        {
-          ...BEFORE.accounts[0]!,
-          holdings: [{ ...only!, policy: [...only!.policy].reverse() }],
-        },
-      ],
+      accounts: [second, { ...ACME, labels: [PROD, STAGING] }],
     };
-    expect(missionRevision(reordered)).toBe(missionRevision(BEFORE));
+    expect(missionRevision(reordered)).toBe(missionRevision(two));
+    // The words a label reads by are not part of the revision.
+    const renamed = { ...BEFORE, accounts: [{ ...ACME, display_name: 'Other words' }] };
+    expect(missionRevision(renamed)).toBe(missionRevision(BEFORE));
     expect(missionRevision({ ...BEFORE, name: 'Other' })).not.toBe(missionRevision(BEFORE));
+    expect(missionRevision({ ...BEFORE, expires_at: '2027-01-01T00:00:00Z' })).not.toBe(
+      missionRevision(BEFORE),
+    );
+    expect(missionRevision({ ...BEFORE, accounts: [{ ...ACME, labels: [STAGING] }] })).not.toBe(
+      missionRevision(BEFORE),
+    );
   });
 
-  it('says an edit in one sentence', () => {
+  it('counts the labels moved in the mission-changed summary, and says it in one sentence', () => {
     const after: MissionSnapshot = {
       ...BEFORE,
+      expires_at: '2027-01-01T00:00:00.000Z',
       accounts: [
-        account({
-          account_id: 'conn-acme',
-          service: 'acme',
-          display_name: 'Acme main',
-          resource_ids: ['res-app-staging', 'res-scratch'],
-          policy: [line('acme.read', 50)],
-        }),
+        { ...ACME, labels: [STAGING, { id: 'label-account', name: '*account', word: 'account' }] },
+        { account_id: 'conn-2', service: 'acme', display_name: 'Acme 2', labels: [STAGING] },
       ],
     };
-    const changes = diffSnapshots(BEFORE, after);
-    expect(
-      describeMissionChange({
-        name_changed: false,
-        expiry_changed: false,
-        accounts_added: 0,
-        accounts_removed: 0,
-        resources_added: changes.resources.reduce((n, r) => n + r.added.length, 0),
-        resources_removed: 0,
-        scopes_changed: 0,
-        permissions_added: [],
-        permissions_removed: changes.permissions_removed.map((p) => p.risk_id),
-        limits: [
-          {
-            risk_id: 'acme.read',
-            quota_before: 10,
-            quota: 50,
-            rate_limit_max_before: 10,
-            rate_limit_max: 10,
-            rate_window_seconds_before: 60,
-            rate_window_seconds: 60,
-          },
-        ],
-        gates: [],
-        requests_closed: 0,
-      }),
-    ).toBe(
-      'Changed the mission: 1 resource added, 1 permission removed, quota of acme.read 10 → 50',
+    const summary = changeSummaryOf(diffSnapshots(BEFORE, after), 2);
+    expect(summary).toMatchObject({
+      name_changed: false,
+      expiry_changed: true,
+      expires_at: '2027-01-01T00:00:00.000Z',
+      accounts_added: 1,
+      accounts_removed: 0,
+      labels_added: 1,
+      labels_removed: 1,
+      requests_closed: 2,
+    });
+    expect(describeMissionChange(summary)).toBe(
+      'Changed the mission: end date set to 2027-01-01, 1 account added, 1 label added, 1 label removed, 2 requests closed',
     );
+  });
+
+  it('keeps in the audit entry only the sections that moved, by id', () => {
+    const after: MissionSnapshot = { ...BEFORE, accounts: [{ ...ACME, labels: [STAGING] }] };
+    expect(auditOfChanges(BEFORE, after, diffSnapshots(BEFORE, after))).toEqual({
+      before: { labels: [{ account_id: 'conn-acme', label_ids: ['label-staging', 'label-prod'] }] },
+      after: { labels: [{ account_id: 'conn-acme', label_ids: ['label-staging'] }] },
+    });
+    const renamed = { ...BEFORE, name: 'Other' };
+    expect(auditOfChanges(BEFORE, renamed, diffSnapshots(BEFORE, renamed))).toEqual({
+      before: { name: 'Ship it' },
+      after: { name: 'Other' },
+    });
   });
 });
