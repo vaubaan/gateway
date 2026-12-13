@@ -8,8 +8,10 @@
  * - a first account is connected like any other (spec §7.2): its labels, then its
  *   rules, then its page; nothing fills a mission in for it;
  * - from there the person is never stuck: the account's page offers "New mission",
- *   which opens the blank form with that account picked, as "+ Add an account" would
- *   (nothing ticked, no name, no trust level); the home offers "New mission" too;
+ *   which opens the blank form with that account's card, as "+ Add an account" would
+ *   (every label ticked, no name); the home offers "New mission" too;
+ * - what a label allows is its owners': until the account screen edits rights (Lot 6),
+ *   the owner's step is a control endpoint, after the connection;
  * - an account the person cannot use opens the blank form with nothing picked;
  * - the screens crossed are exactly the ones of the path.
  *
@@ -20,9 +22,9 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { connectAgent, type Agent } from './agent';
-import { routeToInstance, signInAs } from './browser';
+import { routeToInstance, setAccountLabels, signInAs } from './browser';
 import { E2E_FIRST_CALL_USER, E2E_OTHER_USER, MOCK_GITHUB, PUBLIC_URL } from './instance';
-import { pickResources, pickTrustLevel, UNLABELLED_CHOICE } from './mission-pages';
+import { labelTick } from './mission-pages';
 
 const REPOSITORY = MOCK_GITHUB.repository;
 const [OWNER, REPO] = REPOSITORY.split('/');
@@ -92,6 +94,12 @@ test('from a first account, connected like any other, to the first governed call
   await expect(missions).toContainText('No mission uses this account yet.');
   const accountId = /\/accounts\/([^/?#]+)/.exec(new URL(page.url()).pathname)?.[1] ?? null;
   expect(accountId).toBeTruthy();
+  // The owner sorts the account: every branch in "code", and both "code" and the built-in
+  // "account" read at Careful.
+  await setAccountLabels(request, accountId ?? '', {
+    labels: { code: { when: ['name *'], levels: { read: 'careful' } } },
+    account: { read: 'careful' },
+  });
 
   // The home offers the next step too, "New mission", on the blank form.
   const home = await context.newPage();
@@ -106,20 +114,13 @@ test('from a first account, connected like any other, to the first governed call
 
   // ── Create the mission, from the account's page ──────────────────────────
   await missions.getByRole('link', { name: 'New mission' }).click();
-  // The blank form with this account picked, as "+ Add an account" would: its step 2
-  // is open on the account, its unlabelled branches ticked in advance (GitHub); no card
-  // yet, no name, no trust level.
-  const step = page.getByTestId('resource-picker');
-  await expect(step).toBeVisible();
-  await expect(step).toContainText(`GitHub · ${ACCOUNT}`);
-  await expect(step.getByRole('checkbox', { name: UNLABELLED_CHOICE })).toBeChecked();
-  await expect(step.getByRole('button', { name: 'Add card' })).toBeEnabled();
-  await pickResources(page, {}, 'Add card');
-  // Under it, the blank form: the one card just added, no name.
+  // The blank form with this account's card, as "+ Add an account" would: every label
+  // ticked, no name.
   await expect(page.getByRole('heading', { name: 'New mission', level: 1 })).toBeVisible();
   await expect(page.getByTestId('cards').getByRole('region')).toHaveCount(1);
+  await expect(labelTick(page, `GitHub · ${ACCOUNT}`, 'code')).toBeChecked();
+  await expect(labelTick(page, `GitHub · ${ACCOUNT}`, 'account')).toBeChecked();
   await expect(page.getByLabel('Mission name')).toHaveValue('');
-  await pickTrustLevel(page, `GitHub · ${ACCOUNT}`, 'Read', 'Careful');
   await page.getByLabel('Mission name').fill(MISSION);
   await page.getByRole('button', { name: 'Create mission' }).click();
   const kit = page.getByTestId('created');
@@ -137,7 +138,7 @@ test('from a first account, connected like any other, to the first governed call
 
   // ── First call ───────────────────────────────────────────────────────────
   const branches = await agent.call('github__list_branches', { owner: OWNER, repo: REPO });
-  expect(branches.outcome).toBe('allowed');
+  expect(branches).toMatchObject({ outcome: 'allowed' });
   await expect(kit.getByTestId('first-call-arrived')).toContainText('github__list_branches', {
     timeout: 15_000,
   });
@@ -162,7 +163,6 @@ test('from a first account, connected like any other, to the first governed call
   for (const id of [accountId ?? '', '00000000-0000-4000-8000-000000000000']) {
     await bob.goto(`/missions/new?account=${encodeURIComponent(id)}`);
     await expect(bob.getByRole('heading', { name: 'New mission', level: 1 })).toBeVisible();
-    await expect(bob.getByTestId('resource-picker')).toHaveCount(0);
     await expect(bob.getByTestId('account-picker')).toHaveCount(0);
     await expect(bob.getByTestId('cards').getByRole('region')).toHaveCount(0);
     expect(await bob.content()).not.toContain(ACCOUNT);

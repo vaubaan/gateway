@@ -24,6 +24,14 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 - **A mission's activity says what it created**, whether or not its labels reach it ("created a
   resource"); it is recorded on the account where the rules place it, never written into the
   mission.
+- **A repository-wide GitHub call is decided on the label "account" alone** (risk model §7.4):
+  a mission picking only "account" lists the branches, the issues or the workflows of the
+  repository, charged to "account"; it no longer needs a label holding a branch.
+- **The waiting list says when a request's right reloads again**: the period it reads is that
+  right's own, not the mission's anchor, which never ends.
+- **An item the service no longer lists is cleaned at the start once no mission names it**: a
+  mission picks labels and names no item, so a branch deleted on GitHub leaves the account's
+  list instead of staying as "no longer found".
 
 ### Security
 

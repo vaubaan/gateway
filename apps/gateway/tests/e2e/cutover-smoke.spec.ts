@@ -4,7 +4,8 @@
  * an ephemeral instance, with the simulated IdP and a mocked GitHub.
  *
  *   sign in through the IdP → connect GitHub through the company's App →
- *   issue a mission from the plugin's macro-actions at a trust level → an MCP client lists
+ *   the owner gives the account's labels their rights → issue a mission picking one label
+ *   → an MCP client lists
  *   the tools and calls one over HTTP on `/mcp` with the mission token → a
  *   quota runs out → the refusal's claim URL → the creator grants → the replay
  *   passes → the calls show on the Audit page and on the mission log → the next
@@ -17,7 +18,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { connectAgent, kitToolsList, type Agent } from './agent';
-import { routeToInstance, signInAs, upstreamLog } from './browser';
+import { routeToInstance, setAccountLabels, signInAs, upstreamLog } from './browser';
 import {
   E2E_CUTOVER_USER,
   E2E_OTHER_USER,
@@ -25,13 +26,7 @@ import {
   mockBranchRef,
   PUBLIC_URL,
 } from './instance';
-import {
-  cardOf,
-  createMission,
-  includeWithTrustLevels,
-  openCreatedMission,
-  openCustom,
-} from './mission-pages';
+import { addAccount, cardOf, createMission, labelTick, openCreatedMission } from './mission-pages';
 
 /** The gateway's own tools, listed beside a plugin's. */
 const GATEWAY_TOOLS = [
@@ -48,7 +43,7 @@ const QUOTA = 2;
 const REPOSITORY = MOCK_GITHUB.repository;
 const LEFT_OUT = 'acme/docs';
 const [OWNER, REPO] = REPOSITORY.split('/');
-/** The branch the mission holds, and one it leaves out. */
+/** The branch the mission holds (its label `main`), and one it leaves out (label `branches`). */
 const HELD = mockBranchRef('main');
 const NOT_HELD = mockBranchRef('feature/billing');
 const AGENT_LABEL = 'cutover-agent';
@@ -123,6 +118,7 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await page.getByTestId('connect-labels').getByRole('link', { name: 'Next' }).click();
   await page.getByTestId('connect-rules').getByRole('link', { name: 'Connect' }).click();
   await expect(page.getByRole('heading', { name: ACCOUNT, level: 1 })).toBeVisible();
+  const accountId = /\/accounts\/([^/?#]+)/.exec(new URL(page.url()).pathname)?.[1] ?? '';
   // The normal state is not labelled; the header says whose it is.
   await expect(page.getByText('you own it').first()).toBeVisible();
   // The account's one repository: its branches are its items; what else the token reads
@@ -144,24 +140,28 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   expect(connected.calls.some((call) => call.url.includes('/user/repos'))).toBe(false);
   expect(await page.content()).not.toContain(MOCK_GITHUB.token);
 
-  // ── 3. Issue a mission from the plugin's macro-actions ────────────────────
+  // ── 3. The owner sorts the account; a mission picks one label ─────────────
+  // The default branch alone in `main`, every other in `branches`; both at Read Trusting and
+  // Propose Careful, with a limit small enough to be reached in this test on read-code.
+  const levels = { read: 'trusting', propose: 'careful' } as const;
+  await setAccountLabels(request, accountId, {
+    labels: {
+      main: { when: ['name main'], levels },
+      branches: { when: ['name *'], levels },
+    },
+    account: levels,
+    quotas: { [READ_CODE]: QUOTA },
+  });
   await page.goto('/missions/new');
   await page.getByLabel('Mission name').fill(MISSION);
-  // One branch of the repository: the others are left out of the mission.
-  await includeWithTrustLevels(
-    page,
-    `GitHub · ${ACCOUNT}`,
-    { Read: 'Trusting', Propose: 'Careful' },
-    { resources: [HELD] },
-  );
-  await expect(cardOf(page, `GitHub · ${ACCOUNT}`).getByTestId('card-resources')).toContainText(
-    '1 branch',
-  );
-  await expect(page.getByTestId('summary')).toContainText(/^1 card · \d+ permissions/);
-  // The one adjustment: a limit small enough to be reached in this test, in Read's Custom.
-  const custom = await openCustom(page, `GitHub · ${ACCOUNT}`, 'Read');
-  await custom.getByLabel(`Limit for ${READ_CODE}`).fill(String(QUOTA));
-  await custom.getByRole('button', { name: 'Apply' }).click();
+  // One branch of the repository: the label holding the others is left out of the mission.
+  const card = `GitHub · ${ACCOUNT}`;
+  await addAccount(page, card, { labels: ['main', 'account'] });
+  await expect(labelTick(page, card, 'branches')).not.toBeChecked();
+  await expect(
+    cardOf(page, card).getByTestId('label-main').getByTestId('label-resources'),
+  ).toContainText('main');
+  await expect(page.getByTestId('summary')).toHaveText('1 account · 2 labels');
 
   // The key, shown once, with the kit: the client configuration and the instructions.
   const token = await createMission(page);
@@ -339,8 +339,9 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
 
   // ── 9. …and in the record of the mission, from its page ───────────────────
   await page.goto(`/missions/${missionId}`);
-  // The mission says its limit is reached on the gauge of Read (its title says the claim waits).
-  await expect(cardOf(page, `GitHub · ${ACCOUNT}`).getByTestId('gauge-read')).toContainText(
+  // The mission says its limit is reached on the gauge of the label the calls counted on:
+  // listing the branches is a call on the account itself, carried by "account".
+  await expect(cardOf(page, `GitHub · ${ACCOUNT}`).getByTestId('gauge-account')).toContainText(
     'Limit reached',
   );
   await page.getByRole('link', { name: 'Everything this mission did' }).click();
@@ -359,8 +360,11 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await page.goto(`/missions/${missionId}/activity`);
   const permissions = page.getByTestId('session-permissions');
   await permissions.getByRole('button', { name: /^All \d+ permissions?/ }).click();
+  // One row per label that carries the right: the label the calls were counted on ("account")
+  // reached its limit, the other ("main") did not.
   const readCode = permissions.locator(`tr[data-permission="${READ_CODE}"]`);
-  await expect(readCode).toContainText('Limit reached');
+  await expect(readCode).toHaveCount(2);
+  await expect(readCode.filter({ hasText: 'Limit reached' })).toHaveCount(1);
   await expect(page.getByTestId('label-activity')).toContainText(AGENT_LABEL);
   await snap(page, 'cutover-activity');
 
