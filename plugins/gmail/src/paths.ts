@@ -32,4 +32,6 @@ export const gmailPaths: PathsDeclaration = {
     },
   ],
   ruleCanName: [],
+  // The account holds one resource: the mailbox (SDK 3.6.0).
+  singleResource: true,
 };

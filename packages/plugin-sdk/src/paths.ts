@@ -19,6 +19,8 @@ import { NO_SINGLE_ENV, type EnvDeriver } from '@vaubaan/policy-engine';
 import type { Slice } from '@vaubaan/shared';
 import { NOT_LABELLED } from '@vaubaan/shared/label-pattern';
 
+import type { RuleField, RulePreset } from './rule-declaration.ts';
+
 export { NO_SINGLE_ENV };
 
 /** A word in its singular and plural, lowercase, as a person reads it after a count. */
@@ -150,6 +152,20 @@ export interface PathsDeclaration {
   readonly ruleCanName: readonly string[];
   /** Labels and rules shown to the person as suggestions, never applied. */
   readonly suggest?: readonly PathSuggestion[];
+  /**
+   * The name field of a rule's condition, in the service's word (`path`, `domain`).
+   * Absent: `name`. Since SDK 3.6.0.
+   */
+  readonly nameWord?: string;
+  /** Fields a rule's condition may read beyond name and identifier. Since SDK 3.6.0. */
+  readonly ruleFields?: readonly RuleField[];
+  /** Ways to sort the account an owner may start from. Since SDK 3.6.0. */
+  readonly presets?: readonly RulePreset[];
+  /**
+   * The account holds one resource of its grant (a mailbox): a call naming none is a call
+   * on it, and the host shows no "account" label. Since SDK 3.6.0.
+   */
+  readonly singleResource?: boolean;
 }
 
 /**

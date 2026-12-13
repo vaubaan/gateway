@@ -17,4 +17,23 @@ export const flyPaths: PathsDeclaration = {
   grant: ['app'],
   userLabels: [{ level: 'app', pattern: { on: 'name', example: '*-staging' }, byHand: true }],
   ruleCanName: ['app'],
+  // Ways to sort the organization's apps an owner may start from (SDK 3.6.0).
+  presets: [
+    {
+      id: 'staging-by-name',
+      title: 'Staging apps by their name; the rest in production',
+      why: 'Apps named for staging are judged apart from those serving users.',
+      rules: [
+        {
+          label: 'staging',
+          operator: 'or',
+          when: [
+            { field: 'name', glob: '*-staging' },
+            { field: 'name', glob: 'staging-*' },
+          ],
+        },
+        { label: 'prod', operator: 'or', when: [{ field: 'name', glob: '*' }] },
+      ],
+    },
+  ],
 };

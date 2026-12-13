@@ -16,4 +16,23 @@ export const cloudflareDnsPaths: PathsDeclaration = {
   grant: ['zone'],
   userLabels: [{ level: 'zone', pattern: { on: 'name', example: '*.dev' }, byHand: true }],
   ruleCanName: ['zone'],
+  // Ways to sort the account's zones an owner may start from (SDK 3.6.0).
+  presets: [
+    {
+      id: 'dev-zones-by-name',
+      title: 'Development zones by their name; the rest in production',
+      why: 'A zone named for development is judged apart from the ones users reach.',
+      rules: [
+        {
+          label: 'dev',
+          operator: 'or',
+          when: [
+            { field: 'name', glob: '*.dev' },
+            { field: 'name', glob: 'dev.*' },
+          ],
+        },
+        { label: 'prod', operator: 'or', when: [{ field: 'name', glob: '*' }] },
+      ],
+    },
+  ],
 };

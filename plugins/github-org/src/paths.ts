@@ -31,6 +31,18 @@ export const githubOrgPaths: PathsDeclaration = {
     { level: 'variable', pattern: { on: 'name', example: 'DEPLOY_*' }, byHand: true },
   ],
   ruleCanName: ['secret', 'variable'],
+  // Its grant holds two levels; a rule may read the level (SDK 3.6.0).
+  presets: [
+    {
+      id: 'by-level',
+      title: 'Secrets apart from variables',
+      why: 'Each level carries its own rights.',
+      rules: [
+        { label: 'secrets', operator: 'or', when: [{ field: 'level', glob: 'secret' }] },
+        { label: 'variables', operator: 'or', when: [{ field: 'level', glob: 'variable' }] },
+      ],
+    },
+  ],
   suggest: [
     {
       label: { name: 'org-wide', level: 'secret', marked: WIDE_MARK },

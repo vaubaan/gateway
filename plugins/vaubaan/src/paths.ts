@@ -15,4 +15,6 @@ export const vaubaanPaths: PathsDeclaration = {
   grant: ['account'],
   userLabels: [{ level: 'account', byHand: true }],
   ruleCanName: ['account'],
+  // The account holds one resource: the gateway's own account (SDK 3.6.0).
+  singleResource: true,
 };

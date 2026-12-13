@@ -27,6 +27,25 @@ export const githubPaths: PathsDeclaration = {
   grant: ['branch'],
   userLabels: [{ level: 'branch', pattern: { on: 'name', example: 'feat/*' }, byHand: true }],
   ruleCanName: ['branch'],
+  // Ways to sort the repository's branches an owner may start from (SDK 3.6.0).
+  presets: [
+    {
+      id: 'main-and-releases',
+      title: 'Production: main and release branches; the rest in development',
+      why: 'What ships is judged apart from the branches agents work on.',
+      rules: [
+        {
+          label: 'prod',
+          operator: 'or',
+          when: [
+            { field: 'name', glob: 'main' },
+            { field: 'name', glob: 'release/*' },
+          ],
+        },
+        { label: 'dev', operator: 'or', when: [{ field: 'name', glob: '*' }] },
+      ],
+    },
+  ],
   suggest: [
     {
       label: { name: 'protected', level: 'branch', marked: PROTECTED_MARK },

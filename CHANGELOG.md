@@ -11,6 +11,15 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Added
 
+- **SDK 3.6.0: what a plugin declares for an account's ordered rules** (ADR
+  each-label-carries-its-rights-a-mission-picks-labels; handbook plugin-sdk). Optional, read by no
+  host yet: `paths.ruleFields` (fields a rule may read beyond name and identifier),
+  `paths.presets` (common ways to sort an account; their labels start closed),
+  `paths.singleResource` and `paths.nameWord`, and `noAccountDataTools` (tools for the built-in
+  label "open"). Declared in this repository, not yet published: GitHub (main and release branches
+  apart), Stripe (`mode`, live and test), Supabase (`type`, previews apart), Brevo, Resend and
+  GitHub organisation (by level), Fly and Cloudflare DNS (by name), Gmail and vaubaan (one
+  resource). The catalog publishes them with the switch to labels.
 - **The labels model's tables, and the command that fills them by hand** (ADR
   each-label-carries-its-rights-a-mission-picks-labels; intent
   decide-once-what-an-agent-may-risk-on-my-account, "Read what the move to labels left open";

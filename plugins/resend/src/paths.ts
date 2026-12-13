@@ -18,4 +18,16 @@ export const resendPaths: PathsDeclaration = {
     { level: 'segment', pattern: { on: 'name', example: 'newsletter-*' }, byHand: true },
   ],
   ruleCanName: ['domain', 'segment'],
+  // Its grant holds two levels; a rule may read the level (SDK 3.6.0).
+  presets: [
+    {
+      id: 'by-level',
+      title: 'Domains apart from segments',
+      why: 'Each level carries its own rights.',
+      rules: [
+        { label: 'domains', operator: 'or', when: [{ field: 'level', glob: 'domain' }] },
+        { label: 'segments', operator: 'or', when: [{ field: 'level', glob: 'segment' }] },
+      ],
+    },
+  ],
 };

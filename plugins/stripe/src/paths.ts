@@ -31,4 +31,19 @@ export const stripePaths: PathsDeclaration = {
   ],
   userLabels: [{ level: 'mode', byHand: true }],
   ruleCanName: ['mode'],
+  // A rule may read the mode discovery gives (SDK 3.6.0).
+  ruleFields: [
+    { name: 'mode', word: 'mode', values: ['test', 'live'], from: { serviceLabelLevel: 'mode' } },
+  ],
+  presets: [
+    {
+      id: 'live-and-test',
+      title: 'Live mode apart from test mode',
+      why: 'Live mode moves real money; test mode does not.',
+      rules: [
+        { label: 'live', operator: 'or', when: [{ field: 'mode', glob: 'live' }] },
+        { label: 'test', operator: 'or', when: [{ field: 'mode', glob: 'test' }] },
+      ],
+    },
+  ],
 };

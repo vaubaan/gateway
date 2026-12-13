@@ -25,4 +25,24 @@ export const supabasePaths: PathsDeclaration = {
   ],
   userLabels: [{ level: 'project', pattern: { on: 'name', example: '*-staging' }, byHand: true }],
   ruleCanName: ['project'],
+  // A rule may read whether a project is a preview branch (SDK 3.6.0).
+  ruleFields: [
+    {
+      name: 'type',
+      word: 'branch type',
+      values: ['main', 'preview'],
+      from: { serviceLabelLevel: 'project', otherwise: 'main' },
+    },
+  ],
+  presets: [
+    {
+      id: 'previews-apart',
+      title: 'Preview branches apart from main projects',
+      why: 'A preview branch is thrown away; a main project holds the data.',
+      rules: [
+        { label: 'preview', operator: 'or', when: [{ field: 'type', glob: 'preview' }] },
+        { label: 'main', operator: 'or', when: [{ field: 'type', glob: 'main' }] },
+      ],
+    },
+  ],
 };

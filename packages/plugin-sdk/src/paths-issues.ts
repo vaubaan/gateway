@@ -10,6 +10,7 @@ import { ENV_LABEL_PATTERN, type DataModel, type DataModelEntity } from '@vaubaa
 
 import { isList, isRecord } from './guards.ts';
 import type { ServicePlugin } from './plugin.ts';
+import { ruleDeclarationIssues } from './rule-declaration.ts';
 
 /** Upper bound of each form of a word (`PathLevel.word`, `PathServiceLabel.word`): a word or two. */
 export const SERVICE_WORD_MAX_LENGTH = 40;
@@ -288,6 +289,7 @@ export function pathsIssues(plugin: Pick<ServicePlugin, 'paths' | 'dataModel'>):
   }
 
   issues.push(...suggestionIssues(paths.suggest, { serviceNames, userLevels, ruleLevels }));
+  issues.push(...ruleDeclarationIssues(paths));
   return issues;
 }
 

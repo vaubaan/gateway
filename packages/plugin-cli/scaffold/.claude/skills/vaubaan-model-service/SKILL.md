@@ -39,6 +39,11 @@ The plugin's id is fixed: `SERVICE_ID` in `src/identity.ts`. Do not change it.
      common case: the resource, by name and by hand);
    - `ruleCanName`: the levels a "Never in the same mission" rule may name; `suggest`: shown, never
      applied. `definePlugin` checks it against the data model.
+   - optional (SDK 3.6): `ruleFields`, what an owner's sorting rule may read beyond the name and
+     identifier (Stripe's `mode`, from the label discovery gives); `presets`, common ways to sort
+     the account (GitHub: `main` OR `release/*` → prod, the rest → dev); `singleResource` when the
+     account holds one resource (a mailbox). On the plugin, `noAccountDataTools`: tools whose
+     answer holds no data of the account (the service's documentation).
 4. List the entities below the resource, each with its `parent` and `cardinalities`: `one` (one
    id, or none: a creation), `bounded` (an explicit list), `unbounded` (`[*]`, all of them: a list
    call). One **plane** per independent area of the service; most services have one.

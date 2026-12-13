@@ -18,4 +18,16 @@ export const brevoPaths: PathsDeclaration = {
     { level: 'list', pattern: { on: 'name', example: 'newsletter-*' }, byHand: true },
   ],
   ruleCanName: ['domain', 'list'],
+  // Its grant holds two levels; a rule may read the level (SDK 3.6.0).
+  presets: [
+    {
+      id: 'by-level',
+      title: 'Domains apart from lists',
+      why: 'Each level carries its own rights.',
+      rules: [
+        { label: 'domains', operator: 'or', when: [{ field: 'level', glob: 'domain' }] },
+        { label: 'lists', operator: 'or', when: [{ field: 'level', glob: 'list' }] },
+      ],
+    },
+  ],
 };

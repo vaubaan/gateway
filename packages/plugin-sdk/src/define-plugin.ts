@@ -21,6 +21,7 @@ import {
 import { accountSettingsIssues } from './account-settings.ts';
 import { catalogPathIssues } from './data-model-paths.ts';
 import { pathsIssues, qualifierIssues, strayQualifiers } from './paths-issues.ts';
+import { noAccountDataToolIssues } from './rule-declaration.ts';
 import { isList, isRecord } from './guards.ts';
 import type { ServicePlugin } from './plugin.ts';
 
@@ -72,6 +73,10 @@ export function pluginIssues(plugin: ServicePlugin): string[] {
     ...retiredTokenHandoutIssues(plugin),
     ...resourceCreatingToolIssues(plugin),
     ...resourceRevealingToolIssues(plugin),
+    ...noAccountDataToolIssues(
+      plugin.noAccountDataTools,
+      new Set(isList(plugin.tools) ? plugin.tools.map((t) => t?.name) : []),
+    ),
     ...gitRemoteIssues(plugin),
     ...toolReasonIssues(plugin.unboundTools, declaredToolNames(plugin), 'unboundTools'),
     ...excludedToolIssues(plugin),
