@@ -498,8 +498,8 @@ describe('migrate-labels on a local copy shaped like the dogfood', () => {
     // Supabase: preview on its field, the rest in a last rule; Vercel: everything, now and later.
     expect(report).toContain('1. type preview → preview');
     expect(report).toContain('2. name * → unlabelled');
-    // Gmail: the correspondents stay qualifiers; the mailbox by name.
-    expect(report).toContain('1. identifier ada@acme.com → unlabelled');
+    // Gmail: the correspondents stay qualifiers; the mailbox by name, in a label named after it.
+    expect(report).toContain('1. identifier ada@acme.com → ada-acme-com');
     expect(report).toContain('gmail[partners].send-to: asks first');
     // Stripe: its modes on their field.
     expect(report).toContain('1. mode live → live');

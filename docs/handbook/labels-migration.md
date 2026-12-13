@@ -56,7 +56,9 @@ that ships the model, and the command goes with them.
   by AND NOT), then the labels a plugin's discovery gives on the plugin's field (Supabase
   `type`, Stripe `mode`), then a last rule to `unlabelled`: `name *` when a mission held the
   unlabelled items or a label read on the path, else the identifiers missions named that no rule
-  places. Every rule takes `auto` for resources found later.
+  places. On an account of one resource (Gmail, vaubaan: a fixed list, as plugins declare
+  `paths.singleResource` only from SDK 3.6.0), that label is named after the resource
+  (`ada@acme.com` → `ada-acme-com`) when the name is free. Every rule takes `auto` for resources found later.
 - **Not sorted**: labels read on the call's path (Vercel's environments) and Gmail's
   correspondents stay qualifiers inside the rights (`vercel[prod].deploy`,
   `gmail[partners].send-to`); their rows in `account_labels` stay.

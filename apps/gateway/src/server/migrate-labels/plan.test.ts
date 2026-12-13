@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { globsMayMeet, planMigration, rulesOfPattern, type Snapshot } from './plan';
+import { globsMayMeet, labelNameOf, planMigration, rulesOfPattern, type Snapshot } from './plan';
 
 const AT = '2026-12-01T00:00:00.000Z';
 
@@ -148,5 +148,56 @@ describe('planMigration', () => {
       '*open',
     ]);
     expect(plan.rights).toEqual([]);
+  });
+});
+
+describe('a single-resource account', () => {
+  const one = (service: string, displayName: string): Snapshot => ({
+    accounts: [{ id: 'a', service, displayName: 'one', createdAt: AT }],
+    labels: [],
+    resources: [{ id: 'r', accountId: 'a', ref: 'ref-1', displayName, staleSince: null }],
+    missions: [{ id: 'm', name: 'M', status: 'active', periodSeconds: 86_400 }],
+    missionAccounts: [{ missionId: 'm', accountId: 'a' }],
+    holdings: [
+      {
+        id: 'h',
+        missionId: 'm',
+        accountId: 'a',
+        position: 1,
+        labelId: null,
+        unlabelled: false,
+        resourceIds: ['r'],
+      },
+    ],
+    lines: [
+      {
+        holdingId: 'h',
+        riskId: 'x.read',
+        gate: 'auto',
+        quota: 1,
+        rateLimit: 1,
+        rateWindowSeconds: 60,
+      },
+    ],
+  });
+
+  it('puts its one resource in a label named after it, on Gmail and vaubaan', () => {
+    const gmail = planMigration(one('gmail', 'Ada@Acme.com'));
+    expect(gmail.problems).toEqual([]);
+    expect(gmail.labels.map((l) => l.name)).toContain('ada-acme-com');
+    const vaubaan = planMigration(one('vaubaan', 'dogfood.vaubaan.app'));
+    expect(vaubaan.labels.map((l) => l.name)).toContain('dogfood-vaubaan-app');
+    expect(vaubaan.picks.map((p) => p.labelId)).toContain('lbl:a:dogfood-vaubaan-app');
+  });
+
+  it('keeps `unlabelled` on every other service', () => {
+    expect(planMigration(one('fly', 'web')).labels.map((l) => l.name)).toContain('unlabelled');
+  });
+
+  it('reads a name as a label name', () => {
+    expect(labelNameOf('Ada@Acme.com')).toBe('ada-acme-com');
+    expect(labelNameOf('  --Mon compte__ ')).toBe('mon-compte');
+    expect(labelNameOf('@@@')).toBeNull();
+    expect(labelNameOf('x'.repeat(60))).toHaveLength(40);
   });
 });

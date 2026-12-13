@@ -19,7 +19,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   `mission_label_counters`, `label_migration_runs` and `mission_tokens.expires_at`, all empty
   and read by nothing yet: missions decide as before. `node apps/gateway/migrate-labels.mjs
 [--dry-run]` fills them optimistically from today's labels, holdings and policy lines, checks
-  that every line that passes today still passes, and prints per gateway what was left open.
+  that every line that passes today still passes, and prints per gateway what was left open. On Gmail
+  and vaubaan, whose account holds one resource, that resource's label is named after it.
 - **Stripe 0.8.0: coupons, promotion codes, webhook endpoints and tax-inclusive prices** (intent
   give-my-agent-my-product-services, "Let my agent change my Stripe catalog and webhooks, in test
   and live"; catalog 10). `stripe__create_price` takes `tax_behavior` (inclusive, exclusive,

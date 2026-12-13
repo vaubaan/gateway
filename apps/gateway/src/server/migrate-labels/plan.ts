@@ -97,6 +97,26 @@ const DISCOVERY_DEFAULTS: Readonly<Record<string, string>> = { 'supabase:type': 
 
 const CATCH_ALL_NAMES = ['unlabelled', 'unlabelled-items', 'unlabelled-resources'];
 
+/**
+ * The services whose account holds one resource (a mailbox, the gateway's own account):
+ * its label is named after that resource rather than `unlabelled`. Fixed here, before the
+ * plugins declare it (`paths.singleResource`, SDK 3.6.0): this command is frozen once the
+ * release carrying it ships.
+ */
+const SINGLE_RESOURCE_SERVICES: ReadonlySet<string> = new Set(['gmail', 'vaubaan']);
+
+/** A resource's name as a label name: lowercase, `-` for anything else; `null` if nothing is left. */
+export function labelNameOf(displayName: string): string | null {
+  const name = displayName
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^[-_]+/, '')
+    .slice(0, 40)
+    .replace(/[-_]+$/, '');
+  return name === '' ? null : name;
+}
+
 export function labelIdOf(accountId: string, name: string): string {
   return `lbl:${accountId}:${name}`;
 }
@@ -269,7 +289,9 @@ export function planMigration(
     if (everyLater || strays.size > 0) {
       const taken = new Set(accountLabels.map((l) => l.name));
       const name =
-        CATCH_ALL_NAMES.find((n) => !taken.has(n)) ?? `unlabelled-${account.id.slice(-6)}`;
+        singleName(account.service, items, taken) ??
+        CATCH_ALL_NAMES.find((n) => !taken.has(n)) ??
+        `unlabelled-${account.id.slice(-6)}`;
       catchAllId = labelIdOf(account.id, name);
       accountLabels.push({ id: catchAllId, accountId: account.id, name, builtin: null });
       draft.push(
@@ -542,6 +564,19 @@ export function planMigration(
       },
     },
   };
+}
+
+/** The label of a single-resource account's one resource, when its name is free. */
+function singleName(
+  service: string,
+  items: readonly OldResource[],
+  taken: ReadonlySet<string>,
+): string | null {
+  if (!SINGLE_RESOURCE_SERVICES.has(service)) return null;
+  const live = items.filter((r) => r.staleSince === null);
+  if (live.length !== 1 || live[0] === undefined) return null;
+  const name = labelNameOf(live[0].displayName);
+  return name !== null && !taken.has(name) ? name : null;
 }
 
 function groupBy<T>(items: readonly T[], key: (item: T) => string): Map<string, T[]> {
