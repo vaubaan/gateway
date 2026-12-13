@@ -12,6 +12,7 @@ import {
   CALL_EVENT_KINDS,
 } from '../../../src/server/store/repositories/mission-logs.ts';
 import { openTestStore, type TestStore } from '../../support/store/testing.ts';
+import { labelWith } from '../store/mission-labels';
 
 const AT = '2026-10-13T08:00:00.000Z';
 
@@ -48,15 +49,20 @@ describe('events.agent_label', () => {
       name: 'Labels',
       creatorUserId: user.id,
       periodAnchor: AT,
-      periodSeconds: 86_400,
-      accounts: [{ accountId: account.id, resourceIds: [] }],
-      policy: [
+      accounts: [
         {
-          riskId: 'github.code-read',
-          quota: 10,
-          rateLimit: 5,
-          rateWindowSeconds: 60,
-          gate: 'auto',
+          accountId: account.id,
+          labelIds: [
+            labelWith(t.store, account.id, [
+              {
+                riskId: 'github.code-read',
+                quota: 10,
+                rateLimit: 5,
+                rateWindowSeconds: 60,
+                gate: 'auto',
+              },
+            ]),
+          ],
         },
       ],
     });

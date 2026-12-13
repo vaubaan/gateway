@@ -18,7 +18,7 @@ import type { GatewayRoot } from '../../../src/server/compose/root';
 import type { MissionDraft } from '../../../src/server/missions';
 import type { MissionRecord, UserRecord } from '../../../src/server/store/types';
 import { buildTestRoot, seedInstance, type SeededInstance } from '../missions/support';
-import { sortAccount } from '../../support/store/labels';
+import { sortAccount, type LabelSpec } from '../../support/store/labels';
 
 export const OPERATOR_EMAIL = 'ops@example.com';
 export const READ = 'github.read-code';
@@ -40,11 +40,19 @@ export interface OperatorRig extends AuditRig {
 }
 
 /** The rig over a root that already exists (the browser tests' ephemeral instance). */
-export function auditRigOn(root: GatewayRoot, seeded: SeededInstance): AuditRig {
-  // The rights `githubDraft` picks: the label `work` of the GitHub account, catching every
-  // repository (ADR each-label-carries-its-rights-a-mission-picks-labels).
+/**
+ * Sorts the GitHub account: the label `work` `githubDraft` picks, catching every repository
+ * (ADR each-label-carries-its-rights-a-mission-picks-labels), then `extra` labels; returns
+ * each label's id by name.
+ */
+export function sortGithub(
+  root: GatewayRoot,
+  seeded: SeededInstance,
+  extra: Readonly<Record<string, LabelSpec>> = {},
+  accountId: string = seeded.github.account.id,
+): Record<string, string> {
   const rate = { rateLimit: 50, rateWindowSeconds: 60, periodSeconds: DAY_SECONDS };
-  sortAccount(root.store, seeded.github.account.id, {
+  return sortAccount(root.store, accountId, {
     labels: {
       work: {
         when: ['name *'],
@@ -54,8 +62,13 @@ export function auditRigOn(root: GatewayRoot, seeded: SeededInstance): AuditRig 
           [MERGE]: { gate: 'approval', quota: 2, ...rate },
         },
       },
+      ...extra,
     },
   });
+}
+
+export function auditRigOn(root: GatewayRoot, seeded: SeededInstance): AuditRig {
+  sortGithub(root, seeded);
   // The service the execution door decides with, not a second one over the same store.
   return { root, seeded, budget: root.budget };
 }

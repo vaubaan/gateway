@@ -28,7 +28,7 @@
  * identity, with no effect on what is allowed or counted (spec §0). Two reads
  * are built on it, both informational:
  *
- *   - `label_activity`: the mission's calls of the current period per label,
+ *   - `label_activity`: the mission's calls per label since the earliest current period of its rights,
  *     allowed and refused, the unlabelled ones as `label: null`. Counts of
  *     audit entries — NOT a budget: the quota is per risk and shared by every
  *     agent, so these numbers neither add up to it (a call touching two risks
@@ -298,7 +298,7 @@ export class MissionLogViewService {
       : [];
     const now = this.deps.clock.now();
     const requests = await store.requests.listForMission(missionId);
-    const period = detail.state.kind === 'active' ? detail.state.period : null;
+    const period = detail.state.kind === 'active' ? countedWindow(detail.state) : null;
     const activity = period
       ? await store.audit.agentLabelActivity(missionId, { since: period.start, until: period.end })
       : [];
@@ -684,4 +684,21 @@ export function eventView(
     holder,
     ...detailFields(parsed),
   };
+}
+
+/**
+ * What the budget still counts: from the earliest start of the rights' current periods to
+ * the latest end. The mission's own period is its anchor and never ends, so it bounds nothing.
+ */
+function countedWindow(state: {
+  readonly period: { readonly start: string; readonly end: string | null };
+  readonly periods: ReadonlyMap<string, { readonly start: string; readonly end: string | null }>;
+}): { start: string; end: string | null } {
+  const periods = [...state.periods.values()];
+  if (periods.length === 0) return { start: state.period.start, end: state.period.end };
+  const start = periods.reduce((min, p) => (p.start < min ? p.start : min), periods[0]!.start);
+  const end = periods.some((p) => p.end === null)
+    ? null
+    : periods.reduce((max, p) => (p.end! > max ? p.end! : max), periods[0]!.end!);
+  return { start, end };
 }

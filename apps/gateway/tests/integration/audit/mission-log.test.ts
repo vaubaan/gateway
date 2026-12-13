@@ -24,6 +24,7 @@ import {
   PR,
   READ,
   seedCall,
+  sortGithub,
   userViewer,
   type OperatorRig,
 } from './support';
@@ -52,6 +53,11 @@ function perRisk(byLine: Readonly<Record<string, number>> | undefined): Record<s
 
 describe('mission log view', () => {
   let rig: OperatorRig;
+  /** The id of the GitHub account's label `work`, as the rig sorted it. */
+  const workId = () =>
+    rig.root.store.accountSorting
+      .sortingOf(rig.seeded.github.account.id)
+      .labels.find((label) => label.name === 'work')?.id ?? '';
   let mission: MissionRecord;
 
   beforeEach(async () => {
@@ -205,10 +211,9 @@ describe('mission log view', () => {
       name: 'Three days in',
       creatorUserId: rig.seeded.ada.id,
       periodAnchor: new Date(now.getTime() - 3 * DAY_SECONDS * 1000).toISOString(),
-      periodSeconds: DAY_SECONDS,
       expiresAt: null,
-      accounts: [{ accountId: rig.seeded.github.account.id, resourceIds: [] }],
-      policy: [{ riskId: PR, quota: 2, rateLimit: 50, rateWindowSeconds: 60, gate: 'auto' }],
+      // The label `work`: PR 2 a day.
+      accounts: [{ accountId: rig.seeded.github.account.id, labelIds: [workId()] }],
     });
     await seedCall(rig, old, { now: yesterday, risks: [PR] });
     await seedCall(rig, old, { now: yesterday, risks: [PR] });
@@ -222,19 +227,6 @@ describe('mission log view', () => {
     expect(v.periods[1]?.end).toBe(v.periods[0]?.start);
     // Yesterday's exhaustion is gone today.
     expect(v.risks.find((r) => r.risk_id === PR)).toMatchObject({ remaining: 1, exhausted: false });
-  });
-
-  it('a one-off mission has one period that never ends', async () => {
-    const oneOff = await issueMission(
-      rig,
-      rig.seeded.ada,
-      githubDraft(rig, { name: 'One shot', period: { kind: 'one-off' } }),
-    );
-    await seedCall(rig, oneOff);
-    const v = await view(rig.seeded.ada, oneOff.id);
-    expect(v.periods.map((p) => ({ ...p, consumed: perRisk(p.consumed) }))).toEqual([
-      { start: oneOff.periodAnchor, end: null, current: true, consumed: { [READ]: 1 } },
-    ]);
   });
 
   it('lists open requests by what the activity already says — the tool, the resource — and never a fingerprint or an argument', async () => {
@@ -417,10 +409,8 @@ describe('mission log view', () => {
         name: 'Three days in',
         creatorUserId: rig.seeded.ada.id,
         periodAnchor: new Date(now.getTime() - 3 * DAY_SECONDS * 1000).toISOString(),
-        periodSeconds: DAY_SECONDS,
         expiresAt: null,
-        accounts: [{ accountId: rig.seeded.github.account.id, resourceIds: [] }],
-        policy: [{ riskId: READ, quota: 50, rateLimit: 50, rateWindowSeconds: 60, gate: 'auto' }],
+        accounts: [{ accountId: rig.seeded.github.account.id, labelIds: [workId()] }],
       });
       await seedCall(rig, old, { now: yesterday, agentLabel: 'night-shift' });
       await seedCall(rig, old, { now: yesterday, agentLabel: 'coder' });
@@ -465,7 +455,7 @@ describe('mission log view', () => {
     });
   });
 
-  it('says until when a gate is open, and what each approval and gate event did', async () => {
+  it('says what each approval and refusal did, and what rotation and revocation did to the tokens', async () => {
     const merge = (args: Record<string, unknown>) =>
       seedCall(rig, mission, { tool: 'github__merge_pull_request', risks: [MERGE], args });
     const asked = async (args: Record<string, unknown>) => {
@@ -475,7 +465,6 @@ describe('mission log view', () => {
       }
       return refused.result.request_id;
     };
-    const gateOf = async () => (await view()).risks.find((r) => r.risk_id === MERGE);
     const { service: requests } = rig.root.requests;
 
     // 1. A gated call asks; the creator approves that one call; the replay consumes it.
@@ -502,34 +491,7 @@ describe('mission log view', () => {
     v = await view();
     expect(v.events[0]).toMatchObject({ kind: 'request', request_state: 'refused' });
 
-    // 3. A third asks; the creator opens the gate for the rest of the period. The risk
-    //    still reads `approval`, and says until when calls pass.
-    expect(await gateOf()).toMatchObject({ gate: 'approval', gate_open_until: null });
-    const three = await asked({ pull: 3 });
-    expect(
-      (await requests.decideApproval(rig.seeded.ada, three, { resolution: 'open-gate' })).ok,
-    ).toBe(true);
-    v = await view();
-    const periodEnd = v.state.kind === 'active' ? v.state.period.end : null;
-    expect(periodEnd).not.toBeNull();
-    expect(await gateOf()).toMatchObject({ gate: 'approval', gate_open_until: periodEnd });
-    expect(v.events[0]).toMatchObject({
-      kind: 'gate-opened',
-      risk_ids: [MERGE],
-      gate_open_until: periodEnd,
-    });
-
-    // 4. An edit of the gate on the mission ends the opening; the timeline says both gates.
-    await rig.root.missions.service.setGate(rig.seeded.ada, mission.id, MERGE, 'auto');
-    await rig.root.missions.service.setGate(rig.seeded.ada, mission.id, MERGE, 'approval');
-    v = await view();
-    expect(await gateOf()).toMatchObject({ gate: 'approval', gate_open_until: null });
-    expect(v.events.slice(0, 2).map((e) => [e.kind, e.gate, e.gate_before])).toEqual([
-      ['gate-changed', 'approval', 'auto'],
-      ['gate-changed', 'auto', 'approval'],
-    ]);
-
-    // 5. Rotation and revocation say what they did to the tokens.
+    // 3. Rotation and revocation say what they did to the tokens.
     await rig.root.missions.service.rotate(rig.seeded.ada, mission.id);
     await rig.root.missions.service.revoke(rig.seeded.ada, mission.id);
     v = await view();
@@ -584,13 +546,16 @@ describe('mission log view', () => {
   });
 
   it('keeps the latest events; the whole history is the Record of the mission', async () => {
-    const policy = [{ risk_id: READ, quota: 500, rate_limit: { max: 500, window_seconds: 60 } }];
+    // A label of its own with room for every call: 500 reads a day.
+    sortGithub(rig.root, rig.seeded, {
+      busy: { rights: { [READ]: { quota: 500, rateLimit: 500, rateWindowSeconds: 60 } } },
+    });
     const busy = await issueMission(
       rig,
       rig.seeded.ada,
       githubDraft(rig, {
         name: 'Busy',
-        accounts: [{ account_id: rig.seeded.github.account.id, policy }],
+        accounts: [{ account_id: rig.seeded.github.account.id, labels: ['busy'] }],
       }),
     );
     const total = AUDIT_PAGE_SIZE + 5;
