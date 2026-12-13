@@ -147,6 +147,7 @@ acceptance:
 
 - After the migration, each label carries the most permissive gate and the highest quota the missions holding it had, every existing rule takes auto, and GitHub's repository-wide tools are open in "account".
 - The owners of each account see a report listing what was left open: actions running freely that cannot be repaired or are costly to undo, open "account" labels, rules on auto, the fallback accepted; each line links to where it is tightened.
+- Each gateway is moved by hand, as often as needed, before the engine reads the labels: a dry run prints that report for the gateway and writes nothing; a run copies the store first and writes only when every call that passes today still passes, at least as freely.
 
 ## See the rights model drawn on one GitHub account
 

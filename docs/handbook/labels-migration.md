@@ -1,0 +1,80 @@
+---
+title: Labels migration — moving a gateway's store to the labels model, by hand
+tracks:
+  - apps/gateway/src/server/migrate-labels/
+  - apps/gateway/migrations/0057_labels_carry_rights.sql
+  - apps/gateway/src/lib/labels/sorting.ts
+last_reviewed: 2026-12-13
+---
+
+# Labels migration — handbook
+
+The move from holdings and per-mission policy to ordered rules, labels carrying their rights and
+missions picking labels (ADR
+[each-label-carries-its-rights-a-mission-picks-labels](../decisions/each-label-carries-its-rights-a-mission-picks-labels.md);
+intent
+[decide-once-what-an-agent-may-risk-on-my-account](../intents/decide-once-what-an-agent-may-risk-on-my-account.md),
+"Read what the move to labels left open"). Throwaway: the stores are reset before the release
+that ships the model, and the command goes with them.
+
+## Start here
+
+- [`cli.ts`](../../apps/gateway/src/server/migrate-labels/cli.ts) — the command, shipped as
+  `/app/apps/gateway/migrate-labels.mjs` (`scripts/build-commands.mjs`).
+- [`plan.ts`](../../apps/gateway/src/server/migrate-labels/plan.ts) — the optimistic choices and
+  the check, pure.
+- [`store-io.ts`](../../apps/gateway/src/server/migrate-labels/store-io.ts) — what it reads and
+  replaces.
+- [`sorting.ts`](../../apps/gateway/src/lib/labels/sorting.ts) — the first rule that matches
+  places a resource; the engine will read the same function.
+
+## Procedure, per gateway
+
+1. The gateway runs a release with migration 0057 (the tables exist, empty; nothing reads them).
+2. Dry run, inside the instance's container:
+   `vaubaan-entrypoint node /app/apps/gateway/migrate-labels.mjs --dry-run`. Read the report:
+   the check line, then **LEFT OPEN**, then the rules, labels and rights of each account and the
+   labels each mission picks. Exit 1 with **STOPPED** lists the lines that would work less well
+   than today: nothing can be written until the planner is fixed.
+3. The same command without `--dry-run` copies the store beside itself
+   (`pre-labels-<UTC time>.sqlite`), then replaces the rows of the labels model in one
+   transaction and records the run in `label_migration_runs`. Safe while the gateway runs.
+4. Run it again whenever the old screens have changed holdings since, and once more just before
+   deploying the release where the engine reads the new tables (no release is cut while main
+   holds the switch without the screens that edit labels: the engine would read tables nobody can
+   edit).
+
+## Invariants
+
+- **Optimistic, proven line by line.** For every active mission, every resource each holding
+  reaches today (`reachedResourcesByHolding`, the door's own rule) and every line of that
+  holding: the resource lands in a label the mission picks whose rights allow the action at least
+  as freely (gate, quota, period, rate, window); every line, for a call naming no resource, in
+  `*account`. One failure and nothing is written.
+- **Order of the rules**: items given by hand first (one rule per label), then each owner's
+  label's pattern in the order the labels were made (`a, b` one OR; `!c` joins each kept glob
+  by AND NOT), then the labels a plugin's discovery gives on the plugin's field (Supabase
+  `type`, Stripe `mode`), then a last rule to `unlabelled`: `name *` when a mission held the
+  unlabelled items or a label read on the path, else the identifiers missions named that no rule
+  places. Every rule takes `auto` for resources found later.
+- **Not sorted**: labels read on the call's path (Vercel's environments) and Gmail's
+  correspondents stay qualifiers inside the rights (`vercel[prod].deploy`,
+  `gmail[partners].send-to`); their rows in `account_labels` stay.
+- **Rights**: per label and action, per mission the sum of its holdings' quotas and rates landing
+  there, then the largest across missions, the shortest period and window, auto when one was. A
+  one-off mission's quota restarts daily. Counters start at zero.
+- **Picks**: the labels where what a mission reaches lands, the label it held now and later,
+  every label placed before it whose rule may catch a resource it would get later
+  (`globsMayMeet`, yes when unsure), `*account` when it had a line on the account.
+- **Ids** derive from the account and the label's name (`lbl:<account>:<name>`,
+  `rule:<account>:<position>`): a second run gives the same rows, and counters keyed by label
+  survive it. Validators an owner set and counters are never touched.
+
+## Traps
+
+- The command opens the store read-only for the plan, then for writing; it refuses root (the
+  copy would belong to root), a store before migration 0057, a store in memory.
+- Reversibility in the report comes from the `risk-catalog.yaml` of the plugins installed beside
+  the store; a plugin of the image alone (`vaubaan`, `ssh`) has none read, and its actions are
+  listed without it.
+- Expired and revoked missions are not moved: they are named in the report.

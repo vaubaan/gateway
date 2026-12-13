@@ -1,0 +1,84 @@
+/**
+ * An account's ordered rules, which sort its resources into disjoint labels, as pure
+ * functions (ADR each-label-carries-its-rights-a-mission-picks-labels; risk model §4.7;
+ * intent decide-once-what-an-agent-may-risk-on-my-account, "Sort what my account holds
+ * into labels").
+ *
+ * Like a firewall: the first rule that matches a resource puts it in that rule's label, so
+ * no resource is in two labels; a resource no rule matches is in no label. A rule is
+ * boolean: one operator, AND or OR, over its conditions; a condition is a field and one
+ * glob on it, which `negated` turns around; no parentheses.
+ *
+ * Browser-safe, no IO.
+ */
+
+import { matchesLabelPattern } from '@vaubaan/shared/label-pattern';
+
+/** The fields every account has: the resource's name, and its identifier at the service. */
+export const NAME_FIELD = 'name';
+export const IDENTIFIER_FIELD = 'identifier';
+
+export const RULE_OPERATORS = ['and', 'or'] as const;
+export type RuleOperator = (typeof RULE_OPERATORS)[number];
+
+/** What becomes of a resource a rule matches later: placed, left in no label, or asked. */
+export const RULE_FUTURES = ['auto', 'never', 'approval'] as const;
+export type RuleFuture = (typeof RULE_FUTURES)[number];
+
+export interface RuleCondition {
+  readonly field: string;
+  /** One glob: `*` stands for any run of characters, every other character for itself. */
+  readonly glob: string;
+  readonly negated: boolean;
+}
+
+export interface SortingRule {
+  /** The label it puts a resource in; `null`: no label. */
+  readonly labelId: string | null;
+  readonly operator: RuleOperator;
+  readonly conditions: readonly RuleCondition[];
+}
+
+/** A resource's value for a field; `null` when the resource has none. */
+export type FieldReader = (field: string) => string | null;
+
+/** Whether one condition holds: a missing value matches no glob, so its negation holds. */
+export function conditionHolds(condition: RuleCondition, read: FieldReader): boolean {
+  const value = read(condition.field);
+  const matched = value !== null && matchesLabelPattern(condition.glob, value);
+  return condition.negated ? !matched : matched;
+}
+
+/** Whether the rule matches: every condition (AND) or one of them (OR); none: never. */
+export function ruleMatches(rule: SortingRule, read: FieldReader): boolean {
+  if (rule.conditions.length === 0) return false;
+  return rule.operator === 'and'
+    ? rule.conditions.every((c) => conditionHolds(c, read))
+    : rule.conditions.some((c) => conditionHolds(c, read));
+}
+
+/**
+ * The index of the first rule that matches, or `-1`: the rule that caught the resource,
+ * which the account page shows beside it.
+ */
+export function catchingRule(rules: readonly SortingRule[], read: FieldReader): number {
+  return rules.findIndex((rule) => ruleMatches(rule, read));
+}
+
+/** The label the rules put a resource in, or `null` (no label). */
+export function labelOfResource(rules: readonly SortingRule[], read: FieldReader): string | null {
+  const index = catchingRule(rules, read);
+  return index === -1 ? null : (rules[index]?.labelId ?? null);
+}
+
+/** A resource's two built-in fields, then whatever else `extra` reads. */
+export function resourceFields(
+  resource: { readonly ref: string; readonly displayName: string },
+  extra: FieldReader = () => null,
+): FieldReader {
+  return (field) => {
+    if (field === NAME_FIELD) return resource.displayName;
+    if (field === IDENTIFIER_FIELD) return resource.ref;
+    return extra(field);
+  };
+}

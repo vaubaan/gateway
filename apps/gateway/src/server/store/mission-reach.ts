@@ -24,14 +24,14 @@
  * and a change of the rule cannot be made in one of them and forgotten in another.
  */
 import { isUnlabelled } from '../../lib/labels/labels.ts';
-import type {
-  AccountLabelRecord,
-  AccountResourceRecord,
-  MissionAccountRecord,
-  MissionHoldingRecord,
-} from './types.ts';
+import type { AccountLabelRecord, AccountResourceRecord, MissionHoldingRecord } from './types.ts';
 
 type Reachable = Pick<AccountResourceRecord, 'id' | 'staleSince' | 'labels'>;
+
+/** What the rule reads of a mission's holdings on one account. */
+type HeldSelection = {
+  readonly holdings: readonly Pick<MissionHoldingRecord, 'id' | 'resourceIds' | 'label'>[];
+};
 
 /**
  * The resources of `discovered` (the account's rows, as `listResources` returns them,
@@ -40,7 +40,7 @@ type Reachable = Pick<AccountResourceRecord, 'id' | 'staleSince' | 'labels'>;
  * call's path.
  */
 export function reachedResourcesByHolding<R extends Reachable>(
-  selection: Pick<MissionAccountRecord, 'holdings'>,
+  selection: HeldSelection,
   discovered: readonly R[],
   isSelf: (resource: R) => boolean,
   pathLabels: ReadonlySet<string> = new Set(),
@@ -83,7 +83,7 @@ function reachedByHolding<R extends Reachable>(
  * in the account's own order.
  */
 export function reachedResources<R extends Reachable>(
-  selection: Pick<MissionAccountRecord, 'holdings'>,
+  selection: HeldSelection,
   discovered: readonly R[],
   isSelf: (resource: R) => boolean,
   pathLabels: ReadonlySet<string> = new Set(),

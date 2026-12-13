@@ -24,6 +24,7 @@ minutes.
 - [oauth-broker](oauth-broker.md) — the OAuth broker of `apps/oauth-broker`: running it in Confidential Space, releasing and verifying its image.
 - [first-install](first-install.md) — the acceptance run of a first installation, and reading a refusal.
 - [import-from-v4](import-from-v4.md) — the one-shot import of a v4 organization.
+- [labels-migration](labels-migration.md) — `migrate-labels`: moving a gateway's store to the labels model by hand, its dry run and report.
 - [demo-mode](demo-mode.md) — `npm run demo`: the real app with a simulated IdP and services.
 - [screen-capture](screen-capture.md) — `npm run capture`: a read-only picture of every screen of a gateway, real or demo.
 - [threat-model](threat-model.md) — what the gateway defends, against whom, with which control and proof.

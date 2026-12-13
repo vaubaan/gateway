@@ -407,6 +407,7 @@ describe('missions repository', () => {
     expect(columns).toEqual([
       'created_at',
       'created_by',
+      'expires_at',
       'hash',
       'hash_alg',
       'holder_user_id',
