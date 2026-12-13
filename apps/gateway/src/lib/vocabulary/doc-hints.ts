@@ -39,22 +39,22 @@ export const DOC_PAGES = {
   missions: {
     label: PAGES.missions.title,
     path: 'missions',
-    hint: 'A mission is the key an agent works with: the accounts it reaches, what it may touch and do on each, and limits per period. Every call goes through this gateway and is checked against it.',
+    hint: 'A mission is a role an agent works in: the accounts it needs and the labels picked on each. What it may do there is the labels’ rights. Every call goes through this gateway and is checked against them.',
   },
   newMission: {
     label: PAGES.newMission.title,
     path: 'missions#create-a-mission',
-    hint: 'Name the task, include the accounts it needs and pick only what it uses, by label or by name, then tick what the agent may do at a trust level. The key is shown once, with the kit to hand to the agent.',
+    hint: 'Name the role, add the accounts it needs and untick the labels it leaves out. What the agent may do on a label is set on the account by its owners. The key is shown once, with the kit to hand to the agent.',
   },
   mission: {
     label: 'A mission',
     path: 'missions#the-mission-page',
-    hint: 'Its state, what waits for your answer on it, what it holds card by card with how much of each limit the period has used, and who holds a key. Edit, stop or replace your key from the header.',
+    hint: 'Its state, what waits for your answer on it, who holds a key, and its accounts and labels with how much of each label’s quotas it has used. Edit, stop or replace your key from the header.',
   },
   editMission: {
     label: 'Edit mission',
     path: 'missions#edit-a-mission',
-    hint: 'Only the creator edits a mission, and everything can change but the period. Every key gets the change at once; keys, history and what the period used stay.',
+    hint: 'Only the creator edits a mission: its name, its end, its accounts and the labels picked on each. Every key gets the change at once; keys, history and counters stay.',
   },
   missionActivity: {
     label: 'The activity of a mission',
@@ -150,22 +150,6 @@ export const DOC_PAGES = {
     label: SETTINGS_PAGES.plugins.title,
     path: 'administration#plugins',
     hint: 'Every plugin this gateway runs, how many accounts each serves, and the updates the Vaubaan catalog published: each one applied in a click, started on trial. The catalog page installs the others.',
-  },
-  // Concepts that trip people, explained from inside a form (a few, no more).
-  trustLevels: {
-    label: 'Trust levels',
-    path: 'concepts#trust-level',
-    hint: 'Careful, Trusting or Autonomous. From how hard each permission is to undo, the level decides whether it runs freely, asks you first or is left out, and it raises the limits. Every line stays editable.',
-  },
-  futureResources: {
-    label: 'Labels now and later',
-    path: 'missions#labels-now-and-later',
-    hint: 'A card can hold a label of the account: every item carrying it when the agent calls is covered, a new one included, and an item relabelled out of it no longer is. Without one, the mission reaches the items it names and no other.',
-  },
-  environmentLabels: {
-    label: 'Labels',
-    path: 'accounts#labels',
-    hint: 'The service’s own words, such as Vercel’s preview, and your own labels on items, such as staging or prod. A mission holds labels, each at its own trust levels; a rule keeps two labels out of one mission.',
   },
 } as const satisfies Record<string, DocTarget>;
 

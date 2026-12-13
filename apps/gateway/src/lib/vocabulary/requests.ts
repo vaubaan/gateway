@@ -203,7 +203,7 @@ export const FIRST_RUN = {
     },
     mission: {
       title: 'Give an agent a mission',
-      text: 'Name it, pick the resources, tick what the agent may do at a trust level, read the three-line summary, create. You get the key.',
+      text: 'Name the role, add the accounts it needs, untick the labels it leaves out, create. You get the key.',
     },
     kit: {
       title: 'Paste the kit into your agent',

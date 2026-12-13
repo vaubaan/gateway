@@ -384,9 +384,9 @@ export default async function ConnectOneAccountPage({
         <Section title="After connecting">
           <Hint>
             The account is yours alone: it cannot be given to a colleague or a team. Create a
-            mission on it — the gateway offers the platform management mission, every macro-action
-            at Careful — and hand its key to the agent that prepares your missions. What that agent
-            can do, permission by permission, is in the{' '}
+            mission on it — the gateway offers the platform management mission, the account with its
+            labels — and hand its key to the agent that prepares your missions. What that agent can
+            do, permission by permission, is in the{' '}
             <Link href={servicePath(service.id)}>{name} reference</Link>.
           </Hint>
         </Section>
