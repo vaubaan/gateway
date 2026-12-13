@@ -4,6 +4,7 @@
  * share. Values only.
  */
 import type { ServicePage } from './service-pages';
+import type { RequestAction } from './catalog-words';
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 import type {
   Gate,
@@ -87,6 +88,8 @@ export interface RequestSummary {
    * call for an approval request (spec §3.5 "one request covers the call").
    */
   readonly risks: readonly { readonly risk_id: RiskId; readonly label: string }[];
+  /** The macro-actions of `risks`, each once: what a permission request asks, in their words. */
+  readonly actions: readonly RequestAction[];
   readonly created_at: Iso8601;
   readonly expires_at: Iso8601;
   readonly decided_at: Iso8601 | null;

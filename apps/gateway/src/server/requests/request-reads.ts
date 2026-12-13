@@ -7,12 +7,11 @@
  */
 import { shownArguments } from './masked-arguments';
 import { servicePagesOf } from './service-pages';
-import { serializeSlice, unqualifyRiskId } from '@vaubaan/policy-engine';
+import { serializeSlice } from '@vaubaan/policy-engine';
 import {
   lineKeyOf,
   type MissionPolicyEntry,
   type PolicyLineKey,
-  type RiskCatalog,
   type RiskId,
 } from '@vaubaan/shared';
 
@@ -23,7 +22,6 @@ import {
   type MissionLogService,
 } from '../budget';
 import type { Subject } from '../authority';
-import { enumerateCatalog } from '../../lib/missions/catalog-view';
 import { InvariantError } from '../store/errors';
 import type { EventRecord, MissionRecord, RequestRecord } from '../store/types';
 import { approvalOptions } from './approval';
@@ -33,6 +31,7 @@ import { askedBy, REFUSED_CALL_KIND } from './asker';
 import { eventLineOf } from './events';
 import { effectiveState } from './state';
 import { requestUrl } from './url';
+import { requestActionsOf, riskLabelOf } from './catalog-words';
 import {
   PERMISSION_NOTE,
   MISSION_LOG_EVENTS_SHOWN,
@@ -50,7 +49,6 @@ import {
 import {
   claimPeriodOf,
   closedAt,
-  serviceOf,
   requestLines,
   entryOfLine,
   entriesOfRequest,
@@ -60,11 +58,6 @@ import {
 } from './request-lines';
 
 export class RequestReads {
-  // single-process only by nature: a per-process memo of a pure function of one
-  // catalog. Keyed by the catalog, never by service id: activating another version
-  // swaps the registered plugin without a restart, and its labels must follow.
-  private readonly labels = new WeakMap<RiskCatalog, ReadonlyMap<RiskId, string>>();
-
   private readonly budget: Pick<MissionLogService, 'usageOf'>;
 
   constructor(private readonly deps: RequestServiceDeps) {
@@ -427,6 +420,7 @@ export class RequestReads {
       risk_id: request.riskId,
       risk_label: this.labelOf(request.riskId),
       risks: request.riskIds.map((riskId) => ({ risk_id: riskId, label: this.labelOf(riskId) })),
+      actions: requestActionsOf(this.deps.registry, request.riskIds),
       created_at: request.createdAt,
       expires_at: request.expiresAt,
       decided_at: request.decidedAt,
@@ -460,17 +454,7 @@ export class RequestReads {
     };
   }
 
-  /** The catalog label of a risk (of its base for `gmail[partners].send-to`); its id when gone. */
   private labelOf(riskId: RiskId): string {
-    const service = serviceOf(riskId);
-    if (!service) return riskId;
-    const catalog = this.deps.registry.get(service)?.plugin.catalog;
-    if (!catalog) return riskId;
-    let labels = this.labels.get(catalog);
-    if (!labels) {
-      labels = new Map(enumerateCatalog(catalog).map((risk) => [risk.risk_id, risk.label]));
-      this.labels.set(catalog, labels);
-    }
-    return labels.get(riskId) ?? labels.get(unqualifyRiskId(riskId)) ?? riskId;
+    return riskLabelOf(this.deps.registry, riskId);
   }
 }

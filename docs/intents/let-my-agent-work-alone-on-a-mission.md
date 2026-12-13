@@ -175,6 +175,13 @@ requires: request, working-hours
 anchors: apps/gateway/src/server/requests/usual-answer.ts, packages/gateway-core/src/usual-answer.ts, apps/gateway/src/server/requests/usual-answer.test.ts, apps/gateway/tests/integration/execution/approval-door.test.ts
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
 
+### Tell from my list of requests what a permission request asks
+
+status: implemented
+requires: permission-request, macro-action
+relieves: interrupted-all-the-time-or-not-when-it-mattered
+anchors: apps/gateway/src/app/(app)/waiting/parts.tsx, apps/gateway/src/server/requests/catalog-words.ts, apps/gateway/tests/unit/app/now-and-waiting.test.tsx
+
 ### Approve or refuse the exact call
 
 status: implemented

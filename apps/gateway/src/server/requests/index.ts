@@ -128,6 +128,7 @@ export {
 } from './handlers';
 export { askedBy, REFUSED_CALL_KIND, type AskedBy } from './asker';
 export { RequestService } from './request-service';
+export { type RequestAction } from './catalog-words';
 export {
   MISSION_LOG_EVENTS_SHOWN,
   type ApprovalCall,

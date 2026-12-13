@@ -11,7 +11,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { FirstRun } from '@/app/(app)/_now/first-run';
 import { NowView } from '@/app/(app)/_now/now-view';
 import { eventWords } from '@/app/(app)/waiting/event-words';
-import { shortTitleOf, titleOf, whoOf } from '@/app/(app)/waiting/parts';
+import {
+  shortTitleOf,
+  titleOf,
+  WaitingDescription,
+  WaitingList,
+  whoOf,
+} from '@/app/(app)/waiting/parts';
 import { RequestView } from '@/app/(app)/waiting/request-view';
 import {
   agoSentence,
@@ -73,6 +79,7 @@ function summary(overrides: Partial<RequestSummary> = {}): RequestSummary {
     risk_id: MERGE,
     risk_label: 'Merge to a protected branch',
     risks: [{ risk_id: MERGE, label: 'Merge to a protected branch' }],
+    actions: [{ id: 'change', label: 'Change', service: 'GitHub' }],
     created_at: '2026-10-13T10:58:00.000Z',
     expires_at: '2026-10-14T10:58:00.000Z',
     decided_at: null,
@@ -942,5 +949,74 @@ describe('the titles of what waits', () => {
   it('a request recorded without its call falls back on the permission', () => {
     const item = waitingItem(approval({ request: summary({ call: null }) }));
     expect(titleOf(item)).toBe('Merge to a protected branch');
+  });
+});
+
+describe('the titles of a permission request', () => {
+  const rendered = (node: React.ReactNode) => text(renderToStaticMarkup(<>{node}</>));
+  const WEBHOOKS = 'stripe[live].read-webhook-endpoints';
+  function permission(overrides: Partial<RequestSummary> = {}): WaitingItem {
+    return {
+      request: summary({
+        id: 'req-permission',
+        kind: 'permission',
+        risk_id: WEBHOOKS,
+        risk_label: 'List webhook endpoints',
+        risks: [{ risk_id: WEBHOOKS, label: 'List webhook endpoints' }],
+        actions: [{ id: 'set-up', label: 'Set up', service: 'Stripe' }],
+        tool: 'stripe__list_webhook_endpoints',
+        call: {
+          tool: 'stripe__list_webhook_endpoints',
+          title: 'List webhook endpoints',
+          resource: 'acct_1Q2y/live',
+        },
+        mission: { id: 'mission-live', name: 'masterclass-live' },
+        ...overrides,
+      }),
+      asker: CAROL,
+      budget: [],
+      period: PERIOD,
+      period_seconds: 86_400,
+    };
+  }
+
+  it('is titled by the macro-action it asks and the account, never by a permission id', () => {
+    const expected = 'Permission requested: “Set up” on Stripe · acct_1Q2y/live';
+    expect(rendered(titleOf(permission()))).toBe(expected);
+    expect(rendered(shortTitleOf(permission()))).toBe(expected);
+    expect(rendered(titleOf(permission()))).not.toContain(WEBHOOKS);
+  });
+
+  it('names the first macro-action and how many more when it asks several', () => {
+    const item = permission({
+      actions: [
+        { id: 'set-up', label: 'Set up', service: 'Stripe' },
+        { id: 'books', label: 'Look at the books', service: 'Stripe' },
+      ],
+    });
+    expect(rendered(titleOf(item))).toBe(
+      'Permission requested: “Set up” on Stripe and 1 more · acct_1Q2y/live',
+    );
+  });
+
+  it('falls back on its permissions when no macro-action holds them', () => {
+    expect(rendered(titleOf(permission({ actions: [] })))).toBe(
+      'Permission requested: List webhook endpoints · acct_1Q2y/live',
+    );
+  });
+
+  it('says under the title the refused call and the mission, and nothing twice', () => {
+    const now = new Date('2026-10-13T11:00:00.000Z');
+    const item = permission();
+    const list = rendered(
+      <WaitingList items={[item]} currentId={null} viewerId="someone-else" now={now} />,
+    );
+    expect(list).toContain('refused “List webhook endpoints” · masterclass-live');
+    expect(list).not.toContain('needs');
+    expect(list.match(/Set up/g)).toHaveLength(1);
+    const home = rendered(
+      <WaitingDescription item={item} who={whoOf(item.asker, 'someone-else')} now={now} />,
+    );
+    expect(home).toContain('on masterclass-live · refused “List webhook endpoints”');
   });
 });

@@ -3,12 +3,10 @@
  * claimed line and its period, and the situations a claim or an approval is decided on.
  */
 import {
-  parseRiskId,
   policyLineKey,
   type Iso8601,
   type MissionPolicyEntry,
   type PolicyLineKey,
-  type RiskId,
 } from '@vaubaan/shared';
 
 import {
@@ -45,10 +43,6 @@ export function claimPeriodOf(
 /** When a request stopped being open: its decision, or its expiry when nobody answered. */
 export function closedAt(summary: RequestSummary): Iso8601 {
   return summary.decided_at ?? summary.expires_at;
-}
-
-export function serviceOf(riskId: RiskId): string | null {
-  return parseRiskId(riskId)?.service ?? null;
 }
 
 /**

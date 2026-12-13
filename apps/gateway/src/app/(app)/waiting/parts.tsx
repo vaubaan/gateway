@@ -90,9 +90,42 @@ export function CallHeadline({ call }: { call: RequestCall }) {
   );
 }
 
+/**
+ * What a permission request asks, in the words of the macro-actions: "“Set up” on Stripe",
+ * "“Set up” on Stripe and 1 more"; its permissions when no macro-action holds them.
+ */
+export function askedOf(request: RequestSummary): string {
+  const [first, ...others] = request.actions;
+  if (first === undefined) return permissionsOf(request);
+  const head = `“${first.label}” on ${first.service}`;
+  return others.length === 0 ? head : `${head} and ${others.length} more`;
+}
+
+/** The head of a permission request: what it asks, then the resource the refused call named. */
+export function PermissionHeadline({ request }: { request: RequestSummary }) {
+  const resource = request.call?.resource;
+  return (
+    <span data-testid="permission-headline">
+      Permission requested: {askedOf(request)}
+      {resource && (
+        <>
+          {' '}
+          · <span className={RESOURCE}>{breakable(resource)}</span>
+        </>
+      )}
+    </span>
+  );
+}
+
+/** "refused “List webhook endpoints”": the call a permission request comes from. */
+function RefusedCall({ call }: { call: RequestCall }) {
+  return <>refused “{call.title ?? <Mono>{call.tool}</Mono>}”</>;
+}
+
 /** The statement of a row: what the agent wants to do (an approval), or that a limit was reached. */
 export function titleOf(item: WaitingItem): React.ReactNode {
   const { request } = item;
+  if (request.kind === 'permission') return <PermissionHeadline request={request} />;
   if (request.kind !== 'approval') {
     return missionReachedLimit(request.mission.name, item.period_seconds);
   }
@@ -102,7 +135,7 @@ export function titleOf(item: WaitingItem): React.ReactNode {
 /** The shorter statement of an inbox item. */
 export function shortTitleOf(item: WaitingItem): React.ReactNode {
   const { request } = item;
-  if (request.kind === 'permission') return `Permission requested: ${permissionsOf(request)}`;
+  if (request.kind === 'permission') return <PermissionHeadline request={request} />;
   if (request.kind !== 'approval') return limitReachedOn(request.risk_label, item.period_seconds);
   return request.call ? <CallHeadline call={request.call} /> : permissionsOf(request);
 }
@@ -123,7 +156,13 @@ export function WaitingDescription({ item, who, now }: { item: WaitingItem; who:
   if (request.kind === 'permission')
     return (
       <>
-        {who.words}, on {request.mission.name} · asks to add {permissionsOf(request)}
+        {who.words}, on {request.mission.name}
+        {request.call && (
+          <>
+            {' '}
+            · <RefusedCall call={request.call} />
+          </>
+        )}
       </>
     );
   if (request.kind === 'approval') {
@@ -174,7 +213,12 @@ export function WaitingList({
             context={
               <>
                 {/* The head says what the agent wants to do; the permission it needs is the second line. */}
-                {request.kind !== 'claim' && request.call && (
+                {request.kind === 'permission' && request.call && (
+                  <>
+                    <RefusedCall call={request.call} /> ·{' '}
+                  </>
+                )}
+                {request.kind === 'approval' && request.call && (
                   <>needs “{permissionsOf(request)}” · </>
                 )}
                 {request.mission.name} · {who.words}
