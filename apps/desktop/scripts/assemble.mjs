@@ -4,13 +4,14 @@
 //
 //   src-tauri/resources/gateway/      the gateway's standalone output, as the image copies it
 //                                     (server, traced node_modules, .next/static, public)
-//   src-tauri/resources/runtime/node  the official Node binary of the image's version,
-//                                     checked against nodejs.org's SHASUMS256.txt; a
+//   src-tauri/resources/runtime/node  the official Node binary of the image's version
+//   (node.exe on Windows)             checked against nodejs.org's SHASUMS256.txt; a
 //                                     resource, not an executable of the bundle
 //                                     (Contents/MacOS), where macOS would give it its
 //                                     own icon in the Dock
 //
 //   node apps/desktop/scripts/assemble.mjs --target aarch64-apple-darwin
+//   node apps/desktop/scripts/assemble.mjs --target x86_64-pc-windows-msvc
 //
 // Run after `npm run build --workspace @vaubaan/gateway-app` on a machine of the
 // target's system and architecture: Next traces the native addons' binaries of the
@@ -39,11 +40,33 @@ const DESKTOP = join(ROOT, 'apps/desktop/src-tauri');
 const GATEWAY = join(ROOT, 'apps/gateway');
 const DOCKERFILE = join(ROOT, 'deploy/docker/Dockerfile');
 
-/** Rust target triple → Node's platform and architecture, and where the addons look. */
-const TARGETS = {
+/**
+ * Rust target triple → Node's platform and architecture, and where the addons look.
+ * @type {Record<string, NodeTarget>}
+ */
+export const TARGETS = {
   'aarch64-apple-darwin': { node: 'darwin-arm64', platform: 'darwin', arch: 'arm64' },
   'x86_64-apple-darwin': { node: 'darwin-x64', platform: 'darwin', arch: 'x64' },
+  'x86_64-pc-windows-msvc': { node: 'win-x64', platform: 'win32', arch: 'x64' },
 };
+
+/**
+ * @typedef {{ node: string, platform: string, arch: string }} NodeTarget
+ */
+
+/**
+ * Where Node is in nodejs.org's archive for a target, and where the app carries it: a
+ * `.tar.gz` holding `bin/node`, or on Windows a `.zip` holding `node.exe`.
+ * @param {string} version
+ * @param {NodeTarget} target
+ * @returns {{ archive: string, member: string, binary: string }}
+ */
+export function nodeArchiveOf(version, target) {
+  const folder = `node-v${version}-${target.node}`;
+  return target.platform === 'win32'
+    ? { archive: `${folder}.zip`, member: `${folder}/node.exe`, binary: 'node.exe' }
+    : { archive: `${folder}.tar.gz`, member: `${folder}/bin/node`, binary: 'node' };
+}
 
 function fail(message) {
   console.error(`assemble: ${message}`);
@@ -172,7 +195,7 @@ function copyGateway(target) {
 
 async function fetchNode(version, target) {
   const base = `https://nodejs.org/dist/v${version}`;
-  const archive = `node-v${version}-${target.node}.tar.gz`;
+  const { archive, member, binary: name } = nodeArchiveOf(version, target);
   const expected = checksumOf((await download(`${base}/SHASUMS256.txt`)).toString('utf8'), archive);
   const bytes = await download(`${base}/${archive}`);
   const actual = createHash('sha256').update(bytes).digest('hex');
@@ -182,9 +205,14 @@ async function fetchNode(version, target) {
   mkdirSync(work, { recursive: true });
   const tarball = join(work, archive);
   writeFileSync(tarball, bytes);
-  const member = `node-v${version}-${target.node}/bin/node`;
-  execFileSync('tar', ['-xzf', tarball, '-C', work, member]);
-  const binary = join(DESKTOP, 'resources/runtime/node');
+  // Windows' own tar (bsdtar) reads a .zip; the Git for Windows one first on the PATH does not.
+  const tar =
+    process.platform === 'win32'
+      ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
+      : 'tar';
+  execFileSync(tar, ['-xf', tarball, '-C', work, member]);
+  const binary = join(DESKTOP, 'resources/runtime', name);
+  rmSync(join(DESKTOP, 'resources/runtime'), { recursive: true, force: true });
   mkdirSync(dirname(binary), { recursive: true });
   cpSync(join(work, member), binary);
   chmodSync(binary, 0o755);

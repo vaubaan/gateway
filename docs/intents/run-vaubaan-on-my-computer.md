@@ -3,7 +3,7 @@ title: Run Vaubaan on my computer
 status: proposed
 actors: [developer, consultant]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-13
 ---
 
 # Run Vaubaan on my computer
@@ -77,6 +77,11 @@ acceptance:
 - The master key lives in the Windows credential store, never in a file next to the store
 - The setup still asks me to download a copy of the key: the only way to open a backup on another computer
 - Quitting the app stops the instance; reopening it finds my accounts and missions unchanged
+
+The installer is per-user NSIS, built unsigned for internal testing until a code-signing identity
+exists ([ADR](../decisions/windows-app-is-a-per-user-nsis-installer-signed-later.md)): the
+SmartScreen criterion waits for that signature, and the website offers no Windows download until
+then.
 
 ### Update the desktop app
 

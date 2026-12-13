@@ -1,11 +1,13 @@
 //! Vaubaan on your computer (ADR desktop-app-tauri-shell-over-the-node-standalone-server).
 //!
 //! The shell does five things and nothing else:
-//! 1. reads the master key from the system's credential store, or makes one on the
-//!    very first start (never over a store that holds data);
+//! 1. reads the master key from the system's credential store (the macOS Keychain, the
+//!    Windows Credential Manager), or makes one on the very first start (never over a
+//!    store that holds data);
 //! 2. starts the bundled Node binary on the gateway's standalone server, in local mode,
-//!    listening on 127.0.0.1 only, the key written to its standard input and closed —
-//!    on the port of the last start, else 3100, else the next free one up to 3199;
+//!    listening on 127.0.0.1 only, the key written to its standard input and closed (a
+//!    named pipe on Windows, `windows.rs`) — on the port of the last start, else 3100,
+//!    else the next free one up to 3199;
 //! 3. waits for `/healthz`, then shows the gateway in the window — the setup link the
 //!    gateway prints while its setup is open, else the home page;
 //! 4. sends every address that is not the gateway's to the default browser (a
@@ -23,12 +25,14 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 mod update;
+#[cfg(windows)]
+mod windows;
 
 use base64::Engine;
 use tauri::webview::DownloadEvent;
@@ -45,8 +49,17 @@ const PORT_FILE: &str = "port";
 /// The process id of the server this shell started: a shell killed without its exit
 /// hook leaves it running, and the next start stops it before choosing a port.
 const PID_FILE: &str = "gateway.pid";
-const KEYCHAIN_SERVICE: &str = "com.vaubaan.desktop";
-const KEYCHAIN_ACCOUNT: &str = "master-key";
+/// The credential store's item: on Windows, its target name is `master-key.com.vaubaan.desktop`.
+const KEY_SERVICE: &str = "com.vaubaan.desktop";
+const KEY_ACCOUNT: &str = "master-key";
+#[cfg(not(windows))]
+const CREDENTIAL_STORE: &str = "the Keychain";
+#[cfg(not(windows))]
+const PUT_THE_KEY_BACK: &str = "Keychain Access, service com.vaubaan.desktop";
+#[cfg(windows)]
+const CREDENTIAL_STORE: &str = "the Windows Credential Manager";
+#[cfg(windows)]
+const PUT_THE_KEY_BACK: &str = "Credential Manager, Windows Credentials, master-key.com.vaubaan.desktop";
 const STORE_FILE: &str = "gateway.db";
 const LOG_FILE: &str = "gateway.log";
 const SETUP_LINK_MARK: &str = "/admin/bootstrap#token=";
@@ -62,6 +75,11 @@ fn port() -> u16 {
 
 struct Gateway {
     child: Mutex<Option<Child>>,
+    /// Set when the app quits: a start under way then spawns no server, since the exit
+    /// hook would not see it (a window closed while the gateway starts).
+    quitting: AtomicBool,
+    /// The shell's log, where it says how the server stopped.
+    log: PathBuf,
 }
 
 fn main() {
@@ -74,7 +92,7 @@ fn main() {
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(900.0, 600.0)
                 // The system webview saves nothing by itself: a download (the encryption key)
-                // goes to ~/Downloads under a name not taken, then shows in the Finder.
+                // goes to Downloads under a name not taken, then shows in the Finder (Explorer).
                 .on_download({
                     let saved: Arc<Mutex<Option<PathBuf>>> = Arc::new(Mutex::new(None));
                     move |webview, event| {
@@ -115,13 +133,20 @@ fn main() {
                     false
                 })
                 .build()?;
-            let data_dir = app.path().app_data_dir()?;
-            let resource_dir = app.path().resource_dir()?;
+            // Plain paths on Windows (no `\\?\` prefix): Node gets them as its script and store.
+            let data_dir = dunce::simplified(&app.path().app_data_dir()?).to_path_buf();
+            let resource_dir = dunce::simplified(&app.path().resource_dir()?).to_path_buf();
             let resources = resource_dir.join("gateway");
             // A resource, not an executable of the bundle: in Contents/MacOS macOS gives the
             // server its own icon in the Dock.
-            let node = resource_dir.join("runtime").join("node");
-            let gateway = Arc::new(Gateway { child: Mutex::new(None) });
+            let node = resource_dir
+                .join("runtime")
+                .join(format!("node{}", std::env::consts::EXE_SUFFIX));
+            let gateway = Arc::new(Gateway {
+                child: Mutex::new(None),
+                quitting: AtomicBool::new(false),
+                log: data_dir.join(LOG_FILE),
+            });
             app.manage(gateway.clone());
             let handle = app.handle().clone();
             thread::spawn(move || {
@@ -153,6 +178,8 @@ fn main() {
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
             if let Some(gateway) = handle.try_state::<Arc<Gateway>>() {
+                gateway.quitting.store(true, Ordering::SeqCst);
+                note(&gateway, "(the app quits)");
                 stop(&gateway);
             }
         }
@@ -175,7 +202,7 @@ fn start(
     let store = data_dir.join(STORE_FILE);
     let key = master_key(&store)?;
     let server = resources.join("apps").join("gateway").join("server.js");
-    stop_left_over(data_dir, &server);
+    stop_left_over(data_dir, &server, node);
     PORT.store(choose_port(data_dir)?, Ordering::Relaxed);
 
     let log_path = data_dir.join(LOG_FILE);
@@ -187,7 +214,8 @@ fn start(
     if !node.exists() {
         return Err(format!("The bundled Node is missing ({})", node.display()));
     }
-    let mut child = Command::new(node)
+    let mut command = Command::new(node);
+    command
         .arg(&server)
         .current_dir(resources)
         .env_clear()
@@ -198,15 +226,40 @@ fn start(
         .env("VAUBAAN_LOCAL", "true")
         .env("VAUBAAN_PUBLIC_URL", origin())
         .env("VAUBAAN_STORE_PATH", &store)
-        // Read once at the start, then standard input is closed.
-        .env("VAUBAAN_MASTER_KEY_FILE", "/dev/stdin")
         .env("HOME", data_dir)
-        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::from(log.try_clone().map_err(|e| e.to_string())?))
+        .stderr(Stdio::from(log.try_clone().map_err(|e| e.to_string())?));
+    // Read once at the start, then standard input is closed.
+    #[cfg(unix)]
+    command
+        .env("VAUBAAN_MASTER_KEY_FILE", "/dev/stdin")
+        .stdin(Stdio::piped());
+    #[cfg(windows)]
+    let pipe = windows::KeyPipe::new()?;
+    #[cfg(windows)]
+    {
+        command
+            .env("VAUBAAN_MASTER_KEY_FILE", pipe.path())
+            .env("USERPROFILE", data_dir)
+            .stdin(Stdio::null());
+        for name in windows::KEPT_VARIABLES {
+            if let Some(value) = std::env::var_os(name) {
+                command.env(name, value);
+            }
+        }
+        windows::without_window(&mut command);
+    }
+    // Spawned and kept under one lock: the exit hook's `stop` either waits for the child
+    // or comes first, and then nothing is spawned.
+    let mut slot = gateway.child.lock().map_err(|_| "the gateway's handle is poisoned")?;
+    if gateway.quitting.load(Ordering::SeqCst) {
+        return Err("Vaubaan is quitting.".to_string());
+    }
+    let mut child = command
         .spawn()
         .map_err(|e| format!("Cannot start the gateway ({}): {e}", node.display()))?;
 
+    #[cfg(unix)]
     {
         let mut stdin = child.stdin.take().ok_or("the gateway has no standard input")?;
         stdin
@@ -214,15 +267,31 @@ fn start(
             .map_err(|e| format!("Cannot hand the key to the gateway: {e}"))?;
         // Dropped here: the gateway reads to the end of its input.
     }
+    #[cfg(windows)]
+    let (pipe_name, handover) = (pipe.path().to_string(), pipe.serve(child.id(), key));
     let stdout = child.stdout.take().ok_or("the gateway has no standard output")?;
     let _ = fs::write(data_dir.join(PID_FILE), child.id().to_string());
-    *gateway.child.lock().map_err(|_| "the gateway's handle is poisoned")? = Some(child);
+    *slot = Some(child);
+    drop(slot);
 
     let setup_link: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
     let seen = setup_link.clone();
     thread::spawn(move || copy_output(stdout, log, &seen));
 
-    wait_healthy(gateway, &log_path)?;
+    let healthy = wait_healthy(gateway, &log_path);
+    #[cfg(windows)]
+    {
+        // A server that stopped before opening the pipe leaves `serve` waiting; one that
+        // hangs holds it on the key it does not read.
+        if healthy.is_err() {
+            stop(gateway);
+            windows::KeyPipe::release(&pipe_name);
+        }
+        if let Ok(Err(problem)) = handover.join() {
+            return Err(problem);
+        }
+    }
+    healthy?;
     // The link is printed right before the server reports itself started.
     thread::sleep(Duration::from_millis(200));
     let link = setup_link.lock().ok().and_then(|l| l.clone());
@@ -265,7 +334,7 @@ fn is_free(port: u16) -> bool {
 /// Stops the server a previous shell started and left running (killed without its exit
 /// hook), only when its command line is this app's server.
 #[cfg(unix)]
-fn stop_left_over(data_dir: &Path, server: &Path) {
+fn stop_left_over(data_dir: &Path, server: &Path, _node: &Path) {
     let pid_path = data_dir.join(PID_FILE);
     let Some(pid) = fs::read_to_string(&pid_path)
         .ok()
@@ -296,19 +365,22 @@ fn stop_left_over(data_dir: &Path, server: &Path) {
     }
 }
 
-#[cfg(not(unix))]
-fn stop_left_over(_data_dir: &Path, _server: &Path) {}
+/// On Windows the process is recognized by its executable, the app's own Node.
+#[cfg(windows)]
+fn stop_left_over(data_dir: &Path, _server: &Path, node: &Path) {
+    windows::stop_left_over(&data_dir.join(PID_FILE), node, STOP_TIMEOUT);
+}
 
 /// The key from the credential store, or a new one when there is neither a key nor a
 /// store; a store without its key is the one case the shell refuses.
 fn master_key(store: &Path) -> Result<String, String> {
-    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT).map_err(|e| e.to_string())?;
+    let entry = keyring::Entry::new(KEY_SERVICE, KEY_ACCOUNT).map_err(|e| e.to_string())?;
     match entry.get_password() {
         Ok(key) => Ok(key),
         Err(keyring::Error::NoEntry) => {
             if fs::metadata(store).map(|m| m.len() > 0).unwrap_or(false) {
                 return Err(format!(
-                    "Your encryption key is not in the Keychain, and {} holds data sealed with it. Nothing was generated over it. Put the key back (Keychain Access, service {KEYCHAIN_SERVICE}), or move the data aside to start anew.",
+                    "Your encryption key is not in {CREDENTIAL_STORE}, and {} holds data sealed with it. Nothing was generated over it. Put the key back ({PUT_THE_KEY_BACK}), or move the data aside to start anew.",
                     store.display()
                 ));
             }
@@ -317,10 +389,10 @@ fn master_key(store: &Path) -> Result<String, String> {
             let key = base64::engine::general_purpose::STANDARD.encode(bytes);
             entry
                 .set_password(&key)
-                .map_err(|e| format!("Cannot keep the encryption key in the Keychain: {e}"))?;
+                .map_err(|e| format!("Cannot keep the encryption key in {CREDENTIAL_STORE}: {e}"))?;
             Ok(key)
         }
-        Err(e) => Err(format!("Cannot read the encryption key from the Keychain: {e}")),
+        Err(e) => Err(format!("Cannot read the encryption key from {CREDENTIAL_STORE}: {e}")),
     }
 }
 
@@ -386,23 +458,54 @@ fn healthz_ok() -> bool {
     BufReader::new(stream).read_line(&mut first).is_ok() && first.contains(" 200 ")
 }
 
-/// Stops the gateway: SIGTERM, then a kill after `STOP_TIMEOUT`.
+/// Stops the gateway: SIGTERM (Ctrl+C on Windows), then a kill after `STOP_TIMEOUT`.
+/// The log says which.
 fn stop(gateway: &Gateway) {
     let Ok(mut slot) = gateway.child.lock() else { return };
     let Some(mut child) = slot.take() else { return };
-    #[cfg(unix)]
-    unsafe {
-        libc::kill(child.id() as libc::pid_t, libc::SIGTERM);
-    }
-    let deadline = Instant::now() + STOP_TIMEOUT;
-    while Instant::now() < deadline {
-        if let Ok(Some(_)) = child.try_wait() {
-            return;
+    let mut stopped = false;
+    {
+        // Kept to the end of this block: on Windows the shell lets go of the server's
+        // console only once the server has ended (`windows::interrupt`).
+        let asked = interrupt(child.id());
+        let deadline = Instant::now() + STOP_TIMEOUT;
+        while asked.is_some() && Instant::now() < deadline {
+            if let Ok(Some(_)) = child.try_wait() {
+                stopped = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
         }
-        thread::sleep(Duration::from_millis(100));
+        if !stopped {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
     }
-    let _ = child.kill();
-    let _ = child.wait();
+    let line = if stopped {
+        "(the gateway stopped when asked)".to_string()
+    } else {
+        format!("(the gateway did not stop within {} s: killed)", STOP_TIMEOUT.as_secs())
+    };
+    note(gateway, &line);
+}
+
+/// A line of the shell's own in its log.
+fn note(gateway: &Gateway, line: &str) {
+    if let Ok(mut log) = OpenOptions::new().append(true).open(&gateway.log) {
+        let _ = writeln!(log, "{line}");
+    }
+}
+
+/// Asks the server to stop; `None` when it could not be asked. What it returns is kept
+/// until the server has ended.
+#[cfg(unix)]
+fn interrupt(pid: u32) -> Option<()> {
+    (unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) } == 0).then_some(())
+}
+
+#[cfg(windows)]
+fn interrupt(pid: u32) -> Option<windows::Attached> {
+    windows::interrupt(pid)
 }
 
 /// The bundled start page and the gateway stay in the window; any other address goes

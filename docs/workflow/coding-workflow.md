@@ -29,7 +29,8 @@ v4 documents are deleted; git and the tag `v4-final` are the archive.
   `main` (the README's badge).
   The weekly run adds the job `coverage`: the test report (lines covered per area, slowest test
   files) in the run's summary, information only.
-  `desktop.yml` builds the macOS app on macOS runners when `apps/desktop/` changes, or by hand
+  `desktop.yml` builds the macOS app on macOS runners and the Windows installer on a Windows
+  runner when `apps/desktop/` changes on `main`, or by hand on any branch
   ([desktop-app](../handbook/desktop-app.md)).
   `ci.yml` runs its checks as parallel jobs (`plan`, then `static`, `types`, `lint`, `sast`,
   `unit` in four parts, and `e2e`), so a run lasts as long as its longest job; the job `audit`
@@ -169,8 +170,11 @@ owner doing anything:
    `git push origin v<version>` publishes. A failed job is re-run; a version tag never moves.
 3. The tag's run also builds the macOS app (`desktop.yml`, called by `release.yml`) and attaches
    `Vaubaan-<version>-arm64.dmg` and `-x64.dmg` to the release once it exists, signed and notarized
-   only; without the Apple secrets they stay artifacts of the run. A failed app build never holds
-   the image's release back: run `desktop.yml` by hand, then `gh release upload`.
+   only; without the Apple secrets they stay artifacts of the run. The Windows installer
+   `Vaubaan-<version>-x64-setup.exe` is attached unsigned, for internal testing
+   ([ADR](../decisions/windows-app-is-a-per-user-nsis-installer-signed-later.md)); a failed
+   Windows build leaves the Mac's files attached. A failed app build never holds the image's
+   release back: run `desktop.yml` by hand, then `gh release upload`.
 4. Rollback: no downgrade (an older image refuses a newer database): fix forward, or start the
    previous image on the copy the upgrade left in `pre-migration/` beside the store
    (`restore.mjs <copy> --force`, handbook [store](../handbook/store.md)).

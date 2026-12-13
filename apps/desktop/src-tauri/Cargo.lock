@@ -4419,6 +4419,7 @@ name = "vaubaan-desktop"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "dunce",
  "getrandom 0.2.17",
  "keyring",
  "libc",
@@ -4427,6 +4428,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-updater",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

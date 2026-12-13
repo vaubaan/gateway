@@ -77,7 +77,7 @@ fn offer(app: &AppHandle, update: &Update) -> bool {
         message.push_str("This release fixes a security issue: install it soon.\n\n");
     }
     message.push_str(&format!(
-        "Vaubaan {} is out; this Mac runs {}.\n\n",
+        "Vaubaan {} is out; this computer runs {}.\n\n",
         update.version, update.current_version
     ));
     if let Some(notes) = update.body.as_deref().filter(|n| !n.trim().is_empty()) {
@@ -113,6 +113,9 @@ fn install(app: &AppHandle, window: &WebviewWindow, update: &Update, hooks: &Hoo
 
     show_installing(window, &update.version);
     (hooks.stop)();
+    // On Windows `install` runs the per-user NSIS installer (passive, `/UPDATE`), which
+    // relaunches the app, and ends this process without returning: the server is stopped
+    // above, as the exit hook will not run.
     match update.install(&bytes) {
         Ok(()) => {
             note(hooks, &format!("installed {}, relaunching", update.version));

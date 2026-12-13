@@ -1,6 +1,6 @@
 name: desktop
 
-# Builds the desktop app for macOS (ADR desktop-app-tauri-shell-over-the-node-standalone-server):
+# Builds the desktop app for macOS and Windows (ADR desktop-app-tauri-shell-over-the-node-standalone-server):
 # the gateway's standalone output and the official Node binary of the image's version
 # (apps/desktop/scripts/assemble.mjs), under the Tauri shell of apps/desktop/src-tauri.
 #
@@ -19,6 +19,14 @@ name: desktop
 #
 # Before the upload, the built app is opened: it must answer /healthz on 127.0.0.1:3100,
 # and stop its server when it is quit as a person quits it.
+#
+# Windows (job `windows`, ADR windows-app-is-a-per-user-nsis-installer-signed-later): one
+# per-user NSIS installer, Vaubaan-<version>-x64-setup.exe, never Authenticode-signed for
+# now: for internal testing, and the website offers no Windows download. With the updater
+# key, its .sig goes beside it: the installer is also the file an installed app updates
+# from. Before the upload the installer is run silently for the runner's user, and the
+# installed app is opened, quit, killed and opened again: its server must stop when asked
+# and a server a killed shell left running must be stopped at the next start.
 #
 # Secrets (Settings > Secrets > Actions), all or none:
 #   APPLE_CERTIFICATE           the "Developer ID Application" certificate, .p12, base64
@@ -56,6 +64,12 @@ on:
       updatable:
         description: "'true' when the update archives and their signatures were built"
         value: ${{ jobs.macos.outputs.updatable }}
+      windows:
+        description: "'true' when the Windows installer was built and passed its run"
+        value: ${{ jobs.windows.outputs.built }}
+      windows_updatable:
+        description: "'true' when the Windows installer's updater signature was built"
+        value: ${{ jobs.windows.outputs.updatable }}
     secrets:
       APPLE_CERTIFICATE: { required: false }
       APPLE_CERTIFICATE_PASSWORD: { required: false }
@@ -281,6 +295,196 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vaubaan-desktop-${{ matrix.target }}
+          path: ${{ runner.temp }}/dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: x86_64-pc-windows-msvc
+    outputs:
+      built: ${{ steps.built.outputs.built }}
+      updatable: ${{ steps.updater.outputs.updatable }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      - name: Version
+        id: version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          {
+            echo "version=$version"
+            echo "file=Vaubaan-$version-x64-setup.exe"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build the gateway
+        env:
+          VAUBAAN_DESKTOP_GOOGLE_CLIENT_SECRET: ${{ secrets.VAUBAAN_DESKTOP_GOOGLE_CLIENT_SECRET }}
+          VAUBAAN_DESKTOP_GITHUB_CLIENT_SECRET: ${{ secrets.VAUBAAN_DESKTOP_GITHUB_CLIENT_SECRET }}
+        run: npm run build --workspace @vaubaan/gateway-app
+
+      - name: Assemble the gateway and Node for Windows
+        run: node apps/desktop/scripts/assemble.mjs --target "$TARGET"
+
+      - name: Rust for Windows
+        run: rustup target add "$TARGET"
+
+      - name: Icons
+        working-directory: apps/desktop/src-tauri
+        run: npx --yes "$TAURI_CLI" icon ../icon.svg --output icons
+
+      - name: Updater key
+        id: updater
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          PUBKEY: ${{ vars.DESKTOP_UPDATER_PUBKEY }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ] || [ -z "$PUBKEY" ]; then
+            echo "updatable=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=No updater key::TAURI_SIGNING_PRIVATE_KEY or the variable DESKTOP_UPDATER_PUBKEY is not set: this app will never look for updates."
+            exit 0
+          fi
+          echo "updatable=true" >> "$GITHUB_OUTPUT"
+
+      # The configuration goes in a file: npx is a .cmd on Windows, and cmd.exe mangles a
+      # JSON argument.
+      - name: Build the installer
+        working-directory: apps/desktop/src-tauri
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          SETUP: ${{ steps.version.outputs.file }}
+          UPDATABLE: ${{ steps.updater.outputs.updatable }}
+          PUBKEY: ${{ vars.DESKTOP_UPDATER_PUBKEY }}
+          UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          UPDATER_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          config="$(jq -n --arg version "$VERSION" '{version: $version}')"
+          if [ "$UPDATABLE" = "true" ]; then
+            export TAURI_SIGNING_PRIVATE_KEY="$UPDATER_KEY" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$UPDATER_KEY_PASSWORD"
+            config="$(jq --arg pubkey "$PUBKEY" \
+              '.bundle.createUpdaterArtifacts = true | .plugins.updater.pubkey = $pubkey' <<<"$config")"
+          fi
+          printf '%s\n' "$config" > "$RUNNER_TEMP/tauri.build.json"
+          npx --yes "$TAURI_CLI" build --target "$TARGET" --bundles nsis --config "$RUNNER_TEMP/tauri.build.json"
+          mkdir -p "$RUNNER_TEMP/dist"
+          installer="$(find "target/$TARGET/release/bundle/nsis" -maxdepth 1 -name '*-setup.exe' | head -1)"
+          cp "$installer" "$RUNNER_TEMP/dist/$SETUP"
+          if [ "$UPDATABLE" = "true" ]; then cp "$installer.sig" "$RUNNER_TEMP/dist/$SETUP.sig"; fi
+          ls -l "$RUNNER_TEMP/dist"
+
+      # As a person without administrator rights would: the per-user installer, silent here,
+      # then the installed app. The checks: the server answers; the key is in the Credential
+      # Manager; closing the window stops the server when asked (the shell's log says so);
+      # a server left running by a killed shell is stopped at the next start, which takes
+      # the same port again; the second start reads the same key.
+      - name: Install, open, quit, kill and reopen the app
+        shell: pwsh
+        env:
+          SETUP: ${{ runner.temp }}\dist\${{ steps.version.outputs.file }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $log = Join-Path $env:APPDATA 'com.vaubaan.desktop\gateway.log'
+          function Wait-Health([bool]$up, [int]$seconds) {
+            for ($i = 0; $i -lt $seconds; $i++) {
+              try {
+                $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 http://127.0.0.1:3100/healthz
+                if ($up -and $r.Content -match '"status":"ok"') { return $true }
+              } catch {
+                if (-not $up) { return $true }
+              }
+              Start-Sleep -Seconds 1
+            }
+            return $false
+          }
+          # As a person closes the window. Retried: just after a start, .NET may not see the
+          # main window yet and CloseMainWindow then does nothing.
+          function Close-App($process) {
+            for ($i = 0; $i -lt 30; $i++) {
+              $process.Refresh()
+              if ($process.HasExited) { return }
+              if ($process.MainWindowHandle -ne [IntPtr]::Zero -and $process.CloseMainWindow()) { return }
+              Start-Sleep -Seconds 1
+            }
+            Fail 'The window could not be closed' 'no main window accepted the close within 30 s'
+          }
+          function Fail([string]$title, [string]$message) {
+            Write-Output "::error title=$title::$message"
+            if ($null -ne $shell) {
+              $shell.Refresh()
+              if ($shell.HasExited) { Write-Output ('the shell had exited, code 0x{0:X8}' -f $shell.ExitCode) } else { Write-Output 'the shell still runs' }
+            }
+            if (Test-Path $log) { Get-Content $log }
+            exit 1
+          }
+
+          $installer = Start-Process -FilePath $env:SETUP -ArgumentList '/S' -Wait -PassThru
+          if ($installer.ExitCode -ne 0) { Fail 'The installer failed' "exit code $($installer.ExitCode)" }
+          $dir = Join-Path $env:LOCALAPPDATA 'Vaubaan'
+          $app = Get-ChildItem $dir -Filter *.exe | Where-Object { $_.Name -notlike 'uninstall*' } | Select-Object -First 1
+          if ($null -eq $app) { Fail 'Nothing installed' "no app in $dir" }
+          Write-Output "installed $($app.FullName)"
+
+          # 1. Open: the server answers, the key is in the Credential Manager.
+          $shell = Start-Process -FilePath $app.FullName -PassThru
+          if (-not (Wait-Health $true 120)) { Fail 'The app did not start its gateway' 'no /healthz on 127.0.0.1:3100 within 120 s' }
+          Write-Output 'the gateway answers'
+          if (-not ((cmdkey /list) -match 'master-key\.com\.vaubaan\.desktop')) { Fail 'No key in the Credential Manager' 'cmdkey lists no master-key.com.vaubaan.desktop' }
+          Write-Output 'the key is in the Credential Manager'
+
+          # 2. Quit as a person does, by closing the window: the server stops when asked.
+          Close-App $shell
+          if (-not (Wait-Health $false 30)) { Fail 'The gateway outlived the app' '/healthz still answers 30 s after the window closed' }
+          $shell.WaitForExit(15000) | Out-Null
+          if (-not (Select-String -Path $log -SimpleMatch -Quiet '(the gateway stopped when asked)')) { Fail 'The gateway was killed' 'the shell did not stop its server with Ctrl+C' }
+          Write-Output 'stopped with the app, when asked'
+
+          # 3. Kill the shell: its server goes on; the next start stops it and takes the
+          #    same port, then reads the same key. The new server is told apart from the
+          #    left-over one by its process: the left-over one answers on 3100 until the
+          #    new shell stops it.
+          function App-Nodes { @(Get-Process -Name node -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir*" }) }
+          $shell = Start-Process -FilePath $app.FullName -PassThru
+          if (-not (Wait-Health $true 120)) { Fail 'The app did not start again' 'no /healthz on 127.0.0.1:3100 within 120 s' }
+          Stop-Process -Id $shell.Id -Force
+          Start-Sleep -Seconds 2
+          $leftOver = @(App-Nodes | ForEach-Object { $_.Id })
+          if ($leftOver.Count -ne 1) { Write-Output '::warning title=No left-over server::the server ended with the killed shell; the left-over check is skipped' }
+          $shell = Start-Process -FilePath $app.FullName -PassThru
+          $fresh = $false
+          for ($i = 0; $i -lt 120 -and -not $fresh; $i++) {
+            $nodes = @(App-Nodes)
+            $fresh = $nodes.Count -eq 1 -and $leftOver -notcontains $nodes[0].Id
+            if (-not $fresh) { Start-Sleep -Seconds 1 }
+          }
+          if (-not $fresh) { Fail 'The left-over server was not stopped' "app servers: $((App-Nodes | ForEach-Object { $_.Id }) -join ', '); left over: $($leftOver -join ', ')" }
+          if (-not (Wait-Health $true 120)) { Fail 'The app did not start after a kill' 'no /healthz on 127.0.0.1:3100 after the restart' }
+          $port = (Get-Content (Join-Path $env:APPDATA 'com.vaubaan.desktop\port')).Trim()
+          if ($port -ne '3100') { Fail 'The left-over server kept its port' "the new server took $port" }
+          if ($leftOver.Count -eq 1) { Write-Output 'the left-over server was stopped; one new server, on 3100' }
+          Close-App $shell
+          if (-not (Wait-Health $false 30)) { Fail 'The gateway outlived the app' '/healthz still answers 30 s after the window closed' }
+          $shell.WaitForExit(15000) | Out-Null
+          if (@(Select-String -Path $log -SimpleMatch '(the gateway stopped when asked)').Count -lt 2) { Fail 'The gateway was killed' 'the second close did not stop the server with Ctrl+C' }
+          Get-Content $log
+
+      - name: Built
+        id: built
+        run: echo "built=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vaubaan-desktop-${{ env.TARGET }}
           path: ${{ runner.temp }}/dist/
           if-no-files-found: error
           retention-days: 14

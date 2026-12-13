@@ -17,7 +17,7 @@
     "targets": ["app", "dmg"],
     "category": "DeveloperTool",
     "copyright": "Copyright the Vaubaan authors. Apache-2.0.",
-    "icon": ["icons/icon.png", "icons/icon.icns"],
+    "icon": ["icons/icon.png", "icons/icon.icns", "icons/icon.ico"],
     "resources": {
       "resources/gateway/": "gateway/",
       "resources/runtime/": "runtime/"
@@ -26,13 +26,21 @@
       "minimumSystemVersion": "12.0",
       "hardenedRuntime": true,
       "entitlements": "entitlements.plist"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
     }
   },
   "plugins": {
     "updater": {
       "pubkey": "",
       "endpoints": ["https://vaubaan.com/desktop/latest.json"],
-      "requireSignedVersion": true
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

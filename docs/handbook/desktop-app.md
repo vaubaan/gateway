@@ -5,31 +5,33 @@ tracks:
   - .github/workflows/desktop.yml
   - apps/website/src/site/desktop-update.ts
   - apps/website/src/site/desktop-download.ts
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-13
 ---
 
 # Desktop app — handbook
 
-Vaubaan as a macOS app: a Tauri shell that starts the official Node binary on the
+Vaubaan as a macOS and Windows app: a Tauri shell that starts the official Node binary on the
 gateway's standalone server in local mode and shows it in the system webview (ADR
 [desktop-app-tauri-shell-over-the-node-standalone-server](../decisions/desktop-app-tauri-shell-over-the-node-standalone-server.md),
 [local-mode-for-an-instance-on-this-computer](../decisions/local-mode-for-an-instance-on-this-computer.md)).
 Updates: ADR [desktop-app-updated-by-the-tauri-updater-from-the-github-release](../decisions/desktop-app-updated-by-the-tauri-updater-from-the-github-release.md).
+Windows: ADR [windows-app-is-a-per-user-nsis-installer-signed-later](../decisions/windows-app-is-a-per-user-nsis-installer-signed-later.md) — a per-user NSIS installer, **not Authenticode-signed yet**: for internal testing only, never offered by the website.
 Intent: [run Vaubaan on my computer](../intents/run-vaubaan-on-my-computer.md).
 
 ## Start here
 
 - [`src-tauri/src/main.rs`](../../apps/desktop/src-tauri/src/main.rs) — the whole shell: key, start, window, navigation, stop.
 - [`src-tauri/src/update.rs`](../../apps/desktop/src-tauri/src/update.rs) — the update: check, dialog, download, stop, replace, relaunch.
+- [`src-tauri/src/windows.rs`](../../apps/desktop/src-tauri/src/windows.rs) — what Windows does its own way: the key's pipe, Ctrl+C on the server's console, the left-over server found by its executable.
 - [`scripts/update-manifest.mjs`](../../apps/desktop/scripts/update-manifest.mjs) — writes a release's `latest.json` (release job `desktop-assets`).
 - [`scripts/assemble.mjs`](../../apps/desktop/scripts/assemble.mjs) — copies the standalone output and fetches Node for one target.
-- [`desktop.yml`](../../.github/workflows/desktop.yml) — the only place the app is built, signed, notarized and opened.
+- [`desktop.yml`](../../.github/workflows/desktop.yml) — the only place the app is built, signed, notarized and opened; job `windows` builds, installs and opens the Windows installer.
 
 ## Invariants
 
-- **No desktop code in the gateway**: the shell sets variables a docker run could set (`VAUBAAN_LOCAL`, `VAUBAAN_PUBLIC_URL`, `VAUBAAN_STORE_PATH`, `PORT`, `HOSTNAME=127.0.0.1`) and passes the key with `VAUBAAN_MASTER_KEY_FILE=/dev/stdin`, then closes standard input.
+- **No desktop code in the gateway**: the shell sets variables a docker run could set (`VAUBAAN_LOCAL`, `VAUBAAN_PUBLIC_URL`, `VAUBAAN_STORE_PATH`, `PORT`, `HOSTNAME=127.0.0.1`) and passes the key with `VAUBAAN_MASTER_KEY_FILE=/dev/stdin`, then closes standard input. On Windows, where there is no `/dev/stdin`, the file is a named pipe `\\.\pipe\com.vaubaan.desktop-key-<random>` the gateway reads like any key file: one client only, and the shell writes the key only when that client's process is the server it started.
 - **One Node version**: `assemble.mjs` reads it from `deploy/docker/Dockerfile` and checks the archive against nodejs.org's `SHASUMS256.txt`.
-- **The key never exists as a file**: Keychain item service `com.vaubaan.desktop`, account `master-key`. The shell makes one only when there is neither a key nor a store with data; a store without its key is a refusal shown in the window.
+- **The key never exists as a file**: Keychain item service `com.vaubaan.desktop`, account `master-key`; on Windows, the Credential Manager's generic credential `master-key.com.vaubaan.desktop`. The shell makes one only when there is neither a key nor a store with data; a store without its key is a refusal shown in the window.
 - **The setup link never reaches the log**: the shell keeps it from the gateway's output and writes a placeholder line.
 - **The webview saves no download by itself**: WKWebView drops a response with `Content-Disposition: attachment` (the key on `/welcome` and in Settings) unless the shell takes it. `on_download` saves it in `~/Downloads` under a free name and reveals it in the Finder.
 - **Only the gateway stays in the window**: any other address (a service's sign-in page, the docs) opens in the default browser (`is_inside`).
@@ -43,8 +45,9 @@ Intent: [run Vaubaan on my computer](../intents/run-vaubaan-on-my-computer.md).
 ## Traps
 
 - **The port moves only when it must**: agents' configurations hold it, so the shell tries the port of the last start (`port` in the data folder), then 3100, then the next free one up to 3199, and passes it in `VAUBAAN_PUBLIC_URL`. A port is free when nothing answers on it _and_ it binds on loopback: on macOS a bind succeeds beside a docker run published on every interface. An agent configured on the former port must take the new one from the app.
+- **A window closed while the gateway starts** must not leave a server behind: the shell spawns the server and keeps its handle under one lock, and the exit hook sets `quitting` before it stops; a start that comes after spawns nothing. The log says `(the app quits)` when the hook runs.
 - **A killed shell leaves its server running** (SIGTERM or a crash skips the exit hook): the next start reads `gateway.pid` in the data folder and stops that process, only if its command line is this app's `server.js`, before choosing a port.
-- **The crate does not compile on Linux without a macOS SDK** (`objc2-exception-helper` needs Apple's headers): the macOS job is the compiler. Run it by hand (Actions › desktop › Run workflow) before pushing a change to `main.rs`.
+- **The crate does not compile on Linux without a macOS SDK** (`objc2-exception-helper` needs Apple's headers): the macOS and Windows jobs are the compilers. Run them by hand (Actions › desktop › Run workflow, on the branch) before pushing a change to `main.rs` or `windows.rs`. A type-check without them: `cargo check --target x86_64-pc-windows-msvc` (or `aarch64-apple-darwin`) with zig as the C compiler (`CC_<target>` = `zig cc -target x86_64-windows-gnu` or `aarch64-macos`), a stub `llvm-rc`, and the icons generated as in CI; it compiles, it proves nothing at run time.
 - **argon2 ships no darwin-x64 prebuild**: on an Intel Mac npm compiles it into `build/Release/`, which `next.config.ts` traces; `assemble.mjs` fails when neither binary is in the tree.
 - **The icon is generated in CI**: `tauri icon` turns `apps/desktop/icon.svg` (the V on a rounded paper tile, Apple's 824-in-1024 grid) into `src-tauri/icons/`, which is never committed. Change the SVG, not the icons.
 - **Node is a resource, not a sidecar** (`resources/runtime/node`, not Tauri's `externalBin`): a binary in `Contents/MacOS` is taken for an app of the bundle and shows in the Dock as `node` with a terminal icon.
@@ -59,6 +62,12 @@ Intent: [run Vaubaan on my computer](../intents/run-vaubaan-on-my-computer.md).
 - **The Keychain item follows the signature**: the new app reads the key without a prompt because it carries the same Developer ID and identifier. An ad hoc signed build (no Apple secrets) asks for the Mac's password after each replacement.
 - **Replacing needs write access to the app's folder**: in `/Applications` on an administrator's account the updater writes directly; otherwise macOS asks for an administrator's password.
 - **Tauri CLI and crate move together** (`TAURI_CLI` in the workflow, `tauri` in `Cargo.lock`, same minor).
+- **Windows has no SIGTERM**: the server runs with a console of its own and no window (`CREATE_NO_WINDOW`); `stop` attaches to that console and sends Ctrl+C, which Next's SIGINT handler turns into a clean close. The event comes back to the shell too, sometimes after the server has ended: the shell's handler (`swallow`) answers Ctrl+C and Ctrl+Break as handled, or Windows' default handler ends the shell without its exit hook (seen in CI: exit code `0xC000013A`, the server outliving the app). It is registered right after each `AttachConsole` (attaching resets the handlers), and the shell stays attached until the server has ended (the guard `Attached`): an event that reaches the shell after it let go of the console finds no handler. Both were seen in CI, intermittently. Never `SetConsoleCtrlHandler(None, TRUE)` instead: every process the shell starts inherits that ignoring, and a server started with it can be stopped only by a kill. `gateway.log` ends with `(the gateway stopped when asked)` or `(… killed)`.
+- **Windows keeps a few variables of the system**: the shell clears the server's environment, but Node's network stack needs `SystemRoot` (`KEPT_VARIABLES`: `SystemRoot`, `WINDIR`, `TEMP`, `TMP`); `USERPROFILE` is the data folder, as `HOME` is.
+- **On Windows the left-over server is recognized by its executable** (the app's own `node.exe`), not its command line, which only WMI gives.
+- **The Windows installer is unsigned** (for now): SmartScreen says "Windows protected your PC" and asks for **More info › Run anyway**. Never put it on the website: the intent's SmartScreen criterion waits for the signature. The update path does not depend on it: an installed app checks the installer's updater signature (`.sig`), not Authenticode.
+- **On Windows, `update.install` does not return**: it starts the installer (`/P /UPDATE`, it relaunches the app) and ends the process, so the exit hook never runs; `update.rs` stops the server before, on every system.
+- **Windows: the uninstaller can delete the data**: its "Delete the application data" box removes `%APPDATA%\com.vaubaan.desktop` (the store); the key stays in the Credential Manager. The data folder is in the roaming profile (`%APPDATA%`), the app in `%LOCALAPPDATA%\Vaubaan`.
 
 ## Procedures
 
@@ -75,7 +84,7 @@ Intent: [run Vaubaan on my computer](../intents/run-vaubaan-on-my-computer.md).
 
 - **Installed-app client secrets**: `VAUBAAN_DESKTOP_GOOGLE_CLIENT_SECRET` and `VAUBAAN_DESKTOP_GITHUB_CLIENT_SECRET` reach `next build` in the job; without one, the app offers no such sign-in.
 - **Signing secrets**: the six `APPLE_*` secrets listed in the workflow's header, all or none. Without them the job builds an unsigned `.dmg` and warns.
-- **A release**: the tag's run attaches the signed `.dmg` files to the GitHub release (job `desktop-assets` of `release.yml`); the bundle's version is the numeric core of the gateway's (`2.0.0` for `2.0.0-alpha.31`), the file name carries the whole version.
+- **A release**: the tag's run attaches the signed `.dmg` files and the unsigned Windows installer to the GitHub release (job `desktop-assets` of `release.yml`; the installer even when the Mac's build failed, the `.dmg` files even when the Windows build failed); the bundle's version is the numeric core of the gateway's (`2.0.0` for `2.0.0-alpha.31`), the file name carries the whole version.
 - **A release, for updates**: with the updater key, the run also attaches `Vaubaan-<version>-<arch>.app.tar.gz`, its `.sig` and `latest.json`, the manifest last. Check it with `curl -sL https://vaubaan.com/desktop/latest.json | jq .version` once the site is deployed and the release job is green.
 - **Test an update** (needs a Mac and two releases built with the updater key; no agent can run it):
   1. Install version N from its release's `.dmg` (drag to `/Applications`), open it, finish the setup, connect one account, create one mission.
@@ -97,9 +106,17 @@ Intent: [run Vaubaan on my computer](../intents/run-vaubaan-on-my-computer.md).
   11. **Revoking.** On the first mission's page, revoke the key. In Claude Code, the next call says the key was revoked; the line of step 5 no longer works.
   12. **Hand back**: the notes of each step, the port of step 1, and `~/Library/Application Support/com.vaubaan.desktop/gateway.log` if anything stopped.
 - **Try a build**: download the artifact `vaubaan-desktop-<target>` of a run; an unsigned app opens with right-click › Open.
+- **Test the Windows installer** (needs a Windows 10 or 11 PC, an account without administrator rights if there is one; no agent can run it). Note at each step what differs.
+  1. From the run's artifact `vaubaan-desktop-x86_64-pc-windows-msvc`, unzip `Vaubaan-<version>-x64-setup.exe` and double-click it. SmartScreen warns (unsigned): **More info › Run anyway**. No administrator prompt (UAC) must appear; the app lands in `%LOCALAPPDATA%\Vaubaan` and in the Start menu.
+  2. The app opens on the setup with no link to copy, two screens: download the key (it lands in Downloads, shown in Explorer), then an email and a password. You land on the home.
+  3. In **Credential Manager › Windows Credentials** a generic credential `master-key.com.vaubaan.desktop` exists; `dir %APPDATA%\com.vaubaan.desktop` shows `gateway.db`, `gateway.log`, `port`, and no key file.
+  4. Connect an account (GitHub with a pasted token is enough) and create a mission.
+  5. Close the window. `curl http://127.0.0.1:3100/healthz` (or the port of `port`) no longer answers; `gateway.log` ends with `(the gateway stopped when asked)`. Reopen from the Start menu: signed in or the sign-in page, the account and the mission are there.
+  6. Optional: end `Vaubaan.exe` in Task Manager (its `node.exe` keeps running), reopen: the app starts on the same port and only one `node.exe` of the app runs.
+  7. Hand back the notes and `gateway.log`.
 
 ## Debug
 
 - **An update is not offered**: `grep updater: ~/Library/Application\ Support/com.vaubaan.desktop/gateway.log` says what the last check met; `defaults read /Applications/Vaubaan.app/Contents/Info.plist CFBundleShortVersionString` gives the version the app compares.
 - **The window says the gateway stopped**: `~/Library/Application Support/com.vaubaan.desktop/gateway.log` holds what it printed.
-- **Start over** (loses every account and mission): quit, delete that folder and the Keychain item `com.vaubaan.desktop`.
+- **Start over** (loses every account and mission): quit, delete that folder and the Keychain item `com.vaubaan.desktop`. On Windows: `%APPDATA%\com.vaubaan.desktop` and the credential `master-key.com.vaubaan.desktop` (`cmdkey /delete:master-key.com.vaubaan.desktop`).

@@ -10,6 +10,7 @@ import {
   isSecurityRelease,
   plainText,
   updateNotes,
+  windowsInstallerName,
 } from './update-manifest.mjs';
 
 const CHANGELOG = `# Changelog
@@ -112,6 +113,34 @@ describe('update manifest', () => {
       },
     });
     expect(manifest.notes).toMatch(/^Fixed:\n\n- Something\.\n\nSecurity:/);
+  });
+
+  it('names the Windows installer only when it is there with its signature', () => {
+    dir = mkdtempSync(join(tmpdir(), 'update-manifest-'));
+    const input = {
+      version: '2.0.0-alpha.32',
+      repository: 'vaubaan/gateway',
+      dir,
+      changelog: CHANGELOG,
+      advisories: [],
+      date: new Date('2026-11-28T10:00:00Z'),
+    };
+    for (const arch of ['arm64', 'x64']) {
+      writeFileSync(join(dir, archiveName(input.version, arch)), 'a');
+      writeFileSync(join(dir, `${archiveName(input.version, arch)}.sig`), `sig-${arch}`);
+    }
+    const installer = windowsInstallerName(input.version);
+    writeFileSync(join(dir, installer), 'MZ');
+    expect(Object.keys(buildManifest(input).platforms)).toEqual([
+      'darwin-aarch64',
+      'darwin-x86_64',
+    ]);
+
+    writeFileSync(join(dir, `${installer}.sig`), 'sig-windows\n');
+    expect(buildManifest(input).platforms['windows-x86_64']).toEqual({
+      signature: 'sig-windows',
+      url: 'https://github.com/vaubaan/gateway/releases/download/v2.0.0-alpha.32/Vaubaan-2.0.0-alpha.32-x64-setup.exe',
+    });
   });
 
   it('refuses a version without its changelog section', () => {

@@ -14,7 +14,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { checksumOf, nodeVersionOf, replaceLinks } from './assemble.mjs';
+import { TARGETS, checksumOf, nodeArchiveOf, nodeVersionOf, replaceLinks } from './assemble.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
@@ -30,6 +30,19 @@ describe('assemble', () => {
     const shasums = `${'b'.repeat(64)}  node-v26.13.1-linux-x64.tar.gz\n${sum}  node-v26.13.1-darwin-arm64.tar.gz\n`;
     expect(checksumOf(shasums, 'node-v26.13.1-darwin-arm64.tar.gz')).toBe(sum);
     expect(() => checksumOf(shasums, 'node-v26.13.1-darwin-x64.tar.gz')).toThrow(/lists no/);
+  });
+
+  it('takes bin/node from the .tar.gz on macOS, node.exe from the .zip on Windows', () => {
+    expect(nodeArchiveOf('26.13.1', TARGETS['aarch64-apple-darwin'])).toEqual({
+      archive: 'node-v26.13.1-darwin-arm64.tar.gz',
+      member: 'node-v26.13.1-darwin-arm64/bin/node',
+      binary: 'node',
+    });
+    expect(nodeArchiveOf('26.13.1', TARGETS['x86_64-pc-windows-msvc'])).toEqual({
+      archive: 'node-v26.13.1-win-x64.zip',
+      member: 'node-v26.13.1-win-x64/node.exe',
+      binary: 'node.exe',
+    });
   });
 
   it('leaves no link in the tree: an alias of an external package re-exports it, any other link is copied', () => {
