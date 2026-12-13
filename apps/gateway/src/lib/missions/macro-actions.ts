@@ -24,7 +24,25 @@ import {
 import type { Gate, MacroAction, RiskId } from '@vaubaan/shared';
 
 import { isResolvable, type HeldLabel } from './catalog-view';
-import type { CatalogRisk, IssuanceAccount, IssuanceResource, LeftOutEntry } from './model';
+import type { CatalogRisk, IssuanceResource } from './model';
+
+/**
+ * What the macro-actions are expanded against: an account's catalog, the risks one may grant
+ * on it, and its macro-actions (B6: a label's rights are prefilled from them).
+ */
+export interface MacroActionAccount {
+  readonly risks: readonly CatalogRisk[];
+  readonly authority: readonly RiskId[];
+  readonly label_on_call: boolean;
+  readonly macro_actions: readonly MacroAction[];
+}
+
+/** A risk a trust level would have written that the expansion leaves out, and why. */
+export interface LeftOutEntry {
+  readonly risk_id: RiskId;
+  readonly reason: 'outside-authority' | 'unresolvable-label' | 'trust-level';
+  readonly env: string | null;
+}
 
 /** The trust level of each ticked macro-action of one account, by macro-action id. */
 export type MacroActionTrustLevels = Readonly<Record<string, TrustLevel>>;
@@ -32,7 +50,7 @@ export type MacroActionTrustLevels = Readonly<Record<string, TrustLevel>>;
 /**
  * The catalog's macro-actions, then "Anything else" with the catalog's
  * fallback entries: the policy engine's `macroActionsOf`, which the public
- * site lists too. What `IssuanceAccount.macro_actions` carries.
+ * site lists too. What `MacroActionAccount.macro_actions` carries.
  */
 export { macroActionsOf } from '@vaubaan/policy-engine';
 
@@ -50,7 +68,7 @@ export interface MacroActionExpansion {
  * out; for a macro-action offered for one label ("Draft to partners"), that label's only.
  */
 export function rowsOf(
-  account: Pick<IssuanceAccount, 'risks'>,
+  account: Pick<MacroActionAccount, 'risks'>,
   action: Pick<MacroAction, 'entries' | 'qualifier'>,
 ): CatalogRisk[] {
   const ids = new Set(action.entries.map((entry) => entry.risk_id));
@@ -76,7 +94,7 @@ function candidateOf(
 }
 
 export function expandMacroAction(
-  account: Pick<IssuanceAccount, 'risks' | 'authority' | 'label_on_call'>,
+  account: Pick<MacroActionAccount, 'risks' | 'authority' | 'label_on_call'>,
   action: MacroAction,
   trustLevel: TrustLevel,
   resources: readonly Pick<IssuanceResource, 'env'>[],
@@ -99,7 +117,7 @@ export function expandMacroAction(
 }
 
 type TrustLevelsAccount = Pick<
-  IssuanceAccount,
+  MacroActionAccount,
   'risks' | 'authority' | 'label_on_call' | 'macro_actions'
 >;
 
@@ -149,7 +167,7 @@ export function linesOfTrustLevels(
 
 /** The macro-action a catalog row belongs to, or `undefined` (a deprecated entry). */
 export function macroActionOfRisk(
-  account: Pick<IssuanceAccount, 'macro_actions'>,
+  account: Pick<MacroActionAccount, 'macro_actions'>,
   risk: Pick<CatalogRisk, 'base_id'>,
 ): MacroAction | undefined {
   return account.macro_actions.find((action) =>
@@ -164,7 +182,7 @@ export function macroActionOfRisk(
  * `null` for a risk in no macro-action.
  */
 export function defaultLineOf(
-  account: Pick<IssuanceAccount, 'macro_actions'>,
+  account: Pick<MacroActionAccount, 'macro_actions'>,
   trustLevels: MacroActionTrustLevels,
   risk: Pick<CatalogRisk, 'base_id' | 'risk_id' | 'vector' | 'rate_ceiling_per_minute'>,
 ): {
@@ -187,7 +205,7 @@ export function defaultLineOf(
  * else is dropped (`unknownMacroActions` names it).
  */
 export function knownTrustLevels(
-  account: Pick<IssuanceAccount, 'macro_actions'>,
+  account: Pick<MacroActionAccount, 'macro_actions'>,
   raw: Readonly<Record<string, unknown>> | undefined,
 ): MacroActionTrustLevels {
   const ids = new Set(account.macro_actions.map((action) => action.id));
@@ -196,7 +214,7 @@ export function knownTrustLevels(
 
 /** The ids a draft gives a trust level that are not macro-actions of this account. */
 export function unknownMacroActions(
-  account: Pick<IssuanceAccount, 'macro_actions'>,
+  account: Pick<MacroActionAccount, 'macro_actions'>,
   raw: Readonly<Record<string, unknown>> | undefined,
 ): string[] {
   const ids = new Set(account.macro_actions.map((action) => action.id));

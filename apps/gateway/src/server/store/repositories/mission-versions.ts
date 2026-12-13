@@ -10,7 +10,6 @@
  * one. Versions are never updated, and deleted only with their mission (triggers of
  * 0039): the audit's retention never reaches them.
  */
-import { HELD_LABEL } from './missions/rows.ts';
 import type { MissionChangedEventDetails } from '@vaubaan/shared';
 
 import { InvariantError } from '../errors.ts';
@@ -19,10 +18,7 @@ import {
   MISSION_VERSION_CAUSES,
   sameConfig,
   versionChanges,
-  type MissionVersionAccount,
   type MissionVersionConfig,
-  type MissionVersionLine,
-  type MissionVersionSet,
 } from '../../../lib/missions/versions.ts';
 import type {
   Iso,
@@ -86,19 +82,28 @@ function authorOf(row: VersionRow): MissionVersionAuthor {
   return { kind };
 }
 
-/** `config_json` as written by `recordSync` or migrations 0039 and 0044; its shape is checked at the top. */
+/**
+ * `config_json` as written by `recordSync`. A configuration written before labels carried
+ * the rights (its accounts list holdings) is read with no label picked: those versions only
+ * stay listed until the reset before the release (throwaway migrations, 2026-12-13).
+ */
 function configOf(json: string): MissionVersionConfig {
   const value = parseJsonObject(json, 'mission_versions.config_json');
-  if (
-    value === null ||
-    typeof value.name !== 'string' ||
-    !Array.isArray(value.accounts) ||
-    !Array.isArray(value.policy) ||
-    typeof value.period !== 'object'
-  ) {
+  if (value === null || typeof value.name !== 'string' || !Array.isArray(value.accounts)) {
     throw new InvariantError('mission_versions.config_json: not a configuration');
   }
-  return value as unknown as MissionVersionConfig;
+  const accounts = (value.accounts as unknown[]).map((raw) => {
+    const account = raw as { account_id?: unknown; label_ids?: unknown };
+    return {
+      account_id: String(account.account_id),
+      label_ids: Array.isArray(account.label_ids) ? account.label_ids.map(String) : [],
+    };
+  });
+  return {
+    name: value.name,
+    expires_at: typeof value.expires_at === 'string' ? value.expires_at : null,
+    accounts,
+  };
 }
 
 function toRecord(row: VersionRow): MissionVersionRecord {
@@ -140,44 +145,14 @@ export function createMissionVersionsRepo(ctx: RepoContext): MissionVersionsRepo
 
 export function createVersionPrimitives(ctx: RepoContext): VersionPrimitives {
   const { db } = ctx;
-  const missionOf = db.prepare<
-    [string],
-    { name: string; expires_at: string | null; period_seconds: number | null }
-  >('SELECT name, expires_at, period_seconds FROM missions WHERE id = ?');
+  const missionOf = db.prepare<[string], { name: string; expires_at: string | null }>(
+    'SELECT name, expires_at FROM missions WHERE id = ?',
+  );
   const accountsOf = db.prepare<[string], { account_id: string }>(
     'SELECT account_id FROM mission_accounts WHERE mission_id = ? ORDER BY account_id',
   );
-  const setsOf = db.prepare<
-    [string],
-    {
-      id: string;
-      account_id: string;
-      position: number;
-      label: string | null;
-      trust_levels_json: string | null;
-    }
-  >(
-    `SELECT h.id, h.account_id, h.position, ${HELD_LABEL} AS label, h.trust_levels_json
-     FROM mission_holdings h LEFT JOIN account_labels l ON l.id = h.label_id
-     WHERE h.mission_id = ? ORDER BY h.account_id, h.position, h.id`,
-  );
-  const resourcesOf = db.prepare<[string], { resource_id: string; holding_id: string }>(
-    `SELECT resource_id, holding_id FROM mission_resources
-     WHERE mission_id = ? ORDER BY resource_id`,
-  );
-  const policyOf = db.prepare<
-    [string],
-    {
-      holding_id: string;
-      risk_id: string;
-      quota: number;
-      rate_limit: number;
-      rate_window_seconds: number;
-      gate: string;
-    }
-  >(
-    `SELECT holding_id, risk_id, quota, rate_limit, rate_window_seconds, gate
-     FROM mission_policy WHERE mission_id = ? ORDER BY holding_id, risk_id`,
+  const picksOf = db.prepare<[string], { account_id: string; label_id: string }>(
+    'SELECT account_id, label_id FROM mission_labels WHERE mission_id = ? ORDER BY label_id',
   );
   const latest = db.prepare<[string], { number: number; config_json: string }>(
     `SELECT number, config_json FROM mission_versions
@@ -202,44 +177,14 @@ export function createVersionPrimitives(ctx: RepoContext): VersionPrimitives {
   function configNow(missionId: string): MissionVersionConfig | null {
     const mission = missionOf.get(missionId);
     if (!mission) return null;
-    const ids = new Map<string, string[]>();
-    for (const r of resourcesOf.all(missionId)) {
-      const list = ids.get(r.holding_id) ?? [];
-      list.push(r.resource_id);
-      ids.set(r.holding_id, list);
-    }
-    const sets = setsOf.all(missionId);
-    const accounts = accountsOf.all(missionId).map((c): MissionVersionAccount => ({
-      account_id: c.account_id,
-      holdings: sets
-        .filter((set) => set.account_id === c.account_id)
-        .map((set): MissionVersionSet => ({
-          id: set.id,
-          position: set.position,
-          label: set.label,
-          resource_ids: ids.get(set.id) ?? [],
-          trust_levels:
-            set.trust_levels_json === null
-              ? {}
-              : (JSON.parse(set.trust_levels_json) as Record<string, string>),
-        })),
-    }));
-    const policy = policyOf.all(missionId).map((p): MissionVersionLine => ({
-      holding_id: p.holding_id,
-      risk_id: p.risk_id,
-      quota: p.quota,
-      rate_limit: { max: p.rate_limit, window_seconds: p.rate_window_seconds },
-      gate: parseEnum(GATES, p.gate, 'mission_policy.gate'),
-    }));
+    const picks = picksOf.all(missionId);
     return {
       name: mission.name,
       expires_at: mission.expires_at,
-      period:
-        mission.period_seconds === null
-          ? { kind: 'one-off' }
-          : { kind: 'recurring', length_seconds: mission.period_seconds },
-      accounts,
-      policy,
+      accounts: accountsOf.all(missionId).map((c) => ({
+        account_id: c.account_id,
+        label_ids: picks.filter((p) => p.account_id === c.account_id).map((p) => p.label_id),
+      })),
     };
   }
 

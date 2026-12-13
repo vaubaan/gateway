@@ -1,941 +1,42 @@
 /**
- * The issuance decision, as a pure function: a draft, checked against the accounts the
- * creator holds authority on, yields a preview — what passes, what exceeds the
- * authority, what cannot resolve, and whether the draft can be issued as written.
+ * The issuance decision, as a pure function: a draft — a name, an optional end, the accounts
+ * and the labels picked on each — checked against the accounts the creator may issue on,
+ * yields a preview: what the mission reaches, with which rights, and whether it can be issued
+ * as written (ADR each-label-carries-its-rights-a-mission-picks-labels).
  *
- * `MissionService.preview()` and `issue()` call it with the context read from
- * the store; the creation form calls it with the context the page was
- * rendered with, for instant feedback. `issue()` always recomputes it
- * server-side: the browser's copy decides nothing.
- *
- * Spec §3.1 (monotonicity, enumeration, partition per account, resource
- * selection), §3.2 (mandatory budget, macro-actions and trust levels), §0 "Resource" (env-qualified
- * ids resolve against the selected resources). Browser-safe: no IO.
+ * The mission service calls it with the context read from the store; the creation form calls
+ * it with the context the page was rendered with, for instant feedback. Issuing always
+ * recomputes it server-side: the browser's copy decides nothing. Browser-safe: no IO.
  */
-import {
-  budgetIssues,
-  exceedsRateCeiling,
-  ROW_WORDS,
-  type BudgetField,
-} from '@vaubaan/policy-engine';
-import type { Gate, MissionPolicyEntry, RateLimit, RiskId } from '@vaubaan/shared';
-import { GATES } from '@vaubaan/shared/domain';
-
-// The file, not the barrel: `catalog-authority.ts` is pure and browser-safe, the barrel is not.
-import { uncoveredRisks } from '../authority/catalog-authority';
-import { isUnlabelled, ruleRefusal, ruleSentence } from '../labels/labels';
-import { reachedBy, UNLABELLED_HELD } from './held-reach';
-import { isResolvable, type HeldLabel } from './catalog-view';
-import { EVERYTHING_I_HOLD, everythingIHold, expansionDigest } from './everything-i-hold';
-import { splitByGroup, type NormalSet, type ResourceResolution } from './holding-split';
-import {
-  knownTrustLevels,
-  prefillOfTrustLevels,
-  unknownMacroActions,
-  type MacroActionTrustLevels,
-} from './macro-actions';
 import type {
-  CatalogRisk,
   AccountPreview,
   DraftAccount,
-  DraftPeriod,
-  DraftPolicyEntry,
-  DraftHolding,
-  DraftResources,
   IssuanceAccount,
   IssuanceLabel,
-  IssuanceResource,
-  LeftOutEntry,
   MissionDraft,
   MissionPreview,
   PreviewIssue,
   PreviewNotice,
   ResolvedDraftAccount,
-  HoldingPreview,
-  UnresolvableEntry,
 } from './model';
-import { draftSetsOf } from './model';
 import { summarize } from './summary';
 
 export const MISSION_NAME_MAX_LENGTH = 120;
-/** Shortest recurring period: one minute. */
-export const MIN_PERIOD_SECONDS = 60;
-export const MAX_PERIOD_SECONDS = 366 * 24 * 3600;
 
 export interface PreviewContext {
-  /** Accounts the creator holds a non-empty authority on. */
+  /** Accounts the creator may issue a mission on. */
   readonly accounts: readonly IssuanceAccount[];
   readonly now: Date;
 }
 
-/** The creator's wording of each field `budgetIssues` can reject. */
-const BUDGET_PROBLEMS: Readonly<Record<BudgetField, string>> = {
-  quota: 'quota must be a whole number of at least 1',
-  rate_limit: 'rate limit must be a whole number of at least 1',
-  'rate_limit.max': 'rate limit must be a whole number of at least 1',
-  'rate_limit.window_seconds': 'rate window must be a whole number of seconds, at least 1',
-  gate: `gate must be one of ${GATES.join(', ')}`,
-};
-
-/**
- * Why a budget is not acceptable, or `null`. The rule itself — a positive
- * integer quota, a positive integer rate over a positive integer window, a
- * gate of the closed set (spec §3.2) — is `budgetIssues` of
- * `@vaubaan/policy-engine`, the same function the plugin SDK's catalog loader
- * applies to a macro-action's base budget. Issuance adds the catalog's rate ceiling.
- */
-export function budgetProblem(
-  entry: { quota: number; rate_limit: RateLimit; gate: Gate },
-  risk: Pick<CatalogRisk, 'rate_ceiling_per_minute'>,
-): string | null {
-  const [first] = budgetIssues(entry);
-  if (first) return BUDGET_PROBLEMS[first.field];
-  const ceiling = risk.rate_ceiling_per_minute;
-  if (exceedsRateCeiling(entry.rate_limit, ceiling)) {
-    return `rate limit exceeds the catalog ceiling of ${ceiling} per minute`;
-  }
-  return null;
-}
-
-/**
- * What a draft line leaves out, filled in: the prefill's line for that id,
- * else the risk's macro-action at its trust level.
- */
-type LineDefaults = Omit<MissionPolicyEntry, 'risk_id'> | null;
-
-/** The explicit entry a draft line resolves to, or `null` when its budget is missing. */
-function resolveEntry(line: DraftPolicyEntry, defaults: LineDefaults): MissionPolicyEntry | null {
-  const quota = line.quota ?? defaults?.quota;
-  const rateLimit = line.rate_limit ?? defaults?.rate_limit;
-  if (quota === undefined || rateLimit === undefined) return null;
-  return {
-    risk_id: line.risk_id,
-    quota,
-    rate_limit: { max: rateLimit.max, window_seconds: rateLimit.window_seconds },
-    gate: line.gate ?? defaults?.gate ?? 'auto',
-  };
-}
-
-/**
- * What "all resources" means: not hidden by the owner, still returned by
- * discovery, and not one of the instance's own (never reachable by a mission).
- */
-export function defaultResources(account: Pick<IssuanceAccount, 'resources'>): IssuanceResource[] {
-  return account.resources.filter((r) => !r.hidden && !r.stale && !r.self);
-}
-
-/** The resources "all" enters into a mission, what a form preselects: `defaultResources`. */
-export function enterableResources(
-  account: Pick<IssuanceAccount, 'resources'>,
-): IssuanceResource[] {
-  return defaultResources(account);
-}
-
-/** The "M" of "N of M resources": the default set plus hidden resources picked on purpose. */
-function resourcesTotal(
-  account: Pick<IssuanceAccount, 'resources'>,
-  selected: readonly IssuanceResource[],
-): number {
-  return defaultResources(account).length + selected.filter((r) => r.hidden).length;
-}
-
-/**
- * The resources one set asks for. A set taking "the rest" (`all`, `account`) gets
- * every resource of `defaultResources` no other set of the account selects
- * (`elsewhere`); with one set, nothing is elsewhere.
- */
-function resolveResources(
-  account: IssuanceAccount,
-  wanted: DraftResources,
-  where: Where,
-  elsewhere: ReadonlySet<string> = new Set(),
-  labelled = false,
-): ResourceResolution {
-  if (wanted.scope === 'all') {
-    return {
-      selected: defaultResources(account).filter((r) => !elsewhere.has(r.id)),
-      issues: [],
-    };
-  }
-
-  const byId = new Map(account.resources.map((r) => [r.id, r]));
-  const byRef = new Map(account.resources.map((r) => [r.ref, r]));
-  const selected = new Map<string, IssuanceResource>();
-  const foreign: string[] = [];
-  for (const id of wanted.resource_ids ?? []) {
-    const found = byId.get(id);
-    if (found) selected.set(found.id, found);
-    else foreign.push(id);
-  }
-  for (const ref of wanted.resource_refs ?? []) {
-    const found = byRef.get(ref);
-    if (found) selected.set(found.id, found);
-    else foreign.push(ref);
-  }
-  const issues: PreviewIssue[] = [];
-  if (foreign.length > 0) {
-    issues.push({
-      code: 'resource-not-in-account',
-      message: `${foreign.length === 1 ? 'Resource' : 'Resources'} ${foreign.join(', ')} ${
-        foreign.length === 1 ? 'does' : 'do'
-      } not belong to account "${account.display_name}".`,
-      resource_refs: foreign,
-      ...where,
-    });
-  }
-  const stale = [...selected.values()].filter((r) => r.stale);
-  if (stale.length > 0) {
-    issues.push({
-      code: 'resource-stale',
-      message: `No longer found on "${account.display_name}" at the service: ${stale
-        .map((r) => r.ref)
-        .join(', ')}. Refresh the account's resources or leave ${
-        stale.length === 1 ? 'it' : 'them'
-      } out.`,
-      resource_refs: stale.map((r) => r.ref),
-      ...where,
-    });
-    for (const r of stale) selected.delete(r.id);
-  }
-  // One of the instance's own resources (SEC 2026-10-15 H1): refused whoever
-  // selects it, the creator's authority on the account notwithstanding.
-  const self = [...selected.values()].filter((r) => r.self);
-  if (self.length > 0) {
-    issues.push({
-      code: 'resource-self',
-      message: `${self.map((r) => r.ref).join(', ')} on "${account.display_name}" ${
-        self.length === 1 ? 'hosts' : 'host'
-      } this instance: never reachable by a mission. Leave ${
-        self.length === 1 ? 'it' : 'them'
-      } out.`,
-      resource_refs: self.map((r) => r.ref),
-      ...where,
-    });
-    for (const r of self) selected.delete(r.id);
-  }
-  const nothing = foreign.length === 0 && stale.length === 0 && self.length === 0;
-  // A holding that holds a label may name no item.
-  if (selected.size === 0 && nothing && !labelled) {
-    issues.push({
-      code: 'no-resource-selected',
-      message: `Account "${account.display_name}" has no resource selected: the mission could touch nothing on it.`,
-      ...where,
-    });
-  }
-  // Keep the account's own order, so the persisted list is stable.
-  return { selected: account.resources.filter((r) => selected.has(r.id)), issues };
-}
-
-interface AccountOutcome {
-  readonly preview: AccountPreview;
-  readonly issues: PreviewIssue[];
-  /** Non-blocking: what the creator should know about a selection that passes. */
-  readonly notices: PreviewNotice[];
-}
-
-/** Where an issue or a notice points: the draft line and the account it resolved to. */
-interface Where {
-  readonly account_index: number;
-  readonly account_id: string;
-  /** The holding of the account, when the account has several. */
-  readonly holding_index?: number;
-}
-
-function list(ids: readonly string[]): string {
-  return ids.join(', ');
-}
-
-/**
- * What writes an account's policy when the draft gives no explicit lines:
- * `everything-i-hold`, or the trust levels of its macro-actions.
- */
-interface Prefill {
-  /** Set when the draft names `everything-i-hold`. */
-  readonly everything: boolean;
-  /** The lines it writes on this account, explicit ids only. */
-  readonly lines: readonly MissionPolicyEntry[];
-  /** What it left out, reported when it writes the policy. */
-  readonly left_out: readonly LeftOutEntry[];
-  /** The trust levels of the draft that name a macro-action here. */
-  readonly trustLevels: MacroActionTrustLevels;
-  readonly issues: PreviewIssue[];
-}
-
-/** The prefill a draft names on an account, against the selected resources. */
-function resolvePrefill(
-  account: IssuanceAccount,
-  draft: DraftHolding,
-  selected: readonly IssuanceResource[],
-  held: HeldLabel | null,
-  where: Where,
-): Prefill {
-  const trustLevels = knownTrustLevels(account, draft.trust_levels);
-  const issues: PreviewIssue[] = [];
-  // The built-in `everything-i-hold` is computed here, against this selection (ADR
-  // preset-everything-i-hold-expands-explicitly).
-  if (draft.everything_i_hold === true) {
-    const lines = everythingIHold(account, selected, held).entries;
-    return { everything: true, lines, left_out: [], trustLevels, issues };
-  }
-  // Trust levels naming nothing here: dropped beside explicit lines (they then only
-  // redraw the form), refused when they are what writes the policy.
-  const unknown = unknownMacroActions(account, draft.trust_levels);
-  if ((draft.policy ?? []).length === 0 && unknown.length > 0) {
-    issues.push({
-      code: 'unknown-macro-action',
-      message: `Not ${unknown.length === 1 ? 'a macro-action' : 'macro-actions'} of ${account.service_label}: ${list(unknown)} (known: ${list(
-        account.macro_actions.map((action) => action.id),
-      )}).`,
-      ...where,
-    });
-  }
-  const written = prefillOfTrustLevels(account, trustLevels, selected, held);
-  const lines = written.lines.map(({ risk_id, quota, rate_limit, gate }): MissionPolicyEntry => ({
-    risk_id,
-    quota,
-    rate_limit,
-    gate,
-  }));
-  return { everything: false, lines, left_out: written.left_out, trustLevels, issues };
-}
-
-/** Where each line of an account's policy ends up. */
-interface LineBuckets {
-  /** Accepted, inside the authority, resolvable, with a valid resolved budget. */
-  readonly passes: MissionPolicyEntry[];
-  readonly exceeds: RiskId[];
-  readonly unknown: RiskId[];
-  readonly unresolvable: UnresolvableEntry[];
-  readonly missingBudget: RiskId[];
-  readonly duplicates: RiskId[];
-  /** What the prefill left out when it writes the policy. */
-  readonly leftOut: LeftOutEntry[];
-  readonly invalid: { risk_id: RiskId; problem: string }[];
-}
-
-interface ClassifyInput {
-  readonly account: IssuanceAccount;
-  readonly selected: readonly IssuanceResource[];
-  /** The label the holding holds, as resolvability reads it. */
-  readonly held: HeldLabel | null;
-  /** The prefill writes the policy: what the creator does not hold or cannot resolve is left out. */
-  readonly prefillOnly: boolean;
-  /** The budget and gate a line that gives none takes. */
-  readonly defaultsOf: (risk: CatalogRisk) => LineDefaults;
-}
-
-/**
- * Sorts each line into exactly one bucket, first reason wins: duplicate,
- * unknown to the catalog, outside the authority, unresolvable environment,
- * no budget, invalid budget — otherwise it passes.
- */
-function classifyLines(lines: readonly DraftPolicyEntry[], input: ClassifyInput): LineBuckets {
-  const { account, selected, held, prefillOnly, defaultsOf } = input;
-  const catalog = new Map(account.risks.map((r) => [r.risk_id, r]));
-  // Monotonicity (spec §3.1): the lines the creator's authority does not cover.
-  const outside = new Set(
-    uncoveredRisks(
-      { riskIds: account.authority },
-      lines.map((line) => line.risk_id),
-    ),
-  );
-  const seen = new Set<RiskId>();
-  const buckets: LineBuckets = {
-    passes: [],
-    exceeds: [],
-    unknown: [],
-    unresolvable: [],
-    missingBudget: [],
-    duplicates: [],
-    leftOut: [],
-    invalid: [],
-  };
-
-  for (const line of lines) {
-    if (seen.has(line.risk_id)) {
-      buckets.duplicates.push(line.risk_id);
-      continue;
-    }
-    seen.add(line.risk_id);
-    const risk = catalog.get(line.risk_id);
-    if (!risk) {
-      buckets.unknown.push(line.risk_id);
-      continue;
-    }
-    if (outside.has(line.risk_id)) {
-      if (prefillOnly) {
-        buckets.leftOut.push({ risk_id: line.risk_id, reason: 'outside-authority', env: risk.env });
-      } else buckets.exceeds.push(line.risk_id);
-      continue;
-    }
-    if (!isResolvable(risk, account, selected, held)) {
-      if (prefillOnly) {
-        buckets.leftOut.push({
-          risk_id: line.risk_id,
-          reason: 'unresolvable-label',
-          env: risk.env,
-        });
-      } else buckets.unresolvable.push({ risk_id: line.risk_id, env: risk.env ?? '' });
-      continue;
-    }
-    const entry = resolveEntry(line, defaultsOf(risk));
-    if (!entry) {
-      buckets.missingBudget.push(line.risk_id);
-      continue;
-    }
-    const problem = budgetProblem(entry, risk);
-    if (problem) {
-      buckets.invalid.push({ risk_id: line.risk_id, problem });
-      continue;
-    }
-    buckets.passes.push(entry);
-  }
-  return buckets;
-}
-
-/** One issue per non-empty refusing bucket, in a fixed order. */
-function issuesOf(
-  buckets: LineBuckets,
-  account: Pick<IssuanceAccount, 'display_name' | 'service_label'>,
-  where: Where,
-): PreviewIssue[] {
-  const { unknown, duplicates, exceeds, unresolvable, missingBudget, invalid } = buckets;
-  const name = account.display_name;
-  const issues: PreviewIssue[] = [];
-  if (unknown.length > 0) {
-    issues.push({
-      code: 'unknown-risk',
-      message: `Not ${unknown.length === 1 ? 'a risk' : 'risks'} of the ${account.service_label} catalog: ${list(unknown)}. A mission policy is an explicit enumeration of catalog ids.`,
-      risk_ids: unknown,
-      ...where,
-    });
-  }
-  if (duplicates.length > 0) {
-    issues.push({
-      code: 'duplicate-risk',
-      message: `Listed more than once on "${name}": ${list(duplicates)}.`,
-      risk_ids: duplicates,
-      ...where,
-    });
-  }
-  if (exceeds.length > 0) {
-    issues.push({
-      code: 'exceeds-authority',
-      message: `Outside your authority on "${name}": ${list(exceeds)}.`,
-      risk_ids: exceeds,
-      ...where,
-    });
-  }
-  if (unresolvable.length > 0) {
-    const envs = [...new Set(unresolvable.map((u) => u.env))];
-    issues.push({
-      code: 'unresolvable-label',
-      message: `Nothing "${name}" holds carries ${list(
-        envs.map((e) => `"${e}"`),
-      )}, so these entries could never be touched: ${list(unresolvable.map((u) => u.risk_id))}.`,
-      risk_ids: unresolvable.map((u) => u.risk_id),
-      ...where,
-    });
-  }
-  if (missingBudget.length > 0) {
-    issues.push({
-      code: 'missing-budget',
-      message: `No budget for ${list(missingBudget)} on "${name}": an accepted risk needs a quota and a rate limit (no infinite budget).`,
-      risk_ids: missingBudget,
-      ...where,
-    });
-  }
-  for (const bad of invalid) {
-    issues.push({
-      code: 'invalid-budget',
-      message: `${bad.risk_id}: ${bad.problem}.`,
-      risk_ids: [bad.risk_id],
-      ...where,
-    });
-  }
-  return issues;
-}
-
-/**
- * What no issue tells the creator: a selected item on which no label-qualified risk can
- * ever be touched. At call time such a risk refuses (`risk-not-accepted`) on an item with
- * no service label, or one the risk is not acceptable in, whatever the mission accepts.
- * Nothing to say when the plugin reads the label on the call, or no risk is qualified.
- * The sentence names an item by its display name; its ref is in `resource_refs`.
- */
-export function serviceLabelNotices(
-  account: Pick<IssuanceAccount, 'risks' | 'label_on_call' | 'display_name' | 'service_label'>,
-  selected: readonly (Pick<IssuanceResource, 'ref' | 'env'> &
-    Partial<Pick<IssuanceResource, 'display_name'>>)[],
-  passes: readonly Pick<MissionPolicyEntry, 'risk_id'>[],
-  where: Where,
-): PreviewNotice[] {
-  if (account.label_on_call) return [];
-  const envScoped = account.risks.filter((r) => r.env !== null);
-  if (envScoped.length === 0) return [];
-  const envs = [...new Set(envScoped.flatMap((r) => (r.env === null ? [] : [r.env])))];
-  const scopedIds = new Set(envScoped.map((r) => r.risk_id));
-  const accepted = passes.map((p) => p.risk_id).filter((id) => scopedIds.has(id));
-  const name = account.display_name;
-  const consequence = `${account.service_label} risks that depend on a label of the service (${list(envs)}) can never be touched there: a call that touches one is refused (risk-not-accepted), whatever the mission accepts${
-    accepted.length > 0 ? ` — including ${list(accepted)}` : ''
-  }. Only the service gives those labels.`;
-
-  const notices: PreviewNotice[] = [];
-  const called = (r: (typeof selected)[number]): string => r.display_name || r.ref;
-  const unlabelled = selected.filter((r) => r.env === null);
-  if (unlabelled.length > 0) {
-    notices.push({
-      code: 'resource-without-service-label',
-      message: `No label of the service on ${list(unlabelled.map(called))} ("${name}"). ${consequence}`,
-      resource_refs: unlabelled.map((r) => r.ref),
-      risk_ids: accepted,
-      ...where,
-    });
-  }
-  const foreign = selected.filter((r) => r.env !== null && !envs.includes(r.env));
-  if (foreign.length > 0) {
-    notices.push({
-      code: 'resource-label-not-in-catalog',
-      message: `${list(foreign.map((r) => `${called(r)} (labelled "${r.env}")`))} on "${name}": no ${account.service_label} risk is acceptable there. ${consequence}`,
-      resource_refs: foreign.map((r) => r.ref),
-      risk_ids: accepted,
-      ...where,
-    });
-  }
-  return notices;
-}
-
-/**
- * Lines of a policy checked exactly as issuance checks the explicit lines of a draft on
- * one account (`classifyLines`, then `issuesOf`): known to the catalog, inside the
- * creator's authority now, resolvable on the selected resources, with a budget that
- * `budgetProblem` accepts. A change of a mission's limits after issuance
- * (`MissionService.setLimits`) is judged by this and nothing else, so that whatever caps
- * a creation caps the change. Each line names its own quota, rate and gate.
- */
-export function checkPolicyLines(
-  account: IssuanceAccount,
-  selected: readonly IssuanceResource[],
-  lines: readonly MissionPolicyEntry[],
-  index = 0,
-  held: HeldLabel | null = null,
-): { readonly passes: readonly MissionPolicyEntry[]; readonly issues: readonly PreviewIssue[] } {
-  const where: Where = { account_index: index, account_id: account.id };
-  const buckets = classifyLines(lines, {
-    account,
-    selected,
-    held,
-    prefillOnly: false,
-    defaultsOf: () => null,
-  });
-  return { passes: buckets.passes, issues: issuesOf(buckets, account, where) };
-}
-
-/**
- * What the built-in `everything-i-hold` wrote out on this account,
- * said before anything is issued: how many lines, the hardest to repair, those
- * that cannot be repaired and run freely, and the fallback by id (ADR
- * preset-everything-i-hold-expands-explicitly). `risk_ids`: the row-4 ids
- * running freely, then the fallback. The lines themselves are `passes`.
- */
-export function everythingNotice(
-  account: Pick<IssuanceAccount, 'risks' | 'display_name' | 'service_label'>,
-  passes: readonly Pick<MissionPolicyEntry, 'risk_id' | 'gate'>[],
-  where: Where,
-): PreviewNotice {
-  const digest = expansionDigest(passes, account.risks);
-  const name = account.display_name;
-  const severe = digest.hardest
-    ? ` The hardest to repair: ${digest.hardest.risk_id} (${ROW_WORDS[digest.hardest.row]}).`
-    : '';
-  const critical =
-    digest.irreparable_auto.length > 0
-      ? ` ${ROW_WORDS[4]}, gate auto (no approval asked): ${list(
-          digest.irreparable_auto.map((r) => r.risk_id),
-        )}.`
-      : ` None of them is in the row "${ROW_WORDS[4]}".`;
-  const fallback =
-    digest.fallback.length > 0
-      ? ` Includes the fallback ${list(
-          digest.fallback.map((r) => r.risk_id),
-        )}: writes no other entry of the ${account.service_label} catalog names, which nobody reviewed.`
-      : '';
-  return {
-    code: 'everything-i-hold-expanded',
-    message: `"${EVERYTHING_I_HOLD}" on "${name}" is written out as ${digest.count} explicit ${
-      digest.count === 1 ? 'risk' : 'risks'
-    } (listed in passes): every non-deprecated risk your authority covers that the selected resources can reach, each at the catalog's rate ceiling where one exists, gate auto.${severe}${critical}${fallback} The mission stores this list, not "${EVERYTHING_I_HOLD}"; adjust it like any policy.`,
-    resource_refs: [],
-    risk_ids: [
-      ...digest.irreparable_auto.map((r) => r.risk_id),
-      ...digest.fallback.map((r) => r.risk_id),
-    ],
-    ...where,
-  };
-}
-
-/** What one holding of an account yields, with the issues and notices about it. */
-interface SetOutcome {
-  readonly preview: HoldingPreview;
-  readonly resourcesTotal: number;
-  readonly issues: PreviewIssue[];
-  readonly notices: PreviewNotice[];
-}
-
-/** The label of a holding as resolvability reads it (`isResolvable`). */
-function heldLabelOf(label: IssuanceLabel | null): HeldLabel | null {
-  return label === null
-    ? null
-    : { name: label.name, service: label.kind === 'service', on_path: label.on_path };
-}
-
-/** One holding of a draft account, on the items it names and the label it holds. */
-function previewSet(
-  account: IssuanceAccount,
-  set: NormalSet,
-  index: number,
-  where: Where,
-): SetOutcome {
-  const { draft, resources } = set;
-  // Several holdings: each sentence names its holding beside the account ("acme — holding 2").
-  const named =
-    where.holding_index === undefined
-      ? account
-      : { ...account, display_name: `${account.display_name} — holding ${index + 1}` };
-  const held = heldLabelOf(set.label);
-  const reached = reachedBy(account, resources.selected, set.label);
-  const prefill = resolvePrefill(named, draft, reached, held, where);
-
-  // A draft with explicit lines accepts exactly those; a draft without writes
-  // its policy from `everything-i-hold` or its trust levels, bounded by what the
-  // creator holds and by what the holding can resolve.
-  const explicit = draft.policy ?? [];
-  const prefillOnly = explicit.length === 0 && (prefill.everything || prefill.lines.length > 0);
-  const lines: readonly DraftPolicyEntry[] = prefillOnly ? prefill.lines : explicit;
-  // Beside explicit lines, only `everything-i-hold` fills a budget a line omits;
-  // trust levels then only redraw the form, and a line without a budget is missing one.
-  const fills = new Map(
-    (prefillOnly || prefill.everything ? prefill.lines : []).map((line) => [line.risk_id, line]),
-  );
-  const buckets = classifyLines(lines, {
-    account,
-    selected: reached,
-    held,
-    prefillOnly,
-    defaultsOf: (risk) => fills.get(risk.risk_id) ?? null,
-  });
-
-  const issues = [...resources.issues, ...prefill.issues, ...issuesOf(buckets, named, where)];
-  if (lines.length === 0 || (prefillOnly && buckets.passes.length === 0)) {
-    issues.push({
-      code: 'no-accepted-risk',
-      message: `Account "${named.display_name}" accepts no risk: tick a macro-action or accept at least one risk, or leave the account out.`,
-      ...where,
-    });
-  }
-
-  return {
-    preview: {
-      index,
-      id: draft.id ?? null,
-      resources: resources.selected,
-      label: set.label?.name ?? null,
-      reached,
-      everything_i_hold: prefill.everything,
-      passes: buckets.passes,
-      exceeds: buckets.exceeds,
-      unknown: buckets.unknown,
-      unresolvable: buckets.unresolvable,
-      missing_budget: buckets.missingBudget,
-      left_out: prefillOnly ? [...prefill.left_out, ...buckets.leftOut] : [],
-      trust_levels: prefill.trustLevels,
-    },
-    resourcesTotal: resourcesTotal(account, resources.selected),
-    issues,
-    notices: [
-      ...(prefill.everything ? [everythingNotice(named, buckets.passes, where)] : []),
-      ...(held === null
-        ? serviceLabelNotices(named, resources.selected, buckets.passes, where)
-        : []),
-    ],
-  };
-}
-
-/**
- * True when the account's qualified risks read their label on the items, the plugin
- * reading none on the path: the cards then show each item's service label.
- */
-export function needsServiceLabel(
-  account: Pick<IssuanceAccount, 'risks' | 'label_on_call'>,
-): boolean {
-  return !account.label_on_call && account.risks.some((r) => r.env !== null);
-}
-
-/** True when a holding takes "the rest" of the account: every item no other holding names. */
-function takesTheRest(set: DraftHolding): boolean {
-  const hasLabel = set.label !== undefined && set.label !== null;
-  return (set.resources?.scope ?? (hasLabel ? 'selected' : 'all')) === 'all';
-}
-
-/**
- * The rules of the account the holdings break: every rule two labels of which they hold,
- * by label or through the labels their named items carry (spec §0 "Rule"). Pure.
- */
-function ruleIssues(
-  account: IssuanceAccount,
-  sets: readonly NormalSet[],
-  where: Where,
-): PreviewIssue[] {
-  const held = new Set<string>();
-  for (const set of sets) {
-    if (set.label) held.add(set.label.name);
-    for (const item of set.resources.selected) for (const name of item.labels) held.add(name);
-  }
-  return account.rules.flatMap((rule): PreviewIssue[] => {
-    const together = rule.labels.filter((name) => held.has(name));
-    if (together.length < 2) return [];
-    const sentence = ruleSentence(together, account.labels);
-    return [
-      {
-        code: 'rule-broken',
-        message: ruleRefusal(account.display_name, { ruleId: '', held: together, sentence }),
-        ...where,
-      },
-    ];
-  });
-}
-
-/**
- * The holdings of an account as they would be stored (risk model §4.7): the explicit
- * lists first, each item named in one holding only; then the one holding that takes the
- * rest (`all`), if any. A label is held by one holding only and must be one of the
- * account's; the holdings together break no rule of the account.
- */
-function normalizeSets(
-  account: IssuanceAccount,
-  draft: DraftAccount,
-  where: Where,
-): {
-  readonly sets: NormalSet[];
-  readonly issues: PreviewIssue[];
-  readonly notices: PreviewNotice[];
-} {
-  const sets = draftSetsOf(draft);
-  const several = sets.length > 1;
-  const whereOf = (index: number): Where => (several ? { ...where, holding_index: index } : where);
-  const issues: PreviewIssue[] = [];
-  const labelOf = (set: DraftHolding, index: number): IssuanceLabel | null => {
-    if (set.label === undefined || set.label === null) return null;
-    // The unlabelled items: held in place of a label, never one of the account's.
-    if (isUnlabelled(set.label) && account.unlabelled) return UNLABELLED_HELD;
-    const found = account.labels.find((l) => l.name === set.label);
-    if (!found) {
-      issues.push({
-        code: 'unknown-label',
-        message: `"${account.display_name}" has no label "${set.label}" (its labels: ${
-          list(account.labels.map((l) => l.name)) || 'none'
-        }).`,
-        ...whereOf(index),
-      });
-    }
-    return found ?? null;
-  };
-  const labels = sets.map(labelOf);
-  const explicit = sets.map((set, index) =>
-    takesTheRest(set)
-      ? null
-      : resolveResources(
-          account,
-          set.resources ?? { scope: 'selected', resource_ids: [] },
-          whereOf(index),
-          new Set(),
-          labels[index] !== null,
-        ),
-  );
-  const owner = new Map<string, number>();
-  const twice = new Set<string>();
-  explicit.forEach((resolution, index) => {
-    for (const r of resolution?.selected ?? []) {
-      if (owner.has(r.id) && owner.get(r.id) !== index) twice.add(r.ref);
-      else owner.set(r.id, index);
-    }
-  });
-  if (twice.size > 0) {
-    issues.push({
-      code: 'holdings-overlap',
-      message: `On "${account.display_name}", ${[...twice].join(', ')} ${
-        twice.size === 1 ? 'is' : 'are'
-      } named in two holdings: an item is named in one holding only.`,
-      resource_refs: [...twice],
-      ...where,
-    });
-  }
-  const heldNames = labels.flatMap((label) => (label === null ? [] : [label.name]));
-  const heldTwice = [...new Set(heldNames.filter((name, i) => heldNames.indexOf(name) !== i))];
-  if (heldTwice.length > 0) {
-    issues.push({
-      code: 'holdings-overlap',
-      message: `On "${account.display_name}", ${list(heldTwice.map((n) => `"${n}"`))} ${
-        heldTwice.length === 1 ? 'is' : 'are'
-      } held by two holdings: a label is held by one holding only.`,
-      ...where,
-    });
-  }
-  const rest = sets.filter(takesTheRest);
-  if (rest.length > 1) {
-    issues.push({
-      code: 'holdings-overlap',
-      message: `On "${account.display_name}", ${rest.length} holdings take every item no other holding names ("All resources"): only one may.`,
-      ...where,
-    });
-  }
-  const elsewhere = new Set(owner.keys());
-  const normal = sets.map((set, index): NormalSet => {
-    const label = labels[index] ?? null;
-    const given =
-      explicit[index] ??
-      resolveResources(account, { scope: 'all' }, whereOf(index), elsewhere, label !== null);
-    const { id, resources: wanted, label: _label, ...rest } = set;
-    const ids = given.selected.map((r) => r.id);
-    const resolvedIds = new Set(ids);
-    const resolvedRefs = new Set(given.selected.map((r) => r.ref));
-    // What the list named that resolved to nothing stays, reported again on a new preview.
-    const leftoverIds =
-      wanted?.scope === 'selected'
-        ? (wanted.resource_ids ?? []).filter((r) => !resolvedIds.has(r))
-        : [];
-    const leftoverRefs =
-      wanted?.scope === 'selected'
-        ? (wanted.resource_refs ?? []).filter((r) => !resolvedRefs.has(r))
-        : [];
-    return {
-      draft: {
-        ...(id !== undefined ? { id } : {}),
-        resources: {
-          scope: 'selected',
-          resource_ids: [...ids, ...leftoverIds],
-          ...(leftoverRefs.length > 0 ? { resource_refs: leftoverRefs } : {}),
-        },
-        ...(set.label !== undefined && set.label !== null ? { label: set.label } : {}),
-        ...rest,
-      },
-      resources: given,
-      label,
-    };
-  });
-  // A flat proposal, or a holding taking the rest, is split as the account tells items apart.
-  const split = normal.flatMap((set, i) =>
-    draft.holdings === undefined || takesTheRest(sets[i] ?? {})
-      ? splitByGroup(account, set)
-      : [set],
-  );
-  issues.push(...ruleIssues(account, split, where));
-  return { sets: split, issues, notices: [] };
-}
-
-/** Each holding previewed at its place: "holding N" only when there are several. */
-function previewSets(account: IssuanceAccount, sets: readonly NormalSet[], where: Where) {
-  const several = sets.length > 1;
-  return sets.map((set, index) =>
-    previewSet(account, set, index, several ? { ...where, holding_index: index } : where),
-  );
-}
-
-/** True when an account line gives `holdings` and, beside them, fields of its own. */
-function mixesHoldings(draft: DraftAccount): boolean {
-  return (
-    draft.holdings !== undefined &&
-    (draft.resources !== undefined ||
-      draft.label !== undefined ||
-      draft.policy !== undefined ||
-      draft.trust_levels !== undefined ||
-      draft.everything_i_hold !== undefined)
-  );
-}
-
-/** One account of a draft against the creator's authority on it. */
-export function previewAccount(
-  account: IssuanceAccount,
-  draft: DraftAccount,
-  index = 0,
-): AccountOutcome {
-  const where: Where = { account_index: index, account_id: account.id };
-  const issues: PreviewIssue[] = [];
-  if (mixesHoldings(draft)) {
-    issues.push({
-      code: 'holdings-mixed',
-      message: `Account "${account.display_name}" gives holdings and, beside them, its own resources, label, policy, trust_levels or everything_i_hold: give each holding its own, and nothing beside them.`,
-      ...where,
-    });
-  }
-  if (draftSetsOf(draft).length === 0) {
-    issues.push({
-      code: 'no-resource-selected',
-      message: `Account "${account.display_name}" has no holding: the mission could touch nothing on it.`,
-      ...where,
-    });
-  }
-  const normalized = normalizeSets(account, draft, where);
-  const outcomes = previewSets(account, normalized.sets, where);
-  issues.push(...normalized.issues);
-  const previews = outcomes.map((o) => o.preview);
-  const resources = account.resources.filter((r) =>
-    previews.some((set) => set.resources.some((own) => own.id === r.id)),
-  );
-  const [first] = previews;
-  return {
-    preview: {
-      account_id: account.id,
-      service: account.service,
-      display_name: account.display_name,
-      resources,
-      labels: previews.flatMap((set) => (set.label === null ? [] : [set.label])),
-      resources_total: resourcesTotal(account, resources),
-      everything_i_hold: previews.some((set) => set.everything_i_hold),
-      passes: previews.flatMap((set) => set.passes),
-      exceeds: [...new Set(previews.flatMap((set) => set.exceeds))],
-      unknown: [...new Set(previews.flatMap((set) => set.unknown))],
-      unresolvable: previews.flatMap((set) => set.unresolvable),
-      missing_budget: [...new Set(previews.flatMap((set) => set.missing_budget))],
-      left_out: previews.flatMap((set) => set.left_out),
-      trust_levels: first?.trust_levels ?? {},
-      holdings: previews,
-    },
-    issues: [...issues, ...outcomes.flatMap((o) => o.issues)],
-    notices: [...normalized.notices, ...outcomes.flatMap((o) => o.notices)],
-  };
-}
-
-/**
- * The draft with every account the context knows given as `holdings`, each an explicit
- * list and its label — what `previewDraft` stores. An account that gives `holdings`
- * beside its own fields is left as it is (`holdings-mixed`). The edit's judgement reads
- * the normalized draft, so that its draft holdings and the preview's are the same list.
- */
-export function normalizeDraft(
-  context: PreviewContext,
-  draft: MissionDraft,
-): { readonly draft: MissionDraft; readonly notices: readonly PreviewNotice[] } {
-  const notices: PreviewNotice[] = [];
-  const accounts = draft.accounts.map((line, index): DraftAccount => {
-    const found = findAccount(context, line, index);
-    if ('issue' in found || mixesHoldings(line)) return line;
-    const where: Where = { account_index: index, account_id: found.account.id };
-    const normalized = normalizeSets(found.account, line, where);
-    notices.push(...normalized.notices);
-    return {
-      account_id: found.account.id,
-      holdings: normalized.sets.map((set) => set.draft),
-    };
-  });
-  return { draft: { ...draft, accounts }, notices };
+function list(items: readonly string[]): string {
+  return items.join(', ');
 }
 
 /** The account a draft line names, by id or by service. */
-function findAccount(
-  context: PreviewContext,
-  draft: DraftAccount,
+export function findAccount(
+  context: Pick<PreviewContext, 'accounts'>,
+  draft: Pick<DraftAccount, 'account_id' | 'service'>,
   index: number,
 ): { account: IssuanceAccount } | { issue: PreviewIssue } {
   if (draft.account_id) {
@@ -981,18 +82,6 @@ function findAccount(
   };
 }
 
-function periodIssue(period: DraftPeriod): PreviewIssue | null {
-  if (period.kind === 'one-off') return null;
-  const length = period.length_seconds;
-  if (!Number.isInteger(length) || length < MIN_PERIOD_SECONDS || length > MAX_PERIOD_SECONDS) {
-    return {
-      code: 'invalid-period',
-      message: `A recurring period lasts between ${MIN_PERIOD_SECONDS} seconds and ${MAX_PERIOD_SECONDS / 86_400} days.`,
-    };
-  }
-  return null;
-}
-
 function expiryIssue(expiresAt: string | null, now: Date): PreviewIssue | null {
   if (expiresAt === null) return null;
   const at = Date.parse(expiresAt);
@@ -1005,9 +94,75 @@ function expiryIssue(expiresAt: string | null, now: Date): PreviewIssue | null {
   return null;
 }
 
+/** The labels a draft account picks, by name, as the account has them; issues for the rest. */
+export function previewAccount(
+  account: IssuanceAccount,
+  draft: DraftAccount,
+  index: number,
+): {
+  readonly preview: AccountPreview;
+  readonly issues: readonly PreviewIssue[];
+  readonly notices: readonly PreviewNotice[];
+} {
+  const where = { account_index: index, account_id: account.id };
+  const issues: PreviewIssue[] = [];
+  const notices: PreviewNotice[] = [];
+  const wanted = new Set(draft.labels);
+  const labels = account.labels.filter((l) => wanted.has(l.name));
+  const unknown = [...wanted].filter((name) => !account.labels.some((l) => l.name === name));
+  if (unknown.length > 0) {
+    issues.push({
+      code: 'unknown-label',
+      message: `Account "${account.display_name}" has no label ${list(unknown.map((n) => `"${n}"`))}: pick among ${list(account.labels.map((l) => `"${l.name}"`)) || 'none yet'}.`,
+      labels: unknown,
+      ...where,
+    });
+  }
+  if (labels.length === 0 && unknown.length === 0) {
+    issues.push({
+      code: 'no-label-picked',
+      message:
+        account.labels.length === 0
+          ? `Account "${account.display_name}" has no label yet: its owners sort its resources into labels first.`
+          : `Pick at least one label of account "${account.display_name}".`,
+      ...where,
+    });
+  }
+  const closed = labels.filter((l) => l.rights.length === 0).map((l) => l.word);
+  if (closed.length > 0) {
+    notices.push({
+      code: 'label-grants-nothing',
+      message: `${list(closed.map((w) => `"${w}"`))} grants nothing yet: its owners have opened no right on it.`,
+      labels: closed,
+      ...where,
+    });
+  }
+  const empty = labels.filter((l) => l.builtin === null && l.resources.length === 0);
+  if (empty.length > 0) {
+    notices.push({
+      code: 'label-holds-nothing',
+      message: `${list(empty.map((l) => `"${l.word}"`))} holds no ${account.resource_noun.one} now.`,
+      labels: empty.map((l) => l.word),
+      ...where,
+    });
+  }
+  const reached = labels.flatMap((l: IssuanceLabel) => l.resources);
+  return {
+    preview: {
+      account_id: account.id,
+      service: account.service,
+      display_name: account.display_name,
+      labels,
+      reached,
+    },
+    issues,
+    notices,
+  };
+}
+
 /**
- * The whole draft. Never throws on a refusable draft: every reason is an
- * issue, so the creator (or the agent) fixes everything in one pass.
+ * The whole draft. Never throws on a refusable draft: every reason is an issue, so the
+ * creator (or the agent) fixes everything in one pass.
  */
 export function previewDraft(context: PreviewContext, draft: MissionDraft): MissionPreview {
   const issues: PreviewIssue[] = [];
@@ -1027,7 +182,7 @@ export function previewDraft(context: PreviewContext, draft: MissionDraft): Miss
   const notices: PreviewNotice[] = [];
   const previews: AccountPreview[] = [];
   const used: IssuanceAccount[] = [];
-  const seenAccounts = new Set<string>();
+  const seen = new Set<string>();
 
   draft.accounts.forEach((draftAccount, index) => {
     const found = findAccount(context, draftAccount, index);
@@ -1037,7 +192,7 @@ export function previewDraft(context: PreviewContext, draft: MissionDraft): Miss
     }
     const { account } = found;
     const where = { account_index: index, account_id: account.id };
-    if (seenAccounts.has(account.id)) {
+    if (seen.has(account.id)) {
       issues.push({
         code: 'duplicate-account',
         message: `Account "${account.display_name}" is listed twice.`,
@@ -1045,7 +200,7 @@ export function previewDraft(context: PreviewContext, draft: MissionDraft): Miss
       });
       return;
     }
-    seenAccounts.add(account.id);
+    seen.add(account.id);
     if (account.status !== 'active') {
       issues.push({
         code: 'account-unavailable',
@@ -1060,21 +215,12 @@ export function previewDraft(context: PreviewContext, draft: MissionDraft): Miss
     used.push(account);
   });
 
-  const period = periodIssue(draft.period);
-  if (period) issues.push(period);
   const expiry = expiryIssue(draft.expires_at, context.now);
   if (expiry) issues.push(expiry);
 
   const resolved: ResolvedDraftAccount[] = previews.map((p) => ({
     account_id: p.account_id,
-    holdings: p.holdings.map((set) => ({
-      ...(set.id !== null ? { id: set.id } : {}),
-      resources: { scope: 'selected', resource_ids: set.resources.map((r) => r.id) },
-      label: set.label,
-      everything_i_hold: set.everything_i_hold,
-      policy: set.passes,
-      trust_levels: set.trust_levels,
-    })),
+    label_ids: p.labels.map((l) => l.id),
   }));
 
   return {
@@ -1083,20 +229,8 @@ export function previewDraft(context: PreviewContext, draft: MissionDraft): Miss
     notices,
     name,
     accounts: previews,
-    policy: previews.flatMap((p) => p.passes),
-    period: draft.period,
     expires_at: draft.expires_at,
-    summary: summarize({
-      accounts: used,
-      previews,
-      period: draft.period,
-      expires_at: draft.expires_at,
-    }),
+    summary: summarize({ accounts: used, previews, expires_at: draft.expires_at }),
     resolved,
   };
-}
-
-/** The uncovered list of a preview: every accepted id outside the authority (spec §3.1). */
-export function uncoveredOf(preview: Pick<MissionPreview, 'accounts'>): RiskId[] {
-  return preview.accounts.flatMap((c) => c.exceeds);
 }
