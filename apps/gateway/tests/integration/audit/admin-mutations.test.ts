@@ -29,7 +29,7 @@ import { buildRoot, type GatewayRoot } from '../../../src/server/compose/root';
 import { memoryStoreDeps } from '../../support/compose/testing';
 import { loadInstanceConfig } from '../../../src/server/config';
 import { validEnv } from '../../support/config/testing';
-import { generateEd25519KeyPair, type Actor } from '../../../src/server/accounts';
+import { type Actor } from '../../../src/server/accounts';
 import {
   API_KEY_SPEC,
   SSH_KEY_SPEC,
@@ -466,30 +466,6 @@ const RULES: Readonly<Record<string, Rule>> = {
     drive: (rig) => rig.connectByKey(),
     writes: { act: 'account-created', object: 'account', actor: 'alice' },
   },
-  'AccountService.importPastedKey': {
-    kind: 'mutation',
-    target: accounts,
-    drive: (rig) =>
-      rig.root.accounts.service.importPastedKey(rig.alice, 'keyco', {
-        displayName: 'Imported key',
-        fields: { token: 'key-0123456789', team_id: 'team_abc' },
-        importedFrom: { system: 'vaubaan-v4', org: 'acme', source: 'service_admins/1' },
-      }),
-    writes: { act: 'account-created', object: 'account', actor: 'alice' },
-  },
-  'AccountService.importSshKey': {
-    kind: 'mutation',
-    target: accounts,
-    drive: (rig) =>
-      rig.root.accounts.service.importSshKey(rig.alice, {
-        serviceId: 'sshco',
-        displayName: 'vps',
-        fields: { host: 'vps.example.com', user: 'dev' },
-        keyPair: generateEd25519KeyPair('v4'),
-        importedFrom: { system: 'vaubaan-v4', org: 'acme', source: 'ssh_bindings/acme/vps' },
-      }),
-    writes: { act: 'account-created', object: 'account', actor: 'alice' },
-  },
   'AccountService.complete': {
     kind: 'mutation',
     target: accounts,
@@ -536,12 +512,6 @@ const RULES: Readonly<Record<string, Rule>> = {
   // The bodies of AccountService's connect flows (connect.ts), each classified on the service.
   'AccountConnect.start': exempt('the body of AccountService.start, classified there'),
   'AccountConnect.complete': exempt('the body of AccountService.complete, classified there'),
-  'AccountConnect.importPastedKey': exempt(
-    'the body of AccountService.importPastedKey, classified there',
-  ),
-  'AccountConnect.importSshKey': exempt(
-    'the body of AccountService.importSshKey, classified there',
-  ),
   // The bodies of AccountService's reads (account-reads.ts), each classified on the service.
   'AccountReads.services': exempt('the body of AccountService.services, classified there'),
   'AccountReads.service': exempt('the body of AccountService.service, classified there'),

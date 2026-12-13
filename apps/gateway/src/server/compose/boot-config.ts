@@ -14,7 +14,7 @@
  * absent, `restore.from` is set and the store is empty — the instance starts in
  * setup mode and the setup page receives the key (`server/setup/`).
  *
- * The operator commands (`reseal`, `restore`, `backup`, `import-v4`) keep
+ * The operator commands (`reseal`, `restore`, `backup`, `migrate-labels`) keep
  * `loadProcessConfig()`: they never generate anything.
  */
 import { randomBytes } from 'node:crypto';

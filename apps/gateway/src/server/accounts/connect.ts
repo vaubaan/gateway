@@ -13,8 +13,7 @@
  *   ssh-key      start(): an ed25519 key pair generated here, public key shown
  *   host         start(): one button, the person's own account (`connectHost`)
  *
- * The import from v4 creates accounts through the same path. The account service
- * delegates these acts here and lends ownership and the callback URL (`AccountConnectHost`).
+ * The account service delegates these acts here and lends ownership and the callback URL (`AccountConnectHost`).
  */
 import { unlabelledAtStartOf } from './unlabelled-at-start';
 import { isUpstreamAuthError } from '@vaubaan/shared';
@@ -39,8 +38,6 @@ import type {
   Connected,
   DiscoveryPolicy,
   DiscoveryRecord,
-  ImportPastedInput,
-  ImportSshInput,
   StartInput,
   StartResult,
 } from './account-views';
@@ -325,79 +322,6 @@ export class AccountConnect {
       },
       expiresAt: check?.expiresAt ?? null,
     });
-  }
-
-  // ── Import from v4 (docs/handbook/import-from-v4.md) ────────────────
-
-  /**
-   * Creates an account from a key taken from the v4 SaaS, through the same
-   * path as a key pasted in the form: the plugin's check, the first
-   * discovery (a failure refuses it, nothing is stored), the seal, the
-   * `account-created` entry under `actor`. `importedFrom` is kept in the
-   * account's metadata so a second run recognises it. No connect rate
-   * limit: the operator's command is not a web request.
-   */
-  async importPastedKey(
-    actor: Actor,
-    serviceId: string,
-    input: ImportPastedInput,
-  ): Promise<Connected> {
-    const plugin = this.requirePlugin(serviceId);
-    const spec = plugin.credential;
-    if (spec.kind !== 'api-key') {
-      throw new ConnectError('invalid-input', `${plugin.displayName} takes no pasted key`);
-    }
-    return this.connectPasted(
-      this.importFlow(actor, plugin, input.displayName),
-      spec,
-      { fields: input.fields },
-      { imported_from: input.importedFrom },
-    );
-  }
-
-  /**
-   * Creates an `ssh-key` account with a key pair that already exists
-   * (`importEd25519PrivateKey`) instead of a new one: the key is already in
-   * the host's `authorized_keys`, so the first discovery runs at once and is
-   * the probe — it verifies the pinned host key and the key pair, and a
-   * failure refuses the account.
-   */
-  async importSshKey(actor: Actor, input: ImportSshInput): Promise<Connected> {
-    const plugin = this.requirePlugin(input.serviceId);
-    const spec = plugin.credential;
-    if (spec.kind !== 'ssh-key') {
-      throw new ConnectError('invalid-input', `${plugin.displayName} takes no ssh key`);
-    }
-    const read = this.readFormOrThrow({ fields: spec.fields }, { fields: input.fields });
-    const secret: CredentialSecret = {
-      kind: 'ssh-key',
-      privateKeyPem: input.keyPair.privateKeyPem,
-      publicKey: input.keyPair.publicKey,
-      fields: read.values,
-      metadata: read.visible,
-    };
-    return this.finalize(actor, plugin, secret, {
-      displayName: cleanName(input.displayName) ?? plugin.displayName,
-      reconnectId: null,
-      returnTo: null,
-      discovery: 'required',
-      metadata: {
-        imported_from: input.importedFrom,
-        fields: read.visible,
-        public_key: input.keyPair.publicKey,
-      },
-    });
-  }
-
-  private importFlow(actor: Actor, plugin: ServicePlugin, displayName: string): FlowStart {
-    return {
-      actor,
-      plugin,
-      displayName: cleanName(displayName) ?? plugin.displayName,
-      returnTo: null,
-      reconnectId: null,
-      viaMissionId: null,
-    };
   }
 
   /**

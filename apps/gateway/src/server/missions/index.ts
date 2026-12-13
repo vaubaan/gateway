@@ -179,7 +179,6 @@ export {
   type MissionOverview,
   type MissionRole,
   type MissionServiceDeps,
-  type PreviewOptions,
   type RevealedToken,
   type RevokeResult,
   type RotateResult,
@@ -190,7 +189,6 @@ export {
   type VerifiedToken,
 } from './mission-service';
 export { ruleSentence } from '../../lib/labels/labels';
-export { withAssumedEnvs } from './mission-issuance';
 export { tokenHolderOf } from './mission-tokens';
 export { createTeamHandlers, type TeamHandlers } from './team-handlers';
 export { nextTrustLevel, trustRaiseOffers, type TrustRaiseOffer } from './trust-raise';

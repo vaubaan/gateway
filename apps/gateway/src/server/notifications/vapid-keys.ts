@@ -4,8 +4,8 @@
  * under the master key in `instance_config` (`notifications.vapid`, so the master-key re-seal
  * and the boot's probe cover it with every other instance secret). Nothing to configure.
  *
- * Not at the boot: a command that builds a root on the store (the v4 import's dry run, say)
- * must write nothing. Generation is single-flight in the process.
+ * Not at the boot: a command that builds a root on the store (a dry run, say) must write
+ * nothing. Generation is single-flight in the process.
  *
  * The pair never changes by itself: a new pair would make every stored subscription
  * useless (each browser subscribed with the public half). A pair that does not open (a

@@ -46,7 +46,6 @@ import { MissionTrustRaises } from './mission-trust-raises';
 export { gateEditBlockedBy } from './gate-edit';
 export type {
   MissionServiceDeps,
-  PreviewOptions,
   IssueOptions,
   RevealedToken,
   IssueResult,
@@ -78,7 +77,6 @@ export type {
 } from './mission-views';
 import type {
   MissionServiceDeps,
-  PreviewOptions,
   IssueOptions,
   IssueResult,
   RotateResult,
@@ -173,12 +171,8 @@ export class MissionService {
   }
 
   /** What passes, what exceeds the authority, what becomes callable; writes nothing. */
-  preview(
-    user: Subject,
-    draft: MissionDraft,
-    options: PreviewOptions = {},
-  ): Promise<MissionPreview> {
-    return this.#issuance.preview(user, draft, options);
+  preview(user: Subject, draft: MissionDraft): Promise<MissionPreview> {
+    return this.#issuance.preview(user, draft);
   }
 
   /** A new mission with the creator's own token, or why it is refused. */

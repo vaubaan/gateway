@@ -18,24 +18,21 @@
 # 9. started as root           -> on a root-owned volume, the entrypoint gives /data to uid 10001
 #                                 without following a link planted there, and the server runs as
 #                                 10001 with no capability (Railway's RAILWAY_RUN_UID=0)
-# 10. v4 importer shipped       -> apps/gateway/import-v4.mjs loads in the image, refuses root,
-#                                 runs as 10001 through the entrypoint, and opens the instance
-#                                 (a configured dry run refuses an unknown owner) (handbook import-from-v4)
-# 11. reseal shipped            -> apps/gateway/reseal.mjs loads in the image, refuses root, and a
+# 10. reseal shipped            -> apps/gateway/reseal.mjs loads in the image, refuses root, and a
 #                                 dry run through the entrypoint opens the instance's store
 #                                 (handbook configuration, "Rotating the master key")
-# 12. backup shipped            -> apps/gateway/backup.mjs refuses root, and through the entrypoint
+# 11. backup shipped            -> apps/gateway/backup.mjs refuses root, and through the entrypoint
 #                                 writes a copy of the store on /data that passes integrity_check
 #                                 (handbook store, "Backup")
-# 13. restore shipped           -> apps/gateway/restore.mjs refuses root; through the entrypoint a dry
-#                                 run of the step-12 copy passes and names its key versions; it never
+# 12. restore shipped           -> apps/gateway/restore.mjs refuses root; through the entrypoint a dry
+#                                 run of the step-11 copy passes and names its key versions; it never
 #                                 replaces the live store (73), nor forces over it while the gateway
 #                                 holds it (75); http is refused (64). At first boot, a new volume with
 #                                 VAUBAAN_RESTORE_FROM: a wrong hash stops the boot (exit 1) and writes
 #                                 no store, an http source exits 78 without echoing it, the right hash
 #                                 restores and serves /healthz, and a restart only warns
 #                                 (handbook store, "Restore")
-# 14. key apart from the store  -> a key generated on /keys (a volume of its own, as compose.yaml
+# 13. key apart from the store  -> a key generated on /keys (a volume of its own, as compose.yaml
 #                                 mounts it) boots without the key-beside-store warning, mode 0600;
 #                                 a key generated on /data, beside the store, boots with it once
 #                                 (ADR master-key-generated-and-handed-over-by-the-instance)
@@ -261,32 +258,7 @@ followed="$(docker exec "$ROOT_NAME" stat -c %u /usr/local/bin/vaubaan-entrypoin
 [ "$followed" = "0" ] || fail "the entrypoint followed a link on /data: its target is owned by $followed"
 pass "started as root on a root-owned volume: /data given to 10001 (links not followed), server runs as 10001 with no capability"
 
-# 10. The v4 importer ships beside the server, refuses root, and runs through the
-#     entrypoint as 10001 (the `railway ssh` form of docs/handbook/import-from-v4.md).
-help="$(docker exec "$NAME" node apps/gateway/import-v4.mjs --help 2>&1)" \
-  || fail "the importer does not run inside the image:\n$help"
-grep -qF -- '--owner <email>' <<<"$help" || fail "the importer printed no usage:\n$help"
-set +e
-printf '{}' | docker exec -i -u 0 "$ROOT_NAME" node apps/gateway/import-v4.mjs --owner ops@example.com >/dev/null 2>&1
-as_root=$?
-printf '{}' | docker exec -i -u 0 "$ROOT_NAME" vaubaan-entrypoint node apps/gateway/import-v4.mjs --owner ops@example.com >/dev/null 2>&1
-dropped=$?
-set -e
-[ "$as_root" -eq 77 ] || fail "the importer run as root exited $as_root, expected 77"
-[ "$dropped" -eq 65 ] || fail "the importer run through the entrypoint exited $dropped, expected 65 (bundle refused)"
-pass "the v4 importer ships, refuses root, and runs as 10001 through the entrypoint"
-# The importer builds the root inside the image (plugin catalogs, migrations, native
-# addons from the standalone tree): a valid empty bundle for an owner nobody is exits 67.
-now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-bundle='{"format":"vaubaan-v4-export","version":1,"exported_at":"'"$now"'","organization":{"id":"0b6a1a3e-0000-4000-8000-000000000001","slug":"smoke","name":"Smoke"},"projects":[],"accounts":[],"bindings":[],"stripe_accounts":[],"ssh_hosts":[],"missions":[],"skipped":{"project_env_vars":0,"child_tokens":0,"bash_bindings":0,"ssh_hosts_not_exported":[]}}'
-set +e
-printf '%s' "$bundle" | docker exec -i "$NAME" node apps/gateway/import-v4.mjs --owner nobody@example.com >/dev/null 2>&1
-configured=$?
-set -e
-[ "$configured" -eq 67 ] || fail "the importer's configured dry run exited $configured, expected 67 (owner unknown)"
-pass "the v4 importer opens the instance inside the image (configured dry run, unknown owner refused)"
-
-# 11. The master-key re-seal ships beside the server, refuses root, and its dry run
+# 10. The master-key re-seal ships beside the server, refuses root, and its dry run
 #     opens the store as 10001 (the procedure of docs/handbook/configuration.md).
 help="$(docker exec "$NAME" node apps/gateway/reseal.mjs --help 2>&1)" \
   || fail "reseal does not run inside the image:\n$help"
@@ -302,7 +274,7 @@ set -e
 grep -qF 'dry run' <<<"$dry" || fail "reseal's dry run printed no report:\n$dry"
 pass "reseal ships, refuses root, and its dry run opens the store as 10001"
 
-# 12. The backup ships beside the server, refuses root, and copies the store on
+# 11. The backup ships beside the server, refuses root, and copies the store on
 #     /data as 10001 with an integrity check (deploy/railway.md §6, §8 step 0).
 set +e
 docker exec -u 0 "$ROOT_NAME" node apps/gateway/backup.mjs >/dev/null 2>&1
@@ -318,7 +290,7 @@ grep -qF 'integrity_check: ok' <<<"$copied" || fail "backup printed no integrity
 [ "$twice" -eq 73 ] || fail "a second backup to the same name exited $twice, expected 73:\n$again"
 pass "backup ships, refuses root, copies the store as 10001 and never overwrites"
 
-# 13. The restore ships beside the server: the command checks the step-12 copy and never
+# 12. The restore ships beside the server: the command checks the step-11 copy and never
 #     replaces a live store; a new instance restores it at first boot from its
 #     configuration (docs/handbook/store.md).
 SHA="$(docker exec "$ROOT_NAME" sha256sum /data/smoke-backup.sqlite | cut -d' ' -f1)"
@@ -399,7 +371,7 @@ skipped="$(grep -cF 'restore.from is set but the store exists' <<<"$logs" || tru
 [ "$skipped" = "1" ] || fail "the restart logged the skipped restore $skipped times, expected once:\n$logs"
 pass "a new instance restores the copy at first boot (wrong hash and http refused), a restart only warns"
 
-# 14. The master key apart from the store: generated on its own volume, no warning;
+# 13. The master key apart from the store: generated on its own volume, no warning;
 #     generated beside the store, one warning naming the variable that accepts it.
 BESIDE='the master key file is on the same mount as the store'
 key_boot() {
@@ -425,7 +397,7 @@ logs="$(key_boot /data/master.key)"
 grep -qF 'VAUBAAN_ACCEPT_KEY_BESIDE_STORE=1' <<<"$logs" || fail "the warning does not name the variable that accepts it"
 pass "a key on its own volume boots quietly; a key beside the store is reported once"
 
-# 15. Local mode (ADR local-mode-for-an-instance-on-this-computer): the switch and one volume
+# 14. Local mode (ADR local-mode-for-an-instance-on-this-computer): the switch and one volume
 #     start an instance, which generates its key and prints a setup link that opens a
 #     session whose cookie has no Secure attribute.
 docker run -d --name "$LOCAL_NAME" -v "$LOCAL_VOLUME:/data" -e VAUBAAN_LOCAL=true "$IMAGE" >/dev/null

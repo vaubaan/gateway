@@ -89,15 +89,6 @@ export interface MissionServiceDeps {
   readonly notifications?: Pick<NotificationEvents, 'missionRevoked' | 'requestAnswered'>;
 }
 
-export interface PreviewOptions {
-  /**
-   * Environment labels to read as set, by resource id, without writing them.
-   * Only the label changes: the accounts, the authority and the catalog are
-   * the store's.
-   */
-  readonly assumedEnvs?: ReadonlyMap<string, string>;
-}
-
 /**
  * Set when the act comes through the `vaubaan` plugin (spec §4.1 bis): the
  * mission whose key made the call. The user — that mission's creator — stays

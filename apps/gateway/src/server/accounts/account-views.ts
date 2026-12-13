@@ -332,32 +332,6 @@ export interface ResourcePatch {
   readonly metadata?: Readonly<Record<string, string>>;
 }
 
-/**
- * Where an imported account came from, kept in its metadata
- * (`imported_from`): the system, the v4 organization and the v4 row.
- */
-export interface ImportedFrom {
-  readonly system: 'vaubaan-v4';
-  readonly org: string;
-  readonly source: string;
-}
-
-export interface ImportPastedInput {
-  readonly displayName: string;
-  /** The values of the plugin's `api-key` form, by field name. */
-  readonly fields: Readonly<Record<string, string>>;
-  readonly importedFrom: ImportedFrom;
-}
-
-export interface ImportSshInput {
-  readonly serviceId: string;
-  readonly displayName: string;
-  /** host, port, user, host_key_fingerprint: the plugin's `ssh-key` form. */
-  readonly fields: Readonly<Record<string, string>>;
-  readonly keyPair: SshKeyPair;
-  readonly importedFrom: ImportedFrom;
-}
-
 /** How a failed first discovery is treated when a credential has just been obtained. */
 export type DiscoveryPolicy =
   /** Any failure refuses the account: the user can simply retry (api-key form). */

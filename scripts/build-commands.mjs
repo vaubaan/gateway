@@ -3,7 +3,6 @@
  * Bundles the operator commands into one ES module each, placed inside the
  * standalone output, beside `server.js`:
  *
- *   .next/standalone/apps/gateway/import-v4.mjs   (src/server/import-v4/main.ts)
  *   .next/standalone/apps/gateway/reseal.mjs      (src/server/reseal/main.ts)
  *   .next/standalone/apps/gateway/backup.mjs      (src/server/backup/main.ts)
  *   .next/standalone/apps/gateway/restore.mjs     (src/server/restore/main.ts)
@@ -11,7 +10,7 @@
  *
  * The image copies the standalone tree whole (deploy/docker/Dockerfile), so
  * the commands ship with the server, at `/app/apps/gateway/<name>.mjs`
- * (docs/handbook/import-from-v4.md, ADR master-key-rotation-reseals-every-blob).
+ * (docs/handbook/store.md, ADR master-key-rotation-reseals-every-blob).
  *
  * - The native addons stay external: they are already in the standalone
  *   `node_modules` because the server needs them (better-sqlite3, argon2,
@@ -40,7 +39,6 @@ const standaloneApp = resolve(appDir, '.next/standalone/apps/gateway');
 
 /** Each command: its entry in the source tree and the file it becomes. */
 const COMMANDS = [
-  { entry: 'src/server/import-v4/main.ts', out: 'import-v4.mjs' },
   { entry: 'src/server/reseal/main.ts', out: 'reseal.mjs' },
   { entry: 'src/server/backup/main.ts', out: 'backup.mjs' },
   { entry: 'src/server/restore/main.ts', out: 'restore.mjs' },

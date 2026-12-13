@@ -15,7 +15,6 @@ import type {
 import type {
   DraftAccount,
   DraftHolding,
-  IssuanceAccount,
   MissionDraft,
   MissionPreview,
   ResolvedDraftAccount,
@@ -27,30 +26,12 @@ import { issueTokenTo, type IssuedSecret } from './token-issuer';
 import type { MissionLookups } from './mission-lookups';
 import type {
   MissionServiceDeps,
-  PreviewOptions,
   IssueOptions,
   IssueResult,
   MissionIssuedAudit,
 } from './mission-views';
 
 const COPY_SUFFIX = ' (copy)';
-
-/** The issuance context with some resources read under the labels a dry run would set. */
-export function withAssumedEnvs(
-  accounts: IssuanceAccount[],
-  assumed: ReadonlyMap<string, string> | undefined,
-): IssuanceAccount[] {
-  if (!assumed || assumed.size === 0) return accounts;
-  return accounts.map((account) => ({
-    ...account,
-    resources: account.resources.map((resource) => {
-      const label = assumed.get(resource.id);
-      return label === undefined || resource.labels.includes(label)
-        ? resource
-        : { ...resource, labels: [...resource.labels, label] };
-    }),
-  }));
-}
 
 /** What a mission stores per holding: its named items and the label it holds. */
 function setInputOf(resolved: ResolvedDraftSet): MissionHoldingInput {
@@ -102,18 +83,9 @@ export class MissionIssuance {
     this.mint = deps.mint ?? mintMissionToken;
   }
 
-  /**
-   * What passes, what exceeds the authority, what becomes callable. Writes
-   * nothing. `assumedEnvs` reads some resources as if they carried another
-   * environment label — a dry run that would set those labels first (the v4
-   * importer) — so that the preview and the later issuance agree.
-   */
-  async preview(
-    user: Subject,
-    draft: MissionDraft,
-    options: PreviewOptions = {},
-  ): Promise<MissionPreview> {
-    const accounts = withAssumedEnvs(await this.lookups.issuanceContext(user), options.assumedEnvs);
+  /** What passes, what exceeds the authority, what becomes callable. Writes nothing. */
+  async preview(user: Subject, draft: MissionDraft): Promise<MissionPreview> {
+    const accounts = await this.lookups.issuanceContext(user);
     return previewDraft({ accounts, now: this.deps.clock.now() }, draft);
   }
 

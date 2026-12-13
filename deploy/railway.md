@@ -18,7 +18,7 @@ starts). The server binds `0.0.0.0` and the `PORT` Railway sets. The security
 headers are set by the gateway itself (deploy [README](README.md)), so
 Railway's edge needs no configuration. A command run in `railway ssh` is
 root: `vaubaan-entrypoint` drops it to the image user, and the backup,
-restore, reseal and v4 import commands refuse root without it.
+restore and reseal commands refuse root without it.
 
 The gateway reads `RAILWAY_PROJECT_ID` and refuses that project to every
 mission (its own variables hold the master key); `VAUBAAN_SELF_RESOURCES`

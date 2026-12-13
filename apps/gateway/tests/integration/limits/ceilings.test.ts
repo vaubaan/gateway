@@ -222,10 +222,10 @@ describe('limits.active_missions', () => {
 });
 
 describe('limits.accounts', () => {
-  async function acmeRoot(ceiling: string): Promise<GatewayRoot> {
+  async function acmeRoot(ceiling: string, plugin = fakePlugin()): Promise<GatewayRoot> {
     const root = await buildTestRoot({
       env: { VAUBAAN_LIMITS_ACCOUNTS: ceiling },
-      deps: { buildRegistry: async () => createRegistry([fakePlugin()]) },
+      deps: { buildRegistry: async () => createRegistry([plugin]) },
     });
     roots.push(root);
     return root;
@@ -255,14 +255,6 @@ describe('limits.accounts', () => {
       status: 409,
       detail: 'This gateway holds 1 connected account; its ceiling is 1.',
     });
-    // The import stores without a start: refused when the account is stored.
-    await expect(
-      root.accounts.service.importPastedKey(actor, 'acme', {
-        displayName: 'Imported',
-        fields: { api_key: 'key-three' },
-        importedFrom: { system: 'vaubaan-v4', org: 'acme', source: 'v4:acme:1' },
-      }),
-    ).rejects.toMatchObject({ code: 'account-limit-reached' });
     expect((await root.store.accounts.list()).length).toBe(1);
 
     // Reconnecting the account adds nothing: never refused.
@@ -276,6 +268,59 @@ describe('limits.accounts', () => {
     expect(
       await root.accounts.service.start(actor, 'acme', { fields: { api_key: 'key-four' } }),
     ).toMatchObject({ kind: 'connected', reconnected: false });
+  });
+
+  it('refuses again when the account is stored: a flow that passed the first check while a place was free', async () => {
+    // The first discovery of the first flow is held open: it runs after the check at the
+    // start and before the account is stored.
+    const base = fakePlugin();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let calls = 0;
+    const plugin = {
+      ...base,
+      discoverResources: async (...args: Parameters<typeof base.discoverResources>) => {
+        calls += 1;
+        if (calls === 1) await held;
+        return base.discoverResources(...args);
+      },
+    };
+    const root = await acmeRoot('1', plugin);
+    const user = await root.store.users.upsertFromIdp({
+      issuer: 'http://idp.test',
+      subject: 'idp|ada',
+      email: 'ada@example.com',
+    });
+    const actor = { user, groups: [] };
+
+    const slow = root.accounts.service
+      .start(actor, 'acme', { fields: { api_key: 'key-slow' } })
+      .then(
+        () => null,
+        (err: unknown) => err,
+      );
+    // Wait until the slow flow is past the start's check, inside its first discovery.
+    while (calls === 0) await new Promise((resolve) => setTimeout(resolve, 1));
+
+    // Meanwhile another flow takes the last place.
+    const fast = await root.accounts.service.start(actor, 'acme', {
+      fields: { api_key: 'key-fast' },
+    });
+    expect(fast).toMatchObject({ kind: 'connected', reconnected: false });
+
+    release();
+    const refused = await slow;
+    expect(isConnectError(refused, 'account-limit-reached')).toBe(true);
+    expect(refused).toMatchObject({
+      status: 409,
+      detail: 'This gateway holds 1 connected account; its ceiling is 1.',
+    });
+    const stored = await root.store.accounts.list();
+    expect(stored.map((a) => a.id)).toEqual([
+      fast.kind === 'connected' ? fast.account.id : 'none',
+    ]);
   });
 });
 
