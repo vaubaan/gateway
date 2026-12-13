@@ -75,6 +75,19 @@ export function createMissionCore(ctx: RepoContext): MissionCore {
      FROM mission_policy p JOIN mission_holdings s ON s.id = p.holding_id
      WHERE p.mission_id = ? ORDER BY p.risk_id, s.account_id, s.position`,
   );
+  // TEMPORARY (batch 3 → 4): the labels the mission picks and their rights, as holdings and lines.
+  // Positions follow `labelHoldingsOf` (labels in creation order, "open" left out).
+  const labelHoldingsOf = db.prepare<[string], { label_id: string; account_id: string }>(
+    `SELECT m.label_id, m.account_id FROM mission_labels m JOIN labels l ON l.id = m.label_id
+     WHERE m.mission_id = ? AND (l.builtin IS NULL OR l.builtin <> 'open')
+     ORDER BY m.account_id, l.created_at, l.id`,
+  );
+  const labelLinesOf = db.prepare<[string], PolicyRow>(
+    `SELECT g.label_id AS holding_id, g.risk_id, g.quota, g.rate_limit, g.rate_window_seconds,
+            g.gate
+     FROM label_rights g JOIN mission_labels m ON m.label_id = g.label_id
+     WHERE m.mission_id = ? ORDER BY g.risk_id, m.account_id, g.label_id`,
+  );
   const accountsOf = db.prepare<[string], AccountRow>(
     'SELECT account_id FROM mission_accounts WHERE mission_id = ? ORDER BY account_id',
   );
@@ -134,7 +147,20 @@ export function createMissionCore(ctx: RepoContext): MissionCore {
           .map((set) => setToRecord(set, selected.get(set.id) ?? [])),
       })),
       policy: policyOf.all(row.id).map(policyToRecord),
+      labelHoldings: positionedLabels(labelHoldingsOf.all(row.id)),
+      labelLines: labelLinesOf.all(row.id).map(policyToRecord),
     };
+  }
+
+  function positionedLabels(
+    rows: readonly { label_id: string; account_id: string }[],
+  ): MissionRecord['labelHoldings'] {
+    const next = new Map<string, number>();
+    return rows.map((r) => {
+      const position = (next.get(r.account_id) ?? 0) + 1;
+      next.set(r.account_id, position);
+      return { id: r.label_id, accountId: r.account_id, position };
+    });
   }
 
   function requireMission(id: string): MissionRecord {

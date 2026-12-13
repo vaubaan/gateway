@@ -133,14 +133,13 @@ export function budgetMissionOf(record: MissionRecord): BudgetMission {
     status: record.status,
     expires_at: record.expiresAt,
     period: budgetPeriodOf(record),
-    policy: record.policy.map(policyEntryOf),
-    holdings: record.accounts.flatMap((c) =>
-      c.holdings.map((set) => ({
-        id: set.id,
-        account_id: c.accountId,
-        position: set.position,
-      })),
-    ),
+    // The labels the mission picks (batch 3 of the labels refactor): what the engine decides on.
+    policy: record.labelLines.map(policyEntryOf),
+    holdings: record.labelHoldings.map((label) => ({
+      id: label.id,
+      account_id: label.accountId,
+      position: label.position,
+    })),
   };
 }
 

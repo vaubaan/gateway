@@ -124,7 +124,7 @@ export interface DecideContext {
   recordEvent(event: UntypedNewEvent): EventRecord;
 }
 
-/** The limits of one accepted risk as `mission_policy` holds them. */
+/** The limits of one accepted risk as the label's rights hold them (`label_rights`). */
 export interface StoredLimits {
   readonly gate?: Gate;
   readonly quota: number;
@@ -548,20 +548,22 @@ export function createMissionLogsRepo(ctx: RepoContext): MissionLogsRepo {
     const riskIds = riskIdsOfLines(lines);
     if (riskIds.length === 0) return result;
     const wanted = new Set(lines.map((l) => policyLineKey(l.holdingId, l.riskId)));
+    // A line's holding is a label the mission picks: its rights are the lines, read now.
     // A Postgres port reads these rows `FOR SHARE`, so that a limits update waits for
     // the decision (or the decision for the update) instead of interleaving.
     const rows = db
       .prepare<string[], LimitsRow>(
-        `SELECT holding_id, risk_id, quota, rate_limit, rate_window_seconds, gate
-         FROM mission_policy
-         WHERE mission_id = ? AND risk_id IN (${placeholders(riskIds.length)})`,
+        `SELECT g.label_id AS holding_id, g.risk_id, g.quota, g.rate_limit,
+                g.rate_window_seconds, g.gate
+         FROM label_rights g JOIN mission_labels m ON m.label_id = g.label_id
+         WHERE m.mission_id = ? AND g.risk_id IN (${placeholders(riskIds.length)})`,
       )
       .all(missionId, ...riskIds);
     for (const row of rows) {
       const key = policyLineKey(row.holding_id, row.risk_id);
       if (!wanted.has(key)) continue;
       result.set(key, {
-        gate: parseEnum(GATES, row.gate, 'mission_policy.gate'),
+        gate: parseEnum(GATES, row.gate, 'label_rights.gate'),
         quota: row.quota,
         rateLimit: row.rate_limit,
         rateWindowSeconds: row.rate_window_seconds,
@@ -570,13 +572,16 @@ export function createMissionLogsRepo(ctx: RepoContext): MissionLogsRepo {
     return result;
   }
 
+  // The labels the mission picks that grant a risk, in the order of `labelHoldingsOf`.
   const setsOfRisk = db.prepare<[string, string], { holding_id: string }>(
-    `SELECT p.holding_id FROM mission_policy p
-       JOIN mission_holdings s ON s.id = p.holding_id
-     WHERE p.mission_id = ? AND p.risk_id = ? ORDER BY s.account_id, s.position`,
+    `SELECT g.label_id AS holding_id FROM label_rights g
+       JOIN mission_labels m ON m.label_id = g.label_id
+       JOIN labels l ON l.id = g.label_id
+     WHERE m.mission_id = ? AND g.risk_id = ? ORDER BY m.account_id, l.created_at, l.id`,
   );
   const firstSetOf = db.prepare<[string], { id: string }>(
-    'SELECT id FROM mission_holdings WHERE mission_id = ? ORDER BY account_id, position LIMIT 1',
+    `SELECT m.label_id AS id FROM mission_labels m JOIN labels l ON l.id = m.label_id
+     WHERE m.mission_id = ? ORDER BY m.account_id, l.created_at, l.id LIMIT 1`,
   );
 
   /** The lines of a decision: given, or each risk in every set that accepts it. */

@@ -124,6 +124,10 @@ export type MissionAccount = Pick<Account, 'id' | 'service' | 'display_name' | '
    *  item relabelled since it was saved): every call on it is refused with this
    *  sentence (spec §3.1 "Labels and named items"). Absent: no rule broken. */
   readonly rule_broken?: string;
+  /** The account's resources are sorted into labels by its rules, and the mission's
+   *  holdings are the labels it picks: a slice naming no resource goes to the label
+   *  "account" alone, refused when the mission does not pick it. Absent: false. */
+  readonly sorted_by_labels?: boolean;
 };
 
 /** One resource a mission may touch, hydrated from its selection (spec §0
@@ -166,6 +170,17 @@ export interface MissionHolding {
       readonly on: 'identifier' | 'name';
     }[];
   } | null;
+  /**
+   * Set when the holding is a label the mission picks (batch 3 of the labels refactor, ADR
+   * each-label-carries-its-rights-a-mission-picks-labels): whether the account's rules put
+   * an item it does not know yet (a branch made since the last discovery) in this label.
+   */
+  readonly places?: (item: { readonly ref: string; readonly ident: string }) => boolean;
+  /**
+   * The built-in label "account": it decides a call, or the part of one, that names no
+   * resource (a creation, a list across labels, a repository-wide GitHub tool).
+   */
+  readonly account_wide?: boolean;
 }
 
 /** What the pipeline needs of the mission row. `period` is the shared

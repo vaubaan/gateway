@@ -15,9 +15,34 @@ const SETS = [
 ];
 const slices = (...texts: string[]) => texts.map((t) => parseSlice(t));
 const ids = (
-  candidates: { kind: 'placed'; holdings: { id: string }[] } | { kind: 'uncovered' },
-): string[] | 'uncovered' =>
-  candidates.kind === 'placed' ? candidates.holdings.map((s) => s.id) : 'uncovered';
+  candidates:
+    | { kind: 'placed'; holdings: { id: string }[] }
+    | { kind: 'uncovered' }
+    | { kind: 'account-not-picked' },
+): string[] | 'uncovered' | 'account-not-picked' =>
+  candidates.kind === 'placed' ? candidates.holdings.map((s) => s.id) : candidates.kind;
+
+describe('candidateHoldings on an account sorted by labels', () => {
+  const LABELS = [
+    { id: 'prod', position: 1, refs: ['alpha'], path_label: null },
+    { id: 'dev', position: 2, refs: ['beta'], path_label: null },
+  ];
+  const ACCOUNT = { id: '*account', position: 3, refs: [], path_label: null, account_wide: true };
+
+  it('sends a slice naming no resource to the label "account" alone', () => {
+    const call = slices('twin.account.profile.R', 'twin.space[beta].item[*].R');
+    expect(ids(candidateHoldings(call, [...LABELS, ACCOUNT], undefined, undefined, true))).toEqual([
+      'dev',
+      '*account',
+    ]);
+  });
+
+  it('refuses a slice naming no resource when the mission does not pick "account"', () => {
+    expect(
+      ids(candidateHoldings(slices('twin.account.profile.R'), LABELS, undefined, undefined, true)),
+    ).toBe('account-not-picked');
+  });
+});
 
 describe('candidateHoldings', () => {
   it('places a call naming one resource in its set', () => {
