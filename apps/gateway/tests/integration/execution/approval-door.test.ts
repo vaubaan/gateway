@@ -46,6 +46,8 @@ interface Rig extends ExecutionInstance {
   readonly mission: IssuedMission;
   /** An owner of the account sets the gate of one right of the mission's labels. */
   setGate(riskId: string, gate: 'auto' | 'approval'): void;
+  /** An owner takes one right off the label (`'remove'`), or puts it back as shipped. */
+  setRight(riskId: string, change: 'remove' | 'restore'): void;
 }
 
 async function openRig(): Promise<Rig> {
@@ -82,6 +84,7 @@ async function openRig(): Promise<Rig> {
     propose: 'trusting',
     administer: 'trusting',
   });
+  const removed = new Map<string, (typeof rights)[string]>();
   const issued = await missions.service.issue(instance.ada, {
     name: 'Develop acme/app',
     accounts: [heldBy(instance.root.store, github.id, 'all', rights)],
@@ -93,6 +96,16 @@ async function openRig(): Promise<Rig> {
     upstream,
     logs,
     mission: { mission: issued.mission, token: issued.token.secret, prefix: issued.token.prefix },
+    setRight(riskId, change) {
+      const { [riskId]: spec, ...others } = rights;
+      if (change === 'remove') {
+        if (spec !== undefined) removed.set(riskId, spec);
+        rights = others;
+      } else {
+        rights = { ...rights, [riskId]: removed.get(riskId)! };
+      }
+      heldBy(instance.root.store, github.id, 'all', rights);
+    },
     setGate(riskId, gate) {
       const spec = rights[riskId];
       if (spec === undefined || typeof spec === 'string') throw new Error(`no right ${riskId}`);
@@ -303,6 +316,24 @@ describe('approve an action through the execution door (GitHub macro-actions at 
     expect(await counters()).toEqual({ [UNGATED]: 2, [GATED]: 2 });
     expect(await rig.root.requests.service.inbox(rig.ada)).toEqual([]);
     expect(await rig.root.store.approvals.listActive(rig.mission.mission.id)).toEqual([]);
+  });
+
+  it('an approval granted under a right an owner then removes does not survive the right coming back', async () => {
+    const refusal = refusalOf(await write());
+    const requestId = requestIdOf(refusal);
+    await rig.root.requests.service.decide(rig.ada, requestId, { resolution: 'grant' });
+    expect(await rig.root.store.approvals.listActive(rig.mission.mission.id)).toHaveLength(1);
+
+    // The owner takes the right off the label, then puts it back, before the replay.
+    rig.setRight(GATED, 'remove');
+    rig.setRight(GATED, 'restore');
+    expect(await rig.root.store.approvals.listActive(rig.mission.mission.id)).toEqual([]);
+
+    // The same call asks again: the earlier yes was given under a right since removed.
+    const again = refusalOf(await write());
+    expect(again).toMatchObject({ code: 'approval-required', risk_id: GATED });
+    expect(requestIdOf(again)).not.toBe(requestId);
+    expect(writesUpstream()).toHaveLength(0);
   });
 
   it('the arguments are in the sealed request only: not in the audit, the events or the logs', async () => {

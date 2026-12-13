@@ -49,6 +49,8 @@ export function sortInto(
     Record<string, { readonly when?: readonly string[]; readonly with?: Composition }>
   >,
   accountRights?: Composition,
+  /** The owner confirming the deletion of labels missions pick. */
+  confirmedBy?: string,
 ): Record<string, string> {
   const spec: Record<string, LabelSpec> = {};
   for (const [name, label] of Object.entries(labels)) {
@@ -60,6 +62,7 @@ export function sortInto(
   return sortAccount(root.store, account.id, {
     labels: spec,
     ...(accountRights ? { account: rightsOn(root, account, accountRights) } : {}),
+    ...(confirmedBy !== undefined ? { confirmedBy } : {}),
   });
 }
 

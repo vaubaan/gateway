@@ -54,6 +54,8 @@ export interface AccountLabelsSpec {
   readonly labels?: Readonly<Record<string, LabelSpec>>;
   /** The rights of the built-in label "account". */
   readonly account?: Readonly<Record<string, RightSpec>>;
+  /** The owner confirming the deletion of labels missions pick (`SortingInput.confirmedBy`). */
+  readonly confirmedBy?: string;
 }
 
 export function conditionOf(text: string): RuleCondition {
@@ -103,6 +105,7 @@ export function sortAccount(
       ...labels.flatMap(([name, label]) => rightsOf(name, label.rights)),
       ...rightsOf(BUILTIN_LABEL_NAMES.account, spec.account),
     ],
+    ...(spec.confirmedBy !== undefined ? { confirmedBy: spec.confirmedBy } : {}),
   };
   const sorting = store.accountSorting.replaceSorting(accountId, input);
   return Object.fromEntries(sorting.labels.map((label) => [label.name, label.id]));

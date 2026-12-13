@@ -29,6 +29,7 @@ import {
   type IssuedMission,
 } from '../../support/execution/testing';
 import { sortInto, type Composition } from './labelled';
+import { LabelHeldError } from '../../../src/server/store/errors';
 
 const READ = 'depot.read';
 const WRITE = 'depot[staging].write';
@@ -47,8 +48,9 @@ describe('mission versions', () => {
       },
       scratch: { when: ['identifier scratch'], with: { policy: [line(READ, 1), line(WRITE, 2)] } },
     },
+    confirmedBy?: string,
   ) => {
-    ids = sortInto(rig.root, rig.account, labels, { policy: [line(READ, 1)] });
+    ids = sortInto(rig.root, rig.account, labels, { policy: [line(READ, 1)] }, confirmedBy);
   };
 
   beforeEach(async () => {
@@ -171,20 +173,47 @@ describe('mission versions', () => {
     expect(await versions()).toHaveLength(1);
   });
 
-  it('a label an owner deletes is one version of each mission picking it, by the gateway', async () => {
+  it('a label an owner deletes, once confirmed, is one version of each mission picking it, by that owner', async () => {
     await edit(picking(['staging', 'scratch']));
     expect(await versions()).toHaveLength(2);
-    sorting({ staging: { when: ['identifier app-staging'], with: { policy: [line(READ, 3)] } } });
+    const kept = {
+      staging: { when: ['identifier app-staging'], with: { policy: [line(READ, 3)] } },
+    };
+    // Unconfirmed: refused with the missions picking it, nothing written.
+    expect(() => sorting(kept)).toThrow(LabelHeldError);
+    try {
+      sorting(kept);
+    } catch (error) {
+      expect((error as LabelHeldError).labels).toEqual(['scratch']);
+      expect((error as LabelHeldError).missions).toEqual([
+        { id: mission.mission.id, name: mission.mission.name, reaches_nothing: false },
+      ]);
+    }
+    expect(await versions()).toHaveLength(2);
+    expect(
+      rig.root.store.accountSorting.pickedLabels(mission.mission.id, rig.account.id),
+    ).toContain(ids.scratch);
+
+    sorting(kept, rig.ada.id);
     expect(await latest()).toMatchObject({
       number: 3,
       cause: 'edit',
-      author: { kind: 'gateway' },
+      author: { kind: 'person', userId: rig.ada.id },
       changes: { labels_removed: 1 },
       config: { accounts: [{ account_id: rig.account.id, label_ids: [ids.staging] }] },
     });
-    // Deleting a label no mission picks writes nothing more.
-    sorting({});
+    // Its last label leaving, the mission reaches nothing on the account: the list says so.
+    try {
+      sorting({});
+      expect.unreachable('a picked label left without confirmation');
+    } catch (error) {
+      expect((error as LabelHeldError).missions).toEqual([
+        { id: mission.mission.id, name: mission.mission.name, reaches_nothing: true },
+      ]);
+    }
+    sorting({}, rig.ada.id);
     expect((await latest()).number).toBe(4);
+    // Deleting a label no mission picks writes nothing more, and needs no confirmation.
     sorting({});
     expect(await versions()).toHaveLength(4);
   });
