@@ -12,12 +12,15 @@
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 import type { Principal, RiskCatalog } from '@vaubaan/shared';
 
-import { fullCatalogRiskIds } from '../../../src/server/authority';
 import type { Store } from '../../../src/server/store';
 import type { AccountRecord, AccountResourceRecord } from '../../../src/server/store/types';
 import { enumerateCatalog } from '../../../src/lib/missions/catalog-view';
-import { macroActionsOf } from '../../../src/lib/missions/macro-actions';
-import type { IssuanceAccount, IssuanceResource } from '../../../src/lib/missions/model';
+import type {
+  IssuanceAccount,
+  IssuanceLabel,
+  IssuanceResource,
+  LabelRight,
+} from '../../../src/lib/missions/model';
 
 const READ_VECTOR = {
   reversibility: 'reversible',
@@ -161,6 +164,53 @@ export const ACME_STALE: IssuanceResource = {
   self: false,
 };
 
+/** A right of a label, a day's period and a minute's rate unless told otherwise. */
+export function acmeRight(
+  riskId: string,
+  overrides: Partial<Omit<LabelRight, 'risk_id'>> = {},
+): LabelRight {
+  return {
+    risk_id: riskId,
+    gate: 'auto',
+    quota: 100,
+    period_seconds: 86_400,
+    rate_limit: { max: 60, window_seconds: 60 },
+    ...overrides,
+  };
+}
+
+/**
+ * The labels of the Acme account, in its order: `staging` (reads and writes freely), `prod`
+ * (reads freely, writes asked first) and the built-in "account" (settings, asked first).
+ * `scratch` is in no label.
+ */
+export const ACME_LABELS: readonly IssuanceLabel[] = [
+  {
+    id: 'label-staging',
+    name: 'staging',
+    word: 'staging',
+    builtin: null,
+    resources: ACME_RESOURCES.filter((r) => r.labels.includes('staging')),
+    rights: [acmeRight('acme.read'), acmeRight('acme[staging].write')],
+  },
+  {
+    id: 'label-prod',
+    name: 'prod',
+    word: 'prod',
+    builtin: null,
+    resources: ACME_RESOURCES.filter((r) => r.labels.includes('prod')),
+    rights: [acmeRight('acme.read'), acmeRight('acme[prod].write', { gate: 'approval', quota: 5 })],
+  },
+  {
+    id: 'label-account',
+    name: '*account',
+    word: 'account',
+    builtin: 'account',
+    resources: [],
+    rights: [acmeRight('acme.admin', { gate: 'approval', quota: 1 })],
+  },
+];
+
 /** The issuance context of an owner on one Acme account. */
 export function acmeAccount(overrides: Partial<IssuanceAccount> = {}): IssuanceAccount {
   return {
@@ -171,16 +221,10 @@ export function acmeAccount(overrides: Partial<IssuanceAccount> = {}): IssuanceA
     display_name: 'Acme main',
     status: 'active',
     label_on_call: false,
-    labels: [
-      { name: 'staging', word: 'staging', kind: 'service', level: 'space', on_path: false },
-      { name: 'prod', word: 'prod', kind: 'service', level: 'space', on_path: false },
-    ],
-    rules: [],
     basis: 'owner',
+    labels: ACME_LABELS,
     resources: ACME_RESOURCES,
     risks: enumerateCatalog(ACME_CATALOG),
-    authority: fullCatalogRiskIds(ACME_CATALOG),
-    macro_actions: macroActionsOf(ACME_CATALOG),
     ...overrides,
   };
 }

@@ -107,7 +107,8 @@ export function previewAccount(
   const where = { account_index: index, account_id: account.id };
   const issues: PreviewIssue[] = [];
   const notices: PreviewNotice[] = [];
-  const wanted = new Set(draft.labels);
+  // No list: every label of the account (spec §4.1 bis "Preview").
+  const wanted = new Set(draft.labels ?? account.labels.map((l) => l.name));
   const labels = account.labels.filter((l) => wanted.has(l.name));
   const unknown = [...wanted].filter((name) => !account.labels.some((l) => l.name === name));
   if (unknown.length > 0) {

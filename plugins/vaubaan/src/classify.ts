@@ -8,7 +8,7 @@
  * one; every slice is placed on the plugin's own data model:
  *
  *   list_my_accounts    vaubaan.account[*].R
- *   preview_policy         vaubaan.account[*].R          (reads the authority, writes nothing)
+ *   preview_mission        vaubaan.account[*].R          (reads the accounts and labels, writes nothing)
  *                          + vaubaan.mission[<id>].R      with `mission_id`: the preview of an edit
  *   get_catalog            vaubaan.catalog[<service>].R
  *   list_my_missions       vaubaan.mission[<id> | *].R
@@ -79,7 +79,7 @@ export function classifyVaubaan(
   switch (act) {
     case 'listMyAccounts':
       return { slices: [slice([name('account'), ANY_IDENT], 'R')] };
-    case 'previewPolicy': {
+    case 'previewMission': {
       const authority = slice([name('account'), ANY_IDENT], 'R');
       if (args.mission_id === undefined) return { slices: [authority] };
       const id = idOf(args.mission_id);

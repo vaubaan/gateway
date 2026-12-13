@@ -27,6 +27,7 @@ import {
   saveTestOidcSignInProvider,
 } from '../../support/auth/testing';
 import { memoryStoreDeps } from '../../support/compose/testing';
+import { sortAccount, type RightSpec } from '../../support/store/labels';
 import { validEnv } from '../../support/config/testing';
 import { FakeIdp } from '../auth/fake-idp';
 import { seedInstance, type SeededInstance } from '../missions/support';
@@ -285,26 +286,51 @@ export interface Agent {
   close(): Promise<void>;
 }
 
-/** Every macro-action of the Vaubaan catalog at Autonomous: no call asks first. */
-export const PLATFORM_AUTONOMOUS = {
-  read: 'autonomous',
-  prepare: 'autonomous',
-  rotate: 'autonomous',
-  stop: 'autonomous',
-} as const;
+/** The rights of a Vaubaan account's "account" label, by risk id. */
+export type PlatformRights = Readonly<Record<string, RightSpec>>;
+
+/** The platform risks of reading, preparing, rotating and stopping, all running freely. */
+export const PLATFORM_FREE: PlatformRights = {
+  'vaubaan.read-setup': 'auto',
+  'vaubaan.read-missions': 'auto',
+  'vaubaan.mission-issue': 'auto',
+  'vaubaan.mission-rename': 'auto',
+  'vaubaan.mission-edit': 'auto',
+  'vaubaan.mission-key-rotate': 'auto',
+  'vaubaan.mission-revoke': 'auto',
+};
+
+/** What the Careful preset writes: reads and a rename run freely, every other write asks. */
+export const PLATFORM_CAREFUL: PlatformRights = {
+  'vaubaan.read-setup': 'auto',
+  'vaubaan.read-missions': 'auto',
+  'vaubaan.mission-issue': 'approval',
+  'vaubaan.mission-rename': 'auto',
+  'vaubaan.mission-edit': 'approval',
+  'vaubaan.mission-key-rotate': 'approval',
+  'vaubaan.mission-revoke': 'approval',
+};
+
+/**
+ * Ada's GitHub account sorted in two labels, both reading and proposing freely: `code`
+ * (acme/app, acme/web) and `infra` (acme/infra).
+ */
+export const GITHUB_RIGHTS: PlatformRights = {
+  'github.read-code': 'auto',
+  'github.create-pr': 'auto',
+  'github.feature-branch-write': 'auto',
+};
 
 export interface VaubaanRig extends Instance {
   readonly seeded: SeededInstance;
   /** A user with their current groups, as a page builds it. */
   actor(user: UserRecord): Promise<Actor>;
   /**
-   * The user's Vaubaan account (connected through the connect service, one click),
-   * a platform mission on it at `trustLevels`, and an MCP client on `/mcp` with its key.
+   * The user's Vaubaan account (connected through the connect service, one click), its
+   * "account" label given `rights`, a platform mission picking that label, and an MCP client
+   * on `/mcp` with its key.
    */
-  agentOf(
-    claims?: { readonly email: string },
-    trustLevels?: Readonly<Record<string, string>>,
-  ): Promise<Agent>;
+  agentOf(claims?: { readonly email: string }, rights?: PlatformRights): Promise<Agent>;
   adminEntries(act: AdminAuditEntry['act']): Promise<AdminAuditEntry[]>;
 }
 
@@ -322,6 +348,12 @@ export async function openVaubaanRig(options: InstanceOptions = {}): Promise<Vau
   const instance = await openInstance(options);
   const seeded = await seedInstance(instance.root);
   const { root } = instance;
+  sortAccount(root.store, seeded.github.account.id, {
+    labels: {
+      code: { when: ['name acme/app', 'name acme/web'], rights: GITHUB_RIGHTS },
+      infra: { when: ['name acme/infra'], rights: GITHUB_RIGHTS },
+    },
+  });
 
   const rig: VaubaanRig = {
     ...instance,
@@ -329,14 +361,15 @@ export async function openVaubaanRig(options: InstanceOptions = {}): Promise<Vau
     async actor(user) {
       return { user, groups: await root.store.groups.groupsOf(user.id) };
     },
-    async agentOf(claims = ADA, trustLevels = PLATFORM_AUTONOMOUS) {
+    async agentOf(claims = ADA, rights = PLATFORM_FREE) {
       const user = claims.email === BOB.email ? seeded.bob : seeded.ada;
       const started = await root.accounts.service.start(await rig.actor(user), 'vaubaan');
       if (started.kind !== 'connected') throw new Error('a Vaubaan account connects at once');
+      // A host account has no resource: every call is in its built-in "account" label.
+      sortAccount(root.store, started.account.id, { account: rights });
       const issued = await root.missions.service.issue(user, {
         name: 'Platform management',
-        accounts: [{ account_id: started.account.id, trust_levels: trustLevels }],
-        period: { kind: 'recurring', length_seconds: 86_400 },
+        accounts: [{ account_id: started.account.id, labels: ['*account'] }],
         expires_at: null,
       });
       if (!issued.ok) throw new Error(`platform mission refused: ${issued.reason}`);
@@ -390,27 +423,15 @@ export async function openVaubaanRig(options: InstanceOptions = {}): Promise<Vau
   return rig;
 }
 
-/** A draft on one account with explicit risks, each with its budget. */
+/** A draft on one account picking `labels` (left out: every label of the account). */
 export function draftOn(
   accountId: string,
-  riskIds: readonly string[],
+  labels?: readonly string[],
   overrides: Record<string, unknown> = {},
 ): Record<string, unknown> {
   return {
     name: 'Fix the flaky test',
-    accounts: [
-      {
-        account_id: accountId,
-        resources: { scope: 'all' },
-        policy: riskIds.map((risk_id) => ({
-          risk_id,
-          quota: 20,
-          rate_limit: { max: 5, window_seconds: 60 },
-          gate: 'auto',
-        })),
-      },
-    ],
-    period: { kind: 'recurring', length_seconds: 86_400 },
+    accounts: [{ account_id: accountId, ...(labels ? { labels } : {}) }],
     expires_at: null,
     ...overrides,
   };

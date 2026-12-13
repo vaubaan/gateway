@@ -234,7 +234,7 @@ describe('vaubaan plugin — hard deny, by surface', () => {
       'vaubaan__list_my_accounts',
       'vaubaan__get_catalog',
       'vaubaan__list_my_missions',
-      'vaubaan__preview_policy',
+      'vaubaan__preview_mission',
       'vaubaan__issue_mission',
       'vaubaan__rename_mission',
       'vaubaan__edit_mission',

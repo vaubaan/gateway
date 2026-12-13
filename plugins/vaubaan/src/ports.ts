@@ -7,7 +7,7 @@
  * exception in what it is *given*: nine acts, each a function of the caller
  * and the call's arguments, implemented by the host over its mission service
  * and, for the two plugin acts, a port that uploads an inert archive and reads status.
- * There is no port to answer a request, open a gate, extend a budget, reset a
+ * There is no port to answer a request, change a label's rights, give back a count, reset a
  * period, connect, share or revoke an account, or call another service's tool:
  * none of that is reachable from here, whatever the arguments say. The host
  * builds the ports as plain objects of closures and checks, at every call,
@@ -19,7 +19,7 @@
  *
  * The answers are the JSON the management door published (snake_case, an
  * agent reads them); the host writes them, so the mission module's own rules
- * — what a macro-action yields, why a mission is orphaned — are never restated
+ * — what a label reaches, why a mission is orphaned — are never restated
  * in a plugin.
  */
 
@@ -67,7 +67,7 @@ export const VAUBAAN_PORT_NAMES = [
   'listMyAccounts',
   'getCatalog',
   'listMyMissions',
-  'previewPolicy',
+  'previewMission',
   'issueMission',
   'renameMission',
   'editMission',

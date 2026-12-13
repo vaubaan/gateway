@@ -126,7 +126,7 @@ describe('vaubaan plugin — hard deny, on the object graph of the real root', (
         'issueMission',
         'listMyAccounts',
         'listMyMissions',
-        'previewPolicy',
+        'previewMission',
         'renameMission',
         'revokeMission',
         'rotateMissionToken',

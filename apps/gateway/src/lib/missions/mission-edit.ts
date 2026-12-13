@@ -221,12 +221,13 @@ export function judgeEdit(
   const nameChanged = name !== before.name;
   const expiryChanged = !sameInstant(draft.expires_at, before.expires_at);
 
-  // An account given with the labels it already picks is kept as stored.
+  // An account given with the labels it already picks, named, is kept as stored.
   const kept = new Set<number>();
   draft.accounts.forEach((d, index) => {
     const stored = d.account_id === undefined ? undefined : beforeById.get(d.account_id);
     if (
       stored &&
+      d.labels !== undefined &&
       sameNames(
         d.labels,
         stored.labels.map((l) => l.name),

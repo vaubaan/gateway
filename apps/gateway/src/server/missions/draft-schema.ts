@@ -29,8 +29,9 @@ const accountSchema = z
     labels: z
       .array(z.string().min(1).max(64))
       .max(MAX_LABELS)
+      .optional()
       .describe(
-        'The labels of the account the mission picks, by name (`list_my_accounts`): it reaches the resources the account’s rules put in them, with the rights their owners gave each. `*account` is the built-in label for the tools of the account as a whole (creations, lists across labels, repository-wide tools). At least one.',
+        'The labels of the account the mission picks, by name (`list_my_accounts`): it reaches the resources the account’s rules put in them, with the rights their owners gave each. `*account` is the built-in label for the tools of the account as a whole (creations, lists across labels, repository-wide tools). Absent: every label of the account; pick fewer when the task needs less.',
       ),
   })
   .strict();

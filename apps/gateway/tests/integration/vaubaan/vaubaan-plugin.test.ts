@@ -3,8 +3,8 @@
  * client holding the key of a platform management mission (spec §4.1 bis, §6,
  * §8, §10; ADR platform-management-is-a-plugin-on-the-execution-door).
  *
- * Ada owns the accounts; Bob holds a share of her GitHub account limited
- * to three risks. Each connects their Vaubaan account (one click), issues a
+ * Ada owns the accounts; her GitHub account is sorted in two labels, `code` and
+ * `infra`, and Bob may be given access to it. Each connects their Vaubaan account (one click), issues a
  * platform mission on it and hands its key to an agent; every assertion is
  * about what that agent can do **as its user and no more**, through the same
  * door, budget and audit as any other call.
@@ -33,17 +33,18 @@ import {
   EXECUTION_URL,
   MANAGEMENT_URL,
   openVaubaanRig,
+  PLATFORM_CAREFUL,
+  PLATFORM_FREE,
   toolsList,
   type Agent,
   type VaubaanRig,
 } from './support';
 
-const FEATURE_BRANCH = 'github.feature-branch-write';
 const VAUBAAN_TOOLS = [
   'vaubaan__list_my_accounts',
   'vaubaan__get_catalog',
   'vaubaan__list_my_missions',
-  'vaubaan__preview_policy',
+  'vaubaan__preview_mission',
   'vaubaan__issue_mission',
   'vaubaan__rename_mission',
   'vaubaan__edit_mission',
@@ -152,8 +153,8 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
     expect(rig.root.accounts.service.transferTargets(actor, started.account)).toEqual([]);
   });
 
-  describe('reading the authority', () => {
-    it('an owner sees their accounts, the Vaubaan account among them, with the whole catalog', async () => {
+  describe('reading the accounts and their labels', () => {
+    it('an owner sees their accounts, the Vaubaan account among them, each with its labels', async () => {
       const agent = await rig.agentOf(ADA);
       const { data } = await agent.call<AccountsAnswer>('list_my_accounts');
       expect(data.accounts.map((c) => c.service).sort()).toEqual([
@@ -164,13 +165,17 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
         'vercel',
       ]);
       const gh = data.accounts.find((c) => c.account_id === github)!;
-      expect(gh.authority).toMatchObject({ basis: 'owner' });
-      expect(gh.authority.risk_ids).toContain(FEATURE_BRANCH);
-      expect(gh.resources.map((r) => r.ref).sort()).toEqual(['acme/app', 'acme/infra', 'acme/web']);
+      expect(gh.basis).toBe('owner');
+      expect(gh.labels.map((l) => l.name)).toEqual(['*account', 'code', 'infra']);
+      const code = gh.labels.find((l) => l.name === 'code')!;
+      expect(code.resources.map((r) => r.ref).sort()).toEqual(['acme/app', 'acme/web']);
+      expect(code.rights.map((r) => r.risk_id)).toContain('github.feature-branch-write');
+      expect(gh.labels.find((l) => l.name === '*account')?.rights).toEqual([]);
+      expect(gh.in_no_label).toEqual([]);
       await agent.close();
     });
 
-    it('a beneficiary sees the shared account whole, and nothing else of the owner', async () => {
+    it('a beneficiary sees the shared account whole, labels and rights, and nothing else of the owner', async () => {
       await shareWithBob();
       const agent = await rig.agentOf(BOB);
       const { data } = await agent.call<AccountsAnswer>('list_my_accounts');
@@ -180,8 +185,8 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       const owned = (await ada.call<AccountsAnswer>('list_my_accounts')).data.accounts.find(
         (c) => c.account_id === github,
       )!;
-      expect(gh.authority).toEqual({ basis: 'share', risk_ids: owned.authority.risk_ids });
-      expect(gh.authority.risk_ids).toContain(FEATURE_BRANCH);
+      expect(gh.basis).toBe('share');
+      expect(gh.labels).toEqual(owned.labels);
       await ada.close();
       await agent.close();
     });
@@ -199,15 +204,18 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
   });
 
   describe('preview and issuing', () => {
-    it('preview says what passes and writes nothing', async () => {
+    it('preview says what passes, what each label reaches, and writes nothing', async () => {
       const agent = await rig.agentOf(ADA);
       const before = await rig.root.store.missions.listForCreator(rig.seeded.ada.id);
       const { data, isError } = await agent.call<PreviewView>(
-        'preview_policy',
-        draftOn(github, ['github.read-code', FEATURE_BRANCH]),
+        'preview_mission',
+        draftOn(github, ['code']),
       );
       expect(isError).toBe(false);
-      expect(data).toMatchObject({ ok: true, issues: [], uncovered: [] });
+      expect(data).toMatchObject({ ok: true, issues: [] });
+      expect(data.accounts[0]?.labels.map((l) => l.name)).toEqual(['code']);
+      expect(data.accounts[0]?.reached.map((r) => r.ref).sort()).toEqual(['acme/app', 'acme/web']);
+      expect(data).not.toHaveProperty('uncovered');
       expect(await rig.root.store.missions.listForCreator(rig.seeded.ada.id)).toEqual(before);
       await agent.close();
     });
@@ -215,7 +223,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
     it('issues within the authority: the user is the creator, the issuing mission is recorded and audited, the key is revealed once', async () => {
       await shareWithBob();
       const agent = await rig.agentOf(BOB);
-      const issued = await issue(agent, draftOn(github, ['github.read-code', 'github.create-pr']));
+      const issued = await issue(agent, draftOn(github, ['code']));
 
       expect(issued.mission).toMatchObject({
         name: 'Fix the flaky test',
@@ -225,6 +233,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       expect(issued.token).toMatchObject({ env_var: 'VAUBAAN_MISSION_TOKEN', shown_once: true });
       expect(issued.token.secret).toMatch(/^vbn_live_/);
       expect(issued.bootstrap_kit.mcp_json).toContain(EXECUTION_URL);
+      expect(issued.accounts[0]?.labels.map((l) => l.name)).toEqual(['code']);
       expect(issued.bootstrap_kit.agent_instructions).toContain('github.create-pr');
       expect(issued.bootstrap_kit.agent_instructions).toContain('Missions prepared by an agent');
       expect(issued.bootstrap_kit.agent_instructions).not.toContain(MANAGEMENT_URL);
@@ -285,10 +294,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       // Bob holds nothing of Ada's account: it is not shared with him.
       const agent = await rig.agentOf(BOB);
       const before = (await rig.root.store.missions.listForCreator(rig.seeded.bob.id)).length;
-      const answer = await agent.call<Refused>(
-        'issue_mission',
-        draftOn(github, ['github.read-code', FEATURE_BRANCH]),
-      );
+      const answer = await agent.call<Refused>('issue_mission', draftOn(github, ['code']));
       expect(answer.isError).toBe(true);
       expect(answer.data.error).toMatchObject({ code: 'draft-refused' });
       expect(await rig.root.store.missions.listForCreator(rig.seeded.bob.id)).toHaveLength(before);
@@ -301,8 +307,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       for (const vaubaan of [{ account_id: agent.accountId }, { service: 'vaubaan' }]) {
         const answer = await agent.call<Refused>('issue_mission', {
           name: 'A second platform agent',
-          accounts: [{ ...vaubaan, trust_levels: { read: 'careful' } }],
-          period: { kind: 'one-off' },
+          accounts: [{ ...vaubaan, labels: ['*account'] }],
           expires_at: null,
         });
         expect(answer.isError).toBe(true);
@@ -328,7 +333,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
 
     it('renames a mission: one version authored by the calling mission, one entry naming it', async () => {
       const agent = await rig.agentOf(ADA);
-      const issued = await issue(agent, draftOn(github, ['github.read-code']));
+      const issued = await issue(agent, draftOn(github, ['code']));
       const id = issued.mission.mission_id;
       const renamed = await agent.call<RenamedMissionAnswer>('rename_mission', {
         mission_id: id,
@@ -363,42 +368,35 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
     it('edits from the stored draft, previewed first; a draft that cannot pass is refused whole', async () => {
       await shareWithBob();
       const agent = await rig.agentOf(BOB);
-      const issued = await issue(agent, draftOn(github, ['github.read-code']));
+      const issued = await issue(agent, draftOn(github, ['code']));
       const id = issued.mission.mission_id;
       const draft = await draftOf(agent, id);
       const account = draft.accounts[0]!;
-      const line = (risk_id: string) => ({
-        risk_id,
-        quota: 20,
-        rate_limit: { max: 5, window_seconds: 60 },
-        gate: 'auto',
-      });
-      const policy = account.policy as unknown[];
+      expect(account.labels).toEqual(['code']);
 
-      // ── A risk the catalog does not hold: refused whole, nothing written ──
-      const wider = {
-        ...draft,
-        accounts: [{ ...account, policy: [...policy, line('github.invented')] }],
-      };
-      const previewed = await agent.call<EditPreviewAnswer>('preview_policy', {
+      // ── A label the account does not have: refused whole, nothing written ──
+      const wider = { ...draft, accounts: [{ ...account, labels: ['code', 'finance'] }] };
+      const previewed = await agent.call<EditPreviewAnswer>('preview_mission', {
         ...wider,
         mission_id: id,
       });
-      expect(previewed.data).toMatchObject({ mission_id: id, ok: false });
+      expect(previewed.data).toMatchObject({
+        mission_id: id,
+        ok: false,
+        issues: [{ code: 'unknown-label', labels: ['finance'] }],
+      });
       const refused = await agent.call<Refused>('edit_mission', { ...wider, mission_id: id });
       expect(refused.data.error).toMatchObject({ code: 'draft-refused' });
       expect(await rig.root.store.missionVersions.list(id)).toHaveLength(1);
 
-      // ── Within it: previewed ok, applied as one version by the calling mission ──
-      const within = {
-        ...draft,
-        accounts: [{ ...account, policy: [...policy, line('github.create-pr')] }],
-      };
-      const ok = await agent.call<EditPreviewAnswer>('preview_policy', {
+      // ── A label it has: previewed ok, applied as one version by the calling mission ──
+      const within = { ...draft, accounts: [{ ...account, labels: ['code', 'infra'] }] };
+      const ok = await agent.call<EditPreviewAnswer>('preview_mission', {
         ...within,
         mission_id: id,
       });
-      expect(ok.data).toMatchObject({ ok: true, uncovered: [] });
+      expect(ok.data).toMatchObject({ ok: true, issues: [] });
+      expect(ok.data.changes.labels).toMatchObject([{ added: [{ name: 'infra' }], removed: [] }]);
       const edited = await agent.call<EditedMissionAnswer>('edit_mission', {
         ...within,
         mission_id: id,
@@ -419,15 +417,12 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
 
     it('an edit never adds a Vaubaan account, and the calling mission never renames nor edits itself', async () => {
       const agent = await rig.agentOf(ADA);
-      const issued = await issue(agent, draftOn(github, ['github.read-code']));
+      const issued = await issue(agent, draftOn(github, ['code']));
       const draft = await draftOf(agent, issued.mission.mission_id);
       const answer = await agent.call<Refused>('edit_mission', {
         ...draft,
         mission_id: issued.mission.mission_id,
-        accounts: [
-          ...draft.accounts,
-          { account_id: agent.accountId, trust_levels: { read: 'careful' } },
-        ],
+        accounts: [...draft.accounts, { account_id: agent.accountId, labels: ['*account'] }],
       });
       expect(answer.data.error.code).toBe('vaubaan-account-not-allowed');
       const self = { mission_id: agent.missionId };
@@ -441,13 +436,13 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
 
     it('a mission of another user is not found, for a rename as for an edit', async () => {
       const ada = await rig.agentOf(ADA);
-      const issued = await issue(ada, draftOn(github, ['github.read-code']));
+      const issued = await issue(ada, draftOn(github, ['code']));
       const bob = await rig.agentOf(BOB);
       const id = issued.mission.mission_id;
       const renamed = await bob.call<Refused>('rename_mission', { mission_id: id, name: 'Mine' });
       expect(renamed.data.error.code).toBe('mission-not-found');
       const edited = await bob.call<Refused>('edit_mission', {
-        ...draftOn(github, ['github.read-code']),
+        ...draftOn(github, ['code']),
         mission_id: id,
       });
       expect(edited.data.error.code).toBe('mission-not-found');
@@ -459,7 +454,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
   describe('rotating and revoking', () => {
     it('rotates the key of a mission it issued: the old one stops, the entry names the calling mission', async () => {
       const agent = await rig.agentOf(ADA);
-      const issued = await issue(agent, draftOn(github, ['github.read-code']));
+      const issued = await issue(agent, draftOn(github, ['code']));
       const rotated = await agent.call<RotatedTokenAnswer>('rotate_mission_token', {
         mission_id: issued.mission.mission_id,
       });
@@ -479,13 +474,13 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
     it('rotates only what this mission issued: the user’s own mission and another mission’s are refused, their keys keep working', async () => {
       const human = await rig.root.missions.service.issue(
         rig.seeded.ada,
-        draftOn(github, ['github.read-code', FEATURE_BRANCH]) as never,
+        draftOn(github, ['code']) as never,
       );
       if (!human.ok) throw new Error('the human issuance was refused');
       const first = await rig.agentOf(ADA);
       const second = await rig.agentOf(ADA);
       expect(second.accountId).toBe(first.accountId);
-      const byFirst = await issue(first, draftOn(github, ['github.read-code']));
+      const byFirst = await issue(first, draftOn(github, ['code']));
       for (const missionId of [human.mission.id, byFirst.mission.mission_id]) {
         const answer = await second.call<Refused>('rotate_mission_token', {
           mission_id: missionId,
@@ -508,7 +503,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       await second.close();
     });
 
-    it('never rotates nor revokes itself, whatever its policy allows', async () => {
+    it('never rotates nor revokes itself, whatever its labels allow', async () => {
       const agent = await rig.agentOf(ADA);
       for (const tool of ['rotate_mission_token', 'revoke_mission']) {
         const answer = await agent.call<Refused>(tool, { mission_id: agent.missionId });
@@ -524,7 +519,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
 
     it('revokes a mission, once: the entry names the calling mission, a second call changes nothing', async () => {
       const agent = await rig.agentOf(ADA);
-      const issued = await issue(agent, draftOn(github, ['github.read-code']));
+      const issued = await issue(agent, draftOn(github, ['code']));
       const revoked = await agent.call<RevokedMissionAnswer>('revoke_mission', {
         mission_id: issued.mission.mission_id,
       });
@@ -547,7 +542,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
 
     it('a mission of another user does not exist for the agent: not read, not rotated, not revoked', async () => {
       const ada = await rig.agentOf(ADA);
-      const issued = await issue(ada, draftOn(github, ['github.read-code']));
+      const issued = await issue(ada, draftOn(github, ['code']));
       const bob = await rig.agentOf(BOB);
       for (const tool of ['list_my_missions', 'rotate_mission_token', 'revoke_mission']) {
         const answer = await bob.call<Refused>(tool, { mission_id: issued.mission.mission_id });
@@ -560,40 +555,30 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
   });
 
   describe('the door decides first, like for any service', () => {
-    it('at Careful, issuing asks the person first; reading runs freely', async () => {
-      const agent = await rig.agentOf(ADA, {
-        read: 'careful',
-        prepare: 'careful',
-        rotate: 'careful',
-        stop: 'careful',
-      });
+    it('where the label asks first, issuing asks a validator; reading runs freely', async () => {
+      const agent = await rig.agentOf(ADA, PLATFORM_CAREFUL);
       expect((await agent.call('list_my_accounts')).isError).toBe(false);
-      const asked = await agent.call('issue_mission', draftOn(github, ['github.read-code']));
+      const asked = await agent.call('issue_mission', draftOn(github, ['code']));
       expect(asked.protocolError).toBe(true);
       expect(asked.code).toBe('approval-required');
       expect(await rig.adminEntries('mission-issued')).toHaveLength(1); // the platform mission
       await agent.close();
     });
 
-    it('at Careful, a rename runs freely and an edit asks the person first, like issuing', async () => {
-      const agent = await rig.agentOf(ADA, {
-        read: 'careful',
-        prepare: 'careful',
-        rotate: 'careful',
-        stop: 'careful',
-      });
+    it('where the label asks first for edits, a rename runs freely and an edit asks, like issuing', async () => {
+      const agent = await rig.agentOf(ADA, PLATFORM_CAREFUL);
       const human = await rig.root.missions.service.issue(
         rig.seeded.ada,
-        draftOn(github, ['github.read-code']) as never,
+        draftOn(github, ['code']) as never,
       );
       if (!human.ok) throw new Error('the human issuance was refused');
       const renamed = await agent.call('rename_mission', {
         mission_id: human.mission.id,
-        name: 'Renamed at Careful',
+        name: 'Renamed while edits ask first',
       });
       expect(renamed.isError).toBe(false);
       const asked = await agent.call('edit_mission', {
-        ...draftOn(github, ['github.read-code']),
+        ...draftOn(github, ['code']),
         mission_id: human.mission.id,
       });
       expect(asked.protocolError).toBe(true);
@@ -601,8 +586,13 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       await agent.close();
     });
 
-    it('a mission without the read macro-action is refused the reads, by the door', async () => {
-      const agent = await rig.agentOf(ADA, { prepare: 'autonomous' });
+    it('a mission whose label does not grant the reads is refused them, by the door', async () => {
+      const {
+        'vaubaan.read-setup': _setup,
+        'vaubaan.read-missions': _missions,
+        ...writes
+      } = PLATFORM_FREE;
+      const agent = await rig.agentOf(ADA, writes);
       const refused = await agent.call('list_my_missions');
       expect(refused.protocolError).toBe(true);
       expect(refused.code).toBe('risk-not-accepted');

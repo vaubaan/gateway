@@ -47,6 +47,7 @@ const INPUT: BootstrapKitInput = {
       quota: 5000,
       rate_limit: { max: 120, window_seconds: 60 },
       gate: 'auto',
+      period_seconds: 86_400,
     },
     {
       risk_id: 'github.merge-protected',
@@ -54,6 +55,7 @@ const INPUT: BootstrapKitInput = {
       quota: 3,
       rate_limit: { max: 1, window_seconds: 60 },
       gate: 'approval',
+      period_seconds: 86_400,
     },
   ],
   token: { secret: SECRET },
@@ -96,13 +98,13 @@ describe('buildBootstrapKit', () => {
       ],
     }).agent_instructions;
     expect(whole).toContain(
-      '- Fly.io "acme-org" — everything labelled "production" (now: `acme-api` (prod)); an item given that label later is reached too.',
+      '- Fly.io "acme-org" — the label "production" (now: `acme-api` (prod)); a resource the account\'s rules put in it later is reached too, one they move out of it no longer is.',
     );
     expect(whole).toContain(
-      '- Fly.io "empty-org" — everything labelled "staging" (now: none known yet); an item given that label later is reached too.',
+      '- Fly.io "empty-org" — the label "staging" (now: none known yet); a resource the account\'s rules put in it later is reached too, one they move out of it no longer is.',
     );
     expect(whole).toContain(
-      'A resource this mission creates through the gateway (a creating tool of the account, such as a new app, project or board) is reached right after its creation',
+      "A resource this mission creates through the gateway lands where the account's rules place it: from your next call on, the mission reaches it when that label is one it picks",
     );
     expect(whole).not.toContain('tools of the account itself only');
   });
@@ -120,7 +122,7 @@ describe('buildBootstrapKit', () => {
     expect(text).toContain(
       '- `github.merge-protected` — Merge into a protected branch: 3 per day, at most 1 per 60s, asks the mission creator first, each time',
     );
-    expect(text).toContain('limits reset every day; the mission never expires');
+    expect(text).toContain('each restarts with its own period; the mission never expires');
     expect(text).toContain('the limits below are shared, they are not multiplied');
   });
 
@@ -307,7 +309,7 @@ describe('/agent-bootstrap.md', () => {
       'list_my_accounts',
       'get_catalog',
       'list_my_missions',
-      'preview_policy',
+      'preview_mission',
       'issue_mission',
       'rotate_mission_token',
       'revoke_mission',

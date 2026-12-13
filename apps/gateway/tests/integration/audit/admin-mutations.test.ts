@@ -1893,7 +1893,7 @@ const RULES: Readonly<Record<string, Rule>> = {
   'VaubaanActs.listMyAccounts': READ,
   'VaubaanActs.getCatalog': READ,
   'VaubaanActs.listMyMissions': READ,
-  'VaubaanActs.previewPolicy': READ,
+  'VaubaanActs.previewMission': READ,
   'VaubaanActs.issueMission': {
     kind: 'mutation',
     target: vaubaanActs,

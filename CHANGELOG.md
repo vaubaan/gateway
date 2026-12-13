@@ -9,6 +9,16 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Changed
+
+- **The `vaubaan` plugin's tools speak labels.** `vaubaan__preview_policy` is now
+  `vaubaan__preview_mission`. A draft is a name, an end and accounts each with the labels it
+  picks (`labels` left out: every label of the account); `trust_levels`, `policy`,
+  `everything_i_hold`, `resources` and `period` are refused. `list_my_accounts` shows each
+  account's labels, what each holds and its rights, and the resources in no label;
+  `get_catalog` with an account lists the labels granting each id (`granted_on`);
+  `uncovered` is gone from every answer, since a mission carries no right of its own.
+
 ### Removed
 
 - **The v4 importer** (operator's decision, 2026-12-13: no v4 organization is left to import).

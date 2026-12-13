@@ -65,7 +65,7 @@ export const VAUBAAN_INPUTS = {
         .describe('Also list revoked and expired missions (left out by default).'),
     })
     .strict(),
-  previewPolicy: missionDraftSchema.extend({
+  previewMission: missionDraftSchema.extend({
     mission_id: missionId
       .optional()
       .describe(

@@ -21,12 +21,12 @@ import type { Gate, RiskId, RiskVector } from '@vaubaan/shared';
  * One account of a draft and the labels picked on it, by name (the built-in "account" label
  * is `*account`; "open" is never picked, every mission holding a label of the account holds
  * it). The account is named by id, or by `service` when the creator holds exactly one usable
- * account of that service (an agent's proposal).
+ * account of that service (an agent's proposal). No `labels`: every label of the account.
  */
 export interface DraftAccount {
   readonly account_id?: string;
   readonly service?: string;
-  readonly labels: readonly string[];
+  readonly labels?: readonly string[];
 }
 
 export interface MissionDraft {
