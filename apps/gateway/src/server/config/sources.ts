@@ -241,6 +241,16 @@ const KEY_TABLE = [
     format: 'duration',
     default: '24h',
   },
+  // The longest an agent's `vaubaan__wait_for_request` waits in one call (ADR
+  // bounded-wait-for-a-decision): a longer `timeout_seconds` waits this long.
+  {
+    path: 'requests.wait_max_seconds',
+    env: 'VAUBAAN_REQUEST_WAIT_MAX_SECONDS',
+    kind: 'int',
+    default: 300,
+    min: 1,
+    max: 3600,
+  },
   // Trust-raise proposals (risk model §4.7): granted approvals on one macro-action of
   // one holding, with no refusal since its trust level changed, before a raise is
   // offered to the creator.

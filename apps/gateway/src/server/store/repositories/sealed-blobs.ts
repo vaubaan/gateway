@@ -11,6 +11,7 @@
  *   user_second_factor_secrets.blob          `user-second-factor:<id>`
  *   notification_devices.subscription_blob   `notification-device:<id>`
  *   notification_addresses.url_blob          `notification-address:<id>`
+ *   notification_address_secrets.blob        `notification-address-secret:<id>`
  *
  * A blob opens only with the key of its `key_version`. After a rotation the instance
  * keeps the previous key until every blob is sealed again under the current one;
@@ -32,7 +33,7 @@ import { requestAd } from './requests.ts';
 import { localSecretAd } from './sign-in-accounts.ts';
 import { secondFactorSecretAd } from './second-factors.ts';
 import { deviceSubscriptionAd } from './notification-devices.ts';
-import { addressUrlAd } from './notification-addresses.ts';
+import { addressSecretAd, addressUrlAd } from './notification-addresses.ts';
 
 export const SEALED_COLUMNS = [
   {
@@ -77,6 +78,12 @@ export const SEALED_COLUMNS = [
     idColumn: 'id',
     blobColumn: 'url_blob',
     associatedData: addressUrlAd,
+  },
+  {
+    table: 'notification_address_secrets',
+    idColumn: 'id',
+    blobColumn: 'blob',
+    associatedData: addressSecretAd,
   },
 ] as const;
 
@@ -187,7 +194,15 @@ export async function openEverySealedBlobOf(
   encryptor: Encryptor,
 ): Promise<SealedOpenCount[]> {
   const out: SealedOpenCount[] = [];
+  // A copy written before a sealed table existed lacks it: it holds no blob there.
+  const tables = new Set(
+    db
+      .prepare<[], { name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .all()
+      .map((row) => row.name),
+  );
   for (const column of SEALED_COLUMNS) {
+    if (!tables.has(column.table)) continue;
     const rows = db
       .prepare<[], SealedRow>(
         `SELECT ${column.idColumn} AS id, ${column.blobColumn} AS blob, key_version

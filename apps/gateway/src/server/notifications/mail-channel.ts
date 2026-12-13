@@ -17,7 +17,12 @@ import type { Clock } from '../store/clock';
 import { toIso } from '../store/clock';
 import type { NotificationMailRepo } from '../store/repositories/notification-mail';
 import type { UserRecord } from '../store/types';
-import { buildPayload, type Notification, type NotificationKind } from './notification';
+import {
+  buildPayload,
+  reachesEveryChannel,
+  type Notification,
+  type NotificationKind,
+} from './notification';
 import type { Notifier } from './notifier';
 
 /** The mail transport as notifications use it: plain notices only. */
@@ -49,6 +54,8 @@ export type MailSwitchResult =
 
 const SUBJECTS: Readonly<Record<NotificationKind, string>> = {
   'request-opened': 'Something waits for you',
+  // Never mailed (`reachesEveryChannel`); named for a total map.
+  'request-answered': 'A request was answered',
   'account-needs-reconnecting': 'Something stopped without you',
   'mission-orphaned': 'Something stopped without you',
   'mission-account-lost': 'Something stopped without you',
@@ -138,6 +145,7 @@ export interface MailNotifierDeps {
 export function createMailNotifier(deps: MailNotifierDeps): Notifier {
   return {
     async notify(userId, notification) {
+      if (!reachesEveryChannel(notification.kind)) return;
       if (deps.mailer === null) return;
       if ((await deps.mail.switchedOnAt(userId)) === null) return;
       const user = await deps.users.getById(userId);

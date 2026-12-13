@@ -4,12 +4,15 @@
  * and removed by that person only, every call keyed by the signed-in user.
  *
  * Adding posts a test message at once and stores the address only when the service took it
- * (2xx); otherwise the person reads the status, never the URL. Adding and removing are
+ * (2xx); otherwise the person reads the status, never the URL. A generic address gets a
+ * signing secret, made before its test message (which it signs) and answered once, to the
+ * person adding it; nothing shows it again (spec §4.2 bis). Adding and removing are
  * audited (`address-added`, `address-removed`) with the id, kind and label, never the URL.
  * An administrator reads how many addresses a person has, never which (`countsByUser`).
  */
 import type { AuditWriter } from '@vaubaan/gateway-core';
 
+import { generateSigningSecret } from '../crypto/webhook-signature';
 import type { Clock } from '../store/clock';
 import { toIso } from '../store/clock';
 import type {
@@ -53,7 +56,12 @@ export const ADDRESS_PROBLEMS = [
 export type AddressProblem = (typeof ADDRESS_PROBLEMS)[number];
 
 export type AddressResult =
-  | { readonly ok: true; readonly address: AddressView }
+  | {
+      readonly ok: true;
+      readonly address: AddressView;
+      /** A generic address's signing secret, at its addition only; `null` otherwise. */
+      readonly signingSecret: string | null;
+    }
   | {
       readonly ok: false;
       readonly problem: AddressProblem;
@@ -70,6 +78,8 @@ export interface AddressServiceDeps {
   readonly instanceName: () => Promise<string>;
   /** Where the test message leads: the Settings page, absolute. */
   readonly settingsUrl: string;
+  /** A new message identifier, for the test message. */
+  readonly messageId: () => string;
 }
 
 export function addressViewOf(record: NotificationAddressRecord): AddressView {
@@ -109,8 +119,13 @@ export class AddressService {
     }
     if (await this.deps.addresses.has(user.id, url)) return { ok: false, problem: 'already-added' };
 
-    const message = testMessage(await this.deps.instanceName(), this.deps.settingsUrl);
-    const outcome = await this.deps.transport.send(kind, url, message);
+    const signingSecret = kind === 'generic' ? generateSigningSecret() : null;
+    const message = testMessage(
+      await this.deps.instanceName(),
+      this.deps.settingsUrl,
+      this.deps.messageId(),
+    );
+    const outcome = await this.deps.transport.send({ kind, url, signingSecret }, message);
     if (outcome.kind === 'refused') {
       if (outcome.refusal === 'unresolved')
         return { ok: false, problem: 'test-failed', status: null };
@@ -120,7 +135,13 @@ export class AddressService {
       return { ok: false, problem: 'test-failed', status: outcome.status };
     }
 
-    const record = await this.deps.addresses.add({ userId: user.id, kind, label, url });
+    const record = await this.deps.addresses.add({
+      userId: user.id,
+      kind,
+      label,
+      url,
+      ...(signingSecret === null ? {} : { signingSecret }),
+    });
     if (record === null) return { ok: false, problem: 'already-added' };
     // The test message was the first delivery.
     await this.deps.addresses.recordDelivery(
@@ -133,7 +154,7 @@ export class AddressService {
       label: record.label,
     });
     const stored = await this.deps.addresses.get({ userId: user.id, addressId: record.id });
-    return { ok: true, address: addressViewOf(stored ?? record) };
+    return { ok: true, address: addressViewOf(stored ?? record), signingSecret };
   }
 
   async remove(user: UserRecord, addressId: string): Promise<AddressResult> {
@@ -145,7 +166,7 @@ export class AddressService {
       { address_id: record.id, kind: record.kind, label: record.label },
       null,
     );
-    return { ok: true, address: addressViewOf(record) };
+    return { ok: true, address: addressViewOf(record), signingSecret: null };
   }
 
   /** How many addresses each person has: for an administrator, never which. */

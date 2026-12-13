@@ -13,7 +13,7 @@ import type { NotificationAddressesRepo } from '../store/repositories/notificati
 import type { NotificationDevicesRepo } from '../store/repositories/notification-devices';
 import { messageOf } from './messaging/messages';
 import type { MessagingTransport } from './messaging/transport';
-import { serializePayload, type Notification } from './notification';
+import { reachesEveryChannel, serializePayload, type Notification } from './notification';
 import type { PushTransport } from './web-push/transport';
 
 export interface Notifier {
@@ -49,6 +49,7 @@ export function createDeviceNotifier(deps: DeviceNotifierDeps): Notifier {
   const { devices, transport, logger } = deps;
   return {
     async notify(userId, notification) {
+      if (!reachesEveryChannel(notification.kind)) return;
       const payload = serializePayload(notification);
       for (const { deviceId, subscription } of await devices.subscriptionsOf(userId)) {
         const outcome = await transport.send(subscription, payload);
@@ -80,16 +81,24 @@ export interface AddressNotifierDeps {
   readonly transport: MessagingTransport;
   readonly publicUrl: URL;
   readonly logger: Logger;
+  /** A new message identifier (`webhook-id`), one per message posted. */
+  readonly messageId: () => string;
 }
 
-/** The kind "address": one post to every messaging address of the person. */
+/**
+ * The kind "address": one post to every messaging address of the person; a kind that does
+ * not reach every channel (`reachesEveryChannel`) goes to the generic addresses only.
+ */
 export function createAddressNotifier(deps: AddressNotifierDeps): Notifier {
   const { addresses, transport, logger } = deps;
   return {
     async notify(userId, notification) {
-      const message = messageOf(notification, deps.publicUrl);
-      for (const { addressId, kind, url } of await addresses.destinationsOf(userId)) {
-        const outcome = await transport.send(kind, url, message);
+      const everyChannel = reachesEveryChannel(notification.kind);
+      for (const destination of await addresses.destinationsOf(userId)) {
+        const { addressId, kind } = destination;
+        if (!everyChannel && kind !== 'generic') continue;
+        const message = messageOf(notification, deps.publicUrl, deps.messageId());
+        const outcome = await transport.send(destination, message);
         const key = { userId, addressId };
         // Never the URL: it is a secret of the person (spec §6).
         if (outcome.kind === 'delivered') {

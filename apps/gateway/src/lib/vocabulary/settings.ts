@@ -113,6 +113,8 @@ export const NOTIFICATION_WORDS = {
     'address-not-found': 'You have no such address.',
     'mail-unavailable': MAIL_UNAVAILABLE,
     'no-mail-address': NO_MAIL_ADDRESS,
+    'invalid-working-hours':
+      'Give a start before the end (24:00 at the latest) and a time zone this server knows, such as Europe/Paris.',
   },
   /** After `test-failed`: what the service answered, never the address. */
   testFailedWith: (status: number | null) =>
@@ -156,7 +158,12 @@ export const NOTIFICATION_WORDS = {
     listHint:
       'A message names the mission or the account and, for a request, the tool; never an argument. The messaging service reads what it carries.',
     genericHint:
-      'Other: any https address that accepts a JSON body { title, body, url, kind, instance }.',
+      'Other: the address of your own tool. It receives { id, kind, title, body, url, instance, request }, signed with a secret shown once when you add it; it also hears when a request of yours is granted, refused or expires. Nothing it sends back answers a request.',
+    secretTitle: (label: string) => `Signing secret of ${label}`,
+    secretLabel: 'Signing secret',
+    secretNote:
+      'Copy it into your tool now: it is shown once. Every message carries webhook-id, webhook-timestamp and webhook-signature headers (Standard Webhooks, HMAC-SHA256) that your tool checks with it. To get a new one, remove the address and add it again.',
+    secretDone: 'I copied it',
   },
   mail: {
     title: 'Mail',
@@ -169,6 +176,22 @@ export const NOTIFICATION_WORDS = {
     turnOff: 'Turn mail off',
     switchedOn: 'Mail notifications are on.',
     switchedOff: 'Mail notifications are off.',
+  },
+  workingHours: {
+    title: 'Working hours',
+    intro:
+      'When you usually answer. Your agents are told whether it is now within these hours and how long you usually take to answer at such times; nothing waits or is refused because of them.',
+    days: 'Days',
+    dayNames: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+    start: 'From',
+    end: 'To',
+    timeZone: 'Time zone',
+    timeZoneHint: 'An IANA name, such as Europe/Paris. Every day from 00:00 to 24:00: always.',
+    notSaved: (zone: string) =>
+      `Not saved yet: until you save them, these hours are read in UTC. Your browser says ${zone}.`,
+    notSavedNoZone: 'Not saved yet: until you save them, these hours are read in UTC.',
+    save: 'Save working hours',
+    saved: 'Working hours saved.',
   },
 } as const;
 

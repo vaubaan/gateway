@@ -627,8 +627,8 @@ export const MUTATIONS: Readonly<Record<string, Mutation>> = {
       'no-such-device',
     ),
   ),
-  // Past the guard, an address of another host is refused before any request leaves (303).
-  'notifications.handlers.addAddress': form('user', 303, (rig, headers) =>
+  // Past the guard, an address of another host is refused before any request leaves (400).
+  'notifications.handlers.addAddress': form('user', 400, (rig, headers) =>
     rig.root.notifications.handlers.addAddress(
       post('/api/notifications/addresses', headers, {
         kind: 'slack',
@@ -647,6 +647,12 @@ export const MUTATIONS: Readonly<Record<string, Mutation>> = {
   'notifications.handlers.setMail': form('user', 303, (rig, headers) =>
     rig.root.notifications.handlers.setMail(
       post('/api/notifications/mail', headers, { mail: 'on' }),
+    ),
+  ),
+  // Past the guard, hours with no time zone are refused back to the page (303).
+  'notifications.handlers.setWorkingHours': form('user', 303, (rig, headers) =>
+    rig.root.notifications.handlers.setWorkingHours(
+      post('/api/notifications/working-hours', headers, { start: '09:00', end: '18:00' }),
     ),
   ),
   'auth.handlers.logout': form('origin-only', 303, (rig, headers) =>

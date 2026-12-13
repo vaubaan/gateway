@@ -159,7 +159,7 @@ export const REFUSAL_GUIDANCE: Readonly<Record<RefusalCode, string>> = {
   'budget-exhausted':
     'the limit of that permission is reached for the period. Stop that kind of action, hand `claim_url` to the human so the mission creator can reset or raise the limit, and continue with work that does not need it. Do not retry in a loop.',
   'approval-required':
-    'the mission creator asked to be asked first for this action. Nothing was executed. Hand `approval_url` to the human, wait for their yes, then replay the call with exactly the same arguments; any change asks again.',
+    'the mission creator asked to be asked first for this action. Nothing was executed. Hand `approval_url` to the human, then call `vaubaan__wait_for_request` with that URL and a `timeout_seconds` (or `vaubaan__request_status` to read it once) instead of replaying: once granted, replay the call with exactly the same arguments before `approval_expires_at`; any change asks again. Refused or expired: do not replay.',
   'resource-not-in-mission':
     'the arguments cite a resource outside the mission. Use one of the refs listed above (`allowed_resources`), or ask the human to have the resource added.',
   'account-ambiguous':
@@ -461,13 +461,13 @@ export function shortInstructions(input: BootstrapKitInput, endpoint: string): s
     `Call \`tools/list\` for the tools you may call. \`GET ${endpoint}/catalog\` (same key) gives the resources, the limits left and, in \`instructions\`, the whole text these lines are cut from: read it before a long task.`,
     '',
     'When a call is refused, it changed nothing. The error carries a `code` and a `hint`: read the hint and do what it says.',
-    '- `approval-required`: the person asked to be asked first. Give them `approval_url`, wait for their yes, then send the same call again with exactly the same arguments.',
+    '- `approval-required`: the person asked to be asked first. Give them `approval_url`, then call `vaubaan__wait_for_request` with it and a `timeout_seconds`; once granted, send the same call again with exactly the same arguments.',
     '- `risk-not-accepted`: the mission does not allow this action. If your task needs it, call `vaubaan__request_permission` with the `refusal_id` and a reason, give `request_url` to the person and wait; otherwise stop this action.',
     '- `budget-exhausted`: a limit is reached. Give `claim_url` to the person and go on with what does not need it; do not retry in a loop.',
     '- `rate-limited`: wait `retry_after_seconds`, then retry once.',
     '- Any other code: follow its hint, and tell the person.',
     '',
-    `${NEVER_WORK_AROUND} When a refusal carries a URL, give it to the person as it is. Asking does not hold your call open: go on with other work, and call again once they answered.`,
+    `${NEVER_WORK_AROUND} When a refusal carries a URL, give it to the person as it is. Asking does not hold your call open: wait with \`vaubaan__wait_for_request\`, or go on with other work and read the answer with \`vaubaan__request_status\`.`,
   ];
   const fixed = [...head, ...tail].join('\n').length;
   const lines: string[] = [];

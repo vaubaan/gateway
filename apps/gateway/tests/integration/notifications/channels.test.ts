@@ -11,6 +11,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { GatewayRoot } from '../../../src/server/compose/root';
+import { isSigningSecret, verifyWebhook } from '../../../src/server/crypto/webhook-signature';
 import { ADDRESSES_MAX } from '../../../src/server/notifications';
 import type { UserRecord } from '../../../src/server/store/types';
 import {
@@ -100,8 +101,12 @@ describe('messaging addresses', () => {
         url: WEBHOOKS.slack,
       }),
     );
-    expect(response.status).toBe(303);
-    expect(response.headers.get('location')).toBe('/settings/notifications?done=address-added');
+    // Added: the answer names the address, never its URL, and a Slack address has no secret.
+    expect(response.status).toBe(201);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    const answered = (await response.json()) as Record<string, unknown>;
+    expect(answered.signing_secret).toBeNull();
+    expect(JSON.stringify(answered)).not.toContain('hooks.slack.com');
 
     // The test message: what an address receives, absolute link to the Settings page.
     expect(r.web.sent).toHaveLength(1);
@@ -148,13 +153,77 @@ describe('messaging addresses', () => {
         url: WEBHOOKS.discord,
       }),
     );
-    expect(response.headers.get('location')).toBe(
-      '/settings/notifications?problem=test-failed&status=500',
-    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ problem: 'test-failed', status: 500 });
     expect(await r.root.notifications.addresses.list(r.seeded.ada)).toEqual([]);
     expect(
       r.root.store.db.prepare("SELECT COUNT(*) AS n FROM audit WHERE act = 'address-added'").get(),
     ).toEqual({ n: 0 });
+  });
+
+  it('shows a generic address its signing secret once, and signs every message to it with it', async () => {
+    const r = await rig();
+    const response = await r.root.notifications.handlers.addAddress(
+      await form(r, ADDRESSES, r.seeded.ada, {
+        kind: 'generic',
+        label: 'My tool',
+        url: WEBHOOKS.generic,
+      }),
+    );
+    expect(response.status).toBe(201);
+    const { signing_secret: secret } = (await response.json()) as { signing_secret: string };
+    expect(isSigningSecret(secret)).toBe(true);
+    // Never shown again: the list, the rows and the audit do not carry it in clear.
+    expect(JSON.stringify(await r.root.notifications.addresses.list(r.seeded.ada))).not.toContain(
+      secret,
+    );
+    const rows = JSON.stringify(
+      ['notification_addresses', 'notification_address_secrets', 'audit'].map((t) =>
+        r.root.store.db.prepare(`SELECT * FROM ${t}`).all(),
+      ),
+    );
+    expect(rows).not.toContain(secret.slice('whsec_'.length));
+
+    // The test message and the next notification are signed with it, over the body sent.
+    await notifyAda(r);
+    expect(r.web.sent).toHaveLength(2);
+    for (const sent of r.web.sent) {
+      const headers = new Headers(sent.init.headers);
+      const ok = verifyWebhook(
+        secret,
+        {
+          id: headers.get('webhook-id') ?? '',
+          timestamp: headers.get('webhook-timestamp') ?? '',
+          signature: headers.get('webhook-signature') ?? '',
+        },
+        String(sent.init.body),
+        Math.floor(Date.now() / 1000),
+      );
+      expect(ok).toBe(true);
+      expect(headers.get('webhook-id')).toBe(sent.json.id);
+    }
+  });
+
+  it('tells the generic address only how a request ended, by its id and state', async () => {
+    const r = await rig();
+    for (const kind of ['slack', 'generic'] as const) expect((await add(r, kind)).ok).toBe(true);
+    r.web.sent.length = 0;
+    const missionId = await missionOf(r, r.seeded.ada);
+    r.root.notifications.events.requestAnswered({
+      requestId: 'req-1',
+      missionId,
+      request: 'approval',
+      state: 'refused',
+    });
+    await r.root.notifications.idle();
+    expect(r.web.sent.map((s) => s.url)).toEqual([WEBHOOKS.generic]);
+    expect(r.web.sent[0]?.json).toMatchObject({
+      kind: 'request-answered',
+      body: 'The approval request of Release train was refused.',
+      url: 'https://gateway.example.com/r/req-1',
+      request: { id: 'req-1', kind: 'approval', state: 'refused' },
+    });
+    expect(JSON.stringify(r.web.sent[0]?.json)).not.toMatch(/fingerprint|arguments/);
   });
 
   it('refuses a free host that leads inside a private network, before anything leaves', async () => {
@@ -245,10 +314,11 @@ describe('messaging addresses', () => {
     );
     const generic = r.web.sent.find((s) => s.url === WEBHOOKS.generic);
     expect(generic?.json).toEqual({
+      id: expect.stringMatching(/^msg_/) as string,
+      kind: 'mission-revoked',
       title: 'gateway.example.com',
       body: 'Release train was stopped by someone else.',
       url: expect.stringMatching(/^https:\/\/gateway\.example\.com\/missions\//) as string,
-      kind: 'mission-revoked',
       instance: 'gateway.example.com',
     });
 
@@ -350,5 +420,66 @@ describe('mail', () => {
     const counts = await r.root.notifications.channelCounts();
     expect(counts.get(r.seeded.ada.id)).toBe(3);
     expect(counts.get(r.seeded.bob.id)).toBeUndefined();
+  });
+});
+
+describe('working hours', () => {
+  const HOURS = 'https://gateway.example.com/api/notifications/working-hours';
+  const post = async (r: Rig, body: string) =>
+    r.root.notifications.handlers.setWorkingHours(
+      new Request(HOURS, {
+        method: 'POST',
+        headers: await sessionHeaders(r.root, r.seeded.ada, {
+          'content-type': 'application/x-www-form-urlencoded',
+        }),
+        body,
+      }),
+    );
+
+  it('reads Monday to Friday 9:00 to 18:00 in UTC until saved, then the days, hours and zone saved, audited', async () => {
+    const r = await rig();
+    expect(await r.root.notifications.workingHours.view(r.seeded.ada)).toEqual({
+      saved: false,
+      hours: { days: [1, 2, 3, 4, 5], startMinute: 540, endMinute: 1080, timeZone: 'UTC' },
+    });
+    const saved = await post(
+      r,
+      'day=1&day=2&day=3&day=4&day=5&day=6&day=7&start=00%3A00&end=24%3A00&time_zone=Europe%2FParis',
+    );
+    expect(saved.headers.get('location')).toBe('/settings/notifications?done=working-hours-saved');
+    expect(await r.root.notifications.workingHours.view(r.seeded.ada)).toEqual({
+      saved: true,
+      hours: {
+        days: [1, 2, 3, 4, 5, 6, 7],
+        startMinute: 0,
+        endMinute: 1440,
+        timeZone: 'Europe/Paris',
+      },
+    });
+    const trail = r.root.store.db
+      .prepare<[], { before_json: string | null; after_json: string }>(
+        "SELECT before_json, after_json FROM audit WHERE act = 'working-hours-changed'",
+      )
+      .all();
+    expect(trail).toHaveLength(1);
+    expect(JSON.parse(trail[0]?.after_json ?? 'null')).toMatchObject({
+      time_zone: 'Europe/Paris',
+      end_minute: 1440,
+    });
+  });
+
+  it('refuses an end before the start, or a zone the server does not know, and keeps what was saved', async () => {
+    const r = await rig();
+    for (const body of [
+      'day=1&start=18%3A00&end=09%3A00&time_zone=UTC',
+      'day=1&start=09%3A00&end=18%3A00&time_zone=Mars%2FOlympus',
+      'day=9&start=09%3A00&end=18%3A00&time_zone=UTC',
+    ]) {
+      const refused = await post(r, body);
+      expect(refused.headers.get('location')).toBe(
+        '/settings/notifications?problem=invalid-working-hours',
+      );
+    }
+    expect((await r.root.notifications.workingHours.view(r.seeded.ada)).saved).toBe(false);
   });
 });

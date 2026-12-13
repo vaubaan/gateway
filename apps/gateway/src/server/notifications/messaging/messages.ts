@@ -7,43 +7,80 @@
  *   teams     a Workflows message: `{ type: "message", attachments: [Adaptive Card 1.4] }`
  *   discord   `{ content }`, markdown escaped, no mention parsed (`allowed_mentions`)
  *   ntfy      the JSON publish (`{ topic, title, message, click }`), posted to the server's root
- *   generic   `{ title, body, url, kind, instance }`
+ *   generic   `{ id, kind, title, body, url, instance, request? }`, `request` being
+ *             `{ id, kind, state }` for a request opened (`open`) or answered; signed
+ *             (`transport.ts`)
  *
  * Pure. The url is the instance's own page, never anything of a call.
  */
-import { buildPayload, line, type Notification, type NotificationKind } from '../notification';
+import {
+  buildPayload,
+  line,
+  type AnsweredState,
+  type Notification,
+  type NotificationKind,
+  type RequestNotificationKind,
+} from '../notification';
 import type { AddressKind } from './address-rules';
 import { ntfyTopicOf } from './address-rules';
 
 /** The kind of the test message posted when an address is added. */
 export const ADDRESS_TEST_KIND = 'address-test';
 
+/** What a generic address learns of the request a message is about. */
+export interface MessageRequest {
+  readonly id: string;
+  readonly kind: RequestNotificationKind;
+  readonly state: 'open' | AnsweredState;
+}
+
 /** A message to one address: the payload's three fields, and what the generic body names. */
 export interface OutgoingMessage {
+  /** The message's identifier: the generic body's `id` and its `webhook-id`. */
+  readonly id: string;
   readonly title: string;
   readonly body: string;
   /** Absolute: the instance's public URL and the payload's path. */
   readonly url: string;
   readonly kind: NotificationKind | typeof ADDRESS_TEST_KIND;
   readonly instance: string;
+  /** The request it is about, for a request opened or answered. */
+  readonly request?: MessageRequest;
 }
 
-/** What a messaging address receives of a notification: its payload, the url made absolute. */
-export function messageOf(notification: Notification, publicUrl: URL): OutgoingMessage {
+function requestOf(notification: Notification): MessageRequest | undefined {
+  if (notification.kind === 'request-opened') {
+    return { id: notification.requestId, kind: notification.request, state: 'open' };
+  }
+  if (notification.kind === 'request-answered') {
+    return { id: notification.requestId, kind: notification.request, state: notification.state };
+  }
+  return undefined;
+}
+
+/**
+ * What a messaging address receives of a notification: its payload, the url made absolute,
+ * and for a request its identifier, kind and state; `id` names this message.
+ */
+export function messageOf(notification: Notification, publicUrl: URL, id: string): OutgoingMessage {
   const payload = buildPayload(notification);
+  const request = requestOf(notification);
   return {
+    id,
     title: payload.title,
     body: payload.body,
     url: new URL(payload.url, publicUrl).href,
     kind: notification.kind,
     instance: line(notification.instance),
+    ...(request ? { request } : {}),
   };
 }
 
 /** The message posted when an address is added; it leads to the Settings page. */
-export function testMessage(instance: string, settingsUrl: string): OutgoingMessage {
+export function testMessage(instance: string, settingsUrl: string, id: string): OutgoingMessage {
   const name = line(instance);
   return {
+    id,
     title: name,
     body: `This address receives notifications of ${name}.`,
     url: settingsUrl,
@@ -147,11 +184,13 @@ export function outgoingRequest(
       return {
         url: address.href,
         json: {
+          id: message.id,
+          kind: message.kind,
           title: message.title,
           body: message.body,
           url: message.url,
-          kind: message.kind,
           instance: message.instance,
+          ...(message.request ? { request: message.request } : {}),
         },
       };
   }

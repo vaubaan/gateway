@@ -7,11 +7,13 @@ import { describe, expect, it } from 'vitest';
 import { outgoingRequest, type OutgoingMessage } from './messages';
 
 const MESSAGE: OutgoingMessage = {
+  id: 'msg_1',
   title: 'Acme gateway',
   body: 'Release <!channel> & @everyone asks for your approval. Open it to answer.',
   url: 'https://gateway.example.com/r/req-1',
   kind: 'request-opened',
   instance: 'Acme gateway',
+  request: { id: 'req-1', kind: 'approval', state: 'open' },
 };
 
 describe('messaging message formats', () => {
@@ -84,14 +86,25 @@ describe('messaging message formats', () => {
     ).toBe('https://ntfy.acme.example/base/');
   });
 
-  it('generic: exactly title, body, url, kind and instance', () => {
+  it('generic: exactly id, kind, title, body, url, instance and the request', () => {
     const { json } = outgoingRequest('generic', new URL('https://hooks.example.com/x'), MESSAGE);
     expect(json).toEqual({
+      id: 'msg_1',
+      kind: 'request-opened',
       title: MESSAGE.title,
       body: MESSAGE.body,
       url: MESSAGE.url,
-      kind: 'request-opened',
       instance: 'Acme gateway',
+      request: { id: 'req-1', kind: 'approval', state: 'open' },
     });
+  });
+
+  it('generic: no request field for a message about something else', () => {
+    const { request: _, ...plain } = MESSAGE;
+    const { json } = outgoingRequest('generic', new URL('https://hooks.example.com/x'), {
+      ...plain,
+      kind: 'backup-failed',
+    });
+    expect(json).not.toHaveProperty('request');
   });
 });

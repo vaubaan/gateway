@@ -247,6 +247,7 @@ export const ACT_WORDS = {
   'address-added': 'received notifications at a messaging address',
   'address-removed': 'removed a messaging address from their notifications',
   'mail-notifications-changed': 'switched their mail notifications',
+  'working-hours-changed': 'changed their working hours',
   'plugin-uploaded': 'uploaded a plugin',
   'plugin-activated': 'activated a plugin version',
   'plugin-refused': 'refused a plugin version',

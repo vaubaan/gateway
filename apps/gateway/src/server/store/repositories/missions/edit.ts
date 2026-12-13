@@ -163,8 +163,8 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
     actorUserId: string,
     now: Iso,
     record: (event: NewEvent) => void,
-  ): { id: string; kind: string }[] {
-    const closed: { id: string; kind: string }[] = [];
+  ): { id: string; kind: 'claim' | 'approval' }[] {
+    const closed: { id: string; kind: 'claim' | 'approval' }[] = [];
     if (gone.size === 0) return closed;
     for (const row of openRequestsStmt.all(missionId)) {
       const lines = storedLinesOf(ctx, row.id);
@@ -172,7 +172,8 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
       if (moot.length === 0) continue;
       const decision = JSON.stringify({ resolution: 'mission-changed', removed: moot });
       if (closeRequestStmt.run(now, actorUserId, decision, row.id).changes === 0) continue;
-      closed.push({ id: row.id, kind: row.kind });
+      // `openRequestsStmt` reads claims and approval requests only.
+      closed.push({ id: row.id, kind: row.kind === 'claim' ? 'claim' : 'approval' });
       record({
         kind: 'request',
         riskId: requestRiskIdsOf(row, lines)[0] ?? row.risk_id,

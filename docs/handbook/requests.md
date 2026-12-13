@@ -3,13 +3,16 @@ title: Requests
 tracks:
   - apps/gateway/src/server/requests/
   - apps/gateway/src/server/execution/permission-request.ts
+  - apps/gateway/src/server/execution/request-wait.ts
+  - apps/gateway/src/server/store/repositories/working-hours.ts
+  - packages/gateway-core/src/usual-answer.ts
   - apps/gateway/src/server/store/repositories/requests.ts
   - apps/gateway/src/server/store/repositories/approvals.ts
   - apps/gateway/src/server/store/repositories/permission-requests.ts
   - apps/gateway/src/server/budget/consistency.ts
   - apps/gateway/src/server/budget/gates.ts
   - apps/gateway/src/app/(app)/waiting/
-last_reviewed: 2026-12-08
+last_reviewed: 2026-12-13
 ---
 
 # Requests — handbook
@@ -25,6 +28,7 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
 - [`requests.ts`](../../apps/gateway/src/server/store/repositories/requests.ts) — the decision transactions.
 - [`claim.ts`](../../apps/gateway/src/server/requests/claim.ts), [`approval.ts`](../../apps/gateway/src/server/requests/approval.ts) — options and checks of each kind.
 - [`permission-request.ts`](../../apps/gateway/src/server/execution/permission-request.ts) — the `vaubaan__request_permission` tool.
+- [`request-wait.ts`](../../apps/gateway/src/server/execution/request-wait.ts), [`watch.ts`](../../apps/gateway/src/server/requests/watch.ts) — the agent reads or waits for a request's answer (ADR [bounded-wait-for-a-decision](../decisions/bounded-wait-for-a-decision.md)).
 
 ## Invariants
 
@@ -33,7 +37,9 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
   ([budget-and-mission-logs](budget-and-mission-logs.md)); permission requests only by
   `vaubaan__request_permission`. This module starts from the row. Both tell the
   creator's devices after commit, only for a request they created, never one
-  found open ([notifications](notifications.md)).
+  found open ([notifications](notifications.md)). Every act that moves a request
+  out of `open` (a decision, the expiry, an edit that grants or closes it) calls
+  `requestAnswered` after its write: the creator's generic addresses hear it.
 - `RequestService.own()` is the only access check, for every read and
   decision: anyone but the creator gets `forbidden`, existing or not.
 - `approvalView()` is the only caller of `RequestsRepo.getArguments`, after
@@ -85,6 +91,21 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
 - A request of an orphaned mission still expires on the normal delay: sealed
   arguments must not outlive it. Known wart: the expiry event reads "The
   claim expired unanswered" though only a refusal was possible.
+- A wait is woken only through `requestAnswered`: the composition root wraps
+  `notifications.events` so that event also calls `RequestWatch.answered`, and
+  every module gets the wrapped events. A new act that answers a request must
+  emit `requestAnswered`, or a waiting agent sees it only at its next 15 s
+  read. An expiry nobody announces is seen the same way, or at once when the
+  wait's sleep is cut at `expiresAt`.
+- The usual answer time (`usual-answer.ts`) is read after the decision
+  transaction, for an `approval-required` refusal and for an open request in
+  `vaubaan__request_status` / `vaubaan__wait_for_request`; a failure to read it
+  drops the hint, never the refusal. `answeredOf` keeps only grants and
+  refusals of claims and approval requests: `mission-changed` closures write a
+  `refused` row with the editor as `decided_by_user_id`, so they are filtered on
+  `decision_json.resolution`, not on the state. No saved working hours: the
+  default is read in UTC, never the browser's zone (the Settings form only
+  offers it).
 - A replay needing more gated risks than the open request lists opens a new
   request; one is never widened beyond what the page showed.
 - Removing a permission from a mission closes its open claims and approval

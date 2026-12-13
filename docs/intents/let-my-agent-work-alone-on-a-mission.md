@@ -3,7 +3,7 @@ title: Let my agent work alone on a mission
 status: proposed
 actors: [developer, consultant]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-08
+last_reviewed: 2026-12-13
 ---
 
 # Let my agent work alone on a mission
@@ -149,6 +149,31 @@ creates: notification
 anchors: apps/gateway/src/server/notifications/dispatch.ts, apps/gateway/tests/integration/notifications/notifications.test.ts
 relieves: interrupted-all-the-time-or-not-when-it-mattered
 spec: ../spec/vaubaan-gateway-04-surfaces.md#42-bis-notifications
+
+### Follow my requests in the tool I work in
+
+status: implemented
+requires: channel, request
+creates: notification
+anchors: apps/gateway/src/server/crypto/webhook-signature.ts, apps/gateway/src/server/notifications/messaging/transport.ts, apps/gateway/src/server/requests/expiry.ts, apps/gateway/src/components/notifications/AddAddressForm.tsx, apps/gateway/tests/integration/notifications/channels.test.ts, apps/gateway/tests/integration/notifications/notifications.test.ts
+relieves: interrupted-all-the-time-or-not-when-it-mattered
+spec: ../spec/vaubaan-gateway-04-surfaces.md#42-bis-notifications
+
+### Say when I usually answer
+
+status: implemented
+relieves: interrupted-all-the-time-or-not-when-it-mattered
+creates: working-hours
+anchors: apps/gateway/src/components/notifications/WorkingHoursForm.tsx, apps/gateway/src/server/notifications/working-hours.ts, apps/gateway/src/server/store/repositories/working-hours.ts, apps/gateway/tests/integration/notifications/channels.test.ts
+spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
+
+### Let my agent know how long my answer usually takes
+
+status: implemented
+relieves: interrupted-all-the-time-or-not-when-it-mattered
+requires: request, working-hours
+anchors: apps/gateway/src/server/requests/usual-answer.ts, packages/gateway-core/src/usual-answer.ts, apps/gateway/src/server/requests/usual-answer.test.ts, apps/gateway/tests/integration/execution/approval-door.test.ts
+spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
 
 ### Approve or refuse the exact call
 

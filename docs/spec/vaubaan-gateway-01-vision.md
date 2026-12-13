@@ -86,10 +86,14 @@ The rules that follow:
   itself.
 - **No policy composed by the instance from a natural-language task**: that is the client's job;
   macro-actions and their trust levels are the instance-side help.
-- **No call held waiting.** The gateway always answers at once; a human steps in outside the call
-  (structured refusal, decision in the inbox, replay). No `pending` state, no polling, and no
-  notification a mission depends on (§4.2 bis)
-  ([unified-gates-drop-confirm](../decisions/unified-gates-drop-confirm.md)).
+- **No call held waiting on its own decision.** A refused call is answered at once and nothing of
+  it is held: a human steps in outside the call (structured refusal, decision in the inbox,
+  replay). An agent may then read the state of its request, or wait for it with a call of its own,
+  bounded by a delay it chooses under the instance's ceiling, which answers the state as soon as
+  the request is answered and at the latest at that delay (§4.1). No notification a mission depends
+  on (§4.2 bis)
+  ([unified-gates-drop-confirm](../decisions/unified-gates-drop-confirm.md),
+  [bounded-wait-for-a-decision](../decisions/bounded-wait-for-a-decision.md)).
 - **No native mobile application**, and **no notification through a network the instance must
   register at** — a consumer messaging platform with a business account and a fee per message, or
   text messages. The interface installed from the browser is the mobile client (§4.2 bis).

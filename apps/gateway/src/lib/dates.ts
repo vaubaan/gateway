@@ -118,3 +118,12 @@ export function formatToday(at: Date | string, options: DateOptions = {}): strin
   const day = `${WEEKDAYS[parts.weekday] ?? ''} ${parts.day} ${MONTHS_LONG[parts.month] ?? ''}`;
   return `${day}, ${formatClock(date, options)}`;
 }
+
+/**
+ * The IANA time zone the browser reports ("Europe/Paris"), or `null` when it reports none:
+ * a name to offer in a form, never a date formatted in the browser's locale.
+ */
+export function browserTimeZone(): string | null {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return zone.length > 0 ? zone : null;
+}

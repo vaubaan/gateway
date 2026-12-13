@@ -32,9 +32,12 @@ import type { Logger } from '../logging';
 import { createMissionsModule, type MissionsModule } from '../missions';
 import {
   createNotificationsModule,
+  type NotificationEvents,
   type NotificationsModule,
   type PushTransport,
 } from '../notifications';
+import { createUsualAnswerReader } from '../requests/usual-answer';
+import { createRequestWatch } from '../requests/watch';
 import { toolTitleOf } from '../services/tool-titles';
 import type { PluginInventoryEntry } from '../plugins';
 import type { PluginCallGate } from '../plugins/call-gate';
@@ -221,13 +224,23 @@ export async function wireModules(
   });
   // Stopped after the timers, before the store: a delivery under way writes its outcome.
   opened.push(() => notifications.stop());
+  // A request answered also wakes the agents waiting for it (ADR bounded-wait-for-a-decision):
+  // every module is handed these events, so no act that answers a request can miss the wake.
+  const requestWatch = createRequestWatch();
+  const events: NotificationEvents = {
+    ...notifications.events,
+    requestAnswered(event) {
+      notifications.events.requestAnswered(event);
+      requestWatch.answered(event.requestId);
+    },
+  };
   // Authority reads the store only, so it is built first: the sign-in settles what a
   // changed membership did, and every module below checks, derives or watches through it.
   const authority = createAuthorityModule({
     store,
     registry,
     logger,
-    notifications: notifications.events,
+    notifications: events,
   });
   // One sliding-window limiter, two faces: the budget's per-risk windows
   // (`mission:<id>:risk:<id>`, probed and recorded inside the decision) and the
@@ -252,7 +265,7 @@ export async function wireModules(
     oidc: deps.oidc,
     rateLimiter,
     ceilings: limits,
-    notifications: notifications.events,
+    notifications: events,
     passwords: deps.passwords,
     // The user themselves is the human behind a sign-in that changes their groups.
     membershipsChanging: async (user) => {
@@ -277,7 +290,7 @@ export async function wireModules(
     grounds: authority.grounds,
     logger,
     ceilings: limits,
-    notifications: notifications.events,
+    notifications: events,
   });
 
   const cache = deps.cache ?? new MemoryCacheClient();
@@ -294,7 +307,7 @@ export async function wireModules(
     logger,
     fetch: deps.serviceFetch,
     ceilings: limits,
-    notifications: notifications.events,
+    notifications: events,
     refreshTimers: deps.refreshTimers,
     itemsAtStartTimeoutMs: deps.itemsAtStartTimeoutMs,
     reach: authority.service,
@@ -341,6 +354,7 @@ export async function wireModules(
     rateLimiter,
     logger,
     ceilings: limits,
+    notifications: events,
   });
   opened.push(() => requests.sweeper.stop());
 
@@ -365,7 +379,8 @@ export async function wireModules(
     requestUrl: requests.requestUrl,
     requestExpirySeconds: config.requests.expirySeconds,
     approvalValiditySeconds: config.approvals.expirySeconds,
-    notifications: notifications.events,
+    notifications: events,
+    usualAnswer: createUsualAnswerReader({ store, clock: deps.clock ?? systemClock }),
   });
   // Off unless the operator turned it on and a real collector is configured.
   const telemetry = await createTelemetryModule({
@@ -409,7 +424,7 @@ export async function wireModules(
     logger,
     fetch: deps.backupFetch,
     timers: deps.backupTimers,
-    notifications: notifications.events,
+    notifications: events,
   });
   opened.push(() => backup.stop());
   await backup.start();
@@ -465,7 +480,8 @@ export async function wireModules(
     build,
     telemetry: telemetry.sink,
     hostExecutes: vaubaan.hostExecutes,
-    notifications: notifications.events,
+    notifications: events,
+    requestWatch,
     callGate: base.callGate,
     notServed: base.notServed,
   });

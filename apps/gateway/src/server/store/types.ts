@@ -558,3 +558,20 @@ export interface ApprovalRecord {
   readonly expiresAt: Iso;
   readonly consumedAt: Iso | null;
 }
+
+/** ISO weekdays, Monday 1 to Sunday 7. */
+export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+/** A person's working hours: days, a span of minutes in the day, an IANA time zone. */
+export interface WorkingHours {
+  readonly days: readonly Weekday[];
+  /** Minutes after midnight, `startMinute < endMinute <= 1440`. */
+  readonly startMinute: number;
+  readonly endMinute: number;
+  readonly timeZone: string;
+}
+
+/** A request the creator granted or refused, opened and answered when. */
+export interface AnsweredRequest {
+  readonly createdAt: Iso;
+  readonly decidedAt: Iso;
+}

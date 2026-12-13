@@ -64,7 +64,6 @@ import type {
   ApprovalDecisionContext,
   ClaimDecisionContext,
   ClaimDecisionOutcome,
-  RequestDecisionOutcome,
   StoredMissionFacts,
 } from '../store/repositories/requests';
 import type { EventRecord, MissionRecord, RequestLine, RequestRecord } from '../store/types';
@@ -74,9 +73,6 @@ import {
   approvalOptions,
   type ApprovalProblem,
   type ApprovalSituation,
-  checkApprovalDecision,
-  closedGateLines,
-  closedGates,
   parseApprovalDecision,
 } from './approval';
 import {
@@ -90,7 +86,9 @@ import {
 } from './claim';
 import { toolTitleOf } from '../services/tool-titles';
 import { askedBy, REFUSED_CALL_KIND } from './asker';
+import { applyApproval, ApprovalProblemError } from './apply-approval';
 import { eventLineOf, type MissionLogEventLine } from './events';
+import type { NotificationEvents } from '../notifications/events';
 import { auditExpired, notOpen } from './expiry';
 import { effectiveState } from './state';
 import { requestUrl } from './url';
@@ -128,6 +126,11 @@ export interface RequestServiceDeps {
    * ended mission adds an active one. Absent: no ceiling.
    */
   readonly ceilings?: CeilingCheck;
+  /**
+   * Told of each request a decision or the expiry took out of the inbox, after its write
+   * (spec §4.2 bis "A request was answered"); default: nobody.
+   */
+  readonly notifications?: Pick<NotificationEvents, 'requestAnswered'>;
 }
 
 export interface RequestSummary {
@@ -349,20 +352,6 @@ class ClaimProblemError extends Error {
     super(problem.message);
     this.name = 'ClaimProblemError';
   }
-}
-
-/** The same, for an approval request: nothing is written, the arguments stay sealed. */
-class ApprovalProblemError extends Error {
-  constructor(readonly problem: ApprovalProblem) {
-    super(problem.message);
-    this.name = 'ApprovalProblemError';
-  }
-}
-
-interface AppliedApproval extends RequestDecisionOutcome {
-  readonly act: AdminAct;
-  readonly before: Record<string, unknown> | null;
-  readonly after: Record<string, unknown>;
 }
 
 interface AppliedClaim extends ClaimDecisionOutcome {
@@ -595,6 +584,7 @@ export class RequestService {
           before: null,
           after: { mission_id: owned.mission.id, risk_ids: owned.request.riskIds },
         });
+        this.tellAnswered(result.request);
         return {
           ok: true,
           request: this.summaryOf(result.request, owned.mission, this.deps.clock.now()),
@@ -686,6 +676,7 @@ export class RequestService {
         ...outcome.after,
       },
     });
+    this.tellAnswered(request);
     this.deps.logger.info('approval request decided', {
       request_id: request.id,
       mission_id: mission.id,
@@ -769,6 +760,7 @@ export class RequestService {
       before: outcome.before,
       after: { mission_id: mission.id, risk_id: request.riskId, ...outcome.after },
     });
+    this.tellAnswered(request);
     this.deps.logger.info('claim decided', {
       request_id: request.id,
       mission_id: mission.id,
@@ -800,6 +792,17 @@ export class RequestService {
   // ───────────────────────────────────────────────────────────────────────────
   // Internals
   // ───────────────────────────────────────────────────────────────────────────
+
+  /** After a decision committed: the creator's generic addresses hear how it ended. */
+  private tellAnswered(request: RequestRecord): void {
+    if (request.state !== 'granted' && request.state !== 'refused') return;
+    this.deps.notifications?.requestAnswered({
+      requestId: request.id,
+      missionId: request.missionId,
+      request: request.kind,
+      state: request.state,
+    });
+  }
 
   /**
    * The creator's view of an approval request: the tool, the arguments in clear
@@ -1188,102 +1191,6 @@ function approvalSituationOf(
     approval_valid_seconds: approvalValiditySeconds,
     request_expires_at: request.expiresAt,
   };
-}
-
-interface ApplyApprovalInput {
-  readonly decision: ApprovalDecision;
-  readonly user: Subject;
-  readonly period: CurrentPeriod;
-  /** When the approval of a grant stops being usable. */
-  readonly expiresAt: Iso8601;
-  readonly situation: ApprovalSituation;
-}
-
-/** Runs inside the store's transaction: check, effect, event. Synchronous. */
-function applyApproval(ctx: ApprovalDecisionContext, input: ApplyApprovalInput): AppliedApproval {
-  const { decision, user, period, situation } = input;
-  const problem = checkApprovalDecision(situation, decision);
-  if (problem) throw new ApprovalProblemError(problem);
-  const { request } = ctx;
-  const { riskId, tool, fingerprint } = request;
-  if (!tool || !fingerprint) {
-    throw new InvariantError(`approval request ${request.id} has no tool or fingerprint`);
-  }
-
-  switch (decision.resolution) {
-    case 'grant': {
-      // One approval for the call: it covers every gated risk the request lists.
-      const approval = ctx.createApproval(input.expiresAt);
-      const granted = {
-        approval_id: approval.id,
-        approval_expires_at: approval.expiresAt,
-        risk_ids: approval.riskIds,
-      };
-      ctx.recordEvent({
-        kind: 'approval',
-        riskId,
-        actorUserId: user.id,
-        details: {
-          request_id: request.id,
-          approval_id: approval.id,
-          tool,
-          fingerprint,
-          expires_at: approval.expiresAt,
-          risk_ids: approval.riskIds,
-        },
-      });
-      return {
-        state: 'granted',
-        decision: { resolution: decision.resolution, ...granted },
-        act: 'approval-granted',
-        before: null,
-        after: { resolution: decision.resolution, ...granted },
-      };
-    }
-    case 'open-gate': {
-      // `checkApprovalDecision` refused a mission whose period never ends.
-      if (period.end === null) throw new InvariantError('a gate is opened until a period end');
-      const span = { period_start: period.start, period_end: period.end };
-      // Every gate of the request that is still closed, one event per line: an opening
-      // is read per line (`openedGatesOf`), and `checkApprovalDecision` found one at least.
-      const lines = closedGateLines(situation);
-      const opened = closedGates(situation);
-      for (const line of lines) {
-        const recorded = ctx.recordEvent({
-          kind: 'gate-opened',
-          riskId: line.risk_id,
-          holdingId: line.holding_id,
-          actorUserId: user.id,
-          details: { request_id: request.id, ...span },
-        });
-        // The event is the opening: without a mission log to carry it nothing was opened.
-        if (!recorded) throw new InvariantError(`request ${request.id} has no mission log`);
-      }
-      if (opened.length === 0) throw new InvariantError(`request ${request.id} opens no gate`);
-      return {
-        state: 'granted',
-        decision: { resolution: decision.resolution, ...span, opened_risk_ids: opened },
-        act: 'gate-opened',
-        before: { gate: 'approval' },
-        after: { resolution: decision.resolution, gate: 'auto', ...span, opened_risk_ids: opened },
-      };
-    }
-    case 'refuse': {
-      ctx.recordEvent({
-        kind: 'request',
-        riskId,
-        actorUserId: user.id,
-        details: { request_id: request.id, request_kind: request.kind, state: 'refused' },
-      });
-      return {
-        state: 'refused',
-        decision: { resolution: decision.resolution },
-        act: 'request-refused',
-        before: null,
-        after: { resolution: decision.resolution },
-      };
-    }
-  }
 }
 
 interface ApplyInput {

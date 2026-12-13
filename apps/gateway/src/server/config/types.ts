@@ -338,7 +338,11 @@ export interface InstanceConfig {
   /** The scheduled backup, or `null` when no bucket is configured. */
   readonly backup: BackupConfig | null;
   readonly retentionDays: number;
-  readonly requests: { readonly expirySeconds: number };
+  readonly requests: {
+    readonly expirySeconds: number;
+    /** `requests.wait_max_seconds`: the longest one `vaubaan__wait_for_request` waits. */
+    readonly waitMaxSeconds: number;
+  };
   readonly approvals: { readonly expirySeconds: number };
   /**
    * Trust-raise proposals (risk model §4.7): how many approvals granted on one

@@ -360,7 +360,7 @@ describe('the short form handed in the MCP handshake (spec §4.4)', () => {
     expect(short).toContain('A mission is what a person allows you to do');
     for (const account of INPUT.accounts) expect(short).toContain(account.display_name);
     expect(short).toContain('`approval-required`');
-    expect(short).toContain('wait for their yes');
+    expect(short).toContain('`vaubaan__wait_for_request`');
     expect(short).toContain('Never work around a refusal');
     expect(short).toContain('/mcp/catalog');
     expect(short).toContain('`instructions`');

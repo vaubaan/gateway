@@ -355,7 +355,10 @@ export interface MissionEditResult {
   readonly before: MissionRecord;
   readonly mission: MissionRecord;
   /** The open requests the edit made moot, now closed. */
-  readonly closedRequests: readonly { readonly id: string; readonly kind: string }[];
+  readonly closedRequests: readonly {
+    readonly id: string;
+    readonly kind: 'claim' | 'approval';
+  }[];
 }
 
 /** The new limits of one accepted line (`MissionsRepo.setLimits`). */

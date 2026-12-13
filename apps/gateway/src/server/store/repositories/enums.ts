@@ -149,6 +149,7 @@ export const ADMIN_ACTS = membersOf<AdminAct>({
   'address-added': true,
   'address-removed': true,
   'mail-notifications-changed': true,
+  'working-hours-changed': true,
   'plugin-uploaded': true,
   'plugin-activated': true,
   'plugin-refused': true,

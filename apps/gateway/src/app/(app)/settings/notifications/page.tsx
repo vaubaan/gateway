@@ -17,6 +17,7 @@ import { NeedsUser } from '@/components/auth/NeedsUser';
 import { MailSwitch } from '@/components/notifications/MailSwitch';
 import { MessagingAddresses } from '@/components/notifications/MessagingAddresses';
 import { ThisDevice } from '@/components/notifications/ThisDevice';
+import { WorkingHoursForm } from '@/components/notifications/WorkingHoursForm';
 import styles from '@/components/settings/settings.styles';
 import {
   Button,
@@ -44,7 +45,11 @@ import {
   LABEL_MAX,
   NOTIFICATIONS_PAGE,
   PROBLEM_PARAM,
+  WORKING_HOURS_API,
+  WORKING_HOURS_FIELDS,
+  WORKING_HOURS_PROBLEMS,
   deviceActionPath,
+  timeOf,
   isDeviceProblem,
   isDoneAct,
   type DoneAct,
@@ -52,6 +57,7 @@ import {
   type DeviceProblem,
   type DeviceView,
   type MailProblem,
+  type WorkingHoursProblem,
 } from '@/server/notifications';
 
 export const dynamic = 'force-dynamic';
@@ -59,13 +65,16 @@ export const dynamic = 'force-dynamic';
 const RENAME_PARAM = 'rename';
 
 const PROBLEMS: Readonly<Record<DeviceProblem, string>> = NOTIFICATION_WORDS.problems;
-type ChannelProblem = AddressProblem | MailProblem;
+type ChannelProblem = AddressProblem | MailProblem | WorkingHoursProblem;
 const CHANNEL_PROBLEMS: Readonly<Record<ChannelProblem, string>> =
   NOTIFICATION_WORDS.channelProblems;
 
 function isChannelProblem(value: string | null): value is ChannelProblem {
   return (
-    value !== null && ([...ADDRESS_PROBLEMS, ...MAIL_PROBLEMS] as readonly string[]).includes(value)
+    value !== null &&
+    (
+      [...ADDRESS_PROBLEMS, ...MAIL_PROBLEMS, ...WORKING_HOURS_PROBLEMS] as readonly string[]
+    ).includes(value)
   );
 }
 
@@ -82,6 +91,10 @@ const DONE_WORDS: Readonly<Record<DoneAct, { testId: string; words: string }>> =
   'address-removed': { testId: 'address-removed', words: NOTIFICATION_WORDS.addresses.removed },
   'mail-on': { testId: 'mail-on', words: NOTIFICATION_WORDS.mail.switchedOn },
   'mail-off': { testId: 'mail-off', words: NOTIFICATION_WORDS.mail.switchedOff },
+  'working-hours-saved': {
+    testId: 'working-hours-saved',
+    words: NOTIFICATION_WORDS.workingHours.saved,
+  },
 };
 
 function RenameForm({ device }: { device: DeviceView }) {
@@ -116,12 +129,13 @@ export default async function NotificationsPage({
   const session = await currentUser();
   if (!session) return <NeedsUser />;
   const params = await searchParams;
-  const [devices, publicKey, knownDigests, addresses, mail] = await Promise.all([
+  const [devices, publicKey, knownDigests, addresses, mail, workingHours] = await Promise.all([
     session.root.notifications.devices.list(session.user),
     session.root.notifications.vapid.publicKey(),
     session.root.notifications.devices.liveEndpointDigests(session.user),
     session.root.notifications.addresses.list(session.user),
     session.root.notifications.mail.status(session.user),
+    session.root.notifications.workingHours.view(session.user),
   ]);
   const unfolded = firstParam(params[RENAME_PARAM]);
   const doneParam = firstParam(params[DONE_PARAM]);
@@ -246,6 +260,16 @@ export default async function NotificationsPage({
       <MessagingAddresses addresses={addresses} />
 
       <MailSwitch status={mail} />
+
+      <WorkingHoursForm
+        action={WORKING_HOURS_API}
+        fields={WORKING_HOURS_FIELDS}
+        days={workingHours.hours.days}
+        start={timeOf(workingHours.hours.startMinute)}
+        end={timeOf(workingHours.hours.endMinute)}
+        timeZone={workingHours.hours.timeZone}
+        saved={workingHours.saved}
+      />
     </>
   );
 }

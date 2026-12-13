@@ -121,7 +121,15 @@ export interface HostTool {
   /** Whether `tools/list` and the catalog show it to this mission; absent: always. */
   readonly listedFor?: (ctx: MissionContext) => boolean;
   /** Reads the arguments with its own strict schema; an error result is audited `refused`. */
-  readonly run: (ctx: MissionContext, args: unknown) => Promise<CallToolResult>;
+  readonly run: (ctx: MissionContext, args: unknown, call: HostToolCall) => Promise<CallToolResult>;
+}
+
+/** What a host tool may use of its call: the caller's signal, and progress when asked. */
+export interface HostToolCall {
+  /** Aborts when the caller goes away. */
+  readonly signal: AbortSignal;
+  /** One `notifications/progress` to a caller that sent a `progressToken`; absent otherwise. */
+  readonly progress?: (message: string) => Promise<void>;
 }
 
 export interface ExecutionDoorDeps extends MissionAdmissionDeps {
@@ -376,7 +384,11 @@ export class ExecutionDoor {
         );
         let response: CallToolResult;
         try {
-          response = await hostTool.run(ctx, args ?? {});
+          const progress = this.progressSender(mcpReq, ctx);
+          response = await hostTool.run(ctx, args ?? {}, {
+            signal: mcpReq.signal,
+            ...(progress ? { progress } : {}),
+          });
         } catch (error) {
           await this.deps.hostToolAudit?.write({ ...entry, refusal_reason: `${name} failed` });
           throw error;
@@ -504,19 +516,28 @@ export class ExecutionDoor {
     mcpReq: ServerContext['mcpReq'],
     ctx: MissionContext,
   ): CallRequest['onPart'] {
+    const send = this.progressSender(mcpReq, ctx);
+    if (!send) return undefined;
+    return (part) => send(part.type === 'text' ? part.text : undefined);
+  }
+
+  /**
+   * One `notifications/progress` per call, numbered, on the call's own stream; `undefined`
+   * for a caller that sent no `progressToken`. Never throws: a lost notification is logged.
+   */
+  private progressSender(
+    mcpReq: ServerContext['mcpReq'],
+    ctx: MissionContext,
+  ): ((message?: string) => Promise<void>) | undefined {
     const progressToken = mcpReq._meta?.progressToken;
     if (progressToken === undefined) return undefined;
     let sent = 0;
-    return async (part) => {
+    return async (message) => {
       sent += 1;
       try {
         await mcpReq.notify({
           method: PROGRESS_NOTIFICATION,
-          params: {
-            progressToken,
-            progress: sent,
-            ...(part.type === 'text' ? { message: part.text } : {}),
-          },
+          params: { progressToken, progress: sent, ...(message !== undefined ? { message } : {}) },
         });
       } catch (err) {
         this.deps.logger.debug('progress notification not delivered', {

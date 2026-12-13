@@ -204,6 +204,19 @@ test('Settings adds a messaging address after its test message, removes it, and 
   await expect(page.getByTestId('address-removed')).toBeVisible();
   await expect(page.getByTestId('no-address')).toBeVisible();
 
+  // ── A generic address: its signing secret shown once, then never again ─
+  await addForm.getByLabel('Service').selectOption('generic');
+  await addForm.getByLabel('Name').fill('My tool');
+  await addForm.getByLabel('Incoming webhook address').fill('https://tool.example.com/hook');
+  await addForm.getByRole('button', { name: 'Add the address' }).click();
+  const secret = page.getByTestId('signing-secret');
+  await expect(secret).toHaveText(/^whsec_/);
+  const shown = (await secret.textContent()) ?? '';
+  await page.getByRole('button', { name: 'I copied it' }).click();
+  await expect(page.getByTestId('address-added')).toBeVisible();
+  await expect(list).toContainText('My tool');
+  expect(await page.content()).not.toContain(shown);
+
   // ── Mail: the person's own address, switched on, then off ──────────────
   const mail = page.getByTestId('mail-channel');
   await expect(mail).toContainText(`Mail to ${E2E_USER.email}`);

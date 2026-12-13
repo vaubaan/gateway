@@ -59,6 +59,8 @@ async function openRig(): Promise<Rig> {
     plugins: [githubPlugin],
     env: {
       VAUBAAN_LOG_LEVEL: 'debug',
+      // A short ceiling, so that a wait asking for more is seen capped within the test.
+      VAUBAAN_REQUEST_WAIT_MAX_SECONDS: '2',
     },
     deps: { serviceFetch: upstream, logWrite: (_level, text) => logs.push(text) },
   });
@@ -339,5 +341,135 @@ describe('approve an action through the execution door (GitHub macro-actions at 
     ]) {
       expect(JSON.stringify(kept)).not.toContain('WORKFLOW-CONTENT-MARKER');
     }
+  });
+
+  describe('learn the answer without replaying the call', () => {
+    /** The JSON a host tool answered, and whether it is an error result. */
+    async function host(tool: string, args: Record<string, unknown>) {
+      const body = await rig.call(rig.mission, tool, args);
+      const content = body.result?.content as { text: string }[] | undefined;
+      return {
+        isError: body.result?.isError === true,
+        json: JSON.parse(content?.[0]?.text ?? 'null') as Record<string, unknown>,
+      };
+    }
+
+    it('the refusal says how to learn the answer, and the status reads it open, by URL or id', async () => {
+      const refusal = refusalOf(await write());
+      expect(String(refusal.hint)).toContain('vaubaan__wait_for_request');
+      const byUrl = await host('vaubaan__request_status', { request: refusal.approval_url });
+      expect(byUrl.json).toMatchObject({
+        request_id: requestIdOf(refusal),
+        kind: 'approval',
+        state: 'open',
+        request_url: refusal.approval_url,
+      });
+      expect(String(byUrl.json.hint)).toMatch(/vaubaan__wait_for_request/);
+      const byId = await host('vaubaan__request_status', { request: requestIdOf(refusal) });
+      expect(byId.json.state).toBe('open');
+      // Nothing was opened or counted, and no refused call was written by the reads.
+      expect(await rig.root.store.requests.listForMission(rig.mission.mission.id)).toHaveLength(1);
+      const entries = await rig.root.store.audit.list({ missionId: rig.mission.mission.id });
+      const reads = entries.filter(
+        (e) => e.kind === 'call' && e.tool === 'vaubaan__request_status',
+      );
+      expect(reads.map((e) => (e.kind === 'call' ? e.decision : null))).toEqual([
+        'allowed',
+        'allowed',
+      ]);
+    });
+
+    it('reads a request it cannot see as unknown', async () => {
+      const unknown = await host('vaubaan__request_status', {
+        request: `${TEST_PUBLIC_URL}/r/00000000-0000-4000-8000-000000000000`,
+      });
+      expect(unknown).toEqual({
+        isError: true,
+        json: { error: 'unknown-request', message: expect.any(String) as string },
+      });
+    });
+
+    it('the wait answers as soon as the creator grants, with until when to replay', async () => {
+      const refusal = refusalOf(await write());
+      const started = Date.now();
+      const waiting = host('vaubaan__wait_for_request', {
+        request: refusal.approval_url,
+        timeout_seconds: 2,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await rig.root.requests.service.decide(rig.ada, requestIdOf(refusal), {
+        resolution: 'grant',
+      });
+      const answered = await waiting;
+      expect(Date.now() - started).toBeLessThan(1500);
+      expect(answered.json).toMatchObject({ state: 'granted', kind: 'approval' });
+      expect(Date.parse(String(answered.json.approval_expires_at))).toBeGreaterThan(Date.now());
+      expect(String(answered.json.hint)).toMatch(/exactly the same arguments/);
+      // The replay it tells the agent to make passes.
+      expect((await write({ ...ARGS })).error).toBeUndefined();
+    });
+
+    it('at the end of its delay, capped by the instance, it answers the request still open', async () => {
+      const refusal = refusalOf(await write());
+      const answered = await host('vaubaan__wait_for_request', {
+        request: refusal.approval_url,
+        timeout_seconds: 600,
+      });
+      expect(answered.json).toMatchObject({
+        state: 'open',
+        timeout_capped_to: 2,
+        waited_seconds: 2,
+      });
+    });
+
+    it('tells how long the creator usually answers: unknown first, then the median of their answers', async () => {
+      // Every moment within Ada's working hours, so the test does not depend on the hour.
+      await rig.root.store.workingHours.set(rig.ada.id, {
+        days: [1, 2, 3, 4, 5, 6, 7],
+        startMinute: 0,
+        endMinute: 1440,
+        timeZone: 'UTC',
+      });
+      const first = refusalOf(await write());
+      expect(first.usual_answer).toEqual({ within_working_hours: true, minutes: null });
+      expect(String(first.hint)).toMatch(
+        /within the mission creator’s working hours; .*not known yet/,
+      );
+      const status = await host('vaubaan__request_status', { request: first.approval_url });
+      expect(status.json.usual_answer).toEqual({ within_working_hours: true, minutes: null });
+
+      // Three answers: two refusals and a grant (each answered within a minute).
+      await rig.root.requests.service.decide(rig.ada, requestIdOf(first), { resolution: 'refuse' });
+      for (const resolution of ['refuse', 'grant'] as const) {
+        const next = refusalOf(await write());
+        await rig.root.requests.service.decide(rig.ada, requestIdOf(next), { resolution });
+      }
+      expect((await write({ ...ARGS })).error).toBeUndefined(); // the grant, used
+      const known = refusalOf(await write());
+      expect(known.usual_answer).toEqual({ within_working_hours: true, minutes: 1 });
+      expect(String(known.hint)).toMatch(/usually answer in about 1 min/);
+      const waited = await host('vaubaan__wait_for_request', {
+        request: known.approval_url,
+        timeout_seconds: 1,
+      });
+      expect(waited.json.usual_answer).toEqual({ within_working_hours: true, minutes: 1 });
+      // Once answered, nothing more to say about the wait.
+      await rig.root.requests.service.decide(rig.ada, requestIdOf(known), { resolution: 'refuse' });
+      const answered = await host('vaubaan__request_status', { request: known.approval_url });
+      expect(answered.json.usual_answer).toBeUndefined();
+    });
+
+    it('tells a refusal apart from a wait: refused, do not replay', async () => {
+      const refusal = refusalOf(await write());
+      await rig.root.requests.service.decide(rig.ada, requestIdOf(refusal), {
+        resolution: 'refuse',
+      });
+      const answered = await host('vaubaan__wait_for_request', {
+        request: refusal.approval_url,
+        timeout_seconds: 2,
+      });
+      expect(answered.json).toMatchObject({ state: 'refused' });
+      expect(String(answered.json.hint)).toMatch(/Do not replay/);
+    });
   });
 });

@@ -32,7 +32,7 @@
  * its increment (spec §3.2 counts allowed calls; see the ADR).
  */
 
-import { refuse, type Refusal } from '@vaubaan/gateway-core';
+import { refuse, type Refusal, type UsualAnswerView } from '@vaubaan/gateway-core';
 import {
   lineKeyOf,
   policyLineKey,
@@ -149,6 +149,11 @@ export interface MissionLogServiceDeps {
    * committed and without waiting (spec §4.2 bis); never told of one already open.
    */
   readonly notifications?: Pick<NotificationEvents, 'requestOpened'>;
+  /**
+   * How long the mission's creator usually takes to answer now (spec §4.1), told in an
+   * `approval-required` refusal; absent: not told.
+   */
+  readonly usualAnswer?: (missionId: string) => Promise<UsualAnswerView | null>;
 }
 
 /** The request a refusal points to, and whether this call opened it. */
@@ -220,7 +225,12 @@ export class MissionLogService {
       mission_log_id: result.missionLog.id,
       period,
       fingerprint,
-      refusal: this.refusalOf(mission, decision, request),
+      refusal: this.refusalOf(
+        mission,
+        decision,
+        request,
+        await this.usualAnswerOf(mission, decision),
+      ),
       request_id: request?.id ?? null,
     };
   }
@@ -331,7 +341,24 @@ export class MissionLogService {
     if ('pass' in outcome) return null;
     this.notifyOpened(outcome, mission.id, input.tool);
     const { decision, request } = outcome;
-    return decision.kind === 'allow' ? null : this.refusalOf(mission, decision, request);
+    return decision.kind === 'allow'
+      ? null
+      : this.refusalOf(mission, decision, request, await this.usualAnswerOf(mission, decision));
+  }
+
+  /** Read for an `approval-required` refusal only; a failure tells nothing, never refuses. */
+  private async usualAnswerOf(
+    mission: BudgetMission,
+    decision: { readonly kind: string; readonly code?: string },
+  ): Promise<UsualAnswerView | null> {
+    if (decision.kind === 'allow' || decision.code !== 'approval-required') return null;
+    if (!this.deps.usualAnswer) return null;
+    try {
+      return await this.deps.usualAnswer(mission.id);
+    } catch {
+      // expected: a hint only; the refusal leaves without it
+      return null;
+    }
   }
 
   /** Mission state with the rollover applied on read (spec §2.3, §3.3). */
@@ -583,6 +610,7 @@ export class MissionLogService {
     mission: BudgetMission,
     decision: RefuseAcrossSets,
     request: RequestRecord | null,
+    usualAnswer: UsualAnswerView | null = null,
   ): Refusal {
     const label = holdingLabelOf(mission.holdings, decision.holding_id);
     const where = label === null ? {} : { holding: label };
@@ -613,6 +641,7 @@ export class MissionLogService {
           approval_url: this.deps.requestUrl(approvalRequest.id),
           expires_at: approvalRequest.expiresAt,
           approval_valid_seconds: this.deps.approvalValiditySeconds,
+          ...(usualAnswer ? { usual_answer: usualAnswer } : {}),
         });
       }
     }

@@ -301,6 +301,14 @@ export class MissionEdits {
       },
       via_mission_id: viaMissionId ?? null,
     });
+    for (const request of written.closedRequests) {
+      this.deps.notifications?.requestAnswered({
+        requestId: request.id,
+        missionId: mission.id,
+        request: request.kind,
+        state: 'refused',
+      });
+    }
     this.deps.logger.info(restoredFrom === undefined ? 'mission edited' : 'mission restored', {
       mission_id: mission.id,
       ...(viaMissionId !== undefined ? { via_mission_id: viaMissionId } : {}),

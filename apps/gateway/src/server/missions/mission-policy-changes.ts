@@ -342,6 +342,14 @@ export class MissionPolicyChanges {
       before: { policy: before },
       after: { policy, request_id: edit.request_id ?? null },
     });
+    if (edit.request_id) {
+      this.deps.notifications?.requestAnswered({
+        requestId: edit.request_id,
+        missionId: mission.id,
+        request: 'permission',
+        state: 'granted',
+      });
+    }
     return { ok: true as const, mission: written };
   }
 

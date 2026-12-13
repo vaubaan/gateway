@@ -8,7 +8,7 @@
  * Every module takes this port optionally and defaults to `NO_NOTIFICATIONS`, so a test
  * of one module needs no notifier, and nothing in a module depends on a notification.
  */
-import type { RequestNotificationKind } from './notification';
+import type { AnsweredState, RequestNotificationKind } from './notification';
 
 export interface RequestOpenedEvent {
   readonly requestId: string;
@@ -18,9 +18,21 @@ export interface RequestOpenedEvent {
   readonly tool: string | null;
 }
 
+export interface RequestAnsweredEvent {
+  readonly requestId: string;
+  readonly missionId: string;
+  readonly request: RequestNotificationKind;
+  readonly state: AnsweredState;
+}
+
 export interface NotificationEvents {
   /** A request opened in its creator's inbox (claim, approval request, permission request). */
   requestOpened(event: RequestOpenedEvent): void;
+  /**
+   * A request left the inbox: granted, refused or expired. Called by the act that moved it
+   * from `open`, once; the generic addresses of its creator hear of it.
+   */
+  requestAnswered(event: RequestAnsweredEvent): void;
   /** An account turned `expired`: its credential was rejected and could not be refreshed. */
   accountNeedsReconnecting(accountId: string): void;
   /**
@@ -49,6 +61,7 @@ const ignore = (): void => undefined;
 /** The events of a module wired without notifications (tests, a command). */
 export const NO_NOTIFICATIONS: NotificationEvents = {
   requestOpened: ignore,
+  requestAnswered: ignore,
   accountNeedsReconnecting: ignore,
   missionOrphaned: ignore,
   missionAccountLost: ignore,

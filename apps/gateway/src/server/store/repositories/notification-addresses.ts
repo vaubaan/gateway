@@ -4,15 +4,19 @@
  * key with `notification-address:<id>` as associated data; nothing else of it is stored but
  * its SHA-256 salted with the person's id, which makes one URL one row per person.
  *
+ * A generic address also has a signing secret (migration 0055), sealed in
+ * `notification_address_secrets` with `notification-address-secret:<id>` as associated data,
+ * written in the transaction that adds the address and removed with it.
+ *
  * Keyed by user (**[inv: lookups-keyed-by-parent]**): an address is removed or read with its
- * user only, and one of another user reads as missing. Only the notifier opens a URL
- * (`destinationsOf`); a record never carries it.
+ * user only, and one of another user reads as missing. Only the notifier opens a URL or a
+ * secret (`destinationsOf`); a record never carries either.
  */
 
 import { createHash } from 'node:crypto';
 
 import { withImmediateTransaction } from '../db.ts';
-import { openText, sealText } from '../encryptor.ts';
+import { openSealedColumn, openText, sealText } from '../encryptor.ts';
 import type { Iso } from '../types.ts';
 import { nowIso, parseEnum, type RepoContext } from './context.ts';
 
@@ -33,11 +37,13 @@ export interface NotificationAddressRecord {
   readonly lastFailureStatus: number | null;
 }
 
-/** An address with its URL opened: for the notifier only. */
+/** An address with its URL and its signing secret opened: for the notifier only. */
 export interface AddressDestination {
   readonly addressId: string;
   readonly kind: AddressKind;
   readonly url: string;
+  /** The signing secret of a generic address; `null` for the other kinds. */
+  readonly signingSecret: string | null;
 }
 
 /** What one delivery to an address came to, recorded on its row. */
@@ -51,12 +57,13 @@ export interface AddressKey {
 }
 
 export interface NotificationAddressesRepo {
-  /** Adds the address; `null` when the person already has this URL. */
+  /** Adds the address, with its signing secret when given; `null` when the person already has this URL. */
   add(input: {
     readonly userId: string;
     readonly kind: AddressKind;
     readonly label: string;
     readonly url: string;
+    readonly signingSecret?: string;
   }): Promise<NotificationAddressRecord | null>;
   /** Whether the person already has this URL (checked before the test message leaves). */
   has(userId: string, url: string): Promise<boolean>;
@@ -66,7 +73,7 @@ export interface NotificationAddressesRepo {
   get(key: AddressKey): Promise<NotificationAddressRecord | null>;
   /** The removed address; `null` when the person has no such address. */
   remove(key: AddressKey): Promise<NotificationAddressRecord | null>;
-  /** Every address of the person, URL opened. */
+  /** Every address of the person, URL and signing secret opened. */
   destinationsOf(userId: string): Promise<AddressDestination[]>;
   recordDelivery(key: AddressKey, outcome: AddressDeliveryRecord): Promise<void>;
   /** How many addresses each person has (Administration → People). */
@@ -89,6 +96,8 @@ interface SealedRow {
   kind: string;
   url_blob: Buffer;
   key_version: number;
+  secret_blob: Buffer | null;
+  secret_key_version: number | null;
 }
 
 const COLUMNS = `id, user_id, kind, label, created_at, last_delivered_at, last_failure_at,
@@ -97,6 +106,11 @@ const COLUMNS = `id, user_id, kind, label, created_at, last_delivered_at, last_f
 /** The associated data of an address's sealed URL. */
 export function addressUrlAd(id: string): string {
   return `notification-address:${id}`;
+}
+
+/** The associated data of a generic address's sealed signing secret. */
+export function addressSecretAd(id: string): string {
+  return `notification-address-secret:${id}`;
 }
 
 /**
@@ -141,13 +155,21 @@ export function createNotificationAddressesRepo(ctx: RepoContext): NotificationA
     'SELECT id FROM notification_addresses WHERE user_id = ? AND url_digest = ?',
   );
   const sealedOf = db.prepare<[string], SealedRow>(
-    `SELECT id, kind, url_blob, key_version FROM notification_addresses
-     WHERE user_id = ? ORDER BY created_at, id`,
+    `SELECT a.id, a.kind, a.url_blob, a.key_version, s.blob AS secret_blob,
+       s.key_version AS secret_key_version
+     FROM notification_addresses a LEFT JOIN notification_address_secrets s ON s.id = a.id
+     WHERE a.user_id = ? ORDER BY a.created_at, a.id`,
   );
   const insert = db.prepare<[string, string, string, string, string, Buffer, number, string]>(
     `INSERT INTO notification_addresses
        (id, user_id, kind, label, url_digest, url_blob, key_version, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const insertSecret = db.prepare<[string, Buffer, number]>(
+    'INSERT INTO notification_address_secrets (id, blob, key_version) VALUES (?, ?, ?)',
+  );
+  const removeSecret = db.prepare<[string]>(
+    'DELETE FROM notification_address_secrets WHERE id = ?',
   );
   const removeStmt = db.prepare<[string, string]>(
     'DELETE FROM notification_addresses WHERE id = ? AND user_id = ?',
@@ -164,15 +186,20 @@ export function createNotificationAddressesRepo(ctx: RepoContext): NotificationA
   );
 
   return {
-    async add({ userId, kind, label, url }) {
+    async add({ userId, kind, label, url, signingSecret }) {
       const id = ctx.newId();
       // Sealed before the transaction: the encryptor is asynchronous, the driver is not.
       const sealed = await sealText(encryptor, addressUrlAd(id), url);
+      const secret =
+        signingSecret === undefined
+          ? null
+          : await sealText(encryptor, addressSecretAd(id), signingSecret);
       const digest = addressUrlDigest(userId, url);
       const now = nowIso(ctx);
       const written = withImmediateTransaction(db, () => {
         if (byDigest.get(userId, digest)) return false;
         insert.run(id, userId, kind, label, digest, sealed.blob, sealed.keyVersion, now);
+        if (secret) insertSecret.run(id, secret.blob, secret.keyVersion);
         return true;
       });
       if (!written) return null;
@@ -197,6 +224,7 @@ export function createNotificationAddressesRepo(ctx: RepoContext): NotificationA
       return withImmediateTransaction(db, () => {
         const row = byKey.get(addressId, userId);
         if (!row) return null;
+        removeSecret.run(addressId);
         removeStmt.run(addressId, userId);
         return toRecord(row);
       });
@@ -208,7 +236,13 @@ export function createNotificationAddressesRepo(ctx: RepoContext): NotificationA
           blob: row.url_blob,
           keyVersion: row.key_version,
         });
-        out.push({ addressId: row.id, kind: kindOf(row.kind), url });
+        const signingSecret = await openSealedColumn(
+          encryptor,
+          addressSecretAd(row.id),
+          row.secret_blob,
+          row.secret_key_version,
+        );
+        out.push({ addressId: row.id, kind: kindOf(row.kind), url, signingSecret });
       }
       return out;
     },

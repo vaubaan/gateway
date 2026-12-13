@@ -1,9 +1,14 @@
 /**
  * What a notification is and what it says (spec §4.2 bis): the instance's name, the kind,
- * the mission's or account's name and, for a request, the tool by its title; and where
- * opening it leads. Nothing else, by construction: the type has no field for an argument,
- * a fingerprint, a secret value, a resource name or a person's name, and the payload is
- * built from these fields only (`notification.property.test.ts` holds it).
+ * the mission's or account's name and, for a request, its identifier, its state and the
+ * tool by its title; and where opening it leads. Nothing else, by construction: the type
+ * has no field for an argument, a fingerprint, a secret value, a resource name or a
+ * person's name, and the payload is built from these fields only
+ * (`notification.property.test.ts` holds it).
+ *
+ * `request-answered` (a request granted, refused or expired) is for the tool behind a
+ * generic address, which takes the request off its list: no other channel receives it
+ * (`reachesEveryChannel`).
  *
  * The words are the instance's, not a page's: a notification is read on a lock screen,
  * outside the interface, by the person it is addressed to. Pure.
@@ -13,6 +18,7 @@ import type { RequestKind } from '@vaubaan/shared';
 
 export const NOTIFICATION_KINDS = [
   'request-opened',
+  'request-answered',
   'account-needs-reconnecting',
   'mission-orphaned',
   'mission-account-lost',
@@ -26,14 +32,35 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 /** A request the creator may answer: a claim, an approval request, a permission request. */
 export type RequestNotificationKind = RequestKind;
 
+/** How a request ended: granted (an approval, an opened gate, a credit, a permission), refused or expired. */
+export const ANSWERED_STATES = ['granted', 'refused', 'expired'] as const;
+export type AnsweredState = (typeof ANSWERED_STATES)[number];
+
+/**
+ * Whether every channel of the person receives this kind; `false`: the generic addresses
+ * only (spec §4.2 bis "A request was answered"). One rule, read by every notifier.
+ */
+export function reachesEveryChannel(kind: NotificationKind): boolean {
+  return kind !== 'request-answered';
+}
+
 /** What a notification is about, and where opening it leads. */
 export type NotificationBody = { readonly path: string } & (
   | {
       readonly kind: 'request-opened';
       readonly request: RequestNotificationKind;
+      /** The request's identifier: the one its page and its later answer carry. */
+      readonly requestId: string;
       readonly mission: string;
       /** The tool by its plugin's title ("Merge a pull request"), else its name; `null` for none. */
       readonly tool: string | null;
+    }
+  | {
+      readonly kind: 'request-answered';
+      readonly request: RequestNotificationKind;
+      readonly requestId: string;
+      readonly state: AnsweredState;
+      readonly mission: string;
     }
   | { readonly kind: 'account-needs-reconnecting'; readonly account: string }
   | { readonly kind: 'mission-orphaned'; readonly mission: string }
@@ -78,8 +105,22 @@ const REQUEST_WORDS: Readonly<Record<RequestNotificationKind, string>> = {
   permission: 'asks for a permission',
 };
 
+const REQUEST_NAMES: Readonly<Record<RequestNotificationKind, string>> = {
+  claim: 'request for more budget',
+  approval: 'approval request',
+  permission: 'permission request',
+};
+
+const ANSWERED_WORDS: Readonly<Record<AnsweredState, string>> = {
+  granted: 'was granted',
+  refused: 'was refused',
+  expired: 'expired unanswered',
+};
+
 function bodyOf(notification: Notification): string {
   switch (notification.kind) {
+    case 'request-answered':
+      return `The ${REQUEST_NAMES[notification.request]} of ${line(notification.mission)} ${ANSWERED_WORDS[notification.state]}.`;
     case 'request-opened': {
       const tool = notification.tool === null ? '' : ` to ${line(notification.tool)}`;
       return `${line(notification.mission)} ${REQUEST_WORDS[notification.request]}${tool}. Open it to answer.`;

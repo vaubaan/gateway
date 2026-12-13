@@ -4,7 +4,14 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { buildPayload, NAME_MAX, serializePayload, type Notification } from './notification';
+import {
+  buildPayload,
+  NAME_MAX,
+  NOTIFICATION_KINDS,
+  reachesEveryChannel,
+  serializePayload,
+  type Notification,
+} from './notification';
 
 const INSTANCE = 'Acme gateway';
 
@@ -14,6 +21,7 @@ describe('notification payload', () => {
       kind: 'request-opened',
       instance: INSTANCE,
       request: 'approval',
+      requestId: 'req-1',
       mission: 'Release train',
       tool: 'Merge a pull request',
       path: '/r/req-1',
@@ -32,6 +40,7 @@ describe('notification payload', () => {
         kind: 'request-opened',
         instance: INSTANCE,
         request: 'claim',
+        requestId: 'req-1',
         mission: 'M',
         tool: null,
         path: '/r/a',
@@ -40,6 +49,7 @@ describe('notification payload', () => {
         kind: 'request-opened',
         instance: INSTANCE,
         request: 'permission',
+        requestId: 'req-1',
         mission: 'M',
         tool: 't',
         path: '/r/b',
@@ -55,10 +65,47 @@ describe('notification payload', () => {
       { kind: 'mission-revoked', instance: INSTANCE, mission: 'M', path: '/missions/e' },
       { kind: 'backup-failed', instance: INSTANCE, path: '/admin/encryption' },
       { kind: 'master-key-recovery', instance: INSTANCE, path: '/admin/users' },
+      {
+        kind: 'request-answered',
+        instance: INSTANCE,
+        request: 'approval',
+        requestId: 'req-1',
+        state: 'granted',
+        mission: 'M',
+        path: '/r/req-1',
+      },
+      {
+        kind: 'request-answered',
+        instance: INSTANCE,
+        request: 'claim',
+        requestId: 'req-2',
+        state: 'expired',
+        mission: 'M',
+        path: '/r/req-2',
+      },
     ];
     const bodies = cases.map((n) => buildPayload(n).body);
     expect(new Set(bodies).size).toBe(cases.length);
     for (const body of bodies) expect(body.length).toBeGreaterThan(0);
+  });
+
+  it('words how a request ended', () => {
+    const { body } = buildPayload({
+      kind: 'request-answered',
+      instance: INSTANCE,
+      request: 'approval',
+      requestId: 'req-1',
+      state: 'refused',
+      mission: 'Release train',
+      path: '/r/req-1',
+    });
+    expect(body).toBe('The approval request of Release train was refused.');
+  });
+
+  it('sends a request answered to the generic addresses only, every other kind everywhere', () => {
+    expect(NOTIFICATION_KINDS.filter((kind) => !reachesEveryChannel(kind))).toEqual([
+      'request-answered',
+    ]);
   });
 
   it('keeps a name to one short line', () => {

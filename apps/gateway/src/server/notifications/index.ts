@@ -6,6 +6,8 @@
  * acts notify (they receive `events`). Host-agnostic: never imports `next`.
  * Handbook: docs/handbook/notifications.md.
  */
+import { randomUUID } from 'node:crypto';
+
 import type { AuditWriter } from '@vaubaan/gateway-core';
 
 import type { Authenticator } from '../auth/authenticator';
@@ -25,13 +27,20 @@ import { createNotificationDispatch, type DispatchDeps } from './dispatch';
 import type { NotificationEvents } from './events';
 import { createDeviceHandlers, NOTIFICATIONS_PAGE, type DeviceHandlers } from './handlers';
 import { createMailNotifier, MailChannel, noticeMailerOf } from './mail-channel';
+import { WorkingHoursService } from './working-hours';
+import type { WorkingHoursRepo } from '../store/repositories/working-hours';
 import { fetchPoster, publicOnlyPoster } from './messaging/posters';
 import { createMessagingTransport, type MessagingTransport } from './messaging/transport';
 import { createAddressNotifier, createDeviceNotifier, fanOut, type Notifier } from './notifier';
 import { createVapidKeyStore, type VapidKeyStore } from './vapid-keys';
 import { createWebPushTransport, type PushTransport } from './web-push/transport';
 
-export { NO_NOTIFICATIONS, type NotificationEvents, type RequestOpenedEvent } from './events';
+export {
+  NO_NOTIFICATIONS,
+  type NotificationEvents,
+  type RequestAnsweredEvent,
+  type RequestOpenedEvent,
+} from './events';
 export {
   DEVICES_API,
   DONE_PARAM,
@@ -57,6 +66,14 @@ export {
   type AddressView,
 } from './address-service';
 export { MAIL_PROBLEMS, type MailProblem, type MailStatus } from './mail-channel';
+export {
+  timeOf,
+  WORKING_HOURS_API,
+  WORKING_HOURS_FIELDS,
+  WORKING_HOURS_PROBLEMS,
+  type WorkingHoursProblem,
+  type WorkingHoursView,
+} from './working-hours';
 export { ADDRESS_KINDS, ADDRESS_URL_MAX, type AddressKind } from './messaging/address-rules';
 export type { MessagingOutcome, MessagingTransport } from './messaging/transport';
 export {
@@ -80,6 +97,7 @@ export interface NotificationsModuleDeps {
     readonly notificationDevices: NotificationDevicesRepo;
     readonly notificationAddresses: NotificationAddressesRepo;
     readonly notificationMail: NotificationMailRepo;
+    readonly workingHours: WorkingHoursRepo;
     readonly config: Pick<ConfigRepo, 'getSecret' | 'setSecret' | 'keys'>;
     readonly auditWriter: AuditWriter;
   };
@@ -102,6 +120,13 @@ export interface NotificationsModuleDeps {
   /** The instance's mail transport, when it delivers mail (§4.3): mail is then a channel. */
   readonly mailer?: LinkMailer;
   readonly clock?: Clock;
+  /** A new message identifier for a messaging address (tests fix it); `msg_` and a random UUID. */
+  readonly messageId?: () => string;
+}
+
+/** A message's identifier, as the generic body and its `webhook-id` carry it. */
+export function newMessageId(): string {
+  return `msg_${randomUUID()}`;
 }
 
 export interface NotificationsModule {
@@ -110,6 +135,7 @@ export interface NotificationsModule {
   readonly devices: DeviceService;
   readonly addresses: AddressService;
   readonly mail: MailChannel;
+  readonly workingHours: WorkingHoursService;
   readonly handlers: DeviceHandlers & ChannelHandlers;
   /**
    * How many channels each person has — live devices, addresses, and mail when switched on
@@ -150,7 +176,9 @@ export function createNotificationsModule(deps: NotificationsModuleDeps): Notifi
       // free host is reached through a socket pinned to the public addresses it resolved to.
       freeHostPost: deps.fetch ? fetchPoster(deps.fetch) : publicOnlyPoster(resolve),
       resolve,
+      now: () => clock.now().getTime(),
     });
+  const messageId = deps.messageId ?? newMessageId;
   const mailer = noticeMailerOf(deps.mailer);
   const notifier: Notifier = fanOut(
     [
@@ -160,6 +188,7 @@ export function createNotificationsModule(deps: NotificationsModuleDeps): Notifi
         transport: messaging,
         publicUrl: deps.publicUrl,
         logger,
+        messageId,
       }),
       createMailNotifier({
         mail: deps.store.notificationMail,
@@ -185,6 +214,7 @@ export function createNotificationsModule(deps: NotificationsModuleDeps): Notifi
     clock,
     instanceName: deps.lookups.instanceName,
     settingsUrl: new URL(NOTIFICATIONS_PAGE, deps.publicUrl).href,
+    messageId,
   });
   const mail = new MailChannel({
     mail: deps.store.notificationMail,
@@ -192,10 +222,15 @@ export function createNotificationsModule(deps: NotificationsModuleDeps): Notifi
     audit: deps.store.auditWriter,
     clock,
   });
+  const workingHours = new WorkingHoursService({
+    workingHours: deps.store.workingHours,
+    audit: deps.store.auditWriter,
+    clock,
+  });
   const signIn = { publicUrl: deps.publicUrl, authenticator: deps.authenticator };
   const handlers = {
     ...createDeviceHandlers({ ...signIn, service: devices }),
-    ...createChannelHandlers({ ...signIn, addresses, mail }),
+    ...createChannelHandlers({ ...signIn, addresses, mail, workingHours }),
   };
   async function channelCounts(): Promise<ReadonlyMap<string, number>> {
     const [byDevices, byAddresses, byMail] = await Promise.all([
@@ -213,6 +248,7 @@ export function createNotificationsModule(deps: NotificationsModuleDeps): Notifi
     devices,
     addresses,
     mail,
+    workingHours,
     handlers,
     vapid,
     channelCounts,

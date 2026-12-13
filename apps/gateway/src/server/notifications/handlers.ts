@@ -45,6 +45,7 @@ export const DONE_ACTS = [
   'address-removed',
   'mail-on',
   'mail-off',
+  'working-hours-saved',
 ] as const;
 export type DoneAct = (typeof DONE_ACTS)[number];
 
@@ -89,7 +90,7 @@ export type SignedIn =
 
 const NO_STORE = { 'Cache-Control': 'no-store' } as const;
 
-function json(status: number, body: unknown): Response {
+export function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json', ...NO_STORE },

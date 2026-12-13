@@ -75,6 +75,24 @@ agents speak git, the git remote of §4.1 ter: same token, admission, decision a
   the labels it holds with their rights, the refs of their resources, the mission's remainder per
   label and `RiskId`. The agent's
   only discovery of upstream refs.
+- **Request state**: a refusal that opens a request (claim, approval request, permission
+  request) says how to learn its answer without replaying the call. The agent reads the state of a
+  request of its mission at once (open, granted, refused, expired, and what to do next; a granted
+  approval request says until when the same call may be replayed), or waits for it with a delay it
+  chooses, capped by the instance's ceiling: the wait answers as soon as the request is answered or
+  expires, else at the delay with the state then, and sends a progress heartbeat to a caller that
+  asked for one. Neither opens nor changes a request, nor counts a refused call; a request of
+  another mission reads as unknown
+  ([bounded-wait-for-a-decision](../decisions/bounded-wait-for-a-decision.md)).
+- **Usual answer time**: on an open request — in the `approval-required` refusal and in the read
+  and the wait of a request's state — the agent is told whether it is now within the working hours
+  of those who answer it, and how long they usually take to answer at such times: the median
+  delay from opening to answer of the last 20 answers to this mission's claims and approval
+  requests opened at such times (within working hours, or outside them), in minutes. Only a grant
+  or a refusal counts: an expired request, or one a change of the mission closed, does not. With
+  fewer than 3 such answers the time is said unknown, never estimated. With several validators
+  (§3.6) it is within working hours when it is within those of one of them. It is a hint: nothing
+  waits, passes or is refused because of it.
 - **Streaming**: a call is always answered by one complete result. A plugin may emit parts of a long
   upstream response as progress notifications to a caller that asked. Decision and decrement are
   complete before the first part leaves; a broken stream is an allowed call with an upstream error,
@@ -344,7 +362,7 @@ the (i) itself never leaves the page.
   chosen.
 - **Settings** — for everyone: theme; the second factor (enrol, replace, remove after a fresh
   sign-in — never an administrator's); a sign-in account's password; **Notifications** (my devices, messaging
-  addresses and mail, §4.2 bis). For an administrator, **Administration**:
+  addresses and mail, §4.2 bis, and my working hours, read in UTC until saved, §4.1). For an administrator, **Administration**:
   - a setup checklist of what the instance still needs, with no step per service;
   - **sign-in providers**: kind, admission rule, the callback to register, whether on, and, after a
     restore on another address, that it was set up for the former one. An administrator adds, edits,
@@ -429,16 +447,23 @@ person: nothing in a mission depends on one
   others' notifications say so. _Something stopped without you_: an account of mine that needs reconnecting
   (credential rejected or expired), a mission of mine orphaned, or revoked by someone else; for an
   administrator, a failed backup and a master-key recovery. Nothing is batched, nothing repeated.
+  _A request was answered_: a request of mine granted, refused or expired reaches my generic
+  addresses only, so that the tool I work in can take it off its list; my devices, my mail and my
+  other addresses stay silent (I answered it myself, or it lapsed).
 - **What a notification says.** The instance's name, the kind, the mission's or account's name and,
   for a request, the tool by name; nothing else. Never an argument, a fingerprint, a secret value, a
   resource name or a person's name. Opening it leads to the request page, the mission or the
-  account. **No answer is given from a notification**, not even a refusal.
+  account. A generic address also receives what its tool needs to follow a request: an identifier
+  of the message, the request's identifier, its kind and its state, never more. **No answer is given
+  from a notification**, not even a refusal, and nothing a tool sends back answers a request.
 - **Channels are the person's.** In Settings, a person sees their devices and messaging addresses,
   names them and removes any; a device is subscribed only by the person's act on that device, and
   the interface proposes it the first time something waits. A messaging address is a secret of the
-  person, sealed, never shown back, checked on entry by a test notification. Mail is a channel when
-  the instance delivers mail (§4.3), switched on by the person. An administrator sees how many
-  channels a person has, never which.
+  person, sealed, never shown back, checked on entry by a test notification. A generic address
+  gets a signing secret of its own, shown once when it is added and sealed like the address: every
+  message to it is signed with that secret and dated, so that its tool rejects a forgery or a replay.
+  Mail is a channel when the instance delivers mail (§4.3), switched on by the person. An
+  administrator sees how many channels a person has, never which.
 - **Delivery is best effort.** The instance posts to a channel and moves on: a failure is logged,
   never retried in a loop, never visible to the executor. A device whose push service refuses it
   for good is dropped and the person's Settings say so. The home and the inbox stay the reference: a

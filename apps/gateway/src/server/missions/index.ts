@@ -54,7 +54,7 @@ export interface MissionsModuleDeps {
   /** The `limits.active_missions` ceiling (`root.limits`); absent, none. */
   readonly ceilings?: CeilingCheck;
   /** Told of a mission revoked by someone other than its creator; default: nobody. */
-  readonly notifications?: Pick<NotificationEvents, 'missionRevoked'>;
+  readonly notifications?: Pick<NotificationEvents, 'missionRevoked' | 'requestAnswered'>;
 }
 
 export function createMissionsModule(deps: MissionsModuleDeps): MissionsModule {

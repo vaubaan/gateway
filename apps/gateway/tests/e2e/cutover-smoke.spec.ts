@@ -33,6 +33,12 @@ import {
   openCustom,
 } from './mission-pages';
 
+/** The gateway's own tools, listed beside a plugin's. */
+const GATEWAY_TOOLS = [
+  'vaubaan__request_permission',
+  'vaubaan__request_status',
+  'vaubaan__wait_for_request',
+];
 const ACCOUNT = 'Cutover org';
 const MISSION = 'Cutover — acme/app';
 const READ_CODE = 'github.read-code';
@@ -222,9 +228,7 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   expect(listed.tools).toContain('github__list_branches');
   expect(listed.tools).toContain('vaubaan__request_permission');
   expect(
-    listed.tools.every(
-      (name) => name.startsWith('github__') || name === 'vaubaan__request_permission',
-    ),
+    listed.tools.every((name) => name.startsWith('github__') || GATEWAY_TOOLS.includes(name)),
   ).toBe(true);
 
   // Then an MCP client, as a coding agent's runtime connects.

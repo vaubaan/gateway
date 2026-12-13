@@ -11,7 +11,7 @@ tracks:
   - apps/gateway/tests/manual/seed-demo.ts
   - apps/gateway/tests/manual/streaming-check.ts
   - deploy/caddy/Caddyfile
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-13
 ---
 
 # Execution door — handbook
@@ -58,6 +58,7 @@ How an agent holding a mission token lists and calls tools on `/mcp` and reads `
 - **The after-call hook is awaited** before an `allowed` answer leaves (record created resources, schedule discovery); it never throws and never changes the answer.
 - **The stored rejection reason is not always what the agent read**: argument values of 3+ characters found verbatim in a plugin's sentence become `[argument]`; short or transformed values are not caught.
 - **Buffering.** `compress: false` in `next.config.ts`; `flush_interval -1` in the Caddyfile is kept as an explicit guarantee; another proxy must not buffer (`X-Accel-Buffering: no` covers nginx). The full result is still held in memory; a process dying mid-stream leaves a counted action with no entry (`countersAgreeWithAudit` reports it).
+- **Host tools get the call's signal and progress** (`HostToolCall`): `vaubaan__wait_for_request` holds its call up to `requests.wait_max_seconds` and beats through `progress`, which exists only when the caller sent a `progressToken` (the 2025 leg then answers in SSE; without it, the JSON leg sends nothing until the answer). A proxy idle timeout under the ceiling cuts a wait that sends no heartbeat.
 - **A deadline on every plugin call.** `contextOf` takes a signal, never optional: a tool call's is the caller's joined with `execution.call_timeout_seconds` (default 120 s); discovery, refresh, revocation and the git sweeper carry their own bounds. The stage stops waiting at the deadline even when the plugin ignores `ctx.signal`, never retries past it, audits `upstream_error` ending in `(timeout)` (counted, telemetry reported) and answers the agent `Upstream error: timeout: …`.
 - **Caller gone** aborts the plugin's signal too (its in-flight fetch stops); it writes `… the caller was gone` and no telemetry report.
 

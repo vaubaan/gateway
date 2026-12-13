@@ -82,8 +82,11 @@ export interface MissionServiceDeps {
    * macro-action of one set before a raise is offered. Default 10.
    */
   readonly trustRaiseAfterApprovals?: number;
-  /** Told of a revocation, after it is written; the creator hears of one by someone else. */
-  readonly notifications?: Pick<NotificationEvents, 'missionRevoked'>;
+  /**
+   * Told of a revocation, after it is written (the creator hears of one by someone else),
+   * and of the requests an edit answered: granted by adding the permissions, or closed.
+   */
+  readonly notifications?: Pick<NotificationEvents, 'missionRevoked' | 'requestAnswered'>;
 }
 
 export interface PreviewOptions {

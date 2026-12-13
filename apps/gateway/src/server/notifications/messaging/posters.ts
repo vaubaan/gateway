@@ -1,5 +1,6 @@
 /**
- * The two ways a message leaves for a messaging address: one JSON POST, the HTTP status
+ * The two ways a message leaves for a messaging address: one JSON POST (the body as given,
+ * byte for byte: a signature covers it), with the caller's extra headers, the HTTP status
  * back, a throw for no answer. Never a redirect followed, 10 s at most, the answer's body
  * never read.
  *
@@ -17,8 +18,15 @@ import { isPublicAddress, publicOnlyLookup, type Resolver } from '../../http/pub
 /** A messaging service that does not answer in this delay is a failure, not a wait. */
 export const MESSAGING_TIMEOUT_MS = 10_000;
 
-/** Posts `json` to `url` and answers the HTTP status; throws when nothing answered. */
-export type Poster = (url: string, json: unknown) => Promise<number>;
+/**
+ * Posts `body` (JSON text) to `url` with `headers` added, and answers the HTTP status;
+ * throws when nothing answered.
+ */
+export type Poster = (
+  url: string,
+  body: string,
+  headers: Readonly<Record<string, string>>,
+) => Promise<number>;
 
 const HEADERS = { 'Content-Type': 'application/json', 'User-Agent': 'vaubaan-gateway' } as const;
 
@@ -30,11 +38,11 @@ export class PrivateDestinationError extends Error {
 }
 
 export function fetchPoster(fetchImpl: typeof fetch): Poster {
-  return async (url, json) => {
+  return async (url, body, headers) => {
     const response = await fetchImpl(url, {
       method: 'POST',
-      headers: HEADERS,
-      body: JSON.stringify(json),
+      headers: { ...headers, ...HEADERS },
+      body,
       redirect: 'error',
       signal: AbortSignal.timeout(MESSAGING_TIMEOUT_MS),
     });
@@ -45,9 +53,9 @@ export function fetchPoster(fetchImpl: typeof fetch): Poster {
 
 export function publicOnlyPoster(resolve: Resolver): Poster {
   const lookup = publicOnlyLookup(resolve, () => new PrivateDestinationError());
-  return (url, json) =>
+  return (url, text, headers) =>
     new Promise<number>((settle, reject) => {
-      const body = Buffer.from(JSON.stringify(json), 'utf8');
+      const body = Buffer.from(text, 'utf8');
       const req = request(
         url,
         {
@@ -55,7 +63,7 @@ export function publicOnlyPoster(resolve: Resolver): Poster {
           lookup,
           // One connection per message: nothing pooled, nothing reused.
           agent: false,
-          headers: { ...HEADERS, 'Content-Length': String(body.length) },
+          headers: { ...headers, ...HEADERS, 'Content-Length': String(body.length) },
         },
         (res) => {
           const peer = res.socket.remoteAddress;

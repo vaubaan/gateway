@@ -70,6 +70,14 @@ async function seeded(): Promise<{ store: Store; encryptor: SwitchableEncryptor;
     label: 'Team',
     url: 'https://hooks.slack.com/services/T0/B0/sealed',
   });
+  // A generic address and its signing secret (migration 0055).
+  await store.notificationAddresses.add({
+    userId: user.id,
+    kind: 'generic',
+    label: 'My tool',
+    url: 'https://tool.example.com/hook',
+    signingSecret: 'whsec_stand-in',
+  });
   return { store, encryptor, ids };
 }
 
@@ -85,7 +93,8 @@ describe('sealed blobs: the master-key re-seal', () => {
       'instance_config@1=1',
       'local_secrets@1=1',
       'notification_devices@1=1',
-      'notification_addresses@1=1',
+      'notification_addresses@1=2',
+      'notification_address_secrets@1=1',
     ]);
   });
 
@@ -147,6 +156,14 @@ describe('sealed blobs: the master-key re-seal', () => {
         table: 'notification_addresses',
         current: 0,
         currentUnreadable: 0,
+        resealed: 2,
+        unreadable: 0,
+        changed: 0,
+      },
+      {
+        table: 'notification_address_secrets',
+        current: 0,
+        currentUnreadable: 0,
         resealed: 1,
         unreadable: 0,
         changed: 0,
@@ -157,7 +174,8 @@ describe('sealed blobs: the master-key re-seal', () => {
       'instance_config@1=1',
       'local_secrets@1=1',
       'notification_devices@1=1',
-      'notification_addresses@1=1',
+      'notification_addresses@1=2',
+      'notification_address_secrets@1=1',
     ]);
   });
 
@@ -165,13 +183,14 @@ describe('sealed blobs: the master-key re-seal', () => {
     const { store, encryptor, ids } = await seeded();
     encryptor.inner = await v2WithPrevious();
     const report = await store.sealedBlobs.reseal({ apply: true });
-    expect(report.tables.map((t) => t.resealed)).toEqual([2, 1, 0, 1, 0, 1, 1]);
+    expect(report.tables.map((t) => t.resealed)).toEqual([2, 1, 0, 1, 0, 1, 2, 1]);
     expect(versionsOf(await store.sealedBlobs.versions())).toEqual([
       'accounts@2=2',
       'instance_config@2=1',
       'local_secrets@2=1',
       'notification_devices@2=1',
-      'notification_addresses@2=1',
+      'notification_addresses@2=2',
+      'notification_address_secrets@2=1',
     ]);
 
     // Without the previous key, everything still opens: it was sealed again.
@@ -184,8 +203,12 @@ describe('sealed blobs: the master-key re-seal', () => {
     );
     const [subscription] = await store.notificationDevices.subscriptionsOf(ids[3] ?? '');
     expect(subscription?.subscription.endpoint).toBe('https://fcm.googleapis.com/fcm/send/abc');
-    const [address] = await store.notificationAddresses.destinationsOf(ids[3] ?? '');
+    const destinations = await store.notificationAddresses.destinationsOf(ids[3] ?? '');
+    const address = destinations.find((d) => d.kind === 'slack');
+    const generic = destinations.find((d) => d.kind === 'generic');
     expect(address?.url).toBe('https://hooks.slack.com/services/T0/B0/sealed');
+    expect(address?.signingSecret).toBeNull();
+    expect(generic?.signingSecret).toBe('whsec_stand-in');
   });
 
   it('is idempotent: a second run finds the blobs current', async () => {
@@ -244,6 +267,14 @@ describe('sealed blobs: the master-key re-seal', () => {
       },
       {
         table: 'notification_addresses',
+        current: 2,
+        currentUnreadable: 0,
+        resealed: 0,
+        unreadable: 0,
+        changed: 0,
+      },
+      {
+        table: 'notification_address_secrets',
         current: 1,
         currentUnreadable: 0,
         resealed: 0,
@@ -264,6 +295,7 @@ describe('sealed blobs: the master-key re-seal', () => {
       [0, 1],
       [0, 0],
       [0, 1],
+      [0, 2],
       [0, 1],
     ]);
     expect(versionsOf(await store.sealedBlobs.versions())).toEqual([
@@ -271,7 +303,8 @@ describe('sealed blobs: the master-key re-seal', () => {
       'instance_config@1=1',
       'local_secrets@1=1',
       'notification_devices@1=1',
-      'notification_addresses@1=1',
+      'notification_addresses@1=2',
+      'notification_address_secrets@1=1',
     ]);
   });
 
@@ -283,7 +316,7 @@ describe('sealed blobs: the master-key re-seal', () => {
       previousKeys: new Map([[1, new Uint8Array(randomBytes(32))]]),
     });
     const report = await store.sealedBlobs.reseal({ apply: true });
-    expect(report.tables.map((t) => t.unreadable)).toEqual([2, 1, 0, 1, 0, 1, 1]);
+    expect(report.tables.map((t) => t.unreadable)).toEqual([2, 1, 0, 1, 0, 1, 2, 1]);
   });
 
   it('a row the gateway rewrites during the run is left as the gateway wrote it', async () => {

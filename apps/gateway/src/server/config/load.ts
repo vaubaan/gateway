@@ -240,6 +240,7 @@ function validate(
   const requestExpiry = r.duration(keySpec('requests.expiry'));
   const approvalExpiry = r.duration(keySpec('approvals.expiry'));
   const trustRaiseAfterApprovals = r.int(keySpec('trust_raise.after_approvals'));
+  const requestWaitMaxSeconds = r.int(keySpec('requests.wait_max_seconds'));
   const mcpRateLimit = r.int(keySpec('mcp.rate_limit_per_minute'));
   const callTimeoutSeconds = r.int(keySpec('execution.call_timeout_seconds'));
   const gitMaxPackMb = r.int(keySpec('git.max_pack_mb'));
@@ -277,7 +278,7 @@ function validate(
     mail,
     backup,
     retentionDays,
-    requests: { expirySeconds: requestExpiry },
+    requests: { expirySeconds: requestExpiry, waitMaxSeconds: requestWaitMaxSeconds },
     approvals: { expirySeconds: approvalExpiry },
     trustRaise: { afterApprovals: trustRaiseAfterApprovals },
     mcp: { rateLimitPerMinute: mcpRateLimit },

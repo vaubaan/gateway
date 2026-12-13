@@ -10,20 +10,25 @@ tracks:
   - apps/gateway/migrations/0030_notification_devices.sql
   - apps/gateway/migrations/0031_notification_addresses.sql
   - apps/gateway/migrations/0032_notification_mail.sql
+  - apps/gateway/migrations/0055_notification_address_secrets.sql
+  - apps/gateway/src/server/crypto/webhook-signature.ts
+  - apps/gateway/src/server/requests/expiry.ts
+  - apps/gateway/migrations/0056_working_hours.sql
   - apps/gateway/public/sw.js
   - apps/gateway/src/app/manifest.ts
   - apps/gateway/src/lib/notifications/
   - apps/gateway/src/components/notifications/
   - apps/gateway/src/app/(app)/settings/notifications/
   - apps/gateway/src/app/api/notifications/
-last_reviewed: 2026-11-16
+last_reviewed: 2026-12-13
 ---
 
 # Notifications — handbook
 
 The person's channels, the events that notify them and what reaches them: devices (web push),
-messaging addresses (a service's incoming webhook) and mail. Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §4.2 bis; ADR
-[notifications-reach-the-persons-own-channels](../decisions/notifications-reach-the-persons-own-channels.md).
+messaging addresses (a service's incoming webhook, or a generic address of the person's own tool) and mail. Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §4.2 bis; ADRs
+[notifications-reach-the-persons-own-channels](../decisions/notifications-reach-the-persons-own-channels.md),
+[generic-address-signed-and-told-of-answers](../decisions/generic-address-signed-and-told-of-answers.md).
 
 ## Start here
 
@@ -36,6 +41,7 @@ messaging addresses (a service's incoming webhook) and mail. Spec: [vaubaan-gate
 
 ## Invariants
 
+- **`request-answered` reaches the generic addresses only** (`reachesEveryChannel` in `notification.ts`, read by the device, address and mail notifiers): a request granted, refused or expired. Its dispatch points, after commit: `RequestService.tellAnswered` (the three decisions), `requests/expiry.ts` `auditExpired` (the sweep and a late answer that found the request overdue: the only places a request turns `expired`), `missions/mission-policy-changes.ts` (a permission request granted by adding its permissions) and `missions/mission-edits.ts` (claims and approval requests an edit closed, `refused`). A new path that moves a request out of `open` calls `requestAnswered` too, or the tool keeps it listed.
 - **The dispatch points**, each called after its commit, never awaited: `budget/mission-log-service.ts` (`notifyOpened`, a claim or approval request this call created, not one found open), `execution/permission-request.ts`, `accounts/credentials.ts` (only the call whose `markExpired` made the transition), `authority/mission-grounds.ts` (`settle`, so every act that orphans a mission or takes an account from one that keeps running — `mission-account-lost`, once its audit entry is written — is covered, sign-ins and deactivations included), `missions/mission-closing.ts` `revoke`. The dispatch drops a mission orphaned, revoked or losing an account by its own creator's act: they know, `backup/scheduled.ts`, `auth/recovery.ts`.
 - **A payload carries no argument**: `notification.ts` has no field for one, the builder is pure, and a property test feeds arbitrary arguments through a refusal. Never add a field of the call to `NotificationBody`.
 - **Best effort, at once, once**: `background.ts` runs at most 4 deliveries, drops past 1000 waiting, never retries. `404`/`410` drops the device (`gone`); any other failure only stamps `last_failure_*`. Nothing reaches the executor.
@@ -45,12 +51,15 @@ messaging addresses (a service's incoming webhook) and mail. Spec: [vaubaan-gate
 - Endpoints outside `PUSH_SERVICE_HOSTS` (`web-push/push-services.ts`) are refused at add and again before each send: no request to an address a signed-in person typed.
 - **A messaging address is kept only after its test message got a 2xx**, posted synchronously by the add route; otherwise the page reads `?problem=test-failed&status=<n>`, never the URL. The URL is sealed in `url_blob` (`SEALED_COLUMNS`), deduped per person on its SHA-256, at most `ADDRESSES_MAX` (10); the list, the audit (`address-added`, `address-removed`) and the logs carry id, kind and label only. A failure at send stamps `last_failure_*`; nothing drops an address.
 - **Egress of an address**: https, no credentials, no redirect followed, 10 s. `slack`, `teams`, `discord` must be on the vendor's hosts (`VENDOR_HOSTS`, default port). `ntfy` and `generic` are free hosts: `localhost`, an IP literal outside the public internet, or a name with ANY record outside it is refused (`http/public-address.ts`, shared with the OAuth client metadata documents), at add and again before each send; the vendors' hosts are not resolved.
-- **What a channel receives is `buildPayload` only**: title, body, url (made absolute with `public_url`); the generic body adds `kind` and `instance`, the mail a fixed subject per kind and one footer line. The property test of `notifications.test.ts` checks every channel's outgoing text.
+- **What a channel receives is `buildPayload` only**: title, body, url (made absolute with `public_url`); the generic body adds `id` (the message's, equal to `webhook-id`), `kind`, `instance` and, for a request, `request: { id, kind, state }` (`open`, `granted`, `refused`, `expired`); the mail a fixed subject per kind and one footer line.
+- **A generic address is signed** (Standard Webhooks): its secret (`whsec_` + 32 random bytes in base64) is made by `AddressService.add` before the test message, which it already signs, sealed in `notification_address_secrets` (`SEALED_COLUMNS`, associated data `notification-address-secret:<id>`) in the add's transaction, and answered once by the add route (`201 { address, signing_secret }`, `no-store`); nothing reads it back but `destinationsOf`. The transport signs the exact body string it posts (`crypto/webhook-signature.ts`: `webhook-id`, `webhook-timestamp` in seconds, `webhook-signature: v1,<base64 HMAC-SHA256 of id.timestamp.body>`); `verifyWebhook` is the receiver's reference (5 min tolerance). A new secret means removing and adding the address again. The property test of `notifications.test.ts` checks every channel's outgoing text.
 - **Mail is a channel only with a mailer that sends notices** (`LinkMailer.sendNotice`, the `mail.*` relay) and once the person switched it on (`notification_mail`, a row is on; audited `mail-notifications-changed`). The address is `users.email`, read at send, never copied. `RootDeps.notificationMailer` replaces the mailer for notifications only (the e2e instance).
 - **Administration → People counts channels** (`channelCounts`): live devices, addresses, and mail when on and deliverable; never which.
 
 ## Traps
 
+- **The add route answers JSON, not 303** (the other channel forms still redirect): the secret can travel nowhere else. `AddAddressForm` posts the form itself, shows the secret in a `SecretBox`, then sends the page to `?done=address-added`; a refusal goes to `?problem=<code>&status=<n>`.
+- **Migration 0055 removed every generic address added before it**: none had a secret, and none could be shown. Their `address-added` audit entries stay.
 - **iPhone and iPad** receive push only in the interface added to the Home Screen (iOS 16.4+): `navigator.standalone === false` reads `install-first`, and the page offers nothing else.
 - **`strict-dynamic` drops `'self'`** from `script-src`: without `worker-src 'self'` (`http/security-headers.ts`) the registration of `/sw.js` is blocked.
 - **The service worker must never cache** nor listen to `fetch`: every page carries authorization (`tests/unit/app/service-worker.test.ts`).

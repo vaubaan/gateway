@@ -2,9 +2,11 @@
  * Settings → Notifications, "Messaging addresses" (spec §4.2 bis): the person's addresses —
  * kind, name, when added, last delivered, last failure; never the URL — each removed after
  * a confirmation, and the form that adds one (a test message leaves before it is kept).
- * A server component: every act is a form post.
+ * A server component; the add form is `AddAddressForm`, which shows a generic address's
+ * signing secret once.
  */
 import { LocalDate } from '@/components/LocalDate';
+import { AddAddressForm } from '@/components/notifications/AddAddressForm';
 import styles from '@/components/settings/settings.styles';
 import {
   Button,
@@ -26,6 +28,7 @@ import {
   ADDRESS_URL_MAX,
   ADDRESSES_API,
   LABEL_MAX,
+  NOTIFICATIONS_PAGE,
   addressRemovePath,
   type AddressView,
 } from '@/server/notifications';
@@ -34,12 +37,7 @@ const WORDS = NOTIFICATION_WORDS.addresses;
 
 function AddForm() {
   return (
-    <form
-      method="post"
-      action={ADDRESSES_API}
-      className={styles.lineForm}
-      data-testid="address-add-form"
-    >
+    <AddAddressForm action={ADDRESSES_API} page={NOTIFICATIONS_PAGE} className={styles.lineForm}>
       <Field label={WORDS.kind} htmlFor="address-kind">
         <Select id="address-kind" name={ADDRESS_FIELDS.kind} required defaultValue="slack">
           {ADDRESS_KINDS.map((kind) => (
@@ -71,7 +69,7 @@ function AddForm() {
         />
       </Field>
       <Button type="submit">{WORDS.add}</Button>
-    </form>
+    </AddAddressForm>
   );
 }
 

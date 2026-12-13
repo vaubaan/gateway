@@ -3,6 +3,7 @@ import { withImmediateTransaction } from '../db.ts';
 import { openSealedColumn, sealText, type Encryptor } from '../encryptor.ts';
 import { InvariantError, NotFoundError } from '../errors.ts';
 import type {
+  AnsweredRequest,
   ApprovalRecord,
   EventRecord,
   Iso,
@@ -177,6 +178,12 @@ export interface RequestsRepo extends PermissionRequestsRepo {
   /** Open requests addressed to the creator of their mission (the inbox). */
   listOpenForCreator(userId: string): Promise<RequestRecord[]>;
   listForMission(missionId: string): Promise<RequestRecord[]>;
+  /**
+   * The claims and approval requests of a mission a person granted or refused, latest
+   * answer first, at most `limit` (`requests/usual-answer.ts`). One a change of the mission
+   * closed (`mission-changed`) or that expired is not an answer.
+   */
+  answeredOf(missionId: string, limit: number): Promise<AnsweredRequest[]>;
   /**
    * How many requests still wait for an answer (open and not past their expiry at
    * `now`) per mission of a reader's scope, for Activity's Overview. A mission with
@@ -495,6 +502,13 @@ export function createRequestsRepo(ctx: RepoContext): RequestsRepo {
   const forMission = db.prepare<[string], RequestRow>(
     `SELECT ${COLUMNS} FROM requests r WHERE r.mission_id = ? ORDER BY r.created_at`,
   );
+  const answered = db.prepare<[string, number], { created_at: string; decided_at: string }>(
+    `SELECT created_at, decided_at FROM requests
+     WHERE mission_id = ? AND kind IN ('claim', 'approval') AND state IN ('granted', 'refused')
+       AND decided_by_user_id IS NOT NULL AND decided_at IS NOT NULL
+       AND COALESCE(json_extract(decision_json, '$.resolution'), '') <> 'mission-changed'
+     ORDER BY decided_at DESC LIMIT ?`,
+  );
   const blobOf = db.prepare<
     [string, string],
     { args_blob: Buffer | null; key_version: number | null; state: string; expires_at: string }
@@ -692,6 +706,11 @@ export function createRequestsRepo(ctx: RepoContext): RequestsRepo {
     },
     async listForMission(missionId) {
       return forMission.all(missionId).map((row) => toRecord(ctx, row));
+    },
+    async answeredOf(missionId, limit) {
+      return answered
+        .all(missionId, limit)
+        .map((row) => ({ createdAt: row.created_at, decidedAt: row.decided_at }));
     },
     async countOpenInScope(scope, now) {
       const scoped = missionScopePiece('mission_id', scope);

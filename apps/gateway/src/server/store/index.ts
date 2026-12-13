@@ -57,6 +57,7 @@ import {
   createNotificationMailRepo,
   type NotificationMailRepo,
 } from './repositories/notification-mail.ts';
+import { createWorkingHoursRepo, type WorkingHoursRepo } from './repositories/working-hours.ts';
 import { createPluginSignersRepo, type PluginSignersRepo } from './repositories/plugin-signers.ts';
 import {
   createPluginVersionsRepo,
@@ -105,6 +106,7 @@ export interface Store {
   readonly notificationAddresses: NotificationAddressesRepo;
   /** Who switched mail notifications on (migration 0032). */
   readonly notificationMail: NotificationMailRepo;
+  readonly workingHours: WorkingHoursRepo;
   /** Temporary refs of pushes waiting for an approval (migration 0015). */
   readonly pendingRefs: PendingRefsRepo;
   readonly accounts: AccountsRepo;
@@ -183,6 +185,7 @@ export function openStore(options: StoreOptions): Store {
     notificationDevices: createNotificationDevicesRepo(ctx),
     notificationAddresses: createNotificationAddressesRepo(ctx),
     notificationMail: createNotificationMailRepo(ctx),
+    workingHours: createWorkingHoursRepo(ctx),
     pendingRefs: createPendingRefsRepo(ctx),
     accounts: createAccountsRepo(ctx),
     labels: createLabelsRepo(ctx),

@@ -87,6 +87,6 @@ export async function requestPermission(
     state: effectiveState(request, clock.now()),
     request_url: requestUrl(config.publicUrl, request.id),
     expires_at: request.expiresAt,
-    hint: 'Give this URL to the mission creator. A grant changes the mission; retry the original call only after their answer.',
+    hint: 'Give this URL to the mission creator, then call `vaubaan__wait_for_request` with it and a `timeout_seconds` to learn their answer. A grant changes the mission; retry the original call only after it.',
   });
 }

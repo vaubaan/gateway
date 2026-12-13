@@ -53,6 +53,7 @@ const EXPECTED_TABLES = [
   'mission_trust_marks',
   'mission_versions',
   'missions',
+  'notification_address_secrets',
   'notification_addresses',
   'notification_devices',
   'notification_mail',
@@ -68,6 +69,7 @@ const EXPECTED_TABLES = [
   'sign_in_accounts',
   'user_second_factor_secrets',
   'user_second_factors',
+  'user_working_hours',
   'users',
   'web_sessions',
 ];
@@ -110,7 +112,7 @@ describe('store schema v1', () => {
   it('creates every table of the plan on an in-memory database', () => {
     const { store } = openTestStore();
     opened.push(store);
-    expect(store.schemaVersion).toBe(54);
+    expect(store.schemaVersion).toBe(56);
     expect(tableNames(store)).toEqual(EXPECTED_TABLES);
   });
 
@@ -149,10 +151,10 @@ describe('store schema v1', () => {
     opened.splice(opened.indexOf(first), 1);
 
     const second = fileStore(path);
-    expect(second.schemaVersion).toBe(54);
+    expect(second.schemaVersion).toBe(56);
     expect(
       second.db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM schema_migrations').get()?.n,
-    ).toBe(54);
+    ).toBe(56);
   });
 
   it('serializes two writers on the same file with BEGIN IMMEDIATE', async () => {

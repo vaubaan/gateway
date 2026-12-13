@@ -345,6 +345,10 @@
 # env: VAUBAAN_REQUEST_EXPIRY
 # requests:
 #   expiry: 24h
+#   # The longest one vaubaan__wait_for_request waits, in seconds (1 to 3600): an
+#   # agent asking for more waits this long. Keep it under the idle timeout of any
+#   # proxy in front of the instance. env: VAUBAAN_REQUEST_WAIT_MAX_SECONDS
+#   wait_max_seconds: 300
 
 # How long a granted approval stays usable (spec §3.5): the executor has this
 # long to repeat the approved call, once. A duration, as above.

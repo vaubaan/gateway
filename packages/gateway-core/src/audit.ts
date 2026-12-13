@@ -343,6 +343,9 @@ export type AdminAct =
   /** A person switched mail notifications on or off: `before` / `after` carry `{ on }`.
    *  Never the address. */
   | 'mail-notifications-changed'
+  /** A person saved their working hours (spec §4.1 "Usual answer time"): `before` (`null`
+   *  while they had saved none) / `after` carry `{ days, start_minute, end_minute, time_zone }`. */
+  | 'working-hours-changed'
   /** A plugin archive was uploaded and is pending (ADR
    *  plugins-activated-by-an-administrator-on-trial). Object: the version (its digest);
    *  `after` carries the plugin, version, digest, state and trust. `via_mission_id` when an

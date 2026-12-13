@@ -5,6 +5,7 @@
  * runner, and nothing they do reaches the caller.
  *
  *   request opened                → the mission's creator
+ *   request answered              → the mission's creator (generic addresses only)
  *   account needs reconnecting    → its owner (each member of an owning group)
  *   mission orphaned by another   → its creator
  *   account lost by another       → the mission's creator
@@ -108,8 +109,26 @@ export function createNotificationDispatch(deps: DispatchDeps): NotificationEven
           draft: {
             kind: 'request-opened',
             request: event.request,
+            requestId: event.requestId,
             mission: mission.name,
             tool,
+            path: requestPath(event.requestId),
+          },
+        };
+      });
+    },
+    requestAnswered(event) {
+      send('request-answered', async () => {
+        const mission = await deps.missions.getById(event.missionId);
+        if (!mission) return null;
+        return {
+          to: [mission.creatorUserId],
+          draft: {
+            kind: 'request-answered',
+            request: event.request,
+            requestId: event.requestId,
+            state: event.state,
+            mission: mission.name,
             path: requestPath(event.requestId),
           },
         };

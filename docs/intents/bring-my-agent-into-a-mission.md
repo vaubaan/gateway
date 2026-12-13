@@ -3,7 +3,7 @@ title: Bring my agent into a mission
 status: proposed
 actors: [developer, consultant, teammate]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-11-27
+last_reviewed: 2026-12-13
 ---
 
 # Bring my agent into a mission
@@ -54,14 +54,11 @@ spec: ../spec/vaubaan-gateway-04-surfaces.md#44-bootstrap-kit-after-issuance
 
 ## Let my agent know my answer
 
-status: proposed
+status: implemented
 relieves: relaying-my-yes-by-hand
 requires: request, approval
-spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
-acceptance:
-
-- After I approve or refuse a request, the agent learns the answer at its next call, without a person relaying it
-- The gateway never holds a call open while waiting for me
+anchors: apps/gateway/src/server/execution/request-wait.ts, apps/gateway/src/server/requests/watch.ts, apps/gateway/src/server/execution/request-wait.test.ts, apps/gateway/tests/integration/execution/approval-door.test.ts
+spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
 
 ## Read what a refusal means
 

@@ -150,6 +150,58 @@ describe('notifications', () => {
     expect(device?.last_delivered_at).not.toBeNull();
   });
 
+  describe('a request answered', () => {
+    async function addGeneric() {
+      const added = await root.notifications.addresses.add(seeded.ada, {
+        kind: 'generic',
+        label: 'My tool',
+        url: WEBHOOKS.generic,
+      });
+      if (!added.ok) throw new Error(added.problem);
+      web.sent.length = 0;
+    }
+    const requestsSent = () =>
+      web.sent.map((s) => ({ kind: s.json.kind, request: s.json.request }));
+    async function openRequest(pull: number): Promise<string> {
+      const result = await refusedMerge({ owner: 'acme', repo: 'app', pull_number: pull });
+      if (result.outcome !== 'refused' || !result.request_id) throw new Error('not refused');
+      await root.notifications.idle();
+      return result.request_id;
+    }
+
+    it('tells the generic address of its opening, then of its grant, by id; the phone only of the opening', async () => {
+      await addGeneric();
+      await addDevice(seeded.ada);
+      const id = await openRequest(1);
+      expect(
+        await root.requests.service.decide(seeded.ada, id, { resolution: 'grant' }),
+      ).toMatchObject({ ok: true });
+      await root.notifications.idle();
+      expect(requestsSent()).toEqual([
+        { kind: 'request-opened', request: { id, kind: 'approval', state: 'open' } },
+        { kind: 'request-answered', request: { id, kind: 'approval', state: 'granted' } },
+      ]);
+      expect(push.sent).toHaveLength(1);
+      expect(mailer.sent).toEqual([]);
+    });
+
+    it('tells it of a refusal, and of an expiry', async () => {
+      await addGeneric();
+      const refused = await openRequest(2);
+      await root.requests.service.decide(seeded.ada, refused, { resolution: 'refuse' });
+      const lapsed = await openRequest(3);
+      root.store.db
+        .prepare("UPDATE requests SET expires_at = '2000-01-01T00:00:00.000Z' WHERE id = ?")
+        .run(lapsed);
+      expect(await root.requests.service.sweep()).toBe(1);
+      await root.notifications.idle();
+      expect(requestsSent().filter((s) => s.kind === 'request-answered')).toEqual([
+        { kind: 'request-answered', request: { id: refused, kind: 'approval', state: 'refused' } },
+        { kind: 'request-answered', request: { id: lapsed, kind: 'approval', state: 'expired' } },
+      ]);
+    });
+  });
+
   it('drops a device its push service no longer knows, and sends nothing to it after', async () => {
     await addDevice(seeded.ada);
     push.answer = { kind: 'gone', status: 410 };

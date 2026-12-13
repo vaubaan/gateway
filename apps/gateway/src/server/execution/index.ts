@@ -38,6 +38,9 @@ import { createRiskStage } from './risk-stage';
 import { TokenVerifier } from './token-verifier';
 import { createUpstreamStage, type HostComposedExecute } from './upstream-stage';
 import type { PluginCallGate } from '../plugins/call-gate';
+import { createUsualAnswerReader } from '../requests/usual-answer';
+import { createRequestWatch, type RequestWatch } from '../requests/watch';
+import { RequestWait, requestStatusTool, waitForRequestTool } from './request-wait';
 
 export interface ExecutionModuleDeps {
   readonly config: Pick<
@@ -77,6 +80,8 @@ export interface ExecutionModuleDeps {
   readonly hostExecutes?: ReadonlyMap<string, HostComposedExecute>;
   /** Told of a permission request the agent opened (spec §4.2 bis); default: nobody. */
   readonly notifications?: Pick<NotificationEvents, 'requestOpened'>;
+  /** Wakes `vaubaan__wait_for_request` when a request is answered; absent: a private one. */
+  readonly requestWatch?: RequestWatch;
 }
 
 export interface ExecutionHandlers {
@@ -171,6 +176,14 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
   });
 
   const tokens = new TokenVerifier({ missions: deps.missions.service });
+  const requestWait = new RequestWait({
+    store: deps.store,
+    publicUrl: deps.config.publicUrl,
+    clock,
+    watch: deps.requestWatch ?? createRequestWatch(),
+    waitMaxSeconds: deps.config.requests.waitMaxSeconds,
+    usualAnswer: createUsualAnswerReader({ store: deps.store, clock }),
+  });
   const door = new ExecutionDoor({
     hostToolAudit: deps.store.auditWriter,
     hostTools: [
@@ -180,6 +193,21 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
           requestPermission(deps.store, deps.config, ctx, args, clock, deps.notifications),
       },
       createConnectGuideTool({ registry: deps.registry, publicUrl: deps.config.publicUrl }),
+      { declaration: requestStatusTool, run: (ctx, args) => requestWait.status(ctx, args) },
+      {
+        declaration: waitForRequestTool(deps.config.requests.waitMaxSeconds),
+        run: (ctx, args, call) =>
+          requestWait.wait(ctx, args, {
+            signal: call.signal,
+            ...(call.progress
+              ? {
+                  heartbeat: (waited) =>
+                    call.progress?.(`still waiting for the mission creator (${waited} s)`) ??
+                    Promise.resolve(),
+                }
+              : {}),
+          }),
+      },
     ],
     config: deps.config,
     store: deps.store,

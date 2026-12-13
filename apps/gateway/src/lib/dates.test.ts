@@ -85,6 +85,8 @@ describe('the pages', () => {
       lines.forEach((line, index) => {
         const code = line.replace(/\/\/.*$/, '');
         if (/^\s*\*|^\s*\/\*/.test(line)) return;
+        // Reading the zone's name formats no date (`browserTimeZone`, offered in a form).
+        if (/\.resolvedOptions\(\)\.timeZone;$/.test(code.trim())) return;
         if (/\.toLocale(Date|Time)String\(/.test(code) || /\bIntl\.DateTimeFormat\b/.test(code)) {
           offenders.push(`${relative(SRC, path)}:${index + 1}`);
         }

@@ -17,6 +17,7 @@
  *   -32001 Auth required (Vaubaan-specific, unknown or malformed bearer).
  */
 
+import { usualAnswerSentence, type UsualAnswerView } from './usual-answer.ts';
 import type { AccountLoss } from './types.ts';
 import {
   isRefusalCode,
@@ -80,6 +81,8 @@ export interface ApprovalRequiredRefusal extends RefusalBase<'approval-required'
   /** How long a granted approval stays usable: the identical replay must come
    *  within this delay after the grant (operator-configured). */
   readonly approval_valid_seconds: number;
+  /** How long the creator usually takes to answer now (spec §4.1); absent when not computed. */
+  readonly usual_answer?: UsualAnswerView;
 }
 
 export interface ResourceNotInMissionRefusal extends RefusalBase<'resource-not-in-mission'> {
@@ -210,6 +213,10 @@ export function isRefusal(value: unknown): value is Refusal {
 const HAND_TO_HUMAN =
   'Hand this URL to the human steering you; do not retry in a loop and do not try to work around the refusal.';
 
+/** How an agent learns the answer to the request a refusal opened, instead of replaying. */
+const LEARN_THE_ANSWER =
+  'To learn the answer, call `vaubaan__wait_for_request` with this URL and a `timeout_seconds`, or `vaubaan__request_status` to read it once.';
+
 /** What the agent can expect next for each inactive mission status. Keyed
  *  by status so a new status fails to compile until it has its sentence. */
 const INACTIVE_MISSION_NEXT_STEP: Readonly<Record<Exclude<MissionStatus, 'active'>, string>> = {
@@ -264,7 +271,7 @@ export const refuse = {
       period_end: input.period_end,
       claim_url: input.claim_url,
       ...(input.holding ? { holding: input.holding } : {}),
-      hint: `Budget exhausted for '${input.risk_id}'${where}: ${input.consumed}/${input.quota} actions used this period. ${next} A claim for the mission creator is open at ${input.claim_url}. ${HAND_TO_HUMAN}`,
+      hint: `Budget exhausted for '${input.risk_id}'${where}: ${input.consumed}/${input.quota} actions used this period. ${next} A claim for the mission creator is open at ${input.claim_url}. ${HAND_TO_HUMAN} ${LEARN_THE_ANSWER}`,
     };
   },
 
@@ -276,6 +283,7 @@ export const refuse = {
     approval_url: string;
     expires_at: string;
     approval_valid_seconds: number;
+    usual_answer?: UsualAnswerView;
   }): ApprovalRequiredRefusal {
     const riskIds = input.risk_ids && input.risk_ids.length > 0 ? input.risk_ids : [input.risk_id];
     const [only] = riskIds;
@@ -291,7 +299,8 @@ export const refuse = {
       approval_url: input.approval_url,
       expires_at: input.expires_at,
       approval_valid_seconds: input.approval_valid_seconds,
-      hint: `${asked} Nothing was executed and nothing is held. An approval request is open at ${input.approval_url} until ${input.expires_at}. Once granted, replay this call with the same tool and exactly the same arguments within ${input.approval_valid_seconds}s of the grant: the approval is used once, and any change of the arguments asks again. ${HAND_TO_HUMAN}`,
+      ...(input.usual_answer ? { usual_answer: input.usual_answer } : {}),
+      hint: `${asked} Nothing was executed and nothing is held. An approval request is open at ${input.approval_url} until ${input.expires_at}. Once granted, replay this call with the same tool and exactly the same arguments within ${input.approval_valid_seconds}s of the grant: the approval is used once, and any change of the arguments asks again. ${HAND_TO_HUMAN} ${LEARN_THE_ANSWER}${input.usual_answer ? ` ${usualAnswerSentence(input.usual_answer)}` : ''}`,
     };
   },
 

@@ -255,12 +255,16 @@ in the interface, the code, the store and the protocol:
 - **Approval** — the grant of an approval request, or of a permission request for one call, bound
   to the mission, the tool and the exact fingerprint of the arguments, covering every listed risk
   of that call; single-use, short-lived. It never changes a label.
+- **Working hours** — the days and hours a person usually answers, in their time zone: Monday to
+  Friday, 9:00 to 18:00 until they change them. They only shape what an agent is told of how long
+  an answer usually takes (§4.1); nothing is held or refused because of them.
 - **Notification** — a short message the instance sends a person outside the interface, saying that
   something waits for them or stopped without them. It names, never decides: a yes is given in the
   interface only.
 - **Channel** — where a person receives notifications: a **device** (a copy of the interface
   installed on their phone or computer, subscribed from that device), a **messaging address** (the
-  incoming address of a company messaging service, pasted by the person) or their **mail**.
+  incoming address of a company messaging service, or a **generic address** of the person's own
+  tool, pasted by the person) or their **mail**.
 
 **Cross-cutting**
 

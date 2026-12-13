@@ -80,8 +80,30 @@ describe('notification dispatch', () => {
       kind: 'request-opened',
       instance: 'Acme',
       request: 'approval',
+      requestId: 'r1',
       mission: 'Release train',
       tool: 'Merge a pull request',
+      path: '/r/r1',
+    });
+  });
+
+  it('tells the creator how a request ended, by its id and state', async () => {
+    const { events, sent, recipients } = setup();
+    events.requestAnswered({
+      requestId: 'r1',
+      missionId: 'm1',
+      request: 'approval',
+      state: 'granted',
+    });
+    expect(sent).toEqual([]);
+    expect(await recipients()).toEqual(['ada']);
+    expect(sent[0]?.notification).toEqual({
+      kind: 'request-answered',
+      instance: 'Acme',
+      request: 'approval',
+      requestId: 'r1',
+      state: 'granted',
+      mission: 'Release train',
       path: '/r/r1',
     });
   });

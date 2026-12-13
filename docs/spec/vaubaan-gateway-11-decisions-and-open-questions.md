@@ -41,6 +41,15 @@ Not decided, or a v1 assumption usage may overturn.
 - **Per-tool discovery.** Should plugins declare per tool the risks it can touch, so a mission lists
   only what it can call (§4.1)?
 - **Audit export.** Format and scope beyond local retention.
+- **An agent in a person's place** (intents
+  [hand-my-side-of-vaubaan-to-an-agent](../intents/hand-my-side-of-vaubaan-to-an-agent.md)). v1
+  assumes a human at three places: a **User** is "a human" (§0), a yes "is given in the interface
+  only" (§0 Notification; bearers are refused on the request pages, §4.2), and Settings, a
+  generic address's secret included, need a web session. An agent may already wait for and read an
+  answer (§4.1), receive requests at a generic address (§4.2 bis), prepare missions and connect
+  accounts (§4.1 bis, quater). To settle before any code: may an agent answer a request, under
+  which permission, and with which bound against approving itself through a chain; is an agent a
+  kind of user, with which sign-in and which person answering for it.
 - **The demo and the local instance** (research Q3). Are the simulated demo and a real instance on
   one computer one thing or two? If the local instance ships with a simulated service already
   connected, the demo becomes the first minute of the real product.

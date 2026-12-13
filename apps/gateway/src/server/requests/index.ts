@@ -16,6 +16,7 @@ import type { RateLimiter } from '../compose/ports';
 import type { InstanceConfig } from '../config';
 import type { CeilingCheck } from '../limits';
 import type { Logger } from '../logging';
+import type { NotificationEvents } from '../notifications/events';
 import type { Store } from '../store';
 import { systemClock, type Clock } from '../store/clock';
 import { clientIpResolver } from './client-ip';
@@ -54,6 +55,8 @@ export interface RequestsModuleDeps {
   readonly sweepIntervalMs?: number;
   /** The `limits.active_missions` ceiling (`root.limits`); absent, none. */
   readonly ceilings?: CeilingCheck;
+  /** Told of each request answered or expired; default: nobody. */
+  readonly notifications?: Pick<NotificationEvents, 'requestAnswered'>;
 }
 
 export function createRequestsModule(deps: RequestsModuleDeps): RequestsModule {
@@ -68,6 +71,7 @@ export function createRequestsModule(deps: RequestsModuleDeps): RequestsModule {
     clock: deps.clock ?? systemClock,
     logger,
     ceilings: deps.ceilings,
+    notifications: deps.notifications,
   });
   const handlers = createRequestHandlers({
     publicUrl: deps.config.publicUrl,

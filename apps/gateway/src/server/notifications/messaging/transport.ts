@@ -12,7 +12,11 @@
  * refusal the person can read, then reached through a socket pinned to public addresses.
  * The URL is a secret of the person: it never leaves this file but in the request itself,
  * and no outcome carries it.
+ *
+ * A message to a generic address is signed with its secret (`crypto/webhook-signature.ts`:
+ * `webhook-id`, `webhook-timestamp`, `webhook-signature` over the exact body posted).
  */
+import { signWebhook } from '../../crypto/webhook-signature';
 import type { Resolver } from '../../http/public-address';
 import { checkAddressUrl, hostIsFree, type AddressKind } from './address-rules';
 import { destinationOf } from './destination';
@@ -27,9 +31,16 @@ export type MessagingOutcome =
       readonly refusal: 'invalid-address' | 'wrong-host' | 'private-destination' | 'unresolved';
     };
 
+/** Where one message goes: the address's kind, its URL and, for a generic one, its signing secret. */
+export interface MessagingDestination {
+  readonly kind: AddressKind;
+  readonly url: string;
+  readonly signingSecret: string | null;
+}
+
 /** Sends one message to one address; never throws. */
 export interface MessagingTransport {
-  send(kind: AddressKind, url: string, message: OutgoingMessage): Promise<MessagingOutcome>;
+  send(destination: MessagingDestination, message: OutgoingMessage): Promise<MessagingOutcome>;
 }
 
 export interface MessagingTransportDeps {
@@ -39,11 +50,15 @@ export interface MessagingTransportDeps {
   readonly freeHostPost: Poster;
   /** Name resolution of the free hosts, for the check by name (tests inject a fake). */
   readonly resolve: Resolver;
+  /** Milliseconds since the epoch: the signature's timestamp. */
+  readonly now?: () => number;
 }
+
+const MS_PER_SECOND = 1000;
 
 export function createMessagingTransport(deps: MessagingTransportDeps): MessagingTransport {
   return {
-    async send(kind, raw, message) {
+    async send({ kind, url: raw, signingSecret }, message) {
       // Checked when the address was added; checked again, the rules or the DNS may have moved.
       const checked = checkAddressUrl(kind, raw);
       if (!checked.ok) return { kind: 'refused', refusal: checked.problem };
@@ -54,10 +69,20 @@ export function createMessagingTransport(deps: MessagingTransportDeps): Messagin
         if (destination === 'unresolved') return { kind: 'refused', refusal: 'unresolved' };
       }
       const request = outgoingRequest(kind, checked.url, message);
+      const body = JSON.stringify(request.json);
+      const headers =
+        signingSecret === null
+          ? {}
+          : signWebhook(signingSecret, {
+              id: message.id,
+              timestamp: Math.floor((deps.now ?? Date.now)() / MS_PER_SECOND),
+              body,
+            });
       try {
         const status = await (free ? deps.freeHostPost : deps.vendorPost)(
           request.url,
-          request.json,
+          body,
+          headers,
         );
         return status >= 200 && status < 300 ? { kind: 'delivered' } : { kind: 'failed', status };
       } catch (err) {
