@@ -361,6 +361,14 @@ async function issueSmallMission(
   return { mission_id: issued.mission.id, token: issued.token.secret };
 }
 
+/** The Vaubaan plugin's macro-actions at Careful: reads run freely, every write asks first. */
+const PLATFORM_CAREFUL = {
+  read: 'careful',
+  prepare: 'careful',
+  rotate: 'careful',
+  stop: 'careful',
+} as const;
+
 /**
  * What a developer mission ticks on GitHub: Read and Propose at Trusting
  * (reads, pushes and pull requests run freely, a force-push or a branch delete
@@ -702,6 +710,19 @@ async function main(): Promise<void> {
               githubTokenOf(call.headers.authorization ?? null) === MOCK_GITHUB.token,
           })),
         });
+        return;
+      }
+      if (url.pathname === `${CONTROL_PREFIX}/platform-rights` && req.method === 'POST') {
+        // What an owner sets on a freshly connected Vaubaan account's "account" label until
+        // the account screen's presets land (Lot 6): the old Careful preset, every
+        // macro-action at Careful.
+        const { account_id } = JSON.parse(await readBody(req)) as { account_id: string };
+        const vaubaan = root.registry.get('vaubaan');
+        if (!vaubaan) throw new Error('the vaubaan plugin is not registered');
+        sortAccount(root.store, account_id, {
+          account: rightsAtTrustLevels(vaubaan.plugin.catalog, PLATFORM_CAREFUL),
+        });
+        sendJson(res, 200, { ok: true });
         return;
       }
       if (url.pathname === `${CONTROL_PREFIX}/small-mission` && req.method === 'POST') {
