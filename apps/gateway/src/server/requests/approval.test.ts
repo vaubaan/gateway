@@ -4,7 +4,6 @@ import {
   APPROVAL_RESOLUTIONS,
   approvalOptions,
   checkApprovalDecision,
-  closedGates,
   formatDelay,
   parseApprovalDecision,
   quoted,
@@ -15,16 +14,15 @@ import {
 const RISK = 'github.merge-protected';
 const OTHER = 'github.delete-branch';
 
-/** One-risk overrides (`gate`, `gate_open`) apply to the single risk of the request. */
+/** A one-risk override (`gate`) applies to the single risk of the request. */
 type Overrides = Partial<ApprovalSituation> &
   Partial<Omit<ApprovalRiskSituation, 'risk_id' | 'holding_id'>>;
 
 function situation(overrides: Overrides = {}): ApprovalSituation {
-  const { gate = 'approval', gate_open = false, ...rest } = overrides;
+  const { gate = 'approval', ...rest } = overrides;
   return {
     mission_state: 'active',
-    period_end: '2026-10-14T00:00:00.000Z',
-    risks: [{ risk_id: RISK, holding_id: 'set-1', gate, gate_open }],
+    risks: [{ risk_id: RISK, holding_id: 'label-1', gate }],
     tool: 'github__merge_pull_request',
     approval_valid_seconds: 600,
     request_expires_at: '2026-10-14T09:00:00.000Z',
@@ -39,8 +37,8 @@ function twoRisks(
 ): ApprovalSituation {
   return situation({
     risks: [
-      { risk_id: RISK, holding_id: 'set-1', gate: 'approval', gate_open: false, ...first },
-      { risk_id: OTHER, holding_id: 'set-1', gate: 'approval', gate_open: false, ...second },
+      { risk_id: RISK, holding_id: 'label-1', gate: 'approval', ...first },
+      { risk_id: OTHER, holding_id: 'label-1', gate: 'approval', ...second },
     ],
   });
 }
@@ -52,14 +50,12 @@ const optionOf = (s: ApprovalSituation, resolution: string) => {
 };
 
 describe('approvalOptions', () => {
-  it('always returns the three actions in the same order, each with one line of consequence', () => {
+  it('always returns the two actions in the same order, each with one line of consequence', () => {
+    // No "open the gate for the rest of the period": a gate is the label's (ADR
+    // each-label-carries-its-rights-a-mission-picks-labels).
     const options = approvalOptions(situation());
-    expect(options.map((o) => o.resolution)).toEqual([...APPROVAL_RESOLUTIONS]);
-    expect(options.map((o) => o.label)).toEqual([
-      'Approve this action',
-      'Open the gate for the rest of the period',
-      'Refuse',
-    ]);
+    expect(options.map((o) => o.resolution)).toEqual(['grant', 'refuse']);
+    expect(options.map((o) => o.label)).toEqual(['Approve this action', 'Refuse']);
     for (const option of options) {
       expect(option.unavailable).toBeNull();
       expect(option.consequence.length).toBeGreaterThan(20);
@@ -76,17 +72,10 @@ describe('approvalOptions', () => {
       'within 90 seconds',
     );
   });
-
-  it('says until when the gate would be open, and that it closes again', () => {
-    const { consequence } = optionOf(situation(), 'open-gate');
-    expect(consequence).toContain(`'${RISK}'`);
-    expect(consequence).toContain('until the period ends (2026-10-14 00:00 UTC)');
-    expect(consequence).toContain('approval again from the next period');
-  });
 });
 
 describe('checkApprovalDecision', () => {
-  it('accepts the three resolutions on an active mission whose risk is gated', () => {
+  it('accepts both resolutions on an active mission whose risk is gated', () => {
     for (const resolution of APPROVAL_RESOLUTIONS) {
       expect(checkApprovalDecision(situation(), { resolution })).toBeNull();
     }
@@ -105,10 +94,9 @@ describe('checkApprovalDecision', () => {
     ['revoked', 'mission-closed'],
     ['orphaned', 'mission-closed'],
     ['expired', 'mission-expired'],
-  ] as const)('a %s mission takes neither a grant nor an opening (%s)', (state, code) => {
+  ] as const)('a %s mission takes no grant (%s)', (state, code) => {
     const s = situation({ mission_state: state });
     expect(checkApprovalDecision(s, { resolution: 'grant' })?.code).toBe(code);
-    expect(checkApprovalDecision(s, { resolution: 'open-gate' })?.code).toBe(code);
     expect(optionOf(s, 'grant').unavailable?.code).toBe(code);
     expect(optionOf(s, 'refuse').unavailable).toBeNull();
   });
@@ -118,29 +106,16 @@ describe('checkApprovalDecision', () => {
     const message = checkApprovalDecision(s, { resolution: 'grant' })?.message;
     expect(message).toContain('until it expires (2026-10-14 09:00 UTC)');
     expect(message).toContain('next refused call opens a new one');
-    expect(optionOf(s, 'open-gate').unavailable?.message).toBe(message);
+    expect(optionOf(s, 'grant').unavailable?.message).toBe(message);
   });
 
-  it('a risk that left the policy takes neither', () => {
+  it('a risk that left the labels picked takes no grant', () => {
     const s = situation({ gate: null });
     expect(checkApprovalDecision(s, { resolution: 'grant' })?.code).toBe('risk-not-in-policy');
-    expect(checkApprovalDecision(s, { resolution: 'open-gate' })?.code).toBe('risk-not-in-policy');
   });
 
-  it('a gate already auto or already open cannot be opened; a grant stays possible', () => {
-    for (const s of [situation({ gate: 'auto' }), situation({ gate_open: true })]) {
-      expect(checkApprovalDecision(s, { resolution: 'open-gate' })?.code).toBe('gate-not-closed');
-      expect(checkApprovalDecision(s, { resolution: 'grant' })).toBeNull();
-    }
-  });
-
-  it('a mission whose single period never ends has no "rest of the period"', () => {
-    const s = situation({ period_end: null });
-    expect(checkApprovalDecision(s, { resolution: 'open-gate' })).toMatchObject({
-      code: 'no-period-end',
-      message: expect.stringContaining('mission page') as string,
-    });
-    expect(checkApprovalDecision(s, { resolution: 'grant' })).toBeNull();
+  it('a gate an owner set to auto since leaves the grant possible', () => {
+    expect(checkApprovalDecision(situation({ gate: 'auto' }), { resolution: 'grant' })).toBeNull();
   });
 });
 
@@ -161,6 +136,8 @@ describe('parseApprovalDecision', () => {
     [{ resolution: 'reset-period' }],
     // An approval takes a resolution and nothing else: no way to widen what is granted.
     [{ resolution: 'grant', fingerprint: 'f'.repeat(64) }],
+    // The opening of a gate for the period is gone.
+    [{ resolution: 'open-gate' }],
     [{ resolution: 'open-gate', risk_id: 'github.read-code' }],
   ])('refuses %j', (raw) => {
     expect(parseApprovalDecision(raw)).toMatchObject({
@@ -199,43 +176,12 @@ describe('a request that covers a call touching several gated risks', () => {
     );
   });
 
-  it('opening the gate opens every gate still closed, and only those', () => {
-    expect(closedGates(twoRisks())).toEqual([RISK, OTHER]);
-    expect(optionOf(twoRisks(), 'open-gate').consequence).toContain(
-      `Every call touching '${RISK}' and '${OTHER}' passes without asking you`,
-    );
-    expect(optionOf(twoRisks(), 'open-gate').consequence).toContain('The gates are approval again');
-
-    const oneLeft = twoRisks({ gate_open: true });
-    expect(closedGates(oneLeft)).toEqual([OTHER]);
-    expect(checkApprovalDecision(oneLeft, { resolution: 'open-gate' })).toBeNull();
-    expect(optionOf(oneLeft, 'open-gate').consequence).toContain(
-      `Every call touching '${OTHER}' passes`,
-    );
-    expect(optionOf(oneLeft, 'open-gate').consequence).toContain('The gate is approval again');
-  });
-
-  it('nothing to open when every gate is auto or already open; a grant stays possible', () => {
-    for (const s of [
-      twoRisks({ gate: 'auto' }, { gate_open: true }),
-      twoRisks({ gate_open: true }, { gate_open: true }),
-    ]) {
-      expect(closedGates(s)).toEqual([]);
-      expect(checkApprovalDecision(s, { resolution: 'open-gate' })).toMatchObject({
-        code: 'gate-not-closed',
-        message: expect.stringContaining(`'${RISK}' and '${OTHER}'`) as string,
-      });
-      expect(checkApprovalDecision(s, { resolution: 'grant' })).toBeNull();
-    }
-  });
-
   it('one risk that left the policy blocks the grant of the whole call, and is named', () => {
     const s = twoRisks({}, { gate: null });
     expect(checkApprovalDecision(s, { resolution: 'grant' })).toEqual({
       code: 'risk-not-in-policy',
       message: `'${OTHER}' is no longer accepted by the mission.`,
     });
-    expect(checkApprovalDecision(s, { resolution: 'open-gate' })?.code).toBe('risk-not-in-policy');
     expect(checkApprovalDecision(s, { resolution: 'refuse' })).toBeNull();
     expect(
       checkApprovalDecision(twoRisks({ gate: null }, { gate: null }), { resolution: 'grant' })

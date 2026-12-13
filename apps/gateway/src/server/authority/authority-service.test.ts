@@ -285,9 +285,14 @@ describe('AccountAuthorityService', () => {
       expect((await authority.gapsOf(bob, question, elsewhere)).gaps).toHaveLength(1);
     });
 
-    it('asks nothing of an account on which nothing was accepted', async () => {
+    it('still asks for access to an account whose labels grant nothing, and only access', async () => {
+      // A mission picking labels that grant nothing yet still holds the account: losing
+      // access loses it (ADR each-label-carries-its-rights-a-mission-picks-labels).
       const account = await connect({ kind: 'user', id: ada.id });
-      expect((await authority.gapsOf(bob, [{ account, riskIds: [] }])).gaps).toEqual([]);
+      expect((await authority.gapsOf(bob, [{ account, riskIds: [] }])).gaps).toEqual([
+        { accountId: account.id, uncovered: [] },
+      ]);
+      expect((await authority.gapsOf(ada, [{ account, riskIds: [] }])).gaps).toEqual([]);
     });
 
     it('reports a removed user as holding nothing anywhere', async () => {

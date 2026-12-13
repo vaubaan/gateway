@@ -26,7 +26,6 @@ const INPUT: BootstrapKitInput = {
   instanceUrl: 'https://gateway.acme.example',
   mission: {
     name: 'Ship the billing page',
-    period: { kind: 'recurring', length_seconds: 86_400 },
     expires_at: null,
   },
   accounts: [

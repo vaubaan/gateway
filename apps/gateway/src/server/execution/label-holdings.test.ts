@@ -133,6 +133,7 @@ describe('labelHoldingsOf', () => {
         gate: 'approval',
         quota: 5,
         rate_limit: { max: 10, window_seconds: 60 },
+        period_seconds: 86_400,
       },
     ]);
   });

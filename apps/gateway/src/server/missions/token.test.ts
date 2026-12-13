@@ -67,65 +67,50 @@ describe('mission token', () => {
 describe('parseMissionDraft', () => {
   const valid = {
     name: 'm',
-    accounts: [
-      {
-        service: 'github',
-        trust_levels: { read: 'trusting', propose: 'careful' },
-        resources: { scope: 'selected', resource_refs: ['acme/app'] },
-        policy: [{ risk_id: 'github.code-read', quota: 5, gate: 'approval' }],
-      },
-    ],
-    period: { kind: 'recurring', length_seconds: 3600 },
+    accounts: [{ service: 'github', labels: ['dev', '*account'] }],
     expires_at: null,
   };
 
-  it('accepts a well-formed draft', () => {
+  it('accepts a well-formed draft: accounts and the labels picked on each', () => {
     const parsed = parseMissionDraft(valid);
     expect(parsed.ok).toBe(true);
-    expect(parsed.ok && parsed.draft.accounts[0]?.policy?.[0]?.gate).toBe('approval');
-    expect(parsed.ok && parsed.draft.accounts[0]?.trust_levels).toEqual({
-      read: 'trusting',
-      propose: 'careful',
-    });
+    expect(parsed.ok && parsed.draft.accounts[0]?.labels).toEqual(['dev', '*account']);
+    // No list of labels: every label of the account (the preview decides).
+    const every = parseMissionDraft({ ...valid, accounts: [{ account_id: 'acc-1' }] });
+    expect(every.ok && every.draft.accounts[0]).toEqual({ account_id: 'acc-1' });
   });
 
-  it('accepts the built-in everything-i-hold in place of trust levels', () => {
-    const parsed = parseMissionDraft({
-      ...valid,
-      accounts: [{ service: 'github', everything_i_hold: true }],
-    });
-    expect(parsed.ok && parsed.draft.accounts[0]?.everything_i_hold).toBe(true);
-  });
-
-  it('refuses a trust level that is not one of the three', () => {
-    const parsed = parseMissionDraft({
-      ...valid,
-      accounts: [{ service: 'github', trust_levels: { read: 'reckless' } }],
-    });
-    expect(parsed.ok).toBe(false);
-    expect(!parsed.ok && parsed.problems.join(' ')).toContain('accounts.0.trust_levels');
-  });
-
-  it('refuses unknown keys, so a typo never drops a restriction silently', () => {
-    const parsed = parseMissionDraft({
-      ...valid,
-      accounts: [{ ...valid.accounts[0], resource: { scope: 'all' } }],
-    });
+  it.each([
+    ['a policy', { policy: [{ risk_id: 'github.code-read', quota: 5, gate: 'approval' }] }],
+    ['trust levels', { trust_levels: { read: 'trusting' } }],
+    ['a resource selection', { resources: { scope: 'selected', resource_refs: ['acme/app'] } }],
+    ['a label on the old card', { label: 'dev' }],
+    ['everything I hold', { everything_i_hold: true }],
+  ])('refuses an account carrying %s: a mission sets nothing about risk', (_what, extra) => {
+    const parsed = parseMissionDraft({ ...valid, accounts: [{ service: 'github', ...extra }] });
     expect(parsed.ok).toBe(false);
     expect(!parsed.ok && parsed.problems.join(' ')).toContain('accounts.0');
+  });
+
+  it('refuses a period: each right of a label has its own', () => {
+    const parsed = parseMissionDraft({
+      ...valid,
+      period: { kind: 'recurring', length_seconds: 3600 },
+    });
+    expect(parsed.ok).toBe(false);
+    expect(!parsed.ok && parsed.problems.join(' ')).toContain('period');
   });
 
   it('names every malformed field', () => {
     const parsed = parseMissionDraft({
       name: 3,
-      accounts: [{ policy: [{ risk_id: 'a.b', gate: 'confirm' }] }],
-      period: { kind: 'forever' },
+      accounts: [{ labels: ['', 'x'.repeat(65)] }],
     });
     expect(parsed.ok).toBe(false);
     const problems = parsed.ok ? [] : parsed.problems;
     expect(problems.some((p) => p.startsWith('name'))).toBe(true);
-    expect(problems.some((p) => p.startsWith('accounts.0.policy.0.gate'))).toBe(true);
-    expect(problems.some((p) => p.startsWith('period'))).toBe(true);
+    expect(problems.some((p) => p.startsWith('accounts.0.labels.0'))).toBe(true);
+    expect(problems.some((p) => p.startsWith('accounts.0.labels.1'))).toBe(true);
     expect(problems.some((p) => p.startsWith('expires_at'))).toBe(true);
   });
 

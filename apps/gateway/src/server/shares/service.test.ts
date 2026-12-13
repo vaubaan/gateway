@@ -56,8 +56,11 @@ describe('ShareService', () => {
       await share(toBob);
       const [context] = await rig.root.missions.service.issuanceContext(rig.bob);
       const [own] = await rig.root.missions.service.issuanceContext(rig.ada);
-      expect(context?.authority).toEqual(own?.authority);
-      expect(context?.authority).toEqual(
+      // The same labels with the same rights, and the whole catalog, as the owner.
+      expect(context?.basis).toBe('share');
+      expect(context?.labels).toEqual(own?.labels);
+      expect(context?.risks).toEqual(own?.risks);
+      expect(context?.risks.map((r) => r.risk_id)).toEqual(
         expect.arrayContaining([READ, WRITE_STAGING, WRITE_PROD, PURGE, PROFILE]),
       );
     });
@@ -128,7 +131,8 @@ describe('ShareService', () => {
       // The target holds the account exactly as through the owner: the whole catalog.
       const [context] = await rig.root.missions.service.issuanceContext(rig.operator);
       const [own] = await rig.root.missions.service.issuanceContext(rig.ada);
-      expect(context?.authority).toEqual(own?.authority);
+      expect(context?.labels).toEqual(own?.labels);
+      expect(context?.risks).toEqual(own?.risks);
       const { shares } = await service.holders(ada, rig.account.id);
       expect(shares.map((held) => [held.holder.name, held.givenBy])).toEqual(
         expect.arrayContaining([[expect.stringMatching(/ops/i), expect.any(String)]]),
