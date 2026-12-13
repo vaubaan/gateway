@@ -15,7 +15,15 @@
  * ORed unless `operator: 'and'`. Labels are tried in the order written, first match wins.
  * A right is its gate, or `{ gate?, quota?, periodSeconds?, rateLimit?, rateWindowSeconds? }`.
  */
+import type { MissionPolicyEntry, RiskCatalog } from '@vaubaan/shared';
+
 import type { RuleCondition, RuleOperator } from '../../../src/lib/labels/sorting.ts';
+import { enumerateCatalog } from '../../../src/lib/missions/catalog-view.ts';
+import {
+  macroActionsOf,
+  prefillOfTrustLevels,
+  type MacroActionTrustLevels,
+} from '../../../src/lib/missions/macro-actions.ts';
 import type { Store } from '../../../src/server/store/index.ts';
 import {
   BUILTIN_LABEL_NAMES,
@@ -98,4 +106,45 @@ export function sortAccount(
   };
   const sorting = store.accountSorting.replaceSorting(accountId, input);
   return Object.fromEntries(sorting.labels.map((label) => [label.name, label.id]));
+}
+
+/** A label's rights from policy lines as a mission used to carry them, each on `periodSeconds`. */
+export function rightsOfLines(
+  lines: readonly MissionPolicyEntry[],
+  periodSeconds = DAY_SECONDS,
+): Record<string, RightSpec> {
+  return Object.fromEntries(
+    lines.map((line) => [
+      line.risk_id,
+      {
+        gate: line.gate ?? 'auto',
+        quota: line.quota,
+        periodSeconds,
+        rateLimit: line.rate_limit.max,
+        rateWindowSeconds: line.rate_limit.window_seconds,
+      },
+    ]),
+  );
+}
+
+/**
+ * A label's rights as the trust levels of a catalog's macro-actions prefill them (risk model
+ * §4.6): every row resolvable, the whole catalog granted, as an owner sees it.
+ */
+export function rightsAtTrustLevels(
+  catalog: RiskCatalog,
+  trustLevels: MacroActionTrustLevels,
+): Record<string, RightSpec> {
+  const risks = enumerateCatalog(catalog);
+  const { lines } = prefillOfTrustLevels(
+    {
+      risks,
+      authority: risks.map((r) => r.risk_id),
+      label_on_call: true,
+      macro_actions: macroActionsOf(catalog),
+    },
+    trustLevels,
+    [],
+  );
+  return rightsOfLines(lines);
 }

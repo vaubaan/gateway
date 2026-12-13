@@ -130,12 +130,11 @@ describe('a token account (fine-grained personal access token)', () => {
       token: pat,
       repository: REPOSITORY,
     });
-    // The branch the push creates, by name: no label reaches a later branch here.
+    // The branches discovery lists; the mission's label catches the one the push creates too.
     await syncGithubBranches(store, tokenAccount.id, REPOSITORY, ['main', 'feature/pat']);
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Token account',
-      accounts: [{ account_id: tokenAccount.id, trust_levels: DEVELOPER_TRUST_LEVELS }],
-      period: { kind: 'recurring', length_seconds: 86_400 },
+      accounts: [await rig.onEveryBranch(tokenAccount, DEVELOPER_TRUST_LEVELS)],
       expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);

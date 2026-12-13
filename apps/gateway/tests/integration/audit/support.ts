@@ -41,6 +41,21 @@ export interface OperatorRig extends AuditRig {
 
 /** The rig over a root that already exists (the browser tests' ephemeral instance). */
 export function auditRigOn(root: GatewayRoot, seeded: SeededInstance): AuditRig {
+  // The rights `githubDraft` picks: the label `work` of the GitHub account, catching every
+  // repository (ADR each-label-carries-its-rights-a-mission-picks-labels).
+  const rate = { rateLimit: 50, rateWindowSeconds: 60, periodSeconds: DAY_SECONDS };
+  sortAccount(root.store, seeded.github.account.id, {
+    labels: {
+      work: {
+        when: ['name *'],
+        rights: {
+          [READ]: { quota: 5, ...rate },
+          [PR]: { quota: 2, ...rate },
+          [MERGE]: { gate: 'approval', quota: 2, ...rate },
+        },
+      },
+    },
+  });
   // The service the execution door decides with, not a second one over the same store.
   return { root, seeded, budget: root.budget };
 }
@@ -59,23 +74,9 @@ export async function openAuditRig(): Promise<OperatorRig> {
 
 /**
  * A daily GitHub mission of Ada: reads (5), pull requests (2), protected merges under
- * approval. The rights are the label `work` of the account, catching every repository; the
- * mission picks it (ADR each-label-carries-its-rights-a-mission-picks-labels).
+ * approval: the label `work` the rig gave the account.
  */
 export function githubDraft(rig: AuditRig, overrides: Partial<MissionDraft> = {}): MissionDraft {
-  const rate = { rateLimit: 50, rateWindowSeconds: 60, periodSeconds: DAY_SECONDS };
-  sortAccount(rig.root.store, rig.seeded.github.account.id, {
-    labels: {
-      work: {
-        when: ['name *'],
-        rights: {
-          [READ]: { quota: 5, ...rate },
-          [PR]: { quota: 2, ...rate },
-          [MERGE]: { gate: 'approval', quota: 2, ...rate },
-        },
-      },
-    },
-  });
   return {
     name: 'Ship the billing page',
     accounts: [{ account_id: rig.seeded.github.account.id, labels: ['work'] }],

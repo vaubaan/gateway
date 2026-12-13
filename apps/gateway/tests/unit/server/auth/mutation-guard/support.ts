@@ -106,52 +106,6 @@ export const MUTATIONS: Readonly<Record<string, Mutation>> = {
       rig.mission.id,
     ),
   ),
-  'missions.handlers.setGate': json('user', 200, (rig, headers) =>
-    rig.root.missions.handlers.setGate(
-      post(`/api/missions/${rig.mission.id}/gate`, headers, {
-        risk_id: rig.mission.policy[0]?.riskId,
-        gate: 'approval',
-      }),
-      rig.mission.id,
-    ),
-  ),
-  'missions.handlers.snoozeTrustRaise': json('user', 200, (rig, headers) =>
-    rig.root.missions.handlers.snoozeTrustRaise(
-      post(`/api/missions/${rig.mission.id}/trust-raise/not-now`, headers, {
-        holding_id: rig.mission.accounts[0]?.holdings[0]?.id,
-        macro_action_id: 'read',
-      }),
-      rig.mission.id,
-    ),
-  ),
-  'missions.handlers.changePermissions': json('user', 200, (rig, headers) =>
-    rig.root.missions.handlers.changePermissions(
-      post(`/api/missions/${rig.mission.id}/permissions`, headers, {
-        policy: [],
-        expected_policy: rig.mission.policy.map((p) => ({
-          risk_id: p.riskId,
-          quota: p.quota,
-          rate_limit: { max: p.rateLimit, window_seconds: p.rateWindowSeconds },
-          gate: p.gate,
-        })),
-      }),
-      rig.mission.id,
-    ),
-  ),
-  'missions.handlers.setLimits': json('user', 200, (rig, headers) =>
-    rig.root.missions.handlers.setLimits(
-      post(`/api/missions/${rig.mission.id}/limits`, headers, {
-        limits: [
-          {
-            risk_id: rig.mission.policy[0]?.riskId,
-            quota: (rig.mission.policy[0]?.quota ?? 1) + 1,
-            rate_limit: { max: 1 },
-          },
-        ],
-      }),
-      rig.mission.id,
-    ),
-  ),
   // A rename: the rightful caller reaches the edit, which saves it.
   'missions.handlers.edit': json('user', 200, async (rig, headers) => {
     const view = await rig.root.missions.service.editView(rig.seeded.ada, rig.mission.id);
