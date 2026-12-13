@@ -188,6 +188,8 @@ export interface HoldingToJudge {
    * pattern matches it. Absent: none.
    */
   readonly reaches_later?: (item: { readonly ref: string; readonly ident: string }) => boolean;
+  /** The built-in label "account" of an account sorted by labels (`MissionHolding.account_wide`). */
+  readonly account_wide?: boolean;
   /** The risks its lines accept. */
   readonly accepted_risks: readonly RiskId[];
 }
@@ -198,7 +200,9 @@ export type PathLabelOf = (slice: Slice) => string | typeof NO_SINGLE_ENV | null
 /** Where the slices of a call go: their holdings, or the first slice no holding covers. */
 export type HoldingCandidates<S> =
   | { readonly kind: 'placed'; readonly holdings: S[] }
-  | { readonly kind: 'uncovered'; readonly label: string | null };
+  | { readonly kind: 'uncovered'; readonly label: string | null }
+  /** A slice names no resource, on an account sorted by labels whose "account" label the mission does not pick. */
+  | { readonly kind: 'account-not-picked' };
 
 /**
  * The candidate holdings of a call (risk model §4.7 "What a call reaches"), matched at
@@ -215,7 +219,9 @@ export type HoldingCandidates<S> =
  *     (a branch made since the last discovery) is covered by a holding whose label's
  *     pattern matches it (`reaches_later`);
  *   - a slice no holding covers, naming no item and no label read on the path, goes to
- *     every holding of the account (it cannot be placed);
+ *     every holding of the account (it cannot be placed); on an account sorted by labels
+ *     (`sortedByLabels`) it goes to the label "account" alone (`account_wide`), and is
+ *     `account-not-picked` when the mission does not pick it;
  *   - a slice whose path names a label while the mission holds labels read on the path,
  *     and that no holding covers, is not covered: the call reaches a label the mission
  *     does not hold (`uncovered`).
@@ -223,12 +229,13 @@ export type HoldingCandidates<S> =
  * Position order.
  */
 export function candidateHoldings<
-  S extends Pick<HoldingToJudge, 'id' | 'refs' | 'path_label' | 'reaches_later'>,
+  S extends Pick<HoldingToJudge, 'id' | 'refs' | 'path_label' | 'reaches_later' | 'account_wide'>,
 >(
   slices: readonly Slice[],
   holdings: readonly S[],
   pathLabelOf?: PathLabelOf,
   paths?: Pick<PathsDeclaration, 'levels'>,
+  sortedByLabels = false,
 ): HoldingCandidates<S> {
   const allRefs = new Set(holdings.flatMap((h) => h.refs));
   const holdsPathLabels = holdings.some((h) => h.path_label !== null);
@@ -247,6 +254,12 @@ export function candidateHoldings<
     const pathNamesLabel = onPath !== undefined && onPath !== null;
     if (holdsPathLabels && pathNamesLabel) {
       return { kind: 'uncovered', label: typeof onPath === 'string' ? onPath : null };
+    }
+    if (sortedByLabels) {
+      const accountWide = holdings.filter((h) => h.account_wide === true);
+      if (accountWide.length === 0) return { kind: 'account-not-picked' };
+      for (const h of accountWide) chosen.add(h);
+      continue;
     }
     // It names no item a holding reaches (an item outside the mission was refused by the
     // resource stage): it cannot be placed, and goes to every holding.
@@ -328,6 +341,8 @@ export function evaluateCallForHoldings(input: {
   adapter: Classifier;
   catalog: IndexedRiskCatalog | undefined;
   envResolver?: EnvResolver | typeof UNQUALIFIED;
+  /** The account is sorted by labels (`MissionAccount.sorted_by_labels`). */
+  sortedByLabels?: boolean;
 }): CallVerdict {
   const { tool, args, resources, holdings, adapter, catalog } = input;
   if (!catalog) return { kind: 'no-catalog', service: 'unknown' };
@@ -335,7 +350,25 @@ export function evaluateCallForHoldings(input: {
   if ('denied' in classified) return { kind: 'classify-denied', reason: classified.denied };
 
   const slices = classified.slices;
-  const placement = candidateHoldings(slices, holdings, pathLabelReader(adapter), adapter.paths);
+  const placement = candidateHoldings(
+    slices,
+    holdings,
+    pathLabelReader(adapter),
+    adapter.paths,
+    input.sortedByLabels === true,
+  );
+  if (placement.kind === 'account-not-picked') {
+    return {
+      kind: 'deny',
+      code: 'risk-not-accepted',
+      missing_risks: [],
+      risks_touched: [],
+      executed_slices: slices,
+      hint: 'This call acts on the account as a whole (it names no single resource), which only the label "account" allows, and this mission does not hold it: ask for it.',
+      holding_ids: [],
+      accepted_risks: [],
+    };
+  }
   if (placement.kind === 'uncovered') {
     return {
       kind: 'deny',

@@ -43,9 +43,11 @@ export function holdingsToJudge(
         return ref === undefined ? [] : [ref];
       }),
       path_label: holding.label?.on_path === true ? holding.label.name : null,
+      ...(holding.places && !hostsInstance ? { reaches_later: holding.places } : {}),
       ...(holding.label?.pattern && !hostsInstance
         ? { reaches_later: reachesLater(holding.label.pattern) }
         : {}),
+      ...(holding.account_wide === true ? { account_wide: true } : {}),
       accepted_risks: ctx.policy
         .filter((entry) => entry.holding_id === holding.id)
         .map((entry) => entry.risk_id),
@@ -66,6 +68,7 @@ export function createRiskStage(deps: { readonly registry: PluginRegistry }): Ri
         holdings: holdingsToJudge(ctx, target.account.id),
         adapter: registered.plugin,
         catalog: registered.catalog,
+        ...(target.account.sorted_by_labels === true ? { sortedByLabels: true } : {}),
       });
     },
   };

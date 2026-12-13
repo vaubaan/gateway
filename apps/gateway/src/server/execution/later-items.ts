@@ -108,6 +108,7 @@ function laterReach(
   const reaches = ctx.holdings
     .filter((holding) => holding.account_id === account.id)
     .flatMap((holding) => {
+      if (holding.places) return [holding.places];
       const label = holding.label;
       if (label?.unlabelled_except) {
         // The unlabelled items: an item no pattern label of the owner matches.

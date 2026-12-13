@@ -383,6 +383,18 @@ export interface MissionRecord {
   readonly closedAt: Iso | null;
   readonly accounts: readonly MissionAccountRecord[];
   readonly policy: readonly MissionPolicyEntry[];
+  /**
+   * TEMPORARY (batch 3 of the labels refactor, replaced in batch 4): the labels the mission
+   * picks, each as a holding of its account, and their rights as lines (`holdingId` is the
+   * label's id). What the engine and the budget read; `accounts` and `policy` are what the
+   * mission screens still write.
+   */
+  readonly labelHoldings: readonly {
+    readonly id: string;
+    readonly accountId: string;
+    readonly position: number;
+  }[];
+  readonly labelLines: readonly MissionPolicyEntry[];
 }
 
 /**

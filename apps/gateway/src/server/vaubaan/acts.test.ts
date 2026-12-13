@@ -1175,6 +1175,8 @@ describe('views', () => {
             gate: 'approval',
           },
         ],
+        labelHoldings: [],
+        labelLines: [],
       },
       role: 'creator',
       creator: { id: 'user-ada', email: 'ada@example.com' },

@@ -47,11 +47,9 @@ import type {
   MissionResource,
   MissionHolding,
 } from '@vaubaan/gateway-core';
-import type { IdentifierLabel } from '@vaubaan/shared';
+import type { IdentifierLabel, MissionPolicyEntry } from '@vaubaan/shared';
 
-import { brokenRules, isUnlabelled, ruleCallRefusal } from '../../lib/labels/labels';
-
-import { periodOf, policyEntryOf } from '../budget';
+import { periodOf } from '../budget';
 import { isSelfResource, type SelfResource } from '../config';
 import {
   accountCredentialKind,
@@ -61,7 +59,7 @@ import {
 } from '../accounts/mapping';
 import type { LostPart } from '../authority';
 import type { Store } from '../store';
-import { reachedResourcesByHolding, userLabelNames } from '../store/mission-reach';
+import { labelHoldingsOf } from './label-holdings';
 import type {
   AccountLabelRecord,
   AccountRecord,
@@ -71,7 +69,7 @@ import type {
 
 export type MissionContextStore = Pick<
   Store,
-  'accounts' | 'labels' | 'users' | 'groups' | 'missionLogs'
+  'accounts' | 'labels' | 'accountSorting' | 'users' | 'groups' | 'missionLogs'
 >;
 
 /** The shared `AccountResource` of a stored row — what `classify` and `execute` receive. */
@@ -91,22 +89,6 @@ export function missionResourceOf(
     discovered_at: record.discoveredAt,
     ...(record.metadata ? { metadata: record.metadata } : {}),
   };
-}
-
-/** A label a holding keeps now and later, as the pipeline reads it. */
-function heldLabelOf(
-  name: string,
-  labels: readonly AccountLabelRecord[],
-  pathLabels: ReadonlySet<string>,
-): NonNullable<MissionHolding['label']> {
-  if (isUnlabelled(name)) {
-    const except = labels.flatMap((label) =>
-      label.kind === 'user' && label.pattern ? [label.pattern] : [],
-    );
-    return { name, on_path: false, unlabelled_except: except };
-  }
-  const pattern = labels.find((label) => label.name === name)?.pattern ?? null;
-  return { name, on_path: pathLabels.has(name), ...(pattern ? { pattern } : {}) };
 }
 
 /**
@@ -158,6 +140,7 @@ export async function loadMissionContext(
   const accounts: MissionAccount[] = [];
   const resources: MissionResource[] = [];
   const holdings: MissionHolding[] = [];
+  const policy: MissionPolicyEntry[] = [];
   const lostOn = new Map(lost.map((part) => [part.accountId, part.cause] as const));
 
   for (const selection of mission.accounts) {
@@ -167,29 +150,16 @@ export async function loadMissionContext(
     if (!account) continue;
     const discovered = await store.accounts.listResources(account.id);
     const labels = store.labels.labelsOf(account.id);
-    const pathLabels = new Set(
-      labels.filter((label) => label.readFrom === 'path').map((label) => label.name),
-    );
     const isSelf = (r: AccountResourceRecord): boolean =>
       isSelfResource(selfResources, account.service, r.ref);
-    const byHolding = reachedResourcesByHolding(
-      selection,
+    const held = labelHoldingsOf({
+      accountId: account.id,
+      service: account.service,
+      sorting: store.accountSorting.sortingOf(account.id),
+      picks: store.accountSorting.pickedLabels(mission.id, account.id),
       discovered,
       isSelf,
-      pathLabels,
-      userLabelNames(labels),
-    );
-    const named = new Set(selection.holdings.flatMap((holding) => holding.resourceIds));
-    const [broken] = brokenRules(
-      {
-        labels: selection.holdings.flatMap((holding) =>
-          holding.label === null || isUnlabelled(holding.label) ? [] : [holding.label],
-        ),
-        items: discovered.filter((r) => named.has(r.id)),
-      },
-      labels,
-      store.labels.rulesOf(account.id),
-    );
+    });
     const loss = lostOn.get(account.id);
     accounts.push({
       ...accountSummaryOf(account),
@@ -202,10 +172,8 @@ export async function loadMissionContext(
       ...qualifierLabelsOf(labels, qualifyingLevelsOf(account.service)),
       // Any resource it reaches, selected or not, stale or not: the credential still reaches it.
       hosts_instance: discovered.some((r) => isSelfResource(selfResources, account.service, r.ref)),
-      ...(selection.holdings.some((holding) => holding.label !== null)
-        ? { holds_labels: true }
-        : {}),
-      ...(broken ? { rule_broken: ruleCallRefusal(account.displayName, broken) } : {}),
+      holds_labels: true,
+      sorted_by_labels: true,
       // A revoked account is lost whatever the grounds said: its status is final.
       ...(loss === 'access-withdrawn'
         ? { lost: 'access-withdrawn' as const }
@@ -213,20 +181,9 @@ export async function loadMissionContext(
           ? { lost: 'account-revoked' as const }
           : {}),
     });
-    for (const holding of selection.holdings) {
-      const reached = byHolding.get(holding.id) ?? [];
-      holdings.push({
-        id: holding.id,
-        account_id: account.id,
-        position: holding.position,
-        resource_ids: reached.map((r) => r.id),
-        label: holding.label === null ? null : heldLabelOf(holding.label, labels, pathLabels),
-      });
-    }
-    const reachedIds = new Set([...byHolding.values()].flat().map((r) => r.id));
-    for (const record of discovered) {
-      if (reachedIds.has(record.id)) resources.push(missionResourceOf(account, record));
-    }
+    holdings.push(...held.holdings);
+    policy.push(...held.policy);
+    for (const record of held.reached) resources.push(missionResourceOf(account, record));
   }
 
   const missionLog = await store.missionLogs.getByMission(mission.id);
@@ -243,7 +200,7 @@ export async function loadMissionContext(
     accounts,
     resources,
     holdings: holdings,
-    policy: mission.policy.map(policyEntryOf),
+    policy,
     missionLog: missionLog ? { id: missionLog.id, started_at: missionLog.createdAt } : null,
   };
 }
