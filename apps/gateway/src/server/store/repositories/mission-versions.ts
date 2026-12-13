@@ -27,7 +27,6 @@ import type {
   MissionVersionStamp,
 } from '../types.ts';
 import { parseEnum, parseJsonObject, type RepoContext } from './context.ts';
-import { GATES } from './enums.ts';
 
 export interface MissionVersionsRepo {
   /** Every version of the mission, newest first. */

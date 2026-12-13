@@ -29,7 +29,7 @@ function resource(
     hiddenEdited: false,
     staleSince: null,
     ...extra,
-  } as AccountResourceRecord;
+  };
 }
 
 const SORTING: AccountSorting = {

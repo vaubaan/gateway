@@ -20,7 +20,6 @@ import { patternGlobs } from '@vaubaan/shared/label-pattern';
 import { parseRiskId } from '@vaubaan/shared/risk-id';
 
 import {
-  brokenRules,
   EXCLUDE_GLOB,
   hasExclusion,
   LABEL_IDENTIFIERS_MAX,

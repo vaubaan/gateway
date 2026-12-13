@@ -31,7 +31,6 @@ import type { OAuth2Clients } from './oauth2-clients';
 import type { OAuthBrokers } from './oauth-broker';
 import type { StoredCredentialKind } from './mapping';
 import type { PendingConnectStore } from './pending';
-import type { SshKeyPair } from './ssh-keypair';
 
 /**
  * The human behind a request, with their *current* groups (never a snapshot):

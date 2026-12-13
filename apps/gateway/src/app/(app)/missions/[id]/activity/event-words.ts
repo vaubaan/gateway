@@ -99,8 +99,7 @@ export function eventWords(
     case 'resources-created': {
       const refs = event.created_refs ?? [];
       return {
-        outcome:
-          refs.length > 1 ? 'created resources' : 'created a resource',
+        outcome: refs.length > 1 ? 'created resources' : 'created a resource',
         tone: null,
         lines: refs.map(identifier),
       };

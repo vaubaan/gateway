@@ -79,13 +79,14 @@ export function sameConfig(a: MissionVersionConfig, b: MissionVersionConfig): bo
 
 /** What the words of a change name an account and its labels by; absent, their ids. */
 export interface ConfigNames {
-  readonly account: (accountId: string) =>
-    | { readonly service: string; readonly display_name: string }
-    | undefined;
+  readonly account: (
+    accountId: string,
+  ) => { readonly service: string; readonly display_name: string } | undefined;
   /** A label by id, as it reads now; absent: it was removed from the account since. */
-  readonly label: (accountId: string, labelId: string) =>
-    | { readonly name: string; readonly word: string }
-    | undefined;
+  readonly label: (
+    accountId: string,
+    labelId: string,
+  ) => { readonly name: string; readonly word: string } | undefined;
 }
 
 const NO_NAMES: ConfigNames = { account: () => undefined, label: () => undefined };

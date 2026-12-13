@@ -143,15 +143,13 @@ export class MissionLookups {
         resources: (placed.get(label.id) ?? []).map((r) => toIssuanceResource(r, false)),
         rights: sorting.rights
           .filter((right) => right.labelId === label.id)
-          .map(
-            (right): LabelRight => ({
-              risk_id: right.riskId,
-              gate: right.gate,
-              quota: right.quota,
-              period_seconds: right.periodSeconds,
-              rate_limit: { max: right.rateLimit, window_seconds: right.rateWindowSeconds },
-            }),
-          ),
+          .map((right): LabelRight => ({
+            risk_id: right.riskId,
+            gate: right.gate,
+            quota: right.quota,
+            period_seconds: right.periodSeconds,
+            rate_limit: { max: right.rateLimit, window_seconds: right.rateWindowSeconds },
+          })),
       }));
   }
 
@@ -304,29 +302,27 @@ export class MissionLookups {
       const picked = new Set(c.labelIds);
       const labels = sorting.labels
         .filter((label) => picked.has(label.id) && label.builtin !== 'open')
-        .map(
-          (label): MissionDetailLabel => ({
-            id: label.id,
-            name: label.name,
-            word: sortingLabelWord(label),
-            builtin: label.builtin,
-            resources: (placed.get(label.id) ?? []).map((r) => toIssuanceResource(r, false)),
-            rights: mission.lines
-              .filter((line) => line.holdingId === label.id)
-              .map((line) => {
-                const entry = policyEntryOf(line);
-                const key = `${line.holdingId}::${line.riskId}` as const;
-                const active = state?.kind === 'active' ? state : null;
-                return {
-                  ...entry,
-                  label: rows.get(line.riskId)?.label ?? line.riskId,
-                  row: rows.get(line.riskId)?.row ?? null,
-                  remaining: active ? (active.remaining[key] ?? entry.quota) : null,
-                  resets_at: active ? (active.periods.get(key)?.end ?? null) : null,
-                };
-              }),
-          }),
-        );
+        .map((label): MissionDetailLabel => ({
+          id: label.id,
+          name: label.name,
+          word: sortingLabelWord(label),
+          builtin: label.builtin,
+          resources: (placed.get(label.id) ?? []).map((r) => toIssuanceResource(r, false)),
+          rights: mission.lines
+            .filter((line) => line.holdingId === label.id)
+            .map((line) => {
+              const entry = policyEntryOf(line);
+              const key = `${line.holdingId}::${line.riskId}` as const;
+              const active = state?.kind === 'active' ? state : null;
+              return {
+                ...entry,
+                label: rows.get(line.riskId)?.label ?? line.riskId,
+                row: rows.get(line.riskId)?.row ?? null,
+                remaining: active ? (active.remaining[key] ?? entry.quota) : null,
+                resets_at: active ? (active.periods.get(key)?.end ?? null) : null,
+              };
+            }),
+        }));
       details.push({
         ...accountSummaryOf(account),
         service_label:

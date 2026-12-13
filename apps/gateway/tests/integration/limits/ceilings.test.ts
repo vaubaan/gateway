@@ -318,9 +318,7 @@ describe('limits.accounts', () => {
       detail: 'This gateway holds 1 connected account; its ceiling is 1.',
     });
     const stored = await root.store.accounts.list();
-    expect(stored.map((a) => a.id)).toEqual([
-      fast.kind === 'connected' ? fast.account.id : 'none',
-    ]);
+    expect(stored.map((a) => a.id)).toEqual([fast.kind === 'connected' ? fast.account.id : 'none']);
   });
 });
 

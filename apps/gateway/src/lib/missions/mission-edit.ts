@@ -336,7 +336,10 @@ export interface MissionChangeAuditSide {
   readonly name?: string;
   readonly expires_at?: string | null;
   readonly accounts?: readonly string[];
-  readonly labels?: readonly { readonly account_id: string; readonly label_ids: readonly string[] }[];
+  readonly labels?: readonly {
+    readonly account_id: string;
+    readonly label_ids: readonly string[];
+  }[];
 }
 
 function labelsOf(c: MissionSnapshotAccount): {

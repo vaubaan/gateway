@@ -82,9 +82,7 @@ describe('previewDraft — accounts', () => {
       [acmeAccount(), acmeAccount({ id: 'conn-acme-2', status: 'expired' })],
     );
     expect(oneActive.resolved[0]?.account_id).toBe('conn-acme');
-    expect(codes(preview([{ service: 'nope', labels: ['staging'] }]))).toEqual([
-      'account-unknown',
-    ]);
+    expect(codes(preview([{ service: 'nope', labels: ['staging'] }]))).toEqual(['account-unknown']);
     expect(codes(preview([{ labels: ['staging'] }]))).toEqual(['account-unknown']);
   });
 
@@ -189,9 +187,7 @@ describe('previewDraft — name, expiry', () => {
 
   it('accepts no expiry and a future one, refuses a past or malformed one', () => {
     expect(preview([STAGING], undefined, { expires_at: null }).ok).toBe(true);
-    expect(preview([STAGING], undefined, { expires_at: '2026-11-13T09:00:00.000Z' }).ok).toBe(
-      true,
-    );
+    expect(preview([STAGING], undefined, { expires_at: '2026-11-13T09:00:00.000Z' }).ok).toBe(true);
     expect(
       codes(preview([STAGING], undefined, { expires_at: '2026-10-13T09:00:00.000Z' })),
     ).toEqual(['invalid-expiry']);

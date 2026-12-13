@@ -13,8 +13,10 @@
  *   the call is refused with the approval request's URL → someone else opens
  *   it (403, nothing) → the creator reads the tool, the arguments in clear,
  *   the slices and the budget, and approves → the identical replay reaches the
- *   service → the same call again asks again → the creator opens the gate for
- *   the rest of the period → then closes that opening on the mission page.
+ *   service → the same call again asks again → the creator refuses what is left. An
+ *   approver has two answers: this one call, or no (ADR
+ *   each-label-carries-its-rights-a-mission-picks-labels: "ask me first" is the label's,
+ *   changed on the account, never opened from a request).
  */
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
@@ -164,14 +166,12 @@ test('a gated action of the developer trust levels: refused, approved by its cre
   // What the agent holds meanwhile: the refusal, with the link.
   await expect(hedy.getByTestId('agent-sees')).toContainText(approvalUrl);
 
-  // Three answers; what each one does is said before the buttons.
+  // Two answers; what each one does is said before the buttons.
   await expect(hedy.getByTestId('consequence-grant')).toContainText(
     'Valid 10 minutes, for exactly this call',
   );
-  await expect(hedy.getByTestId('consequence-open-gate')).toContainText(
-    'runs without asking you until',
-  );
   await expect(hedy.getByTestId('consequence-refuse')).toContainText('Nothing runs');
+  await expect(hedy.getByTestId('consequence-open-gate')).toHaveCount(0);
   const answerOrder = await hedy.evaluate(() => {
     const said = document.querySelector('[data-testid="consequence-grant"]');
     const button = document.querySelector('[data-testid="action-grant"] button');
@@ -257,68 +257,38 @@ test('a gated action of the developer trust levels: refused, approved by its cre
   await hedy.reload();
   await expect(hedy.getByTestId('open-request-count')).toHaveText('2');
 
-  // ── Open the gate for the rest of the period ────────────────────────────
-  await hedy.goto(String(third.approval_url));
-  await expect(hedy).toHaveURL(/\/waiting\/[0-9a-f-]{36}$/);
-  await expect(hedy.getByTestId('approval-arguments')).toContainText(MARKER);
-  await hedy.getByRole('button', { name: 'Let it run freely until the reset' }).click();
-  await expect(hedy.getByTestId('request-decided')).toBeVisible();
-  await expect(hedy.getByTestId('approval-gate')).toContainText('runs freely until');
-  await expect(hedy.getByTestId('approval-outcome')).toContainText(
-    'You let it run freely until the limits reset',
-  );
-  await expect(hedy.getByTestId('approval-arguments-erased')).toBeVisible();
-  await snap(hedy, 'approval-gate-opened');
-  // Any call on the risk passes now, within the budget; the request left open says so.
-  expect(await write(changed)).toMatchObject({ outcome: 'allowed' });
-  expect(await write()).toMatchObject({ outcome: 'allowed' });
-  expect(await workflowWrites()).toHaveLength(writesBefore + 3);
-  await hedy.goto(String(second.approval_url));
-  await expect(hedy.getByTestId('consequence-open-gate')).toContainText(
-    'Not possible now: it already runs freely.',
-  );
-  await expect(
-    hedy.getByRole('button', { name: 'Let it run freely until the reset' }),
-  ).toBeDisabled();
-  await hedy.getByRole('button', { name: 'Refuse' }).click();
-  await expect(hedy.getByTestId('request-state')).toHaveText('refused');
-  await expect(hedy.getByTestId('approval-outcome')).toContainText('Nothing ran');
+  // ── The creator refuses what is left: nothing more runs ────────────────
+  for (const left of [third, second]) {
+    await hedy.goto(String(left.approval_url));
+    await expect(hedy).toHaveURL(/\/waiting\/[0-9a-f-]{36}$/);
+    await hedy.getByRole('button', { name: 'Refuse' }).click();
+    await expect(hedy.getByTestId('request-state')).toHaveText('refused');
+    await expect(hedy.getByTestId('approval-outcome')).toContainText('Nothing ran');
+    await expect(hedy.getByTestId('approval-arguments-erased')).toBeVisible();
+  }
   await expect(hedy.getByTestId('open-request-count')).toHaveCount(0);
+  // A refusal opens nothing: the same call asks again.
+  approvalRequired(await write(changed));
+  expect(await workflowWrites()).toHaveLength(writesBefore + 1);
+  await snap(hedy, 'approval-refused');
 
-  // ── While it runs freely for the period, the mission's activity says so too ──
+  // ── The mission's activity reads "ask me first", and changes nothing ────
   await hedy.goto(`/missions/${issued.mission_id}/activity`);
   const sessionPermissions = hedy.getByTestId('session-permissions');
   await sessionPermissions.getByRole('button', { name: /^All \d+ permissions?/ }).click();
-  const sessionGate = permissionRow(sessionPermissions, GATED);
-  await expect(sessionGate).toContainText('ask me first');
-  await expect(sessionGate).toContainText('runs freely until');
-  // Nobody changes "ask me first" from the activity: it is read there.
+  await expect(permissionRow(sessionPermissions, GATED)).toContainText('ask me first');
+  // Nobody changes "ask me first" from the activity: it is the label's, on the account.
   await expect(sessionPermissions.getByRole('switch')).toHaveCount(0);
-  await snap(hedy, 'activity-runs-freely');
 
-  // ── The mission page: the card frozen, with the use of the period ───────
+  // ── The mission page: the label's gauge, with the use of the period ─────
   await hedy.goto(`/missions/${issued.mission_id}`);
-  // The gauge of Administer follows its permission closest to its limit: the workflow writes.
-  const administer = hedy.getByTestId('mission-cards').getByTestId('gauge-administer');
-  await expect(administer).toContainText('3 / 50');
-  await administer.getByRole('button').first().hover();
-  const gatedLine = administer.locator(`[data-permission="${GATED}"]`);
-  await expect(gatedLine).toContainText('3 / 50');
+  // The gauge of the label follows its right closest to its limit: the workflow writes.
+  const develop = hedy.getByTestId('gauge-develop');
+  await develop.getByRole('button').first().hover();
+  const gatedLine = develop.locator(`[data-permission="${GATED}"]`);
+  await expect(gatedLine).toContainText('1 / 50');
   await expect(gatedLine).toContainText('Asks first');
-  await expect(gatedLine).toContainText('runs freely until');
-  await snap(hedy, 'mission-runs-freely');
-  // "Close": the opening ends before the reset; the gate itself stays "ask me first".
-  await gatedLine.getByTestId(`close-opening-${GATED}`).click();
-  // The change is confirmed where the person looks, and says when it applies.
-  await expect(hedy.getByTestId('toasts')).toContainText('asks you first');
-  await expect(hedy.getByTestId('toasts')).toContainText('From the next call.');
-  await administer.getByRole('button').first().hover();
-  await expect(gatedLine).toContainText('Asks first');
-  await expect(gatedLine).not.toContainText('runs freely until');
-  // The next call asks again, although the period has not ended.
-  approvalRequired(await write({ ...WORKFLOW, message: 'ci: tune again' }));
-  expect(await workflowWrites()).toHaveLength(writesBefore + 3);
-  await snap(hedy, 'mission-gate-edited');
+  await snap(hedy, 'mission-label-gauge');
 
   // ── What the audit keeps: the acts and the fingerprint, never the arguments ──
   await hedy.goto(`/activity/record?mission=${issued.mission_id}`);
@@ -326,11 +296,7 @@ test('a gated action of the developer trust levels: refused, approved by its cre
   // One line per call and per change, in words; the protocol's names are in a line's detail.
   const entries = hedy.getByTestId('audit-table').locator('tbody tr[data-row]');
   await expect(entries.filter({ hasText: 'approved a call' })).toHaveCount(1);
-  await expect(
-    entries.filter({ hasText: 'let a permission run freely for the period' }),
-  ).toHaveCount(1);
-  await expect(entries.filter({ hasText: 'refused a request' })).toHaveCount(1);
-  await expect(entries.filter({ hasText: 'changed “ask me first”' })).toHaveCount(1);
+  await expect(entries.filter({ hasText: 'refused a request' })).toHaveCount(2);
   // The one call that used her yes says so on its line.
   await expect(entries.filter({ hasText: 'after a yes' })).toHaveCount(1);
   // A call that had to ask is not "refused" in red: it asked her.
@@ -341,18 +307,12 @@ test('a gated action of the developer trust levels: refused, approved by its cre
   expect(await hedy.content()).not.toContain(MARKER);
   await snap(hedy, 'approval-audit');
 
-  // …and the activity of the mission: the opening was closed on the mission. The page
-  // remembered that the permissions were open.
-  await hedy.goto(`/missions/${issued.mission_id}/activity`);
-  const gateNow = permissionRow(hedy.getByTestId('session-permissions'), GATED);
-  await expect(gateNow).toContainText('ask me first');
-  await expect(gateNow).not.toContainText('runs freely until');
-  // The decisions are in the Record of the mission, without the arguments.
+  // …and the activity of the mission. The decisions are in the Record of the mission, without the arguments.
   await hedy.getByRole('link', { name: 'Full record', exact: true }).click();
   await expect(hedy).toHaveURL(new RegExp(`/activity/record\\?mission=${issued.mission_id}$`));
   const lines = hedy.getByTestId('audit-table').locator('tbody tr[data-row]');
   await expect(lines.filter({ hasText: 'approved a call' })).toHaveCount(1);
-  await expect(lines.filter({ hasText: 'refused a request' })).toHaveCount(1);
+  await expect(lines.filter({ hasText: 'refused a request' })).toHaveCount(2);
   // The widest lines of a mission are on this one: the last column is on screen.
   const table = await hedy
     .getByTestId('audit-table')

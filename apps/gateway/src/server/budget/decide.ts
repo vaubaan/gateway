@@ -172,9 +172,7 @@ export function decide(input: DecideInput): BudgetOutcome {
     if (probe.count >= entry.rate_limit.max) return rateLimitedRefusal(entry, probe);
   }
 
-  const gated = entries
-    .filter((entry) => entry.gate === 'approval')
-    .map((entry) => entry.risk_id);
+  const gated = entries.filter((entry) => entry.gate === 'approval').map((entry) => entry.risk_id);
   const uncovered = gated.find((riskId) => !approvals.has(riskId));
   if (uncovered !== undefined) {
     return {

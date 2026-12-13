@@ -132,7 +132,10 @@ export class UnlabelledAtStart {
       const { removed } = await this.deps.missions.cleanGoneItems(account.id, top);
       this.failed.delete(account.id);
       if (removed > 0) {
-        this.deps.logger.info('items no longer found: cleaned', { account_id: account.id, removed });
+        this.deps.logger.info('items no longer found: cleaned', {
+          account_id: account.id,
+          removed,
+        });
       }
     } catch (err) {
       const failure = failureOf(err);
