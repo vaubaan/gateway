@@ -10,7 +10,6 @@ tracks:
   - apps/gateway/src/server/store/repositories/approvals.ts
   - apps/gateway/src/server/store/repositories/permission-requests.ts
   - apps/gateway/src/server/budget/consistency.ts
-  - apps/gateway/src/server/budget/gates.ts
   - apps/gateway/src/app/(app)/waiting/
 last_reviewed: 2026-12-13
 ---
@@ -24,7 +23,9 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
 
 ## Start here
 
-- [`request-service.ts`](../../apps/gateway/src/server/requests/request-service.ts) — inbox, views, decisions, sweep.
+- [`request-service.ts`](../../apps/gateway/src/server/requests/request-service.ts) — the decisions and the sweep; it hands the reads to [`request-reads.ts`](../../apps/gateway/src/server/requests/request-reads.ts) (inbox, waiting list, the view of one request, the summaries).
+- [`request-shapes.ts`](../../apps/gateway/src/server/requests/request-shapes.ts) — what the pages receive; [`request-lines.ts`](../../apps/gateway/src/server/requests/request-lines.ts) — a request read against its mission (its lines, the claimed line and its period).
+- [`apply-claim.ts`](../../apps/gateway/src/server/requests/apply-claim.ts), [`apply-approval.ts`](../../apps/gateway/src/server/requests/apply-approval.ts) — each answer applied inside the store's transaction.
 - [`requests.ts`](../../apps/gateway/src/server/store/repositories/requests.ts) — the decision transactions.
 - [`claim.ts`](../../apps/gateway/src/server/requests/claim.ts), [`approval.ts`](../../apps/gateway/src/server/requests/approval.ts) — options and checks of each kind.
 - [`permission-request.ts`](../../apps/gateway/src/server/execution/permission-request.ts) — the `vaubaan__request_permission` tool.
@@ -111,8 +112,10 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
 - Removing a permission from a mission closes its open claims and approval
   requests in the edit's transaction (`mission-changed`); permission requests
   stay open.
-- A gate opening is derived from the period's `gate-opened` / `gate-changed`
-  events (`openedGatesOf`); on an equal timestamp the edit wins.
+- An approval request has two answers: approve this call, or refuse. No answer opens a
+  gate: the gate is the label's (ADR
+  [each-label-carries-its-rights-a-mission-picks-labels](../decisions/each-label-carries-its-rights-a-mission-picks-labels.md)),
+  set to auto by an owner of the account.
 - Pages word options from `resolution` and problem codes, never from the
   server's `label` / `consequence` strings.
 
@@ -128,7 +131,5 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
   (10 min default) or consumed, or a gated risk it does not list.
 - **`countersAgreeWithAudit` mismatch** → read the period's `reset` /
   `extension` event and its `details.credits`.
-- **A gate reads `approval` but calls pass** → a `gate-opened` event for this
-  period and no later `gate-changed`.
-- **`no-period-end` on "open the gate"** → a one-off mission: set the gate to
-  `auto`.
+- **A gate reads `approval` but calls pass** → the label's right reads `auto` now: an
+  owner changed it (the audit holds the change).
