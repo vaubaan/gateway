@@ -121,12 +121,13 @@ export class RequestReads {
       }
       if (!mission) continue;
       const budget = budgetMissionOf(mission);
-      const { period, consumed } = await this.budget.usageOf(budget, now);
+      const { consumed } = await this.budget.usageOf(budget, now);
       items.push({
         request: this.summaryOf(request, mission, now, await this.resourceOf(request)),
         asker: await this.askerOf(request),
         budget: entriesOfRequest(budget, request).map((entry) => this.lineOf(entry, consumed)),
-        period,
+        // The period of the right the request is about: the mission's own never ends.
+        period: claimPeriodOf(budget, request, now),
         period_seconds: null,
       });
     }
@@ -238,7 +239,9 @@ export class RequestReads {
       throw new InvariantError(`approval request ${request.id} has no tool or fingerprint`);
     }
     const budget = budgetMissionOf(mission);
-    const { mission_log_id, state, period, consumed } = await this.budget.usageOf(budget, now);
+    const { mission_log_id, state, consumed } = await this.budget.usageOf(budget, now);
+    // The period of the right the request is about: the mission's own never ends.
+    const period = claimPeriodOf(budget, request, now);
     const open = summary.state === 'open';
 
     const gates: ApprovalGateLine[] = requestLines(budget, request).map((line) => ({

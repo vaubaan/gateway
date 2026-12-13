@@ -175,3 +175,17 @@ export function heldBy(
   });
   return { account_id: accountId, labels: ['held', '*account'] };
 }
+
+/**
+ * Sorts the account into one label, `work`, catching every resource, with these rights, and
+ * nothing on "account"; returns the label's name for a draft to pick. The calls the tests
+ * record without naming a label are judged on it alone.
+ */
+export function onlyLabel(
+  store: Pick<Store, 'accountSorting'>,
+  accountId: string,
+  rights: Readonly<Record<string, RightSpec>>,
+): string {
+  sortAccount(store, accountId, { labels: { work: { when: ['name *'], rights } } });
+  return 'work';
+}

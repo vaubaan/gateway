@@ -27,6 +27,7 @@ import {
   sessionHeaders,
   type SeededInstance,
 } from '../missions/support';
+import { onlyLabel } from '../../support/store/labels';
 
 const RISK = 'github.read-code';
 const OTHER_RISK = 'github.read-meta';
@@ -56,18 +57,14 @@ describe('requests: exhaust and claim over HTTP', () => {
       accounts: [
         {
           account_id: seeded.github.account.id,
-          policy: [
-            { risk_id: RISK, quota: 2, rate_limit: { max: 60, window_seconds: 60 }, gate: 'auto' },
-            {
-              risk_id: OTHER_RISK,
-              quota: 5,
-              rate_limit: { max: 60, window_seconds: 60 },
-              gate: 'auto',
-            },
+          labels: [
+            onlyLabel(root.store, seeded.github.account.id, {
+              [RISK]: { quota: 2, rateLimit: 60, rateWindowSeconds: 60 },
+              [OTHER_RISK]: { quota: 5, rateLimit: 60, rateWindowSeconds: 60 },
+            }),
           ],
         },
       ],
-      period: { kind: 'recurring', length_seconds: 86_400 },
       expires_at: null,
     });
     if (!issued.ok) throw new Error('the mission should be issued');

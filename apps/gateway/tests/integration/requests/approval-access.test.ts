@@ -21,6 +21,7 @@ import {
   type OperatorRig,
 } from '../audit/support';
 import { PUBLIC_URL, sessionHeaders } from '../missions/support';
+import { onlyLabel } from '../../support/store/labels';
 
 const TOOL = 'github__merge_pull_request';
 const MISSION_NAME = 'Ship the team repository';
@@ -53,21 +54,29 @@ describe('the arguments of an approval request are for the creator only', () => 
     });
     const issued = await root.missions.service.issue(seeded.ada, {
       name: MISSION_NAME,
+      // One label of the account, catching every repository, with the rights.
       accounts: [
         {
           account_id: account.account.id,
-          policy: [
-            { risk_id: READ, quota: 5, rate_limit: { max: 50, window_seconds: 60 } },
-            {
-              risk_id: MERGE,
-              quota: 2,
-              rate_limit: { max: 50, window_seconds: 60 },
-              gate: 'approval',
-            },
+          labels: [
+            onlyLabel(root.store, account.account.id, {
+              [READ]: {
+                quota: 5,
+                rateLimit: 50,
+                rateWindowSeconds: 60,
+                periodSeconds: DAY_SECONDS,
+              },
+              [MERGE]: {
+                gate: 'approval',
+                quota: 2,
+                rateLimit: 50,
+                rateWindowSeconds: 60,
+                periodSeconds: DAY_SECONDS,
+              },
+            }),
           ],
         },
       ],
-      period: { kind: 'recurring', length_seconds: DAY_SECONDS },
       expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
@@ -279,28 +288,17 @@ describe('the arguments of an approval request are for the creator only', () => 
     it('the page’s form: 303 back to the request, with the outcome in the query', async () => {
       const headers = await sessionHeaders(rig.root, rig.seeded.ada, { 'content-type': FORM });
       const decided = await rig.root.requests.handlers.decide(
-        decideRequest(headers, { resolution: 'open-gate' }),
+        decideRequest(headers, { resolution: 'grant' }),
         requestId,
       );
       expect(decided.status).toBe(303);
       expect(decided.headers.get('location')).toBe(`/waiting/${requestId}?decided=1`);
       const view = await creatorView();
       expect(view.request.state).toBe('granted');
-      expect(view.gate.open_until).toBe(view.period.end);
-
-      // A second request on the same risk: the gate is open, opening it again is refused.
-      const again = await gatedCallWhileOpen();
-      expect(again).toBe('allowed');
+      expect(await rig.root.store.approvals.listActive(mission.id)).toMatchObject([
+        { requestId, riskId: MERGE, tool: TOOL },
+      ]);
     });
-
-    async function gatedCallWhileOpen(): Promise<string> {
-      const { result } = await seedCall(rig, mission, {
-        tool: TOOL,
-        risks: [MERGE],
-        args: { pull_number: 13 },
-      });
-      return result.outcome;
-    }
 
     it('a decision the rules refuse comes back as ?problem=<code>; an unknown one as invalid-decision', async () => {
       const headers = await sessionHeaders(rig.root, rig.seeded.ada, { 'content-type': FORM });
@@ -312,13 +310,16 @@ describe('the arguments of an approval request are for the creator only', () => 
       expect(refusedByRules.headers.get('location')).toBe(
         `/waiting/${requestId}?problem=mission-closed`,
       );
-      const unknown = await rig.root.requests.handlers.decide(
-        decideRequest(headers, { resolution: 'reset-period' }),
-        requestId,
-      );
-      expect(unknown.headers.get('location')).toBe(
-        `/waiting/${requestId}?problem=invalid-decision`,
-      );
+      // An unknown answer, or the gate opening an approver no longer has.
+      for (const resolution of ['reset-period', 'open-gate']) {
+        const unknown = await rig.root.requests.handlers.decide(
+          decideRequest(headers, { resolution }),
+          requestId,
+        );
+        expect(unknown.headers.get('location')).toBe(
+          `/waiting/${requestId}?problem=invalid-decision`,
+        );
+      }
       const json = await rig.root.requests.handlers.decide(
         decideRequest(await sessionHeaders(rig.root, rig.seeded.ada), {
           resolution: 'grant',

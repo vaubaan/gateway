@@ -57,6 +57,11 @@ export interface BudgetFixture extends TestStore {
     policy?: readonly MissionPolicyEntryRecord[];
     expiresAt?: string | null;
   }): Promise<BudgetMission>;
+  /**
+   * An owner replaces the rights of a mission's label (the label `mission` picks), as the
+   * account screen would; the stored mission reads them at once.
+   */
+  setRights(mission: BudgetMission, policy: readonly MissionPolicyEntryRecord[]): void;
 }
 
 export async function openBudgetFixture(
@@ -93,6 +98,27 @@ export async function openBudgetFixture(
   // Each mission picks a label of its own whose rights are its policy (ADR
   // each-label-carries-its-rights-a-mission-picks-labels); the account has no resource.
   const labels: Record<string, LabelSpec> = {};
+  const nameOf = new Map<string, string>();
+  const periodOf = new Map<string, number>();
+  const rightsOf = (policy: readonly MissionPolicyEntryRecord[], periodSeconds: number) =>
+    Object.fromEntries(
+      policy.map((p) => [
+        p.riskId,
+        {
+          gate: p.gate,
+          quota: p.quota,
+          periodSeconds,
+          rateLimit: p.rateLimit,
+          rateWindowSeconds: p.rateWindowSeconds,
+        },
+      ]),
+    );
+  function setRights(mission: BudgetMission, policy: readonly MissionPolicyEntryRecord[]): void {
+    const name = nameOf.get(mission.policy[0]?.holding_id ?? '');
+    if (name === undefined) throw new Error('setRights: not a mission of this fixture');
+    labels[name] = { rights: rightsOf(policy, periodOf.get(name)!) };
+    sortAccount(store, accountId, { labels });
+  }
   async function createMission(input: {
     periodSeconds: number | null;
     policy?: readonly MissionPolicyEntryRecord[];
@@ -100,21 +126,10 @@ export async function openBudgetFixture(
   }): Promise<BudgetMission> {
     const name = `mission-${Object.keys(labels).length + 1}`;
     const periodSeconds = input.periodSeconds ?? NO_RESET_SECONDS;
-    labels[name] = {
-      rights: Object.fromEntries(
-        (input.policy ?? DEFAULT_POLICY).map((p) => [
-          p.riskId,
-          {
-            gate: p.gate,
-            quota: p.quota,
-            periodSeconds,
-            rateLimit: p.rateLimit,
-            rateWindowSeconds: p.rateWindowSeconds,
-          },
-        ]),
-      ),
-    };
+    periodOf.set(name, periodSeconds);
+    labels[name] = { rights: rightsOf(input.policy ?? DEFAULT_POLICY, periodSeconds) };
     const ids = sortAccount(store, accountId, { labels });
+    nameOf.set(ids[name]!, name);
     const record = await store.missions.create({
       name: 'm',
       creatorUserId: creatorId,
@@ -141,6 +156,7 @@ export async function openBudgetFixture(
     rateWindows,
     requestUrl,
     createMission,
+    setRights,
   };
 }
 
