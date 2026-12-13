@@ -59,12 +59,15 @@ describe('what an owner reads about an account', () => {
         state: 'active',
         readable: false,
       });
-      // The resources are the explicit ids stored at issuance, all of this account's.
+      // Each names the labels it picks on this account, as a person reads them: all of its.
       const known = new Set(
-        (await rig.root.store.accounts.listResources(rig.account.id)).map((r) => r.id),
+        rig.root.store.accountSorting
+          .sortingOf(rig.account.id)
+          .labels.map((l) => (l.builtin === null ? l.name : l.name.slice(1))),
       );
       for (const mission of listed) {
-        expect(mission.resource_ids.every((id) => known.has(id))).toBe(true);
+        expect(mission.labels.length).toBeGreaterThan(0);
+        expect(mission.labels.every((label) => known.has(label))).toBe(true);
       }
     });
 

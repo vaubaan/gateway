@@ -54,7 +54,7 @@ describe('share → issue → revoke → orphaned', () => {
     // …and may accept on it what the owner may.
     const context = await rig.root.missions.service.issuanceContext(rig.bob);
     const [held] = await rig.root.missions.service.issuanceContext(rig.ada);
-    expect(context.map((c) => [c.id, c.authority])).toEqual([[rig.account.id, held?.authority]]);
+    expect(context.map((c) => [c.id, c.labels])).toEqual([[rig.account.id, held?.labels]]);
     const mission = await rig.issueFor(rig.bob, [PURGE, READ, WRITE_STAGING]);
     expect((await rig.read(mission)).result).toBeDefined();
 
@@ -106,8 +106,8 @@ describe('share → issue → revoke → orphaned', () => {
     // Bob holds nothing any more, so nothing new can be issued either.
     expect(await rig.root.missions.service.issuanceContext(rig.bob)).toEqual([]);
     expect(await rig.root.shares.service.received(await rig.actor(rig.bob))).toEqual([]);
-    // The owner's own missions never depended on the share.
-    const owners = await rig.issueFor(rig.ada, [READ, PURGE]);
+    // The owner's own missions never depended on the share: the same label, picked by the owner.
+    const owners = await rig.issueFor(rig.ada, [PURGE, READ, WRITE_STAGING]);
     expect((await rig.read(owners)).result).toBeDefined();
   });
 
@@ -333,7 +333,7 @@ describe('share → issue → revoke → orphaned', () => {
       expect(await rig.adminEntries('mission-restored')).toEqual([]);
     });
 
-    it('while orphaned: no gate edit, no rotation, no decision on a claim; all of them are back with the authority', async () => {
+    it('while orphaned: no edit, no rotation, no decision on a claim; all of them are back with the authority', async () => {
       const first = await shareToBob();
       const mission = await rig.issueFor(rig.bob, [READ], 'Tight', (id) => line(id, 1));
       expect((await rig.read(mission)).result).toBeDefined();
@@ -349,7 +349,7 @@ describe('share → issue → revoke → orphaned', () => {
         first.share.accountId,
       );
       const { service } = rig.root.missions;
-      expect(await service.setGate(rig.bob, mission.mission.id, READ, 'approval')).toEqual({
+      expect(await editAsIs(rig, mission.mission.id)).toEqual({
         ok: false,
         reason: 'inactive',
         state: 'orphaned',
@@ -379,20 +379,17 @@ describe('share → issue → revoke → orphaned', () => {
         await rig.root.requests.service.decide(rig.bob, claim.id, { resolution: 'reset-period' }),
       ).toMatchObject({ ok: true });
       expect((await rig.read(mission)).result).toBeDefined();
-      expect(await service.setGate(rig.bob, mission.mission.id, READ, 'approval')).toMatchObject({
-        ok: true,
-        gate: 'approval',
-      });
+      expect(await editAsIs(rig, mission.mission.id)).toMatchObject({ ok: true });
     });
   });
 
-  it('lets the creator close an orphaned mission for good: no gate edit, the creator revokes', async () => {
+  it('lets the creator close an orphaned mission for good: no edit, the creator revokes', async () => {
     const { share } = await shareToBob();
     const mission = await rig.issueFor(rig.bob, [READ]);
     await rig.root.shares.service.revoke(await rig.actor(rig.ada), share.id, share.accountId);
 
     const { service } = rig.root.missions;
-    expect(await service.setGate(rig.bob, mission.mission.id, READ, 'approval')).toEqual({
+    expect(await editAsIs(rig, mission.mission.id)).toEqual({
       ok: false,
       reason: 'inactive',
       state: 'orphaned',
@@ -661,3 +658,17 @@ describe('a request on an orphaned mission still expires on the normal delay', (
     expect((await purge()).result).toBeDefined();
   });
 });
+
+/** Bob edits his mission: a new end, so an open edit writes a version. */
+let editDay = 0;
+async function editAsIs(rig: AuthorityRig, missionId: string) {
+  const { service } = rig.root.missions;
+  const view = await service.editView(rig.bob, missionId);
+  if (!view) throw new Error('expected the edit view');
+  editDay += 1;
+  const expires = new Date(Date.parse('2099-01-01T00:00:00.000Z') + editDay * 86_400_000);
+  return service.edit(rig.bob, missionId, {
+    draft: { ...view.draft, expires_at: expires.toISOString() },
+    revision: view.revision,
+  });
+}

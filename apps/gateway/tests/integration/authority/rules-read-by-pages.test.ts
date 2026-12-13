@@ -7,15 +7,15 @@
  *
  *   - a revoked or unowned account takes no owner act
  *       `ownerActRefusal` → `ShareContext.unshareable`, `transferTargets`
- *   - the gates of a revoked or orphaned mission are not edited
- *       `gateEditBlockedBy` → `MissionDetail.gates_editable`
+ *   - a revoked or orphaned mission is not edited
+ *       `editBlockedBy` → `MissionEditView.blocked`
  *   - a group without member is not named owner
  *       `AccountService.reassignTargets`
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { ownerActRefusal } from '../../../src/server/accounts';
-import { gateEditBlockedBy } from '../../../src/server/missions/mission-service';
+import { editBlockedBy } from '../../../src/server/missions/edit-blocked';
 import { unshareableReason } from '../../../src/server/shares';
 import { MISSION_STATUSES } from '../../../src/server/store/repositories/enums';
 import type { AccountRecord, GroupRecord } from '../../../src/server/store/types';
@@ -61,7 +61,7 @@ describe('the predicates, on every status', () => {
 
   it('the gates of a mission are not edited once it is revoked or orphaned, and only then', () => {
     const blocked = Object.fromEntries(
-      MISSION_STATUSES.map((status) => [status, gateEditBlockedBy({ status })]),
+      MISSION_STATUSES.map((status) => [status, editBlockedBy({ status })]),
     );
     expect(blocked).toEqual({
       active: null,
@@ -167,28 +167,37 @@ describe('what the page reads is what the act answers', () => {
     ).resolves.toMatchObject({ status: 'active', owner: { kind: 'group', id: staffed.id } });
   });
 
-  it('gates_editable follows setGate: off while the mission is orphaned, back with the authority, off for good once revoked', async () => {
+  it('the edit view’s blocked follows edit: on while the mission is orphaned, off with the authority back, on for good once revoked', async () => {
     const { missions, shares } = rig.root;
     const { share } = await shares.service.share(await ada(), rig.account.id, toBob);
     const issued = await rig.issueFor(rig.bob, [READ]);
-    const editable = async () =>
-      (await missions.service.get(rig.bob, issued.mission.id))?.gates_editable;
-    const setGate = (gate: string) =>
-      missions.service.setGate(rig.bob, issued.mission.id, READ, gate);
+    const blocked = async () =>
+      (await missions.service.editView(rig.bob, issued.mission.id))?.blocked;
+    // An edit giving the mission a new end: something moves, so an open edit writes.
+    let day = 0;
+    const edit = async () => {
+      const view = await missions.service.editView(rig.bob, issued.mission.id);
+      day += 1;
+      const expires = new Date(Date.parse('2099-01-01T00:00:00.000Z') + day * 86_400_000);
+      return missions.service.edit(rig.bob, issued.mission.id, {
+        draft: { ...view!.draft, expires_at: expires.toISOString() },
+        revision: view!.revision,
+      });
+    };
 
-    expect(await editable()).toBe(true);
-    expect(await setGate('approval')).toMatchObject({ ok: true });
+    expect(await blocked()).toBeNull();
+    expect(await edit()).toMatchObject({ ok: true });
 
     await shares.service.revoke(await ada(), share.id, share.accountId);
-    expect(await editable()).toBe(false);
-    expect(await setGate('auto')).toEqual({ ok: false, reason: 'inactive', state: 'orphaned' });
+    expect(await blocked()).toBe('orphaned');
+    expect(await edit()).toEqual({ ok: false, reason: 'inactive', state: 'orphaned' });
 
     await shares.service.share(await ada(), rig.account.id, toBob);
-    expect(await editable()).toBe(true);
-    expect(await setGate('auto')).toMatchObject({ ok: true });
+    expect(await blocked()).toBeNull();
+    expect(await edit()).toMatchObject({ ok: true });
 
     await missions.service.revoke(rig.bob, issued.mission.id);
-    expect(await editable()).toBe(false);
-    expect(await setGate('approval')).toEqual({ ok: false, reason: 'inactive', state: 'revoked' });
+    expect(await blocked()).toBe('revoked');
+    expect(await edit()).toEqual({ ok: false, reason: 'inactive', state: 'revoked' });
   });
 });

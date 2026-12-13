@@ -25,6 +25,7 @@ import {
 import { missionView } from '../../../src/server/vaubaan/views';
 import type { AccountRecord, UserRecord } from '../../../src/server/store/types';
 import { withServiceLabels } from '../../support/store/testing.ts';
+import { heldBy, rightsOfLines, sortAccount } from '../../support/store/labels';
 
 const DEPOT_READ = 'depot.read';
 const ACME_READ = 'acme.read-things';
@@ -60,18 +61,22 @@ describe('a revoked account removes only its part of a mission', () => {
   });
 
   async function issueBoth(creator: UserRecord = instance.ada): Promise<IssuedMission> {
+    sortAccount(instance.root.store, instance.account.id, {
+      labels: {
+        staging: {
+          when: ['identifier app-staging', 'identifier scratch'],
+          rights: rightsOfLines([line(DEPOT_READ)]),
+        },
+        prod: { when: ['identifier app-prod'], rights: rightsOfLines([line(DEPOT_READ)]) },
+      },
+    });
     const result = await instance.root.missions.service.issue(creator, {
       name: 'Everything I hold',
       accounts: [
-        {
-          account_id: instance.account.id,
-          // The staging spaces: one environment, so one holding.
-          resources: { scope: 'selected', resource_refs: ['app-staging', 'scratch'] },
-          policy: [line(DEPOT_READ)],
-        },
-        { account_id: acme.id, resources: { scope: 'all' }, policy: [line(ACME_READ)] },
+        // The staging spaces in one label; app-prod in another the mission leaves out.
+        { account_id: instance.account.id, labels: ['staging'] },
+        heldBy(instance.root.store, acme.id, 'all', rightsOfLines([line(ACME_READ)])),
       ],
-      period: { kind: 'recurring', length_seconds: 86_400 },
       expires_at: null,
     });
     if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);
@@ -175,27 +180,29 @@ describe('a revoked account removes only its part of a mission', () => {
     ]);
   });
 
-  it('nothing widens on a lost account: no permission is added there', async () => {
+  it('nothing widens on a lost account: no label of it is added by an edit', async () => {
     const mission = await issueBoth();
     await instance.root.accounts.service.revoke(await actorOf(instance.ada), instance.account.id);
-    const detail = await instance.root.missions.service.get(instance.ada, mission.mission.id);
-    const expected = detail!.policy.map(({ risk_id, quota, rate_limit, gate }) => ({
-      risk_id,
-      quota,
-      rate_limit,
-      gate,
-    }));
-    const changed = await instance.root.missions.service.changePermissions(
-      instance.ada,
-      mission.mission.id,
-      { expected_policy: expected, policy: [...expected, line('depot.purge')] },
-    );
-    expect(changed).toMatchObject({ ok: false, reason: 'refused' });
-    const options = await instance.root.missions.service.permissionOptions(
-      instance.ada,
-      mission.mission.id,
-    );
-    expect(options?.candidates.some((c) => c.risk_id.startsWith('depot'))).toBe(false);
+    const { service } = instance.root.missions;
+    const view = await service.editView(instance.ada, mission.mission.id);
+    const draft = {
+      ...view!.draft,
+      accounts: view!.draft.accounts.map((account) =>
+        account.account_id === instance.account.id
+          ? { ...account, labels: ['staging', 'prod'] }
+          : account,
+      ),
+    };
+    const edited = await service.edit(instance.ada, mission.mission.id, {
+      draft,
+      revision: view!.revision,
+    });
+    expect(edited).toMatchObject({ ok: false, reason: 'refused' });
+    expect(
+      (await instance.root.store.missions.getById(mission.mission.id))?.accounts.find(
+        (a) => a.accountId === instance.account.id,
+      )?.labelIds,
+    ).toHaveLength(1);
   });
 
   it('a mission whose every account is revoked is orphaned, as before', async () => {

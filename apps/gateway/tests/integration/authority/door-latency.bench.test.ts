@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { line, type IssuedMission } from '../../support/execution/testing';
 import { authorityRig, READ, type AuthorityRig } from './support';
+import { heldBy, rightsOfLines } from '../../support/store/labels';
 
 const SETTLE_ITERATIONS = 20_000;
 const CALL_ITERATIONS = 2_000;
@@ -70,8 +71,7 @@ describe.skipIf(!process.env.VAUBAAN_BENCH)('latency of the authority re-check',
     ]);
     const issued = await rig.root.missions.service.issue(rig.operator, {
       name: 'Group owner',
-      accounts: [{ account_id: second.id, resources: { scope: 'all' }, policy: [roomy(READ)] }],
-      period: { kind: 'recurring', length_seconds: 86_400 },
+      accounts: [heldBy(store, second.id, 'all', rightsOfLines([roomy(READ)]))],
       expires_at: null,
     });
     if (!issued.ok) throw new Error('issue refused');
