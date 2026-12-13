@@ -217,10 +217,6 @@ export const FIRST_RUN = {
 /** The answers a request accepts, keyed by the protocol's resolution. */
 export const ANSWERS = {
   grant: { label: 'Approve this call', done: 'You approved this call' },
-  'open-gate': {
-    label: 'Let it run freely until the reset',
-    done: 'You let it run freely until the limits reset',
-  },
   refuse: { label: 'Refuse', done: 'You refused' },
   'reset-period': { label: 'Reset the count', done: 'You reset the count' },
   'extend-quota': { label: 'Give back some calls', done: 'You gave calls back' },
