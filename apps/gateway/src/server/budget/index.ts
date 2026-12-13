@@ -9,6 +9,8 @@
 export { BudgetInvariantError } from './errors.ts';
 export {
   currentPeriod,
+  linePeriods,
+  linePeriodSpec,
   periodIndex,
   periodSpecOf,
   type CurrentPeriod,
@@ -41,6 +43,7 @@ export {
 } from './gates.ts';
 export {
   consumedInPeriod,
+  consumedOfLines,
   deriveMissionState,
   type MissionState,
   type MissionStateInput,
@@ -52,14 +55,10 @@ export {
   isStale,
   periodOf,
   policyEntryOf,
-  policyEntryRecordOf,
-  policyLineInputOf,
   holdingLabelOf,
   missionLogCounterOf,
-  statedPeriodOf,
   type BudgetMission,
   type BudgetHolding,
-  type StatedPeriod,
 } from './mapping.ts';
 export {
   missionUsageReader,

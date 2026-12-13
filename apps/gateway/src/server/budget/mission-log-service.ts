@@ -72,7 +72,7 @@ import { GATE_EVENT_KINDS, openedGatesOf, openedInSet } from './gates.ts';
 import { holdingLabelOf, type BudgetMission } from './mapping.ts';
 import type { MissionState } from './mission-state.ts';
 import { readMissionUsage, type MissionUsage } from './mission-usage.ts';
-import { currentPeriod, type CurrentPeriod } from './period.ts';
+import { currentPeriod, linePeriods, type CurrentPeriod } from './period.ts';
 
 const MS_PER_SECOND = 1000;
 
@@ -188,17 +188,32 @@ export class MissionLogService {
     const risks = distinctRisks(input.risks_touched);
     const sets = setsOf(input);
     const period = currentPeriod(mission.period, now);
+    const periods = linePeriods(mission.period, mission.policy, now);
     const fingerprint = fingerprintArguments(input.args);
     const prepared = await this.prepareApprovalArguments(input, risks);
 
     const result = await this.deps.missionLogs.decideAndDecrement(
-      { missionId: mission.id, lines: linesOf(sets, risks), periodStart: period.start },
+      {
+        missionId: mission.id,
+        lines: linesOf(sets, risks),
+        periodStart: period.start,
+        periodStarts: startsOf(periods),
+      },
       (ctx): TransactionOutcome => {
         const live: BudgetMission = {
           ...mission,
           policy: livePolicy(mission.policy, ctx.limits, linesOf(sets, risks)),
         };
-        const decision = this.decideSets(ctx, input, live, sets, risks, period, fingerprint);
+        const decision = this.decideSets(
+          ctx,
+          input,
+          live,
+          sets,
+          risks,
+          period,
+          periods,
+          fingerprint,
+        );
         const decided = { ...input, mission: live };
         return decision.kind === 'allow'
           ? this.applyAllow(ctx, decided, decision, fingerprint, now)
@@ -247,6 +262,7 @@ export class MissionLogService {
     sets: readonly string[],
     risks: readonly RiskId[],
     period: CurrentPeriod,
+    periods: ReadonlyMap<PolicyLineKey, CurrentPeriod>,
     fingerprint: string,
   ): BudgetOutcomeAcrossSets {
     const gated = live.policy.filter(
@@ -271,6 +287,7 @@ export class MissionLogService {
             counters: countersOfSet(ctx.counters, holdingId, risks),
             rate_windows: this.probeWindows(live.id, holdingId, policy, risks, input.now),
             period,
+            periods: periodsOfSet(periods, holdingId, risks),
             fingerprint,
             approvals,
             opened_gates: openedInSet(opened, holdingId),
@@ -294,9 +311,15 @@ export class MissionLogService {
     const risks = distinctRisks(input.risks_touched);
     const sets = setsOf(input);
     const period = currentPeriod(mission.period, now);
+    const periods = linePeriods(mission.period, mission.policy, now);
     const fingerprint = fingerprintArguments(input.args);
     const result = await this.deps.missionLogs.decideAndDecrement(
-      { missionId: mission.id, lines: linesOf(sets, risks), periodStart: period.start },
+      {
+        missionId: mission.id,
+        lines: linesOf(sets, risks),
+        periodStart: period.start,
+        periodStarts: startsOf(periods),
+      },
       (ctx): TransactionOutcome | PreflightPass => {
         const live: BudgetMission = {
           ...mission,
@@ -313,6 +336,7 @@ export class MissionLogService {
                 counters: countersOfSet(ctx.counters, holdingId, risks),
                 rate_windows: this.probeWindows(live.id, holdingId, policy, risks, now),
                 period,
+                periods: periodsOfSet(periods, holdingId, risks),
                 fingerprint,
                 // Approvals are not this question: only the limits are.
                 approvals: new Map(),
@@ -694,6 +718,25 @@ function setsOf(
 /** Each touched risk in each set: the lines a call is charged on. */
 function linesOf(sets: readonly string[], risks: readonly RiskId[]): RequestLine[] {
   return sets.flatMap((holdingId) => risks.map((riskId) => ({ holdingId, riskId })));
+}
+
+/** The start of each line's own current period, as the store counts it. */
+function startsOf(periods: ReadonlyMap<PolicyLineKey, CurrentPeriod>): Map<PolicyLineKey, Iso8601> {
+  return new Map([...periods].map(([key, p]) => [key, p.start]));
+}
+
+/** One set's current period per risk, as `decide()` words an exhausted quota. */
+function periodsOfSet(
+  periods: ReadonlyMap<PolicyLineKey, CurrentPeriod>,
+  holdingId: string,
+  risks: readonly RiskId[],
+): Map<RiskId, CurrentPeriod> {
+  return new Map(
+    risks.flatMap((riskId) => {
+      const p = periods.get(policyLineKey(holdingId, riskId));
+      return p ? [[riskId, p] as const] : [];
+    }),
+  );
 }
 
 /** One set's consumed counts, by risk, as `decide()` reads them. */

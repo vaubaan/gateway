@@ -8,7 +8,7 @@
  * window_seconds }`, `Period`, `MissionLogCounter`). This module is the only place that
  * translates between the two, in both directions, so neither side renames anything for
  * the other: the policy entry (`policyEntryOf` / `policyEntryRecordOf`), the period
- * (`periodOf`, `statedPeriodOf`, `budgetPeriodOf`), the counter (`missionLogCounterOf`) and
+ * (`periodOf`, `budgetPeriodOf`), the counter (`missionLogCounterOf`) and
  * the staleness of a resource (`isStale`). An account's own shapes are translated by
  * `accounts/mapping.ts`.
  *
@@ -29,7 +29,6 @@ import type {
 import type {
   AccountResourceRecord,
   MissionPolicyEntry as MissionPolicyEntryRecord,
-  MissionPolicyLineInput,
   MissionRecord,
   MissionLogCounterRecord,
 } from '../store/types.ts';
@@ -69,10 +68,6 @@ export function holdingLabelOf(
   return siblings.length > 1 ? `holding ${set.position}` : null;
 }
 
-/** A period as a creator states it: no anchor, the store sets it at issuance. */
-export type StatedPeriod =
-  { readonly kind: 'one-off' } | { readonly kind: 'recurring'; readonly length_seconds: number };
-
 export function policyEntryOf(record: MissionPolicyEntryRecord): MissionPolicyEntry {
   return {
     holding_id: record.holdingId,
@@ -80,46 +75,21 @@ export function policyEntryOf(record: MissionPolicyEntryRecord): MissionPolicyEn
     quota: record.quota,
     rate_limit: { max: record.rateLimit, window_seconds: record.rateWindowSeconds },
     gate: record.gate,
+    period_seconds: record.periodSeconds,
   };
 }
 
-/** The inverse of `policyEntryOf`: what `MissionsRepo.replacePolicy` persists. */
-export function policyEntryRecordOf(
-  entry: MissionPolicyEntry & { readonly holding_id: string },
-): MissionPolicyEntryRecord {
-  return { holdingId: entry.holding_id, ...policyLineInputOf(entry) };
+/**
+ * The period as the pipeline carries it (`MissionContext.mission.period`): a mission has
+ * none of its own (each label right has its period), only the anchor its quotas count from.
+ */
+export function periodOf(): Period {
+  return { kind: 'one-off' };
 }
 
-/** A line as a writer gives it inside its set (`MissionsRepo.create` / `edit`). */
-export function policyLineInputOf(entry: MissionPolicyEntry): MissionPolicyLineInput {
-  return {
-    riskId: entry.risk_id,
-    quota: entry.quota,
-    rateLimit: entry.rate_limit.max,
-    rateWindowSeconds: entry.rate_limit.window_seconds,
-    gate: entry.gate,
-  };
-}
-
-/** The period as the pipeline carries it (`MissionContext.mission.period`). */
-export function periodOf(record: Pick<MissionRecord, 'periodAnchor' | 'periodSeconds'>): Period {
-  return record.periodSeconds === null
-    ? { kind: 'one-off' }
-    : { kind: 'recurring', length_seconds: record.periodSeconds, anchor_at: record.periodAnchor };
-}
-
-/** The period as a draft, a detail page, a kit or an audit payload states it. */
-export function statedPeriodOf(record: Pick<MissionRecord, 'periodSeconds'>): StatedPeriod {
-  return record.periodSeconds === null
-    ? { kind: 'one-off' }
-    : { kind: 'recurring', length_seconds: record.periodSeconds };
-}
-
-/** The period as the budget computes with it: the anchor, even for a one-off mission. */
-export function budgetPeriodOf(
-  record: Pick<MissionRecord, 'periodAnchor' | 'periodSeconds'>,
-): PeriodSpec {
-  return { anchor_at: record.periodAnchor, length_seconds: record.periodSeconds };
+/** The anchor the budget computes every line's period from (`linePeriodSpec`). */
+export function budgetPeriodOf(record: Pick<MissionRecord, 'periodAnchor'>): PeriodSpec {
+  return { anchor_at: record.periodAnchor, length_seconds: null };
 }
 
 /** True once the last discovery no longer returned the resource (spec §0 "Resource"). */
@@ -134,8 +104,8 @@ export function budgetMissionOf(record: MissionRecord): BudgetMission {
     expires_at: record.expiresAt,
     period: budgetPeriodOf(record),
     // The labels the mission picks (batch 3 of the labels refactor): what the engine decides on.
-    policy: record.labelLines.map(policyEntryOf),
-    holdings: record.labelHoldings.map((label) => ({
+    policy: record.lines.map(policyEntryOf),
+    holdings: record.holdings.map((label) => ({
       id: label.id,
       account_id: label.accountId,
       position: label.position,

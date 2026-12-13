@@ -194,7 +194,7 @@ export async function loadMissionContext(
       status: mission.status,
       creator_id: mission.creatorUserId,
       expires_at: mission.expiresAt,
-      period: periodOf(mission),
+      period: periodOf(),
     },
     token: { id: token.id, prefix: token.prefix, holder: token.holder },
     accounts,

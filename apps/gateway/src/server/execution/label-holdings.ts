@@ -18,8 +18,7 @@
  * The mission reaches the live resources of the labels it picks: a stale one, or one of
  * the instance's own hosting, is left out; a hidden one stays. The label "open" (tools
  * touching no data of the account) waits for the plugins to mark those tools (batch 7).
- * Quotas still reset with the mission's period (`MissionContext.mission.period`): a
- * right's own period is read from batch 4.
+ * Each right's quota restarts with its own period, counted from the mission's anchor.
  */
 import type { MissionHolding } from '@vaubaan/gateway-core';
 import type { MissionPolicyEntry } from '@vaubaan/shared';
@@ -53,6 +52,37 @@ export function fieldsOfResource(
   );
 }
 
+/** The rules of an account as the sorting function reads them. */
+function rulesOf(sorting: AccountSorting): SortingRule[] {
+  return sorting.rules.map((rule) => ({
+    labelId: rule.labelId,
+    operator: rule.operator,
+    conditions: rule.conditions,
+  }));
+}
+
+/**
+ * The live resources of an account by the label its rules put them in now: a stale
+ * resource, or one of the instance's own hosting, is in none; a resource no rule matches
+ * is in none ("no label"). The one placement the engine, issuance and the mission page read.
+ */
+export function resourcesByLabel(
+  service: string,
+  sorting: AccountSorting,
+  discovered: readonly AccountResourceRecord[],
+  isSelf: (r: AccountResourceRecord) => boolean,
+): Map<string, AccountResourceRecord[]> {
+  const rules = rulesOf(sorting);
+  const byLabel = new Map<string, AccountResourceRecord[]>();
+  for (const resource of discovered) {
+    if (resource.staleSince !== null || isSelf(resource)) continue;
+    const labelId = labelOfResource(rules, fieldsOfResource(service, resource));
+    if (labelId === null) continue;
+    byLabel.set(labelId, [...(byLabel.get(labelId) ?? []), resource]);
+  }
+  return byLabel;
+}
+
 export interface LabelHoldings {
   readonly holdings: MissionHolding[];
   /** The resources the mission reaches on the account, in discovery order. */
@@ -71,18 +101,9 @@ export function labelHoldingsOf(input: {
 }): LabelHoldings {
   const { accountId, service, sorting } = input;
   const picked = new Set(input.picks);
-  const rules: SortingRule[] = sorting.rules.map((rule) => ({
-    labelId: rule.labelId,
-    operator: rule.operator,
-    conditions: rule.conditions,
-  }));
-  const reachedBy = new Map<string, AccountResourceRecord[]>();
-  for (const resource of input.discovered) {
-    if (resource.staleSince !== null || input.isSelf(resource)) continue;
-    const labelId = labelOfResource(rules, fieldsOfResource(service, resource));
-    if (labelId === null || !picked.has(labelId)) continue;
-    reachedBy.set(labelId, [...(reachedBy.get(labelId) ?? []), resource]);
-  }
+  const rules = rulesOf(sorting);
+  const placed = resourcesByLabel(service, sorting, input.discovered, input.isSelf);
+  const reachedBy = new Map([...placed].filter(([labelId]) => picked.has(labelId)));
   const holdings: MissionHolding[] = [];
   const policy: MissionPolicyEntry[] = [];
   let position = 0;
@@ -114,6 +135,7 @@ export function labelHoldingsOf(input: {
         gate: right.gate,
         quota: right.quota,
         rate_limit: { max: right.rateLimit, window_seconds: right.rateWindowSeconds },
+        period_seconds: right.periodSeconds,
       });
     }
   }

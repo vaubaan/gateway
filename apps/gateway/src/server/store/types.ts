@@ -244,18 +244,6 @@ export interface MissionPolicyEntry {
   readonly periodSeconds: number;
 }
 
-/** A policy line as a writer gives it, inside the set it belongs to. */
-export type MissionPolicyLineInput = Omit<MissionPolicyEntry, 'holdingId'>;
-
-/**
- * Where a named item came from (`mission_resources.source`, migrations 0024 and 0048):
- * stored at issuance, created by the mission itself (ADR
- * created-resources-join-the-mission), or added by the creator after issuance ("Edit
- * mission"). Nothing joins a mission when an item appears or is relabelled: a held label
- * is matched at call time.
- */
-export const MISSION_RESOURCE_SOURCES = ['issuance', 'created', 'edit'] as const;
-export type MissionResourceSource = (typeof MISSION_RESOURCE_SOURCES)[number];
 
 /**
  * Who wrote a version of a mission's configuration (migration 0039): a person; a

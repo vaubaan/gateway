@@ -27,8 +27,8 @@ import {
 } from '@vaubaan/shared';
 import type { AuditRepo, EventRecord, MissionLogsRepo } from '../store/index.ts';
 import { missionLogCounterOf, type BudgetMission } from './mapping.ts';
-import { consumedInPeriod } from './mission-state.ts';
-import { currentPeriod, type CurrentPeriod } from './period.ts';
+import { consumedOfLines } from './mission-state.ts';
+import { currentPeriod, linePeriods, type CurrentPeriod } from './period.ts';
 
 /** Upper bound of a one-off period's audit range: the period never ends. */
 const OPEN_ENDED_UNTIL = '9999-12-31T23:59:59.999Z';
@@ -70,33 +70,42 @@ export async function countersAgreeWithAudit(
   now: Date,
 ): Promise<CounterAuditReport> {
   const period = currentPeriod(mission.period, now);
+  const periods = linePeriods(mission.period, mission.policy, now);
+  const startOf = (key: PolicyLineKey): string => periods.get(key)?.start ?? period.start;
+  const earliestStart = [...periods.values()].reduce(
+    (min, p) => (p.start < min ? p.start : min),
+    period.start,
+  );
   const missionLog = await deps.missionLogs.getByMission(mission.id);
-  const counters = missionLog ? await deps.missionLogs.counters(missionLog.id, period.start) : [];
-  const counted = consumedInPeriod(counters.map(missionLogCounterOf), period.start);
+  const counters = missionLog ? await deps.missionLogs.counters(missionLog.id) : [];
+  const counted = consumedOfLines(counters.map(missionLogCounterOf), periods, period.start);
   const credited = missionLog
     ? creditsOf(
         await deps.missionLogs.listEvents(missionLog.id, {
-          since: period.start,
+          since: earliestStart,
           kinds: CREDIT_EVENT_KINDS,
           limit: Number.MAX_SAFE_INTEGER,
         }),
-        period.start,
+        startOf,
       )
     : new Map<PolicyLineKey, number>();
   const risks = await Promise.all(
-    mission.policy.map(async (entry) => ({
-      holding_id: entry.holding_id ?? '',
-      risk_id: entry.risk_id,
-      counted: counted.get(lineKeyOf(entry)) ?? 0,
-      credited: credited.get(lineKeyOf(entry)) ?? 0,
-      audited: await deps.audit.countAllowedTouches(
-        mission.id,
-        entry.holding_id ?? '',
-        entry.risk_id,
-        period.start,
-        period.end ?? OPEN_ENDED_UNTIL,
-      ),
-    })),
+    mission.policy.map(async (entry) => {
+      const linePeriod = periods.get(lineKeyOf(entry)) ?? period;
+      return {
+        holding_id: entry.holding_id ?? '',
+        risk_id: entry.risk_id,
+        counted: counted.get(lineKeyOf(entry)) ?? 0,
+        credited: credited.get(lineKeyOf(entry)) ?? 0,
+        audited: await deps.audit.countAllowedTouches(
+          mission.id,
+          entry.holding_id ?? '',
+          entry.risk_id,
+          linePeriod.start,
+          linePeriod.end ?? OPEN_ENDED_UNTIL,
+        ),
+      };
+    }),
   );
   return {
     mission_id: mission.id,
@@ -107,20 +116,20 @@ export async function countersAgreeWithAudit(
 }
 
 /**
- * Sums `details.credits` of the credit events that concern the period, per line: the
+ * Sums `details.credits` of the credit events that concern each line's period: the
  * credits of an event are in the set the event names (a claim is about one line).
  */
 function creditsOf(
   events: readonly EventRecord[],
-  periodStart: string,
+  startOf: (key: PolicyLineKey) => string,
 ): Map<PolicyLineKey, number> {
   const total = new Map<PolicyLineKey, number>();
   for (const event of events) {
     const parsed = parseEventDetails(event.kind, event.details);
-    if (!parsed || !('credits' in parsed.details)) continue;
-    if (parsed.details.period_start !== periodStart || event.holdingId === null) continue;
+    if (!parsed || !('credits' in parsed.details) || event.holdingId === null) continue;
     for (const [riskId, amount] of Object.entries(parsed.details.credits)) {
       const key = policyLineKey(event.holdingId, riskId);
+      if (parsed.details.period_start !== startOf(key)) continue;
       total.set(key, (total.get(key) ?? 0) + amount);
     }
   }

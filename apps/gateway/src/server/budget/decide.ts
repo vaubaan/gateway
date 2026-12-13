@@ -51,6 +51,8 @@ export interface DecideInput {
   /** Rate window per touched risk (an empty window when absent). */
   readonly rate_windows: ReadonlyMap<RiskId, RateProbe>;
   readonly period: CurrentPeriod;
+  /** The current period of each touched risk whose right has its own; absent: `period`. */
+  readonly periods?: ReadonlyMap<RiskId, CurrentPeriod>;
   /** Canonical fingerprint of the call's arguments (`fingerprintArguments`). */
   readonly fingerprint: string;
   /** Approval id available for this call, per gated risk it covers (looked up by the
@@ -165,7 +167,9 @@ export function decide(input: DecideInput): BudgetOutcome {
 
   for (const entry of entries) {
     const consumed = input.counters.get(entry.risk_id) ?? 0;
-    if (consumed >= entry.quota) return exhaustedRefusal(entry, consumed, input.period);
+    if (consumed >= entry.quota) {
+      return exhaustedRefusal(entry, consumed, input.periods?.get(entry.risk_id) ?? input.period);
+    }
   }
 
   for (const entry of entries) {

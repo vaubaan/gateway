@@ -20,7 +20,7 @@ import {
   type PolicyLineKey,
   type MissionLogCounter,
 } from '@vaubaan/shared';
-import { currentPeriod, type CurrentPeriod, type PeriodSpec } from './period.ts';
+import { currentPeriod, linePeriods, type CurrentPeriod, type PeriodSpec } from './period.ts';
 
 export type MissionState =
   | { readonly kind: 'revoked' }
@@ -33,6 +33,8 @@ export type MissionState =
       readonly exhausted: readonly PolicyLineKey[];
       /** Remaining actions per accepted line in the current period (`lineKeyOf`). */
       readonly remaining: Readonly<Record<PolicyLineKey, number>>;
+      /** The current period of each line (a label right restarts with its own). */
+      readonly periods: ReadonlyMap<PolicyLineKey, CurrentPeriod>;
     };
 
 export interface MissionStateInput {
@@ -62,6 +64,24 @@ export function consumedInPeriod(
   return consumed;
 }
 
+/**
+ * Consumed actions per line (set, risk), each in its own current period (`periods`); a line
+ * absent from `periods` counts in the period that starts at `fallbackStart`.
+ */
+export function consumedOfLines(
+  counters: readonly PeriodCounter[],
+  periods: ReadonlyMap<PolicyLineKey, CurrentPeriod>,
+  fallbackStart: Iso8601,
+): Map<PolicyLineKey, number> {
+  const consumed = new Map<PolicyLineKey, number>();
+  for (const counter of counters) {
+    const key = policyLineKey(counter.holding_id, counter.risk_id);
+    if (counter.period_start !== (periods.get(key)?.start ?? fallbackStart)) continue;
+    consumed.set(key, (consumed.get(key) ?? 0) + counter.consumed);
+  }
+  return consumed;
+}
+
 export function deriveMissionState(
   mission: MissionStateInput,
   counters: readonly PeriodCounter[],
@@ -81,7 +101,8 @@ export function deriveMissionState(
     return { kind: 'expired', expires_at: mission.expires_at };
   }
   const period = currentPeriod(mission.period, now);
-  const consumed = consumedInPeriod(counters, period.start);
+  const periods = linePeriods(mission.period, mission.policy, now);
+  const consumed = consumedOfLines(counters, periods, period.start);
   const remaining: Record<PolicyLineKey, number> = {};
   const exhausted: PolicyLineKey[] = [];
   for (const entry of mission.policy) {
@@ -90,5 +111,5 @@ export function deriveMissionState(
     remaining[key] = Math.max(0, left);
     if (left <= 0) exhausted.push(key);
   }
-  return { kind: 'active', period, exhausted, remaining };
+  return { kind: 'active', period, exhausted, remaining, periods };
 }

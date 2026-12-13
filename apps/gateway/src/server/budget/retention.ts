@@ -71,16 +71,34 @@ export class MissionLogRetention {
       const mission = await this.deps.missions.getById(missionId);
       if (!mission) continue;
       const spec = budgetPeriodOf(mission);
-      const period = currentPeriod(spec, now);
+      // Each label right restarts with its own period: what any line still counts is kept.
+      const lengths = mission.lines.map((line) => line.periodSeconds);
+      const periods = (lengths.length > 0 ? lengths : [spec.length_seconds]).map((length) => ({
+        length,
+        period: currentPeriod({ anchor_at: spec.anchor_at, length_seconds: length }, now),
+      }));
+      const keepSince = periods.reduce(
+        (min, p) => earliest(min, p.period.start),
+        currentPeriod(spec, now).start,
+      );
       // A past period ended at `start + length`: it is older than the cutoff when its
-      // start is older than `cutoff - length`. Never the current one.
-      const countersBefore =
-        spec.length_seconds === null
-          ? null
-          : earliest(period.start, toIso(new Date(cutoffMs - spec.length_seconds * MS_PER_SECOND)));
+      // start is older than `cutoff - length`. Never a current one; never with a one-off line.
+      const countersBefore = periods.some((p) => p.length === null)
+        ? null
+        : periods.reduce(
+            (min, p) =>
+              earliest(
+                min,
+                earliest(
+                  p.period.start,
+                  toIso(new Date(cutoffMs - (p.length ?? 0) * MS_PER_SECOND)),
+                ),
+              ),
+            keepSince,
+          );
       const removed = await this.deps.missionLogs.purgeHistory(missionLogId, {
         eventsBefore: cutoff,
-        keep: { kinds: PERIOD_STATE_EVENT_KINDS, since: period.start },
+        keep: { kinds: PERIOD_STATE_EVENT_KINDS, since: keepSince },
         countersBefore,
       });
       events += removed.events;

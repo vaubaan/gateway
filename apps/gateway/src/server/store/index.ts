@@ -357,14 +357,10 @@ export type { AccountFilter, AccountsRepo, CreateAccountInput } from './reposito
 export { FRESH_RESOURCE_STALE_GRACE_MS } from './repositories/accounts.ts';
 export type { CreateShareInput, SharesRepo } from './repositories/shares.ts';
 export type {
-  AddedMissionResources,
-  CreatedBy,
   AddMemberInput,
-  AppliedLimitChange,
   CreateMissionInput,
   IssuedToken,
   IssueTokenInput,
-  LimitChange,
   MissionsRepo,
   RemovedMember,
 } from './repositories/missions/index.ts';
