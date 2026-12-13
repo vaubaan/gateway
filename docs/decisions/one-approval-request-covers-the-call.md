@@ -41,3 +41,11 @@ A creator looking at "one risk" would grant two.
 ### Approve the call whatever it touches
 
 The list bounds the grant to what the creator saw.
+
+## Amendment 2026-12-13 (accepted): rights on the account's labels
+
+Amended by [each-label-carries-its-rights-a-mission-picks-labels](each-label-carries-its-rights-a-mission-picks-labels.md).
+The request is answered by a validator of the account (by default any owner), not the mission's
+creator. The same single-use approval, bound to the arguments' fingerprint, also grants one call
+an action its label does not accept. "Open the gate for the rest of the period" is removed: a gate
+changes only by an owner's edit of the label.

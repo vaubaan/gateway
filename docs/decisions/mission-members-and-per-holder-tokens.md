@@ -48,3 +48,9 @@ Contradicts one budget per mission; two groups with distinct budgets are two mis
 ### Members must hold the authority themselves
 
 Turns "add a colleague" into "share every connection first".
+
+## Amendment 2026-12-13 (accepted): rights on the account's labels
+
+Amended by [each-label-carries-its-rights-a-mission-picks-labels](each-label-carries-its-rights-a-mission-picks-labels.md).
+Tokens stay one per holder. They share the mission's labels and its counters against the labels'
+quotas, in place of a mission policy and budget.

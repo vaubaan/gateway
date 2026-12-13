@@ -107,17 +107,21 @@ in the interface, the code, the store and the protocol:
   key, through its own authorization flow. Each plugin declares one way. Holds the long-lived
   credentials, encrypted at rest. Its owner is a principal: its creator, who may transfer it to
   a group they belong to.
-- **Owner** — the principal an account belongs to: the user who connected it, or a group they
-  transferred it to, every member of which is then an owner. Only an owner shares, reconnects,
-  transfers or revokes the account, labels its resources and writes its rules.
+- **Owner** — a principal who holds an account: the user who connected it, a group they
+  transferred it to (every member of which is then an owner), or a target it is shared with. Any
+  owner labels its resources, writes its rules and its labels' rights, names its validators and
+  shares it; only the connecting owner (or its group) reconnects, transfers or deletes it.
+- **Validator** — an owner who answers the requests touching an account: by default every owner,
+  or the subset the owners name (the payment expert for the Stripe account). One answer settles a
+  request (§3.6).
 - **Level** — a level of a service's paths, named with the service's word (repository, branch,
   project, zone, mailbox), from the top down, as its plugin declares them. No generic word stands
   in for the service's on screen: neither "plane" nor "resource". An account's **top level** is what
   one account is at the service, above its levels (a hosting platform's team, a code host's
   repository), named by the service when its key is checked.
-- **Grant** — the levels a mission ticks on an account (a GitHub account's branches, a hosting
-  platform's projects), declared by the plugin. A picker's title names them in the service's word
-  ("Which branches may the agent touch?").
+- **Grant** — the level whose resources an account's labels sort (a GitHub account's branches, a
+  hosting platform's projects), declared by the plugin, and named in the service's word on the
+  labels page ("Sort the branches into labels").
 - **Resource** — one item an account reaches at one of its levels (a repository, a branch, a
   project…), shown with the service's word.
   Discovered by the plugin when the account is connected, on demand, right after a gateway call that created one
@@ -134,92 +138,100 @@ in the interface, the code, the store and the protocol:
   likely cannot act on it (a public repository outside a token's grant); once the owner hides or
   shows it, the owner's choice stays. "Every resource known" excludes hidden and stale ones; selecting a
   stale one is refused at issuance.
-- **Label** — a name given to items at a level: a **service label** or a **user label**. A
-  mission may hold a label "now and later": a call's path is matched against it when the call is
-  made, so a new item with the label is covered and an item relabelled out of it no longer is
-  ([gateway-risk-model](./gateway-risk-model.md) §4.7).
+- **Label** — a set of an account's resources at its grant, sorted there by rules, that carries
+  its **rights**: per action, accepted or not, a gate, a quota with its period and a rate limit.
+  Labels are disjoint: no resource is in two. A mission picks labels and reads their rights; a
+  call is decided on the one label its resource is in when the call is made, and a call naming
+  resources of several labels by each of them (the strictest gate applies, every quota counts)
+  ([gateway-risk-model](./gateway-risk-model.md) §4.7). Two labels are built in:
+  - **"No label"** — every resource no rule reaches. It grants nothing, not even a read.
+  - **"Account"** — what targets no single labelled resource: creating one, account-wide calls,
+    lists spanning several labels; on GitHub, the repository-wide calls. Closed by
+    default.
+  - **"Open"** — the tools the plugin's catalog marks as touching no data of the
+    account (documentation, regions, "who am I"; never free/busy or anything revealing account
+    data). Held by every mission that holds a label of the account.
+- **Rule** — one entry of an account's ordered list that puts the resources it matches in one label;
+  the first rule that matches a resource decides, as in a firewall. It is boolean: one operator,
+  AND or OR, over its conditions, each a **rule field** and a glob on it (`*` standing for any run
+  of characters) that `!` may negate (`name` `feat/*` AND `!feat/legacy`); no parentheses, a harder case
+  being two ordered rules. A resource given by hand is an exact-name rule. A rule that catches
+  nothing because earlier rules take all it matches is flagged as shadowed. Each rule says what becomes of a
+  resource it matches later: `auto`, `never` (it stays in "no label") or `approval` (a validator is
+  asked). The editor reads the result back before saving.
 - **Service label** — a word that exists at the service with an effect there: production, preview
   and development on a hosting platform that deploys to them; preview on a database platform's
   preview branch; test and live at a payment service, read from the key's mode. Its plugin declares it with its
-  effect, and reads it from the call's path or gives it at discovery; the owner cannot change it.
-  Only a service label qualifies a risk of a risk catalog, but at a level its plugin declares as
-  qualifying permissions ([gateway-risk-model](./gateway-risk-model.md) §4.4).
-- **User label** — a label the owner gives at a level its plugin declares, to every item matching a
-  pattern (on the item's identifier or name) or by hand to the items they tick. A pattern is one
-  glob or several separated by commas, `*` standing for any run of characters; a glob starting
-  with `!` leaves out what it matches (`*, !main`: every branch but main), and a pattern of `!`
-  globs only starts from every item. `!` is offered where the gateway matches the pattern itself,
-  not at a level whose labels a plugin matches (Gmail's correspondents); the editor reads
-  the result back ("customer = web, by hand") before saving. User labels add to the service's, on
-  every plugin; no other label is shown than these two kinds. At a level whose items a call names
-  and that is never listed (Gmail's correspondents), the owner gives a label by pattern (several,
-  separated by commas) or by hand to identifiers they write; a mission holds none of these labels,
-  its permissions name them ("Draft to internal and partners"), and anyone no label is given to is
-  "not labelled" ([gateway-risk-model](./gateway-risk-model.md) §7.5).
-- **Unlabelled item** — an item of an account that carries none of its owner's user labels at the
-  level a mission is granted; service labels do not count. A mission may hold the unlabelled items
-  "now and later", like a label: an item found later is covered while no user label reaches it, and
-  an item given a user label leaves it ([gateway-risk-model](./gateway-risk-model.md) §4.7).
-- **Rule** — "Never in the same mission": two labels of one account a mission may not hold
-  together, written by the owner on the levels its plugin declares a rule may name, and read back
-  in plain words with what it touches today. Checked when a mission is saved, by the server
-  whatever the client, and again at each call. A new rule that existing missions break lists
-  them and asks what to do; no mission is changed silently.
-- **Suggestion** — a label or a rule the plugin proposes (a label from GitHub's branch protection,
-  a hosting platform's rule keeping production and preview apart), shown at connect and on the
-  account's labels page for the owner to add or ignore, never applied. Nothing is labelled or ruled
-  in advance.
-- **Share** — whoever holds an account gives a target (user or group) the whole account: the
-  target may accept in their missions anything the owner may, and share it further, but nothing
-  else of the account's management (reconnect, transfer, disconnect). A share carries no list; it
-  is made or revoked.
+  effect, and reads it from the call's path or gives it at discovery; the owners cannot change it.
+  It is not one of the disjoint labels: it qualifies an action inside a label's rights
+  (`hosting[prod].deploy`); only a service label qualifies a risk of a risk catalog, but at a level
+  its plugin declares as qualifying permissions ([gateway-risk-model](./gateway-risk-model.md) §4.4).
+- **User label** — a label the owners name and sort resources into by their rules, as opposed to a
+  service label, which the service gives.
+- **Unlabelled item** — a resource of an account in "no label": no rule reaches it, and it grants
+  nothing.
+- **Qualifying label** — at a level whose items a call names and that is never listed (Gmail's
+  correspondents), a label the owners give by pattern or to identifiers they write; an address may
+  carry several. A label's rights name them ("Draft to internal and partners"), and anyone no such
+  label is given to is "not labelled" ([gateway-risk-model](./gateway-risk-model.md) §7.5).
+- **Rule field** — what a rule condition tests, declared by the plugin: always the resource's name,
+  in the service's word (name, path, domain…), plus typed fields the plugin knows (a database
+  platform's project type, main or preview; a payment platform's mode, test or live; the level of
+  a two-level grant; a hosting platform's environment). The rule editor offers only these fields.
+- **Preset** — a named, ordered set of rules and labels a plugin offers for a common case, written with the plugin's rule fields (GitHub:
+  `main` or `release/*` → prod, everything else → dev; Stripe: live and test), shown at connect
+  for an owner to pick or ignore. Picking it writes ordinary rules and labels, edited freely
+  afterwards; its labels start closed, with no rights. Nothing is labelled in advance.
+- **Share** — an owner gives a target (user or group) the whole account, all or nothing: the
+  target becomes an owner (above). A share carries no list; it is made or revoked.
 - **RiskId** — identifier of an entry in a service's risk catalog (`github.merge-protected`);
   [gateway-risk-model](./gateway-risk-model.md) §4.
 
 **Missions**
 
-- **Mission** — a named objective for which a user issues a token. Carries one or more accounts
-  and, within each, what it holds at the account's grant: labels ("every preview, now and later")
-  or items named one by one, each with its macro-actions at their trust levels; a closed set of
-  accepted risks, a budget, an optional recurrence and an optional expiry. A mission does not expire unless its creator sets an
-  expiry. Its name is at most 120 characters; a recurring period lasts 60 seconds to 366 days.
+- **Mission** — a long-lived role («Maintain production», «Build new features outside finance») for which a user issues tokens. Carries one or more accounts the
+  user owns and, within each, the labels it picked (all by default), recorded as a list; an
+  optional expiry. It sets no risk, gate or quota: it reads its labels' rights and keeps its own
+  counters against their quotas. A mission does not expire unless its creator sets an expiry, for a
+  truly one-off role. Its
+  name is at most 120 characters.
 - **Mission member** — a user the creator gave access to the mission, to work on it under their own
   name, as it is: reads it, manages their own token, may leave; cannot change it, answer its
   requests or add members. The creator is a member by construction and cannot leave: they revoke.
 - **Mission token** — the Bearer an executor presents. A mission has one or more; each identifies
-  one mission and one holder, as a member token or a named token. All draw from the same budget. A
+  one mission and one holder, as a member token or a named token, each with an optional expiry of
+  its own; each is replaced or revoked without changing the mission. All draw on the same mission
+  counters. A
   call may carry a free-form **agent label**, copied into the audit, with no effect on
   authorization.
 - **Member token** — a mission token a member generates for themselves; the creator never sees it,
   and it stops when the member is removed or deactivated.
 - **Named token** — a mission token the creator makes for something without an account (a CI
   runner), named in 1 to 60 letters, digits, spaces, dots, dashes or underscores (never an `@`).
-- **Mission policy** — the table `RiskId → (budget, gate)`: which actions, in what quantity, whether
-  a human validates each.
-- **Budget** — what a mission policy allows of one accepted risk: a quota and a rate limit.
-- **Quota** — how many actions of one risk a mission may run per period; when it is spent, calls
-  are refused until the next period or a granted claim.
+- **Rights** — what a label allows, the table `RiskId → (gate, quota, period, rate limit)`: which
+  actions, how many per period, how fast, and whether a validator approves each. Any owner edits
+  them; the change applies from the next call to every mission holding the label.
+- **Budget** — what a label's rights allow of one accepted risk: a quota and a rate limit, counted
+  per mission.
+- **Quota** — how many actions of one risk a mission may run per period of the label; when it is
+  spent, that mission's calls are refused until the next period or a granted claim.
 - **Rate limit** — how many actions of one risk a mission may run in a short sliding window,
   bounded by the risk catalog's per-minute ceiling.
 - **Macro-action** — what an agent may do on one account, in the connector's own words ("Read",
   "Change", "Administer"): a group of `RiskId`s of one risk catalog, each with a base budget
   ([gateway-risk-model](./gateway-risk-model.md) §4.6). Every account also offers "Anything else"
-  (the fallback). A creator ticks macro-actions and sets each to a **trust level** (Careful, Trusting,
-  Autonomous), which pre-fills the gate and budget of each of its risks from the risk's row. It
-  grants nothing, is bounded by the creator's authority, and only the explicit lines it wrote reach
-  the token. Every account also offers the built-in expansion **"Everything I hold on this
-  account"** (`everything-i-hold`, §3.2).
-- **Trust level** — how far a creator trusts an agent with one ticked macro-action, on one label
-  or list of items the mission holds, service and user labels alike ("runs freely on staging, ask
-  me first on production"): **Careful**
-  (the default), **Trusting** or **Autonomous**. It pre-fills the gate of each of its risks from
-  the risk's row and multiplies their base budget ×1, ×3, ×10
-  ([gateway-risk-model](./gateway-risk-model.md) §4.6). It grants nothing; the mission keeps it
+  (the fallback). An owner ticks macro-actions on a label and sets each to a **trust level**,
+  which pre-fills the gate and budget of each of its risks from the risk's row; only the explicit
+  lines it wrote are the label's rights.
+- **Trust level** — how far the owners trust any agent with one ticked macro-action on one label:
+  **Careful** (the default), **Trusting** or **Autonomous**. It pre-fills the gate of each of its
+  risks from the risk's row and multiplies their base budget ×1, ×3, ×10
+  ([gateway-risk-model](./gateway-risk-model.md) §4.6). It grants nothing; the label keeps it
   only to redraw the form. Only a macro-action has a trust level: a plugin has a **signer**.
-- **Gate** — `auto` (passes within budget, the default) or `approval` (each action approved by the
-  mission creator before it runs).
-- **Period** — for a recurring mission, the interval after which quotas restart from zero. A one-off
-  mission has one period, never renewed.
+- **Gate** — `auto` (passes within the quota, the default) or `approval` (each call approved by a
+  validator of the account before it runs). Set on the label only.
+- **Period** — the interval, set on a label with each quota, after which a mission's count of that
+  risk restarts from zero.
 - **Mission log** — the living history of a mission, created on the first call with one of its
   tokens: every event, and the remaining budget. At most one per mission; spans periods. Not a
   **web session**, nor the MCP transport's session of an agent's connection
@@ -228,15 +240,21 @@ in the interface, the code, the store and the protocol:
   sign-out or expiry (§6); "session" alone in §6 means this.
 - **Event** — an allowed call, a refused call, or an administrative act on the mission. Call events
   are also audit entries.
-- **Request** — a message from the executor to the creator, in the creator's inbox, referenced by a
-  URL in a refusal or returned by a deliberate permission request. Only the creator answers. Three kinds: claim, approval request, permission request.
-- **Claim** — a request raised when a quota is spent: the creator resets the budget or extends it.
-- **Approval request** — a request for one call that touches a risk gated `approval`: the creator
+- **Request** — a message from the executor to the validators of the account it touches, in their
+  inboxes, referenced by a URL in a refusal or returned by a deliberate request. Only a validator
+  answers (§3.6). Kinds: claim, approval request, permission request, placement.
+- **Claim** — a request raised when a mission's quota is spent: a validator resets or gives back
+  part of that mission's count for the current period; the label's quota never changes.
+- **Approval request** — a request for one call that touches a risk gated `approval`: a validator
   grants or refuses that precise call, however many gated risks it touches.
-- **Permission request** — a request an agent raises after a missing-permission refusal, asking
-  the creator to add the permission to the mission (§3.3 bis).
-- **Approval** — the grant of an approval request, bound to the mission, the tool and the exact
-  fingerprint of the arguments, covering every gated risk of that call; single-use, short-lived.
+- **Permission request** — a request an agent raises after a refusal, citing its reference: for
+  one more label or account in the mission (answered yes or no), or for one action its label does
+  not accept, for that single call (§3.3 bis).
+- **Placement** — a request to put a resource that a rule set to `approval` matched into that
+  rule's label.
+- **Approval** — the grant of an approval request, or of a permission request for one call, bound
+  to the mission, the tool and the exact fingerprint of the arguments, covering every listed risk
+  of that call; single-use, short-lived. It never changes a label.
 - **Notification** — a short message the instance sends a person outside the interface, saying that
   something waits for them or stopped without them. It names, never decides: a yes is given in the
   interface only.

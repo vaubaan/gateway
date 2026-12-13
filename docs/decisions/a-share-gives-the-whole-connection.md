@@ -37,8 +37,8 @@ stored. Authority narrows once, from the holder to the mission.
   key), or create the mission yourself. Never add a list to the share.
 - This amends three ADRs: pivot-v4-to-v5-on-prem-mission-tokens ("shared as explicit risk lists"),
   orphaned-missions-and-ownerless-connections ("a share is narrowed under one"), and
-  preset-everything-i-hold-expands-explicitly. The last one's "no everything" invariant still
-  holds for missions, tokens and the audit. A share no longer enumerates anything.
+  preset-everything-i-hold-expands-explicitly (withdrawn and deleted on 2026-12-13, when a mission
+  came to pick labels). A mission, a token and the audit still never record "everything". A share no longer enumerates anything.
 
 ## Rejected alternatives
 
@@ -66,3 +66,10 @@ member who holds it had to find the owner to bring a colleague in. The operator 
 
 A cascade would stop missions of people who did nothing, through a chain nobody sees on screen.
 Each share is listed under "Who has access" with its giver, and is revoked on its own.
+
+## Amendment 2026-12-13 (accepted): rights on the account's labels
+
+Amended by [each-label-carries-its-rights-a-mission-picks-labels](each-label-carries-its-rights-a-mission-picks-labels.md).
+The target of a share becomes an **owner** of the account in everything but reconnecting,
+transferring and deleting: it edits the labels, rules and rights, names the validators, issues
+missions and shares further. Holding an account is still one level, all or nothing.

@@ -41,6 +41,8 @@ const ALLOWED: Record<string, string> = {
     'research saved byte for byte from its artifact, in French: « écran » is not the retired word',
   'docs/research/2026-11-20-facade.md':
     'transcription of that research page, in French: « écran » is not the retired word',
+  'docs/research/2026-12-13-labels-model.html':
+    'research saved from its artifact, in French: « écran » is not the retired word, and its before/after names the trust levels the labels model retires',
   'apps/gateway/tests/unit/server/store/migrate.test.ts':
     'proves that migration 0027 rewrites those stored values',
 };

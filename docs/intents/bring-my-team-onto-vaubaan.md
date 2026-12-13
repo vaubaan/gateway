@@ -86,18 +86,6 @@ relieves: asking-someone-for-a-token
 delivers: my-key-in-one-click, every-call-under-my-own-name, nothing-to-configure
 spec: ../spec/vaubaan-gateway-07-workflows.md#79-bis-work-on-a-mission-as-a-team
 
-### Name a stand-in who answers when I'm away
-
-status: proposed
-requires: mission, request
-relieves: stuck-when-the-creator-is-away
-spec: ../spec/vaubaan-gateway-03-authority.md#34-requests-to-the-creator--the-claim
-acceptance:
-
-- The owner has settled whether anyone but the creator may answer (open question in spec §11.2), and §3.4 says who
-- A mission's creator names a stand-in among the mission members, and the mission page shows who it is
-- A request reaches the stand-in when the creator is marked away, and the audit says who answered
-
 ## Keep the team's record
 
 ### Export the activity

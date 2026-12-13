@@ -18,10 +18,14 @@ The rules above are settled; their reasons live in the ADRs they link, and in
 [gmail-over-imap-with-an-app-password](../decisions/gmail-over-imap-with-an-app-password.md) and the
 telemetry decision linked from §9. A question an ADR settles leaves §11.2.
 
-- **What a share carries.** The account and its beneficiary, nothing else: no risks, quantities,
-  gate or resources — those live in the mission; whoever holds the account shares it on, and each
-  share stands on its own
+- **What a share carries.** The account and its beneficiary, nothing else: no list; the target
+  becomes an owner, editing the labels, rules, rights and validators; whoever holds the account
+  shares it on, and each share stands on its own
   ([a-share-gives-the-whole-connection](../decisions/a-share-gives-the-whole-connection.md)).
+- **Who answers a request** (settled 2026-12-13; research Q4). The validators of the
+  account the request touches: every owner by default, narrowable by the owners to some of them;
+  the first answer settles it (§3.6;
+  [each-label-carries-its-rights-a-mission-picks-labels](../decisions/each-label-carries-its-rights-a-mission-picks-labels.md)).
 
 ### 11.2 Open questions
 
@@ -37,9 +41,6 @@ Not decided, or a v1 assumption usage may overturn.
 - **Per-tool discovery.** Should plugins declare per tool the risks it can touch, so a mission lists
   only what it can call (§4.1)?
 - **Audit export.** Format and scope beyond local retention.
-- **Who answers when the creator is away** (research Q4). v1: only the creator (§3.4), which keeps
-  one responsible human per mission; a teammate lives an expired request as an outage. Assume it,
-  or let the creator name a stand-in among the members? A rule to settle, not to patch.
 - **The demo and the local instance** (research Q3). Are the simulated demo and a real instance on
   one computer one thing or two? If the local instance ships with a simulated service already
   connected, the demo becomes the first minute of the real product.

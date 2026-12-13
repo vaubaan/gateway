@@ -9,6 +9,9 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
 
 ## 4. Format / Layout
 
+> **Changed 2026-12-13 (accepted):** rights on the account's labels, missions as long-lived
+> roles, validators per account ([each-label-carries-its-rights-a-mission-picks-labels](../decisions/each-label-carries-its-rights-a-mission-picks-labels.md)).
+
 ### 4.1 Execution surface
 
 The execution MCP endpoint (`Authorization: Bearer <mission token>`) and, for a service whose
@@ -25,16 +28,19 @@ agents speak git, the git remote of §4.1 ter: same token, admission, decision a
 - **Call** (`tools/call`): the account that serves it (the one the agent names with
   `vaubaan_account`, by id or name, taken out of the arguments before any stage, so no plugin sees
   it; else the one holding the resource the call names; else the only one of its service). A call
-  that names an account and a resource of another is refused. Then classification by the plugin, intersection with
-  the risk catalog, `risks_touched ⊆ accepted_risks`, budget check, upstream credential mint, forward, audit.
+  that names an account and a resource of another is refused. Then the label of the call (the one
+  its resource is in, which the mission must hold), classification by the plugin, intersection
+  with the risk catalog, `risks_touched ⊆ the label's accepted risks`, the mission's counters
+  against the label's quotas, the label's gate, upstream credential mint, forward, audit.
   Arguments that are not JSON values (a non-finite number…) are refused before any stage, audited,
   no budget spent. The audit copy of a structural refusal reason replaces argument values with
   `[argument]`.
 - **Structured refusals**, each with an agent-readable `hint`, in the error's text as well as in
   its structured fields (a client may show the agent the text alone):
-  - `risk-not-accepted`: missing risks, slices executed, and a short-lived refusal reference for a
-    permission request (§3.3 bis).
-  - `budget-exhausted`: `RiskId`, quota for the period, consumed, end of period, **claim URL**.
+  - `risk-not-accepted`: the label, the risks it does not accept, slices executed, and a
+    short-lived refusal reference for a permission request for that one call (§3.3 bis).
+  - `budget-exhausted`: the label, `RiskId`, the label's quota for the period, the mission's
+    consumed, end of period, **claim URL**.
   - `approval-required`: every gated `RiskId` the call touches, argument fingerprint, **approval
     request URL**, validity delay, and the instruction to replay identically once approved.
   - `resource-not-in-mission`: the ref cited, the account, the resources the mission may touch
@@ -66,7 +72,8 @@ agents speak git, the git remote of §4.1 ter: same token, admission, decision a
   `token-revoked`, `holder-removed`, `holder-deactivated`. It consumes nothing and leaves no call
   entry.
 - **Catalog**: a read endpoint, by mission token: the full tool surface, what the mission may call,
-  the refs and labels of its resources, the remaining budget per `RiskId`. The agent's
+  the labels it holds with their rights, the refs of their resources, the mission's remainder per
+  label and `RiskId`. The agent's
   only discovery of upstream refs.
 - **Streaming**: a call is always answered by one complete result. A plugin may emit parts of a long
   upstream response as progress notifications to a caller that asked. Decision and decrement are
@@ -79,27 +86,27 @@ The gateway's own management tools are a plugin, `vaubaan`, called on the execut
 like any service's: a risk catalog, macro-actions, a data model and a Reference page
 ([platform-management-is-a-plugin-on-the-execution-door](../decisions/platform-management-is-a-plugin-on-the-execution-door.md)).
 A user connects their **Vaubaan account** in one click (a host account: no secret, theirs alone,
-never shared), issues a mission on it — the interface offers the **platform management mission**,
-every macro-action at Careful, in the creation form — and hands its key to an agent, which calls the
-`vaubaan__*` tools with it. The call passes the door, the budget, the gates and the audit like any
-other; the tools then act **in the name of the mission's creator**, within their current authority.
+never shared), sorts it into labels like any account (by default one label holding the account,
+every macro-action at Careful), issues a mission on it — the interface offers the **platform
+management mission** in the creation form — and hands its key to an agent, which calls the
+`vaubaan__*` tools with it. The call passes the door, the label's quotas and gates and the audit like
+any other; the tools then act **in the name of the mission's creator**, on the accounts they own.
 
 - **Read** (`vaubaan__list_my_accounts`, `vaubaan__get_catalog`, `vaubaan__list_my_missions`): my
-  accounts and those shared with me, whole; each service's risk catalog with its
-  macro-actions, each risk's row and its reason, and the trust level table; my missions, policy,
-  mission log, remaining budget and who prepared each.
-- **Preview** (`vaubaan__preview_policy`) a draft `RiskId → (budget, gate)` on some accounts:
-  what passes, what exceeds the authority, what the mission could call; issues nothing. A draft
-  account may give trust levels per macro-action, which write its policy when it gives none and
-  the missing budgets when it does, or name `everything-i-hold`; the preview answers with the
-  explicit lines.
-- **Issue** (`vaubaan__issue_mission`) a mission. The creator is the calling mission's creator,
-  never the agent; the new mission names the calling one as the mission that prepared it. The answer
-  holds the token, revealed once, and the bootstrap kit.
+  accounts and those shared with me, whole, with their labels and each label's rights; each
+  service's risk catalog with its macro-actions, each risk's row and its reason, and the trust
+  level table; my missions, the labels each picked, mission log, remainders and who prepared each.
+- **Preview** (`vaubaan__preview_mission`, was `preview_policy`) a draft: per account, the labels
+  picked (all by default) and an optional expiry; it answers with what each label allows and what
+  the mission could call, and issues nothing. A draft carrying rights, a gate, a quota, a trust
+  level or `everything-i-hold` is refused.
+- **Issue** (`vaubaan__issue_mission`) a mission from such a draft. The creator is the calling
+  mission's creator, never the agent; the new mission names the calling one as the mission that
+  prepared it. The answer holds the token, revealed once, and the bootstrap kit.
 - **Rename** (`vaubaan__rename_mission`) or **edit** (`vaubaan__edit_mission`) any of the creator's
-  missions, as their own "Edit mission" does: one version in the History, by the calling mission,
-  within the creator's authority now and refused whole beyond it; `vaubaan__preview_policy` with a
-  `mission_id` previews the edit.
+  missions, as their own "Edit mission" does (name, expiry, accounts, labels): one version in the
+  History, by the calling mission, on accounts the creator owns now and refused whole beyond them;
+  `vaubaan__preview_mission` with a `mission_id` previews the edit.
 - **Plugins** (`vaubaan__upload_plugin`, `vaubaan__plugin_status`), only when the creator is an
   administrator of the instance: upload a plugin archive, which stays inert until an administrator
   activates it in the interface (§4.2, Administration › Plugins); read each plugin's versions,
@@ -111,8 +118,8 @@ other; the tools then act **in the name of the mission's creator**, within their
   issued or edited here never carries a Vaubaan account (`vaubaan-account-not-allowed`); the calling
   mission never renames, edits, rotates nor revokes itself (`self-not-allowed`); only the creator's own key or a machine key
   calls these tools — a teammate's key is refused (`teammate-key-not-allowed`).
-- **Never exposed**: answering a request; opening a gate, extending a budget or changing a mission's
-  limits or permissions other than by a whole edit judged as above; resetting a period; sharing,
+- **Never exposed**: answering a request; editing an account's rules, labels, rights or
+  validators; giving back a count or resetting a period; sharing,
   transferring or revoking an account, or connecting one through a tool (an agent connects one only
   from its shell, §4.1 quater); executing another service's tool; adding members or making named tokens; activating,
   rolling back or removing a plugin, or changing the trusted signers.
@@ -178,9 +185,10 @@ key never passes through the model's context.
   naming the calling mission; a failure stores nothing. A service that signs in by OAuth is refused.
 - **Decided as a call**: one call `vaubaan.account-import` on the mission's Vaubaan account,
   touching the risk `vaubaan.account-connect` (row 2, `secret-data`), through the execution door's
-  risk decision, budget, gate and audit (§4.1). A mission that does not hold the risk is refused
-  `risk-not-accepted` and the creator is asked; at an `approval` gate the answer is
-  `approval-required` with the request's URL, and the same `curl` connects once the creator approved.
+  risk decision, the label's quota and gate, and audit (§4.1). A label that does not accept the risk
+  is refused `risk-not-accepted`, which may become a request for that one call; at an `approval`
+  gate the answer is `approval-required` with the request's URL, and the same `curl` connects once
+  a validator of the Vaubaan account (its person) approved.
   The call's arguments are the service, the name and the alternative: the key is in neither the
   fingerprint, the audit entry nor the approval request. Its title on the approval screen is
   "Connect an account in my name".
@@ -215,65 +223,53 @@ the (i) itself never leaves the page.
   run_: what the product is, the steps (an account, a first mission, the kit); an administrator
   first reads what is left to set up. **A yes is never given from the home**: an approval leads to
   its page; a refusal may be given from the row.
-- **Waiting for you** — the inbox of requests awaiting me as creator. Each request has its own page
-  at the URL the executor hands over: who asks on which mission, the call (tool and, for an
-  approval, the arguments in clear, secret values as a fingerprint), the permission and its
-  row, the room left, what each answer does. **A yes is given on this page only.** Its
-  statement is the risk catalog's label of the risks plus the tool and arguments by name, never a sentence
-  composed from arguments. Answers are the protocol's (§3.4, §3.5); a limit changes for good only on
-  the mission. A closed request shows its outcome; anyone but the creator reads one sentence and
-  nothing of it.
+- **Waiting for you** — the inbox of requests awaiting me as a validator of the account they touch
+  (§3.6). Each request has its own page at the URL the executor hands over: who asks on which
+  mission, which account and label, the call (tool and, for an approval or a one-call permission,
+  the arguments in clear, secret values as a fingerprint), the permission and its row, the room
+  left, what each answer does. **A yes is given on this page only.** Its statement is the risk
+  catalog's label of the risks plus the tool and arguments by name, never a sentence composed from
+  arguments. Answers are the protocol's (§3.3 bis, §3.4, §3.5); a right or a quota changes for good
+  only on the label. A request already answered by another validator shows who answered;
+  anyone who is not a validator of that account reads one sentence and nothing of it.
 - **Missions** — mine and those I am a teammate of; a row says when it waits for my answer and names
   the mission whose agent prepared it ("prepared by mission X for you"); stopped missions are behind
-  a filter. **Creating**, on one
-  screen: a name (or a copy of a mission, or a pasted agent proposal), the period and the end, and
-  one **card** per label or list of named items. "Add an account" picks an account, then a picker
-  titled with the level it grants in the service's word ("Which branches may the agent touch?"):
-  a label ("Every preview, now and later"), the unlabelled items ("Every unlabelled branch, now and
-  later"; "Every branch, now and later" while the account has no label there), or items one by one;
-  nothing is ticked by itself but the unlabelled items on the account's first card, on every
-  service that offers them (an account nobody sorted has nothing to protect), which the creator
-  unticks to narrow; a second card of the same account starts with nothing ticked, since its
-  unlabelled items may take in the first card's (a service label leaves its items unlabelled); the hidden ones collapsed and never ticked; an item a rule excludes is greyed with the rule in plain
-  words ("you cannot mix preview and production"), and a line under the picker names the account's
-  rules. A card reads what was ticked, "now and later", then today's matches ("every preview, now
-  and later · today web, api"); a plugin may add its own section to it (the Git remote address)
-  without restating the rights. No sentence repeats the level's word ("Every branch, now and later ·
-  53 today", never "every all-branches branch"). A card that holds only items no longer found says so
-  ("holds only branches no longer found: choose branches or a label"), on the screen and on the
-  mission's page. Only the cards of the mission are shown. A card lists the account's macro-actions, each ticked at a trust level — Careful, Trusting,
-  Autonomous, or Custom when its lines were edited by hand ([risk model](gateway-risk-model.md)
-  §4.6); Custom opens the macro-action's permissions one by one (behaviour and limits, filterable by
-  level, in the service's word), and hovering the line shows the same content read-only. The trust levels are sent only to
-  redraw the screen. **Creating asks nothing**: what is sent is the explicit list (every permission
-  by account, with limits and gate), checked again on arrival — a refusal shows beside the cards —;
-  then the key, shown once, with the setup kit. The mission page shows the explicit list read-only. **On a mission**, in this order: its state and a
-  waiting request (the way to answer for the creator; whose answer it waits for, for a teammate);
-  its **Keys** — who holds one, what each key did this period — before the permissions, since
-  it is short and they are long; then the creation screen, read-only, with one more column:
-  today's use per macro-action (the permission closest to its limit), each permission's use on
-  hover; then its activity and History. Every act on a key lives in Keys: **Add keys**, for the
-  creator, one dialog choosing a teammate (a person who signed in; they generate their own key)
-  or a machine key (named, shown once); generate, replace and revoke on the rows. The "···" menu
-  keeps the acts on the mission itself (activity, duplicate, leave, stop), drawn as a button
-  like its neighbours. **Edit mission** opens the creation screen prefilled (period fixed); its bar says what
-  changed, and saving applies at once, back on the mission page that says it was saved.
+  a filter. A mission is a **long-lived role** («Maintain production», «Build new features
+  outside finance»). **Creating**, on one screen: a name (or a copy of a mission, or a pasted agent
+  proposal), then "Add an account" for each account the role needs, and within each account its
+  labels as ticks, every label but "no label" ticked by default and "account" shown with what it
+  holds; the creator unticks what the role leaves out ("outside finance": the payment account not
+  added, or its `finance` label unticked). Each label reads its resources today and, read-only,
+  its rights in one line per macro-action (the trust level the owners gave it, the actions that ask
+  first); nothing about risks, gates or quotas is set here. No end by default: "Set an end"
+  reveals a date, for a truly one-off role. **Creating asks nothing**: what is sent is the accounts
+  and labels, checked again on arrival — a refusal shows beside the accounts —; then the key, shown
+  once, with the setup kit. **On a mission**, in this order: its state and a waiting request (whose
+  answer it waits for); its **Keys** — who holds one, its expiry if any, what each key did this
+  period — since a long-lived role's safety lies there; then its accounts and labels read-only with
+  one more column: the mission's use per label (the permission closest to its quota), each
+  permission's use on hover; then its activity and History. Every act on a key lives in Keys:
+  **Add keys**, for the creator, one dialog choosing a teammate (a person who signed in; they
+  generate their own key) or a machine key (named, shown once), each with an optional expiry;
+  generate, replace, set an expiry and revoke on the rows. The "···" menu keeps the acts on the
+  mission itself (activity, duplicate, leave, stop), drawn as a button like its neighbours. **Edit
+  mission** opens the creation screen prefilled; its bar says what changed, and saving applies at
+  once, back on the mission page that says it was saved.
   **History**: the versions of its configuration, newest first — number, author (a person, a
   mission through its Vaubaan account, or the gateway for a resource the mission created or one
-  that joined on its own), date, cause (created, edited, permission request accepted, resource
-  created, resources joined or left, end moved by an answered request, restored from version N)
+  that joined on its own), date, cause (created, edited, label or account added by an answered
+  request, label deleted by an owner, end moved by an answered request, restored from version N)
   and what moved; expanding a version shows what differs from the previous one. Every change of
-  the configuration (name, end, accounts, the labels and named items held, permissions with
-  their limits and gate) writes one version; a write that moves nothing writes none. Keys,
+  the configuration (name, end, accounts, the labels picked) writes one version; a write that moves nothing writes none. Keys,
   teammates and what was used are not part of a version, and the section says so. **Restore this
   version**, on a past version, for the creator: no confirmation (restoring again undoes it),
-  judged as an edit under the creator's authority now — a permission they no longer hold, an
-  account they lost and a resource that no longer exists are left out and said; an end already
+  judged as an edit under the creator's ownership now — an account they lost and a label that no
+  longer exists are left out and said; an end already
   past keeps the current one. It writes a new version ("restored from version N"), never
   rewrites history, keeps the key, the mission log and the counters, and says "Restored".
   **Replace key**: the old key stops at once, no grace period; a machine key is replaced in one act.
-  A teammate never sees a pending approval's arguments nor their fingerprint, and their home does
-  not list the creator's requests.
+  A teammate never sees a pending approval's arguments nor their fingerprint unless they are a
+  validator of its account.
 - **The activity of a mission** — its mission log: what waits, who called this period per key holder and
   per agent label (self-declared, and the page says so), what each permission used, earlier
   periods' counters. Its events and its audit are the Activity's Record filtered on the mission,
@@ -283,11 +279,21 @@ the (i) itself never leaves the page.
   account shared with me, whole; the services I can connect. **On an account**, for its owners
   only: it opens on the account's top level in the service's word ("team acme", "repository
   acme-org/web"), as the service named it when the key was checked, else on the kind of key, never
-  on the service's name alone; who has access; its resources at each level in the service's words, with a Label column and
-  one short line that reads the patterns and rules back, ending with "Change the rules"; the items
-  no longer found at the service are listed after the live ones, with no reason the service gave
-  them before; giving a label to an item that missions reach as unlabelled says first how many it
-  leaves; every mission that
+  on the service's name alone. Then, first and at the centre, its **rules**: the ordered list, its
+  order shown and changed by dragging, each condition picked from the plugin's rule fields (the
+  name in the service's word, then its typed fields: a project's type, a mode, an environment),
+  each rule read back as a sentence ("branches matching
+  feat/* and not feat/legacy → dev, new ones: auto") with a live count of the resources it
+  catches, a rule shadowed by earlier ones warned ("catches nothing: rule 2 takes all it
+  matches"), and a move previewing the resources that change label; above the list, the count of
+  resources in **"no label"**, prominent while it is not zero, as the call to write the rule that
+  catches them ("4 branches in no label: no agent can touch them"). An account with no rule yet
+  opens on its plugin's presets. Then its **labels**, each with its rights (macro-actions at a
+  trust level, opened line by line: action, gate, quota and period), "account" closed until
+  opened, "open" listing the tools any mission holding a label may call; who has access, and its **validators** (all owners, or the ones named); its resources at
+  each level in the service's words, with a Label column and the rule that caught each; the items no longer found at the service are listed after the
+  live ones, with no reason the service gave them before; a change to a rule or a label says
+  first which resources move and which missions it reaches; every mission that
   carries it, whoever created it — name, creator, state and who holds it, only this account's part,
   nothing of the mission's other accounts; removing an access or disconnecting says how many
   missions stop. Its resources and its key's rights read "Updated 12 min ago" and refresh themselves
@@ -301,8 +307,9 @@ the (i) itself never leaves the page.
   Ownerless accounts are the last region for an administrator, who names a new owner there.
   **The Vaubaan service** is among the services: "Connect" is one click, no field; its account page
   names the missions that use it, offers no "Share", and offers **Create the platform
-  management mission** — the creation form prefilled with that account, every macro-action at
-  Careful, the form's default period and end, which the person may change before creating it.
+  management mission** — the creation form prefilled with that account and its labels (by
+  default one label, every macro-action at Careful), with no end, which the person may change
+  before creating it.
 - **Reference** — for every registered plugin, read-only, for any signed-in user: **the
   plugin's page, exactly the one the public site shows** at `/plugins/<id>` (website spec §2.3,
   sections 1–8: the header, the model, the macro-actions, the map, a few calls, Anything else, the
@@ -321,13 +328,13 @@ the (i) itself never leaves the page.
   calls allowed and refused, requests waiting,
   bytes sent to the services and received from them (counted on every forwarded call, MCP and git;
   older calls carry none); behind each block, the requests per account, the use of each action
-  against its limit in the mission's current period (the permission closest to its limit), and the
+  against its label's quota in the label's current period (the permission closest to its quota), and the
   key holders with their share of the calls; above them, what stops working within 7 days — a
-  mission's end, an account's pasted key ending, an account its service refused — each linked to
+  mission's end when it has one, a mission key's expiry, an account's pasted key ending, an account its service refused — each linked to
   where it is fixed. Every number opens the Record filtered on it. **Record**: the one log — every
   call, allowed or refused, every change a person made, and every event of a mission's life:
-  requests and their answers, a request that expired unanswered, resets, raised limits, gates,
-  keys, resources a mission created. Each happening is one line: a request an agent's call opened
+  requests and their answers, a request that expired unanswered, resets and counts given back,
+  edits of rules, labels, rights and validators, keys, resources a rule placed. Each happening is one line: a request an agent's call opened
   is that refused call's own line ("asked first", "limit reached"). Filtered by period, mission,
   account, tool, decision, person, key holder, agent label or the calls without one, and kind —
   calls, changes, or a mission's events; each line has a detail at its own address; who reads
@@ -417,8 +424,9 @@ person: nothing in a mission depends on one
 ([notifications-reach-the-persons-own-channels](../decisions/notifications-reach-the-persons-own-channels.md)).
 
 - **What notifies**, each to the one person concerned, at once when the event happens, once.
-  _Something waits for you_: a request opened in my inbox as creator (claim, approval request,
-  permission request). _Something stopped without you_: an account of mine that needs reconnecting
+  _Something waits for you_: a request opened in my inbox as a validator of the account it touches
+  (claim, approval request, permission request, placement); once one validator answered, the
+  others' notifications say so. _Something stopped without you_: an account of mine that needs reconnecting
   (credential rejected or expired), a mission of mine orphaned, or revoked by someone else; for an
   administrator, a failed backup and a master-key recovery. Nothing is batched, nothing repeated.
 - **What a notification says.** The instance's name, the kind, the mission's or account's name and,
@@ -552,7 +560,7 @@ command, in the interface's words (commands, variable, tool names and codes keep
 1. The environment variable carrying the token. Revealed once; the revisited kit shows it masked.
 2. The client's MCP configuration (instance URL, authorization header referencing the variable).
 3. An instruction block for the agent: whose key it holds, accounts, resource refs (and, for a
-   whole account, that later resources are reached), accepted risks, budget, what to do on each
+   label, that later resources it catches are reached), each label's rights and quotas, what to do on each
    refusal (hand the request URL to the human, never work around it) and when the key itself stops
    working.
 4. When the mission holds repositories served by the git remote: a credential helper reading the
@@ -573,7 +581,7 @@ the one a team may commit. The gateway writes into no file of another applicatio
 The door also hands the agent its instructions itself, so that nothing has to be pasted: the MCP
 handshake answers with a **short form** of the instruction block (the `instructions` of the
 server), and the catalog (§4.1) carries the whole block in `instructions`. The short form says what
-a mission is, the accounts it holds, how to read a refusal, how to wait for the creator's yes, that
+a mission is, the accounts it holds, how to read a refusal, how to wait for a validator's yes, that
 a refusal is never worked around, and where the whole text is. It stays under 3,500 characters
 whatever the mission holds (a client may cut a server's instructions at 4,096): accounts that do
 not fit are counted and left to the catalog. The pasted block stays for clients that read no

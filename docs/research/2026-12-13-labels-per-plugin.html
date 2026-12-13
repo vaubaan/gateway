@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modèle labels, plugin par plugin</title>
+<meta name="claude:search" content="Mise à l'épreuve, plugin par plugin, d'un modèle d'autorisation où des règles ordonnées rangent les ressources d'un compte dans des labels disjoints qui portent les droits, et où une mission est un rôle durable. Une carte par service avec règles, droits, rôle, demande et tension, et un tableau des questions ouvertes.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf9,#0e1215);--ink:light-dark(#1b2128,#e8ecef);--mut:light-dark(#56606b,#a3adb7);--card:light-dark(#fff,#151a1f);--hair:light-dark(#dde1e6,#2a333b);--pri:light-dark(#2f55c7,#8fb0ff);--soft:light-dark(#e8edfb,#17254a);--red:light-dark(#b42318,#ff8a80);--redsoft:light-dark(#fdecea,#3a1714);--amb:light-dark(#9a5b00,#f2b866);--ambsoft:light-dark(#fdf3e1,#33260f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(4vw,16px)}.wrap{max-width:1320px;margin:0 auto}
+h1{font-size:clamp(30px,4vw,46px);line-height:1.05;margin:0 0 14px}h2{font-size:22px;margin:0 0 12px}
+p.lead{font-size:17px;max-width:70ch;margin:0}
+.figs{display:flex;flex-wrap:wrap;gap:12px 28px;margin-top:18px}.figs div{font-size:15px;color:var(--mut)}.figs b{display:block;font-size:34px;line-height:1.1;color:var(--ink)}
+code{font-family:"Geist Mono",ui-monospace,monospace;font-size:.92em;overflow-wrap:anywhere}
+.pill{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:999px;white-space:nowrap}
+.pill.ok{background:var(--soft);color:var(--pri)}.pill.rule{background:var(--ambsoft);color:var(--amb)}.pill.open{background:var(--redsoft);color:var(--red)}
+ol.q{margin:0;padding-left:0;list-style:none;display:grid;gap:10px;max-width:90ch}ol.q li{background:var(--card);border:1px solid var(--hair);border-left:4px solid var(--red);border-radius:0 8px 8px 0;padding:10px 14px;font-size:15px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--hair)}th{font-size:13px;color:var(--mut);font-weight:600}td:first-child{font-weight:600;white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:18px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px}
+.card header{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}.card h3{margin:0;font-size:19px}
+.res{margin:4px 0 10px;color:var(--mut);font-size:15px}
+dl{margin:0;display:grid;grid-template-columns:8.5em 1fr;gap:6px 12px;font-size:14.5px}dt{color:var(--mut)}dd{margin:0}dd ul{margin:0;padding-left:1.1em}
+@media(max-width:600px){dl{grid-template-columns:1fr}dt{margin-top:6px}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{border:0;padding:3px 0}td:first-child{white-space:normal}}
+.note{background:var(--ambsoft);border-left:4px solid var(--amb);padding:12px 16px;font-size:15px;max-width:90ch;border-radius:0 8px 8px 0}
+</style></head><body>
+<section class="band"><div class="wrap">
+<h1>Le modèle tient sur les 28 plugins ; 15 demandent une règle de plus</h1>
+<p class="lead">Chaque plugin du catalogue, mis à l'épreuve du modèle : des règles ordonnées (ET, OU, NON) rangent les ressources d'un account dans des labels disjoints qui portent les droits ; « no label » n'a aucun droit ; « account » tient ce qui ne vise aucune ressource ; une mission est un rôle durable qui choisit des accounts et des labels. Chaque condition porte sur un champ que le plugin déclare (le nom toujours, et ses champs typés). Chaque plugin propose un préréglage de règles, choisi à la connexion puis modifié librement ; ses labels démarrent fermés.</p>
+<div class="figs"><div><b>13</b>tiennent tels quels</div><div><b>15</b>tiennent avec une règle de plus</div><div><b>0</b>questions ouvertes</div><div><b>0</b>questions pour l'operator</div></div>
+</div></section>
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>Les questions à trancher</h2><ol class="q"><li><b>Q1 · tranché · Appels qui touchent plusieurs labels</b> — Tranché par l&#x27;operator. PR et fusion GitHub (base et tête), page Notion déplacée, tâche Asana dans deux projets, campagne Brevo (liste et domaine). Proposé : chaque label touché doit accepter son action, la porte la plus stricte s&#x27;applique, chaque quota est compté.</li><li><b>Q2 · tranché · Des champs de règle déclarés par le plugin</b> — Chaque plugin déclare les champs sur lesquels une condition de règle peut porter : au moins un, nommé (nom, chemin, domaine…), et d&#x27;autres s&#x27;il en a (Supabase : type principal ou preview). Une condition = un champ + un motif. Reste à fixer la liste des champs par plugin.</li><li><b>Q3 · tranché · Un label intégré pour les outils sans risque</b> — Tranché par l&#x27;operator : un deuxième label intégré, à côté de « account », tient les outils qui ne touchent aucune donnée du compte (doc de Miro ou de Vercel, régions Fly, « qui suis-je »). Le catalogue du plugin les marque. Toute mission qui tient un label de l&#x27;account y a droit. Son nom est « open ».</li><li><b>Q4 · tranché · Objets hors du grant</b> — Choix laissé à Claude par l&#x27;operator, retenu tel que proposé. Outlook : l&#x27;agenda est déjà un niveau déclaré et ses appels visent un agenda précis ; on l&#x27;ajoute au grant, et les règles rangent les agendas. Resend : l&#x27;appartenance à un segment suit le label du segment ; la fiche d&#x27;un contact (lire, modifier, supprimer) reste dans « account », car c&#x27;est une seule base pour tout le compte et un contact peut être dans plusieurs segments.</li><li><b>Q5 · tranché · Environnements Railway</b> — Tranché par l&#x27;operator : le plugin range l&#x27;environnement d&#x27;un projet et déclare le champ environnement ; une règle « environnement = production » met la production dans son label. Changement de plugin.</li><li><b>Q6 · tranché · Règles quand le grant a deux niveaux</b> — Tranché par l&#x27;operator, par les champs de règle : Brevo, Resend et GitHub organisation déclarent un champ niveau, une règle dit « niveau = liste ET nom newsletter-* », et un label peut tenir les deux niveaux.</li><li><b>Q7 · tranché · Accounts à ressource unique</b> — Tranché par l&#x27;operator (option 1). Gmail et Vaubaan n&#x27;ont qu&#x27;une ressource par account (la boîte, le compte Vaubaan), et leurs outils ne la nomment jamais : les 14 outils Gmail et les 11 outils Vaubaan visent implicitement la seule ressource. Sans règle, tous tomberaient dans « account » et le label de la boîte ne servirait à rien. Le plugin déclare qu&#x27;un account n&#x27;a qu&#x27;une ressource, et ses appels sans cible vont au label de cette ressource ; « account » n&#x27;apparaît pas. Axonaut nomme déjà son compte ; Outlook n&#x27;est plus concerné si ses agendas deviennent rangeables (Q4).</li><li><b>Q8 · tranché · Créer seulement ce qui tombe dans un label</b> — Tranché par l&#x27;operator. La passerelle applique les règles au nom demandé avant de créer. Cas 1, le nom tombe dans un label que la mission tient : la création passe, la ressource naît dans ce label avec ses droits. Cas 2, le nom tombe dans un label que la mission ne tient pas, ou dans « no label » : la passerelle prévient l&#x27;agent qu&#x27;il n&#x27;aura plus la main sur la ressource une fois créée, et c&#x27;est l&#x27;agent lui-même qui confirme en renvoyant l&#x27;appel ; aucun validateur n&#x27;intervient. Le message rappelle qu&#x27;il peut aussi proposer de modifier les règles pour inclure le nom, une option possible mais pas systématique (validation humaine, délai). Pas de label d&#x27;accueil ou de bac-à-sable.</li><li><b>P586 · tranché · GitHub</b> — Validé par l&#x27;operator. Un account = un dépôt, les labels rangent les branches, le reste du dépôt dans « account » : déjà en attente.</li></ol>
+</div></section>
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>Les tensions, plugin par plugin</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Plugin</th><th>Où le modèle force</th><th>Verdict</th></tr></thead><tbody><tr><td>GitHub</td><td>Une PR ou une fusion touche deux branches : la base (prod) et la tête (dev), plus la PR elle-même (account). Et « account » porte l'essentiel du travail.</td><td><span class="pill rule">tient avec cette règle</span></td></tr><tr><td>Fly.io</td><td>L'agent crée <code>foo</code>, que rien n'attrape : elle tombe dans « no label » et l'agent ne peut même pas déployer ce qu'il vient de créer.</td><td><span class="pill rule">tient avec cette règle</span></td></tr><tr><td>Supabase</td><td>Une branche preview porte le nom de sa branche git, imprévisible : une règle sur le nom seul ne la distingue pas des autres projets hors prod.</td><td><span class="pill rule">tient avec cette règle</span></td></tr><tr><td>Gmail</td><td>Le tri en labels est vide : toute la finesse est dans les correspondants, qui se chevauchent (une adresse dans deux labels). Et un outil qui ne nomme pas la boîte irait dans « account ».</td><td><span class="pill rule">tient avec cette règle</span></td></tr><tr><td>Google Agenda</td><td>Proposer un créneau lit les disponibilités de tous les agendas, privé compris.</td><td><span class="pill rule">tient avec cette règle</span></td></tr><tr><td>CalDAV</td><td>La liste des agendas traverse les labels.</td><td><span class="pill rule">tient avec cette règle</span></td></tr><tr><td>Notion</td><td>Déplacer une page d'un espace à l'autre touche deux labels ; une page déplacée peut être jugée sur l'ancien espace un moment (limite connue A49).</td><td><span class="pill rule">tient avec cette règle</span></td></tr><tr><td>Asana</td><td>Une tâche peut vivre dans deux projets à la fois (multi-projets) : un appel touche deux labels.</td><td><span class="pill rule">tient avec cette règle</span></td></tr><tr><td>Miro</td><td>Miro a un outil qui renvoie sa documentation (comment formater un tableau) : il ne lit ni ne change rien de vos tableaux. Comme il ne vise aucun tableau, il tombe dans « account », fermé par défaut : l'agent ne peut pas lire la doc tant qu'un owner n'ouvre pas « account ».</td><td><span class="pill rule">tient avec cette règle</span></td></tr><tr><td>Brevo</td><td>Une campagne vise une liste et part d'un domaine : deux niveaux, peut-être deux labels. Une règle sur un nom doit savoir s'il s'agit d'un domaine ou d'une liste.</td><td><span class="pill rule">tient avec cette règle</span></td></tr><tr><td>Resend</td><td>Chez Resend, un contact n'appartient à aucun domaine ni segment : il y a une seule base de contacts pour tout le compte, et un contact peut être dans plusieurs segments ou dans aucun. Modifier ou supprimer un contact n'a donc pas de ressource à ranger.</td><td><span class="pill rule">tient avec cette règle</span></td></tr><tr><td>Outlook</td><td>L'agenda n'est pas une ressource : tout l'agenda vit dans « account ».</td><td><span class="pill rule">tient avec cette règle</span></td></tr><tr><td>GitHub (organisation)</td><td>Secrets et variables sont deux niveaux : une règle sur <code>PROD_*</code> vise lequel ?</td><td><span class="pill rule">tient avec cette règle</span></td></tr><tr><td>Railway</td><td>Production et staging vivent dans un même projet, mais le plugin ne les déclare pas comme qualificatif : impossible de dire « staging auto, production demander » dans un projet.</td><td><span class="pill rule">tient avec cette règle</span></td></tr><tr><td>Upstash Redis</td><td>Création : comme Fly.</td><td><span class="pill rule">tient avec cette règle</span></td></tr><tr><td>Stripe</td><td>Le qualificatif de mode (stripe[live].…) double le label : la ressource est déjà le mode. On ne peut pas séparer des clients entre eux.</td><td><span class="pill ok">tient</span></td></tr><tr><td>Vercel</td><td>« prod » n'est pas une ressource : on ne peut pas faire un label « toutes les prod ». Les fils de commentaires de la barre d'outils ne se rattachent à aucun projet.</td><td><span class="pill ok">tient</span></td></tr><tr><td>Cloudflare DNS</td><td>On ne peut pas séparer les enregistrements d'une même zone (un TXT de validation et l'apex).</td><td><span class="pill ok">tient</span></td></tr><tr><td>Vaubaan</td><td>Les missions que l'agent prépare ne sont pas des ressources : un label ne peut pas dire « seulement des missions GitHub ». Son seul validateur est la personne.</td><td><span class="pill ok">tient</span></td></tr><tr><td>GitHub Projects</td><td>Un élément est une issue d'un dépôt servi par un autre account.</td><td><span class="pill ok">tient</span></td></tr><tr><td>Google Drive</td><td>Un dossier est prouvé par ses parents : il ne quitte pas son drive.</td><td><span class="pill ok">tient</span></td></tr><tr><td>OneDrive</td><td>Comme Drive.</td><td><span class="pill ok">tient</span></td></tr><tr><td>Meta Ads</td><td>Un quota compte des appels, pas des euros : un budget passé de 10 à 10 000 compte pour un.</td><td><span class="pill ok">tient</span></td></tr><tr><td>Mux</td><td>Ici l'environnement est une ressource, donc un label : cohérent.</td><td><span class="pill ok">tient</span></td></tr><tr><td>PostHog</td><td>—</td><td><span class="pill ok">tient</span></td></tr><tr><td>SSH</td><td>Une commande se classe en échouant fermé ; un hôte, un label.</td><td><span class="pill ok">tient</span></td></tr><tr><td>Axonaut</td><td>On ne peut séparer ni clients ni équipes : une seule ressource.</td><td><span class="pill ok">tient</span></td></tr><tr><td>Context7</td><td>—</td><td><span class="pill ok">tient</span></td></tr></tbody></table></div>
+</div></section>
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>Une carte par plugin</h2><div class="grid"><article class="card">
+<header><h3>GitHub</h3><span class="pill rule">tient avec cette règle</span></header>
+<p class="res">une branche ; un account = un dépôt (en attente P586)</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>branche</code> (nom)</dd>
+<dt>Préréglage</dt><dd>« Prod et le reste » : <code>main</code> OU <code>release/*</code> → prod ; branches protégées au moment du choix → prod ; <code>*</code> → dev</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>main</code> OU <code>release/*</code> → prod · futures : jamais</li><li>2 · <code>feat/*</code> ET NON <code>feat/legacy</code> → dev · futures : auto</li><li>3 · <code>staging-*</code> → staging · futures : sur accord</li></ul></dd>
+<dt>« account »</dt><dd>PR, issues, CI, secrets, variables, releases, tags, recherche globale : 45 outils sur 61</dd>
+<dt>Droits par label</dt><dd><ul><li>prod : lire auto 5 000/j · pousser demander 20/j · fusionner demander 20/j · force push non</li><li>dev : lire, pousser, PR auto 1 000/j · force push auto 50/j</li><li>account : PR et commentaires auto · relancer la CI demander · releases demander · secrets non</li></ul></dd>
+<dt>Rôle</dt><dd>« Livrer les releases » : prod + account</dd>
+<dt>Une demande</dt><dd>un force push sur prod, pour un seul appel</dd>
+<dt>Tension</dt><dd>Une PR ou une fusion touche deux branches : la base (prod) et la tête (dev), plus la PR elle-même (account). Et « account » porte l'essentiel du travail.</dd>
+<dt>Réponse</dt><dd>Chaque label touché doit accepter son action, la porte la plus stricte s'applique, chaque quota est compté (Q1). « account » est ouvert par la migration ; le découpage attend P586.</dd>
+</dl></article><article class="card">
+<header><h3>Stripe</h3><span class="pill ok">tient</span></header>
+<p class="res">un mode du compte : test ou live (label de service donné par la découverte)</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>mode</code> (test ou live)</dd>
+<dt>Préréglage</dt><dd>« Live et test » : <code>live</code> → finances ; <code>test</code> → bac-à-sable</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>live</code> → finances · futures : jamais</li><li>2 · <code>test</code> → bac-à-sable · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>rien : chaque outil vise un mode</dd>
+<dt>Droits par label</dt><dd><ul><li>bac-à-sable : tout auto, remboursements auto 100/j</li><li>finances : lire auto · brouillon de facture auto · finaliser demander 20/j · rembourser, virer demander 5/j · supprimer un client non</li></ul></dd>
+<dt>Rôle</dt><dd>« Features hors finances » : Stripe avec bac-à-sable seul ; « Support facturation » : finances</dd>
+<dt>Une demande</dt><dd>un remboursement live, pour un seul appel</dd>
+<dt>Tension</dt><dd>Le qualificatif de mode (stripe[live].…) double le label : la ressource est déjà le mode. On ne peut pas séparer des clients entre eux.</dd>
+<dt>Réponse</dt><dd>Le label suffit, le qualificatif devient implicite. Séparer des clients demanderait un autre compte Stripe ou une clé restreinte.</dd>
+</dl></article><article class="card">
+<header><h3>Vercel</h3><span class="pill ok">tient</span></header>
+<p class="res">un projet ; l'environnement (prod, preview, development) est lu sur l'appel</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>projet</code> (nom)</dd>
+<dt>Préréglage</dt><dd>« Un label par projet » : chaque projet découvert → son label ; l'environnement reste un qualificatif</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>www</code> OU <code>app</code> → client · futures : jamais</li><li>2 · <code>*-internal</code> → interne · futures : auto</li><li>3 · <code>sandbox-*</code> → bac-à-sable · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>lister les projets et les équipes, prix d'un domaine, recherche dans la doc</dd>
+<dt>Droits par label</dt><dd><ul><li>client : déployer[preview] auto 200/j · déployer[prod] demander 10/j · variables[prod] demander · domaines non</li><li>bac-à-sable : tout auto</li></ul></dd>
+<dt>Rôle</dt><dd>« Maintenir la prod » : client + interne</dd>
+<dt>Une demande</dt><dd>le label interne en plus</dd>
+<dt>Tension</dt><dd>« prod » n'est pas une ressource : on ne peut pas faire un label « toutes les prod ». Les fils de commentaires de la barre d'outils ne se rattachent à aucun projet.</dd>
+<dt>Réponse</dt><dd>L'environnement reste un qualificatif dans les droits de chaque label. Les outils de la barre restent refusés, comme aujourd'hui.</dd>
+</dl></article><article class="card">
+<header><h3>Fly.io</h3><span class="pill rule">tient avec cette règle</span></header>
+<p class="res">une app</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>app</code> (nom)</dd>
+<dt>Préréglage</dt><dd>« Par préfixe » : <code>prod-*</code> OU <code>*-prod</code> → prod ; <code>staging-*</code> OU <code>*-staging</code> → staging ; <code>*</code> → dev</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>*-prod</code> → prod · futures : jamais</li><li>2 · <code>*-staging</code> OU <code>*-preview</code> → staging · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>lister les apps, créer une app, lister les régions</dd>
+<dt>Droits par label</dt><dd><ul><li>prod : observer auto · déployer demander 20/j · exec dans une machine non · détruire non</li><li>staging : tout auto sauf détruire, demander</li><li>account : créer une app demander 5/j</li></ul></dd>
+<dt>Rôle</dt><dd>« Maintenir la prod » : prod + staging</dd>
+<dt>Une demande</dt><dd>créer l'app <code>foo</code>, qu'aucune règle n'attrape : l'agent est prévenu qu'il perdra la main et confirme lui-même</dd>
+<dt>Tension</dt><dd>L'agent crée <code>foo</code>, que rien n'attrape : elle tombe dans « no label » et l'agent ne peut même pas déployer ce qu'il vient de créer.</dd>
+<dt>Réponse</dt><dd>Tranché (Q8) : la création n'est faite que si le nom tombe dans un label que la mission tient (<code>api-staging</code> passe et naît dans staging). Sinon (label non tenu ou « no label »), l'agent confirme lui-même, prévenu qu'il perdra la main. L'app qui héberge la passerelle n'est jamais rangée.</dd>
+</dl></article><article class="card">
+<header><h3>Cloudflare DNS</h3><span class="pill ok">tient</span></header>
+<p class="res">une zone</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>domaine</code> (nom de la zone)</dd>
+<dt>Préréglage</dt><dd>« Par préfixe » : <code>staging.*</code> OU <code>*.dev</code> → dev ; <code>*</code> → prod</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>vaubaan.com</code> OU <code>vaubaan.app</code> → prod · futures : jamais</li><li>2 · <code>*.dev</code> → dev · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>lister les zones</dd>
+<dt>Droits par label</dt><dd><ul><li>prod : lire auto · écrire un enregistrement demander 20/j · enregistrement critique demander · DNSSEC, supprimer la zone non</li><li>dev : tout auto sauf supprimer la zone</li></ul></dd>
+<dt>Rôle</dt><dd>« Maintenir le DNS du site »</dd>
+<dt>Une demande</dt><dd>un import d'enregistrements, pour un seul appel</dd>
+<dt>Tension</dt><dd>On ne peut pas séparer les enregistrements d'une même zone (un TXT de validation et l'apex).</dd>
+<dt>Réponse</dt><dd>Le catalogue sépare déjà enregistrement ordinaire et critique ; c'est une différence d'action, pas de ressource.</dd>
+</dl></article><article class="card">
+<header><h3>Supabase</h3><span class="pill rule">tient avec cette règle</span></header>
+<p class="res">un projet ; une branche preview est un projet de type preview. Champs de règle : <code>nom</code> et <code>type</code> (principal ou preview)</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>nom</code> · <code>type</code> (principal ou preview)</dd>
+<dt>Préréglage</dt><dd>« Prod et previews » : <code>nom</code> = projet de prod → prod ; <code>type</code> = preview → preview ; <code>nom</code> <code>*</code> → dev</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>nom</code> = <code>vaubaan-prod</code> → prod · futures : jamais</li><li>2 · <code>type</code> = <code>preview</code> → preview · futures : auto</li><li>3 · <code>nom</code> <code>*</code> → dev · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>lister les projets (la liste traverse les labels)</dd>
+<dt>Droits par label</dt><dd><ul><li>prod : lire auto · migration demander 10/j · politiques demander · supprimer une branche non</li><li>preview : tout auto, supprimer et réinitialiser la branche compris</li><li>dev : changer le schéma et les données auto · fonctions auto</li></ul></dd>
+<dt>Rôle</dt><dd>« Développer des features » : preview + dev</dd>
+<dt>Une demande</dt><dd>ranger une nouvelle branche preview : entre seule par la règle 2</dd>
+<dt>Tension</dt><dd>Une branche preview porte le nom de sa branche git, imprévisible : une règle sur le nom seul ne la distingue pas des autres projets hors prod.</dd>
+<dt>Réponse</dt><dd>Tranché (Q2) : le plugin déclare un deuxième champ de règle, <code>type</code>, et la règle 2 range toutes les previews quel que soit leur nom.</dd>
+</dl></article><article class="card">
+<header><h3>Gmail</h3><span class="pill rule">tient avec cette règle</span></header>
+<p class="res">la boîte, une seule par account</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>boîte</code> (adresse)</dd>
+<dt>Préréglage</dt><dd>« La boîte » : <code>*</code> → boîte, avec les labels de correspondants interne et automatique</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>*</code> → boîte · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>rien : tout porte sur la boîte</dd>
+<dt>Droits par label</dt><dd><ul><li>boîte : lire auto · lire[interne] auto · brouillon[partenaires] auto · envoyer[interne] auto 50/j · envoyer[partenaires] demander 10/j · envoyer[non labellisé] non</li></ul></dd>
+<dt>Rôle</dt><dd>« Préparer les comptes rendus clients »</dd>
+<dt>Une demande</dt><dd>un envoi à une adresse non labellisée, pour un seul appel</dd>
+<dt>Tension</dt><dd>Le tri en labels est vide : toute la finesse est dans les correspondants, qui se chevauchent (une adresse dans deux labels). Et un outil qui ne nomme pas la boîte irait dans « account ».</dd>
+<dt>Réponse</dt><dd>Les correspondants restent des qualificatifs, chevauchement permis : un appel à deux labels de correspondants doit être accepté pour chacun. Un account à ressource unique range ses appels sans cible dans le label de cette ressource (Q7).</dd>
+</dl></article><article class="card">
+<header><h3>Google Agenda</h3><span class="pill rule">tient avec cette règle</span></header>
+<p class="res">un agenda</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>agenda</code> (nom) · <code>principal</code> (oui ou non)</dd>
+<dt>Préréglage</dt><dd>« Principal et partagés » : l'agenda principal → perso ; <code>*</code> → partagés</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>Perso*</code> → privé · futures : jamais</li><li>2 · <code>Équipe*</code> → équipe · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>proposer un créneau (disponibilités sur tous les agendas), liste des agendas</dd>
+<dt>Droits par label</dt><dd><ul><li>équipe : lire auto · créer auto · déplacer, supprimer demander · inviter en interne demander · inviter à l'extérieur non</li></ul></dd>
+<dt>Rôle</dt><dd>« Organiser les réunions d'équipe »</dd>
+<dt>Une demande</dt><dd>le label privé en plus</dd>
+<dt>Tension</dt><dd>Proposer un créneau lit les disponibilités de tous les agendas, privé compris.</dd>
+<dt>Réponse</dt><dd>Dans « account », ouvert à la main : il ne lit que libre ou occupé, pas les événements.</dd>
+</dl></article><article class="card">
+<header><h3>CalDAV</h3><span class="pill rule">tient avec cette règle</span></header>
+<p class="res">un agenda</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>agenda</code> (nom)</dd>
+<dt>Préréglage</dt><dd>« Un label par agenda » : chaque agenda découvert → son label</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>Travail*</code> → travail · futures : auto</li><li>2 · <code>*</code> ET NON <code>Famille</code> → autres · futures : jamais</li></ul></dd>
+<dt>« account »</dt><dd>lister les agendas (une tranche par agenda tenu : la liste traverse les labels)</dd>
+<dt>Droits par label</dt><dd><ul><li>travail : lire auto · créer auto · changer demander · supprimer non · invités internes demander</li></ul></dd>
+<dt>Rôle</dt><dd>« Tenir mon agenda de travail »</dd>
+<dt>Une demande</dt><dd>une suppression d'événement, pour un seul appel</dd>
+<dt>Tension</dt><dd>La liste des agendas traverse les labels.</dd>
+<dt>Réponse</dt><dd>Elle va dans « account ».</dd>
+</dl></article><article class="card">
+<header><h3>Notion</h3><span class="pill rule">tient avec cette règle</span></header>
+<p class="res">un espace d'équipe ou Privé (filtré, pas prouvé)</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>espace</code> (nom)</dd>
+<dt>Préréglage</dt><dd>« Privé à part » : <code>Privé</code> → privé ; <code>*</code> → équipe</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>Finance*</code> → finances · futures : jamais</li><li>2 · <code>*</code> ET NON <code>Privé</code> → équipe · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>lister les espaces (traverse les labels)</dd>
+<dt>Droits par label</dt><dd><ul><li>équipe : lire auto · créer une page auto · modifier une page demander 50/j · mettre à la corbeille demander</li><li>finances : lire auto seulement</li></ul></dd>
+<dt>Rôle</dt><dd>« Rédiger la doc produit hors finances » : équipe seul</dd>
+<dt>Une demande</dt><dd>le label finances en plus</dd>
+<dt>Tension</dt><dd>Déplacer une page d'un espace à l'autre touche deux labels ; une page déplacée peut être jugée sur l'ancien espace un moment (limite connue A49).</dd>
+<dt>Réponse</dt><dd>Règle des appels multi-labels (Q1) ; la limite A49 reste écrite.</dd>
+</dl></article><article class="card">
+<header><h3>Asana</h3><span class="pill rule">tient avec cette règle</span></header>
+<p class="res">un projet</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>projet</code> (nom)</dd>
+<dt>Préréglage</dt><dd>« Un label par projet » : chaque projet découvert → son label</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>Client-*</code> → clients · futures : sur accord</li><li>2 · <code>*</code> → interne · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>lister les projets (traverse les labels)</dd>
+<dt>Droits par label</dt><dd><ul><li>interne : lire, créer, modifier auto · réécrire demander · supprimer demander</li><li>clients : lire auto · commenter auto</li></ul></dd>
+<dt>Rôle</dt><dd>« Tenir le backlog interne »</dd>
+<dt>Une demande</dt><dd>ranger le projet créé <code>Client-Acme</code></dd>
+<dt>Tension</dt><dd>Une tâche peut vivre dans deux projets à la fois (multi-projets) : un appel touche deux labels.</dd>
+<dt>Réponse</dt><dd>Règle des appels multi-labels (Q1).</dd>
+</dl></article><article class="card">
+<header><h3>Miro</h3><span class="pill rule">tient avec cette règle</span></header>
+<p class="res">un tableau</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>tableau</code> (nom)</dd>
+<dt>Préréglage</dt><dd>« Tous les tableaux » : <code>*</code> → tableaux</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>Atelier-*</code> → ateliers · futures : auto</li><li>2 · <code>*</code> → interne · futures : jamais</li></ul></dd>
+<dt>« account »</dt><dd>créer un tableau, lister les tableaux, guides de format (documentation statique)</dd>
+<dt>Droits par label</dt><dd><ul><li>ateliers : lire auto · dessiner auto · création en masse demander · partager un tableau non</li></ul></dd>
+<dt>Rôle</dt><dd>« Animer les ateliers »</dd>
+<dt>Une demande</dt><dd>ranger le tableau créé <code>Atelier client X</code> : entre seul</dd>
+<dt>Tension</dt><dd>Miro a un outil qui renvoie sa documentation (comment formater un tableau) : il ne lit ni ne change rien de vos tableaux. Comme il ne vise aucun tableau, il tombe dans « account », fermé par défaut : l'agent ne peut pas lire la doc tant qu'un owner n'ouvre pas « account ».</dd>
+<dt>Réponse</dt><dd>Tranché (Q3) : ces outils vont dans un label intégré « open », permis à toute mission qui tient un label de l'account ; « account » reste fermé.</dd>
+</dl></article><article class="card">
+<header><h3>Vaubaan</h3><span class="pill ok">tient</span></header>
+<p class="res">le compte Vaubaan de la personne, un seul, jamais partagé</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>compte</code></dd>
+<dt>Préréglage</dt><dd>« Gestion » : <code>*</code> → gestion</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>*</code> → gestion · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>rien : un account à ressource unique (Q7)</dd>
+<dt>Droits par label</dt><dd><ul><li>gestion : lire auto · préparer et modifier des missions auto 20/j · remplacer une clé demander · arrêter demander · connecter un account demander</li></ul></dd>
+<dt>Rôle</dt><dd>« Préparer mes missions » (agent de plateforme)</dd>
+<dt>Une demande</dt><dd>une connexion d'account, pour un seul appel</dd>
+<dt>Tension</dt><dd>Les missions que l'agent prépare ne sont pas des ressources : un label ne peut pas dire « seulement des missions GitHub ». Son seul validateur est la personne.</dd>
+<dt>Réponse</dt><dd>Les missions émises restent dans les accounts que la personne possède ; c'est la limite voulue.</dd>
+</dl></article><article class="card">
+<header><h3>Brevo</h3><span class="pill rule">tient avec cette règle</span></header>
+<p class="res">deux niveaux : un domaine d'envoi et une liste de contacts</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>nom</code> · <code>niveau</code> (domaine ou liste)</dd>
+<dt>Préréglage</dt><dd>« Envoi et listes » : chaque domaine → transactionnel ; chaque liste → marketing</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · listes <code>newsletter-*</code> → marketing · futures : auto</li><li>2 · domaine <code>mail.example.com</code> → transactionnel · futures : jamais</li></ul></dd>
+<dt>« account »</dt><dd>lister domaines et listes, campagnes et modèles de toutes listes, événements d'envoi, créer un contact sans liste</dd>
+<dt>Droits par label</dt><dd><ul><li>transactionnel : envoi interne auto 500/j · envoi externe demander · envoi en masse non</li><li>marketing : contacts auto 1 000/j · brouillon de campagne auto · envoyer une campagne demander 2/j</li></ul></dd>
+<dt>Rôle</dt><dd>« Envoyer la newsletter »</dd>
+<dt>Une demande</dt><dd>une hausse de quota d'envoi (claim)</dd>
+<dt>Tension</dt><dd>Une campagne vise une liste et part d'un domaine : deux niveaux, peut-être deux labels. Une règle sur un nom doit savoir s'il s'agit d'un domaine ou d'une liste.</dd>
+<dt>Réponse</dt><dd>Chaque règle vise un niveau ; un label peut tenir des ressources des deux. Appels multi-labels : Q1 (Q6).</dd>
+</dl></article><article class="card">
+<header><h3>Resend</h3><span class="pill rule">tient avec cette règle</span></header>
+<p class="res">deux niveaux : un domaine et un segment</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>nom</code> · <code>niveau</code> (domaine ou segment)</dd>
+<dt>Préréglage</dt><dd>« Envoi et segments » : chaque domaine → transactionnel ; chaque segment → diffusion</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · segments <code>clients-*</code> → clients · futures : auto</li><li>2 · domaine <code>notify.example.com</code> → transactionnel · futures : jamais</li></ul></dd>
+<dt>« account »</dt><dd>lister domaines et segments, créer un domaine ou un segment, diffusions de tous segments, et surtout les contacts et e-mails, qui ne sont sous aucun niveau</dd>
+<dt>Droits par label</dt><dd><ul><li>transactionnel : envoi interne auto · externe demander</li><li>clients : brouillon de diffusion auto · envoyer demander</li><li>account : lire un contact auto · modifier, supprimer un contact demander</li></ul></dd>
+<dt>Rôle</dt><dd>« Relancer les clients »</dd>
+<dt>Une demande</dt><dd>un envoi de diffusion, pour un seul appel</dd>
+<dt>Tension</dt><dd>Chez Resend, un contact n'appartient à aucun domaine ni segment : il y a une seule base de contacts pour tout le compte, et un contact peut être dans plusieurs segments ou dans aucun. Modifier ou supprimer un contact n'a donc pas de ressource à ranger.</dd>
+<dt>Réponse</dt><dd>Tranché (Q4) : ce qui touche l'appartenance à un segment (lister ses membres, ajouter ou retirer un contact) vise déjà le segment et suit son label. Lire, modifier ou supprimer la fiche d'un contact reste dans « account » : c'est une seule table de données personnelles, et supprimer un contact le retire de tous les segments. Ranger les contacts par segment demanderait de lire leurs appartenances à chaque appel, et un contact dans deux segments toucherait deux labels.</dd>
+</dl></article><article class="card">
+<header><h3>Outlook</h3><span class="pill rule">tient avec cette règle</span></header>
+<p class="res">la boîte, une seule ; l'agenda est un autre niveau, hors du grant</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>boîte</code> (adresse)</dd>
+<dt>Préréglage</dt><dd>« La boîte » : <code>*</code> → boîte</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>*</code> → boîte · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>les 8 outils d'agenda (lister, lire, créer, répondre…) et proposer un créneau</dd>
+<dt>Droits par label</dt><dd><ul><li>boîte : lire auto · brouillon auto · envoyer interne demander · externe non</li><li>account : agenda lire auto · créer auto · inviter à l'extérieur non</li></ul></dd>
+<dt>Rôle</dt><dd>« Préparer mes réponses clients »</dd>
+<dt>Une demande</dt><dd>un envoi externe, pour un seul appel</dd>
+<dt>Tension</dt><dd>L'agenda n'est pas une ressource : tout l'agenda vit dans « account ».</dd>
+<dt>Réponse</dt><dd>Tranché (Q4) : le plugin déclare déjà l'agenda comme niveau, et ses appels visent déjà un agenda précis ; il suffit de l'ajouter au grant et à la découverte, et les règles rangent les agendas comme chez Google Agenda (petit changement de plugin).</dd>
+</dl></article><article class="card">
+<header><h3>GitHub (organisation)</h3><span class="pill rule">tient avec cette règle</span></header>
+<p class="res">deux niveaux : un secret ou une variable d'organisation, par nom</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>nom</code> · <code>niveau</code> (secret ou variable)</dd>
+<dt>Préréglage</dt><dd>« Secrets et variables » : secrets <code>*</code> → secrets ; variables <code>*</code> → variables</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · secrets <code>PROD_*</code> → secrets-prod · futures : sur accord</li><li>2 · <code>*</code> → ci · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>lister les secrets, lister les variables</dd>
+<dt>Droits par label</dt><dd><ul><li>secrets-prod : écrire demander · supprimer non · portée large non</li><li>ci : écrire auto 20/j · portée nommée demander</li></ul></dd>
+<dt>Rôle</dt><dd>« Faire tourner les clés de CI »</dd>
+<dt>Une demande</dt><dd>élargir la portée d'un secret, pour un seul appel</dd>
+<dt>Tension</dt><dd>Secrets et variables sont deux niveaux : une règle sur <code>PROD_*</code> vise lequel ?</dd>
+<dt>Réponse</dt><dd>Chaque règle vise un niveau (Q6).</dd>
+</dl></article><article class="card">
+<header><h3>GitHub Projects</h3><span class="pill ok">tient</span></header>
+<p class="res">un projet (tableau)</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>projet</code> (titre)</dd>
+<dt>Préréglage</dt><dd>« Tous les tableaux » : <code>*</code> → tableaux</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>Roadmap*</code> → roadmap · futures : jamais</li><li>2 · <code>*</code> → équipe · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>rien</dd>
+<dt>Droits par label</dt><dd><ul><li>équipe : lire, ajouter, modifier auto · retirer un élément demander · forme du tableau auto</li><li>roadmap : lire auto</li></ul></dd>
+<dt>Rôle</dt><dd>« Trier le backlog »</dd>
+<dt>Une demande</dt><dd>le label roadmap en plus</dd>
+<dt>Tension</dt><dd>Un élément est une issue d'un dépôt servi par un autre account.</dd>
+<dt>Réponse</dt><dd>Chaque account juge sa part ; rien ne fuit.</dd>
+</dl></article><article class="card">
+<header><h3>Google Drive</h3><span class="pill ok">tient</span></header>
+<p class="res">un drive (partagé ou d'une personne)</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>drive</code> (nom) · <code>partagé</code> (oui ou non)</dd>
+<dt>Préréglage</dt><dd>« Mon drive et les partagés » : mon drive → perso ; <code>*</code> → partagés</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>Finance*</code> → finances · futures : jamais</li><li>2 · <code>*</code> → équipe · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>rien</dd>
+<dt>Droits par label</dt><dd><ul><li>équipe : lire auto · créer un dossier auto · déposer un fichier demander 50/j</li><li>finances : lire auto</li></ul></dd>
+<dt>Rôle</dt><dd>« Préparer les présentations hors finances »</dd>
+<dt>Une demande</dt><dd>le label finances en plus</dd>
+<dt>Tension</dt><dd>Un dossier est prouvé par ses parents : il ne quitte pas son drive.</dd>
+<dt>Réponse</dt><dd>Une ressource, un label.</dd>
+</dl></article><article class="card">
+<header><h3>OneDrive</h3><span class="pill ok">tient</span></header>
+<p class="res">un drive</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>drive</code> (propriétaire)</dd>
+<dt>Préréglage</dt><dd>« Un label par drive » : chaque drive → son label</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>*@contoso.com</code> → équipe · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>rien</dd>
+<dt>Droits par label</dt><dd><ul><li>équipe : lire auto · déposer demander</li></ul></dd>
+<dt>Rôle</dt><dd>« Préparer les présentations »</dd>
+<dt>Une demande</dt><dd>un dépôt, pour un seul appel</dd>
+<dt>Tension</dt><dd>Comme Drive.</dd>
+<dt>Réponse</dt><dd>Une ressource, un label.</dd>
+</dl></article><article class="card">
+<header><h3>Meta Ads</h3><span class="pill ok">tient</span></header>
+<p class="res">un compte publicitaire</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>compte</code> (nom)</dd>
+<dt>Préréglage</dt><dd>« Un label par compte » : chaque compte publicitaire → son label</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>Client-A*</code> → client-a · futures : sur accord</li></ul></dd>
+<dt>« account »</dt><dd>lister les comptes publicitaires</dd>
+<dt>Droits par label</dt><dd><ul><li>client-a : lire auto · mettre en pause auto · changer un budget demander 10/j · activer demander</li></ul></dd>
+<dt>Rôle</dt><dd>« Optimiser les campagnes du client A »</dd>
+<dt>Une demande</dt><dd>une hausse de quota de pauses (claim)</dd>
+<dt>Tension</dt><dd>Un quota compte des appels, pas des euros : un budget passé de 10 à 10 000 compte pour un.</dd>
+<dt>Réponse</dt><dd>Limite connue ; d'où « demander d'abord » sur les budgets.</dd>
+</dl></article><article class="card">
+<header><h3>Mux</h3><span class="pill ok">tient</span></header>
+<p class="res">un environnement Mux (Production, Development)</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>environnement</code> (nom)</dd>
+<dt>Préréglage</dt><dd>« Par environnement » : <code>Production</code> → prod ; <code>*</code> → dev</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>Production</code> → prod · futures : jamais</li><li>2 · <code>*</code> → dev · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>rien</dd>
+<dt>Droits par label</dt><dd><ul><li>prod : lire auto · publier un asset auto · lecture publique demander · supprimer non</li><li>dev : tout auto</li></ul></dd>
+<dt>Rôle</dt><dd>« Publier les vidéos du site »</dd>
+<dt>Une demande</dt><dd>une suppression, pour un seul appel</dd>
+<dt>Tension</dt><dd>Ici l'environnement est une ressource, donc un label : cohérent.</dd>
+<dt>Réponse</dt><dd>—</dd>
+</dl></article><article class="card">
+<header><h3>PostHog</h3><span class="pill ok">tient</span></header>
+<p class="res">un projet</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>projet</code> (nom)</dd>
+<dt>Préréglage</dt><dd>« Par suffixe » : <code>*-prod</code> OU <code>*production*</code> → prod ; <code>*</code> → dev</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>*-prod</code> → prod · futures : jamais</li><li>2 · <code>*-staging</code> → staging · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>rien</dd>
+<dt>Droits par label</dt><dd><ul><li>prod : lire auto · requêtes d'événements auto · flags demander 10/j</li><li>staging : tout auto</li></ul></dd>
+<dt>Rôle</dt><dd>« Piloter les feature flags »</dd>
+<dt>Une demande</dt><dd>un flag prod, pour un seul appel</dd>
+<dt>Tension</dt><dd>—</dd>
+<dt>Réponse</dt><dd>—</dd>
+</dl></article><article class="card">
+<header><h3>Railway</h3><span class="pill rule">tient avec cette règle</span></header>
+<p class="res">un environnement d'un projet (production, staging) : le grant descend d'un niveau</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>projet</code> (nom) · <code>environnement</code> (nom)</dd>
+<dt>Préréglage</dt><dd>« Par environnement » : <code>environnement</code> = <code>production</code> → prod ; <code>*</code> → dev</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>environnement</code> = <code>production</code> → prod · futures : jamais</li><li>2 · <code>*</code> → dev · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>whoami, lister et créer des projets ; l'agent Railway touche l'account et un projet</dd>
+<dt>Droits par label</dt><dd><ul><li>prod : observer auto · déployer demander 10/j · remplacer toutes les variables non</li><li>dev : tout auto</li></ul></dd>
+<dt>Rôle</dt><dd>« Maintenir la prod »</dd>
+<dt>Une demande</dt><dd>un déploiement prod, pour un seul appel</dd>
+<dt>Tension</dt><dd>Production et staging vivent dans un même projet, mais le plugin ne les déclare pas comme qualificatif : impossible de dire « staging auto, production demander » dans un projet.</dd>
+<dt>Réponse</dt><dd>Tranché (Q5) : le plugin range l'environnement, pas le projet, et déclare le champ <code>environnement</code> ; « staging auto, production demander » devient deux labels dans le même projet. Changement de plugin.</dd>
+</dl></article><article class="card">
+<header><h3>SSH</h3><span class="pill ok">tient</span></header>
+<p class="res">un hôte</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>hôte</code> (nom)</dd>
+<dt>Préréglage</dt><dd>« Par préfixe » : <code>prod-*</code> → prod ; <code>*</code> → dev</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>prod-*</code> → prod · futures : jamais</li><li>2 · <code>*</code> → dev · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>rien</dd>
+<dt>Droits par label</dt><dd><ul><li>prod : commandes de lecture auto · écriture demander 10/j · sudo non</li><li>dev : tout auto sauf destructif, demander</li></ul></dd>
+<dt>Rôle</dt><dd>« Astreinte prod »</dd>
+<dt>Une demande</dt><dd>une commande sudo, pour un seul appel</dd>
+<dt>Tension</dt><dd>Une commande se classe en échouant fermé ; un hôte, un label.</dd>
+<dt>Réponse</dt><dd>—</dd>
+</dl></article><article class="card">
+<header><h3>Upstash Redis</h3><span class="pill rule">tient avec cette règle</span></header>
+<p class="res">une base</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>base</code> (nom)</dd>
+<dt>Préréglage</dt><dd>« Par suffixe » : <code>*-prod</code> → prod ; <code>*</code> → dev</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>*-prod</code> → prod · futures : jamais</li><li>2 · <code>*</code> → dev · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>lister les bases, créer une base</dd>
+<dt>Droits par label</dt><dd><ul><li>prod : lire auto · écrire auto 1 000/j · supprimer des clés demander · vider la base non</li><li>account : créer une base demander 2/j</li></ul></dd>
+<dt>Rôle</dt><dd>« Maintenir le cache »</dd>
+<dt>Une demande</dt><dd>ranger la base créée <code>cache-dev</code> : entre seule</dd>
+<dt>Tension</dt><dd>Création : comme Fly.</dd>
+<dt>Réponse</dt><dd>Tranché (Q8) : une base n'est créée que si son nom tombe dans un label de la mission ; sinon, l'agent confirme, prévenu qu'il perdra la main.</dd>
+</dl></article><article class="card">
+<header><h3>Axonaut</h3><span class="pill ok">tient</span></header>
+<p class="res">le compte de l'entreprise, un seul</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>compte</code></dd>
+<dt>Préréglage</dt><dd>« Le compte » : <code>*</code> → crm</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>*</code> → crm · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>rien : un account à ressource unique (Q7)</dd>
+<dt>Droits par label</dt><dd><ul><li>crm : lire auto · écrire au CRM auto · devis auto · facturer demander · supprimer non</li></ul></dd>
+<dt>Rôle</dt><dd>« Tenir le CRM à jour »</dd>
+<dt>Une demande</dt><dd>une facture, pour un seul appel</dd>
+<dt>Tension</dt><dd>On ne peut séparer ni clients ni équipes : une seule ressource.</dd>
+<dt>Réponse</dt><dd>La finesse est dans les actions ; sinon, un autre compte.</dd>
+</dl></article><article class="card">
+<header><h3>Context7</h3><span class="pill ok">tient</span></header>
+<p class="res">un index de documentation</p>
+<dl>
+<dt>Champs de règle</dt><dd><code>index</code> (nom)</dd>
+<dt>Préréglage</dt><dd>« Tout » : <code>*</code> → docs</dd>
+<dt>Règles, dans l'ordre</dt><dd><ul><li>1 · <code>*</code> → docs · futures : auto</li></ul></dd>
+<dt>« account »</dt><dd>rien</dd>
+<dt>Droits par label</dt><dd><ul><li>docs : interroger auto 5 000/j</li></ul></dd>
+<dt>Rôle</dt><dd>tout rôle de développement</dd>
+<dt>Une demande</dt><dd>une hausse de quota (claim)</dd>
+<dt>Tension</dt><dd>—</dd>
+<dt>Réponse</dt><dd>—</dd>
+</dl></article></div>
+</div></section>
+<section class="band" style="padding-top:0"><div class="wrap">
+<p class="note">Validé par l'operator le 2026-12-13. Les noms de ressources, de labels et les quotas sont des exemples ; un préréglage n'écrit que des règles et des labels, jamais de droits ; « demander » veut dire « demander d'abord » à un validateur de l'account. Les outils sans cible viennent d'un passage des classifieurs réels sur leurs exemples de test.</p>
+</div></section>
+</body></html>

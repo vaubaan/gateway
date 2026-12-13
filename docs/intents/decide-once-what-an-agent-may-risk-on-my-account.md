@@ -1,0 +1,161 @@
+---
+title: Decide once what an agent may risk on my account
+status: proposed
+actors: [developer, team-lead, consultant, teammate]
+spec: ../spec/vaubaan-gateway.md
+last_reviewed: 2026-12-13
+---
+
+# Decide once what an agent may risk on my account
+
+As a person who holds accounts, I want to sort what an account holds into labels and say once, for
+each label, what an agent may do there and how often, so that every mission only chooses which
+labels it reaches, as a long-lived role, and no mission is trusted more than the label allows.
+
+## Sort what my account holds into labels
+
+status: proposed
+requires: account, resource, label, rule
+relieves: a-mission-on-production-i-know-nothing-about
+acceptance:
+
+- The account page opens on the ordered rule list, before labels and rights; the order is shown and a rule is moved by dragging it.
+- Each rule shows, live, how many resources it catches; "no label" shows its count prominently, with a way to write the rule that catches them.
+- The account's rules are an ordered list; the first rule whose conditions match a resource's name puts it in that rule's label, and later rules are ignored for it.
+- A condition tests one field the plugin declares, with a glob: the name field always (its word in the service: name, path, domain…), plus the typed fields the plugin offers, such as a Supabase project's `type`; the editor lists only these fields, and `type` = `preview` catches every preview branch whatever its name.
+- Each rule has one operator, AND or OR, over its conditions, and any condition may be negated with `!`: `feat/*` AND `!feat/legacy` catches `feat/billing` and not `feat/legacy`. The editor offers no parentheses; a resource ticked by hand is saved as an exact-name rule.
+- The editor reads each rule back as a sentence ("branches matching feat/* and not feat/legacy") before saving.
+- Each resource shows the rule that caught it, and a rule that catches nothing because earlier rules take all it matches is flagged as shadowed.
+- Moving a rule up or down changes the label of the resources it then catches from the next call, and the editor shows which resources move before saving.
+- On a GitHub account, one repository, the labels sort its branches; a pull request from `feat/x` into `main` needs the rights of "account" and of the labels of both branches.
+- On an account with a single resource (a Gmail mailbox), a call naming nothing goes to that resource's label, and "account" is not shown.
+- A resource no rule reaches is shown in "no label", and every call on it is refused, reads included.
+- A freshly connected account shows every resource in "no label" and allows no call until a label exists.
+- Creating a resource, the lists that span several labels and, on GitHub, the repository-wide tools (pull requests, issues, CI, releases) are in the built-in "account" label, closed until an owner opens it.
+- The tools the plugin's catalog marks as touching no data of the account (Miro's format guide, the list of regions, "who am I") are in the built-in "open" label, which every mission holding a label of the account holds; a calendar's free/busy, or any tool revealing account data, is never in it, and "account" stays closed.
+- On a service whose grant has two levels (Brevo, Resend, GitHub organisation), the rule editor offers the `niveau` field, so `niveau` = list AND `newsletter-*` catches lists only, and one label may hold domains and lists.
+
+## Start from a preset the plugin offers
+
+status: proposed
+requires: account, plugin, rule, label
+relieves: a-mission-on-production-i-know-nothing-about
+acceptance:
+
+- Connecting an account offers its plugin's presets by name (GitHub: "main and release/* → prod, everything else → dev"), and none ticked by default.
+- Picking a preset shows the rules it writes, in order, the labels it creates and the resources each label would catch, before anything is saved.
+- After saving, the rules and labels are ordinary ones: every rule can be edited, moved or deleted, and the account remembers no link to the preset.
+- The labels a preset creates grant nothing until an owner opens rights on them; a call on them is refused like a call on a label with no rights.
+
+## Choose what becomes of a resource a rule will match later
+
+status: proposed
+requires: rule, resource, label, request
+acceptance:
+
+- Each rule offers three choices for resources it matches later: auto, never, ask a validator.
+- Under auto, a branch the agent creates is in the label as soon as the creating call returns; under never, it stays in "no label" and its calls are refused, naming the rule.
+- Under ask, a validator gets a request "put staging-api in staging?"; until a yes, the resource is in "no label".
+
+## Create a resource where the rules place it
+
+status: proposed
+requires: rule, resource, label, request
+relieves: an-agent-that-keeps-hitting-walls
+acceptance:
+
+- Before a creating call, the gateway runs the requested name through the rules; `api-staging`, caught by `*-staging` → staging, a label the mission holds, is created and reached at once with staging's rights.
+- A name that lands in a label the mission does not hold, or in "no label" (`foo`), first gets a warning that the mission will lose reach of it once created; no validator is asked, and resending the same call with the explicit confirmation flag creates it.
+- The next call on `foo` is refused as outside the mission, with the hint to ask for its label or to propose a rule.
+- The warning reminds the agent it may propose a rule change that includes the name (`foo` → staging, or a widened pattern); it is optional, and a validator sees it read as a sentence with the resources it would move before accepting, editing or refusing.
+- The creating action stays subject to the rights and quota of the label it falls under ("account" when it names no resource): a creation that label refuses or that its quota has exhausted is refused, confirmed or not.
+- No sandbox or welcome label exists; a resource whose name the service picks is placed by the rules once created.
+
+## Say what an agent may do on each label
+
+status: proposed
+requires: label, gate, quota
+relieves: interrupted-all-the-time-or-not-when-it-mattered
+delivers: stopped-at-the-right-place
+acceptance:
+
+- Each label lists the actions of the service, each off, auto or ask first, with a quota and its period.
+- Where the service says more than the resource, an action is set per qualifier inside the label: a service label (Vercel's environment, Stripe's mode, Supabase's preview), a Gmail correspondent label.
+- A call naming resources of several labels (a pull request from dev into prod) passes only if each label accepts its action; the strictest gate applies, and the call counts against the quota of each label.
+- Any owner edits a label; the change applies from the next call to every mission that holds it, and the audit holds before and after and the missions it reached.
+
+## Choose who answers the requests on my account
+
+status: proposed
+requires: account, owner, request
+relieves: stuck-when-the-creator-is-away
+acceptance:
+
+- By default every owner of the account, the people it is shared with included, receives and may answer its requests; the first yes or no settles a request.
+- Owners may narrow the validators to some of them (the payment expert for the Stripe account); the others keep their rights and stop receiving that account's requests.
+- A request reaches only the validators of the account it touches, and the audit names who answered.
+- A validator is always an owner of the account: the form offers no one else.
+
+## Write a mission as a role by picking accounts and labels
+
+status: proposed
+requires: account, label, mission, mission-token
+delivers: each-mission-gets-less
+acceptance:
+
+- The mission form picks accounts, then labels within each (all by default); it shows no action, gate or quota to set.
+- «Build new features outside finance» is written by not adding the payment account, or by unticking its `finance` label; the mission page reads the role back as its accounts and labels.
+- A mission has no end by default; "Set an end" is there for a truly one-off role.
+- Each member and each named holder of the mission keeps a token of their own, and each token may be given its own expiry, replaced or revoked without changing the mission; the mission page lists each token's expiry.
+- A draft carrying a gate, a trust level or a quota, from the form or from `vaubaan__issue_mission`, is refused by the server.
+
+## Keep my mission's count against the label's quotas
+
+status: proposed
+requires: mission, quota, claim
+acceptance:
+
+- Two missions on one label each count their own calls against the label's quota.
+- A mission at its quota gets a claim; a validator gives a temporary raise for the current period or refuses, and the label's quota does not change.
+
+## Answer a request for one more label or account
+
+status: proposed
+requires: request, mission, label, account
+relieves: an-agent-that-keeps-hitting-walls
+acceptance:
+
+- A call refused because its resource is in a label, or an account, the mission does not hold carries a reference the agent can ask with; the request names the label or the account.
+- A validator of that account answers yes or no; a yes adds the label or the account with the label's rights, and nothing else changes.
+
+## Allow one action the label does not grant, for one call
+
+status: proposed
+requires: request, approval, label
+delivers: stopped-at-the-right-place
+acceptance:
+
+- A call refused because its label does not grant the action (a force push on prod) carries a reference; the agent asks with it and a reason, and a validator of the account sees the tool and its arguments in clear.
+- A yes gives a single-use approval bound to the mission, the tool and the arguments' fingerprint; the agent replays the same call and it runs once. The same call with one byte changed is refused again.
+- The label's rights are unchanged after the approval.
+
+## Read what the move to labels left open
+
+status: proposed
+requires: account, label, rule
+acceptance:
+
+- After the migration, each label carries the most permissive gate and the highest quota the missions holding it had, every existing rule takes auto, and GitHub's repository-wide tools are open in "account".
+- The owners of each account see a report listing what was left open: actions running freely that cannot be repaired or are costly to undo, open "account" labels, rules on auto, the fallback accepted; each line links to where it is tightened.
+
+## See the rights model drawn on one GitHub account
+
+status: proposed
+requires: account, resource, rule, label, mission
+relieves: a-mission-on-production-i-know-nothing-about
+acceptance:
+
+- The next version of the user docs explains the rights model with the GitHub example drawing kept in [docs/research/images/2026-12-13-labels-model-github.svg](../research/images/2026-12-13-labels-model-github.svg) (source [2026-12-13-labels-model.html](../research/2026-12-13-labels-model.html)): resources → ordered rules → disjoint labels with their rights → a mission picking labels.
+- The drawing shows "no label" granting nothing, the built-in "account" label closed by default, a shadowed rule, the live count per rule, and the four requests a validator answers.
+- Its words match the accepted vocabulary at the time it ships (label, rule, preset, rule field, validator, mission as a role); any difference with the drafts of 2026-12-13 is redrawn, not explained in a caption.
+- It is drawn in English for the docs, in light and dark, from the same source, and the French original stays in docs/research.

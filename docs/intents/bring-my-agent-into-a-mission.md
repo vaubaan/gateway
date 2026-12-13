@@ -97,3 +97,15 @@ acceptance:
 - A resource named by its id or by the name the service shows is accepted alike
 - Every argument a plugin requires to route a call is declared in that tool's input schema
 - A tool the service no longer exposes fails with a message that names the plugin as behind the service
+
+## Restrict a mission token to one device
+
+status: proposed
+requires: mission-token
+spec: ../spec/vaubaan-gateway-06-security.md
+acceptance:
+
+- When a token is made, its holder may bind it to one device; the mission page shows which of its tokens are bound
+- A bound token's device holds a private key that never leaves it and signs every call; a call with the bound token and no valid signature from that key is refused with a code of its own, and the audit records it
+- An agent whose client only sends a bearer token reaches the gateway through a local relay on the bound device (the desktop app or a Vaubaan command line) that adds the signature; the git remote of the mission works through the same relay
+- An unbound token works as today, and binding a token changes nothing in what its mission may do

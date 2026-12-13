@@ -281,6 +281,35 @@ acceptance:
 - A created campaign is always paused and touches `meta-ads.create-paused`.
 - An activation touches `meta-ads.activate`, not accepted at the Careful trust level.
 
+## Sort a service's resources where their stakes differ
+
+Spec: [risk model, the plugin contract](../spec/gateway-risk-model.md). Settled by the operator
+on 2026-12-13 with the labels model (ADR
+[each-label-carries-its-rights-a-mission-picks-labels](../decisions/each-label-carries-its-rights-a-mission-picks-labels.md)).
+
+### Put a Railway project's production in its own label
+
+status: proposed
+requires: account, resource, label, rule
+relieves: a-mission-on-production-i-know-nothing-about
+acceptance:
+
+- A Railway account's resources are the environments of its projects, not the projects: a project with production and staging shows two resources.
+- The rule editor offers the `environnement` field beside the name, and `environnement` = `production` catches the production environment of every project.
+- The plugin's preset writes `environnement` = `production` → prod, then `*` → dev; its labels start closed.
+- With prod on "demander d'abord" and dev on auto, a deploy to staging passes and a deploy to production in the same project waits for a validator.
+
+### Sort my Outlook calendars into labels
+
+status: proposed
+requires: account, resource, label, rule
+relieves: a-token-that-can-do-anything
+acceptance:
+
+- An Outlook account's resources are its mailbox and its calendars; each calendar is listed at connect and caught by the rules like a Google calendar.
+- A rule `Équipe*` → team on auto and the rest closed lets the agent create an event in "Équipe produit" and refuses one in "Perso".
+- Reading free/busy across calendars stays in "account", never in "open".
+
 ## Let my agent work on my TikTok
 
 Deferred by the owner (2026-12-01): TikTok has two APIs, the Marketing API (ads, TikTok for

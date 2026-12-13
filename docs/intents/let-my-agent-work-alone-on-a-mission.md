@@ -110,7 +110,7 @@ acceptance:
 status: proposed
 requires: mission-token
 relieves: an-agent-that-keeps-hitting-walls
-spec: ../spec/vaubaan-gateway-03-authority.md#32-the-budget
+spec: ../spec/vaubaan-gateway-03-authority.md#32-the-labels-rights-and-quotas
 acceptance:
 
 - A call the plugin declines before any request leaves for the service gives back the credit it took
@@ -132,7 +132,7 @@ status: proposed
 requires: mission-token
 creates: permission-request
 relieves: an-agent-that-keeps-hitting-walls
-spec: ../spec/vaubaan-gateway-03-authority.md#33-bis-editing-permissions-and-asking-for-a-missing-permission
+spec: ../spec/vaubaan-gateway-03-authority.md#33-bis-asking-for-more-a-label-an-account-one-call
 acceptance:
 
 - A call refused because the mission does not hold the label it reaches, or holds nothing on its account, carries a `refusal_id` and a hint that names the label or the account.
@@ -158,14 +158,14 @@ creates: approval
 anchors: apps/gateway/src/server/requests/approval.ts, apps/gateway/tests/integration/requests/approval.test.ts, apps/gateway/tests/integration/execution/approval-door.test.ts
 relieves: a-mail-sent-to-a-client-without-me
 delivers: stopped-at-the-right-place, the-client-mail-stopped-and-shown-before-it-leaves
-spec: ../spec/vaubaan-gateway-03-authority.md#35-requests-to-the-creator--the-approval
+spec: ../spec/vaubaan-gateway-03-authority.md#35-requests-to-the-validators--the-approval
 
 ### Read a call whose argument is a whole file before I approve it
 
 status: implemented
 requires: request
 anchors: apps/gateway/src/server/requests/masked-arguments.ts, apps/gateway/tests/unit/server/requests/masked-arguments.test.ts, apps/gateway/tests/integration/execution/github-releases.test.ts
-spec: ../spec/vaubaan-gateway-03-authority.md#35-requests-to-the-creator--the-approval
+spec: ../spec/vaubaan-gateway-03-authority.md#35-requests-to-the-validators--the-approval
 
 ### Reset or extend a limit my agent reached
 

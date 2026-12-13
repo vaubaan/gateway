@@ -11,149 +11,167 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
 
 ### 3.1 The chain
 
+> **Changed 2026-12-13 (accepted):** the account's labels carry the rights; a mission only
+> picks accounts and labels
+> ([each-label-carries-its-rights-a-mission-picks-labels](../decisions/each-label-carries-its-rights-a-mission-picks-labels.md)).
+
 ```
-Account owner              authority = the service's full risk catalog
-   │ share (the whole account)
+Account owners             sort the resources into labels by ordered rules,
+   │                       give each label its rights and quotas, name the validators
+   │ share (the whole account: the target becomes an owner)
    ▼
-Beneficiary (user or group)   authority = the same full risk catalog
-   │ issues a mission (accepted_risks A1 ⊆ the catalog)
+Owner (user or group)       may issue missions on the account
+   │ issues a mission (accounts, then labels within each)
    ▼
-Mission                       authority = A1, budget B1
+Mission (a long-lived role) reaches the labels it picked, with the labels' rights;
+   │                        keeps its own counters against the labels' quotas
    │ presented by every agent of the mission
    ▼
-Executor(s)                   same token, same budget, optional agent label
+Executor(s)                 one token per holder (each may expire), the mission's counters, optional agent label
 ```
 
-- **Monotonicity.** Authority narrows once, from the holder to the mission: a mission is a subset
-  of the account's catalog; exceeding it is refused at issuance with the explicit list of uncovered
-  `RiskId`s. A share passes the account on whole: it narrows nothing.
-- **Enumeration.** No mission says "everything". "Select all" and `everything-i-hold` record the
-  list resolved at the click or at issuance; a risk added to the risk catalog, or a widened authority, later
-  does not widen the mission.
-- **One share is enough.** Several shares on one account (direct and through groups) give the
-  same whole account as one.
-- **The owner needs no share** to issue missions on their account.
-- **Several accounts of one service in a mission**, each checked against the creator's authority
-  there, each with what it holds there and its budget. A call runs with **the account holding the
-  resource it names**, or the account the agent names (`vaubaan_account`, §4.1); a call that names
-  neither while two accounts of its service could serve it is refused `account-ambiguous` (§4.1),
-  never sent to one of them by default; so is a call naming resources of two of them.
-- **Labels and named items.** Within one account, a mission holds, at the levels of the plugin's
-  grant, labels, its unlabelled items (now and later), or items named one by one, and can give each
-  label or list different policies and budgets. A call that cannot be placed in one is judged by the strictest of its candidates (risk
-  model §4.7). Two labels a rule of the account keeps apart are never held together: a save that
-  mixes them is refused by the server with the picker's sentence; at each call, a mission whose
-  holdings now break a rule (an item relabelled since the mission was saved) is refused with the
-  rule's sentence, until its owner fixes the mission or the labels.
-- **Resource selection.** A call is matched, when it is made, against what the mission holds: an
-  item carrying a held label then, a new one included, an item carrying no user label when the
-  mission holds the unlabelled items, or an item it names. A call citing a
-  resource outside it is refused `resource-not-in-mission` before any risk is evaluated; an item
-  relabelled out of a held label is no longer reached, and nothing is written into the mission when
-  an item appears or is relabelled. **What a mission creates, it reaches**: a
-  resource it creates through the gateway with a declared creating tool joins its named items right
-  after that call, marked "created by this mission" and audited
-  ([created-resources-join-the-mission](../decisions/created-resources-join-the-mission.md)). One
-  first seen less than 15 minutes ago is not dropped by a discovery that does not list it yet.
-  Label-qualified risks are checked at issuance against the service labels what the mission holds
-  can carry.
+- **A mission is a long-lived role**, «Maintain production» or «Build new features outside
+  finance», written as the accounts and labels it picks ("outside finance": the payment account
+  not picked, or its `finance` label left out). It has no end unless its creator sets one; the
+  labels' quotas restart each period; its tokens, one per holder, may each expire, be replaced or be
+  revoked without touching it.
+- **The rights are the label's.** Each label of an account carries its authorization: per action
+  (a `RiskId` of the account's risk catalog, qualified where the catalog qualifies it), accepted or
+  not, gate `auto` or `approval`, a quota with its period and a rate limit (§3.2). A mission never
+  sets, widens or narrows them. Every mission holding a label reads the same rights, and an
+  owner's change to them applies from the next call to all of them.
+- **Ordered rules, disjoint labels.** An account's rules are an ordered list, like a firewall's:
+  the first rule whose conditions match a resource's name puts it in that rule's label, and later
+  rules are ignored for it, so no resource is in two labels. A rule is boolean: one operator, AND
+  or OR, over its conditions, each a glob on the name, any of them negated by `!` (`feat/*` AND
+  `!feat/legacy`); there are no parentheses, a harder case being two ordered rules. A resource
+  given by hand is an exact-name rule. Each resource shows the rule
+  that caught it, and a rule shadowed by earlier ones (it catches nothing) is flagged. Moving a
+  rule shows, before saving, which resources change label.
+- **"No label"** holds every resource no rule reaches. It grants nothing, not even a read: a call
+  on it is refused `resource-not-in-mission`, naming the resource and saying no rule labels it.
+- **"Account"** is a built-in label of every account, closed by default: it holds what targets no
+  single labelled resource, creating a resource and the lists that span several labels. On GitHub,
+  one account is one repository, its labels sort branches, and the repository-wide tools (pull
+  requests, issues, CI, secrets, releases, tags) are in "account".
+- **A fresh account allows nothing** until an owner writes a label and opens rights on it.
+- **Future resources.** Each rule says what becomes of a resource it matches once it is saved (one
+  discovered later, or created through the gateway): `auto`, in the label at once; `never`, it
+  stays in "no label"; `approval`, it stays in "no label" until a validator answers a request
+  ("put staging-api in staging?", §3.4). A resource the gateway sees created is placed by the rules
+  as soon as the creating call returns.
+- **Enumeration.** A mission records the labels it picked, as a list: a label added to the account
+  later does not join it. A label's rights are an explicit list of actions; a risk added to the
+  risk catalog later is refused on every label until an owner accepts it there.
+- **One share is enough, and a share makes an owner.** A share passes on the whole account, all or
+  nothing: its target may issue missions on it, edit its labels, rules and rights, name its
+  validators and share it further. Reconnecting, transferring and deleting stay the connecting
+  owner's ([a-share-gives-the-whole-connection](../decisions/a-share-gives-the-whole-connection.md)).
+- **Several accounts of one service in a mission**, each picked with its labels. A call runs with
+  **the account holding the resource it names**, or the account the agent names (`vaubaan_account`,
+  §4.1); a call that names neither while two accounts of its service could serve it is refused
+  `account-ambiguous` (§4.1), never sent to one of them by default; so is a call naming resources
+  of two of them.
+- **Resource selection.** A call is placed, when it is made, in the one label its resource is in
+  then. A call on a label the mission did not pick, or on "no label", is refused
+  `resource-not-in-mission` before any risk is evaluated; the refusal carries a reference for a
+  request (§3.3 bis). A call whose resource moved to another label is judged on the new one.
 - **The instance's own resources** — what hosts or runs the instance (where the plugin can tell, or
-  as the operator lists in the configuration) — are never mission resources: not offered, a draft
-  selecting one refused, a call citing one refused `resource-not-in-mission`, and the account page
-  says why; on an account that hosts the instance, a tool that cannot be bound to one resource is
-  refused
+  as the operator lists in the configuration) — are never mission resources: in no label, a call
+  citing one refused `resource-not-in-mission`, and the account page says why; on an account that
+  hosts the instance, a tool that cannot be bound to one resource is refused
   ([self-resources-never-reachable-by-a-mission](../decisions/self-resources-never-reachable-by-a-mission.md)).
 
-### 3.2 The budget
+### 3.2 The label's rights and quotas
 
-A policy is complete only with budget and gate for every accepted risk: the gateway refuses to issue
-a mission whose accepted risk has no resolved budget.
+A label's rights are complete only with a gate, a quota, a period and a rate limit for every
+accepted action: an owner cannot save one without them.
 
 - **Unit.** One action = one allowed call touching the `RiskId`. A call touching N risks decrements
-  N counters; a refused call decrements nothing.
-- **Quota.** Actions per period, always a number: no infinite budget. At zero the risk is
-  `exhausted` until the next period or a granted claim.
-- **Rate limit.** The mission-level value of the risk catalog's speed cap
-  ([gateway-risk-model](./gateway-risk-model.md) §4bis), bounded by the risk catalog.
-- **Macro-actions and trust levels**
+  N counters of the mission; a refused call decrements nothing.
+- **Quota and period.** Actions per period, set together on the label for each action, always a
+  number: no infinite quota. Each mission counts against it on its own: two missions on one label
+  each have the whole quota. At zero the action is `exhausted` for that mission until the label's
+  next period or a granted claim.
+- **Rate limit.** Per action on the label, bounded by the risk catalog's per-minute ceiling
+  ([gateway-risk-model](./gateway-risk-model.md) §4bis).
+- **Gate.** `auto` passes within the quota; `approval` asks a validator for each call (§3.5). The
+  gate is the label's only: no mission changes it, and no answer opens it for a period.
+- **Macro-actions and trust levels fill a label**
   ([macro-actions-and-trust-levels-prefill-the-policy](../decisions/macro-actions-and-trust-levels-prefill-the-policy.md)).
-  At issuance the creator ticks macro-actions per account, each at a trust level (or duplicates a
-  mission); the policy is pre-filled with their risks, gates and budgets, intersected with the
-  creator's authority, then adjusted risk by risk. The persisted policy never references a
-  macro-action or a trust level, so a changed risk catalog alters no mission; the trust levels are recorded with the
-  mission only to redraw the form. The interface shows what each macro-action yields at its trust level
-  (how many run freely, ask first, are left out) and the account's highest row.
-- **`everything-i-hold`**
-  ([preset-everything-i-hold-expands-explicitly](../decisions/preset-everything-i-hold-expands-explicitly.md)).
-  At preview and issuance it expands to one line per non-deprecated `RiskId` the creator's authority
-  covers now and what the mission holds can reach (a label-qualified id only when a held label or
-  item can carry that service label, or the plugin reads it from the call's path), the fallback
-  included and named. Each line gets the risk catalog's rate ceiling (else its base budget's rate at
-  Autonomous, else a value by row), its base budget's quota at Autonomous (else by row) sized
-  for a daily period, and gate `auto`. The preview states the line count, the hardest to repair,
-  which lines that cannot be repaired (row 4) run freely, and the fallback; no gate is added silently.
+  An owner ticks macro-actions on a label, each at a trust level; the label's lines are pre-filled
+  from each risk's row, then edited one by one. The stored rights never reference a macro-action or
+  a trust level.
+- **Editing a label.** Any owner edits a label's rights, its rules and its name at any time; the
+  edit is checked like a save, applies from the next call to every mission holding the label, and
+  is one administrative act carrying before and after and the missions it reached.
+  Consumed stays consumed; a quota lowered below what a mission consumed leaves the action
+  `exhausted` for it until the next period; an action removed is refused from the next decision.
+  Requests the edit makes moot are closed with that reason.
 - **Editing a mission**
   ([mission-editable-after-issuance](../decisions/mission-editable-after-issuance.md)). The creator
-  may edit a mission while it is not revoked or orphaned — never an agent: name, expiry,
-  accounts, per account the resources, permissions, and per permission its quota, rate limit
-  and gate. **Never its period**: a mission needing another is duplicated. The gates of an expired
-  mission stay editable. An edit is judged by issuance's own check applied to what it moves, with
-  the words a creation asking the same would get; a fact unrelated to the change does not refuse
-  narrowing. It applies at once to the same tokens, mission log and counters: consumed stays consumed
-  (even when a removed permission is added again), a quota lowered below it leaves the risk
-  `exhausted` until the next period, an added permission starts at zero, a removed one is refused
-  from the next decision; a call reads the limits and gates in force when it is decided. Setting
-  `approval` on a gate opened for the period ends the opening. Requests a removal makes moot are
-  closed with that reason. An edit started from a mission that changed meanwhile is refused. Every
-  edit is one administrative act carrying before and after per section moved.
-- **One budget per mission**, however many agents or tokens. Distinct budgets mean two missions.
+  may edit a mission while it is not revoked or orphaned — never an agent: name, expiry, members,
+  accounts and the labels picked within each. The edit applies at once to the same tokens, mission
+  log and counters.
+- **One count per mission**, however many agents or tokens.
 
-### 3.3 The mission log and the remaining budget
+### 3.3 The mission log and the counters
 
 - Born on the first call with the mission's token.
-- Holds, per `RiskId` and period, the actions consumed; the remainder is computed without re-reading
-  the audit.
+- Holds, per label, `RiskId` and the label's period, the actions consumed; the remainder is
+  computed without re-reading the audit.
 - Period rollover is computed on read, never by a background task.
-- The mission log is the truth for the budget, the audit for what happened; they must agree (§10).
+- The mission log is the truth for the counters, the audit for what happened; they must agree (§10).
 
-### 3.3 bis Editing permissions and asking for a missing permission
+### 3.3 bis Asking for more: a label, an account, one call
 
-- The creator adds and removes permissions by editing the mission (§3.2); additions need explicit
-  limits and a gate, validated against the creator's current authority.
-- A missing-permission refusal opens no request. The agent may request its missing permissions,
-  citing that refusal's reference (valid 15 minutes, bound to the authenticated mission and token)
-  and saying why the task needs them
-  ([permission-request-asked-by-the-agent](../decisions/permission-request-asked-by-the-agent.md)).
-  The request holds the observed tool and missing permissions; the justification is marked as the
-  agent's text.
-- Only the creator answers: add the permissions with explicit budgets and gates, or refuse. An
-  answer never executes the call; the agent retries.
-- An open request with the same mission, holder and missing permissions is reused; a used reference
-  returns its existing request, even after a decision. At most ten new permission requests per
-  mission per rolling 24 hours.
+Nothing a mission asks for changes a label. Three refusals carry a reference (valid 15 minutes,
+bound to the authenticated mission and token) the agent may ask with, saying why the task needs it
+([permission-request-asked-by-the-agent](../decisions/permission-request-asked-by-the-agent.md));
+the justification is marked as the agent's text. Each request goes to the validators of the
+account it touches (§3.6).
 
-### 3.4 Requests to the creator — the claim
+- **One more label or account.** A call refused `resource-not-in-mission` because its resource is
+  in a label, or an account, the mission did not pick: the request names that label or account
+  . A yes adds it to the mission with the label's rights; a no changes nothing.
+  "No label" and the instance's own resources cannot be asked for.
+- **One action for one call.** A call refused `risk-not-accepted` because its label does not
+  accept an action (a force push on a protected branch): the request shows the tool and its
+  arguments as an approval request does (§3.5). A yes gives a single-use approval bound to
+  `(mission, tool, argument fingerprint)`, covering the missing actions of that call only; the
+  label is unchanged, and the call still counts against the quotas of what the label accepts.
+- An answer never executes the call; the agent retries, identically for a single call.
+- An open request with the same mission, holder and subject is reused; a used reference returns its
+  existing request, even after a decision. At most ten new such requests per mission per rolling
+  24 hours.
+
+### 3.4 Requests to the validators — the claim
 
 Claims and approval requests are automatic: the gateway refuses the call, drops a request in the
-creator's inbox and puts its URL in the refusal. The executor or its human forwards the URL.
+inboxes of the account's validators and puts its URL in the refusal. The executor or its human
+forwards the URL.
 
-- The request page requires a sign-in and checks the user is **the mission creator**; anyone else is
-  refused, a beneficiary of the same share or a member included.
-- The creator sees the mission log, the risk, the other risks' remainders, and chooses: reset
-  the period, extend the quota, extend the expiry, or refuse. **A claim is about one risk, and so is
-  its answer**: reset zeroes that risk's counter for the current period; extend gives back at most
-  what the period consumed on it. A larger quota, or room on another risk, is an edit (§3.2).
+- The request page requires a sign-in and checks the user is a **validator of the account** the
+  request touches (§3.6); anyone else is refused, a member of the mission included.
+- The validator sees the mission log, the action, the label, the mission's other remainders on it,
+  and chooses: reset the period, give back part of what the period consumed, extend the mission's
+  expiry, or refuse. **A claim is about one action of one label, and so is its answer**; it never
+  changes the label's quota. A larger quota is an owner's edit of the label (§3.2); repeated claims
+  on one label are shown to its owners as a hint to raise it or relabel the resource.
 - The claim produces an event; the token does not change; the executor replays. A refused or expired
-  claim leaves the risk `exhausted` until the next period.
+  claim leaves the action `exhausted` for that mission until the next period.
+- **Placing a new resource.** Under a rule set to `approval` (§3.1), a validator answers "put this
+  resource in this label?"; a yes places it, a no leaves it in "no label". Either answer is an
+  administrative act of the account.
 
-### 3.5 Requests to the creator — the approval
+### 3.5 Requests to the validators — the approval
 
-- A call touching a risk gated `approval` is refused `approval-required` with the URL of an approval
-  request; nothing executes, nothing is held. A call touching several risks, one gated, is refused
-  as a whole; several gated risks make **one request** listing them all
+- A call touching an action gated `approval` on its label is refused `approval-required` with the
+  URL of an approval request; nothing executes, nothing is held. A call touching several gated
+  actions makes **one request** listing them all
   ([one-approval-request-covers-the-call](../decisions/one-approval-request-covers-the-call.md)).
-- The request shows the tool, the **arguments in clear**, the slices touched, the remaining budget —
-  an argument the plugin declares secret is shown as a short fingerprint
+- The request shows the tool, the **arguments in clear**, the label and its actions touched, the
+  mission's remainders — an argument the plugin declares secret is shown as a short fingerprint
   ([secret-arguments-masked-in-the-approval-view](../decisions/secret-arguments-masked-in-the-approval-view.md)),
   and any value too long to read (a few thousand characters, such as a whole file) is shown as its
   size, a short fingerprint and its first characters: display only, the approval and the replay
@@ -161,15 +179,28 @@ creator's inbox and puts its URL in the refusal. The executor or its human forwa
   Arguments are kept encrypted for the request's lifetime, then erased; only their fingerprint stays
   in the audit.
 - A grant produces an approval bound to `(mission, tool, argument fingerprint)`, covering only the
-  gated risks the request listed, single-use, valid a short configured time from the grant. The
+  actions the request listed, single-use, valid a short configured time from the grant. The
   executor replays **identically**; arguments different by one byte ask again.
-- The creator may instead **open the gate for the rest of the period**: the risk is `auto` until the
-  next reload (a mission log event).
-- The gate does not replace the budget: an approved action counts against quota and rate limit.
+- There is no opening of a gate for the rest of a period: a gate changes only by an owner's edit of
+  the label.
+- The gate does not replace the quota: an approved action counts against the mission's counter.
 - All requests share the inbox, sign-in, states and expiry delay; an unanswered approval request
   expires like a claim, its arguments erased then. A request on an orphaned mission cannot be
   granted and expires on the same delay.
 
-Every refusal calling for more authority goes to a human: `budget-exhausted` through a claim,
-`approval-required` through an approval request, `risk-not-accepted` through a permission request or
-an edit.
+### 3.6 Validators
+
+- **By default every owner of an account is a validator** of the requests touching it, the people
+  it is shared with included. The first answer settles a request; one yes is enough.
+- **Owners may narrow the validators** of an account to some of its owners (the payment expert for
+  the Stripe account). The others keep every right of an owner and stop receiving that account's
+  requests. A validator is always an owner: one who loses the account stops being a validator,
+  and an account left with none goes back to all its owners.
+- **A request reaches only the validators of the account it touches**: a claim, an approval
+  request, a one-call request and a placement on that account's labels; for one more label or
+  account, the validators of that account. The audit names who answered.
+
+Every refusal calling for more goes to a validator: `budget-exhausted` through a claim,
+`approval-required` through an approval request, `risk-not-accepted` through a one-call request,
+`resource-not-in-mission` through a request for a label or an account. A lasting change is an
+owner's edit of the label.

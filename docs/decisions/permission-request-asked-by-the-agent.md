@@ -44,3 +44,12 @@ escalation.
 
 A single-use grant bound to the call's fingerprint stays separate from adding a budgeted
 permission.
+
+## Amendment 2026-12-13 (accepted): rights on the account's labels
+
+Amended by [each-label-carries-its-rights-a-mission-picks-labels](each-label-carries-its-rights-a-mission-picks-labels.md).
+The request is answered by a **validator of the account** it touches, not the mission's creator,
+and it no longer adds a permission: it asks for one more label or account in the mission (yes or
+no), or for one action the label does not accept, for that single call, granted as a single-use
+approval bound to the arguments' fingerprint. A lasting change of rights is an owner's edit of the
+label. The reference, its 15 minutes, the reuse and the ten-a-day bound are unchanged.

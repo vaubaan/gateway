@@ -33,7 +33,8 @@ explicit list, shown at preview and the only thing stored; catalog presets are r
 - A trust level change after issuance is an ordinary mission edit (ADR
   mission-editable-after-issuance); the mission records the trust level per macro-action only to
   redraw the form.
-- `everything-i-hold` stays the one built-in expansion (ADR preset-everything-i-hold-expands-explicitly).
+- `everything-i-hold` stays the one built-in expansion (its ADR, withdrawn on 2026-12-13, is
+  deleted: a mission now picks labels, all ticked by default).
 
 ## Rejected alternatives
 
@@ -100,3 +101,11 @@ reason, and lists are ordered by row then catalog order (spec gateway-risk-model
   decision): the French words of the first version — "cran" (Prudent, Confiant, Autonome) and
   "palier" — became "trust level" (Careful, Trusting, Autonomous) and "tier", so the repository
   speaks one language; what each trust level writes did not change.
+
+## Amendment 2026-12-13 (accepted): rights on the account's labels
+
+Amended by [each-label-carries-its-rights-a-mission-picks-labels](each-label-carries-its-rights-a-mission-picks-labels.md).
+Macro-actions and trust levels pre-fill **a label's rights**, ticked by an owner on that label,
+never a mission's: a mission has no trust level and no policy of its own. The row, the decision
+tree, the gates per row and the multipliers are unchanged; the label keeps the trust level per
+macro-action only to redraw its form, and trust-raise proposals are offered to the label's owners.

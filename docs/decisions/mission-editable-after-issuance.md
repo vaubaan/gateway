@@ -69,3 +69,10 @@ Rejected: **refuse the whole edit while any part is broken** (the creator must f
 account the edit does not touch, and gets nothing saved until then, the very lock the dogfood hit);
 **repair the broken part during the edit** (changes a mission the creator did not touch, without
 them seeing it: an edit never moves what the creator did not see).
+
+## Amendment 2026-12-13 (accepted): rights on the account's labels
+
+Amended by [each-label-carries-its-rights-a-mission-picks-labels](each-label-carries-its-rights-a-mission-picks-labels.md).
+A mission's edit covers its name, expiry, members, accounts and the labels picked within each:
+there are no permissions, quotas, rate limits or gates on a mission to edit any more; they are
+edited on the label by any owner and apply to every mission holding it from the next call.

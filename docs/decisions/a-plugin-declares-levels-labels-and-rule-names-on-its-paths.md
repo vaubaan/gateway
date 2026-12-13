@@ -207,3 +207,39 @@ item without label L", a second notion beside the unlabelled items; a negation o
 side, which rules over held names cannot read. A pattern with `!` gives every other item a label
 of the owner's, so those items leave the unlabelled items a card holds by default: the owner's
 choice, read back before saving.
+
+## Amendment 2026-12-13 (accepted): rights on the account's labels
+
+Amended by [each-label-carries-its-rights-a-mission-picks-labels](each-label-carries-its-rights-a-mission-picks-labels.md).
+An account's user labels become **disjoint** and carry the rights: a rule is now the pattern that
+sorts resources into a label, in an ordered list where the first match decides (by hand = an
+exact-name rule), so no resource is in two labels.
+"Never in the same mission" rules are removed, with `ruleCanName`; the unlabelled items become
+"no label", which grants nothing. A mission holds labels only: no named item, no policy per
+label. Service labels and Gmail's qualifying labels stay qualifiers inside a label's rights. The
+plugin's declaration of levels, grant and service labels is unchanged. It adds its **rule
+fields**: the fields a rule condition may test, always the name field in the service's word
+(name, path, domain…), plus typed fields it reads from discovery or the path (Supabase `type`
+main or preview, Stripe `mode`, and `niveau` where the grant holds two levels: Brevo domain or
+list, Resend domain or segment, GitHub organisation secret or variable; one label may hold both).
+Its catalog marks the tools that touch no data of the account (documentation, regions, "who am
+I"; never free/busy or anything revealing account data): they go to the built-in "open" label,
+held by every mission holding a label of the account.
+A plugin whose project holds environments with different stakes grants the environment, not the
+project, so each lands in its own label: Railway moves its grant from `project` to `environment`,
+like Mux, and declares an `environnement` field; its preset is `environnement` = `production` →
+prod, then `*` → dev (settled by the operator, 2026-12-13; a plugin change). Outlook adds
+`calendar`, already a declared level whose calls each name one calendar, to its grant and its
+discovery, so rules sort calendars as on Google Calendar (settled 2026-12-13; a plugin change).
+A plugin may declare that an account holds a **single resource** (Gmail's mailbox, the vaubaan
+plugin's own account): its calls naming no resource go to that resource's label, and "account" is
+not shown for the account (settled 2026-12-13).
+Resend keeps its contact records outside every level: adding a contact to a segment or removing
+it follows the segment's label, while reading, editing or deleting a contact's record, one base
+for the whole account, stays in "account" (settled 2026-12-13; no plugin change).
+Its `suggest` becomes
+**rule presets**: named, ordered rule sets for its common cases, written with its fields (GitHub:
+`main` OR `release/*` → prod, the rest → dev; Supabase: `type` preview → preview), offered when an account is connected, applied only when an owner picks one,
+and writing rules and closed labels, never rights; checked against the data model when the plugin
+is built, like the rest of the declaration. On GitHub, labels sort
+branches and repository-wide calls go to the built-in "account" label.

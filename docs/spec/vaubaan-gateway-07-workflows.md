@@ -9,6 +9,9 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
 
 ## 7. Workflows
 
+> **Changed 2026-12-13 (accepted):** rights on the account's labels, missions as long-lived
+> roles, validators per account ([each-label-carries-its-rights-a-mission-picks-labels](../decisions/each-label-carries-its-rights-a-mission-picks-labels.md)).
+
 ### 7.1 Install an instance
 
 The operator deploys the image with its configuration (§4.3) — one person on their computer runs it
@@ -26,15 +29,15 @@ security issue, and installs it only when they accept: the instance stops, the a
 opens again on the same store, key and accounts. An update that fails leaves the running version in
 place; nothing is downloaded without the person's yes.
 
-The upgrade that brings labels (§0 Label) moves environments to labels with these defaults, listed
-in the CHANGELOG of its release; the team adapts what they do not fit, and a call may get another
-answer than before. A hosting platform's production, preview and development and a database platform's
-preview branch's `preview` become service labels (the services' handbooks name them); every other environment becomes a user label of the same name,
-given by hand to the items that carried it. The default environment of an account goes: an item
-without an environment of its own gets no label. Each account with two environments or more gains
-one "Never in the same mission" rule keeping those labels apart, shown like any rule the owner
-wrote. A mission scoped by environment is scoped by that label, now and later, with the trust level
-it had; a mission that named items keeps those items.
+The upgrade that brings the labels' rights (§0 Label, Rights) is optimistic, so nobody's work
+stops: each label gets, per action, the most permissive gate and the highest quota the missions
+holding it had; the account's labels and patterns become its ordered rules, each taking `auto`
+for future resources, the old "Never in the same mission" rules being dropped; resources no rule
+reaches go to "no label"; GitHub's repository-wide calls are opened in "account";
+every mission keeps its accounts and the labels it held, and loses its named items, trust levels
+and gates. Then each account's owners find a **report of what was left open**: actions running
+freely that cannot be repaired or are costly to undo, open "account" labels, rules on `auto`, the
+fallback accepted, each line linked to where it is tightened.
 
 ### 7.2 Connect an account
 
@@ -49,9 +52,11 @@ token is checked before it is stored, never shown back, its expiry warned 14 day
 connected a way its plugin no longer offers runs nothing until its owner reconnects it, keeping
 resources and shares.
 
-Connecting goes on in two steps: the labels first, then the "Never in the same mission" rules built
-on them (§0 Rule); nothing is set or ticked in advance, and what the plugin suggests is shown for the
-owner to add or ignore.
+Connecting goes on in two steps: the rules first — a preset of the plugin, picked and then
+edited, or written from nothing — in order, sorting the resources into labels
+(what no rule reaches shown in "no label"), then each label's rights, macro-actions at a trust
+level then adjusted line by line (§0 Rule, Label, Rights). Nothing is set in advance and nothing
+is allowed until a label has rights: a preset's labels start closed. The validators are all the owners until someone narrows them.
 
 Every new connection goes through these two steps, a person's first account like any other; the
 last one leads to the account's page. Nothing fills a mission in for a connected account: the first
@@ -60,53 +65,69 @@ picked and nothing else chosen, and the home offers it to someone who has none.
 
 ### 7.3 Share an account
 
-Whoever holds the account, its owner or a person it is shared with, picks a person or team; the
-account is shared whole, and the target sees it under "Shared with you", from where they may share
-it on. When the share would ground orphaned missions again, it is made only once the person
+An owner picks a person or team; the account is shared whole and the target becomes an owner: it
+sees the account under "Shared with you", edits its rules, labels, rights and validators, and may
+share it on. When the share would ground orphaned missions again, it is made only once the person
 sharing confirmed their list. Sharing again to someone who already holds the account changes nothing.
 
 ### 7.4 Create a mission
 
-Accounts, resources, macro-actions at a trust level per account, adjustments, period (default daily) and end (default
-never), then "Create mission", with no confirmation (the explicit list is what is sent and checked
-again); the key is revealed once with the setup kit.
+A mission is a long-lived role, «Maintain production» or «Build new features outside finance».
+The creator adds the accounts the role needs and, within each, unticks the labels it leaves out
+(every label is ticked by default); no end unless set, for a truly one-off role. Then "Create
+mission", with no confirmation (the accounts and labels are what is sent and checked again); the
+key is revealed once with the setup kit.
 
 After the key is shown, the page waits for the first call made with that key and says what became of it,
 with no reload: the agent is connected (it listed its tools), then its first call was allowed,
-waits for the creator's yes, or arrived and was refused, with the reason in one sentence and the
+waits for a validator's yes, or arrived and was refused, with the reason in one sentence and the
 way to the mission's activity. A refusal is never announced as a plain arrival.
 
 ### 7.4 bis Edit a mission
 
-The task grew: the creator edits the prefilled screen and saves; the agent keeps its key and
-mission log, and its next call sees the edited mission.
+The role grew: the creator adds an account or a label and saves; the agent keeps its key and
+mission log, and its next call sees the edited mission. What an agent may do on a label is changed
+on the label, by an owner, for every mission holding it.
 
 ### 7.4 ter Restore a version
 
 An edit went wrong: the creator opens the mission's History, reads what each version changed,
-and restores the one that worked; it becomes the newest version, within what they may still give,
+and restores the one that worked; it becomes the newest version, within the accounts they still own,
 and the agent's next call sees it, with the same key.
 
 ### 7.5 Execute
 
-The first call creates the mission log; every allowed call decrements the touched risks' counters and is
-audited.
+The first call creates the mission log; every allowed call is placed in its resource's label,
+decrements the mission's counters of the touched risks on that label, and is audited.
 
 ### 7.6 Exhaust and claim
 
-`budget-exhausted` carries the claim URL; the creator, notified on their channels, decides and the
-agent replays. A wrong limit is changed on the mission, not answered each period.
+`budget-exhausted` carries the claim URL; a validator of the account, notified on their channels,
+gives the mission back part of its count for the period or refuses, and the agent replays. A quota
+that is too low is raised on the label by an owner, or the resource relabelled, not answered each
+period.
 
 ### 7.7 Approve an action
 
-`approval-required` carries the request URL; the creator, notified on their channels, opens the
-request page, reads tool and arguments and grants; the agent replays the same call.
+`approval-required` carries the request URL; a validator of the account, notified on their
+channels, opens the request page, reads tool and arguments and grants; the agent replays the same
+call.
 
-### 7.8 Revoke and rotate
+### 7.7 bis Ask for more
 
-The creator stops a mission or replaces its key. An owner removing an access or disconnecting an
-account takes that account from the missions using it; those left with nothing become `orphaned`.
-The mission page says which account it lost and whether it returns.
+The agent needs a label or an account its mission did not pick, or one action its label does not
+accept (a force push on production): it asks with the refusal's reference and a reason. A
+validator of the account says yes or no; a yes adds the label or the account to the mission, or
+lets that one call run once, identical. A resource a rule set to `approval` matched waits in
+"no label" until a validator places it.
+
+### 7.8 Revoke, rotate, expire
+
+A role lives long; its keys do not have to. The creator gives a key an expiry, replaces it, or
+revokes it, without touching the mission; a teammate's key stops when they leave. The creator
+stops a mission when the role ends. An owner removing an access or disconnecting an account takes
+that account from the missions using it; those left with nothing become `orphaned`. The mission
+page says which account it lost and whether it returns.
 
 ### 7.9 Work with several agents
 
@@ -122,9 +143,9 @@ account gets a machine key. A teammate who leaves loses their key at once.
 ### 7.10 Have an agent prepare a mission
 
 A user connects their Vaubaan account (one click), creates the platform management mission the
-account page offers (prefilled in the creation form, every macro-action at Careful) and gives its
-key to their agent. The agent reads the authority and the risk catalogs, previews, issues — asking first
-where the mission says so. The new mission appears under the user's name, marked as prepared by the
+account page offers (prefilled in the creation form with that account's labels) and gives its
+key to their agent. The agent reads the accounts, their labels and rights, previews, issues —
+asking first where the label of the Vaubaan account says so. The new mission appears under the user's name, marked as prepared by the
 platform mission; it never holds a Vaubaan account.
 
 ### 7.11 Update a plugin
@@ -138,9 +159,9 @@ chooses the moment: Update on the plugin's row, or Update all when several are b
 confirmation (nothing to type for a version Vaubaan signed). The version starts on trial and the
 previous one keeps serving by itself if it does not load; a plugin opted into automatic security patches does the same alone and
 notifies the administrators, and a pinned plugin changes when the operator changes the directory.
-Missions, accounts, policies and the audit are untouched. The agent replays the call. Either it
-runs, or the new version classifies it under a permission the mission does not hold and the call
-is refused with a permission request the holder answers in the interface (§3.3 bis), or the
+Missions, accounts, labels, their rights and the audit are untouched. The agent replays the call. Either it
+runs, or the new version classifies it under a permission the label does not accept and the call
+is refused, an owner accepting it on the label or a validator letting that one call run (§3.3 bis), or the
 service now wants another grant and the account runs nothing until its owner reconnects it
 (§7.2). A version never reaches an instance without an administrator's choice, and neither a newer nor
 an older version ever widens what a mission may do.
