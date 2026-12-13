@@ -1,0 +1,101 @@
+/**
+ * Test helper: give an account its labels, rules and rights in a few lines (ADR
+ * each-label-carries-its-rights-a-mission-picks-labels). What an owner will write on the
+ * account screen; the tests write it here.
+ *
+ *   const ids = sortAccount(store, account.id, {
+ *     labels: {
+ *       prod: { when: ['name main', 'name release/*'], rights: { 'github.contents.W': 'approval' } },
+ *       dev: { when: ['name *'], rights: { 'github.contents.W': { quota: 100 } } },
+ *     },
+ *     account: { 'github.issues.W': 'auto' },
+ *   });
+ *
+ * A condition is `<field> <glob>`, `!` before the field negates it; a label's conditions are
+ * ORed unless `operator: 'and'`. Labels are tried in the order written, first match wins.
+ * A right is its gate, or `{ gate?, quota?, periodSeconds?, rateLimit?, rateWindowSeconds? }`.
+ */
+import type { RuleCondition, RuleOperator } from '../../../src/lib/labels/sorting.ts';
+import type { Store } from '../../../src/server/store/index.ts';
+import {
+  BUILTIN_LABEL_NAMES,
+  type RightGate,
+  type SortingInput,
+} from '../../../src/server/store/repositories/account-sorting.ts';
+
+export const DAY_SECONDS = 86_400;
+
+export type RightSpec =
+  | RightGate
+  | {
+      readonly gate?: RightGate;
+      readonly quota?: number;
+      readonly periodSeconds?: number;
+      readonly rateLimit?: number;
+      readonly rateWindowSeconds?: number;
+    };
+
+export interface LabelSpec {
+  /** `field glob`, or `!field glob`; none: the label catches nothing by rule. */
+  readonly when?: readonly string[];
+  readonly operator?: RuleOperator;
+  readonly rights?: Readonly<Record<string, RightSpec>>;
+}
+
+export interface AccountLabelsSpec {
+  readonly labels?: Readonly<Record<string, LabelSpec>>;
+  /** The rights of the built-in label "account". */
+  readonly account?: Readonly<Record<string, RightSpec>>;
+}
+
+export function conditionOf(text: string): RuleCondition {
+  const negated = text.startsWith('!');
+  const body = negated ? text.slice(1) : text;
+  const space = body.indexOf(' ');
+  if (space < 1) throw new Error(`a condition is "<field> <glob>": ${text}`);
+  return { field: body.slice(0, space), glob: body.slice(space + 1), negated };
+}
+
+function rightsOf(label: string, rights: Readonly<Record<string, RightSpec>> = {}) {
+  return Object.entries(rights).map(([riskId, spec]) => {
+    const full = typeof spec === 'string' ? { gate: spec } : spec;
+    return {
+      label,
+      riskId,
+      gate: full.gate ?? 'auto',
+      quota: full.quota ?? 1000,
+      periodSeconds: full.periodSeconds ?? DAY_SECONDS,
+      rateLimit: full.rateLimit ?? 1000,
+      rateWindowSeconds: full.rateWindowSeconds ?? 60,
+    };
+  });
+}
+
+/** Writes the account's labels, rules and rights; returns each label's id by name. */
+export function sortAccount(
+  store: Pick<Store, 'accountSorting'>,
+  accountId: string,
+  spec: AccountLabelsSpec,
+): Record<string, string> {
+  const labels = Object.entries(spec.labels ?? {});
+  const input: SortingInput = {
+    labels: labels.map(([name]) => name),
+    rules: labels.flatMap(([name, label]) =>
+      label.when && label.when.length > 0
+        ? [
+            {
+              label: name,
+              operator: label.operator ?? 'or',
+              conditions: label.when.map(conditionOf),
+            },
+          ]
+        : [],
+    ),
+    rights: [
+      ...labels.flatMap(([name, label]) => rightsOf(name, label.rights)),
+      ...rightsOf(BUILTIN_LABEL_NAMES.account, spec.account),
+    ],
+  };
+  const sorting = store.accountSorting.replaceSorting(accountId, input);
+  return Object.fromEntries(sorting.labels.map((label) => [label.name, label.id]));
+}

@@ -18,6 +18,7 @@ import {
   serviceLabelOfItem,
   type LabelDefinition,
 } from '../../../lib/labels/labels.ts';
+import { BUILTIN_LABEL_NAMES } from './account-sorting.ts';
 import { createLabelReads } from './labels.ts';
 import { toIso } from '../clock.ts';
 import {
@@ -319,6 +320,9 @@ function resourceToRecord(
 export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
   const { db, encryptor } = ctx;
   const byId = db.prepare<[string], AccountRow>(`SELECT ${COLUMNS} FROM accounts WHERE id = ?`);
+  const insertBuiltinLabel = db.prepare<[string, string, string, string, string]>(
+    'INSERT INTO labels (id, account_id, name, builtin, created_at) VALUES (?, ?, ?, ?, ?)',
+  );
   const insert = db.prepare<
     [
       string,
@@ -571,6 +575,11 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
           throw new HostAccountTakenError(input.service, owner.userId);
         }
         throw err;
+      }
+      // Every account has the built-in labels "account" and "open", closed until an owner
+      // gives them rights (ADR each-label-carries-its-rights-a-mission-picks-labels).
+      for (const [builtin, name] of Object.entries(BUILTIN_LABEL_NAMES)) {
+        insertBuiltinLabel.run(ctx.newId(), id, name, builtin, now);
       }
       return requireAccount(id);
     },
