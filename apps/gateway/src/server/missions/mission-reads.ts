@@ -3,21 +3,16 @@
  * one mission's detail, and a stored mission as it stands now. The mission service
  * delegates these reads here.
  */
-import { lineKeyOf, type Iso8601, type PolicyLineKey } from '@vaubaan/shared';
-
 import type { Subject } from '../authority';
 import { isFinalLoss } from '../authority';
-import { policyEntryOf, statedPeriodOf, type MissionState } from '../budget';
+import type { MissionState } from '../budget';
 import type { MissionRecord, MissionTokenRecord } from '../store/types';
 import type { MissionIssuer } from '../../lib/missions/model';
-import { gateEditBlockedBy } from './gate-edit';
 import type { MissionLookups } from './mission-lookups';
-import type { MissionTrustRaises } from './mission-trust-raises';
 import type {
   MissionServiceDeps,
   MissionAccess,
   MissionOverview,
-  MissionDetailRisk,
   MissionDetail,
 } from './mission-views';
 
@@ -25,7 +20,6 @@ export class MissionReads {
   constructor(
     private readonly deps: MissionServiceDeps,
     private readonly lookups: MissionLookups,
-    private readonly trustRaises: Pick<MissionTrustRaises, 'trustRaisesOf'>,
   ) {}
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -73,11 +67,11 @@ export class MissionReads {
   }
 
   /**
-   * One mission, for its creator or for a current member (spec §0: a member
-   * "can read it"). A member reads the same policy, resources and counters,
-   * and the kit with their own token's prefix; they edit nothing
-   * (`gates_editable: false`, and every mutation of this service answers
-   * `not-found` to anyone but the creator).
+   * One mission, for its creator or for a current member (spec §0: a member "can read it").
+   * A member reads the same labels, rights and counters, and the kit with their own
+   * token's prefix; they edit nothing (every mutation of this service answers `not-found`
+   * to anyone but the creator). The rights are the labels', read now: they are changed on
+   * the account, never on the mission.
    */
   async get(user: Subject, missionId: string): Promise<MissionDetail | null> {
     const inspected = await this.lookups.access(user, missionId);
@@ -85,49 +79,15 @@ export class MissionReads {
     const { mission } = inspected;
     const issuers = await this.issuersOf([mission]);
     const overview = await this.overviewOf(inspected, user, issuers.get(mission.id) ?? null);
-    const accounts = await this.lookups.detailAccounts(mission, inspected.lost);
-    const remaining = overview.state.kind === 'active' ? overview.state.remaining : null;
-    const rows = this.lookups.catalogRowsOf(accounts);
-    const openUntil = await this.openGatesOf(mission, overview.state);
-    const policy: MissionDetailRisk[] = mission.policy.map(policyEntryOf).map((entry) => {
-      const row = rows.get(entry.risk_id);
-      return {
-        ...entry,
-        label: row?.label ?? entry.risk_id,
-        row: row?.row ?? null,
-        remaining: remaining ? (remaining[lineKeyOf(entry)] ?? null) : null,
-        gate_open_until: openUntil.get(lineKeyOf(entry)) ?? null,
-      };
-    });
-    const editable = inspected.role === 'creator' && gateEditBlockedBy(overview.mission) === null;
+    const accounts = await this.lookups.detailAccounts(mission, inspected.lost, overview.state);
     return {
       ...overview,
-      gates_editable: editable,
-      limits_editable: editable,
       accounts,
-      policy,
-      period: statedPeriodOf(mission),
+      policy: accounts.flatMap((c) => c.labels.flatMap((label) => label.rights)),
       kit: overview.token
         ? await this.lookups.kitOf(mission, { prefix: overview.token.prefix }, accounts)
         : null,
-      trust_raises:
-        inspected.role === 'creator' && overview.state.kind === 'active'
-          ? await this.trustRaises.trustRaisesOf(mission)
-          : [],
     };
-  }
-
-  /**
-   * The gated risks the creator opened for the current period, with the instant the
-   * gate closes again — the budget's own derivation (`openedGatesOf`) over the mission log's
-   * gate events, so this page and `decide()` cannot disagree.
-   */
-  private async openGatesOf(
-    mission: MissionRecord,
-    state: MissionState,
-  ): Promise<Map<PolicyLineKey, Iso8601>> {
-    // What the page shows: a mission that serves no call has no gate "open" to show.
-    return state.kind === 'active' ? this.lookups.openGatesIn(mission, state.period) : new Map();
   }
 
   private async overviewOf(

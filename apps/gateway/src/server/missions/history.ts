@@ -7,14 +7,14 @@
  * Built from the store's records and the names the service looked up: no IO here, and
  * no store record leaves (snake_case views only).
  */
-import type { Iso8601, RiskId } from '@vaubaan/shared';
+import type { Iso8601 } from '@vaubaan/shared';
 
 import { missionChangeClauses } from '../../lib/missions/change-words';
 import type { PreviewIssue } from '../../lib/missions/model';
 import {
   changesBetween,
   versionDetailLines,
-  type AccountNames,
+  type ConfigNames,
   type MissionVersionAuthorKind,
   type MissionVersionCause,
 } from '../../lib/missions/versions';
@@ -37,7 +37,7 @@ export interface MissionVersionView {
   /** The version a rollback restored; `null` for any other cause. */
   readonly restored_from: number | null;
   readonly author: MissionVersionAuthorView;
-  /** "2 resources added", "quota of github.read 200 → 500"…; empty for a first version. */
+  /** "renamed", "1 label added"…; empty for a first version. */
   readonly clauses: readonly string[];
   /** What differs from the previous version, line by line; empty for a first version. */
   readonly details: readonly string[];
@@ -56,9 +56,8 @@ export interface MissionHistoryView {
 export interface HistoryWords {
   readonly personOf: (userId: string) => string;
   readonly missionOf: (missionId: string) => string;
-  readonly accountOf: (accountId: string) => AccountNames | undefined;
-  readonly resourceName: (accountId: string, resourceId: string) => string;
-  readonly riskLabel: (riskId: RiskId) => string;
+  /** The accounts and labels a configuration names, as they read now. */
+  readonly names: ConfigNames;
 }
 
 /** The label the page gives the gateway when it wrote a version itself. */
@@ -96,7 +95,7 @@ export function historyViewOf(
       author: authorViewOf(record, words),
       clauses: record.changes ? missionChangeClauses(record.changes) : [],
       details: previous
-        ? versionDetailLines(changesBetween(previous.config, record.config, words.accountOf), words)
+        ? versionDetailLines(changesBetween(previous.config, record.config, words.names))
         : [],
       current: index === 0,
     };
@@ -112,7 +111,7 @@ export type RestoreResult =
       /** The version the restore wrote; `null` when that configuration was already the mission's. */
       readonly version: number | null;
       readonly restored_from: number;
-      /** What could not be restored, in sentences: authority lost, resources gone, an end passed. */
+      /** What could not be restored, in sentences: an account no longer held, a label gone, an end passed. */
       readonly dropped: readonly string[];
     }
   | { readonly ok: false; readonly reason: 'not-found' }

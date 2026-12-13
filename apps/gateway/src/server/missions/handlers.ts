@@ -9,10 +9,7 @@
  *   POST /api/missions/:id/revoke     the mission refuses everything from now on (the
  *                                     creator; or, while it is orphaned, an owner of one
  *                                     of its accounts)
- *   POST /api/missions/:id/gate       `{ risk_id, holding_id?, gate }`: the gate of one accepted risk
- *   POST /api/missions/:id/limits     `{ limits: [{ risk_id, quota, rate_limit: { max } }] }`:
- *                                     the limits of accepted risks (creator only)
- *   POST /api/missions/:id/edit       `{ draft, revision }`: the whole mission edited after
+ *   POST /api/missions/:id/edit       `{ draft, revision }`: the mission edited after
  *                                     issuance (creator only; ADR mission-editable-after-issuance)
  *   POST /api/missions/:id/edit/preview  the same body: what the edit would change, or why
  *                                     it would be refused (writes nothing)
@@ -25,7 +22,7 @@
  */
 import { guardMutation, refusalResponse, type Authenticator, type UserPrincipal } from '../auth';
 import { parseMissionDraft } from './draft-schema';
-import type { LimitEdit, MissionService } from './mission-service';
+import type { MissionService } from './mission-service';
 import type { MissionDraft } from '../../lib/missions/model';
 
 export interface MissionHandlerDeps {
@@ -35,18 +32,10 @@ export interface MissionHandlerDeps {
 }
 
 export interface MissionHandlers {
-  changePermissions(request: Request, missionId: string): Promise<Response>;
   preview(request: Request): Promise<Response>;
   issue(request: Request): Promise<Response>;
   rotate(request: Request, missionId: string): Promise<Response>;
   revoke(request: Request, missionId: string): Promise<Response>;
-  /** `POST /api/missions/:id/gate` — body `{ risk_id, gate: 'auto' | 'approval' }`. */
-  setGate(request: Request, missionId: string): Promise<Response>;
-  /**
-   * `POST /api/missions/:id/limits` — body `{ limits: [{ risk_id, quota, rate_limit:
-   * { max } }] }`: the new quota and calls per rate window of risks the mission holds.
-   */
-  setLimits(request: Request, missionId: string): Promise<Response>;
   /** `POST /api/missions/:id/edit` — body `{ draft, revision }`. */
   edit(request: Request, missionId: string): Promise<Response>;
   /** `POST /api/missions/:id/edit/preview` — the same body; writes nothing. */
@@ -56,116 +45,6 @@ export interface MissionHandlers {
    * configuration restored, under the creator's authority now.
    */
   restoreVersion(request: Request, missionId: string, number: string): Promise<Response>;
-  /**
-   * `POST /api/missions/:id/trust-raise/not-now` — body `{ holding_id,
-   * macro_action_id }`: hides a trust-raise proposal until as many approvals again.
-   */
-  snoozeTrustRaise(request: Request, missionId: string): Promise<Response>;
-}
-
-const INVALID_TRUST_RAISE = {
-  error: 'invalid-trust-raise',
-  message: 'The body is { "holding_id": string, "macro_action_id": string }.',
-};
-
-/** The two fields of a "Not now", or `null` when the body is not one. */
-async function trustRaiseTargetOf(
-  request: Request,
-): Promise<{ holding_id: string; macro_action_id: string } | null> {
-  let raw: unknown;
-  try {
-    raw = await request.json();
-  } catch {
-    // expected: a "Not now" body that is not JSON: the caller answers 400
-    return null;
-  }
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
-  const { holding_id: set, macro_action_id: action, ...extra } = raw as Record<string, unknown>;
-  if (Object.keys(extra).length > 0) return null;
-  if (typeof set !== 'string' || set === '' || typeof action !== 'string' || action === '') {
-    return null;
-  }
-  return { holding_id: set, macro_action_id: action };
-}
-
-const INVALID_LIMITS_EDIT = {
-  error: 'invalid-limits-edit',
-  message:
-    'The body is { "limits": [{ "risk_id": string, "quota": number, "rate_limit": { "max": number } }] }, with at least one permission.',
-};
-
-/** Largest number a limit may be written as: past it, a JSON number is no longer exact. */
-const LARGEST_LIMIT = Number.MAX_SAFE_INTEGER;
-
-/** One line of a limits edit, or `null` when it is not one. */
-function limitLineOf(raw: unknown): LimitEdit | null {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
-  const {
-    risk_id: riskId,
-    holding_id: holdingId,
-    quota,
-    rate_limit: rate,
-    ...extra
-  } = raw as Record<string, unknown>;
-  if (Object.keys(extra).length > 0) return null;
-  if (typeof riskId !== 'string' || typeof quota !== 'number') return null;
-  if (holdingId !== undefined && typeof holdingId !== 'string') return null;
-  if (typeof rate !== 'object' || rate === null || Array.isArray(rate)) return null;
-  const { max, ...rateExtra } = rate as Record<string, unknown>;
-  // The window is the mission's: it is not part of a change, and naming it is refused.
-  if (Object.keys(rateExtra).length > 0 || typeof max !== 'number') return null;
-  if (Math.abs(quota) > LARGEST_LIMIT || Math.abs(max) > LARGEST_LIMIT) return null;
-  return {
-    risk_id: riskId,
-    ...(holdingId !== undefined ? { holding_id: holdingId } : {}),
-    quota,
-    rate_limit_max: max,
-  };
-}
-
-/** The lines of a limits edit, or `null` when the body is not one. */
-async function limitsEditOf(request: Request): Promise<LimitEdit[] | null> {
-  let raw: unknown;
-  try {
-    raw = await request.json();
-  } catch {
-    // expected: a limits body that is not JSON: the caller answers 400
-    return null;
-  }
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
-  const { limits, ...extra } = raw as Record<string, unknown>;
-  if (Object.keys(extra).length > 0 || !Array.isArray(limits) || limits.length === 0) return null;
-  const lines: LimitEdit[] = [];
-  for (const item of limits) {
-    const line = limitLineOf(item);
-    if (!line) return null;
-    lines.push(line);
-  }
-  return lines;
-}
-
-const INVALID_GATE_EDIT = {
-  error: 'invalid-gate-edit',
-  message: 'The body is { "risk_id": string, "holding_id"?: string, "gate": "auto" | "approval" }.',
-};
-
-/** The two fields of a gate edit, or `null` when the body is not one. */
-async function gateEditOf(
-  request: Request,
-): Promise<{ riskId: string; holdingId?: string; gate: string } | null> {
-  let raw: unknown;
-  try {
-    raw = await request.json();
-  } catch {
-    // expected: a gate body that is not JSON: the caller answers 400
-    return null;
-  }
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
-  const { risk_id: riskId, holding_id: holdingId, gate, ...extra } = raw as Record<string, unknown>;
-  if (typeof riskId !== 'string' || typeof gate !== 'string') return null;
-  if (holdingId !== undefined && typeof holdingId !== 'string') return null;
-  if (Object.keys(extra).length > 0) return null;
-  return { riskId, gate, ...(holdingId !== undefined ? { holdingId } : {}) };
 }
 
 function json(status: number, body: unknown): Response {
@@ -220,21 +99,6 @@ export function createMissionHandlers(deps: MissionHandlerDeps): MissionHandlers
   }
 
   return {
-    async changePermissions(request, missionId) {
-      const principal = await userOf(request);
-      if (principal instanceof Response) return principal;
-      const raw: unknown = await request.json().catch(() => null);
-      const result = await deps.service.changePermissions(principal.user, missionId, raw);
-      if (result.ok) return json(200, { mission: { id: result.mission.id } });
-      return json(
-        result.reason === 'not-found'
-          ? 404
-          : result.reason === 'conflict' || result.reason === 'inactive'
-            ? 409
-            : 422,
-        { error: result.reason, ...('issues' in result ? { issues: result.issues } : {}) },
-      );
-    },
     async preview(request) {
       const principal = await userOf(request);
       if (principal instanceof Response) return principal;
@@ -289,88 +153,6 @@ export function createMissionHandlers(deps: MissionHandlerDeps): MissionHandlers
       const result = await deps.service.revoke(principal.user, missionId);
       if (!result.ok) return json(404, NOT_FOUND);
       return json(200, { mission: { id: result.mission.id, status: result.mission.status } });
-    },
-
-    async snoozeTrustRaise(request, missionId) {
-      const principal = await userOf(request);
-      if (principal instanceof Response) return principal;
-      const target = await trustRaiseTargetOf(request);
-      if (!target) return json(400, INVALID_TRUST_RAISE);
-      const result = await deps.service.snoozeTrustRaise(principal.user, missionId, target);
-      return result ? json(200, { ok: true }) : json(404, NOT_FOUND);
-    },
-
-    async setGate(request, missionId) {
-      const principal = await userOf(request);
-      if (principal instanceof Response) return principal;
-      const edit = await gateEditOf(request);
-      if (!edit) return json(400, INVALID_GATE_EDIT);
-      const result = await deps.service.setGate(
-        principal.user,
-        missionId,
-        edit.riskId,
-        edit.gate,
-        edit.holdingId,
-      );
-      if (result.ok) {
-        return json(200, {
-          mission: { id: result.mission.id },
-          risk_id: result.risk_id,
-          gate: result.gate,
-          previous: result.previous,
-          opening_closed: result.opening_closed,
-        });
-      }
-      switch (result.reason) {
-        case 'not-found':
-          return json(404, NOT_FOUND);
-        case 'invalid-gate':
-          return json(400, INVALID_GATE_EDIT);
-        case 'risk-not-in-policy':
-          return json(422, {
-            error: 'risk-not-in-policy',
-            message: `The mission does not hold the permission '${edit.riskId}': “ask me first” is set on a permission the mission holds.`,
-          });
-        case 'inactive':
-          return json(409, {
-            error: 'mission-inactive',
-            message: `The mission is ${result.state}; every call is refused, whether or not a permission asks first.`,
-          });
-      }
-    },
-
-    async setLimits(request, missionId) {
-      const principal = await userOf(request);
-      if (principal instanceof Response) return principal;
-      const edits = await limitsEditOf(request);
-      if (!edits) return json(400, INVALID_LIMITS_EDIT);
-      const result = await deps.service.setLimits(principal.user, missionId, edits);
-      if (result.ok) {
-        return json(200, { mission: { id: result.mission.id }, changed: result.changed });
-      }
-      switch (result.reason) {
-        case 'not-found':
-          return json(404, NOT_FOUND);
-        case 'invalid-limits':
-          return json(400, { ...INVALID_LIMITS_EDIT, message: result.problem });
-        case 'risk-not-in-policy':
-          return json(422, {
-            error: 'risk-not-in-policy',
-            risk_ids: result.risk_ids,
-            message: `The mission does not hold ${result.risk_ids.join(', ')}: limits are changed on the permissions a mission holds. To add or remove one, edit the mission.`,
-          });
-        case 'refused':
-          return json(422, {
-            error: 'refused',
-            issues: result.issues,
-            message: result.issues.map((issue) => issue.message).join(' '),
-          });
-        case 'inactive':
-          return json(409, {
-            error: 'mission-inactive',
-            message: `The mission is ${result.state}; its limits are not changed.`,
-          });
-      }
     },
 
     async edit(request, missionId) {

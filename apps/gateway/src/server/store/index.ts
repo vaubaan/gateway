@@ -317,6 +317,7 @@ export { SqliteAuditWriter } from './audit-writer.ts';
 export type { AuditAppender, AuditEntry, AuditWriter } from './audit-writer.ts';
 export * from './types.ts';
 export type { MissionTokenKey } from './repositories/missions/index.ts';
+export { LabelNotOfAccountError } from './repositories/missions/index.ts';
 export type { ShareKey } from './repositories/shares.ts';
 export type { RequestKey } from './repositories/requests.ts';
 export type { UpsertUserInput, UsersRepo } from './repositories/users.ts';

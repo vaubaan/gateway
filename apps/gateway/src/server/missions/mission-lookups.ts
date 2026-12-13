@@ -1,44 +1,31 @@
 /**
  * The reads every act on a mission shares: the issuance context and the catalogs, who
- * owns or may read a mission, its state at this instant, the gates opened for a period,
- * the accounts and resources it reaches, and its bootstrap kit. The mission service
- * and its use-case modules (`mission-issuance.ts`, `mission-tokens.ts`,
- * `mission-closing.ts`, `mission-policy-changes.ts`, `mission-reads.ts`,
- * `mission-trust-raises.ts`, `mission-edits.ts`) read them here; this module imports none
- * of them.
+ * owns or may read a mission, its state at this instant, the accounts, labels and resources
+ * it reaches, and its bootstrap kit. The mission service and its use-case modules
+ * (`mission-issuance.ts`, `mission-tokens.ts`, `mission-closing.ts`, `mission-reads.ts`,
+ * `mission-edits.ts`) read them here; this module imports none of them.
  */
-import {
-  qualifyingLevels,
-  readsLabelsOnPath,
-  topRefOf,
-  type ServicePlugin,
-} from '@vaubaan/plugin-sdk';
+import { readsLabelsOnPath, topRefOf } from '@vaubaan/plugin-sdk';
 import { hasQualifiedEntries } from '@vaubaan/policy-engine';
-import type { Iso8601, MacroAction, PolicyLineKey, RiskCatalog } from '@vaubaan/shared';
+import type { MacroAction, RiskCatalog } from '@vaubaan/shared';
 
 import type { Subject, InspectedMission, LostPart } from '../authority';
 import {
   budgetMissionOf,
-  currentPeriod,
-  GATE_EVENT_KINDS,
   isStale,
   missionUsageReader,
-  openedGatesOf,
   policyEntryOf,
-  statedPeriodOf,
-  type CurrentPeriod,
   type MissionState,
   type MissionLogService,
 } from '../budget';
 import { isSelfResource } from '../config';
-import { declaredServiceLabels } from '../accounts/account-labels';
 import { accountSummaryOf, lastDiscoveryAt } from '../accounts/mapping';
+import { resourcesByLabel } from '../execution/label-holdings';
 import { membershipOf, type Membership } from '../store/membership';
-import { reachedResourcesByHolding, userLabelNames } from '../store/mission-reach';
+import type { SortingLabelRecord } from '../store/repositories/account-sorting';
 import type {
   AccountRecord,
   AccountResourceRecord,
-  MissionAccountRecord,
   MissionRecord,
   UserRecord,
 } from '../store/types';
@@ -53,31 +40,20 @@ import { catalogOfAccount } from '../../lib/authority/catalog-authority';
 import { enumerateCatalog } from '../../lib/missions/catalog-view';
 import { macroActionsOf } from '../../lib/missions/macro-actions';
 import { resourceNounOf } from '../../lib/services/resource-noun';
-import { isUnlabelled, labelWord } from '../../lib/labels/labels';
 import type {
   CatalogRisk,
   IssuanceAccount,
   IssuanceLabel,
   IssuanceResource,
+  LabelRight,
 } from '../../lib/missions/model';
 import type {
   MissionServiceDeps,
   LimitReachedResult,
   MissionAccess,
   MissionDetailAccount,
+  MissionDetailLabel,
 } from './mission-views';
-
-/** The reached resources the mission created itself, as `created_resource_ids` (or nothing). */
-function createdIdsOf(
-  selection: MissionAccountRecord,
-  reached: readonly Pick<AccountResourceRecord, 'id'>[],
-): { readonly created_resource_ids?: readonly string[] } {
-  const sources = new Map(
-    selection.holdings.flatMap((set) => Object.entries(set.resourceSources ?? {})),
-  );
-  const ids = reached.filter((r) => sources.get(r.id) === 'created').map((r) => r.id);
-  return ids.length > 0 ? { created_resource_ids: ids } : {};
-}
 
 function toIssuanceResource(r: AccountResourceRecord, self: boolean): IssuanceResource {
   return {
@@ -92,42 +68,9 @@ function toIssuanceResource(r: AccountResourceRecord, self: boolean): IssuanceRe
   };
 }
 
-/** How a person reads a label of the account, by name; `null` for none. */
-function wordOf(
-  labels: readonly { readonly name: string; readonly word: string | null }[],
-  name: string | null,
-): string | null {
-  if (name === null) return null;
-  const found = labels.find((label) => label.name === name);
-  return found ? labelWord(found) : name;
-}
-
-/** How many of the named items the service no longer lists, when any (`MissionDetailSet.gone`). */
-function goneOf(
-  resourceIds: readonly string[],
-  discovered: readonly { readonly id: string; readonly staleSince: string | null }[],
-): { gone?: number } {
-  const named = new Set(resourceIds);
-  const gone = discovered.filter((r) => named.has(r.id) && r.staleSince !== null).length;
-  return gone > 0 ? { gone } : {};
-}
-
-/**
- * Whether a card of an account may hold its unlabelled items (a granted level the owner
- * labels), and whether a new card holds them by default: always, for every service (an
- * account nobody sorted has nothing to protect; the creator unticks to narrow). The one
- * switch of that default (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths,
- * amendment 2026-12-10). Pure.
- */
-export function unlabelledOffer(
-  paths: Pick<ServicePlugin['paths'], 'levels' | 'grant' | 'userLabels'>,
-): Pick<IssuanceAccount, 'unlabelled'> {
-  const granted = paths.levels.filter((l) => paths.grant.includes(l.entity));
-  const labelled = granted.filter((l) =>
-    paths.userLabels.some((u) => u.level === l.entity && u.qualifies !== true),
-  );
-  if (labelled.length === 0) return {};
-  return { unlabelled: { by_default: true } };
+/** How a person reads a label of the account's rules: "account" for the built-in one. */
+export function sortingLabelWord(label: Pick<SortingLabelRecord, 'name' | 'builtin'>): string {
+  return label.builtin ?? label.name;
 }
 
 export class MissionLookups {
@@ -147,9 +90,9 @@ export class MissionLookups {
   // ───────────────────────────────────────────────────────────────────────────
 
   /**
-   * The accounts the user may build a mission from: every non-revoked
-   * account on which they hold a non-empty authority, with its resources,
-   * its catalog as explicit ids and its macro-actions.
+   * The accounts the user may build a mission from: every non-revoked account they own or
+   * that is shared with them, with its labels (never "open"), what the rules put in each now
+   * and each label's rights.
    */
   async issuanceContext(user: Subject): Promise<IssuanceAccount[]> {
     const candidates = await this.deps.authority.accountsOf(user);
@@ -166,50 +109,50 @@ export class MissionLookups {
     const registered = this.deps.registry.get(account.service);
     if (!registered) return null;
     const authority = await this.deps.authority.authorityOf(user, account);
-    if (authority.basis === 'none' || authority.riskIds.length === 0) return null;
+    if (authority.basis === 'none') return null;
     const { plugin } = registered;
-    // The service's labels exist before a mission may hold one (an account never discovered).
-    const declared = declaredServiceLabels(plugin.paths);
-    if (declared.length > 0) await this.deps.store.labels.ensureServiceLabels(account.id, declared);
     const resources = await this.deps.store.accounts.listResources(account.id);
     return {
       ...accountSummaryOf(account),
       service_label: plugin.displayName,
       resource_noun: resourceNounOf(plugin),
       label_on_call: readsLabelsOnPath(plugin.paths),
-      ...this.labelsOf(account.id, qualifyingLevels(plugin.paths)),
-      ...unlabelledOffer(plugin.paths),
       basis: authority.basis,
+      labels: this.issuanceLabelsOf(account, resources),
       resources: resources.map((r) => toIssuanceResource(r, this.isSelf(account.service, r))),
       risks: this.risksOf(account.service, account.id),
-      authority: authority.riskIds,
-      macro_actions: this.macroActionsOf(account.service, account.id),
     };
   }
 
-  /**
-   * The labels and rules of an account, as a mission holds them: a label of a level whose
-   * labels qualify permissions (Gmail's correspondents) is never held, its permissions
-   * name it.
-   */
-  labelsOf(
-    accountId: string,
-    qualifying: readonly string[] = [],
-  ): Pick<IssuanceAccount, 'labels' | 'rules'> {
-    const labels = this.deps.store.labels
-      .labelsOf(accountId)
-      .filter((label) => !qualifying.includes(label.level));
-    return {
-      labels: labels.map((label): IssuanceLabel => ({
+  /** The labels of an account a mission may pick, in order, with their resources and rights. */
+  private issuanceLabelsOf(
+    account: AccountRecord,
+    resources: readonly AccountResourceRecord[],
+  ): IssuanceLabel[] {
+    const sorting = this.deps.store.accountSorting.sortingOf(account.id);
+    const placed = resourcesByLabel(account.service, sorting, resources, (r) =>
+      this.isSelf(account.service, r),
+    );
+    return sorting.labels
+      .filter((label) => label.builtin !== 'open')
+      .map((label) => ({
+        id: label.id,
         name: label.name,
-        word: labelWord(label),
-        kind: label.kind,
-        level: label.level,
-        on_path: label.readFrom === 'path',
-        ...(label.kind === 'user' && label.pattern?.glob === '*' ? { every: true } : {}),
-      })),
-      rules: this.deps.store.labels.rulesOf(accountId).map((rule) => ({ labels: rule.labels })),
-    };
+        word: sortingLabelWord(label),
+        builtin: label.builtin,
+        resources: (placed.get(label.id) ?? []).map((r) => toIssuanceResource(r, false)),
+        rights: sorting.rights
+          .filter((right) => right.labelId === label.id)
+          .map(
+            (right): LabelRight => ({
+              risk_id: right.riskId,
+              gate: right.gate,
+              quota: right.quota,
+              period_seconds: right.periodSeconds,
+              rate_limit: { max: right.rateLimit, window_seconds: right.rateWindowSeconds },
+            }),
+          ),
+      }));
   }
 
   /**
@@ -285,30 +228,6 @@ export class MissionLookups {
     return this.budget.stateOf(budgetMissionOf(mission), this.deps.clock.now());
   }
 
-  /** The period that runs at this instant, whatever the mission's state. */
-  periodNow(mission: MissionRecord): CurrentPeriod {
-    return currentPeriod(budgetMissionOf(mission).period, this.deps.clock.now());
-  }
-
-  /** The gates opened for `period`, read from the mission log's gate events since it started. */
-  async openGatesIn(
-    mission: MissionRecord,
-    period: CurrentPeriod,
-  ): Promise<Map<PolicyLineKey, Iso8601>> {
-    const open = new Map<PolicyLineKey, Iso8601>();
-    // A one-off mission has no period end: a gate is never opened "for the period" on it.
-    if (period.end === null) return open;
-    if (!mission.policy.some((entry) => entry.gate === 'approval')) return open;
-    const missionLog = await this.deps.store.missionLogs.getByMission(mission.id);
-    if (!missionLog) return open;
-    const events = await this.deps.store.missionLogs.listEvents(missionLog.id, {
-      kinds: GATE_EVENT_KINDS,
-      since: period.start,
-    });
-    for (const line of openedGatesOf(events, period)) open.set(line, period.end);
-    return open;
-  }
-
   // ───────────────────────────────────────────────────────────────────────────
   // Who may read or change a mission
   // ───────────────────────────────────────────────────────────────────────────
@@ -362,52 +281,61 @@ export class MissionLookups {
   // ───────────────────────────────────────────────────────────────────────────
 
   /**
-   * The accounts of a mission with the resources it reaches — the rule of
-   * `loadMissionContext`, the same function (`reachedResourcesByHolding`): the items its
-   * holdings name and the ones carrying the labels they hold, never the ones discovery no
-   * longer returns nor the instance's own.
+   * The accounts of a mission with the labels it picks there, what the account's rules put
+   * in each now (`resourcesByLabel`, the rule of `loadMissionContext`: never a resource
+   * discovery no longer returns nor one of the instance's own) and each label's rights, read
+   * now. `state` gives each right what is left of it; absent, nothing is (`remaining: null`).
    */
   async detailAccounts(
     mission: MissionRecord,
     lost: readonly LostPart[] = [],
+    state?: MissionState,
   ): Promise<MissionDetailAccount[]> {
     const details: MissionDetailAccount[] = [];
     for (const c of mission.accounts) {
       const account = await this.deps.store.accounts.getById(c.accountId);
       if (!account) continue;
       const discovered = await this.deps.store.accounts.listResources(c.accountId);
-      const labels = this.deps.store.labels.labelsOf(c.accountId);
-      const pathLabels = new Set(labels.filter((l) => l.readFrom === 'path').map((l) => l.name));
-      const bySet = reachedResourcesByHolding(
-        c,
-        discovered,
-        (r) => this.isSelf(account.service, r),
-        pathLabels,
-        userLabelNames(labels),
+      const sorting = this.deps.store.accountSorting.sortingOf(c.accountId);
+      const placed = resourcesByLabel(account.service, sorting, discovered, (r) =>
+        this.isSelf(account.service, r),
       );
-      const reachedIds = new Set([...bySet.values()].flat().map((r) => r.id));
-      const reached = discovered.filter((r) => reachedIds.has(r.id));
+      const rows = new Map(this.risksOf(account.service, account.id).map((r) => [r.risk_id, r]));
+      const picked = new Set(c.labelIds);
+      const labels = sorting.labels
+        .filter((label) => picked.has(label.id) && label.builtin !== 'open')
+        .map(
+          (label): MissionDetailLabel => ({
+            id: label.id,
+            name: label.name,
+            word: sortingLabelWord(label),
+            builtin: label.builtin,
+            resources: (placed.get(label.id) ?? []).map((r) => toIssuanceResource(r, false)),
+            rights: mission.lines
+              .filter((line) => line.holdingId === label.id)
+              .map((line) => {
+                const entry = policyEntryOf(line);
+                const key = `${line.holdingId}::${line.riskId}` as const;
+                const active = state?.kind === 'active' ? state : null;
+                return {
+                  ...entry,
+                  label: rows.get(line.riskId)?.label ?? line.riskId,
+                  row: rows.get(line.riskId)?.row ?? null,
+                  remaining: active ? (active.remaining[key] ?? entry.quota) : null,
+                  resets_at: active ? (active.periods.get(key)?.end ?? null) : null,
+                };
+              }),
+          }),
+        );
       details.push({
         ...accountSummaryOf(account),
         service_label:
           this.deps.registry.get(account.service)?.plugin.displayName ?? account.service,
         resource_noun: resourceNounOf(this.deps.registry.get(account.service)?.plugin ?? null),
-        resources: reached.map((r) => toIssuanceResource(r, false)),
-        labels: c.holdings.flatMap((set) =>
-          set.label === null || isUnlabelled(set.label) ? [] : [set.label],
-        ),
+        resources: labels.flatMap((l) => l.resources),
+        labels,
         last_checked_at: lastDiscoveryAt(account),
-        holdings: c.holdings.map((set) => ({
-          id: set.id,
-          position: set.position,
-          resources: (bySet.get(set.id) ?? []).map((r) => toIssuanceResource(r, false)),
-          label: set.label,
-          label_word: wordOf(labels, set.label),
-          ...(set.trustLevels ? { trust_levels: set.trustLevels } : {}),
-          ...goneOf(set.resourceIds, discovered),
-        })),
         lost: lost.find((part) => part.accountId === c.accountId)?.cause ?? null,
-        ...createdIdsOf(c, reached),
       });
     }
     return details;
@@ -422,10 +350,9 @@ export class MissionLookups {
   }
 
   /**
-   * The bootstrap kit of the mission around one token: its secret (shown once,
-   * to the holder who just generated it) or its masked prefix. The same kit
-   * for every holder but for that token: same resources, same policy, same
-   * budget (spec §0 "Mission member").
+   * The bootstrap kit of the mission around one token: its secret (shown once, to the
+   * holder who just generated it) or its masked prefix. The same kit for every holder but
+   * for that token: same labels, same rights, same counters (spec §0 "Mission member").
    */
   async kitOf(
     mission: MissionRecord,
@@ -436,45 +363,41 @@ export class MissionLookups {
     const accounts = (
       known ?? (await this.detailAccounts(mission, (await this.deps.grounds.inspect(mission)).lost))
     ).filter((account) => account.lost === null);
-    const rows = this.catalogRowsOf(accounts);
-    const setLabel = new Map(
-      accounts.flatMap((c) =>
-        c.holdings.length > 1
-          ? c.holdings.map((set) => [set.id, `holding ${set.position}`] as const)
-          : [],
+    const policy: KitPolicyLine[] = accounts.flatMap((c) =>
+      c.labels.flatMap((label) =>
+        label.rights.map((right) => ({
+          holding_id: right.holding_id,
+          risk_id: right.risk_id,
+          quota: right.quota,
+          rate_limit: right.rate_limit,
+          gate: right.gate,
+          ...(right.period_seconds !== undefined ? { period_seconds: right.period_seconds } : {}),
+          label: right.label,
+          ...(c.labels.length > 1 ? { holding: label.word } : {}),
+        })),
       ),
     );
-    const policy: KitPolicyLine[] = mission.policy.map(policyEntryOf).map((entry) => {
-      const label = setLabel.get(entry.holding_id ?? '');
-      return {
-        ...entry,
-        label: rows.get(entry.risk_id)?.label ?? entry.risk_id,
-        ...(label ? { holding: label } : {}),
-      };
-    });
     return buildBootstrapKit({
       instanceUrl: this.deps.publicUrl.href,
-      mission: {
-        id: mission.id,
-        name: mission.name,
-        period: statedPeriodOf(mission),
-        expires_at: mission.expiresAt,
-      },
-      accounts: accounts.map((c) => ({
-        service_label: c.service_label,
-        display_name: c.display_name,
-        resources: c.resources.map((r) => ({ ref: r.ref, env: r.env })),
-        holds: c.holdings.length === 1 ? (c.holdings[0]?.label_word ?? null) : null,
-        ...(c.holdings.length > 1
-          ? {
-              holdings: c.holdings.map((set) => ({
-                label: `Holding ${set.position}`,
-                resources: set.resources.map((r) => ({ ref: r.ref, env: r.env })),
-                holds: set.label_word,
-              })),
-            }
-          : {}),
-      })),
+      mission: { id: mission.id, name: mission.name, expires_at: mission.expiresAt },
+      accounts: accounts.map((c) => {
+        const [only] = c.labels;
+        return {
+          service_label: c.service_label,
+          display_name: c.display_name,
+          resources: c.resources.map((r) => ({ ref: r.ref, env: r.env })),
+          holds: c.labels.length === 1 && only ? only.word : null,
+          ...(c.labels.length > 1
+            ? {
+                holdings: c.labels.map((label) => ({
+                  label: label.word,
+                  resources: label.resources.map((r) => ({ ref: r.ref, env: r.env })),
+                  holds: label.word,
+                })),
+              }
+            : {}),
+        };
+      }),
       policy,
       token,
       git: this.gitRemotesOf(accounts),

@@ -8,7 +8,7 @@ import type { MissionLogEventDetails } from '@vaubaan/shared';
 import type { Subject } from '../authority';
 import { toIso } from '../store/clock';
 import type { AccountRecord, MissionRecord } from '../store/types';
-import type { MissionLookups } from './mission-lookups';
+import { sortingLabelWord, type MissionLookups } from './mission-lookups';
 import type {
   MissionServiceDeps,
   IssueOptions,
@@ -61,6 +61,7 @@ export class MissionClosing {
     const account = await this.deps.store.accounts.getById(accountId);
     if (!account || !(await this.owns(user, account))) return [];
     const listed: MissionOnAccount[] = [];
+    const labels = this.deps.store.accountSorting.sortingOf(accountId).labels;
     for (const stored of await this.deps.store.missions.listForAccount(accountId)) {
       const { mission, orphan, lost } = await this.deps.grounds.inspect(stored);
       const state = await this.lookups.stateOf(mission);
@@ -76,10 +77,9 @@ export class MissionClosing {
         expires_at: mission.expiresAt,
         orphan_cause: orphan?.cause ?? null,
         part_lost: lost.find((part) => part.accountId === accountId)?.cause ?? null,
-        resource_ids: selection?.holdings.flatMap((set) => [...set.resourceIds]) ?? [],
-        labels: (selection?.holdings ?? []).flatMap((set) =>
-          set.label === null ? [] : [set.label],
-        ),
+        labels: labels
+          .filter((label) => selection?.labelIds.includes(label.id))
+          .map(sortingLabelWord),
         readable: membership === 'creator' || membership === 'member',
         created_at: mission.createdAt,
       });

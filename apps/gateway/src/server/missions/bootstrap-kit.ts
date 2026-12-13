@@ -23,11 +23,9 @@
  * Pure: the instance URL comes from the configuration (`public_url`), nothing
  * is hard-coded but the path of the MCP door on this instance.
  */
-import { isUnlabelled } from '../../lib/labels/labels';
 import { AUTH_FAILURE_REASONS, type AuthFailureReason } from '@vaubaan/gateway-core';
 import { REFUSAL_CODES, type MissionPolicyEntry, type RefusalCode } from '@vaubaan/shared';
 
-import type { DraftPeriod } from '../../lib/missions/model';
 import { expiryPhrase, periodPhrase } from '../../lib/missions/summary';
 import { maskedToken } from './token';
 
@@ -59,11 +57,11 @@ export interface KitAccount {
   readonly display_name: string;
   /** What the mission reaches now. */
   readonly resources: readonly KitResource[];
-  /** The label its one holding holds now and later, as a person reads it. */
+  /** The one label the mission picks on it, as a person reads it. */
   readonly holds?: string | null;
   /**
-   * The account's holdings (risk model §4.7), only when it has several: each
-   * with its label ("Holding 1") and what it reaches. Absent with one holding.
+   * The labels the mission picks on it, only when it picks several: each with its word and
+   * what the rules put in it now. Absent with one label.
    */
   readonly holdings?: readonly KitHolding[];
 }
@@ -77,7 +75,7 @@ export interface KitHolding {
 
 export interface KitPolicyLine extends MissionPolicyEntry {
   readonly label: string;
-  /** "Holding 2", when its account has several holdings; absent otherwise. */
+  /** The label it is a right of, when its account has several picked; absent otherwise. */
   readonly holding?: string;
 }
 
@@ -88,7 +86,6 @@ export interface BootstrapKitInput {
     /** The mission's id: where its Claude Desktop file is served. Absent: no such step. */
     readonly id?: string;
     readonly name: string;
-    readonly period: DraftPeriod;
     readonly expires_at: string | null;
   };
   readonly accounts: readonly KitAccount[];
@@ -197,12 +194,6 @@ export const TOKEN_STOPPED_GUIDANCE: Readonly<Record<AuthFailureReason, string>>
     'the holder of this key is no longer active on this gateway. Stop, and tell the human.',
 };
 
-/** "limits reset every day", or that they never do. */
-function resetPhrase(period: DraftPeriod): string {
-  if (period.kind === 'one-off') return 'limits never reset';
-  return `limits reset ${periodPhrase(period).replace(/^per /, 'every ')}`;
-}
-
 function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
@@ -211,41 +202,41 @@ function resourceLine(resource: KitResource): string {
   return resource.env ? `\`${resource.ref}\` (${resource.env})` : `\`${resource.ref}\``;
 }
 
-/** A holding that holds a label: what it reaches now, and that items labelled later join. */
+/** A label the mission picks: what the account's rules put in it now, and later. */
 function withLabel(label: string, resources: readonly KitResource[]): string {
-  const known = resources.length === 0 ? 'none known yet' : resources.map(resourceLine).join(', ');
-  if (isUnlabelled(label)) {
-    return `every item that carries none of its owner's labels (now: ${known}); one found later is reached too, and one given a label leaves it.`;
+  if (label === 'account') {
+    return 'the label "account": the tools of the account as a whole (creations, lists across labels, repository-wide tools).';
   }
-  return `everything labelled "${label}" (now: ${known}); an item given that label later is reached too.`;
+  const known = resources.length === 0 ? 'none known yet' : resources.map(resourceLine).join(', ');
+  return `the label "${label}" (now: ${known}); a resource the account's rules put in it later is reached too, one they move out of it no longer is.`;
 }
 
 /**
- * What a mission creates, it reaches (ADR created-resources-join-the-mission): said once,
- * under the accounts, whatever their scope.
+ * Where a created resource lands (ADR each-label-carries-its-rights-a-mission-picks-labels):
+ * said once, under the accounts.
  */
 export const CREATED_RESOURCES_LINE =
-  "A resource this mission creates through the gateway (a creating tool of the account, such as a new app, project or board) is reached right after its creation, from your next call on. One created elsewhere is not: the mission's creator adds it to the mission, or the account's owner refreshes its resources when the mission reaches the whole account; until then a call that cites it is refused with `resource-not-in-mission`.";
+  "A resource this mission creates through the gateway lands where the account's rules place it: from your next call on, the mission reaches it when that label is one it picks; otherwise a call that cites it is refused with `resource-not-in-mission`, and you ask for that label.";
 
-function policyLine(entry: KitPolicyLine, period: DraftPeriod): string {
-  const gate =
-    entry.gate === 'approval' ? 'asks the mission creator first, each time' : 'runs freely';
-  const where = entry.holding ? ` (${entry.holding})` : '';
-  return `- \`${entry.risk_id}\`${where} — ${entry.label}: ${entry.quota} ${periodPhrase(period)}, at most ${entry.rate_limit.max} per ${entry.rate_limit.window_seconds}s, ${gate}`;
+/** "per day", or "in total" for a right whose period is not known. */
+function quotaPeriodPhrase(entry: KitPolicyLine): string {
+  return entry.period_seconds === undefined ? 'in total' : periodPhrase(entry.period_seconds);
 }
 
-/** What holdings mean for the agent: said once, when an account has several. */
-export const HOLDINGS_LINE =
-  'Where an account is split into holdings, each has its own permissions and limits. A call is judged by the holding that reaches what it names; a call that names nothing of the mission, or what several holdings reach, must be allowed in each of them, asks first if any of them asks first, and counts against the limits of each (the strictest wins).';
+function policyLine(entry: KitPolicyLine): string {
+  const gate =
+    entry.gate === 'approval' ? 'asks the mission creator first, each time' : 'runs freely';
+  const where = entry.holding ? ` (label "${entry.holding}")` : '';
+  return `- \`${entry.risk_id}\`${where} — ${entry.label}: ${entry.quota} ${quotaPeriodPhrase(entry)}, at most ${entry.rate_limit.max} per ${entry.rate_limit.window_seconds}s, ${gate}`;
+}
 
-/** The sets of an account, one line each. */
+/** What labels mean for the agent: said once, when an account has several picked. */
+export const HOLDINGS_LINE =
+  'Where the mission picks several labels of an account, each label has its own permissions and limits, set by the account\'s owners. A call is judged by the label of what it names, and one that names no resource by the label "account"; a call naming resources of several labels must be allowed by each, asks first if any of them asks first, and counts against the limits of each.';
+
+/** The labels of an account, one line each. */
 function setLines(sets: readonly KitHolding[]): string[] {
-  return sets.map((set) => {
-    if (set.holds) return `  - ${set.label}: ${withLabel(set.holds, set.resources)}`;
-    const resources =
-      set.resources.length === 0 ? 'no resource' : set.resources.map(resourceLine).join(', ');
-    return `  - ${set.label}: ${resources}`;
-  });
+  return sets.map((set) => `  - ${withLabel(set.holds ?? set.label, set.resources)}`);
 }
 
 /**
@@ -331,7 +322,7 @@ function agentInstructions(input: BootstrapKitInput, endpoint: string): string {
   const gitRemotes = servedRemotes(input.git);
   const accounts = input.accounts.flatMap((c) => {
     if (c.holdings && c.holdings.length > 1) {
-      return [`- ${c.service_label} "${c.display_name}" — in holdings:`, ...setLines(c.holdings)];
+      return [`- ${c.service_label} "${c.display_name}" — in labels:`, ...setLines(c.holdings)];
     }
     if (c.holds) {
       return `- ${c.service_label} "${c.display_name}" — ${withLabel(c.holds, c.resources)}`;
@@ -363,8 +354,8 @@ function agentInstructions(input: BootstrapKitInput, endpoint: string): string {
     CREATED_RESOURCES_LINE,
     ...(input.accounts.some((c) => (c.holdings?.length ?? 0) > 1) ? [HOLDINGS_LINE] : []),
     '',
-    `### Permissions and limits (${resetPhrase(mission.period)}; the mission ${expiryPhrase(mission.expires_at)})`,
-    ...input.policy.map((entry) => policyLine(entry, mission.period)),
+    `### Permissions and limits (each restarts with its own period; the mission ${expiryPhrase(mission.expires_at)})`,
+    ...input.policy.map(policyLine),
     '',
     'Anything else is refused. Call `tools/list` to see the tools this mission makes callable.',
     '',
