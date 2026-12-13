@@ -131,10 +131,14 @@ export function unlabelledOffer(
 }
 
 export class MissionLookups {
-  /** Catalog rows per service. The catalogs are immutable for the life of the registry. */
-  private readonly catalogRows = new Map<string, readonly CatalogRisk[]>();
-  /** Macro-actions per service, "Anything else" included; immutable like the catalogs. */
-  private readonly catalogActions = new Map<string, readonly MacroAction[]>();
+  /**
+   * Catalog rows per catalog. Keyed by the catalog itself, never by service id: activating
+   * another version swaps the registered plugin without a restart (`PluginRegistry.replace`),
+   * and the rows of the version it replaced must not outlive it.
+   */
+  private readonly catalogRows = new WeakMap<RiskCatalog, readonly CatalogRisk[]>();
+  /** Macro-actions per catalog, "Anything else" included; keyed like `catalogRows`. */
+  private readonly catalogActions = new WeakMap<RiskCatalog, readonly MacroAction[]>();
 
   private readonly budget: Pick<MissionLogService, 'stateOf'>;
 
@@ -228,11 +232,12 @@ export class MissionLookups {
   macroActionsOf(service: string, accountId?: string): readonly MacroAction[] {
     const ofAccount = this.accountCatalog(service, accountId);
     if (ofAccount) return macroActionsOf(ofAccount);
-    const cached = this.catalogActions.get(service);
+    const catalog = this.deps.registry.get(service)?.plugin.catalog;
+    if (!catalog) return [];
+    const cached = this.catalogActions.get(catalog);
     if (cached) return cached;
-    const registered = this.deps.registry.get(service);
-    const actions = registered ? macroActionsOf(registered.plugin.catalog) : [];
-    this.catalogActions.set(service, actions);
+    const actions = macroActionsOf(catalog);
+    this.catalogActions.set(catalog, actions);
     return actions;
   }
 
@@ -240,11 +245,12 @@ export class MissionLookups {
   risksOf(service: string, accountId?: string): readonly CatalogRisk[] {
     const ofAccount = this.accountCatalog(service, accountId);
     if (ofAccount) return enumerateCatalog(ofAccount);
-    const cached = this.catalogRows.get(service);
+    const catalog = this.deps.registry.get(service)?.plugin.catalog;
+    if (!catalog) return [];
+    const cached = this.catalogRows.get(catalog);
     if (cached) return cached;
-    const registered = this.deps.registry.get(service);
-    const rows = registered ? enumerateCatalog(registered.plugin.catalog) : [];
-    this.catalogRows.set(service, rows);
+    const rows = enumerateCatalog(catalog);
+    this.catalogRows.set(catalog, rows);
     return rows;
   }
 

@@ -36,6 +36,7 @@ import {
   type PolicyLineKey,
   type RequestKind,
   type RequestStatus,
+  type RiskCatalog,
   type RiskId,
 } from '@vaubaan/shared';
 
@@ -366,10 +367,10 @@ interface OwnedRequest {
 }
 
 export class RequestService {
-  // single-process only by nature: catalog labels derived from the plugin registry,
-  // which is immutable after boot, so replicas cannot disagree; no shared replacement
-  // is needed (a per-process memo of a pure function of the build).
-  private readonly labels = new Map<string, ReadonlyMap<RiskId, string>>();
+  // single-process only by nature: a per-process memo of a pure function of one
+  // catalog. Keyed by the catalog, never by service id: activating another version
+  // swaps the registered plugin without a restart, and its labels must follow.
+  private readonly labels = new WeakMap<RiskCatalog, ReadonlyMap<RiskId, string>>();
 
   private readonly budget: Pick<MissionLogService, 'usageOf'>;
 
@@ -1054,15 +1055,12 @@ export class RequestService {
   private labelOf(riskId: RiskId): string {
     const service = serviceOf(riskId);
     if (!service) return riskId;
-    let labels = this.labels.get(service);
+    const catalog = this.deps.registry.get(service)?.plugin.catalog;
+    if (!catalog) return riskId;
+    let labels = this.labels.get(catalog);
     if (!labels) {
-      const registered = this.deps.registry.get(service);
-      labels = new Map(
-        registered
-          ? enumerateCatalog(registered.plugin.catalog).map((risk) => [risk.risk_id, risk.label])
-          : [],
-      );
-      this.labels.set(service, labels);
+      labels = new Map(enumerateCatalog(catalog).map((risk) => [risk.risk_id, risk.label]));
+      this.labels.set(catalog, labels);
     }
     return labels.get(riskId) ?? labels.get(unqualifyRiskId(riskId)) ?? riskId;
   }

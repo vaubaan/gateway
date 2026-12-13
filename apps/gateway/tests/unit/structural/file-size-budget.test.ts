@@ -29,7 +29,7 @@ const FILE_SIZE_BASELINE: Readonly<Record<string, number>> = {
   'apps/gateway/src/server/auth/local-handlers.ts': 836,
   'apps/gateway/src/server/auth/sign-in-providers.ts': 893,
   'apps/gateway/src/server/import-v4/importer.ts': 1065,
-  'apps/gateway/src/server/requests/request-service.ts': 1297,
+  'apps/gateway/src/server/requests/request-service.ts': 1295,
   'apps/gateway/src/server/store/repositories/audit.ts': 1126,
   'apps/gateway/src/server/vaubaan/acts.ts': 843,
   'packages/gateway-core/src/pipeline.ts': 1079,

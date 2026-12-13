@@ -9,6 +9,15 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A plugin version activated without a restart offers its new permissions at once** (ADR
+  plugins-activated-by-an-administrator-on-trial; handbook plugin-loading). The permission editor
+  and the request page read the catalog the gateway had cached for the service before the swap:
+  a permission request for a risk the new version added (Brevo 0.4.0's `brevo.read-templates`,
+  Stripe 0.8.0's `read-webhook-endpoints`) read "not available on this mission" and could not be
+  granted until the gateway restarted. The caches are now keyed by the catalog itself.
+
 ## [2.0.0-alpha.47] - 2026-12-13
 
 ### Added
