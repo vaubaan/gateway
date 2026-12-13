@@ -70,6 +70,24 @@ export function linesOf(sets: readonly string[], risks: readonly RiskId[]): Requ
   return sets.flatMap((holdingId) => risks.map((riskId) => ({ holdingId, riskId })));
 }
 
+/**
+ * The lines a call is read and charged on: every touched risk in every set, but a risk no
+ * label of the mission gives in a set, covered by a one-call approval (spec §3.3 bis), has
+ * no line there and is neither counted nor rate-limited.
+ */
+export function chargedLinesOf(
+  input: Pick<RecordCallInput, 'mission' | 'approved_missing'>,
+  sets: readonly string[],
+  risks: readonly RiskId[],
+): RequestLine[] {
+  const missing = new Set(input.approved_missing ?? []);
+  if (missing.size === 0) return linesOf(sets, risks);
+  const held = new Set(input.mission.policy.map(lineKeyOf));
+  return linesOf(sets, risks).filter(
+    (line) => !missing.has(line.riskId) || held.has(policyLineKey(line.holdingId, line.riskId)),
+  );
+}
+
 /** The start of each line's own current period, as the store counts it. */
 export function startsOf(
   periods: ReadonlyMap<PolicyLineKey, CurrentPeriod>,

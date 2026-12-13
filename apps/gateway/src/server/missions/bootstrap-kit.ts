@@ -152,7 +152,7 @@ const NEVER_WORK_AROUND =
  */
 export const REFUSAL_GUIDANCE: Readonly<Record<RefusalCode, string>> = {
   'risk-not-accepted':
-    'the mission does not hold the permission for this action. Do not look for another way to obtain the same effect. If the assigned task requires these permissions, call `vaubaan__request_permission` with the returned `refusal_id` and a reason, then give `request_url` to the human and wait. Otherwise stop this action. Only the mission creator can enlarge the mission.',
+    'no label of the mission gives this action. Do not look for another way to obtain the same effect. If the assigned task requires this call, call `vaubaan__request_permission` with the returned `refusal_id` and a reason, then give `request_url` to the human and wait. A yes lets this exact call run once: send it again with exactly the same arguments. Otherwise stop this action. A request never changes the mission or its labels.',
   'budget-exhausted':
     'the limit of that permission is reached for the period. Stop that kind of action, hand `claim_url` to the human so the mission creator can reset or raise the limit, and continue with work that does not need it. Do not retry in a loop.',
   'approval-required':
@@ -453,7 +453,7 @@ export function shortInstructions(input: BootstrapKitInput, endpoint: string): s
     '',
     'When a call is refused, it changed nothing. The error carries a `code` and a `hint`: read the hint and do what it says.',
     '- `approval-required`: the person asked to be asked first. Give them `approval_url`, then call `vaubaan__wait_for_request` with it and a `timeout_seconds`; once granted, send the same call again with exactly the same arguments.',
-    '- `risk-not-accepted`: the mission does not allow this action. If your task needs it, call `vaubaan__request_permission` with the `refusal_id` and a reason, give `request_url` to the person and wait; otherwise stop this action.',
+    '- `risk-not-accepted`: no label of the mission gives this action. If your task needs it, call `vaubaan__request_permission` with the `refusal_id` and a reason, give `request_url` to the person and wait; once granted, send the same call again with exactly the same arguments. Otherwise stop this action.',
     '- `budget-exhausted`: a limit is reached. Give `claim_url` to the person and go on with what does not need it; do not retry in a loop.',
     '- `rate-limited`: wait `retry_after_seconds`, then retry once.',
     '- Any other code: follow its hint, and tell the person.',

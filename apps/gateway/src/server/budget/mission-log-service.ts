@@ -61,6 +61,7 @@ import {
   type RateProbe,
   type RefuseAcrossSets,
 } from './decide.ts';
+import { BudgetInvariantError } from './errors.ts';
 import { fingerprintArguments } from './fingerprint.ts';
 import type { BudgetMission } from './mapping.ts';
 import type { MissionState } from './mission-state.ts';
@@ -70,7 +71,7 @@ import { requestForRefusal, refusalOf } from './refusal-requests.ts';
 import {
   livePolicy,
   setsOf,
-  linesOf,
+  chargedLinesOf,
   startsOf,
   periodsOfSet,
   countersOfSet,
@@ -95,6 +96,12 @@ export interface RecordCallInput {
    * refused.
    */
   readonly holding_ids?: readonly string[];
+  /**
+   * Touched risks no label of the mission gives, which a one-call approval of this exact
+   * call covers (spec §3.3 bis): that approval is consumed, and they are neither counted
+   * nor rate-limited where the mission holds no line for them.
+   */
+  readonly approved_missing?: readonly RiskId[];
   /** Free-form attribution; recorded on the event, no effect on the decision. */
   readonly agent_label?: string | null;
   /**
@@ -192,17 +199,18 @@ export class MissionLogService {
     const fingerprint = fingerprintArguments(input.args);
     const prepared = await this.prepareApprovalArguments(input, risks);
 
+    const lines = chargedLinesOf(input, sets, risks);
     const result = await this.deps.missionLogs.decideAndDecrement(
       {
         missionId: mission.id,
-        lines: linesOf(sets, risks),
+        lines,
         periodStart: period.start,
         periodStarts: startsOf(periods),
       },
       (ctx): TransactionOutcome => {
         const live: BudgetMission = {
           ...mission,
-          policy: livePolicy(mission.policy, ctx.limits, linesOf(sets, risks)),
+          policy: livePolicy(mission.policy, ctx.limits, lines),
         };
         const decision = this.decideSets(
           ctx,
@@ -273,7 +281,20 @@ export class MissionLogService {
         risks.includes(entry.risk_id),
     );
     const needed = distinctRisks(gated.map((entry) => entry.risk_id));
-    const approvals = this.lookupApprovals(ctx, input.tool, needed, fingerprint);
+    const missing = distinctRisks(input.approved_missing ?? []);
+    const approvals = this.lookupApprovals(
+      ctx,
+      input.tool,
+      distinctRisks([...needed, ...missing]),
+      fingerprint,
+    );
+    const unapproved = missing.find((riskId) => !approvals.has(riskId));
+    if (unapproved !== undefined) {
+      // Read a moment ago by the pipeline: another identical replay consumed it since.
+      throw new BudgetInvariantError(
+        `risk '${unapproved}' is given by no label and no approval of this call covers it any more`,
+      );
+    }
     return combineSetDecisions(
       sets.map((holdingId) => {
         const policy = live.policy.filter((entry) => entry.holding_id === holdingId);
@@ -288,6 +309,7 @@ export class MissionLogService {
             periods: periodsOfSet(periods, holdingId, risks),
             fingerprint,
             approvals,
+            approved_missing: missing,
           }),
         };
       }),
@@ -310,17 +332,18 @@ export class MissionLogService {
     const period = currentPeriod(mission.period, now);
     const periods = linePeriods(mission.period, mission.policy, now);
     const fingerprint = fingerprintArguments(input.args);
+    const lines = chargedLinesOf(input, sets, risks);
     const result = await this.deps.missionLogs.decideAndDecrement(
       {
         missionId: mission.id,
-        lines: linesOf(sets, risks),
+        lines,
         periodStart: period.start,
         periodStarts: startsOf(periods),
       },
       (ctx): TransactionOutcome | PreflightPass => {
         const live: BudgetMission = {
           ...mission,
-          policy: livePolicy(mission.policy, ctx.limits, linesOf(sets, risks)),
+          policy: livePolicy(mission.policy, ctx.limits, lines),
         };
         const decision = combineSetDecisions(
           sets.map((holdingId) => {
@@ -338,6 +361,7 @@ export class MissionLogService {
                 // Approvals are not this question: only the limits are, which `decide`
                 // checks before the gates.
                 approvals: new Map(),
+                approved_missing: input.approved_missing ?? [],
               }),
             };
           }),

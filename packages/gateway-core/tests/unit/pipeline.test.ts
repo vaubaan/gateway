@@ -10,10 +10,6 @@ import {
   CallPipeline,
   checkAccountAvailable,
   checkMissionActive,
-  UPSTREAM_ERROR_SUMMARY_MAX_LENGTH,
-  UpstreamFailureError,
-  UpstreamRefusalError,
-  upstreamErrorClassName,
   type BudgetStage,
   type CallPipelineDeps,
   type CallRequest,
@@ -21,6 +17,12 @@ import {
   type RiskStage,
   type UpstreamStage,
 } from '../../src/pipeline.ts';
+import {
+  UPSTREAM_ERROR_SUMMARY_MAX_LENGTH,
+  UpstreamFailureError,
+  UpstreamRefusalError,
+  upstreamErrorClassName,
+} from '../../src/upstream-errors.ts';
 import { MemoryAuditWriter, type AuditWriter } from '../../src/audit.ts';
 import {
   acceptedRisksOf,

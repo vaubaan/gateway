@@ -28,7 +28,11 @@ import {
 } from './mission-edit';
 import type { PreviewContext } from './preview';
 
-/** Why a version was written; `before-versions` is the one the migration wrote. */
+/**
+ * Why a version was written; `before-versions` is the one the migration wrote. Nothing
+ * writes `permission-request` any more (a request now approves one call and never edits
+ * the mission): it stays so the versions written before still read.
+ */
 export const MISSION_VERSION_CAUSES = [
   'issued',
   'before-versions',

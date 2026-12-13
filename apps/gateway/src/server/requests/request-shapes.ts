@@ -27,13 +27,6 @@ import type { ClaimOption, ClaimProblem } from './claim';
 import type { MissionLogEventLine } from './events';
 import type { NotificationEvents } from '../notifications/events';
 
-/**
- * What a permission request allows until its validators answer it (batch 5): a refusal, or
- * an edit of the mission that picks the label the call needs. Its rights are the label's.
- */
-export const PERMISSION_NOTE =
-  "Rights are set on the account's labels now. Refuse this request, or edit the mission to pick the label the call needs; its owners set what that label allows.";
-
 /** How many mission log events the creator's view shows, most recent first. */
 export const MISSION_LOG_EVENTS_SHOWN = 20;
 
@@ -270,11 +263,17 @@ export interface PermissionView {
   readonly events: readonly MissionLogEventLine[];
   readonly reason: string;
   /**
-   * What the creator can do about it now: refuse, or edit the mission to pick the label the
-   * call needs. Sending the request to the account's validators, who grant a label or one
-   * call, comes in batch 5 of the labels refactor.
+   * The refused call: its arguments in clear while open (none for a refusal before 0058).
+   * A yes lets that exact call run once (spec §3.3 bis); the mission and its labels never
+   * change. Until batch 5 of the labels refactor, the mission's creator answers; batch 5
+   * puts the account's validators in `own()` and adds the grant of a label.
    */
-  readonly note: string;
+  readonly call: Pick<
+    ApprovalCall,
+    'tool' | 'fingerprint' | 'arguments' | 'arguments_erased' | 'service_pages'
+  >;
+  /** How long a yes stays usable for the replay (`approvalValiditySeconds`). */
+  readonly approval_valid_seconds: number;
 }
 export type RequestView = ClaimView | ApprovalView | PermissionView;
 

@@ -133,16 +133,11 @@ acceptance:
 
 ## Allow one action the label does not grant, for one call
 
-status: proposed
+status: implemented
 requires: request, approval, label
 delivers: stopped-at-the-right-place
-acceptance:
-
-- A call refused because its label does not grant the action (a force push on prod) carries a reference; the agent asks with it and a reason, and a validator of the account sees the tool and its arguments in clear.
-- A yes gives a single-use approval bound to the mission, the tool and the arguments' fingerprint; the agent replays the same call and it runs once. The same call with one byte changed is refused again.
-- The label's rights are unchanged after the approval.
-- The request page fits on one screen: the call and its resource, the agent's words, and what the label does not grant, named by its macro-action and the account; yes and no sit right under it, before the arguments and any detail.
-- No table of the mission's or the label's permissions is on the page.
+anchors: apps/gateway/src/app/(app)/waiting/permission-body.tsx, apps/gateway/src/server/requests/permission-decision.ts, apps/gateway/src/server/budget/budget-stage.ts, apps/gateway/src/server/budget/mission-log-lines.ts, apps/gateway/src/server/store/repositories/permission-requests.ts, apps/gateway/migrations/0058_refusal_arguments.sql, apps/gateway/tests/integration/missions/permissions.test.ts, apps/gateway/tests/unit/server/budget/decide.test.ts, apps/gateway/tests/e2e/permission-request.spec.ts
+spec: ../spec/vaubaan-gateway-03-authority.md#33-bis-asking-for-more-a-label-an-account-one-call
 
 ## Read what the move to labels left open
 

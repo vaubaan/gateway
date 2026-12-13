@@ -11,7 +11,7 @@ import { NO_NOTIFICATIONS, type NotificationEvents } from '../notifications/even
 export const permissionRequestTool: ListToolsResult['tools'][number] = {
   name: 'vaubaan__request_permission',
   description:
-    'Deliberately ask the mission creator for missing permissions after a risk-not-accepted refusal, only when the assigned task requires them. Explain why, then give the returned URL to the human. This never grants permission or runs the refused call. Reuse the same refusal_id to read the answer.',
+    'Deliberately ask the mission creator to let one refused call run once, after a risk-not-accepted refusal, only when the assigned task requires it. Explain why, then give the returned URL to the human. Asking never runs the call and never changes the mission or its labels; once granted, send the same call again with exactly the same arguments before the approval expires. Reuse the same refusal_id to read the answer.',
   inputSchema: {
     type: 'object',
     properties: {

@@ -19,15 +19,18 @@ import {
   type BudgetStage,
   type MissionContext,
 } from '@vaubaan/gateway-core';
-import type { MissionsRepo } from '../store/index.ts';
+import type { ApprovalsRepo, MissionsRepo } from '../store/index.ts';
 import { BudgetInvariantError } from './errors.ts';
 import type { BudgetMission } from './mapping.ts';
+import { fingerprintArguments } from './fingerprint.ts';
 import { periodSpecOf, type PeriodSpec } from './period.ts';
 import type { MissionLogService } from './mission-log-service.ts';
 
 export interface BudgetStageDeps {
   readonly service: MissionLogService;
   readonly missions: Pick<MissionsRepo, 'getById'>;
+  /** The one-call approvals a `risk-not-accepted` call may replay with (spec §3.3 bis). */
+  readonly approvals?: Pick<ApprovalsRepo, 'listActive'>;
 }
 
 export function createBudgetStage(deps: BudgetStageDeps): BudgetStage {
@@ -55,6 +58,17 @@ export function createBudgetStage(deps: BudgetStageDeps): BudgetStage {
   }
 
   return {
+    async coversMissing(ctx, call, missing) {
+      if (!deps.approvals) return false;
+      const fingerprint = fingerprintArguments(call.args);
+      const usable = await deps.approvals.listActive(ctx.mission.id);
+      return usable.some(
+        (approval) =>
+          approval.tool === call.tool &&
+          approval.fingerprint === fingerprint &&
+          missing.every((risk) => approval.riskIds.includes(risk)),
+      );
+    },
     async preflight(ctx, call, input) {
       return deps.service.preflightLimits({
         mission: await missionOf(ctx),
@@ -62,6 +76,7 @@ export function createBudgetStage(deps: BudgetStageDeps): BudgetStage {
         args: call.args,
         risks_touched: input.risks_touched,
         ...(input.holding_ids ? { holding_ids: input.holding_ids } : {}),
+        ...(input.approved_missing ? { approved_missing: input.approved_missing } : {}),
         agent_label: call.agent_label,
         token: tokenAttributionOf(ctx.token),
         now: input.now,
@@ -75,6 +90,7 @@ export function createBudgetStage(deps: BudgetStageDeps): BudgetStage {
         args: call.args,
         risks_touched: input.risks_touched,
         ...(input.holding_ids ? { holding_ids: input.holding_ids } : {}),
+        ...(input.approved_missing ? { approved_missing: input.approved_missing } : {}),
         agent_label: call.agent_label,
         // Who called, from the authenticated context: the event is attributed to
         // the token's holder whatever the caller declares.

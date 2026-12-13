@@ -129,6 +129,7 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
         fingerprint: fingerprintArguments(call.args),
         riskIds: missing,
         lines: lines.map((line) => ({ holdingId: line.holding_id, riskId: line.risk_id })),
+        arguments: call.args,
       }),
     resources: createResourceStage({
       registry: deps.registry,
@@ -137,7 +138,11 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
       itemsPending: (accountId) => deps.accounts.itemsAtStart.pendingSentence(accountId),
     }),
     risks: createRiskStage({ registry: deps.registry }),
-    budget: createBudgetStage({ service: deps.budget, missions: deps.store.missions }),
+    budget: createBudgetStage({
+      service: deps.budget,
+      missions: deps.store.missions,
+      approvals: deps.store.approvals,
+    }),
     upstream: createUpstreamStage({
       hostExecutes: deps.hostExecutes,
       credentials: deps.accounts.credentials,

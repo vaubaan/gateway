@@ -23,8 +23,8 @@ it('upgrades existing requests and approvals without losing encrypted arguments 
     // the columns 0016 copies, so it waits too: its statements run by hand for the
     // repositories, and are undone before the upgrade. 0044 and later read the names 0043
     // writes: they run after its statements, before the repositories write.
-    // 0052 and 0053 rewrite the refusals 0016 creates: they wait for the upgrade too.
-    if (/^\d{4}_/.test(file) && ![16, MISSION_LOGS, 52, 53].includes(Number(file.slice(0, 4))))
+    // 0052, 0053 and 0058 change the refusals 0016 creates: they wait for the upgrade too.
+    if (/^\d{4}_/.test(file) && ![16, MISSION_LOGS, 52, 53, 58].includes(Number(file.slice(0, 4))))
       copyFileSync(join(DEFAULT_MIGRATIONS_DIR, file), join(oldDir, file));
   }
   const options = {
@@ -101,7 +101,7 @@ it('upgrades existing requests and approvals without losing encrypted arguments 
     store.db.exec(UNDO_MISSION_LOGS);
     await store.close();
     store = openStore(options);
-    expect(store.schemaVersion).toBe(57);
+    expect(store.schemaVersion).toBe(58);
     expect(await store.requests.getById(request.id)).toEqual(request);
     expect(await heldArguments(store, request.id)).toEqual({
       marker: 'preserved encrypted content',

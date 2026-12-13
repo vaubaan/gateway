@@ -114,7 +114,7 @@ function image(): Buffer {
       `INSERT INTO requests (id, mission_id, kind, state, risk_id, tool, fingerprint, created_at,
          expires_at, risk_ids_json)
        VALUES ('q-open', 'm-supa', 'permission', 'open', 'supabase[prod].migration-write', 'tool',
-         'fp-q', ?, ?, '["supabase[prod].migration-write"]')`,
+         'fp-r-join', ?, ?, '["supabase[prod].migration-write"]')`,
       AT,
       EXPIRES,
     );
@@ -174,7 +174,7 @@ describe('migration 0053: refusals recorded before 0048 name its unqualified ris
       ]),
       clock: new ManualClock(NOW),
     });
-    expect(store.schemaVersion).toBe(57);
+    expect(store.schemaVersion).toBe(58);
     return store;
   }
   const refusalOf = (s: Store, id: string) => ({
@@ -337,7 +337,7 @@ describe('migration 0053 through the door: a Supabase refusal of before, asked a
       expect(request?.lines.map((l) => l.riskId)).toEqual(['supabase.auth.user-write-one']);
 
       // The risk the request names is one a label grants: an owner opens it on `prod`, and
-      // the agent's call passes (a request is answered this way until batch 5).
+      // the agent's call passes (the lasting answer; a yes for one call is permissions.test.ts).
       prod([line('supabase.read-data'), ...(request?.lines ?? []).map((l) => line(l.riskId, 5))]);
 
       const mark = upstream.length;

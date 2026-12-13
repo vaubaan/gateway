@@ -39,22 +39,24 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
   `vaubaan__request_permission`. This module starts from the row. Both tell the
   creator's devices after commit, only for a request they created, never one
   found open ([notifications](notifications.md)). Every act that moves a request
-  out of `open` (a decision, the expiry, an edit that grants or closes it) calls
+  out of `open` (a decision, the expiry, an edit that closes it) calls
   `requestAnswered` after its write: the creator's generic addresses hear it.
 - `RequestService.own()` is the only access check, for every read and
   decision: anyone but the creator gets `forbidden`, existing or not.
-- `approvalView()` is the only caller of `RequestsRepo.getArguments`, after
-  `own()`; the arguments are in no summary, event, audit entry, log or
-  `decision_json`.
+- `approvalView()` and the permission view are the only callers of
+  `RequestsRepo.getArguments`, after `own()`; the arguments are in no summary, event,
+  audit entry, log or `decision_json`.
 - The approval view shows `shownArguments()` (`masked-arguments.ts`): the plugin's
   `secretArguments` masked first, then every string over `LONG_VALUE_CHARACTERS` (4096), at any
   depth, cut to `[<size>, sha256:<12 hex>] <first 200 characters>…`. Never applied to what is
-  sealed, fingerprinted or replayed. No other view (inbox, permission request) shows arguments.
+  sealed, fingerprinted or replayed. The permission view shows them the same way; no other view (inbox, list) does.
 - `requestUrl()` builds both the URL a refusal carries and the route that
   answers it.
 - `effectiveState()` reads an overdue request as `expired`: no reader depends
   on the sweeper's punctuality.
-- No resolution edits `mission_policy`. A credit (reset, quota extension)
+- No resolution changes a mission or a label, a permission request's included: its yes
+  writes a one-call approval (`permission-decision.ts`); an edit of the mission never
+  answers a request. A credit (reset, quota extension)
   lowers counters without touching the audit and records the credits in its
   event: `countersAgreeWithAudit` checks `counted + credited == audited`.
 - An approval is keyed on tool **and** fingerprint, and is consumed only when
@@ -78,6 +80,35 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
   refused again asks again. Nothing references a refusal. The same migration reads an
   open permission request's `permission_requests.risk_set` again off its lines, or a
   migrated refusal would open a duplicate instead of joining it.
+
+## Permission requests: one call, approved once
+
+Spec §3.3 bis, ADR [permission-request-asked-by-the-agent](../decisions/permission-request-asked-by-the-agent.md).
+Until batch 5 of the labels refactor, these hold (owner, points 616 and the labels rebase):
+
+- **Who answers**: the mission's creator, as for every request (`own()`). The account's
+  validators exist only as a table (`account_validators`, 0057): batch 5 only has to put
+  them in `own()` for a permission request, and add the grant of a label beside the
+  one-call approval, which already exists.
+- **A lasting answer** is not given here: the page links to "Edit mission", where the
+  creator picks a label an owner gave the right.
+- **How long a yes lasts**: `approvalValiditySeconds`, as any approval; the request itself
+  expires on the usual delay.
+- **What a yes counts**: the approved permission, which no label of the mission gives, is
+  neither counted nor rate-limited for that call (`chargedLinesOf` in `mission-log-lines.ts`,
+  `decide`'s `approved_missing`);
+  the call's other permissions are counted and limited as usual, and may still refuse it.
+- **How the replay passes**: the pipeline's `deny` branch asks `BudgetStage.coversMissing`
+  (an active approval of the same tool and fingerprint listing every missing risk); if
+  covered, the call goes to the budget with `approved_missing`, which consumes the approval
+  in its transaction. Two replays racing for one approval: the loser's budget throws
+  `BudgetInvariantError`, a stage failure, never a second run.
+- **Arguments are sealed on the refusal** (migration 0058: `permission_refusals.args_blob`,
+  associated data `request:<planned_request_id>`, in `SEALED_COLUMNS`), moved to the
+  request when asked and dropped from the refusal. A request asked before 0058 has none:
+  the page says so and can still be approved (the fingerprint binds the call).
+- **A request is for one call**: an open request is reused only for the same holder, tool
+  and fingerprint; the same permission with other arguments opens another.
 
 ## Traps
 
@@ -126,6 +157,8 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
 - **429 on `/r/…` for everybody** → `trusted_proxies` empty.
 - **`invalid-expiry` on a later date than shown** → another decision extended
   it meanwhile. **`invalid-amount`** → more than the current period consumed.
+- **Replay still `risk-not-accepted` after a permission request was approved** → same
+  causes as below: other arguments, approval expired or already used (it runs once).
 - **Replay still `approval-required` after a grant** → other arguments or
   tool (refusal `fingerprint` vs `approvals.fingerprint`), approval expired
   (10 min default) or consumed, or a gated risk it does not list.

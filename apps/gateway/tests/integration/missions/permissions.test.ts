@@ -27,8 +27,9 @@ function consumedOn(consumed: ReadonlyMap<string, number>, risk: string): number
 /**
  * A mission's rights are its labels' (ADR each-label-carries-its-rights-a-mission-picks-labels):
  * here the rig's label `mission-1` holds `app-staging`; an owner changing its rights is what
- * once was the creator's permission edit. Answering a permission request by a grant is the
- * validators' (Lot 5): the agent's side of the request is proven here.
+ * once was the creator's permission edit. A yes to a permission request lets that one call
+ * run once (spec §3.3 bis); until Lot 5 puts the account's validators in `own()`, the
+ * mission's creator gives it.
  */
 describe('label rights changed under a mission, and deliberate agent requests', () => {
   let rig: ExecutionInstance;
@@ -50,8 +51,8 @@ describe('label rights changed under a mission, and deliberate agent requests', 
     const stored = await rig.root.store.missions.getById(mission.mission.id);
     return rig.root.budget.usageOf(budgetMissionOf(stored!), new Date());
   }
-  async function refusal() {
-    const body = await rig.call(mission, 'depot__write_item', { space: 'app-staging' });
+  async function refusal(args: Record<string, unknown> = { space: 'app-staging' }) {
+    const body = await rig.call(mission, 'depot__write_item', args);
     expect(body.error?.data?.code).toBe('risk-not-accepted');
     expect(body.error?.data?.refusal_id).toEqual(expect.any(String));
     // The text a client shows the model names the missing risk and the reference to ask with.
@@ -87,6 +88,82 @@ describe('label rights changed under a mission, and deliberate agent requests', 
       },
     });
     expect(rig.depot.calls).toHaveLength(0);
+  });
+  it('shows the refused call in clear on the request, as an approval request does', async () => {
+    const asked = await ask(await refusal());
+    expect(await rig.root.requests.service.view(rig.ada, String(asked.request_id))).toMatchObject({
+      outcome: 'ok',
+      view: {
+        kind: 'permission',
+        call: {
+          tool: 'depot__write_item',
+          arguments: { space: 'app-staging' },
+          arguments_erased: false,
+        },
+      },
+    });
+  });
+  it('asks again for the same permission with other arguments: a request is for one call', async () => {
+    const first = await ask(await refusal());
+    const other = await ask(await refusal({}));
+    expect(other.request_id).not.toBe(first.request_id);
+    expect(await rig.root.requests.service.openCount(rig.ada)).toBe(2);
+  });
+  it('a yes lets the exact call run once, uncounted, and changes neither the mission nor its label', async () => {
+    await rig.call(mission, 'depot__read_item', { space: 'app-staging' });
+    const stored = await rig.root.store.missions.getById(mission.mission.id);
+    const before = budgetMissionOf(stored!).policy;
+    const asked = await ask(await refusal());
+    expect(
+      await rig.root.requests.service.decide(rig.ada, String(asked.request_id), {
+        resolution: 'grant',
+      }),
+    ).toMatchObject({ ok: true, request: { state: 'granted' } });
+    expect(await rig.root.requests.service.openCount(rig.ada)).toBe(0);
+    const after = await rig.root.store.missions.getById(mission.mission.id);
+    expect(budgetMissionOf(after!).policy).toEqual(before);
+    // The same tool with other arguments is not covered.
+    expect((await rig.call(mission, 'depot__write_item', {})).error?.data?.code).toBe(
+      'risk-not-accepted',
+    );
+    // The exact call runs once, then is refused again.
+    expect(
+      (await rig.call(mission, 'depot__write_item', { space: 'app-staging' })).error,
+    ).toBeUndefined();
+    expect(rig.depot.calls.map((c) => c.tool)).toContain('depot__write_item');
+    expect(
+      (await rig.call(mission, 'depot__write_item', { space: 'app-staging' })).error?.data?.code,
+    ).toBe('risk-not-accepted');
+    const { consumed } = await usage();
+    expect(consumedOn(consumed, READ)).toBe(1);
+    expect(consumedOn(consumed, WRITE)).toBeUndefined();
+    const audit = await rig.root.store.audit.list({ kind: 'admin' });
+    expect(audit.some((e) => e.kind === 'admin' && e.act === 'approval-granted')).toBe(true);
+  });
+  it('grants a request at most once, never after a refusal or past its end', async () => {
+    const id = String((await ask(await refusal())).request_id);
+    const answers = await Promise.all(
+      [1, 2].map(() => rig.root.requests.service.decide(rig.ada, id, { resolution: 'grant' })),
+    );
+    expect(answers.filter((a) => a.ok)).toHaveLength(1);
+    expect(await rig.root.store.approvals.listActive(mission.mission.id)).toHaveLength(1);
+
+    const refused = String(
+      (await ask(await refusal({ space: 'app-staging', item: 'x' }))).request_id,
+    );
+    await rig.root.requests.service.decide(rig.ada, refused, { resolution: 'refuse' });
+    expect(
+      await rig.root.requests.service.decide(rig.ada, refused, { resolution: 'grant' }),
+    ).toMatchObject({ ok: false });
+
+    const late = String((await ask(await refusal({ space: 'app-staging', item: 'y' }))).request_id);
+    rig.root.store.db
+      .prepare('UPDATE requests SET expires_at = ? WHERE id = ?')
+      .run('2000-01-01T00:00:00.000Z', late);
+    expect(
+      await rig.root.requests.service.decide(rig.ada, late, { resolution: 'grant' }),
+    ).toMatchObject({ ok: false });
+    expect(await rig.root.store.approvals.listActive(mission.mission.id)).toHaveLength(1);
   });
   it('deduplicates the reference and fresh refusals for the same holder and permission set', async () => {
     const id = await refusal();

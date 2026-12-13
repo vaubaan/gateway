@@ -7,6 +7,7 @@
  *   accounts.credential_blob                 the account id (table `connections` before 0036)
  *   instance_config.secret_blob              `instance_config:<key>` (the VAPID key pair too)
  *   requests.args_blob                       `request:<id>`
+ *   permission_refusals.args_blob            `request:<planned_request_id>` (0058)
  *   local_secrets.blob                       `local-secret:<id>`
  *   user_second_factor_secrets.blob          `user-second-factor:<id>`
  *   notification_devices.subscription_blob   `notification-device:<id>`
@@ -52,6 +53,13 @@ export const SEALED_COLUMNS = [
   {
     table: 'requests',
     idColumn: 'id',
+    blobColumn: 'args_blob',
+    associatedData: requestAd,
+  },
+  {
+    // The request a refusal is asked with takes this id and this very blob (0058).
+    table: 'permission_refusals',
+    idColumn: 'planned_request_id',
     blobColumn: 'args_blob',
     associatedData: requestAd,
   },
@@ -203,6 +211,12 @@ export async function openEverySealedBlobOf(
   );
   for (const column of SEALED_COLUMNS) {
     if (!tables.has(column.table)) continue;
+    // Nor before a sealed column joined a table that existed (0058's refusal arguments).
+    const columns = db
+      .prepare<[], { name: string }>(`PRAGMA table_info(${column.table})`)
+      .all()
+      .map((row) => row.name);
+    if (!columns.includes(column.blobColumn) || !columns.includes(column.idColumn)) continue;
     const rows = db
       .prepare<[], SealedRow>(
         `SELECT ${column.idColumn} AS id, ${column.blobColumn} AS blob, key_version
@@ -227,39 +241,43 @@ export async function openEverySealedBlobOf(
 export function createSealedBlobsRepo(ctx: RepoContext): SealedBlobsRepo {
   const { db, encryptor } = ctx;
 
-  // Table and column names come from the constant above, never from input.
-  const statements = SEALED_COLUMNS.map((column) => ({
-    column,
-    versions: db.prepare<[], { key_version: number; count: number }>(
-      `SELECT key_version, COUNT(*) AS count FROM ${column.table}
+  // Table and column names come from the constant above, never from input. Prepared on
+  // first use: a store opened on an older schema (an upgrade test) may lack a table yet.
+  const prepare = () =>
+    SEALED_COLUMNS.map((column) => ({
+      column,
+      versions: db.prepare<[], { key_version: number; count: number }>(
+        `SELECT key_version, COUNT(*) AS count FROM ${column.table}
        WHERE ${column.blobColumn} IS NOT NULL GROUP BY key_version ORDER BY key_version`,
-    ),
-    current: db.prepare<[number], SealedRow>(
-      `SELECT ${column.idColumn} AS id, ${column.blobColumn} AS blob, key_version
+      ),
+      current: db.prepare<[number], SealedRow>(
+        `SELECT ${column.idColumn} AS id, ${column.blobColumn} AS blob, key_version
        FROM ${column.table}
        WHERE ${column.blobColumn} IS NOT NULL AND key_version = ?`,
-    ),
-    stale: db.prepare<[number], SealedRow>(
-      `SELECT ${column.idColumn} AS id, ${column.blobColumn} AS blob, key_version
+      ),
+      stale: db.prepare<[number], SealedRow>(
+        `SELECT ${column.idColumn} AS id, ${column.blobColumn} AS blob, key_version
        FROM ${column.table}
        WHERE ${column.blobColumn} IS NOT NULL AND key_version <> ?
        ORDER BY ${column.idColumn}`,
-    ),
-    sample: db.prepare<[number], SealedRow>(
-      `SELECT ${column.idColumn} AS id, ${column.blobColumn} AS blob, key_version
+      ),
+      sample: db.prepare<[number], SealedRow>(
+        `SELECT ${column.idColumn} AS id, ${column.blobColumn} AS blob, key_version
        FROM ${column.table}
        WHERE ${column.blobColumn} IS NOT NULL AND key_version = ?
        ORDER BY ${column.idColumn} LIMIT 1`,
-    ),
-    swap: db.prepare<[Buffer, number, string, number, Buffer]>(
-      `UPDATE ${column.table} SET ${column.blobColumn} = ?, key_version = ?
+      ),
+      swap: db.prepare<[Buffer, number, string, number, Buffer]>(
+        `UPDATE ${column.table} SET ${column.blobColumn} = ?, key_version = ?
        WHERE ${column.idColumn} = ? AND key_version = ? AND ${column.blobColumn} = ?`,
-    ),
-  }));
+      ),
+    }));
+  let prepared: ReturnType<typeof prepare> | null = null;
+  const statementsOf = () => (prepared ??= prepare());
 
   return {
     async versions() {
-      return statements.flatMap(({ column, versions }) =>
+      return statementsOf().flatMap(({ column, versions }) =>
         versions.all().map((row) => ({
           table: column.table,
           keyVersion: row.key_version,
@@ -270,7 +288,7 @@ export function createSealedBlobsRepo(ctx: RepoContext): SealedBlobsRepo {
 
     async probe() {
       const out: SealedProbe[] = [];
-      for (const { column, versions, sample } of statements) {
+      for (const { column, versions, sample } of statementsOf()) {
         for (const { key_version: keyVersion, count } of versions.all()) {
           const row = sample.get(keyVersion);
           const ok =
@@ -284,7 +302,7 @@ export function createSealedBlobsRepo(ctx: RepoContext): SealedBlobsRepo {
     async reseal({ apply }) {
       const target = encryptor.currentKeyVersion;
       const tables: ResealTableReport[] = [];
-      for (const { column, current, stale, swap } of statements) {
+      for (const { column, current, stale, swap } of statementsOf()) {
         // Every blob is opened, the current ones too: a wrong current key must not
         // read as "nothing to do" (re-check M-1). They are only read, never written.
         const currentRows = current.all(target);

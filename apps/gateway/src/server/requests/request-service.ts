@@ -31,7 +31,6 @@ import { parseClaimDecision, type ClaimDecision } from './claim';
 import { applyApproval, ApprovalProblemError } from './apply-approval';
 import { auditExpired, notOpen } from './expiry';
 import {
-  PERMISSION_NOTE,
   type RequestServiceDeps,
   type RequestSummary,
   type WaitingItem,
@@ -47,6 +46,11 @@ import {
 } from './request-lines';
 import { ClaimProblemError, applyClaim } from './apply-claim';
 import { RequestReads } from './request-reads';
+import {
+  applyPermission,
+  parsePermissionDecision,
+  PermissionProblemError,
+} from './permission-decision';
 
 const MS_PER_SECOND = 1000;
 
@@ -99,49 +103,50 @@ export class RequestService {
     if (!owned) return { ok: false, reason: 'forbidden' };
     switch (owned.request.kind) {
       case 'permission': {
-        if (
-          typeof raw !== 'object' ||
-          raw === null ||
-          !('resolution' in raw) ||
-          raw.resolution !== 'refuse'
-        ) {
-          return {
-            ok: false,
-            reason: 'invalid',
-            problem: {
-              code: 'invalid-decision',
-              message: PERMISSION_NOTE,
-            },
-          };
-        }
-        const result = await this.deps.store.requests.decidePermission(
-          requestId,
-          user.id,
-          (ctx) => {
-            ctx.recordEvent({
-              kind: 'request',
-              actorUserId: user.id,
-              riskId: ctx.request.riskId,
-              details: { request_id: requestId, request_kind: 'permission', state: 'refused' },
-            });
-            return { state: 'refused', decision: { resolution: 'refuse' } };
-          },
+        const parsed = parsePermissionDecision(raw);
+        if (!parsed.ok) return { ok: false, reason: 'invalid', problem: parsed.problem };
+        const { mission } = owned;
+        const now = this.deps.clock.now();
+        const expiresAt = toIso(
+          new Date(now.getTime() + this.deps.approvalValiditySeconds * MS_PER_SECOND),
         );
+        let result;
+        try {
+          result = await this.deps.store.requests.decidePermission(requestId, user.id, (ctx) =>
+            applyPermission(ctx, {
+              resolution: parsed.resolution,
+              user,
+              expiresAt,
+              missionState: deriveMissionState(decidedMissionOf(mission, ctx.mission), [], now)
+                .kind,
+            }),
+          );
+        } catch (err) {
+          if (err instanceof PermissionProblemError) {
+            return { ok: false, reason: 'invalid', problem: err.problem };
+          }
+          throw err;
+        }
         if (result.status === 'not-open') return notOpen(this.deps, result);
+        const { outcome, request } = result;
+        // The tool and the fingerprint, never the arguments (spec §3.5, §6).
         await this.deps.store.auditWriter.write({
           kind: 'admin',
-          ts: toIso(this.deps.clock.now()),
+          ts: toIso(now),
           user_id: user.id,
-          act: 'request-refused',
+          act: outcome.act,
           object: { type: 'request', id: requestId },
           before: null,
-          after: { mission_id: owned.mission.id, risk_ids: owned.request.riskIds },
+          after: {
+            mission_id: mission.id,
+            risk_ids: request.riskIds,
+            tool: request.tool,
+            fingerprint: request.fingerprint,
+            ...outcome.after,
+          },
         });
-        this.tellAnswered(result.request);
-        return {
-          ok: true,
-          request: this.reads.summaryOf(result.request, owned.mission, this.deps.clock.now()),
-        };
+        this.tellAnswered(request);
+        return { ok: true, request: this.reads.summaryOf(request, mission, now) };
       }
       case 'claim': {
         const parsed = parseClaimDecision(raw);

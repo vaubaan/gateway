@@ -33,7 +33,6 @@ import { effectiveState } from './state';
 import { requestUrl } from './url';
 import { requestActionsOf, riskLabelOf } from './catalog-words';
 import {
-  PERMISSION_NOTE,
   MISSION_LOG_EVENTS_SHOWN,
   type RequestServiceDeps,
   type OwnedRequest,
@@ -155,8 +154,14 @@ export class RequestReads {
     const now = this.deps.clock.now();
     const summary = this.summaryOf(request, mission, now, await this.resourceOf(request));
     if (request.kind === 'permission') {
-      const details = await this.deps.store.requests.permissionDetails(request.id);
+      const { store } = this.deps;
+      const details = await store.requests.permissionDetails(request.id);
       const state = deriveMissionState(budgetMissionOf(mission), [], now);
+      const openArguments =
+        summary.state === 'open'
+          ? await store.requests.getArguments({ missionId: mission.id, requestId: request.id })
+          : null;
+      const tool = request.tool ?? '';
       return {
         outcome: 'ok',
         view: {
@@ -172,7 +177,15 @@ export class RequestReads {
           asker: await this.askerOf(request),
           events: [],
           reason: details?.reason ?? '',
-          note: PERMISSION_NOTE,
+          call: {
+            tool,
+            fingerprint: request.fingerprint ?? '',
+            // Secrets shown as a fingerprint, a value too long to read cut; the replay is whole.
+            arguments: shownArguments(this.deps.registry, tool, openArguments),
+            arguments_erased: openArguments === null,
+            service_pages: servicePagesOf(this.deps.registry, tool, openArguments),
+          },
+          approval_valid_seconds: this.deps.approvalValiditySeconds,
         },
       };
     }

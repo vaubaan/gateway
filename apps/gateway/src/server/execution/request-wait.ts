@@ -114,7 +114,7 @@ export interface RequestStateView {
   /** While open: when it expires unanswered. */
   readonly expires_at: string | null;
   readonly decided_at: string | null;
-  /** A granted approval request: until when the same call can be replayed. */
+  /** A granted approval or permission request: until when the same call can be replayed. */
   readonly approval_expires_at?: string;
   /** While open: how long the mission creator usually takes to answer now (spec §4.1). */
   readonly usual_answer?: UsualAnswerView;
@@ -135,14 +135,14 @@ function hintOf(request: RequestRecord, state: RequestStatus, approval: Approval
     case 'expired':
       return 'The request expired unanswered. Replaying the call opens a new request; ask the person first if they may be away.';
     case 'granted':
-      if (request.kind === 'approval' && approval !== null) {
+      if (request.kind !== 'claim' && approval !== null) {
         return 'Approved. Replay the same call with exactly the same arguments before approval_expires_at; any change asks again.';
       }
       if (request.kind === 'approval') {
         return 'The mission creator let this action pass for the rest of the period: replay the call.';
       }
       if (request.kind === 'claim') return 'The limit was reset or raised: replay the call.';
-      return 'The permission was added to the mission: replay the call.';
+      return 'Granted: replay the same call with exactly the same arguments.';
   }
 }
 
@@ -158,7 +158,7 @@ export class RequestWait {
   private async viewOf(request: RequestRecord): Promise<RequestStateView> {
     const state = effectiveState(request, this.deps.clock.now());
     const approval =
-      state === 'granted' && request.kind === 'approval'
+      state === 'granted' && request.kind !== 'claim'
         ? await this.deps.store.approvals.getByRequest(request.id)
         : null;
     const usual =

@@ -111,12 +111,12 @@ function image(): Buffer {
     ]);
     refusal('r-empty', 'gm', 'm-gm', ['gmail.draft-to-zone-allowlist', 'gmail.draft-write']);
     refusal('r-join', 'gm', 'm-gm', ['gmail.send-to-zone-internal']);
-    // A permission request already open on the same line, under its zone id.
+    // A permission request already open on the same line, for the same call (tool, fingerprint), under its zone id.
     run(
       `INSERT INTO requests (id, mission_id, kind, state, risk_id, tool, fingerprint, created_at,
          expires_at, risk_ids_json)
        VALUES ('q-open', 'm-gm', 'permission', 'open', 'gmail.send-to-zone-internal', 'tool',
-         'fp-q', ?, ?, '["gmail.send-to-zone-internal"]')`,
+         'fp-r-join', ?, ?, '["gmail.send-to-zone-internal"]')`,
       AT,
       EXPIRES,
     );
@@ -167,7 +167,7 @@ describe('migration 0052: Gmail refusals on the correspondent labels', () => {
       ]),
       clock: new ManualClock(NOW),
     });
-    expect(store.schemaVersion).toBe(57);
+    expect(store.schemaVersion).toBe(58);
     return store;
   }
   const refusalOf = (s: Store, id: string) => ({

@@ -10,7 +10,7 @@ import {
   isUpstreamRefusalError,
   UpstreamFailureError,
   UpstreamRefusalError,
-} from '../../src/pipeline.ts';
+} from '../../src/upstream-errors.ts';
 
 const refusal = refuse.accountUnavailable({
   account: { id: 'c1', name: 'acme' },

@@ -139,6 +139,7 @@ export {
   type WaitingItem,
   type ApprovalView,
   type ClaimView,
+  type PermissionView,
   type DecideResult,
   type GrantedApproval,
   type RequestServiceDeps,

@@ -156,7 +156,7 @@ export function evaluateCall(input: EvaluateCallInput): RiskDecision {
       risks_touched.filter(accepted),
       `this mission does not accept [${missing.join(', ')}]. ` +
         `Executed slice(s): ${executed_slices.map(serializeSlice).join(' ; ')}. ` +
-        `Ask the mission creator to re-issue with these risks accepted, or restrict the operation.`,
+        `Restrict the operation, or ask the mission creator to approve this one call.`,
     );
   }
 

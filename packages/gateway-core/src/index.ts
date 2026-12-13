@@ -86,12 +86,14 @@ export {
   DoorAuthenticator,
   parseBearer,
   splitAccountArgument,
+} from './pipeline.ts';
+export {
   isUpstreamFailureError,
   isUpstreamRefusalError,
   upstreamErrorClassName,
   UpstreamFailureError,
   UpstreamRefusalError,
-} from './pipeline.ts';
+} from './upstream-errors.ts';
 export type {
   BudgetDecision,
   BudgetInput,
