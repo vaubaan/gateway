@@ -345,7 +345,6 @@ export async function wireModules(
   });
   // Starts the expiry sweeper of the inbox.
   const requests = createRequestsModule({
-    missions: missions.service,
     config,
     store,
     registry,

@@ -1,4 +1,3 @@
-import type { MissionService } from '../missions/mission-service';
 /**
  * `RequestService` — what happens to a request after the refusal dropped it
  * (spec §2.3 Request, §3.4, §3.5, §4.2 "Request inbox", §6 "requests are
@@ -44,6 +43,7 @@ import {
   currentPeriod,
   deriveMissionState,
   effectiveGate,
+  linePeriods,
   GATE_EVENT_KINDS,
   missionUsageReader,
   openedGatesOf,
@@ -93,6 +93,26 @@ import { auditExpired, notOpen } from './expiry';
 import { effectiveState } from './state';
 import { requestUrl } from './url';
 
+/**
+ * The current period of the right a request is about (a claim's one line), counted from the
+ * mission's anchor; the mission's own when the line is not found.
+ */
+function claimPeriodOf(budget: BudgetMission, request: RequestRecord, now: Date): CurrentPeriod {
+  const line = claimLineOf(budget, request);
+  const periods = linePeriods(budget.period, budget.policy, now);
+  return (
+    (line ? periods.get(policyLineKey(line.holdingId, line.riskId)) : undefined) ??
+    currentPeriod(budget.period, now)
+  );
+}
+
+/**
+ * What a permission request allows until its validators answer it (batch 5): a refusal, or
+ * an edit of the mission that picks the label the call needs. Its rights are the label's.
+ */
+const PERMISSION_NOTE =
+  "Rights are set on the account's labels now. Refuse this request, or edit the mission to pick the label the call needs; its owners set what that label allows.";
+
 /** How many mission log events the creator's view shows, most recent first. */
 export const MISSION_LOG_EVENTS_SHOWN = 20;
 
@@ -100,7 +120,6 @@ export const MISSION_LOG_EVENTS_SHOWN = 20;
 const MS_PER_SECOND = 1000;
 
 export interface RequestServiceDeps {
-  readonly missions?: Pick<MissionService, 'permissionOptions'>;
   readonly store: Pick<
     Store,
     'requests' | 'missions' | 'missionLogs' | 'approvals' | 'audit' | 'auditWriter' | 'users'
@@ -326,7 +345,12 @@ export interface PermissionView {
   readonly asker: RequestAsker | null;
   readonly events: readonly MissionLogEventLine[];
   readonly reason: string;
-  readonly editor: Awaited<ReturnType<MissionService['permissionOptions']>>;
+  /**
+   * What the creator can do about it now: refuse, or edit the mission to pick the label the
+   * call needs. Sending the request to the account's validators, who grant a label or one
+   * call, comes in batch 5 of the labels refactor.
+   */
+  readonly note: string;
 }
 export type RequestView = ClaimView | ApprovalView | PermissionView;
 
@@ -438,7 +462,7 @@ export class RequestService {
         asker: await this.askerOf(request),
         budget: entriesOfRequest(budget, request).map((entry) => this.lineOf(entry, consumed)),
         period,
-        period_seconds: mission.periodSeconds,
+        period_seconds: null,
       });
     }
     return items;
@@ -483,15 +507,12 @@ export class RequestService {
             name: mission.name,
             state: state.kind,
             expires_at: mission.expiresAt,
-            period_seconds: mission.periodSeconds,
+            period_seconds: null,
           },
           asker: await this.askerOf(request),
           events: [],
           reason: details?.reason ?? '',
-          editor:
-            summary.state === 'open'
-              ? ((await this.deps.missions?.permissionOptions(user, mission.id)) ?? null)
-              : null,
+          note: PERMISSION_NOTE,
         },
       };
     }
@@ -500,7 +521,8 @@ export class RequestService {
     }
 
     const budget = budgetMissionOf(mission);
-    const { mission_log_id, state, period, consumed } = await this.budget.usageOf(budget, now);
+    const { mission_log_id, state, consumed } = await this.budget.usageOf(budget, now);
+    const period = claimPeriodOf(budget, request, now);
     const lines = budget.policy.map((entry) => this.lineOf(entry, consumed));
     const claimed = claimLineOf(budget, request);
     const isClaimed = (line: RiskBudgetLine): boolean =>
@@ -518,7 +540,7 @@ export class RequestService {
           name: mission.name,
           state: state.kind,
           expires_at: mission.expiresAt,
-          period_seconds: mission.periodSeconds,
+          period_seconds: null,
         },
         asker: await this.askerOf(request),
         period,
@@ -557,7 +579,7 @@ export class RequestService {
             reason: 'invalid',
             problem: {
               code: 'invalid-decision',
-              message: 'Add permissions using the mission editor, or refuse.',
+              message: PERMISSION_NOTE,
             },
           };
         }
@@ -705,7 +727,8 @@ export class RequestService {
       return { ok: false, reason: 'unsupported-kind', kind: owned.request.kind };
     }
     const now = this.deps.clock.now();
-    const period = currentPeriod(budgetMissionOf(mission).period, now);
+    // A claim is about one right: its own period, counted from the mission's anchor.
+    const period = claimPeriodOf(budgetMissionOf(mission), owned.request, now);
     if (
       decision.resolution === 'extend-expiry' &&
       revivesEndedMission(mission, decision.expires_at, now)
@@ -882,7 +905,7 @@ export class RequestService {
         name: mission.name,
         state: state.kind,
         expires_at: mission.expiresAt,
-        period_seconds: mission.periodSeconds,
+        period_seconds: null,
       },
       asker: await this.askerOf(request),
       period,

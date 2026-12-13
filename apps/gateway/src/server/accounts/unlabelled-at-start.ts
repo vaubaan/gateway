@@ -129,14 +129,10 @@ export class UnlabelledAtStart {
     const top = accountTopName(account);
     if (!plugin || !underOneTop(plugin) || top === null) return;
     try {
-      const { holdings, removed } = await this.deps.missions.cleanGoneItems(account.id, top);
+      const { removed } = await this.deps.missions.cleanGoneItems(account.id, top);
       this.failed.delete(account.id);
-      if (holdings > 0 || removed > 0) {
-        this.deps.logger.info('items no longer found: cleaned', {
-          account_id: account.id,
-          holdings,
-          removed,
-        });
+      if (removed > 0) {
+        this.deps.logger.info('items no longer found: cleaned', { account_id: account.id, removed });
       }
     } catch (err) {
       const failure = failureOf(err);

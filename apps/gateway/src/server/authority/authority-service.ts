@@ -178,7 +178,6 @@ export class AccountAuthorityService implements AuthorityService, AuthorityReche
     const principals = this.principalsOf(user);
     const gaps: AuthorityGap[] = [];
     for (const { account, riskIds } of questions) {
-      if (riskIds.length === 0) continue;
       if (await this.owns(account, user, principals)) continue;
       if (await this.sharedOn(account, principals, supposing)) continue;
       gaps.push({ accountId: account.id, uncovered: riskIds });
