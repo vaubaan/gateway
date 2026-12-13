@@ -1,15 +1,14 @@
 /**
- * The upgrade to alpha.41: the items no longer found cleaned at the start, the holdings
- * they leave empty moved to the account's unlabelled items, now and later (intent
- * scope-a-mission-with-my-own-labels, "Reach every unlabelled item, now and later";
- * `accounts/unlabelled-at-start.ts`). Four shapes of GitHub account as the update finds
- * them. The real composition root with the shipped GitHub plugin; GitHub is a fake behind
+ * The upgrade to alpha.41: the items no longer found cleaned at the start
+ * (`accounts/unlabelled-at-start.ts`), and a mission's label reaching an item made since,
+ * by the account's rules (ADR each-label-carries-its-rights-a-mission-picks-labels). Four
+ * shapes of GitHub account as the update finds them. What the repair still does to the
+ * old holdings is not proven here: no mission reads them (they go with their tables). The real composition root with the shipped GitHub plugin; GitHub is a fake behind
  * `serviceFetch`, never the real API.
  */
 import { githubPlugin } from '@vaubaan/plugin-github';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { UNLABELLED } from '../../../src/lib/labels/labels';
 import { openMemoryStore } from '../../../src/server/store';
 import type { AccountRecord } from '../../../src/server/store/types';
 import {
@@ -18,6 +17,7 @@ import {
   createGithubAccountNamingNoRepository,
 } from '../../support/accounts/github';
 import { executionInstance, line, type ExecutionInstance } from '../../support/execution/testing';
+import { rightsOfLines, sortAccount } from '../../support/store/labels';
 
 const TOKEN = 'github_pat_11AAAAAAA0UNLABELLED_0123456789abcdefghijklmnopqrs';
 const STALE = '2026-11-01T00:00:00.000Z';
@@ -122,24 +122,25 @@ async function rig(): Promise<Rig> {
   return { ...instance, before, multi, post, upstream };
 }
 
-/** Issues a mission on one account; throws when refused. */
+/**
+ * Sorts the account by these rules (first match wins), each label reading code, and
+ * issues a mission picking `pick`; throws when refused.
+ */
 async function issue(
   r: Pick<ExecutionInstance, 'root' | 'ada'>,
   accountId: string,
-  holds: { label: string } | { refs: readonly string[] },
+  rules: Readonly<Record<string, readonly string[]>>,
+  pick: string,
 ) {
+  const rights = rightsOfLines([line('github.read-code')]);
+  sortAccount(r.root.store, accountId, {
+    labels: Object.fromEntries(
+      Object.entries(rules).map(([name, when]) => [name, { when, rights }]),
+    ),
+  });
   const result = await r.root.missions.service.issue(r.ada, {
     name: `On ${accountId}`,
-    accounts: [
-      {
-        account_id: accountId,
-        ...('label' in holds
-          ? { label: holds.label }
-          : { resources: { scope: 'selected' as const, resource_refs: [...holds.refs] } }),
-        policy: [line('github.read-code')],
-      },
-    ],
-    period: { kind: 'recurring', length_seconds: 86_400 },
+    accounts: [{ account_id: accountId, labels: [pick] }],
     expires_at: null,
   });
   if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);
@@ -149,22 +150,6 @@ async function issue(
 const refsOf = async (r: Pick<ExecutionInstance, 'root'>, accountId: string) =>
   (await r.root.store.accounts.listResources(accountId)).map((x) => x.ref).sort();
 
-const holdingsOf = (r: Pick<ExecutionInstance, 'root'>, missionId: string) =>
-  r.root.store.db
-    .prepare(
-      `SELECT h.unlabelled, l.name AS label,
-         (SELECT count(*) FROM mission_resources m WHERE m.holding_id = h.id) AS named
-       FROM mission_holdings h LEFT JOIN account_labels l ON l.id = h.label_id
-       WHERE h.mission_id = ?`,
-    )
-    .all(missionId);
-
-/** Per holding, how many named items the service no longer lists (the card's "holds only … no longer found"). */
-const goneOf = async (r: Pick<ExecutionInstance, 'root' | 'ada'>, missionId: string) =>
-  ((await r.root.missions.service.get(r.ada, missionId))?.accounts ?? []).flatMap((a) =>
-    a.holdings.map((h) => h.gone ?? 0),
-  );
-
 describe('the update to alpha.41: items no longer found and the unlabelled items', () => {
   let r: Rig | null = null;
   afterEach(async () => {
@@ -172,50 +157,33 @@ describe('the update to alpha.41: items no longer found and the unlabelled items
     r = null;
   });
 
-  it('cleans the old repository row of a reconnected account: a holding left with it holds the unlabelled branches of that repository; one left with another repository only is never widened, its card says so', async () => {
+  it('cleans the old repository row of a reconnected account and the row no longer found, and is idempotent', async () => {
     r = await rig();
-    const onlyTop = await issue(r, r.multi.id, { refs: ['acme/app'] });
-    const onlyOld = await issue(r, r.multi.id, { refs: ['acme/old'] });
-    // Both repositories named: it named the one the account holds, so it gains nothing new.
-    const topAndOld = await issue(r, r.multi.id, { refs: ['acme/app', 'acme/old'] });
-    const oldAndMain = await issue(r, r.multi.id, {
-      refs: ['acme/old', branchRef('acme/app', 'main')],
-    });
     r.root.store.db
       .prepare(`UPDATE account_resources SET stale_since = ? WHERE account_id = ? AND ref = ?`)
       .run(STALE, r.multi.id, 'acme/old');
 
     await r.root.accounts.unlabelledAtStart.runAll();
 
-    // The repository's own row goes; acme/old stays, listed as no longer found.
-    expect(await refsOf(r, r.multi.id)).toEqual(['acme/app:main', 'acme/old']);
-    expect(holdingsOf(r, onlyTop.mission.id)).toEqual([{ unlabelled: 1, label: null, named: 0 }]);
-    expect(holdingsOf(r, topAndOld.mission.id)).toEqual([{ unlabelled: 1, label: null, named: 0 }]);
-    // Never given a repository it did not name: left as it was, holding nothing live.
-    expect(holdingsOf(r, onlyOld.mission.id)).toEqual([{ unlabelled: 0, label: null, named: 1 }]);
-    expect(await goneOf(r, onlyOld.mission.id)).toEqual([1]);
-    expect(holdingsOf(r, oldAndMain.mission.id)).toEqual([
-      { unlabelled: 0, label: null, named: 2 },
-    ]);
+    // The repository's own row goes, and so does acme/old, no longer found: no mission names
+    // an item (a mission picks labels), so nothing holds it back.
+    expect(await refsOf(r, r.multi.id)).toEqual(['acme/app:main']);
     // Idempotent: a second start changes nothing.
     await r.root.accounts.unlabelledAtStart.runAll();
-    expect(holdingsOf(r, onlyTop.mission.id)).toEqual([{ unlabelled: 1, label: null, named: 0 }]);
-    expect(holdingsOf(r, onlyOld.mission.id)).toEqual([{ unlabelled: 0, label: null, named: 1 }]);
-    // The mission that held the repository reads its branches; the other reads nothing there.
-    const read = (mission: typeof onlyTop) =>
-      r!.call(mission, 'github__get_file_contents', {
-        owner: 'acme',
-        repo: 'app',
-        path: 'README.md',
-        ref: 'main',
-      });
-    expect((await read(onlyTop)).error).toBeUndefined();
-    expect((await read(onlyOld)).error).toBeDefined();
+    expect(await refsOf(r, r.multi.id)).toEqual(['acme/app:main']);
+    // A mission whose label catches the branch reads it.
+    const onMain = await issue(r, r.multi.id, { app: ['name main'] }, 'app');
+    const body = await r.call(onMain, 'github__get_file_contents', {
+      owner: 'acme',
+      repo: 'app',
+      path: 'README.md',
+      ref: 'main',
+    });
+    expect(body.error).toBeUndefined();
   });
 
   it('leaves an account connected before 2026-11-16 alone: its repository is not known', async () => {
     r = await rig();
-    const named = await issue(r, r.before.id, { refs: ['acme/a'] });
     r.root.store.db
       .prepare(`UPDATE account_resources SET stale_since = ? WHERE account_id = ?`)
       .run(STALE, r.before.id);
@@ -223,13 +191,10 @@ describe('the update to alpha.41: items no longer found and the unlabelled items
     await r.root.accounts.unlabelledAtStart.runAll();
 
     expect(await refsOf(r, r.before.id)).toEqual(['acme/a', 'acme/b']);
-    expect(holdingsOf(r, named.mission.id)).toEqual([{ unlabelled: 0, label: null, named: 1 }]);
   });
 
-  it('an account connected before 2026-11-16, reconnected naming one of its repositories, its token left blank: a mission that named it holds its unlabelled branches with no edit; one that named another repository is left empty and its card says so', async () => {
+  it('an account connected before 2026-11-16, reconnected naming one of its repositories, its token left blank: its branches are listed, the other repository no longer found is cleaned, and a mission whose label catches the branch reads it', async () => {
     r = await rig();
-    const namedA = await issue(r, r.before.id, { refs: ['acme/a'] });
-    const namedB = await issue(r, r.before.id, { refs: ['acme/b'] });
     // Rows listed long ago: the reconnect's discovery finds them gone, past the grace.
     r.root.store.db
       .prepare(`UPDATE account_resources SET first_seen_at = ? WHERE account_id = ?`)
@@ -242,13 +207,9 @@ describe('the update to alpha.41: items no longer found and the unlabelled items
       fields: { token: '', repository: 'acme/a' },
     });
 
-    expect(await refsOf(r, r.before.id)).toEqual(['acme/a:main', 'acme/b']);
-    expect(holdingsOf(r, namedA.mission.id)).toEqual([{ unlabelled: 1, label: null, named: 0 }]);
-    // Another repository of the old key: never widened to acme/a. Its row stays, no longer
-    // found, for the card to read "holds only branches no longer found".
-    expect(holdingsOf(r, namedB.mission.id)).toEqual([{ unlabelled: 0, label: null, named: 1 }]);
-    expect(await goneOf(r, namedB.mission.id)).toEqual([1]);
-    const body = await r.call(namedA, 'github__get_file_contents', {
+    expect(await refsOf(r, r.before.id)).toEqual(['acme/a:main']);
+    const onA = await issue(r, r.before.id, { a: ['name main'] }, 'a');
+    const body = await r.call(onA, 'github__get_file_contents', {
       owner: 'acme',
       repo: 'a',
       path: 'README.md',
@@ -257,17 +218,8 @@ describe('the update to alpha.41: items no longer found and the unlabelled items
     expect(body.error).toBeUndefined();
   });
 
-  it('leaves an account connected after 2026-11-16, its holdings and a hand-made "*" label as they are', async () => {
+  it('leaves an account connected after 2026-11-16 as it is', async () => {
     r = await rig();
-    await r.root.store.labels.createUserLabel({
-      accountId: r.post.id,
-      level: 'branch',
-      name: 'all-branches',
-      pattern: { glob: '*', on: 'name' },
-      itemIds: [],
-    });
-    const named = await issue(r, r.post.id, { refs: [branchRef('acme/post', 'main')] });
-    const star = await issue(r, r.post.id, { label: 'all-branches' });
 
     await r.root.accounts.unlabelledAtStart.runAll();
 
@@ -276,15 +228,17 @@ describe('the update to alpha.41: items no longer found and the unlabelled items
       'acme/post:main',
       'acme/post:release-1',
     ]);
-    expect(holdingsOf(r, named.mission.id)).toEqual([{ unlabelled: 0, label: null, named: 1 }]);
-    expect(holdingsOf(r, star.mission.id)).toEqual([
-      { unlabelled: 0, label: 'all-branches', named: 0 },
-    ]);
   });
 
-  it("a mission holding the unlabelled items reaches a branch made since, and not one a label of the owner's pattern names", async () => {
+  it("a mission's label catching every branch reaches a branch made since, and not one an earlier rule places elsewhere", async () => {
     r = await rig();
-    const unlabelled = await issue(r, r.post.id, { label: UNLABELLED });
+    // First match wins: release-* in `release`, every other branch in `work`.
+    const unlabelled = await issue(
+      r,
+      r.post.id,
+      { release: ['name release-*'], work: ['name *'] },
+      'work',
+    );
     const read = (ref: string) =>
       r!.call(unlabelled, 'github__get_file_contents', {
         owner: 'acme',
@@ -385,7 +339,7 @@ describe('a GitHub outage never cleans an item nor touches a holding', () => {
   }
 
   for (const mode of ['unreachable', 'http-500', 'http-401', 'http-403', 'timeout'] as const) {
-    it(`GitHub ${mode}: no item goes stale, none is deleted, no holding changes`, async () => {
+    it(`GitHub ${mode}: no item goes stale, none is deleted`, async () => {
       const github = switchableGithub(() => ['main']);
       const instance = await executionInstance({
         plugins: [githubPlugin],
@@ -404,11 +358,6 @@ describe('a GitHub outage never cleans an item nor touches a holding', () => {
         store.db
           .prepare(`UPDATE account_resources SET first_seen_at = ? WHERE account_id = ?`)
           .run(STALE, post.id);
-        const r = instance;
-        const named = await issue(instance, post.id, {
-          refs: [branchRef('acme/post', 'dev')],
-        });
-        const before = holdingsOf(r, named.mission.id);
 
         github.set(mode);
         const outcome = await instance.root.accounts.service.refreshOnItsOwn(post.id, 'scheduled');
@@ -420,7 +369,6 @@ describe('a GitHub outage never cleans an item nor touches a holding', () => {
           ['acme/post:dev', null],
           ['acme/post:main', null],
         ]);
-        expect(holdingsOf(r, named.mission.id)).toEqual(before);
       } finally {
         await instance.close();
       }
@@ -447,15 +395,11 @@ describe('a GitHub outage never cleans an item nor touches a holding', () => {
         .prepare(`UPDATE account_resources SET first_seen_at = ? WHERE account_id = ?`)
         .run(STALE, post.id);
       const r = instance;
-      const named = await issue(instance, post.id, {
-        refs: [branchRef('acme/post', 'dev')],
-      });
 
       github.set('http-500');
       await instance.root.accounts.service.refreshOnItsOwn(post.id, 'scheduled');
       await instance.root.accounts.unlabelledAtStart.runAll();
       expect(await refsOf(r, post.id)).toEqual(['acme/post:dev', 'acme/post:main']);
-      expect(holdingsOf(r, named.mission.id)).toEqual([{ unlabelled: 0, label: null, named: 1 }]);
 
       // Up again: dev was deleted on GitHub, the discovery says so, the next repair cleans it.
       github.set('answers');
@@ -463,7 +407,6 @@ describe('a GitHub outage never cleans an item nor touches a holding', () => {
       await instance.root.accounts.service.refreshOnItsOwn(post.id, 'scheduled');
       await instance.root.accounts.unlabelledAtStart.runAll();
       expect(await refsOf(r, post.id)).toEqual(['acme/post:main']);
-      expect(holdingsOf(r, named.mission.id)).toEqual([{ unlabelled: 1, label: null, named: 0 }]);
     } finally {
       await instance.close();
     }

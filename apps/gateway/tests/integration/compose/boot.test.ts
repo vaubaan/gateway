@@ -15,6 +15,7 @@ import { validEnv } from '../../support/config/testing';
 import { healthResponse } from '../../../src/server/http/healthz';
 import { UnknownRiskIdError } from '../../../src/server/store';
 import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
+import { labelWith } from '../store/mission-labels';
 
 describe('composition root over the embedded SQLite store', () => {
   const dirs: string[] = [];
@@ -113,15 +114,13 @@ describe('composition root over the embedded SQLite store', () => {
       displayName: 'Acme',
       credential: null,
     });
-    await expect(
-      root.store.missions.create({
-        name: 'Unknown risk',
-        creatorUserId: owner.id,
-        periodSeconds: 86_400,
-        accounts: [{ accountId: account.id, resourceIds: [] }],
-        policy: [{ riskId: 'acme.*', quota: 1, rateLimit: 1, rateWindowSeconds: 60, gate: 'auto' }],
-      }),
-    ).rejects.toBeInstanceOf(UnknownRiskIdError);
+    // A label's rights name the risks a mission may take: the store, booted with the
+    // registry's catalog, refuses one it does not know.
+    expect(() =>
+      labelWith(root.store, account.id, [
+        { riskId: 'acme.*', quota: 1, rateLimit: 1, rateWindowSeconds: 60, gate: 'auto' },
+      ]),
+    ).toThrow(UnknownRiskIdError);
   });
 
   it('fails the boot naming store.path when the database cannot be opened', async () => {

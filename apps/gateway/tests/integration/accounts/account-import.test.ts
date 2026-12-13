@@ -24,6 +24,7 @@ import {
   type IssuedMission,
   type RpcBody,
 } from '../../support/execution/testing';
+import { sortAccount } from '../../support/store/labels';
 
 const FAKE_SECRET = 'sk-live-FAKE-0123456789-never-anywhere';
 const REJECTED_KEY = 'sk-rejected-FAKE-9876543210';
@@ -58,14 +59,22 @@ describe('an agent connects an account by its key', () => {
   let platform: IssuedMission;
   let vaubaanAccountId: string;
 
-  /** A mission on Ada's Vaubaan account, at these trust levels. */
-  async function platformMission(
-    trust_levels: Record<string, 'careful' | 'trusting' | 'autonomous'>,
-  ): Promise<IssuedMission> {
+  /**
+   * A mission on Ada's Vaubaan account: reading always runs freely; connecting an account
+   * is absent, runs freely, or asks first. A host account has no resource, so the rights
+   * are its "account" label's, which the mission picks.
+   */
+  async function platformMission(connect: 'absent' | 'auto' | 'approval'): Promise<IssuedMission> {
+    sortAccount(rig.root.store, vaubaanAccountId, {
+      account: {
+        'vaubaan.read-setup': 'auto',
+        'vaubaan.read-missions': 'auto',
+        ...(connect === 'absent' ? {} : { [ACCOUNT_CONNECT_RISK]: connect }),
+      },
+    });
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Platform management',
-      accounts: [{ account_id: vaubaanAccountId, trust_levels }],
-      period: { kind: 'recurring', length_seconds: 86_400 },
+      accounts: [{ account_id: vaubaanAccountId, labels: ['*account'] }],
       expires_at: null,
     });
     if (!issued.ok) throw new Error(`platform mission refused: ${JSON.stringify(issued)}`);
@@ -84,7 +93,7 @@ describe('an agent connects an account by its key', () => {
     const started = await rig.root.accounts.service.start(actor, 'vaubaan');
     if (started.kind !== 'connected') throw new Error('a Vaubaan account connects at once');
     vaubaanAccountId = started.account.id;
-    platform = await platformMission({ read: 'autonomous', connect: 'autonomous' });
+    platform = await platformMission('auto');
   });
   afterEach(() => rig.close());
 
@@ -278,7 +287,7 @@ describe('an agent connects an account by its key', () => {
   });
 
   it('a mission without "Connect accounts" is refused `risk-not-accepted`, naming `vaubaan.account-connect`, and nothing is created', async () => {
-    const readOnly = await platformMission({ read: 'autonomous' });
+    const readOnly = await platformMission('absent');
     const before = (await depotAccounts()).length;
     const response = await importAccount(readOnly.token, {
       service: DEPOT,
@@ -305,8 +314,8 @@ describe('an agent connects an account by its key', () => {
     });
   });
 
-  it('at Careful the route answers `approval-required`; once the creator approves, the same `curl` connects and the approval is consumed; the key is in no audit entry, request, log line nor row', async () => {
-    const careful = await platformMission({ read: 'autonomous', connect: 'careful' });
+  it('when connecting asks first the route answers `approval-required`; once the creator approves, the same `curl` connects and the approval is consumed; the key is in no audit entry, request, log line nor row', async () => {
+    const careful = await platformMission('approval');
     const before = (await depotAccounts()).length;
     const body = { service: DEPOT, name: 'Depot, approved', fields: { token: FAKE_SECRET } };
 

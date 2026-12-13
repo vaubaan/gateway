@@ -21,11 +21,22 @@ import {
   type ExecutionInstance,
   type IssuedMission,
 } from '../../support/execution/testing';
+import { rightsOfLines, sortAccount } from '../../support/store/labels';
 
 const TOKEN = 'github_pat_11AAAAAAA0ITEMSATSTART_0123456789abcdefghijklmnop';
 const REPOSITORY = 'acme/app';
 /** The label migration 0050 gives a holding that named the repository. */
 const EVERY_BRANCH = 'app';
+
+/** The account sorted in one label catching every branch, reading code; the draft picks it. */
+function everyBranch(instance: Pick<ExecutionInstance, 'root'>, accountId: string) {
+  sortAccount(instance.root.store, accountId, {
+    labels: {
+      [EVERY_BRANCH]: { when: ['name *'], rights: rightsOfLines([line('github.read-code')]) },
+    },
+  });
+  return { account_id: accountId, labels: [EVERY_BRANCH] };
+}
 /** The start of the plugin's sentence for an account that names no repository (`NOT_ONE_REPOSITORY`). */
 const NOT_ONE_REPOSITORY =
   'this GitHub account was connected before an account named its one repository';
@@ -112,13 +123,6 @@ async function startAfterUpdate(behaviour: Behaviour, timeoutMs?: number): Promi
           repository: REPOSITORY,
           branches: [],
         });
-        await store.labels.createUserLabel({
-          accountId: github.id,
-          level: 'branch',
-          name: EVERY_BRANCH,
-          pattern: { glob: '*', on: 'name' },
-          itemIds: [],
-        });
         return store;
       },
     },
@@ -128,8 +132,7 @@ async function startAfterUpdate(behaviour: Behaviour, timeoutMs?: number): Promi
   const account: AccountRecord = github;
   const issued = await instance.root.missions.service.issue(instance.ada, {
     name: 'Read the app',
-    accounts: [{ account_id: account.id, label: EVERY_BRANCH, policy: [line('github.read-code')] }],
-    period: { kind: 'recurring', length_seconds: 86_400 },
+    accounts: [everyBranch(instance, account.id)],
     expires_at: null,
   });
   if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
@@ -266,13 +269,6 @@ describe('items at start: a GitHub account connected before 2026-11-16, which na
             displayName: 'acme',
             token: TOKEN,
           });
-          await store.labels.createUserLabel({
-            accountId: github.id,
-            level: 'branch',
-            name: EVERY_BRANCH,
-            pattern: { glob: '*', on: 'name' },
-            itemIds: [],
-          });
           return store;
         },
       },
@@ -290,10 +286,7 @@ describe('items at start: a GitHub account connected before 2026-11-16, which na
 
     const issued = await instance.root.missions.service.issue(instance.ada, {
       name: 'Read the app',
-      accounts: [
-        { account_id: account.id, label: EVERY_BRANCH, policy: [line('github.read-code')] },
-      ],
-      period: { kind: 'recurring', length_seconds: 86_400 },
+      accounts: [everyBranch(instance, account.id)],
       expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);

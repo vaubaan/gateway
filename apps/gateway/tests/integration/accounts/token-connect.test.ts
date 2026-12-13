@@ -21,6 +21,7 @@ import { buildRoot, type GatewayRoot } from '../../../src/server/compose/root';
 import { loadInstanceConfig } from '../../../src/server/config';
 import { validEnv } from '../../support/config/testing';
 import { NOTICE_PARAM } from '../../../src/server/accounts';
+import { heldBy } from '../../support/store/labels';
 
 const PUBLIC_URL = 'https://gateway.example.com';
 const PAT = 'github_pat_11AAAAAAA0PLAINTEXT_0123456789abcdefghijklmnopqrstuvwxyz';
@@ -205,20 +206,10 @@ describe('a GitHub account connected with a token', () => {
     const issued = await root.missions.service.issue(alice.user, {
       name: 'Read code',
       accounts: [
-        {
-          account_id: account!.id,
-          resources: { scope: 'all' },
-          policy: [
-            {
-              risk_id: 'github.read-code',
-              quota: 10,
-              rate_limit: { max: 100, window_seconds: 60 },
-              gate: 'auto',
-            },
-          ],
-        },
+        heldBy(root.store, account!.id, 'all', {
+          'github.read-code': { quota: 10, rateLimit: 100, rateWindowSeconds: 60 },
+        }),
       ],
-      period: { kind: 'recurring', length_seconds: 86_400 },
       expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);

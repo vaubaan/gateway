@@ -20,13 +20,15 @@ import { parseRiskId } from '@vaubaan/shared';
 import { describe, expect, it } from 'vitest';
 
 import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
-import { EVERYTHING_I_HOLD } from '../../../src/lib/missions/everything-i-hold';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PLUGINS = resolve(HERE, '../../../../../plugins');
 const WILDCARD = /[*?]|\ball\b/i;
-/** The ids the gateway gives its own groups: no catalog may declare them. */
-const RESERVED = [ANYTHING_ELSE_MACRO_ACTION, EVERYTHING_I_HOLD];
+/**
+ * The ids the gateway gives its own groups: no catalog may declare them. ("Everything I hold"
+ * left with the per-mission policy: a mission picks labels, the gateway names no such group.)
+ */
+const RESERVED = [ANYTHING_ELSE_MACRO_ACTION];
 
 type Plugin = (typeof REPOSITORY_PLUGINS)[number];
 
