@@ -175,6 +175,12 @@ export interface MissionPolicyEntry extends Budget {
    * it is written in.
    */
   readonly holding_id?: string;
+  /**
+   * How long its quota lasts before it restarts, counted from the mission's anchor: the
+   * label right's period (ADR each-label-carries-its-rights-a-mission-picks-labels). Absent:
+   * the mission's own period.
+   */
+  readonly period_seconds?: number;
 }
 
 /**

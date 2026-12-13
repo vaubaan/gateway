@@ -155,7 +155,7 @@ export const INVARIANTS: readonly Invariant[] = [
       {
         file: `${INTEGRATION}/missions/mission-lifecycle.test.ts`,
         tests: [
-          'persists the explicit enumeration: resource ids, policy entries, no preset reference',
+          'persists the labels picked and the rights they carry now: no right of its own, no preset',
         ],
       },
     ],
@@ -488,7 +488,7 @@ export const INVARIANTS: readonly Invariant[] = [
         file: `${INTEGRATION}/vaubaan/vaubaan-plugin.test.ts`,
         tests: [
           'rotates only what this mission issued',
-          'never rotates nor revokes itself, whatever its policy allows',
+          'never rotates nor revokes itself, whatever its labels allow',
           'a mission issued here never carries a Vaubaan account (the self rule)',
           'an edit never adds a Vaubaan account, and the calling mission never renames nor edits itself',
         ],

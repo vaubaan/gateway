@@ -36,9 +36,11 @@ import {
   PR,
   READ,
   seedCall,
+  sortGithub,
   userViewer,
   type OperatorRig,
 } from './support';
+import { heldBy, rightsAtTrustLevels } from '../../support/store/labels';
 
 const BOOTSTRAP: AuditViewer = { kind: 'bootstrap' };
 
@@ -62,6 +64,8 @@ describe('audit search: visibility, filters, paging', () => {
       displayName: 'bob-org',
       resources: [],
     });
+    // Sorted as Ada's: the label `work` the draft picks.
+    sortGithub(rig.root, rig.seeded, {}, bobs.account.id);
     const draft = githubDraft(rig);
     return issueMission(rig, rig.seeded.bob, {
       ...draft,
@@ -574,9 +578,15 @@ describe('audit search: visibility, filters, paging', () => {
       other = await issueMission(rig, rig.seeded.ada, {
         name: 'Rotate the keys',
         accounts: [
-          { account_id: rig.seeded.supabase.account.id, trust_levels: { query: 'trusting' } },
+          heldBy(
+            rig.root.store,
+            rig.seeded.supabase.account.id,
+            'all',
+            rightsAtTrustLevels(rig.root.registry.get('supabase')!.plugin.catalog, {
+              query: 'trusting',
+            }),
+          ),
         ],
-        period: { kind: 'one-off' },
         expires_at: null,
       });
       await seedCall(rig, mission, { now: day(10), agentLabel: 'planner' });
@@ -599,7 +609,7 @@ describe('audit search: visibility, filters, paging', () => {
       await seedCall(rig, other, {
         now: day(12),
         tool: 'supabase__list_tables',
-        risks: [other.policy[0]!.riskId],
+        risks: [other.lines[0]!.riskId],
         resourceRef: 'stgprojectref',
       });
     });
@@ -627,7 +637,7 @@ describe('audit search: visibility, filters, paging', () => {
       await seedCall(rig, other, {
         now: day(12),
         tool: 'supabase__list_tables',
-        risks: [other.policy[0]!.riskId],
+        risks: [other.lines[0]!.riskId],
         resourceRef: 'stgprojectref',
         agentLabel: 'planner',
       });
@@ -659,7 +669,7 @@ describe('audit search: visibility, filters, paging', () => {
         seedCall(rig, other, {
           now: day(12),
           tool: 'supabase__list_tables',
-          risks: [other.policy[0]!.riskId],
+          risks: [other.lines[0]!.riskId],
           resourceRef: 'stgprojectref',
           token,
         });

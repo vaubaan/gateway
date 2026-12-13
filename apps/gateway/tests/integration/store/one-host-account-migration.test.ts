@@ -21,6 +21,7 @@ import {
 } from '../../../src/server/store/index.ts';
 import type { ManualClock } from '../../../src/server/store/clock.ts';
 import { openTestStore } from '../../support/store/testing.ts';
+import { labelWith } from './mission-labels.ts';
 
 const MIGRATION = readFileSync(
   join(DEFAULT_MIGRATIONS_DIR, '0040_one_vaubaan_account_per_person.sql'),
@@ -81,9 +82,7 @@ describe('migration 0040: one Vaubaan account per person', () => {
     const mission = await store.missions.create({
       name: 'Platform management',
       creatorUserId: ada,
-      periodSeconds: null,
-      accounts: [{ accountId: second.id, resourceIds: [] }],
-      policy: [],
+      accounts: [{ accountId: second.id, labelIds: [labelWith(store, second.id, [])] }],
     });
 
     store.db.exec(MIGRATION);

@@ -37,7 +37,8 @@ import { documentThemeOf, messageDocument } from '../http/document';
 import { prefixOfBearer } from '../missions/token';
 import type { ApprovalProblemCode } from './approval';
 import type { ClaimProblemCode } from './claim';
-import type { DecideResult, RequestService } from './request-service';
+import type { RequestService } from './request-service';
+import type { DecideResult } from './request-shapes';
 import { inboxRequestPath, requestPath } from './url';
 
 /** Requests per signed-in user, else per client address, and per window on the request surface. */

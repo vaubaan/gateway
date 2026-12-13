@@ -117,6 +117,29 @@ export const LABEL_REFUSALS = [
 ] as const;
 export type LabelRefusal = (typeof LABEL_REFUSALS)[number];
 
+/** A mission picking a label an unconfirmed write would delete. */
+export interface LabelHolder {
+  readonly id: string;
+  readonly name: string;
+  /** True when, the label taken out, the mission picks nothing else on the account. */
+  readonly reaches_nothing: boolean;
+}
+
+/**
+ * An unconfirmed write would delete labels running missions pick (risk model, "A label
+ * deleted": taken out of them only after an owner confirmed, the missions in front of them).
+ */
+export class LabelHeldError extends StoreError {
+  override readonly code = 'store.label-held';
+
+  constructor(
+    readonly labels: readonly string[],
+    readonly missions: readonly LabelHolder[],
+  ) {
+    super(`missions pick ${labels.join(', ')}: confirm to take it out of them`);
+  }
+}
+
 /** A write on labels or rules the store refuses, with its reason. */
 export class LabelWriteError extends StoreError {
   override readonly code = 'store.label-write';

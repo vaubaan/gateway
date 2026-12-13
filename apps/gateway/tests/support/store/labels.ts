@@ -15,7 +15,15 @@
  * ORed unless `operator: 'and'`. Labels are tried in the order written, first match wins.
  * A right is its gate, or `{ gate?, quota?, periodSeconds?, rateLimit?, rateWindowSeconds? }`.
  */
+import type { MissionPolicyEntry, RiskCatalog } from '@vaubaan/shared';
+
 import type { RuleCondition, RuleOperator } from '../../../src/lib/labels/sorting.ts';
+import { enumerateCatalog } from '../../../src/lib/missions/catalog-view.ts';
+import {
+  macroActionsOf,
+  prefillOfTrustLevels,
+  type MacroActionTrustLevels,
+} from '../../../src/lib/missions/macro-actions.ts';
 import type { Store } from '../../../src/server/store/index.ts';
 import {
   BUILTIN_LABEL_NAMES,
@@ -46,6 +54,8 @@ export interface AccountLabelsSpec {
   readonly labels?: Readonly<Record<string, LabelSpec>>;
   /** The rights of the built-in label "account". */
   readonly account?: Readonly<Record<string, RightSpec>>;
+  /** The owner confirming the deletion of labels missions pick (`SortingInput.confirmedBy`). */
+  readonly confirmedBy?: string;
 }
 
 export function conditionOf(text: string): RuleCondition {
@@ -95,7 +105,87 @@ export function sortAccount(
       ...labels.flatMap(([name, label]) => rightsOf(name, label.rights)),
       ...rightsOf(BUILTIN_LABEL_NAMES.account, spec.account),
     ],
+    ...(spec.confirmedBy !== undefined ? { confirmedBy: spec.confirmedBy } : {}),
   };
   const sorting = store.accountSorting.replaceSorting(accountId, input);
   return Object.fromEntries(sorting.labels.map((label) => [label.name, label.id]));
+}
+
+/** A label's rights from policy lines as a mission used to carry them, each on `periodSeconds`. */
+export function rightsOfLines(
+  lines: readonly MissionPolicyEntry[],
+  periodSeconds = DAY_SECONDS,
+): Record<string, RightSpec> {
+  return Object.fromEntries(
+    lines.map((line) => [
+      line.risk_id,
+      {
+        gate: line.gate ?? 'auto',
+        quota: line.quota,
+        periodSeconds,
+        rateLimit: line.rate_limit.max,
+        rateWindowSeconds: line.rate_limit.window_seconds,
+      },
+    ]),
+  );
+}
+
+/**
+ * A label's rights as the trust levels of a catalog's macro-actions prefill them (risk model
+ * §4.6): every row resolvable, the whole catalog granted, as an owner sees it.
+ */
+export function rightsAtTrustLevels(
+  catalog: RiskCatalog,
+  trustLevels: MacroActionTrustLevels,
+): Record<string, RightSpec> {
+  const risks = enumerateCatalog(catalog);
+  const { lines } = prefillOfTrustLevels(
+    {
+      risks,
+      authority: risks.map((r) => r.risk_id),
+      label_on_call: true,
+      macro_actions: macroActionsOf(catalog),
+    },
+    trustLevels,
+    [],
+  );
+  return rightsOfLines(lines);
+}
+
+/**
+ * What a mission that used to select resources and carry rights picks now: the account's
+ * label `held` catching those resources by identifier (`'all'`: every resource, now and
+ * later), and the built-in "account" for the calls naming none, both with `rights`. Writes
+ * the account's labels; returns the draft account.
+ */
+export function heldBy(
+  store: Pick<Store, 'accountSorting'>,
+  accountId: string,
+  refs: readonly string[] | 'all',
+  rights: Readonly<Record<string, RightSpec>>,
+): { readonly account_id: string; readonly labels: readonly string[] } {
+  sortAccount(store, accountId, {
+    labels: {
+      held: {
+        when: refs === 'all' ? ['name *'] : refs.map((ref) => `identifier ${ref}`),
+        rights,
+      },
+    },
+    account: rights,
+  });
+  return { account_id: accountId, labels: ['held', '*account'] };
+}
+
+/**
+ * Sorts the account into one label, `work`, catching every resource, with these rights, and
+ * nothing on "account"; returns the label's name for a draft to pick. The calls the tests
+ * record without naming a label are judged on it alone.
+ */
+export function onlyLabel(
+  store: Pick<Store, 'accountSorting'>,
+  accountId: string,
+  rights: Readonly<Record<string, RightSpec>>,
+): string {
+  sortAccount(store, accountId, { labels: { work: { when: ['name *'], rights } } });
+  return 'work';
 }

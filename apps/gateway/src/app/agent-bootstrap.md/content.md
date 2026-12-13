@@ -31,17 +31,18 @@ holder's name. A mission carries:
 
 - **accounts** — the company's accounts at the cloud services you may reach
   (GitHub, Supabase, Vercel…), connected by the company, never by you;
-- **resources** — within each account, the repositories, projects or
-  databases you may touch, by ref. Anything else is refused;
-- **permissions** — a closed list, each named by its id (a `RiskId`:
-  `github.read-code`, `vercel[preview].deploy`). A call that
-  needs a permission outside the list is refused;
-- **limits** per permission — how many actions per period (`quota`) and how
-  many per short window (`rate_limit`) — and whether it **runs freely**
-  (`gate: auto`) or **asks the mission creator first**, each time
-  (`gate: approval`);
-- an optional **period** after which the limits reset, and an optional
-  expiry.
+- **labels** — on each account, the labels the mission picks. The account's
+  owners sort its resources (repositories, branches, projects, databases)
+  into labels with ordered rules; the mission reaches the resources of its
+  labels, and nothing else;
+- the **rights** of each label, set by the account's owners, never by the
+  mission: a closed list of permissions, each named by its id (a `RiskId`:
+  `github.read-code`, `vercel[preview].deploy`), each with how many actions
+  per period (`quota`), how many per short window (`rate_limit`), and
+  whether it **runs freely** (`gate: auto`) or **asks a validator of the
+  account first**, each time (`gate: approval`). A call the label does not
+  allow is refused;
+- an optional expiry.
 
 You hold **no credential of those services** and must not look for one. The
 gateway mints a short-lived upstream credential for each call and never shows
@@ -203,33 +204,18 @@ Never look for another key to continue.
 
 You cannot enlarge your own mission. You can _propose_ one: a JSON draft the
 human pastes into **Missions → New mission → Paste an agent’s proposal**.
-The instance checks it against what the human may allow, loads what passes
-into the form and lists what does not; nothing exists until the human reads
-the list of permissions and confirms **Create mission**.
+The instance checks it against the accounts the human may use and their
+labels, loads what passes into the form and lists what does not; nothing
+exists until the human reads the accounts and labels and confirms **Create
+mission**.
 
 ```json
 {
   "name": "Ship the billing page",
   "accounts": [
-    {
-      "service": "github",
-      "trust_levels": { "read": "careful", "propose": "trusting" },
-      "resources": { "scope": "selected", "resource_refs": ["acme/app"] }
-    },
-    {
-      "service": "supabase",
-      "resources": { "scope": "selected", "resource_refs": ["<project ref>"] },
-      "policy": [
-        {
-          "risk_id": "supabase.read-data",
-          "quota": 500,
-          "rate_limit": { "max": 30, "window_seconds": 60 },
-          "gate": "auto"
-        }
-      ]
-    }
+    { "service": "github", "labels": ["dev"] },
+    { "service": "supabase", "labels": ["staging"] }
   ],
-  "period": { "kind": "recurring", "length_seconds": 86400 },
   "expires_at": null
 }
 ```
@@ -238,19 +224,13 @@ Rules of a draft (the field names are the protocol's):
 
 - an account is named by `service` (when the human can use exactly one
   account of that service) or by `account_id`;
-- `resources` is `{ "scope": "all" }` or a selection by `resource_refs`;
-- `trust_levels` ticks the service's macro-actions (its `get_catalog` names
-  them), each at a trust level: `careful`, `trusting` or `autonomous`. Alone,
-  they write the permissions, with their limits and whether each asks first;
-  `policy` instead holds exactly the permissions it lists, each with its
-  limits, and the trust levels beside it only redraw the form;
-- `everything_i_hold: true`, only when the human asks for all they may allow
-  on an account, writes every one of those permissions out;
-- every permission needs a `quota` and a `rate_limit`: there is no unlimited
-  permission, and no wildcard — a permission is always named by its explicit
-  id (`risk_id`);
-- a permission qualified by a service label (`vercel[preview].…`) needs a
-  selected resource carrying that service label;
+- `labels` lists the labels of that account the mission picks, by name;
+  left out, the mission picks every label of the account. `*account` is the
+  built-in label for the account as a whole (creating a repository, listing
+  across labels);
+- a draft never carries a permission, a limit, a gate or a trust level: those
+  are the labels' rights. If no label allows what the task needs, say so to
+  the human; its owners change the label, not the mission;
 - ask for the least that does the job. A narrow proposal is accepted faster.
 
 ## 7. Preparing missions: the Vaubaan account
@@ -268,26 +248,20 @@ that mission accepts:
 
 | Tool                            | What it does                                                                                  |
 | ------------------------------- | --------------------------------------------------------------------------------------------- |
-| `vaubaan__list_my_accounts`     | the accounts the person owns or was given access to: permission ids, resources, macro-actions |
-| `vaubaan__get_catalog`          | one service's permissions as explicit ids, its macro-actions and its trust levels             |
-| `vaubaan__list_my_missions`     | the person's missions: state, permissions, what is left of each limit, who prepared each      |
-| `vaubaan__preview_policy`       | checks a draft (the format of §6) and lists what the person may not allow                     |
+| `vaubaan__list_my_accounts`     | the accounts the person owns or was given access to: their labels, what each holds and allows |
+| `vaubaan__get_catalog`          | one service's permissions as explicit ids: what each right of a label means                   |
+| `vaubaan__list_my_missions`     | the person's missions: state, labels, what is left of each limit, who prepared each           |
+| `vaubaan__preview_mission`      | checks a draft (the format of §6): what each picked label reaches and allows                  |
 | `vaubaan__issue_mission`        | creates the mission; returns its key once, and the setup kit                                  |
 | `vaubaan__rotate_mission_token` | replaces the key of a mission this mission issued; the previous key stops working at once     |
 | `vaubaan__revoke_mission`       | stops a mission for good                                                                      |
 
 How to compose a draft that passes the first time:
 
-1. `vaubaan__list_my_accounts`, then `vaubaan__get_catalog` for each
-   service the task needs.
-2. Tick, per account, **the macro-actions the task needs**, each at the
-   lowest trust level that lets it run; add or trim single permissions with
-   `policy`, naming each by its explicit id: there is no wildcard.
-3. Give every permission in `policy` a `quota` and a `rate_limit` (the trust
-   levels supply them for what they write).
-4. Take an id qualified by a service label (`vercel[prod].…`) only when a
-   selected resource carries that label.
-5. `vaubaan__preview_policy` until it answers `ok: true`, then
+1. `vaubaan__list_my_accounts`: the accounts, their labels, the resources
+   each label holds and its rights (`vaubaan__get_catalog` explains an id).
+2. Pick, per account, **only the labels the task needs**.
+3. `vaubaan__preview_mission` until it answers `ok: true`, then
    `vaubaan__issue_mission` with the same draft.
 
 What these tools change and what they do not:
@@ -298,14 +272,14 @@ What these tools change and what they do not:
 - at Careful, the default of the platform management mission, issuing,
   replacing a key and stopping a mission ask the person first
   (`approval-required`, §5): hand them the URL and wait;
-- a draft that exceeds what the person may allow is refused whole, with the
-  list of what is not covered. More cannot be obtained here;
+- a draft naming an account the person may not use, or a label the account
+  does not have, is refused whole, with its issues. A label's rights cannot
+  be widened here;
 - a mission you create **never holds a Vaubaan account**
   (`vaubaan-account-not-allowed`), and your own mission is never rotated nor
   stopped through its own key (`self-not-allowed`);
 - these tools can **never** answer a request (more room after a limit, a yes
-  before an action), let a permission run freely, raise a limit, reset a
-  count, connect an account, share one or disconnect it, or call a
+  before an action), change a label or its rights, reset a count, connect an account, share one or disconnect it, or call a
   tool of another service. These stay with the human, in the web interface;
 - so holding a Vaubaan account is not a way around a refusal of §5: hand the
   URL to the human. Creating yourself a wider mission to get past a refusal is

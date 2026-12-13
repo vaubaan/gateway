@@ -36,6 +36,8 @@ import {
   type ExecutionInstance,
   type IssuedMission,
 } from '../../support/execution/testing';
+import { resourcesByLabel } from '../../../src/server/accounts/label-placement';
+import { rightsOfLines, sortAccount } from '../../support/store/labels';
 
 const TWIN = 'twin';
 const READ = `${TWIN}.read`;
@@ -234,26 +236,28 @@ describe('holdings through the execution door', () => {
   });
   afterEach(() => instance.close());
 
-  /** A mission on the twin account: set 1 holds alpha and gamma, set 2 beta. */
+  /**
+   * A mission on the twin account picking its two labels: `one` holds alpha and gamma, `two`
+   * beta and what is made from it (`beta*`), each with its own rights; the calls naming no
+   * resource go to "account", which the mission does not pick unless `account` is given.
+   */
   async function issue(
     first: readonly MissionPolicyEntry[],
     second: readonly MissionPolicyEntry[],
+    account?: readonly MissionPolicyEntry[],
   ): Promise<IssuedMission> {
+    sortAccount(instance.root.store, twin.id, {
+      labels: {
+        one: { when: ['identifier alpha', 'identifier gamma'], rights: rightsOfLines(first) },
+        two: { when: ['identifier beta*'], rights: rightsOfLines(second) },
+      },
+      ...(account ? { account: rightsOfLines(account) } : {}),
+    });
     const draft: MissionDraft = {
-      name: 'Two sets',
+      name: 'Two labels',
       accounts: [
-        {
-          account_id: twin.id,
-          holdings: [
-            {
-              resources: { scope: 'selected', resource_refs: ['alpha', 'gamma'] },
-              policy: [...first],
-            },
-            { resources: { scope: 'selected', resource_refs: ['beta'] }, policy: [...second] },
-          ],
-        },
+        { account_id: twin.id, labels: account ? ['one', 'two', '*account'] : ['one', 'two'] },
       ],
-      period: { kind: 'recurring', length_seconds: 86_400 },
       expires_at: null,
     };
     const result = await instance.root.missions.service.issue(instance.ada, draft);
@@ -261,9 +265,15 @@ describe('holdings through the execution door', () => {
     return { mission: result.mission, token: result.token.secret, prefix: result.token.prefix };
   }
 
+  /** The id of a label of the twin account, by name. */
+  const labelId = (name: string): string =>
+    instance.root.store.accountSorting.sortingOf(twin.id).labels.find((l) => l.name === name)?.id ??
+    '';
   const setsOf = (mission: MissionRecord): [string, string] => {
-    const sets = mission.accounts[0]?.holdings ?? [];
-    return [sets[0]?.id ?? '', sets[1]?.id ?? ''];
+    const picked = mission.accounts[0]?.labelIds ?? [];
+    const [one, two] = [labelId('one'), labelId('two')];
+    expect(picked).toEqual(expect.arrayContaining([one, two]));
+    return [one, two];
   };
 
   /** What each line consumed this period, keyed `<position>:<risk>`. */
@@ -275,7 +285,7 @@ describe('holdings through the execution door', () => {
     const out: Record<string, number> = {};
     for (const [key, n] of usage.consumed) {
       const [set, risk] = key.split('::');
-      out[`${set === first ? 1 : set === second ? 2 : '?'}:${risk}`] = n;
+      out[`${set === first ? 1 : set === second ? 2 : 'account'}:${risk}`] = n;
     }
     return out;
   }
@@ -310,33 +320,31 @@ describe('holdings through the execution door', () => {
     expect(await consumed(issued)).toEqual({ [`1:${READ}`]: 4, [`2:${READ}`]: 2 });
   });
 
-  it('a call naming no resource needs every set: refused where one set lacks the risk', async () => {
-    const issued = await issue([line(READ), line(PROFILE)], [line(READ)]);
+  it('a call naming no resource goes to the built-in "account": refused when the mission does not pick it, whatever its other labels grant', async () => {
+    const issued = await issue([line(READ), line(PROFILE)], [line(READ), line(PROFILE)]);
     const refused = await instance.call(issued, 'twin__whoami');
-    expect(refused.error?.data).toMatchObject({
-      code: 'risk-not-accepted',
-      missing_risks: [PROFILE],
-    });
+    // No right is missing on a label the mission picks: the label itself is missing.
+    expect(refused.error?.data).toMatchObject({ code: 'risk-not-accepted', missing_risks: [] });
     expect(String(refused.error?.data?.hint)).toContain(
-      'This call cannot be placed in one holding of this account, so it is judged against holdings 1 and 2',
+      'This call acts on the account as a whole (it names no single resource), which only the label "account" allows, and this mission does not hold it',
     );
-    // What cannot be placed in one set never gets the wider set's rights.
+    // What names no resource never gets a resource label's rights.
     expect(await consumed(issued)).toEqual({});
   });
 
-  it('a call naming no resource takes the strictest gate and is charged in every set', async () => {
-    const issued = await issue([line(READ), line(PROFILE)], [line(READ), ask(PROFILE)]);
+  it('picked, "account" alone judges a call naming no resource: its gate, its counter', async () => {
+    const issued = await issue([line(READ), line(PROFILE)], [line(READ)], [ask(PROFILE)]);
     const asked = await instance.call(issued, 'twin__whoami');
     expect(asked.error?.data).toMatchObject({ code: 'approval-required', risk_ids: [PROFILE] });
     const requestId = await grantFrom(asked);
     const request = await instance.root.store.requests.getById(requestId);
-    const [first, second] = setsOf(issued.mission);
-    // The request is about the gated line: the profile in set 2 only.
-    expect(request?.lines).toEqual([{ holdingId: second, riskId: PROFILE }]);
-    expect(first).not.toBe(second);
+    const account = labelId('*account');
+    expect(issued.mission.accounts[0]?.labelIds).toContain(account);
+    // The request is about the gated line: the profile in "account" only.
+    expect(request?.lines).toEqual([{ holdingId: account, riskId: PROFILE }]);
 
     expect((await instance.call(issued, 'twin__whoami')).error).toBeUndefined();
-    expect(await consumed(issued)).toEqual({ [`1:${PROFILE}`]: 1, [`2:${PROFILE}`]: 1 });
+    expect(await consumed(issued)).toEqual({ [`account:${PROFILE}`]: 1 });
   });
 
   it('a call naming resources of two sets must be allowed in both, and counts in both', async () => {
@@ -381,12 +389,18 @@ describe('holdings through the execution door', () => {
     const forked = await instance.call(issued, 'twin__fork', { space: 'beta' });
     expect(forked.error).toBeUndefined();
     const record = await instance.root.store.missions.getById(issued.mission.id);
-    const [, second] = record!.accounts[0]!.holdings;
-    const forkId = (await instance.root.store.accounts.listResources(twin.id)).find(
-      (r) => r.ref === 'beta-fork',
-    )?.id;
-    expect(forkId).toBeDefined();
-    expect(second?.resourceIds).toContain(forkId);
+    const [, second] = setsOf(record!);
+    const resources = await instance.root.store.accounts.listResources(twin.id);
+    const fork = resources.find((r) => r.ref === 'beta-fork');
+    expect(fork).toBeDefined();
+    // Placed by the rules in `two`, the label the call was judged against.
+    const placed = resourcesByLabel(
+      'twin',
+      instance.root.store.accountSorting.sortingOf(twin.id),
+      resources,
+      () => false,
+    );
+    expect(placed.get(second)?.map((r) => r.ref)).toContain('beta-fork');
     // Judged by set 2 from the next call on.
     expect(
       (await instance.call(issued, 'twin__read', { space: 'beta-fork' })).error,

@@ -15,7 +15,7 @@ import {
   ENFORCED_INFRA_LIMIT_KEYS,
   unenforcedLimitsOf,
 } from '../../../src/server/execution/scope-caps';
-import { budgetProblem } from '../../../src/lib/missions/preview';
+import { assertRightsWithinCatalog } from '../../../src/server/store/catalog-index';
 
 describe('shipped catalogs declare only the limits the door enforces', () => {
   it('every shipped catalog declares no unenforced cap', () => {
@@ -45,18 +45,10 @@ describe('shipped catalogs declare only the limits the door enforces', () => {
   it('the enforced list is exactly what the code enforces today', () => {
     expect(ENFORCED_CAP_KEYS).toEqual([]);
     expect(ENFORCED_INFRA_LIMIT_KEYS).toEqual(['calls_per_minute_max']);
-    // …and that one key is enforced: a mission cannot be issued above the ceiling.
-    const budget = {
-      quota: 10,
-      rate_limit: { max: 31, window_seconds: 60 },
-      gate: 'auto',
-    } as const;
-    expect(budgetProblem(budget, { rate_ceiling_per_minute: 30 })).toMatch(/catalog ceiling of 30/);
-    expect(
-      budgetProblem(
-        { ...budget, rate_limit: { max: 30, window_seconds: 60 } },
-        { rate_ceiling_per_minute: 30 },
-      ),
-    ).toBeNull();
+    // …and that one key is enforced: a label's right above the ceiling is never written.
+    const catalog = { has: () => true, rateCeilingPerMinute: () => 30 };
+    const right = { riskId: 'github.actions.X', rateLimit: 31, rateWindowSeconds: 60 };
+    expect(() => assertRightsWithinCatalog(catalog, [right])).toThrow(/catalog ceiling of 30/);
+    expect(() => assertRightsWithinCatalog(catalog, [{ ...right, rateLimit: 30 }])).not.toThrow();
   });
 });

@@ -126,7 +126,11 @@ describe('agent label: attribution only', () => {
 
   it('decides the same with any label, with none, and with one that claims an identity', async () => {
     const mission = await instance.issue({ policy: [line(READ, 50)] });
-    const other = await instance.issue({ policy: [line(READ, 50), line('depot.purge', 5)] });
+    // Another mission, on no space: only its id is used, as a forged label.
+    const other = await instance.issue({
+      policy: [line(READ, 50), line('depot.purge', 5)],
+      spaces: [],
+    });
     const claims = [
       undefined,
       'orchestrator',

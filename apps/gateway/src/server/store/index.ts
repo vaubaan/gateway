@@ -317,6 +317,7 @@ export { SqliteAuditWriter } from './audit-writer.ts';
 export type { AuditAppender, AuditEntry, AuditWriter } from './audit-writer.ts';
 export * from './types.ts';
 export type { MissionTokenKey } from './repositories/missions/index.ts';
+export { LabelNotOfAccountError } from './repositories/missions/index.ts';
 export type { ShareKey } from './repositories/shares.ts';
 export type { RequestKey } from './repositories/requests.ts';
 export type { UpsertUserInput, UsersRepo } from './repositories/users.ts';
@@ -357,14 +358,10 @@ export type { AccountFilter, AccountsRepo, CreateAccountInput } from './reposito
 export { FRESH_RESOURCE_STALE_GRACE_MS } from './repositories/accounts.ts';
 export type { CreateShareInput, SharesRepo } from './repositories/shares.ts';
 export type {
-  AddedMissionResources,
-  CreatedBy,
   AddMemberInput,
-  AppliedLimitChange,
   CreateMissionInput,
   IssuedToken,
   IssueTokenInput,
-  LimitChange,
   MissionsRepo,
   RemovedMember,
 } from './repositories/missions/index.ts';

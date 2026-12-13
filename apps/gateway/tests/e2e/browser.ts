@@ -320,3 +320,55 @@ export async function seedLongData(request: APIRequestContext): Promise<LongData
   if (!response.ok()) throw new Error(`long-data answered ${response.status()}`);
   return (await response.json()) as LongData;
 }
+
+/** The levels of a plugin's macro-actions that give a label its rights (`{ read: 'trusting' }`). */
+export type MacroLevels = Readonly<Record<string, 'careful' | 'trusting' | 'autonomous'>>;
+
+/**
+ * What an account's owner sets on its labels, until the account screen edits rights and offers
+ * presets (Lot 6): each label's rules (`when`, first match wins) and its rights as the plugin's
+ * macro-actions give them at `levels`; `account` gives the built-in label "account" its rights.
+ */
+export async function setAccountLabels(
+  request: APIRequestContext,
+  accountId: string,
+  spec: {
+    readonly labels?: Readonly<
+      Record<string, { readonly when: readonly string[]; readonly levels: MacroLevels }>
+    >;
+    readonly account?: MacroLevels;
+    /** A quota the owner sets by hand on a right, on every label above and on "account". */
+    readonly quotas?: Readonly<Record<string, number>>;
+  },
+): Promise<void> {
+  const response = await request.post(controlUrl('/account-labels'), {
+    data: { account_id: accountId, ...spec },
+  });
+  if (!response.ok()) {
+    throw new Error(`account-labels answered ${response.status()}: ${await response.text()}`);
+  }
+}
+
+/**
+ * A GitHub account of Ada's own (`E2E_USER`) on the mocked repository, named `name`, its
+ * three branches listed and no label yet; returns its id. Shown as `GitHub · <name>`.
+ */
+export async function seedOwnGithub(request: APIRequestContext, name: string): Promise<string> {
+  const response = await request.post(controlUrl('/github-account'), { data: { name } });
+  if (!response.ok()) throw new Error(`github-account answered ${response.status()}`);
+  return ((await response.json()) as { account_id: string }).account_id;
+}
+
+/**
+ * A GitHub account of Ada's of its own (the mocked GitHub's token), sorted into the label
+ * `small` like her main one, and a small mission on it named `name`; its token. For a spec
+ * whose owner then changes that account's labels.
+ */
+export async function seedPermissionScenario(
+  request: APIRequestContext,
+  name: string,
+): Promise<SmallMission & { readonly account_id: string }> {
+  const response = await request.post(controlUrl('/permission-scenario'), { data: { name } });
+  if (!response.ok()) throw new Error(`permission-scenario answered ${response.status()}`);
+  return (await response.json()) as SmallMission & { readonly account_id: string };
+}

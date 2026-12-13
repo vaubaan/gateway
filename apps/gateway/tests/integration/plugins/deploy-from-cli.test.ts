@@ -20,7 +20,7 @@ import {
   ADA,
   BOB,
   openVaubaanRig,
-  PLATFORM_AUTONOMOUS,
+  PLATFORM_FREE,
   PUBLIC_URL,
   type VaubaanRig,
 } from '../vaubaan/support';
@@ -102,7 +102,11 @@ describe('vaubaan-plugin deploy — through the MCP door of a real gateway', () 
 
   /** A mission on the person's Vaubaan account that accepts the upload ("Install plugins"). */
   async function missionTokenOf(claims: { readonly email: string }): Promise<string> {
-    const agent = await rig.agentOf(claims, { ...PLATFORM_AUTONOMOUS, plugins: 'autonomous' });
+    const agent = await rig.agentOf(claims, {
+      ...PLATFORM_FREE,
+      'vaubaan.plugin-read': 'auto',
+      'vaubaan.plugin-upload': 'auto',
+    });
     await agent.close();
     return agent.token;
   }

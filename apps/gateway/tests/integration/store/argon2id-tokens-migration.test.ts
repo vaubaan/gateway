@@ -11,6 +11,7 @@ import { expect, it } from 'vitest';
 import { openStore, SetCatalogIndex } from '../../../src/server/store';
 import { DEFAULT_MIGRATIONS_DIR } from '../../../src/server/store/migrate';
 import { StubEncryptor, TEST_RISK_IDS } from '../../support/store/testing';
+import { labelWith } from './mission-labels.ts';
 
 const MIGRATION = 28;
 const RESOURCE_SETS = 29;
@@ -47,15 +48,20 @@ it('revokes the active argon2id tokens, and only them', async () => {
     const mission = await store.missions.create({
       name: 'Existing mission',
       creatorUserId: user.id,
-      periodSeconds: null,
-      accounts: [{ accountId: account.id, resourceIds: [] }],
-      policy: [
+      accounts: [
         {
-          riskId: 'github.code-read',
-          quota: 10,
-          rateLimit: 10,
-          rateWindowSeconds: 60,
-          gate: 'auto',
+          accountId: account.id,
+          labelIds: [
+            labelWith(store, account.id, [
+              {
+                riskId: 'github.code-read',
+                quota: 10,
+                rateLimit: 10,
+                rateWindowSeconds: 60,
+                gate: 'auto',
+              },
+            ]),
+          ],
         },
       ],
     });

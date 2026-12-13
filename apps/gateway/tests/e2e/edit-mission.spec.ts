@@ -1,11 +1,11 @@
 /**
  * "Edit mission" in a browser (spec §3.2 "Editing a mission", §4.2, §7.4 bis; ADR
- * mission-editable-after-issuance). The executor holds the key of a mission on the
- * three branches of an account's repository; the creator opens the mission, edits it on
- * the creation screen prefilled with it — a new name, the default branch less through
- * "Change" on its card —, reads the bar and the list of changes with what each
- * means, saves, and the agent's next call, with the
- * same key, is refused on the branch that left the mission.
+ * mission-editable-after-issuance). The owner sorted an account's repository into two labels:
+ * `main` (the default branch) and `branches` (every other one). The executor holds the key
+ * of a mission picking both; the creator opens the mission, edits it on the creation screen
+ * prefilled with it — a new name, the label `main` unticked on its card —, reads the bar
+ * and the list of changes, saves, and the agent's next call, with the same key, is refused
+ * on the branch that left the mission.
  *
  * Then the mission's History (spec §4.2 "History"): a second edit, three versions
  * newest first with what changed one click away; "Restore this version" on the first
@@ -15,9 +15,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { connectAgent, type Agent } from './agent';
-import { issueSmallMission, routeToInstance, signInAs } from './browser';
-import { E2E_USER, mockBranchRef } from './instance';
-import { pickResources } from './mission-pages';
+import { routeToInstance, seedOwnGithub, setAccountLabels, signInAs } from './browser';
+import { E2E_USER } from './instance';
+import { addAccount, createMission, labelTick, openCreatedMission } from './mission-pages';
 
 let agent: Agent | null = null;
 
@@ -43,34 +43,44 @@ test('the creator edits a running mission, the same key sees it at its next call
   const context = await browser.newContext();
   await routeToInstance(context);
   const page = await context.newPage();
-  const issued = await issueSmallMission(request, 'Read the billing code');
+  // The owner sorts the account: the default branch alone in `main`, the others in
+  // `branches`, both reading freely.
+  const accountId = await seedOwnGithub(request, 'billing-org');
+  await setAccountLabels(request, accountId, {
+    labels: {
+      main: { when: ['name main'], levels: { read: 'trusting' } },
+      branches: { when: ['name *'], levels: { read: 'trusting' } },
+    },
+  });
+  const card = 'GitHub · billing-org';
+  await page.goto('/auth/login?return_to=/missions/new');
+  await page.getByLabel('Mission name').fill('Read the billing code');
+  await addAccount(page, card);
+  const token = await createMission(page);
+  await openCreatedMission(page, 'Read the billing code');
+  const missionId = page.url().split('/missions/')[1]?.split(/[?#]/)[0] ?? '';
+  const issued = { mission_id: missionId, token };
   const executor = (agent = await connectAgent(issued.token));
   const readApp = () =>
     executor.call('github__get_file_contents', { owner: 'acme', repo: 'app', path: 'README.md' });
   expect(await readApp()).toMatchObject({ outcome: 'allowed' });
 
-  await page.goto(`/auth/login?return_to=/missions/${issued.mission_id}`);
-  await expect(page).toHaveURL(new RegExp(`/missions/${issued.mission_id}$`));
   await page.getByTestId('edit-mission').click();
   await expect(page).toHaveURL(new RegExp(`/missions/${issued.mission_id}/edit$`));
 
-  // The creation screen, prefilled with the mission; the period is fixed.
+  // The creation screen, prefilled with the mission: both labels ticked.
   const name = page.getByLabel('Mission name');
   await expect(name).toHaveValue('Read the billing code');
-  await expect(page.locator('#mission-period')).toBeDisabled();
+  await expect(labelTick(page, card, 'main')).toBeChecked();
+  await expect(labelTick(page, card, 'branches')).toBeChecked();
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
 
   await name.fill('Read the billing code, web only');
-  await page.getByRole('button', { name: /^Change what GitHub .* holds/ }).click();
   // The default branch leaves: a read naming no branch reads it.
-  await pickResources(
-    page,
-    { resources: [mockBranchRef('feature/billing'), mockBranchRef('release-1')] },
-    'Apply',
-  );
+  await labelTick(page, card, 'main').uncheck();
   // The bar says what changed, before anything is saved.
   await expect(page.getByTestId('summary')).toContainText('Name changed');
-  await expect(page.getByTestId('summary')).toContainText('branches changed');
+  await expect(page.getByTestId('summary')).toContainText(`${card}: main unticked`);
   // Saved at once, no confirmation: the mission page, with its "Saved" callout.
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page).toHaveURL(new RegExp(`/missions/${issued.mission_id}\\?edited=1$`));

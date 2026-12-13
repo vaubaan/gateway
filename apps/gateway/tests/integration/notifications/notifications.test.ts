@@ -34,6 +34,7 @@ import {
   type FakeMessagingFetch,
   type FakePushTransport,
 } from '../../support/notifications/testing';
+import { labelWith } from '../store/mission-labels';
 
 const TOOL = 'github__merge_pull_request';
 const READ = 'github.read-code';
@@ -85,12 +86,23 @@ describe('notifications', () => {
       name: 'Release train',
       creatorUserId: seeded.ada.id,
       periodAnchor: '2026-11-01T00:00:00.000Z',
-      periodSeconds: 86_400,
       expiresAt: null,
-      accounts: [{ accountId: seeded.github.account.id, resourceIds: [] }],
-      policy: [
-        { riskId: READ, quota: 10, rateLimit: 50, rateWindowSeconds: 60, gate: 'auto' },
-        { riskId: MERGE, quota: 1000, rateLimit: 1000, rateWindowSeconds: 60, gate: 'approval' },
+      accounts: [
+        {
+          accountId: seeded.github.account.id,
+          labelIds: [
+            labelWith(root.store, seeded.github.account.id, [
+              { riskId: READ, quota: 10, rateLimit: 50, rateWindowSeconds: 60, gate: 'auto' },
+              {
+                riskId: MERGE,
+                quota: 1000,
+                rateLimit: 1000,
+                rateWindowSeconds: 60,
+                gate: 'approval',
+              },
+            ]),
+          ],
+        },
       ],
     });
     mission = budgetMissionOf(record);
@@ -232,10 +244,17 @@ describe('notifications', () => {
       name: 'Bob reads',
       creatorUserId: seeded.bob.id,
       periodAnchor: '2026-11-01T00:00:00.000Z',
-      periodSeconds: 86_400,
       expiresAt: null,
-      accounts: [{ accountId: seeded.github.account.id, resourceIds: [] }],
-      policy: [{ riskId: READ, quota: 10, rateLimit: 50, rateWindowSeconds: 60, gate: 'auto' }],
+      accounts: [
+        {
+          accountId: seeded.github.account.id,
+          labelIds: [
+            labelWith(root.store, seeded.github.account.id, [
+              { riskId: READ, quota: 10, rateLimit: 50, rateWindowSeconds: 60, gate: 'auto' },
+            ]),
+          ],
+        },
+      ],
     });
     await addDevice(seeded.ada, 'ada-phone');
     await addDevice(seeded.bob, 'bob-phone');

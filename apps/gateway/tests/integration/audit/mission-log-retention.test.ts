@@ -8,15 +8,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { AuditRetentionSweeper } from '../../../src/server/audit';
-import {
-  currentPeriod,
-  GATE_EVENT_KINDS,
-  openedGatesOf,
-  MissionLogRetention,
-} from '../../../src/server/budget';
+import { currentPeriod, MissionLogRetention } from '../../../src/server/budget';
 import { silentLogger, type Logger } from '../../../src/server/logging';
 import { openTestStore, type TestStore } from '../../support/store/testing';
 import { buildTestRoot } from '../missions/support';
+import { labelWith } from '../store/mission-labels';
 
 const NOW = '2026-10-13T09:00:00.000Z';
 const DAY_MS = 86_400_000;
@@ -55,26 +51,30 @@ describe('retention of the mission log history', () => {
   });
   afterEach(() => t.store.close());
 
-  /** A mission issued 100 days ago; `periodSeconds: null` is a one-off mission. */
-  /** The one holding of each mission log's mission. */
+  /** The one label of each mission log's mission. */
   const setOf = new Map<string, string>();
 
-  async function mission(periodSeconds: number | null) {
+  /** A mission issued 100 days ago, picking a label whose rights run on `periodSeconds`. */
+  async function mission(periodSeconds: number) {
     t.clock.set(daysAgo(100));
-    const record = await t.store.missions.create({
-      name: `m-${periodSeconds ?? 'one-off'}`,
-      creatorUserId: userId,
-      periodSeconds,
-      expiresAt: null,
-      accounts: [{ accountId, resourceIds: [] }],
-      policy: [
+    const label = labelWith(
+      t.store,
+      accountId,
+      [
         { riskId: READ, quota: 100, rateLimit: 50, rateWindowSeconds: 60, gate: 'auto' },
         { riskId: MERGE, quota: 100, rateLimit: 50, rateWindowSeconds: 60, gate: 'approval' },
       ],
+      { periodSeconds },
+    );
+    const record = await t.store.missions.create({
+      name: `m-${periodSeconds}`,
+      creatorUserId: userId,
+      expiresAt: null,
+      accounts: [{ accountId, labelIds: [label] }],
     });
     const missionLog = await t.store.missionLogs.getOrCreate(record.id);
-    setOf.set(missionLog.id, record.accounts[0]?.holdings[0]?.id ?? '');
-    return { record, missionLogId: missionLog.id };
+    setOf.set(missionLog.id, label);
+    return { record, periodSeconds, missionLogId: missionLog.id };
   }
 
   /** One event written `days` ago. */
@@ -99,7 +99,7 @@ describe('retention of the mission log history', () => {
   async function consume(m: Awaited<ReturnType<typeof mission>>, days: number) {
     t.clock.set(daysAgo(days));
     const period = currentPeriod(
-      { anchor_at: m.record.periodAnchor, length_seconds: m.record.periodSeconds },
+      { anchor_at: m.record.periodAnchor, length_seconds: m.periodSeconds },
       t.clock.now(),
     );
     await t.store.missionLogs.decideAndDecrement(
@@ -165,12 +165,6 @@ describe('retention of the mission log history', () => {
     // One period of a year, started 100 days ago: everything below is "this period".
     const m = await mission(365 * DAY_S);
     const call = await event(m.missionLogId, 90, 'call-allowed');
-    const yearStart = m.record.periodAnchor;
-    const gate = await event(m.missionLogId, 90, 'gate-opened', MERGE, {
-      request_id: 'r',
-      period_start: yearStart,
-      period_end: new Date(Date.parse(yearStart) + 365 * DAY_MS).toISOString(),
-    });
     const extension = await event(m.missionLogId, 80, 'extension', READ, {
       credits: { [READ]: 3 },
     });
@@ -181,58 +175,34 @@ describe('retention of the mission log history', () => {
 
     const left = await eventIds(m.missionLogId);
     expect(left).not.toContain(call.id);
-    expect(left).toEqual([gate.id, extension.id, reset.id]);
+    expect(left).toEqual([extension.id, reset.id]);
     // The counters of the current period are the budget: untouched, whatever their age.
     expect(await t.store.missionLogs.counters(m.missionLogId, start)).toMatchObject([
       { riskId: READ, consumed: 1 },
     ]);
-    // The gate opened 90 days ago "until the period ends" is still read as open.
-    const period = currentPeriod(
-      { anchor_at: m.record.periodAnchor, length_seconds: m.record.periodSeconds },
-      new Date(NOW),
-    );
-    const gateEvents = await t.store.missionLogs.listEvents(m.missionLogId, {
-      kinds: GATE_EVENT_KINDS,
-      since: period.start,
-    });
-    expect(
-      openedGatesOf(gateEvents, period).has(`${setOf.get(m.missionLogId) ?? ''}::${MERGE}`),
-    ).toBe(true);
   });
 
-  it('removes a gate or a credit event once its period is over', async () => {
+  it("removes a credit event once its right's period is over, though the mission's anchor never ends", async () => {
     const m = await mission(DAY_S);
-    const oldGate = await event(m.missionLogId, 40, 'gate-opened', MERGE, { request_id: 'r' });
+    const oldReset = await event(m.missionLogId, 40, 'extension', MERGE, {
+      credits: { [MERGE]: 1 },
+    });
     const oldCredit = await event(m.missionLogId, 40, 'reset', READ, { credits: { [READ]: 1 } });
     // Over, but younger than the retention: history that is still kept.
-    const lastWeek = await event(m.missionLogId, 7, 'gate-opened', MERGE, { request_id: 'r' });
+    const lastWeek = await event(m.missionLogId, 7, 'reset', MERGE, { credits: { [MERGE]: 1 } });
 
     expect(await purge(30)).toEqual({ events: 2, counters: 0 });
     const left = await eventIds(m.missionLogId);
-    expect(left).not.toContain(oldGate.id);
+    expect(left).not.toContain(oldReset.id);
     expect(left).not.toContain(oldCredit.id);
     expect(left).toEqual([lastWeek.id]);
   });
 
-  it('on a one-off mission: the old calls leave, the counters and the credits of its only period stay', async () => {
-    const m = await mission(null);
-    const call = await event(m.missionLogId, 90, 'call-allowed');
-    const credit = await event(m.missionLogId, 90, 'extension', READ, { credits: { [READ]: 2 } });
-    const recent = await event(m.missionLogId, 2, 'call-allowed');
-    const only = await consume(m, 95);
-
-    expect(await purge(30)).toEqual({ events: 1, counters: 0 });
-    const left = await eventIds(m.missionLogId);
-    expect(left).not.toContain(call.id);
-    expect(left).toEqual([credit.id, recent.id]);
-    expect(await periodStarts(m.missionLogId)).toEqual([only]);
-  });
-
-  it('purges each mission log by its own mission period, and is idempotent', async () => {
+  it("purges each mission log by its rights' own periods, and is idempotent", async () => {
     const daily = await mission(DAY_S);
     const yearly = await mission(365 * DAY_S);
-    await event(daily.missionLogId, 50, 'gate-opened', MERGE);
-    const kept = await event(yearly.missionLogId, 50, 'gate-opened', MERGE);
+    await event(daily.missionLogId, 50, 'reset', MERGE, { credits: { [MERGE]: 1 } });
+    const kept = await event(yearly.missionLogId, 50, 'reset', MERGE, { credits: { [MERGE]: 1 } });
     await consume(daily, 50);
     await consume(yearly, 50);
 
@@ -261,7 +231,7 @@ describe('retention of the mission log history', () => {
     });
     const count = (table: string): number =>
       t.store.db.prepare<[], { n: number }>(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n ?? 0;
-    const tables = ['users', 'accounts', 'missions', 'mission_policy', 'mission_logs', 'requests'];
+    const tables = ['users', 'accounts', 'missions', 'mission_labels', 'mission_logs', 'requests'];
     const before = tables.map(count);
 
     expect(await purge(30)).toEqual({ events: 1, counters: 1 });
@@ -359,15 +329,14 @@ describe('the retention sweeper purges the mission log history with the audit', 
         displayName: 'gh',
         credential: null,
       });
+      const label = labelWith(root.store, account.id, [
+        { riskId: SHIPPED_RISK, quota: 5, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
+      ]);
       const created = await root.store.missions.create({
         name: 'm',
         creatorUserId: user.id,
-        periodSeconds: null,
         expiresAt: null,
-        accounts: [{ accountId: account.id, resourceIds: [] }],
-        policy: [
-          { riskId: SHIPPED_RISK, quota: 5, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
-        ],
+        accounts: [{ accountId: account.id, labelIds: [label] }],
       });
       const missionLog = await root.store.missionLogs.getOrCreate(created.id);
       const recent = await root.store.missionLogs.recordEvent(missionLog.id, {

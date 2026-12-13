@@ -23,6 +23,8 @@ import {
   type IssuedMission,
   type RpcBody,
 } from '../../support/execution/testing';
+import type { MacroActionTrustLevels } from '../../../src/lib/missions/macro-actions';
+import { heldBy, rightsAtTrustLevels } from '../../support/store/labels';
 
 const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
 const API = 'https://api.github.com/repos/acme/app';
@@ -83,13 +85,16 @@ async function openRig(trustLevels: Readonly<Record<string, string>>): Promise<R
   const issued = await instance.root.missions.service.issue(instance.ada, {
     name: 'Keep acme/app in order',
     accounts: [
-      {
-        account_id: github.id,
-        resources: { scope: 'selected', resource_refs: ['acme/app:main'] },
-        trust_levels: trustLevels,
-      },
+      heldBy(
+        instance.root.store,
+        github.id,
+        ['acme/app:main'],
+        rightsAtTrustLevels(
+          instance.root.registry.get('github')!.plugin.catalog,
+          trustLevels as MacroActionTrustLevels,
+        ),
+      ),
     ],
-    period: { kind: 'recurring', length_seconds: 86_400 },
     expires_at: null,
   });
   if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
@@ -155,7 +160,7 @@ describe('Secrets and variables through the door: reads under Read, each write i
 
   it('each write is a permission of its own, under Administer, asked first under Careful and Trusting', async () => {
     rig = await openRig({ read: 'autonomous', administer: 'trusting' });
-    const gates = Object.fromEntries(rig.mission.mission.policy.map((e) => [e.riskId, e.gate]));
+    const gates = Object.fromEntries(rig.mission.mission.lines.map((e) => [e.riskId, e.gate]));
     expect(gates).toMatchObject({
       'github.secret-write': 'approval',
       'github.secret-delete': 'approval',

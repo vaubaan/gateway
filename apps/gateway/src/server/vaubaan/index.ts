@@ -98,8 +98,8 @@ export function createVaubaanPorts(deps: VaubaanModuleDeps): VaubaanPorts {
     listMyMissions: portOf(VAUBAAN_INPUTS.listMyMissions, (caller, input) =>
       acts.listMyMissions(caller, input),
     ),
-    previewPolicy: portOf(VAUBAAN_INPUTS.previewPolicy, (caller, draft) =>
-      acts.previewPolicy(caller, draft),
+    previewMission: portOf(VAUBAAN_INPUTS.previewMission, (caller, draft) =>
+      acts.previewMission(caller, draft),
     ),
     issueMission: portOf(VAUBAAN_INPUTS.issueMission, (caller, draft) =>
       acts.issueMission(caller, draft),
@@ -169,12 +169,10 @@ export {
   missionDetailView,
   missionView,
   previewView,
-  uncoveredOfPreview,
   type CatalogView,
   type AccountView,
   type MissionDetailView,
   type MissionView,
   type OrphanView,
   type PreviewView,
-  type UncoveredView,
 } from './views';

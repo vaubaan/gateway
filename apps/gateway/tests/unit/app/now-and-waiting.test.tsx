@@ -13,7 +13,6 @@ import { NowView } from '@/app/(app)/_now/now-view';
 import { eventWords } from '@/app/(app)/waiting/event-words';
 import { shortTitleOf, titleOf, whoOf } from '@/app/(app)/waiting/parts';
 import { RequestView } from '@/app/(app)/waiting/request-view';
-import { ToastProvider } from '@/components/ui';
 import {
   agoSentence,
   asker,
@@ -116,7 +115,6 @@ const PERIOD = {
 
 const OPTIONS: readonly ApprovalOption[] = [
   { resolution: 'grant', label: 'x', consequence: 'x', unavailable: null },
-  { resolution: 'open-gate', label: 'x', consequence: 'x', unavailable: null },
   { resolution: 'refuse', label: 'x', consequence: 'x', unavailable: null },
 ];
 
@@ -152,14 +150,13 @@ function approval(overrides: Partial<ApprovalView> = {}): ApprovalView {
       ],
       service_pages: [],
     },
-    gate: { policy: 'approval', open_until: null },
+    gate: { policy: 'approval' },
     gates: [
       {
         risk_id: MERGE,
         holding_id: 'set-1',
         label: 'Merge to a protected branch',
         policy: 'approval',
-        open_until: null,
       },
     ],
     approval: null,
@@ -457,14 +454,12 @@ describe('the page of an approval', () => {
   it('offers every answer the service accepts, each with what it does, the yes first', () => {
     const html = page(approval());
     const forms = html.match(/action="\/api\/requests\/req-approval\/decide"/g) ?? [];
-    expect(forms).toHaveLength(3);
-    inOrder(html, [
-      'name="resolution" value="grant"',
-      'name="resolution" value="refuse"',
-      'name="resolution" value="open-gate"',
-    ]);
+    expect(forms).toHaveLength(2);
+    inOrder(html, ['name="resolution" value="grant"', 'name="resolution" value="refuse"']);
+    // Two answers: the gate is the label's, an approver no longer opens it for the period.
+    expect(html).not.toContain('value="open-gate"');
     expect(text(html)).toContain('Nothing runs. If the agent retries');
-    expect(text(html)).toContain('runs without asking you until');
+    expect(text(html)).not.toContain('runs without asking you until');
     expect(html).not.toContain('disabled=""');
     // The refusal the agent holds, as the protocol spells it.
     expect(text(html)).toContain('"approval-required"');
@@ -480,7 +475,7 @@ describe('the page of an approval', () => {
     const html = page(
       approval({
         request: summary({ risks: [...summary().risks, second] }),
-        gates: [...approval().gates, { ...second, policy: 'approval', open_until: null }],
+        gates: [...approval().gates, { ...second, policy: 'approval' }],
         call: {
           ...approval().call,
           risks: [
@@ -552,23 +547,19 @@ describe('the page of an approval', () => {
     const html = page(
       approval({
         mission: { ...approval().mission, state: 'revoked' },
-        options: [
-          { ...OPTIONS[0]!, unavailable: closed },
-          { ...OPTIONS[1]!, unavailable: closed },
-          OPTIONS[2]!,
-        ],
+        options: [{ ...OPTIONS[0]!, unavailable: closed }, OPTIONS[1]!],
       }),
     );
     expect(text(html)).toContain('This mission cannot run');
     expect(text(html)).toContain('Not possible now: the mission was stopped.');
-    expect(html.match(/disabled=""/g)).toHaveLength(2);
+    expect(html.match(/disabled=""/g)).toHaveLength(1);
     // The words of the server are not the page's.
     expect(html).not.toContain('server words');
   });
 
   it('says why the last answer was not taken, by its code', () => {
-    expect(text(page(approval(), { problem: 'gate-not-closed' }))).toContain(
-      'This permission already runs freely',
+    expect(text(page(approval(), { problem: 'risk-not-in-policy' }))).toContain(
+      'The mission no longer includes this permission.',
     );
     expect(text(page(approval(), { problem: 'unknown-code' }))).toContain(
       'The answer was not taken.',
@@ -709,7 +700,6 @@ function model(overrides: Partial<NowModel> = {}): NowModel {
     shared_accounts: [],
     not_served_accounts: [],
     shared_missions: [],
-    trust_raises: [],
     ...overrides,
   };
 }
@@ -952,44 +942,5 @@ describe('the titles of what waits', () => {
   it('a request recorded without its call falls back on the permission', () => {
     const item = waitingItem(approval({ request: summary({ call: null }) }));
     expect(titleOf(item)).toBe('Merge to a protected branch');
-  });
-});
-
-describe('the home, with a trust-raise proposal (risk model §4.7)', () => {
-  const offer = {
-    account_id: 'conn-gh',
-    account_name: 'GitHub main',
-    holding_id: 'set-2',
-    holding_position: 2,
-    several_sets: true,
-    macro_action_id: 'change',
-    macro_action_label: 'Change',
-    from: 'trusting' as const,
-    to: 'autonomous' as const,
-    approvals: 10,
-  };
-  const html = renderToStaticMarkup(
-    <ToastProvider>
-      <NowView
-        view={model({
-          trust_raises: [{ mission_id: 'm-1', mission_name: 'Ship it', offers: [offer] }],
-        })}
-        viewerId={VIEWER}
-      />
-    </ToastProvider>,
-  );
-
-  it('offers the raise by one level, says why and where, and opens the edit there', () => {
-    const words = text(html);
-    expect(words).toContain('Ship it: Raise “Change” to Autonomous?');
-    expect(words).toContain(
-      'You approved it 10 times on GitHub main, card 2, with no refusal since it was set to Trusting.',
-    );
-    expect(html).toContain('href="/missions/m-1/edit?raise=set-2&amp;action=change"');
-    expect(words).toContain('Not now');
-  });
-
-  it('keeps one primary action on the page', () => {
-    expect(html.match(/data-variant="primary"/g)?.length ?? 0).toBeLessThanOrEqual(1);
   });
 });

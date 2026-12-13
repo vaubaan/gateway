@@ -9,6 +9,8 @@
 export { BudgetInvariantError } from './errors.ts';
 export {
   currentPeriod,
+  linePeriods,
+  linePeriodSpec,
   periodIndex,
   periodSpecOf,
   type CurrentPeriod,
@@ -33,14 +35,8 @@ export {
   type Refuse,
 } from './decide.ts';
 export {
-  effectiveGate,
-  GATE_EVENT_KINDS,
-  openedGatesOf,
-  openedInSet,
-  type GateEventLike,
-} from './gates.ts';
-export {
   consumedInPeriod,
+  consumedOfLines,
   deriveMissionState,
   type MissionState,
   type MissionStateInput,
@@ -52,14 +48,10 @@ export {
   isStale,
   periodOf,
   policyEntryOf,
-  policyEntryRecordOf,
-  policyLineInputOf,
   holdingLabelOf,
   missionLogCounterOf,
-  statedPeriodOf,
   type BudgetMission,
   type BudgetHolding,
-  type StatedPeriod,
 } from './mapping.ts';
 export {
   missionUsageReader,
@@ -68,8 +60,8 @@ export {
   type MissionUsageReader,
   type MissionUsageLogs,
 } from './mission-usage.ts';
+export { livePolicy } from './mission-log-lines.ts';
 export {
-  livePolicy,
   MissionLogService,
   type RecordCallAllowed,
   type RecordCallInput,

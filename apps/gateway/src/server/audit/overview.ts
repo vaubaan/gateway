@@ -244,11 +244,9 @@ function callsOf(counts: OverviewCounts): number {
 
 /** The lines of one account of the mission, with the use of the current period. */
 function linesOf(mission: MissionRecord, accountId: string, state: MissionState): OverviewLine[] {
-  const sets = new Set(
-    mission.accounts.find((a) => a.accountId === accountId)?.holdings.map((s) => s.id) ?? [],
-  );
+  const sets = new Set(mission.holdings.filter((h) => h.accountId === accountId).map((h) => h.id));
   const remaining = state.kind === 'active' ? state.remaining : null;
-  return mission.policy
+  return mission.lines
     .filter((entry) => sets.has(entry.holdingId))
     .map((entry) => {
       const left = remaining ? remaining[policyLineKey(entry.holdingId, entry.riskId)] : undefined;
@@ -348,7 +346,8 @@ export class ActivityOverviewService {
         expires_at: mission.expiresAt,
         period:
           state.kind === 'active' ? { start: state.period.start, end: state.period.end } : null,
-        period_seconds: mission.periodSeconds,
+        // Each label right has its own period: the mission has none of its own.
+        period_seconds: null,
         totals: { ...(sums?.total ?? NO_COUNTS), waiting: waiting.get(mission.id) ?? 0 },
         accounts: accountViews,
         holders,

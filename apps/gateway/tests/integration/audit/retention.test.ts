@@ -11,6 +11,7 @@ import { AuditRetentionSweeper, RETENTION_SWEEP_INTERVAL_MS } from '../../../src
 import { silentLogger, type Logger } from '../../../src/server/logging';
 import { openTestStore, type TestStore } from '../../support/store/testing';
 import { buildTestRoot } from '../missions/support';
+import { labelWith } from '../store/mission-labels';
 
 const NOW = '2026-10-13T09:00:00.000Z';
 const DAY_MS = 86_400_000;
@@ -106,10 +107,17 @@ describe('audit retention sweeper', () => {
       await t.store.missions.create({
         name: 'm',
         creatorUserId: userId,
-        periodSeconds: 86_400,
         expiresAt: null,
-        accounts: [{ accountId: account.id, resourceIds: [] }],
-        policy: [{ riskId: READ, quota: 10, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' }],
+        accounts: [
+          {
+            accountId: account.id,
+            labelIds: [
+              labelWith(t.store, account.id, [
+                { riskId: READ, quota: 10, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
+              ]),
+            ],
+          },
+        ],
       })
     ).id;
   });
@@ -168,7 +176,7 @@ describe('audit retention sweeper', () => {
       'users',
       'accounts',
       'missions',
-      'mission_policy',
+      'mission_labels',
       'mission_logs',
       'events',
       'requests',

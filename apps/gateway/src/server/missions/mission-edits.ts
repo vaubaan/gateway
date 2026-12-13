@@ -3,10 +3,8 @@
  * (spec §4.3, versions: ADR mission-versions-kept-with-the-mission). The mission service
  * delegates these five acts here; the lookups they share are `MissionLookups` (`MissionEditHost`).
  */
-import { baseRiskId, parseRiskId, type RiskId } from '@vaubaan/shared';
 import type { Subject } from '../authority';
 import { isFinalLoss } from '../authority';
-import { policyEntryOf, policyLineInputOf, statedPeriodOf } from '../budget';
 import { revivesEndedMission } from '../limits';
 import { toIso } from '../store/clock';
 import type { MissionRecord, MissionVersionRecord } from '../store/types';
@@ -20,7 +18,7 @@ import {
   type MissionSnapshot,
   type MissionSnapshotAccount,
 } from '../../lib/missions/mission-edit';
-import { judgeRestore, type RestoreDropped } from '../../lib/missions/versions';
+import { judgeRestore, type ConfigNames, type RestoreDropped } from '../../lib/missions/versions';
 import {
   historyViewOf,
   type HistoryWords,
@@ -37,7 +35,8 @@ import type {
 import { parseMissionDraft } from './draft-schema';
 import type { MissionDraft } from '../../lib/missions/model';
 import { revisionOf } from '../../lib/missions/mission-edit';
-import { gateEditBlockedBy } from './gate-edit';
+import { editBlockedBy } from './edit-blocked';
+import { sortingLabelWord } from './mission-lookups';
 import { storeRefusalIssue } from './store-refusals';
 import type { MissionLookups } from './mission-lookups';
 
@@ -72,24 +71,14 @@ function revisionOfRecord(mission: MissionRecord): string {
   return revisionOf({
     name: mission.name,
     expires_at: mission.expiresAt,
-    period: statedPeriodOf(mission),
-    accounts: mission.accounts.map((c) => ({
-      account_id: c.accountId,
-      holdings: c.holdings.map((set) => ({
-        id: set.id,
-        position: set.position,
-        label: set.label,
-        resource_ids: set.resourceIds,
-      })),
-    })),
-    policy: mission.policy.map(policyEntryOf),
+    accounts: mission.accounts.map((c) => ({ account_id: c.accountId, label_ids: c.labelIds })),
   });
 }
 
 /** What the edits read of the mission lookups: the lookups every act of a creator shares. */
 export type MissionEditHost = Pick<
   MissionLookups,
-  'issuanceContext' | 'ownMission' | 'ownInspected' | 'access' | 'activeMissionCeiling' | 'risksOf'
+  'issuanceContext' | 'ownMission' | 'ownInspected' | 'access' | 'activeMissionCeiling'
 >;
 
 export class MissionEdits {
@@ -98,33 +87,23 @@ export class MissionEdits {
     private readonly host: MissionEditHost,
   ) {}
 
-  /** The mission as everything an edit may move, its policy partitioned per account. */
+  /** The mission as everything an edit may move: its name, end, accounts and labels. */
   private async snapshotOf(mission: MissionRecord): Promise<MissionSnapshot> {
-    const policy = mission.policy.map(policyEntryOf);
     const accounts: MissionSnapshotAccount[] = [];
     for (const c of mission.accounts) {
       const account = await this.deps.store.accounts.getById(c.accountId);
+      const picked = new Set(c.labelIds);
       accounts.push({
         account_id: c.accountId,
         service: account?.service ?? '',
         display_name: account?.displayName ?? c.accountId,
-        holdings: c.holdings.map((set) => ({
-          key: set.id,
-          id: set.id,
-          position: set.position,
-          label: set.label,
-          resource_ids: [...set.resourceIds],
-          policy: policy.filter((entry) => entry.holding_id === set.id),
-          ...(set.trustLevels ? { trust_levels: set.trustLevels } : {}),
-        })),
+        labels: this.deps.store.accountSorting
+          .sortingOf(c.accountId)
+          .labels.filter((label) => picked.has(label.id))
+          .map((label) => ({ id: label.id, name: label.name, word: sortingLabelWord(label) })),
       });
     }
-    return {
-      name: mission.name,
-      expires_at: mission.expiresAt,
-      period: statedPeriodOf(mission),
-      accounts,
-    };
+    return { name: mission.name, expires_at: mission.expiresAt, accounts };
   }
 
   /**
@@ -141,7 +120,7 @@ export class MissionEdits {
       snapshot,
       draft: draftOfSnapshot(snapshot),
       revision: revisionOfRecord(mission),
-      blocked: gateEditBlockedBy(mission),
+      blocked: editBlockedBy(mission),
       lost: lost.map((part) => ({
         account_id: part.accountId,
         cause: part.cause,
@@ -154,7 +133,7 @@ export class MissionEdits {
   private async judged(user: Subject, missionId: string, raw: unknown) {
     const mission = await this.host.ownMission(user, missionId);
     if (!mission) return { ok: false as const, reason: 'not-found' as const };
-    const blocked = gateEditBlockedBy(mission);
+    const blocked = editBlockedBy(mission);
     if (blocked) return { ok: false as const, reason: 'inactive' as const, state: blocked };
     const body = parseEditBody(raw);
     if (!body.ok) {
@@ -188,8 +167,8 @@ export class MissionEdits {
   }
 
   /**
-   * The creator edits the mission after issuance, without limit on what moves but its
-   * period (ADR mission-editable-after-issuance): `{ draft, revision }`, the edited
+   * The creator edits the mission after issuance — its name, end, accounts and the labels
+   * picked on each (ADR mission-editable-after-issuance): `{ draft, revision }`, the edited
    * draft and the revision of the mission it was made from. Creator only — anyone
    * else is "not found". Through the `vaubaan` plugin (`options.issuedBy`) the
    * calling mission acts for its creator: the version it leaves names that mission
@@ -200,7 +179,7 @@ export class MissionEdits {
    * Judged by issuance's own check on what moves (`judgeEdit`): the creation's preview
    * under the creator's authority now, its issues kept when they are about something
    * the edit moves. Applied at once, in one store transaction (`MissionsRepo.edit`),
-   * to the same token, session and counters; requests a removal makes moot are closed.
+   * to the same token, session and counters; claims about a label no longer picked are closed.
    * One `mission-changed` audit entry; an edit that moves nothing writes nothing.
    *
    * Between the authority check and the write, the creator's authority may go: the
@@ -257,15 +236,7 @@ export class MissionEdits {
         expiresAt: after.expires_at,
         accounts: after.accounts.map((c) => ({
           accountId: c.account_id,
-          holdings: c.holdings.map((set) => ({
-            ...(set.id !== null ? { id: set.id } : {}),
-            resourceIds: [...set.resource_ids],
-            label: set.label,
-            ...(set.trust_levels && Object.keys(set.trust_levels).length > 0
-              ? { trustLevels: set.trust_levels }
-              : {}),
-            policy: set.policy.map(policyLineInputOf),
-          })),
+          labelIds: c.labels.map((l) => l.id),
         })),
         summary: (closed) => ({
           kind: 'mission-changed',
@@ -315,9 +286,7 @@ export class MissionEdits {
       ...(restoredFrom !== undefined ? { restored_from: restoredFrom } : {}),
       accounts_added: changes.accounts_added.length,
       accounts_removed: changes.accounts_removed.length,
-      permissions_added: changes.permissions_added.length,
-      permissions_removed: changes.permissions_removed.length,
-      permissions_changed: changes.permissions_changed.length,
+      labels_changed: changes.labels.length,
       requests_closed: closed.length,
     });
     return { ok: true, mission: written.mission, changes, requests_closed: closed };
@@ -339,15 +308,15 @@ export class MissionEdits {
     const records = await this.deps.store.missionVersions.list(missionId);
     const words = await this.historyWords(records);
     return historyViewOf(records, words, {
-      restorable: access.role === 'creator' && gateEditBlockedBy(access.mission) === null,
+      restorable: access.role === 'creator' && editBlockedBy(access.mission) === null,
     });
   }
 
   /**
    * "Restore this version": the creator brings a past version of the configuration
    * back, as an edit judged against the mission now (`judgeRestore`, `judgeEdit`):
-   * bounded by their authority today — an account, a resource or a permission they can
-   * no longer give is left out, and said in `dropped`; an end already past keeps the
+   * bounded by their authority today — an account they no longer hold, or a label removed
+   * from its account since, is left out, and said in `dropped`; an end already past keeps the
    * current one. Written as an edit, which leaves a NEW version (cause `rollback`,
    * restored from `number`): history is never rewritten. Keys, teammates and counters
    * are untouched. A version that is already the configuration writes nothing
@@ -356,7 +325,7 @@ export class MissionEdits {
   async restore(user: Subject, missionId: string, number: number): Promise<RestoreResult> {
     const mission = await this.host.ownMission(user, missionId);
     if (!mission) return { ok: false, reason: 'not-found' };
-    const blocked = gateEditBlockedBy(mission);
+    const blocked = editBlockedBy(mission);
     if (blocked) return { ok: false, reason: 'inactive', state: blocked };
     const version = await this.deps.store.missionVersions.get(missionId, number);
     if (!version) return { ok: false, reason: 'not-found' };
@@ -393,12 +362,10 @@ export class MissionEdits {
     };
   }
 
-  /** The names the history is worded with: people, missions, accounts, resources, risks. */
+  /** The names the history is worded with: people, missions, accounts and their labels. */
   private async historyWords(records: readonly MissionVersionRecord[]): Promise<HistoryWords> {
     const people = new Map<string, string>();
     const missions = new Map<string, string>();
-    const accounts = new Map<string, { service: string; display_name: string }>();
-    const resources = new Map<string, string>();
     for (const record of records) {
       const author = record.author;
       if (author.kind !== 'gateway' && author.userId && !people.has(author.userId)) {
@@ -409,40 +376,33 @@ export class MissionEdits {
         const issuer = await this.deps.store.missions.getById(author.missionId);
         missions.set(author.missionId, issuer?.name ?? 'a mission');
       }
-      for (const c of record.config.accounts) {
-        if (accounts.has(c.account_id)) continue;
-        const account = await this.deps.store.accounts.getById(c.account_id);
-        if (!account) continue;
-        accounts.set(c.account_id, {
-          service: account.service,
-          display_name: account.displayName,
-        });
-        for (const r of await this.deps.store.accounts.listResources(c.account_id)) {
-          resources.set(r.id, r.displayName);
-        }
-      }
     }
+    const accountIds = [
+      ...new Set(records.flatMap((r) => r.config.accounts.map((c) => c.account_id))),
+    ];
     return {
       personOf: (userId) => people.get(userId) ?? 'a former user',
       missionOf: (missionId) => missions.get(missionId) ?? 'a mission',
-      accountOf: (accountId) => accounts.get(accountId),
-      resourceName: (_accountId, resourceId) => resources.get(resourceId) ?? 'a former resource',
-      riskLabel: (riskId) => this.riskLabelOf(riskId),
+      names: await this.configNames(accountIds),
     };
   }
 
-  /** A permission's label in its service's catalog; its id when the catalog no longer knows it. */
-  private riskLabelOf(riskId: RiskId): string {
-    const service = parseRiskId(riskId)?.service;
-    if (!service) return riskId;
-    const rows = this.host.risksOf(service);
-    const base = baseRiskId(riskId);
-    // A label-qualified id an account's labels enumerate (`gmail[partners].send-to`).
-    return (
-      rows.find((r) => r.risk_id === riskId)?.label ??
-      rows.find((r) => r.risk_id === base)?.label ??
-      riskId
-    );
+  /** The accounts and their labels as they read now, for the words of a configuration. */
+  private async configNames(accountIds: readonly string[]): Promise<ConfigNames> {
+    const accounts = new Map<string, { service: string; display_name: string }>();
+    const labels = new Map<string, { name: string; word: string }>();
+    for (const id of accountIds) {
+      const account = await this.deps.store.accounts.getById(id);
+      if (!account) continue;
+      accounts.set(id, { service: account.service, display_name: account.displayName });
+      for (const label of this.deps.store.accountSorting.sortingOf(id).labels) {
+        labels.set(label.id, { name: label.name, word: sortingLabelWord(label) });
+      }
+    }
+    return {
+      account: (accountId) => accounts.get(accountId),
+      label: (_accountId, labelId) => labels.get(labelId),
+    };
   }
 
   /** What a restore left out, in sentences. */
@@ -453,17 +413,9 @@ export class MissionEdits {
     for (const id of dropped.accounts) {
       lines.push(`${await accountName(id)} is left out: you no longer hold it, or it was revoked.`);
     }
-    for (const r of dropped.resources) {
-      const resource = (await this.deps.store.accounts.listResources(r.account_id)).find(
-        (row) => row.id === r.resource_id,
-      );
+    for (const l of dropped.labels) {
       lines.push(
-        `${resource?.displayName ?? 'A resource'} on ${await accountName(r.account_id)} is left out: it no longer exists.`,
-      );
-    }
-    for (const p of dropped.permissions) {
-      lines.push(
-        `${this.riskLabelOf(p.risk_id)} on ${await accountName(p.account_id)} is left out: you no longer hold it there.`,
+        `A label of ${await accountName(l.account_id)} is left out: it was removed from the account since.`,
       );
     }
     if (dropped.expiry_kept) {

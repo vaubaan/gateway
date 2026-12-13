@@ -48,11 +48,23 @@ export function createMissionHolders(
     `UPDATE mission_tokens SET status = 'rotated', retired_at = ? WHERE id = ? AND status = 'active'`,
   );
   const insertToken = db.prepare<
-    [string, string, string, string, string, string, string | null, string | null, string, string]
+    [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string | null,
+      string | null,
+      string,
+      string,
+      string | null,
+    ]
   >(
     `INSERT INTO mission_tokens (id, mission_id, prefix, hash, hash_alg, status, kind,
-       holder_user_id, name, created_by, created_at)
-     VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)`,
+       holder_user_id, name, created_by, created_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)`,
   );
   const tokenById = db.prepare<[string], TokenRow>(
     `SELECT ${TOKEN_COLUMNS} FROM mission_tokens WHERE id = ?`,
@@ -174,6 +186,7 @@ export function createMissionHolders(
           holder.kind === 'named' ? holder.name : null,
           input.createdBy,
           now,
+          input.expiresAt ?? null,
         );
         return previous?.id ?? null;
       });

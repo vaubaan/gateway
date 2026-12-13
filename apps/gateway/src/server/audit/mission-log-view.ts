@@ -28,7 +28,7 @@
  * identity, with no effect on what is allowed or counted (spec §0). Two reads
  * are built on it, both informational:
  *
- *   - `label_activity`: the mission's calls of the current period per label,
+ *   - `label_activity`: the mission's calls per label since the earliest current period of its rights,
  *     allowed and refused, the unlabelled ones as `label: null`. Counts of
  *     audit entries — NOT a budget: the quota is per risk and shared by every
  *     agent, so these numbers neither add up to it (a call touching two risks
@@ -298,7 +298,7 @@ export class MissionLogViewService {
       : [];
     const now = this.deps.clock.now();
     const requests = await store.requests.listForMission(missionId);
-    const period = detail.state.kind === 'active' ? detail.state.period : null;
+    const period = detail.state.kind === 'active' ? countedWindow(detail.state) : null;
     const activity = period
       ? await store.audit.agentLabelActivity(missionId, { since: period.start, until: period.end })
       : [];
@@ -441,9 +441,16 @@ function riskRows(
 ): MissionLogRiskRow[] {
   const { state } = detail;
   const active = state.kind === 'active' ? state : null;
+  // Each right counts in its own current period.
   const consumed = new Map(
     counters
-      .filter((c) => active !== null && c.periodStart === active.period.start)
+      .filter((c) => {
+        const key = policyLineKey(c.holdingId, c.riskId);
+        return (
+          active !== null &&
+          c.periodStart === (active.periods.get(key)?.start ?? active.period.start)
+        );
+      })
       .map((c) => [policyLineKey(c.holdingId, c.riskId), c.consumed] as const),
   );
   return detail.policy.map((entry) => ({
@@ -457,7 +464,7 @@ function riskRows(
     consumed: active ? (consumed.get(lineKeyOf(entry)) ?? 0) : null,
     remaining: active ? (active.remaining[lineKeyOf(entry)] ?? null) : null,
     exhausted: active ? active.exhausted.includes(lineKeyOf(entry)) : false,
-    gate_open_until: entry.gate_open_until,
+    gate_open_until: null,
   }));
 }
 
@@ -465,11 +472,21 @@ function periodRows(
   detail: MissionDetail,
   counters: readonly MissionLogCounterRecord[],
 ): MissionLogPeriodRow[] {
-  const lengthSeconds = detail.mission.periodSeconds;
-  const currentStart = detail.state.kind === 'active' ? detail.state.period.start : null;
+  // Each right has its own period, counted from the mission's anchor: a row is one start,
+  // its end the longest period of the rights counted in it.
+  const lengths = new Map(
+    detail.mission.lines.map((line) => [
+      policyLineKey(line.holdingId, line.riskId),
+      line.periodSeconds,
+    ]),
+  );
+  const current =
+    detail.state.kind === 'active'
+      ? new Set([...detail.state.periods.values()].map((p) => p.start))
+      : new Set<string>();
   const byStart = new Map<string, Record<PolicyLineKey, number>>();
-  // The current period is listed even before its first action.
-  if (currentStart !== null) byStart.set(currentStart, {});
+  // The current periods are listed even before their first action.
+  for (const start of current) byStart.set(start, {});
   for (const counter of counters) {
     const row = byStart.get(counter.periodStart) ?? {};
     row[policyLineKey(counter.holdingId, counter.riskId)] = counter.consumed;
@@ -478,15 +495,19 @@ function periodRows(
   return [...byStart.entries()]
     .sort(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0))
     .slice(0, PAST_PERIODS_SHOWN + 1)
-    .map(([start, consumed]) => ({
-      start,
-      end:
-        lengthSeconds === null
-          ? null
-          : new Date(Date.parse(start) + lengthSeconds * MS_PER_SECOND).toISOString(),
-      current: start === currentStart,
-      consumed,
-    }));
+    .map(([start, consumed]) => {
+      const counted = Object.keys(consumed).map((key) => lengths.get(key as PolicyLineKey) ?? 0);
+      const longest = counted.length > 0 ? Math.max(...counted) : 0;
+      return {
+        start,
+        end:
+          longest === 0
+            ? null
+            : new Date(Date.parse(start) + longest * MS_PER_SECOND).toISOString(),
+        current: current.has(start),
+        consumed,
+      };
+    });
 }
 
 /** The detail fields of an event view, all absent. */
@@ -663,4 +684,21 @@ export function eventView(
     holder,
     ...detailFields(parsed),
   };
+}
+
+/**
+ * What the budget still counts: from the earliest start of the rights' current periods to
+ * the latest end. The mission's own period is its anchor and never ends, so it bounds nothing.
+ */
+function countedWindow(state: {
+  readonly period: { readonly start: string; readonly end: string | null };
+  readonly periods: ReadonlyMap<string, { readonly start: string; readonly end: string | null }>;
+}): { start: string; end: string | null } {
+  const periods = [...state.periods.values()];
+  if (periods.length === 0) return { start: state.period.start, end: state.period.end };
+  const start = periods.reduce((min, p) => (p.start < min ? p.start : min), periods[0]!.start);
+  const end = periods.some((p) => p.end === null)
+    ? null
+    : periods.reduce((max, p) => (p.end! > max ? p.end! : max), periods[0]!.end!);
+  return { start, end };
 }

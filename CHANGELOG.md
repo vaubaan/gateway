@@ -9,6 +9,37 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Changed
+
+- **The `vaubaan` plugin's tools speak labels.** `vaubaan__preview_policy` is now
+  `vaubaan__preview_mission`. A draft is a name, an end and accounts each with the labels it
+  picks (`labels` left out: every label of the account); `trust_levels`, `policy`,
+  `everything_i_hold`, `resources` and `period` are refused. `list_my_accounts` shows each
+  account's labels, what each holds and its rights, and the resources in no label;
+  `get_catalog` with an account lists the labels granting each id (`granted_on`);
+  `uncovered` is gone from every answer, since a mission carries no right of its own.
+- **Each right reloads on its own period, and the catalog says when.** `GET /mcp/catalog`
+  gives each budget line a `resets_at`, the end of that right's current period;
+  `mission.period` is now the mission's anchor and never ends (`end: null`).
+- **A mission's activity says what it created**, whether or not its labels reach it ("created a
+  resource"); it is recorded on the account where the rules place it, never written into the
+  mission.
+- **The waiting list says when a request's right reloads again**: the period it reads is that
+  right's own, not the mission's anchor, which never ends.
+- **An item the service no longer lists is cleaned at the start once no mission names it**: a
+  mission picks labels and names no item, so a branch deleted on GitHub leaves the account's
+  list instead of staying as "no longer found".
+
+### Security
+
+- **A one-call approval no longer survives the removal of its right.** When an owner takes a
+  right off a label, the unused approvals of every mission picking that label are cancelled in
+  the same write, so a right removed and then put back asks again.
+- **The store refuses a label right the catalog does not know or whose rate exceeds the
+  catalog's ceiling**, and a mission with no account, whatever route writes them.
+- **Deleting a label missions pick needs an owner's confirmation**, with the list of those
+  missions; each mission changed gets a version authored by that owner.
+
 ### Removed
 
 - **The v4 importer** (operator's decision, 2026-12-13: no v4 organization is left to import).

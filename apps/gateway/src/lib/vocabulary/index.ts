@@ -136,14 +136,11 @@ export {
 export type { Every } from './requests';
 export {
   MISSION_ACTIONS,
-  TRUST_RAISE_WORDS,
-  HOLDING_CARD_WORDS,
   MISSION_LIST_FILTERS,
   MISSION_HISTORY,
   MISSION_WORDS,
   CARD_WORDS,
   limitsResetEvery,
-  limitColumn,
   usedColumn,
   periodWord,
   shortDate,

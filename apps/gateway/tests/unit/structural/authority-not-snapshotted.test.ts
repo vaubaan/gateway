@@ -91,13 +91,14 @@ describe('authority is recomputed, never snapshotted', () => {
 
     const join_ = () => rig.root.store.groups.addMember(teamId, rig.bob.id);
     const leave = () => rig.root.store.groups.removeMember(teamId, rig.bob.id);
+    // The accounts the issuance offers Bob: held, its labels all his to pick.
     const held = async () =>
-      (await rig.root.missions.service.issuanceContext(rig.bob)).flatMap((c) => c.authority);
+      (await rig.root.missions.service.issuanceContext(rig.bob)).map((c) => c.id);
 
     it('issuance follows the membership on the very next question', async () => {
       expect(await held()).toEqual([]);
       await join_();
-      expect(await held()).toContain(READ);
+      expect(await held()).toEqual([rig.account.id]);
       await leave();
       expect(await held()).toEqual([]);
       expect((await rig.tryIssue(rig.bob, [READ])).ok).toBe(false);
@@ -257,15 +258,13 @@ describe('authority is recomputed, never snapshotted', () => {
       'missions/mission-reads.ts': 'derives: `list` goes through `grounds.inspect`',
       'missions/mission-closing.ts':
         'derives: `revoke`, `orphanedOn` and `onAccount` go through `grounds.inspect`',
-      'missions/mission-trust-raises.ts':
-        'derives: `trustRaisesFor` goes through `grounds.inspect`',
       'missions/mission-tokens.ts':
         '`verifyToken` hands the record to the door, which derives; the status it reads is the token row’s, never the mission’s',
       'missions/mission-edits.ts':
         "reads the name only, of the mission that authored a version (the history's words); the mission edited comes from the lookups' `ownMission`, which derives; never the status",
       'missions/token-issuer.ts':
         'reads a token row by prefix only to know whether a drawn prefix is free; the mission that comes with it is never looked at',
-      'requests/request-service.ts':
+      'requests/request-reads.ts':
         'derives: `own` goes through `grounds.derive`; the inbox reads the name only',
       'compose/wire-plugins.ts':
         'derives: `missionsOnService` (the activation page’s missions of a service) goes through `grounds.derive` before reading the status',

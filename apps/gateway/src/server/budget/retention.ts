@@ -10,23 +10,22 @@
  * What is removed, per mission log:
  *
  *   events    older than the cutoff, except the ones the budget still reads:
- *             an event of `PERIOD_STATE_EVENT_KINDS` written since the start
- *             of the mission's current period is kept whatever its age (a gate
- *             opened "until the period ends" stays open; the credits a granted
- *             claim gave back stay accounted for).
+ *             an event of `PERIOD_STATE_EVENT_KINDS` written since the start of
+ *             the earliest current period of the mission's rights is kept whatever
+ *             its age (the credits a granted claim gave back stay accounted for).
  *   counters  of a period that is over and ended before the cutoff. The
- *             counters of the current period are never touched: they are the
- *             budget. A one-off mission has one period that never ends, so
- *             none of its counters is ever removed.
+ *             counters of a right's current period are never touched: they are
+ *             the budget.
  *
- * The period is computed here, on read, like everywhere else (`currentPeriod`).
+ * Each right has its own period, counted from the mission's anchor, which never
+ * ends: only the rights' periods say what is still read. Computed here, on read,
+ * like everywhere else (`currentPeriod`).
  */
 import type { MissionLogEventKind } from '@vaubaan/shared';
 
 import { toIso, type Clock } from '../store/clock.ts';
 import type { MissionsRepo, MissionLogsRepo } from '../store/index.ts';
 import { CREDIT_EVENT_KINDS } from './consistency.ts';
-import { GATE_EVENT_KINDS } from './gates.ts';
 import { budgetPeriodOf } from './mapping.ts';
 import { currentPeriod } from './period.ts';
 import { MS_PER_DAY } from '@vaubaan/shared/time';
@@ -37,10 +36,7 @@ const MS_PER_SECOND = 1000;
  * The events a decision or the counters' check reads back from the start of the
  * current period: they are state, not history, until the period is over.
  */
-export const PERIOD_STATE_EVENT_KINDS: readonly MissionLogEventKind[] = [
-  ...GATE_EVENT_KINDS,
-  ...CREDIT_EVENT_KINDS,
-];
+export const PERIOD_STATE_EVENT_KINDS: readonly MissionLogEventKind[] = [...CREDIT_EVENT_KINDS];
 
 export interface MissionLogPurge {
   readonly events: number;
@@ -70,17 +66,27 @@ export class MissionLogRetention {
       const { id: missionLogId, missionId } = missionLog;
       const mission = await this.deps.missions.getById(missionId);
       if (!mission) continue;
-      const spec = budgetPeriodOf(mission);
-      const period = currentPeriod(spec, now);
-      // A past period ended at `start + length`: it is older than the cutoff when its
-      // start is older than `cutoff - length`. Never the current one.
-      const countersBefore =
-        spec.length_seconds === null
-          ? null
-          : earliest(period.start, toIso(new Date(cutoffMs - spec.length_seconds * MS_PER_SECOND)));
+      const anchor = budgetPeriodOf(mission).anchor_at;
+      // Each label right restarts with its own period: what any line still counts is kept.
+      // The mission's own period is its anchor and never ends: it says nothing about that.
+      const periods = mission.lines.map((line) => ({
+        length: line.periodSeconds,
+        period: currentPeriod({ anchor_at: anchor, length_seconds: line.periodSeconds }, now),
+      }));
+      const keepSince = periods.reduce((min, p) => earliest(min, p.period.start), toIso(now));
+      // A past period ended at `start + length`: it is older than the cutoff when its start
+      // is older than `cutoff - length`. Never a current one.
+      const countersBefore = periods.reduce(
+        (min, p) =>
+          earliest(
+            min,
+            earliest(p.period.start, toIso(new Date(cutoffMs - p.length * MS_PER_SECOND))),
+          ),
+        cutoff,
+      );
       const removed = await this.deps.missionLogs.purgeHistory(missionLogId, {
         eventsBefore: cutoff,
-        keep: { kinds: PERIOD_STATE_EVENT_KINDS, since: period.start },
+        keep: { kinds: PERIOD_STATE_EVENT_KINDS, since: keepSince },
         countersBefore,
       });
       events += removed.events;

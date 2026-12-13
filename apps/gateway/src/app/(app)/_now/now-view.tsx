@@ -38,7 +38,6 @@ import {
   type SummaryItem,
 } from '@/components/ui';
 import { LocalDate } from '@/components/LocalDate';
-import { TrustRaiseOffer } from '@/components/missions/TrustRaiseOffer';
 import { PushOffer } from '@/components/notifications/PushOffer';
 import {
   DOC_PAGES,
@@ -293,29 +292,6 @@ function totalsOf(view: View): SummaryItem[] {
 }
 
 /**
- * Trust-raise proposals of the reader's running missions (risk model §4.7), each a
- * callout with "Raise" and "Not now"; nothing when there is none.
- */
-function TrustRaisesSection({ view }: { view: View }) {
-  if (view.trust_raises.length === 0) return null;
-  return (
-    <div className={styles.trustRaises} data-testid="now-trust-raises">
-      {view.trust_raises.flatMap(({ mission_id, mission_name, offers }) =>
-        offers.map((offer) => (
-          <TrustRaiseOffer
-            key={`${mission_id}::${offer.holding_id}::${offer.macro_action_id}`}
-            missionId={mission_id}
-            missionName={mission_name}
-            offer={offer}
-            accountName={offer.account_name}
-          />
-        )),
-      )}
-    </div>
-  );
-}
-
-/**
  * The reader's accounts no plugin serves at this start (a plugin the gateway's SDK
  * outgrew), each naming the plugin and why; nothing when every account is served.
  */
@@ -364,7 +340,6 @@ export function NowView({
         <>
           <WaitingSection view={view} viewerId={viewerId} now={now} />
           {push?.key && <PushOffer publicKey={push.key} knownDigests={push.knownDigests} />}
-          <TrustRaisesSection view={view} />
           <RunningSection view={view} now={now} />
           <Section testId="now-totals">
             <SummaryLine items={totalsOf(view)} />
@@ -386,7 +361,6 @@ export function NowView({
               />
             }
           />
-          <TrustRaisesSection view={view} />
           {view.totals.missions > 0 && (
             <div className={styles.essential}>
               <Disclosure

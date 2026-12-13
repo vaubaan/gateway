@@ -3,8 +3,6 @@
  * creator, one account, one mission with a three-risk policy, and a `MissionLogService`
  * over an in-memory sliding window.
  */
-// The store's camelCase policy line, inside its set: not the shared domain type.
-import type { MissionPolicyLineInput as MissionPolicyEntryRecord } from '../../../src/server/store/types.ts';
 import {
   budgetMissionOf,
   MissionLogService,
@@ -12,7 +10,20 @@ import {
 } from '../../../src/server/budget/index.ts';
 import { SlidingWindowRateLimiter } from '../../../src/server/rate-limit/index.ts';
 import type { Store } from '../../../src/server/store/index.ts';
+import { sortAccount, type LabelSpec } from '../../support/store/labels.ts';
 import { openTestStore, type TestStore } from '../../support/store/testing.ts';
+
+/** A right of the mission's label, camelCase as the tests write it. */
+export interface MissionPolicyEntryRecord {
+  readonly riskId: string;
+  readonly quota: number;
+  readonly rateLimit: number;
+  readonly rateWindowSeconds: number;
+  readonly gate: 'auto' | 'approval';
+}
+
+/** A right with no period end (`periodSeconds: null`): longer than any test runs. */
+const NO_RESET_SECONDS = 10 * 365 * 86_400;
 
 export const READ = 'github.code-read';
 export const WRITE = 'github.write-feature-branch';
@@ -46,6 +57,11 @@ export interface BudgetFixture extends TestStore {
     policy?: readonly MissionPolicyEntryRecord[];
     expiresAt?: string | null;
   }): Promise<BudgetMission>;
+  /**
+   * An owner replaces the rights of a mission's label (the label `mission` picks), as the
+   * account screen would; the stored mission reads them at once.
+   */
+  setRights(mission: BudgetMission, policy: readonly MissionPolicyEntryRecord[]): void;
 }
 
 export async function openBudgetFixture(
@@ -79,19 +95,47 @@ export async function openBudgetFixture(
     approvalValiditySeconds: APPROVAL_VALIDITY_SECONDS,
   });
 
+  // Each mission picks a label of its own whose rights are its policy (ADR
+  // each-label-carries-its-rights-a-mission-picks-labels); the account has no resource.
+  const labels: Record<string, LabelSpec> = {};
+  const nameOf = new Map<string, string>();
+  const periodOf = new Map<string, number>();
+  const rightsOf = (policy: readonly MissionPolicyEntryRecord[], periodSeconds: number) =>
+    Object.fromEntries(
+      policy.map((p) => [
+        p.riskId,
+        {
+          gate: p.gate,
+          quota: p.quota,
+          periodSeconds,
+          rateLimit: p.rateLimit,
+          rateWindowSeconds: p.rateWindowSeconds,
+        },
+      ]),
+    );
+  function setRights(mission: BudgetMission, policy: readonly MissionPolicyEntryRecord[]): void {
+    const name = nameOf.get(mission.policy[0]?.holding_id ?? '');
+    if (name === undefined) throw new Error('setRights: not a mission of this fixture');
+    labels[name] = { rights: rightsOf(policy, periodOf.get(name)!) };
+    sortAccount(store, accountId, { labels });
+  }
   async function createMission(input: {
     periodSeconds: number | null;
     policy?: readonly MissionPolicyEntryRecord[];
     expiresAt?: string | null;
   }): Promise<BudgetMission> {
+    const name = `mission-${Object.keys(labels).length + 1}`;
+    const periodSeconds = input.periodSeconds ?? NO_RESET_SECONDS;
+    periodOf.set(name, periodSeconds);
+    labels[name] = { rights: rightsOf(input.policy ?? DEFAULT_POLICY, periodSeconds) };
+    const ids = sortAccount(store, accountId, { labels });
+    nameOf.set(ids[name]!, name);
     const record = await store.missions.create({
       name: 'm',
       creatorUserId: creatorId,
       periodAnchor: ANCHOR,
-      periodSeconds: input.periodSeconds,
       expiresAt: input.expiresAt ?? null,
-      accounts: [{ accountId, resourceIds: [] }],
-      policy: input.policy ?? DEFAULT_POLICY,
+      accounts: [{ accountId, labelIds: [ids[name]!] }],
     });
     return budgetMissionOf(record);
   }
@@ -112,6 +156,7 @@ export async function openBudgetFixture(
     rateWindows,
     requestUrl,
     createMission,
+    setRights,
   };
 }
 

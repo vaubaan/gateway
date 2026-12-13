@@ -9,12 +9,12 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { supabasePlugin } from '@vaubaan/plugin-supabase';
 
 import { serializeSecret } from '../../../src/server/accounts';
-import { budgetMissionOf } from '../../../src/server/budget';
 import { ManualClock } from '../../../src/server/store/clock.ts';
 import { MEMORY_PATH, openDb } from '../../../src/server/store/db.ts';
 import { openStore, SetCatalogIndex, type Store } from '../../../src/server/store/index.ts';
 import { loadMigrations, runMigrations } from '../../../src/server/store/migrate.ts';
 import { executionInstance, line, type RpcBody } from '../../support/execution/testing';
+import { rightsOfLines, sortAccount } from '../../support/store/labels.ts';
 import { StubEncryptor } from '../../support/store/testing.ts';
 
 const AT = '2026-12-08T08:55:00.000Z';
@@ -284,16 +284,16 @@ describe('migration 0053 through the door: a Supabase refusal of before, asked a
       await root.store.accounts.syncDiscoveredResources(account.id, [
         { ref: 'prdprojectref', displayName: 'app-prod', serviceLabel: null },
       ]);
+      // The project is in the label `prod`, which reads data (ADR
+      // each-label-carries-its-rights-a-mission-picks-labels).
+      const prod = (lines: Parameters<typeof rightsOfLines>[0]) =>
+        sortAccount(root.store, account.id, {
+          labels: { prod: { when: ['identifier prdprojectref'], rights: rightsOfLines(lines) } },
+        });
+      prod([line('supabase.read-data')]);
       const issued = await root.missions.service.issue(ada, {
         name: 'Supabase prod',
-        accounts: [
-          {
-            account_id: account.id,
-            resources: { scope: 'all' },
-            policy: [line('supabase.read-data')],
-          },
-        ],
-        period: { kind: 'recurring', length_seconds: 86_400 },
+        accounts: [{ account_id: account.id, labels: ['prod'] }],
         expires_at: null,
       });
       if (!issued.ok) throw new Error(JSON.stringify(issued));
@@ -336,22 +336,9 @@ describe('migration 0053 through the door: a Supabase refusal of before, asked a
       const request = await root.store.requests.getById(requestId);
       expect(request?.lines.map((l) => l.riskId)).toEqual(['supabase.auth.user-write-one']);
 
-      const stored = await root.store.missions.getById(mission.mission.id);
-      if (!stored) throw new Error('missing mission');
-      const before = budgetMissionOf(stored).policy;
-      const changed = await root.missions.service.changePermissions(ada, mission.mission.id, {
-        policy: [
-          ...before,
-          ...(request?.lines ?? []).map((l) => ({
-            ...line(l.riskId, 5),
-            holding_id: l.holdingId,
-          })),
-        ],
-        expected_policy: before,
-        request_id: requestId,
-      });
-      expect(changed).toMatchObject({ ok: true });
-      expect((await root.store.requests.getById(requestId))?.state).toBe('granted');
+      // The risk the request names is one a label grants: an owner opens it on `prod`, and
+      // the agent's call passes (a request is answered this way until batch 5).
+      prod([line('supabase.read-data'), ...(request?.lines ?? []).map((l) => line(l.riskId, 5))]);
 
       const mark = upstream.length;
       const replayed = await createUser();

@@ -26,11 +26,16 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { connectAgent, type Agent } from './agent';
-import { passSecondFactor, routeToInstance, seedShareScenario, signInAs } from './browser';
+import {
+  passSecondFactor,
+  routeToInstance,
+  seedShareScenario,
+  setAccountLabels,
+  signInAs,
+} from './browser';
 import { controlUrl, E2E_OPERATOR, E2E_SHARE_OWNER, E2E_SHARE_TARGET } from './instance';
-import { addAccount, allowOnly, createMission } from './mission-pages';
+import { addAccount, createMission, labelTick } from './mission-pages';
 
-const READ_CODE = 'github.read-code';
 type User = typeof E2E_SHARE_OWNER | typeof E2E_SHARE_TARGET | typeof E2E_OPERATOR;
 
 /** Keeps a screenshot of a step when `E2E_V5_SCREENSHOT_DIR` names a folder (design review). */
@@ -85,6 +90,13 @@ test('share the account, issue on it, revoke the share: the mission is orphaned;
 }) => {
   const accountName = 'ines-org';
   const { account_id: accountId } = await seedShareScenario(request, accountName);
+  // Ines sorts her branches into two labels: one that reads, one that also ships.
+  await setAccountLabels(request, accountId, {
+    labels: {
+      release: { when: ['name release-*'], levels: { read: 'careful', ship: 'careful' } },
+      docs: { when: ['name *'], levels: { read: 'careful' } },
+    },
+  });
 
   // ── The owner shares ────────────────────────────────────────────────────
   const ines = await browserOf(browser, request, E2E_SHARE_OWNER, `/accounts/${accountId}`);
@@ -141,10 +153,10 @@ test('share the account, issue on it, revoke the share: the mission is orphaned;
   // ── …and issues a mission on it ─────────────────────────────────────────
   await joan.goto('/missions/new');
   await joan.getByLabel('Mission name').fill('Read ines-org');
-  await addAccount(joan, `GitHub · ${accountName}`);
-  // She may allow what its owner may: nothing is held back.
-  await expect(joan.getByLabel(`Ship on GitHub · ${accountName}`)).toBeEnabled();
-  await allowOnly(joan, `GitHub · ${accountName}`, 'Read', [READ_CODE]);
+  await addAccount(joan, `GitHub · ${accountName}`, { labels: ['docs'] });
+  // She may pick what its owner may: every label of the account, nothing held back.
+  await expect(labelTick(joan, `GitHub · ${accountName}`, 'release')).toBeEnabled();
+  await expect(labelTick(joan, `GitHub · ${accountName}`, 'account')).toBeEnabled();
   const token = await createMission(joan);
 
   const executor = (agent = await connectAgent(token));

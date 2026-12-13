@@ -10,8 +10,10 @@
  *   - a GitHub account owned by that user, with two repositories. Its
  *     credential is a placeholder token: enough to issue a mission and list
  *     tools, not to call GitHub;
- *   - a mission on one repository with the plugin's Read macro-action at
- *     Careful, issued through `MissionService.issue` like the Missions page does.
+ *   - the account sorted: one repository in a label with the rights of the plugin's Read
+ *     macro-action at Careful (the same on "account"), the other in none;
+ *   - a mission picking that label, issued through `MissionService.issue` like the
+ *     Missions page does.
  *
  * Prints the bootstrap kit (with the token, once) on stdout. Run it before
  * starting the server, from `apps/gateway`:
@@ -21,6 +23,7 @@
 import { buildRoot } from '../../src/server/compose/root';
 import { serializeSecret } from '../../src/server/accounts';
 import { REPOSITORY_PLUGINS } from '../support/plugins/repository';
+import { heldBy, rightsAtTrustLevels } from '../support/store/labels';
 
 async function main(): Promise<void> {
   // The repository's plugins: GitHub included, whatever the image compiles.
@@ -47,16 +50,19 @@ async function main(): Promise<void> {
       { ref: 'acme/app', displayName: 'acme/app', serviceLabel: null },
       { ref: 'acme/infra', displayName: 'acme/infra', serviceLabel: null },
     ]);
+    const github = REPOSITORY_PLUGINS.find((plugin) => plugin.id === 'github');
+    if (!github) throw new Error('the github plugin is not in the repository');
     const issued = await root.missions.service.issue(user, {
       name: 'Read the app repository',
+      // The app repository in a label with the reads of "Read" at Careful; acme/infra in none.
       accounts: [
-        {
-          account_id: account.id,
-          resources: { scope: 'selected', resource_refs: ['acme/app'] },
-          trust_levels: { read: 'careful' },
-        },
+        heldBy(
+          store,
+          account.id,
+          ['acme/app'],
+          rightsAtTrustLevels(github.catalog, { read: 'careful' }),
+        ),
       ],
-      period: { kind: 'recurring', length_seconds: 86_400 },
       expires_at: null,
     });
     if (!issued.ok) throw new Error(`the mission was refused: ${JSON.stringify(issued)}`);

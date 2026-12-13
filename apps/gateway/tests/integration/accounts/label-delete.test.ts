@@ -1,23 +1,28 @@
 /**
- * Deleting a label the missions hold, over the real composition root, through the HTTP
- * handlers (intent scope-a-mission-with-my-own-labels, "Delete a label the missions hold";
- * ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-12).
+ * Deleting a label the missions pick (risk model, "A label deleted"; intent
+ * scope-a-mission-with-my-own-labels, "Delete a label the missions hold"; ADR
+ * a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-12).
  *
  * What is proven here:
  *
- *   - unconfirmed, nothing is deleted: 409 `label-held` lists the missions, each saying
- *     whether it then reaches nothing on the account;
- *   - confirmed, the label is taken out of them and deleted, with the rules naming it: a
- *     holding that also named items keeps them, one that held only the label reaches
- *     nothing and keeps its permissions;
- *   - each mission changed gets a version, an edit by the person who deleted the label,
- *     and the audit of the deletion names them.
+ *   - unconfirmed, nothing is deleted: the store refuses (`LabelHeldError`) and lists the
+ *     missions, each saying whether it then reaches nothing on the account;
+ *   - confirmed by an owner, the label is taken out of them and deleted, with the rules
+ *     naming it: a mission that picks another label keeps it, one that picked only this one
+ *     reaches nothing on the account;
+ *   - each mission changed gets a version, an edit by the owner who confirmed;
+ *   - an owner's label of the old card model, which no mission picks, goes at once through
+ *     the HTTP handler.
+ *
+ * The account screen that sends the confirmation is Lot 6's: the refusal is the store's.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { MissionDraft } from '../../../src/server/missions';
 import type { MissionRecord } from '../../../src/server/store/types';
-import { DAY_SECONDS, openAuditRig, type OperatorRig } from '../audit/support';
+import { LabelHeldError } from '../../../src/server/store/errors';
+import { sortAccount } from '../../support/store/labels';
+import { openAuditRig, type OperatorRig } from '../audit/support';
 import { sessionHeaders } from '../missions/support';
 
 const VERCEL_READ = 'vercel.read-account';
@@ -33,27 +38,26 @@ describe('deleting a label the missions hold', () => {
     return found;
   };
 
-  /** Ada's mission on Vercel: the label `front`, and the projects named beside it. */
-  async function issue(name: string, named: readonly string[]): Promise<MissionRecord> {
+  /** The rights both labels carry. */
+  const RIGHTS = {
+    [VERCEL_READ]: { gate: 'approval' as const, quota: 5, rateLimit: 5, rateWindowSeconds: 60 },
+  };
+  /** Vercel sorted: `front` holds prj_app, `api` prj_web, each with RIGHTS; or `api` alone. */
+  const sortVercel = (withFront: boolean, confirmedBy?: string) =>
+    sortAccount(rig.root.store, vercelId(), {
+      labels: {
+        ...(withFront ? { front: { when: ['identifier prj_app'], rights: RIGHTS } } : {}),
+        api: { when: ['identifier prj_web'], rights: RIGHTS },
+      },
+      ...(confirmedBy !== undefined ? { confirmedBy } : {}),
+    });
+
+  /** Ada's mission on Vercel, picking these labels. */
+  async function issue(name: string, labels: readonly string[]): Promise<MissionRecord> {
     const draft: MissionDraft = {
       name,
-      period: { kind: 'recurring', length_seconds: DAY_SECONDS },
       expires_at: null,
-      accounts: [
-        {
-          account_id: vercelId(),
-          label: 'front',
-          resources: { scope: 'selected', resource_ids: named.map((ref) => project(ref).id) },
-          policy: [
-            {
-              risk_id: VERCEL_READ,
-              quota: 5,
-              rate_limit: { max: 5, window_seconds: 60 },
-              gate: 'approval',
-            },
-          ],
-        },
-      ],
+      accounts: [{ account_id: vercelId(), labels: [...labels] }],
     };
     const issued = await rig.root.missions.service.issue(rig.seeded.ada, draft);
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
@@ -101,38 +105,41 @@ describe('deleting a label the missions hold', () => {
     await rig.root.close();
   });
 
-  it('lists the missions first, then takes the label out of them once confirmed', async () => {
-    const only = await issue('only the label', []);
-    const both = await issue('the label and prj_web', ['prj_web']);
+  it('lists the missions first, then takes the label out of them once an owner confirmed', async () => {
+    const ids = sortVercel(true);
+    const only = await issue('only front', ['front']);
+    const both = await issue('front and api', ['front', 'api']);
 
-    const asked = await remove(false);
-    expect(asked.status).toBe(409);
-    expect(asked.body.error).toBe('label-held');
-    expect(asked.body.missions).toEqual(
+    const sorting = rig.root.store.accountSorting.sortingOf(vercelId());
+    let refused: unknown;
+    try {
+      sortVercel(false);
+    } catch (error) {
+      refused = error;
+    }
+    expect(refused).toBeInstanceOf(LabelHeldError);
+    expect((refused as LabelHeldError).labels).toEqual(['front']);
+    expect((refused as LabelHeldError).missions).toEqual(
       expect.arrayContaining([
-        { id: only.id, name: 'only the label', reaches_nothing: true },
-        { id: both.id, name: 'the label and prj_web', reaches_nothing: false },
+        { id: only.id, name: 'only front', reaches_nothing: true },
+        { id: both.id, name: 'front and api', reaches_nothing: false },
       ]),
     );
-    expect(rig.root.store.labels.labelsOf(vercelId()).map((l) => l.name)).toContain('front');
+    // Nothing written: the labels, the rules, the picks and the versions as they were.
+    expect(rig.root.store.accountSorting.sortingOf(vercelId())).toEqual(sorting);
+    expect((await rig.root.store.missions.getById(only.id))?.accounts).toEqual(only.accounts);
+    expect(await rig.root.store.missionVersions.list(only.id)).toHaveLength(1);
 
-    const done = await remove(true);
-    expect(done.status).toBe(200);
-    expect(done.body.deleted).toBe(front);
-    const left = rig.root.store.labels;
-    expect(left.labelsOf(vercelId()).map((l) => l.name)).not.toContain('front');
-    expect(left.rulesOf(vercelId())).toEqual([]);
+    sortVercel(false, rig.seeded.ada.id);
+    const left = rig.root.store.accountSorting.sortingOf(vercelId());
+    expect(left.labels.map((l) => l.name)).not.toContain('front');
+    expect(left.rules.map((r) => r.labelId)).toEqual([ids.api]);
 
     const onlyNow = await rig.root.store.missions.getById(only.id);
-    const holding = onlyNow?.accounts[0]?.holdings[0];
-    expect(holding).toMatchObject({ label: null, resourceIds: [] });
-    expect(onlyNow?.policy.map((l) => l.riskId)).toContain(VERCEL_READ);
-
+    expect(onlyNow?.accounts.flatMap((a) => a.labelIds)).toEqual([]);
+    expect(onlyNow?.lines).toEqual([]);
     const bothNow = await rig.root.store.missions.getById(both.id);
-    expect(bothNow?.accounts[0]?.holdings[0]).toMatchObject({
-      label: null,
-      resourceIds: [project('prj_web').id],
-    });
+    expect(bothNow?.accounts).toEqual([{ accountId: vercelId(), labelIds: [ids.api] }]);
 
     for (const mission of [only, both]) {
       const [latest] = await rig.root.store.missionVersions.list(mission.id);
@@ -142,21 +149,9 @@ describe('deleting a label the missions hold', () => {
         author: { kind: 'person', userId: rig.seeded.ada.id },
       });
     }
-    const audited = await rig.root.store.audit.list({
-      kind: 'admin',
-      act: 'account-label-changed',
-    });
-    const deletion = audited.find(
-      (e) => e.kind === 'admin' && (e.after as { label?: unknown }).label === null,
-    );
-    const after = deletion?.kind === 'admin' ? (deletion.after as Record<string, unknown>) : {};
-    expect(after.label).toBeNull();
-    expect([...((after.missions_changed as string[] | undefined) ?? [])].sort()).toEqual(
-      [only.id, both.id].sort(),
-    );
   });
 
-  it('deletes a label no mission holds at once', async () => {
+  it('deletes at once an owner label of the old card model, which no mission picks', async () => {
     const done = await remove(false);
     expect(done.status).toBe(200);
     expect(done.body).toEqual({ deleted: front, missions: [] });

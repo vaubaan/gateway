@@ -16,6 +16,7 @@ import { MEMORY_PATH, openDb } from '../../../src/server/store/db.ts';
 import { loadMigrations, runMigrations } from '../../../src/server/store/migrate.ts';
 import { holderColumns } from '../../../src/server/store/repositories/mission-logs.ts';
 import { openTestStore, type TestStore } from '../../support/store/testing.ts';
+import { labelWith } from './mission-labels.ts';
 
 const AT = '2026-10-13T08:00:00.000Z';
 const READ = 'github.code-read';
@@ -166,9 +167,16 @@ describe('token holders (migration 0010)', () => {
       name: 'Team',
       creatorUserId: ada,
       periodAnchor: AT,
-      periodSeconds: 86_400,
-      accounts: [{ accountId: account.id, resourceIds: [] }],
-      policy: [{ riskId: READ, quota: 100, rateLimit: 50, rateWindowSeconds: 60, gate: 'auto' }],
+      accounts: [
+        {
+          accountId: account.id,
+          labelIds: [
+            labelWith(t.store, account.id, [
+              { riskId: READ, quota: 100, rateLimit: 50, rateWindowSeconds: 60, gate: 'auto' },
+            ]),
+          ],
+        },
+      ],
     });
     const missionLog = await t.store.missionLogs.getOrCreate(mission.id);
     return { missionId: mission.id, missionLogId: missionLog.id, ada };

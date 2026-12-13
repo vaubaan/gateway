@@ -83,6 +83,8 @@ describe('structural: mission log counters agree with the audit', () => {
     const mission = await instance.issue({
       policy: POLICY,
       spaces: ['app-staging', 'scratch'],
+      // whoami names no space: the built-in "account" carries the same rights.
+      accountWide: true,
     });
     // The service misbehaves now and then: a failure, or a rejected key that a
     // refresh repairs. Neither changes what was decided.
@@ -125,7 +127,8 @@ describe('structural: mission log counters agree with the audit', () => {
         new Date(),
       );
       expect(report.mismatches).toEqual([]);
-      expect(report.risks.map((r) => r.risk_id).sort()).toEqual(
+      // Each right counted on each label it was charged on: the spaces' label and "account".
+      expect([...new Set(report.risks.map((r) => r.risk_id))].sort()).toEqual(
         POLICY.map((p) => p.risk_id).sort(),
       );
 
@@ -154,12 +157,15 @@ describe('structural: mission log counters agree with the audit', () => {
       }
 
       // No quota was overrun, and the counted total is the audited total.
-      const byRisk = new Map(report.risks.map((r) => [r.risk_id, r]));
-      for (const entry of POLICY) {
-        expect(byRisk.get(entry.risk_id)?.counted).toBeLessThanOrEqual(entry.quota);
+      // Per label, no quota was overrun; per risk, the labels together tell the total.
+      const quotaOf = new Map(POLICY.map((p) => [p.risk_id, p.quota]));
+      for (const row of report.risks) {
+        expect(row.counted).toBeLessThanOrEqual(quotaOf.get(row.risk_id) ?? -1);
       }
-      expect(byRisk.get('depot.profile')?.counted).toBe(12);
-      expect(byRisk.get('depot.purge')?.counted).toBe(0);
+      const countedOf = (risk: string) =>
+        report.risks.filter((r) => r.risk_id === risk).reduce((sum, r) => sum + r.counted, 0);
+      expect(countedOf('depot.profile')).toBe(12);
+      expect(countedOf('depot.purge')).toBe(0);
       const counted = report.risks.reduce((sum, r) => sum + r.counted, 0);
       expect(counted).toBe(allowed.length);
 
@@ -172,7 +178,12 @@ describe('structural: mission log counters agree with the audit', () => {
             .filter((e) => e.risks_touched.includes(entry.risk_id))
             .map((e) => e.remaining_budget?.[entry.risk_id] ?? Number.NaN),
         );
-        expect(remaining).toBe(entry.quota - (byRisk.get(entry.risk_id)?.counted ?? 0));
+        // Each risk here is charged on one label alone: on the spaces' label when the call
+        // names a space, on "account" when it names none.
+        expect(
+          report.risks.filter((r) => r.risk_id === entry.risk_id && r.counted > 0),
+        ).toHaveLength(1);
+        expect(remaining).toBe(entry.quota - countedOf(entry.risk_id));
       }
     });
   }

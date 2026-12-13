@@ -22,7 +22,7 @@ import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 import type { Iso8601, MissionTokenKind, RiskId } from '@vaubaan/shared';
 
 import type { Actor, AccountService } from '../accounts';
-import type { MissionOverview, MissionRole, MissionService, TrustRaiseOffer } from '../missions';
+import type { MissionOverview, MissionRole, MissionService } from '../missions';
 import { riskExplainer } from '../../lib/services/reference';
 import { issuerName } from '../../lib/vocabulary';
 import type { RequestService, WaitingItem } from '../requests';
@@ -45,7 +45,7 @@ export interface NowDeps {
     'missions' | 'users' | 'missionLogs' | 'audit' | 'requests' | 'accounts'
   >;
   readonly registry: PluginRegistry;
-  readonly missions: Pick<MissionService, 'list' | 'trustRaisesFor'>;
+  readonly missions: Pick<MissionService, 'list'>;
   readonly requests: Pick<RequestService, 'waiting'>;
   readonly accounts: Pick<AccountService, 'listFor'>;
   readonly shares: Pick<ShareService, 'received'>;
@@ -150,18 +150,6 @@ export interface NowView {
    */
   readonly not_served_accounts: readonly NotServedAccount[];
   readonly shared_missions: readonly SharedMission[];
-  /**
-   * Trust-raise proposals of the running missions the reader created (risk model §4.7),
-   * per mission. A separate offer from a budget widening, which waits as a claim.
-   */
-  readonly trust_raises: readonly NowTrustRaises[];
-}
-
-/** The trust-raise proposals of one mission the reader created. */
-export interface NowTrustRaises {
-  readonly mission_id: string;
-  readonly mission_name: string;
-  readonly offers: readonly TrustRaiseOffer[];
 }
 
 /** The name a page prints for a person: what the identity provider said, else the email. */
@@ -292,7 +280,7 @@ export async function readNow(deps: NowDeps, actor: Actor): Promise<NowView> {
       services,
       holders: await holdersOf(mission.id),
       issued_via: overview.issued_via ? issuerName(overview.issued_via) : null,
-      nearest: nearestLimit(mission.policy, state.remaining, labelOf),
+      nearest: nearestLimit(mission.lines, state.remaining, labelOf),
       limits_reached: state.exhausted.length,
       open_requests: await openRequestsOf(overview),
       last_activity_at: last?.ts ?? null,
@@ -347,6 +335,5 @@ export async function readNow(deps: NowDeps, actor: Actor): Promise<NowView> {
     shared_accounts: [...sharedAccounts.values()],
     not_served_accounts: notServed,
     shared_missions: sharedMissions,
-    trust_raises: await deps.missions.trustRaisesFor(actor.user),
   };
 }

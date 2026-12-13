@@ -18,6 +18,7 @@ import { validEnv } from '../../support/config/testing';
 import { seedAccount } from '../../support/missions/testing';
 import { FakeGithub, routeFetch, type FakeGithubUser } from './fake-github';
 import { answerAnyDiscovery, FakeIdp } from './fake-idp';
+import { heldBy } from '../../support/store/labels';
 
 const PUBLIC_URL = 'https://gateway.example.com';
 const ADMIN_TEAM = 'acme/gateway-admins';
@@ -408,12 +409,11 @@ describe('several sign-in providers: OpenID Connect and GitHub on one instance',
     const issued = await root.missions.service.issue(ada, {
       name: 'ada-app',
       accounts: [
-        {
-          account_id: seeded.account.id,
-          trust_levels: { read: 'trusting', propose: 'trusting' },
-        },
+        heldBy(root.store, seeded.account.id, 'all', {
+          'github.read-code': 'auto',
+          'github.create-pr': 'auto',
+        }),
       ],
-      period: { kind: 'recurring', length_seconds: 86_400 },
       expires_at: null,
     });
     if (!issued.ok) throw new Error('the mission was not issued');

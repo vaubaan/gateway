@@ -4,7 +4,7 @@
  * creator as the actor**:
  *
  *   read      `listMyAccounts`, `getCatalog`, `listMyMissions`
- *   preview   `previewPolicy` — of an issuance, or of an edit; writes nothing
+ *   preview   `previewMission` — of an issuance, or of an edit; writes nothing
  *   mutate    `issueMission`, `renameMission`, `editMission`,
  *             `rotateMissionToken`, `revokeMission`
  *
@@ -64,7 +64,6 @@ import {
   type MissionView,
   type OrphanView,
   type PreviewView,
-  type UncoveredView,
 } from './views';
 
 /** The service id of the gateway's own account: a mission issued here never carries one. */
@@ -150,12 +149,13 @@ export interface IssuedMissionAnswer {
   readonly token: RevealedTokenView;
   /** What the executing agent needs: environment variable, MCP configuration, instructions, check. */
   readonly bootstrap_kit: BootstrapKitView;
-  readonly policy: PreviewView['policy'];
+  /** Each account with the labels it picks, what they reach and grant now. */
+  readonly accounts: PreviewView['accounts'];
   readonly summary: PreviewView['summary'];
   readonly notices: PreviewView['notices'];
 }
 
-/** What an edit of a mission would do (`preview_policy` with `mission_id`); writes nothing. */
+/** What an edit of a mission would do (`preview_mission` with `mission_id`); writes nothing. */
 export interface EditPreviewAnswer {
   readonly mission_id: string;
   /** True when `edit_mission` would accept this draft unchanged. */
@@ -163,8 +163,6 @@ export interface EditPreviewAnswer {
   /** Why the edit cannot be applied as written; only about what it moves. */
   readonly issues: readonly PreviewIssue[];
   readonly notices: readonly PreviewNotice[];
-  /** Accepted risks outside the user's authority, per account. */
-  readonly uncovered: readonly UncoveredView[];
   /** What the edit moves; all empty for a draft equal to the mission. */
   readonly changes: MissionChanges;
 }
@@ -244,19 +242,12 @@ function instanceLimitRefusal(
   };
 }
 
-/** The refusal of a draft: its preview, whose uncovered list is the one it shows. */
+/** The refusal of a draft: its preview, whose issues say what to fix. */
 function draftRefusal(preview: PreviewView): ActRefusal {
-  const { uncovered } = preview;
-  const beyond = uncovered.length > 0;
   return {
     code: 'draft-refused',
-    message: beyond
-      ? 'The draft accepts risks outside the user’s authority. Nothing was issued.'
-      : 'The draft cannot be issued as written. Nothing was issued.',
-    hint: beyond
-      ? 'Remove the ids listed in `uncovered` (they are not in the account’s catalog, or the user no longer holds the account), fix the other `issues` if any, then call `vaubaan__preview_policy` until it answers `ok: true`.'
-      : 'Fix every entry of `issues`, then call `vaubaan__preview_policy` until it answers `ok: true`.',
-    uncovered,
+    message: 'The draft cannot be issued as written. Nothing was issued.',
+    hint: 'Fix every entry of `issues` (an account the user may not issue on, a label the account does not have), then call `vaubaan__preview_mission` until it answers `ok: true`.',
     issues: preview.issues,
     preview,
   };
@@ -317,38 +308,17 @@ function changedMeanwhile(missionId: string): ActRefusal {
   };
 }
 
-/** The accepted risks outside the authority, from an edit's issues (`exceeds-authority`). */
-function uncoveredOfIssues(
-  issues: readonly PreviewIssue[],
-  context: readonly IssuanceAccount[],
-): UncoveredView[] {
-  return issues
-    .filter((issue) => issue.code === 'exceeds-authority' && issue.account_id !== undefined)
-    .map((issue) => ({
-      account_id: issue.account_id ?? '',
-      service: context.find((c) => c.id === issue.account_id)?.service ?? '',
-      risk_ids: issue.risk_ids ?? [],
-    }));
-}
-
 /** The refusal of an edit the mission service judged: its issues, what it would move. */
 function editRefusal(
   missionId: string,
   issues: readonly PreviewIssue[],
   changes: MissionChanges,
-  uncovered: readonly UncoveredView[],
 ): ActRefusal {
-  const beyond = uncovered.length > 0;
   return {
     code: 'draft-refused',
-    message: beyond
-      ? 'The edit accepts risks outside the user’s authority. Nothing was changed.'
-      : 'The edit cannot be applied as written. Nothing was changed.',
-    hint: beyond
-      ? 'Remove the ids listed in `uncovered` (they are not in the account’s catalog, or the user no longer holds the account), fix the other `issues` if any, then call `vaubaan__preview_policy` with `mission_id` until it answers `ok: true`.'
-      : 'Fix every entry of `issues`, then call `vaubaan__preview_policy` with `mission_id` until it answers `ok: true`.',
+    message: 'The edit cannot be applied as written. Nothing was changed.',
+    hint: 'Fix every entry of `issues`, then call `vaubaan__preview_mission` with `mission_id` until it answers `ok: true`.',
     mission_id: missionId,
-    uncovered,
     issues,
     changes,
   };
@@ -410,8 +380,8 @@ export class VaubaanActs {
 
   /**
    * The accounts the user may build a mission from — the ones they own and
-   * the ones shared with them, directly or through a group — each with what a
-   * mission may accept there, its resources and its macro-actions.
+   * the ones shared with them, directly or through a group — each with its
+   * labels, what the rules put in each and the rights its owners gave each.
    */
   async listMyAccounts(caller: VaubaanCaller): Promise<ActOutcome<AccountsAnswer>> {
     const context = await this.deps.missions.issuanceContext({ id: caller.userId });
@@ -420,7 +390,7 @@ export class VaubaanActs {
 
   /**
    * One service's risk catalog as explicit ids, with its macro-actions. With an
-   * account of the user, each id says whether their authority covers it.
+   * account of the user, each id lists the labels of that account that grant it.
    */
   async getCatalog(
     caller: VaubaanCaller,
@@ -450,9 +420,9 @@ export class VaubaanActs {
   }
 
   /**
-   * The user's missions, newest first: policy, state, current period and what
-   * is left of each budget. With `mission_id`, that mission with its
-   * accounts and resources. The missions the user created and the ones
+   * The user's missions, newest first: the labels each picks, their rights, state
+   * and what is left of each quota. With `mission_id`, that mission with each
+   * label's resources. The missions the user created and the ones
    * shared with them as a member, each marked with its `role`.
    */
   async listMyMissions(
@@ -493,12 +463,12 @@ export class VaubaanActs {
   // ───────────────────────────────────────────────────────────────────────────
 
   /**
-   * What passes, what exceeds the user's authority, what the mission could call.
+   * Whether the draft passes, and what each picked label reaches and grants.
    * With `mission_id`, the preview of an edit of that mission instead — the
    * creator's own (`previewEdit`), so it judges exactly as `editMission` will.
    * Writes nothing.
    */
-  async previewPolicy(
+  async previewMission(
     caller: VaubaanCaller,
     input: MissionDraft & { readonly mission_id?: string | undefined },
   ): Promise<ActOutcome<PreviewView | EditPreviewAnswer>> {
@@ -517,13 +487,11 @@ export class VaubaanActs {
     if (result.reason === 'not-found') return refused(missionNotFound(missionId));
     if (result.reason === 'inactive') return refused(inactive(id, result.state, null, 'edited'));
     if (result.reason === 'invalid-edit') return refused(invalidEdit(result.problems));
-    const context = await this.deps.missions.issuanceContext(user);
     return done({
       mission_id: id,
       ok: result.ok,
       issues: result.issues,
       notices: result.notices,
-      uncovered: uncoveredOfIssues(result.issues, context),
       changes: result.changes,
     });
   }
@@ -533,9 +501,8 @@ export class VaubaanActs {
   // ───────────────────────────────────────────────────────────────────────────
 
   /**
-   * Issues the mission in the user's name. A draft that exceeds their
-   * authority, or cannot be issued for any other reason, is refused whole
-   * with the uncovered list; nothing is narrowed silently. A draft that names a
+   * Issues the mission in the user's name. A draft that cannot be issued as
+   * written is refused whole with its issues; nothing is narrowed silently. A draft that names a
    * Vaubaan account is refused before anything else.
    */
   async issueMission(
@@ -586,7 +553,7 @@ export class VaubaanActs {
       },
       token: tokenView(result.token),
       bootstrap_kit: kitView(result.kit),
-      policy: preview.policy,
+      accounts: preview.accounts,
       summary: preview.summary,
       notices: preview.notices,
     });
@@ -625,8 +592,8 @@ export class VaubaanActs {
 
   /**
    * Edits one of the user's missions as their "Edit mission" does: the draft is
-   * the whole mission after the edit, judged under their authority now and
-   * refused whole when it exceeds it (`uncovered`), never narrowed. A draft
+   * the whole mission after the edit, judged on the accounts they may issue on
+   * now and refused whole otherwise, never narrowed. A draft
    * naming a Vaubaan account is refused before anything else; the calling
    * mission is never edited. One version in the History, authored by the calling
    * mission; one `mission-changed` entry naming it.
@@ -648,7 +615,7 @@ export class VaubaanActs {
       this.log('edit_mission', caller, 'vaubaan-account-not-allowed', view.mission.id);
       return refused(vaubaanAccountRefusal(vaubaan, 'changed'));
     }
-    const result = await this.#applyEdit(caller, view, draft, context);
+    const result = await this.#applyEdit(caller, view, draft);
     this.log('edit_mission', caller, result.ok ? 'edited' : result.refusal.code, view.mission.id);
     return result;
   }
@@ -676,7 +643,6 @@ export class VaubaanActs {
     caller: VaubaanCaller,
     view: MissionEditView,
     draft: MissionDraft,
-    context?: readonly IssuanceAccount[],
   ): Promise<ActOutcome<EditedMissionAnswer>> {
     const user = { id: caller.userId };
     const id = view.mission.id;
@@ -706,11 +672,8 @@ export class VaubaanActs {
         return refused(changedMeanwhile(id));
       case 'limit-reached':
         return refused(instanceLimitRefusal(result.message, result.limit, 'changed'));
-      case 'refused': {
-        const accounts = context ?? (await this.deps.missions.issuanceContext(user));
-        const uncovered = uncoveredOfIssues(result.issues, accounts);
-        return refused(editRefusal(id, result.issues, result.changes, uncovered));
-      }
+      case 'refused':
+        return refused(editRefusal(id, result.issues, result.changes));
     }
   }
 

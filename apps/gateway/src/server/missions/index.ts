@@ -35,8 +35,7 @@ export interface MissionsModule {
 }
 
 export interface MissionsModuleDeps {
-  readonly config: Pick<InstanceConfig, 'publicUrl' | 'selfResources'> &
-    Partial<Pick<InstanceConfig, 'trustRaise'>>;
+  readonly config: Pick<InstanceConfig, 'publicUrl' | 'selfResources'>;
   readonly store: Store;
   readonly registry: PluginRegistry;
   readonly authenticator: Authenticator;
@@ -80,7 +79,6 @@ export function createMissionsModule(deps: MissionsModuleDeps): MissionsModule {
     mint: deps.mint,
     budget: deps.budget,
     ceilings: deps.ceilings,
-    trustRaiseAfterApprovals: deps.config.trustRaise?.afterApprovals,
     notifications: deps.notifications,
   });
   const team = new MissionTeamService({
@@ -139,15 +137,6 @@ export {
   hardestToRepair,
   isResolvable,
 } from '../../lib/missions/catalog-view';
-export {
-  EVERYTHING_I_HOLD,
-  EVERYTHING_I_HOLD_DESCRIPTION,
-  EVERYTHING_I_HOLD_LABEL,
-  everythingIHold,
-  expansionDigest,
-  type EverythingIHold,
-  type ExpansionDigest,
-} from '../../lib/missions/everything-i-hold';
 export { missionDraftSchema, parseMissionDraft, type ParsedDraft } from './draft-schema';
 export {
   TRUST_LEVEL_BUDGET_FACTOR,
@@ -167,11 +156,10 @@ export {
   type IssueOptions,
   type IssueResult,
   type LimitReachedResult,
-  type LimitChangeView,
-  type LimitEdit,
   type MissionAccess,
   type MissionDetail,
   type MissionDetailAccount,
+  type MissionDetailLabel,
   type MissionDetailRisk,
   type MissionEditView,
   type MissionIssuedAudit,
@@ -182,8 +170,6 @@ export {
   type RevealedToken,
   type RevokeResult,
   type RotateResult,
-  type SetGateResult,
-  type SetLimitsResult,
   type TokenRetirement,
   type TokenVerification,
   type VerifiedToken,
@@ -191,7 +177,6 @@ export {
 export { ruleSentence } from '../../lib/labels/labels';
 export { tokenHolderOf } from './mission-tokens';
 export { createTeamHandlers, type TeamHandlers } from './team-handlers';
-export { nextTrustLevel, trustRaiseOffers, type TrustRaiseOffer } from './trust-raise';
 export {
   MissionTeamService,
   type AddMemberResult,
@@ -214,15 +199,7 @@ export {
 } from '../../lib/missions/token-name';
 export type * from '../../lib/missions/model';
 export { PREVIEW_ISSUE_CODES, PREVIEW_NOTICE_CODES } from '../../lib/missions/model';
-export { reachedResources } from '../store/mission-reach';
-export {
-  budgetProblem,
-  defaultResources,
-  previewAccount,
-  previewDraft,
-  MISSION_NAME_MAX_LENGTH,
-  uncoveredOf,
-} from '../../lib/missions/preview';
+export { previewAccount, previewDraft, MISSION_NAME_MAX_LENGTH } from '../../lib/missions/preview';
 export { hasChanges, type MissionChanges } from '../../lib/missions/mission-edit';
 export { explainOrphan, type OrphanExplanation } from './orphan-reason';
 export { summarize } from '../../lib/missions/summary';

@@ -67,6 +67,11 @@ export type DecideInput = {
   readonly missionId: string;
   /** Start of the current period, computed by the caller from the mission's anchor and length. */
   readonly periodStart: Iso;
+  /**
+   * The start of each line's own current period, when it differs from `periodStart`: a
+   * label right's quota restarts with its own period. A line absent counts in `periodStart`.
+   */
+  readonly periodStarts?: ReadonlyMap<PolicyLineKey, Iso>;
 } & (
   | {
       /**
@@ -452,6 +457,10 @@ export function createMissionLogsRepo(ctx: RepoContext): MissionLogsRepo {
      ON CONFLICT (mission_log_id, holding_id, risk_id, period_start)
      DO UPDATE SET consumed = mission_log_counters.consumed + 1`,
   );
+  const counterOf = db.prepare<[string, string, string, string], CounterRow>(
+    `SELECT ${COUNTER_COLUMNS} FROM mission_log_counters
+     WHERE mission_log_id = ? AND period_start = ? AND holding_id = ? AND risk_id = ?`,
+  );
   const countersAll = db.prepare<[string], CounterRow>(
     `SELECT ${COUNTER_COLUMNS} FROM mission_log_counters
      WHERE mission_log_id = ? ORDER BY period_start, risk_id, holding_id`,
@@ -517,25 +526,16 @@ export function createMissionLogsRepo(ctx: RepoContext): MissionLogsRepo {
     return [...new Set(lines.map((line) => line.riskId))];
   }
 
+  /** Each line's counter in its own period (`startOf`), 0 when no row exists yet. */
   function readCounters(
     missionLogId: string,
-    periodStart: Iso,
+    startOf: (line: RequestLine) => Iso,
     lines: readonly RequestLine[],
   ): Map<PolicyLineKey, number> {
-    const result = new Map<PolicyLineKey, number>(
-      lines.map((l) => [policyLineKey(l.holdingId, l.riskId), 0]),
-    );
-    const riskIds = riskIdsOfLines(lines);
-    if (riskIds.length === 0) return result;
-    const rows = db
-      .prepare<string[], CounterRow>(
-        `SELECT ${COUNTER_COLUMNS} FROM mission_log_counters
-         WHERE mission_log_id = ? AND period_start = ? AND risk_id IN (${placeholders(riskIds.length)})`,
-      )
-      .all(missionLogId, periodStart, ...riskIds);
-    for (const row of rows) {
-      const key = policyLineKey(row.holding_id, row.risk_id);
-      if (result.has(key)) result.set(key, row.consumed);
+    const result = new Map<PolicyLineKey, number>();
+    for (const line of lines) {
+      const row = counterOf.get(missionLogId, startOf(line), line.holdingId, line.riskId);
+      result.set(policyLineKey(line.holdingId, line.riskId), row?.consumed ?? 0);
     }
     return result;
   }
@@ -682,9 +682,11 @@ export function createMissionLogsRepo(ctx: RepoContext): MissionLogsRepo {
         seen.add(key);
         return true;
       });
+      const startOf = (line: RequestLine): Iso =>
+        input.periodStarts?.get(policyLineKey(line.holdingId, line.riskId)) ?? input.periodStart;
       return withImmediateTransaction(db, () => {
         const missionLog = getOrCreateSync(input.missionId, now);
-        const counters = readCounters(missionLog.id, input.periodStart, lines);
+        const counters = readCounters(missionLog.id, startOf, lines);
         const context: DecideContext = {
           missionLog,
           counters,
@@ -705,14 +707,14 @@ export function createMissionLogsRepo(ctx: RepoContext): MissionLogsRepo {
         const outcome = decide(context);
         if (outcome.allow) {
           for (const line of lines) {
-            increment.run(missionLog.id, line.holdingId, line.riskId, input.periodStart);
+            increment.run(missionLog.id, line.holdingId, line.riskId, startOf(line));
           }
         }
         if (outcome.event) primitives.recordEvent(missionLog.id, outcome.event, now);
         return {
           outcome,
           missionLog,
-          counters: readCounters(missionLog.id, input.periodStart, lines),
+          counters: readCounters(missionLog.id, startOf, lines),
         };
       });
     },

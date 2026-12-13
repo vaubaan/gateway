@@ -25,7 +25,14 @@ import {
   type ExecutionInstance,
   type IssuedMission,
 } from '../../support/execution/testing';
+import type { MacroActionTrustLevels } from '../../../src/lib/missions/macro-actions';
 import type { AccountRecord } from '../../../src/server/store/types';
+import {
+  rightsAtTrustLevels,
+  rightsOfLines,
+  sortAccount,
+  type RightSpec,
+} from '../../support/store/labels';
 import { FakeGithubHost, isolatedGitEnv } from './fake-github-host';
 
 /** The fine-grained token of Ada's GitHub account, accepted by the host with every permission. */
@@ -73,6 +80,19 @@ export interface GitRig extends ExecutionInstance {
     readonly policy?: readonly MissionPolicyEntry[];
     readonly repositories?: readonly string[];
   }): Promise<IssuedMission>;
+  /**
+   * A draft account with these rights on every branch and on the repository (labels
+   * `every-branch` and "account"), for a test that issues its own mission.
+   */
+  onEveryBranch(
+    account: AccountRecord,
+    composition: Readonly<Record<string, string>> | readonly MissionPolicyEntry[],
+  ): Promise<{ readonly account_id: string; readonly labels: readonly string[] }>;
+  /** A draft account of the Depot with these lines on every space (label `all`). */
+  onDepot(lines: readonly MissionPolicyEntry[]): {
+    readonly account_id: string;
+    readonly labels: readonly string[];
+  };
   /** Another account of `REPOSITORY`, whose token holds only `permissions`. */
   tokenHolding(
     token: string,
@@ -136,10 +156,14 @@ export async function openGitRig(options: GitRigOptions = {}): Promise<GitRig> {
   const { store } = instance.root;
   host.acceptToken(ACCOUNT_TOKEN, { metadata: 'read', contents: 'write', workflows: 'write' });
   // One account per repository (github 6.0.0), all on Ada's token. Each holds the branches
-  // its repository has, and a label every branch of it carries, now and later: a mission
-  // holds that label to push branches discovery has not listed yet.
+  // its repository has; a mission's label catches every branch of it, now and later, so a
+  // branch discovery has not listed yet is pushed too.
   const accounts = new Map<string, AccountRecord>();
-  const labelOf = new Map<string, string>();
+  /** What each account was made of, so a sibling of it can be made alike. */
+  const origins = new Map<
+    string,
+    { repository: string; token: string; branches: readonly string[] }
+  >();
   const repositoryAccount = async (
     repository: string,
     token: string,
@@ -152,15 +176,8 @@ export async function openGitRig(options: GitRigOptions = {}): Promise<GitRig> {
       repository,
       branches: [],
     });
-    const label = await store.labels.createUserLabel({
-      accountId: account.id,
-      level: 'branch',
-      name: EVERY_BRANCH,
-      pattern: { glob: '*', on: 'name' },
-      itemIds: [],
-    });
-    labelOf.set(account.id, label.name);
     if (branches.length > 0) await syncGithubBranches(store, account.id, repository, branches);
+    origins.set(account.id, { repository, token, branches });
     return account;
   };
   for (const repository of [REPOSITORY, OTHER_REPOSITORY]) {
@@ -170,11 +187,50 @@ export async function openGitRig(options: GitRigOptions = {}): Promise<GitRig> {
     accounts.set(repository, await repositoryAccount(repository, ACCOUNT_TOKEN, []));
   }
   const github = accounts.get(REPOSITORY)!;
-  /** A holding of the account's every branch, now and later. */
-  const everyBranch = (account: AccountRecord) => ({
-    account_id: account.id,
-    label: labelOf.get(account.id) ?? EVERY_BRANCH,
-  });
+  const catalog = instance.root.registry.get('github')!.plugin.catalog;
+  /**
+   * The account's labels for a mission with these rights (ADR
+   * each-label-carries-its-rights-a-mission-picks-labels): `every-branch` holds every branch,
+   * now and later, and the built-in "account" the repository-wide calls; both carry the
+   * rights, so the mission may do on the repository what it may do on a branch.
+   */
+  //
+  // A label's rights are the account's: two missions on one repository with other rights hold
+  // two accounts of it, as two people would. The first rights asked of an account set its
+  // labels; other rights get a sibling account of the same repository and token.
+  const rightsKeyOf = new Map<string, string>();
+  const siblings = new Map<string, AccountRecord>();
+  const everyBranch = async (
+    account: AccountRecord,
+    rights: Record<string, RightSpec>,
+  ): Promise<{ readonly account_id: string; readonly labels: readonly string[] }> => {
+    const key = JSON.stringify(rights);
+    let target = account;
+    const held = rightsKeyOf.get(account.id);
+    if (held !== undefined && held !== key) {
+      const origin = origins.get(account.id);
+      if (!origin) throw new Error(`no origin for account ${account.id}`);
+      const siblingKey = `${account.id}|${key}`;
+      target =
+        siblings.get(siblingKey) ??
+        (await repositoryAccount(origin.repository, origin.token, origin.branches));
+      siblings.set(siblingKey, target);
+    }
+    if (rightsKeyOf.get(target.id) !== key) {
+      sortAccount(store, target.id, {
+        labels: { [EVERY_BRANCH]: { when: ['name *'], rights } },
+        account: rights,
+      });
+      rightsKeyOf.set(target.id, key);
+    }
+    return { account_id: target.id, labels: [EVERY_BRANCH, '*account'] };
+  };
+  const rightsOf = (
+    composition: Readonly<Record<string, string>> | readonly MissionPolicyEntry[],
+  ) =>
+    isPolicy(composition)
+      ? rightsOfLines(composition)
+      : rightsAtTrustLevels(catalog, composition as MacroActionTrustLevels);
 
   const server = await serve(instance.root.git.handle);
   const port = (server.address() as AddressInfo).port;
@@ -194,31 +250,33 @@ export async function openGitRig(options: GitRigOptions = {}): Promise<GitRig> {
       const repositories = input.repositories ?? [REPOSITORY];
       const issued = await instance.root.missions.service.issue(instance.ada, {
         name: 'Develop acme/app with git',
-        accounts: repositories.map((repository) => {
-          const account = accounts.get(repository);
-          if (!account) throw new Error(`no account for ${repository}`);
-          return input.trustLevels
-            ? { ...everyBranch(account), trust_levels: input.trustLevels }
-            : { ...everyBranch(account), policy: [...(input.policy ?? [])] };
-        }),
-        period: { kind: 'recurring', length_seconds: 86_400 },
+        accounts: await Promise.all(
+          repositories.map((repository) => {
+            const account = accounts.get(repository);
+            if (!account) throw new Error(`no account for ${repository}`);
+            return everyBranch(account, rightsOf(input.trustLevels ?? input.policy ?? []));
+          }),
+        ),
         expires_at: null,
       });
       if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
       return { mission: issued.mission, token: issued.token.secret, prefix: issued.token.prefix };
+    },
+    onEveryBranch: (account, composition) => everyBranch(account, rightsOf(composition)),
+    onDepot(lines) {
+      sortAccount(store, instance.account.id, {
+        labels: { all: { when: ['name *'], rights: rightsOfLines(lines) } },
+      });
+      return { account_id: instance.account.id, labels: ['all'] };
     },
     async tokenHolding(token, permissions) {
       host.acceptToken(token, permissions);
       return repositoryAccount(REPOSITORY, token, ['main']);
     },
     async missionOn(account, composition) {
-      const entry = isPolicy(composition)
-        ? { ...everyBranch(account), policy: [...composition] }
-        : { ...everyBranch(account), trust_levels: composition };
       const issued = await instance.root.missions.service.issue(instance.ada, {
         name: `On ${account.displayName}`,
-        accounts: [entry],
-        period: { kind: 'recurring', length_seconds: 86_400 },
+        accounts: [await everyBranch(account, rightsOf(composition))],
         expires_at: null,
       });
       if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);

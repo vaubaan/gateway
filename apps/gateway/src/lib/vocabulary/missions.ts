@@ -1,7 +1,6 @@
 import { formatDay } from '../dates';
 import { LIMIT_WORDS, ago, formatNumber, limitsReset } from './common';
 import { UNLABELLED } from '../labels/labels';
-import { everyItemsPhrase } from './labels';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Missions: the list, the mission page, "New mission", the key and its kit.
@@ -23,42 +22,6 @@ export const MISSION_ACTIONS = {
   editMission: 'Edit mission',
   saveChanges: 'Save changes',
   leave: 'Leave the mission',
-} as const;
-
-/** A trust-raise proposal (risk model §4.7), on the mission page and Now. */
-export const TRUST_RAISE_WORDS = {
-  /** "Raise “Change” to Autonomous?" */
-  title: (macroAction: string, to: string): string => `Raise “${macroAction}” to ${to}?`,
-  /** Why it is offered: what was approved, where. */
-  because: (approvals: number, where: string, from: string): string =>
-    `You approved it ${approvals} times on ${where}, with no refusal since it was set to ${from}.`,
-  /** The account, and its card when the account has several ("Acme main, card 2"). */
-  where: (accountName: string, cardPosition: number | null): string =>
-    cardPosition === null ? accountName : `${accountName}, card ${cardPosition}`,
-  rule: 'Raising is an ordinary edit of the mission, shown before it is saved. Nothing is raised without you.',
-  raise: 'Raise',
-  notNow: 'Not now',
-  /** The toast after "Not now". */
-  hidden: 'Hidden until as many approvals again.',
-  /** The edit form opened by "Raise". */
-  editTitle: (macroAction: string, from: string, to: string, where: string): string =>
-    `Raising “${macroAction}” from ${from} to ${to} on ${where}`,
-  editLede: 'Its lines are rewritten at the new level. Save to apply; nothing changes until then.',
-  /** Lines of the macro-action edited by hand, which the raise replaces. */
-  replaced: 'These lines were edited by hand and are replaced:',
-} as const;
-
-/**
- * A holding as the screen names it (risk model §4.7): a card, a label held now and later
- * or items named one by one, with its own trust levels and limits. The screen never says
- * "holding"; nothing is said of cards while an account has one.
- */
-export const HOLDING_CARD_WORDS = {
-  /** "Card 2: partners", "Card 1". */
-  title: (position: number, label: string | null): string =>
-    label === null
-      ? `Card ${position}`
-      : `Card ${position}: ${label === UNLABELLED ? 'unlabelled items' : label}`,
 } as const;
 
 /** The filter of the missions list: running ones by default, stopped ones one click away. */
@@ -103,10 +66,8 @@ export const MISSION_HISTORY = {
 /** Sentences the mission pages share. */
 export const MISSION_WORDS = {
   editLede:
-    'Change anything but how often the limits reset. Same key, same mission log, same counters: the next call of every holder sees the edited mission.',
+    'Add or remove accounts, tick or untick labels, move the end. Same key, same mission log, same counters: the next call of every holder sees the edited mission.',
   nothingChangedYet: 'Nothing changed yet.',
-  periodFixed:
-    'How often the limits reset does not change on a running mission: its counters are kept per period. Duplicate the mission for another one.',
   edited: 'Saved. The next call of every holder sees the edited mission, with the same key.',
   yours: 'Created by you',
   sharedWithYou: 'Shared with you',
@@ -144,76 +105,51 @@ export const CARD_WORDS = {
   addAccount: '+ Add an account',
   searchAccounts: 'Search accounts…',
   pickAccount: 'Which account?',
-  addCard: 'Add card',
-  saveCard: 'Apply',
-  /** An item or a label another card of the mission holds: each is in one card only. */
-  inAnotherCard: 'in another card',
-  /** A permission the catalog does not accept in that environment. */
-  neverIn: (env: string): string => `never in ${env}`,
-  /** A card of an account that lists no item. */
-  accountItself: 'the account itself',
-  /** The head of a card holding a label: "every preview project, now and later". */
-  everyLabel: (
-    word: string,
-    noun: { readonly one: string; readonly other: string },
-    everyItem = false,
-  ): string => `${everyItemsPhrase(word, noun, everyItem)}, now and later`,
-  noneToday: 'none today',
-  /** A card left with nothing to hold (its label deleted). */
-  holdsNothing: (other: string): string => `holds no ${other}: choose ${other} or a label`,
-  /** A card naming only items the service no longer lists. */
-  onlyGone: (other: string): string =>
-    `holds only ${other} no longer found: choose ${other} or a label`,
-  /** Beside a label of the picker: "2 branches today". */
-  todayCount: (count: string): string => `${count} today`,
-  /** The collapsed list of the items hidden from new missions: "Hidden from new missions (12)". */
-  hiddenResources: (n: number): string => `Hidden from new missions (${formatNumber(n)})`,
-  /** "2 of 4 boards free": what another card of the account may still take. */
-  free: (free: number, total: number, other: string): string =>
-    `${formatNumber(free)} of ${formatNumber(total)} ${other} free`,
-  noAccountLeft: 'You may use no account yet: connect one, or ask its owner to share it.',
-  whatItCanDo: 'What it can do',
-  trust: 'Trust',
-  /** The foot of a card with two rows or more: one level for every row, ticked or not. */
-  setAll: 'Set every row to',
-  setAllTo: (level: string, account: string): string => `Set every row of ${account} to ${level}`,
-  removeCard: (account: string): string => `Remove ${account}`,
-  changeHolding: (account: string): string => `Change what ${account} holds`,
-  /** The foot of a card. */
-  digest: (total: number, free: number, asks: number): string =>
-    `${formatNumber(total)} ${total === 1 ? 'permission' : 'permissions'} · ${formatNumber(free)} run freely · ${formatNumber(asks)} ask you`,
-  notTicked: 'Not ticked.',
-  /** The three behaviours of a permission in the Custom modal and the (i). */
+  /** Beside an account of "+ Add an account" already in the mission. */
+  inTheMission: 'in the mission',
+  /** Beside an account of "+ Add an account": how many labels it has. */
+  labelCount: (n: number): string => `${formatNumber(n)} ${n === 1 ? 'label' : 'labels'}`,
+  /** The column heads of an account card. */
+  label: 'Label',
+  picked: 'Picked',
+  tickLabel: (word: string, account: string): string => `Label ${word} of ${account}`,
+  /** An account with no label a mission may pick. */
+  noLabel: 'This account has no label yet: its owners sort its resources into labels first.',
+  /** What the built-in "account" label holds. */
+  accountLabelHolds: (one: string): string => `calls that name no ${one}: the account itself`,
+  /** Every resource of a label hidden from new missions by its owner: counted, never named. */
+  allHidden: 'all hidden from new missions',
+  andHidden: (n: number): string => `and ${formatNumber(n)} hidden from new missions`,
+  /** A label that holds no resource now. */
+  noneToday: (one: string): string => `no ${one} today`,
+  /** A label whose owners opened no right on it. */
+  grantsNothing: 'grants nothing yet: its owners set what it allows',
+  runFreely: (n: number): string =>
+    `${formatNumber(n)} ${n === 1 ? 'action runs' : 'actions run'} freely`,
   runsFreely: 'Runs freely',
   asksFirst: 'Asks first',
-  asksYouFirst: 'Asks you first',
-  leftOut: 'Left out',
-  limitsTimes: (factor: number): string => `Limits ×${formatNumber(factor)}`,
-  startFrom: 'Start from',
-  thenSingleLines: 'then change single lines',
-  allPlanes: 'all',
-  planesOnlyFilter: 'These chips only filter the list; the mission stores permissions.',
-  apply: 'Apply',
-  permission: 'Permission',
-  behaviour: 'Behaviour',
-  /** A card holding a label now and later: when discovery last ran, and running it now. */
+  removeCard: (account: string): string => `Remove ${account}`,
+  /** A card on the mission page: when discovery last ran, and running it now. */
   checked: (ago: string): string => `checked ${ago}`,
   neverChecked: 'not checked yet',
   checkNow: '↻ Check now',
-  raiseLimit: 'Raise this limit',
-  /** A permission whose gate the creator opened for the rest of the period. */
-  runsFreelyUntil: 'runs freely until',
-  closeOpening: 'Close',
-  closeOpeningOf: (riskId: string): string => `Close “runs freely until” for ${riskId}`,
-  /** The hover of a gauge. */
-  usageOf: (action: string, period: string): string => `${action} · ${period}`,
-  gaugeRule: 'The bar follows the permission closest to its limit.',
-  nothingYet: 'No account yet: add one, then tick what the agent may do there.',
+  /** The column of the mission page and the hover of a gauge. */
+  use: 'Use',
+  usageOf: (label: string): string => `Use of ${label}, each right in its own period`,
+  gaugeRule: 'The bar follows the right closest to its quota.',
+  nothingYet:
+    'No account yet: add the accounts this role needs, then untick the labels it leaves out.',
   /** The summary bar of a creation. */
-  creationSummary: (cards: number, total: number, free: number, asks: number): string =>
-    `${formatNumber(cards)} ${cards === 1 ? 'card' : 'cards'} · ${formatNumber(total)} ${total === 1 ? 'permission' : 'permissions'} · ${formatNumber(free)} run freely · ${formatNumber(asks)} ask you`,
+  creationSummary: (accounts: number, labels: number): string =>
+    `${formatNumber(accounts)} ${accounts === 1 ? 'account' : 'accounts'} · ${formatNumber(labels)} ${labels === 1 ? 'label' : 'labels'}`,
   /** The summary bar of an edit: "2 changes: …". */
   changes: (n: number): string => `${formatNumber(n)} ${n === 1 ? 'change' : 'changes'}`,
+  nameChanged: 'Name changed',
+  endChanged: 'End date changed',
+  accountAdded: (account: string): string => `${account} added`,
+  accountRemoved: (account: string): string => `${account} removed`,
+  labelsTicked: (account: string, labels: string): string => `${account}: ${labels} ticked`,
+  labelsUnticked: (account: string, labels: string): string => `${account}: ${labels} unticked`,
 } as const;
 
 /** How often the limits of a mission start again, keyed by the period in seconds (`null`: never). */
@@ -225,15 +161,6 @@ export function limitsResetEvery(lengthSeconds: number | null): string {
   if (lengthSeconds % 86_400 === 0) return `limits reset every ${lengthSeconds / 86_400} days`;
   if (lengthSeconds % 3600 === 0) return `limits reset every ${lengthSeconds / 3600} hours`;
   return `limits reset every ${Math.round(lengthSeconds / 60)} minutes`;
-}
-
-/** The head of the limit column for a period: "Per day", "Per hour", "In total". */
-export function limitColumn(lengthSeconds: number | null): string {
-  if (lengthSeconds === null) return 'In total';
-  if (lengthSeconds === 3600) return 'Per hour';
-  if (lengthSeconds === 86_400) return LIMIT_WORDS.perDay;
-  if (lengthSeconds === 604_800) return 'Per week';
-  return 'Per period';
 }
 
 /** The head of the usage column for a period: "Used today", "Used this week". */

@@ -240,20 +240,9 @@ export interface MissionPolicyEntry {
   readonly rateLimit: number;
   readonly rateWindowSeconds: number;
   readonly gate: Gate;
+  /** The length of the quota's period; it starts counting at the mission's `periodAnchor`. */
+  readonly periodSeconds: number;
 }
-
-/** A policy line as a writer gives it, inside the set it belongs to. */
-export type MissionPolicyLineInput = Omit<MissionPolicyEntry, 'holdingId'>;
-
-/**
- * Where a named item came from (`mission_resources.source`, migrations 0024 and 0048):
- * stored at issuance, created by the mission itself (ADR
- * created-resources-join-the-mission), or added by the creator after issuance ("Edit
- * mission"). Nothing joins a mission when an item appears or is relabelled: a held label
- * is matched at call time.
- */
-export const MISSION_RESOURCE_SOURCES = ['issuance', 'created', 'edit'] as const;
-export type MissionResourceSource = (typeof MISSION_RESOURCE_SOURCES)[number];
 
 /**
  * Who wrote a version of a mission's configuration (migration 0039): a person; a
@@ -288,88 +277,33 @@ export interface MissionVersionRecord {
   readonly changes: MissionChangedEventDetails | null;
 }
 
-/**
- * The marks of one macro-action of one holding that start the count of a
- * trust-raise proposal (risk model §4.7): when an edit last changed its trust level,
- * and when the creator last answered "Not now". `null`: never.
- */
-export interface MissionTrustMarkRecord {
-  readonly holdingId: string;
-  readonly macroActionId: string;
-  readonly levelChangedAt: Iso | null;
-  readonly snoozedAt: Iso | null;
-}
-
-/**
- * What a mission holds on one of its accounts, one label or list at a time (risk model
- * §4.7, migration 0048): a label held now and later, the items it names one by one, and
- * the lines of the mission's policy that name it. What a mission reaches is resolved at
- * each call (`reachedResourcesByHolding`).
- */
-export interface MissionHoldingRecord {
-  readonly id: string;
-  /** Its place among the holdings of the account, from 1. */
-  readonly position: number;
-  /**
-   * The label it holds now and later, by name: an item that carries it when a call is
-   * made is reached, a new one included. `null`: the named items only.
-   */
-  readonly label: string | null;
-  /** The items it names one by one (with a label: the ones the mission created). */
-  readonly resourceIds: readonly string[];
-  /**
-   * The source of each selected id that was not stored at issuance, keyed by resource id;
-   * absent when every id was.
-   */
-  readonly resourceSources?: Readonly<Record<string, MissionResourceSource>>;
-  /**
-   * The trust level of each ticked macro-action, by macro-action id (`trust_levels_json`):
-   * display only, it redraws the form; absent when none was recorded.
-   */
-  readonly trustLevels?: Readonly<Record<string, string>>;
-}
-
+/** One account of a mission, with the labels the mission picks on it. */
 export interface MissionAccountRecord {
   readonly accountId: string;
-  /** The holdings of the account, by `position`; never empty. */
-  readonly holdings: readonly MissionHoldingRecord[];
+  /** The ids of the account's labels the mission picks; empty: it reaches nothing there. */
+  readonly labelIds: readonly string[];
 }
 
-/**
- * One holding as a writer gives it: an `id` keeps a stored one (an edit), none makes a new
- * one. `label` names a label of the account, held now and later.
- */
-export interface MissionHoldingInput {
-  readonly id?: string;
-  readonly resourceIds: readonly string[];
-  readonly label?: string | null;
-  readonly trustLevels?: Readonly<Record<string, string>>;
-  /** Every line of the set. */
-  readonly policy: readonly MissionPolicyLineInput[];
-}
+/** One account as a writer gives it: the labels picked, by id. */
+export type MissionAccountInput = MissionAccountRecord;
 
 /**
- * One account as a writer gives it: its sets, each with its lines, or — the shape of
- * a mission with one set per account — the selection directly, the lines then given
- * once for the whole mission (`CreateMissionInput.policy`) and placed by service.
+ * A label the mission picks, as the engine reads it: one of its account's holdings
+ * (risk model §4.7), in the order of the account's labels, from 1.
  */
-export type MissionAccountInput =
-  | { readonly accountId: string; readonly holdings: readonly MissionHoldingInput[] }
-  | {
-      readonly accountId: string;
-      readonly resourceIds: readonly string[];
-      readonly label?: string | null;
-      readonly trustLevels?: Readonly<Record<string, string>>;
-    };
+export interface MissionLabelHolding {
+  readonly id: string;
+  readonly accountId: string;
+  readonly position: number;
+}
 
 export interface MissionRecord {
   readonly id: string;
   readonly name: string;
   readonly creatorUserId: string;
   readonly status: MissionStatus;
+  /** Where every quota period of the mission starts counting (each label right has its length). */
   readonly periodAnchor: Iso;
-  /** Period length; null for a one-off mission with a single period. */
-  readonly periodSeconds: number | null;
   readonly expiresAt: Iso | null;
   /** The mission whose agent issued this one through its `vaubaan` account; `null` otherwise. */
   readonly issuedByMissionId: string | null;
@@ -382,19 +316,10 @@ export interface MissionRecord {
   readonly updatedAt: Iso;
   readonly closedAt: Iso | null;
   readonly accounts: readonly MissionAccountRecord[];
-  readonly policy: readonly MissionPolicyEntry[];
-  /**
-   * TEMPORARY (batch 3 of the labels refactor, replaced in batch 4): the labels the mission
-   * picks, each as a holding of its account, and their rights as lines (`holdingId` is the
-   * label's id). What the engine and the budget read; `accounts` and `policy` are what the
-   * mission screens still write.
-   */
-  readonly labelHoldings: readonly {
-    readonly id: string;
-    readonly accountId: string;
-    readonly position: number;
-  }[];
-  readonly labelLines: readonly MissionPolicyEntry[];
+  /** The labels it picks, each a holding of its account (`holdingId` of the lines). */
+  readonly holdings: readonly MissionLabelHolding[];
+  /** The rights of the labels it picks, read now: one line per label and action. */
+  readonly lines: readonly MissionPolicyEntry[];
 }
 
 /**
@@ -443,6 +368,8 @@ export interface MissionTokenRecord {
   readonly retiredAt: Iso | null;
   /** The last call the door authenticated with it, to the minute; `null`: never used. */
   readonly lastUsedAt: Iso | null;
+  /** When the token stops working; `null`: never (migration 0057). */
+  readonly expiresAt: Iso | null;
 }
 
 /**

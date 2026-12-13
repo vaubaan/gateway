@@ -25,6 +25,8 @@ import {
   type IssuedMission,
   type RpcBody,
 } from '../../support/execution/testing';
+import type { MacroActionTrustLevels } from '../../../src/lib/missions/macro-actions';
+import { heldBy, rightsAtTrustLevels } from '../../support/store/labels';
 
 const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
 const API = 'https://api.github.com/repos/acme/app';
@@ -68,13 +70,16 @@ async function openRig(trustLevels: Readonly<Record<string, string>>): Promise<R
   const issued = await instance.root.missions.service.issue(instance.ada, {
     name: 'Release acme/app',
     accounts: [
-      {
-        account_id: github.id,
-        resources: { scope: 'selected', resource_refs: ['acme/app:main'] },
-        trust_levels: trustLevels,
-      },
+      heldBy(
+        instance.root.store,
+        github.id,
+        ['acme/app:main'],
+        rightsAtTrustLevels(
+          instance.root.registry.get('github')!.plugin.catalog,
+          trustLevels as MacroActionTrustLevels,
+        ),
+      ),
     ],
-    period: { kind: 'recurring', length_seconds: 86_400 },
     expires_at: null,
   });
   if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
@@ -122,7 +127,7 @@ describe('Publish a release with its files through the door: reads under Read, t
 
   it('editing, publishing, uploading and deleting a file are four permissions of Ship that ask first under Careful', async () => {
     rig = await openRig({ ship: 'careful' });
-    const gates = Object.fromEntries(rig.mission.mission.policy.map((e) => [e.riskId, e.gate]));
+    const gates = Object.fromEntries(rig.mission.mission.lines.map((e) => [e.riskId, e.gate]));
     for (const risk of [
       'github.release-edit',
       'github.release-publish',

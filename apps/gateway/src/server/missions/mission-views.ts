@@ -4,7 +4,7 @@
  */
 import type { TokenHolder } from '@vaubaan/gateway-core';
 import type { PluginRegistry, ServiceWord } from '@vaubaan/plugin-sdk';
-import type { Gate, Iso8601, MissionPolicyEntry, RateLimit, RiskId } from '@vaubaan/shared';
+import type { Iso8601, MissionPolicyEntry, RiskId } from '@vaubaan/shared';
 import type {
   AuthorityService,
   InspectedMission,
@@ -21,7 +21,6 @@ import type { Clock } from '../store/clock';
 import type { MissionRecord } from '../store/types';
 import type { BootstrapKit } from './bootstrap-kit';
 import type {
-  DraftPeriod,
   IssuanceResource,
   MissionDraft,
   MissionIssuer,
@@ -32,7 +31,6 @@ import type {
 } from '../../lib/missions/model';
 import type { MissionChanges, MissionSnapshot } from '../../lib/missions/mission-edit';
 import type { TokenMinter } from './token';
-import type { TrustRaiseOffer } from './trust-raise';
 import type { NotificationEvents } from '../notifications/events';
 
 export interface MissionServiceDeps {
@@ -46,6 +44,7 @@ export interface MissionServiceDeps {
     | 'auditWriter'
     | 'requests'
     | 'labels'
+    | 'accountSorting'
   >;
   readonly registry: PluginRegistry;
   readonly authority: AuthorityService;
@@ -78,13 +77,8 @@ export interface MissionServiceDeps {
    */
   readonly ceilings?: CeilingCheck;
   /**
-   * `trust_raise.after_approvals` (risk model §4.7): approvals granted on one
-   * macro-action of one set before a raise is offered. Default 10.
-   */
-  readonly trustRaiseAfterApprovals?: number;
-  /**
    * Told of a revocation, after it is written (the creator hears of one by someone else),
-   * and of the requests an edit answered: granted by adding the permissions, or closed.
+   * and of the requests an edit closed.
    */
   readonly notifications?: Pick<NotificationEvents, 'missionRevoked' | 'requestAnswered'>;
 }
@@ -166,7 +160,7 @@ export interface MissionOnAccount {
   readonly creator: { readonly id: string; readonly label: string };
   /** Derived now, like every reading of a mission's state. */
   readonly state: MissionState['kind'];
-  /** Accepted risks whose quota is spent for the current period; `0` unless `active`. */
+  /** Rights whose quota is spent for their current period; `0` unless `active`. */
   readonly exhausted: number;
   readonly expires_at: Iso8601 | null;
   /** Why it reads `orphaned`; `null` otherwise. */
@@ -176,80 +170,12 @@ export interface MissionOnAccount {
    * access withdrawn) while the mission may still serve through its others.
    */
   readonly part_lost: PartLossCause | null;
-  /** The resources of THIS account the mission was issued on: explicit ids. */
-  readonly resource_ids: readonly string[];
-  /** The labels its holdings on THIS account hold now and later, by name. */
+  /** The labels it picks on THIS account, as a person reads them. */
   readonly labels: readonly string[];
   /** Whether the reader may open the mission's own page: its creator, a current member. */
   readonly readable: boolean;
   readonly created_at: Iso8601;
 }
-
-export type SetGateResult =
-  | {
-      readonly ok: true;
-      readonly mission: MissionRecord;
-      readonly risk_id: RiskId;
-      readonly gate: Gate;
-      /** The gate before the edit; equal to `gate` when the stored gate did not move. */
-      readonly previous: Gate;
-      /**
-       * `approval` was asked on a risk already gated whose gate the creator had
-       * opened for the period: the opening is over (the stored gate did not move).
-       */
-      readonly opening_closed: boolean;
-    }
-  | { readonly ok: false; readonly reason: 'not-found' }
-  | { readonly ok: false; readonly reason: 'invalid-gate' }
-  | { readonly ok: false; readonly reason: 'risk-not-in-policy' }
-  | {
-      readonly ok: false;
-      readonly reason: 'inactive';
-      readonly state: 'revoked' | 'orphaned';
-    };
-
-/** The new limits of one accepted line, as the creator asks for them. */
-export interface LimitEdit {
-  readonly risk_id: RiskId;
-  /** The set of the line; absent when exactly one set of the mission accepts the risk. */
-  readonly holding_id?: string;
-  /** Actions per period. */
-  readonly quota: number;
-  /** Calls per rate window; the window is the one the mission was issued with. */
-  readonly rate_limit_max: number;
-}
-
-/** One line whose limits moved, before and after. */
-export interface LimitChangeView {
-  readonly risk_id: RiskId;
-  readonly holding_id: string;
-  readonly before: { readonly quota: number; readonly rate_limit: RateLimit };
-  readonly after: { readonly quota: number; readonly rate_limit: RateLimit };
-}
-
-export type SetLimitsResult =
-  | {
-      readonly ok: true;
-      readonly mission: MissionRecord;
-      /** The risks whose limits moved; empty when every value asked was already the stored one. */
-      readonly changed: readonly LimitChangeView[];
-    }
-  | { readonly ok: false; readonly reason: 'not-found' }
-  /** No line, or a risk listed twice: the request is not a change of limits. */
-  | { readonly ok: false; readonly reason: 'invalid-limits'; readonly problem: string }
-  /** A change of limits never adds a permission: every risk must be in the policy. */
-  | {
-      readonly ok: false;
-      readonly reason: 'risk-not-in-policy';
-      readonly risk_ids: readonly RiskId[];
-    }
-  /** What issuance would refuse: outside the authority, above the catalog's ceiling, not a whole number. */
-  | { readonly ok: false; readonly reason: 'refused'; readonly issues: readonly PreviewIssue[] }
-  | {
-      readonly ok: false;
-      readonly reason: 'inactive';
-      readonly state: 'revoked' | 'orphaned';
-    };
 
 /** What the creator's edit form starts from (`MissionService.editView`). */
 export interface MissionEditView {
@@ -370,7 +296,7 @@ export interface MissionOrphanReason {
   readonly cause: OrphanCause;
   /** The account the cause was met on; `null` when the creator is gone. */
   readonly account_id: string | null;
-  /** The accepted risks the creator no longer covers. */
+  /** The rights the creator no longer covers; empty since a mission carries no right of its own. */
   readonly uncovered: readonly RiskId[];
 }
 
@@ -395,21 +321,28 @@ export interface MissionOverview {
   readonly issued_via: MissionIssuer | null;
 }
 
-/** One holding of an account of a mission, as its page reads it (risk model §4.7). */
-export interface MissionDetailSet {
+/** One right of a label a mission picks, as its page reads it. */
+export interface MissionDetailRisk extends MissionPolicyEntry {
+  readonly label: string;
+  /** The row of the permission (risk model §4.6); `null` when its catalog no longer knows it. */
+  readonly row: Row | null;
+  /** Remaining actions this period; `null` when the mission is not active. */
+  readonly remaining: number | null;
+  /** When this right's quota restarts; `null` when the mission is not active. */
+  readonly resets_at: Iso8601 | null;
+}
+
+/** One label a mission picks on an account, with what it reaches and grants now. */
+export interface MissionDetailLabel {
   readonly id: string;
-  /** From 1: "Holding 2". */
-  readonly position: number;
-  /** What the holding reaches now: its named items and the items carrying its label. */
+  readonly name: string;
+  /** How a person reads it ("account" for the built-in one). */
+  readonly word: string;
+  readonly builtin: 'account' | 'open' | null;
+  /** What the rules put in it now, live resources only. */
   readonly resources: readonly IssuanceResource[];
-  /** The label it holds now and later, by name; `null` for none. */
-  readonly label: string | null;
-  /** How a person reads that label: the service's word, else its name. */
-  readonly label_word: string | null;
-  /** The trust levels the set was composed from; absent when none was recorded. */
-  readonly trust_levels?: Readonly<Record<string, string>>;
-  /** How many items it names that the service no longer lists; absent when none. */
-  readonly gone?: number;
+  /** Its rights, read now; changed by the account's owners, never on the mission. */
+  readonly rights: readonly MissionDetailRisk[];
 }
 
 export interface MissionDetailAccount {
@@ -420,57 +353,25 @@ export interface MissionDetailAccount {
   readonly resource_noun: ServiceWord;
   readonly display_name: string;
   readonly status: string;
-  /** What the mission reaches now (`reachedResources`). */
+  /** What the mission reaches now: the resources of the labels it picks. */
   readonly resources: readonly IssuanceResource[];
-  /** The labels its holdings hold now and later, by name. */
-  readonly labels: readonly string[];
+  /** The labels it picks, in the account's order. */
+  readonly labels: readonly MissionDetailLabel[];
   /**
    * When discovery last ran on the account (any trigger: connect, refresh, after a
    * creating call, hourly, "check now"); `null` when never.
    */
   readonly last_checked_at: Iso8601 | null;
-  /** Its holdings, in order; one for an account given without sets. */
-  readonly holdings: readonly MissionDetailSet[];
   /** Why this account no longer serves the mission; `null` while it serves. */
   readonly lost: PartLossCause | null;
-  /**
-   * The ids among `resources` the mission created itself and reaches since (ADR
-   * created-resources-join-the-mission); absent when there is none.
-   */
-  readonly created_resource_ids?: readonly string[];
-}
-
-export interface MissionDetailRisk extends MissionPolicyEntry {
-  readonly label: string;
-  /** The row of the permission (risk model §4.6); `null` when its catalog no longer knows it. */
-  readonly row: Row | null;
-  /** Remaining actions this period; `null` when the mission is not active. */
-  readonly remaining: number | null;
-  /**
-   * End of the period the creator opened this risk's gate for (spec §3.5): until then
-   * calls pass without asking, although `gate` reads `approval`. `null` otherwise.
-   */
-  readonly gate_open_until: Iso8601 | null;
 }
 
 export interface MissionDetail extends MissionOverview {
-  /** Whether `setGate` would take an edit now, from this reader. A member edits nothing. */
-  readonly gates_editable: boolean;
-  /**
-   * Whether `setLimits` would take a change now, from this reader: the same rule as the
-   * gates (the creator, on a mission that can serve again).
-   */
-  readonly limits_editable: boolean;
   readonly accounts: readonly MissionDetailAccount[];
+  /** Every right of every label picked, label by label. */
   readonly policy: readonly MissionDetailRisk[];
-  readonly period: DraftPeriod;
   /** The kit with the masked prefix; `null` when no token is active. */
   readonly kit: BootstrapKit | null;
-  /**
-   * The trust-raise proposals of the mission (risk model §4.7): to its creator, while it
-   * runs; empty otherwise.
-   */
-  readonly trust_raises: readonly TrustRaiseOffer[];
 }
 
 /**
@@ -481,22 +382,13 @@ export interface MissionDetail extends MissionOverview {
 export interface MissionIssuedAudit {
   readonly [key: string]: unknown;
   readonly name: string;
+  /** Every account with the labels picked on it, by id. */
   readonly accounts: readonly {
     readonly account_id: string;
-    /** Every set's explicit ids together. */
-    readonly resource_ids: readonly string[];
-    /** The holdings of the account (risk model §4.7). */
-    readonly holdings: readonly {
-      readonly holding_id: string;
-      readonly position: number;
-      /** The label it holds now and later, by name; `null` for none. */
-      readonly label: string | null;
-      readonly resource_ids: readonly string[];
-    }[];
+    readonly label_ids: readonly string[];
   }[];
-  /** Every line, naming its set (`holding_id`). */
+  /** The rights of those labels at issuance, each naming its label (`holding_id`). */
   readonly policy: readonly MissionPolicyEntry[];
-  readonly period: DraftPeriod;
   readonly expires_at: string | null;
   readonly token_prefix: string;
 }

@@ -28,6 +28,7 @@ import {
   WEBHOOKS,
   type FakeMessagingFetch,
 } from '../../support/notifications/testing';
+import { labelWith } from '../store/mission-labels';
 
 const ADDRESSES = 'https://gateway.example.com/api/notifications/addresses';
 const MAIL = 'https://gateway.example.com/api/notifications/mail';
@@ -65,11 +66,22 @@ async function missionOf(r: Rig, user: UserRecord): Promise<string> {
     name: 'Release train',
     creatorUserId: user.id,
     periodAnchor: '2026-11-01T00:00:00.000Z',
-    periodSeconds: 86_400,
     expiresAt: null,
-    accounts: [{ accountId: r.seeded.github.account.id, resourceIds: [] }],
-    policy: [
-      { riskId: 'github.read-code', quota: 10, rateLimit: 50, rateWindowSeconds: 60, gate: 'auto' },
+    accounts: [
+      {
+        accountId: r.seeded.github.account.id,
+        labelIds: [
+          labelWith(r.root.store, r.seeded.github.account.id, [
+            {
+              riskId: 'github.read-code',
+              quota: 10,
+              rateLimit: 50,
+              rateWindowSeconds: 60,
+              gate: 'auto',
+            },
+          ]),
+        ],
+      },
     ],
   });
   return mission.id;

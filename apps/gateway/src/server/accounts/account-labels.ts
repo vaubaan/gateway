@@ -20,7 +20,6 @@ import { patternGlobs } from '@vaubaan/shared/label-pattern';
 import { parseRiskId } from '@vaubaan/shared/risk-id';
 
 import {
-  brokenRules,
   EXCLUDE_GLOB,
   hasExclusion,
   LABEL_IDENTIFIERS_MAX,
@@ -327,7 +326,9 @@ export class AccountLabels {
     const before = await this.deps.store.labels.getLabel(account.id, labelId);
     if (!before) throw new ConnectError('not-found');
     await this.refuseWhileNamed(account, before, 'delete');
-    const missions = await this.missionsReleased(account, labelId);
+    // A mission picks the labels of the account's ordered rules (`account-sorting.ts`), never
+    // one of these: deleting one releases no mission (batch 8 drops these labels).
+    const missions: ReleasedMission[] = [];
     if (missions.length > 0 && !confirm) return { kind: 'held', missions };
     await this.write(() =>
       this.deps.store.labels.deleteUserLabel(account.id, labelId, actor.user.id),
@@ -343,28 +344,16 @@ export class AccountLabels {
   }
 
   /**
-   * The missions holding the label, each saying whether, the label taken out, its
-   * holdings on the account still hold a label, the unlabelled items or a named item.
+   * The missions holding the label. A mission picks the labels of the account's rules
+   * (`account-sorting.ts`), never one of these: none holds it (batch 8 drops these labels).
    */
   private async missionsReleased(
     account: AccountRecord,
     labelId: string,
   ): Promise<ReleasedMission[]> {
-    const holders = await this.deps.store.labels.holdersOf(labelId);
-    const released: ReleasedMission[] = [];
-    for (const missionId of new Set(holders.map((h) => h.missionId))) {
-      const mission = await this.deps.store.missions.getById(missionId);
-      if (!mission) continue;
-      const taken = new Set(
-        holders.filter((h) => h.missionId === missionId).map((h) => h.holdingId),
-      );
-      const holdings = mission.accounts.find((c) => c.accountId === account.id)?.holdings ?? [];
-      const reachesSomething = holdings.some(
-        (h) => h.resourceIds.length > 0 || (h.label !== null && !taken.has(h.id)),
-      );
-      released.push({ id: mission.id, name: mission.name, reaches_nothing: !reachesSomething });
-    }
-    return released;
+    void account;
+    void labelId;
+    return [];
   }
 
   /**
@@ -436,7 +425,9 @@ export class AccountLabels {
       return label;
     });
     const sentence = ruleSentence(names, labels);
-    const breaking = await this.missionsBreaking(account, { id: 'new', labels: names });
+    // The labels a mission picks are disjoint by the account's ordered rules: no mission
+    // breaks one of these rules (batch 8 drops them).
+    const breaking: MissionRef[] = [];
     if (breaking.length > 0 && input.confirm !== true) {
       return { kind: 'breaks', sentence, missions: breaking };
     }
@@ -536,36 +527,8 @@ export class AccountLabels {
       id: rule.id,
       labels: rule.labels,
       sentence: ruleSentence(rule.labels, this.deps.store.labels.labelsOf(account.id)),
-      broken_by: await this.missionsBreaking(account, rule),
+      broken_by: [],
     };
-  }
-
-  /** The running missions of the account that hold two labels of the rule now. */
-  private async missionsBreaking(
-    account: AccountRecord,
-    rule: Pick<AccountRuleRecord, 'id' | 'labels'>,
-  ): Promise<MissionRef[]> {
-    const labels = this.deps.store.labels.labelsOf(account.id);
-    const resources = await this.deps.store.accounts.listResources(account.id);
-    const missions = await this.deps.store.missions.listForAccount(account.id);
-    return missions
-      .filter((mission) => mission.status !== 'revoked')
-      .filter((mission) => {
-        const held = mission.accounts.find((c) => c.accountId === account.id);
-        if (!held) return false;
-        const named = new Set(held.holdings.flatMap((h) => h.resourceIds));
-        return (
-          brokenRules(
-            {
-              labels: held.holdings.flatMap((h) => (h.label === null ? [] : [h.label])),
-              items: resources.filter((r) => named.has(r.id)),
-            },
-            labels,
-            [{ id: rule.id, labels: rule.labels }],
-          ).length > 0
-        );
-      })
-      .map((mission) => ({ id: mission.id, name: mission.name }));
   }
 
   private async missionRefs(ids: readonly string[]): Promise<MissionRef[]> {
@@ -607,9 +570,10 @@ export class AccountLabels {
     return missions
       .filter((mission) => mission.status !== 'revoked')
       .filter((mission) => {
-        const held = mission.accounts.find((c) => c.accountId === account.id);
-        const ids = new Set(held?.holdings.map((h) => h.id) ?? []);
-        return mission.policy.some(
+        const ids = new Set(
+          mission.holdings.filter((h) => h.accountId === account.id).map((h) => h.id),
+        );
+        return mission.lines.some(
           (line) => ids.has(line.holdingId) && parseRiskId(line.riskId)?.env === name,
         );
       })

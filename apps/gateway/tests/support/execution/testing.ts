@@ -29,7 +29,9 @@ import { memoryStoreDeps } from '../compose/testing';
 import { loadInstanceConfig } from '../../../src/server/config';
 import { validEnv } from '../config/testing';
 import { serializeSecret } from '../../../src/server/accounts';
-import type { MissionDraft } from '../../../src/server/missions';
+import { conditionHolds } from '../../../src/lib/labels/sorting';
+import { fieldsOfResource } from '../../../src/server/accounts/label-placement';
+import { conditionOf, sortAccount, type LabelSpec } from '../store/labels';
 import type {
   AccountRecord,
   AccountResourceRecord,
@@ -339,6 +341,9 @@ export interface IssuedMission {
   readonly prefix: string;
 }
 
+/** A one-off mission's period: longer than any test runs. */
+const ONE_OFF_SECONDS = 10 * 365 * 86_400;
+
 /** The owner's label every space of the Depot carries (`wholeAccount`). */
 export const WHOLE_ACCOUNT_LABEL = 'everything';
 
@@ -360,7 +365,14 @@ export interface ExecutionInstance {
     readonly wholeAccount?: boolean;
     /** Hold this label now and later (a service label, or one of the owner's); `spaces` is then ignored. */
     readonly holds?: string;
-    readonly period?: MissionDraft['period'];
+    /** Also pick the built-in "account" with the same rights: the calls naming no space. */
+    readonly accountWide?: boolean;
+    /** The length of every right's period; `one-off`: a period longer than any test. */
+    readonly period?:
+      | { readonly kind: 'recurring'; readonly length_seconds: number }
+      | {
+          readonly kind: 'one-off';
+        };
     readonly name?: string;
   }): Promise<IssuedMission>;
   /** A JSON-RPC POST to the door; `token` null sends no Authorization header. */
@@ -442,6 +454,11 @@ export async function executionInstance(
   );
 
   let nextId = 1;
+  let nextLabel = 1;
+  /** The labels the issues wrote on the Depot account, in order (first match wins). */
+  const labels: Record<string, LabelSpec> = {};
+  /** The rights the built-in "account" carries, as the first issue gave them. */
+  let accountRights: string | undefined;
   const instance: ExecutionInstance = {
     root,
     depot,
@@ -449,22 +466,73 @@ export async function executionInstance(
     account,
     resources,
     async issue(input) {
+      // A mission picks labels (ADR each-label-carries-its-rights-a-mission-picks-labels):
+      // each issue writes the account a label catching the spaces asked for, with the policy
+      // as its rights, then picks it. Two issues asking the same spaces with the same rights
+      // share one label; spaces another label already holds are a test error.
+      const seconds =
+        input.period?.kind === 'one-off'
+          ? ONE_OFF_SECONDS
+          : (input.period?.length_seconds ?? 86_400);
+      const when = input.wholeAccount
+        ? ['name *']
+        : input.holds !== undefined
+          ? [`env ${input.holds}`]
+          : (input.spaces ?? resources.map((r) => r.ref)).map((ref) => `identifier ${ref}`);
+      const rights = Object.fromEntries(
+        input.policy.map((line) => [
+          line.risk_id,
+          {
+            gate: line.gate,
+            quota: line.quota,
+            periodSeconds: seconds,
+            rateLimit: line.rate_limit.max,
+            rateWindowSeconds: line.rate_limit.window_seconds,
+          },
+        ]),
+      );
+      const spec: LabelSpec = { when, rights };
+      const same = Object.entries(labels).find(
+        ([, other]) => JSON.stringify(other) === JSON.stringify(spec),
+      );
+      const name =
+        same?.[0] ??
+        (input.wholeAccount ? WHOLE_ACCOUNT_LABEL : (input.holds ?? `mission-${nextLabel++}`));
+      if (!same) {
+        const caught = (label: LabelSpec, r: AccountResourceRecord) =>
+          (label.when ?? []).some((c) =>
+            conditionHolds(conditionOf(c), fieldsOfResource(account.service, r)),
+          );
+        const taken = resources.filter(
+          (r) => caught(spec, r) && Object.values(labels).some((l) => caught(l, r)),
+        );
+        if (taken.length > 0) {
+          throw new Error(
+            `issue: ${taken.map((r) => r.ref).join(', ')} already in another label with other rights`,
+          );
+        }
+        labels[name] = spec;
+      }
+      // `accountWide`: the calls naming no space go to the built-in "account", with the same
+      // rights; other rights there would widen an earlier mission, a test error.
+      if (input.accountWide) {
+        const key = JSON.stringify(rights);
+        if (accountRights !== undefined && accountRights !== key) {
+          throw new Error('issue: "account" already carries other rights');
+        }
+        accountRights = key;
+      }
+      sortAccount(root.store, account.id, {
+        labels,
+        ...(accountRights !== undefined
+          ? { account: JSON.parse(accountRights) as typeof rights }
+          : {}),
+      });
       const result = await root.missions.service.issue(ada, {
         name: input.name ?? 'Test mission',
         accounts: [
-          {
-            account_id: account.id,
-            ...(input.holds !== undefined || input.wholeAccount
-              ? { label: input.holds ?? WHOLE_ACCOUNT_LABEL }
-              : {
-                  resources: input.spaces
-                    ? { scope: 'selected' as const, resource_refs: [...input.spaces] }
-                    : { scope: 'all' as const },
-                }),
-            policy: [...input.policy],
-          },
+          { account_id: account.id, labels: input.accountWide ? [name, '*account'] : [name] },
         ],
-        period: input.period ?? { kind: 'recurring', length_seconds: 86_400 },
         expires_at: null,
       });
       if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);

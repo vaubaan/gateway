@@ -21,9 +21,9 @@ import {
   refuseRequest,
   type TestStore,
 } from '../../support/store/testing.ts';
+import { labelWith } from './mission-labels.ts';
 
 const READ = 'github.code-read';
-const WRITE = 'github.write-feature-branch';
 const MERGE = 'github.merge-protected';
 const PERIOD = '2026-10-13T00:00:00.000Z';
 const TOOL = 'github__merge_pull_request';
@@ -56,11 +56,16 @@ describe('store: the approval gate', () => {
         name: 'm',
         creatorUserId: creator,
         periodAnchor: PERIOD,
-        periodSeconds: 86_400,
-        accounts: [{ accountId: account.id, resourceIds: [] }],
-        policy: [
-          { riskId: READ, quota: 10, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
-          { riskId: MERGE, quota: 5, rateLimit: 5, rateWindowSeconds: 60, gate: 'approval' },
+        accounts: [
+          {
+            accountId: account.id,
+            labelIds: [
+              labelWith(store, account.id, [
+                { riskId: READ, quota: 10, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
+                { riskId: MERGE, quota: 5, rateLimit: 5, rateWindowSeconds: 60, gate: 'approval' },
+              ]),
+            ],
+          },
         ],
       })
     ).id;
@@ -422,79 +427,6 @@ describe('store: the approval gate', () => {
       // Several risks at once.
       const both = await inDecision((ctx) => ctx.riskEvents({ ...query, riskIds: [MERGE, READ] }));
       expect(both).toHaveLength(3);
-    });
-  });
-
-  describe('missions.setGate', () => {
-    const gateOf = async (riskId: string) =>
-      (await store.missions.getById(missionId))?.policy.find((p) => p.riskId === riskId)?.gate;
-
-    it('sets the gate of one risk and leaves the rest of the row alone', async () => {
-      const before = await store.missions.getById(missionId);
-      t.clock.advance(1_000);
-      const changed = await store.missions.setGate(missionId, READ, 'approval', creator);
-      expect(changed?.previous).toBe('auto');
-      expect(changed?.mission.updatedAt).toBe(t.clock.now().toISOString());
-      expect(changed?.mission.policy).toEqual(
-        before?.policy.map((p) => (p.riskId === READ ? { ...p, gate: 'approval' } : p)),
-      );
-      expect(await gateOf(MERGE)).toBe('approval');
-      // No mission log yet: nothing to record on.
-      expect(await eventsOf()).toEqual([]);
-    });
-
-    it('records gate-changed on the mission log, in the same transaction', async () => {
-      await store.missionLogs.getOrCreate(missionId);
-      await store.missions.setGate(missionId, MERGE, 'auto', creator);
-      expect(await eventsOf()).toMatchObject([
-        {
-          kind: 'gate-changed',
-          riskId: MERGE,
-          actorUserId: creator,
-          details: { gate: 'auto', gate_before: 'approval' },
-        },
-      ]);
-    });
-
-    it('the gate a risk already has: nothing written, nothing recorded', async () => {
-      await store.missionLogs.getOrCreate(missionId);
-      const before = await store.missions.getById(missionId);
-      t.clock.advance(1_000);
-      const same = await store.missions.setGate(missionId, MERGE, 'approval', creator);
-      expect(same).toEqual({ mission: before, previous: 'approval', openingClosed: false });
-      expect(await eventsOf()).toEqual([]);
-    });
-
-    it('`closeOpening` on a gate already `approval`: the event that ends an opening, and nothing else', async () => {
-      await store.missionLogs.getOrCreate(missionId);
-      t.clock.advance(1_000);
-      const closed = await store.missions.setGate(missionId, MERGE, 'approval', creator, {
-        closeOpening: true,
-      });
-      expect(closed).toMatchObject({ previous: 'approval', openingClosed: true });
-      expect((await store.missions.getById(missionId))?.policy).toEqual(
-        expect.arrayContaining([expect.objectContaining({ riskId: MERGE, gate: 'approval' })]),
-      );
-      expect(await eventsOf()).toMatchObject([
-        { kind: 'gate-changed', riskId: MERGE, actorUserId: creator },
-      ]);
-      // It only ever closes: it does nothing to a gate that is `auto`, or being set to `auto`.
-      const auto = await store.missions.setGate(missionId, READ, 'auto', creator, {
-        closeOpening: true,
-      });
-      expect(auto).toMatchObject({ previous: 'auto', openingClosed: false });
-      expect(await eventsOf()).toHaveLength(1);
-    });
-
-    it('a risk outside the policy is null; an unknown mission is a NotFoundError', async () => {
-      expect(await store.missions.setGate(missionId, WRITE, 'approval', creator)).toBeNull();
-      expect((await store.missions.getById(missionId))?.policy.map((p) => p.riskId)).toEqual([
-        READ,
-        MERGE,
-      ]);
-      await expect(
-        store.missions.setGate('missing', MERGE, 'auto', creator),
-      ).rejects.toBeInstanceOf(NotFoundError);
     });
   });
 

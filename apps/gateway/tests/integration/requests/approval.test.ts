@@ -25,7 +25,6 @@ import {
   type ApprovalView,
   type DecideResult,
 } from '../../../src/server/requests/index.ts';
-import type { MissionPolicyLineInput as PolicyRecord } from '../../../src/server/store/types.ts';
 import {
   APPROVAL_VALIDITY_SECONDS,
   DAY_SECONDS,
@@ -35,6 +34,7 @@ import {
   REQUEST_EXPIRY_SECONDS,
   WRITE,
   type BudgetFixture,
+  type MissionPolicyEntryRecord as PolicyRecord,
 } from '../budget/fixture.ts';
 import { heldArguments } from '../../support/store/testing.ts';
 
@@ -324,12 +324,11 @@ describe('approval gate: refusal, decision, replay', () => {
         // Not a git push: no page of the service to read.
         service_pages: [],
       });
-      expect(view.gate).toEqual({ policy: 'approval', open_until: null });
+      expect(view.gate).toEqual({ policy: 'approval' });
       expect(view.approval).toBeNull();
       expect(view.period).toMatchObject({ end: DAY1 });
       expect(view.options.map((o) => [o.resolution, o.unavailable])).toEqual([
         ['grant', null],
-        ['open-gate', null],
         ['refuse', null],
       ]);
       expect(view.events.map((e) => e.summary)).toEqual([
@@ -357,7 +356,7 @@ describe('approval gate: refusal, decision, replay', () => {
         outcome: 'forbidden',
       });
       expect(await requests.inbox({ id: other.id })).toEqual([]);
-      for (const resolution of ['grant', 'open-gate', 'refuse'] as const) {
+      for (const resolution of ['grant', 'refuse'] as const) {
         expect(
           await requests.decideApproval({ id: other.id }, result.request_id, { resolution }),
         ).toEqual({ ok: false, reason: 'forbidden' });
@@ -372,6 +371,10 @@ describe('approval gate: refusal, decision, replay', () => {
       expect(inbox).toMatchObject([{ id: result.request_id, kind: 'approval', tool: TOOL }]);
       expect(JSON.stringify(inbox)).not.toContain(SECRET_TITLE);
       expect(await requests.openCount(creator())).toBe(1);
+      // The waiting list reads the period of the right the request is about, which ends
+      // tonight: the mission's own period is its anchor, which never ends.
+      const [item] = await requests.waiting(creator());
+      expect(item?.period).toMatchObject({ end: DAY1 });
     });
   });
 
@@ -569,9 +572,9 @@ describe('approval gate: refusal, decision, replay', () => {
       // The creator reads one request: both risks, each with its gate.
       const view = await approvalView(first.request_id);
       expect(view.request.risks.map((r) => r.risk_id)).toEqual([MERGE, WRITE]);
-      expect(view.gates.map((g) => [g.risk_id, g.policy, g.open_until])).toEqual([
-        [MERGE, 'approval', null],
-        [WRITE, 'approval', null],
+      expect(view.gates.map((g) => [g.risk_id, g.policy])).toEqual([
+        [MERGE, 'approval'],
+        [WRITE, 'approval'],
       ]);
       // No audit entry in this rig (the pipeline writes it): the view falls back on the
       // risks the request lists, each with its gate.
@@ -636,34 +639,6 @@ describe('approval gate: refusal, decision, replay', () => {
       const again = refused(await call({ risks: BOTH }));
       expect(again.refusal).toMatchObject({ code: 'approval-required', risk_ids: [MERGE, WRITE] });
       expect(again.request_id).not.toBe(first.request_id);
-    });
-
-    it('opening the gate opens every gate of the request, one event each', async () => {
-      const first = refused(await call({ risks: BOTH }));
-      const request = decided(
-        await requests.decide(creator(), first.request_id, { resolution: 'open-gate' }),
-      );
-      expect(request.decision).toMatchObject({
-        resolution: 'open-gate',
-        opened_risk_ids: [MERGE, WRITE],
-      });
-      const opened = (await events()).filter((e) => e.kind === 'gate-opened');
-      expect(opened.map((e) => e.riskId).sort()).toEqual([MERGE, WRITE].sort());
-      // Any call on either risk passes without asking, within the budget.
-      allowed(await call({ risks: BOTH, args: { pull_number: 7 } }));
-      allowed(await call({ risks: [WRITE], args: { pull_number: 8 } }));
-      const view = await approvalView(first.request_id);
-      expect(view.gates.map((g) => g.open_until)).toEqual([DAY1, DAY1]);
-    });
-
-    it('with one gate already open, the request names only the risk that still asks', async () => {
-      // The creator opened MERGE for the period on an earlier request.
-      const earlier = refused(await call({ risks: [MERGE] }));
-      decided(await requests.decide(creator(), earlier.request_id, { resolution: 'open-gate' }));
-      const first = refused(await call({ risks: BOTH, args: { pull_number: 7 } }));
-      expect(first.refusal).toMatchObject({ risk_id: WRITE, risk_ids: [WRITE] });
-      decided(await requests.decide(creator(), first.request_id, { resolution: 'grant' }));
-      allowed(await call({ risks: BOTH, args: { pull_number: 7 } }));
     });
 
     it('the approval of a call is not usable by the same arguments on another tool', async () => {
@@ -760,7 +735,7 @@ describe('approval gate: refusal, decision, replay', () => {
   // ───────────────────────────────────────────────────────────────────────────
 
   describe('erasure of the arguments', () => {
-    it.each(['grant', 'open-gate', 'refuse'] as const)(
+    it.each(['grant', 'refuse'] as const)(
       'on "%s" the sealed blob is NULL in the row; only the fingerprint remains',
       async (resolution) => {
         const first = refused(await call());
@@ -828,24 +803,27 @@ describe('approval gate: refusal, decision, replay', () => {
     });
 
     it('a decision refused on its rules writes nothing: the request stays open, the blob sealed', async () => {
-      const oneOff = await f.createMission({ periodSeconds: null, policy: POLICY });
-      const first = refused(await call({ mission: oneOff }));
-      const result = await requests.decide(creator(), first.request_id, {
-        resolution: 'open-gate',
-      });
+      const first = refused(await call());
+      // An owner takes the right off the mission's label: a grant has nothing to apply to.
+      f.setRights(
+        mission,
+        POLICY.filter((entry) => entry.riskId !== MERGE),
+      );
+      const result = await requests.decide(creator(), first.request_id, { resolution: 'grant' });
       expect(result).toMatchObject({
         ok: false,
         reason: 'invalid',
-        problem: { code: 'no-period-end' },
+        problem: { code: 'risk-not-in-policy' },
       });
       expect(stored(first.request_id).state).toBe('open');
       expect(stored(first.request_id).args_blob).not.toBeNull();
-      expect((await events(oneOff)).map((e) => e.kind)).not.toContain('gate-opened');
+      expect(await f.store.approvals.listActive(mission.id)).toEqual([]);
       expect(await adminEntries()).toEqual([]);
-      // The creator still reads the arguments and can grant this one action.
+      // The right back, the creator still reads the arguments and can grant this one action.
+      f.setRights(mission, POLICY);
       expect((await approvalView(first.request_id)).call.arguments).toEqual(ARGS);
       decided(await requests.decide(creator(), first.request_id, { resolution: 'grant' }));
-      allowed(await call({ mission: oneOff }));
+      allowed(await call());
     });
 
     it('a decided request cannot be decided again', async () => {
@@ -882,141 +860,6 @@ describe('approval gate: refusal, decision, replay', () => {
   // Open the gate for the rest of the period
   // ───────────────────────────────────────────────────────────────────────────
 
-  describe('open the gate for the rest of the period', () => {
-    async function openGate(): Promise<string> {
-      const first = refused(await call());
-      const request = decided(
-        await requests.decide(creator(), first.request_id, { resolution: 'open-gate' }),
-      );
-      expect(request).toMatchObject({
-        state: 'granted',
-        decision: {
-          resolution: 'open-gate',
-          period_start: mission.period.anchor_at,
-          period_end: DAY1,
-        },
-      });
-      return first.request_id;
-    }
-
-    it('is a mission log event; no approval is produced', async () => {
-      const requestId = await openGate();
-      expect(await f.store.approvals.getByRequest(requestId)).toBeNull();
-      expect((await events()).at(-1)).toMatchObject({
-        kind: 'gate-opened',
-        riskId: MERGE,
-        actorUserId: f.creatorId,
-        details: {
-          request_id: requestId,
-          period_start: mission.period.anchor_at,
-          period_end: DAY1,
-        },
-      });
-      const view = await approvalView(requestId);
-      expect(view.gate).toEqual({ policy: 'approval', open_until: DAY1 });
-      expect(view.call.risks).toMatchObject([{ risk_id: MERGE, gate: 'auto' }]);
-    });
-
-    it('decide() reads it: the replay passes, and so does any other call on the risk, within the budget', async () => {
-      await openGate();
-      const replay = allowed(await call());
-      expect(replay.approval_ids).toEqual([]);
-      // Other arguments, another tool: the gate is open for the risk, not for one call.
-      allowed(await call({ args: { pull_number: 7 }, tool: 'github__delete_branch' }));
-      expect(await countersOf()).toEqual({ [MERGE]: 2 });
-      // The rate limit and the quota still apply.
-      expect(await call({ args: { pull_number: 8 } })).toMatchObject({
-        outcome: 'refused',
-        refusal: { code: 'rate-limited' },
-      });
-      f.clock.advance(61_000);
-      allowed(await call({ args: { pull_number: 8 } }));
-      f.clock.advance(61_000);
-      expect(refused(await call({ args: { pull_number: 9 } })).refusal.code).toBe(
-        'budget-exhausted',
-      );
-    });
-
-    it('opens that risk only: another gated risk of the mission still asks', async () => {
-      await openGate();
-      const other = refused(await call({ risks: [WRITE], tool: 'github__push' }));
-      expect(other.refusal).toMatchObject({ code: 'approval-required', risk_id: WRITE });
-      // A call touching both: the opened one passes its gate, the other one asks.
-      const both = refused(await call({ risks: [MERGE, WRITE], args: { both: true } }));
-      expect(both.refusal).toMatchObject({ code: 'approval-required', risk_id: WRITE });
-    });
-
-    it('is bounded to the period: after the reload the gate asks again', async () => {
-      await openGate();
-      allowed(await call());
-      // The last instant of the period still passes…
-      f.clock.set('2026-10-13T23:59:59.999Z');
-      allowed(await call({ args: { pull_number: 2 } }));
-      // …the first of the next one does not: counters at zero, gate `approval` again.
-      f.clock.set(DAY1);
-      const next = refused(await call({ args: { pull_number: 3 } }));
-      expect(next.refusal).toMatchObject({ code: 'approval-required', risk_id: MERGE });
-      expect(await countersOf(DAY1)).toEqual({});
-      const view = await approvalView(next.request_id);
-      expect(view.gate).toEqual({ policy: 'approval', open_until: null });
-      expect(view.options.find((o) => o.resolution === 'open-gate')?.unavailable).toBeNull();
-    });
-
-    it('opened again in the next period, it opens that period only', async () => {
-      await openGate();
-      f.clock.set('2026-10-14T08:00:00.000Z');
-      const next = refused(await call());
-      decided(await requests.decide(creator(), next.request_id, { resolution: 'open-gate' }));
-      allowed(await call());
-      f.clock.set('2026-10-15T00:00:00.000Z');
-      expect(refused(await call()).refusal.code).toBe('approval-required');
-    });
-
-    it('cannot be opened twice in a period, nor on a gate the mission set to auto', async () => {
-      // Two requests open before the first decision.
-      const first = refused(await call());
-      const second = refused(await call({ args: { pull_number: 2 } }));
-      decided(await requests.decide(creator(), first.request_id, { resolution: 'open-gate' }));
-      expect(
-        await requests.decide(creator(), second.request_id, { resolution: 'open-gate' }),
-      ).toMatchObject({ ok: false, reason: 'invalid', problem: { code: 'gate-not-closed' } });
-      expect(stored(second.request_id).state).toBe('open');
-      const view = await approvalView(second.request_id);
-      expect(view.options.find((o) => o.resolution === 'open-gate')?.unavailable?.code).toBe(
-        'gate-not-closed',
-      );
-      // The request can still be granted or refused.
-      decided(await requests.decide(creator(), second.request_id, { resolution: 'refuse' }));
-    });
-
-    it('an edit of the gate on the mission ends the opening', async () => {
-      await openGate();
-      allowed(await call());
-      f.clock.advance(1_000);
-      // The creator sets the gate on the mission itself: the latest act decides.
-      const changed = await f.store.missions.setGate(mission.id, MERGE, 'approval', f.creatorId);
-      expect(changed).toMatchObject({ previous: 'approval' });
-      // Same value: nothing was written, the opening stands.
-      allowed(await call({ args: { pull_number: 2 } }));
-
-      // Auto, then approval again: two edits, both after the opening.
-      f.clock.advance(61_000);
-      await f.store.missions.setGate(mission.id, MERGE, 'auto', f.creatorId);
-      await f.store.missions.setGate(mission.id, MERGE, 'approval', f.creatorId);
-      expect((await events()).filter((e) => e.kind === 'gate-changed')).toHaveLength(2);
-      const after = refused(await call({ args: { pull_number: 3 } }));
-      expect(after.refusal).toMatchObject({ code: 'approval-required', risk_id: MERGE });
-      expect((await approvalView(after.request_id)).gate).toEqual({
-        policy: 'approval',
-        open_until: null,
-      });
-    });
-  });
-
-  // ───────────────────────────────────────────────────────────────────────────
-  // Mission states
-  // ───────────────────────────────────────────────────────────────────────────
-
   describe('when the mission no longer runs', () => {
     it('a revoked mission takes a refusal only', async () => {
       const first = refused(await call());
@@ -1024,7 +867,6 @@ describe('approval gate: refusal, decision, replay', () => {
       const view = await approvalView(first.request_id);
       expect(view.options.map((o) => [o.resolution, o.unavailable?.code ?? null])).toEqual([
         ['grant', 'mission-closed'],
-        ['open-gate', 'mission-closed'],
         ['refuse', null],
       ]);
       expect(
@@ -1036,20 +878,15 @@ describe('approval gate: refusal, decision, replay', () => {
 
     it('a risk that left the policy takes a refusal only', async () => {
       const first = refused(await call());
-      await f.store.missions.replacePolicy(
-        mission.id,
-        POLICY.filter((entry) => entry.riskId !== MERGE).map((entry) => ({
-          ...entry,
-          holdingId: setOf(mission),
-        })),
+      // An owner takes the right off the mission's label.
+      f.setRights(
+        mission,
+        POLICY.filter((entry) => entry.riskId !== MERGE),
       );
       expect(
         await requests.decide(creator(), first.request_id, { resolution: 'grant' }),
       ).toMatchObject({ ok: false, reason: 'invalid', problem: { code: 'risk-not-in-policy' } });
-      expect((await approvalView(first.request_id)).gate).toEqual({
-        policy: null,
-        open_until: null,
-      });
+      expect((await approvalView(first.request_id)).gate).toEqual({ policy: null });
     });
   });
 
@@ -1060,7 +897,6 @@ describe('approval gate: refusal, decision, replay', () => {
   describe('every decision is an administrative act', () => {
     it.each([
       ['grant', 'approval-granted'],
-      ['open-gate', 'gate-opened'],
       ['refuse', 'request-refused'],
     ] as const)(
       '"%s" writes one %s entry naming the creator, the tool and the fingerprint',
@@ -1086,20 +922,14 @@ describe('approval gate: refusal, decision, replay', () => {
       },
     );
 
-    it('a grant names its approval; an opening names the period it is bounded to', async () => {
+    it('a grant names its approval', async () => {
       const granted = refused(await call());
       decided(await requests.decide(creator(), granted.request_id, { resolution: 'grant' }));
       const [approval] = await f.store.approvals.listActive(mission.id);
-      const opened = refused(await call({ args: { pull_number: 2 } }));
-      decided(await requests.decide(creator(), opened.request_id, { resolution: 'open-gate' }));
-      const [grantEntry, openEntry] = await adminEntries();
+      const [grantEntry] = await adminEntries();
       expect(grantEntry?.after).toMatchObject({
         approval_id: approval?.id,
         approval_expires_at: approval?.expiresAt,
-      });
-      expect(openEntry).toMatchObject({
-        before: { gate: 'approval' },
-        after: { gate: 'auto', period_start: mission.period.anchor_at, period_end: DAY1 },
       });
     });
 

@@ -92,14 +92,14 @@ describe('doc hint: placed inside the viewport', () => {
 
 describe('doc hint: what it draws', () => {
   it('a button that never navigates, its popover with the title and the text, closed', () => {
-    const html = renderToStaticMarkup(<DocHint to={DOC_PAGES.trustLevels} />);
+    const html = renderToStaticMarkup(<DocHint to={DOC_PAGES.newMission} />);
     expect(html).toContain('<button type="button"');
-    expect(html).toContain('aria-label="About Trust levels"');
+    expect(html).toContain('aria-label="About New mission"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('data-testid="doc-link"');
     expect(html).toMatch(/role="tooltip"[^>]*hidden=""/);
     expect(html).toContain('data-testid="doc-hint"');
-    expect(html).toContain(DOC_PAGES.trustLevels.hint);
+    expect(html).toContain(DOC_PAGES.newMission.hint);
     expect(html).not.toContain('<a ');
   });
 

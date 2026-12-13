@@ -22,28 +22,22 @@
  * `accounts/mapping.ts` only; no record is written into an audit payload.
  *
  * The service is the one API of these acts; each is written in its use-case module
- * (`mission-issuance.ts`, `mission-tokens.ts`, `mission-closing.ts`,
- * `mission-policy-changes.ts`, `mission-reads.ts`, `mission-trust-raises.ts`,
- * `mission-edits.ts`), over the reads they share (`mission-lookups.ts`).
+ * (`mission-issuance.ts`, `mission-tokens.ts`, `mission-closing.ts`, `mission-reads.ts`,
+ * `mission-edits.ts`), over the reads they share (`mission-lookups.ts`). A mission carries no
+ * right of its own: gates, quotas and periods are its labels', changed on the account.
  */
-import type { RiskId } from '@vaubaan/shared';
-
 import type { Subject } from '../authority';
 import type { MissionState } from '../budget';
 import type { MissionRecord } from '../store/types';
 import type { BootstrapKit } from './bootstrap-kit';
 import type { IssuanceAccount, MissionDraft, MissionPreview } from '../../lib/missions/model';
 import { type MissionHistoryView, type RestoreResult } from './history';
-import type { TrustRaiseOffer } from './trust-raise';
 import { MissionClosing } from './mission-closing';
 import { MissionEdits } from './mission-edits';
 import { MissionIssuance } from './mission-issuance';
 import { MissionLookups } from './mission-lookups';
-import { MissionPolicyChanges } from './mission-policy-changes';
 import { MissionReads } from './mission-reads';
 import { MissionTokens } from './mission-tokens';
-import { MissionTrustRaises } from './mission-trust-raises';
-export { gateEditBlockedBy } from './gate-edit';
 export type {
   MissionServiceDeps,
   IssueOptions,
@@ -54,10 +48,6 @@ export type {
   RevokeResult,
   OrphanedOnAccount,
   MissionOnAccount,
-  SetGateResult,
-  LimitEdit,
-  LimitChangeView,
-  SetLimitsResult,
   MissionEditView,
   EditPreviewResult,
   EditResult,
@@ -69,7 +59,7 @@ export type {
   MissionLostAccount,
   MissionOrphanReason,
   MissionOverview,
-  MissionDetailSet,
+  MissionDetailLabel,
   MissionDetailAccount,
   MissionDetailRisk,
   MissionDetail,
@@ -83,9 +73,6 @@ import type {
   RevokeResult,
   OrphanedOnAccount,
   MissionOnAccount,
-  SetGateResult,
-  LimitEdit,
-  SetLimitsResult,
   MissionEditView,
   EditPreviewResult,
   EditResult,
@@ -109,10 +96,6 @@ export class MissionService {
   readonly #tokens: MissionTokens;
   /** Revoke, and the missions on an account (`mission-closing.ts`). */
   readonly #closing: MissionClosing;
-  /** Gate, limits and permissions changed in place (`mission-policy-changes.ts`). */
-  readonly #policy: MissionPolicyChanges;
-  /** Trust-raise proposals (`mission-trust-raises.ts`). */
-  readonly #trustRaises: MissionTrustRaises;
   /** The Missions pages' reads (`mission-reads.ts`). */
   readonly #reads: MissionReads;
 
@@ -122,9 +105,7 @@ export class MissionService {
     this.#issuance = new MissionIssuance(deps, this.#lookups);
     this.#tokens = new MissionTokens(deps, this.#lookups);
     this.#closing = new MissionClosing(deps, this.#lookups);
-    this.#policy = new MissionPolicyChanges(deps, this.#lookups);
-    this.#trustRaises = new MissionTrustRaises(deps, this.#lookups);
-    this.#reads = new MissionReads(deps, this.#lookups, this.#trustRaises);
+    this.#reads = new MissionReads(deps, this.#lookups);
   }
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -170,7 +151,7 @@ export class MissionService {
     return this.#lookups.issuanceContext(user);
   }
 
-  /** What passes, what exceeds the authority, what becomes callable; writes nothing. */
+  /** What the mission would reach, with which rights, and whether it passes; writes nothing. */
   preview(user: Subject, draft: MissionDraft): Promise<MissionPreview> {
     return this.#issuance.preview(user, draft);
   }
@@ -189,7 +170,7 @@ export class MissionService {
   duplicate(
     user: Subject,
     missionId: string,
-    overrides: Partial<Pick<MissionDraft, 'name' | 'period' | 'expires_at'>> = {},
+    overrides: Partial<Pick<MissionDraft, 'name' | 'expires_at'>> = {},
     options: IssueOptions = {},
   ): Promise<IssueResult> {
     return this.#issuance.duplicate(user, missionId, overrides, options);
@@ -229,42 +210,7 @@ export class MissionService {
   }
 
   // ───────────────────────────────────────────────────────────────────────────
-  // Gate, limits, permissions after issuance: mission-policy-changes.ts
-  // ───────────────────────────────────────────────────────────────────────────
-
-  /** The creator edits the gate of one accepted risk after issuance. */
-  setGate(
-    user: Subject,
-    missionId: string,
-    riskId: RiskId,
-    gate: string,
-    /** The set of the line; absent when exactly one set of the mission accepts the risk. */
-    holdingId?: string,
-  ): Promise<SetGateResult> {
-    return this.#policy.setGate(user, missionId, riskId, gate, holdingId);
-  }
-
-  /** The creator changes the limits of accepted risks after issuance. */
-  setLimits(
-    user: Subject,
-    missionId: string,
-    edits: readonly LimitEdit[],
-  ): Promise<SetLimitsResult> {
-    return this.#policy.setLimits(user, missionId, edits);
-  }
-
-  /** The lines the creator may add to the mission, each with why it is or is not available. */
-  permissionOptions(user: Subject, missionId: string) {
-    return this.#policy.permissionOptions(user, missionId);
-  }
-
-  /** Shared by a direct edit and the creator's answer to a permission request. */
-  changePermissions(user: Subject, missionId: string, raw: unknown) {
-    return this.#policy.changePermissions(user, missionId, raw);
-  }
-
-  // ───────────────────────────────────────────────────────────────────────────
-  // Reads for the Missions pages: mission-reads.ts, mission-trust-raises.ts
+  // Reads for the Missions pages: mission-reads.ts
   // ───────────────────────────────────────────────────────────────────────────
 
   /** The missions the user can read, newest first. */
@@ -282,35 +228,6 @@ export class MissionService {
     stored: MissionRecord,
   ): Promise<{ readonly mission: MissionRecord; readonly state: MissionState }> {
     return this.#reads.standing(stored);
-  }
-
-  /** The trust-raise proposals of every running mission the user created, for the Now page. */
-  trustRaisesFor(user: Subject): Promise<
-    {
-      readonly mission_id: string;
-      readonly mission_name: string;
-      readonly offers: readonly TrustRaiseOffer[];
-    }[]
-  > {
-    return this.#trustRaises.trustRaisesFor(user);
-  }
-
-  /** "Not now" on a trust-raise proposal; `null` is "not found". */
-  snoozeTrustRaise(
-    user: Subject,
-    missionId: string,
-    target: { readonly holding_id: string; readonly macro_action_id: string },
-  ): Promise<{ readonly ok: true } | null> {
-    return this.#trustRaises.snoozeTrustRaise(user, missionId, target);
-  }
-
-  /** The one trust-raise proposal "Raise" opens the edit with; `null` otherwise. */
-  trustRaiseOffer(
-    user: Subject,
-    missionId: string,
-    target: { readonly holding_id: string; readonly macro_action_id: string },
-  ): Promise<TrustRaiseOffer | null> {
-    return this.#trustRaises.trustRaiseOffer(user, missionId, target);
   }
 
   // ───────────────────────────────────────────────────────────────────────────

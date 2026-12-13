@@ -149,7 +149,7 @@ describe('vaubaan catalog — the macro-actions at each trust level', () => {
 describe('classifyVaubaan', () => {
   test('each tool lands on its plane', () => {
     expect(slices(TOOL.listMyAccounts, {})).toEqual([`${SERVICE_ID}.account[*].R`]);
-    expect(slices(TOOL.previewPolicy, { name: 'x' })).toEqual([`${SERVICE_ID}.account[*].R`]);
+    expect(slices(TOOL.previewMission, { name: 'x' })).toEqual([`${SERVICE_ID}.account[*].R`]);
     expect(slices(TOOL.getCatalog, { service: 'github' })).toEqual([
       `${SERVICE_ID}.catalog[github].R`,
     ]);
@@ -158,7 +158,7 @@ describe('classifyVaubaan', () => {
       `${SERVICE_ID}.mission[${EXAMPLE_MISSION_ID}].R`,
     ]);
     expect(slices(TOOL.issueMission, { name: 'x' })).toEqual([`${SERVICE_ID}.mission[*].issue.W`]);
-    expect(slices(TOOL.previewPolicy, { name: 'x', mission_id: EXAMPLE_MISSION_ID })).toEqual([
+    expect(slices(TOOL.previewMission, { name: 'x', mission_id: EXAMPLE_MISSION_ID })).toEqual([
       `${SERVICE_ID}.account[*].R`,
       `${SERVICE_ID}.mission[${EXAMPLE_MISSION_ID}].R`,
     ]);

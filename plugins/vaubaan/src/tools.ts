@@ -7,11 +7,10 @@
  *
  * **The descriptions are read by a language model**, which composes a mission
  * from them with no other documentation. They state the rules of issuance where
- * the model needs them — explicit `RiskId`s only, macro-actions as the starting
- * point, env-qualified ids need a labelled resource, a budget for every risk, the
- * user is the creator and answers every request — and they say what these tools
- * cannot do, so that an agent refused by its mission does not come looking for a
- * way around here.
+ * the model needs them — a mission picks accounts and labels, the labels' rights
+ * are their owners', the user is the creator and validators answer every request —
+ * and they say what these tools cannot do, so that an agent refused by its mission
+ * does not come looking for a way around here.
  *
  * `tool-schemas.json` is the JSON Schema of each tool's arguments, keyed by act.
  * The host reads the same arguments with its own zod schemas and holds the file
@@ -26,56 +25,57 @@ import schemas from './tool-schemas.json' with { type: 'json' };
 
 /** What an agent reads first: the order of the calls and the rules, in one place. */
 const ORDER_OF_CALLS =
-  'Order of the calls: `vaubaan__list_my_accounts` (what the user may put in a mission) → `vaubaan__get_catalog` (the risks and macro-actions of a service) → `vaubaan__preview_policy` until it answers `ok: true` → `vaubaan__issue_mission`. To change one: `vaubaan__list_my_missions` with `mission_id` (its `draft`) → `vaubaan__preview_policy` with that `mission_id` → `vaubaan__edit_mission`.';
+  'Order of the calls: `vaubaan__list_my_accounts` (the accounts and their labels) → `vaubaan__preview_mission` until it answers `ok: true` → `vaubaan__issue_mission`. To change one: `vaubaan__list_my_missions` with `mission_id` (its `draft`) → `vaubaan__preview_mission` with that `mission_id` → `vaubaan__edit_mission`. `vaubaan__get_catalog` explains what each right means.';
+
+/** What a mission is, said once where an agent composes one. */
+const WHAT_A_MISSION_IS =
+  'A mission is accounts and, on each, the labels it picks: it reaches the resources the account’s rules put in those labels, and may do there what each label’s rights allow (each action `auto` or `approval`, with a quota per period and a rate). The rights are the label’s, set by the account’s owners: a draft never carries an action, a gate, a quota or a trust level, and a mission never gets more than its labels allow.';
 
 const DESCRIPTIONS: Readonly<Record<VaubaanActName, string>> = {
   listMyAccounts: [
     'Lists the accounts the user may build a mission from: owned, or shared with them directly or through a group.',
-    'For each account: `authority.risk_ids` is the exact list of RiskIds a mission may accept on it — nothing outside that list will ever pass —, `resources` are the items a mission can name, each with its `labels` and its `service_label` (or null), `labels` are the labels a mission may hold and `rules` the labels it never holds together, `qualified_risks` says which label-qualified ids (`service[prod].x`) are usable: each needs an item carrying that service label, unless the service reads it on each call, `macro_actions` are what a mission may tick there, each with what it writes at each trust level (`at_trust_level`: how many run freely, ask first, are left out) and the risks of it the user cannot get here (`unavailable`), and `everything_i_hold` counts every risk the user holds there that the resources can reach.',
-    'Call this first; `vaubaan__get_catalog` explains each RiskId and macro-action.',
+    'For each account: `labels` — each with its `name` (what a draft picks), the `resources` the rules put in it now and its `rights` (an empty list: the label grants nothing yet) —, and `in_no_label`, the resources no rule places, which no mission reaches. `*account` is the built-in label for the account as a whole: creations, lists across labels, repository-wide tools.',
+    WHAT_A_MISSION_IS,
+    'Call this first.',
     ORDER_OF_CALLS,
     'A Vaubaan account is listed too; a mission issued here never carries one.',
     'To connect a new account by its key, call `vaubaan__how_to_connect_account`: never pass a secret to an MCP tool.',
   ].join(' '),
   getCatalog: [
-    'Returns the risk catalog of one service as explicit RiskIds — label, reason, row and the reason of the row, qualifier, macro-action —, its `macro_actions` with every risk and its base budget, and `trust_levels`: per trust level, the gate each row gets (`null`: left out) and the factor on the base budget.',
-    'Each risk sits in a row (`row`): 1 harmless, 2 worth a look, 3 repairable at a price, 4 cannot be repaired. Careful runs row 1 freely, asks before rows 2 and 3 and leaves row 4 out; Trusting runs rows 1 and 2 freely, limits ×3; Autonomous asks only before row 4, limits ×10.',
-    'A policy accepts ids from this list only, written exactly as shown; an id qualified with a label (`service[staging].x`) is a different id from the same risk under another label.',
-    'Pass `account_id` to have each id flagged `in_my_authority` for that account.',
-    'With `account_id`, `everything_i_hold` is the built-in expansion written out for that account, entry by entry.',
-    'Tick the macro-actions the task needs at the lowest trust level that lets it run, then remove what the task does not need. The `fallback` id (uncategorized writes) is only in `anything-else`: tick it only when the user asks — `everything-i-hold` includes it, because the user asked for everything they hold.',
+    'Returns the risk catalog of one service as explicit RiskIds — label, reason, row and the reason of the row, qualifier, macro-action —, its `macro_actions` with every risk and its base budget, and `trust_levels`: per trust level, the gate each row gets (`null`: left out) and the factor on the base budget, as the owners’ presets use them.',
+    'Each risk sits in a row (`row`): 1 harmless, 2 worth a look, 3 repairable at a price, 4 cannot be repaired.',
+    'It explains the `rights` of `vaubaan__list_my_accounts`; nothing here is written into a mission. Pass `account_id` to have each id list the labels of that account that grant it (`granted_on`).',
     'For a service the user has no account of yet, call `vaubaan__how_to_connect_account`: never pass a secret to an MCP tool.',
   ].join(' '),
   listMyMissions: [
-    'Lists the missions of the user, newest first — the ones they created (`role: creator`) and the ones another user shared with them as a member (`role: member`, read-only here) —: state (`active`, `expired`, `orphaned`, `revoked`), `orphan` — why an orphaned mission lost its authority and whether it can come back —, `lost_accounts` — accounts that no longer serve a mission still running on its others (revoked for good, or access withdrawn) —, policy with what is left of each quota this period, the current period of the mission log (`mission_log`), the masked token prefix, and `issued_via`: the mission whose agent issued it (`this_mission` when it is the mission making this call), or the app that issued it before the management door was retired.',
-    'With `mission_id`, returns that mission with its accounts and the resources it reaches, and — for a mission the user created — `draft`: the mission as a draft, the starting point of `vaubaan__edit_mission` (keep each holding’s `id`: a holding given without it is a new one, with fresh counters).',
-    '`resource_selections` lists, per account, its holdings: each a label held now and later and/or items named one by one; a policy line names its holding by `holding_id`.',
-    'Reading only: a budget cannot be extended, a period reset or a gate changed from here — the user does that in the web interface, when the executing agent hands them the URL of a refusal.',
+    'Lists the missions of the user, newest first — the ones they created (`role: creator`) and the ones another user shared with them as a member (`role: member`, read-only here) —: state (`active`, `expired`, `orphaned`, `revoked`), `orphan` — why an orphaned mission lost its authority and whether it can come back —, `lost_accounts` — accounts that no longer serve a mission still running on its others —, the labels it picks on each account, the rights of those labels with what is left of each quota this period (`policy`), the masked token prefix, and `issued_via`: the mission whose agent issued it (`this_mission` when it is the mission making this call).',
+    'With `mission_id`, returns that mission with each label’s resources and rights, and — for a mission the user created — `draft`: the mission as a draft, the starting point of `vaubaan__edit_mission`.',
+    'Reading only: a quota cannot be given back, a period reset or a label’s rights changed from here — validators and owners do that in the web interface, when the executing agent hands them the URL of a refusal.',
   ].join(' '),
-  previewPolicy: [
-    'Checks a mission draft, issuing nothing. Answers `ok`, the `issues` that block it, `uncovered` — accepted risks outside the user’s authority —, and `policy`: what the mission could call, with each budget.',
-    'Rules: explicit RiskIds only, no wildcard, no pattern, no "everything" risk; per account `trust_levels` alone (they write the policy; `left_out` says what they leave out), or `everything_i_hold: true` alone — only when the user asks for a mission as wide as their authority there; show them the notice `everything-i-hold-expanded` before you issue —, or `policy` with a quota and a rate limit for every risk; a label-qualified id needs a label the mission holds or an item carrying it (`unresolvable-label`); `period` and `expires_at` are mandatory (`expires_at` may be null).',
-    "Resources: `{ scope: 'all' }` (default) — every item known now that no other holding names; an item found later is not reached, unless the mission created it —, or `{ scope: 'selected', resource_refs: [...] }`. A `label` is held now and later: every item carrying it, items found later included. Holdings of one account (`holdings`) each have their own trust levels and budget: they never share an item or a label (`holdings-overlap`), never sit beside the account's own fields (`holdings-mixed`), never hold two labels a rule keeps apart (`rule-broken`).",
-    'Call it until `ok` is true, then pass the same draft to `vaubaan__issue_mission`. A risk listed in `uncovered` cannot be obtained here: remove it, or tell the user.',
+  previewMission: [
+    'Checks a mission draft, issuing nothing. Answers `ok`, the `issues` that block it, `notices` (a label that grants nothing yet, or holds no resource), and per account the labels picked with what each reaches and grants now.',
+    WHAT_A_MISSION_IS,
+    'A draft account names its account by `account_id` (or by `service` when the user has one account of it) and lists `labels` by name; without `labels`, it picks every label of the account. Pick only the labels the task needs. `expires_at` is mandatory (it may be null).',
+    'Call it until `ok` is true, then pass the same draft to `vaubaan__issue_mission`. A label whose rights do not cover the task is changed by its owners, not here: tell the user.',
     'With `mission_id`, previews an edit of that mission (see `vaubaan__edit_mission`).',
   ].join(' '),
   issueMission: [
-    'Issues a mission from a draft that `vaubaan__preview_policy` accepts. The creator is the user, not you: the mission appears under their name, marked as prepared by the mission making this call, and they alone answer the requests it raises (claims for more budget, approvals of gated actions) in the web interface.',
+    'Issues a mission from a draft that `vaubaan__preview_mission` accepts. The creator is the user, not you: the mission appears under their name, marked as prepared by the mission making this call; the validators of each account answer the requests it raises (more quota, an action to approve, another label) in the web interface.',
     'The answer contains `token.secret` — the mission token, shown this once and never again — and `bootstrap_kit`: the environment variable, the MCP configuration and the instruction block to give the agent that will execute the mission. Do not write the token anywhere but where the kit says.',
-    'A draft that exceeds the user’s authority is refused whole, with `uncovered`; nothing is narrowed silently. A draft that carries a Vaubaan account is refused (`vaubaan-account-not-allowed`): a mission issued here never prepares missions itself. A mission issued here ends when this mission ends at the latest: a later `expires_at`, or none, is refused (`outlives-calling-mission`). Issue the narrowest mission that does the task: the mission and its width are visible to the user. The mission stores the explicit list the preview showed, never a macro-action, a trust level or `everything-i-hold`: a later change of the catalog or of the user’s authority does not widen it. A label held now and later reaches the items that carry it at each call, those found later included.',
+    'A draft that cannot be issued as written is refused whole, with its `issues`; nothing is narrowed silently. A draft that carries a Vaubaan account is refused (`vaubaan-account-not-allowed`): a mission issued here never prepares missions itself. A mission issued here ends when this mission ends at the latest: a later `expires_at`, or none, is refused (`outlives-calling-mission`). Issue the narrowest mission that does the task: the mission and its labels are visible to the user. A label reaches what the rules put in it at each call, resources found later included, with the rights its owners set at that time.',
   ].join(' '),
   renameMission: [
-    'Renames one of the user’s missions: the name they read in the web interface and in the mission’s History. Nothing else changes — permissions, limits, keys, the agent’s work.',
+    'Renames one of the user’s missions: the name they read in the web interface and in the mission’s History. Nothing else changes — accounts, labels, keys, the agent’s work.',
     'Same rules as a name at issuance: not empty, at most 120 characters. The change is one version in the mission’s History, marked as made by the mission making this call.',
     'A mission the user is only a member of is not found. This mission never renames itself here (`self-not-allowed`): the user does, in the web interface. A revoked or orphaned mission is not renamed (`mission-inactive`).',
   ].join(' '),
   editMission: [
-    'Changes one of the user’s missions after issuance, as "Edit mission" does in the web interface: name, accounts, resources, permissions with their limits and gates, and end — never the period. The draft is the whole mission after the edit, in the shape `vaubaan__issue_mission` takes: start from `draft` in `vaubaan__list_my_missions` with `mission_id`, change what the task needs, and check it with `vaubaan__preview_policy` and the same `mission_id`.',
-    'It applies at once to the same keys, mission log and counters: consumed stays consumed, an added permission starts at zero, a removed one is refused from the next call, and requests a removal makes moot are closed. The answer lists what changed (`changes`); the edit is one version in the mission’s History, marked as made by the mission making this call.',
-    'An edit that exceeds the user’s authority is refused whole, with `uncovered`; nothing is narrowed silently. A draft that carries a Vaubaan account is refused (`vaubaan-account-not-allowed`). This mission never edits itself here (`self-not-allowed`); a mission the user is only a member of is not found; a revoked or orphaned mission is not edited (`mission-inactive`). Widen a mission only as far as the task needs: the user sees every version.',
+    'Changes one of the user’s missions after issuance, as "Edit mission" does in the web interface: name, accounts, the labels picked on each, and end. The draft is the whole mission after the edit, in the shape `vaubaan__issue_mission` takes: start from `draft` in `vaubaan__list_my_missions` with `mission_id`, change what the task needs, and check it with `vaubaan__preview_mission` and the same `mission_id`.',
+    'It applies at once to the same keys and mission log: consumed stays consumed, a label added starts at zero, a label removed is refused from the next call, and requests the removal makes moot are closed. The answer lists what changed (`changes`); the edit is one version in the mission’s History, marked as made by the mission making this call.',
+    'An edit that cannot be applied as written is refused whole, with its `issues`; nothing is narrowed silently. A draft that carries a Vaubaan account is refused (`vaubaan-account-not-allowed`). This mission never edits itself here (`self-not-allowed`); a mission the user is only a member of is not found; a revoked or orphaned mission is not edited (`mission-inactive`). Widen a mission only as far as the task needs: the user sees every version.',
   ].join(' '),
   rotateMissionToken: [
-    'Replaces the token of an active mission that this mission issued (`issued_via.this_mission` in `vaubaan__list_my_missions`): the previous token stops working at once, the mission, its policy, its mission log and its budget are unchanged.',
+    'Replaces the token of an active mission that this mission issued (`issued_via.this_mission` in `vaubaan__list_my_missions`): the previous token stops working at once, the mission, its labels, its mission log and its counts are unchanged.',
     'A mission the user issued in the web interface, or that another mission issued, is refused with `mission-not-issued-here`: the user rotates those themselves. This mission’s own token is never rotated here (`self-not-allowed`).',
     'The answer contains the new `token.secret`, shown this once, and the bootstrap kit.',
     'Use it when a token leaked or was lost. A revoked or expired mission is not rotated: issue a new one. An orphaned mission is not rotated either: it refuses every call until the user’s authority returns, and its token then works again.',
@@ -122,7 +122,7 @@ export const vaubaanToolTitles: Readonly<Record<string, string>> = {
   [TOOL.listMyAccounts]: 'List my accounts',
   [TOOL.getCatalog]: 'Read a service’s risk catalog',
   [TOOL.listMyMissions]: 'List my missions',
-  [TOOL.previewPolicy]: 'Preview a mission',
+  [TOOL.previewMission]: 'Preview a mission',
   [TOOL.issueMission]: 'Issue a mission',
   [TOOL.renameMission]: 'Rename a mission',
   [TOOL.editMission]: 'Change a mission',

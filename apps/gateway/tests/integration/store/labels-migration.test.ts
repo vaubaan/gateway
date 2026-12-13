@@ -227,6 +227,67 @@ function imageAt47(): Buffer {
   }
 }
 
+/** The first holding of a mission as 0048 wrote it (`mission_holdings`, `mission_resources`). */
+function holdingIn(s: Store, missionId: string) {
+  const holding = s.db
+    .prepare<
+      [string],
+      { id: string; position: number; label: string | null; trust: string | null }
+    >(
+      `SELECT h.id, h.position, l.name AS label, h.trust_levels_json AS trust
+       FROM mission_holdings h LEFT JOIN account_labels l ON l.id = h.label_id
+       WHERE h.mission_id = ? ORDER BY h.account_id, h.position LIMIT 1`,
+    )
+    .get(missionId);
+  if (!holding) return undefined;
+  const rows = s.db
+    .prepare<[string], { resource_id: string; source: string }>(
+      'SELECT resource_id, source FROM mission_resources WHERE holding_id = ? ORDER BY resource_id',
+    )
+    .all(holding.id);
+  return {
+    id: holding.id,
+    position: holding.position,
+    label: holding.label,
+    resourceIds: rows.map((r) => r.resource_id),
+    resourceSources: Object.fromEntries(
+      rows.filter((r) => r.source !== 'issuance').map((r) => [r.resource_id, r.source]),
+    ),
+    trustLevels: holding.trust === null ? undefined : (JSON.parse(holding.trust) as unknown),
+  };
+}
+
+/** The policy lines of a mission as 0048 wrote them (`mission_policy`). */
+function policyIn(s: Store, missionId: string) {
+  return s.db
+    .prepare<
+      [string],
+      {
+        riskId: string;
+        quota: number;
+        rateLimit: number;
+        rateWindowSeconds: number;
+        gate: string;
+      }
+    >(
+      `SELECT risk_id AS riskId, quota, rate_limit AS rateLimit,
+         rate_window_seconds AS rateWindowSeconds, gate
+       FROM mission_policy WHERE mission_id = ? ORDER BY holding_id, risk_id`,
+    )
+    .all(missionId);
+}
+
+/** The first stored version of a mission, its configuration as 0048 rewrote it. */
+function versionConfig(s: Store, missionId: string): { accounts: unknown; policy: unknown } {
+  const row = s.db
+    .prepare<[string], { config_json: string }>(
+      'SELECT config_json FROM mission_versions WHERE mission_id = ? ORDER BY created_at LIMIT 1',
+    )
+    .get(missionId);
+  if (!row) throw new Error(`no version of ${missionId}`);
+  return JSON.parse(row.config_json) as { accounts: unknown; policy: unknown };
+}
+
 describe('migration 0048: labels replace environments', () => {
   let image: Buffer;
   let store: Store | null = null;
@@ -318,8 +379,9 @@ describe('migration 0048: labels replace environments', () => {
 
   it('A mission scoped by environment is scoped by that label, now and later, with the trust level it had; a mission that named items keeps those items', async () => {
     const s = upgraded();
-    const holdingOf = async (missionId: string) =>
-      (await s.missions.getById(missionId))?.accounts[0]?.holdings[0];
+    // 0048 wrote the holdings the engine decided on until the labels carried rights (0057,
+    // batch 3): read as 0048 left them, in its own tables, until batch 8 drops them.
+    const holdingOf = async (missionId: string) => holdingIn(s, missionId);
     // Now and later: the label, and by name only the item it created.
     expect(await holdingOf('m-staging')).toMatchObject({
       id: 's-staging',
@@ -335,8 +397,7 @@ describe('migration 0048: labels replace environments', () => {
     expect([...(named?.resourceIds ?? [])].sort()).toEqual(['sb-new', 'sb-prd']);
     expect(named?.resourceSources).toEqual({ 'sb-new': 'edit' });
     // The stored version says the same.
-    const [version] = await s.missionVersions.list('m-staging');
-    expect(version?.config.accounts).toEqual([
+    expect(versionConfig(s, 'm-staging').accounts).toEqual([
       {
         account_id: 'sb',
         holdings: [
@@ -354,7 +415,7 @@ describe('migration 0048: labels replace environments', () => {
 
   it("A risk a catalog qualified by a word that is not a service label becomes the one risk it now is, on the same holding with the strictest gate and limits; Stripe's test and live stay qualified", async () => {
     const s = upgraded();
-    const policy = (await s.missions.getById('m-staging'))?.policy ?? [];
+    const policy = policyIn(s, 'm-staging');
     expect(
       policy
         .map((p) => [p.riskId, p.quota, p.rateLimit, p.rateWindowSeconds, p.gate])
@@ -363,18 +424,13 @@ describe('migration 0048: labels replace environments', () => {
       ['supabase.bulk-row-write', 2, 1, 600, 'approval'],
       ['supabase.read', 100, 30, 60, 'auto'],
     ]);
-    expect((await s.missions.getById('m-vercel'))?.policy.map((p) => p.riskId)).toEqual([
-      'vercel[prod].deploy',
-    ]);
-    expect((await s.missions.getById('m-stripe'))?.policy.map((p) => p.riskId)).toEqual([
-      'stripe[live].read-catalog',
-    ]);
+    expect(policyIn(s, 'm-vercel').map((p) => p.riskId)).toEqual(['vercel[prod].deploy']);
+    expect(policyIn(s, 'm-stripe').map((p) => p.riskId)).toEqual(['stripe[live].read-catalog']);
     // The counters of the two old lines add up on the one they became.
     expect(
       s.db.prepare('SELECT holding_id, risk_id, consumed FROM mission_log_counters').all(),
     ).toEqual([{ holding_id: 's-staging', risk_id: 'supabase.bulk-row-write', consumed: 4 }]);
-    const [version] = await s.missionVersions.list('m-staging');
-    expect(version?.config.policy).toEqual([
+    expect(versionConfig(s, 'm-staging').policy).toEqual([
       {
         holding_id: 's-staging',
         risk_id: 'supabase.bulk-row-write',

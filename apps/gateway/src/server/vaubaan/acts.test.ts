@@ -25,14 +25,19 @@ import type {
 import { explainOrphan } from '../missions/orphan-reason';
 import { macroActionsOf } from '../../lib/missions/macro-actions';
 import { previewDraft } from '../../lib/missions/preview';
-import { ACME_CATALOG, ACME_RESOURCES, acmeAccount } from '../../../tests/support/missions/testing';
+import {
+  ACME_CATALOG,
+  ACME_LABELS,
+  ACME_RESOURCES,
+  acmeAccount,
+} from '../../../tests/support/missions/testing';
 import { enumerateCatalog } from '../../lib/missions/catalog-view';
 import { toolResultOf, vaubaanTools, type VaubaanCaller } from '@vaubaan/plugin-vaubaan';
 import { VAUBAAN_REFUSAL_CODES, VaubaanActs } from './acts';
 import { createVaubaanPorts } from './index';
 import { toolSchemasDocument, VAUBAAN_INPUTS } from './inputs';
 import type { VaubaanCatalog, VaubaanMissions, VaubaanPlugins } from './ports';
-import { catalogView, accountView, missionView, previewView, uncoveredOfPreview } from './views';
+import { catalogView, accountView, missionView, previewView } from './views';
 
 /** The calling mission, Ada's, called with her own key. */
 const ACTOR: VaubaanCaller = {
@@ -41,20 +46,10 @@ const ACTOR: VaubaanCaller = {
   holderUserId: 'user-ada',
 };
 const NOW = new Date('2026-10-13T09:00:00.000Z');
-const SHARED: RiskId[] = ['acme.read', 'acme[staging].write'];
 
 const DRAFT: MissionDraft = {
   name: 'Tidy the staging space',
-  accounts: [
-    {
-      account_id: 'conn-acme',
-      policy: [
-        { risk_id: 'acme.read', quota: 10, rate_limit: { max: 5, window_seconds: 60 } },
-        { risk_id: 'acme.admin', quota: 1, rate_limit: { max: 1, window_seconds: 60 } },
-      ],
-    },
-  ],
-  period: { kind: 'one-off' },
+  accounts: [{ account_id: 'conn-acme', labels: ['staging'] }],
   expires_at: null,
 };
 
@@ -73,7 +68,6 @@ const NO_PLUGINS: VaubaanPlugins = {
 
 function rig(
   options: {
-    shared?: boolean;
     /** Replaces methods of the recorded mission port. */
     missions?: Partial<VaubaanMissions>;
     /** The accounts the user holds besides Acme (a Vaubaan account, say). */
@@ -81,7 +75,7 @@ function rig(
   } = {},
 ) {
   const calls: Call[] = [];
-  const account = acmeAccount(options.shared ? { basis: 'share', authority: SHARED } : undefined);
+  const account = acmeAccount();
   const preview = (draft: MissionDraft): MissionPreview =>
     previewDraft({ accounts: [account], now: NOW }, draft);
   const record = <T>(method: string, args: readonly unknown[], value: T): Promise<T> => {
@@ -141,9 +135,9 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
     await tools.getCatalog(ACTOR, { service: 'acme', account_id: 'conn-acme' });
     await tools.listMyMissions(ACTOR);
     await tools.listMyMissions(ACTOR, { mission_id: 'm1' });
-    await tools.previewPolicy(ACTOR, DRAFT);
+    await tools.previewMission(ACTOR, DRAFT);
     await tools.issueMission(ACTOR, DRAFT);
-    await tools.previewPolicy(ACTOR, { ...DRAFT, mission_id: 'm1' });
+    await tools.previewMission(ACTOR, { ...DRAFT, mission_id: 'm1' });
     await tools.renameMission(ACTOR, { mission_id: 'm1', name: 'N' });
     await tools.editMission(ACTOR, { ...DRAFT, mission_id: 'm1' });
     await tools.rotateMissionToken(ACTOR, { mission_id: 'm1' });
@@ -156,11 +150,7 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
 
   it('issue passes the calling mission, so the new mission records it and the audit names it', async () => {
     const { tools, calls } = rig();
-    const within: MissionDraft = {
-      ...DRAFT,
-      accounts: [{ account_id: 'conn-acme', trust_levels: { read: 'careful' } }],
-    };
-    await tools.issueMission(ACTOR, within);
+    await tools.issueMission(ACTOR, DRAFT);
     const issue = calls.find((call) => call.method === 'issue');
     expect(issue?.args[2]).toEqual({ issuedBy: { missionId: ACTOR.missionId } });
   });
@@ -192,26 +182,32 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
     expect(calls.some((call) => call.method === 'preview')).toBe(true);
   });
 
-  it('a draft beyond the authority is refused before anything is issued, with the uncovered list', async () => {
-    const { tools, calls } = rig({ shared: true });
-    const outcome = await tools.issueMission(ACTOR, DRAFT);
+  it('a draft picking a label the account does not have is refused before anything is issued, with the issue', async () => {
+    const { tools, calls } = rig();
+    const outcome = await tools.issueMission(ACTOR, {
+      ...DRAFT,
+      accounts: [{ account_id: 'conn-acme', labels: ['staging', 'finance'] }],
+    });
     expect(outcome.ok).toBe(false);
     if (outcome.ok) return;
     expect(outcome.refusal).toMatchObject({
       code: 'draft-refused',
-      uncovered: [{ account_id: 'conn-acme', service: 'acme', risk_ids: ['acme.admin'] }],
+      issues: [{ code: 'unknown-label', account_id: 'conn-acme', labels: ['finance'] }],
     });
-    expect(outcome.refusal.message).toContain('outside the user’s authority');
+    expect(outcome.refusal.message).toContain('cannot be issued as written');
+    expect(outcome.refusal).not.toHaveProperty('uncovered');
     expect(calls.some((call) => call.method === 'issue')).toBe(false);
   });
 
-  it('a draft refused for another reason says so, without an uncovered list', async () => {
+  it('a draft with no account is refused, with the issue', async () => {
     const { tools } = rig();
     const outcome = await tools.issueMission(ACTOR, { ...DRAFT, accounts: [] });
     expect(outcome.ok).toBe(false);
     if (outcome.ok) return;
-    expect(outcome.refusal).toMatchObject({ code: 'draft-refused', uncovered: [] });
-    expect(outcome.refusal.message).toContain('cannot be issued as written');
+    expect(outcome.refusal).toMatchObject({
+      code: 'draft-refused',
+      issues: [{ code: 'no-account' }],
+    });
   });
 
   it('a mission that is not the user’s is not found, whatever is asked of it', async () => {
@@ -222,7 +218,7 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
       await tools.revokeMission(ACTOR, { mission_id: 'm-of-bob' }),
       await tools.renameMission(ACTOR, { mission_id: 'm-of-bob', name: 'N' }),
       await tools.editMission(ACTOR, { ...DRAFT, mission_id: 'm-of-bob' }),
-      await tools.previewPolicy(ACTOR, { ...DRAFT, mission_id: 'm-of-bob' }),
+      await tools.previewMission(ACTOR, { ...DRAFT, mission_id: 'm-of-bob' }),
     ]) {
       expect(outcome).toMatchObject({
         ok: false,
@@ -240,18 +236,9 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
       expires_at: null,
       accounts_added: [],
       accounts_removed: [],
-      holdings_added: 0,
-      holdings_removed: 0,
-      resources: [],
-      permissions_added: [],
-      permissions_removed: [],
-      permissions_changed: [],
+      labels: [],
     };
-    const STORED: MissionDraft = {
-      ...DRAFT,
-      name: 'Old name',
-      accounts: [{ account_id: 'conn-acme', trust_levels: { read: 'careful' } }],
-    };
+    const STORED: MissionDraft = { ...DRAFT, name: 'Old name' };
     /** The creator's edit form of mission `id`, as `editView` returns it. */
     const editViewOf = (id = 'm1', blocked: MissionEditView['blocked'] = null): MissionEditView =>
       ({
@@ -297,7 +284,18 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
     });
 
     it('edit applies the draft without its mission id, from the revision just read, naming the calling mission', async () => {
-      const added = { ...NO_CHANGE, permissions_added: [{ risk_id: 'acme.read' }] };
+      const added = {
+        ...NO_CHANGE,
+        labels: [
+          {
+            account_id: 'conn-acme',
+            service: 'acme',
+            display_name: 'Acme main',
+            added: [{ id: 'label-prod', name: 'prod' }],
+            removed: [],
+          },
+        ],
+      };
       const { tools, calls } = rig({
         missions: {
           editView: async () => editViewOf(),
@@ -338,7 +336,7 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
       for (const [act, verb] of [
         [() => tools.renameMission(ACTOR, { mission_id: ACTOR.missionId, name: 'N' }), 'renamed'],
         [() => tools.editMission(ACTOR, { ...DRAFT, mission_id: ACTOR.missionId }), 'edited'],
-        [() => tools.previewPolicy(ACTOR, { ...DRAFT, mission_id: ACTOR.missionId }), 'edited'],
+        [() => tools.previewMission(ACTOR, { ...DRAFT, mission_id: ACTOR.missionId }), 'edited'],
       ] as const) {
         const outcome = await act();
         expect(outcome).toMatchObject({
@@ -362,7 +360,7 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
         const outcome = await tools.editMission(ACTOR, {
           ...STORED,
           mission_id: 'm1',
-          accounts: [...STORED.accounts, { ...account, trust_levels: { read: 'careful' } }],
+          accounts: [...STORED.accounts, { ...account, labels: ['*account'] }],
         });
         expect(outcome).toMatchObject({
           ok: false,
@@ -392,34 +390,37 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
       },
     );
 
-    it('an edit beyond the authority is refused whole, with the uncovered list the service’s issues name', async () => {
+    const UNKNOWN_LABEL = {
+      code: 'unknown-label',
+      message: 'Account "Acme main" has no label "finance".',
+      account_index: 0,
+      account_id: 'conn-acme',
+      labels: ['finance'],
+    } as const;
+
+    it('an edit the service refuses is refused whole, with the service’s issues and what it would move', async () => {
       const { tools } = rig({
         missions: {
           editView: async () => editViewOf(),
           edit: async () => ({
             ok: false,
             reason: 'refused',
-            issues: [
-              {
-                code: 'exceeds-authority',
-                message: 'Beyond.',
-                account_id: 'conn-acme',
-                risk_ids: ['acme.admin'],
-              },
-            ],
+            issues: [UNKNOWN_LABEL],
             changes: NO_CHANGE,
           }),
         },
       });
-      expect(await tools.editMission(ACTOR, { ...DRAFT, mission_id: 'm1' })).toMatchObject({
+      const outcome = await tools.editMission(ACTOR, { ...DRAFT, mission_id: 'm1' });
+      expect(outcome).toMatchObject({
         ok: false,
         refusal: {
           code: 'draft-refused',
           mission_id: 'm1',
-          uncovered: [{ account_id: 'conn-acme', service: 'acme', risk_ids: ['acme.admin'] }],
+          issues: [UNKNOWN_LABEL],
           changes: NO_CHANGE,
         },
       });
+      expect(outcome.ok ? null : outcome.refusal).not.toHaveProperty('uncovered');
     });
 
     it('the service’s other answers keep their codes: a race, the ceiling, a vanished mission', async () => {
@@ -456,7 +457,7 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
       }
     });
 
-    it('preview with `mission_id` is the creator’s preview of an edit: what moves, what is uncovered; nothing written', async () => {
+    it('preview with `mission_id` is the creator’s preview of an edit: what moves, its issues; nothing written', async () => {
       const { tools, calls } = rig({
         missions: {
           editView: async () => editViewOf(),
@@ -464,14 +465,7 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
             calls.push({ method: 'previewEdit', args });
             return {
               ok: false,
-              issues: [
-                {
-                  code: 'exceeds-authority',
-                  message: 'Beyond.',
-                  account_id: 'conn-acme',
-                  risk_ids: ['acme.admin'],
-                },
-              ],
+              issues: [UNKNOWN_LABEL],
               notices: [],
               changes: NO_CHANGE,
               revision: 'rev-1',
@@ -479,13 +473,13 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
           },
         },
       });
-      const outcome = await tools.previewPolicy(ACTOR, { ...DRAFT, mission_id: 'm1' });
+      const outcome = await tools.previewMission(ACTOR, { ...DRAFT, mission_id: 'm1' });
       expect(outcome).toMatchObject({
         ok: true,
         data: {
           mission_id: 'm1',
           ok: false,
-          uncovered: [{ account_id: 'conn-acme', service: 'acme', risk_ids: ['acme.admin'] }],
+          issues: [UNKNOWN_LABEL],
           changes: NO_CHANGE,
         },
       });
@@ -500,8 +494,21 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
     it('a mission read by its id carries its draft for its creator, none for a member', async () => {
       const detail = (role: 'creator' | 'member') =>
         ({
-          mission: { id: 'm1', name: 'M', accounts: [], policy: [], issuedByMissionId: null },
-          state: { kind: 'active', period: { start: NOW.toISOString(), end: null }, remaining: {} },
+          mission: {
+            id: 'm1',
+            name: 'M',
+            accounts: [],
+            holdings: [],
+            lines: [],
+            issuedByMissionId: null,
+          },
+          state: {
+            kind: 'active',
+            period: { start: NOW.toISOString(), end: null },
+            periods: new Map(),
+            remaining: {},
+            exhausted: [],
+          },
           role,
           creator: { id: 'user-ada', email: 'ada@example.com' },
           orphan: null,
@@ -532,12 +539,18 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
           id,
           name: 'M',
           accounts: [],
-          policy: [],
-          periodSeconds: null,
+          holdings: [],
+          lines: [],
           issuedByMissionId: issuer,
           issuedViaClientName: null,
         },
-        state: { kind: 'active', period: { start: NOW.toISOString(), end: null }, remaining: {} },
+        state: {
+          kind: 'active',
+          period: { start: NOW.toISOString(), end: null },
+          periods: new Map(),
+          remaining: {},
+          exhausted: [],
+        },
         role: 'creator',
         creator: { id: 'user-ada', email: 'ada@example.com' },
         orphan: null,
@@ -651,13 +664,19 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
           id: ACTOR.missionId,
           name: 'Platform management',
           accounts: [],
-          policy: [],
-          periodSeconds: null,
+          holdings: [],
+          lines: [],
           // Even a mission that issued itself (it cannot) would not act on itself.
           issuedByMissionId: ACTOR.missionId,
           issuedViaClientName: null,
         },
-        state: { kind: 'active', period: { start: NOW.toISOString(), end: null }, remaining: {} },
+        state: {
+          kind: 'active',
+          period: { start: NOW.toISOString(), end: null },
+          periods: new Map(),
+          remaining: {},
+          exhausted: [],
+        },
         role: 'creator',
         creator: { id: 'user-ada', email: 'ada@example.com' },
         orphan: null,
@@ -693,8 +712,8 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
         const outcome = await tools.issueMission(ACTOR, {
           ...DRAFT,
           accounts: [
-            { account_id: 'conn-acme', trust_levels: { read: 'careful' } },
-            { ...account, trust_levels: { read: 'careful' } },
+            { account_id: 'conn-acme', labels: ['staging'] },
+            { ...account, labels: ['*account'] },
           ],
         });
         expect(outcome).toMatchObject({
@@ -728,22 +747,25 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
   });
 
   describe('the mission service decides last: its answer after the door’s own check stands', () => {
-    const within: MissionDraft = {
-      ...DRAFT,
-      accounts: [{ account_id: 'conn-acme', trust_levels: { read: 'careful' } }],
-    };
+    const within = DRAFT;
     /** A mission of the user that serves calls, as `get` returns it. */
     const active = {
       mission: {
         id: 'm1',
         name: 'M',
         accounts: [],
-        policy: [],
-        periodSeconds: null,
+        holdings: [],
+        lines: [],
         issuedByMissionId: ACTOR.missionId,
         issuedViaClientName: null,
       },
-      state: { kind: 'active', period: { start: NOW.toISOString(), end: null }, remaining: {} },
+      state: {
+        kind: 'active',
+        period: { start: NOW.toISOString(), end: null },
+        periods: new Map(),
+        remaining: {},
+        exhausted: [],
+      },
       role: 'creator',
       creator: { id: 'user-ada', email: 'ada@example.com' },
       orphan: null,
@@ -766,7 +788,7 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
       ]);
       expect(outcome).toMatchObject({
         ok: false,
-        refusal: { code: 'draft-refused', uncovered: [], preview: { name: within.name } },
+        refusal: { code: 'draft-refused', issues: [], preview: { name: within.name } },
       });
     });
 
@@ -869,72 +891,74 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
 });
 
 describe('views', () => {
-  it('an account shows its authority and which env-qualified ids are usable', () => {
-    const owner = accountView(acmeAccount());
-    expect(owner.authority).toMatchObject({ basis: 'owner' });
-    expect(owner.qualified_risks).toEqual({
-      read_on_call: false,
-      service_labels: ['staging', 'prod'],
-      without_service_label: ['scratch'],
-      usable_risk_ids: ['acme[staging].write', 'acme[prod].write', 'acme[staging].bulk-delete'],
-      unusable_risk_ids: [],
-    });
-    expect(owner.macro_actions.every((action) => action.unavailable.length === 0)).toBe(true);
+  const CATALOG = {
+    service: 'acme',
+    service_label: 'Acme',
+    label_on_call: false,
+    risks: enumerateCatalog(ACME_CATALOG),
+    macro_actions: macroActionsOf(ACME_CATALOG),
+  };
 
-    const shared = accountView(acmeAccount({ basis: 'share', authority: SHARED }));
-    expect(shared.authority).toEqual({ basis: 'share', risk_ids: SHARED });
-    const actions = Object.fromEntries(shared.macro_actions.map((action) => [action.id, action]));
-    expect(actions.read?.unavailable).toEqual([]);
-    expect(actions.change?.unavailable).toEqual(['acme[prod].write', 'acme[staging].bulk-delete']);
-    expect(actions.administer?.unavailable).toEqual(['acme.admin']);
+  it('an account shows its labels in order, what each holds and the rights its owners gave it', () => {
+    const view = accountView(acmeAccount());
+    expect(view).toMatchObject({
+      account_id: 'conn-acme',
+      basis: 'owner',
+      label_read_on_call: false,
+    });
+    expect(view.labels.map((l) => [l.name, l.builtin])).toEqual([
+      ['staging', false],
+      ['prod', false],
+      ['*account', true],
+    ]);
+    const prod = view.labels.find((l) => l.name === 'prod');
+    expect(prod?.resources).toEqual([
+      { ref: 'app-prod', display_name: 'App (prod)', service_label: 'prod' },
+    ]);
+    expect(prod?.rights).toEqual([
+      {
+        risk_id: 'acme.read',
+        gate: 'auto',
+        quota: 100,
+        period_seconds: 86_400,
+        rate_limit: { max: 60, window_seconds: 60 },
+      },
+      {
+        risk_id: 'acme[prod].write',
+        gate: 'approval',
+        quota: 5,
+        period_seconds: 86_400,
+        rate_limit: { max: 60, window_seconds: 60 },
+      },
+    ]);
+    // Nothing an agent would write: no authority list, no trust level, no macro-action.
+    for (const key of ['authority', 'macro_actions', 'everything_i_hold', 'qualified_risks']) {
+      expect(view, key).not.toHaveProperty(key);
+    }
   });
 
-  it('a macro-action says what each trust level writes, with the mission module’s own expansion', () => {
-    const owner = accountView(acmeAccount());
-    const change = owner.macro_actions.find((action) => action.id === 'change');
-    // Writes are costly (row 3), bulk deletes irreversible (row 4).
-    expect(change?.at_trust_level).toEqual({
-      careful: { auto: 0, approval: 2, left_out: 1 },
-      trusting: { auto: 0, approval: 3, left_out: 0 },
-      autonomous: { auto: 2, approval: 1, left_out: 0 },
-    });
-    expect(owner.macro_actions.map((action) => action.id)).toEqual([
-      'read',
-      'change',
-      'administer',
-      'anything-else',
+  it('a resource no rule places is listed apart, reached by no mission', () => {
+    expect(accountView(acmeAccount()).in_no_label).toEqual([
+      { ref: 'scratch', display_name: 'Scratch', service_label: null },
     ]);
   });
 
-  it('env usability is `isResolvable` on the resources a mission can select: a stale label does not count', () => {
-    const onlyStaleProd = acmeAccount({
-      resources: [
-        {
-          id: 'r1',
-          ref: 'app-staging',
-          display_name: 'App (staging)',
-          env: 'staging',
-          labels: ['staging'],
-          hidden: false,
-          stale: false,
-          self: false,
-        },
-        {
-          id: 'r2',
-          ref: 'app-prod',
-          display_name: 'App (prod)',
-          env: 'prod',
-          labels: ['prod'],
-          hidden: false,
-          stale: true,
-          self: false,
-        },
-      ],
-    });
-    const view = accountView(onlyStaleProd).qualified_risks;
-    expect(view.service_labels).toEqual(['staging']);
-    expect(view.usable_risk_ids).toEqual(['acme[staging].write', 'acme[staging].bulk-delete']);
-    expect(view.unusable_risk_ids).toEqual(['acme[prod].write']);
+  it('stale resources and the instance’s own are not listed among those in no label', () => {
+    const view = accountView(
+      acmeAccount({
+        resources: [
+          ...ACME_RESOURCES,
+          { ...ACME_RESOURCES[2]!, id: 'gone', ref: 'gone', stale: true },
+          { ...ACME_RESOURCES[2]!, id: 'host', ref: 'gateway-host', self: true },
+        ],
+      }),
+    );
+    expect(view.in_no_label.map((r) => r.ref)).toEqual(['scratch']);
+  });
+
+  it('a label with no right says so by an empty list: it grants nothing', () => {
+    const closed = { ...ACME_LABELS[0]!, rights: [] };
+    expect(accountView(acmeAccount({ labels: [closed] })).labels[0]?.rights).toEqual([]);
   });
 
   it('whether an orphaned mission can come back is the mission module’s answer, for every cause', () => {
@@ -943,11 +967,11 @@ describe('views', () => {
         mission: {
           id: 'm1',
           name: 'M',
-          periodSeconds: null,
           expiresAt: null,
           createdAt: NOW.toISOString(),
           accounts: [],
-          policy: [],
+          holdings: [],
+          lines: [],
         },
         role: 'creator',
         creator: { id: 'user-ada', email: 'ada@example.com' },
@@ -972,102 +996,17 @@ describe('views', () => {
     expect(answers).toEqual([true, false, false, true]);
   });
 
-  it('with no labelled resource, env-qualified ids are unusable unless the service derives the environment', () => {
-    const unlabelled = acmeAccount({
-      resources: [
-        {
-          id: 'r',
-          ref: 'scratch',
-          display_name: 'Scratch',
-          env: null,
-          labels: [],
-          hidden: false,
-          stale: false,
-          self: false,
-        },
-      ],
-    });
-    const view = accountView(unlabelled).qualified_risks;
-    expect(view.usable_risk_ids).toEqual([]);
-    expect(view.unusable_risk_ids).toEqual([
-      'acme[staging].write',
-      'acme[prod].write',
-      'acme[staging].bulk-delete',
-    ]);
-    const derived = accountView({ ...unlabelled, label_on_call: true }).qualified_risks;
-    expect(derived.unusable_risk_ids).toEqual([]);
-  });
-
-  it('stale resources are not offered; hidden ones are, flagged', () => {
-    const view = accountView(
-      acmeAccount({
-        resources: [
-          {
-            id: 'a',
-            ref: 'gone',
-            display_name: 'Gone',
-            env: 'prod',
-            labels: ['prod'],
-            hidden: false,
-            stale: true,
-            self: false,
-          },
-          {
-            id: 'b',
-            ref: 'archive',
-            display_name: 'Archive',
-            env: null,
-            labels: [],
-            hidden: true,
-            stale: false,
-            self: false,
-          },
-        ],
-      }),
-    );
-    expect(view.resources).toEqual([
-      { ref: 'archive', display_name: 'Archive', service_label: null, labels: [], hidden: true },
-    ]);
-    expect(view.qualified_risks.service_labels).toEqual([]);
-  });
-
-  it("the instance's own resource is never offered, nor does its label count", () => {
-    const view = accountView(
-      acmeAccount({
-        resources: [
-          {
-            id: 'h',
-            ref: 'gateway-host',
-            display_name: 'Gateway host',
-            env: 'prod',
-            labels: ['prod'],
-            hidden: false,
-            stale: false,
-            self: true,
-          },
-        ],
-      }),
-    );
-    expect(view.resources).toEqual([]);
-    expect(view.qualified_risks.service_labels).toEqual([]);
-  });
-
-  it('the catalog is explicit ids; an account flags each one', () => {
-    const { tools: _tools, account } = rig({ shared: true });
-    const catalog = {
-      service: 'acme',
-      service_label: 'Acme',
-      label_on_call: false,
-      risks: enumerateCatalog(ACME_CATALOG),
-      macro_actions: macroActionsOf(ACME_CATALOG),
-    };
-    const plain = catalogView(catalog, null);
+  it('the catalog is explicit ids; with an account, each id lists the labels that grant it', () => {
+    const plain = catalogView(CATALOG, null);
+    expect(plain.account_id).toBeNull();
     expect(plain.risks.map((risk) => risk.risk_id)).toContain('acme[prod].write');
-    expect(plain.risks.every((risk) => !('in_my_authority' in risk))).toBe(true);
-    const flagged = catalogView(catalog, account);
-    expect(
-      flagged.risks.filter((risk) => risk.in_my_authority).map((risk) => risk.risk_id),
-    ).toEqual(SHARED);
+    expect(plain.risks.every((risk) => !('granted_on' in risk))).toBe(true);
+    const granted = catalogView(CATALOG, acmeAccount());
+    const on = (id: string) => granted.risks.find((risk) => risk.risk_id === id)?.granted_on;
+    expect(on('acme.read')).toEqual(['staging', 'prod']);
+    expect(on('acme[prod].write')).toEqual(['prod']);
+    expect(on('acme.admin')).toEqual(['*account']);
+    expect(on('acme[staging].bulk-delete')).toEqual([]);
     // Each risk says its row and macro-action; the trust levels say what a row gets.
     expect(plain.risks.find((risk) => risk.risk_id === 'acme[staging].bulk-delete')).toMatchObject({
       row: 4,
@@ -1083,58 +1022,34 @@ describe('views', () => {
     });
   });
 
-  it('the built-in `everything-i-hold` is listed last, within the authority, counted on the resources known now', () => {
-    const shared = acmeAccount({ basis: 'share', authority: SHARED });
-    expect(accountView(shared).everything_i_hold).toMatchObject({
-      label: 'Everything I hold on this account',
-      risks: 2,
-    });
-    // An owner holds the whole catalog: every non-deprecated id, the fallback included.
-    expect(accountView(acmeAccount()).everything_i_hold.risks).toBe(6);
+  it('a preview shows the labels picked, what each reaches and grants; no label: every label', () => {
+    const picked = previewView(previewDraft({ accounts: [acmeAccount()], now: NOW }, DRAFT));
+    expect(picked).toMatchObject({ ok: true, name: DRAFT.name, issues: [] });
+    expect(picked.accounts).toHaveLength(1);
+    expect(picked.accounts[0]?.labels.map((l) => l.name)).toEqual(['staging']);
+    expect(picked.accounts[0]?.reached.map((r) => r.ref)).toEqual(['app-staging']);
+    expect(picked).not.toHaveProperty('policy');
+    expect(picked).not.toHaveProperty('uncovered');
 
-    const catalog = {
-      service: 'acme',
-      service_label: 'Acme',
-      label_on_call: false,
-      risks: enumerateCatalog(ACME_CATALOG),
-      macro_actions: macroActionsOf(ACME_CATALOG),
-    };
-    // Without an account there is nothing to write out: it is not listed.
-    expect(catalogView(catalog, null).everything_i_hold).toBeUndefined();
-    const written = catalogView(catalog, shared).everything_i_hold;
-    expect(written?.entries.map((e) => e.risk_id)).toEqual(SHARED);
+    const all = previewView(
+      previewDraft(
+        { accounts: [acmeAccount()], now: NOW },
+        { ...DRAFT, accounts: [{ account_id: 'conn-acme' }] },
+      ),
+    );
+    expect(all.ok).toBe(true);
+    expect(all.accounts[0]?.labels.map((l) => l.name)).toEqual(['staging', 'prod', '*account']);
   });
 
-  it('preview and issue accept `everything-i-hold`: the policy is the explicit list', () => {
-    const draft: MissionDraft = {
-      ...DRAFT,
-      accounts: [{ account_id: 'conn-acme', everything_i_hold: true }],
-    };
-    // One environment: the staging resources (a set holds one, risk model §4.7).
-    const staging = ACME_RESOURCES.filter((r) => r.env === 'staging');
-    const preview = previewDraft(
-      {
-        accounts: [acmeAccount({ basis: 'share', authority: SHARED, resources: staging })],
-        now: NOW,
-      },
-      draft,
+  it('a preview picking a label the account lacks is not ok, and names it', () => {
+    const view = previewView(
+      previewDraft(
+        { accounts: [acmeAccount()], now: NOW },
+        { ...DRAFT, accounts: [{ account_id: 'conn-acme', labels: ['finance'] }] },
+      ),
     );
-    const view = previewView(preview);
-    expect(view.ok).toBe(true);
-    expect(view.policy.map((line) => line.risk_id)).toEqual(SHARED);
-    expect(view.accounts[0]?.everything_i_hold).toBe(true);
-    expect(view.notices.map((n) => n.code)).toContain('everything-i-hold-expanded');
-  });
-
-  it('a preview carries the uncovered list per account', () => {
-    const preview = previewDraft(
-      { accounts: [acmeAccount({ basis: 'share', authority: SHARED })], now: NOW },
-      DRAFT,
-    );
-    expect(uncoveredOfPreview(preview)).toEqual([
-      { account_id: 'conn-acme', service: 'acme', risk_ids: ['acme.admin'] },
-    ]);
-    expect(previewView(preview)).toMatchObject({ ok: false, name: DRAFT.name });
+    expect(view.ok).toBe(false);
+    expect(view.issues).toMatchObject([{ code: 'unknown-label', labels: ['finance'] }]);
   });
 
   it('a mission view never carries more of the token than its masked prefix', () => {
@@ -1145,38 +1060,25 @@ describe('views', () => {
         creatorUserId: 'user-ada',
         status: 'orphaned',
         periodAnchor: NOW.toISOString(),
-        periodSeconds: 3600,
         expiresAt: null,
         issuedByMissionId: 'mission-other',
         issuedViaClientName: null,
         createdAt: NOW.toISOString(),
         updatedAt: NOW.toISOString(),
         closedAt: null,
-        accounts: [
+        accounts: [{ accountId: 'conn-acme', labelIds: ['label-prod'] }],
+        holdings: [{ id: 'label-prod', accountId: 'conn-acme', position: 2 }],
+        lines: [
           {
-            accountId: 'conn-acme',
-            holdings: [
-              {
-                id: 'set-1',
-                position: 1,
-                resourceIds: [],
-                label: null,
-              },
-            ],
-          },
-        ],
-        policy: [
-          {
-            holdingId: 'set-1',
+            holdingId: 'label-prod',
             riskId: 'acme.read',
             quota: 5,
             rateLimit: 2,
             rateWindowSeconds: 60,
             gate: 'approval',
+            periodSeconds: 3600,
           },
         ],
-        labelHoldings: [],
-        labelLines: [],
       },
       role: 'creator',
       creator: { id: 'user-ada', email: 'ada@example.com' },
@@ -1192,8 +1094,6 @@ describe('views', () => {
       state: 'orphaned',
       orphan: { cause: 'account-revoked', can_come_back: false },
       lost_accounts: [{ account_id: 'conn-acme', cause: 'account-revoked', final: true }],
-      period: { kind: 'recurring', length_seconds: 3600 },
-      mission_log: null,
       issued_via: {
         mission_id: 'mission-other',
         mission_name: 'Other',
@@ -1201,13 +1101,17 @@ describe('views', () => {
         this_mission: false,
       },
       token_prefix: 'masked:AbCd1234',
+      accounts: [{ account_id: 'conn-acme', label_ids: ['label-prod'] }],
       policy: [
         {
           risk_id: 'acme.read',
+          label_id: 'label-prod',
           quota: 5,
+          period_seconds: 3600,
           rate_limit: { max: 2, window_seconds: 60 },
           gate: 'approval',
           remaining: null,
+          resets_at: null,
         },
       ],
       exhausted: [],
@@ -1216,25 +1120,33 @@ describe('views', () => {
 });
 
 describe('tool definitions and results', () => {
-  it('every description states what the tool is for; the policy tools state the rules of issuance', () => {
+  it('every description states what the tool is for; the draft tools state what a mission is', () => {
     const text = Object.fromEntries(
       vaubaanTools.map((tool) => [tool.name.replace('vaubaan__', ''), tool.description]),
     );
-    expect(text.list_my_accounts).toContain('exact list of RiskIds');
-    expect(text.list_my_accounts).toContain('each needs an item carrying that service label');
+    expect(text.list_my_accounts).toContain('`labels`');
+    expect(text.list_my_accounts).toContain('`in_no_label`');
+    expect(text.list_my_accounts).toContain('`*account` is the built-in label');
     expect(text.get_catalog).toContain('explicit RiskIds');
-    expect(text.get_catalog).toContain('macro_actions');
-    expect(text.preview_policy).toContain('explicit RiskIds only');
+    expect(text.get_catalog).toContain('`granted_on`');
+    expect(text.get_catalog).toContain('nothing here is written into a mission');
+    // The rights are the labels': a draft never carries one.
+    for (const tool of ['list_my_accounts', 'preview_mission']) {
+      expect(text[tool], tool).toContain(
+        'a draft never carries an action, a gate, a quota or a trust level',
+      );
+    }
+    expect(text.preview_mission).toContain('without `labels`, it picks every label');
+    expect(text.preview_mission).toContain('Pick only the labels the task needs');
     // Several accounts of one service may be in a mission: no rule says otherwise.
-    expect(text.preview_policy).not.toContain('one account per service');
-    expect(text.preview_policy).toContain('a quota and a rate limit for every risk');
-    expect(text.preview_policy).toContain('`unresolvable-label`');
-    // `all` and a label held now and later are told apart where a draft is composed.
-    expect(text.preview_policy).toContain('an item found later is not reached');
-    expect(text.preview_policy).toContain('A `label` is held now and later');
-    expect(text.preview_policy).toContain('`holdings-overlap`');
-    expect(text.issue_mission).toContain('A label held now and later');
-    expect(text.list_my_missions).toContain('`resource_selections`');
+    expect(text.preview_mission).not.toContain('one account per service');
+    for (const gone of ['trust_levels', 'everything_i_hold', 'uncovered', 'holding']) {
+      for (const tool of vaubaanTools) {
+        if (tool.name.endsWith('get_catalog') && gone === 'trust_levels') continue;
+        expect(tool.description, `${tool.name}: ${gone}`).not.toContain(gone);
+      }
+    }
+    expect(text.issue_mission).toContain('resources found later included');
     expect(text.list_my_accounts).toContain('Order of the calls');
     expect(text.issue_mission).toContain('`vaubaan-account-not-allowed`');
     expect(text.rotate_mission_token).toContain('`self-not-allowed`');
@@ -1242,10 +1154,10 @@ describe('tool definitions and results', () => {
     expect(text.edit_mission).toContain('`self-not-allowed`');
     expect(text.edit_mission).toContain('`vaubaan-account-not-allowed`');
     expect(text.edit_mission).toContain('nothing is narrowed silently');
-    expect(text.preview_policy).toContain('With `mission_id`, previews an edit');
+    expect(text.preview_mission).toContain('With `mission_id`, previews an edit');
     expect(text.issue_mission).toContain('The creator is the user, not you');
     expect(text.issue_mission).toContain('shown this once');
-    expect(text.issue_mission).toContain('they alone answer the requests');
+    expect(text.issue_mission).toContain('the validators of each account answer the requests');
     expect(text.rotate_mission_token).toContain('orphaned mission is not rotated');
     expect(text.revoke_mission).toContain('orphaned mission can be revoked');
     for (const tool of vaubaanTools) {
@@ -1254,21 +1166,33 @@ describe('tool definitions and results', () => {
   });
 
   it('the draft tools refuse an unknown key and a non-draft at the schema', () => {
-    const preview = { inputSchema: VAUBAAN_INPUTS.previewPolicy };
+    const preview = { inputSchema: VAUBAAN_INPUTS.previewMission };
     expect(preview.inputSchema.safeParse(DRAFT).success).toBe(true);
     expect(preview.inputSchema.safeParse({ ...DRAFT, accepted_risks: ['*'] }).success).toBe(false);
     expect(preview.inputSchema.safeParse({ name: 'x' }).success).toBe(false);
-    const whole = (resources: unknown) => ({
+    const account = (extra: Record<string, unknown>) => ({
       ...DRAFT,
-      accounts: [{ ...DRAFT.accounts[0], resources }],
+      accounts: [{ ...DRAFT.accounts[0], ...extra }],
     });
-    expect(preview.inputSchema.safeParse(whole({ scope: 'all' })).success).toBe(true);
+    // No `labels`: every label of the account.
     expect(
-      preview.inputSchema.safeParse(whole({ scope: 'all', resource_ids: ['r1'] })).success,
-    ).toBe(false);
-    // Items found later are reached by holding a label, not by a scope.
-    expect(preview.inputSchema.safeParse(whole({ scope: 'account' })).success).toBe(false);
-    expect(preview.inputSchema.safeParse(whole({ scope: 'everything' })).success).toBe(false);
+      preview.inputSchema.safeParse({ ...DRAFT, accounts: [{ account_id: 'a' }] }).success,
+    ).toBe(true);
+    // A right, a trust level, a selection or a period is never a draft's.
+    for (const extra of [
+      { trust_levels: { read: 'careful' } },
+      { everything_i_hold: true },
+      { policy: [] },
+      { resources: { scope: 'all' } },
+      { holdings: [] },
+    ]) {
+      expect(preview.inputSchema.safeParse(account(extra)).success, Object.keys(extra)[0]).toBe(
+        false,
+      );
+    }
+    expect(preview.inputSchema.safeParse({ ...DRAFT, period: { kind: 'one-off' } }).success).toBe(
+      false,
+    );
     // A preview may name the mission it would edit; an edit must.
     expect(preview.inputSchema.safeParse({ ...DRAFT, mission_id: 'm1' }).success).toBe(true);
     expect(VAUBAAN_INPUTS.editMission.safeParse({ ...DRAFT, mission_id: 'm1' }).success).toBe(true);

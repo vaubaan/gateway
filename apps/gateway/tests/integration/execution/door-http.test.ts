@@ -29,6 +29,8 @@ import {
   type IssuedMission,
 } from '../../support/execution/testing';
 import type { AccountRecord } from '../../../src/server/store/types';
+import type { MacroActionTrustLevels } from '../../../src/lib/missions/macro-actions';
+import { heldBy, rightsAtTrustLevels } from '../../support/store/labels';
 
 const INSTALLATION_ID = '4242';
 const MINT_URL = `https://api.github.com/app/installations/${INSTALLATION_ID}/access_tokens`;
@@ -98,13 +100,16 @@ async function githubInstance(env: Record<string, string> = {}): Promise<GithubI
       const result = await instance.root.missions.service.issue(instance.ada, {
         name: 'Read the app repository',
         accounts: [
-          {
-            account_id: github.id,
-            resources: { scope: 'selected', resource_refs: ['acme/app:main'] },
-            trust_levels: trustLevels,
-          },
+          heldBy(
+            instance.root.store,
+            github.id,
+            ['acme/app:main'],
+            rightsAtTrustLevels(
+              instance.root.registry.get('github')!.plugin.catalog,
+              trustLevels as MacroActionTrustLevels,
+            ),
+          ),
         ],
-        period: { kind: 'recurring', length_seconds: 86_400 },
         expires_at: null,
       });
       if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);
@@ -299,7 +304,13 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
       const catalog = (await response.json()) as MissionCatalog;
 
       expect(catalog.mission).toMatchObject({ id: mission.mission.id, state: 'active' });
-      expect(catalog.mission.period?.end).toBeTruthy();
+      // The mission's own period is its anchor, never ending; each right reloads on its own.
+      expect(catalog.mission.period?.end).toBeNull();
+      const tomorrow = new Date(Date.parse(mission.mission.periodAnchor) + 86_400_000);
+      expect(catalog.budget.map((line) => line.resets_at)).toEqual([
+        tomorrow.toISOString(),
+        tomorrow.toISOString(),
+      ]);
       const { tools } = catalog;
       // The whole surface of the instance, with what this mission can call flagged.
       expect(tools.some((t) => t.service === 'github' && !t.callable)).toBe(true);

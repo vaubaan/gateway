@@ -11,6 +11,7 @@ import {
   runMigrations,
 } from '../../../src/server/store/migrate';
 import { heldArguments, StubEncryptor, TEST_RISK_IDS } from '../../support/store/testing';
+import { labelWith } from './mission-labels.ts';
 
 it('upgrades existing requests and approvals without losing encrypted arguments or grants', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'permission-migration-'));
@@ -58,15 +59,20 @@ it('upgrades existing requests and approvals without losing encrypted arguments 
     const mission = await store.missions.create({
       name: 'Existing mission',
       creatorUserId: user.id,
-      periodSeconds: null,
-      accounts: [{ accountId: account.id, resourceIds: [] }],
-      policy: [
+      accounts: [
         {
-          riskId: 'github.code-read',
-          quota: 10,
-          rateLimit: 10,
-          rateWindowSeconds: 60,
-          gate: 'approval',
+          accountId: account.id,
+          labelIds: [
+            labelWith(store, account.id, [
+              {
+                riskId: 'github.code-read',
+                quota: 10,
+                rateLimit: 10,
+                rateWindowSeconds: 60,
+                gate: 'approval',
+              },
+            ]),
+          ],
         },
       ],
     });

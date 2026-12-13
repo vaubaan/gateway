@@ -80,11 +80,6 @@ describe('decide — allow', () => {
       approvals_to_consume: [{ risk_id: MERGE, approval_id: 'apr_1' }],
     });
   });
-
-  it('a gate the creator opened for the period behaves as auto', () => {
-    const outcome = decide(input({ risks_touched: [MERGE], opened_gates: new Set([MERGE]) }));
-    expect(outcome).toMatchObject({ kind: 'allow', approvals_to_consume: [] });
-  });
 });
 
 describe('decide — refuse', () => {
@@ -195,19 +190,6 @@ describe('decide — refuse', () => {
           { risk_id: WRITE, approval_id: 'apr_w' },
           { risk_id: MERGE, approval_id: 'apr_m' },
         ],
-      });
-    });
-
-    it('a gate opened for the period is not asked about, and not listed', () => {
-      expect(both({ opened_gates: new Set([WRITE]) })).toEqual({
-        kind: 'refuse',
-        code: 'approval-required',
-        risk_id: MERGE,
-        details: { fingerprint: FP, gated_risks: [MERGE] },
-      });
-      expect(both({ opened_gates: new Set([WRITE, MERGE]) })).toMatchObject({
-        kind: 'allow',
-        approvals_to_consume: [],
       });
     });
 

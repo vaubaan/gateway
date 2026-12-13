@@ -23,6 +23,7 @@ import {
   TEST_RISK_IDS,
   type TestStore,
 } from '../../support/store/testing.ts';
+import { labelWith } from './mission-labels.ts';
 
 const READ = 'github.code-read';
 const WRITE = 'github.write-feature-branch';
@@ -56,16 +57,21 @@ describe('mission logs repository', () => {
       name: 'm',
       creatorUserId: creator,
       periodAnchor: PERIOD,
-      periodSeconds: 86_400,
-      accounts: [{ accountId: account.id, resourceIds: [] }],
-      policy: [
-        { riskId: READ, quota: 10, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
-        { riskId: WRITE, quota: 1, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
-        { riskId: MERGE, quota: 1, rateLimit: 1, rateWindowSeconds: 60, gate: 'approval' },
+      accounts: [
+        {
+          accountId: account.id,
+          labelIds: [
+            labelWith(store, account.id, [
+              { riskId: READ, quota: 10, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
+              { riskId: WRITE, quota: 1, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
+              { riskId: MERGE, quota: 1, rateLimit: 1, rateWindowSeconds: 60, gate: 'approval' },
+            ]),
+          ],
+        },
       ],
     });
     missionId = mission.id;
-    setId = mission.accounts[0]?.holdings[0]?.id ?? '';
+    setId = mission.accounts[0]?.labelIds[0] ?? '';
   });
   afterEach(() => store.close());
 
@@ -161,9 +167,16 @@ describe('mission logs repository', () => {
         name: 'm',
         creatorUserId: user,
         periodAnchor: PERIOD,
-        periodSeconds: 86_400,
-        accounts: [{ accountId: account.id, resourceIds: [] }],
-        policy: [{ riskId: WRITE, quota: 1, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' }],
+        accounts: [
+          {
+            accountId: account.id,
+            labelIds: [
+              labelWith(a, account.id, [
+                { riskId: WRITE, quota: 1, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
+              ]),
+            ],
+          },
+        ],
       });
       // A holds the write lock; B's decision cannot even read the counters until A commits.
       a.db.prepare('BEGIN IMMEDIATE').run();

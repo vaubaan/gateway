@@ -22,7 +22,6 @@ const styles: Readonly<Record<string, string>> = {
   unavailable: 'vb-waiting-unavailable text-foreground',
   // Follows the two answers, set apart by its own quiet look only: pushed to the end (`ml-auto`)
   // it sat alone at the right edge once the row wrapped, and a margin indents it on its own line.
-  alternative: 'vb-waiting-alternative',
   choices:
     'vb-waiting-choices grid grid-cols-[minmax(0,1fr)] gap-2 max-w-[620px] min-w-0 m-0 p-0 border-0',
   choiceInput:

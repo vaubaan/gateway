@@ -1,34 +1,36 @@
 /**
- * A mission edited after issuance by its creator, without limit on what moves but
- * its period (spec §3.2 "Editing a mission"; ADR mission-editable-after-issuance).
- * Over the real composition root: the mission service, its HTTP handler, the store,
- * the budget and the execution door.
+ * A mission edited after issuance by its creator (spec §3.2 "Editing a mission"; ADR
+ * mission-editable-after-issuance; ADR each-label-carries-its-rights-a-mission-picks-labels).
+ * Over the real composition root: the mission service, its HTTP handler, the store, the
+ * budget and the execution door.
  *
  * What is proven here:
  *
- *   - every section moves in one edit: name, expiry, accounts added and removed,
- *     resources added and removed, permissions added and removed, quota, rate (calls
- *     and window) and gate — written in one transaction, traced by one
- *     `mission-changed` audit entry with each section before and after, and by mission log
- *     events per risk plus one summary the activity words;
+ *   - every section moves in one edit: name, expiry, accounts added and removed, labels
+ *     picked and unpicked: written in one transaction, traced by one `mission-changed`
+ *     audit entry with each section before and after, and by one mission log summary the
+ *     activity words; the rights are the labels' (an edit moves which labels, never a right);
  *   - a refusal carries, word for word, the issue a creation asking for the same thing
- *     gets; a fact unrelated to what moves (a resource gone stale) refuses nothing;
- *   - the period never moves; a stale revision is a conflict and writes nothing;
+ *     gets; a fact unrelated to what moves (an account that needs reconnecting, kept as it
+ *     is) refuses nothing; a check only the store makes answers `refused`, never a 500;
+ *   - a draft carries no period (each right has its own); a stale revision is a conflict
+ *     and writes nothing;
  *   - the creator only; a revoked mission is not edited; an expired one is, and an end
  *     moved into the future brings it back;
- *   - a removed permission closes the claims and approval requests about it;
- *   - same token, same mission log, same counters: a removed resource is refused from the
- *     next call, an added one is reached, a removed permission fails closed even for a
- *     call whose mission was loaded before the edit.
+ *   - a label unpicked closes the claims and approval requests about it;
+ *   - same token, same mission log, same counters: a resource whose label is unpicked is
+ *     refused from the next call, one whose label is picked is reached, a right whose label
+ *     is unpicked fails closed even for a call whose mission was loaded before the edit.
  */
-import type { MissionPolicyEntry } from '@vaubaan/shared';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { budgetMissionOf } from '../../../src/server/budget';
 import { executionInstance, line, type ExecutionInstance } from '../../support/execution/testing';
 import type { MissionDraft } from '../../../src/server/missions';
-import { agePastStaleGrace, flatAccounts } from '../../support/store/testing';
+import { InvariantError } from '../../../src/server/store/errors';
+import { LabelNotOfAccountError } from '../../../src/server/store/repositories/missions/core';
 import type { MissionRecord } from '../../../src/server/store/types';
+import { DAY_SECONDS } from '../../support/store/labels';
 import {
   githubDraft,
   issueMission,
@@ -40,27 +42,44 @@ import {
   type OperatorRig,
 } from '../audit/support';
 
+import { sortInto } from './labelled';
 import { sessionHeaders } from './support';
 
+const COMMENT = 'github.comment-write';
 const SUPABASE_READ = 'supabase.read-data';
+const rate = { rateLimit: 50, rateWindowSeconds: 60, periodSeconds: DAY_SECONDS };
 
 describe('editing a mission after issuance', () => {
   let rig: OperatorRig;
   let mission: MissionRecord;
+  /** The GitHub labels: `app` (reads 5, pull requests 2), `infra` (merges asked), `web` (comments 3). */
+  let github: Record<string, string>;
+  let supabase: Record<string, string>;
 
   beforeEach(async () => {
     rig = await openAuditRig();
-    // GitHub, on acme/app only: reads (5), pull requests (2), merges under approval.
+    github = sortInto(rig.root, rig.seeded.github.account, {
+      app: {
+        when: ['name acme/app'],
+        with: { rights: { [READ]: { quota: 5, ...rate }, [PR]: { quota: 2, ...rate } } },
+      },
+      infra: {
+        when: ['name acme/infra'],
+        with: { rights: { [MERGE]: { gate: 'approval', quota: 2, ...rate } } },
+      },
+      web: {
+        when: ['name acme/web'],
+        with: { rights: { [COMMENT]: { quota: 3, rateLimit: 5, rateWindowSeconds: 60 } } },
+      },
+    });
+    supabase = sortInto(rig.root, rig.seeded.supabase.account, {
+      staging: { when: ['env staging'], with: { rights: { [SUPABASE_READ]: { quota: 10 } } } },
+    });
     mission = await issueMission(
       rig,
       rig.seeded.ada,
       githubDraft(rig, {
-        accounts: [
-          {
-            ...githubDraft(rig).accounts[0],
-            resources: { scope: 'selected', resource_refs: ['acme/app'] },
-          },
-        ],
+        accounts: [{ account_id: rig.seeded.github.account.id, labels: ['app', 'infra'] }],
       }),
     );
   });
@@ -79,21 +98,17 @@ describe('editing a mission after issuance', () => {
     if (!found) throw new Error('no edit view');
     return found;
   };
-  const resourceId = (ref: string) => {
-    const found = rig.seeded.github.resources.find((r) => r.ref === ref);
-    if (!found) throw new Error(`no ${ref}`);
-    return found.id;
-  };
   /** The mission's own draft with `change` applied, and its revision. */
   const edited = async (change: (draft: MissionDraft) => MissionDraft) => {
     const current = await view();
     return { draft: change(current.draft), revision: current.revision };
   };
-  const githubLine = (draft: MissionDraft) => {
-    const [github] = draft.accounts;
-    if (!github) throw new Error('no GitHub line');
-    return github;
-  };
+  const picking = (labels: string[]) => (draft: MissionDraft) => ({
+    ...draft,
+    accounts: draft.accounts.map((c) =>
+      c.account_id === rig.seeded.github.account.id ? { ...c, labels } : c,
+    ),
+  });
   const audits = async () =>
     (await rig.root.store.audit.list({ kind: 'admin' })).flatMap((e) =>
       e.kind === 'admin' && e.act === 'mission-changed' ? [e] : [],
@@ -113,220 +128,149 @@ describe('editing a mission after issuance', () => {
     const tokensBefore = await rig.root.store.missions.listTokens(mission.id);
     const expiry = new Date(Date.now() + 7 * 86_400_000).toISOString();
 
-    const body = await edited((draft) => {
-      const github = githubLine(draft);
-      return {
-        ...draft,
-        name: 'Ship the billing page, and the invoices',
-        expires_at: expiry,
-        accounts: [
-          {
-            ...github,
-            resources: { scope: 'selected', resource_ids: [resourceId('acme/web')] },
-            policy: [
-              {
-                risk_id: READ,
-                quota: 9,
-                rate_limit: { max: 20, window_seconds: 120 },
-                gate: 'auto',
-              },
-              {
-                risk_id: PR,
-                quota: 2,
-                rate_limit: { max: 50, window_seconds: 60 },
-                gate: 'approval',
-              },
-              {
-                risk_id: 'github.comment-write',
-                quota: 3,
-                rate_limit: { max: 5, window_seconds: 60 },
-                gate: 'auto',
-              },
-            ],
-          },
-          {
-            account_id: rig.seeded.supabase.account.id,
-            // One environment: a set holds the resources of one (staging here).
-            resources: { scope: 'selected', resource_refs: ['stgprojectref'] },
-            policy: [
-              { risk_id: SUPABASE_READ, quota: 10, rate_limit: { max: 10, window_seconds: 60 } },
-            ],
-          },
-        ],
-      };
-    });
+    const body = await edited((draft) => ({
+      ...picking(['app', 'web'])(draft),
+      name: 'Ship the billing page, and the invoices',
+      expires_at: expiry,
+      accounts: [
+        ...picking(['app', 'web'])(draft).accounts,
+        { account_id: rig.seeded.supabase.account.id, labels: ['staging'] },
+      ],
+    }));
     const result = await service().edit(rig.seeded.ada, mission.id, body);
     expect(result).toMatchObject({ ok: true, requests_closed: [] });
 
     const after = await fresh();
     expect(after.name).toBe('Ship the billing page, and the invoices');
     expect(after.expiresAt).toBe(expiry);
-    expect(after.periodSeconds).toBe(mission.periodSeconds);
-    expect(after.accounts.map((c) => c.accountId).sort()).toEqual(
-      [rig.seeded.github.account.id, rig.seeded.supabase.account.id].sort(),
-    );
-    expect(flatAccounts(after).find((c) => c.accountId === rig.seeded.github.account.id)).toEqual({
-      accountId: rig.seeded.github.account.id,
-      resourceIds: [resourceId('acme/web')],
-      // Added by the edit (ADR created-resources-join-the-mission's `source` column).
-      resourceSources: { [resourceId('acme/web')]: 'edit' },
-    });
-    const policy = new Map(budgetMissionOf(after).policy.map((p) => [p.risk_id, p]));
-    expect(policy.get(READ)).toEqual({
-      holding_id: expect.any(String) as string,
+    expect(after.accounts).toEqual([
+      { accountId: rig.seeded.github.account.id, labelIds: [github.app, github.web] },
+      { accountId: rig.seeded.supabase.account.id, labelIds: [supabase.staging] },
+    ]);
+    // The rights are the labels' picked now: `infra`'s merge is gone, `web`'s comments come.
+    const lines = new Map(budgetMissionOf(after).policy.map((p) => [p.risk_id, p]));
+    expect(lines.get(READ)).toEqual({
+      holding_id: github.app,
       risk_id: READ,
-      quota: 9,
-      rate_limit: { max: 20, window_seconds: 120 },
+      quota: 5,
+      rate_limit: { max: 50, window_seconds: 60 },
       gate: 'auto',
+      period_seconds: DAY_SECONDS,
     });
-    expect(policy.get(PR)?.gate).toBe('approval');
-    expect(policy.has(MERGE)).toBe(false);
-    expect(policy.get('github.comment-write')?.quota).toBe(3);
-    expect(policy.get(SUPABASE_READ)?.quota).toBe(10);
+    expect(lines.has(MERGE)).toBe(false);
+    expect(lines.get(COMMENT)).toMatchObject({ holding_id: github.web, quota: 3 });
+    expect(lines.get(SUPABASE_READ)).toMatchObject({ holding_id: supabase.staging, quota: 10 });
 
-    // Same keys; what was used stays used (2 of the new 9).
+    // Same keys; what was used stays used (2 of `app`'s 5).
     expect(await rig.root.store.missions.listTokens(mission.id)).toEqual(tokensBefore);
     const next = await seedCall(rig, after, { risks: [READ], args: { n: 3 } });
-    expect(next.result).toMatchObject({ outcome: 'allowed', remaining: { [READ]: 6 } });
+    expect(next.result).toMatchObject({ outcome: 'allowed', remaining: { [READ]: 2 } });
 
     // One audit entry, each section that moved before and after.
     const [entry, ...others] = await audits();
     expect(others).toEqual([]);
-    expect(entry?.before).toMatchObject({
+    expect(entry?.before).toEqual({
       name: 'Ship the billing page',
       expires_at: null,
       accounts: [rig.seeded.github.account.id],
-      resources: [
-        {
-          account_id: rig.seeded.github.account.id,
-          resource_ids: [resourceId('acme/app')],
-        },
-      ],
+      labels: [{ account_id: rig.seeded.github.account.id, label_ids: [github.app, github.infra] }],
     });
     expect(entry?.after).toMatchObject({
       name: 'Ship the billing page, and the invoices',
       expires_at: expiry,
+      accounts: [rig.seeded.github.account.id, rig.seeded.supabase.account.id],
+      labels: [{ account_id: rig.seeded.github.account.id, label_ids: [github.app, github.web] }],
       requests_closed: [],
     });
-    const beforeIds = (entry?.before as { permissions: MissionPolicyEntry[] }).permissions.map(
-      (p) => p.risk_id,
-    );
-    const afterIds = (entry?.after as { permissions: MissionPolicyEntry[] }).permissions.map(
-      (p) => p.risk_id,
-    );
-    expect(beforeIds.sort()).toEqual([MERGE, PR, READ].sort());
-    expect(afterIds.sort()).toEqual(['github.comment-write', PR, READ, SUPABASE_READ].sort());
 
-    // Mission log events: one per risk that moved, and the summary the activity words.
-    const kinds = (await events()).map((e) => [e.kind, e.riskId]);
-    expect(kinds).toEqual(
-      expect.arrayContaining([
-        ['permission-removed', MERGE],
-        ['permission-added', 'github.comment-write'],
-        ['permission-added', SUPABASE_READ],
-        ['limits-changed', READ],
-        ['gate-changed', PR],
-        ['mission-changed', null],
-      ]),
-    );
-    const summary = (await events()).find((e) => e.kind === 'mission-changed');
+    // One summary on the mission log, in the activity's words.
+    const kinds = (await events()).map((e) => e.kind).filter((k) => !k.startsWith('call-'));
+    expect(kinds).toEqual(['mission-changed']);
     const activity = await rig.root.audit.missionLogs.get(rig.seeded.ada, mission.id);
     const worded = activity?.events.find((e) => e.kind === 'mission-changed');
-    expect(summary).toBeDefined();
     expect(worded?.mission_change).toEqual(
       expect.arrayContaining([
         'renamed',
+        `end date set to ${expiry.slice(0, 10)}`,
         '1 account added',
-        // acme/web, and the staging project of the Supabase account added.
-        '2 resources added',
-        '1 resource removed',
-        '2 permissions added',
-        '1 permission removed',
-        `quota of ${READ} 5 → 9`,
-        `rate of ${READ} 50/60s → 20/120s`,
-        `${PR} now asks first`,
+        '1 label added',
+        '1 label removed',
       ]),
     );
   });
 
   it('refuses with the very issue a creation gets, and judges only what moves', async () => {
-    const body = await edited((draft) => {
-      const github = githubLine(draft);
-      return {
-        ...draft,
-        accounts: [
-          {
-            ...github,
-            policy: (github.policy ?? []).map((p) => (p.risk_id === READ ? { ...p, quota: 0 } : p)),
-          },
-        ],
-      };
-    });
+    const body = await edited(picking(['app', 'no-such-label']));
     const result = await service().edit(rig.seeded.ada, mission.id, body);
     expect(result.ok).toBe(false);
     if (result.ok || result.reason !== 'refused') throw new Error(JSON.stringify(result));
     const creation = await service().preview(rig.seeded.ada, body.draft);
-    expect(result.issues).toEqual(creation.issues.filter((i) => i.code === 'invalid-budget'));
-    expect(result.issues.map((i) => i.message)).toEqual([
-      `${READ}: quota must be a whole number of at least 1.`,
-    ]);
+    expect(result.issues).toEqual(creation.issues.filter((i) => i.code === 'unknown-label'));
+    expect(result.issues.map((i) => i.code)).toEqual(['unknown-label']);
     expect(await audits()).toEqual([]);
 
-    // acme/app goes stale at the service: a creation would refuse it, a lowered limit is not.
-    agePastStaleGrace(rig.root.store, rig.seeded.github.account.id); // past the grace of a fresh row
-    await rig.root.store.accounts.syncDiscoveredResources(rig.seeded.github.account.id, [
-      { ref: 'acme/web', displayName: 'acme/web', serviceLabel: null },
-      { ref: 'acme/infra', displayName: 'acme/infra', serviceLabel: null },
-    ]);
-    const lower = await edited((draft) => {
-      const github = githubLine(draft);
-      return {
-        ...draft,
-        accounts: [
-          {
-            ...github,
-            policy: (github.policy ?? []).map((p) => (p.risk_id === READ ? { ...p, quota: 3 } : p)),
-          },
-        ],
-      };
-    });
+    // The GitHub account needs reconnecting: a creation would refuse it, a rename is not.
+    await rig.root.store.accounts.markExpired(rig.seeded.github.account.id);
+    const renamed = await edited((draft) => ({ ...draft, name: 'Renamed while expired' }));
     expect(
-      (await service().preview(rig.seeded.ada, lower.draft)).issues.map((i) => i.code),
-    ).toContain('resource-stale');
-    expect(await service().edit(rig.seeded.ada, mission.id, lower)).toMatchObject({ ok: true });
-    const after = await fresh();
-    // The stale resource stays where it was: it comes back if discovery returns it.
-    expect(after.accounts[0]?.holdings[0]?.resourceIds).toEqual([resourceId('acme/app')]);
-    expect(after.policy.find((p) => p.riskId === READ)?.quota).toBe(3);
+      (await service().preview(rig.seeded.ada, renamed.draft)).issues.map((i) => i.code),
+    ).toContain('account-unavailable');
+    expect(await service().edit(rig.seeded.ada, mission.id, renamed)).toMatchObject({ ok: true });
+    expect((await fresh()).name).toBe('Renamed while expired');
 
-    // Moved to acme/web; adding the stale acme/app back is judged, with the creation's words.
-    const select = (ids: string[]) =>
-      edited((draft) => ({
-        ...draft,
-        accounts: [{ ...githubLine(draft), resources: { scope: 'selected', resource_ids: ids } }],
-      }));
-    expect(
-      await service().edit(rig.seeded.ada, mission.id, await select([resourceId('acme/web')])),
-    ).toMatchObject({ ok: true });
-    const back = await select([resourceId('acme/web'), resourceId('acme/app')]);
-    const staleRefusal = await service().edit(rig.seeded.ada, mission.id, back);
-    const staleCreation = await service().preview(rig.seeded.ada, back.draft);
-    expect(staleRefusal).toMatchObject({ ok: false, reason: 'refused' });
-    expect(
-      staleRefusal.ok === false && staleRefusal.reason === 'refused' ? staleRefusal.issues : [],
-    ).toEqual(staleCreation.issues.filter((i) => i.code === 'resource-stale'));
+    // Picking one more label on it is judged, with the creation's words.
+    const wider = await edited(picking(['app', 'infra', 'web']));
+    const refusal = await service().edit(rig.seeded.ada, mission.id, wider);
+    const widerCreation = await service().preview(rig.seeded.ada, wider.draft);
+    expect(refusal).toMatchObject({ ok: false, reason: 'refused' });
+    expect(refusal.ok === false && refusal.reason === 'refused' ? refusal.issues : []).toEqual(
+      widerCreation.issues.filter((i) => i.code === 'account-unavailable'),
+    );
   });
 
-  it('never moves the period; a stale revision is a conflict and writes nothing', async () => {
+  it('answers `refused`, never a 500, when only the store refuses: an edit and a restore', async () => {
+    const headers = await sessionHeaders(rig.root, rig.seeded.ada);
+    const write = vi.spyOn(rig.root.store.missions, 'edit');
+    write.mockRejectedValueOnce(
+      new LabelNotOfAccountError(rig.seeded.github.account.id, github.web ?? ''),
+    );
+    const body = await edited(picking(['app', 'web']));
+    const answer = await rig.root.missions.handlers.edit(
+      new Request(`https://gateway.example.com/api/missions/${mission.id}/edit`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+      }),
+      mission.id,
+    );
+    expect(answer.status).toBe(422);
+    expect(await answer.json()).toMatchObject({
+      error: 'refused',
+      issues: [{ code: 'unknown-label', account_id: rig.seeded.github.account.id }],
+    });
+
+    expect(await service().edit(rig.seeded.ada, mission.id, body)).toMatchObject({ ok: true });
+    write.mockRejectedValueOnce(new InvariantError('a label picked twice'));
+    expect(await service().restore(rig.seeded.ada, mission.id, 1)).toMatchObject({
+      ok: false,
+      reason: 'refused',
+      issues: [
+        { code: 'store-refused', message: 'The mission was not saved: a label picked twice.' },
+      ],
+    });
+    // Nothing was written by either refusal.
+    expect((await fresh()).accounts[0]?.labelIds).toEqual([github.app, github.web]);
+    expect(await rig.root.store.missionVersions.list(mission.id)).toHaveLength(2);
+  });
+
+  it('refuses a period in the draft, and a stale revision is a conflict that writes nothing', async () => {
     const period = await edited((draft) => ({
       ...draft,
       period: { kind: 'recurring', length_seconds: 3600 },
     }));
-    const refused = await service().edit(rig.seeded.ada, mission.id, period);
-    expect(refused).toMatchObject({
+    expect(await service().edit(rig.seeded.ada, mission.id, period)).toMatchObject({
       ok: false,
-      reason: 'refused',
-      issues: [{ code: 'period-not-editable' }],
+      reason: 'invalid-edit',
     });
 
     const stale = await edited((draft) => ({ ...draft, name: 'First' }));
@@ -344,39 +288,6 @@ describe('editing a mission after issuance', () => {
     expect(await service().edit(rig.seeded.ada, mission.id, same)).toMatchObject({ ok: true });
     expect(await audits()).toEqual([]);
     expect((await fresh()).updatedAt).toBe(mission.updatedAt);
-  });
-
-  it('keeps the trust levels the form recorded, known macro-actions only, and an edit moves them', async () => {
-    const base = githubLine(githubDraft(rig));
-    const recorded = await issueMission(
-      rig,
-      rig.seeded.ada,
-      githubDraft(rig, {
-        accounts: [{ ...base, trust_levels: { read: 'trusting', 'no-such-action': 'autonomous' } }],
-      }),
-    );
-    const stored = await rig.root.store.missions.getById(recorded.id);
-    expect(stored?.accounts[0]?.holdings[0]?.trustLevels).toEqual({ read: 'trusting' });
-
-    const current = await service().editView(rig.seeded.ada, recorded.id);
-    if (!current) throw new Error('no edit view');
-    expect(githubLine(current.draft).trust_levels).toEqual({ read: 'trusting' });
-    const line = githubLine(current.draft);
-    const draft: MissionDraft = {
-      ...current.draft,
-      accounts: [
-        {
-          ...line,
-          trust_levels: { read: 'autonomous' },
-          policy: (line.policy ?? []).map((p) => (p.risk_id === READ ? { ...p, quota: 6 } : p)),
-        },
-      ],
-    };
-    expect(
-      await service().edit(rig.seeded.ada, recorded.id, { draft, revision: current.revision }),
-    ).toMatchObject({ ok: true });
-    const after = await rig.root.store.missions.getById(recorded.id);
-    expect(after?.accounts[0]?.holdings[0]?.trustLevels).toEqual({ read: 'autonomous' });
   });
 
   it('is the creator’s alone; a revoked mission is not edited, an expired one is and comes back', async () => {
@@ -411,8 +322,8 @@ describe('editing a mission after issuance', () => {
     });
   });
 
-  it('closes the claims and approval requests about a removed permission, and only those', async () => {
-    // A claim on READ (quota 5 spent) and an approval request on MERGE.
+  it('closes the claims and approval requests about a label unpicked, and only those', async () => {
+    // A claim on READ (`app`'s quota 5 spent) and an approval request on MERGE (`infra`).
     for (let n = 1; n <= 5; n += 1)
       await seedCall(rig, await fresh(), { risks: [READ], args: { n } });
     const claim = await seedCall(rig, await fresh(), { risks: [READ], args: { n: 6 } });
@@ -422,14 +333,7 @@ describe('editing a mission after issuance', () => {
     const claimId = claim.result.outcome === 'refused' ? claim.result.request_id : null;
     const approvalId = approval.result.outcome === 'refused' ? approval.result.request_id : null;
 
-    const body = await edited((draft) => {
-      const github = githubLine(draft);
-      return {
-        ...draft,
-        accounts: [{ ...github, policy: (github.policy ?? []).filter((p) => p.risk_id !== MERGE) }],
-      };
-    });
-    const result = await service().edit(rig.seeded.ada, mission.id, body);
+    const result = await service().edit(rig.seeded.ada, mission.id, await edited(picking(['app'])));
     expect(result).toMatchObject({ ok: true, requests_closed: [approvalId] });
 
     const requests = await rig.root.store.requests.listForMission(mission.id);
@@ -450,7 +354,7 @@ describe('editing a mission after issuance', () => {
     );
     expect(closed?.details).toMatchObject({ state: 'refused', reason: 'mission-changed' });
 
-    // A call loaded before the edit, touching the removed permission, fails closed.
+    // A call loaded before the edit, touching the right of the label unpicked, fails closed.
     await expect(
       seedCall(rig, mission, { tool: 'github__merge', risks: [MERGE] }),
     ).rejects.toThrow();
@@ -494,8 +398,10 @@ describe('an edited mission at the execution door', () => {
     await rig.close();
   });
 
-  it('reaches an added resource and refuses a removed one from the next call, same token', async () => {
+  it('reaches the resources of a label picked and refuses those of one unpicked from the next call, same token', async () => {
     const issued = await rig.issue({ policy: [line('depot.read', 10)], spaces: ['app-staging'] });
+    // A second label, `mission-2`, holding `scratch` with its own rights.
+    await rig.issue({ policy: [line('depot.read', 9)], spaces: ['scratch'] });
     expect(
       (await rig.call(issued, 'depot__read_item', { space: 'app-staging' })).error,
     ).toBeUndefined();
@@ -504,15 +410,11 @@ describe('an edited mission at the execution door', () => {
     const service = rig.root.missions.service;
     const view = await service.editView(rig.ada, issued.mission.id);
     if (!view) throw new Error('no edit view');
-    const scratch = rig.resources.find((r) => r.ref === 'scratch');
     const [depot] = view.draft.accounts;
-    if (!scratch || !depot) throw new Error('fixture');
+    if (!depot) throw new Error('fixture');
     const result = await service.edit(rig.ada, issued.mission.id, {
       revision: view.revision,
-      draft: {
-        ...view.draft,
-        accounts: [{ ...depot, resources: { scope: 'selected', resource_ids: [scratch.id] } }],
-      },
+      draft: { ...view.draft, accounts: [{ ...depot, labels: ['mission-2'] }] },
     });
     expect(result).toMatchObject({ ok: true });
 
@@ -521,10 +423,9 @@ describe('an edited mission at the execution door', () => {
     ).toBeUndefined();
     const refused = await rig.call(issued, 'depot__read_item', { space: 'app-staging' });
     expect(refused.error).toBeDefined();
-    // The counter carried on: two reads allowed in all, on one mission log.
-    const stored = await rig.root.store.missions.getById(issued.mission.id);
+    // The counters carried on: two reads allowed in all, on one mission log.
     const missionLog = await rig.root.store.missionLogs.getByMission(issued.mission.id);
-    if (!stored || !missionLog) throw new Error('fixture');
+    if (!missionLog) throw new Error('fixture');
     const counters = await rig.root.store.missionLogs.counters(missionLog.id);
     expect(counters.reduce((n, c) => n + c.consumed, 0)).toBe(2);
   });

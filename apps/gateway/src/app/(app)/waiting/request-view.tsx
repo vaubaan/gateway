@@ -1,4 +1,3 @@
-import { PermissionsEditor } from '../missions/[id]/permissions-editor';
 /**
  * One request, as its creator reads it — in the order they need it: who asks
  * and on which mission, exactly what will run (the call, its arguments, the
@@ -53,6 +52,7 @@ import {
   GATE_WORDS,
   keyOf,
   LIMIT_WORDS,
+  MISSION_ACTIONS,
   periodNow,
   perPeriod,
   REQUEST_STATES,
@@ -113,9 +113,6 @@ const PROBLEM_SENTENCES: Readonly<Record<string, string>> = {
   'no-expiry': 'The mission has no end date; there is nothing to extend.',
   'limit-reached':
     'This gateway already holds as many active missions as its ceiling allows: a new end would add one. End another mission first, or ask an administrator to raise the ceiling.',
-  'gate-not-closed': 'This permission already runs freely: calls pass without asking you.',
-  'no-period-end':
-    'The limits of this mission never reset, so there is no “until the reset”. Set the permission to run freely on the mission instead.',
   'request-not-open': 'The request was already answered, or it expired.',
   'unsupported-kind': 'That answer does not apply to this kind of request.',
 };
@@ -325,13 +322,6 @@ function argumentsOf(args: unknown): ArgItem[] {
 function GateNow({ gate }: { gate: ApprovalView['gates'][number] }) {
   if (gate.policy === null) return <span>no longer included in the mission</span>;
   if (gate.policy === 'auto') return <GateMark gate="free">now runs freely</GateMark>;
-  if (gate.open_until) {
-    return (
-      <GateMark gate="free">
-        runs freely until <LocalDate ts={gate.open_until} />
-      </GateMark>
-    );
-  }
   return <GateMark gate="ask" />;
 }
 
@@ -418,23 +408,6 @@ function approvalConsequence(option: ApprovalOption, view: ApprovalView): React.
           {many && ` One yes covers the ${view.gates.length} permissions this call needs.`}
         </>
       );
-    case 'open-gate':
-      return (
-        <>
-          Every call that needs {many ? 'these permissions' : 'this permission'} runs without asking
-          you
-          {view.period.end ? (
-            <>
-              {' '}
-              until <LocalDate ts={view.period.end} />
-            </>
-          ) : (
-            ' until the reset'
-          )}
-          , this one included and whatever its arguments, within the limits. It asks again after
-          that.
-        </>
-      );
     case 'refuse':
       return 'Nothing runs. If the agent retries, it is refused again and asks again.';
   }
@@ -452,15 +425,17 @@ function unavailableWords(
   }
   if (code === 'mission-expired') return 'the mission has ended';
   if (code === 'risk-not-in-policy') return 'the mission no longer includes this permission';
-  if (code === 'gate-not-closed') return 'it already runs freely';
-  if (code === 'no-period-end') return 'the limits of this mission never reset';
   if (code === 'nothing-consumed') return 'nothing was used since the last reset';
   if (code === 'no-expiry') return 'the mission has no end date';
   return fallback;
 }
 
-/** The order the answers are read and offered in: yes, no, then the quieter alternative. */
-const ANSWER_ORDER: readonly ApprovalOption['resolution'][] = ['grant', 'refuse', 'open-gate'];
+/**
+ * The order the answers are read and offered in: approve this call, or refuse. No answer opens
+ * the gate for the period (ADR each-label-carries-its-rights-a-mission-picks-labels): the gate
+ * is the label's, changed by an owner.
+ */
+const ANSWER_ORDER: readonly ApprovalOption['resolution'][] = ['grant', 'refuse'];
 
 function ApprovalAnswers({ view }: { view: ApprovalView }) {
   const { request, mission } = view;
@@ -468,7 +443,7 @@ function ApprovalAnswers({ view }: { view: ApprovalView }) {
     view.options.filter((option) => option.resolution === resolution),
   );
   const variantOf = (resolution: ApprovalOption['resolution']) =>
-    resolution === 'grant' ? 'primary' : resolution === 'refuse' ? 'secondary' : 'ghost';
+    resolution === 'grant' ? 'primary' : 'secondary';
   return (
     <section aria-labelledby="your-answer" className={styles.answer}>
       <h3 id="your-answer" className={styles.answerTitle}>
@@ -502,7 +477,6 @@ function ApprovalAnswers({ view }: { view: ApprovalView }) {
             key={option.resolution}
             method="post"
             action={`/api/requests/${request.id}/decide`}
-            className={option.resolution === 'open-gate' ? styles.alternative : undefined}
             data-testid={`action-${option.resolution}`}
           >
             <input type="hidden" name="resolution" value={option.resolution} />
@@ -526,7 +500,6 @@ function ApprovalOutcome({ view, now }: { view: ApprovalView; now: Date }) {
   const { request, approval } = view;
   if (request.state === 'open') return null;
   const when = request.decided_at ? agoSentence(request.decided_at, now) : '';
-  const resolution = request.decision?.resolution;
   return (
     <p className={styles.outcome} data-testid="approval-outcome">
       {request.state === 'expired' && (
@@ -536,12 +509,7 @@ function ApprovalOutcome({ view, now }: { view: ApprovalView; now: Date }) {
         </>
       )}
       {request.state === 'refused' && <>You refused {when}. Nothing ran.</>}
-      {request.state === 'granted' && resolution === 'open-gate' && (
-        <>
-          {ANSWERS['open-gate'].done} {when}: calls that need it pass without asking.
-        </>
-      )}
-      {request.state === 'granted' && resolution !== 'open-gate' && (
+      {request.state === 'granted' && (
         <>
           {ANSWERS.grant.done} {when}.{' '}
           {approval?.state === 'consumed' && approval.consumed_at && (
@@ -1021,13 +989,10 @@ export function RequestView(props: RequestViewProps) {
         <p>
           This request asks to change the mission for every key. It does not run the refused call.
         </p>
-        {view.editor && (
-          <PermissionsEditor
-            data={view.editor}
-            requestId={view.request.id}
-            requested={view.request.risks.map((r) => r.risk_id)}
-          />
-        )}
+        <p data-testid="permission-note">
+          {view.note}{' '}
+          <Link href={`${missionPath(view.mission.id)}/edit`}>{MISSION_ACTIONS.editMission}</Link>
+        </p>
         {view.request.state === 'open' && (
           <form method="post" action={`/api/requests/${view.request.id}/decide`}>
             <input type="hidden" name="resolution" value="refuse" />

@@ -6,32 +6,21 @@
  *     stale flag, keeps owner edits, merges service facts, touches no other row;
  *   - `syncDiscoveredResources` does not mark stale a row first seen less than
  *     `FRESH_RESOURCE_STALE_GRACE_MS` ago;
- *   - `MissionsRepo.addResources` adds to an explicit selection with its source, turns
- *     an empty `all` into `selected`, writes nothing under `account`, and records a
- *     `resources-created` event in the mission log;
- *   - `MissionsRepo.edit` stores the resource rows it adds with source `edit`
- *     (ADR mission-editable-after-issuance) and leaves the kept rows' source alone.
+ *
+ * A mission no longer lists resources: a created resource is reached when the account's
+ * rules put it in a label the mission picks (ADR
+ * each-label-carries-its-rights-a-mission-picks-labels), proven by `label-holdings.test.ts`
+ * and the execution suites.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   FRESH_RESOURCE_STALE_GRACE_MS,
-  InvariantError,
   NotFoundError,
-  type MissionPolicyLineInput,
   type Store,
 } from '../../../src/server/store/index.ts';
-import {
-  firstSetOf,
-  flatAccounts,
-  openTestStore,
-  type TestStore,
-} from '../../support/store/testing.ts';
-
-const POLICY: MissionPolicyLineInput[] = [
-  { riskId: 'github.code-read', quota: 100, rateLimit: 30, rateWindowSeconds: 60, gate: 'auto' },
-];
+import { openTestStore, type TestStore } from '../../support/store/testing.ts';
 const MINUTE = 60_000;
 
 describe('created resources in the store', () => {
@@ -39,7 +28,6 @@ describe('created resources in the store', () => {
   let store: Store;
   let creator: string;
   let account: string;
-  let other: string;
 
   beforeEach(async () => {
     t = openTestStore();
@@ -55,7 +43,6 @@ describe('created resources in the store', () => {
         credential: null,
       });
     account = (await create('github')).id;
-    other = (await create('supabase')).id;
     await store.accounts.syncDiscoveredResources(account, [
       { ref: 'acme/a', displayName: 'A', metadata: { kept: 1, replaced: 'old' } },
       { ref: 'acme/b', displayName: 'B' },
@@ -148,206 +135,6 @@ describe('created resources in the store', () => {
       t.clock.advance(MINUTE);
       await store.accounts.syncDiscoveredResources(account, [{ ref: 'acme/b', displayName: 'B' }]);
       expect((await row('acme/a'))?.staleSince).toBeNull();
-    });
-  });
-
-  describe('MissionsRepo.addResources', () => {
-    const mission = (ids: string[] = []) =>
-      store.missions.create({
-        name: 'm',
-        creatorUserId: creator,
-        periodSeconds: 86_400,
-        accounts: [{ accountId: account, resourceIds: ids }],
-        policy: POLICY,
-      });
-    const created = async () =>
-      (
-        await store.accounts.upsertDiscoveredResources(account, [
-          { ref: 'acme/new', displayName: 'New' },
-        ])
-      )[0]!;
-
-    it('adds to a list with source `created`, read back on the mission', async () => {
-      const a = (await row('acme/a'))!;
-      const m = await mission([a.id]);
-      const fresh = await created();
-      const result = await store.missions.addResources(m.id, account, [fresh.id], 'created');
-      expect(result).toEqual({
-        placed: [{ resourceId: fresh.id, holdingId: firstSetOf(m) }],
-        added: [fresh.id],
-      });
-      const stored = await store.missions.getById(m.id);
-      expect(flatAccounts(stored!)[0]).toEqual({
-        accountId: account,
-        resourceIds: [a.id, fresh.id].sort(),
-        resourceSources: { [fresh.id]: 'created' },
-      });
-      // Again: nothing repeated, the source kept.
-      expect(await store.missions.addResources(m.id, account, [fresh.id], 'edit')).toEqual({
-        placed: [{ resourceId: fresh.id, holdingId: firstSetOf(m) }],
-        added: [],
-      });
-      expect(flatAccounts((await store.missions.getById(m.id))!)[0]?.resourceSources).toEqual({
-        [fresh.id]: 'created',
-      });
-    });
-
-    describe('with several holdings (risk model §4.7)', () => {
-      /** Holding 1 names acme/a, holding 2 acme/b, holding 3 nothing yet. */
-      const threeHoldings = async () => {
-        const a = (await row('acme/a'))!;
-        const b = (await row('acme/b'))!;
-        const holding = (resourceIds: string[]) => ({ resourceIds, policy: POLICY });
-        return store.missions.create({
-          name: 'm',
-          creatorUserId: creator,
-          periodSeconds: 86_400,
-          accounts: [
-            {
-              accountId: account,
-              holdings: [holding([a.id]), holding([b.id]), holding([])],
-            },
-          ],
-        });
-      };
-      const holdingIds = (m: { accounts: readonly { holdings: readonly { id: string }[] }[] }) =>
-        m.accounts[0]!.holdings.map((x) => x.id);
-      const fresh = async (ref: string) =>
-        (await store.accounts.upsertDiscoveredResources(account, [{ ref, displayName: ref }]))[0]!;
-      const placedIn = (result: { placed: readonly { holdingId: string }[] }) =>
-        result.placed[0]?.holdingId;
-
-      it('a created resource joins the one holding the call was judged against', async () => {
-        const m = await threeHoldings();
-        const [, second] = holdingIds(m);
-        const r = await fresh('acme/p1');
-        expect(
-          placedIn(
-            await store.missions.addResources(m.id, account, [r.id], 'created', undefined, [
-              second!,
-            ]),
-          ),
-        ).toBe(second);
-      });
-
-      it('a created resource joins the first judged holding by position, never another holding', async () => {
-        const m = await threeHoldings();
-        const [first, second, third] = holdingIds(m);
-        const p1 = await fresh('acme/p1');
-        expect(
-          placedIn(
-            await store.missions.addResources(m.id, account, [p1.id], 'created', undefined, [
-              third!,
-              second!,
-            ]),
-          ),
-        ).toBe(second);
-        const p2 = await fresh('acme/p2');
-        expect(
-          placedIn(
-            await store.missions.addResources(m.id, account, [p2.id], 'created', undefined, [
-              third!,
-              'gone-holding',
-            ]),
-          ),
-        ).toBe(third);
-        expect(first).toBeDefined();
-      });
-    });
-
-    it('records `resources-created` in the mission log', async () => {
-      const m = await mission([]);
-      const missionLog = await store.missionLogs.getOrCreate(m.id);
-      const fresh = await created();
-      await store.missions.addResources(m.id, account, [fresh.id], 'created', {
-        tool: 'github__create_repo',
-        actorUserId: creator,
-      });
-      const events = await store.missionLogs.listEvents(missionLog.id);
-      expect(events.map((e) => [e.kind, e.actorUserId, e.details])).toEqual([
-        [
-          'resources-created',
-          creator,
-          { tool: 'github__create_repo', account_id: account, refs: ['acme/new'] },
-        ],
-      ]);
-    });
-
-    it('refuses a resource of another account and an account the mission does not carry', async () => {
-      const m = await mission();
-      const [foreign] = await store.accounts.upsertDiscoveredResources(other, [
-        { ref: 'proj', displayName: 'proj' },
-      ]);
-      await expect(
-        store.missions.addResources(m.id, account, [foreign!.id], 'created'),
-      ).rejects.toBeInstanceOf(InvariantError);
-      await expect(
-        store.missions.addResources(m.id, other, [foreign!.id], 'created'),
-      ).rejects.toBeInstanceOf(NotFoundError);
-      // Nothing written by the refused call.
-      expect(flatAccounts((await store.missions.getById(m.id))!)[0]).toMatchObject({
-        resourceIds: [],
-      });
-    });
-
-    it('the source column refuses a value outside its set', async () => {
-      const m = await mission();
-      const b = (await row('acme/b'))!;
-      const insert = (source: string) =>
-        store.db
-          .prepare(
-            'INSERT INTO mission_resources (mission_id, account_id, resource_id, holding_id, source) VALUES (?, ?, ?, ?, ?)',
-          )
-          .run(m.id, account, b.id, firstSetOf(m), source);
-      expect(() => insert('other')).toThrow(/CHECK/);
-      expect(() => insert('future')).toThrow(/CHECK/); // gone with migration 0048
-      expect(() => insert('edit')).not.toThrow();
-    });
-
-    it('a resource the creator adds by an edit is stored with source `edit`; kept rows keep theirs', async () => {
-      const a = (await row('acme/a'))!;
-      const b = (await row('acme/b'))!;
-      const m = await mission([a.id]);
-      const fresh = await created();
-      await store.missions.addResources(m.id, account, [fresh.id], 'created');
-      const edited = await store.missions.edit(m.id, {
-        actorUserId: creator,
-        unchanged: () => true,
-        name: m.name,
-        expiresAt: null,
-        accounts: [
-          {
-            accountId: account,
-            resourceIds: [a.id, b.id, fresh.id],
-          },
-          { accountId: other, resourceIds: [] },
-        ],
-        policy: POLICY,
-        summary: (closed) => ({
-          kind: 'mission-changed',
-          details: {
-            name_changed: false,
-            expiry_changed: false,
-            accounts_added: 1,
-            accounts_removed: 0,
-            resources_added: 1,
-            resources_removed: 0,
-            scopes_changed: 0,
-            permissions_added: [],
-            permissions_removed: [],
-            limits: [],
-            gates: [],
-            requests_closed: closed,
-          },
-        }),
-      });
-      expect(edited).not.toBeNull();
-      const stored = await store.missions.getById(m.id);
-      expect(flatAccounts(stored!).find((c) => c.accountId === account)).toEqual({
-        accountId: account,
-        resourceIds: [a.id, b.id, fresh.id].sort(),
-        resourceSources: { [b.id]: 'edit', [fresh.id]: 'created' },
-      });
     });
   });
 });

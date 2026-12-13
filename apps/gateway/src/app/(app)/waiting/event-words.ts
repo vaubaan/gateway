@@ -157,7 +157,7 @@ function worded(parsed: MissionLogEventDetails): EventWords {
       return {
         ...PLAIN,
         tone: 'neutral',
-        text: 'Reached a resource it created with',
+        text: 'Created a resource with',
         tool: parsed.details.tool || null,
       };
     case 'permission-added':

@@ -5,7 +5,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { SetCatalogIndex } from '../../../src/server/store/catalog-index.ts';
+import { SetCatalogIndex, type CatalogIndex } from '../../../src/server/store/catalog-index.ts';
 import { ManualClock } from '../../../src/server/store/clock.ts';
 import type { EncryptedBlob, Encryptor } from '../../../src/server/store/encryptor.ts';
 import { InvariantError } from '../../../src/server/store/errors.ts';
@@ -15,7 +15,6 @@ import type {
   GroupRecord,
   MissionPolicyEntry,
   MissionRecord,
-  MissionHoldingRecord,
   RequestRecord,
   RiskId,
 } from '../../../src/server/store/types.ts';
@@ -66,6 +65,8 @@ export const TEST_RISK_IDS: readonly RiskId[] = [
 
 export interface TestStoreOptions {
   readonly riskIds?: readonly RiskId[];
+  /** In place of the index over `riskIds`: one that also knows rate ceilings. */
+  readonly catalog?: CatalogIndex;
   readonly clock?: ManualClock;
   readonly encryptor?: StubEncryptor;
 }
@@ -81,7 +82,7 @@ export function openTestStore(options: TestStoreOptions = {}): TestStore {
   const encryptor = options.encryptor ?? new StubEncryptor();
   const store = openMemoryStore({
     encryptor,
-    catalog: new SetCatalogIndex(options.riskIds ?? TEST_RISK_IDS),
+    catalog: options.catalog ?? new SetCatalogIndex(options.riskIds ?? TEST_RISK_IDS),
     clock,
   });
   return { store, clock, encryptor };
@@ -203,53 +204,20 @@ export async function heldArguments(
   return store.requests.getArguments({ missionId: request.missionId, requestId });
 }
 
-/**
- * An account of a mission with one holding, flat; `label` only when it holds one, so that
- * a test about something else compares lists.
- */
-export interface FlatSelection {
-  readonly accountId: string;
-  readonly resourceIds: readonly string[];
-  readonly label?: string;
-  readonly resourceSources?: MissionHoldingRecord['resourceSources'];
-  readonly trustLevels?: MissionHoldingRecord['trustLevels'];
-}
-
-/**
- * The accounts of a mission whose accounts have one holding each, read flat
- * (risk model §4.7): what a test about something else than sets compares. An account
- * with several sets is a test error.
- */
-export function flatAccounts(mission: Pick<MissionRecord, 'accounts'>): FlatSelection[] {
-  return mission.accounts.map((c) => {
-    const [only, ...more] = c.holdings;
-    if (!only || more.length > 0) {
-      throw new Error(`account ${c.accountId} has ${c.holdings.length} holdings`);
-    }
-    return {
-      accountId: c.accountId,
-      resourceIds: only.resourceIds,
-      ...(only.label !== null ? { label: only.label } : {}),
-      ...(only.resourceSources ? { resourceSources: only.resourceSources } : {}),
-      ...(only.trustLevels ? { trustLevels: only.trustLevels } : {}),
-    };
-  });
-}
-
-/** The policy of a mission without the set of each line: what a one-set test compares. */
-export function flatPolicy(
-  mission: Pick<MissionRecord, 'policy'>,
+/** The lines of a mission without the label of each: what a one-label test compares. */
+export function flatLines(
+  mission: Pick<MissionRecord, 'lines'>,
 ): Omit<MissionPolicyEntry, 'holdingId'>[] {
-  return mission.policy.map(({ holdingId: _set, ...line }) => line);
+  return mission.lines.map(({ holdingId: _label, ...line }) => line);
 }
 
-/** The one holding of a mission's account (the first when it has several). */
-export function firstSetOf(mission: Pick<MissionRecord, 'accounts'>, accountId?: string): string {
+/** The first label a mission picks on an account (the first account when none is named). */
+export function firstLabelOf(mission: Pick<MissionRecord, 'accounts'>, accountId?: string): string {
   const c =
     accountId === undefined
       ? mission.accounts[0]
       : mission.accounts.find((x) => x.accountId === accountId);
-  const id = c?.holdings[0]?.id;
-  if (!id) throw new Error('the mission has no holding there');
+  const id = c?.labelIds[0];
+  if (!id) throw new Error('the mission picks no label there');
   return id;
 }

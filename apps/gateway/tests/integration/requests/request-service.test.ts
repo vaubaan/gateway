@@ -222,7 +222,8 @@ describe('RequestService', () => {
         name: 'm',
         state: 'active',
         expires_at: null,
-        period_seconds: DAY_SECONDS,
+        // A mission has no period of its own: the right's is `view.period` below.
+        period_seconds: null,
       });
       // Who asked is read from the refused call of the mission log: its label, its tool.
       expect(view.asker).toEqual({
@@ -466,7 +467,7 @@ describe('RequestService', () => {
       expect((await call([WRITE])).outcome).toBe('allowed');
       const again = refused(await call([WRITE]));
       expect(again.request_id).not.toBe(id);
-      expect((await f.store.missions.getById(f.mission.id))?.policy).toContainEqual(
+      expect((await f.store.missions.getById(f.mission.id))?.lines).toContainEqual(
         expect.objectContaining({ riskId: WRITE, quota: 1 }),
       );
 

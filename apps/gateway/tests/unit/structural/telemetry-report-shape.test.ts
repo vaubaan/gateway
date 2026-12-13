@@ -275,6 +275,8 @@ describe(
           line('depot.profile', 100_000, { rate_limit: { max: 100_000, window_seconds: 60 } }),
         ],
         spaces: ['scratch', 'app-staging', 'app-prod'],
+        // `depot__whoami` names no space: it goes to the built-in "account", with the same rights.
+        accountWide: true,
       });
 
       // Three holders on the one mission: its creator, a member and a named token. Each

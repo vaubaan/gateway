@@ -31,7 +31,10 @@
  *     (`DEVELOPER_TRUST_LEVELS`), for a user of their own, and its token), `share-scenario` (an owner with a
  *     GitHub account of their own, a beneficiary and the operator, for
  *     the share spec), `labels-scenario` (the labels spec's owner and her GitHub
- *     account), `upstream` (what the mocked service
+ *     account), `github-account` (a GitHub account of Ada's on the mocked repository,
+ *     no label yet), `account-labels` (what an owner sets on an account's labels until
+ *     the account screen edits rights, Lot 6), `permission-scenario` (an account of Ada's
+ *     and a small mission on it, for the permission-request spec), `upstream` (what the mocked service
  *     received), `seed-day` — a fixture written below the door: a
  *     day of calls recorded through `root.budget` and the audit writer, with
  *     gated and exhausted risks, for the audit pages — and `long-data`, the
@@ -56,13 +59,20 @@ import { VERCEL_API_BASE } from '@vaubaan/plugin-vercel';
 import { SUPABASE_API_BASE } from '@vaubaan/plugin-supabase';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 
+import type { MacroActionTrustLevels } from '../../src/lib/missions/macro-actions';
 import { getRoot, type GatewayRoot } from '../../src/server/compose/root';
 import { serializeSecret } from '../../src/server/accounts';
 import type { AccountRecord } from '../../src/server/store/types';
 import { createGithubAccount } from '../support/accounts/github';
 import { seedAccount } from '../support/missions/testing';
+import { heldBy, rightsAtTrustLevels, sortAccount } from '../support/store/labels';
 import type { UserRecord } from '../../src/server/store/types';
-import { seedDayOfWork, seedLongData, type AuditRig } from '../integration/audit/support';
+import {
+  seedDayOfWork,
+  seedLongData,
+  sortGithub,
+  type AuditRig,
+} from '../integration/audit/support';
 import { FakeGithub, routeFetch } from '../integration/auth/fake-github';
 import { FakeGithubHost } from '../integration/git/fake-github-host';
 import { FakeIdp } from '../integration/auth/fake-idp';
@@ -321,44 +331,54 @@ async function seedGithub(
   });
 }
 
-/** The risk a small mission spends (`issueSmallMission`), and its quota. */
 /** The risk the executor of "exhaust and claim" spends, and its quota. */
 const SMALL_RISK = 'github.read-code';
 const SMALL_QUOTA = 2;
+/** The label of the small missions: every branch, and the calls naming none. */
+const SMALL_LABEL = 'small';
+/** The accounts already sorted for small missions: each mission picks the same label. */
+const sortedForSmall = new Set<string>();
 
-/** A mission of `creator` on their GitHub account with a two-action quota, and its token. */
+/**
+ * A mission of `creator` on their GitHub account picking the label `small` (two reads a day,
+ * ten metadata reads), and its token. The label is written once per account (ADR
+ * each-label-carries-its-rights-a-mission-picks-labels); each mission counts on its own.
+ */
 async function issueSmallMission(
   root: GatewayRoot,
   creator: UserRecord,
   githubAccountId: string,
   name: string,
 ): Promise<{ mission_id: string; token: string }> {
+  if (!sortedForSmall.has(githubAccountId)) {
+    const rights = {
+      [SMALL_RISK]: { quota: SMALL_QUOTA, rateLimit: 60, rateWindowSeconds: 60 },
+      'github.read-meta': { quota: 10, rateLimit: 60, rateWindowSeconds: 60 },
+    };
+    sortAccount(root.store, githubAccountId, {
+      labels: { [SMALL_LABEL]: { when: ['name *'], rights } },
+      account: rights,
+    });
+    sortedForSmall.add(githubAccountId);
+  }
   const issued = await root.missions.service.issue(creator, {
     name,
-    accounts: [
-      {
-        account_id: githubAccountId,
-        policy: [
-          {
-            risk_id: SMALL_RISK,
-            quota: SMALL_QUOTA,
-            rate_limit: { max: 60, window_seconds: 60 },
-            gate: 'auto',
-          },
-          {
-            risk_id: 'github.read-meta',
-            quota: 10,
-            rate_limit: { max: 60, window_seconds: 60 },
-            gate: 'auto',
-          },
-        ],
-      },
-    ],
-    period: { kind: 'recurring', length_seconds: 86_400 },
+    accounts: [{ account_id: githubAccountId, labels: [SMALL_LABEL, '*account'] }],
     expires_at: null,
   });
   if (!issued.ok) throw new Error(`mission "${name}" was not issued`);
   return { mission_id: issued.mission.id, token: issued.token.secret };
+}
+
+/** The body of `/account-labels`: each label's rules and macro-action levels. */
+interface AccountLabelsBody {
+  readonly account_id: string;
+  readonly labels?: Readonly<
+    Record<string, { readonly when: readonly string[]; readonly levels: MacroActionTrustLevels }>
+  >;
+  readonly account?: MacroActionTrustLevels;
+  /** A quota set by hand on a right, on every label of the call and on "account". */
+  readonly quotas?: Readonly<Record<string, number>>;
 }
 
 /**
@@ -372,6 +392,25 @@ const DEVELOPER_TRUST_LEVELS = {
   propose: 'trusting',
   administer: 'careful',
 } as const;
+
+/**
+ * Sorts a GitHub account into the label `develop`, every branch now and later, with the
+ * rights the plugin's macro-actions give at `DEVELOPER_TRUST_LEVELS`, the same on "account";
+ * returns the draft account picking both.
+ */
+function developerLabels(
+  root: GatewayRoot,
+  accountId: string,
+): { account_id: string; labels: string[] } {
+  const github = root.registry.get('github');
+  if (!github) throw new Error('the github plugin is not registered');
+  const rights = rightsAtTrustLevels(github.plugin.catalog, DEVELOPER_TRUST_LEVELS);
+  sortAccount(root.store, accountId, {
+    labels: { develop: { when: ['name *'], rights } },
+    account: rights,
+  });
+  return { account_id: accountId, labels: ['develop', '*account'] };
+}
 
 /**
  * A mission of the approver on a GitHub account of their own, composed from
@@ -392,8 +431,7 @@ async function issueDeveloperMission(
   const account = await seedGithub(root, user.id, 'hedy-org');
   const issued = await root.missions.service.issue(user, {
     name,
-    accounts: [{ account_id: account.id, trust_levels: DEVELOPER_TRUST_LEVELS }],
-    period: { kind: 'recurring', length_seconds: 86_400 },
+    accounts: [developerLabels(root, account.id)],
     expires_at: null,
   });
   if (!issued.ok)
@@ -421,18 +459,11 @@ async function issueGitMission(
     token: E2E_GIT.token,
     repository: E2E_GIT.repository,
   });
-  // Every branch, now and later: the spec pushes a branch discovery has not listed.
-  const label = await root.store.labels.createUserLabel({
-    accountId: account.id,
-    level: 'branch',
-    name: 'every-branch',
-    pattern: { glob: '*', on: 'name' },
-    itemIds: [],
-  });
+  // Every branch, now and later (the label's rule): the spec pushes a branch discovery has
+  // not listed.
   const issued = await root.missions.service.issue(user, {
     name,
-    accounts: [{ account_id: account.id, label: label.name, trust_levels: DEVELOPER_TRUST_LEVELS }],
-    period: { kind: 'recurring', length_seconds: 86_400 },
+    accounts: [developerLabels(root, account.id)],
     expires_at: null,
   });
   if (!issued.ok) throw new Error(`mission "${name}" was not issued`);
@@ -693,6 +724,44 @@ async function main(): Promise<void> {
         });
         return;
       }
+      if (url.pathname === `${CONTROL_PREFIX}/github-account` && req.method === 'POST') {
+        // A GitHub account of Ada's own on the mocked repository (its three branches), for a
+        // spec that sorts it into labels of its own without touching the shared acme-org.
+        const { name } = JSON.parse(await readBody(req)) as { name: string };
+        const account = await seedGithub(root, seeded.ada.id, name);
+        sendJson(res, 200, { account_id: account.id });
+        return;
+      }
+      if (url.pathname === `${CONTROL_PREFIX}/account-labels` && req.method === 'POST') {
+        // What an owner sets on an account's labels until the account screen edits rights and
+        // offers presets (Lot 6): its labels, their rules, and the rights the plugin's
+        // macro-actions give at these levels; `account`: the built-in label's.
+        const body = JSON.parse(await readBody(req)) as AccountLabelsBody;
+        const account = await root.store.accounts.getById(body.account_id);
+        if (!account) throw new Error(`no account ${body.account_id}`);
+        const plugin = root.registry.get(account.service);
+        if (!plugin) throw new Error(`the ${account.service} plugin is not registered`);
+        const rightsAt = (levels: MacroActionTrustLevels) => {
+          const rights = rightsAtTrustLevels(plugin.plugin.catalog, levels);
+          for (const [risk, quota] of Object.entries(body.quotas ?? {})) {
+            const right = rights[risk];
+            if (right === undefined) continue;
+            rights[risk] = typeof right === 'string' ? { gate: right, quota } : { ...right, quota };
+          }
+          return rights;
+        };
+        sortAccount(root.store, account.id, {
+          labels: Object.fromEntries(
+            Object.entries(body.labels ?? {}).map(([name, label]) => [
+              name,
+              { when: label.when, rights: rightsAt(label.levels) },
+            ]),
+          ),
+          ...(body.account ? { account: rightsAt(body.account) } : {}),
+        });
+        sendJson(res, 200, { ok: true });
+        return;
+      }
       if (url.pathname === `${CONTROL_PREFIX}/small-mission` && req.method === 'POST') {
         const { name } = JSON.parse(await readBody(req)) as { name: string };
         sendJson(
@@ -736,6 +805,16 @@ async function main(): Promise<void> {
         sendJson(res, 200, { account_id: account.id });
         return;
       }
+      if (url.pathname === `${CONTROL_PREFIX}/permission-scenario` && req.method === 'POST') {
+        // The permission spec's own GitHub account of Ada's (the mocked GitHub's token), and a
+        // small mission on it: what the spec's owner then sets on its labels touches no
+        // account another spec reads.
+        const { name } = JSON.parse(await readBody(req)) as { name: string };
+        const account = await seedGithub(root, seeded.ada.id, name);
+        const mission = await issueSmallMission(root, seeded.ada, account.id, name);
+        sendJson(res, 200, { account_id: account.id, ...mission });
+        return;
+      }
       if (url.pathname === `${CONTROL_PREFIX}/labels-scenario` && req.method === 'POST') {
         // The labels spec's owner, known as after a first sign-in, with a GitHub account of
         // her own on the mocked GitHub's repositories.
@@ -768,24 +847,21 @@ async function main(): Promise<void> {
           displayName: `${name} Supabase`,
           resources: [{ ref: MOCK_SUPABASE_PROJECT, displayName: 'app', env: null }],
         });
+        const githubPlugin = root.registry.get('github');
+        if (!githubPlugin) throw new Error('the github plugin is not registered');
         const issued = await root.missions.service.issue(owner, {
           name: `Both accounts of ${name}`,
           accounts: [
-            { account_id: github.id, trust_levels: { read: 'careful' } },
-            {
-              account_id: supabase.id,
-              resources: { scope: 'all' },
-              policy: [
-                {
-                  risk_id: 'supabase.read-data',
-                  quota: 10,
-                  rate_limit: { max: 5, window_seconds: 60 },
-                  gate: 'auto',
-                },
-              ],
-            },
+            heldBy(
+              root.store,
+              github.id,
+              'all',
+              rightsAtTrustLevels(githubPlugin.plugin.catalog, { read: 'careful' }),
+            ),
+            heldBy(root.store, supabase.id, 'all', {
+              'supabase.read-data': { quota: 10, rateLimit: 5, rateWindowSeconds: 60 },
+            }),
           ],
-          period: { kind: 'recurring', length_seconds: 86_400 },
           expires_at: null,
         });
         if (!issued.ok) throw new Error(`partial-loss mission refused: ${JSON.stringify(issued)}`);
@@ -859,6 +935,8 @@ async function main(): Promise<void> {
           seeded: { ...seeded, ada: user, github: account },
           budget: root.budget,
         };
+        // The account sorted as the audit suites sort theirs: the label the day's mission picks.
+        sortGithub(root, rig.seeded);
         sendJson(res, 200, await seedDayOfWork(rig));
         return;
       }
@@ -887,6 +965,7 @@ async function main(): Promise<void> {
           seeded: { ...seeded, ada: user, github: account },
           budget: root.budget,
         };
+        sortGithub(root, rig.seeded);
         longData = { ...(await seedLongData(rig, LONG_DATA)), account_id: account.account.id };
         sendJson(res, 200, longData);
         return;

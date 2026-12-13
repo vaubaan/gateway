@@ -7,90 +7,16 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 export const KEY = /vbn_live_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}/;
 
-/** A trust level as the interface names it. */
-export type TrustLevel = 'Careful' | 'Trusting' | 'Autonomous';
-
 function escaped(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** What step 2 of "+ Add an account" picks: a label now and later, and items by name. */
+/**
+ * What a card keeps ticked, by the words of the labels as the card shows them (`staging`,
+ * `account` for the built-in one). Absent: every label stays ticked, as a new card starts.
+ */
 export interface CardPick {
-  /** The label to hold now and later ("Every staging repository, now and later"), by its word. */
-  readonly label?: string;
-  /**
-   * Exactly these items (refs) are ticked by name; absent, every listed one that can be,
-   * unless a label is picked.
-   */
-  readonly resources?: readonly string[];
-  /**
-   * Keep the unlabelled items a new card ticks in advance, on every service that offers them
-   * ("Every unlabelled branch, now and later"); absent, they are unticked unless `label` picks
-   * them.
-   */
-  readonly unlabelled?: boolean;
-}
-
-/** The choice of the unlabelled items, "Every branch" while the account has no label. */
-export const UNLABELLED_CHOICE = /^Every (unlabelled )?\S+, now and later/;
-
-/** Step 2 of "+ Add an account" (or "Change"): picks a label and items, then adds or applies. */
-export async function pickResources(page: Page, pick: CardPick, done: string): Promise<void> {
-  const step = page.getByTestId('resource-picker');
-  await expect(step).toBeVisible();
-  // By its test id: its words ("Every <item>", "Every unlabelled <item>") vary by service.
-  const unlabelled = step.getByTestId('pick-unlabelled');
-  if (!pick.unlabelled && !pick.label && (await unlabelled.count()) > 0) {
-    if (await unlabelled.isChecked()) await unlabelled.uncheck();
-  }
-  if (pick.label) {
-    await step
-      .getByRole('checkbox', {
-        name: new RegExp(`^Every ${escaped(pick.label)} .*, now and later`),
-      })
-      .check();
-  }
-  const wanted = pick.resources ?? (pick.label ? [] : null);
-  const boxes = step.getByTestId('pick-items').locator('input[data-ref]');
-  for (const box of await boxes.all()) {
-    if (!(await box.isEnabled())) continue;
-    const ref = (await box.getAttribute('data-ref')) ?? '';
-    const on = wanted === null ? await box.isVisible() : wanted.includes(ref);
-    if (on && !(await box.isChecked())) await box.check();
-    if (!on && (await box.isChecked())) await box.uncheck();
-  }
-  await step.getByRole('button', { name: done, exact: true }).click();
-  await expect(step).toBeHidden();
-}
-
-/**
- * "+ Add an account": the account (`GitHub · acme-org`), then what its card holds. Without
- * a pick, every listed item is ticked by name.
- */
-export async function addAccount(page: Page, account: string, pick: CardPick = {}): Promise<void> {
-  await page.getByTestId('add-account').click();
-  await page
-    .getByTestId('account-picker')
-    .getByRole('button', { name: new RegExp(`^${escaped(account)}`) })
-    .click();
-  await pickResources(page, pick, 'Add card');
-}
-
-/**
- * Adds a card for an account and ticks macro-actions at a trust level, by their labels:
- * `{ Read: 'Trusting', Propose: 'Careful' }`. `card` names the card as its controls do:
- * the account, and the word of the label it holds (or its items' service label) in brackets.
- */
-export async function includeWithTrustLevels(
-  page: Page,
-  account: string,
-  trustLevels: Readonly<Record<string, TrustLevel>>,
-  pick: CardPick = {},
-  card: string = account,
-): Promise<void> {
-  await addAccount(page, account, pick);
-  for (const [action, trustLevel] of Object.entries(trustLevels))
-    await pickTrustLevel(page, card, action, trustLevel);
+  readonly labels?: readonly string[];
 }
 
 /** One card of the screen or of the mission page, by the name its controls carry. */
@@ -98,55 +24,47 @@ export function cardOf(page: Page, card: string): Locator {
   return page.getByRole('region', { name: card, exact: true });
 }
 
-/** The radio of one segment of a macro-action's trust control on a card. */
-export function trustLevelChoice(
-  page: Page,
-  card: string,
-  action: string,
-  trustLevel: TrustLevel | 'Custom',
-): Locator {
-  return page
-    .getByRole('group', { name: `Trust level of ${action} on ${card}`, exact: true })
-    .getByRole('radio', { name: trustLevel, exact: true });
-}
-
-/** Ticks a macro-action at a trust level (or moves it there). */
-export async function pickTrustLevel(
-  page: Page,
-  card: string,
-  action: string,
-  trustLevel: TrustLevel,
-): Promise<void> {
-  await trustLevelChoice(page, card, action, trustLevel).check();
-}
-
-/** "Custom" on a macro-action: the modal of its permissions, one by one. */
-export async function openCustom(page: Page, card: string, action: string): Promise<Locator> {
-  await trustLevelChoice(page, card, action, 'Custom').click();
-  const modal = page.getByTestId('custom-modal');
-  await expect(modal).toBeVisible();
-  return modal;
+/** The tick of one label on a card (`Label <word> of <card>`). */
+export function labelTick(page: Page, card: string, word: string): Locator {
+  return cardOf(page, card).getByRole('checkbox', {
+    name: `Label ${word} of ${card}`,
+    exact: true,
+  });
 }
 
 /**
- * Custom on a macro-action, then exactly these of its permissions run freely, the
- * others left out, and Apply.
+ * Keeps ticked on a card exactly the labels `pick` names (every label when it names none).
+ * A label's rights are its owners': a card only picks.
  */
-export async function allowOnly(
-  page: Page,
-  card: string,
-  action: string,
-  riskIds: readonly string[],
-): Promise<void> {
-  const modal = await openCustom(page, card, action);
-  for (const riskId of riskIds) {
-    await modal
-      .getByRole('group', { name: `Behaviour of ${riskId}`, exact: true })
-      .getByRole('radio', { name: 'Runs freely' })
-      .check();
+export async function pickLabels(page: Page, card: string, pick: CardPick = {}): Promise<void> {
+  const ticks = cardOf(page, card).getByRole('checkbox', { name: /^Label .* of / });
+  for (const tick of await ticks.all()) {
+    const name = (await tick.getAttribute('aria-label')) ?? '';
+    const word = name.slice('Label '.length, name.length - ` of ${card}`.length);
+    const on = pick.labels === undefined || pick.labels.includes(word);
+    if (on && !(await tick.isChecked())) await tick.check();
+    if (!on && (await tick.isChecked())) await tick.uncheck();
   }
-  await modal.getByRole('button', { name: 'Apply' }).click();
-  await expect(modal).toBeHidden();
+}
+
+/**
+ * "+ Add an account": the account (`GitHub · acme-org`), which becomes a card with every one
+ * of its labels ticked; then the labels `pick` keeps. `card` names the card as its controls
+ * do (the account, by default).
+ */
+export async function addAccount(
+  page: Page,
+  account: string,
+  pick: CardPick = {},
+  card: string = account,
+): Promise<void> {
+  await page.getByTestId('add-account').click();
+  await page
+    .getByTestId('account-picker')
+    .getByRole('button', { name: new RegExp(`^${escaped(account)}`) })
+    .click();
+  await expect(cardOf(page, card)).toBeVisible();
+  await pickLabels(page, card, pick);
 }
 
 /**

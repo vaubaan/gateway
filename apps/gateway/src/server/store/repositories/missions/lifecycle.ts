@@ -4,14 +4,8 @@ import type { MissionIssuerRecord } from '../../types.ts';
 import { nowIso, type RepoContext } from '../context.ts';
 import { missionScopePiece } from '../audit-sql.ts';
 import type { MissionCore } from './core.ts';
-import { COLUMNS, trustLevelsJsonOf, type IssuerRow, type MissionRow } from './rows.ts';
+import { COLUMNS, type IssuerRow, type MissionRow } from './rows.ts';
 import type { MissionsRepo } from './types.ts';
-import {
-  assertAccountSelections,
-  resolveAccountInputs,
-  validateSets,
-  type CheckedAccountInput,
-} from './validation.ts';
 
 export function createMissionLifecycle(
   ctx: RepoContext,
@@ -19,6 +13,7 @@ export function createMissionLifecycle(
 ): Pick<
   MissionsRepo,
   | 'create'
+  | 'accountsHoldingLabels'
   | 'issuersOf'
   | 'getById'
   | 'countActive'
@@ -32,16 +27,13 @@ export function createMissionLifecycle(
   const { db } = ctx;
   const {
     byId,
-    insertAccount,
-    insertSet,
-    insertResource,
     setExpiry,
     versions,
     byPerson,
     byGateway,
     toRecord,
     requireMission,
-    writeLine,
+    writeAccounts,
   } = core;
   const activeCount = db.prepare<[string], { readonly n: number }>(
     `SELECT COUNT(*) AS n FROM missions
@@ -64,37 +56,22 @@ export function createMissionLifecycle(
      FROM missions m JOIN mission_accounts mc ON mc.mission_id = m.id
      WHERE mc.account_id = ? ORDER BY m.created_at`,
   );
+  // `period_seconds` is no longer the mission's: each label right has its period.
   const insert = db.prepare<
-    [string, string, string, string, number | null, string | null, string | null, string, string]
+    [string, string, string, string, string | null, string | null, string, string]
   >(
     `INSERT INTO missions (id, name, creator_user_id, status, period_anchor, period_seconds,
        expires_at, issued_by_mission_id, created_at, updated_at)
-     VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, 'active', ?, NULL, ?, ?, ?, ?)`,
+  );
+  const runningAccounts = db.prepare<[string], { account_id: string }>(
+    `SELECT DISTINCT a.account_id FROM mission_accounts a JOIN missions m ON m.id = a.mission_id
+     WHERE m.status = 'active' AND (m.expires_at IS NULL OR m.expires_at > ?)
+     ORDER BY a.account_id`,
   );
   const setStatusStmt = db.prepare<[string, string | null, string, string]>(
     'UPDATE missions SET status = ?, closed_at = COALESCE(?, closed_at), updated_at = ? WHERE id = ?',
   );
-
-  /** Inserts one account with its sets, resources and lines. In-transaction. */
-  function insertAccountWithSets(missionId: string, c: CheckedAccountInput): void {
-    insertAccount.run(missionId, c.accountId);
-    c.holdings.forEach((set, index) => {
-      const setId = ctx.newId();
-      insertSet.run(
-        setId,
-        missionId,
-        c.accountId,
-        index + 1,
-        set.labelId,
-        set.unlabelled ? 1 : 0,
-        trustLevelsJsonOf(set),
-      );
-      for (const resourceId of set.resourceIds) {
-        insertResource.run(missionId, c.accountId, resourceId, setId, 'issuance');
-      }
-      for (const line of set.policy) writeLine(missionId, setId, line);
-    });
-  }
 
   return {
     async issuersOf(missionIds) {
@@ -120,10 +97,10 @@ export function createMissionLifecycle(
       }
       return issuers;
     },
+    async accountsHoldingLabels(now) {
+      return runningAccounts.all(now).map((r) => r.account_id);
+    },
     async create(input) {
-      const unchecked = resolveAccountInputs(ctx, input.accounts, input.policy);
-      validateSets(ctx, unchecked);
-      const accounts = assertAccountSelections(ctx, unchecked);
       const id = ctx.newId();
       const now = nowIso(ctx);
       withImmediateTransaction(db, () => {
@@ -132,13 +109,12 @@ export function createMissionLifecycle(
           input.name,
           input.creatorUserId,
           input.periodAnchor ?? now,
-          input.periodSeconds,
           input.expiresAt ?? null,
           input.issuedByMissionId ?? null,
           now,
           now,
         );
-        for (const c of accounts) insertAccountWithSets(id, c);
+        writeAccounts(id, input.accounts);
         // Version 1: by the person, or by the mission whose agent issued it for them.
         versions.recordSync(
           id,

@@ -38,6 +38,14 @@ export function missionChangeClauses(summary: MissionChangedEventDetails): strin
   if (holdingsRemoved > 0) {
     clauses.push(`${counted(holdingsRemoved, 'card', 'cards')} removed`);
   }
+  const labelsAdded = summary.labels_added ?? 0;
+  if (labelsAdded > 0) {
+    clauses.push(`${counted(labelsAdded, 'label', 'labels')} added`);
+  }
+  const labelsRemoved = summary.labels_removed ?? 0;
+  if (labelsRemoved > 0) {
+    clauses.push(`${counted(labelsRemoved, 'label', 'labels')} removed`);
+  }
   if (summary.resources_added > 0) {
     clauses.push(`${counted(summary.resources_added, 'resource', 'resources')} added`);
   }

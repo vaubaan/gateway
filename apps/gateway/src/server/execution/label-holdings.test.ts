@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { AccountSorting } from '../store/repositories/account-sorting';
 import type { AccountResourceRecord } from '../store/types';
-import { fieldsOfResource, labelHoldingsOf } from './label-holdings';
+import { fieldsOfResource } from '../accounts/label-placement';
+import { labelHoldingsOf } from './label-holdings';
 
 function resource(
   id: string,
@@ -29,7 +30,7 @@ function resource(
     hiddenEdited: false,
     staleSince: null,
     ...extra,
-  } as AccountResourceRecord;
+  };
 }
 
 const SORTING: AccountSorting = {
@@ -133,6 +134,7 @@ describe('labelHoldingsOf', () => {
         gate: 'approval',
         quota: 5,
         rate_limit: { max: 10, window_seconds: 60 },
+        period_seconds: 86_400,
       },
     ]);
   });

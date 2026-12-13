@@ -1,19 +1,18 @@
 /**
- * The three-line summary of a mission (spec §4.2): what it can do, what it
- * cannot do, in what quantity. The creator reads these three lines instead of
- * a wall of checkboxes and unfolds the per-risk detail only to adjust.
+ * The three-line summary of a mission (spec §4.2): what it can do, what it cannot do, in
+ * what quantity — read from the labels it picks, whose rights are the account owners'.
  *
- * Pure and browser-safe. The same text is returned by `preview()` and shown
- * live by the creation form.
+ * Pure and browser-safe. The same text is returned by the preview and shown live by the
+ * creation form.
  */
 import { ratePerMinute, ROW_WORDS } from '@vaubaan/policy-engine';
 
-import { byRowWorstFirst, hardestToRepair } from './catalog-view';
+import { hardestToRepair } from './catalog-view';
 import type {
-  CatalogRisk,
   AccountPreview,
-  DraftPeriod,
+  CatalogRisk,
   IssuanceAccount,
+  LabelRight,
   MissionSummaryLines,
 } from './model';
 
@@ -26,7 +25,6 @@ export interface SummaryInput {
   /** The issuance accounts, index-aligned with `previews`. */
   readonly accounts: readonly IssuanceAccount[];
   readonly previews: readonly AccountPreview[];
-  readonly period: DraftPeriod;
   readonly expires_at: string | null;
 }
 
@@ -40,21 +38,14 @@ function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
 
-/** "per day", "per hour", "every 90 minutes", or "in total" for a one-off mission. */
-export function periodPhrase(period: DraftPeriod): string {
-  if (period.kind === 'one-off') return 'in total';
-  const s = period.length_seconds;
-  if (s === SECONDS.hour) return 'per hour';
-  if (s === SECONDS.day) return 'per day';
-  if (s === SECONDS.week) return 'per week';
-  if (s % SECONDS.day === 0) return `every ${s / SECONDS.day} days`;
-  if (s % SECONDS.hour === 0) return `every ${s / SECONDS.hour} hours`;
-  return `every ${Math.round(s / 60)} minutes`;
-}
-
-export function reloadPhrase(period: DraftPeriod): string {
-  if (period.kind === 'one-off') return 'quotas never reload (one-off)';
-  return `quotas reload ${periodPhrase(period).replace(/^per /, 'every ')}`;
+/** "per day", "per hour", "every 90 minutes": a quota's period in words. */
+export function periodPhrase(seconds: number): string {
+  if (seconds === SECONDS.hour) return 'per hour';
+  if (seconds === SECONDS.day) return 'per day';
+  if (seconds === SECONDS.week) return 'per week';
+  if (seconds % SECONDS.day === 0) return `every ${seconds / SECONDS.day} days`;
+  if (seconds % SECONDS.hour === 0) return `every ${seconds / SECONDS.hour} hours`;
+  return `every ${Math.round(seconds / 60)} minutes`;
 }
 
 export function expiryPhrase(expiresAt: string | null): string {
@@ -64,57 +55,44 @@ export function expiryPhrase(expiresAt: string | null): string {
   return `expires ${at.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 }
 
-/** A row in words, as a summary sentence quotes it: "(cannot be repaired)". */
-function rowPhrase(risk: Pick<CatalogRisk, 'row'>): string {
-  return ROW_WORDS[risk.row].toLowerCase();
+/** How a person reads a label's name: "account" for the built-in one. */
+export function labelWord(label: { readonly word: string }): string {
+  return `"${label.word}"`;
+}
+
+function rightsOf(preview: AccountPreview): LabelRight[] {
+  return preview.labels.flatMap((l) => l.rights);
 }
 
 function canLine(account: IssuanceAccount, preview: AccountPreview): string | null {
-  if (preview.passes.length === 0) return null;
+  const rights = rightsOf(preview);
+  if (preview.labels.length === 0) return null;
   const byId = new Map(account.risks.map((r) => [r.risk_id, r]));
-  // A risk accepted in several holdings is one risk of the account.
-  const accepted = [...new Set(preview.passes.map((p) => p.risk_id))].flatMap(
-    (id) => byId.get(id) ?? [],
-  );
-  const top = hardestToRepair(accepted);
-  const later =
-    preview.labels.length > 0
-      ? `, and everything labelled ${preview.labels.map((l) => `"${l}"`).join(' or ')}`
-      : '';
-  const where =
-    preview.resources_total === 0
-      ? `the account${later}`
-      : `${preview.resources.length} of ${plural(preview.resources_total, 'resource')}${later}`;
-  const upTo = top ? `, up to "${shortLabel(top.label)}" (${rowPhrase(top)})` : '';
+  const accepted = [...new Set(rights.map((p) => p.risk_id))].flatMap((id) => byId.get(id) ?? []);
+  const top = hardestToRepair<CatalogRisk>(accepted);
+  const upTo = top
+    ? `, up to "${shortLabel(top.label)}" (${ROW_WORDS[top.row].toLowerCase()})`
+    : '';
   return `${account.service_label} "${account.display_name}": ${plural(
     accepted.length,
     'risk',
-  )} on ${where}${upTo}`;
+  )} on ${preview.labels.map(labelWord).join(', ')} (${preview.reached.length} ${
+    preview.reached.length === 1 ? account.resource_noun.one : account.resource_noun.other
+  })${upTo}`;
 }
 
 function cannotLine(account: IssuanceAccount, preview: AccountPreview): string {
-  const accepted = new Set(preview.passes.map((p) => p.risk_id));
-  const held = new Set(account.authority);
-  const withheld = byRowWorstFirst(
-    account.risks.filter((r) => held.has(r.risk_id) && !accepted.has(r.risk_id) && !r.deprecated),
-  );
-  const parts: string[] = [];
-  const [worst] = withheld;
-  if (!worst) {
-    parts.push('every risk you hold is accepted');
-  } else {
-    parts.push(
-      `${plural(withheld.length, 'risk')} withheld, the hardest to repair "${shortLabel(worst.label)}" (${rowPhrase(worst)})`,
-    );
-  }
-  const leftOut = preview.resources_total - preview.resources.length;
-  if (leftOut > 0) parts.push(`${plural(leftOut, 'resource')} left out`);
-  return `${account.service_label}: ${parts.join('; ')}`;
+  const picked = new Set(preview.labels.map((l) => l.id));
+  const left = account.labels.filter((l) => !picked.has(l.id));
+  return left.length === 0
+    ? `${account.service_label}: every label of the account is picked`
+    : `${account.service_label}: ${left.map(labelWord).join(', ')} left out`;
 }
 
 function quantitiesLine(input: SummaryInput): string {
-  const entries = input.previews.flatMap((p) => p.passes);
-  if (entries.length === 0) return 'No budget yet.';
+  const entries = input.previews.flatMap(rightsOf);
+  const expiry = expiryPhrase(input.expires_at);
+  if (entries.length === 0) return `No right opened yet on the labels picked · ${expiry}.`;
   const labels = new Map(
     input.accounts.flatMap((c) => c.risks.map((r) => [r.risk_id, r.label] as const)),
   );
@@ -127,15 +105,14 @@ function quantitiesLine(input: SummaryInput): string {
     if (entry.gate === 'approval') approvals += 1;
   }
   const parts = [
-    `At most ${largest.quota} actions ${periodPhrase(input.period)} on the widest risk ("${shortLabel(
+    `At most ${largest.quota} actions ${periodPhrase(largest.period_seconds)} on the widest right ("${shortLabel(
       labels.get(largest.risk_id) ?? largest.risk_id,
     )}")`,
     `fastest ${fastest.rate_limit.max} per ${fastest.rate_limit.window_seconds}s`,
     approvals === 0
       ? 'no approval gate'
-      : `${plural(approvals, 'risk')} need${approvals === 1 ? 's' : ''} your approval for each action`,
-    reloadPhrase(input.period),
-    expiryPhrase(input.expires_at),
+      : `${plural(approvals, 'right')} ask${approvals === 1 ? 's' : ''} a validator before each action`,
+    expiry,
   ];
   return `${parts.join(' · ')}.`;
 }
@@ -153,12 +130,12 @@ export function summarize(input: SummaryInput): MissionSummaryLines {
   return {
     can:
       can.length === 0
-        ? 'Nothing yet — include an account and tick a macro-action.'
+        ? 'Nothing yet — include an account and pick its labels.'
         : `${can.join(' · ')}.`,
     cannot:
       cannot.length === 0
         ? 'Everything: no account is included.'
-        : `${cannot.join(' · ')}. Anything outside the selected resources and the accepted risks is refused.`,
+        : `${cannot.join(' · ')}. Anything outside the labels picked, and every action a label does not grant, is refused.`,
     quantities: quantitiesLine(input),
   };
 }

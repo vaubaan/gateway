@@ -24,7 +24,6 @@ const styles: Readonly<Record<string, string>> = {
   noteText: 'vb-missions-noteText min-w-0',
   keyChoice: 'vb-missions-keyChoice grid grid-cols-[minmax(0,1fr)] gap-2 mb-3',
   rowActions: 'vb-missions-rowActions inline-flex gap-1.5',
-  openUntil: 'vb-missions-openUntil ml-1.5 text-muted-foreground text-caption',
   permissionLine: 'vb-missions-permissionLine block [.vb-missions-permissionLine_+_&]:mt-1',
   rowLinks: 'vb-missions-rowLinks inline-flex flex-wrap [gap:4px_12px] [&_a]:text-primary',
   pager:
@@ -118,7 +117,6 @@ const styles: Readonly<Record<string, string>> = {
   holdingScope: 'vb-missions-holdingScope w-auto',
   addHolding:
     'vb-missions-addHolding block w-full mt-3 [padding:8px_12px] border border-border-strong border-dashed [border-radius:var(--radius-md)] [background:none] text-muted-foreground [font:inherit] text-small text-left cursor-pointer hover:border-primary hover:text-primary',
-  trustRaises: 'vb-missions-trustRaises grid grid-cols-[minmax(0,1fr)] gap-2',
   listFilter: 'vb-missions-listFilter [margin:-6px_0_18px]',
 };
 

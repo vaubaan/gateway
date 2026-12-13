@@ -11,10 +11,11 @@ import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { UNLABELLED } from '../../../src/lib/labels/labels';
+import type { MacroActionTrustLevels } from '../../../src/lib/missions/macro-actions';
 import { budgetMissionOf } from '../../../src/server/budget';
 import type { AuditCallRecord } from '../../../src/server/store';
 import { line, type IssuedMission } from '../../support/execution/testing';
+import { rightsAtTrustLevels, sortAccount } from '../../support/store/labels';
 import {
   ACCOUNT_TOKEN,
   DEVELOPER_TRUST_LEVELS,
@@ -165,32 +166,29 @@ describe('push', () => {
     expect((await counters(developer))['github.git-push']).toBe(2);
   });
 
-  it("a mission holding the unlabelled branches clones and pushes a new branch, and is refused one a label of the owner's pattern names", async () => {
-    // An account of the repository whose owner labels only the release branches.
+  it('a mission picking the label of the other branches clones and pushes a new branch, and is refused one the rules put in another label', async () => {
+    // An account of the repository whose rules put the release branches apart: "release",
+    // then "dev" for every other branch, a new one included.
     const token = 'github_pat_11AAAAAAA0UNLABELLEDGIT_0123456789abcdefghijklmnop';
     const account = await rig.tokenHolding(token, {
       metadata: 'read',
       contents: 'write',
       workflows: 'write',
     });
-    const { store } = rig.root;
-    for (const label of store.labels.labelsOf(account.id)) {
-      if (label.kind === 'user')
-        await store.labels.deleteUserLabel(account.id, label.id, rig.ada.id);
-    }
-    await store.labels.createUserLabel({
-      accountId: account.id,
-      level: 'branch',
-      name: 'release',
-      pattern: { glob: 'release/*', on: 'name' },
-      itemIds: [],
+    const rights = rightsAtTrustLevels(
+      rig.root.registry.get('github')!.plugin.catalog,
+      DEVELOPER_TRUST_LEVELS as MacroActionTrustLevels,
+    );
+    sortAccount(rig.root.store, account.id, {
+      labels: {
+        release: { when: ['name release/*'], rights },
+        dev: { when: ['name *'], rights },
+      },
+      account: rights,
     });
     const issued = await rig.root.missions.service.issue(rig.ada, {
-      name: 'Unlabelled branches',
-      accounts: [
-        { account_id: account.id, label: UNLABELLED, trust_levels: DEVELOPER_TRUST_LEVELS },
-      ],
-      period: { kind: 'recurring', length_seconds: 86_400 },
+      name: 'Other branches',
+      accounts: [{ account_id: account.id, labels: ['dev', '*account'] }],
       expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
@@ -502,14 +500,9 @@ describe('keys', () => {
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Two accounts',
       accounts: [
-        { account_id: account.id, trust_levels: DEVELOPER_TRUST_LEVELS },
-        {
-          account_id: rig.account.id,
-          resources: { scope: 'all' },
-          policy: [line('depot.read')],
-        },
+        await rig.onEveryBranch(account, DEVELOPER_TRUST_LEVELS),
+        rig.onDepot([line('depot.read')]),
       ],
-      period: { kind: 'recurring', length_seconds: 86_400 },
       expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
@@ -553,14 +546,7 @@ describe('the service segment', () => {
   it('refuses, and audits, a mission that holds no account on the service the path names', async () => {
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'No GitHub',
-      accounts: [
-        {
-          account_id: rig.account.id,
-          resources: { scope: 'all' },
-          policy: [line('depot.read')],
-        },
-      ],
-      period: { kind: 'recurring', length_seconds: 86_400 },
+      accounts: [rig.onDepot([line('depot.read')])],
       expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);

@@ -1,117 +1,61 @@
 /**
- * An edit of a mission after issuance, as pure functions (ADR
- * mission-editable-after-issuance): the editable state of a mission
- * (`MissionSnapshot`), its revision, the draft that stands for it, the judgement
- * of an edited draft, and the changes between two states.
+ * An edit of a mission after issuance, as pure functions (ADR mission-editable-after-issuance,
+ * amendment 2026-12-13): the editable state of a mission (`MissionSnapshot` — its name, its
+ * end, its accounts and the labels picked on each), its revision, the draft that stands for
+ * it, the judgement of an edited draft, and the changes between two states.
  *
- * The judgement is issuance's own: the edited draft goes through `previewDraft`
- * under the creator's authority now, and the issues it yields are kept only when
- * they are about something the edit moves (`counts`, below — the table of the
- * ADR). What does not move is carried over from the stored mission as it is: a
- * stale resource kept in a selection stays, an unchanged line keeps its values.
+ * The judgement is issuance's own: the edited draft goes through `previewDraft` under the
+ * creator's authority now, and an issue is kept only when it is about something the edit
+ * moves. An account the edit leaves as it is — the same labels picked — is carried over from
+ * the stored mission, even when the creator could no longer pick it again.
  *
- * Every account holds one holding or more (risk model §4.7). A draft set
- * names the stored set it keeps by `id`; an account drafted with one set and
- * stored with one set keeps it without an id. Any other draft set is added, and is
- * judged as a creation judges it; a stored set no draft set keeps is removed.
- *
- * Browser-safe, no IO: the edit form judges with it for instant feedback and the
- * server judges again with the store's context; the browser's copy decides
- * nothing.
+ * Browser-safe, no IO: the edit form judges with it for instant feedback and the server
+ * judges again with the store's context; the browser's copy decides nothing.
  */
-import type { Gate, MissionChangedEventDetails, MissionPolicyEntry, RiskId } from '@vaubaan/shared';
+import type { MissionChangedEventDetails } from '@vaubaan/shared';
 
-import type {
-  DraftAccount,
-  DraftPeriod,
-  DraftPolicyEntry,
-  DraftHolding,
-  IssuanceAccount,
-  MissionDraft,
-  MissionPreview,
-  PreviewIssue,
-  PreviewNotice,
-  HoldingPreview,
-} from './model';
-import { draftSetsOf } from './model';
-import {
-  accountOutcome,
-  accountWide,
-  countsOnKept,
-  intersects,
-  type KeptOutcome,
-} from './edit-issues';
-import { defaultResources, normalizeDraft, previewDraft, type PreviewContext } from './preview';
+import type { MissionDraft, PreviewIssue, PreviewNotice } from './model';
+import { previewDraft, type PreviewContext } from './preview';
 
 export { describeMissionChange, missionChangeClauses } from './change-words';
 
-/** One holding of an account of a mission, with its part of the policy. */
-export interface MissionSnapshotSet {
-  /**
-   * What the set is called in this snapshot: its stored id, or, for a set an edit
-   * adds, `new:<account id>:<position>` until the store gives it an id.
-   */
-  readonly key: string;
-  /** The stored id; `null` for a set the edit adds. */
-  readonly id: string | null;
-  /** From 1, among the sets of the account. */
-  readonly position: number;
-  /** The items it names one by one: an explicit list. */
-  readonly resource_ids: readonly string[];
-  /** The label it holds now and later, by name; `null` for none. */
-  readonly label: string | null;
-  /** Its lines; each names the set by `holding_id` (`key`). */
-  readonly policy: readonly MissionPolicyEntry[];
-  /** The trust levels the form recorded (risk model §4.6): they redraw it, they are no change. */
-  readonly trust_levels?: Readonly<Record<string, string>>;
+/** A label a mission picks, as an edit names it. */
+export interface MissionSnapshotLabel {
+  readonly id: string;
+  /** Its stored name (`*account` for the built-in one): what a draft names it by. */
+  readonly name: string;
+  /** How a person reads it. */
+  readonly word: string;
 }
 
-/** One account of a mission, with its holdings. */
 export interface MissionSnapshotAccount {
   readonly account_id: string;
   readonly service: string;
   /** The account's name, for the words of a change; not part of the revision. */
   readonly display_name: string;
-  /** Its sets, by position; never empty. */
-  readonly holdings: readonly MissionSnapshotSet[];
+  /** The labels picked on it, in the account's order. */
+  readonly labels: readonly MissionSnapshotLabel[];
 }
 
-/** Everything an edit may move, and the period it may not. */
+/** Everything an edit may move. */
 export interface MissionSnapshot {
   readonly name: string;
   readonly expires_at: string | null;
-  readonly period: DraftPeriod;
   readonly accounts: readonly MissionSnapshotAccount[];
-}
-
-/** Every line of an account, all sets together. */
-export function policyOfAccount(c: MissionSnapshotAccount): MissionPolicyEntry[] {
-  return c.holdings.flatMap((set) => [...set.policy]);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Revision
 // ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * What a revision is computed over: the editable state with the policy flat, so the
- * store can compute it from a mission row inside its transaction (no service lookup).
- */
+/** What a revision is computed over: what the store holds, by id. */
 export interface RevisionInput {
   readonly name: string;
   readonly expires_at: string | null;
-  readonly period: DraftPeriod;
   readonly accounts: readonly {
     readonly account_id: string;
-    readonly holdings: readonly {
-      readonly id: string;
-      readonly position: number;
-      readonly label: string | null;
-      readonly resource_ids: readonly string[];
-    }[];
+    readonly label_ids: readonly string[];
   }[];
-  /** Every line, naming its set (`holding_id`). */
-  readonly policy: readonly MissionPolicyEntry[];
 }
 
 function canonical(state: RevisionInput): string {
@@ -119,33 +63,13 @@ function canonical(state: RevisionInput): string {
   return JSON.stringify([
     state.name,
     at,
-    state.period.kind === 'one-off' ? null : state.period.length_seconds,
     [...state.accounts]
       .sort((a, b) => a.account_id.localeCompare(b.account_id))
-      .map((c) => [
-        c.account_id,
-        [...c.holdings]
-          .sort((a, b) => a.position - b.position)
-          .map((set) => [set.id, set.label, [...set.resource_ids].sort()]),
-      ]),
-    [...state.policy]
-      .sort(
-        (a, b) =>
-          (a.holding_id ?? '').localeCompare(b.holding_id ?? '') ||
-          a.risk_id.localeCompare(b.risk_id),
-      )
-      .map((p) => [
-        p.holding_id ?? '',
-        p.risk_id,
-        p.quota,
-        p.rate_limit.max,
-        p.rate_limit.window_seconds,
-        p.gate,
-      ]),
+      .map((c) => [c.account_id, [...c.label_ids].sort()]),
   ]);
 }
 
-/** The revision of a state given flat (`RevisionInput`). */
+/** The revision of a state given by ids (`RevisionInput`). */
 export function revisionOf(state: RevisionInput): string {
   return `r${hash53(canonical(state))}`;
 }
@@ -165,71 +89,29 @@ function hash53(text: string): string {
 }
 
 /**
- * The revision of a mission's editable state: what an editor started from. Two
- * snapshots with the same name, expiry instant, period, selections and policy have
- * the same revision, whatever the order of their rows.
+ * The revision of a mission's editable state: what an editor started from. The same name,
+ * expiry instant, accounts and labels give the same revision, whatever their order.
  */
 export function missionRevision(snapshot: MissionSnapshot): string {
   return revisionOf({
-    ...snapshot,
+    name: snapshot.name,
+    expires_at: snapshot.expires_at,
     accounts: snapshot.accounts.map((c) => ({
       account_id: c.account_id,
-      holdings: c.holdings.map((set) => ({
-        id: set.id ?? set.key,
-        position: set.position,
-        label: set.label,
-        resource_ids: set.resource_ids,
-      })),
+      label_ids: c.labels.map((l) => l.id),
     })),
-    policy: snapshot.accounts.flatMap(policyOfAccount),
   });
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// The draft that stands for a mission
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * The mission as a draft, exactly: same name, expiry and period; each account with
- * its holdings (`selected` with the stored ids, even stale ones; the label it holds) and
- * their explicit lines. An account with one set is drafted
- * without sets, as before sets existed; one with several lists them, each with its id.
- * Sent back unchanged, it is an edit that moves nothing.
- */
+/** The mission as a draft, exactly: sent back unchanged, it is an edit that moves nothing. */
 export function draftOfSnapshot(snapshot: MissionSnapshot): MissionDraft {
   return {
     name: snapshot.name,
     expires_at: snapshot.expires_at,
-    period: snapshot.period,
-    accounts: snapshot.accounts.map(draftAccountOf),
-  };
-}
-
-export function draftAccountOf(c: MissionSnapshotAccount): DraftAccount {
-  const [only] = c.holdings;
-  if (c.holdings.length === 1 && only) {
-    const { id: _id, ...fields } = draftSetOf(only);
-    return { account_id: c.account_id, ...fields };
-  }
-  return {
-    account_id: c.account_id,
-    holdings: c.holdings.map(draftSetOf),
-  };
-}
-
-function draftSetOf(set: MissionSnapshotSet): DraftHolding {
-  return {
-    ...(set.id !== null ? { id: set.id } : {}),
-    resources: { scope: 'selected', resource_ids: [...set.resource_ids] },
-    ...(set.label !== null ? { label: set.label } : {}),
-    everything_i_hold: false,
-    policy: set.policy.map((p) => ({
-      risk_id: p.risk_id,
-      quota: p.quota,
-      rate_limit: { ...p.rate_limit },
-      gate: p.gate,
+    accounts: snapshot.accounts.map((c) => ({
+      account_id: c.account_id,
+      labels: c.labels.map((l) => l.name),
     })),
-    ...(set.trust_levels ? { trust_levels: { ...set.trust_levels } } : {}),
   };
 }
 
@@ -243,27 +125,10 @@ export interface AccountRef {
   readonly display_name: string;
 }
 
-/** What one holding names or holds that moved. */
-export interface ResourceChange extends AccountRef {
-  /** The set (`MissionSnapshotSet.key`) and its position after the edit (before, when removed). */
-  readonly holding_id: string;
-  readonly position: number;
-  /** The holding was there before the edit (is there after it). */
-  readonly existed_before: boolean;
-  readonly exists_after: boolean;
-  /** The label it held before (holds after); `null` for none or no holding. */
-  readonly label_before: string | null;
-  readonly label_after: string | null;
-  readonly added: readonly string[];
-  readonly removed: readonly string[];
-}
-
-export interface PermissionChange {
-  readonly risk_id: RiskId;
-  /** The set of the line (`MissionSnapshotSet.key`). */
-  readonly holding_id: string;
-  readonly before: MissionPolicyEntry;
-  readonly after: MissionPolicyEntry;
+/** The labels picked on an account the edit keeps that moved. */
+export interface LabelChange extends AccountRef {
+  readonly added: readonly MissionSnapshotLabel[];
+  readonly removed: readonly MissionSnapshotLabel[];
 }
 
 /** Every section of a mission that moved, before and after. */
@@ -272,13 +137,7 @@ export interface MissionChanges {
   readonly expires_at: { readonly before: string | null; readonly after: string | null } | null;
   readonly accounts_added: readonly AccountRef[];
   readonly accounts_removed: readonly AccountRef[];
-  /** Sets added to, or removed from, an account the edit keeps. */
-  readonly holdings_added: number;
-  readonly holdings_removed: number;
-  readonly resources: readonly ResourceChange[];
-  readonly permissions_added: readonly MissionPolicyEntry[];
-  readonly permissions_removed: readonly MissionPolicyEntry[];
-  readonly permissions_changed: readonly PermissionChange[];
+  readonly labels: readonly LabelChange[];
 }
 
 function sameInstant(a: string | null, b: string | null): boolean {
@@ -286,107 +145,23 @@ function sameInstant(a: string | null, b: string | null): boolean {
   return Date.parse(a) === Date.parse(b);
 }
 
-function samePeriod(a: DraftPeriod, b: DraftPeriod): boolean {
-  if (a.kind === 'one-off' || b.kind === 'one-off') return a.kind === b.kind;
-  return a.length_seconds === b.length_seconds;
-}
-
-function sameLine(a: MissionPolicyEntry, b: MissionPolicyEntry): boolean {
-  return (
-    a.quota === b.quota &&
-    a.rate_limit.max === b.rate_limit.max &&
-    a.rate_limit.window_seconds === b.rate_limit.window_seconds &&
-    a.gate === b.gate
-  );
-}
-
 function refOf(c: MissionSnapshotAccount): AccountRef {
   return { account_id: c.account_id, service: c.service, display_name: c.display_name };
-}
-
-/** The key of a line in a diff: its set and its risk. */
-function lineKey(p: MissionPolicyEntry): string {
-  return `${p.holding_id ?? ''}\n${p.risk_id}`;
 }
 
 /** What moved from `before` to `after`. Nothing moved: every list empty, both fields `null`. */
 export function diffSnapshots(before: MissionSnapshot, after: MissionSnapshot): MissionChanges {
   const beforeById = new Map(before.accounts.map((c) => [c.account_id, c]));
-  const afterById = new Map(after.accounts.map((c) => [c.account_id, c]));
-  const resources: ResourceChange[] = [];
-  let setsAdded = 0;
-  let setsRemoved = 0;
+  const afterIds = new Set(after.accounts.map((c) => c.account_id));
+  const labels: LabelChange[] = [];
   for (const c of after.accounts) {
     const was = beforeById.get(c.account_id);
-    const wasSets = new Map((was?.holdings ?? []).map((set) => [set.key, set]));
-    for (const set of c.holdings) {
-      const old = wasSets.get(set.key);
-      if (was && !old) setsAdded += 1;
-      const had = new Set(old?.resource_ids ?? []);
-      const has = new Set(set.resource_ids);
-      const added = set.resource_ids.filter((id) => !had.has(id));
-      const removed = (old?.resource_ids ?? []).filter((id) => !has.has(id));
-      if (!old || old.label !== set.label || added.length > 0 || removed.length > 0) {
-        resources.push({
-          ...refOf(c),
-          holding_id: set.key,
-          position: set.position,
-          existed_before: old !== undefined,
-          exists_after: true,
-          label_before: old?.label ?? null,
-          label_after: set.label,
-          added,
-          removed,
-        });
-      }
-    }
     if (!was) continue;
-    const kept = new Set(c.holdings.map((set) => set.key));
-    for (const old of was.holdings) {
-      if (kept.has(old.key)) continue;
-      setsRemoved += 1;
-      resources.push({
-        ...refOf(was),
-        holding_id: old.key,
-        position: old.position,
-        existed_before: true,
-        exists_after: false,
-        label_before: old.label,
-        label_after: null,
-        added: [],
-        removed: [...old.resource_ids],
-      });
-    }
-  }
-  for (const c of before.accounts) {
-    if (afterById.has(c.account_id)) continue;
-    for (const set of c.holdings) {
-      resources.push({
-        ...refOf(c),
-        holding_id: set.key,
-        position: set.position,
-        existed_before: true,
-        exists_after: false,
-        label_before: set.label,
-        label_after: null,
-        added: [],
-        removed: [...set.resource_ids],
-      });
-    }
-  }
-  const linesBefore = new Map(before.accounts.flatMap(policyOfAccount).map((p) => [lineKey(p), p]));
-  const linesAfter = new Map(after.accounts.flatMap(policyOfAccount).map((p) => [lineKey(p), p]));
-  const permissionsChanged: PermissionChange[] = [];
-  for (const [key, line] of linesAfter) {
-    const was = linesBefore.get(key);
-    if (was && !sameLine(was, line)) {
-      permissionsChanged.push({
-        risk_id: line.risk_id,
-        holding_id: line.holding_id ?? '',
-        before: was,
-        after: line,
-      });
-    }
+    const wasIds = new Set(was.labels.map((l) => l.id));
+    const isIds = new Set(c.labels.map((l) => l.id));
+    const added = c.labels.filter((l) => !wasIds.has(l.id));
+    const removed = was.labels.filter((l) => !isIds.has(l.id));
+    if (added.length > 0 || removed.length > 0) labels.push({ ...refOf(c), added, removed });
   }
   return {
     name: before.name === after.name ? null : { before: before.name, after: after.name },
@@ -394,17 +169,8 @@ export function diffSnapshots(before: MissionSnapshot, after: MissionSnapshot): 
       ? null
       : { before: before.expires_at, after: after.expires_at },
     accounts_added: after.accounts.filter((c) => !beforeById.has(c.account_id)).map(refOf),
-    accounts_removed: before.accounts.filter((c) => !afterById.has(c.account_id)).map(refOf),
-    holdings_added: setsAdded,
-    holdings_removed: setsRemoved,
-    resources,
-    permissions_added: [...linesAfter.entries()]
-      .filter(([key]) => !linesBefore.has(key))
-      .map(([, p]) => p),
-    permissions_removed: [...linesBefore.entries()]
-      .filter(([key]) => !linesAfter.has(key))
-      .map(([, p]) => p),
-    permissions_changed: permissionsChanged,
+    accounts_removed: before.accounts.filter((c) => !afterIds.has(c.account_id)).map(refOf),
+    labels,
   };
 }
 
@@ -414,12 +180,7 @@ export function hasChanges(changes: MissionChanges): boolean {
     changes.expires_at !== null ||
     changes.accounts_added.length > 0 ||
     changes.accounts_removed.length > 0 ||
-    changes.holdings_added > 0 ||
-    changes.holdings_removed > 0 ||
-    changes.resources.length > 0 ||
-    changes.permissions_added.length > 0 ||
-    changes.permissions_removed.length > 0 ||
-    changes.permissions_changed.length > 0
+    changes.labels.length > 0
   );
 }
 
@@ -439,350 +200,108 @@ export interface EditJudgement {
   readonly changes: MissionChanges;
 }
 
-function rateOf(rate: { max: number; window_seconds: number }): number {
-  return rate.max / rate.window_seconds;
-}
-
-/** The values a draft line asks for: the preview's resolution when it has one. */
-function askedLine(
-  line: DraftPolicyEntry,
-  resolved: MissionPolicyEntry | undefined,
-): {
-  quota: number | undefined;
-  rate_limit: { max: number; window_seconds: number } | undefined;
-  gate: Gate;
-} {
-  if (resolved) return resolved;
-  return { quota: line.quota, rate_limit: line.rate_limit, gate: line.gate ?? 'auto' };
-}
-
-function keptOutcome(
-  before: MissionSnapshotSet,
-  draft: DraftHolding,
-  position: number,
-  context: IssuanceAccount | undefined,
-  resolved: HoldingPreview | null,
-  several: boolean,
-): KeptOutcome {
-  // ── The selection ──
-  const wanted = draft.resources ?? { scope: 'all' };
-  let ids: string[];
-  const foreign: string[] = [];
-  if (wanted.scope !== 'selected') {
-    // "Every resource known now", resolved as at issuance (the preview's, which leaves
-    // out what another set selects); unknowable without the context.
-    ids = resolved
-      ? resolved.resources.map((r) => r.id)
-      : context && !several
-        ? defaultResources(context).map((r) => r.id)
-        : [...before.resource_ids];
-  } else {
-    const byRef = new Map((context?.resources ?? []).map((r) => [r.ref, r.id]));
-    ids = [...(wanted.resource_ids ?? [])];
-    for (const ref of wanted.resource_refs ?? []) {
-      const id = byRef.get(ref);
-      if (id) ids.push(id);
-      else foreign.push(ref);
-    }
-    ids = [...new Set(ids)];
-  }
-  const label = resolved ? resolved.label : (draft.label ?? null);
-  const had = new Set(before.resource_ids);
-  const added = ids.filter((id) => !had.has(id));
-  const refs = new Map((context?.resources ?? []).map((r) => [r.id, r.ref]));
-  const addedKeys = new Set<string>([
-    ...added,
-    ...added.flatMap((id) => {
-      const ref = refs.get(id);
-      return ref ? [ref] : [];
-    }),
-    ...foreign,
-  ]);
-  const selectionChanged =
-    label !== before.label ||
-    ids.length !== before.resource_ids.length ||
-    ids.some((id) => !had.has(id));
-  const reachWidens =
-    added.length > 0 || foreign.length > 0 || (label !== null && label !== before.label);
-
-  // ── The lines ──
-  const passes = resolved?.passes ?? null;
-  const stored = new Map(before.policy.map((p) => [p.risk_id, p]));
-  const resolvedLines = new Map((passes ?? []).map((p) => [p.risk_id, p]));
-  const explicit = draft.policy ?? [];
-  const lines: readonly DraftPolicyEntry[] =
-    explicit.length > 0 || passes === null ? explicit : passes;
-  const moving = new Set<RiskId>();
-  let linesWiden = false;
-  let membershipChanged = false;
-  const policy: MissionPolicyEntry[] = [];
-  const listed = new Set<RiskId>();
-  const inSet = (entry: MissionPolicyEntry): MissionPolicyEntry => ({
-    ...entry,
-    holding_id: before.key,
-  });
-  for (const line of lines) {
-    if (listed.has(line.risk_id)) continue;
-    listed.add(line.risk_id);
-    const was = stored.get(line.risk_id);
-    const asked = askedLine(line, resolvedLines.get(line.risk_id));
-    if (!was) {
-      moving.add(line.risk_id);
-      linesWiden = true;
-      membershipChanged = true;
-      const entry = resolvedLines.get(line.risk_id);
-      if (entry) policy.push(inSet(entry));
-      continue;
-    }
-    const valuesMove =
-      asked.quota !== was.quota ||
-      asked.rate_limit?.max !== was.rate_limit.max ||
-      asked.rate_limit?.window_seconds !== was.rate_limit.window_seconds;
-    if (!valuesMove) {
-      // Unmoved values stay as stored; a gate alone is not judged (as `setGate`).
-      policy.push(asked.gate === was.gate ? was : { ...was, gate: asked.gate });
-      continue;
-    }
-    moving.add(line.risk_id);
-    const quotaUp = asked.quota !== undefined && asked.quota > was.quota;
-    const rateUp =
-      asked.rate_limit !== undefined && rateOf(asked.rate_limit) > rateOf(was.rate_limit);
-    if (quotaUp || rateUp) linesWiden = true;
-    const entry = resolvedLines.get(line.risk_id);
-    if (entry) policy.push(inSet(entry));
-  }
-  if (before.policy.some((p) => !listed.has(p.risk_id))) membershipChanged = true;
-
-  return {
-    after: {
-      ...before,
-      position,
-      label,
-      resource_ids: ids,
-      policy,
-      ...trustLevelsOf(draft, context),
-    },
-    addedKeys,
-    selectionChanged,
-    reachWidens,
-    moving,
-    linesWiden,
-    membershipChanged,
-  };
-}
-
-/** The trust levels a draft set records, kept to the macro-actions of the account. */
-function trustLevelsOf(
-  draft: DraftHolding,
-  context: IssuanceAccount | undefined,
-): { readonly trust_levels?: Readonly<Record<string, string>> } {
-  const known = new Set((context?.macro_actions ?? []).map((action) => action.id));
-  const levels = Object.fromEntries(
-    Object.entries(draft.trust_levels ?? {}).filter(([id]) => known.has(id)),
-  );
-  return Object.keys(levels).length > 0 ? { trust_levels: levels } : {};
-}
-
-/** The account a draft line names, as the preview resolves it. */
-function accountIdOf(draft: DraftAccount, context: readonly IssuanceAccount[]): string | null {
-  if (draft.account_id) return draft.account_id;
-  if (!draft.service) return null;
-  const candidates = context.filter((c) => c.service === draft.service && c.status === 'active');
-  const [only] = candidates;
-  return candidates.length === 1 && only ? only.id : null;
-}
-
-/** The set a creation would store from a preview's set: a new set of the snapshot. */
-function newSetOf(
-  accountId: string,
-  position: number,
-  set: HoldingPreview,
-  draft: DraftHolding | undefined,
-  context: IssuanceAccount | undefined,
-): MissionSnapshotSet {
-  const key = `new:${accountId}:${position}`;
-  const ids = set.resources.map((r) => r.id);
-  return {
-    key,
-    id: null,
-    position,
-    label: set.label,
-    resource_ids: ids,
-    policy: set.passes.map((p) => ({ ...p, holding_id: key })),
-    ...(draft ? trustLevelsOf(draft, context) : {}),
-  };
-}
-
-const PERIOD_NOT_EDITABLE: PreviewIssue = {
-  code: 'period-not-editable',
-  message:
-    'The reset period of a mission does not change after issuance: it is the key of its counters. Duplicate the mission to give it another period.',
-};
-
-/** The stored set a draft set keeps, or `undefined` for a set the draft adds. */
-function keptSetOf(
-  stored: readonly MissionSnapshotSet[],
-  drafted: readonly DraftHolding[],
-  set: DraftHolding,
-): MissionSnapshotSet | undefined {
-  if (set.id !== undefined) return stored.find((s) => s.id === set.id);
-  // An account with one set, drafted with one set: the same set.
-  const [only] = stored;
-  return drafted.length === 1 && stored.length === 1 ? only : undefined;
+function sameNames(a: readonly string[], b: readonly string[]): boolean {
+  const set = new Set(a);
+  return set.size === new Set(b).size && b.every((n) => set.has(n));
 }
 
 /**
- * Judges an edited draft against the mission it edits (`before`), under the
- * creator's authority in `context` (the issuance context, read now). The issues
- * are the creation's, word for word, kept when they are about what moves.
+ * Judges an edited draft against the mission it edits (`before`), under the creator's
+ * authority in `context` (the issuance context, read now). The issues are the creation's,
+ * word for word, kept when they are about what moves.
  */
 export function judgeEdit(
   context: PreviewContext,
   before: MissionSnapshot,
-  raw: MissionDraft,
+  draft: MissionDraft,
 ): EditJudgement {
-  // Normalized first (legacy shapes split by environment), so that the draft's sets and
-  // the preview's sets are one list.
-  const normalized = normalizeDraft(context, raw);
-  const draft = normalized.draft;
   const preview = previewDraft(context, draft);
   const beforeById = new Map(before.accounts.map((c) => [c.account_id, c]));
   const name = draft.name.trim();
   const nameChanged = name !== before.name;
   const expiryChanged = !sameInstant(draft.expires_at, before.expires_at);
 
-  const issues: PreviewIssue[] = [];
-  if (!samePeriod(draft.period, before.period)) issues.push(PERIOD_NOT_EDITABLE);
-  for (const issue of preview.issues) {
-    if (issue.account_index !== undefined) continue;
-    if (issue.code === 'name-missing' && !nameChanged) continue;
-    if (issue.code === 'invalid-expiry' && !expiryChanged) continue;
-    if (issue.code === 'invalid-period') continue;
-    issues.push(issue);
-  }
-
-  const accounts: MissionSnapshotAccount[] = [];
-  const placed = new Set<string>();
-  draft.accounts.forEach((line, index) => {
-    const own = preview.issues.filter((i) => i.account_index === index);
-    const id = accountIdOf(line, context.accounts);
-    const was = id === null ? undefined : beforeById.get(id);
-    const ctx = id === null ? undefined : context.accounts.find((c) => c.id === id);
-    const resolved = id === null ? undefined : previewOf(preview, id);
-    const drafted = draftSetsOf(line);
-    if (!was || id === null || placed.has(id)) {
-      // An account the edit adds (or names twice): judged as a creation judges it.
-      issues.push(...own);
-      if (id !== null && !placed.has(id) && resolved && ctx) {
-        placed.add(id);
-        accounts.push({
-          account_id: id,
-          service: ctx.service,
-          display_name: ctx.display_name,
-          holdings: resolved.holdings.map((set) =>
-            newSetOf(id, set.index + 1, set, drafted[set.index], ctx),
-          ),
-        });
-      }
-      return;
+  // An account given with the labels it already picks, named, is kept as stored.
+  const kept = new Set<number>();
+  draft.accounts.forEach((d, index) => {
+    const stored = d.account_id === undefined ? undefined : beforeById.get(d.account_id);
+    if (
+      stored &&
+      d.labels !== undefined &&
+      sameNames(
+        d.labels,
+        stored.labels.map((l) => l.name),
+      )
+    ) {
+      kept.add(index);
     }
-    placed.add(id);
-    const several = drafted.length > 1;
-    const sets: MissionSnapshotSet[] = [];
-    const keptOutcomes: KeptOutcome[] = [];
-    const counting: PreviewIssue[] = [];
-    const keptIds = new Set<string>();
-    drafted.forEach((set, setIndex) => {
-      const ofSet = own.filter((i) =>
-        several ? i.holding_index === setIndex : i.holding_index === undefined,
-      );
-      const setPreview = resolved?.holdings[setIndex] ?? null;
-      const stored = keptSetOf(was.holdings, drafted, set);
-      if (!stored || keptIds.has(stored.key)) {
-        // A set the edit adds: judged as a creation judges it.
-        counting.push(...(several ? ofSet : ofSet.filter((i) => !accountWide(i))));
-        if (setPreview) sets.push(newSetOf(id, setIndex + 1, setPreview, set, ctx));
-        return;
-      }
-      keptIds.add(stored.key);
-      const kept = keptOutcome(stored, set, setIndex + 1, ctx, setPreview, several);
-      keptOutcomes.push(kept);
-      const bound = ofSet.filter((issue) => !accountWide(issue) && countsOnKept(issue, kept));
-      // A moving line the preview did not pass is never dropped silently: whatever the
-      // creation said about it binds the edit.
-      const lost = new Set(
-        [...kept.moving].filter((r) => !kept.after.policy.some((p) => p.risk_id === r)),
-      );
-      for (const issue of ofSet) {
-        if (!bound.includes(issue) && intersects(issue.risk_ids, lost)) bound.push(issue);
-      }
-      if (
-        kept.membershipChanged &&
-        kept.after.policy.length === 0 &&
-        !bound.some((i) => i.code === 'no-accepted-risk')
-      ) {
-        // The creation's own words, also where the creator no longer holds the account.
-        bound.push({
-          code: 'no-accepted-risk',
-          message: `Account "${ctx?.display_name ?? was.display_name}" accepts no risk: tick a macro-action or accept at least one risk, or leave the account out.`,
-          account_index: index,
-          account_id: id,
-          ...(several ? { holding_index: setIndex } : {}),
-        });
-      }
-      counting.push(...bound);
-      sets.push(kept.after);
-    });
-    // The account-wide issues (unavailable, unknown, sets overlapping…), read on what
-    // the kept sets move together; an added or removed set always moves the account.
-    // Removing a set narrows: only an added set widens the account on its own.
-    const account = accountOutcome(keptOutcomes);
-    const setAdded = sets.length !== keptOutcomes.length;
-    for (const issue of own.filter(accountWide)) {
-      if (setAdded || !account || countsOnKept(issue, account)) counting.push(issue);
-    }
-    issues.push(...counting);
-    accounts.push({ ...was, holdings: sets });
   });
 
+  // An account left with fewer of the labels it picks only narrows: an account that needs
+  // reconnecting does not refuse it (ADR mission-editable-after-issuance, rejected "re-run the
+  // whole preview and refuse on any issue").
+  const narrowed = new Set<number>();
+  draft.accounts.forEach((d, index) => {
+    const stored = d.account_id === undefined ? undefined : beforeById.get(d.account_id);
+    if (!stored || d.labels === undefined || kept.has(index)) return;
+    const names = new Set(stored.labels.map((l) => l.name));
+    if (d.labels.every((n) => names.has(n))) narrowed.add(index);
+  });
+
+  const issues = preview.issues.filter((issue) => {
+    if (issue.account_index !== undefined) {
+      if (issue.code === 'duplicate-account') return true;
+      if (narrowed.has(issue.account_index)) return issue.code !== 'account-unavailable';
+      return !kept.has(issue.account_index);
+    }
+    if (issue.code === 'name-missing') return nameChanged;
+    if (issue.code === 'invalid-expiry') return expiryChanged;
+    return true;
+  });
+  const notices = preview.notices.filter(
+    (n) => n.account_index === undefined || !kept.has(n.account_index),
+  );
+
+  const resolved = new Map(preview.accounts.map((p) => [p.account_id, p]));
+  const accounts: MissionSnapshotAccount[] = [];
+  const seen = new Set<string>();
+  draft.accounts.forEach((d, index) => {
+    const stored = d.account_id === undefined ? undefined : beforeById.get(d.account_id);
+    if (kept.has(index) && stored) {
+      if (!seen.has(stored.account_id)) accounts.push(stored);
+      seen.add(stored.account_id);
+      return;
+    }
+    const id =
+      d.account_id ??
+      context.accounts.find((c) => c.service === d.service && c.status === 'active')?.id;
+    const p = id === undefined ? undefined : resolved.get(id);
+    const account = id === undefined ? undefined : context.accounts.find((c) => c.id === id);
+    if (!p || !account || seen.has(p.account_id)) return;
+    seen.add(p.account_id);
+    accounts.push({
+      account_id: p.account_id,
+      service: p.service,
+      display_name: p.display_name,
+      labels: p.labels.map((l) => ({ id: l.id, name: l.name, word: l.word })),
+    });
+  });
   const after: MissionSnapshot = {
     name: nameChanged ? name : before.name,
-    expires_at: expiryChanged
-      ? draft.expires_at === null
-        ? null
-        : new Date(draft.expires_at).toISOString()
-      : before.expires_at,
-    period: before.period,
+    expires_at: expiryChanged ? draft.expires_at : before.expires_at,
     accounts,
   };
-  // An invalid expiry or name counts above; never build a date from it.
-  const ok = issues.length === 0;
   return {
-    ok,
+    ok: issues.length === 0,
     issues,
-    notices: [...normalized.notices, ...preview.notices],
-    after: ok ? after : before,
-    changes: ok ? diffSnapshots(before, after) : diffSnapshots(before, safeAfter(before, after)),
+    notices,
+    after,
+    changes: diffSnapshots(before, after),
   };
-}
-
-function previewOf(
-  preview: MissionPreview,
-  accountId: string,
-): MissionPreview['accounts'][number] | undefined {
-  return preview.accounts.find((c) => c.account_id === accountId);
-}
-
-/** A refused edit still lists what it would move, without an unusable date. */
-function safeAfter(before: MissionSnapshot, after: MissionSnapshot): MissionSnapshot {
-  const at = after.expires_at;
-  return at !== null && Number.isNaN(Date.parse(at))
-    ? { ...after, expires_at: before.expires_at }
-    : after;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// The summary of an edit, and its words
+// The summary of an edit, and its audit entry
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** The `mission-changed` mission log event's details for these changes. */
@@ -790,54 +309,25 @@ export function changeSummaryOf(
   changes: MissionChanges,
   requestsClosed: number,
 ): MissionChangedEventDetails {
+  const added = changes.labels.reduce((n, c) => n + c.added.length, 0);
+  const removed = changes.labels.reduce((n, c) => n + c.removed.length, 0);
   return {
     name_changed: changes.name !== null,
     expiry_changed: changes.expires_at !== null,
     ...(changes.expires_at ? { expires_at: changes.expires_at.after } : {}),
     accounts_added: changes.accounts_added.length,
     accounts_removed: changes.accounts_removed.length,
-    ...(changes.holdings_added > 0 ? { holdings_added: changes.holdings_added } : {}),
-    ...(changes.holdings_removed > 0 ? { holdings_removed: changes.holdings_removed } : {}),
-    resources_added: changes.resources.reduce((n, r) => n + r.added.length, 0),
-    resources_removed: changes.resources.reduce((n, r) => n + r.removed.length, 0),
-    scopes_changed: changes.resources.filter(
-      (r) => r.existed_before && r.exists_after && r.label_before !== r.label_after,
-    ).length,
-    permissions_added: changes.permissions_added.map((p) => p.risk_id),
-    permissions_removed: changes.permissions_removed.map((p) => p.risk_id),
-    limits: changes.permissions_changed
-      .filter(
-        (c) =>
-          c.before.quota !== c.after.quota ||
-          c.before.rate_limit.max !== c.after.rate_limit.max ||
-          c.before.rate_limit.window_seconds !== c.after.rate_limit.window_seconds,
-      )
-      .map((c) => ({
-        risk_id: c.risk_id,
-        quota_before: c.before.quota,
-        quota: c.after.quota,
-        rate_limit_max_before: c.before.rate_limit.max,
-        rate_limit_max: c.after.rate_limit.max,
-        rate_window_seconds_before: c.before.rate_limit.window_seconds,
-        rate_window_seconds: c.after.rate_limit.window_seconds,
-      })),
-    gates: changes.permissions_changed
-      .filter((c) => c.before.gate !== c.after.gate)
-      .map((c) => ({ risk_id: c.risk_id, gate_before: c.before.gate, gate: c.after.gate })),
+    ...(added > 0 ? { labels_added: added } : {}),
+    ...(removed > 0 ? { labels_removed: removed } : {}),
+    resources_added: 0,
+    resources_removed: 0,
+    scopes_changed: 0,
+    permissions_added: [],
+    permissions_removed: [],
+    limits: [],
+    gates: [],
     requests_closed: requestsClosed,
   };
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// The audit entry of an edit
-// ─────────────────────────────────────────────────────────────────────────────
-
-interface AuditSelection {
-  readonly account_id: string;
-  readonly holding_id: string;
-  readonly position: number;
-  readonly label: string | null;
-  readonly resource_ids: readonly string[];
 }
 
 /** One side of the `mission-changed` entry: only the sections that moved, each in full. */
@@ -846,25 +336,23 @@ export interface MissionChangeAuditSide {
   readonly name?: string;
   readonly expires_at?: string | null;
   readonly accounts?: readonly string[];
-  readonly resources?: readonly AuditSelection[];
-  readonly permissions?: readonly MissionPolicyEntry[];
+  readonly labels?: readonly {
+    readonly account_id: string;
+    readonly label_ids: readonly string[];
+  }[];
 }
 
-function selectionsOf(c: MissionSnapshotAccount): AuditSelection[] {
-  return c.holdings.map((set) => ({
-    account_id: c.account_id,
-    holding_id: set.key,
-    position: set.position,
-    label: set.label,
-    resource_ids: [...set.resource_ids],
-  }));
+function labelsOf(c: MissionSnapshotAccount): {
+  account_id: string;
+  label_ids: string[];
+} {
+  return { account_id: c.account_id, label_ids: c.labels.map((l) => l.id) };
 }
 
 /**
- * The `before` and `after` of the `mission-changed` administrative entry (ADR
- * mission-editable-after-issuance, point 7): built field by field from snake_case
- * domain shapes, so a rename in the store's types never changes what the audit keeps.
- * A set the edit adds is named `new:<account id>:<position>` there.
+ * The `before` and `after` of the `mission-changed` administrative entry: built field by
+ * field from snake_case domain shapes, so a rename in the store's types never changes what
+ * the audit keeps.
  */
 export function auditOfChanges(
   before: MissionSnapshot,
@@ -885,24 +373,10 @@ export function auditOfChanges(
     b.accounts = before.accounts.map((c) => c.account_id);
     a.accounts = after.accounts.map((c) => c.account_id);
   }
-  if (changes.resources.length > 0) {
-    const moved = new Set(changes.resources.map((r) => r.account_id));
-    b.resources = before.accounts.filter((c) => moved.has(c.account_id)).flatMap(selectionsOf);
-    a.resources = after.accounts.filter((c) => moved.has(c.account_id)).flatMap(selectionsOf);
-  }
-  if (
-    changes.permissions_added.length > 0 ||
-    changes.permissions_removed.length > 0 ||
-    changes.permissions_changed.length > 0
-  ) {
-    b.permissions = [
-      ...changes.permissions_removed,
-      ...changes.permissions_changed.map((c) => c.before),
-    ];
-    a.permissions = [
-      ...changes.permissions_added,
-      ...changes.permissions_changed.map((c) => c.after),
-    ];
+  if (changes.labels.length > 0) {
+    const moved = new Set(changes.labels.map((c) => c.account_id));
+    b.labels = before.accounts.filter((c) => moved.has(c.account_id)).map(labelsOf);
+    a.labels = after.accounts.filter((c) => moved.has(c.account_id)).map(labelsOf);
   }
   return { before: b, after: a };
 }

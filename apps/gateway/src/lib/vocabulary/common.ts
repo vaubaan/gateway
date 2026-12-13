@@ -86,6 +86,7 @@ export const TERMS = {
   group: { one: 'team', many: 'teams' },
   user: { one: 'person', many: 'people' },
   resource: { one: 'resource', many: 'resources' },
+  label: { one: 'label', many: 'labels' },
   agent: { one: 'agent', many: 'agents' },
   call: { one: 'call', many: 'calls' },
 } as const satisfies Record<string, Term>;
@@ -119,11 +120,11 @@ export const PAGES = {
   },
   missions: {
     title: 'Missions',
-    lede: 'A mission says what an agent may touch, what it may do, how much, and what it must ask you first.',
+    lede: 'A mission is a role: the accounts an agent needs and the labels it picks on each. What it may do there, and what it asks first, is set on the labels.',
   },
   newMission: {
     title: 'New mission',
-    lede: 'What an agent may touch, what it may do, how much, and what it must ask you first. You get the key at the end.',
+    lede: 'The accounts this role needs and, on each, the labels it keeps. You get the key at the end.',
   },
   accounts: {
     title: 'Accounts',

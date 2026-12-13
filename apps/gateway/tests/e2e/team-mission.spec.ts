@@ -16,11 +16,11 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { connectAgent, type Agent } from './agent';
-import { routeToInstance, seedShareScenario, signInAs } from './browser';
+import { routeToInstance, seedShareScenario, setAccountLabels, signInAs } from './browser';
 import { E2E_SHARE_OWNER, E2E_SHARE_TARGET, localOrigin } from './instance';
 import {
   addAccount,
-  allowOnly,
+  cardOf,
   confirmByTyping,
   createMission,
   holderRow,
@@ -28,7 +28,6 @@ import {
   permissionRow,
   revealedKey,
   savedKey,
-  trustLevelChoice,
 } from './mission-pages';
 
 const READ_CODE = 'github.read-code';
@@ -117,14 +116,17 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
   browser,
   request,
 }) => {
-  await seedShareScenario(request, ACCOUNT);
+  const { account_id: accountId } = await seedShareScenario(request, ACCOUNT);
+  // Ines, the account's owner, sorts every branch into a label that may read them.
+  await setAccountLabels(request, accountId, {
+    labels: { docs: { when: ['name *'], levels: { read: 'careful' } } },
+  });
 
   // ── Ines creates the mission ────────────────────────────────────────────
   const ines = await browserOf(browser, request, E2E_SHARE_OWNER, '/missions/new');
   await ines.getByLabel('Mission name').fill(MISSION);
-  await addAccount(ines, `GitHub · ${ACCOUNT}`);
-  // Custom: the permissions of Read one by one, only one of them allowed.
-  await allowOnly(ines, `GitHub · ${ACCOUNT}`, 'Read', [READ_CODE]);
+  // The label that reads the branches, and not the account itself.
+  await addAccount(ines, `GitHub · ${ACCOUNT}`, { labels: ['docs'] });
   const inesToken = await createMission(ines);
   // Right after creating, the page says how to work with others.
   await expect(ines.getByTestId('created')).toContainText('Add a teammate');
@@ -214,7 +216,7 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
   }
   // A cell is as wide as the page allows, not a 60 px column: the sentence of a row
-  // ("no key yet", "2 calls today · last call …") reads on one or two lines.
+  // ("no key yet", "2 calls in total · last call …") reads on one or two lines.
   const callsCell = personRow(ines, E2E_SHARE_TARGET.email).locator('td[data-column="calls"]');
   expect((await callsCell.boundingBox())?.width).toBeGreaterThan(300);
   expect(await ines.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -265,9 +267,10 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
   await expect(joan.getByRole('button', { name: /^Revoke the / })).toHaveCount(0);
   await expect(joan.getByRole('button', { name: /^Replace the machine key/ })).toHaveCount(0);
   // She reads the cards, frozen, and changes none: no "Edit mission" for her.
-  await expect(joan.getByLabel(`Read on GitHub · ${ACCOUNT}`)).toBeChecked();
-  await expect(joan.getByLabel(`Read on GitHub · ${ACCOUNT}`)).toBeDisabled();
-  await expect(trustLevelChoice(joan, `GitHub · ${ACCOUNT}`, 'Read', 'Custom')).toBeDisabled();
+  const card = cardOf(joan, `GitHub · ${ACCOUNT}`);
+  await expect(card.getByTestId('label-docs')).toBeVisible();
+  await expect(card.getByTestId('label-account')).toHaveCount(0);
+  await expect(card.getByRole('checkbox')).toHaveCount(0);
   await expect(joan.getByTestId('edit-mission')).toHaveCount(0);
   await expect(joan.getByRole('switch')).toHaveCount(0);
   await expect(machineRow(joan, CI)).toBeVisible();
@@ -340,9 +343,10 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
   await ines.reload();
   const joanKeyRow = personRow(ines, E2E_SHARE_TARGET.email);
   await expect(joanKeyRow).not.toContainText('no key yet');
-  await expect(joanKeyRow).toContainText('2 calls today');
-  await expect(machineRow(ines, CI)).toContainText('1 call today');
-  await expect(ines.getByTestId('mission-activity')).toContainText('4 calls today');
+  // A mission has no period of its own now (each right of a label has its own): counts are in total.
+  await expect(joanKeyRow).toContainText('2 calls in total');
+  await expect(machineRow(ines, CI)).toContainText('1 call in total');
+  await expect(ines.getByTestId('mission-activity')).toContainText('4 calls in total');
   // Her screen never held Joan's secret: not now, and not in what the page was sent.
   expect(await ines.content()).not.toContain(secretOf(joanToken));
   await snap(ines, 'team-creator-after-calls');

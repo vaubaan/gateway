@@ -1,5 +1,8 @@
 /**
- * What a mission creates, it reaches (ADR created-resources-join-the-mission).
+ * What a mission creates is recorded on its account at once, where the account's rules
+ * place it (ADR each-label-carries-its-rights-a-mission-picks-labels: "a resource is created
+ * where the rules place it"; it replaces created-resources-join-the-mission). The mission
+ * reaches it when it picks the label the rules put it in, from the next call.
  *
  * The execution door hands every allowed call it answered to its after-call step,
  * before the answer leaves. For a call that succeeded (not an `isError` result) of
@@ -12,14 +15,13 @@
  *   record    `AccountsRepo.upsertDiscoveredResources`: the row is inserted (with the
  *             service label the plugin gives it, when declared) or its stale flag
  *             cleared, owner edits kept, no other row touched
- *   join      `MissionsRepo.addResources(…, 'created')`: a named item of the label or
- *             list the call was judged against (judged against several: the first of
- *             them, risk model §4.7)
  *   audit     one `mission-resources-added` entry, cause `created-by-the-mission`,
  *             with the mission, the account, the tool and the refs; the actor is
  *             the human behind the call's key
+ *   activity  one `resources-created` event in the mission's log: what it created,
+ *             whether or not its labels place it there
  *
- * The other missions reach it when it carries a label they hold: resolved at their call.
+ * Every mission picking the label the rules put it in reaches it: resolved at its call.
  *
  * It returns the refs it recorded, for the discovery after the call (which looks
  * again while the service does not list them). A failure is logged — account,
@@ -42,7 +44,7 @@ export const CREATED_BY_THE_MISSION = 'created-by-the-mission';
 
 export interface CreatedResourcesDeps {
   readonly registry: Pick<PluginRegistry, 'serviceForTool'>;
-  readonly store: Pick<Store, 'accounts' | 'missions'>;
+  readonly store: Pick<Store, 'accounts' | 'missionLogs'>;
   readonly audit: AuditWriter;
   readonly selfResources: readonly Pick<SelfResource, 'service' | 'ref'>[];
   readonly logger: Logger;
@@ -53,7 +55,7 @@ export class CreatedResources {
   constructor(private readonly deps: CreatedResourcesDeps) {}
 
   /**
-   * Records what an answered call created and adds it to the mission. Returns the
+   * Records on the account what an answered call created. Returns the
    * refs recorded on the account (`[]` when the call created nothing the plugin
    * could read, or on a failure). Never throws.
    */
@@ -91,16 +93,6 @@ export class CreatedResources {
           serviceLabel == null ? item : { ...item, serviceLabel },
         ),
       );
-      // The labels and lists the creating call was judged against: the store makes the
-      // resource a named item of the first of them (risk model §4.7).
-      const joined = await this.deps.store.missions.addResources(
-        ctx.mission.id,
-        accountId,
-        rows.map((r) => r.id),
-        'created',
-        { tool: call.tool, actorUserId: callerUserId(ctx) },
-        call.holdingIds,
-      );
       const refs = rows.map((r) => r.ref);
       await this.deps.audit.write({
         kind: 'admin',
@@ -114,14 +106,19 @@ export class CreatedResources {
           account_id: accountId,
           tool: call.tool,
           refs,
-          holding_ids: [...new Set(joined.placed.map((p) => p.holdingId))],
-          added_to_selection: rows.filter((r) => joined.added.includes(r.id)).map((r) => r.ref),
         },
       });
-      this.deps.logger.info('created resources reached by the mission', {
+      const missionLog = await this.deps.store.missionLogs.getByMission(ctx.mission.id);
+      if (missionLog) {
+        await this.deps.store.missionLogs.recordEvent(missionLog.id, {
+          kind: 'resources-created',
+          actorUserId: callerUserId(ctx),
+          details: { tool: call.tool, account_id: accountId, refs },
+        });
+      }
+      this.deps.logger.info('created resources recorded on the account', {
         ...context,
         refs: refs.length,
-        added_to_selection: joined.added.length,
       });
       return refs;
     } catch (error) {

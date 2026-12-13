@@ -58,7 +58,6 @@
  *                        not recorded a second time.
  */
 import type { RiskId } from '@vaubaan/shared';
-import { parseRiskId } from '@vaubaan/shared/risk-id';
 
 import type { Logger } from '../logging';
 import type { AuditRepo } from '../store/repositories/audit';
@@ -159,14 +158,17 @@ type GroundsAct = (typeof GROUNDS_ACTS)[number] | (typeof PART_ACTS)[number];
 const NO_SHIFT: GroundsShift = { orphaned: [], restored: [], partsLost: [], partsRestored: [] };
 
 /**
- * The accepted risks of a mission that belong to one account (spec §3.1
- * "A multi-account mission": the policy is partitioned per account, by
- * the service each id names).
+ * The rights a mission holds on one account: those of the labels it picks there (ADR
+ * each-label-carries-its-rights-a-mission-picks-labels). What a lost part no longer covers.
  */
-export function partitionOf(mission: Pick<MissionRecord, 'policy'>, service: string): RiskId[] {
-  return mission.policy
-    .map((entry) => entry.riskId)
-    .filter((id) => parseRiskId(id)?.service === service);
+export function partitionOf(
+  mission: Pick<MissionRecord, 'lines' | 'holdings'>,
+  accountId: string,
+): RiskId[] {
+  const labels = new Set(
+    mission.holdings.filter((h) => h.accountId === accountId).map((h) => h.id),
+  );
+  return [...new Set(mission.lines.filter((l) => labels.has(l.holdingId)).map((l) => l.riskId))];
 }
 
 export class MissionGrounds {
@@ -190,7 +192,7 @@ export class MissionGrounds {
         });
         continue;
       }
-      const riskIds = partitionOf(mission, account.service);
+      const riskIds = partitionOf(mission, account.id);
       if (account.status === 'revoked') {
         lost.set(account.id, {
           accountId: account.id,
@@ -224,8 +226,11 @@ export class MissionGrounds {
         uncovered: gap.uncovered,
       });
     }
-    // A part serves while its account is not lost and carries an accepted risk.
-    const serving = questions.some((q) => q.riskIds.length > 0 && !lost.has(q.account.id));
+    // A part serves while its account is not lost and the mission picks a label there.
+    const picking = new Set(
+      mission.accounts.filter((c) => c.labelIds.length > 0).map((c) => c.accountId),
+    );
+    const serving = questions.some((q) => picking.has(q.account.id) && !lost.has(q.account.id));
     if (lost.size > 0 && !serving) return wholeLoss(inOrder());
     return grounded(inOrder());
   }

@@ -23,6 +23,7 @@ import {
   type IssuedMission,
   type RpcBody,
 } from '../../support/execution/testing';
+import { heldBy, rightsAtTrustLevels } from '../../support/store/labels';
 
 const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
 const GATED = 'github.workflow-write-via-file';
@@ -43,6 +44,10 @@ interface Rig extends ExecutionInstance {
   readonly upstream: MockFetch;
   readonly logs: string[];
   readonly mission: IssuedMission;
+  /** An owner of the account sets the gate of one right of the mission's labels. */
+  setGate(riskId: string, gate: 'auto' | 'approval'): void;
+  /** An owner takes one right off the label (`'remove'`), or puts it back as shipped. */
+  setRight(riskId: string, change: 'remove' | 'restore'): void;
 }
 
 async function openRig(): Promise<Rig> {
@@ -72,16 +77,17 @@ async function openRig(): Promise<Rig> {
     repository: 'acme/app',
     branches: ['main', ARGS.branch],
   });
+  // The macro-actions as the plugin ships them, at a trust level: nothing adjusted. They are
+  // the rights of the account's label the mission picks.
+  let rights = rightsAtTrustLevels(instance.root.registry.get('github')!.plugin.catalog, {
+    read: 'trusting',
+    propose: 'trusting',
+    administer: 'trusting',
+  });
+  const removed = new Map<string, (typeof rights)[string]>();
   const issued = await missions.service.issue(instance.ada, {
     name: 'Develop acme/app',
-    // The macro-actions as the plugin ships them, at a trust level: nothing adjusted.
-    accounts: [
-      {
-        account_id: github.id,
-        trust_levels: { read: 'trusting', propose: 'trusting', administer: 'trusting' },
-      },
-    ],
-    period: { kind: 'recurring', length_seconds: 86_400 },
+    accounts: [heldBy(instance.root.store, github.id, 'all', rights)],
     expires_at: null,
   });
   if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
@@ -90,6 +96,22 @@ async function openRig(): Promise<Rig> {
     upstream,
     logs,
     mission: { mission: issued.mission, token: issued.token.secret, prefix: issued.token.prefix },
+    setRight(riskId, change) {
+      const { [riskId]: spec, ...others } = rights;
+      if (change === 'remove') {
+        if (spec !== undefined) removed.set(riskId, spec);
+        rights = others;
+      } else {
+        rights = { ...rights, [riskId]: removed.get(riskId)! };
+      }
+      heldBy(instance.root.store, github.id, 'all', rights);
+    },
+    setGate(riskId, gate) {
+      const spec = rights[riskId];
+      if (spec === undefined || typeof spec === 'string') throw new Error(`no right ${riskId}`);
+      rights = { ...rights, [riskId]: { ...spec, gate } };
+      heldBy(instance.root.store, github.id, 'all', rights);
+    },
   };
 }
 
@@ -120,7 +142,7 @@ describe('approve an action through the execution door (GitHub macro-actions at 
 
   /** The quota the trust level wrote: the macro-action's base budget ×3 at Trusting. */
   const quota = (riskId: string): number => {
-    const entry = rig.mission.mission.policy.find((e) => e.riskId === riskId);
+    const entry = rig.mission.mission.lines.find((e) => e.riskId === riskId);
     if (!entry) throw new Error(`${riskId} is not in the mission`);
     return entry.quota;
   };
@@ -135,7 +157,7 @@ describe('approve an action through the execution door (GitHub macro-actions at 
 
   it('Trusting gates the workflow write, and nothing else on this call', () => {
     const gate = (riskId: string) =>
-      rig.mission.mission.policy.find((entry) => entry.riskId === riskId)?.gate;
+      rig.mission.mission.lines.find((entry) => entry.riskId === riskId)?.gate;
     expect(gate(GATED)).toBe('approval');
     expect(gate(UNGATED)).toBe('auto');
   });
@@ -211,14 +233,10 @@ describe('approve an action through the execution door (GitHub macro-actions at 
   });
 
   it('a call touching two gated risks: one refusal, one request listing both, one grant, one replay', async () => {
-    // The creator also gates the branch write: the workflow write now touches two gated risks.
-    const gated = await rig.root.missions.service.setGate(
-      rig.ada,
-      rig.mission.mission.id,
-      UNGATED,
-      'approval',
-    );
-    expect(gated).toMatchObject({ ok: true, previous: 'auto' });
+    // An owner also gates the branch write: the workflow write now touches two gated risks.
+    rig.setGate(UNGATED, 'approval');
+    const lines = (await rig.root.store.missions.getById(rig.mission.mission.id))?.lines ?? [];
+    expect(lines.find((l) => l.riskId === UNGATED)?.gate).toBe('approval');
 
     const refusal = refusalOf(await write());
     expect(refusal).toMatchObject({ code: 'approval-required' });
@@ -285,31 +303,37 @@ describe('approve an action through the execution door (GitHub macro-actions at 
     expect(await rig.root.requests.service.inbox(rig.ada)).toEqual([]);
   });
 
-  it('the gate opened for the period lets every workflow write through, still counted', async () => {
-    const first = refusalOf(await write());
-    const decided = await rig.root.requests.service.decide(rig.ada, requestIdOf(first), {
-      resolution: 'open-gate',
-    });
-    expect(decided).toMatchObject({ ok: true });
+  it('an owner sets the gate to auto on the label: the next call passes without a request', async () => {
+    rig.setGate(GATED, 'auto');
+    const lines = (await rig.root.store.missions.getById(rig.mission.mission.id))?.lines ?? [];
+    expect(lines.find((l) => l.riskId === GATED)?.gate).toBe('auto');
+    // Every workflow write passes, each still counted, with no approval left behind.
     expect((await write()).error).toBeUndefined();
     expect(
       (await write({ ...ARGS, path: '.github/workflows/release.yaml' })).error,
     ).toBeUndefined();
     expect(writesUpstream()).toHaveLength(2);
     expect(await counters()).toEqual({ [UNGATED]: 2, [GATED]: 2 });
+    expect(await rig.root.requests.service.inbox(rig.ada)).toEqual([]);
     expect(await rig.root.store.approvals.listActive(rig.mission.mission.id)).toEqual([]);
   });
 
-  it('the creator sets the gate to auto on the mission: the next call passes without a request', async () => {
-    const edited = await rig.root.missions.service.setGate(
-      rig.ada,
-      rig.mission.mission.id,
-      GATED,
-      'auto',
-    );
-    expect(edited).toMatchObject({ ok: true, previous: 'approval' });
-    expect((await write()).error).toBeUndefined();
-    expect(await rig.root.requests.service.inbox(rig.ada)).toEqual([]);
+  it('an approval granted under a right an owner then removes does not survive the right coming back', async () => {
+    const refusal = refusalOf(await write());
+    const requestId = requestIdOf(refusal);
+    await rig.root.requests.service.decide(rig.ada, requestId, { resolution: 'grant' });
+    expect(await rig.root.store.approvals.listActive(rig.mission.mission.id)).toHaveLength(1);
+
+    // The owner takes the right off the label, then puts it back, before the replay.
+    rig.setRight(GATED, 'remove');
+    rig.setRight(GATED, 'restore');
+    expect(await rig.root.store.approvals.listActive(rig.mission.mission.id)).toEqual([]);
+
+    // The same call asks again: the earlier yes was given under a right since removed.
+    const again = refusalOf(await write());
+    expect(again).toMatchObject({ code: 'approval-required', risk_id: GATED });
+    expect(requestIdOf(again)).not.toBe(requestId);
+    expect(writesUpstream()).toHaveLength(0);
   });
 
   it('the arguments are in the sealed request only: not in the audit, the events or the logs', async () => {

@@ -11,18 +11,11 @@ import { TOOL } from './identity.ts';
 /** A mission id as `list_my_missions` returns it (UUIDv7). */
 export const EXAMPLE_MISSION_ID = '0193a4f2-7c1e-7b3a-9d2f-5e6a7b8c9d0e';
 
-/** A draft as `preview_policy`, `issue_mission` and `edit_mission` (with `mission_id`) take it. */
+/** A draft as `preview_mission`, `issue_mission` and `edit_mission` (with `mission_id`) take it. */
 export const EXAMPLE_DRAFT = {
   name: 'Fix the flaky test',
-  period: { kind: 'one-off' },
   expires_at: null,
-  accounts: [
-    {
-      account_id: '0193a4f2-0000-7000-8000-000000000001',
-      resources: { scope: 'selected', resource_refs: ['acme/app'] },
-      trust_levels: { read: 'careful', 'pull-requests': 'careful' },
-    },
-  ],
+  accounts: [{ account_id: '0193a4f2-0000-7000-8000-000000000001', labels: ['dev'] }],
 } as const;
 
 export const vaubaanExamples: ToolSamples = samplesOn([], {
@@ -37,7 +30,7 @@ export const vaubaanExamples: ToolSamples = samplesOn([], {
     { args: { mission_id: EXAMPLE_MISSION_ID, include_closed: true } },
     { args: { mission_id: 42 }, expectDenied: true },
   ],
-  [TOOL.previewPolicy]: [
+  [TOOL.previewMission]: [
     { args: EXAMPLE_DRAFT },
     { args: { ...EXAMPLE_DRAFT, mission_id: EXAMPLE_MISSION_ID } },
     { args: { ...EXAMPLE_DRAFT, mission_id: 42 }, expectDenied: true },

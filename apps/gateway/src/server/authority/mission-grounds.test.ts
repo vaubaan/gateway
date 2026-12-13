@@ -8,6 +8,7 @@ import { API_KEY_SPEC, fixturePlugin } from '../../../tests/support/accounts/tes
 import { silentLogger } from '../logging';
 import { openMemoryStore, type Store } from '../store';
 import { ManualClock } from '../store/clock';
+import { sortAccount } from '../../../tests/support/store/labels';
 import { StubEncryptor } from '../../../tests/support/store/testing';
 import type { AccountRecord, MissionRecord, Principal, UserRecord } from '../store/types';
 import { createAuthorityModule, MissionGrounds, partitionOf, type AuthorityModule } from './index';
@@ -64,18 +65,17 @@ describe('MissionGrounds — the `orphaned` derivation', () => {
     store.missions.create({
       name: 'A mission',
       creatorUserId: creator.id,
-      periodSeconds: 86_400,
-      accounts: accounts.map((c) => ({
-        accountId: c.id,
-        resourceIds: [],
-      })),
-      policy: riskIds.map((riskId) => ({
-        riskId,
-        quota: 10,
-        rateLimit: 10,
-        rateWindowSeconds: 60,
-        gate: 'auto',
-      })),
+      // Each account gets one label granting the risks of its service the test names; the
+      // mission picks it (ADR each-label-carries-its-rights-a-mission-picks-labels).
+      accounts: accounts.map((c) => {
+        const own = riskIds.filter(
+          (id) => id.startsWith(`${c.service}.`) || id.startsWith(`${c.service}[`),
+        );
+        const ids = sortAccount(store, c.id, {
+          labels: { work: { rights: Object.fromEntries(own.map((id) => [id, 'auto' as const])) } },
+        });
+        return { accountId: c.id, labelIds: [ids.work!] };
+      }),
     });
 
   /** The administrative entries of the trail, oldest first. */
@@ -184,8 +184,8 @@ describe('MissionGrounds — the `orphaned` derivation', () => {
       await share(acme, user(bob));
       await share(other, user(bob));
       const m = await mission(bob, [acme, other], [READ, OTHER_READ]);
-      expect(partitionOf(m, 'acme')).toEqual([READ]);
-      expect(partitionOf(m, 'other')).toEqual([OTHER_READ]);
+      expect(partitionOf(m, acme.id)).toEqual([READ]);
+      expect(partitionOf(m, other.id)).toEqual([OTHER_READ]);
       expect(await authority.grounds.check(m)).toEqual({ grounded: true, lost: [] });
 
       // A share of one account never covers the risks of another: its revocation

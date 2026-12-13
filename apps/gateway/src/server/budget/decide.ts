@@ -31,7 +31,6 @@ import {
   type RiskId,
 } from '@vaubaan/shared';
 import { BudgetInvariantError } from './errors.ts';
-import { effectiveGate } from './gates.ts';
 import type { CurrentPeriod } from './period.ts';
 
 /** What the rate window of one risk looks like at decision time. */
@@ -51,15 +50,14 @@ export interface DecideInput {
   /** Rate window per touched risk (an empty window when absent). */
   readonly rate_windows: ReadonlyMap<RiskId, RateProbe>;
   readonly period: CurrentPeriod;
+  /** The current period of each touched risk whose right has its own; absent: `period`. */
+  readonly periods?: ReadonlyMap<RiskId, CurrentPeriod>;
   /** Canonical fingerprint of the call's arguments (`fingerprintArguments`). */
   readonly fingerprint: string;
   /** Approval id available for this call, per gated risk it covers (looked up by the
    *  caller inside the transaction; consumed only when the call is allowed). One
    *  approval may cover several risks: the same id then stands under each. */
   readonly approvals?: ReadonlyMap<RiskId, string>;
-  /** Risks whose gate the creator opened for the rest of the period (spec §3.5,
-   *  `gate-opened` mission log event): treated as `auto` until the next period. */
-  readonly opened_gates?: ReadonlySet<RiskId>;
 }
 
 export interface ApprovalToConsume {
@@ -160,12 +158,13 @@ function rateLimitedRefusal(entry: MissionPolicyEntry, probe: RateProbe): Refuse
 export function decide(input: DecideInput): BudgetOutcome {
   const risks = distinctRisks(input.risks_touched);
   const entries = risks.map((riskId) => entryOf(input.policy, riskId));
-  const openedGates = input.opened_gates ?? new Set<RiskId>();
   const approvals = input.approvals ?? new Map<RiskId, string>();
 
   for (const entry of entries) {
     const consumed = input.counters.get(entry.risk_id) ?? 0;
-    if (consumed >= entry.quota) return exhaustedRefusal(entry, consumed, input.period);
+    if (consumed >= entry.quota) {
+      return exhaustedRefusal(entry, consumed, input.periods?.get(entry.risk_id) ?? input.period);
+    }
   }
 
   for (const entry of entries) {
@@ -173,9 +172,7 @@ export function decide(input: DecideInput): BudgetOutcome {
     if (probe.count >= entry.rate_limit.max) return rateLimitedRefusal(entry, probe);
   }
 
-  const gated = entries
-    .filter((entry) => effectiveGate(entry, openedGates) === 'approval')
-    .map((entry) => entry.risk_id);
+  const gated = entries.filter((entry) => entry.gate === 'approval').map((entry) => entry.risk_id);
   const uncovered = gated.find((riskId) => !approvals.has(riskId));
   if (uncovered !== undefined) {
     return {

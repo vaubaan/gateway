@@ -37,6 +37,7 @@ import {
   type ExecutionInstance,
   type IssuedMission,
 } from '../../support/execution/testing';
+import { heldBy, rightsOfLines } from '../../support/store/labels';
 
 const POST = 'post';
 const LEVEL = 'correspondent';
@@ -227,20 +228,10 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
   afterEach(() => instance.close());
 
   async function issue(policy: readonly MissionPolicyEntry[]): Promise<IssuedMission> {
+    // The mailbox in a label of the account's sorting, carrying the permissions.
     const draft: MissionDraft = {
       name: 'Mail',
-      accounts: [
-        {
-          account_id: post.id,
-          holdings: [
-            {
-              resources: { scope: 'selected', resource_refs: ['me@myorg.com'] },
-              policy: [...policy],
-            },
-          ],
-        },
-      ],
-      period: { kind: 'recurring', length_seconds: 86_400 },
+      accounts: [heldBy(instance.root.store, post.id, ['me@myorg.com'], rightsOfLines(policy))],
       expires_at: null,
     };
     const result = await instance.root.missions.service.issue(instance.ada, draft);
@@ -263,15 +254,11 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
     const context = (await instance.root.missions.service.issuanceContext(instance.ada)).find(
       (account) => account.id === post.id,
     );
-    expect(context?.macro_actions.map((action) => action.label)).toEqual([
-      'Search',
-      'Send to internal',
-      'Send to partners',
-      'Send to anyone not labelled',
-      'Anything else',
-    ]);
-    // A label of the correspondents is never held: its permissions name it.
-    expect(context?.labels).toEqual([]);
+    // The issuance words the labels' rights with the same ids, the qualified ones included.
+    expect(context?.risks.map((risk) => risk.risk_id)).toEqual(authority.riskIds);
+    // A label of the correspondents is never picked: its permissions name it.
+    expect(context?.labels.map((label) => label.name)).not.toContain('partners');
+    expect(context?.labels.map((label) => label.name)).not.toContain('internal');
   });
 
   it("a call to a labelled recipient needs that label's permission, by pattern or by hand", async () => {

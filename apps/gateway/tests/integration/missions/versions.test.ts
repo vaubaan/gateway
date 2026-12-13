@@ -6,12 +6,12 @@
  *
  *   - every write path leaves exactly one version, with its cause and its author:
  *     issuance (by a person, by a mission through the `vaubaan` plugin), an edit, a
- *     permission request granted, a resource the mission created, a future resource
- *     joining, a gate and limits changed, a claim's new end, a rollback; a write that
- *     moves nothing leaves none;
+ *     claim's new end, a label an owner deleted, a rollback; a write that moves nothing
+ *     leaves none, and neither does a resource the rules put in a picked label later nor a
+ *     label's rights changed by an owner (the mission picks labels, never items or rights);
  *   - restoring a version brings its configuration back as a NEW version, same key and
- *     same counters, under the creator's authority now (what they no longer hold is left
- *     out, and said); creator only; nothing changes when the version is already the
+ *     same counters, under the creator's authority now (a label removed since is left out,
+ *     and said); creator only; nothing changes when the version is already the
  *     configuration;
  *   - versions are immutable, survive the audit's retention purge, and go only with
  *     their mission.
@@ -28,6 +28,8 @@ import {
   type ExecutionInstance,
   type IssuedMission,
 } from '../../support/execution/testing';
+import { sortInto, type Composition } from './labelled';
+import { LabelHeldError } from '../../../src/server/store/errors';
 
 const READ = 'depot.read';
 const WRITE = 'depot[staging].write';
@@ -35,10 +37,32 @@ const WRITE = 'depot[staging].write';
 describe('mission versions', () => {
   let rig: ExecutionInstance;
   let mission: IssuedMission;
+  /** The Depot's labels: `staging` (reads 3), `scratch` (reads and writes), "account". */
+  let ids: Record<string, string>;
+
+  const sorting = (
+    labels: Record<string, { when?: readonly string[]; with?: Composition }> = {
+      staging: {
+        when: ['identifier app-staging', 'identifier app-later'],
+        with: { policy: [line(READ, 3)] },
+      },
+      scratch: { when: ['identifier scratch'], with: { policy: [line(READ, 1), line(WRITE, 2)] } },
+    },
+    confirmedBy?: string,
+  ) => {
+    ids = sortInto(rig.root, rig.account, labels, { policy: [line(READ, 1)] }, confirmedBy);
+  };
 
   beforeEach(async () => {
     rig = await executionInstance();
-    mission = await rig.issue({ policy: [line(READ, 3)], spaces: ['app-staging'] });
+    sorting();
+    const issued = await rig.root.missions.service.issue(rig.ada, {
+      name: 'Test mission',
+      accounts: [{ account_id: rig.account.id, labels: ['staging'] }],
+      expires_at: null,
+    });
+    if (!issued.ok) throw new Error(JSON.stringify(issued));
+    mission = { mission: issued.mission, token: issued.token.secret, prefix: issued.token.prefix };
   });
   afterEach(async () => {
     await rig.close();
@@ -51,11 +75,6 @@ describe('mission versions', () => {
     const [first] = await versions(id);
     if (!first) throw new Error('no version');
     return first;
-  };
-  const resourceId = (ref: string) => {
-    const found = rig.resources.find((r) => r.ref === ref);
-    if (!found) throw new Error(`no ${ref}`);
-    return found.id;
   };
   /** The creator's edit: the mission's own draft with `change` applied. */
   const edit = async (change: (draft: MissionDraft) => MissionDraft) => {
@@ -70,11 +89,10 @@ describe('mission versions', () => {
     if (!found) throw new Error('no edit view');
     return found;
   };
-  const policy = async () => {
-    const stored = await rig.root.store.missions.getById(mission.mission.id);
-    if (!stored) throw new Error('missing mission');
-    return budgetMissionOf(stored).policy;
-  };
+  const picking = (labels: string[]) => (draft: MissionDraft) => ({
+    ...draft,
+    accounts: draft.accounts.map((c) => ({ ...c, labels })),
+  });
 
   it('issuance is version 1, by its creator', async () => {
     const [v1, ...rest] = await versions();
@@ -87,8 +105,7 @@ describe('mission versions', () => {
       changes: null,
       config: { name: 'Test mission', expires_at: null },
     });
-    expect(v1?.config.policy.map((p) => [p.risk_id, p.quota])).toEqual([[READ, 3]]);
-    expect(v1?.config.accounts[0]?.holdings[0]?.resource_ids).toEqual([resourceId('app-staging')]);
+    expect(v1?.config.accounts).toEqual([{ account_id: rig.account.id, label_ids: [ids.staging] }]);
   });
 
   it('a mission issued by an agent through the vaubaan plugin is version 1 by that mission', async () => {
@@ -96,14 +113,7 @@ describe('mission versions', () => {
       rig.ada,
       {
         name: 'Prepared by an agent',
-        accounts: [
-          {
-            account_id: rig.account.id,
-            resources: { scope: 'selected', resource_refs: ['app-staging'] },
-            policy: [line(READ, 1)],
-          },
-        ],
-        period: { kind: 'recurring', length_seconds: 86_400 },
+        accounts: [{ account_id: rig.account.id, labels: ['staging'] }],
         expires_at: null,
       },
       { issuedBy: { missionId: mission.mission.id } },
@@ -124,9 +134,8 @@ describe('mission versions', () => {
     expect(await versions()).toHaveLength(1);
 
     const result = await edit((draft) => ({
-      ...draft,
+      ...picking(['staging', 'scratch'])(draft),
       name: 'Renamed',
-      accounts: draft.accounts.map((c) => ({ ...c, policy: [line(READ, 7)] })),
     }));
     expect(result).toMatchObject({ ok: true });
     const all = await versions();
@@ -136,81 +145,12 @@ describe('mission versions', () => {
     ]);
     expect(all[0]).toMatchObject({
       author: { kind: 'person', userId: rig.ada.id },
-      changes: {
-        name_changed: true,
-        limits: [{ risk_id: READ, quota_before: 3, quota: 7 }],
-      },
+      changes: { name_changed: true, labels_added: 1 },
+      config: { accounts: [{ account_id: rig.account.id, label_ids: [ids.staging, ids.scratch] }] },
     });
   });
 
-  it('a permission request granted is one version', async () => {
-    const refused = await rig.call(mission, 'depot__write_item', { space: 'app-staging' });
-    const refusalId = String(refused.error?.data?.refusal_id);
-    const asked = await rig.call(mission, 'vaubaan__request_permission', {
-      refusal_id: refusalId,
-      reason: 'The task writes one item.',
-    });
-    const text = (asked.result?.content as { text: string }[])[0]?.text ?? '{}';
-    const requestId = String((JSON.parse(text) as { request_id: unknown }).request_id);
-    const granted = await service().changePermissions(rig.ada, mission.mission.id, {
-      policy: [...(await policy()), line(WRITE, 2)],
-      expected_policy: await policy(),
-      request_id: requestId,
-    });
-    expect(granted).toMatchObject({ ok: true });
-    expect(await latest()).toMatchObject({
-      number: 2,
-      cause: 'permission-request',
-      author: { kind: 'person', userId: rig.ada.id },
-      changes: { permissions_added: [WRITE] },
-    });
-    // Without a request, the same act is an edit.
-    await service().changePermissions(rig.ada, mission.mission.id, {
-      policy: [line(READ, 3)],
-      expected_policy: await policy(),
-    });
-    expect((await latest()).cause).toBe('edit');
-  });
-
-  it('a resource the mission created joins as one version, by the gateway', async () => {
-    const [created] = await rig.root.store.accounts
-      .syncDiscoveredResources(rig.account.id, [
-        ...rig.resources.map((r) => ({
-          ref: r.ref,
-          displayName: r.displayName,
-          serviceLabel: r.serviceLabel,
-        })),
-        { ref: 'app-new', displayName: 'app-new', serviceLabel: 'staging' },
-      ])
-      .then((rows) => rows.filter((r) => r.ref === 'app-new'));
-    if (!created) throw new Error('no new resource');
-    await rig.root.store.missions.addResources(
-      mission.mission.id,
-      rig.account.id,
-      [created.id],
-      'created',
-      { tool: 'depot__create_space', actorUserId: rig.ada.id },
-    );
-    expect(await latest()).toMatchObject({
-      number: 2,
-      cause: 'resource-created',
-      author: { kind: 'gateway' },
-      changes: { resources_added: 1 },
-    });
-    // Added again: it is held already, nothing moves, no version.
-    await rig.root.store.missions.addResources(
-      mission.mission.id,
-      rig.account.id,
-      [created.id],
-      'created',
-      { tool: 'depot__create_space', actorUserId: rig.ada.id },
-    );
-    expect(await versions()).toHaveLength(2);
-  });
-
-  it('an item given a held label later is reached without a version: nothing is written into the mission', async () => {
-    const whole = await rig.issue({ policy: [line(READ, 3)], wholeAccount: true });
-    expect(await versions(whole.mission.id)).toHaveLength(1);
+  it('a resource the rules put in a picked label later is reached without a version: nothing is written into the mission', async () => {
     await rig.root.store.accounts.syncDiscoveredResources(rig.account.id, [
       ...rig.resources.map((r) => ({
         ref: r.ref,
@@ -219,30 +159,63 @@ describe('mission versions', () => {
       })),
       { ref: 'app-later', displayName: 'app-later', serviceLabel: 'staging' },
     ]);
-    expect(await versions(whole.mission.id)).toHaveLength(1);
+    expect(
+      (await rig.call(mission, 'depot__read_item', { space: 'app-later' })).error,
+    ).toBeUndefined();
     expect(await versions()).toHaveLength(1);
   });
 
-  it('a gate and limits changed are one version each; the same values again are none', async () => {
-    expect(await service().setGate(rig.ada, mission.mission.id, READ, 'approval')).toMatchObject({
-      ok: true,
+  it("a label's rights changed by an owner leave no version: they are the label's, never the mission's", async () => {
+    sorting({
+      staging: { when: ['identifier app-staging'], with: { policy: [line(READ, 9)] } },
+      scratch: { when: ['identifier scratch'], with: { policy: [line(READ, 1)] } },
     });
-    expect(await latest()).toMatchObject({ number: 2, cause: 'edit' });
+    expect(await versions()).toHaveLength(1);
+  });
+
+  it('a label an owner deletes, once confirmed, is one version of each mission picking it, by that owner', async () => {
+    await edit(picking(['staging', 'scratch']));
+    expect(await versions()).toHaveLength(2);
+    const kept = {
+      staging: { when: ['identifier app-staging'], with: { policy: [line(READ, 3)] } },
+    };
+    // Unconfirmed: refused with the missions picking it, nothing written.
+    expect(() => sorting(kept)).toThrow(LabelHeldError);
+    try {
+      sorting(kept);
+    } catch (error) {
+      expect((error as LabelHeldError).labels).toEqual(['scratch']);
+      expect((error as LabelHeldError).missions).toEqual([
+        { id: mission.mission.id, name: mission.mission.name, reaches_nothing: false },
+      ]);
+    }
+    expect(await versions()).toHaveLength(2);
     expect(
-      await service().setLimits(rig.ada, mission.mission.id, [
-        { risk_id: READ, quota: 9, rate_limit_max: 5 },
-      ]),
-    ).toMatchObject({ ok: true });
+      rig.root.store.accountSorting.pickedLabels(mission.mission.id, rig.account.id),
+    ).toContain(ids.scratch);
+
+    sorting(kept, rig.ada.id);
     expect(await latest()).toMatchObject({
       number: 3,
       cause: 'edit',
-      changes: { limits: [{ risk_id: READ, quota: 9 }] },
+      author: { kind: 'person', userId: rig.ada.id },
+      changes: { labels_removed: 1 },
+      config: { accounts: [{ account_id: rig.account.id, label_ids: [ids.staging] }] },
     });
-    // The same values again move nothing.
-    await service().setLimits(rig.ada, mission.mission.id, [
-      { risk_id: READ, quota: 9, rate_limit_max: 5 },
-    ]);
-    expect(await versions()).toHaveLength(3);
+    // Its last label leaving, the mission reaches nothing on the account: the list says so.
+    try {
+      sorting({});
+      expect.unreachable('a picked label left without confirmation');
+    } catch (error) {
+      expect((error as LabelHeldError).missions).toEqual([
+        { id: mission.mission.id, name: mission.mission.name, reaches_nothing: true },
+      ]);
+    }
+    sorting({}, rig.ada.id);
+    expect((await latest()).number).toBe(4);
+    // Deleting a label no mission picks writes nothing more, and needs no confirmation.
+    sorting({});
+    expect(await versions()).toHaveLength(4);
   });
 
   it('a claim answered with a new end is one version, by who answered', async () => {
@@ -265,23 +238,12 @@ describe('mission versions', () => {
   });
 
   describe('restore', () => {
-    /** Two edits: v2 adds the write permission, v3 renames and lowers the read quota. */
+    /** Two edits: v2 picks `scratch` too, v3 renames and picks "account" too. */
     async function twoEdits() {
+      await edit(picking(['staging', 'scratch']));
       await edit((draft) => ({
-        ...draft,
-        accounts: draft.accounts.map((c) => ({ ...c, policy: [line(READ, 3), line(WRITE, 2)] })),
-      }));
-      await edit((draft) => ({
-        ...draft,
+        ...picking(['staging', 'scratch', '*account'])(draft),
         name: 'Second name',
-        accounts: draft.accounts.map((c) => ({
-          ...c,
-          resources: {
-            scope: 'selected',
-            resource_ids: [resourceId('app-staging'), resourceId('scratch')],
-          },
-          policy: [line(READ, 1), line(WRITE, 2)],
-        })),
       }));
       expect((await versions()).map((v) => v.number)).toEqual([3, 2, 1]);
     }
@@ -311,10 +273,10 @@ describe('mission versions', () => {
       const stored = await rig.root.store.missions.getById(mission.mission.id);
       const usage = await rig.root.budget.usageOf(budgetMissionOf(stored!), new Date());
       expect([...usage.consumed.values()]).toEqual([1]);
-      // The agent's next call sees version 1 again: the write permission is gone.
+      // The agent's next call sees version 1 again: `scratch` is no longer reached.
       expect(
-        (await rig.call(mission, 'depot__write_item', { space: 'app-staging' })).error?.data?.code,
-      ).toBe('risk-not-accepted');
+        (await rig.call(mission, 'depot__write_item', { space: 'scratch' })).error?.data?.code,
+      ).toBe('resource-not-in-mission');
 
       const audit = (await rig.root.store.audit.list({ kind: 'admin' })).filter(
         (e) => e.kind === 'admin' && e.act === 'mission-changed',
@@ -331,28 +293,23 @@ describe('mission versions', () => {
       expect(await versions()).toHaveLength(3);
     });
 
-    it('leaves out a resource that no longer exists, and says so', async () => {
+    it('leaves out a label removed from its account since, and says so', async () => {
       await twoEdits();
-      // `scratch` disappears from the account: discovery no longer returns it.
-      await rig.root.store.accounts.syncDiscoveredResources(
-        rig.account.id,
-        rig.resources
-          .filter((r) => r.ref !== 'scratch')
-          .map((r) => ({ ref: r.ref, displayName: r.displayName, serviceLabel: r.serviceLabel })),
-      );
-      rig.root.store.db
-        .prepare(
-          "UPDATE account_resources SET stale_since = '2000-01-01T00:00:00.000Z' WHERE ref = 'scratch'",
-        )
-        .run();
       await service().restore(rig.ada, mission.mission.id, 1);
+      // An owner deletes `scratch`: version 3 can no longer pick it.
+      sorting({ staging: { when: ['identifier app-staging'], with: { policy: [line(READ, 3)] } } });
       const restored = await service().restore(rig.ada, mission.mission.id, 3);
       expect(restored).toMatchObject({ ok: true, version: 5 });
       if (!restored.ok) throw new Error('refused');
-      expect(restored.dropped).toEqual(['scratch on Depot main is left out: it no longer exists.']);
-      expect((await latest()).config.accounts[0]?.holdings[0]?.resource_ids).toEqual([
-        resourceId('app-staging'),
+      expect(restored.dropped).toEqual([
+        'A label of Depot main is left out: it was removed from the account since.',
       ]);
+      const builtin = rig.root.store.accountSorting
+        .sortingOf(rig.account.id)
+        .labels.find((l) => l.builtin === 'account');
+      expect([...((await latest()).config.accounts[0]?.label_ids ?? [])].sort()).toEqual(
+        [ids.staging, builtin?.id].sort(),
+      );
     });
 
     it('is the creator’s alone, and not on a revoked mission', async () => {
@@ -392,14 +349,15 @@ describe('mission versions', () => {
         mission_id: null,
       });
       expect(history?.versions[0]?.clauses).toEqual(
-        expect.arrayContaining(['renamed', '1 resource added', `quota of ${READ} 3 → 1`]),
+        expect.arrayContaining(['renamed', '1 label added']),
       );
       expect(history?.versions[0]?.details).toEqual(
         expect.arrayContaining([
           'Renamed from “Test mission” to “Second name”',
-          'Depot main, holding 1: added scratch',
+          'Depot main: picks “account”',
         ]),
       );
+      expect(history?.versions[1]?.details).toEqual(['Depot main: picks “scratch”']);
       expect(history?.versions[2]?.details).toEqual([]);
       const stranger = await rig.root.store.users.upsertFromIdp({
         issuer: 'http://idp.test',

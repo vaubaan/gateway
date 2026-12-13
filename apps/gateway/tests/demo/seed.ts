@@ -26,13 +26,13 @@
  */
 import { isSecondFactorStep, passSecondFactor } from '../support/auth/testing';
 
-import type { MissionPolicyEntry, RiskId } from '@vaubaan/shared';
-
 import { LOGIN_COOKIE, SESSION_COOKIE } from '../../src/server/auth';
 import type { GatewayRoot } from '../../src/server/compose/root';
 import type { Actor } from '../../src/server/accounts';
 import type { MissionDraft } from '../../src/server/missions';
 import type { AccountRecord, UserRecord } from '../../src/server/store/types';
+import type { MacroActionTrustLevels } from '../../src/lib/missions/macro-actions';
+import { heldBy, rightsAtTrustLevels, sortAccount, type RightSpec } from '../support/store/labels';
 import type { DemoIdp } from './demo-idp';
 import {
   ALICE,
@@ -77,7 +77,7 @@ export interface SeedSummary {
   readonly activeMission: SeededMission;
   /** Fresh mission of Alice with `SMALL_QUOTA` reads: the tour's quota loop. */
   readonly quotaMission: SeededMission;
-  /** The repository the tour's commands read. */
+  /** The repository the tour's quota loop reads: the web one, read sparingly. */
   readonly repository: { readonly owner: string; readonly repo: string };
   /** `<public_url>/r/<id>` of the open claim and of the open approval request. */
   readonly openClaimUrl: string;
@@ -126,11 +126,14 @@ function cookieOf(response: Response, name: string): string {
   return fail(`no ${name} cookie`, `${response.status} ${response.headers.get('location') ?? ''}`);
 }
 
-const line = (
-  risk_id: RiskId,
-  quota: number,
-  gate: MissionPolicyEntry['gate'] = 'auto',
-): MissionPolicyEntry => ({ risk_id, quota, rate_limit: { max: 60, window_seconds: 60 }, gate });
+/** A right of a label: `quota` a day, sixty calls a minute. */
+const demoRight = (quota: number, gate: 'auto' | 'approval' = 'auto'): RightSpec => ({
+  gate,
+  quota,
+  periodSeconds: DAY_SECONDS,
+  rateLimit: 60,
+  rateWindowSeconds: 60,
+});
 
 class Seeder {
   private readonly origin: string;
@@ -190,15 +193,11 @@ class Seeder {
     return result.account;
   }
 
-  /** Gives items of an account a label by hand, by ref. */
-  async label(user: UserRecord, account: AccountRecord, labelByRef: Record<string, string>) {
-    const actor = await this.actor(user);
-    const { service } = this.ctx.root.accounts;
-    const detail = await service.get(actor, account.id);
-    for (const resource of detail.resources) {
-      const label = labelByRef[resource.ref];
-      if (label) await service.updateResource(actor, account.id, resource.id, { label });
-    }
+  /** A label's rights as a plugin's macro-actions give them at these trust levels. */
+  rightsAt(service: string, levels: MacroActionTrustLevels): Record<string, RightSpec> {
+    const plugin = this.ctx.root.registry.get(service);
+    if (!plugin) fail(`the ${service} plugin is not registered`, service);
+    return rightsAtTrustLevels(plugin.plugin.catalog, levels);
   }
 
   async issue(user: UserRecord, draft: MissionDraft): Promise<SeededMission> {
@@ -277,20 +276,23 @@ class Seeder {
     const actor = await this.actor(human.user);
     const started = await this.ctx.root.accounts.service.start(actor, 'vaubaan');
     if (started.kind !== 'connected') fail('the Vaubaan account', started);
+    // The Vaubaan account in one label, with the rights its macro-actions give at these
+    // levels: issuing and preparing run freely, stopping asks first.
     const platform = await this.issue(human.user, {
       name: 'Platform management',
       accounts: [
-        {
-          account_id: started.account.id,
-          trust_levels: {
+        heldBy(
+          this.ctx.root.store,
+          started.account.id,
+          'all',
+          this.rightsAt('vaubaan', {
             read: 'trusting',
             prepare: 'trusting',
             rotate: 'trusting',
             stop: 'careful',
-          },
-        },
+          }),
+        ),
       ],
-      period: { kind: 'recurring', length_seconds: DAY_SECONDS },
       expires_at: null,
     });
     const answered = await this.ctx.root.execution.handlers.mcp(
@@ -313,7 +315,6 @@ class Seeder {
 export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
   const { root } = ctx;
   const seeder = new Seeder(ctx);
-  const recurring = { kind: 'recurring', length_seconds: DAY_SECONDS } as const;
 
   // ── People: the first sign-in of each is what creates the account ──────────
   const alice = await seeder.signIn(ALICE);
@@ -335,7 +336,7 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
   }
   const github = await seeder.connectGithub(alice.user, product, 'Acme app');
   // A mission may carry both: one call runs with the account of the repository it names.
-  await seeder.connectGithub(alice.user, webToken, 'Acme web');
+  const webGithub = await seeder.connectGithub(alice.user, webToken, 'Acme web');
   const platformGithub = await seeder.connectGithub(
     alice.user,
     platform,
@@ -352,16 +353,28 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     api_key: 'demo-upstash-management-key',
   });
   const [prodCache, stagingCache] = DEMO_REDIS_DATABASES;
-  await seeder.label(alice.user, redis, {
-    [prodCache.database_id]: 'prod',
-    [stagingCache.database_id]: 'staging',
+  // Alice sorts her databases: production is read only, staging takes writes.
+  const cacheReads = {
+    'upstash-redis.read-database-metadata': demoRight(50),
+    'upstash-redis.read-data': demoRight(500),
+  };
+  sortAccount(root.store, redis.id, {
+    labels: {
+      prod: { when: [`identifier ${prodCache.database_id}`], rights: cacheReads },
+      staging: {
+        when: [`identifier ${stagingCache.database_id}`],
+        rights: { ...cacheReads, 'upstash-redis.write-data': demoRight(100) },
+      },
+    },
   });
 
   // The production sending domain keeps no label: a label is the owner's to give.
   const resend = await seeder.connectWithKey(alice.user, 'resend', 'Acme transactional mail', {
     api_key: 're_demo_AcmeTransactionalMail',
   });
-  await seeder.label(alice.user, resend, { [DEMO_RESEND_DOMAINS[1].name]: 'staging' });
+  sortAccount(root.store, resend.id, {
+    labels: { staging: { when: [`name ${DEMO_RESEND_DOMAINS[1].name}`] } },
+  });
 
   const cloudflare = await seeder.connectWithKey(alice.user, 'cloudflare-dns', 'Acme DNS', {
     api_token: 'demo-cloudflare-token-0123456789',
@@ -381,107 +394,106 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     target: { kind: 'user', email: bob.user.email },
   });
 
-  // ── Alice's missions ───────────────────────────────────────────────────────
+  // ── Alice sorts her GitHub accounts into labels, each with its rights ──────
+  // A mission picks labels; it reaches the branches the account's rules put in them, with
+  // the rights the owner gave each (ADR each-label-carries-its-rights-a-mission-picks-labels).
   const [owner = '', repo = ''] = product.repository.split('/');
   const repository = { owner, repo };
-  const onRepos = (refs: readonly string[]) =>
-    ({ scope: 'selected', resource_refs: [...refs] }) as const;
-  // A GitHub mission holds branches of the account's repository (`acme-org/app:main`).
-  const onBranches = (...names: readonly string[]) =>
-    onRepos(names.map((name) => `${product.repository}:${name}`));
+  const [webOwner = '', webRepo = ''] = webToken.repository.split('/');
+  const webRepository = { owner: webOwner, repo: webRepo };
   const branch = 'feature/billing-page';
+  const workRights = {
+    'github.read-code': demoRight(500),
+    'github.read-meta': demoRight(500),
+    'github.feature-branch-write': demoRight(100),
+    'github.create-pr': demoRight(10),
+    'github.comment-write': demoRight(50),
+  };
+  sortAccount(root.store, github.id, {
+    labels: {
+      // The default branch: reads and pull requests run freely, a merge asks first, and
+      // nothing else is given on it (no release, no push).
+      main: {
+        when: ['identifier *:main'],
+        rights: {
+          'github.read-code': demoRight(500),
+          'github.read-meta': demoRight(500),
+          'github.create-pr': demoRight(10),
+          'github.comment-write': demoRight(50),
+          'github.merge-protected': demoRight(10, 'approval'),
+        },
+      },
+      // Every other branch, now and later: the day-to-day work.
+      work: { when: ['name *'], rights: workRights },
+    },
+    // The repository as a whole: lists, pull requests, comments; a merge asks first.
+    account: {
+      'github.read-code': demoRight(500),
+      'github.read-meta': demoRight(500),
+      'github.create-pr': demoRight(10),
+      'github.comment-write': demoRight(50),
+      'github.merge-protected': demoRight(10, 'approval'),
+    },
+  });
+  // The web repository is read sparingly: a few reads a day.
+  const sparing = {
+    'github.read-code': demoRight(SMALL_QUOTA),
+    'github.read-meta': demoRight(50),
+  };
+  sortAccount(root.store, webGithub.id, {
+    labels: { sparing: { when: ['name *'], rights: sparing } },
+    account: sparing,
+  });
+  const pick = (account: AccountRecord, ...labels: string[]) => ({
+    account_id: account.id,
+    labels,
+  });
 
+  // ── Alice's missions ───────────────────────────────────────────────────────
   // Issued first: it is expired by the time the seed ends (see the wait below).
   const expiresAt = new Date(Date.now() + 2_000);
   await seeder.issue(alice.user, {
     name: 'Migration dry-run (finished)',
-    accounts: [
-      { account_id: github.id, resources: { scope: 'all' }, trust_levels: { read: 'careful' } },
-    ],
-    period: { kind: 'one-off' },
+    accounts: [pick(github, 'work', '*account')],
     expires_at: expiresAt.toISOString(),
   });
 
   const active = await seeder.issue(alice.user, {
     name: 'Ship the billing page',
-    accounts: [
-      {
-        account_id: github.id,
-        resources: onBranches('main', branch),
-        policy: [
-          line('github.read-code', 500),
-          line('github.read-meta', 500),
-          line('github.feature-branch-write', 100),
-          line('github.create-pr', 10),
-          line('github.comment-write', 50),
-        ],
-      },
-
-      {
-        account_id: redis.id,
-        resources: onRepos([stagingCache.database_id]),
-        policy: [
-          line('upstash-redis.read-database-metadata', 50),
-          line('upstash-redis.read-data', 500),
-          line('upstash-redis.write-data', 100),
-        ],
-      },
-    ],
-    period: recurring,
+    accounts: [pick(github, 'main', 'work', '*account'), pick(redis, 'staging')],
     expires_at: null,
   });
 
   const exhausted = await seeder.issue(alice.user, {
     name: 'Nightly dependency audit',
-    accounts: [
-      {
-        account_id: github.id,
-        resources: { scope: 'all' },
-        policy: [line('github.read-code', SMALL_QUOTA), line('github.read-meta', 50)],
-      },
-    ],
-    period: recurring,
+    accounts: [pick(webGithub, 'sparing', '*account')],
     expires_at: null,
   });
 
   const gated = await seeder.issue(alice.user, {
     name: 'Release 2.4 hotfix',
-    accounts: [
-      {
-        account_id: github.id,
-        resources: onBranches('main'),
-        // Ship at Trusting: merges, tags and releases ask first; reads run freely.
-        trust_levels: { read: 'trusting', propose: 'careful', ship: 'trusting' },
-      },
-    ],
-    period: recurring,
+    accounts: [pick(github, 'main', '*account')],
     expires_at: null,
   });
 
+  sortAccount(root.store, cloudflare.id, {
+    labels: {
+      zones: {
+        when: ['name *'],
+        rights: seeder.rightsAt('cloudflare-dns', { 'look-up': 'trusting', point: 'trusting' }),
+      },
+    },
+  });
   const revoked = await seeder.issue(alice.user, {
     name: 'Spike: move the status page DNS',
-    accounts: [
-      {
-        account_id: cloudflare.id,
-        resources: { scope: 'all' },
-        trust_levels: { 'look-up': 'trusting', point: 'trusting' },
-      },
-    ],
-    period: { kind: 'one-off' },
+    accounts: [pick(cloudflare, 'zones')],
     expires_at: null,
   });
   await root.missions.service.revoke(alice.user, revoked.id);
 
   const quota = await seeder.issue(alice.user, {
     name: 'Tour: a small limit to reach',
-    accounts: [
-      {
-        account_id: github.id,
-        resources: onBranches('main'),
-        policy: [line('github.read-code', SMALL_QUOTA), line('github.read-meta', 50)],
-      },
-    ],
-    period: recurring,
+    accounts: [pick(webGithub, 'sparing', '*account')],
     expires_at: null,
   });
 
@@ -552,7 +564,7 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
   let claim: Record<string, unknown> | null = null;
   for (let read = 0; read <= SMALL_QUOTA; read += 1) {
     claim = await seeder.call(exhausted, 'auditor', 'github__get_file_contents', {
-      ...repository,
+      ...webRepository,
       path: 'package.json',
     });
   }
@@ -574,37 +586,14 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
   // ── A mission prepared by Alice's platform agent, through her Vaubaan account ─
   await seeder.issueThroughPlatform(alice, {
     name: 'Fix the flaky checkout test',
-    accounts: [
-      {
-        account_id: github.id,
-        resources: onBranches('main', 'fix/flaky-checkout-test'),
-        policy: [
-          line('github.read-code', 300),
-          line('github.read-meta', 300),
-          line('github.feature-branch-write', 50),
-          line('github.create-pr', 5),
-        ],
-      },
-    ],
-    period: recurring,
+    accounts: [pick(github, 'main', 'work', '*account')],
     expires_at: null,
   });
 
   // ── Bob: a mission within the share he received ───────────────────────────
   const bobMission = await seeder.issue(bob.user, {
     name: 'Review the app pull requests',
-    accounts: [
-      {
-        account_id: github.id,
-        resources: onBranches('main'),
-        policy: [
-          line('github.read-code', 200),
-          line('github.read-meta', 200),
-          line('github.comment-write', 20),
-        ],
-      },
-    ],
-    period: recurring,
+    accounts: [pick(github, 'main', '*account')],
     expires_at: null,
   });
   await seeder.call(bobMission, 'reviewer', 'github__list_pull_requests', { ...repository });
@@ -621,7 +610,7 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
   return {
     activeMission: active,
     quotaMission: quota,
-    repository,
+    repository: webRepository,
     openClaimUrl: claim.claim_url,
     openApprovalUrl: approval.approval_url,
     approval: { mission: gated, ...merge },

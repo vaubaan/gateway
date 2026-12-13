@@ -11,7 +11,13 @@
  * (the issuance time the store records) and never ends.
  */
 
-import type { Iso8601, Period } from '@vaubaan/shared';
+import {
+  lineKeyOf,
+  type Iso8601,
+  type MissionPolicyEntry,
+  type Period,
+  type PolicyLineKey,
+} from '@vaubaan/shared';
 import { BudgetInvariantError } from './errors.ts';
 
 const MS_PER_SECOND = 1000;
@@ -87,4 +93,28 @@ export function periodSpecOf(period: Period, oneOffAnchorAt: Iso8601): PeriodSpe
     return { anchor_at: period.anchor_at, length_seconds: period.length_seconds };
   }
   return { anchor_at: oneOffAnchorAt, length_seconds: null };
+}
+
+/**
+ * The period of one line of the policy: the label right's own length (`period_seconds`),
+ * counted from the mission's anchor; a line without one runs on the mission's period.
+ */
+export function linePeriodSpec(
+  spec: PeriodSpec,
+  entry: { readonly period_seconds?: number },
+): PeriodSpec {
+  return entry.period_seconds === undefined
+    ? spec
+    : { anchor_at: spec.anchor_at, length_seconds: entry.period_seconds };
+}
+
+/** The current period of every line of a policy, by line key (`lineKeyOf`). */
+export function linePeriods(
+  spec: PeriodSpec,
+  policy: readonly (MissionPolicyEntry & { readonly period_seconds?: number })[],
+  now: Date,
+): Map<PolicyLineKey, CurrentPeriod> {
+  return new Map(
+    policy.map((entry) => [lineKeyOf(entry), currentPeriod(linePeriodSpec(spec, entry), now)]),
+  );
 }

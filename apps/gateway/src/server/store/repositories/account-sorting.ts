@@ -15,9 +15,11 @@ import {
   type RuleFuture,
   type RuleOperator,
 } from '../../../lib/labels/sorting.ts';
+import { assertRightsWithinCatalog } from '../catalog-index.ts';
 import { withImmediateTransaction, type StoreDb } from '../db.ts';
-import { LabelWriteError } from '../errors.ts';
+import { LabelHeldError, LabelWriteError, type LabelHolder } from '../errors.ts';
 import { nowIso, parseEnum, type RepoContext } from './context.ts';
+import { createVersionPrimitives } from './mission-versions.ts';
 
 export const BUILTIN_LABELS = ['account', 'open'] as const;
 export type BuiltinLabel = (typeof BUILTIN_LABELS)[number];
@@ -79,6 +81,11 @@ export interface SortingInput {
   }[];
   /** Each label's rights, by label name (`*account` for the built-in one). */
   readonly rights: readonly (Omit<LabelRightRecord, 'labelId'> & { readonly label: string })[];
+  /**
+   * The owner who confirmed deleting labels missions pick, the list of those missions in
+   * front of them. Absent, such a write is refused (`LabelHeldError`) and nothing is written.
+   */
+  readonly confirmedBy?: string;
 }
 
 export interface AccountSortingRepo extends AccountSortingReads {
@@ -86,7 +93,9 @@ export interface AccountSortingRepo extends AccountSortingReads {
   ensureBuiltinLabels(accountId: string): void;
   /**
    * Replaces the account's user labels, rules and rights. A label kept by name keeps its id,
-   * so the missions picking it keep it; a label left out is deleted, and with it its picks.
+   * so the missions picking it keep it; a label left out is deleted, and with it its picks:
+   * when missions pick it, only with `confirmedBy` (else `LabelHeldError`), each of them
+   * then getting a version, an edit by that owner.
    */
   replaceSorting(accountId: string, input: SortingInput): AccountSorting;
 }
@@ -204,6 +213,28 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
     'INSERT INTO labels (id, account_id, name, builtin, created_at) VALUES (?, ?, ?, ?, ?)',
   );
   const deleteLabel = db.prepare<[string]>('DELETE FROM labels WHERE id = ?');
+  const pickersOf = db.prepare<[string], { mission_id: string; name: string }>(
+    `SELECT DISTINCT m.mission_id, s.name
+     FROM mission_labels m JOIN missions s ON s.id = m.mission_id WHERE m.label_id = ?`,
+  );
+  const picksOnAccount = db.prepare<[string, string], { label_id: string }>(
+    'SELECT label_id FROM mission_labels WHERE mission_id = ? AND account_id = ?',
+  );
+  const versions = createVersionPrimitives(ctx);
+  // Each right of the account's labels with the missions picking its label.
+  const heldRights = db.prepare<
+    [string],
+    { label_id: string; risk_id: string; mission_id: string }
+  >(
+    `SELECT g.label_id, g.risk_id, m.mission_id FROM label_rights g
+       JOIN labels l ON l.id = g.label_id
+       JOIN mission_labels m ON m.label_id = g.label_id
+     WHERE l.account_id = ?`,
+  );
+  const retireApprovals = db.prepare<[string, string, string, string]>(
+    `UPDATE approvals SET consumed_at = ? WHERE mission_id = ? AND consumed_at IS NULL
+     AND (risk_id = ? OR EXISTS (SELECT 1 FROM json_each(approvals.risk_ids_json) WHERE value = ?))`,
+  );
   const deleteRules = db.prepare<[string]>('DELETE FROM label_rules WHERE account_id = ?');
   const insertRule = db.prepare<[string, string, number, string | null, string, string, string]>(
     `INSERT INTO label_rules (id, account_id, position, label_id, operator, future, created_at)
@@ -236,7 +267,11 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
     },
     replaceSorting(accountId, input) {
       return withImmediateTransaction(db, () => {
+        // Inside the transaction, before any write: an unknown risk or a rate above the
+        // catalog's ceiling leaves the account as it was.
+        assertRightsWithinCatalog(ctx.catalog, input.rights);
         ensureBuiltins(accountId);
+        const heldBefore = heldRights.all(accountId);
         const idOf = new Map(labelIdsStmt.all(accountId).map((row) => [row.name, row.id]));
         const wanted = new Set(input.labels);
         for (const name of input.labels) {
@@ -249,11 +284,41 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
             idOf.set(name, id);
           }
         }
-        for (const row of labelIdsStmt.all(accountId)) {
-          if (row.builtin === null && !wanted.has(row.name)) {
-            deleteLabel.run(row.id);
-            idOf.delete(row.name);
+        // A label deleted leaves the missions picking it (its picks go with it): each of
+        // them gets a version, as every write of a mission's configuration does.
+        const leaving = labelIdsStmt
+          .all(accountId)
+          .filter((row) => row.builtin === null && !wanted.has(row.name));
+        const leavingIds = new Set(leaving.map((row) => row.id));
+        const holders = new Map<string, LabelHolder>();
+        const heldLabels: string[] = [];
+        for (const row of leaving) {
+          const pickers = pickersOf.all(row.id);
+          if (pickers.length > 0) heldLabels.push(row.name);
+          for (const p of pickers) {
+            // It reaches nothing on the account when every label it picks there leaves.
+            const picks = picksOnAccount.all(p.mission_id, accountId);
+            holders.set(p.mission_id, {
+              id: p.mission_id,
+              name: p.name,
+              reaches_nothing: picks.every((pick) => leavingIds.has(pick.label_id)),
+            });
           }
+        }
+        if (holders.size > 0 && input.confirmedBy === undefined) {
+          throw new LabelHeldError(heldLabels, [...holders.values()]);
+        }
+        for (const row of leaving) {
+          deleteLabel.run(row.id);
+          idOf.delete(row.name);
+        }
+        const now = nowIso(ctx);
+        for (const missionId of holders.keys()) {
+          versions.recordSync(
+            missionId,
+            { cause: 'edit', author: { kind: 'person', userId: input.confirmedBy! } },
+            now,
+          );
         }
         const required = (name: string): string => {
           const id = idOf.get(name);
@@ -289,6 +354,13 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
             right.rateLimit,
             right.rateWindowSeconds,
           );
+        }
+        // A one-call approval must not survive the removal (and re-addition) of the right it
+        // was given under: each mission that held a right now gone loses its unused ones.
+        const kept = new Set(input.rights.map((r) => `${idOf.get(r.label)}::${r.riskId}`));
+        for (const row of heldBefore) {
+          if (kept.has(`${row.label_id}::${row.risk_id}`)) continue;
+          retireApprovals.run(now, row.mission_id, row.risk_id, row.risk_id);
         }
         return reads.sortingOf(accountId);
       });
