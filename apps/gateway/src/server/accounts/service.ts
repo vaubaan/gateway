@@ -49,9 +49,6 @@ export type {
   Connected,
   StartResult,
   ResourcePatch,
-  ImportedFrom,
-  ImportPastedInput,
-  ImportSshInput,
   NewOwner,
   AccountServiceDeps,
   MissionResourceCheck,
@@ -71,8 +68,6 @@ import type {
   Connected,
   StartResult,
   ResourcePatch,
-  ImportPastedInput,
-  ImportSshInput,
   NewOwner,
   AccountServiceDeps,
   MissionResourceCheck,
@@ -224,16 +219,6 @@ export class AccountService {
   /** The service's callback: the pending flow its `state` names, completed. */
   complete(actor: Actor, serviceId: string, query: URLSearchParams): Promise<Connected> {
     return this.#connect.complete(actor, serviceId, query);
-  }
-
-  /** An account from a key taken from the v4 SaaS (docs/handbook/import-from-v4.md). */
-  importPastedKey(actor: Actor, serviceId: string, input: ImportPastedInput): Promise<Connected> {
-    return this.#connect.importPastedKey(actor, serviceId, input);
-  }
-
-  /** An `ssh-key` account from a key pair taken from v4, already installed at the host. */
-  importSshKey(actor: Actor, input: ImportSshInput): Promise<Connected> {
-    return this.#connect.importSshKey(actor, input);
   }
 
   // ── Owner edits: account-settings.ts ──────────────────────────────────────

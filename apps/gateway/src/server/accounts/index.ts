@@ -379,9 +379,6 @@ export {
   type AfterCallDiscovery,
   type DiscoveryAfterCallCause,
   type DiscoveryRecord,
-  type ImportedFrom,
-  type ImportPastedInput,
-  type ImportSshInput,
   type MissionResourceCheck,
   type NewOwner,
   type ResourcePatch,
@@ -397,7 +394,5 @@ export {
 } from './mapping';
 export {
   generateEd25519KeyPair,
-  importEd25519PrivateKey,
-  SshKeyImportError,
   type SshKeyPair,
 } from './ssh-keypair';

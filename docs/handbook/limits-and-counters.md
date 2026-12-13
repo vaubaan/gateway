@@ -50,8 +50,6 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §4.3 bis.
 - The sign-in page and the claim form show a static sentence (`?error=` / `?problem=` carry a
   code only): the count reaches the log, never an anonymous visitor. JSON answers and
   administrators' notices carry the count.
-- The import of a v4 account (`importPastedKey`, `importSshKey`) skips `start`: only the
-  `persist` check refuses it.
 - `/ops/stats` checks the token before the setup state: an outsider cannot tell setup from
   ready. It is in `SETUP_PATHS` (`setup/state.ts`) so the proxy does not redirect it.
 - `store.bytes` adds the `-wal` file; right after a checkpoint the number drops.

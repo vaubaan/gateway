@@ -559,7 +559,7 @@ endpoint, so the three never disagree:
     service is reached where the flow allows it, and again when the account is stored. Reconnecting
     an existing account is never refused.
   - A mission is refused when issuing it would add an active one: from the form, a duplicate, an
-    agent's `vaubaan__issue_mission` or the v4 import. Giving an expired mission a new end (an edit or a granted
+    agent's `vaubaan__issue_mission`. Giving an expired mission a new end (an edit or a granted
     extension) counts as adding one.
 - **At or above a ceiling**, the instance keeps working: nothing existing is removed, disabled or
   stopped, and only the additions of that count are refused, until enough items are removed or

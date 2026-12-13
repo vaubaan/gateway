@@ -9,6 +9,14 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Removed
+
+- **The v4 importer** (operator's decision, 2026-12-13: no v4 organization is left to import).
+  `import-v4.mjs` and its exporter `scripts/export-v4.mjs` are gone from the tree and the image,
+  with the handbook import-from-v4, the account service's import paths (`importPastedKey`,
+  `importSshKey`, the ed25519 key import) and the preview's assumed labels. A v4 account is
+  reconnected by hand.
+
 ## [2.0.0-alpha.47] - 2026-12-13
 
 ### Added

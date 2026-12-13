@@ -77,9 +77,7 @@ The rules that follow:
 - **No identity beyond the instance's own**: no magic link, proprietary SSO or federation, no
   account linking. An invitation is an allow-list entry, not a credential.
 - **No high availability.** One process, embedded store; cache, rate limit and counters local to it.
-- **No data migration from v4.** A one-shot importer carries what an organization needs, never
-  widened, through the interface's checks ([import-from-v4](../handbook/import-from-v4.md)); other
-  accounts are reconnected by hand.
+- **No data migration from v4.** Accounts are reconnected and missions issued again by hand.
 - **No CLI or SDK proxy.** Only MCP and the git remote (§4.1 ter) are intercepted
   ([mcp-only-mvp-scope](../decisions/mcp-only-mvp-scope.md)).
 - **No general-purpose secret management**, and no cloud resource provisioning by the instance

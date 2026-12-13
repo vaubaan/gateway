@@ -167,7 +167,6 @@ export {
   type MissionOverview,
   type MissionRole,
   type MissionServiceDeps,
-  type PreviewOptions,
   type RevealedToken,
   type RevokeResult,
   type RotateResult,

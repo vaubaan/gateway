@@ -18,7 +18,6 @@ tracks:
   - plugins/vaubaan/src/
   - apps/gateway/src/server/execution/
   - apps/gateway/src/server/git/
-  - apps/gateway/src/server/import-v4/
   - apps/gateway/src/server/compose/root.ts
   - apps/gateway/src/server/compose/boot-checks.ts
   - apps/gateway/src/server/compose/key-placement.ts
@@ -99,7 +98,7 @@ the instance: ADR [trust-model-clear-at-rest-idp-style](../decisions/trust-model
 ## Assets
 
 - **Service credentials** (`accounts.credential_blob`, `instance_config` secrets): XChaCha20-Poly1305, one key per row derived from the master key, row id as associated data.
-- **The master key**: in the configuration, never the store; a database copy without it opens nothing. Backups hold everything in protected form **as long as the key is kept apart from them**: the reference deployment mounts it on a volume of its own (`/keys`), and the boot warns when the key file shares the store's mount unless `encryption.accept_key_beside_store` says the copies are kept apart (`src/compose/key-placement.test.ts`, `deploy/docker/smoke.sh` step 14).
+- **The master key**: in the configuration, never the store; a database copy without it opens nothing. Backups hold everything in protected form **as long as the key is kept apart from them**: the reference deployment mounts it on a volume of its own (`/keys`), and the boot warns when the key file shares the store's mount unless `encryption.accept_key_beside_store` says the copies are kept apart (`src/compose/key-placement.test.ts`, `deploy/docker/smoke.sh` step 13).
 - **Mission tokens**: shown once; SHA-256 of a 32-character random secret (base62 drawn without modulo bias, `packages/shared/src/api-key.property.test.ts`), constant-time compare, looked up by a non-secret prefix (argon2id rows of earlier builds revoked by migration 0028). Delegated tokens and codes: SHA-256. Web sessions: row key = SHA-256 of the cookie.
 - **Sealed arguments of an open approval** (`requests.args_blob`): sealed like credentials, erased on decision and expiry.
 - **Authority** (ownership, shares, memberships, policies): explicit rows only (**[inv: enumerations-persisted]**), recomputed at every use.
@@ -168,19 +167,6 @@ the instance: ADR [trust-model-clear-at-rest-idp-style](../decisions/trust-model
 | A credential read from the store or moved to another row    | sealed per row, row id as associated data; ciphertext never exposed                                                                                                                                     | `src/crypto/aead.test.ts`, `tests/integration/store/accounts-shares.test.ts`                                                                                                                                                                 |
 | A service's OAuth client secret leaks                       | registered by the gateway, sealed, never shown or logged; the host alone reads it                                                                                                                       | `oauth2-clients.test.ts`                                                                                                                                                                                                                     |
 | Someone else answers as the OAuth broker                    | the TLS key the broker presents must be the one its attestation carries, compared before the broker key is written; certificate verification is off there only (Semgrep `vaubaan-tls-verification-off`) | **[inv: broker-key-pinned-before-write]**                                                                                                                                                                                                    |
-
-### The v4 import (one-shot)
-
-Handbook [import-from-v4](import-from-v4.md).
-
-| Threat                                                         | Control                                                                                                            | Proof                                                     |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
-| The v4 master key or DB password reaches an instance           | the exporter decrypts on the operator's machine; the password goes through `PGPASSWORD`, never argv                | `scripts/export-v4.test.mjs`                              |
-| A plaintext secret on disk, in a log, an error or argv         | bundle on stdin/stdout only (terminal or file refused); errors never quote a value; log redacted with every secret | `import-v4/bundle.test.ts`, `import-v4/import-v4.test.ts` |
-| A secret the importer must not take is imported                | no ciphertext selected for it; the schema refuses a secret outside the mapping                                     | `bundle.test.ts`, `export-v4.test.mjs`                    |
-| An imported key skips the rules, or a policy widens            | accounts through the connect path, missions through preview/issue; denials dropped; no budget invented             | `risk-translation.test.ts`, `import-v4.test.ts`           |
-| An SSH host trusted on first use; root; a stray database       | the operator gives the fingerprint, checked before the account exists; refused as uid 0 or without a store file    | `import-v4.test.ts`, `deploy/docker/smoke.sh` step 10     |
-| A stale bundle re-creates what v4 revoked; a mission key leaks | refused when older than an hour unless `--allow-stale`; a key printed once on stdout only                          | `import-v4.test.ts`                                       |
 
 ### Missions and the execution door
 

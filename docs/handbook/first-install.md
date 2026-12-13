@@ -18,9 +18,6 @@ after an install, and how to read a refusal, are on the site:
 (installing: [Install](https://vaubaan.com/docs/install)). Scenario
 conventions: [e2e-tests](../tests/e2e-tests.md).
 
-Coming from v4, the earlier hosted product: import an organization with
-[import-from-v4](import-from-v4.md), then run this checklist.
-
 ## Start here
 
 - [`cutover-smoke.spec.ts`](../../apps/gateway/tests/e2e/cutover-smoke.spec.ts) — the automated smoke that precedes the run.

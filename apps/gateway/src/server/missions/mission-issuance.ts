@@ -15,7 +15,6 @@ import { issueTokenTo, type IssuedSecret } from './token-issuer';
 import type { MissionLookups } from './mission-lookups';
 import type {
   MissionServiceDeps,
-  PreviewOptions,
   IssueOptions,
   IssueResult,
   MissionIssuedAudit,
@@ -47,12 +46,7 @@ export class MissionIssuance {
   }
 
   /** What the mission would reach, with which rights, and whether it passes. Writes nothing. */
-  async preview(
-    user: Subject,
-    draft: MissionDraft,
-    options: PreviewOptions = {},
-  ): Promise<MissionPreview> {
-    void options;
+  async preview(user: Subject, draft: MissionDraft): Promise<MissionPreview> {
     const accounts = await this.lookups.issuanceContext(user);
     return previewDraft({ accounts, now: this.deps.clock.now() }, draft);
   }

@@ -81,8 +81,8 @@ export type AlternativeChoice =
 
 /**
  * The alternative a form is read with: the one the person chose
- * (`chosen`, the radio), or — when nothing was chosen (the v4 import, a
- * client that posts no radio) — the only alternative whose own fields hold a
+ * (`chosen`, the radio), or — when nothing was chosen (a client that
+ * posts no radio) — the only alternative whose own fields hold a
  * value. No choice and no field, or the fields of several: a problem. A spec
  * without alternatives: `null`.
  */

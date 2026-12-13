@@ -255,14 +255,6 @@ describe('limits.accounts', () => {
       status: 409,
       detail: 'This gateway holds 1 connected account; its ceiling is 1.',
     });
-    // The import stores without a start: refused when the account is stored.
-    await expect(
-      root.accounts.service.importPastedKey(actor, 'acme', {
-        displayName: 'Imported',
-        fields: { api_key: 'key-three' },
-        importedFrom: { system: 'vaubaan-v4', org: 'acme', source: 'v4:acme:1' },
-      }),
-    ).rejects.toMatchObject({ code: 'account-limit-reached' });
     expect((await root.store.accounts.list()).length).toBe(1);
 
     // Reconnecting the account adds nothing: never refused.
