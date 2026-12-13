@@ -121,6 +121,7 @@ export { Segmented, FilterChips, SearchField, type FilterOption } from './Filter
 
 // Forms and technical text
 export { Input, Textarea, Select, Checkbox, Radio, Switch, Field } from './Input.tsx';
+export { NumberInput, wholeNumberOf, expectedNumber } from './NumberInput.tsx';
 export { Code, CodeBlock, CodeTone } from './Code.tsx';
 
 // Added with the pages (R2c): accounts, activity, settings

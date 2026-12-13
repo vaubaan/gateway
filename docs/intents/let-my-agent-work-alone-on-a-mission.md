@@ -45,6 +45,13 @@ acceptance:
 - When a ticked permission is bound to an environment no chosen resource carries, the mission page says so next to it and names the resources to label
 - Labelling a resource from there brings me back to the mission with the permission granted
 
+### Type a limit as I would write it
+
+status: implemented
+requires: mission, quota
+relieves: interrupted-all-the-time-or-not-when-it-mattered
+anchors: apps/gateway/src/components/ui/NumberInput.tsx, apps/gateway/src/app/(app)/waiting/limit-answer.tsx, apps/gateway/tests/unit/components/number-input.test.tsx
+
 ### Go back to a version of the mission that worked
 
 status: implemented

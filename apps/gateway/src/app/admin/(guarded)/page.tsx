@@ -32,6 +32,7 @@ import {
   Input,
   KeyValue,
   Mono,
+  NumberInput,
   PageHeader,
   Row,
   Rows,
@@ -629,14 +630,11 @@ export default async function SetupPage({ searchParams }: Props) {
               shape={`${SESSION_LIFETIME_MIN_HOURS} to ${SESSION_LIFETIME_MAX_HOURS} hours`}
               htmlFor="session-lifetime-field"
             >
-              <Input
+              <NumberInput
                 id="session-lifetime-field"
                 name={HOURS_FIELD}
-                type="number"
-                inputMode="numeric"
                 min={SESSION_LIFETIME_MIN_HOURS}
                 max={SESSION_LIFETIME_MAX_HOURS}
-                step={1}
                 required
                 defaultValue={lifetime.hours}
               />

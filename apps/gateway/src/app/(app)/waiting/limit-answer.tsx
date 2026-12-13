@@ -13,7 +13,7 @@
  */
 import { useId, useState } from 'react';
 
-import { Button, DecideBar, Input, OptionCard } from '@/components/ui';
+import { Button, DecideBar, Input, NumberInput, OptionCard } from '@/components/ui';
 import { ANSWERS, formatNumber } from '@/lib/vocabulary';
 
 import styles from './waiting.styles';
@@ -101,14 +101,13 @@ export function LimitAnswer({
               {chosen === 'extend-quota' && choice.resolution === 'extend-quota' && !disabled && (
                 <p className={styles.choiceInput}>
                   <label htmlFor={amountId}>Calls to give back</label>
-                  <Input
+                  <NumberInput
                     id={amountId}
-                    type="number"
                     size="sm"
                     min={1}
                     max={choice.maxAmount}
                     value={amount}
-                    onChange={(event) => setAmount(event.target.value)}
+                    onValueChange={(value) => setAmount(value === null ? '' : String(value))}
                     form={formId}
                     required
                     className={styles.amount}
