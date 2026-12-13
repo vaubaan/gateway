@@ -17,7 +17,7 @@ mission gets exactly what I meant and nothing I did not see.
 status: implemented
 requires: account, service, plugin
 relieves: an-agent-that-keeps-hitting-walls
-anchors: apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/app/(app)/missions/cards/account-picker.tsx, apps/gateway/src/app/(app)/missions/cards/picker-model.ts, apps/gateway/src/app/(app)/activity/record/cells.tsx, apps/gateway/src/lib/vocabulary/labels.ts, plugins/notion/src/paths.ts, apps/gateway/src/app/(app)/missions/cards/picker-model.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
+anchors: apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/app/(app)/missions/cards/account-picker.tsx, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/src/app/(app)/activity/record/cells.tsx, apps/gateway/src/lib/vocabulary/labels.ts, plugins/notion/src/paths.ts, apps/gateway/src/app/(app)/missions/cards/card-model.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 
 ## Label what an account holds
 
@@ -77,10 +77,10 @@ acceptance:
 
 ## Choose what a mission may touch, by label or by name
 
-status: implemented
+status: deprecated
 requires: account, mission
 delivers: each-mission-gets-less
-anchors: apps/gateway/src/app/(app)/missions/cards/account-picker.tsx, apps/gateway/src/app/(app)/missions/cards/picker-model.ts, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/src/app/(app)/missions/cards/mission-card.tsx, apps/gateway/src/app/(app)/missions/cards/picker-model.test.ts, apps/gateway/src/app/(app)/missions/cards/card-model.test.ts, apps/gateway/tests/e2e/issue-mission.spec.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
+anchors: apps/gateway/src/app/(app)/missions/cards/account-picker.tsx, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/src/app/(app)/missions/cards/card-model.test.ts, apps/gateway/tests/e2e/issue-mission.spec.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 
 ## Label and grant each service at its own level
 
@@ -100,9 +100,9 @@ acceptance:
 
 ## Reach every unlabelled item, now and later
 
-status: implemented
+status: deprecated
 requires: account, mission, unlabelled-item
-anchors: apps/gateway/migrations/0054_unlabelled_holdings.sql, apps/gateway/src/server/store/mission-reach.ts, apps/gateway/src/server/execution/later-items.ts, apps/gateway/src/lib/missions/held-reach.ts, apps/gateway/src/app/(app)/missions/cards/picker-model.ts, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/server/accounts/unlabelled-at-start.ts, apps/gateway/src/server/store/repositories/missions/gone-items.ts, apps/gateway/tests/integration/accounts/unlabelled-at-start.test.ts, apps/gateway/tests/integration/git/git-remote.test.ts
+anchors: apps/gateway/migrations/0054_unlabelled_holdings.sql, apps/gateway/src/server/store/mission-reach.ts, apps/gateway/src/server/execution/later-items.ts, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/server/accounts/unlabelled-at-start.ts, apps/gateway/src/server/store/repositories/missions/gone-items.ts, apps/gateway/tests/integration/accounts/unlabelled-at-start.test.ts, apps/gateway/tests/integration/git/git-remote.test.ts
 
 ## See which card holds an item the ticked choice brings in
 
@@ -127,13 +127,13 @@ acceptance:
 status: implemented
 requires: mission, account
 relieves: an-agent-that-keeps-hitting-walls
-anchors: apps/gateway/src/server/store/repositories/missions/validation.ts, apps/gateway/src/server/store/mission-reach.ts, apps/gateway/src/server/execution/mission-context.ts, apps/gateway/src/server/execution/resource-stage.ts, apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/lib/missions/preview.ts, apps/gateway/src/lib/missions/holding-split.ts, apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/tests/integration/store/missions.test.ts, apps/gateway/tests/integration/execution/pipeline.test.ts
+anchors: apps/gateway/src/server/store/mission-reach.ts, apps/gateway/src/server/execution/mission-context.ts, apps/gateway/src/server/execution/resource-stage.ts, apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/lib/missions/preview.ts, apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/tests/integration/store/missions.test.ts, apps/gateway/tests/integration/execution/pipeline.test.ts
 
 ## Save an edit to a mission that already breaks a rule
 
-status: implemented
+status: deprecated
 requires: mission, account, rule
-anchors: apps/gateway/src/server/store/repositories/missions/edit.ts, apps/gateway/src/server/store/repositories/missions/validation.ts, apps/gateway/src/server/missions/store-refusals.ts, apps/gateway/src/server/missions/mission-edits.ts, apps/gateway/src/lib/missions/edit-issues.ts, apps/gateway/src/lib/missions/versions.ts, apps/gateway/tests/integration/missions/edit-broken-state.test.ts, apps/gateway/src/app/(app)/missions/new/form-state.test.ts
+anchors: apps/gateway/src/server/store/repositories/missions/edit.ts, apps/gateway/src/server/missions/store-refusals.ts, apps/gateway/src/server/missions/mission-edits.ts, apps/gateway/src/lib/missions/versions.ts, apps/gateway/tests/integration/missions/edit-broken-state.test.ts, apps/gateway/src/app/(app)/missions/new/form-state.test.ts
 
 ## Keep my missions working through the change
 

@@ -25,9 +25,9 @@ spec: ../spec/vaubaan-gateway-07-workflows.md#74-create-a-mission
 
 ### Give every macro-action of a card one trust level at once
 
-status: implemented
+status: deprecated
 requires: mission, macro-action
-anchors: apps/gateway/src/app/(app)/missions/cards/mission-card.tsx, apps/gateway/src/app/(app)/missions/new/form-state.ts, apps/gateway/src/app/(app)/missions/new/form-state.test.ts
+anchors: apps/gateway/src/app/(app)/missions/new/form-state.ts, apps/gateway/src/app/(app)/missions/new/form-state.test.ts
 spec: ../spec/vaubaan-gateway-07-workflows.md#74-create-a-mission
 acceptance:
 

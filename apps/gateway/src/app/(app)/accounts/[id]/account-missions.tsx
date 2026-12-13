@@ -21,8 +21,6 @@ import {
 import type { ServiceWord } from '@vaubaan/plugin-sdk';
 import type { MissionOnAccount } from '@/server/missions/mission-service';
 
-import { nounCount } from './account-items';
-
 /** How a mission's row names what it holds here: what a person reads on the account. */
 export interface HeldWords {
   readonly refs: ReadonlyMap<string, string>;
@@ -37,17 +35,13 @@ function missionFacts(
   youId: string,
   now: Date,
 ): string {
-  const reached = mission.resource_ids.flatMap((id) => held.refs.get(id) ?? []);
-  const named =
-    reached.length === 0
-      ? []
-      : [reached.length <= 2 ? reached.join(', ') : nounCount(reached.length, held.noun)];
+  // A mission picks labels on the account; it names no resource of its own.
   const labelled = mission.labels.map((name) =>
     LABEL_WORDS.everyLabel(held.wordOf(name), held.noun).toLowerCase(),
   );
   const facts = [
     mission.creator.id === youId ? 'you' : mission.creator.label,
-    [...labelled, ...named].join(', ') || `no ${held.noun.one} of this account`,
+    labelled.join(', ') || `no label of this account`,
   ];
   if (mission.state === 'orphaned' && mission.orphan_cause) {
     facts.push(ORPHAN_WORDS[mission.orphan_cause]);

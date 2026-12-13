@@ -10,13 +10,12 @@ import { notFound } from 'next/navigation';
 import { AutoRefresh } from '@/components/accounts/AutoRefresh';
 import { NeedsUser } from '@/components/auth/NeedsUser';
 import { ButtonLink, Callout, PageHeader } from '@/components/ui';
-import { DOC_PAGES, MISSION_ACTIONS, ROUTES, TRUST_RAISE_WORDS } from '@/lib/vocabulary';
+import { DOC_PAGES, MISSION_ACTIONS, ROUTES } from '@/lib/vocabulary';
 import { currentUser } from '@/lib/auth/session';
 import { serviceIconOf } from '@vaubaan/plugin-sdk';
 import { explainLostAccount } from '@/server/missions/orphan-reason';
 
 import type { ServiceMarkIcon } from '@/components/ui';
-import { riskPlanesOf, type RiskPlanes } from '@/lib/services/planes';
 
 import { MissionForm } from '../../new/mission-form';
 
@@ -24,19 +23,9 @@ export const dynamic = 'force-dynamic';
 
 interface Props {
   params: Promise<{ id: string }>;
-  /** "Raise" of a trust-raise proposal (risk model §4.7): `raise=<set>&action=<macro-action>`. */
-  searchParams: Promise<{
-    raise?: string | string[];
-    action?: string | string[];
-    /** "Raise this limit" (mission page): `custom=<set>&action=<macro-action>`. */
-    custom?: string | string[];
-  }>;
 }
 
-const one = (value: string | string[] | undefined): string | null =>
-  typeof value === 'string' && value !== '' ? value : null;
-
-export default async function EditMissionPage({ params, searchParams }: Props) {
+export default async function EditMissionPage({ params }: Props) {
   const session = await currentUser();
   if (!session) return <NeedsUser />;
   const { id } = await params;
@@ -71,28 +60,12 @@ export default async function EditMissionPage({ params, searchParams }: Props) {
     );
   }
 
-  const query = await searchParams;
-  const raiseSet = one(query.raise);
-  const raiseAction = one(query.action);
-  // Only an offer the server makes now opens the edit raised; anything else opens it as usual.
-  const offer =
-    raiseSet && raiseAction
-      ? await service.trustRaiseOffer(session.user, view.mission.id, {
-          holding_id: raiseSet,
-          macro_action_id: raiseAction,
-        })
-      : null;
-
   const context = await service.issuanceContext(session.user);
   // The picker shows what is stored at once; the stale accounts refresh themselves.
   const stale = await session.root.accounts.refresher.staleIds(context.map((c) => c.id));
-  // The services whose data model has several planes: the editor can be sliced by one.
-  const planes: Record<string, RiskPlanes> = {};
   const icons: Record<string, ServiceMarkIcon | null> = {};
   for (const { service } of context) {
     const plugin = session.root.registry.get(service)?.plugin;
-    const riskPlanes = plugin ? riskPlanesOf(plugin.dataModel, plugin.catalog) : null;
-    if (riskPlanes) planes[service] = riskPlanes;
     icons[service] = plugin ? serviceIconOf(plugin) : null;
   }
   // The accounts that no longer serve the mission: a red card each, "Remove from mission".
@@ -110,46 +83,20 @@ export default async function EditMissionPage({ params, searchParams }: Props) {
       icon: plugin ? serviceIconOf(plugin) : null,
     };
   });
-  // "Raise this limit" on the mission page: the edit opens on that macro-action's Custom.
-  const customSet = one(query.custom);
-  const customAction = one(query.action);
-
   return (
     <>
       <AutoRefresh accountIds={stale} quiet />
       <MissionForm
-        key={`edit:${view.revision}${offer ? `:raise:${offer.holding_id}:${offer.macro_action_id}` : ''}`}
+        key={`edit:${view.revision}`}
         context={context}
         missions={[]}
         initial={null}
-        planes={planes}
         icons={icons}
-        openCustom={
-          customSet && customAction && !offer
-            ? { holdingId: customSet, actionId: customAction }
-            : null
-        }
         edit={{
           missionId: view.mission.id,
           revision: view.revision,
           snapshot: view.snapshot,
           lost,
-          ...(offer
-            ? {
-                raise: {
-                  accountId: offer.account_id,
-                  holdingId: offer.holding_id,
-                  macroActionId: offer.macro_action_id,
-                  to: offer.to,
-                  from: offer.from,
-                  label: offer.macro_action_label,
-                  where: TRUST_RAISE_WORDS.where(
-                    offer.account_name,
-                    offer.several_sets ? offer.holding_position : null,
-                  ),
-                },
-              }
-            : {}),
         }}
       />
     </>

@@ -86,6 +86,7 @@ export const TERMS = {
   group: { one: 'team', many: 'teams' },
   user: { one: 'person', many: 'people' },
   resource: { one: 'resource', many: 'resources' },
+  label: { one: 'label', many: 'labels' },
   agent: { one: 'agent', many: 'agents' },
   call: { one: 'call', many: 'calls' },
 } as const satisfies Record<string, Term>;

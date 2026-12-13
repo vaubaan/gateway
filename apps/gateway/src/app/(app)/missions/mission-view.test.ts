@@ -11,6 +11,7 @@ import {
   missionMark,
   nearestLimit,
   perMinuteOf,
+  periodSecondsOf,
   reachOf,
   yesOf,
 } from './mission-view';
@@ -18,8 +19,24 @@ import {
 const PERIOD = { index: 0, start: '2026-10-13T00:00:00.000Z', end: '2026-10-14T00:00:00.000Z' };
 
 function active(exhausted: PolicyLineKey[] = []): MissionState {
-  return { kind: 'active', period: PERIOD, exhausted, remaining: {} };
+  return { kind: 'active', period: PERIOD, exhausted, remaining: {}, periods: new Map() };
 }
+
+describe('the length of the mission log’s current period', () => {
+  it('is the current period of a running mission, and none otherwise', () => {
+    expect(periodSecondsOf(active())).toBe(86_400);
+    expect(
+      periodSecondsOf({
+        kind: 'active',
+        period: { ...PERIOD, end: null },
+        exhausted: [],
+        remaining: {},
+        periods: new Map(),
+      }),
+    ).toBeNull();
+    expect(periodSecondsOf({ kind: 'revoked' })).toBeNull();
+  });
+});
 
 describe('the state of a mission, in words', () => {
   it('writes the normal state plainly and colours only the exception', () => {

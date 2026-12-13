@@ -1,31 +1,29 @@
 'use client';
 
 /**
- * The mission screen (spec §4.2, §7.4, §7.4 bis): creating and editing are one
- * screen, which shows only the mission's cards.
+ * The mission screen (spec §4.2, §7.4, §7.4 bis): creating and editing are one screen. A
+ * mission is a long-lived role written as accounts and the labels picked on each (ADR
+ * each-label-carries-its-rights-a-mission-picks-labels).
  *
- *   - Above the cards: the name (or a copy of a mission, or a pasted agent's
- *     proposal), how often the limits reset, when the mission ends.
- *   - A card is one account and ONE holding: a label now and later, or items by
- *     name (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths); "+ Add
- *     an account" picks the account, then its resources grouped by label. Each
- *     macro-action of the card is ticked at a trust level, or Custom when its lines
- *     are edited one by one (`MissionCard`, `CustomModal`, `AccountPicker`).
+ *   - Above the accounts: the name (or a copy of a mission, or a pasted agent's proposal), and
+ *     when the mission ends (never, by default).
+ *   - "+ Add an account" adds an account with every label ticked (`AccountPicker`); its card
+ *     (`AccountCard`) reads each label's resources today and its rights, read-only, and the
+ *     creator unticks what the role leaves out. Nothing about risks, gates or quotas is set
+ *     here: an owner sets them on the account's labels.
  *   - A sticky bar says what changed (or what the mission holds) and saves.
  *
- * "Create mission" creates at once, with no confirmation (spec §4.2: only an irreversible act is
- * asked first): the draft carries the explicit lines, which are what is created — the trust levels
- * are kept only to redraw this screen. The decision shown is `previewDraft`, which the server runs
- * again on arrival; a 422 shows its issues beside the cards. Once created, the screen becomes the
- * key, shown once, with the kit (`KeyReveal`); the mission page shows the explicit list read-only.
+ * "Create mission" creates at once, with no confirmation (spec §4.2): the draft is the accounts
+ * and labels, checked again by the server on arrival; a 422 shows its issues beside the
+ * accounts. Once created, the screen becomes the key, shown once, with the kit (`KeyReveal`).
  *
  * With `edit`, the same screen edits a mission after issuance (ADR
- * mission-editable-after-issuance): prefilled, its period fixed, its end date "as it
- * is", judged by `judgeEdit` (again by the server), and "Save changes" saves at once
- * and lands on the mission page with its "Saved" callout.
+ * mission-editable-after-issuance): prefilled, its end date "as it is", judged by `judgeEdit`
+ * (again by the server), and "Save changes" saves at once and lands on the mission page with
+ * its "Saved" callout.
  */
 import Link from 'next/link';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import {
   Button,
@@ -33,7 +31,6 @@ import {
   Callout,
   Field,
   Input,
-  Mono,
   PageHeader,
   Row,
   Rows,
@@ -49,8 +46,6 @@ import {
   CARD_WORDS,
   count,
   expiresOn,
-  limitColumn,
-  limitsResetEvery,
   listed,
   MISSION_ACTIONS,
   MISSION_WORDS,
@@ -58,13 +53,10 @@ import {
   ROUTES,
   shortDate,
   TERMS,
-  TRUST_LEVEL_LABELS,
-  TRUST_RAISE_WORDS,
   LOST_ACCOUNT_WORDS,
 } from '@/lib/vocabulary';
 import type { BootstrapKit } from '@/server/missions/bootstrap-kit';
 import type {
-  DraftPeriod,
   IssuanceAccount,
   MissionPreview,
   PreviewIssue,
@@ -72,8 +64,6 @@ import type {
 } from '@/lib/missions/model';
 import { hasChanges, judgeEdit } from '@/lib/missions/mission-edit';
 import { previewDraft } from '@/lib/missions/preview';
-import { TRUST_LEVELS } from '@/lib/missions/macro-actions';
-import type { RiskPlanes } from '@/lib/services/planes';
 import { MS_PER_DAY } from '@vaubaan/shared/time';
 
 import { KeyReveal, revealedOf } from '../bootstrap-kit-view';
@@ -82,52 +72,36 @@ import { messageOf } from '@/lib/http/message-of';
 import { useAction, type PostAnswer } from '@/lib/http/post-json';
 import styles from '../missions.styles';
 import cardStyles from '../cards/cards.styles';
-import { AccountPicker, type Picking } from '../cards/account-picker';
-import { actionRows, cardDigest, changeSummary, levelMatching } from '../cards/card-model';
-import { CustomModal } from '../cards/custom-modal';
+import { AccountCard } from '../cards/account-card';
+import { AccountPicker } from '../cards/account-picker';
+import { changeSummary } from '../cards/card-model';
 import { LostAccountCard } from '../cards/lost-account-card';
-import { MissionCard } from '../cards/mission-card';
 import {
-  addCard,
-  applyCustom,
+  accountsOf,
+  addAccount,
   draftOf,
   EXPIRY_CHOICES,
   expiryOf,
   initialFormState,
   issueSentence,
-  issuesOfCard,
+  issuesOfAccount,
   loadResolved,
-  newCard,
-  PERIOD_CHOICES,
-  periodChoiceOf,
-  periodOf,
-  removeCard,
-  replaceCard,
-  setActionLevels,
-  setCardResources,
-  type CardState,
+  removeAccount,
+  tickLabel,
   type ExpiryChoice,
   type FormState,
-  type PeriodChoice,
 } from './form-state';
-import { editDraftOf, initialEditState, raisedEditState, type EditSource } from './edit-state';
+import { editDraftOf, initialEditState, type EditSource } from './edit-state';
 import { isRecord } from '@vaubaan/shared/guards';
 
 export interface InitialDraft {
   readonly name: string;
-  readonly period: DraftPeriod;
   readonly resolved: readonly ResolvedDraftAccount[];
-  /** What could not be carried over from the source (a permission no longer held, a vanished resource). */
+  /** What could not be carried over from the source (an account no longer usable, a label gone). */
   readonly issues: readonly PreviewIssue[];
   readonly sourceName: string;
   /** A copy of a mission, or the platform management mission on a Vaubaan account. */
   readonly origin: 'copy' | 'platform';
-}
-
-/** "Raise this limit" on the mission page: the edit opens on the Custom modal of a macro-action. */
-export interface OpenCustom {
-  readonly holdingId: string;
-  readonly actionId: string;
 }
 
 interface Created {
@@ -135,7 +109,7 @@ interface Created {
   readonly name: string;
   readonly secret: string;
   readonly kit: BootstrapKit;
-  readonly permissions: number;
+  readonly labels: number;
   readonly services: readonly string[];
 }
 
@@ -143,14 +117,15 @@ function isChoice<T extends string>(choices: readonly { id: T }[], raw: string):
   return choices.some((c) => c.id === raw);
 }
 
-function startState(context: readonly IssuanceAccount[], initial: InitialDraft | null): FormState {
+function startState(
+  context: readonly IssuanceAccount[],
+  initial: InitialDraft | null,
+  adding: string | null,
+): FormState {
   const blank = initialFormState();
-  if (!initial) return blank;
-  return {
-    ...loadResolved(context, blank, initial.resolved),
-    name: initial.name,
-    period: periodChoiceOf(initial.period),
-  };
+  if (initial) return { ...loadResolved(context, blank, initial.resolved), name: initial.name };
+  const account = adding ? context.find((c) => c.id === adding) : undefined;
+  return account ? addAccount(blank, account) : blank;
 }
 
 export function MissionForm({
@@ -158,43 +133,24 @@ export function MissionForm({
   missions,
   initial,
   adding = null,
-  planes,
   icons,
   edit = null,
-  openCustom = null,
 }: {
   context: readonly IssuanceAccount[];
-  /** Per service id: the planes of its data model, for the services that have several. */
-  planes: Readonly<Record<string, RiskPlanes>>;
   /** Per service id: its mark (`serviceIconOf`), `null` for a plugin that declares none. */
   icons: Readonly<Record<string, ServiceMarkIcon | null>>;
   missions: readonly { id: string; name: string }[];
   initial: InitialDraft | null;
-  /** The account whose step 2 of "+ Add an account" the creation opens on (`?account=`). */
+  /** The account the creation starts with (`?account=`), every label ticked. */
   adding?: string | null;
   /** The mission this screen edits; `null` for a creation. */
   edit?: EditSource | null;
-  /** The macro-action whose Custom modal the edit opens on. */
-  openCustom?: OpenCustom | null;
 }) {
-  // "Raise" of a trust-raise proposal opens the edit at the new level (risk model §4.7).
-  const [opening] = useState(() => {
-    const start = edit ? initialEditState(context, edit.snapshot) : startState(context, initial);
-    return edit?.raise
-      ? raisedEditState(context, start, edit.raise)
-      : { state: start, replaced: [] as readonly string[] };
-  });
-  const [state, setState] = useState<FormState>(opening.state);
-  const [picking, setPicking] = useState<Picking | null>(() =>
-    adding && !edit ? { kind: 'add', accountId: adding } : null,
+  const [opening] = useState(() =>
+    edit ? initialEditState(context, edit.snapshot) : startState(context, initial, adding),
   );
-  const [custom, setCustom] = useState<{ cardKey: string; actionId: string } | null>(() => {
-    const card = openCustom
-      ? opening.state.cards.find((c) => c.id === openCustom.holdingId)
-      : undefined;
-    return card && openCustom ? { cardKey: card.key, actionId: openCustom.actionId } : null;
-  });
-  const nextKey = useRef(0);
+  const [state, setState] = useState<FormState>(opening);
+  const [picking, setPicking] = useState(false);
   const [now] = useState(() => new Date());
   const { busy, error, setError, run } = useAction();
   const [serverIssues, setServerIssues] = useState<readonly PreviewIssue[]>([]);
@@ -209,7 +165,7 @@ export function MissionForm({
   );
 
   const preview = useMemo(
-    () => previewDraft({ accounts: context, now }, draftOf(context, state, now)),
+    () => previewDraft({ accounts: context, now }, draftOf(state, now)),
     [context, state, now],
   );
   // An edit is judged on what it moves, against the mission as it stands.
@@ -227,11 +183,8 @@ export function MissionForm({
   const changed = judgement ? hasChanges(judgement.changes) : false;
   const issues = serverIssues.length > 0 ? serverIssues : (judgement?.issues ?? preview.issues);
   const ready = judgement ? judgement.ok && changed : preview.ok;
-  const period = periodOf(state.period);
-  const periodSeconds = period.kind === 'recurring' ? period.length_seconds : null;
   const expiresAt = expiryOf(state, now);
-  const limitLabel = limitColumn(periodSeconds);
-  const accountOf = (card: CardState) => context.find((c) => c.id === card.accountId);
+  const shown = accountsOf(context, state);
 
   function patch(next: Partial<FormState>) {
     setServerIssues([]);
@@ -241,14 +194,9 @@ export function MissionForm({
     setServerIssues([]);
     setState(change);
   }
-  function patchCard(card: CardState, change: (account: IssuanceAccount) => CardState) {
-    const account = accountOf(card);
-    if (!account) return;
-    update((s) => replaceCard(s, change(account)));
-  }
 
   async function create() {
-    const answer = await run('/api/missions', draftOf(context, state, new Date()), {
+    const answer = await run('/api/missions', draftOf(state, new Date()), {
       errorOf: refusalOf,
     });
     const { body } = answer;
@@ -258,8 +206,8 @@ export function MissionForm({
         missionId: body.mission.id,
         name: body.mission.name,
         ...made,
-        permissions: preview.policy.length,
-        services: [...new Set(state.cards.flatMap((card) => accountOf(card)?.service_label ?? []))],
+        labels: shown.reduce((sum, { pick }) => sum + pick.labels.length, 0),
+        services: [...new Set(shown.map(({ account }) => account.service_label))],
       });
     } else if (answer.status === 422 && isRefusedBody(body)) {
       setServerIssues(body.preview.issues);
@@ -306,7 +254,6 @@ export function MissionForm({
     const draft = {
       name: typeof proposal.name === 'string' ? proposal.name : state.name,
       accounts: proposal.accounts ?? [],
-      period: proposal.period ?? periodOf(state.period),
       expires_at: proposal.expires_at ?? null,
     };
     const answer = await run('/api/missions/preview', draft, {
@@ -322,7 +269,6 @@ export function MissionForm({
     setState({
       ...loaded,
       name: body.preview.name || state.name,
-      period: periodChoiceOf(body.preview.period),
       expiry: body.preview.expires_at ? 'custom' : 'never',
       expiryCustom: body.preview.expires_at ? toLocalInput(body.preview.expires_at) : '',
     });
@@ -330,8 +276,7 @@ export function MissionForm({
     setProposalReport(body.preview);
   }
 
-  if (created)
-    return <CreatedView created={created} period={periodSeconds} expiresAt={expiresAt} now={now} />;
+  if (created) return <CreatedView created={created} expiresAt={expiresAt} now={now} />;
 
   const crumbs = edit
     ? [
@@ -373,7 +318,7 @@ export function MissionForm({
                 : `${lost.service_label} · ${lost.display_name}`,
             ),
           ),
-        ...changeSummary(context, opening.state, state, {
+        ...changeSummary(context, opening, state, {
           before: edit.snapshot.expires_at,
           after: expiresAt,
         }),
@@ -387,59 +332,20 @@ export function MissionForm({
       return next;
     });
   }
-  const digest = state.cards.reduce(
-    (sum, card) => {
-      const account = accountOf(card);
-      if (!account) return sum;
-      const d = cardDigest(actionRows(account, card));
-      return { total: sum.total + d.total, free: sum.free + d.free, asks: sum.asks + d.asks };
-    },
-    { total: 0, free: 0, asks: 0 },
-  );
-  const cardKeys = new Set(state.cards.map((c) => c.accountId));
-  const loose = issues.filter((i) => i.account_id === undefined || !cardKeys.has(i.account_id));
-  const customCard = custom ? state.cards.find((c) => c.key === custom.cardKey) : undefined;
-  const customAccount = customCard ? accountOf(customCard) : undefined;
+  const tickedLabels = shown.reduce((sum, { pick }) => sum + pick.labels.length, 0);
+  const shownIds = new Set(shown.map(({ account }) => account.id));
+  const loose = issues.filter((i) => i.account_id === undefined || !shownIds.has(i.account_id));
 
   return (
     <>
       <PageHeader crumbs={crumbs} title={title} lede={lede} doc={doc} />
 
-      {edit?.raise && (
-        <div className={styles.block}>
-          <Callout
-            tone="info"
-            title={TRUST_RAISE_WORDS.editTitle(
-              edit.raise.label,
-              TRUST_LEVEL_LABELS[edit.raise.from],
-              TRUST_LEVEL_LABELS[edit.raise.to],
-              edit.raise.where,
-            )}
-            testId="raising"
-          >
-            <p>{TRUST_RAISE_WORDS.editLede}</p>
-            {opening.replaced.length > 0 && (
-              <>
-                <p>{TRUST_RAISE_WORDS.replaced}</p>
-                <ul className={styles.issueList} data-testid="raising-replaced">
-                  {opening.replaced.map((riskId) => (
-                    <li key={riskId}>
-                      <Mono>{riskId}</Mono>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </Callout>
-        </div>
-      )}
-
       {initial && !edit && initial.origin === 'platform' && (
         <div className={styles.block}>
           <Callout tone="info" title="The platform management mission" testId="platform-mission">
-            Your {initial.sourceName} account with every macro-action at Careful: the agent reads
-            your setup freely and asks you before it prepares, re-keys or stops a mission. Change
-            anything before you create it. A mission it prepares never holds a Vaubaan account.
+            Your {initial.sourceName} account with its labels: what the agent may do there, and what
+            it asks you first, is what you set on the account&apos;s labels. Change anything before
+            you create it. A mission it prepares never holds a Vaubaan account.
           </Callout>
         </div>
       )}
@@ -451,8 +357,7 @@ export function MissionForm({
             title={`Duplicating “${initial.sourceName}”`}
             testId="duplicating"
           >
-            Same accounts, what each holds, permissions and limits; the copy gets its own key and
-            counts on its own.
+            Same accounts and labels; the copy gets its own key and counts on its own.
             {initial.issues.length > 0 && (
               <ul className={styles.issueList}>
                 {initial.issues.map((i) => (
@@ -477,33 +382,11 @@ export function MissionForm({
               id="mission-name"
               value={state.name}
               onChange={(e) => patch({ name: e.target.value })}
-              placeholder="What is this mission for? Ship the billing page"
+              placeholder="What role is it? Maintain production"
               aria-label="Mission name"
               maxLength={120}
               autoFocus
             />
-          </Field>
-          <Field
-            label="Limits reset"
-            htmlFor="mission-period"
-            hint={edit ? MISSION_WORDS.periodFixed : undefined}
-          >
-            <Select
-              id="mission-period"
-              value={state.period}
-              disabled={edit !== null}
-              onChange={(e) => {
-                if (isChoice<PeriodChoice>(PERIOD_CHOICES, e.target.value)) {
-                  patch({ period: e.target.value });
-                }
-              }}
-            >
-              {PERIOD_CHOICES.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </Select>
           </Field>
           <Field label="Ends" htmlFor="mission-expiry">
             <Select
@@ -579,7 +462,7 @@ export function MissionForm({
               label="What the agent proposed"
               htmlFor="mission-proposal"
               shape="JSON, as its management tools print it"
-              hint="Nothing is created: what you may allow fills the screen, the rest is listed."
+              hint="Nothing is created: the accounts and labels you may use fill the screen, the rest is listed."
             >
               <Textarea
                 id="mission-proposal"
@@ -587,7 +470,7 @@ export function MissionForm({
                 value={proposalText}
                 onChange={(e) => setProposalText(e.target.value)}
                 aria-label="Agent proposal (JSON)"
-                placeholder='{"accounts":[{"service":"github","trust_levels":{"read":"careful","propose":"trusting"},"resources":{"scope":"selected","resource_refs":["acme/app"]}}]}'
+                placeholder='{"accounts":[{"service":"github","labels":["dev"]}]}'
                 spellCheck={false}
               />
             </Field>
@@ -604,11 +487,11 @@ export function MissionForm({
             {proposalReport && (
               <Callout
                 tone={proposalReport.ok ? 'ok' : 'warn'}
-                title={`Loaded ${count(proposalReport.policy.length, TERMS.risk)} on ${count(proposalReport.accounts.length, TERMS.account)}`}
+                title={`Loaded ${count(proposalReport.accounts.length, TERMS.account)}`}
                 testId="proposal-report"
               >
                 {proposalReport.issues.length === 0 ? (
-                  'Everything the proposal asks for is within what you may allow.'
+                  'Every account and label the proposal names is one you may use.'
                 ) : (
                   <ul className={styles.issueList}>
                     {proposalReport.issues.map((i) => (
@@ -644,36 +527,21 @@ export function MissionForm({
               />
             );
           })}
-          {state.cards.length === 0 && <p className={styles.quiet}>{CARD_WORDS.nothingYet}</p>}
-          {state.cards.map((card) => {
-            const account = accountOf(card);
-            if (!account) return null;
-            return (
-              <MissionCard
-                key={card.key}
-                account={account}
-                card={card}
-                icon={icons[account.service] ?? null}
-                planes={planes[account.service] ?? null}
-                limitLabel={limitLabel}
-                issues={issuesOfCard(issues, state, card).map((i) => issueSentence(i, context))}
-                onLevel={(actionIds, level) =>
-                  patchCard(card, (c) => setActionLevels(c, card, actionIds, level))
-                }
-                onCustom={(actionId) => setCustom({ cardKey: card.key, actionId })}
-                onChange={() => setPicking({ kind: 'change', card })}
-                onRemove={() => update((s) => removeCard(s, card.key))}
-              />
-            );
-          })}
+          {shown.length === 0 && <p className={styles.quiet}>{CARD_WORDS.nothingYet}</p>}
+          {shown.map(({ account, pick }) => (
+            <AccountCard
+              key={account.id}
+              account={account}
+              labels={account.labels}
+              icon={icons[account.service] ?? null}
+              ticked={pick.labels}
+              issues={issuesOfAccount(issues, account.id).map((i) => issueSentence(i, context))}
+              onTick={(name, on) => update((s) => tickLabel(s, account, name, on))}
+              onRemove={() => update((s) => removeAccount(s, account.id))}
+            />
+          ))}
           <div className={cardStyles.addRow}>
-            <Button
-              type="button"
-              disabled={context.length === 0}
-              title={context.length === 0 ? CARD_WORDS.noAccountLeft : undefined}
-              onClick={() => setPicking({ kind: 'add' })}
-              data-testid="add-account"
-            >
+            <Button type="button" onClick={() => setPicking(true)} data-testid="add-account">
               {CARD_WORDS.addAccount}
             </Button>
             <span className={cardStyles.marks} aria-hidden="true">
@@ -695,12 +563,7 @@ export function MissionForm({
                 ? phrases.length === 0
                   ? MISSION_WORDS.nothingChangedYet
                   : `${CARD_WORDS.changes(phrases.length)}: ${listed(phrases, 4)}`
-                : CARD_WORDS.creationSummary(
-                    state.cards.length,
-                    digest.total,
-                    digest.free,
-                    digest.asks,
-                  )}
+                : CARD_WORDS.creationSummary(shown.length, tickedLabels)}
             </span>
             {loose.length > 0 && (
               <ul className={cardStyles.barIssues} data-testid="issues">
@@ -713,7 +576,7 @@ export function MissionForm({
               <span className={styles.quietText} data-testid="card-issue-count">
                 {' '}
                 · {count(issues.length - loose.length, { one: 'issue', many: 'issues' })} on the
-                cards
+                accounts
               </span>
             )}
             {error && (
@@ -751,43 +614,12 @@ export function MissionForm({
       {picking && (
         <AccountPicker
           context={context}
-          state={state}
+          taken={new Set(state.accounts.map((a) => a.accountId))}
           icons={icons}
-          picking={picking}
-          onCancel={() => setPicking(null)}
-          onDone={(accountId, resources) => {
-            const editing = picking.kind === 'change' ? picking.card : null;
-            setPicking(null);
-            if (editing) {
-              patchCard(editing, (c) => setCardResources(c, editing, resources));
-              return;
-            }
-            nextKey.current += 1;
-            const key = `new-${nextKey.current}`;
-            update((s) => addCard(s, newCard(accountId, key, resources)));
-          }}
-        />
-      )}
-
-      {customCard && customAccount && custom && (
-        <CustomModal
-          account={customAccount}
-          card={customCard}
-          actionId={custom.actionId}
-          planes={planes[customAccount.service] ?? null}
-          limitLabel={limitLabel}
-          onCancel={() => setCustom(null)}
-          onApply={(applied, from) => {
-            setCustom(null);
-            const kept = Object.values(applied).some((line) => line !== null);
-            const level = kept
-              ? levelMatching(customAccount, customCard, custom.actionId, applied, TRUST_LEVELS)
-              : null;
-            patchCard(customCard, (c) =>
-              level
-                ? setActionLevels(c, customCard, [custom.actionId], level)
-                : applyCustom(c, customCard, custom.actionId, applied, from),
-            );
+          onCancel={() => setPicking(false)}
+          onPick={(account) => {
+            setPicking(false);
+            update((s) => addAccount(s, account));
           }}
         />
       )}
@@ -798,12 +630,10 @@ export function MissionForm({
 /** Right after "Create mission": the key, once, and what the agent needs to start. */
 function CreatedView({
   created,
-  period,
   expiresAt,
   now,
 }: {
   created: Created;
-  period: number | null;
   expiresAt: string | null;
   now: Date;
 }) {
@@ -815,7 +645,7 @@ function CreatedView({
         doc={DOC_PAGES.mission}
         crumbs={[{ label: 'Missions', href: ROUTES.missions }, { label: created.name }]}
         title={created.name}
-        lede={`Created just now · ${count(created.permissions, TERMS.risk)} on ${listed([...created.services], 3)} · ${limitsResetEvery(period)} · ${expiresOn(expiresAt, now)}`}
+        lede={`Created just now · ${count(created.labels, TERMS.label)} on ${listed([...created.services], 3)} · ${expiresOn(expiresAt, now)}`}
         secondary={[
           <ButtonLink key="open" href={missionPath}>
             {MISSION_ACTIONS.openMission}
@@ -832,7 +662,7 @@ function CreatedView({
         <Rows>
           <Row
             title="Add a teammate"
-            description="They sign in and generate their own key; every call they make is in their name. Same permissions, same limits."
+            description="They sign in and generate their own key; every call they make is in their name. Same accounts, same labels."
             end={
               <ButtonLink href={`${missionPath}?add=teammate#keys`} size="sm">
                 {ACTIONS.addTeammate}

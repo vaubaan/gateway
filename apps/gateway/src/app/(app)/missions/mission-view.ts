@@ -17,6 +17,16 @@ const NEAR_LIMIT_SHARE = 0.6;
 /** How many permissions a summary line names before it counts the rest. */
 const NAMED_IN_A_LINE = 3;
 
+/**
+ * The length of the mission log's current period, for the words "today", "this week": the
+ * calls of the page and of its activity are counted over it. `null` when the mission is not
+ * active, or its period never ends. Each label right's quota restarts with its own period.
+ */
+export function periodSecondsOf(state: MissionState): number | null {
+  if (state.kind !== 'active' || state.period.end === null) return null;
+  return Math.round((Date.parse(state.period.end) - Date.parse(state.period.start)) / 1000);
+}
+
 export interface MissionMark extends StateWord {
   /** A mission that serves nothing any more: its row is drawn quiet. */
   readonly over: boolean;

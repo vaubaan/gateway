@@ -80,9 +80,9 @@ function onEveryItem(labels: AccountLabelsView | null): Set<string> {
 }
 
 /**
- * The running missions that reach an item: those naming it, and those holding, now and
- * later, a label it carries, a label read on every item's path, or the unlabelled items
- * when it carries none of the owner's labels (`userLabels`).
+ * The running missions that reach an item: those picking a label it carries, a label read on
+ * every item's path, or the unlabelled items when it carries none of the owner's labels
+ * (`userLabels`). The account screen of batch 6 reads it from the rules' placement.
  */
 export function missionsOnItem(
   missions: readonly MissionOnAccount[],
@@ -91,19 +91,16 @@ export function missionsOnItem(
   userLabels: ReadonlySet<string> = new Set(),
 ): number {
   const unlabelled = !item.labels.some((name) => userLabels.has(name));
-  return missions.filter(
-    (mission) =>
-      mission.resource_ids.includes(item.id) ||
-      mission.labels.some((label) =>
-        isUnlabelled(label) ? unlabelled : item.labels.includes(label) || everyItem.has(label),
-      ),
+  return missions.filter((mission) =>
+    mission.labels.some((label) =>
+      isUnlabelled(label) ? unlabelled : item.labels.includes(label) || everyItem.has(label),
+    ),
   ).length;
 }
 
 /**
- * The running missions that reach an item only as unlabelled: none names it, one of its
- * holdings holds the unlabelled items, and it carries no label of the owner. What a label
- * given to it takes it out of.
+ * The running missions that reach an item only as unlabelled: one picks the unlabelled items,
+ * and it carries no label of the owner. What a label given to it takes it out of.
  */
 export function unlabelledReaching(
   missions: readonly MissionOnAccount[],
@@ -111,9 +108,7 @@ export function unlabelledReaching(
   userLabels: ReadonlySet<string>,
 ): number {
   if (item.labels.some((name) => userLabels.has(name))) return 0;
-  return missions.filter(
-    (mission) => !mission.resource_ids.includes(item.id) && mission.labels.some(isUnlabelled),
-  ).length;
+  return missions.filter((mission) => mission.labels.some(isUnlabelled)).length;
 }
 
 /** The form of the Label cell: the label an item carries by hand. */

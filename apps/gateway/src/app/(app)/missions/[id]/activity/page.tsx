@@ -45,7 +45,6 @@ import {
   agoSentence,
   count,
   KEY_WORDS,
-  limitsResetEvery,
   periodWord,
   ROUTES,
   SECTIONS,
@@ -57,7 +56,7 @@ import { holderParam, type MissionLogView, type MissionLogHolderView } from '@/s
 import { riskExplainer } from '@/lib/services/reference';
 
 import styles from '../../missions.styles';
-import { missionMark } from '../../mission-view';
+import { missionMark, periodSecondsOf } from '../../mission-view';
 import { PermissionsUsage } from '../permissions-usage';
 import { missionRecordHref, type RecordNarrowing } from './record-links';
 
@@ -100,7 +99,7 @@ export default async function MissionLogPage({ params }: Props) {
   const isCreator = view.viewer_role === 'creator';
   const creatorName = isCreator ? null : (detail.creator.email ?? 'the creator');
   const mark = missionMark(state, view.open_requests.length, creatorName);
-  const periodSeconds = detail.period.kind === 'recurring' ? detail.period.length_seconds : null;
+  const periodSeconds = periodSecondsOf(state);
   const period = periodWord(periodSeconds);
   const labels = new Map(view.risks.map((risk) => [risk.risk_id, risk.label]));
   /** The lines of one holder or one label, in the Record of the mission. */
@@ -321,7 +320,7 @@ export default async function MissionLogPage({ params }: Props) {
       <Section
         title={SECTIONS.permissionsAndUsage}
         count={view.risks.length}
-        note={`${limitsResetEvery(periodSeconds)}; a limit you raised or reset shows in the record.`}
+        note="Each right restarts with its own period; a count given back shows in the record."
         testId="session-permissions"
       >
         <Disclosure
@@ -333,7 +332,6 @@ export default async function MissionLogPage({ params }: Props) {
             detail={detail}
             explain={riskExplainer(root.registry)}
             periodSeconds={periodSeconds}
-            editable={false}
           />
         </Disclosure>
       </Section>

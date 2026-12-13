@@ -1,4 +1,3 @@
-import { PermissionsEditor } from '../missions/[id]/permissions-editor';
 /**
  * One request, as its creator reads it — in the order they need it: who asks
  * and on which mission, exactly what will run (the call, its arguments, the
@@ -53,6 +52,7 @@ import {
   GATE_WORDS,
   keyOf,
   LIMIT_WORDS,
+  MISSION_ACTIONS,
   periodNow,
   perPeriod,
   REQUEST_STATES,
@@ -989,13 +989,10 @@ export function RequestView(props: RequestViewProps) {
         <p>
           This request asks to change the mission for every key. It does not run the refused call.
         </p>
-        {view.editor && (
-          <PermissionsEditor
-            data={view.editor}
-            requestId={view.request.id}
-            requested={view.request.risks.map((r) => r.risk_id)}
-          />
-        )}
+        <p data-testid="permission-note">
+          {view.note}{' '}
+          <Link href={`${missionPath(view.mission.id)}/edit`}>{MISSION_ACTIONS.editMission}</Link>
+        </p>
         {view.request.state === 'open' && (
           <form method="post" action={`/api/requests/${view.request.id}/decide`}>
             <input type="hidden" name="resolution" value="refuse" />

@@ -1,49 +1,27 @@
 /**
- * The creation form in edit mode: prefilled from the mission, the draft it sends
- * back.
+ * The creation form in edit mode: prefilled from the mission, the draft it sends back.
  */
 import { describe, expect, it } from 'vitest';
 
 import { judgeEdit, type MissionSnapshot } from '@/lib/missions/mission-edit';
-import { ACME_RESOURCES, acmeAccount } from '../../../../../tests/support/missions/testing';
+import { acmeAccount } from '../../../../../tests/support/missions/testing';
 
-import { editDraftOf, initialEditState, raisedEditState } from './edit-state';
-import { expiryOf, type FormState } from './form-state';
+import { editDraftOf, initialEditState } from './edit-state';
+import { expiryOf, tickLabel } from './form-state';
 
 const NOW = new Date('2026-10-24T09:00:00.000Z');
-// `scratch` labelled staging: it may join the staging set (a set holds one environment).
-const acme = acmeAccount({
-  resources: ACME_RESOURCES.map((r) => (r.id === 'res-scratch' ? { ...r, env: 'staging' } : r)),
-});
+const acme = acmeAccount();
 const context = [acme];
 
 const SNAPSHOT: MissionSnapshot = {
-  name: 'Ship it',
+  name: 'Maintain staging',
   expires_at: '2026-11-30T12:00:00.000Z',
-  period: { kind: 'recurring', length_seconds: 86_400 },
   accounts: [
     {
       account_id: acme.id,
       service: 'acme',
       display_name: acme.display_name,
-      holdings: [
-        {
-          key: 'set-1',
-          id: 'set-1',
-          position: 1,
-          resource_ids: ['res-app-staging'],
-          label: null,
-          policy: [
-            {
-              holding_id: 'set-1',
-              risk_id: 'acme.read',
-              quota: 10,
-              rate_limit: { max: 10, window_seconds: 60 },
-              gate: 'auto',
-            },
-          ],
-        },
-      ],
+      labels: [{ id: 'label-staging', name: 'staging', word: 'staging' }],
     },
   ],
 };
@@ -51,23 +29,41 @@ const SNAPSHOT: MissionSnapshot = {
 describe('the mission screen in edit mode', () => {
   it('starts from the mission and sends it back unchanged', () => {
     const state = initialEditState(context, SNAPSHOT);
-    expect(state.name).toBe('Ship it');
+    expect(state.name).toBe('Maintain staging');
     expect(state.expiry).toBe('keep');
     expect(expiryOf(state, NOW)).toBe(SNAPSHOT.expires_at);
-    expect(state.cards).toMatchObject([
-      { id: 'set-1', accountId: acme.id, resourceIds: ['res-app-staging'], env: 'staging' },
-    ]);
+    expect(state.accounts).toEqual([{ accountId: acme.id, labels: ['staging'] }]);
     const judged = judgeEdit(
       { accounts: context, now: NOW },
       SNAPSHOT,
       editDraftOf(context, state, SNAPSHOT, NOW),
     );
     expect(judged.ok).toBe(true);
-    expect(judged.changes.permissions_changed).toEqual([]);
+    expect(judged.changes.labels).toEqual([]);
     expect(judged.changes.expires_at).toBeNull();
   });
 
-  it('carries back an account the form cannot show, and keeps the mission’s period', () => {
+  it('a label ticked is the one change the edit makes', () => {
+    const state = tickLabel(initialEditState(context, SNAPSHOT), acme, 'prod', true);
+    const judged = judgeEdit(
+      { accounts: context, now: NOW },
+      SNAPSHOT,
+      editDraftOf(context, state, SNAPSHOT, NOW),
+    );
+    expect(judged.ok).toBe(true);
+    expect(judged.changes.labels).toEqual([
+      {
+        account_id: acme.id,
+        service: 'acme',
+        display_name: acme.display_name,
+        added: [{ id: 'label-prod', name: 'prod', word: 'prod' }],
+        removed: [],
+      },
+    ]);
+    expect(judged.changes.accounts_added).toEqual([]);
+  });
+
+  it('carries back an account the form cannot show, and removes it only when asked', () => {
     const snapshot: MissionSnapshot = {
       ...SNAPSHOT,
       accounts: [
@@ -76,23 +72,17 @@ describe('the mission screen in edit mode', () => {
           account_id: 'conn-lost',
           service: 'lost',
           display_name: 'Lost',
-          holdings: [
-            {
-              key: 'set-lost',
-              id: 'set-lost',
-              position: 1,
-              resource_ids: [],
-              label: null,
-              policy: [],
-            },
-          ],
+          labels: [{ id: 'label-lost', name: 'all', word: 'all' }],
         },
       ],
     };
-    const state: FormState = { ...initialEditState(context, snapshot), period: 'hour' };
+    const state = initialEditState(context, snapshot);
+    expect(state.accounts.map((a) => a.accountId)).toEqual([acme.id]);
     const draft = editDraftOf(context, state, snapshot, NOW);
-    expect(draft.period).toEqual(snapshot.period);
-    expect(draft.accounts.map((c) => c.account_id)).toEqual([acme.id, 'conn-lost']);
+    expect(draft.accounts).toEqual([
+      { account_id: acme.id, labels: ['staging'] },
+      { account_id: 'conn-lost', labels: ['all'] },
+    ]);
 
     // "Remove from mission" on its card: left out, and the edit removes it, nothing else.
     const removed = editDraftOf(context, state, snapshot, NOW, new Set(['conn-lost']));
@@ -100,44 +90,6 @@ describe('the mission screen in edit mode', () => {
     const judged = judgeEdit({ accounts: context, now: NOW }, snapshot, removed);
     expect(judged.ok).toBe(true);
     expect(judged.changes.accounts_removed.map((c) => c.account_id)).toEqual(['conn-lost']);
-    expect(judged.changes.permissions_changed).toEqual([]);
-  });
-});
-
-describe('the mission screen in edit mode — opened by "Raise"', () => {
-  it('raises the macro-action of the set it names, and judges as an ordinary edit', () => {
-    const snapshot: MissionSnapshot = {
-      ...SNAPSHOT,
-      accounts: [
-        {
-          ...SNAPSHOT.accounts[0]!,
-          holdings: [{ ...SNAPSHOT.accounts[0]!.holdings[0]!, trust_levels: { read: 'careful' } }],
-        },
-      ],
-    };
-    const start = initialEditState(context, snapshot);
-    const { state, replaced } = raisedEditState(context, start, {
-      accountId: acme.id,
-      holdingId: 'set-1',
-      macroActionId: 'read',
-      to: 'trusting',
-    });
-    expect(state.cards[0]?.trustLevels).toEqual({ read: 'trusting' });
-    expect(replaced).toEqual(['acme.read']);
-    const judged = judgeEdit(
-      { accounts: context, now: NOW },
-      snapshot,
-      editDraftOf(context, state, snapshot, NOW),
-    );
-    expect(judged.ok).toBe(true);
-    expect(judged.changes.permissions_changed.map((c) => c.risk_id)).toEqual(['acme.read']);
-
-    const elsewhere = raisedEditState(context, start, {
-      accountId: acme.id,
-      holdingId: 'not-a-set',
-      macroActionId: 'read',
-      to: 'trusting',
-    });
-    expect(elsewhere.state).toBe(start);
+    expect(judged.changes.labels).toEqual([]);
   });
 });

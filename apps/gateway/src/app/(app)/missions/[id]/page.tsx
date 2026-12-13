@@ -9,9 +9,9 @@
  *   3. keys: who holds one, with what each key did in the current period, and
  *      every act on a key ("Add keys", generate, replace, revoke) — before the
  *      permissions, because it is short and they are long;
- *   4. the creation screen frozen: its name, period and end, then its cards, each
- *      with one more column, the use of the period per macro-action (the permission
- *      closest to its limit, each permission on hover);
+ *   4. the creation screen read-only: its name and end, then one card per account with
+ *      the labels it picks, each with one more column, the mission's use of the label (the
+ *      right closest to its quota, each right on hover);
  *   5. activity: a line of counts, the last calls one click away, the whole
  *      record on the mission's activity page;
  *   6. history: the versions of its configuration, newest first, each restorable by
@@ -31,7 +31,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { TrustRaiseOffer } from '@/components/missions/TrustRaiseOffer';
 import { NeedsUser } from '@/components/auth/NeedsUser';
 import { RelativeTime } from '@/components/RelativeTime';
 import {
@@ -55,12 +54,11 @@ import {
   DOC_PAGES,
   ACTIONS,
   agoSentence,
+  CARD_WORDS,
   capitalize,
   count,
   expiresOn,
   issuerName,
-  limitColumn,
-  limitsResetEvery,
   listed,
   MISSION_ACTIONS,
   MISSION_HISTORY,
@@ -72,10 +70,7 @@ import {
   waitingFor,
   WAITING,
 } from '@/lib/vocabulary';
-import { enumerateCatalog } from '@/lib/missions/catalog-view';
-import { macroActionsOf } from '@/lib/missions/macro-actions';
-import { riskPlanesOf } from '@/lib/services/planes';
-import { readsLabelsOnPath, serviceIconOf } from '@vaubaan/plugin-sdk';
+import { serviceIconOf } from '@vaubaan/plugin-sdk';
 import { missionCardSection } from '@/server/missions/card-section';
 import { shortId } from '@/server/missions/short-id';
 import { explainLostAccount, explainOrphan } from '@/server/missions/orphan-reason';
@@ -87,11 +82,10 @@ import { CallHeadline } from '../../waiting/parts';
 
 import styles from '../missions.styles';
 import cardStyles from '../cards/cards.styles';
-import { detailCards, type DetailCard } from '../cards/detail-cards';
+import { AccountCard } from '../cards/account-card';
 import { LostAccountCard, type LostAccountView } from '../cards/lost-account-card';
-import { itemsToday, resourceName } from '../cards/card-model';
-import { MissionCard } from '../cards/mission-card';
-import { createdBy, missionMark } from '../mission-view';
+import { labelUse, resourceName } from '../cards/card-model';
+import { createdBy, missionMark, periodSecondsOf } from '../mission-view';
 import { ActivityTable } from './activity-table';
 import { missionRecordHref } from './activity/record-links';
 import { CheckNow } from './check-now';
@@ -146,12 +140,10 @@ export default async function MissionPage({ params, searchParams }: Props) {
     isCreator && state.kind !== 'revoked' && (query.add === 'teammate' || query.add === 'machine')
       ? query.add
       : null;
-  const [team, activity, inbox, context, history] = await Promise.all([
+  const [team, activity, inbox, history] = await Promise.all([
     root.missions.team.team(user, id),
     root.audit.missionLogs.get(user, id),
     isCreator ? root.requests.service.inbox(user) : Promise.resolve([]),
-    // The cards read the creator's lines against their authority now, as "Edit mission" does.
-    isCreator ? root.missions.service.issuanceContext(user) : Promise.resolve([]),
     root.missions.service.history(user, id),
   ]);
   if (!team || !activity || !history) notFound();
@@ -206,29 +198,13 @@ export default async function MissionPage({ params, searchParams }: Props) {
       ];
     }),
   );
-  const periodSeconds = detail.period.kind === 'recurring' ? detail.period.length_seconds : null;
-  const period = periodWord(periodSeconds);
+  const period = periodWord(periodSecondsOf(state));
 
   const missionPath = `${ROUTES.missions}/${mission.id}`;
-  // The creation screen, frozen: one card per holding, with the use of the period.
-  const cards = detailCards(detail, context, (service) => {
+  const iconOf = (service: string): ServiceMarkIcon | null => {
     const plugin = root.registry.get(service)?.plugin;
-    return plugin
-      ? {
-          risks: enumerateCatalog(plugin.catalog),
-          macro_actions: macroActionsOf(plugin.catalog),
-          label_on_call: readsLabelsOnPath(plugin.paths),
-        }
-      : null;
-  });
-  const serviceOf = (service: string) => {
-    const plugin = root.registry.get(service)?.plugin;
-    return {
-      icon: (plugin ? serviceIconOf(plugin) : null) satisfies ServiceMarkIcon | null,
-      planes: plugin ? riskPlanesOf(plugin.dataModel, plugin.catalog) : null,
-    };
+    return plugin ? serviceIconOf(plugin) : null;
   };
-  const raisable = isCreator && detail.limits_editable;
 
   const calls: HolderCalls[] = activity.holder_activity.flatMap((entry) =>
     entry.holder
@@ -252,7 +228,8 @@ export default async function MissionPage({ params, searchParams }: Props) {
   // Everything it did: the Activity's Record, filtered on this mission.
   const activityPath = missionRecordHref(mission.id);
   const stoppable = isCreator && state.kind !== 'revoked';
-  const editable = isCreator && detail.limits_editable;
+  // A stopped or orphaned mission is not edited (the edit page says why).
+  const editable = isCreator && state.kind !== 'revoked' && state.kind !== 'orphaned';
   const needsMyKey = team.issuable && !team.my_token;
 
   const [first, ...others] = waiting;
@@ -294,56 +271,41 @@ export default async function MissionPage({ params, searchParams }: Props) {
     );
   };
 
-  /** One frozen card; a lost account's offers nothing to raise, close or check. */
-  const cardOf = ({ account, card, used, openUntil, lastCheckedAt }: DetailCard, lost: boolean) => {
-    const service = serviceOf(account.service);
-    return (
-      <MissionCard
-        key={card.key}
-        readOnly
-        account={account}
-        card={card}
-        icon={service.icon}
-        planes={service.planes}
-        limitLabel={limitColumn(periodSeconds)}
-        today={{
-          header: capitalize(period),
-          period,
-          used,
-          openUntil,
-          // Closing an opening: the creator, on the rule of every gate edit.
-          closeOpenings:
-            !lost && isCreator && detail.gates_editable ? { missionId: mission.id } : null,
-          raiseHrefs:
-            !lost && raisable
-              ? Object.fromEntries(
-                  account.macro_actions.map((action) => [
-                    action.id,
-                    `${missionPath}/edit?custom=${encodeURIComponent(card.id ?? '')}&action=${encodeURIComponent(action.id)}`,
-                  ]),
-                )
-              : null,
-        }}
-        section={missionCardSection({
-          registry: root.registry,
-          publicUrl: root.config.publicUrl,
-          service: account.service,
-          items: itemsToday(account, card).map((r) => ({ ref: r.ref, name: resourceName(r) })),
-        })}
-        checked={
-          card.label !== null && !lost ? (
-            <CheckNow
-              missionId={mission.id}
-              accountId={account.id}
-              lastCheckedAt={lastCheckedAt}
-              now={now.toISOString()}
-              canCheck={isCreator && state.kind !== 'revoked'}
-            />
-          ) : null
-        }
-      />
-    );
-  };
+  /** One account, read-only, with the use of each label; a lost account's offers no check. */
+  const cardOf = (account: (typeof detail.accounts)[number], lost: boolean) => (
+    <AccountCard
+      key={account.id}
+      account={{
+        ...account,
+        risks: account.labels.flatMap((l) =>
+          l.rights.map((r) => ({ risk_id: r.risk_id, label: r.label })),
+        ),
+      }}
+      labels={account.labels}
+      icon={iconOf(account.service)}
+      use={{
+        header: CARD_WORDS.use,
+        byLabel: labelUse(account.labels),
+      }}
+      section={missionCardSection({
+        registry: root.registry,
+        publicUrl: root.config.publicUrl,
+        service: account.service,
+        items: account.resources.map((r) => ({ ref: r.ref, name: resourceName(r) })),
+      })}
+      checked={
+        lost ? null : (
+          <CheckNow
+            missionId={mission.id}
+            accountId={account.id}
+            lastCheckedAt={account.last_checked_at}
+            now={now.toISOString()}
+            canCheck={isCreator && state.kind !== 'revoked'}
+          />
+        )
+      }
+    />
+  );
 
   const secondary: React.ReactNode[] = [];
   if (editable) {
@@ -381,7 +343,6 @@ export default async function MissionPage({ params, searchParams }: Props) {
             {createdBy(detail.creator.email, isCreator)}{' '}
             <RelativeTime at={mission.createdAt} now={now} testId="mission-created" />
             {' · '}
-            {limitsResetEvery(periodSeconds)} ·{' '}
             <span title={mission.expiresAt ?? undefined}>{expiresOn(mission.expiresAt, now)}</span>
           </>
         }
@@ -474,18 +435,6 @@ export default async function MissionPage({ params, searchParams }: Props) {
           )}
         </div>
       )}
-      {detail.trust_raises.length > 0 && (
-        <div className={[styles.block, styles.trustRaises].join(' ')} data-testid="trust-raises">
-          {detail.trust_raises.map((offer) => (
-            <TrustRaiseOffer
-              key={`${offer.holding_id}::${offer.macro_action_id}`}
-              missionId={mission.id}
-              offer={offer}
-              accountName={offer.account_name}
-            />
-          ))}
-        </div>
-      )}
       {first && orphanExplanation && (
         <div className={styles.block}>
           <AnswerList label={SECTIONS.waiting} testId="mission-waiting">
@@ -519,7 +468,6 @@ export default async function MissionPage({ params, searchParams }: Props) {
         <KeyValue
           items={[
             { term: 'Name', value: mission.name },
-            { term: 'Limits reset', value: capitalize(limitsResetEvery(periodSeconds)) },
             {
               term: 'Ends',
               value: (
@@ -533,16 +481,16 @@ export default async function MissionPage({ params, searchParams }: Props) {
       </div>
       <div className={[cardStyles.cards, styles.block].join(' ')} data-testid="mission-cards">
         {mission.accounts.map(({ accountId }) => {
-          const ofAccount = cards.filter((c) => c.account.id === accountId);
+          const account = detail.accounts.find((c) => c.id === accountId);
           const lost = lostViews.get(accountId);
-          if (!lost) return ofAccount.map((c) => cardOf(c, false));
+          if (!lost) return account ? cardOf(account, false) : null;
           return (
             <LostAccountCard
               key={`lost:${accountId}`}
               lost={lost}
-              icon={ofAccount[0] ? serviceOf(ofAccount[0].account.service).icon : null}
+              icon={account ? iconOf(account.service) : null}
             >
-              {ofAccount.length > 0 ? ofAccount.map((c) => cardOf(c, true)) : null}
+              {account ? cardOf(account, true) : null}
             </LostAccountCard>
           );
         })}

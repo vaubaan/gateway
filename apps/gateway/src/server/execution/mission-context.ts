@@ -3,22 +3,16 @@
  * (`@vaubaan/gateway-core` `MissionContext`), loaded from the store on every
  * request.
  *
- * Spec §3.1 "Resource selection": a mission names, per account, the
- * resources it may touch. What it reaches is `reachedResources`
- * (`store/mission-reach.ts`), the rule the mission page and the bootstrap kit
- * read too:
+ * Spec §3.1 "Resource selection": a mission picks, per account, labels; what it
+ * reaches and what it may do there are read at this call from the account's sorting
+ * (`labelHoldingsOf`, `label-holdings.ts`), the reading the mission page and the bootstrap
+ * kit share: a resource the rules move into a picked label is reached, one moved out no
+ * longer is, and a right an owner changes applies from this call (risk model §4.7).
  *
- * - a mission reaches, at this call, the items it names and every item that
- *   carries a label it holds now and later: a new item with the label is reached,
- *   one relabelled out of it no longer is (risk model §4.7);
- * - a mission that now holds on an account what a rule of the account keeps apart
- *   (an item relabelled since it was saved) carries the rule's sentence there
- *   (`rule_broken`): the resource stage refuses every call on that account;
- *
- * Either way a *stale* resource (the last discovery no longer returned it) is
+ * A *stale* resource (the last discovery no longer returned it) is
  * left out of `resources`: the mission may not touch it any more, and the
  * resource stage refuses a call that cites it with `resource-not-in-mission`.
- * A *hidden* one selected on purpose stays: hiding is a listing preference of
+ * A *hidden* one in a picked label stays: hiding is a listing preference of
  * the owner, not a withdrawal.
  *
  * A *self* resource (one of the instance's own hosting, `config.selfResources`,
