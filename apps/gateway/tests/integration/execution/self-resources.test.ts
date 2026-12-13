@@ -1,70 +1,55 @@
 /**
  * SEC 2026-10-15 H1 — the instance's own resources are never reachable by a
- * mission (handbook configuration, "Self resources"). The Depot fixture
- * stands in for Railway: `VAUBAAN_SELF_RESOURCES=depot:app-prod` plays the
- * part of `RAILWAY_PROJECT_ID`.
+ * mission (handbook configuration, "Self resources"), on accounts sorted by labels
+ * (ADR each-label-carries-its-rights-a-mission-picks-labels). The Depot fixture
+ * stands in for Fly or Railway: `VAUBAAN_SELF_RESOURCES=depot:app-prod` plays the
+ * part of `FLY_APP_NAME` / `RAILWAY_PROJECT_ID`.
  *
- *   issuance   flagged in the issuance context, left out of "all", refused
- *              when selected explicitly (`resource-self`);
- *   execution  a mission whose stored selection already holds it (issued
- *              before the instance knew, or written by hand) cannot reach
- *              it: the door refuses the call, nothing reaches the plugin;
+ *   sorting    a rule `name *` (what the labels migration writes for a pattern `*`)
+ *              matches the instance's own resource, yet no label holds it;
+ *   issuance   flagged in the issuance context, in no label's resources;
+ *   execution  a mission picking that label, or a label whose rule names the resource
+ *              itself, cannot reach it: the door refuses the call, nothing reaches the
+ *              plugin; the other resources of the label still work;
  *   detail     the mission page and the kit do not list it.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { loadMissionContext } from '../../../src/server/execution/mission-context';
-import { issueTokenTo } from '../../../src/server/missions/token-issuer';
-import { mintMissionToken } from '../../../src/server/missions/token';
 import {
   executionInstance,
-  line,
   type ExecutionInstance,
   type IssuedMission,
 } from '../../support/execution/testing';
+import { sortAccount } from '../../support/store/labels';
 
 const SELF = 'app-prod';
-const READ_LINE = {
-  riskId: 'depot.read',
-  quota: 100,
-  rateLimit: 1000,
-  rateWindowSeconds: 60,
-  gate: 'auto',
-} as const;
 
 describe('self resources: never reachable by a mission', () => {
   let instance: ExecutionInstance;
 
   beforeEach(async () => {
     instance = await executionInstance({ env: { VAUBAAN_SELF_RESOURCES: `depot:${SELF}` } });
+    // "host" names the instance's own space; "any" catches every other one, now and later.
+    sortAccount(instance.root.store, instance.account.id, {
+      labels: {
+        host: { when: [`identifier ${SELF}`], rights: { 'depot.read': 'auto' } },
+        any: { when: ['name *'], rights: { 'depot.read': 'auto' } },
+      },
+    });
   });
   afterEach(async () => {
     await instance.close();
   });
 
-  /** A mission stored with every space selected, the self one included: what the store may hold. */
-  async function storedWithSelf(): Promise<IssuedMission> {
-    const { root, ada, account, resources } = instance;
-    const mission = await root.store.missions.create({
-      name: 'Issued before the instance knew its own project',
-      creatorUserId: ada.id,
-      periodSeconds: 86_400,
-      // One set per environment: the self one (prod) alone in its own.
-      accounts: [
-        {
-          accountId: account.id,
-          holdings: ['staging', 'prod'].map((env) => ({
-            resourceIds: resources.filter((r) => r.serviceLabel === env).map((r) => r.id),
-            policy: [READ_LINE],
-          })),
-        },
-      ],
+  async function picking(labels: string[]): Promise<IssuedMission> {
+    const result = await instance.root.missions.service.issue(instance.ada, {
+      name: `Picks ${labels.join(', ')}`,
+      accounts: [{ account_id: instance.account.id, labels }],
+      expires_at: null,
     });
-    const token = await issueTokenTo(
-      { missions: root.store.missions, mint: mintMissionToken },
-      { missionId: mission.id, holder: { kind: 'member', userId: ada.id }, createdBy: ada.id },
-    );
-    return { mission, token: token.secret, prefix: token.prefix };
+    if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);
+    return { mission: result.mission, token: result.token.secret, prefix: result.token.prefix };
   }
 
   it('reads the configured self resource', () => {
@@ -73,36 +58,18 @@ describe('self resources: never reachable by a mission', () => {
     ]);
   });
 
-  it('flags it at issuance, leaves it out of "all", refuses it when selected', async () => {
+  it('flags it at issuance and puts it in no label, though a rule matches it', async () => {
     const { root, ada, account } = instance;
     const context = await root.missions.service.issuanceContext(ada);
-    const listed = context.find((c) => c.id === account.id)?.resources ?? [];
-    expect(listed.filter((r) => r.self).map((r) => r.ref)).toEqual([SELF]);
-
-    const all = await instance.issue({ policy: [line('depot.read')] });
-    const stored = all.mission.accounts[0]?.holdings[0]?.resourceIds ?? [];
-    const selfId = instance.resources.find((r) => r.ref === SELF)!.id;
-    expect(stored).not.toContain(selfId);
-    expect(stored).toHaveLength(2);
-
-    const picked = await root.missions.service.issue(ada, {
-      name: 'Picks the host',
-      accounts: [
-        {
-          account_id: account.id,
-          resources: { scope: 'selected', resource_refs: ['scratch', SELF] },
-          policy: [line('depot.read')],
-        },
-      ],
-      period: { kind: 'recurring', length_seconds: 86_400 },
-      expires_at: null,
-    });
-    expect(picked.ok).toBe(false);
-    expect(JSON.stringify(picked)).toContain('resource-self');
+    const issuance = context.find((c) => c.id === account.id);
+    expect(issuance?.resources.filter((r) => r.self).map((r) => r.ref)).toEqual([SELF]);
+    const byName = new Map(issuance?.labels.map((l) => [l.name, l.resources.map((r) => r.ref)]));
+    expect(byName.get('host')).toEqual([]);
+    expect(byName.get('any')?.sort()).toEqual(['app-staging', 'scratch']);
   });
 
-  it('refuses at execution a call on it, even when the stored selection holds it', async () => {
-    const mission = await storedWithSelf();
+  it('refuses at execution a call on it from a mission picking "name *"', async () => {
+    const mission = await picking(['any']);
     const seen = instance.depot.calls.length;
 
     const refused = await instance.call(mission, 'depot__read_item', { space: SELF });
@@ -111,14 +78,22 @@ describe('self resources: never reachable by a mission', () => {
     expect(JSON.stringify(refused.error?.data?.allowed_resources)).not.toContain(SELF);
     expect(instance.depot.calls.length).toBe(seen);
 
-    // The other spaces of the same mission still work.
+    // The other spaces of the same label still work.
     const allowed = await instance.call(mission, 'depot__read_item', { space: 'scratch' });
     expect(allowed.error).toBeUndefined();
     expect(instance.depot.calls.length).toBe(seen + 1);
   });
 
+  it('refuses it too from a mission picking the label whose rule names it', async () => {
+    const mission = await picking(['host', 'any']);
+    const seen = instance.depot.calls.length;
+    const refused = await instance.call(mission, 'depot__read_item', { space: SELF });
+    expect(refused.error?.data).toMatchObject({ code: 'resource-not-in-mission', cited_ref: SELF });
+    expect(instance.depot.calls.length).toBe(seen);
+  });
+
   it('marks the account that reaches it, so its unbound tools are unavailable (re-check M-1)', async () => {
-    const { mission } = await storedWithSelf();
+    const { mission } = await picking(['host', 'any']);
     const { root } = instance;
     const token = {
       id: 't',
@@ -132,12 +107,14 @@ describe('self resources: never reachable by a mission', () => {
       root.config.selfResources,
     );
     expect(withSelf.accounts[0]?.hosts_instance).toBe(true);
+    expect(withSelf.resources.map((r) => r.ref)).not.toContain(SELF);
     const without = await loadMissionContext(root.store, mission, token as never, []);
     expect(without.accounts[0]?.hosts_instance).toBe(false);
+    expect(without.resources.map((r) => r.ref)).toContain(SELF);
   });
 
   it('is not listed on the mission page nor in the kit', async () => {
-    const { mission } = await storedWithSelf();
+    const { mission } = await picking(['host', 'any']);
     const detail = await instance.root.missions.service.get(instance.ada, mission.id);
     expect(detail?.accounts[0]?.resources.map((r) => r.ref).sort()).toEqual([
       'app-staging',
