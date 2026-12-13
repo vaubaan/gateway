@@ -1,0 +1,297 @@
+/**
+ * An account's labels, its ordered rules and each label's rights, and the labels a mission
+ * picks (migration 0057; ADR each-label-carries-its-rights-a-mission-picks-labels; risk
+ * model §4.7).
+ *
+ * The engine reads them on every call (`loadMissionContext`), synchronously. Every account
+ * has the two built-in labels, "account" and "open" (`ensureBuiltinLabels`), closed until an
+ * owner gives them rights; `replaceSorting` writes an account's labels, rules and rights in
+ * one transaction (the migration command writes them on an existing gateway).
+ */
+import {
+  RULE_FUTURES,
+  RULE_OPERATORS,
+  type RuleCondition,
+  type RuleFuture,
+  type RuleOperator,
+} from '../../../lib/labels/sorting.ts';
+import { withImmediateTransaction, type StoreDb } from '../db.ts';
+import { LabelWriteError } from '../errors.ts';
+import { nowIso, parseEnum, type RepoContext } from './context.ts';
+
+export const BUILTIN_LABELS = ['account', 'open'] as const;
+export type BuiltinLabel = (typeof BUILTIN_LABELS)[number];
+
+export const RIGHT_GATES = ['auto', 'approval'] as const;
+export type RightGate = (typeof RIGHT_GATES)[number];
+
+export interface SortingLabelRecord {
+  readonly id: string;
+  readonly accountId: string;
+  readonly name: string;
+  /** `account` or `open` for a built-in label (its name starts with `*`); `null` otherwise. */
+  readonly builtin: BuiltinLabel | null;
+}
+
+export interface SortingRuleRecord {
+  readonly id: string;
+  /** From 1: the first rule that matches a resource places it. */
+  readonly position: number;
+  readonly labelId: string | null;
+  readonly operator: RuleOperator;
+  readonly future: RuleFuture;
+  readonly conditions: readonly RuleCondition[];
+}
+
+/** What a label allows for one action: its gate, its quota per period, its rate. */
+export interface LabelRightRecord {
+  readonly labelId: string;
+  readonly riskId: string;
+  readonly gate: RightGate;
+  readonly quota: number;
+  readonly periodSeconds: number;
+  readonly rateLimit: number;
+  readonly rateWindowSeconds: number;
+}
+
+export interface AccountSorting {
+  readonly labels: readonly SortingLabelRecord[];
+  readonly rules: readonly SortingRuleRecord[];
+  readonly rights: readonly LabelRightRecord[];
+}
+
+/** The names of the built-in labels: a user label's name never starts with `*`. */
+export const BUILTIN_LABEL_NAMES: Readonly<Record<BuiltinLabel, string>> = {
+  account: '*account',
+  open: '*open',
+};
+
+/** An account's labels, rules and rights as an owner writes them, labels named. */
+export interface SortingInput {
+  /** The user labels, in order; the built-in ones always exist. */
+  readonly labels: readonly string[];
+  /** The rules, first match wins; `label: null` puts what it matches in no label. */
+  readonly rules: readonly {
+    readonly label: string | null;
+    readonly operator: RuleOperator;
+    readonly future?: RuleFuture;
+    readonly conditions: readonly RuleCondition[];
+  }[];
+  /** Each label's rights, by label name (`*account` for the built-in one). */
+  readonly rights: readonly (Omit<LabelRightRecord, 'labelId'> & { readonly label: string })[];
+}
+
+export interface AccountSortingRepo extends AccountSortingReads {
+  /** Creates the account's built-in labels when they are missing; idempotent. */
+  ensureBuiltinLabels(accountId: string): void;
+  /**
+   * Replaces the account's user labels, rules and rights. A label kept by name keeps its id,
+   * so the missions picking it keep it; a label left out is deleted, and with it its picks.
+   */
+  replaceSorting(accountId: string, input: SortingInput): AccountSorting;
+}
+
+export interface AccountSortingReads {
+  /** The account's labels, rules in order, and every label's rights. */
+  sortingOf(accountId: string): AccountSorting;
+  /** The ids of the labels the mission picks on the account. */
+  pickedLabels(missionId: string, accountId: string): string[];
+}
+
+interface LabelRow {
+  id: string;
+  account_id: string;
+  name: string;
+  builtin: string | null;
+}
+
+interface RuleRow {
+  id: string;
+  position: number;
+  label_id: string | null;
+  operator: string;
+  future: string;
+}
+
+interface ConditionRow {
+  rule_id: string;
+  field: string;
+  glob: string;
+  negated: number;
+}
+
+interface RightRow {
+  label_id: string;
+  risk_id: string;
+  gate: string;
+  quota: number;
+  period_seconds: number;
+  rate_limit: number;
+  rate_window_seconds: number;
+}
+
+export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
+  const labelsStmt = db.prepare<[string], LabelRow>(
+    'SELECT id, account_id, name, builtin FROM labels WHERE account_id = ? ORDER BY created_at, id',
+  );
+  const rulesStmt = db.prepare<[string], RuleRow>(
+    `SELECT id, position, label_id, operator, future FROM label_rules
+     WHERE account_id = ? ORDER BY position, id`,
+  );
+  const conditionsStmt = db.prepare<[string], ConditionRow>(
+    `SELECT c.rule_id, c.field, c.glob, c.negated FROM label_rule_conditions c
+       JOIN label_rules r ON r.id = c.rule_id
+     WHERE r.account_id = ? ORDER BY c.rule_id, c.position`,
+  );
+  const rightsStmt = db.prepare<[string], RightRow>(
+    `SELECT g.label_id, g.risk_id, g.gate, g.quota, g.period_seconds, g.rate_limit,
+            g.rate_window_seconds
+       FROM label_rights g JOIN labels l ON l.id = g.label_id
+     WHERE l.account_id = ? ORDER BY g.label_id, g.risk_id`,
+  );
+  const picksStmt = db.prepare<[string, string], { label_id: string }>(
+    'SELECT label_id FROM mission_labels WHERE mission_id = ? AND account_id = ? ORDER BY label_id',
+  );
+
+  return {
+    sortingOf(accountId) {
+      const conditionsOf = new Map<string, RuleCondition[]>();
+      for (const row of conditionsStmt.all(accountId)) {
+        const list = conditionsOf.get(row.rule_id) ?? [];
+        list.push({ field: row.field, glob: row.glob, negated: row.negated === 1 });
+        conditionsOf.set(row.rule_id, list);
+      }
+      return {
+        labels: labelsStmt.all(accountId).map((row) => ({
+          id: row.id,
+          accountId: row.account_id,
+          name: row.name,
+          builtin:
+            row.builtin === null ? null : parseEnum(BUILTIN_LABELS, row.builtin, 'labels.builtin'),
+        })),
+        rules: rulesStmt.all(accountId).map((row) => ({
+          id: row.id,
+          position: row.position,
+          labelId: row.label_id,
+          operator: parseEnum(RULE_OPERATORS, row.operator, 'label_rules.operator'),
+          future: parseEnum(RULE_FUTURES, row.future, 'label_rules.future'),
+          conditions: conditionsOf.get(row.id) ?? [],
+        })),
+        rights: rightsStmt.all(accountId).map((row) => ({
+          labelId: row.label_id,
+          riskId: row.risk_id,
+          gate: parseEnum(RIGHT_GATES, row.gate, 'label_rights.gate'),
+          quota: row.quota,
+          periodSeconds: row.period_seconds,
+          rateLimit: row.rate_limit,
+          rateWindowSeconds: row.rate_window_seconds,
+        })),
+      };
+    },
+    pickedLabels(missionId, accountId) {
+      return picksStmt.all(missionId, accountId).map((row) => row.label_id);
+    },
+  };
+}
+
+export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
+  const { db } = ctx;
+  const reads = createAccountSortingReads(db);
+  const labelIdsStmt = db.prepare<[string], { id: string; name: string; builtin: string | null }>(
+    'SELECT id, name, builtin FROM labels WHERE account_id = ?',
+  );
+  const insertLabel = db.prepare<[string, string, string, string | null, string]>(
+    'INSERT INTO labels (id, account_id, name, builtin, created_at) VALUES (?, ?, ?, ?, ?)',
+  );
+  const deleteLabel = db.prepare<[string]>('DELETE FROM labels WHERE id = ?');
+  const deleteRules = db.prepare<[string]>('DELETE FROM label_rules WHERE account_id = ?');
+  const insertRule = db.prepare<[string, string, number, string | null, string, string, string]>(
+    `INSERT INTO label_rules (id, account_id, position, label_id, operator, future, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const insertCondition = db.prepare<[string, number, string, string, number]>(
+    `INSERT INTO label_rule_conditions (rule_id, position, field, glob, negated)
+     VALUES (?, ?, ?, ?, ?)`,
+  );
+  const deleteRights = db.prepare<[string]>(
+    'DELETE FROM label_rights WHERE label_id IN (SELECT id FROM labels WHERE account_id = ?)',
+  );
+  const insertRight = db.prepare<[string, string, string, number, number, number, number]>(
+    `INSERT INTO label_rights (label_id, risk_id, gate, quota, period_seconds, rate_limit,
+       rate_window_seconds) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  );
+
+  function ensureBuiltins(accountId: string): void {
+    const present = new Set(labelIdsStmt.all(accountId).map((row) => row.builtin));
+    for (const builtin of BUILTIN_LABELS) {
+      if (present.has(builtin)) continue;
+      insertLabel.run(ctx.newId(), accountId, BUILTIN_LABEL_NAMES[builtin], builtin, nowIso(ctx));
+    }
+  }
+
+  return {
+    ...reads,
+    ensureBuiltinLabels(accountId) {
+      withImmediateTransaction(db, () => ensureBuiltins(accountId));
+    },
+    replaceSorting(accountId, input) {
+      return withImmediateTransaction(db, () => {
+        ensureBuiltins(accountId);
+        const idOf = new Map(labelIdsStmt.all(accountId).map((row) => [row.name, row.id]));
+        const wanted = new Set(input.labels);
+        for (const name of input.labels) {
+          if (name.startsWith('*')) {
+            throw new LabelWriteError('name-taken', `${name}: a label's name never starts with *`);
+          }
+          if (!idOf.has(name)) {
+            const id = ctx.newId();
+            insertLabel.run(id, accountId, name, null, nowIso(ctx));
+            idOf.set(name, id);
+          }
+        }
+        for (const row of labelIdsStmt.all(accountId)) {
+          if (row.builtin === null && !wanted.has(row.name)) {
+            deleteLabel.run(row.id);
+            idOf.delete(row.name);
+          }
+        }
+        const required = (name: string): string => {
+          const id = idOf.get(name);
+          if (id === undefined) {
+            throw new LabelWriteError('unknown-label', `no label of the account is named ${name}`);
+          }
+          return id;
+        };
+        deleteRules.run(accountId);
+        input.rules.forEach((rule, index) => {
+          const id = ctx.newId();
+          insertRule.run(
+            id,
+            accountId,
+            index + 1,
+            rule.label === null ? null : required(rule.label),
+            rule.operator,
+            rule.future ?? 'auto',
+            nowIso(ctx),
+          );
+          rule.conditions.forEach((c, i) =>
+            insertCondition.run(id, i + 1, c.field, c.glob, c.negated ? 1 : 0),
+          );
+        });
+        deleteRights.run(accountId);
+        for (const right of input.rights) {
+          insertRight.run(
+            required(right.label),
+            right.riskId,
+            right.gate,
+            right.quota,
+            right.periodSeconds,
+            right.rateLimit,
+            right.rateWindowSeconds,
+          );
+        }
+        return reads.sortingOf(accountId);
+      });
+    },
+  };
+}

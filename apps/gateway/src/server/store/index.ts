@@ -36,6 +36,10 @@ import { createGroupsRepo, type GroupsRepo } from './repositories/groups.ts';
 import { createInvitationsRepo, type InvitationsRepo } from './repositories/invitations.ts';
 import { createLabelsRepo, type LabelsRepo } from './repositories/labels.ts';
 import {
+  createAccountSortingRepo,
+  type AccountSortingRepo,
+} from './repositories/account-sorting.ts';
+import {
   createSignInAccountsRepo,
   type SignInAccountsRepo,
 } from './repositories/sign-in-accounts.ts';
@@ -112,6 +116,8 @@ export interface Store {
   readonly accounts: AccountsRepo;
   /** The labels and rules of each account (migration 0048). */
   readonly labels: LabelsRepo;
+  /** Each account's labels, ordered rules and rights, and the labels missions pick (0057). */
+  readonly accountSorting: AccountSortingRepo;
   readonly shares: SharesRepo;
   readonly missions: MissionsRepo;
   /** The versions of every mission's configuration, kept as long as the mission (0039). */
@@ -189,6 +195,7 @@ export function openStore(options: StoreOptions): Store {
     pendingRefs: createPendingRefsRepo(ctx),
     accounts: createAccountsRepo(ctx),
     labels: createLabelsRepo(ctx),
+    accountSorting: createAccountSortingRepo(ctx),
     shares: createSharesRepo(ctx),
     missions: createMissionsRepo(ctx),
     missionVersions: createMissionVersionsRepo(ctx),
