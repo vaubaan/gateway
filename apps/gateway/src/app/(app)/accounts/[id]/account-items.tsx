@@ -1,16 +1,16 @@
 /**
  * The items of an account on its page, in the service's own words (intent
- * scope-a-mission-with-my-own-labels, "Read an account in the service's own words" and
- * "Label what an account holds"): the list is titled with the word of the level a
- * mission ticks ("Projects"), each row its Label cell and its Missions count, and one
- * short line above it reads the patterns and rules back, ending with "Change the rules".
+ * scope-a-mission-with-my-own-labels, "Read an account in the service's own words"; intent
+ * decide-once-what-an-agent-may-risk-on-my-account, "Sort what my account holds into labels"):
+ * the account's rules read back first (the count in "no label", each rule as a sentence with
+ * what it catches, "Change the rules"), then the list, titled with the word of the level a
+ * mission ticks ("Projects"), each row the label its rules put it in with the rule that caught
+ * it, and the running missions picking that label.
  *
- * A Label cell opens the form that gives the item a label by hand (`?label=<id>`); "Edit"
- * opens the item's other settings (`?item=<id>`): its name, hidden from new missions, the
- * plugin's lists. Both post to `/accounts/<id>/resources/<itemId>`, which keeps the fields
- * a form does not carry.
+ * "Edit" opens the item's other settings (`?item=<id>`): its name, hidden from new missions,
+ * the plugin's lists, posted to `/accounts/<id>/resources/<itemId>`. A label is never given by
+ * hand: the rules place every item.
  */
-import { isUnlabelled } from '@/lib/labels/labels';
 import Link from 'next/link';
 
 import { AutoRefresh } from '@/components/accounts/AutoRefresh';
@@ -40,6 +40,7 @@ import {
   formatNumber,
   LABEL_WORDS,
   shortDate,
+  SORTING_WORDS,
 } from '@/lib/vocabulary';
 import type { ServiceWord } from '@vaubaan/plugin-sdk';
 import {
@@ -47,20 +48,19 @@ import {
   editableMetadataKeys,
   METADATA_PREFIX,
   type AccountDetail,
-  type AccountLabelsView,
 } from '@/server/accounts';
+import type { SortingView } from '@/server/accounts/sorting-service';
 import type { MissionOnAccount } from '@/server/missions/mission-service';
 import type { AccountResourceRecord } from '@/server/store';
 
-import { qualifierLine } from './labels/labels-model';
+import { ruleSentence } from './labels/sorting-model';
 import styles from '../accounts.styles';
 
 /** The query parameters that unfold one row of the list. */
-export const ITEM_PARAMS = { item: 'item', label: 'label' } as const;
+export const ITEM_PARAMS = { item: 'item' } as const;
 export const ITEMS_ANCHOR = 'items';
 /** Items listed before "All N". */
 const ITEMS_SHOWN = 10;
-const LABEL_HTML_PATTERN = '[a-z0-9][a-z0-9_\\-]*';
 const MAX_NAME_LENGTH = 80;
 
 /** "2 projects", "1 project". */
@@ -70,105 +70,6 @@ export function nounCount(n: number, noun: ServiceWord): string {
 
 function listOf(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
-}
-
-/** The labels of the account a mission reaches every item of: the service's read on the path. */
-function onEveryItem(labels: AccountLabelsView | null): Set<string> {
-  return new Set(
-    (labels?.labels ?? []).filter((l) => l.read_from === 'path').map((label) => label.name),
-  );
-}
-
-/**
- * The running missions that reach an item: those picking a label it carries, a label read on
- * every item's path, or the unlabelled items when it carries none of the owner's labels
- * (`userLabels`). The account screen of batch 6 reads it from the rules' placement.
- */
-export function missionsOnItem(
-  missions: readonly MissionOnAccount[],
-  item: Pick<AccountResourceRecord, 'id' | 'labels'>,
-  everyItem: ReadonlySet<string>,
-  userLabels: ReadonlySet<string> = new Set(),
-): number {
-  const unlabelled = !item.labels.some((name) => userLabels.has(name));
-  return missions.filter((mission) =>
-    mission.labels.some((label) =>
-      isUnlabelled(label) ? unlabelled : item.labels.includes(label) || everyItem.has(label),
-    ),
-  ).length;
-}
-
-/**
- * The running missions that reach an item only as unlabelled: one picks the unlabelled items,
- * and it carries no label of the owner. What a label given to it takes it out of.
- */
-export function unlabelledReaching(
-  missions: readonly MissionOnAccount[],
-  item: Pick<AccountResourceRecord, 'id' | 'labels'>,
-  userLabels: ReadonlySet<string>,
-): number {
-  if (item.labels.some((name) => userLabels.has(name))) return 0;
-  return missions.filter((mission) => mission.labels.some(isUnlabelled)).length;
-}
-
-/** The form of the Label cell: the label an item carries by hand. */
-function ItemLabelForm({
-  item,
-  own,
-  choices,
-  action,
-  cancelHref,
-  leaves,
-  one,
-}: {
-  item: AccountResourceRecord;
-  own: string;
-  choices: readonly string[];
-  action: string;
-  cancelHref: string;
-  /** The running missions that reach the item as unlabelled: a label takes it out of them. */
-  leaves: number;
-  one: string;
-}) {
-  const id = `item-${item.id}-label`;
-  return (
-    <form method="post" action={action} className={styles.editor} data-testid="item-label-form">
-      {leaves > 0 && (
-        <p className={shared.quiet} data-testid="leaves-unlabelled">
-          {LABEL_WORDS.leavesUnlabelled(leaves, `this ${one}`)}
-        </p>
-      )}
-      <Field
-        label={ACCOUNT_WORDS.label}
-        shape="lower-case letters, digits, dashes and underscores"
-        htmlFor={id}
-        hint={LABEL_WORDS.byHandHint}
-      >
-        <Input
-          id={id}
-          name="label"
-          defaultValue={own}
-          list={`${id}-choices`}
-          pattern={LABEL_HTML_PATTERN}
-          autoFocus
-          mono
-        />
-      </Field>
-      <datalist id={`${id}-choices`}>
-        {choices.map((name) => (
-          <option key={name} value={name} />
-        ))}
-      </datalist>
-      <div className={styles.editorActions}>
-        <Button type="submit" variant="primary" size="sm">
-          {ACCOUNT_ACTIONS.save}
-        </Button>
-        <ButtonLink href={cancelHref} variant="ghost" size="sm">
-          {ACTIONS.cancel}
-        </ButtonLink>
-      </div>
-    </form>
-  );
 }
 
 /** The other settings of an item, under its row: its name, hidden, the plugin's lists. */
@@ -235,48 +136,39 @@ function ItemEditor({
   );
 }
 
-/** The one short line above the list: the patterns and rules read back, then "Change the rules". */
-function ReadBack({
+/** The account's rules read back above the list, then "Change the rules". */
+function RulesReadBack({
   accountId,
-  serviceName,
   noun,
-  labels,
+  sorting,
 }: {
   accountId: string;
-  serviceName: string;
   noun: ServiceWord;
-  labels: AccountLabelsView;
+  sorting: SortingView;
 }) {
-  const fromService = labels.labels.filter((label) => label.kind === 'service');
   return (
-    <div className={styles.readBack}>
-      <p className={styles.readBackLine} data-testid="labels-read-back">
-        {labels.summary} ·{' '}
+    <div className={styles.readBack} data-testid="rules-read-back">
+      <p className={styles.readBackLine} data-testid="no-label-line">
+        {sorting.no_label > 0
+          ? SORTING_WORDS.noLabel(sorting.no_label, noun.one, noun.other)
+          : SORTING_WORDS.everyPlaced(noun.other)}{' '}
         <Link href={accountLabelsPath(accountId)} className={shared.reveal}>
           {LABEL_WORDS.changeTheRules}
         </Link>
       </p>
-      {labels.user_label_levels.some((level) => level.qualifies === true) && (
-        <p className={styles.readBackLine} data-testid="labels-who">
-          {LABEL_WORDS.who}:{' '}
-          {qualifierLine(labels.labels, {
-            notLabelled: LABEL_WORDS.notLabelled,
-            anyoneElse: LABEL_WORDS.anyoneElse,
-          })}
-        </p>
-      )}
-      {fromService.length > 0 && (
-        <p className={styles.readBackLine} data-testid="service-labels">
-          {LABEL_WORDS.fromService(serviceName)}{' '}
-          {fromService.map((label) => (
-            <span key={label.id} title={label.effect ?? undefined}>
-              <LabelTag name={label.word} service />{' '}
-            </span>
+      {sorting.rules.length === 0 ? (
+        <p className={styles.readBackLine}>{SORTING_WORDS.noRuleYet}</p>
+      ) : (
+        <ol className={styles.readBackLine} data-testid="account-rules">
+          {sorting.rules.map((rule, index) => (
+            <li key={index} data-testid="account-rule">
+              {ruleSentence(rule, rule.label, sorting.fields, noun.other)} ·{' '}
+              <span className={shared.quiet}>
+                {rule.shadowed ? SORTING_WORDS.shadowed : SORTING_WORDS.catches(rule.catches)}
+              </span>
+            </li>
           ))}
-          {fromService.some((label) => label.read_from === 'path')
-            ? LABEL_WORDS.onEvery(noun.one, serviceName)
-            : null}
-        </p>
+        </ol>
       )}
     </div>
   );
@@ -284,7 +176,7 @@ function ReadBack({
 
 export function ItemsSection({
   detail,
-  labels,
+  sorting,
   running,
   selfRefs,
   stale,
@@ -294,11 +186,12 @@ export function ItemsSection({
   now,
 }: {
   detail: AccountDetail;
-  labels: AccountLabelsView | null;
+  /** Where the rules put each item; `null` for an account its plugin does not serve. */
+  sorting: SortingView | null;
   running: readonly MissionOnAccount[];
   selfRefs: ReadonlySet<string>;
   stale: boolean;
-  unfolded: { readonly item: string | null; readonly label: string | null };
+  unfolded: { readonly item: string | null };
   base: string;
   revoked: boolean;
   now: Date;
@@ -311,47 +204,26 @@ export function ItemsSection({
   ];
   const noun = detail.resource_noun;
   const reachable = items.filter((item) => item.staleSince === null && !selfRefs.has(item.ref));
-  const kinds = new Map((labels?.labels ?? []).map((label) => [label.name, label] as const));
-  const everyItem = onEveryItem(labels);
-  const userLabels = new Set(
-    (labels?.labels ?? []).filter((l) => l.kind === 'user').map((l) => l.name),
-  );
-  // A level whose items are never listed (Gmail's correspondents) gives no item a label.
-  const byHand = (labels?.user_label_levels ?? []).some(
-    (level) => level.byHand && level.qualifies !== true,
+  const placed = new Map((sorting?.resources ?? []).map((r) => [r.ref, r] as const));
+  const runningIds = new Set(running.map((m) => m.id));
+  // The running missions picking each label, by the label's name.
+  const pickers = new Map(
+    (sorting?.labels ?? []).map(
+      (label) => [label.name, label.missions.filter((m) => runningIds.has(m.id)).length] as const,
+    ),
   );
   const anchor = `#${ITEMS_ANCHOR}`;
 
   const labelCell = (item: AccountResourceRecord) => {
-    const ofService = item.labels.filter(
-      (name) => kinds.get(name)?.kind === 'service' || name === item.serviceLabel,
-    );
-    const own = item.labels.filter((name) => !ofService.includes(name));
-    const tags = (
-      <>
-        {own.map((name) => (
-          <LabelTag key={name} name={name} />
-        ))}
-        {ofService.map((name) => (
-          <span key={name} title={LABEL_WORDS.givenByService(detail.service_label)}>
-            <LabelTag name={kinds.get(name)?.word ?? name} service />
-          </span>
-        ))}
-        {own.length + ofService.length === 0 && (
-          <span className={shared.quiet}>{LABEL_WORDS.noLabel}</span>
-        )}
-      </>
-    );
-    if (revoked || !byHand) return <span>{tags}</span>;
+    const where = placed.get(item.ref);
+    if (!where || where.label === null) {
+      return <span className={shared.quiet}>{SORTING_WORDS.noLabelChoice}</span>;
+    }
     return (
-      <Link
-        href={`${base}?${ITEM_PARAMS.label}=${encodeURIComponent(item.id)}${anchor}`}
-        aria-label={LABEL_WORDS.labelItem(item.ref)}
-        className={styles.labelCell}
-        data-testid={`label-cell-${item.ref}`}
-      >
-        {tags}
-      </Link>
+      <span data-testid={`label-cell-${item.ref}`}>
+        <LabelTag name={where.label} />{' '}
+        <span className={shared.quiet}>{SORTING_WORDS.caughtBy(where.rule ?? 0)}</span>
+      </span>
     );
   };
 
@@ -390,7 +262,8 @@ export function ItemsSection({
       nowrap: true,
       width: '1%',
       cell: (item) => {
-        const n = missionsOnItem(running, item, everyItem, userLabels);
+        const label = placed.get(item.ref)?.label;
+        const n = label ? (pickers.get(label) ?? 0) : 0;
         return n === 0 ? <span className={shared.quiet}>—</span> : formatNumber(n);
       },
     },
@@ -420,23 +293,6 @@ export function ItemsSection({
       rowDetail={(item) => {
         if (revoked) return null;
         const action = `${base}/resources/${encodeURIComponent(item.id)}`;
-        if (unfolded.label === item.id) {
-          const own =
-            (labels?.labels ?? []).find(
-              (label) => label.kind === 'user' && label.by_hand.includes(item.id),
-            )?.name ?? '';
-          return (
-            <ItemLabelForm
-              item={item}
-              leaves={unlabelledReaching(running, item, userLabels)}
-              one={noun.one}
-              own={own}
-              choices={detail.label_choices}
-              action={action}
-              cancelHref={`${base}${anchor}`}
-            />
-          );
-        }
         if (unfolded.item === item.id) {
           return <ItemEditor item={item} action={action} cancelHref={`${base}${anchor}`} />;
         }
@@ -445,9 +301,7 @@ export function ItemsSection({
     />
   );
   // The item being edited is always in the part that is shown.
-  const editing = items.findIndex(
-    (item) => item.id === unfolded.item || item.id === unfolded.label,
-  );
+  const editing = items.findIndex((item) => item.id === unfolded.item);
   const shown = Math.max(ITEMS_SHOWN, editing + 1);
   const first = items.slice(0, shown);
   const more = items.slice(shown);
@@ -483,13 +337,8 @@ export function ItemsSection({
       }
       testId="account-items"
     >
-      {labels && !revoked && (
-        <ReadBack
-          accountId={account.id}
-          serviceName={detail.service_label}
-          noun={noun}
-          labels={labels}
-        />
+      {sorting && !revoked && (
+        <RulesReadBack accountId={account.id} noun={noun} sorting={sorting} />
       )}
       {items.length === 0 ? (
         <Hint>

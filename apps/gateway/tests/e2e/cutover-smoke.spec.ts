@@ -115,8 +115,8 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await expect(page).toHaveURL(/\/accounts\/[0-9a-f-]{36}\/labels\?connect=labels/);
   await expect(page.getByText('Connected', { exact: true })).toBeVisible();
   await snap(page, 'cutover-connect-labels');
-  await page.getByTestId('connect-labels').getByRole('link', { name: 'Next' }).click();
-  await page.getByTestId('connect-rules').getByRole('link', { name: 'Connect' }).click();
+  // One step since Lot 6: the rules editor, ending on "Connect".
+  await page.getByTestId('connect-labels').getByRole('link', { name: 'Connect' }).click();
   await expect(page.getByRole('heading', { name: ACCOUNT, level: 1 })).toBeVisible();
   const accountId = /\/accounts\/([^/?#]+)/.exec(new URL(page.url()).pathname)?.[1] ?? '';
   // The normal state is not labelled; the header says whose it is.

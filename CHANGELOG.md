@@ -20,6 +20,20 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **An account's rules, edited in place.** The account's "Rules and labels" page opens on its
+  ordered rules: the count of resources in no label, each rule read back as a sentence with
+  what it catches, a rule earlier ones shadow flagged, each resource with the rule that caught
+  it. A rule is edited, moved or removed in place and a label renamed in place; before saving,
+  the page reads back which resources move into or out of each label and which missions that
+  reaches. A rename or an edit keeps the label, so every mission picking it keeps it; only a
+  label left out asks to be taken out of its missions. The save applies on the preview it was
+  read on: when another owner saved in between, nothing is written and the page asks to reload.
+  Every owner of the account may, a co-owner through a share included; each save is in the
+  audit (`account-sorting-changed`). `GET /api/accounts/<id>/sorting`, `POST …/sorting/preview`
+  and `PUT …/sorting` are the same doors for a script. Connecting an account now lands on this
+  page, in one step. The "Never in the same mission" rules and labels given by hand are gone
+  from it.
+
 - **One more label.** A call refused because its resource is in a label the mission does not
   pick carries a reference; the agent asks with it, and a validator of the account may add that
   label to the mission. The yes is judged exactly as the mission creator's own edit would be,

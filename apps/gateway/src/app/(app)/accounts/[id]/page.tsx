@@ -51,7 +51,6 @@ export default async function AccountPage({
       notice={notice}
       unfolded={{
         item: firstParam(query[ACCOUNT_PARAMS.item]),
-        label: firstParam(query[ACCOUNT_PARAMS.label]),
         rename: firstParam(query[ACCOUNT_PARAMS.rename]) !== null,
       }}
     />

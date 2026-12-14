@@ -21,23 +21,23 @@ anchors: apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gatewa
 
 ## Label what an account holds
 
-status: implemented
+status: deprecated
 requires: account, plugin
 relieves: a-permission-that-silently-needs-a-label
-anchors: apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/page.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/label-editor.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.ts, apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.test.ts, apps/gateway/src/lib/labels/labels.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
+anchors: apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/page.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.ts, apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.test.ts, apps/gateway/src/lib/labels/labels.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 
 ## Keep apart what never goes in the same mission
 
-status: implemented
+status: deprecated
 requires: account, plugin
 relieves: a-mission-on-production-i-know-nothing-about
-anchors: apps/gateway/src/app/(app)/accounts/[id]/labels/page.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/rule-editor.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.ts, apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.test.ts, apps/gateway/tests/integration/accounts/token-connect.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
+anchors: apps/gateway/src/app/(app)/accounts/[id]/labels/page.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.ts, apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.test.ts, apps/gateway/tests/integration/accounts/token-connect.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 
 ## Delete a label the missions hold
 
-status: implemented
+status: deprecated
 requires: account, mission
-anchors: apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/src/server/accounts/label-handlers.ts, apps/gateway/src/server/store/repositories/labels.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/label-editor.tsx, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/tests/integration/accounts/label-delete.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
+anchors: apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/src/server/accounts/label-handlers.ts, apps/gateway/src/server/store/repositories/labels.ts, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/tests/integration/accounts/label-delete.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 acceptance:
 
 - Deleting a label of mine that running missions hold is never refused for that: the delete first
@@ -54,9 +54,9 @@ acceptance:
 
 ## Leave items out of a label by pattern
 
-status: implemented
+status: deprecated
 requires: account, plugin
-anchors: apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/src/server/execution/later-items.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/rule-editor.tsx, apps/gateway/src/lib/labels/labels.test.ts, apps/gateway/src/server/execution/later-items.test.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.test.ts, apps/gateway/tests/integration/accounts/label-patterns.test.ts, apps/gateway/tests/integration/execution/correspondent-labels.test.ts
+anchors: apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/src/server/execution/later-items.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.ts, apps/gateway/src/lib/labels/labels.test.ts, apps/gateway/src/server/execution/later-items.test.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.test.ts, apps/gateway/tests/integration/accounts/label-patterns.test.ts, apps/gateway/tests/integration/execution/correspondent-labels.test.ts
 acceptance:
 
 - A label's pattern may leave names out with `!`: an item carries the label when its name matches

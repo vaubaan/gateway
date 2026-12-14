@@ -24,6 +24,10 @@ const styles: Readonly<Record<string, string>> = {
   actions: 'vb-labels-actions flex flex-wrap items-center gap-2',
   suggestion: 'vb-labels-suggestion m-0 flex flex-wrap items-center gap-2 min-w-0 text-small',
   steps: 'vb-labels-steps flex flex-col gap-8',
+  rule: 'vb-labels-rule flex flex-col gap-2 rounded-md border border-border p-2',
+  labelName: 'vb-labels-labelName w-48',
+  noLabelLoud:
+    'vb-labels-noLabelLoud m-0 rounded-md border border-approval-border bg-approval-bg p-3 text-approval-fg text-body font-semibold',
   foot: 'vb-labels-foot flex flex-wrap items-center gap-3 border-t border-border pt-4',
   footNote: 'vb-labels-footNote min-w-0 flex-1 basis-60 text-small text-muted-foreground',
 };

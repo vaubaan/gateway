@@ -31,13 +31,22 @@ export async function postJson(
   return sendJson('POST', url, payload, send);
 }
 
+/** PUTs `payload` as JSON; never throws. */
+export async function putJson(
+  url: string,
+  payload: unknown,
+  send: typeof fetch = fetch,
+): Promise<PostAnswer> {
+  return sendJson('PUT', url, payload, send);
+}
+
 /** DELETEs `url`; never throws. */
 export async function deleteJson(url: string, send: typeof fetch = fetch): Promise<PostAnswer> {
   return sendJson('DELETE', url, undefined, send);
 }
 
 async function sendJson(
-  method: 'POST' | 'DELETE',
+  method: 'POST' | 'PUT' | 'DELETE',
   url: string,
   payload: unknown,
   send: typeof fetch,

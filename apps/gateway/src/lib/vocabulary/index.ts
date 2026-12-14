@@ -151,6 +151,7 @@ export {
 } from './missions';
 export { TOKEN_CONNECT, TOKEN_EXPIRY_NOTICE_DAYS } from './connect';
 export { LABEL_WORDS, everyItemsPhrase } from './labels';
+export { FUTURE_WORDS, SORTING_WORDS } from './sorting';
 export {
   DOC_HINT_MAX,
   DOC_PAGES,

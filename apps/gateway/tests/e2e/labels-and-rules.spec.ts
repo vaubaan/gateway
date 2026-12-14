@@ -1,28 +1,37 @@
 /**
- * Labels and "Never in the same mission" rules in a browser (intent
- * scope-a-mission-with-my-own-labels). Hedwige owns a GitHub account of her own on the
- * mocked GitHub (`labels-scenario`):
+ * An account's rules edited in place in a browser (risk model §4.7, "A label edited in
+ * place"; intent "Sort what my account holds into labels"). Hedwige owns a GitHub account on
+ * the mocked GitHub (`labels-scenario`: main, feature/billing, release-1), sorted by one rule,
+ * `main` → stable, whose label accepts reads; her mission picks stable.
  *
- * - its page reads it in the service's words: "Branches", a Label column, a Missions
- *   count, one read-back line ending with "Change the rules"; a Label cell gives a label
- *   by hand;
- * - "+ New label" gives one by pattern, read back with today's matches before saving;
- * - a mission picks those labels on the account's card, each read with today's branches;
- * - a new rule that this mission breaks lists it and asks; written anyway, the account
- *   page reads it back;
- * - deleting a label the mission holds lists the mission first, then takes it out of it;
- * - a new connection lands on the connect flow's two steps, the labels then the rules,
- *   nothing set in advance and no counter of steps; the labels step offers the branches
- *   GitHub protects as a suggested label, added only on "Add".
+ * - the page opens on the rules: the count in "no label", the rule read back with what it
+ *   catches, each branch with the rule that caught it;
+ * - she widens the rule in place: the preview names feature/billing moving into stable and the
+ *   mission it reaches; saved, the mission still picks stable and its agent reads that branch;
+ * - she narrows it: the preview names main leaving stable; saved, the agent's next read on main
+ *   is refused;
+ * - she renames stable: nothing moves, the mission keeps its pick under the new name, and the
+ *   agent still reads feature/billing;
+ * - the account page reads the rules back and puts each branch in its label with its rule;
+ * - a new connection lands on the same editor, ending on "Connect";
+ * - on a Gmail mailbox, the correspondent labels (which qualify permissions, still the old
+ *   model's until Lot 8) are offered under the rules, and one is saved there.
+ *
+ * The edges (a stale revision, a foreign label id, a picked label deleted, who is an owner) are
+ * `tests/integration/accounts/sorting-route.test.ts`.
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { passSecondFactor, routeToInstance, signInAs } from './browser';
+import { connectAgent, type Agent } from './agent';
+import { passSecondFactor, routeToInstance, setAccountLabels, signInAs } from './browser';
 import { controlUrl, E2E_LABELS_USER, MOCK_GITHUB, mockBranchRef } from './instance';
-import { addAccount, cardOf, createMission, labelTick } from './mission-pages';
+import { addAccount, createMission } from './mission-pages';
 
 const ACCOUNT = 'hedwige-repos';
 const SECOND = 'hedwige-second';
+const MISSION = 'Hedwige’s stable branches';
+const [OWNER, REPO] = MOCK_GITHUB.repository.split('/');
+const readOn = (ref: string) => ({ owner: OWNER, repo: REPO, path: 'README.md', ref });
 
 async function signIn(page: Page, request: Parameters<typeof signInAs>[0], landing: string) {
   await signInAs(request, E2E_LABELS_USER);
@@ -31,13 +40,36 @@ async function signIn(page: Page, request: Parameters<typeof signInAs>[0], landi
   await expect(page.getByTestId('user-menu')).toContainText(E2E_LABELS_USER.email);
 }
 
-// FIXME(Lot 6): fails until the account's labels page writes the account's sorting. That page
-// ("+ New label", labelling by hand, "+ Add a rule", deleting a label) still writes
-// `store.labels`, while a mission card reads `store.accountSorting`: the labels made here never
-// reach the card, which shows "account" alone. "N missions hold…" on adding a rule and deleting
-// a label reads `mission.holdings` too (`holdersOf`, `missionsNaming`), never a mission that
-// picks labels. Lot 6 rewrites the page rules-first and removes this fixme.
-test.fixme('label an account, pick a mission by label, keep two labels apart, connect in two steps', async ({
+/** Opens the rule at `position` (from 1) in place. */
+async function editRule(page: Page, position: number) {
+  const rule = page.getByTestId('rule').nth(position - 1);
+  await rule.getByRole('button', { name: 'Edit' }).click();
+  return rule.getByTestId('rule-form');
+}
+
+/** Waits for the preview, checks it, saves, and waits for the saved page. */
+async function previewAndSave(page: Page, expected: { moves: readonly string[]; reaches: RegExp }) {
+  const changes = page.getByTestId('sorting-changes');
+  for (const move of expected.moves) {
+    await expect(changes.getByTestId('sorting-moves')).toContainText(move);
+  }
+  if (expected.moves.length === 0)
+    await expect(changes).toContainText('No resource changes label.');
+  await expect(changes.getByTestId('sorting-reaches')).toHaveText(expected.reaches);
+  // No "missions will break" warning: an edit in place keeps the label.
+  await expect(changes).not.toContainText(/break/i);
+  await changes.getByTestId('save-sorting').click();
+  await expect(changes).toContainText('Saved: it applies from the next call.');
+}
+
+let agent: Agent | null = null;
+
+test.afterEach(async () => {
+  await agent?.close();
+  agent = null;
+});
+
+test('edit a rule in place: the preview says what moves, the mission keeps its label, the agent follows', async ({
   page,
   context,
   request,
@@ -46,103 +78,96 @@ test.fixme('label an account, pick a mission by label, keep two labels apart, co
   const seeded = await request.post(controlUrl('/labels-scenario'), { data: { name: ACCOUNT } });
   expect(seeded.ok()).toBe(true);
   const { account_id: accountId } = (await seeded.json()) as { account_id: string };
-  await signIn(page, request, `/accounts/${accountId}`);
+  await setAccountLabels(request, accountId, {
+    labels: { stable: { when: ['name main'], levels: { read: 'autonomous' } } },
+    account: { read: 'autonomous' },
+  });
+  await signIn(page, request, `/accounts/${accountId}/labels`);
 
-  // ── The account page, in the service's words ─────────────────────────────
-  const items = page.getByTestId('account-items');
-  await expect(items.getByRole('heading', { name: /^Branches/ })).toBeVisible();
-  await expect(items.getByRole('columnheader')).toContainText(['Branch', 'Label', 'Missions']);
-  await expect(page.getByTestId('labels-read-back')).toHaveText(
-    'no label of yours · no rule · Change the rules',
+  // ── Rules first: "no label", the rule read back, each branch with its rule ──
+  await expect(page.getByRole('heading', { name: 'Rules and labels', level: 1 })).toBeVisible();
+  await expect(page.getByTestId('no-label-count')).toHaveText(
+    '2 branches in no label: no agent can touch them.',
   );
-  await expect(page.locator('main')).not.toContainText(/\bresources?\b|\bplane\b|environment/i);
-
-  // A Label cell gives the branch a label by hand.
-  await page.getByRole('link', { name: `Label ${mockBranchRef('main')}` }).click();
-  const form = page.getByTestId('item-label-form');
-  await form.getByLabel(/^Label/).fill('stable');
-  await form.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByTestId(`label-cell-${mockBranchRef('main')}`)).toContainText('stable');
-  await expect(page.getByTestId('labels-read-back')).toHaveText(
-    'stable = by hand · no rule · Change the rules',
+  const first = page.getByTestId('rule').first();
+  await expect(first.getByTestId('rule-sentence')).toHaveText(
+    'branches matching main → stable, new ones: auto',
   );
+  await expect(first.getByTestId('rule-catches')).toHaveText('catches 1');
+  await expect(page.getByTestId('sorted-resources')).toContainText('main');
+  await expect(page.getByTestId('sorted-resources')).toContainText('stable · rule 1');
 
-  // ── "+ New label", by pattern, read back before it is saved ───────────────
-  await page.getByRole('link', { name: 'Change the rules' }).click();
-  await expect(page.getByRole('heading', { name: 'Labels and rules', level: 1 })).toBeVisible();
-  await page.getByRole('button', { name: '+ New label' }).click();
-  const editor = page.getByTestId('label-editor');
-  await editor.getByLabel(/^Name/).fill('dev');
-  // Nothing is chosen in advance: the way it is given is the person's.
-  await expect(editor.getByRole('radio')).toHaveCount(2);
-  for (const radio of await editor.getByRole('radio').all()) await expect(radio).not.toBeChecked();
-  await editor.getByRole('radio', { name: 'To every branch matching a pattern' }).check();
-  await editor.getByLabel(/^Pattern/).fill('feature/*');
-  await expect(editor.getByTestId('label-read-back')).toHaveText(
-    'Reads: dev = feature/*: today feature/billing. A new branch matching it gets it.',
-  );
-  await editor.getByRole('button', { name: 'Save the label' }).click();
-  await expect(page.getByTestId('label-dev')).toContainText('matching feature/*');
-  await expect(page.getByTestId('labels-today')).toContainText('main → stable');
-  await expect(page.getByTestId('labels-today')).toContainText('feature/billing → dev');
-
-  // ── A mission by label: the account's card lists its labels ─────────────
+  // ── A mission picks stable; its agent reads main, not feature/billing ──────
   await page.goto('/missions/new');
-  await page.getByLabel('Mission name').fill('Hedwige’s stable and dev');
-  const card = `GitHub · ${ACCOUNT}`;
-  await addAccount(page, card, { labels: ['stable', 'dev'] });
-  // Each label reads its branches today, in the service's word; the owner's labels grant
-  // nothing until an owner sets their rights.
-  const stable = cardOf(page, card).getByTestId('label-stable');
-  await expect(stable.getByTestId('label-resources')).toContainText('main');
-  await expect(stable.getByTestId('label-resources')).not.toContainText('feature/billing');
-  await expect(stable.getByTestId('label-resources')).toContainText(/branch/);
-  await expect(stable.getByTestId('label-rights')).toContainText('grants nothing yet');
-  const dev = cardOf(page, card).getByTestId('label-dev');
-  await expect(dev.getByTestId('label-resources')).toContainText('feature/billing');
-  await expect(labelTick(page, card, 'stable')).toBeChecked();
-  await expect(labelTick(page, card, 'dev')).toBeChecked();
-  await createMission(page);
+  await page.getByLabel('Mission name').fill(MISSION);
+  await addAccount(page, `GitHub · ${ACCOUNT}`, { labels: ['stable'] });
+  const executor = (agent = await connectAgent(await createMission(page)));
+  expect(await executor.call('github__get_file_contents', readOn('main'))).toMatchObject({
+    outcome: 'allowed',
+  });
+  expect(await executor.call('github__get_file_contents', readOn('feature/billing'))).toMatchObject(
+    { outcome: 'refused' },
+  );
 
-  // ── A rule this mission breaks: listed, asked, nothing changed silently ───
+  // ── Widened in place: feature/billing moves in, the agent reads it ─────────
   await page.goto(`/accounts/${accountId}/labels`);
-  await page.getByRole('button', { name: '+ Add a rule' }).click();
-  const rule = page.getByTestId('rule-editor');
-  await expect(rule).toContainText(
-    'What a rule can name, as the plugin declares it: one of your branch labels.',
+  let form = await editRule(page, 1);
+  await form.getByRole('button', { name: '+ Add a condition' }).click();
+  await form.getByTestId('rule-glob').nth(1).fill('feature/*');
+  await expect(page.getByTestId('rule').first().getByTestId('rule-sentence')).toHaveText(
+    'branches matching main or feature/* → stable, new ones: auto',
   );
-  await rule.getByLabel('The first label').selectOption('stable');
-  await rule.getByLabel('The second label').selectOption('dev');
-  await expect(rule.getByTestId('rule-read-back')).toHaveText(
-    'Reads: you cannot mix dev and stable. Today: feature/billing on one side, main on the other.',
+  await previewAndSave(page, {
+    moves: ['feature/billing moves into stable'],
+    reaches: new RegExp(`reaches the mission ${MISSION}`),
+  });
+  await expect(page.getByTestId('label').first().getByTestId('label-holds')).toContainText(
+    `picked by ${MISSION}`,
   );
-  await rule.getByRole('button', { name: 'Add the rule' }).click();
-  await expect(rule.getByTestId('rule-breaks')).toContainText('1 mission holds both today');
-  await expect(rule.getByTestId('rule-breaks')).toContainText('Hedwige’s stable and dev');
-  await expect(page.getByTestId('rule')).toHaveCount(0);
-  await rule.getByRole('button', { name: 'Add the rule anyway' }).click();
-  await expect(page.getByTestId('rule')).toContainText('dev never with stable');
+  expect(await executor.call('github__get_file_contents', readOn('feature/billing'))).toMatchObject(
+    { outcome: 'allowed' },
+  );
 
-  // The account page reads it back.
+  // ── Narrowed in place: main leaves stable, the agent's next read is refused ─
+  form = await editRule(page, 1);
+  await form.getByTestId('rule-condition').first().getByRole('button', { name: 'Remove' }).click();
+  await previewAndSave(page, {
+    moves: ['main leaves stable for no label'],
+    reaches: new RegExp(`reaches the mission ${MISSION}`),
+  });
+  expect(await executor.call('github__get_file_contents', readOn('main'))).toMatchObject({
+    outcome: 'refused',
+  });
+
+  // ── Renamed in place: nothing moves, the mission keeps its pick ───────────
+  await page.getByTestId('label').first().getByLabel('Name').fill('steady');
+  await previewAndSave(page, { moves: [], reaches: /No mission picks a label this changes\./ });
+  const steady = page.getByTestId('label').first();
+  await expect(steady.getByLabel('Name')).toHaveValue('steady');
+  await expect(steady.getByTestId('label-holds')).toContainText(`picked by ${MISSION}`);
+  await expect(page.getByTestId('rule').first().getByTestId('rule-sentence')).toHaveText(
+    'branches matching feature/* → steady, new ones: auto',
+  );
+  expect(await executor.call('github__get_file_contents', readOn('feature/billing'))).toMatchObject(
+    { outcome: 'allowed' },
+  );
+
+  // ── The account page reads the rules back and places each branch ──────────
   await page.goto(`/accounts/${accountId}`);
-  await expect(page.getByTestId('labels-read-back')).toHaveText(
-    'dev = feature/* · stable = by hand · dev never with stable · Change the rules',
+  const readBack = page.getByTestId('rules-read-back');
+  await expect(readBack.getByTestId('no-label-line')).toContainText(
+    '2 branches in no label: no agent can touch them.',
   );
+  await expect(readBack.getByTestId('account-rule')).toHaveText([
+    'branches matching feature/* → steady, new ones: auto · catches 1',
+  ]);
+  const cell = page.getByTestId(`label-cell-${mockBranchRef('feature/billing')}`);
+  await expect(cell).toContainText('steady');
+  await expect(cell).toContainText('rule 1');
+  await readBack.getByRole('link', { name: 'Change the rules' }).click();
+  await expect(page.getByRole('heading', { name: 'Rules and labels', level: 1 })).toBeVisible();
 
-  // ── Deleting a label the mission holds: listed first, then taken out of it ─
-  await page.goto(`/accounts/${accountId}/labels`);
-  await page.getByTestId('label-dev').getByRole('button', { name: 'Remove dev' }).click();
-  const held = page.getByTestId('label-held');
-  await expect(held).toContainText('1 mission holds dev');
-  await expect(held).toContainText('Hedwige’s stable and dev');
-  // It still picks stable, which reaches main: the mission does not reach nothing.
-  await expect(held).not.toContainText('then reaches nothing on this account');
-  await expect(page.getByTestId('label-dev')).toHaveCount(1);
-  await held.getByRole('button', { name: 'Delete it and take it out of them' }).click();
-  await expect(page.getByTestId('label-dev')).toHaveCount(0);
-  await expect(page.getByTestId('rule')).toHaveCount(0);
-
-  // ── A new connection: the labels, then the rules ─────────────────────────
+  // ── A new connection lands on the same editor, ending on "Connect" ────────
   await page.goto('/accounts/new/github');
   await page.getByLabel(/^Name/).fill(SECOND);
   await page.getByLabel(/Fine-grained personal access token/).fill(MOCK_GITHUB.token);
@@ -152,23 +177,42 @@ test.fixme('label an account, pick a mission by label, keep two labels apart, co
   await expect(
     page.getByRole('heading', { name: `Connect GitHub · ${SECOND}`, level: 1 }),
   ).toBeVisible();
-  const labelsStep = page.getByTestId('connect-labels');
-  await expect(labelsStep).toContainText('No label of yours yet.');
-  await expect(page.locator('main')).not.toContainText(/\b\d+ of \d+\b/);
-  // GitHub's branch protection, offered as a label: the branches it protects today,
-  // nothing given until "Add".
-  const protectedSuggestion = labelsStep.getByTestId('label-suggestion-protected');
-  await expect(protectedSuggestion).toContainText('Today: main, release-1.');
-  await expect(labelsStep.getByTestId('labels-today')).not.toContainText('protected');
-  await protectedSuggestion.getByRole('button', { name: 'Add protected' }).click();
-  await expect(labelsStep.getByTestId('label-suggestion-protected')).toHaveCount(0);
-  await expect(labelsStep.getByTestId('labels-today')).toContainText(
-    'main, release-1 → protected · feature/billing unlabelled',
+  const step = page.getByTestId('connect-labels');
+  await expect(step.getByTestId('no-label-count')).toHaveText(
+    '3 branches in no label: no agent can touch them.',
   );
-  await labelsStep.getByRole('link', { name: 'Next' }).click();
-  const rulesStep = page.getByTestId('connect-rules');
-  await expect(rulesStep).toContainText('No rule yet.');
-  await expect(page.locator('main')).not.toContainText(/\b\d+ of \d+\b/);
-  await rulesStep.getByRole('link', { name: 'Connect' }).click();
+  await expect(step).toContainText('No rule yet');
+  await step.getByRole('link', { name: 'Connect' }).click();
   await expect(page.getByRole('heading', { name: SECOND, level: 1 })).toBeVisible();
+});
+
+test('a mailbox keeps its correspondent labels under the rules, and saves one there', async ({
+  page,
+  context,
+  request,
+}) => {
+  await routeToInstance(context);
+  const seeded = await request.post(controlUrl('/gmail-account'), {
+    data: { name: 'hedwige-mail' },
+  });
+  expect(seeded.ok()).toBe(true);
+  const { account_id: accountId } = (await seeded.json()) as { account_id: string };
+  await signIn(page, request, `/accounts/${accountId}/labels`);
+
+  await expect(page.getByTestId('sorting-editor')).toBeVisible();
+  const correspondents = page.getByTestId('qualifier-labels');
+  await expect(correspondents).toContainText('Your labels for the correspondents.');
+  await correspondents.getByRole('button', { name: '+ New label' }).click();
+  const editor = correspondents.getByTestId('label-editor');
+  await editor.getByLabel(/^Name/).fill('partners');
+  await editor.getByRole('radio', { name: 'To every correspondent matching a pattern' }).check();
+  await editor.getByLabel(/^Pattern/).fill('*@vendor.com');
+  await editor.getByRole('button', { name: 'Save the label' }).click();
+  await expect(correspondents.getByTestId('label-partners')).toBeVisible();
+
+  // Saved: still there once the page is read again.
+  await page.reload();
+  await expect(page.getByTestId('qualifier-labels').getByTestId('label-partners')).toContainText(
+    '*@vendor.com',
+  );
 });

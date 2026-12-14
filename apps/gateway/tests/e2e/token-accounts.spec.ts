@@ -37,8 +37,8 @@ test.beforeEach(async ({ context, request }) => {
  */
 async function openTheNewAccount(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/accounts\/[^/]+\/labels\?connect=labels/);
-  await page.getByTestId('connect-labels').getByRole('link', { name: 'Next' }).click();
-  await page.getByTestId('connect-rules').getByRole('link', { name: 'Connect' }).click();
+  // One step since Lot 6: the rules editor, ending on "Connect".
+  await page.getByTestId('connect-labels').getByRole('link', { name: 'Connect' }).click();
   await expect(page).toHaveURL(/\/accounts\/[^/]+$/);
 }
 
@@ -168,16 +168,11 @@ test('Vercel: one project or the team, the narrowest first; a project token name
   await expect(page.getByTestId('account-facts')).toContainText('acts as the site project');
   expect(await page.content()).not.toContain(token);
 
-  // Vercel suggests keeping preview apart from production: shown, added only on "Add".
+  // Its rules page opens on no rule yet: the plugin's presets are offered there (Lot 6 step 5).
   await page.goto(`${new URL(page.url()).pathname}/labels`);
-  const rules = page.getByTestId('rules-panel');
-  await expect(rules).toContainText('No rule yet.');
-  const suggestion = rules.getByTestId('rule-suggestion');
-  await expect(suggestion).toContainText('Suggested by the plugin:');
-  await expect(suggestion).toContainText('preview never with production');
-  await suggestion.getByRole('button', { name: 'Add preview never with production' }).click();
-  await expect(rules.getByTestId('rule')).toContainText('preview never with production');
-  await expect(rules.getByTestId('rule-suggestion')).toHaveCount(0);
+  const editor = page.getByTestId('sorting-editor');
+  await expect(editor).toContainText('No rule yet');
+  await expect(editor.getByTestId('rule')).toHaveCount(0);
 
   const log = await upstreamLog(request);
   const projectReads = log.calls.filter((c) =>

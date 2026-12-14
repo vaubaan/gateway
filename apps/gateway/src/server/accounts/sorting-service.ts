@@ -18,7 +18,15 @@
  *
  * Rights left out of an edit are kept, following their label through a rename.
  */
-import { ruleFieldNames, type PathsDeclaration, type PluginRegistry } from '@vaubaan/plugin-sdk';
+import {
+  ruleFieldNames,
+  serviceIconOf,
+  type PathsDeclaration,
+  type PluginRegistry,
+  type ServiceIcon,
+} from '@vaubaan/plugin-sdk';
+
+import { resourceNounOf } from '../../lib/services/resource-noun';
 
 import {
   newLabelKey,
@@ -115,17 +123,31 @@ export interface SortingResourceView {
   readonly rule: number | null;
 }
 
+/** A field a rule's condition may test, in the service's word. */
+export interface SortingFieldView {
+  readonly name: string;
+  /** How a person reads it: `path` for a name, `branch type`, `mode`. */
+  readonly word: string;
+  /** Every value it takes, offered as a list; `null`: free text (a glob). */
+  readonly values: readonly string[] | null;
+}
+
 export interface SortingView {
   readonly account_id: string;
+  /** What the page's header reads of the account, for every owner (a share co-owner too). */
+  readonly account: {
+    readonly display_name: string;
+    readonly service_label: string;
+    readonly service_icon: ServiceIcon | null;
+    readonly resource_noun: { readonly one: string; readonly other: string };
+  };
   readonly revision: string;
   readonly labels: readonly SortingLabelView[];
   readonly rules: readonly SortingRuleView[];
   readonly resources: readonly SortingResourceView[];
   readonly no_label: number;
   /** The fields a condition may test, the name field first. */
-  readonly fields: readonly string[];
-  /** The service's word for the name field (`path`, `domain`). */
-  readonly name_word: string;
+  readonly fields: readonly SortingFieldView[];
   readonly rights: readonly SortingDraftRight[];
 }
 
@@ -182,10 +204,17 @@ export class AccountSortingService {
     const nameOf = labelNames(sorting);
     const pickers = this.missionsByLabel(sorting.labels.map((l) => l.id));
     const paths = this.pathsOf(account);
+    const registered = this.deps.registry.get(account.service);
     return {
       ok: true,
       value: {
         account_id: account.id,
+        account: {
+          display_name: account.displayName,
+          service_label: registered?.plugin.displayName ?? account.service,
+          service_icon: registered ? serviceIconOf(registered.plugin) : null,
+          resource_noun: resourceNounOf(registered?.plugin ?? null),
+        },
         revision: this.deps.store.accountSorting.revisionOf(account.id),
         labels: sorting.labels.map((label) => ({
           id: label.id,
@@ -208,8 +237,7 @@ export class AccountSortingService {
           rule: p.afterRule === -1 ? null : p.afterRule + 1,
         })),
         no_label: preview.noLabel,
-        fields: paths ? ruleFieldNames(paths) : ['name', 'identifier'],
-        name_word: paths?.nameWord ?? 'name',
+        fields: fieldsOf(paths),
         rights: namedRights(sorting),
       },
     };
@@ -352,6 +380,21 @@ export class AccountSortingService {
     }
     return byLabel;
   }
+}
+
+/** The fields a condition may test on the plugin's accounts, each in its word. */
+function fieldsOf(paths: PathsDeclaration | null): SortingFieldView[] {
+  const names = paths ? ruleFieldNames(paths) : ['name', 'identifier'];
+  const declared = new Map((paths?.ruleFields ?? []).map((f) => [f.name, f]));
+  return names.map((name) => {
+    const field = declared.get(name);
+    if (field) return { name, word: field.word, values: field.values };
+    if (name === 'name') return { name, word: paths?.nameWord ?? 'name', values: null };
+    if (name === 'level') {
+      return { name, word: 'level', values: paths?.grant ?? [] };
+    }
+    return { name, word: name, values: null };
+  });
 }
 
 function labelNames(sorting: AccountSorting): Map<string, string> {

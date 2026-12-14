@@ -31,7 +31,7 @@
  *     (`DEVELOPER_TRUST_LEVELS`), for a user of their own, and its token), `validators-scenario` (an owner's account shared with a co-owner and a mission on it, for the validators spec), `label-request-scenario` (the same cast, the account sorted into two labels and the validators narrowed to the co-owner, for the label request spec), `share-scenario` (an owner with a
  *     GitHub account of their own, a beneficiary and the operator, for
  *     the share spec), `labels-scenario` (the labels spec's owner and her GitHub
- *     account), `github-account` (a GitHub account of Ada's on the mocked repository,
+ *     account), `gmail-account` (a Gmail mailbox of hers, for the correspondent labels), `github-account` (a GitHub account of Ada's on the mocked repository,
  *     no label yet), `account-labels` (what an owner sets on an account's labels until
  *     the account screen edits rights, Lot 6), `permission-scenario` (an account of Ada's
  *     and a small mission on it, for the permission-request spec), `upstream` (what the mocked service
@@ -908,6 +908,25 @@ async function main(): Promise<void> {
         });
         const account = await seedGithub(root, owner.id, name);
         sendJson(res, 200, { account_id: account.id });
+        return;
+      }
+      if (url.pathname === `${CONTROL_PREFIX}/gmail-account` && req.method === 'POST') {
+        // A Gmail mailbox of the labels spec's owner: its correspondents qualify permissions,
+        // labelled with the old editor under the rules until Lot 8 (`qualifierLabelsOf`).
+        const { name } = JSON.parse(await readBody(req)) as { name: string };
+        const owner = await root.store.users.upsertFromIdp({
+          issuer: IDP_ISSUER,
+          subject: E2E_LABELS_USER.sub,
+          email: E2E_LABELS_USER.email,
+          displayName: E2E_LABELS_USER.name,
+        });
+        const account = await seedAccount(root.store, {
+          service: 'gmail',
+          owner: { kind: 'user', id: owner.id },
+          displayName: name,
+          resources: [],
+        });
+        sendJson(res, 200, { account_id: account.account.id });
         return;
       }
       if (url.pathname === `${CONTROL_PREFIX}/partial-loss-scenario` && req.method === 'POST') {

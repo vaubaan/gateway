@@ -112,7 +112,7 @@ describe('the sorting of an account over HTTP', () => {
     expect(staging).toMatchObject({ id: ids.staging, resources: 1 });
     expect(staging?.missions).toEqual([{ id: missionId, name: 'Staging reader' }]);
     expect(view.no_label).toBe(1);
-    expect(view.fields).toContain('name');
+    expect(view.fields.map((f) => f.name)).toContain('name');
   });
 
   it('previews a rule edited in place: what moves in, the missions it reaches; nothing written', async () => {

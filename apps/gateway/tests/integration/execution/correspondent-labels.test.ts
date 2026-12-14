@@ -28,6 +28,7 @@ import type { MissionPolicyEntry } from '@vaubaan/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { serializeSecret, type Actor } from '../../../src/server/accounts';
+import { qualifierLabelsOf } from '../../../src/server/accounts/qualifier-labels';
 import type { MissionDraft } from '../../../src/server/missions';
 import type { AccountRecord } from '../../../src/server/store/types';
 import {
@@ -241,6 +242,24 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
 
   const send = (issued: IssuedMission, ...to: string[]) =>
     instance.call(issued, 'post__send', { to });
+
+  it("the account's rules page still offers its correspondent labels, and only on such an account", async () => {
+    const labels = instance.root.accounts.service.labels;
+    const shown = await qualifierLabelsOf(labels, owner, post.id);
+    expect(shown?.word.other).toBe('correspondents');
+    expect(shown?.view.labels.filter((l) => shown.levels.has(l.level)).map((l) => l.name)).toEqual(
+      expect.arrayContaining(['internal', 'partners']),
+    );
+    // The Depot declares no level that qualifies: nothing under its rules.
+    expect(await qualifierLabelsOf(labels, owner, instance.account.id)).toBeNull();
+    // Someone who may not read the account's labels sees none.
+    const stranger = await instance.root.store.users.upsertFromIdp({
+      issuer: 'http://idp.test',
+      subject: 'idp|stranger',
+      email: 'stranger@example.com',
+    });
+    expect(await qualifierLabelsOf(labels, { user: stranger, groups: [] }, post.id)).toBeNull();
+  });
 
   it('enumerates the account labels, and "not labelled", in the authority and the issuance', async () => {
     const authority = await instance.root.authority.service.authorityOf(instance.ada, post);

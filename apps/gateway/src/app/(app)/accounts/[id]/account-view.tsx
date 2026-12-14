@@ -57,13 +57,7 @@ import {
   TOKEN_EXPIRY_NOTICE_DAYS,
 } from '@/lib/vocabulary';
 import type { GatewayRoot } from '@/server/compose';
-import {
-  accountPath,
-  NEW_ACCOUNT_PATH,
-  type Actor,
-  type AccountDetail,
-  type AccountLabelsView,
-} from '@/server/accounts';
+import { accountPath, NEW_ACCOUNT_PATH, type Actor, type AccountDetail } from '@/server/accounts';
 import type { Notice } from '@/server/notices';
 import { serviceGrantForecast, serviceGrantReport } from '@/server/accounts/service-grant';
 import type { MissionOnAccount } from '@/server/missions/mission-service';
@@ -81,6 +75,7 @@ import type { ValidationStatus } from '@/server/telemetry';
 
 import { RemoveAccess, TransferOwnership } from './account-actions';
 import { ITEM_PARAMS, ItemsSection, nounCount } from './account-items';
+import type { SortingView } from '@/server/accounts/sorting-service';
 import { MissionsSection, type HeldWords } from './account-missions';
 import { AccountTitle } from './account-title';
 import { AccountNotRunning } from './not-served';
@@ -98,8 +93,8 @@ const QUIET_SIGN_IN_DAYS = 21;
 export interface AccountData {
   readonly detail: AccountDetail;
   readonly context: ShareContext;
-  /** Its labels and rules, with what each touches today; `null` when its plugin is not loaded. */
-  readonly labels: AccountLabelsView | null;
+  /** Its rules and labels, where each item is (`AccountSortingService.view`). */
+  readonly sorting: SortingView | null;
   readonly holders: AccountHolders;
   readonly missions: readonly MissionOnAccount[];
   /** Empty when the account takes no owner act. */
@@ -153,14 +148,12 @@ export async function loadAccount(
   accountId: string,
 ): Promise<AccountData> {
   const detail = await root.accounts.service.get(actor, accountId);
-  const [context, holders, missions, validation, labels, validators] = await Promise.all([
+  const [context, holders, missions, validation, sorting, validators] = await Promise.all([
     root.shares.service.contextFor(actor, accountId),
     root.shares.service.holders(actor, accountId),
     root.missions.service.onAccount(actor.user, accountId),
     root.telemetry.stats.statusFor(detail.account.service),
-    root.accounts.service.labels.declarationOf(detail.account.service)
-      ? root.accounts.service.labels.overview(actor, accountId)
-      : null,
+    root.accounts.sorting.view(actor, accountId).then((r) => (r.ok ? r.value : null)),
     validatorsChoice(root, accountId),
   ]);
   const selfRefs = new Set(
@@ -171,7 +164,7 @@ export async function loadAccount(
   return {
     detail,
     context,
-    labels,
+    sorting,
     holders,
     missions,
     transferTargets: root.accounts.service.transferTargets(actor, detail.account),
@@ -270,10 +263,9 @@ export function AccountView({
   data: AccountData;
   actor: Actor;
   notice: Notice | null;
-  /** What the query string asks to unfold: an item's label or settings, the rename form. */
+  /** What the query string asks to unfold: an item's settings, the rename form. */
   unfolded: {
     readonly item: string | null;
-    readonly label: string | null;
     readonly rename: boolean;
   };
   /** One more note above the lists (why the dialog did not open). */
@@ -294,7 +286,10 @@ export function AccountView({
   const running = missions.filter(
     (mission) => mission.state === 'active' && mission.part_lost === null,
   );
-  const words = new Map((data.labels?.labels ?? []).map((l) => [l.name, l.word] as const));
+  // A built-in label reads as its word ("account"), an owner's label as its name.
+  const words = new Map(
+    (data.sorting?.labels ?? []).map((l) => [l.name, l.builtin ?? l.name] as const),
+  );
   const held: HeldWords = {
     refs: new Map(resources.map((item) => [item.id, item.ref] as const)),
     noun: detail.resource_noun,
@@ -647,11 +642,11 @@ export function AccountView({
 
       <ItemsSection
         detail={detail}
-        labels={data.labels}
+        sorting={data.sorting}
         running={running}
         selfRefs={selfRefs}
         stale={data.stale}
-        unfolded={{ item: unfolded.item, label: unfolded.label }}
+        unfolded={{ item: unfolded.item }}
         base={base}
         revoked={revoked}
         now={now}
