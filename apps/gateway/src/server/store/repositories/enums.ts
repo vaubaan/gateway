@@ -14,6 +14,7 @@
 import type { AdminAct, AdminObjectType, AuditDecision, AuditEntry } from '@vaubaan/gateway-core';
 import { GATES } from '@vaubaan/shared';
 
+import { InvariantError } from '../errors.ts';
 import type { PluginTrust, PluginVersionState } from './plugin-versions.ts';
 import type {
   GroupSource,
@@ -107,8 +108,6 @@ export const ADMIN_ACTS = membersOf<AdminAct>({
   'budget-extended': true,
   'period-reset': true,
   'expiry-extended': true,
-  'gate-opened': true,
-  'gate-changed': true,
   'limits-changed': true,
   'permissions-changed': true,
   'mission-resources-added': true,
@@ -165,6 +164,7 @@ export const ADMIN_ACTS = membersOf<AdminAct>({
   'plugin-signer-added': true,
   'plugin-signer-removed': true,
   'config-changed': true,
+  'unknown-act': true,
 });
 
 export const ADMIN_OBJECT_TYPES = membersOf<AdminObjectType>({
@@ -195,3 +195,21 @@ export const PLUGIN_TRUSTS = membersOf<PluginTrust>({
   vaubaan: true,
   signer: true,
 });
+
+/**
+ * The audit's acts. `read`: one the code knows as itself, any other as `unknown-act` with the
+ * stored word. An act the code no longer knows is history (retired since it was written, like
+ * the gate acts labels replaced, or written by a newer version): shown, never acted on.
+ * `write`: `unknown-act` is read only, an entry is never written with it.
+ */
+export const AUDIT_ACT = {
+  read(stored: string): { act: AdminAct; stored_act?: string } {
+    const known = (ADMIN_ACTS as readonly string[]).includes(stored) && stored !== 'unknown-act';
+    return known ? { act: stored as AdminAct } : { act: 'unknown-act', stored_act: stored };
+  },
+  write(act: AdminAct): void {
+    if (act === 'unknown-act') {
+      throw new InvariantError('audit.act: unknown-act is read only, never written');
+    }
+  },
+};

@@ -386,13 +386,6 @@ describe('eventWords', () => {
       }).text,
     ).toBe('You gave back 1 call until the reset');
     expect(
-      eventWords({ kind: 'gate-opened', details: { request_id: 'r', ...span } }),
-    ).toMatchObject({
-      text: 'You let this permission run freely',
-      untilWords: 'until',
-      until: PERIOD.end,
-    });
-    expect(
       eventWords({
         kind: 'request',
         details: { request_id: 'r', request_kind: 'approval', tool: 't', fingerprint: 'f' },
@@ -407,7 +400,6 @@ describe('eventWords', () => {
     for (const { text: words } of [
       eventWords({ kind: 'reset', details: null }),
       eventWords({ kind: 'approval', details: null }),
-      eventWords({ kind: 'gate-changed', details: null }),
     ]) {
       expect(words).not.toMatch(/creator|risk|gate|quota|token|claim/i);
     }

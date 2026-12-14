@@ -299,8 +299,6 @@ export type MissionLogEventKind =
   | 'extension'
   | 'reset'
   | 'approval'
-  | 'gate-opened'
-  | 'gate-changed'
   | 'permissions-changed'
   | 'limits-changed'
   /** The mission created resources through a creating call and reaches them (ADR

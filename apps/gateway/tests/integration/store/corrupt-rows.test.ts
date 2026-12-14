@@ -182,14 +182,71 @@ describe('store rows with a value outside a closed set', () => {
     });
   }
 
-  it.each(['kind', 'act', 'object_type'] as const)(
-    'refuses an unknown audit.%s',
-    async (column) => {
-      insertAdminRow('a1', column);
-      await expectLoudFailure(() => store.audit.getById('a1'), `audit.${column}`);
-      await expectLoudFailure(() => store.audit.list(), `audit.${column}`);
-    },
-  );
+  // An unknown `act` is history, read as `unknown-act` (`audit/history-acts.test.ts`).
+  it.each(['kind', 'object_type'] as const)('refuses an unknown audit.%s', async (column) => {
+    insertAdminRow('a1', column);
+    await expectLoudFailure(() => store.audit.getById('a1'), `audit.${column}`);
+    await expectLoudFailure(() => store.audit.list(), `audit.${column}`);
+  });
+
+  // The one loosening is the act's name: a retired act reads as `unknown-act`. Every other
+  // corruption of the same row is still refused, its unknown act excusing nothing.
+  function insertRetiredRow(id: string, broken: Record<string, string | null>): void {
+    const row = {
+      kind: 'admin',
+      user_id: 'u1',
+      act: 'gate-opened',
+      object_type: 'mission',
+      object_id: 'o1',
+      before_json: null as string | null,
+      ...broken,
+    };
+    withoutChecks(() => {
+      store.db
+        .prepare(
+          `INSERT INTO audit (id, ts, kind, user_id, act, object_type, object_id, before_json)
+           VALUES (?, '2026-10-13T09:00:00.000Z', ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(id, row.kind, row.user_id, row.act, row.object_type, row.object_id, row.before_json);
+    });
+  }
+
+  async function failureOf(read: () => Promise<unknown>): Promise<unknown> {
+    return read().then(
+      () => null,
+      (err: unknown) => err,
+    );
+  }
+
+  it.each([
+    ['an unknown object_type', { object_type: BOGUS }, 'audit.object_type: unexpected value'],
+    ['a missing user', { user_id: null }, 'audit.user_id: unexpectedly null'],
+    ['a missing object', { object_id: null }, 'audit.object_id: unexpectedly null'],
+    ['a missing act', { act: null }, 'audit.act: unexpectedly null'],
+  ] as const)('still refuses a row with a retired act and %s', async (_case, broken, message) => {
+    insertRetiredRow('r1', broken);
+    for (const read of [() => store.audit.getById('r1'), () => store.audit.list()]) {
+      const failure = await failureOf(read);
+      expect(failure).toBeInstanceOf(InvariantError);
+      expect((failure as InvariantError).message).toContain(message);
+    }
+  });
+
+  it('still refuses a row with a retired act and a before that is not JSON', async () => {
+    insertRetiredRow('r1', { before_json: '{not json' });
+    for (const read of [() => store.audit.getById('r1'), () => store.audit.list()]) {
+      expect(await failureOf(read)).toBeInstanceOf(SyntaxError);
+    }
+  });
+
+  it('reads a well-formed row with a retired act as a plain one', async () => {
+    insertRetiredRow('r1', {});
+    expect(await store.audit.getById('r1')).toMatchObject({
+      act: 'unknown-act',
+      stored_act: 'gate-opened',
+      object: { type: 'mission', id: 'o1' },
+    });
+  });
 
   it('still reads an administrative entry the gateway wrote', async () => {
     const record = await store.audit.append(ADMIN_ENTRY);

@@ -208,8 +208,6 @@ export const ACT_WORDS = {
   'budget-extended': 'raised a limit',
   'period-reset': 'reset the limits',
   'expiry-extended': 'extended a mission',
-  'gate-opened': 'let a permission run freely for the period',
-  'gate-changed': 'changed “ask me first”',
   'approval-granted': 'approved a call',
   'request-refused': 'refused a request',
   'request-expired': 'closed a request nobody answered',
@@ -269,4 +267,5 @@ export const ACT_WORDS = {
   'limits-changed': 'changed the limits of a mission',
   'mission-changed': 'changed a mission',
   'mission-member-left': 'left a mission',
+  'unknown-act': 'made a change this version no longer describes',
 } as const;

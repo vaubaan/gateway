@@ -400,36 +400,6 @@ describe('store: the approval gate', () => {
     });
   });
 
-  describe('riskEvents', () => {
-    it('returns the events of the asked kinds and risks since an instant, oldest first', async () => {
-      const missionLog = await store.missionLogs.getOrCreate(missionId);
-      const record = async (ts: string, kind: string, riskId: string | null) => {
-        t.clock.set(ts);
-        return (
-          await store.missionLogs.recordEvent(missionLog.id, { kind, riskId, details: { ts } })
-        ).id;
-      };
-      await record('2026-10-12T23:59:59.999Z', 'gate-opened', MERGE); // before `since`
-      const opened = await record('2026-10-13T00:00:00.000Z', 'gate-opened', MERGE);
-      await record('2026-10-13T08:00:00.000Z', 'gate-opened', READ); // another risk
-      await record('2026-10-13T08:30:00.000Z', 'call-allowed', MERGE); // another kind
-      await record('2026-10-13T08:45:00.000Z', 'gate-opened', null); // no risk
-      const changed = await record('2026-10-13T09:00:00.000Z', 'gate-changed', MERGE);
-
-      const query = { kinds: ['gate-opened', 'gate-changed'], riskIds: [MERGE], since: PERIOD };
-      const inTransaction = await inDecision((ctx) => ctx.riskEvents(query));
-      expect(inTransaction.map((e) => e.id)).toEqual([opened, changed]);
-      expect(inTransaction.map((e) => e.kind)).toEqual(['gate-opened', 'gate-changed']);
-
-      // Nothing asked, nothing returned.
-      expect(await inDecision((ctx) => ctx.riskEvents({ ...query, kinds: [] }))).toEqual([]);
-      expect(await inDecision((ctx) => ctx.riskEvents({ ...query, riskIds: [] }))).toEqual([]);
-      // Several risks at once.
-      const both = await inDecision((ctx) => ctx.riskEvents({ ...query, riskIds: [MERGE, READ] }));
-      expect(both).toHaveLength(3);
-    });
-  });
-
   describe('audit.latestCall', () => {
     const entry = (ts: string, overrides: Partial<CallAuditEntry> = {}): CallAuditEntry => ({
       kind: 'call',

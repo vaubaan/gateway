@@ -62,8 +62,6 @@ export const MISSION_EVENT_ACTS: readonly AdminAct[] = [
   'period-reset',
   'expiry-extended',
   'approval-granted',
-  'gate-opened',
-  'gate-changed',
   'limits-changed',
   'permissions-changed',
   'mission-changed',

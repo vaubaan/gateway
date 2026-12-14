@@ -66,8 +66,6 @@ const KNOWN: Readonly<Record<MissionLogEventKind, true>> = {
   extension: true,
   reset: true,
   approval: true,
-  'gate-opened': true,
-  'gate-changed': true,
   'limits-changed': true,
   'permissions-changed': true,
   'resources-created': true,
@@ -142,20 +140,6 @@ export function eventWords(
         outcome: 'approved',
         tone: null,
         lines: event.expires_at ? [line('one call, usable until', event.expires_at)] : [],
-      };
-    case 'gate-opened':
-      return {
-        outcome: GATE_WORDS.free,
-        tone: null,
-        lines: event.gate_open_until ? [line('without asking until', event.gate_open_until)] : [],
-      };
-    case 'gate-changed':
-      return {
-        outcome: event.gate ? `set to “${GATE_WORDS[gateWordOf(event.gate)]}”` : 'changed',
-        tone: null,
-        lines: event.gate_before
-          ? [line(`was “${GATE_WORDS[gateWordOf(event.gate_before)]}”`)]
-          : [],
       };
     case 'limits-changed':
       return {

@@ -15,11 +15,6 @@
  * with its kind, time, risk and actor, and no detail. What a page says of
  * each kind is the page's (`app/(app)/missions/[id]/activity/event-words.ts`).
  *
- * The gate of a risk is two facts: the mission's own `gate`, and
- * `gate_open_until` when the creator opened it "for the rest of the period"
- * (spec §3.5). Both are on the risk row: `approval` alone would be wrong while
- * calls pass.
- *
  * The counters are the store's, as they stand: a granted claim (period reset,
  * quota extension) lowers them, so "counted" can go down during a period. The
  * `reset` / `extension` events of the timeline say how much was given back.
@@ -119,11 +114,6 @@ export interface MissionLogRiskRow extends MissionPolicyEntry {
   /** Actions left this period; `null` when the mission is not active. */
   readonly remaining: number | null;
   readonly exhausted: boolean;
-  /**
-   * End of the period the creator opened this risk's gate for: until then calls
-   * pass without asking although `gate` reads `approval`. `null` otherwise.
-   */
-  readonly gate_open_until: string | null;
 }
 
 export interface MissionLogPeriodRow {
@@ -163,11 +153,6 @@ export interface MissionLogEventView {
   readonly request_state: RequestClosedState | null;
   /** How many approvals an allowed call consumed. */
   readonly approvals_consumed: number;
-  /** The gate a `gate-changed` event set, and the one it replaced. */
-  readonly gate: Gate | null;
-  readonly gate_before: Gate | null;
-  /** End of the period a `gate-opened` event opened the gate for. */
-  readonly gate_open_until: string | null;
   /** The limits a `limits-changed` event set on its risk, and the ones it replaced. */
   readonly limits: {
     readonly quota: number;
@@ -469,7 +454,6 @@ function riskRows(
     consumed: active ? (consumed.get(lineKeyOf(entry)) ?? 0) : null,
     remaining: active ? (active.remaining[lineKeyOf(entry)] ?? null) : null,
     exhausted: active ? active.exhausted.includes(lineKeyOf(entry)) : false,
-    gate_open_until: null,
   }));
 }
 
@@ -525,9 +509,6 @@ const NO_DETAIL = {
   request_kind: null,
   request_state: null,
   approvals_consumed: 0,
-  gate: null,
-  gate_before: null,
-  gate_open_until: null,
   limits: null,
   created_refs: null,
   permission: null,
@@ -606,19 +587,6 @@ function detailFields(parsed: MissionLogEventDetails | null): EventDetailFields 
         request_kind: 'approval',
         tool: parsed.details.tool || null,
         expires_at: parsed.details.expires_at,
-      };
-    case 'gate-opened':
-      return {
-        ...NO_DETAIL,
-        request_id: parsed.details.request_id,
-        request_kind: 'approval',
-        gate_open_until: parsed.details.period_end,
-      };
-    case 'gate-changed':
-      return {
-        ...NO_DETAIL,
-        gate: parsed.details.gate,
-        gate_before: parsed.details.gate_before,
       };
     case 'limits-changed':
       return { ...NO_DETAIL, limits: { ...parsed.details } };

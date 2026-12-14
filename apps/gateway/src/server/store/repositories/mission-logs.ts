@@ -111,12 +111,6 @@ export interface DecideContext {
   findApprovals(call: ApprovedCall): ApprovalRecord[];
   /** Single-use consumption of one approval of the mission; `null` when it is not usable. */
   consumeApproval(approvalId: string): ApprovalRecord | null;
-  /**
-   * Events of this mission log about some risks, oldest first — how the decision learns
-   * that the creator opened a gate for the period (spec §3.5). Details are returned as
-   * stored; the caller reads them through `parseEventDetails`.
-   */
-  riskEvents(query: RiskEventQuery): EventRecord[];
   /** A request of the mission still open in the creator's inbox, to reuse on a replay. */
   findOpenRequest(lookup: OpenRequestLookup): RequestRecord | null;
   /**
@@ -135,15 +129,6 @@ export interface StoredLimits {
   readonly quota: number;
   readonly rateLimit: number;
   readonly rateWindowSeconds: number;
-}
-
-/** Which events of a mission log `riskEvents` returns. */
-export interface RiskEventQuery {
-  readonly kinds: readonly string[];
-  /** The `risk_id` column of the events. */
-  readonly riskIds: readonly RiskId[];
-  /** `ts >= since`. */
-  readonly since: Iso;
 }
 
 export interface DecisionOutcome {
@@ -356,8 +341,6 @@ export interface MissionLogPrimitives {
   countersOfPeriod(missionLogId: string, periodStart: Iso): MissionLogCounterRecord[];
   /** Gives `amount` actions back on one line; false (nothing written) when fewer were consumed. */
   creditCounter(missionLogId: string, periodStart: Iso, line: RequestLine, amount: number): boolean;
-  /** Events of the mission log of some kinds about some risks since an instant, oldest first. */
-  riskEvents(missionLogId: string, query: RiskEventQuery): EventRecord[];
 }
 
 export function createMissionLogPrimitives(ctx: RepoContext): MissionLogPrimitives {
@@ -427,19 +410,6 @@ export function createMissionLogPrimitives(ctx: RepoContext): MissionLogPrimitiv
         creditOne.run(amount, missionLogId, periodStart, line.holdingId, line.riskId, amount)
           .changes === 1
       );
-    },
-    riskEvents(missionLogId, query) {
-      if (query.kinds.length === 0 || query.riskIds.length === 0) return [];
-      return db
-        .prepare<string[], EventRow>(
-          `SELECT ${EVENT_COLUMNS} FROM events
-           WHERE mission_log_id = ? AND ts >= ?
-             AND kind IN (${placeholders(query.kinds.length)})
-             AND risk_id IN (${placeholders(query.riskIds.length)})
-           ORDER BY ts, id`,
-        )
-        .all(missionLogId, query.since, ...query.kinds, ...query.riskIds)
-        .map(eventToRecord);
     },
   };
 }
@@ -694,7 +664,6 @@ export function createMissionLogsRepo(ctx: RepoContext): MissionLogsRepo {
           now,
           findApprovals: (call) => findApprovalsSync(ctx, input.missionId, call, now),
           consumeApproval: (id) => consumeApprovalSync(ctx, input.missionId, id, now),
-          riskEvents: (query) => primitives.riskEvents(missionLog.id, query),
           findOpenRequest: (lookup) => findOpenRequestSync(ctx, input.missionId, lookup, now),
           createRequest: (request) =>
             insertRequestSync(

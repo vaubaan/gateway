@@ -14,7 +14,6 @@ import type {
   RequestLine,
   RequestRecord,
 } from '../types.ts';
-import type { RiskEventQuery } from './mission-logs.ts';
 
 /**
  * The fields of the request's mission a decision is checked against, as the store
@@ -92,8 +91,6 @@ export interface ApprovalDecisionContext {
    * yes (spec §3.3 bis) is also bound to the `holder` of the token that asked.
    */
   createApproval(expiresAt: Iso, holder?: string | null): ApprovalRecord;
-  /** Events of the mission log about some risks (empty when there is no mission log). */
-  riskEvents(query: RiskEventQuery): EventRecord[];
   /** Records an event on the mission log; null when there is no mission log. */
   recordEvent(event: NewEvent): EventRecord | null;
 }

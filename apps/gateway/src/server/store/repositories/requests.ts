@@ -649,9 +649,6 @@ export function createRequestsRepo(ctx: RepoContext): RequestsRepo {
           now,
         );
       },
-      riskEvents(query) {
-        return missionLog ? missionLogs.riskEvents(missionLog.id, query) : [];
-      },
       recordEvent(event) {
         return missionLog ? missionLogs.recordEvent(missionLog.id, event, now) : null;
       },

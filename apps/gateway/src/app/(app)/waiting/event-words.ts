@@ -13,7 +13,6 @@
  */
 import { parseEventDetails, type MissionLogEventDetails } from '@vaubaan/shared';
 
-import { GATE_WORDS, gateWordOf } from '@/lib/vocabulary';
 import { describeMissionChange } from '@/lib/missions/change-words';
 
 /** What kind of line it is: it chooses the mark, and its word for assistive technology. */
@@ -133,20 +132,6 @@ function worded(parsed: MissionLogEventDetails): EventWords {
         until: parsed.details.expires_at,
         untilWords: 'valid until',
       };
-    case 'gate-opened':
-      return {
-        ...PLAIN,
-        tone: 'neutral',
-        text: 'You let this permission run freely',
-        until: parsed.details.period_end,
-        untilWords: 'until',
-      };
-    case 'gate-changed':
-      return {
-        ...PLAIN,
-        tone: 'neutral',
-        text: `You set this permission to “${GATE_WORDS[gateWordOf(parsed.details.gate)]}”`,
-      };
     case 'limits-changed':
       return {
         ...PLAIN,
@@ -191,8 +176,6 @@ const WITHOUT_DETAIL: Readonly<Record<string, Pick<EventWords, 'tone' | 'text'>>
   reset: { tone: 'neutral', text: 'You reset the count of this permission' },
   extension: { tone: 'neutral', text: 'You gave the mission more room' },
   approval: { tone: 'neutral', text: 'You approved one call' },
-  'gate-opened': { tone: 'neutral', text: 'You let a permission run freely until the reset' },
-  'gate-changed': { tone: 'neutral', text: 'You changed what a permission asks' },
   'limits-changed': { tone: 'neutral', text: 'You changed the limits of a permission' },
   'permission-added': { tone: 'neutral', text: 'You added a permission to the mission' },
   'permission-removed': { tone: 'neutral', text: 'You removed a permission from the mission' },

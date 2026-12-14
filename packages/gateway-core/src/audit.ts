@@ -213,10 +213,6 @@ export type AdminAct =
   | 'budget-extended'
   | 'period-reset'
   | 'expiry-extended'
-  /** The creator opened a risk's gate for the rest of the period, on a request. */
-  | 'gate-opened'
-  /** The creator edited a risk's gate on the mission itself (`auto` ⇄ `approval`). */
-  | 'gate-changed'
   /** The creator changed the limits of accepted risks on the mission itself (quota per
    *  period, calls per rate window): `before` and `after` list each changed risk. */
   | 'permissions-changed'
@@ -376,7 +372,11 @@ export type AdminAct =
   | 'plugin-signer-added'
   /** A trusted signer was removed (object: the key id; `before` its name). */
   | 'plugin-signer-removed'
-  | 'config-changed';
+  | 'config-changed'
+  /** Read only, never written: an entry whose stored act this version does not know (one an
+   *  earlier version wrote and a later one retired, like the gate acts of SDK 3, or one a newer
+   *  version wrote). The stored word is in `stored_act`. */
+  | 'unknown-act';
 
 export type AdminObjectType =
   | 'account'
@@ -461,6 +461,8 @@ export interface AdminAuditEntry {
    *  `BOOTSTRAP_ACTOR_ID` for the bootstrap operator. */
   readonly user_id: string;
   readonly act: AdminAct;
+  /** With `act` `unknown-act` only: the act as it is stored. */
+  readonly stored_act?: string;
   readonly object: { readonly type: AdminObjectType; readonly id: string };
   /** Previous and new state, when meaningful; `null` when not. Never a secret. */
   readonly before: unknown;

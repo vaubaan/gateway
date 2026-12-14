@@ -144,8 +144,6 @@ export type {
   CallAllowedEventDetails,
   CallRefusedEventDetails,
   ExtensionEventDetails,
-  GateChangedEventDetails,
-  GateOpenedEventDetails,
   MissionChangedEventDetails,
   RequestClosedState,
   RequestEventDetails,

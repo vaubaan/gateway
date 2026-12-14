@@ -141,34 +141,10 @@ export interface ApprovalEventDetails {
 }
 
 /**
- * The creator opened the gate of one risk "for the rest of the period" (spec
- * §3.5): the risk reads `auto` for calls of the period starting at
- * `period_start`, and `approval` again from `period_end`. The risk is the
- * event's own `risk_id` column.
- */
-export interface GateOpenedEventDetails {
-  readonly request_id: string;
-  readonly period_start: Iso8601;
-  /** Always an instant: a mission with a single, endless period has no "rest of the period". */
-  readonly period_end: Iso8601;
-}
-
-/**
- * The creator edited the gate of one risk on the mission itself. Recorded on
- * the mission log because it ends an opening granted earlier in the period: the
- * latest of the two events decides.
- */
-export interface GateChangedEventDetails {
-  readonly gate: Gate;
-  readonly gate_before: Gate;
-}
-
-/**
  * The creator changed the limits of one accepted risk on the mission itself:
  * its quota per period and the number of calls of its rate window. The risk is
  * the event's own `risk_id` column; one change of several risks is one event per
- * risk, written in one transaction. The gate is not part of it (a gate edit is
- * `gate-changed`). The rate window moves only through an edit of the mission (ADR
+ * risk, written in one transaction. The gate is not part of it. The rate window moves only through an edit of the mission (ADR
  * mission-editable-after-issuance); the two window fields are present then, absent
  * on an event that left it as it was.
  */
@@ -194,8 +170,7 @@ export interface PermissionAddedEventDetails {
 
 /**
  * A permission removed from the mission by its creator's edit, with the limits and
- * the gate it had. It ends a gate opening of that risk (like `gate-changed`): a
- * permission added again later in the period does not inherit it.
+ * the gate it had.
  */
 export interface PermissionRemovedEventDetails {
   readonly quota: number;
@@ -220,7 +195,7 @@ export interface MissionChangedLimit {
  * per edit, with no risk of its own, summarising every section that moved — what
  * the mission's activity says in one sentence. The permissions that moved also
  * have their own events (`permission-added`, `permission-removed`,
- * `limits-changed`, `gate-changed`).
+ * `limits-changed`).
  */
 export interface MissionChangedEventDetails {
   readonly name_changed: boolean;
@@ -296,8 +271,6 @@ export interface MissionLogEventDetailsByKind {
   readonly extension: ExtensionEventDetails;
   readonly reset: ResetEventDetails;
   readonly approval: ApprovalEventDetails;
-  readonly 'gate-opened': GateOpenedEventDetails;
-  readonly 'gate-changed': GateChangedEventDetails;
   readonly 'limits-changed': LimitsChangedEventDetails;
   readonly 'resources-created': ResourcesCreatedEventDetails;
   readonly 'permission-added': PermissionAddedEventDetails;
@@ -432,14 +405,6 @@ function isApproval(d: Fields): d is Fields & ApprovalEventDetails {
   );
 }
 
-function isGateOpened(d: Fields): d is Fields & GateOpenedEventDetails {
-  return isText(d.request_id) && isText(d.period_start) && isText(d.period_end);
-}
-
-function isGateChanged(d: Fields): d is Fields & GateChangedEventDetails {
-  return isText(d.gate) && isGate(d.gate) && isText(d.gate_before) && isGate(d.gate_before);
-}
-
 function isOptionalCount(value: unknown): value is number | undefined {
   return value === undefined || isCount(value);
 }
@@ -546,10 +511,6 @@ export function parseEventDetails(kind: string, details: unknown): MissionLogEve
       return isReset(details) ? { kind, details } : null;
     case 'approval':
       return isApproval(details) ? { kind, details } : null;
-    case 'gate-opened':
-      return isGateOpened(details) ? { kind, details } : null;
-    case 'gate-changed':
-      return isGateChanged(details) ? { kind, details } : null;
     case 'limits-changed':
       return isLimitsChanged(details) ? { kind, details } : null;
     case 'resources-created':

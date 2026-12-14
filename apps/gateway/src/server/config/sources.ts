@@ -251,16 +251,6 @@ const KEY_TABLE = [
     min: 1,
     max: 3600,
   },
-  // Trust-raise proposals (risk model §4.7): granted approvals on one macro-action of
-  // one holding, with no refusal since its trust level changed, before a raise is
-  // offered to the creator.
-  {
-    path: 'trust_raise.after_approvals',
-    env: 'VAUBAAN_TRUST_RAISE_AFTER_APPROVALS',
-    kind: 'int',
-    default: 10,
-    min: 1,
-  },
   {
     path: 'approvals.expiry',
     env: 'VAUBAAN_APPROVAL_EXPIRY',

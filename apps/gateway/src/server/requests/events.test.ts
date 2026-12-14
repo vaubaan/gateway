@@ -102,8 +102,6 @@ describe('describeEvent', () => {
     expect(describeEvent(event('call-allowed'))).toBe('Allowed a tool');
     expect(describeEvent(event('extension'))).toBe('A validator extended the mission');
     expect(describeEvent(event('approval'))).toBe('A validator approved an action');
-    expect(describeEvent(event('gate-opened'))).toBe('A validator opened a gate for the period');
-    expect(describeEvent(event('gate-changed'))).toBe('A validator edited a gate');
     expect(describeEvent(event('a-later-kind'))).toBe('a-later-kind');
     expect(describeEvent(event('rotation'))).toContain('rotated');
     expect(describeEvent(event('revocation'))).toContain('revoked');

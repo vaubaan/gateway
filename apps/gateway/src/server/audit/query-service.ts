@@ -118,6 +118,8 @@ export interface AuditAdminView {
   /** `label` is what a page shows: the email, "Bootstrap operator", else the id. */
   readonly actor: { readonly id: string; readonly email: string | null; readonly label: string };
   readonly act: AdminAct;
+  /** With `act` `unknown-act` only: the act as it is stored. */
+  readonly stored_act?: string;
   readonly object: {
     readonly type: AdminObjectType;
     readonly id: string;
@@ -577,6 +579,7 @@ async function toView(
     ts: record.ts,
     actor: await actorView(record.user_id, names),
     act: record.act,
+    ...(record.stored_act === undefined ? {} : { stored_act: record.stored_act }),
     object: {
       type: record.object.type,
       id: record.object.id,

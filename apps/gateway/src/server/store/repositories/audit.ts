@@ -52,7 +52,7 @@ import {
   toJson,
   type RepoContext,
 } from './context.ts';
-import { ADMIN_ACTS, ADMIN_OBJECT_TYPES, AUDIT_DECISIONS, AUDIT_KINDS } from './enums.ts';
+import { ADMIN_OBJECT_TYPES, AUDIT_ACT, AUDIT_DECISIONS, AUDIT_KINDS } from './enums.ts';
 
 export const DEFAULT_AUDIT_RETENTION_DAYS = 90;
 
@@ -792,14 +792,13 @@ export function createAuditRepo(ctx: RepoContext): AuditRepo {
   }
 
   function toAdminRecord(row: AuditRow): AuditRecord {
-    // `act` and `object_type` have no schema CHECK: the lists written from gateway-core's
-    // unions are the only guard, so a value the code does not know is refused here.
+    // No schema CHECK on `act` nor `object_type`: an unknown act is history (`AUDIT_ACT`).
     return {
       id: row.id,
       kind: 'admin',
       ts: row.ts,
       user_id: requireColumn(row.user_id, 'audit.user_id'),
-      act: parseEnum(ADMIN_ACTS, requireColumn(row.act, 'audit.act'), 'audit.act'),
+      ...AUDIT_ACT.read(requireColumn(row.act, 'audit.act')),
       object: {
         type: parseEnum(
           ADMIN_OBJECT_TYPES,
@@ -929,6 +928,7 @@ export function createAuditRepo(ctx: RepoContext): AuditRepo {
 
   return {
     async append(entry) {
+      if (entry.kind === 'admin') AUDIT_ACT.write(entry.act);
       const id = ctx.newId();
       const risks = entry.kind === 'call' ? riskRows(entry) : [];
       withImmediateTransaction(db, () => {

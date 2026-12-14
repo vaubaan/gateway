@@ -16,8 +16,6 @@ import {
   type CallAllowedEventDetails,
   type CallRefusedEventDetails,
   type ExtensionEventDetails,
-  type GateChangedEventDetails,
-  type GateOpenedEventDetails,
   type Iso8601,
   type RequestEventDetails,
   type RevocationEventDetails,
@@ -120,14 +118,6 @@ function describeApproval(details: ApprovalEventDetails): string {
   return `A validator approved one ${details.tool || 'call'}${coveringRisks(risks)}, usable until ${details.expires_at}`;
 }
 
-function describeGateOpened(details: GateOpenedEventDetails): string {
-  return `A validator opened the gate until the period ends (${details.period_end})`;
-}
-
-function describeGateChanged(details: GateChangedEventDetails): string {
-  return `A validator set the gate to ${details.gate} (was ${details.gate_before})`;
-}
-
 function describeExtension(details: ExtensionEventDetails): string {
   if (details.dimension === 'expiry') {
     return `A validator extended the expiry to ${details.expires_at}`;
@@ -151,10 +141,6 @@ function describeWithoutDetails(kind: string): string {
       return 'A validator extended the mission';
     case 'approval':
       return 'A validator approved an action';
-    case 'gate-opened':
-      return 'A validator opened a gate for the period';
-    case 'gate-changed':
-      return 'A validator edited a gate';
     case 'limits-changed':
       return 'The creator changed the limits of a risk';
     case 'resources-created':
@@ -190,10 +176,6 @@ export function describeEvent(event: MissionLogEventLike): string {
       return describeExtension(parsed.details);
     case 'approval':
       return describeApproval(parsed.details);
-    case 'gate-opened':
-      return describeGateOpened(parsed.details);
-    case 'gate-changed':
-      return describeGateChanged(parsed.details);
     case 'limits-changed': {
       const d = parsed.details;
       return `The creator changed the limits: quota ${d.quota_before} → ${d.quota}, rate ${d.rate_limit_max_before} → ${d.rate_limit_max} per window`;

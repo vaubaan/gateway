@@ -351,7 +351,7 @@ function AdminDetail({ entry, names }: { entry: AuditAdminView; names: ChangeNam
     <>
       <KeyValue
         items={[
-          { term: 'Change', value: <Mono>{entry.act}</Mono> },
+          { term: 'Change', value: <Mono>{entry.stored_act ?? entry.act}</Mono> },
           {
             term: 'On',
             value: (

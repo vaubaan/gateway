@@ -20,9 +20,6 @@ function event(kind: string, over: Partial<MissionLogEventView> = {}): MissionLo
     request_kind: null,
     request_state: null,
     approvals_consumed: 0,
-    gate: null,
-    gate_before: null,
-    gate_open_until: null,
     limits: null,
     created_refs: null,
     permission: null,
@@ -141,19 +138,6 @@ describe('what the activity of a mission says of an event', () => {
       words(event('request', { request_id: 'r1', request_kind: 'claim', request_state: 'expired' }))
         .outcome,
     ).toBe('expired unanswered');
-  });
-
-  it('says a gate in the words of the interface, never "auto" or "approval"', () => {
-    const changed = words(event('gate-changed', { gate: 'approval', gate_before: 'auto' }));
-    expect(changed.outcome).toBe('set to “ask me first”');
-    expect(changed.lines[0]?.text).toBe('was “runs freely”');
-    const opened = words(event('gate-opened', { gate_open_until: '2026-10-14T00:00:00.000Z' }));
-    expect(opened.outcome).toBe('runs freely');
-    expect(opened.lines[0]).toEqual({
-      text: 'without asking until',
-      at: '2026-10-14T00:00:00.000Z',
-      mono: false,
-    });
   });
 
   it('says what an answer gave: a yes, a reset, a raised limit, more time', () => {

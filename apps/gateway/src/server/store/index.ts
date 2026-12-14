@@ -380,7 +380,6 @@ export type {
   ListEventsOptions,
   EventHolder,
   EventScope,
-  RiskEventQuery,
   MissionLogsRepo,
   StoredLimits,
 } from './repositories/mission-logs.ts';

@@ -48,17 +48,6 @@ const SAMPLES: Record<string, Sample> = {
     },
     malformed: { request_id: 'r1', approval_id: 'a1', tool: 'github__merge_pull_request' },
   },
-  'a gate opened for the period': {
-    kind: 'gate-opened',
-    valid: { request_id: 'r1', ...SPAN, period_end: '2026-10-14T00:00:00.000Z' },
-    // A period that never ends cannot bound an opening.
-    malformed: { request_id: 'r1', ...SPAN },
-  },
-  'a gate edited on the mission': {
-    kind: 'gate-changed',
-    valid: { gate: 'approval', gate_before: 'auto' },
-    malformed: { gate: 'sometimes', gate_before: 'auto' },
-  },
   'a period reset': {
     kind: 'reset',
     valid: { request_id: 'r1', ...SPAN, credits: { 'github.write-code': 3 } },
