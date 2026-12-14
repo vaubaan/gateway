@@ -193,7 +193,8 @@ const WRITE_TOOLS: readonly McpToolDeclaration[] = [
   },
   {
     name: TOOL.createCoupon,
-    description: 'Create a new coupon (amount-off or percent-off). Backed by POST /v1/coupons.',
+    description:
+      'Create a new coupon (amount-off or percent-off), optionally limited to products, a last redemption date or a number of redemptions. The answer carries `applies_to`. Backed by POST /v1/coupons.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -218,6 +219,27 @@ const WRITE_TOOLS: readonly McpToolDeclaration[] = [
           type: 'number',
           description:
             'Number of months the coupon applies (required when duration is "repeating").',
+        },
+        applies_to: {
+          type: 'object',
+          description:
+            'Limit the coupon to some products: `{ "products": ["prod_…"] }`. Stripe takes it at creation only.',
+          properties: {
+            products: {
+              type: 'array',
+              items: { type: 'string' },
+              description: 'The product ids the coupon applies to.',
+            },
+          },
+        },
+        redeem_by: {
+          type: 'number',
+          description: 'Unix timestamp after which the coupon can no longer be redeemed.',
+        },
+        max_redemptions: {
+          type: 'number',
+          description:
+            'Maximum number of times the coupon can be redeemed, all customers together.',
         },
         name: {
           type: 'string',

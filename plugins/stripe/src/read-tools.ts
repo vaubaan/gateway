@@ -241,7 +241,8 @@ export const READ_TOOLS: readonly McpToolDeclaration[] = [
   },
   {
     name: TOOL.listCoupons,
-    description: 'List coupons. Backed by GET /v1/coupons.',
+    description:
+      'List coupons, each with `applies_to` (the products it is limited to, if any). Backed by GET /v1/coupons.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -259,7 +260,7 @@ export const READ_TOOLS: readonly McpToolDeclaration[] = [
   {
     name: TOOL.retrieveCoupon,
     description:
-      'Retrieve a single coupon by id: its discount, duration, redemptions and whether it is still valid. Backed by GET /v1/coupons/:id.',
+      'Retrieve a single coupon by id: its discount, duration, redemptions, `applies_to` (the products it is limited to, if any) and whether it is still valid. Backed by GET /v1/coupons/:id.',
     inputSchema: {
       type: 'object',
       properties: {

@@ -453,6 +453,35 @@ describe('classifyStripe — coupons, promotion codes, tax-inclusive prices, web
     ]);
   });
 
+  test('create_coupon limited to products, a date and a count stays one coupon write', () => {
+    expect(
+      classify('stripe__create_coupon', {
+        percent_off: 100,
+        applies_to: { products: ['prod_a'] },
+        redeem_by: 1798761600,
+        max_redemptions: 1,
+      }),
+    ).toEqual([`${root}.coupon.W`]);
+  });
+
+  test('a coupon restriction Stripe would not read as products, or a count below one, is refused', () => {
+    const denial = (args: Record<string, unknown>) =>
+      classifyStripe('stripe__create_coupon', { percent_off: 10, ...args }, [liveResource]);
+    expect(denial({ applies_to: { products: [] } })).toEqual({
+      denied: 'applies_to: expected { products: [<product id>, …] } with at least one product',
+    });
+    expect(denial({ applies_to: ['prod_a'] })).toHaveProperty('denied');
+    expect(denial({ applies_to: { products: ['prod_a'], other: 1 } })).toHaveProperty('denied');
+    expect(denial({ applies_to: { products: ['a/b'] } })).toEqual({
+      denied: 'applies_to.products: malformed product id',
+    });
+    expect(denial({ max_redemptions: 0 })).toEqual({
+      denied: 'max_redemptions: expected a whole number above zero',
+    });
+    expect(denial({ redeem_by: '2027-01-01' })).toHaveProperty('denied');
+    expect(denial({ duration_in_months: -1 })).toHaveProperty('denied');
+  });
+
   test('create_price with a tax behavior and a lookup key stays one catalog write', () => {
     expect(
       classify('stripe__create_price', {

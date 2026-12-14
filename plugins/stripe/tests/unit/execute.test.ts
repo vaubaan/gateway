@@ -324,13 +324,56 @@ describe('execute — error handling', () => {
 });
 
 describe('execute — coupons, promotion codes, tax-inclusive prices, webhook endpoints', () => {
-  test('list_coupons → GET /v1/coupons ; retrieve_coupon → GET /v1/coupons/:id', async () => {
+  test('list_coupons and retrieve_coupon ask Stripe for applies_to, left out unless expanded', async () => {
     expect((await requestOf('stripe__list_coupons', { limit: 3 }, { data: [] })).url).toBe(
-      'https://api.stripe.com/v1/coupons?limit=3',
+      'https://api.stripe.com/v1/coupons?expand%5B%5D=data.applies_to&limit=3',
     );
     const one = await requestOf('stripe__retrieve_coupon', { id: 'SUMMER-25' }, { id: 'x' });
-    expect(one.url).toBe('https://api.stripe.com/v1/coupons/SUMMER-25');
+    expect(one.url).toBe('https://api.stripe.com/v1/coupons/SUMMER-25?expand%5B%5D=applies_to');
     expect(one.method).toBe('GET');
+  });
+
+  test('create_coupon forwards applies_to, redeem_by, max_redemptions and duration_in_months', async () => {
+    const call = await requestOf(
+      'stripe__create_coupon',
+      {
+        percent_off: 100,
+        duration: 'repeating',
+        duration_in_months: 2,
+        applies_to: { products: ['prod_a', 'prod_b'] },
+        redeem_by: 1798761600,
+        max_redemptions: 50,
+      },
+      { id: 'co_new', applies_to: { products: ['prod_a', 'prod_b'] } },
+    );
+    expect(call.url).toBe('https://api.stripe.com/v1/coupons');
+    expect(call.body).toBe(
+      [
+        'expand%5B%5D=applies_to',
+        'percent_off=100',
+        'duration=repeating',
+        'duration_in_months=2',
+        'applies_to%5Bproducts%5D%5B0%5D=prod_a',
+        'applies_to%5Bproducts%5D%5B1%5D=prod_b',
+        'redeem_by=1798761600',
+        'max_redemptions=50',
+      ].join('&'),
+    );
+  });
+
+  test('a malformed coupon restriction is declined, nothing sent', async () => {
+    for (const args of [
+      { percent_off: 10, applies_to: { products: [] } },
+      { percent_off: 10, applies_to: { products: ['prod_a'], customers: ['cus_x'] } },
+      { percent_off: 10, applies_to: { products: ['../x'] } },
+      { percent_off: 10, max_redemptions: 0 },
+      { percent_off: 10, redeem_by: 1.5 },
+    ]) {
+      const fetch = mockFetch([]);
+      const result = await stripePlugin.execute(ctx(fetch), 'stripe__create_coupon', args);
+      expect(result.isError, JSON.stringify(args)).toBe(true);
+      expect(fetch.calls).toHaveLength(0);
+    }
   });
 
   test('update_coupon → POST /v1/coupons/:id with name and metadata only', async () => {

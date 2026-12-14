@@ -110,8 +110,17 @@ const ROUTES: Readonly<Record<string, Route>> = {
   [TOOL.listPaymentIntents]: { method: 'GET', path: () => '/payment_intents' },
   [TOOL.getBalance]: { method: 'GET', path: () => '/balance', forward: false },
   [TOOL.listEvents]: { method: 'GET', path: () => '/events' },
-  [TOOL.listCoupons]: { method: 'GET', path: () => '/coupons' },
-  [TOOL.retrieveCoupon]: { method: 'GET', ...byId('coupons'), forward: false },
+  // `applies_to` is expandable : Stripe leaves it out unless asked.
+  [TOOL.listCoupons]: {
+    method: 'GET',
+    path: () => '/coupons',
+    defaults: { 'expand[]': 'data.applies_to' },
+  },
+  [TOOL.retrieveCoupon]: {
+    method: 'GET',
+    ...byId('coupons'),
+    defaults: { 'expand[]': 'applies_to' },
+  },
   [TOOL.listPromotionCodes]: { method: 'GET', path: () => '/promotion_codes' },
   [TOOL.listWebhookEndpoints]: { method: 'GET', path: () => '/webhook_endpoints' },
   // writes — catalog
@@ -119,7 +128,11 @@ const ROUTES: Readonly<Record<string, Route>> = {
   [TOOL.updateProduct]: { method: 'POST', ...byId('products') },
   [TOOL.createPrice]: { method: 'POST', path: () => '/prices' },
   [TOOL.updatePrice]: { method: 'POST', ...byId('prices') },
-  [TOOL.createCoupon]: { method: 'POST', path: () => '/coupons' },
+  [TOOL.createCoupon]: {
+    method: 'POST',
+    path: () => '/coupons',
+    defaults: { 'expand[]': 'applies_to' },
+  },
   [TOOL.updateCoupon]: { method: 'POST', ...byId('coupons') },
   [TOOL.createPromotionCode]: { method: 'POST', path: () => '/promotion_codes' },
   [TOOL.updatePromotionCode]: { method: 'POST', ...byId('promotion_codes') },

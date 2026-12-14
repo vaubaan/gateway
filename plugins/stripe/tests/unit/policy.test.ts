@@ -142,7 +142,12 @@ const SAMPLES: Readonly<Record<string, Args>> = {
   stripe__update_product: { id: 'prod_x', name: 'Pro+' },
   stripe__create_price: { product: 'prod_x', unit_amount: 100, currency: 'eur' },
   stripe__update_price: { id: 'price_x', active: false },
-  stripe__create_coupon: { percent_off: 10 },
+  stripe__create_coupon: {
+    percent_off: 10,
+    applies_to: { products: ['prod_x'] },
+    redeem_by: 1798761600,
+    max_redemptions: 1,
+  },
   stripe__create_promotion_code: { coupon: 'co_x' },
   stripe__create_subscription: { customer: 'cus_x', items: [{ price: 'price_x' }] },
   stripe__update_subscription: { id: 'sub_x', metadata: { k: 'v' } },
@@ -207,6 +212,12 @@ describe('an argument that changes the nature of the call costs the stronger ris
         touched: update,
       });
     }
+  });
+
+  test('a coupon limited to products is a catalog write and touches no product', () => {
+    expect(
+      missingOf(decide('stripe__create_coupon', on(LIVE, 'stripe__create_coupon'), [])),
+    ).toEqual(['stripe[live].catalog-write']);
   });
 
   test('create_invoice with auto_advance needs invoice-finalize', () => {

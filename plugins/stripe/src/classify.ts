@@ -53,6 +53,7 @@
 import {
   ANY_IDENT,
   declaredArgumentsOf,
+  isRecord,
   undeclaredArgumentDenial,
   type ClassifyOutcome,
   type Resource,
@@ -61,7 +62,7 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import { SERVICE_ID, TOOL } from './identity.ts';
-import { modeOf, readIdArgs, resolveStripeResource } from './resources.ts';
+import { modeOf, readIdArgs, resolveStripeResource, stripeId } from './resources.ts';
 import { stripeTools } from './tools.ts';
 
 type Args = Readonly<Record<string, unknown>>;
@@ -125,7 +126,41 @@ const MAX_LOOKUP_KEY = 200;
  * `classify` refuses with it ; `execute` declines with the same sentence.
  */
 export function malformedStripeArgument(tool: string, args: Args): string | null {
-  return tool === TOOL.createPrice ? priceArgumentDenial(args) : null;
+  if (tool === TOOL.createPrice) return priceArgumentDenial(args);
+  if (tool === TOOL.createCoupon) return couponArgumentDenial(args);
+  return null;
+}
+
+/** Arguments of `create_coupon` Stripe takes as a whole number above zero. */
+const COUPON_COUNTS = ['duration_in_months', 'max_redemptions', 'redeem_by'] as const;
+
+/**
+ * The refusal of a malformed coupon argument, or `null`. `applies_to` is
+ * forwarded as it is, so it holds `products` and nothing else : a list of
+ * ids read by `stripeId`, as any id the gateway sends.
+ */
+function couponArgumentDenial(args: Args): string | null {
+  for (const key of COUPON_COUNTS) {
+    const value = args[key];
+    if (
+      value !== undefined &&
+      value !== null &&
+      !(Number.isSafeInteger(value) && Number(value) > 0)
+    ) {
+      return `${key}: expected a whole number above zero`;
+    }
+  }
+  const appliesTo = args.applies_to;
+  if (appliesTo === undefined || appliesTo === null) return null;
+  const expected = 'applies_to: expected { products: [<product id>, …] } with at least one product';
+  if (!isRecord(appliesTo) || Object.keys(appliesTo).some((key) => key !== 'products')) {
+    return expected;
+  }
+  const products = appliesTo.products;
+  if (!Array.isArray(products) || products.length === 0) return expected;
+  return products.every((product) => stripeId(product) !== null)
+    ? null
+    : 'applies_to.products: malformed product id';
 }
 
 /** The refusal of a malformed price argument, or `null`. */

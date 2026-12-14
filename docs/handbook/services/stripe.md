@@ -3,7 +3,7 @@ title: Stripe plugin
 tracks:
   - plugins/stripe/src/
   - plugins/stripe/README.md
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-14
 ---
 
 # Stripe plugin — handbook
@@ -50,6 +50,14 @@ discovery writes one resource per mode (`acct_…/test`, `acct_…/live`).
 - **Only creation mints a webhook secret**: `update_webhook_endpoint` emits the endpoint write
   alone; its answer and `list_webhook_endpoints`'s have any `secret` field dropped
   (`withoutWebhookSecret`), whatever Stripe sends.
+- **A coupon's restriction is set at creation only**: Stripe refuses `applies_to` on an update.
+  `create_coupon` forwards `applies_to` as it is, so `malformedStripeArgument` lets through
+  `products` alone, a non-empty list of `stripeId` ids; naming products touches no product
+  slice (the coupon is the only object written). `redeem_by`, `max_redemptions` and
+  `duration_in_months` must be whole numbers above zero.
+- **`applies_to` is expandable**: Stripe leaves it out of a coupon unless asked. The routes of
+  `create_coupon`, `retrieve_coupon` and `list_coupons` send `expand[]` by default
+  (`data.applies_to` on the list); the agent cannot pass `expand` itself.
 - Coupons cannot be deactivated at Stripe: only `name` and `metadata` change. To stop a discount,
   deactivate its promotion codes (`update_promotion_code`, `active: false`).
 - `STRIPE_ID` must start with a letter or digit: `/customers/..` would reach `/v1/`. It also admits

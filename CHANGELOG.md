@@ -9,6 +9,15 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Added
+
+- **Stripe 0.9.0: coupons limited to products, a date or a number of uses** (intent
+  give-my-agent-my-product-services, "Create a coupon limited to products, a date or a number of
+  uses"). `stripe__create_coupon` takes `applies_to` (`{ products: [prod_…] }`), `redeem_by` and
+  `max_redemptions`, still under `catalog-write` on the coupon alone; a malformed value is
+  refused. `stripe__create_coupon`, `stripe__retrieve_coupon` and `stripe__list_coupons` answer
+  each coupon with its `applies_to`, so an agent can check a coupon's restriction.
+
 ### Changed
 
 - **One more label.** A call refused because its resource is in a label the mission does not
