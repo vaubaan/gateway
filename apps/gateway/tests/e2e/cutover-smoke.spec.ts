@@ -376,7 +376,9 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await expect(other.getByTestId('waiting-empty')).toContainText('Nothing waits for you.');
   const forbidden = await other.goto(secondClaimUrl);
   expect(forbidden?.status()).toBe(403);
-  await expect(other.getByText('This request is addressed to its creator.')).toBeVisible();
+  await expect(
+    other.getByText('Only the validators of the account this request touches answer it.'),
+  ).toBeVisible();
   const forbiddenHtml = await other.content();
   for (const detail of [MISSION, READ_CODE, E2E_CUTOVER_USER.email]) {
     expect(forbiddenHtml).not.toContain(detail);

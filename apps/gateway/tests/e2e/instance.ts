@@ -159,6 +159,18 @@ export const E2E_REFRESH_USER = {
   email: 'katherine@example.com',
   name: 'Katherine',
 } as const;
+/** The validators spec's owner: she created its mission and connected its account. */
+export const E2E_VALIDATOR_OWNER = {
+  sub: 'idp|emmy',
+  email: 'emmy@example.com',
+  name: 'Emmy',
+} as const;
+/** The validators spec's co-owner, through a share of Emmy's account. */
+export const E2E_VALIDATOR_COOWNER = {
+  sub: 'idp|rosalind',
+  email: 'rosalind@example.com',
+  name: 'Rosalind',
+} as const;
 
 /**
  * The auto-refresh spec's token: the mocked GitHub lists one branch more of its repository

@@ -28,7 +28,7 @@
  *     through `MissionService.verifyToken`, `small-mission` (a mission of Ada
  *     with a two-action quota and its token), `developer-mission` (a mission
  *     composed from the GitHub plugin's macro-actions at their trust levels
- *     (`DEVELOPER_TRUST_LEVELS`), for a user of their own, and its token), `share-scenario` (an owner with a
+ *     (`DEVELOPER_TRUST_LEVELS`), for a user of their own, and its token), `validators-scenario` (an owner's account shared with a co-owner and a mission on it, for the validators spec), `share-scenario` (an owner with a
  *     GitHub account of their own, a beneficiary and the operator, for
  *     the share spec), `labels-scenario` (the labels spec's owner and her GitHub
  *     account), `github-account` (a GitHub account of Ada's on the mocked repository,
@@ -81,6 +81,8 @@ import {
   CONTROL_PREFIX,
   controlPort,
   E2E_APPROVER_USER,
+  E2E_VALIDATOR_COOWNER,
+  E2E_VALIDATOR_OWNER,
   E2E_AUDIT_USER,
   E2E_GIT,
   E2E_LAYOUT_USER,
@@ -784,6 +786,38 @@ async function main(): Promise<void> {
       if (url.pathname === `${CONTROL_PREFIX}/developer-mission` && req.method === 'POST') {
         const { name } = JSON.parse(await readBody(req)) as { name: string };
         sendJson(res, 200, await issueDeveloperMission(root, name));
+        return;
+      }
+      if (url.pathname === `${CONTROL_PREFIX}/validators-scenario` && req.method === 'POST') {
+        // The validators spec: Emmy's GitHub account, shared with Rosalind, and a mission of
+        // Emmy's at the developer trust levels on it. Both own the account: both validate.
+        const { name } = JSON.parse(await readBody(req)) as { name: string };
+        const [owner, coOwner] = await Promise.all(
+          [E2E_VALIDATOR_OWNER, E2E_VALIDATOR_COOWNER].map((user) =>
+            root.store.users.upsertFromIdp({
+              issuer: IDP_ISSUER,
+              subject: user.sub,
+              email: user.email,
+              displayName: user.name,
+            }),
+          ),
+        );
+        if (!owner || !coOwner) throw new Error('the validators cast was not created');
+        const account = await seedGithub(root, owner.id, `${name} account`);
+        await root.shares.service.share({ user: owner, groups: [] }, account.id, {
+          target: { kind: 'user', email: coOwner.email },
+        });
+        const issued = await root.missions.service.issue(owner, {
+          name,
+          accounts: [developerLabels(root, account.id)],
+          expires_at: null,
+        });
+        if (!issued.ok) throw new Error(`mission "${name}" was not issued`);
+        sendJson(res, 200, {
+          mission_id: issued.mission.id,
+          token: issued.token.secret,
+          account_id: account.id,
+        });
         return;
       }
       if (url.pathname === `${CONTROL_PREFIX}/share-scenario` && req.method === 'POST') {

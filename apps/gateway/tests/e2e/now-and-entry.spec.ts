@@ -102,7 +102,9 @@ test('the pages a handler answers itself follow the theme the person chose', asy
   const plain = await page.goto(address);
   expect(plain?.status()).toBe(403);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Not yours to answer');
-  await expect(page.getByText('This request is addressed to its creator.')).toBeVisible();
+  await expect(
+    page.getByText('Only the validators of the account this request touches answer it.'),
+  ).toBeVisible();
   // Light by default, in the shared tokens (#fbfbf9 and #0e1215: `DOCUMENT_TOKENS`).
   await expect(page.locator('html')).not.toHaveAttribute('data-theme');
   const paper = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -123,6 +125,6 @@ test('the pages a handler answers itself follow the theme the person chose', asy
   // The same address inside the application says the same sentence, and nothing more.
   await page.goto(address.replace('/r/', '/waiting/'));
   await expect(page.getByTestId('request-forbidden')).toContainText(
-    'This request is addressed to its creator.',
+    'Only the validators of the account this request touches answer it.',
   );
 });
