@@ -22,19 +22,9 @@ export function createMissionLifecycle(
   | 'listForAccount'
   | 'listInScope'
   | 'setStatus'
-  | 'setExpiresAt'
 > {
   const { db } = ctx;
-  const {
-    byId,
-    setExpiry,
-    versions,
-    byPerson,
-    byGateway,
-    toRecord,
-    requireMission,
-    writeAccounts,
-  } = core;
+  const { byId, versions, byPerson, toRecord, requireMission, writeAccounts } = core;
   const activeCount = db.prepare<[string], { readonly n: number }>(
     `SELECT COUNT(*) AS n FROM missions
       WHERE status = 'active' AND (expires_at IS NULL OR expires_at > ?)`,
@@ -168,15 +158,6 @@ export function createMissionLifecycle(
       const result = setStatusStmt.run(status, terminal ? now : null, now, id);
       if (result.changes === 0) throw new NotFoundError('mission', id);
       return requireMission(id);
-    },
-    async setExpiresAt(id, expiresAt) {
-      const now = nowIso(ctx);
-      return withImmediateTransaction(db, () => {
-        const result = setExpiry.run(expiresAt, now, id);
-        if (result.changes === 0) throw new NotFoundError('mission', id);
-        versions.recordSync(id, { cause: 'edit', author: byGateway }, now);
-        return requireMission(id);
-      });
     },
   };
 }

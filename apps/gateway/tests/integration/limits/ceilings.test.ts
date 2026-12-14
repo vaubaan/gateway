@@ -5,6 +5,7 @@
  * and never cuts what exists when the ceiling is under the count.
  */
 import { afterEach, describe, expect, it } from 'vitest';
+import { backdateMissionEnd } from '../../support/missions/dates';
 
 import { completeLogin } from '../../../src/server/auth';
 import { buildRoot, type GatewayRoot } from '../../../src/server/compose/root';
@@ -50,7 +51,7 @@ async function issue(rig: AuditRig, overrides: Partial<MissionDraft> = {}): Prom
 }
 
 async function expire(rig: AuditRig, missionId: string): Promise<void> {
-  await rig.root.store.missions.setExpiresAt(missionId, new Date(Date.now() - 1000).toISOString());
+  backdateMissionEnd(rig.root.store, missionId, new Date(Date.now() - 1000).toISOString());
   await rig.root.store.missions.setStatus(missionId, 'expired');
 }
 

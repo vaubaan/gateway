@@ -11,7 +11,7 @@ tracks:
   - apps/gateway/tests/manual/seed-demo.ts
   - apps/gateway/tests/manual/streaming-check.ts
   - deploy/caddy/Caddyfile
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-14
 ---
 
 # Execution door — handbook
@@ -50,7 +50,7 @@ How an agent holding a mission token lists and calls tools on `/mcp` and reads `
 - **Clients show the model `error.message` only.** Claude Code drops a JSON-RPC error's `data`, so a refusal's message is `Vaubaan refused the call: <code>. <hint>` (`refusalToRpcError`): the hint already holds the approval or claim URL and, for a missing risk, the `refusal_id`. The structured fields stay in `data` for clients that read it. Seen 2026-12-09: an agent got only `…: risk-not-accepted` and could not ask for the permission.
 
 - **The surface rate limit is per mission on purpose**: a per-token window would multiply the ceiling by the token count. One holder can exhaust it for the others (threat model, A26); the audit names the holder.
-- **A stopped key is a 401, not a refusal.** `token-rotated`, `token-revoked`, `holder-removed`, `holder-deactivated` (`AUTH_FAILURE_REASONS`) are given only when the secret was proven, before the pipeline: no credit, no call entry. `mission-inactive` would be false, the mission may serve other holders.
+- **A stopped key is a 401, not a refusal.** `token-rotated`, `token-revoked`, `holder-removed`, `holder-deactivated`, `token-expired` (`AUTH_FAILURE_REASONS`; the last one's message names when the key expired) are given only when the secret was proven, before the pipeline: no credit, no call entry. `mission-inactive` would be false, the mission may serve other holders.
 - **`last_used_at`** is the door's only write outside the pipeline, at most once per token per 60 s; a failure is logged, never refuses.
 - **`account-unavailable` after the allow** (rejected refresh) keeps the entry `allowed`, credit consumed. `isError: true` is the executor declining the call itself: `allowed`, no `upstream_error`, handed back untouched.
 - **The upstream credential cache** keys on the account's `updated_at`, so a reconnect or refresh orphans old entries; `drop` deletes only what this process wrote. No shipped plugin uses it yet.

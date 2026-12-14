@@ -86,6 +86,7 @@ const AUTH_FAILURE_OF: Readonly<Record<TokenRetirement, AuthFailureReason>> = {
   revoked: 'token-revoked',
   'holder-removed': 'holder-removed',
   'holder-deactivated': 'holder-deactivated',
+  expired: 'token-expired',
 };
 
 /** An admitted request: the mission, the key's holder, where it came from. */
@@ -205,7 +206,8 @@ export class MissionAdmission {
             // A token retired by the revocation of its MISSION still identifies that
             // mission, so the caller is told `mission-inactive`. Every other retired
             // token no longer authenticates, and the 401 says why: replaced by its
-            // holder, revoked on its own, its member removed, its holder deactivated.
+            // holder, revoked on its own, its member removed, its holder deactivated,
+            // past its own expiry (the 401 names when).
             // In those cases the mission may be serving its other holders, so
             // `mission-inactive` would be a lie about the mission.
             // The status read here is the STORED one, on purpose: the question is
@@ -221,7 +223,9 @@ export class MissionAdmission {
                 token_kind: verified.token.holder.kind,
                 reason,
               });
-              throw AuthError.tokenStopped(reason);
+              throw verified.reason === 'expired'
+                ? AuthError.tokenExpired(verified.expiredAt)
+                : AuthError.tokenStopped(reason);
             }
           }
           // Authority is never snapshotted in a mission, and `orphaned` is never

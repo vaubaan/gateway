@@ -54,6 +54,7 @@ import { mintMissionToken, type TokenMinter } from './token';
 import { reissueMemberToken } from './member-token';
 import { issueTokenTo, type IssuedSecret } from './token-issuer';
 import { parseTokenName } from '../../lib/missions/token-name';
+import { parseKeyExpiry } from '../../lib/missions/token-expiry';
 
 export interface MissionTeamDeps {
   readonly store: Pick<Store, 'missions' | 'users' | 'missionLogs' | 'auditWriter'>;
@@ -84,6 +85,8 @@ export interface TeamTokenView {
   readonly created_by: string;
   /** The last call the door authenticated with it, to the minute; `null`: never used. */
   readonly last_used_at: string | null;
+  /** Its own expiry, chosen when it was generated or replaced; `null`: never expires. */
+  readonly expires_at: string | null;
   /** The reader holds this token. */
   readonly mine: boolean;
   /** The reader may revoke it: their own, or any token for the creator. */
@@ -125,6 +128,20 @@ export interface MissionTeam {
 }
 
 type NotFound = { readonly ok: false; readonly reason: 'not-found' };
+/** The expiry given to a new key is not a date, or not after now (`parseKeyExpiry`). */
+type InvalidExpiry = {
+  readonly ok: false;
+  readonly reason: 'invalid-expiry';
+  readonly problem: string;
+};
+
+/**
+ * What a person chooses for a key they generate or replace: its own expiry, as sent
+ * (`parseKeyExpiry` judges it). Absent or `null`: the key never expires.
+ */
+export interface KeyChoices {
+  readonly expiresAt?: unknown;
+}
 type Inactive = {
   readonly ok: false;
   readonly reason: 'inactive';
@@ -155,7 +172,8 @@ export type IssuedTokenResult =
       readonly rotated: boolean;
     }
   | NotFound
-  | Inactive;
+  | Inactive
+  | InvalidExpiry;
 
 export type NamedTokenResult =
   | IssuedTokenResult
@@ -352,14 +370,21 @@ export class MissionTeamService {
    * "Generate my token" / "Rotate my token": a new member token for the caller
    * — the creator or a member — on a mission that serves calls. Their previous
    * token, if any, stops working at once; nobody else's token is touched. The
-   * secret is in this result only, handed to the holder themselves.
+   * secret is in this result only, handed to the holder themselves. The new
+   * token's own expiry is the one chosen now (`choices`), never the old one's.
    */
-  async generateToken(user: Subject, missionId: string): Promise<IssuedTokenResult> {
+  async generateToken(
+    user: Subject,
+    missionId: string,
+    choices: KeyChoices = {},
+  ): Promise<IssuedTokenResult> {
     const access = await this.deps.missions.access(user, missionId);
     if (!access) return { ok: false, reason: 'not-found' };
     const { mission } = access;
     const state = await this.deps.missions.stateOf(mission);
     if (state.kind !== 'active') return { ok: false, reason: 'inactive', state: state.kind };
+    const expiry = parseKeyExpiry(choices.expiresAt, this.deps.clock.now());
+    if (!expiry.ok) return { ok: false, reason: 'invalid-expiry', problem: expiry.problem };
 
     let issued: IssuedSecret;
     try {
@@ -367,7 +392,7 @@ export class MissionTeamService {
       // (`member-token.ts`), shared with the creator's `MissionService.rotate`.
       issued = await reissueMemberToken(
         { store: this.deps.store, mint: this.mint, clock: this.deps.clock },
-        { missionId: mission.id, userId: user.id, viaMissionId: null },
+        { missionId: mission.id, userId: user.id, viaMissionId: null, expiresAt: expiry.value },
       );
     } catch (err) {
       // Removed, deactivated, or the mission revoked, while the hash was computed: the
@@ -395,6 +420,7 @@ export class MissionTeamService {
     user: Subject,
     missionId: string,
     rawName: unknown,
+    choices: KeyChoices = {},
   ): Promise<NamedTokenResult> {
     const mission = await this.creatorMission(user, missionId);
     if (!mission) return { ok: false, reason: 'not-found' };
@@ -402,6 +428,8 @@ export class MissionTeamService {
     if (!name.ok) return { ok: false, reason: 'invalid-name', problem: name.problem };
     const state = await this.deps.missions.stateOf(mission);
     if (state.kind !== 'active') return { ok: false, reason: 'inactive', state: state.kind };
+    const expiry = parseKeyExpiry(choices.expiresAt, this.deps.clock.now());
+    if (!expiry.ok) return { ok: false, reason: 'invalid-expiry', problem: expiry.problem };
     if (await this.activeNamed(mission.id, name.value)) return { ok: false, reason: 'name-taken' };
 
     let issued: IssuedSecret;
@@ -412,6 +440,7 @@ export class MissionTeamService {
           missionId: mission.id,
           holder: { kind: 'named', name: name.value },
           createdBy: user.id,
+          expiresAt: expiry.value,
         },
       );
     } catch (err) {
@@ -454,6 +483,7 @@ export class MissionTeamService {
     user: Subject,
     missionId: string,
     tokenId: string,
+    choices: KeyChoices = {},
   ): Promise<ReplaceNamedTokenResult> {
     const mission = await this.creatorMission(user, missionId);
     if (!mission) return { ok: false, reason: 'not-found' };
@@ -465,6 +495,9 @@ export class MissionTeamService {
     }
     const state = await this.deps.missions.stateOf(mission);
     if (state.kind !== 'active') return { ok: false, reason: 'inactive', state: state.kind };
+    // The new key's own expiry: the old one's is not carried over.
+    const expiry = parseKeyExpiry(choices.expiresAt, this.deps.clock.now());
+    if (!expiry.ok) return { ok: false, reason: 'invalid-expiry', problem: expiry.problem };
     const name = old.holder.name;
 
     let issued: IssuedSecret;
@@ -476,6 +509,7 @@ export class MissionTeamService {
           holder: { kind: 'named', name },
           createdBy: user.id,
           replacing: old.id,
+          expiresAt: expiry.value,
         },
       );
     } catch (err) {
@@ -756,6 +790,7 @@ async function tokenView(
     created_at: token.createdAt,
     created_by: await users.label(token.createdBy),
     last_used_at: token.lastUsedAt,
+    expires_at: token.expiresAt,
     mine,
     revocable: mine || role === 'creator',
   };

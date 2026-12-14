@@ -188,7 +188,11 @@ function denialAnswer(denial: AdmissionDenial): Response {
       );
     }
     case 'unauthenticated': {
-      const reason = denial.error.reason;
+      const { reason, message } = denial.error;
+      if (reason === 'token-expired') {
+        // The sentence names when it expired, as the MCP door's does.
+        return unauthorized(`This key stopped working (${reason}): ${message}`);
+      }
       return unauthorized(reason ? `This key stopped working: ${reason}.` : TEXT.unknownKey);
     }
     case 'refused':

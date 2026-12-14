@@ -377,6 +377,7 @@ describe('a mission token that stopped working', () => {
       'token-revoked',
       'holder-removed',
       'holder-deactivated',
+      'token-expired',
     ]);
     for (const reason of AUTH_FAILURE_REASONS) {
       const error = AuthError.tokenStopped(reason);
@@ -389,6 +390,12 @@ describe('a mission token that stopped working', () => {
       expect(error.message).toMatch(/human/);
       expect((REFUSAL_CODES as readonly string[]).includes(reason)).toBe(false);
     }
+    // An expired token is told when it expired.
+    const expired = AuthError.tokenExpired('2026-12-14T10:00:00.000Z');
+    expect(expired.reason).toBe('token-expired');
+    expect(expired.message).toMatch(
+      /^this mission token expired at 2026-12-14T10:00:00\.000Z\. .*human/,
+    );
     // The twelve refusal codes are untouched.
     expect(REFUSAL_CODES).toHaveLength(12);
   });

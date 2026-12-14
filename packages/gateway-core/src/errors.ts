@@ -567,8 +567,14 @@ export const AUTH_FAILURE_REASONS = [
   'holder-removed',
   /** The token's holder was deactivated on this instance. */
   'holder-deactivated',
+  /** The token's own expiry, chosen when it was generated or replaced, has passed. */
+  'token-expired',
 ] as const;
 export type AuthFailureReason = (typeof AUTH_FAILURE_REASONS)[number];
+
+/** What an agent whose token expired does: the same words with or without the date. */
+const TOKEN_EXPIRED_NEXT =
+  'The mission may still be running for its other holders; ask the human who gave you this token for a new one.';
 
 /** What the agent is told, per reason. Keyed by reason so a new one fails to
  *  compile until it has its sentence. */
@@ -581,6 +587,7 @@ export const AUTH_FAILURE_MESSAGES: Readonly<Record<AuthFailureReason, string>> 
     'the holder of this mission token is no longer a member of the mission. Stop calling with this token and report to the human.',
   'holder-deactivated':
     'the holder of this mission token was deactivated on this instance. Stop calling with this token and report to the human.',
+  'token-expired': `this mission token expired. ${TOKEN_EXPIRED_NEXT}`,
 };
 
 /** Malformed, unknown, revoked or expired bearer: the door answers 401 with
@@ -599,5 +606,13 @@ export class AuthError extends GatewayError {
   /** The 401 of a token that authenticated once and no longer does. */
   static tokenStopped(reason: AuthFailureReason): AuthError {
     return new AuthError(AUTH_FAILURE_MESSAGES[reason], reason);
+  }
+
+  /** The 401 of a token past its own expiry: the sentence names when it expired. */
+  static tokenExpired(expiredAt: string): AuthError {
+    return new AuthError(
+      `this mission token expired at ${expiredAt}. ${TOKEN_EXPIRED_NEXT}`,
+      'token-expired',
+    );
   }
 }

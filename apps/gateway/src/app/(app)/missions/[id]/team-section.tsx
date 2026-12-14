@@ -17,6 +17,9 @@
  *                 teammate, revokes or replaces any other key;
  *   a teammate    generates, replaces and revokes their OWN key, and reads the rest.
  *
+ * Each key shows its own expiry ("never expires" when it has none); a key past
+ * it says so in place of its calls: the door refuses it, the others work.
+ *
  * A row shows an act only when the server would take it. A key is never shown
  * here beyond its masked form: it was shown once, to the person who made it.
  */
@@ -34,6 +37,7 @@ import {
   ACTIONS,
   agoSentence,
   count,
+  expiresOn,
   KEY_WORDS,
   MISSION_ACTIONS,
   MISSION_WORDS,
@@ -44,6 +48,8 @@ import {
   TERMS,
 } from '@/lib/vocabulary';
 import type { MissionTeam, TeamMemberView, TeamTokenView } from '@/server/missions/team-service';
+
+import { isKeyExpired } from '@/lib/missions/token-expiry';
 
 import styles from '../missions.styles';
 import { useMissionActs } from './mission-actions';
@@ -160,6 +166,13 @@ export function TeamSection({
             </span>
           );
         }
+        if (isKeyExpired(row.token.expires_at, at)) {
+          return (
+            <span className={styles.quietText} data-testid="key-expired">
+              key {expiresOn(row.token.expires_at, at)} · refused until replaced
+            </span>
+          );
+        }
         if (row.calls) {
           const total = row.calls.allowed + row.calls.refused;
           return (
@@ -222,7 +235,9 @@ export function TeamSection({
           <>
             <KeyMark>{masked(row.token.prefix)}</KeyMark>
             <span className={styles.sub}>
-              issued {shortDate(row.token.created_at, at)} · {KEY_WORDS.shownOnce.toLowerCase()}
+              issued {shortDate(row.token.created_at, at)} ·{' '}
+              <span data-testid="key-expiry">{expiresOn(row.token.expires_at, at)}</span> ·{' '}
+              {KEY_WORDS.shownOnce.toLowerCase()}
             </span>
           </>
         ) : (

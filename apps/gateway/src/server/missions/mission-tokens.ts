@@ -8,6 +8,7 @@ import type { TokenHolder } from '@vaubaan/gateway-core';
 import type { Subject } from '../authority';
 import { TokenNotIssuableError } from '../store/errors';
 import { isOnMission } from '../store/membership';
+import { isKeyExpired } from '../../lib/missions/token-expiry';
 import type { MissionRecord, MissionTokenRecord, UserRecord } from '../store/types';
 import { bearerMatches, mintMissionToken, prefixOfBearer, type TokenMinter } from './token';
 import { reissueMemberToken } from './member-token';
@@ -130,7 +131,11 @@ export class MissionTokens {
    *     and a current member of the mission. Nothing is cached and nothing needs
    *     to have been written: a member removed, or a user deactivated, a
    *     millisecond ago is refused;
-   *   - the row must be `active` (a holder's rotation and any revocation retire it).
+   *   - the row must be `active` (a holder's rotation and any revocation retire it);
+   *   - the token's own expiry, when its holder chose one, must not be reached
+   *     (`isKeyExpired`: refused from the instant of `expires_at` on). `null`
+   *     never expires. Nothing is written: the row stays `active`, the mission
+   *     and every other token are untouched.
    *
    * The creator is a member by construction and has no row. Their deactivation
    * is not judged here: the mission then reads `orphaned` (derived by
@@ -169,6 +174,9 @@ export class MissionTokens {
     }
     if (record.status !== 'active') {
       return { outcome: 'retired', reason: record.status, mission, token };
+    }
+    if (record.expiresAt !== null && isKeyExpired(record.expiresAt, this.deps.clock.now())) {
+      return { outcome: 'retired', reason: 'expired', expiredAt: record.expiresAt, mission, token };
     }
     return { outcome: 'verified', mission, token };
   }

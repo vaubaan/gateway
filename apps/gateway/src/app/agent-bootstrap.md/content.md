@@ -200,12 +200,13 @@ is set means this key authenticated before and no longer does. It is not a
 refusal and says nothing about the mission, which may be running for its other
 holders:
 
-| Reason               | What happened                                    | What you do                                          |
-| -------------------- | ------------------------------------------------ | ---------------------------------------------------- |
-| `token-rotated`      | The holder replaced this key.                    | Ask the human who gave you this key for the new one. |
-| `token-revoked`      | The holder, or the mission creator, revoked it.  | Stop, and tell the human.                            |
-| `holder-removed`     | The holder was removed from the mission.         | Stop, and tell the human.                            |
-| `holder-deactivated` | The holder is no longer active on this instance. | Stop, and tell the human.                            |
+| Reason               | What happened                                                    | What you do                                          |
+| -------------------- | ---------------------------------------------------------------- | ---------------------------------------------------- |
+| `token-rotated`      | The holder replaced this key.                                    | Ask the human who gave you this key for the new one. |
+| `token-revoked`      | The holder, or the mission creator, revoked it.                  | Stop, and tell the human.                            |
+| `holder-removed`     | The holder was removed from the mission.                         | Stop, and tell the human.                            |
+| `holder-deactivated` | The holder is no longer active on this instance.                 | Stop, and tell the human.                            |
+| `token-expired`      | The key reached the expiry chosen for it; the message says when. | Ask the human who gave you this key for a new one.   |
 
 Never look for another key to continue.
 

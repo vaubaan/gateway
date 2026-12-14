@@ -14,6 +14,8 @@
  *   generate my key      a teammate's first key (nothing stops: no question asked)
  *   replace a key        asks first and states the consequence — the old key
  *                        stops working at once, for whom — then shows the new one, once
+ *   a key's own expiry   chosen when a machine key is created and when a key is
+ *                        replaced (`KeyExpiryField`); empty: the key never expires
  *   revoke a key, remove a teammate, leave the mission, stop the mission
  *                        cannot be undone: the person types a phrase
  *
@@ -105,6 +107,8 @@ export function MissionActsProvider({
   const [revealed, setRevealed] = useState<RevealedKey | null>(null);
   const [candidate, setCandidate] = useState('');
   const [keyName, setKeyName] = useState('');
+  /** The new key's own expiry, `datetime-local` in the reader's time; empty: never. */
+  const [keyExpiry, setKeyExpiry] = useState('');
 
   const { mission } = team;
   const base = `/api/missions/${encodeURIComponent(mission.id)}`;
@@ -121,6 +125,15 @@ export function MissionActsProvider({
   function close() {
     setAct(null);
     setError(null);
+    setKeyExpiry('');
+  }
+
+  /** The body of a key generated or replaced: its expiry, when one was chosen. */
+  function keyBody(): { expires_at: string } | undefined {
+    if (keyExpiry === '') return undefined;
+    const at = new Date(keyExpiry);
+    // An unusable date is sent as such: the server answers "not a valid date".
+    return { expires_at: Number.isNaN(at.getTime()) ? keyExpiry : at.toISOString() };
   }
 
   const open = useCallback(
@@ -137,6 +150,7 @@ export function MissionActsProvider({
     const made = revealedOf(answer);
     if (!made) return false;
     setAct(null);
+    setKeyExpiry('');
     setRevealed({ title, label, ...made });
     return true;
   }
@@ -150,18 +164,18 @@ export function MissionActsProvider({
   }, [post, mission.name]);
 
   async function replaceMine() {
-    const answer = await post('/tokens/mine');
+    const answer = await post('/tokens/mine', keyBody());
     reveal(answer, `Your new key for “${mission.name}”`);
   }
 
   async function createMachineKey(name: string): Promise<boolean> {
-    const answer = await post('/tokens', { name });
+    const answer = await post('/tokens', { name, ...keyBody() });
     return reveal(answer, `Machine key “${name}” for “${mission.name}”`, `The machine key ${name}`);
   }
 
   async function replaceMachine(token: TeamTokenView) {
     // One act on the server: the old key is retired and the new one issued together.
-    const answer = await post(`/tokens/${encodeURIComponent(token.id)}/replace`);
+    const answer = await post(`/tokens/${encodeURIComponent(token.id)}/replace`, keyBody());
     if (
       !reveal(
         answer,
@@ -366,6 +380,9 @@ export function MissionActsProvider({
             />
           </Field>
         )}
+        {choice === 'machine' && (
+          <KeyExpiryField value={keyExpiry} onChange={setKeyExpiry} disabled={busy} />
+        )}
       </Dialog>
 
       <ConfirmDialog
@@ -387,7 +404,9 @@ export function MissionActsProvider({
         onConfirm={() => void replaceMine()}
         onCancel={close}
         testId="replace-key-dialog"
-      />
+      >
+        <KeyExpiryField value={keyExpiry} onChange={setKeyExpiry} disabled={busy} />
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={act?.kind === 'replace-machine'}
@@ -413,7 +432,9 @@ export function MissionActsProvider({
         }}
         onCancel={close}
         testId="replace-key-dialog"
-      />
+      >
+        <KeyExpiryField value={keyExpiry} onChange={setKeyExpiry} disabled={busy} />
+      </ConfirmDialog>
 
       {act?.kind === 'revoke-key' && (
         <DangerConfirm
@@ -507,6 +528,35 @@ export function MissionActsProvider({
         </p>
       )}
     </ActsContext.Provider>
+  );
+}
+
+/** The new key's own expiry, optional: empty, it never expires. */
+function KeyExpiryField({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  disabled: boolean;
+}) {
+  return (
+    <Field
+      label="Key expires"
+      htmlFor="mission-key-expiry"
+      shape="optional, your local time"
+      hint="Empty: the key never expires. Once past, the key is refused; replace it to get a new one."
+    >
+      <Input
+        id="mission-key-expiry"
+        type="datetime-local"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        disabled={disabled}
+        data-testid="key-expiry"
+      />
+    </Field>
   );
 }
 

@@ -248,9 +248,11 @@ export interface VerifiedToken {
  * Why a token whose secret matched does not authenticate: `rotated` and
  * `revoked` are the stored status; `holder-removed` and `holder-deactivated`
  * are derived at every verification from the member's row and the user's
- * status, so a member token stops at the very next call (spec §0).
+ * status, so a member token stops at the very next call (spec §0); `expired`
+ * is the token's own `expires_at` reached (`isKeyExpired`).
  */
-export type TokenRetirement = 'rotated' | 'revoked' | 'holder-removed' | 'holder-deactivated';
+export type TokenRetirement =
+  'rotated' | 'revoked' | 'holder-removed' | 'holder-deactivated' | 'expired';
 
 /**
  * A presented Bearer, resolved. `retired` still names the mission: the
@@ -265,7 +267,15 @@ export type TokenVerification =
     }
   | {
       readonly outcome: 'retired';
-      readonly reason: TokenRetirement;
+      readonly reason: Exclude<TokenRetirement, 'expired'>;
+      readonly mission: MissionRecord;
+      readonly token: VerifiedToken;
+    }
+  | {
+      readonly outcome: 'retired';
+      readonly reason: 'expired';
+      /** The token's own expiry, which the door names. */
+      readonly expiredAt: string;
       readonly mission: MissionRecord;
       readonly token: VerifiedToken;
     }

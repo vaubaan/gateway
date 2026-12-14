@@ -177,13 +177,11 @@ describe('missions repository', () => {
     expect(await store.missions.listForCreator(creator)).toEqual([]);
   });
 
-  it('transitions status and expiry', async () => {
+  it('transitions status', async () => {
     const m = await create();
     const revoked = await store.missions.setStatus(m.id, 'revoked');
     expect(revoked.status).toBe('revoked');
     expect(revoked.closedAt).toBe(t.clock.now().toISOString());
-    const extended = await store.missions.setExpiresAt(m.id, '2027-01-01T00:00:00.000Z');
-    expect(extended.expiresAt).toBe('2027-01-01T00:00:00.000Z');
     await expect(store.missions.setStatus('missing', 'expired')).rejects.toThrow(/not found/);
   });
 

@@ -40,6 +40,8 @@ export async function issueTokenTo(
     readonly createdBy: string;
     /** A named token of the same name this one replaces, in the same transaction. */
     readonly replacing?: string;
+    /** The token's own expiry, chosen by whoever generates it; absent or `null`: never. */
+    readonly expiresAt?: string | null;
   },
 ): Promise<IssuedSecret> {
   for (let attempt = 0; attempt < MAX_MINT_ATTEMPTS; attempt++) {
@@ -54,6 +56,7 @@ export async function issueTokenTo(
       holder: input.holder,
       createdBy: input.createdBy,
       ...(input.replacing === undefined ? {} : { replacing: input.replacing }),
+      expiresAt: input.expiresAt ?? null,
     });
     return {
       secret: minted.secret,

@@ -135,7 +135,6 @@ export interface MissionsRepo {
    * migration 0007 refuses it in the table.
    */
   setStatus(id: string, status: StoredMissionStatus): Promise<MissionRecord>;
-  setExpiresAt(id: string, expiresAt: Iso | null): Promise<MissionRecord>;
   /**
    * Issues a token to one holder. A member's previous active token becomes `rotated`
    * in the same transaction (at most one active token per member of a mission); the

@@ -34,7 +34,6 @@ export interface MissionCore {
   readonly missionLogs: MissionLogPrimitives;
   readonly versions: VersionPrimitives;
   readonly byPerson: (userId: string) => MissionVersionStamp['author'];
-  readonly byGateway: MissionVersionStamp['author'];
   readonly toRecord: (row: MissionRow) => MissionRecord;
   readonly requireMission: (id: string) => MissionRecord;
   /**
@@ -103,7 +102,6 @@ export function createMissionCore(ctx: RepoContext): MissionCore {
   // version when something moved, none otherwise (migration 0039).
   const versions = createVersionPrimitives(ctx);
   const byPerson = (userId: string): MissionVersionStamp['author'] => ({ kind: 'person', userId });
-  const byGateway: MissionVersionStamp['author'] = { kind: 'gateway' };
 
   function toRecord(row: MissionRow): MissionRecord {
     const held = heldOf.all(row.id);
@@ -183,7 +181,6 @@ export function createMissionCore(ctx: RepoContext): MissionCore {
     missionLogs,
     versions,
     byPerson,
-    byGateway,
     toRecord,
     requireMission,
     writeAccounts,

@@ -5,10 +5,16 @@
  *
  *   POST /api/missions/:id/members                  `{ email }` — the creator adds a member
  *   POST /api/missions/:id/members/:userId/remove   the creator removes one (their token is revoked)
- *   POST /api/missions/:id/tokens/mine              the caller generates or rotates their OWN token
- *   POST /api/missions/:id/tokens                   `{ name }` — the creator creates a named token
+ *   POST /api/missions/:id/tokens/mine              `{ expires_at? }` — the caller generates or rotates
+ *                                                   their OWN token
+ *   POST /api/missions/:id/tokens                   `{ name, expires_at? }` — the creator creates a
+ *                                                   named token
  *   POST /api/missions/:id/tokens/:tokenId/revoke   the holder, or the creator, revokes one token
- *   POST /api/missions/:id/tokens/:tokenId/replace  the creator replaces a machine key, in one act
+ *   POST /api/missions/:id/tokens/:tokenId/replace  `{ expires_at? }` — the creator replaces a machine
+ *                                                   key, in one act
+ *
+ * `expires_at` is the new key's own expiry (an ISO instant after now; absent or `null`:
+ * never). A body may be absent where only `expires_at` is optional.
  *   POST /api/missions/:id/leave                    a teammate leaves (their token is revoked)
  *   POST /api/missions/:id/first-call               `{ called_at, first }` — when the reader's own key
  *                                                   was last used (`null`: never) and the first call made
@@ -31,7 +37,7 @@ import {
 } from '../auth';
 import { EXECUTION_DOOR_PATH } from './bootstrap-kit';
 import { buildClaudeDesktopBundle, bundleNameOf } from './claude-desktop-bundle';
-import type { IssuedTokenResult, MissionTeamService } from './team-service';
+import type { IssuedTokenResult, KeyChoices, MissionTeamService } from './team-service';
 
 /** The first call of a mission as the page that waits for it says it (spec §7.4). */
 export interface FirstCall {
@@ -83,19 +89,49 @@ const REFUSALS = {
 
 const NOT_FOUND = { error: 'not-found', message: 'No such mission, teammate or key among yours.' };
 
-/** One string field of a JSON body and nothing else; `null` when the body is not that. */
-async function fieldOf(request: Request, name: string): Promise<string | null> {
-  let raw: unknown;
+/** A JSON body, parsed; `undefined` when absent, `null` when it is not JSON. */
+async function jsonOf(request: Request): Promise<unknown> {
+  const text = await request.text();
+  if (text.trim() === '') return undefined;
   try {
-    raw = await request.json();
+    return JSON.parse(text) as unknown;
   } catch {
     // expected: a body that is not JSON: the caller answers 400
     return null;
   }
+}
+
+/** The body as an object of these fields only; `null` when it is not that. */
+function objectOf(raw: unknown, fields: readonly string[]): Record<string, unknown> | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
-  const { [name]: value, ...extra } = raw as Record<string, unknown>;
-  if (typeof value !== 'string' || Object.keys(extra).length > 0) return null;
-  return value;
+  const body = raw as Record<string, unknown>;
+  return Object.keys(body).every((key) => fields.includes(key)) ? body : null;
+}
+
+/** One string field of a JSON body and nothing else; `null` when the body is not that. */
+async function fieldOf(request: Request, name: string): Promise<string | null> {
+  const value = objectOf(await jsonOf(request), [name])?.[name];
+  return typeof value === 'string' ? value : null;
+}
+
+/**
+ * The choices sent with a key generated or replaced: `{ expires_at? }`, or no body at all.
+ * `null` when the body is not that.
+ */
+async function keyChoicesOf(request: Request): Promise<KeyChoices | null> {
+  const raw = await jsonOf(request);
+  if (raw === undefined) return {};
+  const body = objectOf(raw, ['expires_at']);
+  return body ? { expiresAt: body.expires_at } : null;
+}
+
+const KEY_BODY = {
+  error: 'invalid-body',
+  message: 'The body is { "expires_at"?: string | null }, or nothing.',
+};
+
+function invalidExpiry(problem: string): Response {
+  return json(422, { error: 'invalid-expiry', message: problem });
 }
 
 function inactive(state: string): Response {
@@ -194,19 +230,34 @@ export function createTeamHandlers(deps: TeamHandlerDeps): TeamHandlers {
     async generateToken(request, missionId) {
       const principal = await userOf(request);
       if (principal instanceof Response) return principal;
-      const result = await deps.team.generateToken(principal.user, missionId);
+      const choices = await keyChoicesOf(request);
+      if (choices === null) return json(400, KEY_BODY);
+      const result = await deps.team.generateToken(principal.user, missionId, choices);
       if (result.ok) return revealed(200, result);
-      return result.reason === 'inactive' ? inactive(result.state) : json(404, NOT_FOUND);
+      switch (result.reason) {
+        case 'not-found':
+          return json(404, NOT_FOUND);
+        case 'inactive':
+          return inactive(result.state);
+        case 'invalid-expiry':
+          return invalidExpiry(result.problem);
+      }
     },
 
     async createNamedToken(request, missionId) {
       const principal = await userOf(request);
       if (principal instanceof Response) return principal;
-      const name = await fieldOf(request, 'name');
-      if (name === null) {
-        return json(400, { error: 'invalid-name', message: 'The body is { "name": string }.' });
+      const body = objectOf(await jsonOf(request), ['name', 'expires_at']);
+      const name = body?.name;
+      if (typeof name !== 'string') {
+        return json(400, {
+          error: 'invalid-name',
+          message: 'The body is { "name": string, "expires_at"?: string | null }.',
+        });
       }
-      const result = await deps.team.createNamedToken(principal.user, missionId, name);
+      const result = await deps.team.createNamedToken(principal.user, missionId, name, {
+        expiresAt: body?.expires_at,
+      });
       if (result.ok) return revealed(201, result);
       switch (result.reason) {
         case 'not-found':
@@ -215,6 +266,8 @@ export function createTeamHandlers(deps: TeamHandlerDeps): TeamHandlers {
           return inactive(result.state);
         case 'invalid-name':
           return json(400, { error: 'invalid-name', message: result.problem });
+        case 'invalid-expiry':
+          return invalidExpiry(result.problem);
         case 'name-taken':
           return json(409, {
             error: 'name-taken',
@@ -235,13 +288,17 @@ export function createTeamHandlers(deps: TeamHandlerDeps): TeamHandlers {
     async replaceNamedToken(request, missionId, tokenId) {
       const principal = await userOf(request);
       if (principal instanceof Response) return principal;
-      const result = await deps.team.replaceNamedToken(principal.user, missionId, tokenId);
+      const choices = await keyChoicesOf(request);
+      if (choices === null) return json(400, KEY_BODY);
+      const result = await deps.team.replaceNamedToken(principal.user, missionId, tokenId, choices);
       if (result.ok) return revealed(200, result);
       switch (result.reason) {
         case 'not-found':
           return json(404, NOT_FOUND);
         case 'inactive':
           return inactive(result.state);
+        case 'invalid-expiry':
+          return invalidExpiry(result.problem);
         case 'not-replaceable':
           return json(409, {
             error: 'not-replaceable',

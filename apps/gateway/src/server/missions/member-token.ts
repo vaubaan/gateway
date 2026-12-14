@@ -31,6 +31,8 @@ export interface MemberTokenInput {
   readonly userId: string;
   /** The mission whose key made the call, when the act comes through the `vaubaan` plugin. */
   readonly viaMissionId: string | null;
+  /** The new token's own expiry (`parseKeyExpiry`); absent or `null`: never expires. */
+  readonly expiresAt?: string | null;
 }
 
 /**
@@ -45,7 +47,12 @@ export async function reissueMemberToken(
   const { missionId, userId, viaMissionId } = input;
   const issued = await issueTokenTo(
     { missions: deps.store.missions, mint: deps.mint },
-    { missionId, holder: { kind: 'member', userId }, createdBy: userId },
+    {
+      missionId,
+      holder: { kind: 'member', userId },
+      createdBy: userId,
+      expiresAt: input.expiresAt ?? null,
+    },
   );
   const previous = issued.replaced;
   await deps.store.auditWriter.write({

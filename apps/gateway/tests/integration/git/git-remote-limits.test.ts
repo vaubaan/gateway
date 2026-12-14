@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createGithubAccount, syncGithubBranches } from '../../support/accounts/github';
 import type { AuditCallRecord } from '../../../src/server/store';
 import { line, TEST_PUBLIC_URL, type IssuedMission } from '../../support/execution/testing';
+import { setKeyExpiry } from '../../support/missions/dates';
 import {
   DEVELOPER_TRUST_LEVELS,
   openGitRig,
@@ -105,6 +106,48 @@ describe('keys and missions that stopped', () => {
     expect(old.code).not.toBe(0);
     expect(old.stderr).toMatch(/Authentication failed/);
     ok(await rig.git(dir, ['clone', '-q', rig.remote(), 'b'], rotated.token.secret));
+  });
+
+  /** The git remote's own answer to a ref advertisement asked with `key`. */
+  async function advertise(key: string): Promise<{ status: number; text: string }> {
+    const response = await rig.root.git.handle(
+      new Request(`${rig.remote()}/info/refs?service=git-upload-pack`, {
+        headers: {
+          authorization: `Basic ${Buffer.from(`mission:${key}`).toString('base64')}`,
+        },
+      }),
+    );
+    return { status: response.status, text: await response.text() };
+  }
+
+  it("an expired key is refused with when it expired; the mission's other keys still clone", async () => {
+    const mission = await rig.mission({ trustLevels: DEVELOPER_TRUST_LEVELS });
+    const ci = await rig.root.missions.team.createNamedToken(rig.ada, mission.mission.id, 'CI');
+    if (!ci.ok) throw new Error('named key refused');
+    const at = new Date(Date.now() - 60_000).toISOString();
+    setKeyExpiry(rig.root.store, mission.prefix, at);
+
+    const answer = await advertise(mission.token);
+    expect(answer.status).toBe(401);
+    expect(answer.text).toContain('token-expired');
+    expect(answer.text).toContain(`expired at ${at}`);
+    const dir = rig.workdir();
+    const refused = await rig.git(dir, ['clone', '-q', rig.remote(), 'a'], mission.token);
+    expect(refused.code).not.toBe(0);
+    expect(refused.stderr).toMatch(/Authentication failed/);
+    ok(await rig.git(dir, ['clone', '-q', rig.remote(), 'b'], ci.token.secret));
+  });
+
+  it('a key without an expiry still clones years from now', async () => {
+    const mission = await rig.mission({ trustLevels: DEVELOPER_TRUST_LEVELS });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2046-06-01T00:00:00.000Z'));
+      expect((await advertise(mission.token)).status).toBe(200);
+      ok(await rig.git(rig.workdir(), ['clone', '-q', rig.remote(), 'a'], mission.token));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('an expired mission is refused with its reason', async () => {

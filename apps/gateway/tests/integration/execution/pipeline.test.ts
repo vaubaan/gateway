@@ -16,6 +16,7 @@ import {
 } from '@vaubaan/gateway-core';
 import { UpstreamAuthError } from '@vaubaan/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { backdateMissionEnd } from '../../support/missions/dates';
 
 import { CALL_REJECTED_RPC_CODE } from '../../../src/server/execution';
 import { agePastStaleGrace } from '../../support/store/testing';
@@ -486,7 +487,8 @@ describe('execution door: the call pipeline', () => {
       expect((await callEntries(revoked))[0]?.refusal_code).toBe('mission-inactive');
 
       const expired = await instance.issue({ policy: [line(READ)], name: 'Expired' });
-      await instance.root.store.missions.setExpiresAt(
+      backdateMissionEnd(
+        instance.root.store,
         expired.mission.id,
         new Date(Date.now() - 1000).toISOString(),
       );

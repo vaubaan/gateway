@@ -23,6 +23,7 @@
  *     is unpicked fails closed even for a call whose mission was loaded before the edit.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { backdateMissionEnd } from '../../support/missions/dates';
 
 import { budgetMissionOf } from '../../../src/server/budget';
 import { executionInstance, line, type ExecutionInstance } from '../../support/execution/testing';
@@ -303,10 +304,7 @@ describe('editing a mission after issuance', () => {
     expect(await service().editView(rig.seeded.bob, mission.id)).toBeNull();
 
     // Expired: edited, and an end moved into the future brings it back.
-    await rig.root.store.missions.setExpiresAt(
-      mission.id,
-      new Date(Date.now() - 1000).toISOString(),
-    );
+    backdateMissionEnd(rig.root.store, mission.id, new Date(Date.now() - 1000).toISOString());
     await rig.root.store.missions.setStatus(mission.id, 'expired');
     const later = new Date(Date.now() + 86_400_000).toISOString();
     const revive = await edited((draft) => ({ ...draft, expires_at: later }));

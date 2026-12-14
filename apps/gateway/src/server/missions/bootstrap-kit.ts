@@ -196,6 +196,8 @@ export const TOKEN_STOPPED_GUIDANCE: Readonly<Record<AuthFailureReason, string>>
     'the holder of this key was removed from the mission. Stop, and tell the human.',
   'holder-deactivated':
     'the holder of this key is no longer active on this gateway. Stop, and tell the human.',
+  'token-expired':
+    'this key reached the expiry chosen for it (the message says when). Ask the human who gave you this key for a new one; do not look for another key.',
 };
 
 function shellQuote(value: string): string {
