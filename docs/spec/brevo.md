@@ -135,6 +135,11 @@ sending a template (a send takes no template id); deleting a template; sending d
 management; contact import and export; deleting contacts, lists or campaigns; Brevo's MCP server (a
 key of its own, full access).
 
+**Coupons and e-commerce** are out of scope too: coupon collections and their codes, products,
+categories and orders. No tool reaches them and no permission names them; a code an email carries
+is the template's text, written under `brevo.template-write` like any other content. Widening the
+plugin to them is a later decision.
+
 ## 10. Open points
 
 - **Preset budgets are provisional**, as for every service.
