@@ -132,7 +132,7 @@ anchors: apps/gateway/src/server/store/mission-reach.ts, apps/gateway/src/server
 
 status: deprecated
 requires: mission, account, rule
-anchors: apps/gateway/src/server/store/repositories/missions/edit.ts, apps/gateway/src/server/missions/store-refusals.ts, apps/gateway/src/server/missions/mission-edits.ts, apps/gateway/src/lib/missions/versions.ts, apps/gateway/tests/integration/missions/edit-broken-state.test.ts, apps/gateway/src/app/(app)/missions/new/form-state.test.ts
+anchors: apps/gateway/src/server/store/repositories/missions/edit.ts, apps/gateway/src/server/missions/store-refusals.ts, apps/gateway/src/server/missions/mission-edits.ts, apps/gateway/src/lib/missions/versions.ts, apps/gateway/src/app/(app)/missions/new/form-state.test.ts
 
 ## Keep my missions working through the change
 

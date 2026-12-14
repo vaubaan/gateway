@@ -76,7 +76,10 @@ tools. Resource: one environment of a Railway project (`environments.ts`), ref `
   a refresh. The instance's own project (`VAUBAAN_SELF_RESOURCES=railway:<projectId>`) covers each
   of its environments (`isSelfResource` reads the top ref). An account connected under the
   project grant lists environments at its next discovery; its project items go stale, and the
-  labels migration writes each project rule with its environment form (`P:*`, `p/*`).
+  labels migration writes each project rule with its environment form (`P:*`, `p/*`). Rules
+  sort environments by the `environment` field (`paths.ruleFields`, read from
+  `metadata.environment`: `production`, `staging`, any name Railway gives); the preset
+  `production-apart` puts `environment` = `production` in "prod", then `name *` in "dev".
 - The created-project hook trusts an undocumented answer: exactly one object whose `id` passes the
   grammar and whose `name` is the one asked; otherwise the project waits for discovery. One created
   by `railway-agent` always waits for a refresh.

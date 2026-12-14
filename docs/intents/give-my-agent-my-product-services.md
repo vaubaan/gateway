@@ -303,9 +303,10 @@ on 2026-12-13 with the labels model (ADR
 
 ### Put a Railway project's production in its own label
 
-status: proposed
+status: implemented
 requires: account, resource, label, rule
 relieves: a-mission-on-production-i-know-nothing-about
+anchors: plugins/railway/src/environments.ts, plugins/railway/src/paths.ts, plugins/railway/src/classify.ts, plugins/railway/src/execute.ts, apps/gateway/src/server/migrate-labels/rules-of-labels.ts, plugins/railway/tests/unit/classify.test.ts, apps/gateway/tests/integration/execution/railway-environments.test.ts, apps/gateway/tests/integration/store/migrate-labels-later-forms.test.ts
 acceptance:
 
 - A Railway account's resources are the environments of its projects, not the projects: a project with production and staging shows two resources.
@@ -318,9 +319,10 @@ acceptance:
 
 ### Sort my Outlook calendars into labels
 
-status: proposed
+status: implemented
 requires: account, resource, label, rule
 relieves: a-token-that-can-do-anything
+anchors: plugins/outlook/src/paths.ts, plugins/outlook/src/classify.ts, plugins/outlook/src/execute.ts, apps/gateway/src/server/migrate-labels/rules-of-labels.ts, plugins/outlook/tests/unit/classify.test.ts, plugins/outlook/tests/unit/execute-calendar.test.ts, apps/gateway/tests/integration/store/migrate-labels-later-forms.test.ts
 acceptance:
 
 - An Outlook account's resources are its mailbox and its calendars; each calendar is listed at connect and caught by the rules like a Google calendar.
@@ -329,6 +331,19 @@ acceptance:
 - An account connected before calendars were resources lists them at its next discovery; its mailbox stays where it was.
 - A mission moved by the labels migration keeps its calendar calls: the label the mailbox lands in also catches the account's calendars (`level calendar`), so a call on `default` passes on the default calendar after the discovery; the owner may split them out.
 - A call on `default` before any calendar is discovered names none and is decided on "account"; with calendars discovered, it is decided on the default calendar's label, and refused when the mission does not hold it.
+
+### Sort GitHub branches by their protection
+
+status: proposed
+requires: account, resource, label, rule
+relieves: a-mission-on-production-i-know-nothing-about
+acceptance:
+
+- Discovery records each GitHub branch's protection as a rule field, `protection` = `protected` or `unprotected`, read again at every discovery; the old `protected` mark (a yes/no only the SDK 3 suggestions read) does not come back.
+- The rule editor offers `protection` beside the name, and a rule `protection` = `protected` → prod catches every branch GitHub protects today, `main` included, whatever its name.
+- The plugin offers a preset "protected branches in prod, the rest in dev"; its labels start closed, and nothing is written until the owner picks it.
+- A branch GitHub starts or stops protecting changes label at the next discovery, with nothing done by hand; a branch made since the last discovery is placed by the rules that read its name only, until discovery reads its protection.
+- Rules written before, by the labels migration or by hand, keep catching what they caught: none names `protection` until an owner writes it.
 
 ## Let my agent work on my TikTok
 

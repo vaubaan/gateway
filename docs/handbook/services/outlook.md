@@ -28,11 +28,11 @@ labels, the calendar Google Calendar's. Rules common to every plugin:
 
 ## 1. Data model
 
-| Plane      | Root                      | Below                                                                                                   |
-| ---------- | ------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `mail`     | `mailbox[<ref>]`          | `folder`, `message` → `attachment`, `draft`; markers `from-zone`, `to-zone`, `send-zone`, `bulk-marker` |
-| `calendar` | `calendar[default\|<id>]` | `event` → `delete`, `response`, `notify`; marker `guests`                                               |
-| `calendar` | `free-busy`               | —                                                                                                       |
+| Plane      | Root                | Below                                                                                                   |
+| ---------- | ------------------- | ------------------------------------------------------------------------------------------------------- |
+| `mail`     | `mailbox[<ref>]`    | `folder`, `message` → `attachment`, `draft`; markers `from-zone`, `to-zone`, `send-zone`, `bulk-marker` |
+| `calendar` | `calendar[<id>\|*]` | `event` → `delete`, `response`, `notify`; marker `guests`                                               |
+| `calendar` | `free-busy`         | —                                                                                                       |
 
 Every mail slice names the mission resource. Each calendar is a resource (`/me/calendars` at
 discovery, ref its Graph id, `metadata.default` on the default one), sorted by the owner's rules

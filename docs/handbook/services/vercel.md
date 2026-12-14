@@ -118,6 +118,8 @@ environment is a slice segment read as a service label, not a label of the proje
 
 ## Traps
 
+- **`search_vercel_documentation` is in the built-in label "open"** (`noAccountDataTools`): its answer holds no data
+  of the account, so a mission reaches it by picking "open", decided there whatever it names.
 - Vercel's MCP server changes its tools without notice (2026-11-20: `get_deployment_build_logs`
   "Tool not found", `get_project` wanting `idOrName`, every answer wrapped in `{ "result": … }`,
   which the project redaction replaced whole). The frozen list is not refreshed by CI: refreshing

@@ -55,6 +55,8 @@ carries the vector it had on production. Rules common to every plugin:
 
 ## Traps
 
+- **`list_regions` is in the built-in label "open"** (`noAccountDataTools`): its answer holds no data
+  of the account, so a mission reaches it by picking "open", decided there whatever it names.
 - `GET …/secrets?show_secrets=true` returns values (unlike `fly secrets list`).
 - `POST …/lease` answers `{ status, data: { nonce, expires_at, owner, version } }`: the nonce is
   under `data` (fly-go's `MachineLease`), never at the top.

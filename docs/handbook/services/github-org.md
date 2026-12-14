@@ -50,8 +50,8 @@ A mission ticks names or the owner's labels (`pattern: { on: 'name' }`, `DEPLOY_
 A name made since the last discovery is checked by the host (`later-items.ts`): held when a label
 the mission holds now and later matches it, `resource-not-in-mission` otherwise. A listing names
 the store and no item (`actions[secrets].secret.R`): it passes when the mission holds an item of
-that store now. Suggested label `org-wide` on secrets, given by hand to those discovery marks
-`wide` (visibility `all` or `private`).
+that store now. A secret's `visibility` (`all`, `private`, `selected`) stays in its metadata;
+the suggested label `org-wide` and its `wide` mark went with SDK 4.0.
 
 ## Tool → slice → risk
 

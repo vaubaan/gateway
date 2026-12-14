@@ -49,6 +49,8 @@ One resource per board; no service label. Rules common to every plugin:
 
 ## Traps
 
+- **`canvas_load_format_skill` is in the built-in label "open"** (`noAccountDataTools`): its answer holds no data
+  of the account, so a mission reaches it by picking "open", decided there whatever it names.
 - Why not REST: every REST token belongs to a Miro app, and in an approved-apps-only Enterprise org
   it came back with `"scopes": []`. The MCP server accepts dynamic client registration.
 - A board summary has no id, only its `miro_url`: `boardsIn` reads board URLs and rejects item links

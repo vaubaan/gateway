@@ -11,7 +11,7 @@ export const EXAMPLE_SECRET: Resource = {
   service: SERVICE_ID,
   ref: 'secrets:DEPLOY_KEY',
   displayName: 'DEPLOY_KEY',
-  metadata: { kind: 'secret', visibility: 'selected', wide: false },
+  metadata: { kind: 'secret', visibility: 'selected' },
 };
 export const EXAMPLE_VARIABLE: Resource = {
   service: SERVICE_ID,
