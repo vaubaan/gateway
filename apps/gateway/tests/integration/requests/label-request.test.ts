@@ -29,6 +29,7 @@ import {
   type IssuedMission,
   type RpcBody,
 } from '../../support/execution/testing';
+import { keyRotation } from '../../support/store/key-rotation';
 import { sortAccount } from '../../support/store/labels';
 import type { UserRecord } from '../../../src/server/store/types';
 
@@ -377,5 +378,44 @@ describe('one more label: never the instance’s own resources (edge 3)', () => 
     expect(refused.error?.data?.label).toBeUndefined();
     expect(String(refused.error?.data?.hint)).toContain('hosts this gateway itself');
     expect(rig.depot.calls.length).toBe(before);
+  });
+});
+
+describe('one more label across a master-key rotation', () => {
+  it('re-seals the refused call on the refusal and on the request: the validator reads it, the replay runs', async () => {
+    const rotation = await keyRotation();
+    const rig = await executionInstance({ deps: rotation.deps });
+    try {
+      sortAccount(rig.root.store, rig.account.id, {
+        labels: {
+          staging: { when: ['identifier app-staging'], rights: reads },
+          scratch: { when: ['identifier scratch'], rights: reads },
+        },
+      });
+      const mission = await issued(rig, rig.ada, ['staging']);
+      const refused = await rig.call(mission, READ_TOOL, ON_SCRATCH);
+      expect(refused.error?.data?.code).toBe('resource-not-in-mission');
+      // Sealed on the refusal under the old key, opened under the new one alone.
+      await rotation.rotate(rig.root.store);
+      const reply = answer(
+        await rig.call(mission, ASK, {
+          refusal_id: String(refused.error?.data?.refusal_id),
+          reason: 'The notes in scratch say which items to read.',
+        }),
+      );
+      const requestId = String(reply.request_id);
+      // Sealed on the request, rotated again before the validator reads it.
+      await rotation.rotate(rig.root.store);
+      expect(await rig.root.requests.service.view(rig.ada, requestId)).toMatchObject({
+        outcome: 'ok',
+        view: { kind: 'label', call: { arguments: ON_SCRATCH, arguments_erased: false } },
+      });
+      expect(
+        await rig.root.requests.service.decide(rig.ada, requestId, { resolution: 'grant' }),
+      ).toMatchObject({ ok: true, request: { state: 'granted' } });
+      expect((await rig.call(mission, READ_TOOL, ON_SCRATCH)).error).toBeUndefined();
+    } finally {
+      await rig.close();
+    }
   });
 });
