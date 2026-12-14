@@ -191,17 +191,24 @@ export class MissionEdits {
     }
     const snapshot = await this.snapshotOf(mission);
     const draft = draftOfSnapshot(snapshot);
+    const context = await this.host.issuanceContext(creator);
+    // The labels the account offers now: a pick it no longer offers ("account" on an account
+    // of one resource, picked before) goes with the yes rather than refusing it.
+    const offered = new Set(
+      context.find((c) => c.id === accountId)?.labels.map((l) => l.name) ?? [],
+    );
     const held = draft.accounts.some((c) => c.account_id === accountId);
     const accounts = held
       ? draft.accounts.map((c) =>
-          c.account_id === accountId ? { ...c, labels: [...(c.labels ?? []), label.name] } : c,
+          c.account_id === accountId
+            ? { ...c, labels: [...(c.labels ?? []).filter((n) => offered.has(n)), label.name] }
+            : c,
         )
       : [...draft.accounts, { account_id: accountId, labels: [label.name] }];
-    const judgement = judgeEdit(
-      { accounts: await this.host.issuanceContext(creator), now: this.deps.clock.now() },
-      snapshot,
-      { ...draft, accounts },
-    );
+    const judgement = judgeEdit({ accounts: context, now: this.deps.clock.now() }, snapshot, {
+      ...draft,
+      accounts,
+    });
     if (!judgement.ok) {
       const message = judgement.issues.map((issue) => issue.message).join(' ');
       return { ok: false, code: 'edit-refused', message };

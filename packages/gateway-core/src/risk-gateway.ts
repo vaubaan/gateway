@@ -206,6 +206,7 @@ export type HoldingCandidates<S> =
   | { readonly kind: 'uncovered'; readonly label: string | null }
   /** A slice names no resource, on an account sorted by labels whose "account" label the mission does not pick. */
   | { readonly kind: 'account-not-picked' }
+  | { readonly kind: 'single-not-held' }
   /** A slice of a tool touching no account data names no resource, and the mission holds no "open". */
   | { readonly kind: 'open-not-held' };
 
@@ -229,7 +230,9 @@ export type HoldingCandidates<S> =
  *     `account-not-picked` when the mission does not pick it; a slice of a tool the plugin
  *     marks as touching no account data (`openTool`) goes to the label "open" instead, never
  *     to "account": a marked tool's slice naming a resource is covered by that resource's
- *     holding like any other;
+ *     holding like any other; on an account of one resource (`singleRef`), a slice naming
+ *     no resource goes to the holdings reaching that resource, never to "account", and is
+ *     `single-not-held` when none does;
  *   - a slice whose path names a label while the mission holds labels read on the path,
  *     and that no holding covers, is not covered: the call reaches a label the mission
  *     does not hold (`uncovered`).
@@ -249,6 +252,8 @@ export function candidateHoldings<
   sortedByLabels = false,
   /** The call's tool is one its plugin marks as touching no account data. */
   openTool = false,
+  /** The ref of the account's one resource (`MissionAccount.single_resource`). */
+  singleRef?: string,
 ): HoldingCandidates<S> {
   const allRefs = new Set(holdings.flatMap((h) => h.refs));
   const holdsPathLabels = holdings.some((h) => h.path_label !== null);
@@ -267,6 +272,13 @@ export function candidateHoldings<
     const pathNamesLabel = onPath !== undefined && onPath !== null;
     if (holdsPathLabels && pathNamesLabel) {
       return { kind: 'uncovered', label: typeof onPath === 'string' ? onPath : null };
+    }
+    if (sortedByLabels && !openTool && singleRef !== undefined) {
+      // One resource on the account: naming none names it, and "account" is never asked.
+      const onIt = holdings.filter((h) => h.refs.includes(singleRef));
+      if (onIt.length === 0) return { kind: 'single-not-held' };
+      for (const h of onIt) chosen.add(h);
+      continue;
     }
     if (sortedByLabels) {
       const builtin = holdings.filter((h) => (openTool ? h.open : h.account_wide) === true);
@@ -356,6 +368,8 @@ export function evaluateCallForHoldings(input: {
   envResolver?: EnvResolver | typeof UNQUALIFIED;
   /** The account is sorted by labels (`MissionAccount.sorted_by_labels`). */
   sortedByLabels?: boolean;
+  /** The account's one resource (`MissionAccount.single_resource`). */
+  singleResource?: string;
 }): CallVerdict {
   const { tool, args, resources, holdings, adapter, catalog } = input;
   if (!catalog) return { kind: 'no-catalog', service: 'unknown' };
@@ -370,6 +384,7 @@ export function evaluateCallForHoldings(input: {
     adapter.paths,
     input.sortedByLabels === true,
     adapter.noAccountDataTools?.includes(tool) === true,
+    input.singleResource,
   );
   if (placement.kind === 'account-not-picked') {
     return {
@@ -379,6 +394,18 @@ export function evaluateCallForHoldings(input: {
       risks_touched: [],
       executed_slices: slices,
       hint: 'This call acts on the account as a whole (it names no single resource), which only the label "account" allows, and this mission does not hold it: ask for it.',
+      holding_ids: [],
+      accepted_risks: [],
+    };
+  }
+  if (placement.kind === 'single-not-held') {
+    return {
+      kind: 'deny',
+      code: 'risk-not-accepted',
+      missing_risks: [],
+      risks_touched: [],
+      executed_slices: slices,
+      hint: "This call acts on the account's one resource, and this mission holds no label of it: ask for it.",
       holding_ids: [],
       accepted_risks: [],
     };

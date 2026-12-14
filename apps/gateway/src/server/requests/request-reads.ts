@@ -40,6 +40,8 @@ import { effectiveState } from './state';
 import { requestUrl } from './url';
 import { requestActionsOf, riskLabelOf } from './catalog-words';
 import { accountsAskedOf } from './account-asks';
+import { singleResourceOf } from '../accounts/label-placement';
+import { isSelfResource } from '../config';
 import {
   ACCOUNT_NOTE,
   LABEL_NOTE,
@@ -228,17 +230,29 @@ export class RequestReads {
           reason: details?.reason ?? '',
           service: summary.service ?? { id: '', name: '' },
           // What a validator picks from: the user's labels and "account", never "open"; "no
-          // label" is not a label, and the instance's own resources are in none.
-          accounts: accounts
-            .filter((a) => decided === null || a.id === decided)
-            .map((a) => ({
-              id: a.id,
-              name: a.displayName,
-              labels: this.deps.store.accountSorting
-                .sortingOf(a.id)
-                .labels.filter((l) => l.builtin !== 'open')
-                .map((l) => ({ id: l.id, name: l.name })),
-            })),
+          // label" is not a label, and the instance's own resources are in none. On an account
+          // of one resource, "account" is not offered either.
+          accounts: await Promise.all(
+            accounts
+              .filter((a) => decided === null || a.id === decided)
+              .map(async (a) => {
+                const single = singleResourceOf(
+                  this.deps.registry.get(a.service)?.plugin.paths,
+                  await this.deps.store.accounts.listResources(a.id),
+                  (r) => isSelfResource(this.deps.selfResources ?? [], a.service, r.ref),
+                );
+                return {
+                  id: a.id,
+                  name: a.displayName,
+                  labels: this.deps.store.accountSorting
+                    .sortingOf(a.id)
+                    .labels.filter(
+                      (l) => l.builtin !== 'open' && !(single !== null && l.builtin === 'account'),
+                    )
+                    .map((l) => ({ id: l.id, name: l.name })),
+                };
+              }),
+          ),
           note: ACCOUNT_NOTE,
         },
       };

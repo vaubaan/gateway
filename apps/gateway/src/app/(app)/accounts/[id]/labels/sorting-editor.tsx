@@ -373,7 +373,9 @@ export function SortingEditor({
             {SORTING_WORDS.addLabel}
           </Button>
         </div>
-        <p className={styles.quiet}>{SORTING_WORDS.builtinAccount}</p>
+        {view.single_resource ? null : (
+          <p className={styles.quiet}>{SORTING_WORDS.builtinAccount}</p>
+        )}
         <p className={styles.quiet}>{SORTING_WORDS.builtinOpen}</p>
       </section>
 
@@ -383,7 +385,8 @@ export function SortingEditor({
         </h2>
         <p className={styles.quiet}>{SORTING_WORDS.rightsLede}</p>
         {[
-          { key: '*account', word: 'account' },
+          // One resource: a call naming nothing is a call on it, and "account" is not shown.
+          ...(view.single_resource ? [] : [{ key: '*account', word: 'account' }]),
           ...draft.labels.map((l) => ({ key: l.key, word: l.name.trim() || '…' })),
           { key: '*open', word: 'open' },
         ].map(({ key, word }) => (

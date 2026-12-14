@@ -70,6 +70,9 @@ export function createRiskStage(deps: { readonly registry: PluginRegistry }): Ri
         adapter: registered.plugin,
         catalog: registered.catalog,
         ...(target.account.sorted_by_labels === true ? { sortedByLabels: true } : {}),
+        ...(target.account.single_resource !== undefined
+          ? { singleResource: target.account.single_resource }
+          : {}),
       });
     },
   };

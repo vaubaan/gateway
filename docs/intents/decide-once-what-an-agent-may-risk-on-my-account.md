@@ -34,6 +34,9 @@ acceptance:
 - In a browser, an owner edits the condition of a rule a mission's label depends on, reads the preview naming the branch that moves in, saves, and the mission's agent reaches that branch on its next call; renaming the label keeps the mission's pick.
 - On a GitHub account, one repository, the labels sort its branches; a pull request from `feat/x` into `main` needs the rights of "account" and of the labels of both branches.
 - On an account with a single resource (a Gmail mailbox), a call naming nothing goes to that resource's label, and "account" is not shown.
+- On such an account, "account" is absent from the rules page, the mission form and a request's label choices, and a draft picking it is refused as an unknown label.
+- The instance's own resource never counts as that single resource: a call naming nothing on an account whose one resource hosts the instance goes to "account", as on any account.
+- An account whose service declares a single resource but that holds a second one follows the general rule (a call naming nothing goes to "account", which is shown again); opening its pages writes nothing.
 - A resource no rule reaches is shown in "no label", and every call on it is refused, reads included.
 - A freshly connected account shows every resource in "no label" and allows no call until a label exists.
 - Creating a resource, the lists that span several labels and, on GitHub, the repository-wide tools (pull requests, issues, CI, releases) are in the built-in "account" label, closed until an owner opens it.

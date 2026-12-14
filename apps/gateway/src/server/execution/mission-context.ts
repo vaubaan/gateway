@@ -54,6 +54,7 @@ import {
 } from '../accounts/mapping';
 import type { LostPart } from '../authority';
 import type { Store } from '../store';
+import { singleResourceOf } from '../accounts/label-placement';
 import { labelHoldingsOf } from './label-holdings';
 import type {
   AccountLabelRecord,
@@ -169,6 +170,7 @@ export async function loadMissionContext(
       hosts_instance: discovered.some((r) => isSelfResource(selfResources, account.service, r.ref)),
       holds_labels: true,
       sorted_by_labels: true,
+      ...singleOf(singleResourceOf(pathsOf(account.service), discovered, isSelf)),
       // A revoked account is lost whatever the grounds said: its status is final.
       ...(loss === 'access-withdrawn'
         ? { lost: 'access-withdrawn' as const }
@@ -203,4 +205,9 @@ export async function loadMissionContext(
 /** The levels whose labels qualify permissions, by the plugin's declaration; none without one. */
 function qualifyingLevelsOf(paths: PathsDeclaration | null): readonly string[] {
   return paths ? qualifyingLevels(paths) : [];
+}
+
+/** The `single_resource` field of a mission account: the ref of its one resource, if any. */
+function singleOf(one: AccountResourceRecord | null): { single_resource?: string } {
+  return one === null ? {} : { single_resource: one.ref };
 }

@@ -85,7 +85,8 @@ export interface DepotPlugin {
  * must be one of them — except for `create_space`, an account-level write that
  * creates one (declared in `resourceCreatingTools`).
  */
-export function depotPlugin(): DepotPlugin {
+/** `singleResource`: the plugin declares an account of one space (`paths.singleResource`). */
+export function depotPlugin(options: { readonly singleResource?: boolean } = {}): DepotPlugin {
   const calls: DepotPlugin['calls'] = [];
   let scripted: DepotExecute | null = null;
   let scriptedRefresh: (() => Promise<CredentialSecret>) | null = null;
@@ -119,6 +120,7 @@ export function depotPlugin(): DepotPlugin {
     paths: {
       levels: [{ entity: 'space', word: { one: 'space', other: 'spaces' } }],
       grant: ['space'],
+      ...(options.singleResource === true ? { singleResource: true } : {}),
       // The words the qualified risk names: labels of the service, given at discovery.
       serviceLabels: ['staging', 'prod'].map((name) => ({
         name,
@@ -440,12 +442,16 @@ export interface ExecutionInstanceOptions {
   readonly spaces?: readonly SeedSpace[];
   readonly env?: Record<string, string | undefined>;
   readonly deps?: RootDeps;
+  /** The Depot plugin declares an account of one space (`paths.singleResource`). */
+  readonly singleResource?: boolean;
 }
 
 export async function executionInstance(
   options: ExecutionInstanceOptions = {},
 ): Promise<ExecutionInstance> {
-  const depot = depotPlugin();
+  const depot = depotPlugin({
+    ...(options.singleResource === true ? { singleResource: true } : {}),
+  });
   const root = await buildRoot({
     loadConfig: () =>
       loadInstanceConfig({

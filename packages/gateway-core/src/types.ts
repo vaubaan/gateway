@@ -128,6 +128,10 @@ export type MissionAccount = Pick<Account, 'id' | 'service' | 'display_name' | '
    *  holdings are the labels it picks: a slice naming no resource goes to the label
    *  "account" alone, refused when the mission does not pick it. Absent: false. */
   readonly sorted_by_labels?: boolean;
+  /** The ref of the account's one resource when its plugin declares it single and it holds
+   *  exactly one, not the instance's own (`paths.singleResource`): a slice naming no
+   *  resource goes to that resource's labels, never to "account". Absent: the general rule. */
+  readonly single_resource?: string;
 };
 
 /** One resource a mission may touch, hydrated from its selection (spec §0

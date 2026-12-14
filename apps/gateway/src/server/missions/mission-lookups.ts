@@ -20,7 +20,7 @@ import {
 } from '../budget';
 import { isSelfResource } from '../config';
 import { accountSummaryOf, lastDiscoveryAt } from '../accounts/mapping';
-import { resourcesByLabel } from '../accounts/label-placement';
+import { resourcesByLabel, singleResourceOf } from '../accounts/label-placement';
 import { membershipOf, type Membership } from '../store/membership';
 import type { SortingLabelRecord } from '../store/repositories/account-sorting';
 import type {
@@ -136,32 +136,33 @@ export class MissionLookups {
     resources: readonly AccountResourceRecord[],
   ): IssuanceLabel[] {
     const sorting = this.deps.store.accountSorting.sortingOf(account.id);
-    const placed = resourcesByLabel(
-      this.deps.registry.get(account.service)?.plugin.paths ?? null,
-      sorting,
-      resources,
-      (r) => this.isSelf(account.service, r),
-    );
+    const paths = this.deps.registry.get(account.service)?.plugin.paths ?? null;
+    const isSelf = (r: AccountResourceRecord) => this.isSelf(account.service, r);
+    const placed = resourcesByLabel(paths, sorting, resources, isSelf);
     // Every label, "open" included: a mission picks it like the others, ticked by default.
-    return sorting.labels.map((label) => ({
-      id: label.id,
-      name: label.name,
-      word: sortingLabelWord(label),
-      builtin: label.builtin,
-      resources: (placed.get(label.id) ?? []).map((r) => toIssuanceResource(r, false)),
-      ...this.withActions(
-        account,
-        sorting.rights
-          .filter((right) => right.labelId === label.id)
-          .map((right): LabelRight => ({
-            risk_id: right.riskId,
-            gate: right.gate,
-            quota: right.quota,
-            period_seconds: right.periodSeconds,
-            rate_limit: { max: right.rateLimit, window_seconds: right.rateWindowSeconds },
-          })),
-      ),
-    }));
+    // On an account of one resource, "account" is not offered: a draft picking it is refused.
+    const single = singleResourceOf(paths, resources, isSelf) !== null;
+    return sorting.labels
+      .filter((label) => !(single && label.builtin === 'account'))
+      .map((label) => ({
+        id: label.id,
+        name: label.name,
+        word: sortingLabelWord(label),
+        builtin: label.builtin,
+        resources: (placed.get(label.id) ?? []).map((r) => toIssuanceResource(r, false)),
+        ...this.withActions(
+          account,
+          sorting.rights
+            .filter((right) => right.labelId === label.id)
+            .map((right): LabelRight => ({
+              risk_id: right.riskId,
+              gate: right.gate,
+              quota: right.quota,
+              period_seconds: right.periodSeconds,
+              rate_limit: { max: right.rateLimit, window_seconds: right.rateWindowSeconds },
+            })),
+        ),
+      }));
   }
 
   /**

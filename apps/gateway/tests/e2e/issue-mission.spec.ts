@@ -57,12 +57,18 @@ async function accountIdOf(page: Page, name: string): Promise<string> {
   return /\/accounts\/([^/?#]+)/.exec(new URL(page.url()).pathname)?.[1] ?? '';
 }
 
-/** The owner sorts Acme Supabase by environment: `staging` and `prod`, each with its rights. */
+/**
+ * The owner sorts Acme Supabase by its projects' names, `*-staging` and `*-prod`, each with its
+ * rights: Supabase declares no environment field (`type` only), so a rule names the project.
+ */
 async function sortSupabase(page: Page, request: APIRequestContext): Promise<void> {
   await setAccountLabels(request, await accountIdOf(page, 'Acme Supabase'), {
     labels: {
-      staging: { when: ['env staging'], levels: { query: 'trusting', 'change-data': 'careful' } },
-      prod: { when: ['env prod'], levels: { query: 'careful', 'change-data': 'careful' } },
+      staging: {
+        when: ['name *-staging'],
+        levels: { query: 'trusting', 'change-data': 'careful' },
+      },
+      prod: { when: ['name *-prod'], levels: { query: 'careful', 'change-data': 'careful' } },
     },
   });
 }
@@ -166,7 +172,11 @@ test('create a mission card by card on one page, then replace its key and stop i
   await snap(page, 'creation-cards');
 
   await page.getByLabel('Ends', { exact: true }).selectOption({ index: 3 });
-  await expect(page.getByTestId('summary')).toHaveText('3 accounts · 6 labels');
+  // GitHub: code, account, open; Supabase: staging, prod; Vercel: projects, account, open.
+  // "open" is ticked by default like every label (ADR amendment 2026-12-14).
+  await expect(labelTick(page, github, 'open')).toBeChecked();
+  await expect(labelTick(page, supabase, 'open')).not.toBeChecked();
+  await expect(page.getByTestId('summary')).toHaveText('3 accounts · 8 labels');
   await expect(create).toBeEnabled();
   await expect(create).toBeInViewport();
 
@@ -178,7 +188,7 @@ test('create a mission card by card on one page, then replace its key and stop i
   ).toBeVisible();
   await expect(page.getByTestId('created')).toContainText('Shown once.');
   await expect(page.getByTestId('created')).toContainText(
-    'Created just now · 6 labels on GitHub, Supabase, Vercel',
+    'Created just now · 8 labels on GitHub, Supabase, Vercel',
   );
   await expect(page.getByTestId('kit-mcp')).toContainText('"url": "https://gateway.e2e.test/mcp"');
   await expect(page.getByTestId('kit-mcp')).toContainText('Bearer ${VAUBAAN_MISSION_TOKEN}');

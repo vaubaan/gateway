@@ -72,7 +72,7 @@ import type { AccountRecord } from '../store/types';
 import type { Actor } from './service';
 import type { AuditWriter } from '@vaubaan/gateway-core';
 import { toIso, type Clock } from '../store/clock';
-import { fieldsOfResource } from './label-placement';
+import { fieldsOfResource, singleResourceOf } from './label-placement';
 
 export interface SortingServiceDeps {
   readonly store: Pick<Store, 'accounts' | 'accountSorting' | 'labels'>;
@@ -167,6 +167,9 @@ export interface SortingView {
   readonly catalog: SortingCatalogView;
   /** The plugin's common ways to sort the account (`paths.presets`): rules and labels only. */
   readonly presets: readonly SortingPresetView[];
+  /** The account holds one resource its plugin declares single (`singleResourceOf`): a call
+   *  naming nothing goes to that resource's label, and "account" is not shown. */
+  readonly single_resource: boolean;
 }
 
 /** A preset as the page offers it: its rules as an edit writes them, label names created. */
@@ -232,6 +235,10 @@ export class AccountSortingService {
     const pickers = this.missionsByLabel(sorting.labels.map((l) => l.id));
     const paths = this.pathsOf(account);
     const registered = this.deps.registry.get(account.service);
+    const single =
+      singleResourceOf(paths, await this.deps.store.accounts.listResources(account.id), (r) =>
+        isSelfResource(this.deps.selfResources, account.service, r.ref),
+      ) !== null;
     return {
       ok: true,
       value: {
@@ -243,13 +250,16 @@ export class AccountSortingService {
           resource_noun: resourceNounOf(registered?.plugin ?? null),
         },
         revision: this.deps.store.accountSorting.revisionOf(account.id),
-        labels: sorting.labels.map((label) => ({
-          id: label.id,
-          name: label.name,
-          builtin: label.builtin,
-          resources: preview.placements.filter((p) => p.after === label.id).length,
-          missions: pickers.get(label.id) ?? [],
-        })),
+        // "account" is not shown on an account of one resource; its rights are kept as they are.
+        labels: sorting.labels
+          .filter((l) => !(single && l.builtin === 'account'))
+          .map((label) => ({
+            id: label.id,
+            name: label.name,
+            builtin: label.builtin,
+            resources: preview.placements.filter((p) => p.after === label.id).length,
+            missions: pickers.get(label.id) ?? [],
+          })),
         rules: sorting.rules.map((rule, index) => ({
           label: rule.labelId === null ? null : (nameOf.get(rule.labelId) ?? null),
           operator: rule.operator,
@@ -268,6 +278,7 @@ export class AccountSortingService {
         rights: namedRights(sorting),
         catalog: this.catalogOf(account),
         presets: presetsOf(paths),
+        single_resource: single,
       },
     };
   }

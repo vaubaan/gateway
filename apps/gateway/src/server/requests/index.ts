@@ -40,7 +40,7 @@ export interface RequestsModule {
 export interface RequestsModuleDeps {
   readonly config: Pick<
     InstanceConfig,
-    'publicUrl' | 'trustedProxies' | 'clientIpHeader' | 'approvals'
+    'publicUrl' | 'trustedProxies' | 'clientIpHeader' | 'approvals' | 'selfResources'
   >;
   readonly store: Store;
   readonly registry: PluginRegistry;
@@ -71,6 +71,7 @@ export function createRequestsModule(deps: RequestsModuleDeps): RequestsModule {
     validators: deps.validators,
     publicUrl: deps.config.publicUrl,
     approvalValiditySeconds: deps.config.approvals.expirySeconds,
+    selfResources: deps.config.selfResources,
     clock: deps.clock ?? systemClock,
     logger,
     ceilings: deps.ceilings,

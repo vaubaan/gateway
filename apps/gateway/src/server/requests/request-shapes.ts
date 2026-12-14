@@ -19,6 +19,7 @@ import type { CurrentPeriod, MissionState, MissionLogService } from '../budget';
 import type { AccountValidators, MissionGrounds } from '../authority';
 import type { CeilingCheck } from '../limits';
 import type { Logger } from '../logging';
+import type { SelfResource } from '../config';
 import type { Store } from '../store';
 import type { Clock } from '../store/clock';
 import type { MissionRecord, RequestRecord } from '../store/types';
@@ -77,6 +78,8 @@ export interface RequestServiceDeps {
   readonly approvalValiditySeconds: number;
   /** Risk labels come from the plugins' catalogs, the single service list. */
   readonly registry: Pick<PluginRegistry, 'get'>;
+  /** The instance's own resources (`config.selfResources`): never an account's one resource. */
+  readonly selfResources?: readonly SelfResource[];
   /** `InstanceConfig.publicUrl` — the origin of every request URL. */
   readonly publicUrl: URL;
   readonly clock: Clock;
