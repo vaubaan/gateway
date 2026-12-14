@@ -42,7 +42,7 @@ import { tokenLacks } from './token-permissions';
 
 /** What the reads take from the account service: an account the actor owns. */
 export interface AccountReadsHost {
-  requireOwned(actor: Actor, accountId: string): Promise<AccountRecord>;
+  requireOwner(actor: Actor, accountId: string): Promise<AccountRecord>;
 }
 
 export class AccountReads {
@@ -133,7 +133,7 @@ export class AccountReads {
   }
 
   async get(actor: Actor, accountId: string): Promise<AccountDetail> {
-    const account = await this.host.requireOwned(actor, accountId);
+    const account = await this.host.requireOwner(actor, accountId);
     return {
       ...(await this.view(account)),
       resources: await this.deps.store.accounts.listResources(account.id),

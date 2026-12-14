@@ -341,6 +341,11 @@ export type NewOwner =
   | { readonly kind: 'group'; readonly groupId: string };
 
 export interface AccountServiceDeps {
+  /**
+   * An owner of the account (`AccountValidators.isOwner`): its owner, a member of its owning
+   * group, or a co-owner through an active share. Who reads and edits the account's page.
+   */
+  readonly isOwner: (actor: Actor, account: AccountRecord) => Promise<boolean>;
   /** The repositories the service reads and writes; never the raw handle. */
   readonly store: Pick<Store, 'accounts' | 'users' | 'groups' | 'missions' | 'labels'>;
   readonly registry: PluginRegistry;

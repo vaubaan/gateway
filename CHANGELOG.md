@@ -20,6 +20,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **A co-owner through a share opens the account's page.** They reach its rules, refresh it,
+  name its resources, rename it, change its settings and check it from a mission, as its owner
+  does. Disconnecting, transferring and reconnecting stay with the account's owner (or its
+  owning team): a co-owner neither sees them nor reaches them.
 - **An account with no rule opens on its plugin's presets.** Connecting a GitHub account
   offers "Production: main and release branches; the rest in development", none picked;
   picking it fills the rules and their labels, and the page reads back what each rule catches

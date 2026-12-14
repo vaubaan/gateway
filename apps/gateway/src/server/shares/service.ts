@@ -40,7 +40,7 @@ import {
   type GroundsShift,
   type MissionGrounds,
 } from '../authority';
-import { ConnectError, ownerActRefusal, type Actor, type AccountService } from '../accounts';
+import { ownerActRefusal, type Actor, type AccountService } from '../accounts';
 import type { Logger } from '../logging';
 import type { Store } from '../store';
 import { toIso, type Clock } from '../store/clock';
@@ -203,7 +203,7 @@ export interface AccountHolders {
 export interface ShareServiceDeps {
   readonly store: Pick<Store, 'shares' | 'accounts' | 'users' | 'groups'>;
   readonly registry: PluginRegistry;
-  readonly accounts: Pick<AccountService, 'get'>;
+  readonly accounts: Pick<AccountService, 'get' | 'isAccountHolder'>;
   /** The one definition of "owns the account now" (`basis: 'owner'`). */
   readonly authority: Pick<AuthorityService, 'authorityOf'>;
   readonly grounds: Pick<MissionGrounds, 'watchAccount' | 'forecastShare'>;
@@ -485,18 +485,18 @@ export class ShareService {
   }
 
   /**
-   * The account when the actor holds it now, and how: its owner (through
-   * `AccountService.get`, the owner's own reading) or through a share, as
-   * `authorityOf` answers it at every call. Anyone else reads "not found".
+   * The account when the actor holds it now, and how: its holder (owner or owning-group
+   * member, `AccountService.isAccountHolder`, then the owner's own reading) or through a
+   * share, as `authorityOf` answers it at every call. Anyone else reads "not found". Never
+   * from `AccountService.get` alone: a share co-owner opens the account page too, and is
+   * still no holder.
    */
   private async held(actor: Actor, accountId: string): Promise<HeldAccount> {
-    try {
+    const account = await this.deps.store.accounts.getById(accountId);
+    if (account && this.deps.accounts.isAccountHolder(actor, account)) {
       const detail = await this.deps.accounts.get(actor, accountId);
       return { account: detail.account, serviceLabel: detail.service_label, basis: 'owner' };
-    } catch (err) {
-      if (!(err instanceof ConnectError && err.code === 'not-found')) throw err;
     }
-    const account = await this.deps.store.accounts.getById(accountId);
     if (account) {
       const { basis } = await this.deps.authority.authorityOf({ id: actor.user.id }, account);
       if (basis === 'share') {

@@ -140,10 +140,19 @@ test('share the account, issue on it, revoke the share: the mission is orphaned;
   await expect(received).toContainText(E2E_SHARE_OWNER.email);
   await expect(received).not.toContainText(/\d+ of \d+/);
   await snap(joan, 'shares-received');
-  // The account is not hers: she owns none, and its own page does not exist for her.
+  // A co-owner through a share: she owns none of her own, and the account's page opens for
+  // her, its rules one click away; its identity and key stay with its holder: no Disconnect,
+  // no Reconnect, no Transfer.
   await expect(joan.getByTestId('accounts-yours')).toHaveCount(0);
-  const foreign = await joan.goto(`/accounts/${accountId}`);
-  expect(foreign?.status()).toBe(404);
+  const page = await joan.goto(`/accounts/${accountId}`);
+  expect(page?.status()).toBe(200);
+  await expect(joan.getByRole('heading', { name: accountName, level: 1 })).toBeVisible();
+  await expect(joan.getByTestId('disconnect-account')).toHaveCount(0);
+  await expect(joan.getByRole('link', { name: 'Reconnect' })).toHaveCount(0);
+  await expect(joan.getByRole('button', { name: 'Transfer ownership' })).toHaveCount(0);
+  await joan.getByRole('link', { name: 'Change the rules' }).click();
+  await expect(joan).toHaveURL(new RegExp(`/accounts/${accountId}/labels$`));
+  await expect(joan.getByRole('heading', { name: /Rules and labels/, level: 1 })).toBeVisible();
   // Holding it is enough to share it on: Share on her row opens the dialog, closing back to it.
   await joan.goto('/accounts');
   await received.getByTestId('share-on').click();

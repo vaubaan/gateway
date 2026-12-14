@@ -12,7 +12,7 @@ import { cleanName, editableMetadataKeys, parseListValue, readAccountSettings } 
 
 /** What the owner's edits read of the account service. */
 export interface AccountSettingsHost {
-  requireOwned(actor: Actor, accountId: string): Promise<AccountRecord>;
+  requireOwner(actor: Actor, accountId: string): Promise<AccountRecord>;
 }
 
 export class AccountSettings {
@@ -29,7 +29,7 @@ export class AccountSettings {
     resourceId: string,
     patch: ResourcePatch,
   ): Promise<AccountResourceRecord> {
-    const account = await this.host.requireOwned(actor, accountId);
+    const account = await this.host.requireOwner(actor, accountId);
     const { accounts } = this.deps.store;
     let resource = await accounts.getResource(resourceId);
     if (!resource || resource.accountId !== account.id) throw new ConnectError('not-found');
@@ -86,7 +86,7 @@ export class AccountSettings {
     accountId: string,
     input: Readonly<Record<string, string>>,
   ): Promise<AccountRecord> {
-    const account = await this.host.requireOwned(actor, accountId);
+    const account = await this.host.requireOwner(actor, accountId);
     if (account.status === 'revoked') throw new ConnectError('account-revoked');
     const declared = this.deps.registry.get(account.service)?.plugin.accountSettings ?? [];
     if (declared.length === 0) {
@@ -121,7 +121,7 @@ export class AccountSettings {
    * Blank is refused; an unchanged name writes nothing. Audited (`account-renamed`).
    */
   async rename(actor: Actor, accountId: string, raw: string): Promise<AccountRecord> {
-    const account = await this.host.requireOwned(actor, accountId);
+    const account = await this.host.requireOwner(actor, accountId);
     if (account.status === 'revoked') throw new ConnectError('account-revoked');
     const name = cleanName(raw);
     if (name === null) throw new ConnectError('invalid-input', 'the name cannot be empty');

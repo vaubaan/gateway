@@ -166,6 +166,8 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     notifications: deps.notifications,
   });
   const service = new AccountService({
+    // Owner, owning-group member or share co-owner: who reads and edits the account's page.
+    isOwner: (actor, account) => deps.validators.isOwner(actor.user, account),
     store: deps.store,
     registry: deps.registry,
     clients,

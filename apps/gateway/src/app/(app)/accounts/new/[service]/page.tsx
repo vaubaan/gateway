@@ -221,7 +221,14 @@ export default async function ConnectOneAccountPage({
       if (isConnectError(err)) notFound();
       throw err;
     }
-    if (reconnect.account.service !== service.id) notFound();
+    // Reconnecting is the holder's alone (`requireAccountHolder`): a co-owner through a share
+    // opens the account's page, never this form.
+    if (
+      reconnect.account.service !== service.id ||
+      !accounts.isAccountHolder(actor, reconnect.account)
+    ) {
+      notFound();
+    }
   }
   const returnTo = firstParam(query.return_to);
   const redirectFlow = service.redirects;

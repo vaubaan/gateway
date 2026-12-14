@@ -20,7 +20,8 @@ export interface QualifierLabels {
 
 /**
  * The account's qualifier labels when its plugin declares such a level and the actor may read
- * them (`AccountLabels.overview`: the owner or the owning group); `null` otherwise.
+ * them (`AccountLabels.overview`: an owner, a share co-owner included, as the account page);
+ * `null` otherwise.
  */
 export async function qualifierLabelsOf(
   labels: Pick<AccountLabels, 'overview'>,
@@ -31,7 +32,7 @@ export async function qualifierLabelsOf(
   try {
     view = await labels.overview(actor, accountId);
   } catch {
-    // expected: not an owner nor of the owning group, or no plugin: no qualifier shown
+    // expected: not an owner of the account, or no plugin: no qualifier shown
     return null;
   }
   const levels = view.user_label_levels.filter((l) => l.qualifies === true);

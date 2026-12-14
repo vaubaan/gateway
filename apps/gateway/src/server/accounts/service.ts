@@ -113,11 +113,11 @@ export class AccountService {
     this.#reads = new AccountReads(deps, this);
     this.#ownership = new AccountOwnership(deps, this);
     this.labels = new AccountLabels(deps, {
-      requireOwned: (actor, id) => this.requireOwned(actor, id),
+      requireOwner: (actor, id) => this.requireOwner(actor, id),
       nowIso: () => this.nowIso(),
     });
     this.#settings = new AccountSettings(deps, {
-      requireOwned: (actor, id) => this.requireOwned(actor, id),
+      requireOwner: (actor, id) => this.requireOwner(actor, id),
     });
   }
 
@@ -273,16 +273,37 @@ export class AccountService {
 
   // ── Shared by the use cases ───────────────────────────────────────────────
 
-  owns(actor: Actor, account: AccountRecord): boolean {
+  /**
+   * The account's holder: its owner, or a member of its owning group, never a co-owner
+   * through a share. Only the holder acts on the account's identity and key: revoke,
+   * transfer, reconnect (spec §3.6; supervisor, 2026-12-14).
+   */
+  isAccountHolder(actor: Actor, account: AccountRecord): boolean {
     return account.owner.kind === 'user'
       ? account.owner.id === actor.user.id
       : actor.groups.some((g) => g.id === account.owner.id);
   }
 
-  /** An account of another owner is reported exactly like a missing one. */
-  async requireOwned(actor: Actor, accountId: string): Promise<AccountRecord> {
+  /** The account when the actor is its holder; any other is reported exactly like a missing one. */
+  async requireAccountHolder(actor: Actor, accountId: string): Promise<AccountRecord> {
     const account = await this.deps.store.accounts.getById(accountId);
-    if (!account || !this.owns(actor, account)) throw new ConnectError('not-found');
+    if (!account || !this.isAccountHolder(actor, account)) throw new ConnectError('not-found');
+    return account;
+  }
+
+  /**
+   * An owner of the account: its holder, or anyone `AccountServiceDeps.isOwner` names (a
+   * share co-owner). The holder first: it needs no loaded plugin, so the page of an account
+   * whose plugin is missing still opens for its holder.
+   */
+  async isOwner(actor: Actor, account: AccountRecord): Promise<boolean> {
+    return this.isAccountHolder(actor, account) || (await this.deps.isOwner(actor, account));
+  }
+
+  /** The account when the actor is one of its owners; any other is reported like a missing one. */
+  async requireOwner(actor: Actor, accountId: string): Promise<AccountRecord> {
+    const account = await this.deps.store.accounts.getById(accountId);
+    if (!account || !(await this.isOwner(actor, account))) throw new ConnectError('not-found');
     return account;
   }
 

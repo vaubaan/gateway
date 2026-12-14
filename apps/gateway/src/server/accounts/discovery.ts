@@ -106,7 +106,7 @@ export const DISCOVERY_TIMEOUT_MS = 30_000;
 /** What the discovery reads of the account service: ownership and the clock. */
 export type AccountDiscoveryHost = Pick<
   AccountService,
-  'requireOwned' | 'owns' | 'nowIso' | 'labels'
+  'requireOwner' | 'isOwner' | 'nowIso' | 'labels'
 >;
 
 export class AccountDiscovery {
@@ -152,7 +152,7 @@ export class AccountDiscovery {
    * failed discovery leaves the known resources as they were.
    */
   async discover(actor: Actor, accountId: string): Promise<DiscoveryRecord> {
-    const account = await this.host.requireOwned(actor, accountId);
+    const account = await this.host.requireOwner(actor, accountId);
     if (account.status === 'revoked') throw new ConnectError('account-revoked');
     const record = await this.rediscover(account, null, { actorId: actor.user.id });
     // After a key's scope changed at the service: what it may do now.
@@ -179,7 +179,7 @@ export class AccountDiscovery {
       !mission ||
       !account ||
       !mission.accounts.some((c) => c.accountId === accountId) ||
-      (mission.creatorUserId !== actor.user.id && !this.host.owns(actor, account))
+      (mission.creatorUserId !== actor.user.id && !(await this.host.isOwner(actor, account)))
     ) {
       throw new ConnectError('not-found');
     }

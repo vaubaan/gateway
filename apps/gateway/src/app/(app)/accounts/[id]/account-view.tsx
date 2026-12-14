@@ -280,6 +280,9 @@ export function AccountView({
   const revoked = account.status === 'revoked';
   // Share, reconnect: the rule is the services' (`ownerActRefusal`, spec §2.3).
   const ownerActs = context.unshareable === null;
+  // Reconnect, transfer, disconnect: the account's identity and key, its holder's alone (owner
+  // or owning-group member); a co-owner through a share opens the page and never sees them.
+  const holder = context.basis === 'owner';
   // The Vaubaan account: its person's own, never shared; it offers the platform mission.
   const personal = context.unshareable === 'account-personal';
   // The missions this account still serves: a disconnection would take it from them.
@@ -396,7 +399,7 @@ export function AccountView({
           ) : undefined
         }
         lede={lede}
-        secondary={ownerActs ? [details, reconnect] : [details]}
+        secondary={ownerActs && holder ? [details, reconnect] : [details]}
         primary={
           ownerActs ? (
             <ButtonLink href={sharePath(account.id)} variant="primary">
@@ -611,7 +614,7 @@ export function AccountView({
           rowKey={(row) => row.key}
           actions={(row) => {
             if (!row.share) {
-              return transferTargets.length > 0 ? (
+              return holder && transferTargets.length > 0 ? (
                 <TransferOwnership
                   action={`${base}/transfer`}
                   account={account.displayName}
@@ -660,7 +663,7 @@ export function AccountView({
         accountId={revoked ? null : account.id}
       />
 
-      {!revoked && (
+      {!revoked && holder && (
         <div className={styles.closing}>
           <span>
             Disconnecting destroys the credential

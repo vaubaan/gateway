@@ -508,8 +508,10 @@ const RULES: Readonly<Record<string, Rule>> = {
       ),
     writes: { act: 'account-created', object: 'account', actor: 'alice' },
   },
-  'AccountService.requireOwned': READ,
-  'AccountService.owns': READ,
+  'AccountService.requireAccountHolder': READ,
+  'AccountService.isAccountHolder': READ,
+  'AccountService.requireOwner': READ,
+  'AccountService.isOwner': READ,
   'AccountService.nowIso': exempt('reads the clock, writes nothing'),
   // The bodies of AccountService's discovery acts (discovery.ts), each classified on the service.
   'AccountDiscovery.discover': exempt('the body of AccountService.discover, classified there'),

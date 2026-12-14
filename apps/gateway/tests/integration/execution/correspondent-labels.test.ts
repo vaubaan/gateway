@@ -261,6 +261,31 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
     expect(await qualifierLabelsOf(labels, { user: stranger, groups: [] }, post.id)).toBeNull();
   });
 
+  it('a co-owner through a share sees the correspondent labels and saves one there, as on the account page', async () => {
+    const { root } = instance;
+    const bob = await root.store.users.upsertFromIdp({
+      issuer: 'http://idp.test',
+      subject: 'idp|bob-coowner',
+      email: 'bob-coowner@example.com',
+    });
+    await root.shares.service.share(owner, post.id, {
+      target: { kind: 'user', email: 'bob-coowner@example.com' },
+    });
+    const coOwner = { user: bob, groups: [] };
+    // The same predicate as the account page: a co-owner opens both.
+    await expect(root.accounts.service.get(coOwner, post.id)).resolves.toBeTruthy();
+    const shown = await qualifierLabelsOf(root.accounts.service.labels, coOwner, post.id);
+    expect(shown?.view.labels.map((l) => l.name)).toEqual(
+      expect.arrayContaining(['internal', 'partners']),
+    );
+    const saved = await root.accounts.service.labels.createLabel(coOwner, post.id, {
+      name: 'press',
+      level: LEVEL,
+      pattern: '*@press.example',
+    });
+    expect(saved.name).toBe('press');
+  });
+
   it('enumerates the account labels, and "not labelled", in the authority and the issuance', async () => {
     const authority = await instance.root.authority.service.authorityOf(instance.ada, post);
     expect(authority.riskIds).toEqual([

@@ -40,7 +40,7 @@ import { ConnectError } from './errors';
 
 /** What the owner's label edits read of the account service. */
 export interface AccountLabelsHost {
-  requireOwned(actor: Actor, accountId: string): Promise<AccountRecord>;
+  requireOwner(actor: Actor, accountId: string): Promise<AccountRecord>;
   nowIso(): string;
 }
 
@@ -200,7 +200,7 @@ export class AccountLabels {
 
   /** The labels and rules of an account its owner reads, with what each touches today. */
   async overview(actor: Actor, accountId: string): Promise<AccountLabelsView> {
-    const account = await this.host.requireOwned(actor, accountId);
+    const account = await this.host.requireOwner(actor, accountId);
     return this.viewOf(account);
   }
 
@@ -210,7 +210,7 @@ export class AccountLabels {
     accountId: string,
     labelId: string,
   ): Promise<{ readonly label: LabelView; readonly rules: readonly RuleView[] }> {
-    const account = await this.host.requireOwned(actor, accountId);
+    const account = await this.host.requireOwner(actor, accountId);
     const view = await this.viewOf(account);
     const label = view.labels.find((l) => l.id === labelId);
     if (!label) throw new ConnectError('not-found');
@@ -418,7 +418,7 @@ export class AccountLabels {
   // ── Checks ─────────────────────────────────────────────────────────────────
 
   private async requireWritable(actor: Actor, accountId: string): Promise<AccountRecord> {
-    const account = await this.host.requireOwned(actor, accountId);
+    const account = await this.host.requireOwner(actor, accountId);
     if (account.status === 'revoked') throw new ConnectError('account-revoked');
     await this.ensureServiceLabels(account);
     return account;

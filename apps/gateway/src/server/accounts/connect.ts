@@ -122,7 +122,7 @@ interface FinalizeOptions {
 
 /** What the connect flows read of the account service. */
 export interface AccountConnectHost {
-  requireOwned(actor: Actor, accountId: string): Promise<AccountRecord>;
+  requireAccountHolder(actor: Actor, accountId: string): Promise<AccountRecord>;
   /** The URL the service sends the browser back to. */
   callbackUrl(serviceId: string): URL;
 }
@@ -682,7 +682,7 @@ export class AccountConnect {
     accountId: string,
     serviceId: string,
   ): Promise<AccountRecord> {
-    const account = await this.host.requireOwned(actor, accountId);
+    const account = await this.host.requireAccountHolder(actor, accountId);
     if (account.service !== serviceId) throw new ConnectError('service-mismatch');
     // Spec §2.3: nobody reconnects an unowned account until an owner is reassigned.
     const refusal = ownerActRefusal(account);

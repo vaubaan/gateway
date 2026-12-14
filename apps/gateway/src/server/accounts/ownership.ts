@@ -31,7 +31,7 @@ export function ownerActRefusal(
 
 /** What the ownership acts read of the account service: an account the actor owns. */
 export interface AccountOwnershipHost {
-  requireOwned(actor: Actor, accountId: string): Promise<AccountRecord>;
+  requireAccountHolder(actor: Actor, accountId: string): Promise<AccountRecord>;
 }
 
 export class AccountOwnership {
@@ -58,7 +58,7 @@ export class AccountOwnership {
    * grant that still stands stays visible until somebody removes it by hand.
    */
   async revoke(actor: Actor, accountId: string): Promise<AccountRecord> {
-    const account = await this.host.requireOwned(actor, accountId);
+    const account = await this.host.requireAccountHolder(actor, accountId);
     if (account.status === 'revoked') return account;
     const watch = await this.deps.grounds.watchAccount(account.id);
     // Read before the erase: the service's endpoint wants the token the store is about to drop.
@@ -122,7 +122,7 @@ export class AccountOwnership {
    * missions of the account are watched across the transfer.
    */
   async transfer(actor: Actor, accountId: string, groupId: string): Promise<AccountRecord> {
-    const account = await this.host.requireOwned(actor, accountId);
+    const account = await this.host.requireAccountHolder(actor, accountId);
     const refusal = ownerActRefusal(account);
     if (refusal) throw new ConnectError(refusal);
     const group = actor.groups.find((g) => g.id === groupId);
