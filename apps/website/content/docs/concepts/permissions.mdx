@@ -1,9 +1,9 @@
 ---
 title: How a permission is decided
-description: How Vaubaan Gateway turns an agent's call into named permissions, sorts each by how hard it is to repair, and lets a trust level decide which run freely, ask you first or are left out — worked on a developer's and a consultant's missions.
+description: How Vaubaan Gateway turns an agent's call into named permissions, sorts each by how hard it is to repair, and lets the trust level an account's owners give each label decide which run freely, ask first or are left out — worked on a developer's and a consultant's accounts.
 ---
 
-A permission is one named thing an agent may do at one service, such as `github.create-pr` or `gmail[partners].send-to`; Vaubaan Gateway decides every call by the permissions it needs, and you decide which of them a mission holds, which run freely and which ask you first.
+A permission is one named thing an agent may do at one service, such as `github.create-pr` or `gmail[partners].send-to`; Vaubaan Gateway decides every call by the permissions it needs. An account's owners sort what it holds into labels and give each label its rights: which permissions it allows, which run freely and which ask first. A mission picks labels; it never carries a permission of its own.
 
 This page explains how that works, on two projects used across these docs:
 
@@ -14,10 +14,11 @@ Every permission named here is a real one; each service's full list is on its [p
 
 ## A call becomes permissions
 
-The agent never names a permission. It calls a tool, say `supabase__apply_migration` on the staging project, or `gmail__send_message` to a client. The service's plugin reads the call and says what it touches (this migration writes the schema of that project; this message goes to an address you labelled `partners`). The gateway then looks up which permissions of the service's catalog that touches, and checks them against the mission:
+The agent never names a permission. It calls a tool, say `supabase__apply_migration` on the staging project, or `gmail__send_message` to a client. The service's plugin reads the call and says what it touches (this migration writes the schema of that project; this message goes to an address you labelled `partners`). The gateway then looks up which permissions of the service's catalog that touches, finds the label the resource is in, and checks them against that label's rights:
 
-- the mission holds **every one**: the call goes on to its limits and to "ask me first";
-- it lacks **any one**: the call is refused with `risk-not-accepted`, nothing runs, and the agent learns which permissions were missing.
+- the mission picks that label and its rights allow **every one**: the call goes on to its limits and to "ask me first";
+- they lack **any one**: the call is refused with `risk-not-accepted`, nothing runs, and the agent learns which permissions were missing. It may ask a validator of the account to let that one call run;
+- the mission does not pick the label: the call is refused with `resource-not-in-mission`, and the agent may ask for the label.
 
 A plugin classifies; it never decides. A call is all or nothing: never run in part, never changed to fit. What happens to a call from start to end: [how a call flows](/docs/concepts/how-a-call-flows).
 
@@ -50,11 +51,11 @@ Nobody ticks forty permissions one by one. Each catalog groups its permissions i
 
 The gateway adds **Anything else** to a service whose catalog has a fallback: the writes no named permission covers (`github.uncategorized-write`), which nobody reviewed. A mission holding it is a sign a permission is missing from the catalog.
 
-When you create a mission, you tick macro-actions per account. The mission stores the permissions they expand to, written out one by one, never the macro-action: a catalog that later adds a permission does not grow your mission.
+An owner ticks macro-actions on a label, on the account's rules page. The label stores the permissions they expand to, written out one by one: a catalog that later adds a permission does not grow a label, nor any mission picking it.
 
 ## A trust level decides, row by row
 
-Each ticked macro-action gets a trust level. It reads the row of each of its permissions and pre-fills the mission's line: runs freely, ask me first, or not included.
+Each macro-action ticked on a label gets a trust level. It reads the row of each of its permissions and pre-fills the label's line: runs freely, ask first, or not included.
 
 - **Careful** (the default): Mild actions run freely; sensitive or costly ones ask first; irreversible ones are left out.
 - **Trusting**: Up to sensitive actions run freely; costly and irreversible ones ask first. Limits ×3.
@@ -62,25 +63,21 @@ Each ticked macro-action gets a trust level. It reads the row of each of its per
 
 No level lets a permission that cannot be repaired run freely. The matrix, generated from the gateway: [rows by trust level](/docs/reference/trust-levels).
 
-**The developer** ticks GitHub "Propose" at Careful. Creating a branch, pushing to it, opening a pull request and commenting are row 1: they run freely. `github.force-push` and `github.branch-delete` are row 3: each asks first. Ticking "Ship" at Careful as well, the merge into `main` and the release ask first, and `github.delete-release` is left out. On Supabase, "Change the schema" at Trusting makes every migration ask first; holding the projects labelled `staging` at Autonomous beside those labelled `prod` at Trusting, migrations on staging run freely within their limits while production ones still ask.
+**The developer** opens GitHub "Propose" at Careful on the label of the feature branches. Creating a branch, pushing to it, opening a pull request and commenting are row 1: they run freely. `github.force-push` and `github.branch-delete` are row 3: each asks first. Ticking "Ship" at Careful as well, the merge into `main` and the release ask first, and `github.delete-release` is left out. On Supabase, "Change the schema" at Trusting makes every migration ask first; with the label `staging` at Autonomous beside the label `prod` at Trusting, a mission picking both runs migrations on staging freely within their limits while production ones still ask.
 
-**The consultant** ticks Gmail "Draft to partners" at Careful: those drafts run freely, since a draft reaches nobody. "Draft to anyone not labelled" at Careful asks first. "Send to yourself" at Careful lets the assistant mail the consultant's own address freely. "Send to partners" at Careful is left out entirely, since a sent mail cannot be called back; at Trusting, it asks first, each time. Notion "Read" at Careful reads pages freely but asks before querying a database of contacts; at Trusting it runs freely. Google Calendar "Read the agenda" at Careful asks before reading events, since they are personal data; free/busy runs freely.
+**The consultant** opens Gmail "Draft to partners" at Careful on the mailbox's label: those drafts run freely, since a draft reaches nobody. "Draft to anyone not labelled" at Careful asks first. "Send to yourself" at Careful lets the assistant mail the consultant's own address freely. "Send to partners" at Careful is left out entirely, since a sent mail cannot be called back; at Trusting, it asks first, each time. Notion "Read" at Careful reads pages freely but asks before querying a database of contacts; at Trusting it runs freely. Google Calendar "Read the agenda" at Careful asks before reading events, since they are personal data; free/busy runs freely.
 
-The trust level only pre-fills. Under **Advanced**, every permission of the mission stays editable before you create it: its limit, its rate, runs freely or ask me first. The mission keeps the lines you saw, not the level.
+The trust level only pre-fills. Every line of a label stays editable on the account's rules page: its limit and period, runs freely or ask first. The label keeps the lines; the mission form reads each macro-action back at its level, or "set by hand" once a line was changed. Who creates a mission picks labels and sets nothing of this.
 
 ## Labels: trust per label, permissions per service label
 
-A mission sets its trust levels **per label** it holds. The developer labels the Supabase projects `staging` and `prod` and holds both in one mission: "Change the schema" at Autonomous on `staging`, at Careful on `prod`. `supabase.migration-write` is one permission; each label carries its own line, gate and limit, and a call is judged by the label of the project it names.
+Trust is set **per label**, by the account's owners. The developer's rules put the Supabase projects in `staging` and `prod`: "Change the schema" at Autonomous on `staging`, at Careful on `prod`, and one mission picks both. `supabase.migration-write` is one permission; each label carries its own line, gate and limit, and a call is judged by the label of the project it names.
 
 A permission itself depends on a label only where the **service** has that word with an effect: Vercel's environments (`vercel[prod].deploy`, `vercel[preview].deploy`) and Stripe's modes (`stripe[live].refund-create`, `stripe[test].refund-create`) are two permissions each, and a mission holding the test one is refused with `risk-not-accepted` on live. A catalog never depends on your own words, which it cannot know, with one exception: Gmail's correspondents. You label them yourself, by address pattern (`*@acme.com`) or by hand, and reading, drafting and sending are held per label: `gmail[partners].send-to`, and `gmail[unlabelled].send-to` for anyone not labelled. A mail to two labels needs the permission of each. GitHub's, Notion's and Google Calendar's permissions depend on no label. Labelling resources: [labels and rules](/docs/accounts#labels).
 
-## Everything I hold
-
-For your own agent, or a break-glass mission, each account also offers **Everything I hold on this account**: every permission you may allow there, written out one by one, each running freely at the service's rate ceiling with a generous daily limit. Before you choose it, the form says how many permissions that is and which of them, impossible to repair, would run freely. Because the list is explicit, being given more access later does not grow the mission.
-
 ## Limits
 
-Every line has a limit per period (a day, or the whole mission when it runs once) and a rate per minute: the macro-action's base limits, multiplied by its trust level. One mission has one set of limits, however many teammates and keys work on it. A reached limit refuses the call with `budget-exhausted` and a link where you give more; a rate reached refuses it with `rate-limited`, and the agent waits. Every refusal and what to do: [refusals](/docs/reference/refusals).
+Every line of a label has a limit per period and a rate per minute: the macro-action's base limits, multiplied by its trust level. Each mission picking the label counts its own calls against them, however many teammates and keys work on it. A reached limit refuses the call with `budget-exhausted` and a link where a validator gives more for the period; a limit for good is changed on the label by its owners. A rate reached refuses the call with `rate-limited`, and the agent waits. Every refusal and what to do: [refusals](/docs/reference/refusals).
 
 ## Where the model is written
 

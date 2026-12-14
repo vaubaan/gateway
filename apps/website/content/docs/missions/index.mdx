@@ -1,22 +1,20 @@
 ---
 title: Missions and agents
-description: Create a mission, give its key to an agent with the kit the instance prints, and what the agent reads when a call is refused.
+description: Create a mission by picking accounts and their labels, give its key to an agent with the kit the instance prints, and what happens when a call is refused.
 ---
 
 A mission is created by a person, in the interface or by an agent holding their platform management mission, and handed to an agent as a key plus a kit: the MCP client configuration, the instructions for the agent and a command to check it.
 
 ## Create a mission
 
-In the interface: Missions → New mission, on one screen.
+In the interface: Missions → New mission, on one screen. A mission is a long-lived role ("Maintain production", "Build new features outside finance"): accounts, and on each the labels it picks.
 
-1. **Name it** after the task ("Ship the billing page").
-2. **Include accounts** and select the resources the task needs, not all of them. You can include an account you own or one you were given access to; one account per service.
-3. **Tick macro-actions** per account ("Read", "Propose", "Ship"…) and set each to a trust level, **Careful**, **Trusting** or **Autonomous**: each row says how many permissions run freely, ask first or are left out here. **Advanced** opens every permission with its limit per period, its rate per minute, and "runs freely" or "ask me first".
-   For your own agents or a break-glass mission, **"Everything I hold on this account"** writes out every permission you may allow on that account that the selected resources can reach, the uncategorized writes included: each runs freely, at the service's rate ceiling, with a generous daily limit. Before you choose it, it says how many permissions that is, the one hardest to repair and which of those that cannot be repaired would run freely. The mission still stores that explicit list: if you are given more later, the mission does not grow.
-4. **Choose the period and the expiry**: once, or limits reloaded every day; an end date, or none (a forgotten mission without an end keeps its keys valid).
-5. **Create mission**: the form lists every permission with its limit before anything exists.
+1. **Name it** after the role.
+2. **Add an account** for each account the role needs: one you own or one shared with you. It comes with every label ticked but "no label"; each label reads what it holds today and, read-only, its rights in one line per macro-action: the trust level its owners gave it, or "set by hand", and what asks first. **Untick** what the role leaves out ("outside finance": the payment account not added, or its `finance` label unticked).
+3. **No end** by default; **Set an end** reveals a date, for a truly one-off role.
+4. **Create mission**: it asks nothing more. The accounts and labels are checked again on arrival, a refusal shown beside the accounts; then the key, shown once, with the kit.
 
-A mission can only hold what you may allow yourself: the permissions of the accounts you own or that are shared with you.
+Nothing about permissions, gates or limits is set here: those are each label's, set by the account's owners on its [rules page](/docs/accounts#labels). A mission reaches, at each call, the resources the account's rules then put in the labels it picks: one found later or relabelled into a label is reached from the next call, one relabelled out no longer is, and the mission itself does not change. A label edited in place stays picked; a label deleted by its owners leaves the missions that picked it.
 
 ## Give the key to the agent
 
@@ -37,7 +35,7 @@ The key is shown once, followed by the kit:
 }
 ```
 
-- **Instructions for the agent**, in Markdown: whose key it is, the accounts and resources it may touch, each permission with its limits, what each refusal means and what to do, and what the `vaubaan__*` tools never do.
+- **Instructions for the agent**, in Markdown: whose key it is, the accounts and labels it may touch with their resources, each label's permissions with their limits, what each refusal means and what to do, and what the `vaubaan__*` tools never do.
 - **The git configuration**, when the mission holds repositories: see [git remote](/docs/missions/git-remote).
 - **A check**, a `curl` that lists the tools the key opens.
 
@@ -45,34 +43,34 @@ Configuring the main clients: [MCP clients](/docs/missions/mcp-clients).
 
 ## Teammates and keys
 
-The creator can add teammates; each generates their own key, shown to them alone, and every call is recorded under the holder of the key that made it. The limits are one for the whole mission, never multiplied by its keys. A machine key (for a CI runner) is a key with a name instead of a person. Removing a teammate refuses their key at once; the others keep working.
+The creator can add teammates; each generates their own key, shown to them alone, and every call is recorded under the holder of the key that made it. The mission counts its calls against each label's limits once, never multiplied by its keys. A machine key (for a CI runner) is a key with a name instead of a person. Removing a teammate refuses their key at once; the others keep working.
 
 ## When a call is refused
 
-The gateway answers with a code, the fields of that code and a hint for the agent; it never holds a call waiting. Most refusals need nothing from you. Two carry a link for you, also listed under **Waiting for you**: `approval-required` (the permission asks first: approve, and the agent replays exactly the same call) and `budget-exhausted` (a limit is reached: give more or reset it). After `risk-not-accepted`, the agent may ask for the missing permission; after `resource-not-in-mission`, you may add the resource by editing the mission.
+The gateway answers with a code, the fields of that code and a hint for the agent; it never holds a call waiting. Most refusals need nothing from you. What does reaches the **validators** of the account it touches (its owners, or the ones they named), under **Waiting for you**:
+
+- `approval-required`: the label asks first for this action. A validator approves, and the agent replays exactly the same call.
+- `budget-exhausted`: a limit of the label is reached for this mission. A validator gives more for the period or resets it; a limit for good is changed on the label.
+- `risk-not-accepted`: no label of the mission allows the action. The agent may ask for that one call (`vaubaan__request_permission`, with the refusal's `refusal_id` and a reason); a validator's yes lets it run once, exactly as sent. The label does not change: to allow the action for good, an owner edits the label.
+- `resource-not-in-mission`: the resource is in a label the mission does not pick. The agent may ask for that label; a validator's yes adds it to the mission, as its creator could. A resource in "no label" can be asked for by nobody: an owner first writes the rule that sorts it.
+- No account of a service the task needs: the agent may ask for one (`vaubaan__request_account`). The validators of the accounts of that service its creator may use see the request; a yes adds the account they pick, with the label they pick.
 
 Every code, what the agent does and what you do: [refusals](/docs/reference/refusals). The kit's instructions give the agent the same list. Stopping a mission or removing an access stops every call at once.
 
 ## The mission page
 
-Missions → a mission, in the order you need it: its state and the header's actions (**Edit mission**, the setup kit, and behind "···" stop, duplicate, replace your key); what waits for your answer on it; what it holds, card by card, with how much of each limit the period has used; the people and keys, with what each key did; its activity; and its history. The creator and the teammates read it; each sees only the acts that are theirs (a teammate generates, replaces and revokes their own key; the creator adds people, makes machine keys, edits and stops the mission).
-
-## Labels now and later
-
-A card can hold a **label now and later** ("+ future repositories") instead of, or beside, resources named one by one: every resource carrying that label when a call is made is reached, one that appears on the account afterwards or is relabelled into it included, and one relabelled out of it no longer is. Nothing is written into the mission when that happens; the mission's history does not change. Without a label, the mission reaches the resources it names and no other. A resource the mission creates itself through the gateway is named in it either way. The owner labels resources on the [account's page](/docs/accounts#labels).
+Missions → a mission, in the order you need it: its state and the header's actions (**Edit mission**, the setup kit, and behind "···" stop, duplicate, replace your key); what waits for your answer on it; what it holds, card by card: each account and the labels it picks, with their rights and how much of each label's limits the mission used this period; the people and keys, with what each key did; its activity; and its history. The creator and the teammates read it; each sees only the acts that are theirs (a teammate generates, replaces and revokes their own key; the creator adds people, makes machine keys, edits and stops the mission).
 
 ## Edit a mission
 
-The creator, and only the creator, opens **Edit mission** on the mission page: the creation form, filled in with the mission. Everything can change but the period: accounts, resources, macro-actions and trust levels, single permissions, limits, the end date. Review what is added and removed, then **Save changes**. Every person and key on the mission gets the change at once; keys, history and what the period used stay, and removing then adding a permission does not reset its use. A stopped mission is never edited: duplicate it instead.
+The creator, and only the creator, opens **Edit mission** on the mission page: the creation form, filled in with the mission. Its name, its end, its accounts and the labels it picks can change; the rights stay the labels'. Review what is added and removed, then **Save changes**. Every person and key on the mission gets the change at once; keys, history and what the period used stay. A stopped mission is never edited: duplicate it instead.
 
 ## History and restoring a version
 
-Every change of a mission's configuration — its creation, an edit, a permission request you accepted, a resource it created, an end moved by a request you answered — is a numbered version in the mission's **History**, newest first: who made it, when, why, and what changed from the version before. Versions are kept as long as the mission; the audit's retention does not remove them.
+Every change of a mission's configuration — its creation, an edit, a label or an account added by an answered request, a label deleted by an owner, an end moved by an answered request, a restore — is a numbered version in the mission's **History**, newest first: who made it, when, why, and what changed from the version before. Versions are kept as long as the mission; the audit's retention does not remove them.
 
-On a past version, **Restore this version** (the creator only) brings that configuration back at once, as a new version: nothing is rewritten, and restoring another version undoes it. It is checked as an edit, against what you may give today: a permission you no longer hold, an account you lost and a resource that no longer exists are left out, and the page says which. An end date already past keeps the current one. Keys, teammates and what the period used are not part of a version: a restore replaces no key and resets no limit.
-
-An agent that receives `risk-not-accepted` may ask for the missing permission through `vaubaan__request_permission`, with the refusal's `refusal_id` and a reason. Nothing reaches you until the agent asks. Under **Waiting for you**, read what it says, add the permissions, or refuse. Granting changes the mission; the agent still retries its call.
+On a past version, **Restore this version** (the creator only) brings that configuration back at once, as a new version: nothing is rewritten, and restoring another version undoes it. It is checked as an edit, against what you may use today: an account you lost and a label deleted since are left out, and the page says which. An end date already past keeps the current one. Keys, teammates and what the period used are not part of a version: a restore replaces no key and resets no limit.
 
 ## The activity of a mission
 
-The mission page's **Activity** leads to its own record: what waits for an answer, who called in the current period — per key holder and per agent label —, then what each permission used and the counters of the earlier periods. Its calls, changes and events are in the [Record](/docs/interface#the-record), filtered on the mission, a key holder or an agent label. A key holder is whose key made the call; an agent label is what the agent said about itself. Neither is a limit: a mission has one set of limits, however many keys or agents. The whole record of the instance is [Activity](/docs/interface#activity).
+The mission page's **Activity** leads to its own record: what waits for an answer, who called in the current period — per key holder and per agent label —, then what each permission used and the counters of the earlier periods. Its calls, changes and events are in the [Record](/docs/interface#the-record), filtered on the mission, a key holder or an agent label. A key holder is whose key made the call; an agent label is what the agent said about itself. Neither is a limit: a mission counts once against its labels' limits, however many keys or agents. The whole record of the instance is [Activity](/docs/interface#activity).

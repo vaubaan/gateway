@@ -19,10 +19,10 @@ The agent first asks for the list of tools (`tools/list`), then sends each call 
 
 1. **The key.** An unknown or malformed key is answered with HTTP 401. A key that stopped working (replaced, revoked, its holder removed) gets a 401 that says why. A browser session presented here is refused with `wrong-credential-kind`.
 2. **The mission.** An expired, stopped or ownerless mission refuses every call with `mission-inactive`.
-3. **The resources.** The plugin reads which repository, project, page or calendar the arguments cite. One outside the mission is refused with `resource-not-in-mission`, before any permission is looked at.
+3. **The resources.** The plugin reads which repository, branch, project, page or calendar the arguments cite, and the account's rules say which label it is in now. One in a label the mission does not pick, or in "no label", is refused with `resource-not-in-mission`, before any permission is looked at.
 4. **The account.** An account that needs reconnecting refuses with `account-unavailable`; one removed, or no longer shared with the mission's creator, with `account-revoked`.
-5. **The permissions.** The plugin says what the call touches, the gateway finds the permissions of the service's catalog this touches, and the mission must hold every one, or the call is refused with `risk-not-accepted`. How permissions, rows and trust levels work: [how a permission is decided](/docs/concepts/permissions).
-6. **The limits and "ask me first".** A limit reached for the period refuses with `budget-exhausted`, a rate reached with `rate-limited`. A permission set to "ask me first" refuses with `approval-required` and the link of a request; once you approve, the agent sends the same call again, with exactly the same arguments, and that approval is used once.
+5. **The permissions.** The plugin says what the call touches, the gateway finds the permissions of the service's catalog this touches, and the label's rights must allow every one, or the call is refused with `risk-not-accepted`. How permissions, rows and trust levels work: [how a permission is decided](/docs/concepts/permissions).
+6. **The limits and "ask me first".** The label's limits count this mission's calls: one reached for the period refuses with `budget-exhausted`, a rate reached with `rate-limited`. A permission the label asks first for refuses with `approval-required` and the link of a request; once a validator of the account approves, the agent sends the same call again, with exactly the same arguments, and that approval is used once.
 7. **The service.** The gateway hands the plugin the account's credential, for this call only and in memory; the plugin calls the service and the answer goes back to the agent. A call that fails at the service was still allowed and counted; the agent gets the service's error.
 8. **The record.** Every call, allowed or refused, writes one entry in **Activity**: whose key made it, the permissions it needed, the decision. The arguments are kept as a fingerprint only.
 
@@ -30,17 +30,17 @@ What each refusal means and what you do: [refusals](/docs/reference/refusals).
 
 ## Two calls, end to end
 
-**The developer's agent opens a pull request.** It calls `github__create_pull_request` on `acme/web`, a repository of the mission. The key is valid, the mission active, the repository selected, the account connected. The call touches `github.create-pr`, which "Propose" at Careful gave the mission, running freely, within its daily limit. GitHub opens the pull request with the account's credential, the agent gets its number, and Activity records the call under the developer's key.
+**The developer's agent opens a pull request.** It calls `github__create_pull_request` from `feat/billing` on the `acme/web` account, a branch the account's rules put in `dev`, a label the mission picks. The key is valid, the mission active, the account connected. The call touches `github.create-pr`, which "Propose" at Careful allows on `dev`, running freely, within its daily limit. GitHub opens the pull request with the account's credential, the agent gets its number, and Activity records the call under the developer's key.
 
-Later the agent tries to merge it into `main`. That touches `github.merge-protected`, which "Ship" at Careful set to ask first: the call is refused with `approval-required` and a link. The developer opens it, or **Waiting for you**, reads the exact call, approves; the agent sends the same call again, and it runs once.
+Later the agent tries to merge it into `main`. That touches `github.merge-protected` on `main`, in the label `prod`, where "Ship" at Careful asks first: the call is refused with `approval-required` and a link. The developer opens it, or **Waiting for you**, reads the exact call, approves; the agent sends the same call again, and it runs once.
 
-**The consultant's assistant answers a client.** It calls `gmail__send_message` to `jane@acme.com`, an address the consultant labelled `partners`. The call touches `gmail[partners].send-to`, which cannot be repaired. With "Send to partners" at Careful, the mission does not hold it: `risk-not-accepted`, and the assistant can only tell the consultant, or ask for the permission. With "Send to partners" at Trusting, it asks first: the consultant reads the recipient and the message in the request before anything leaves. Copying a colleague as well touches `gmail[internal].send-to` too, and the mission must hold both.
+**The consultant's assistant answers a client.** It calls `gmail__send_message` to `jane@acme.com`, an address the consultant labelled `partners`. The call touches `gmail[partners].send-to`, which cannot be repaired. With "Send to partners" at Careful on the mailbox's label, the label does not allow it: `risk-not-accepted`, and the assistant can only tell the consultant, or ask for that one call. With "Send to partners" at Trusting, it asks first: the consultant reads the recipient and the message in the request before anything leaves. Copying a colleague as well touches `gmail[internal].send-to` too, and the label must allow both.
 
 ## What the gateway never does
 
 - **Hold a call open.** A call is answered at once: run, or refused with what to do. Waiting for your answer happens in the agent, which replays the call.
 - **Run part of a call.** It is all or nothing.
-- **Hand the agent a credential**, or let it change its mission. It may ask for a missing permission, or propose a mission you create yourself.
-- **Decide from the plugin alone.** The plugin says what a call touches; the mission decides.
+- **Hand the agent a credential**, or let it change its mission or a label. It may ask for one call, a label or an account, which a validator answers, or propose a mission you create yourself.
+- **Decide from the plugin alone.** The plugin says what a call touches; the labels the mission picks decide.
 
 A push with git goes through the instance's git remote with the same key and the same checks, decided ref by ref: [git remote](/docs/missions/git-remote). For contributors, the same path in the code: [architecture](https://github.com/vaubaan/gateway/blob/main/docs/architecture.md).

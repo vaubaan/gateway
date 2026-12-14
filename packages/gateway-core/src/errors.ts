@@ -245,7 +245,7 @@ const ACCEPTED_AT: Readonly<Record<BearerKind, string>> = {
  * knows more (the label the resource is in, or that it is in none: `label-ask.ts`).
  */
 export const CREATOR_MAY_ADD =
-  "If your task needs another, tell the human: the mission's creator may add it (your key stays the same and your next call reaches it).";
+  "If your task needs another, tell the human: the mission's creator may give the mission the label that holds it (your key stays the same and your next call reaches it).";
 
 export const refuse = {
   riskNotAccepted(input: {
@@ -338,7 +338,7 @@ export const refuse = {
       cited_ref: input.cited_ref,
       account: { id: input.account.id, name: input.account.name },
       allowed_resources: input.allowed_resources,
-      hint: `Resource '${input.cited_ref}' is not part of this mission on account '${input.account.name}'. The mission may touch: ${allowed}.${labels} A resource this mission creates through the gateway is reached right after its creation. For one created elsewhere, use one of these refs. ${CREATOR_MAY_ADD}`,
+      hint: `Resource '${input.cited_ref}' is not part of this mission on account '${input.account.name}'. The mission may touch: ${allowed}.${labels} A resource this mission creates through the gateway lands where the account's rules place it. For one created elsewhere, use one of these refs. ${CREATOR_MAY_ADD}`,
     };
   },
 

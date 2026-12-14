@@ -231,10 +231,10 @@ describe('refusal fields', () => {
       allowed_resources: [{ ref: 'old-board', labels: [], display_name: null }],
     });
     expect(r.hint).toContain(
-      'A resource this mission creates through the gateway is reached right after its creation.',
+      "A resource this mission creates through the gateway lands where the account's rules place it.",
     );
     expect(r.hint).toContain(
-      "tell the human: the mission's creator may add it (your key stays the same and your next call reaches it).",
+      "tell the human: the mission's creator may give the mission the label that holds it (your key stays the same and your next call reaches it).",
     );
   });
 
@@ -251,7 +251,7 @@ describe('refusal fields', () => {
       'It also reaches, at each call, every item that then carries a label it holds: an item labelled later is reached from the next call, one relabelled out of it no longer is.',
     );
     expect(r.hint).toContain(
-      'A resource this mission creates through the gateway is reached right after its creation.',
+      "A resource this mission creates through the gateway lands where the account's rules place it.",
     );
   });
 

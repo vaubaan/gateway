@@ -13,12 +13,15 @@ A yes is never given from the home: an approval leads to its request, where the 
 
 ## Waiting for you
 
-What your missions ask of you, oldest first, with one request open beside the list:
+What agents ask of the accounts you validate, oldest first, with one request open beside the list:
 
-- **An approval**: a permission marked "ask me first" was used. The request shows the call — the tool, the resource, the arguments — and who made it. **Approve** lets the agent replay exactly that call; **Refuse** tells it no.
-- **A limit reached**: a permission used its limit for the period. Give more, reset it, or refuse.
+- **An approval**: a label's permission that asks first was used. The request shows the call — the tool, the resource, the arguments — and who made it. **Approve** lets the agent replay exactly that call; **Refuse** tells it no.
+- **A limit reached**: a mission used a label's limit for the period. Give more for the period, reset it, or refuse; a limit for good is changed on the label.
+- **A permission**: a call no label of the mission allows. A yes lets that exact call run once; the label does not change.
+- **A label**: the resource a call cited is in a label the mission does not pick. A yes adds the label to the mission.
+- **An account**: the agent needs an account of a service its mission holds none of. Pick the account and its label, or refuse.
 
-Only the mission's creator answers; a teammate sees whose answer it waits for. The agent never waits on a held call: it was refused with the request's address, and replays once you have answered ([refusals](/docs/reference/refusals#approval-required)). A device can tell you when something waits: [notifications](/docs/missions/notifications).
+The validators of the account answer (its owners, or the ones they named on its page); the mission's creator and teammates see whose answer it waits for. The agent never waits on a held call: it was refused with the request's address, and replays once you have answered ([refusals](/docs/reference/refusals#approval-required)). A device can tell you when something waits: [notifications](/docs/missions/notifications).
 
 ## Activity
 

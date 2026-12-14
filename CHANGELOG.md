@@ -29,6 +29,13 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   (Careful, Trusting, Autonomous) or "set by hand", and what asks first.
   `vaubaan__list_my_accounts` and `vaubaan__list_my_missions` give an agent the same, as
   `actions` on each label.
+- **The docs and the agents' reference speak of labels.** The public docs (permissions,
+  accounts, missions, platform management, the call's path, the glossary, the first checks) say
+  that an account's owners sort its resources into labels and give each label its rights, and
+  that a mission picks labels. `/agent-bootstrap.md` and the setup kit tell an agent refused
+  `resource-not-in-mission` to ask for the label when the refusal carries a `refusal_id`, and
+  name `vaubaan__request_account`; the refusal's hint says a created resource lands where the
+  account's rules place it.
 - **A limit reached says where it is changed for good.** The claim page no longer links to the
   mission's limits, which the mission no longer has: it says that an owner changes the label's
   rights on the account's rules page.

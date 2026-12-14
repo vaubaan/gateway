@@ -162,7 +162,7 @@ export const REFUSAL_GUIDANCE: Readonly<Record<RefusalCode, string>> = {
   'approval-required':
     'the account asks a validator’s yes first for this action. Nothing was executed. Hand `approval_url` to the human, then call `vaubaan__wait_for_request` with that URL and a `timeout_seconds` (or `vaubaan__request_status` to read it once) instead of replaying: once granted, replay the call with exactly the same arguments before `approval_expires_at`; any change asks again. Refused or expired: do not replay.',
   'resource-not-in-mission':
-    'the arguments cite a resource outside the mission. Use one of the refs listed above (`allowed_resources`), or ask the human to have the resource added.',
+    'the resource the call cites is in a label the mission does not pick, or in no label. When the refusal carries a `refusal_id`, the resource is in a label of the account: only if your task needs it, call `vaubaan__request_permission` with it and a reason, and give its URL to the human; a validator may add that label to the mission. Without one, use one of the refs listed above (`allowed_resources`), or tell the human: an owner of the account sorts the resource first.',
   'account-ambiguous':
     'the mission holds several accounts of this service and the call does not say which one: it names no resource, or resources of two accounts. `accounts` lists each one with the resources the mission reaches on it. Call again naming one resource of the account you mean, or add the argument `vaubaan_account` with its name or id (a list, a search or a creation names no resource); one call per account when you need several.',
   'rate-limited':

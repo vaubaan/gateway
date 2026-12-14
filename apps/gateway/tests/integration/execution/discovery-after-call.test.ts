@@ -118,7 +118,7 @@ describe('execution door: discovery after a creating call', () => {
     const body = await instance.call(mission, 'depot__read_item', { space: 'app-prod' });
     expect(body.error?.data?.code).toBe('resource-not-in-mission');
     expect(body.error?.data?.hint).toContain(
-      'an item labelled later is reached from the next call, one relabelled out of it no longer is. A resource this mission creates through the gateway is reached right after its creation.',
+      "an item labelled later is reached from the next call, one relabelled out of it no longer is. A resource this mission creates through the gateway lands where the account's rules place it.",
     );
   });
 

@@ -126,17 +126,17 @@ export function parseBootstrapRefusals(bootstrap: string): {
 /** What the person does next, per code: the only part of the page written here. */
 export const PERSON_NEXT: Readonly<Record<RefusalCode, string>> = {
   'risk-not-accepted':
-    'Nothing waits for you unless the agent asks: when it asks for the missing permission, the request is under **Waiting for you**, where you add it or refuse. To give it yourself, **Edit mission** and tick it. Add it only if the task needs it.',
+    "Nothing waits for you unless the agent asks: when it asks for that call, a validator of the account finds the request under **Waiting for you**, and a yes lets that exact call run once. To allow the action for good, an owner of the account opens it on the label, on the account's rules page. Allow it only if the task needs it.",
   'budget-exhausted':
-    'Open the link, or **Waiting for you**: give more for this period or reset the limit, or let the period end. A one-off mission has no next period, so only your answer reopens it.',
+    "Open the link, or **Waiting for you** (a validator of the account answers): give more for this period or reset the count, or let the period end. A limit for good is the label's: an owner changes it on the account's rules page.",
   'approval-required':
     'Open the link, or **Waiting for you**: the request shows the exact call. Approve it or refuse it; unanswered, it closes when it expires. An approval is used once, for that call with those arguments.',
   'resource-not-in-mission':
-    'If the task needs that resource, **Edit mission** and select it: the agent keeps its key and its next call reaches it. A resource created outside the gateway reaches a mission that takes "the resources found later" once discovery finds it.',
+    'The resource is in a label the mission does not pick: when the agent asks for it, a validator of the account adds the label under **Waiting for you**, or the creator adds it with **Edit mission**; the agent keeps its key and its next call reaches it. A resource in "no label" waits for an owner to write the rule that sorts it.',
   'account-ambiguous':
     'Nothing: the agent calls again naming the resource it means. A mission may hold several accounts of one service (one GitHub repository per key, say); each call runs with the account of the resource it names.',
   'rate-limited':
-    'Nothing, usually: the agent waits and retries. If the per-minute limit is too low for the task, raise it under **Edit mission**, **Advanced**.',
+    "Nothing, usually: the agent waits and retries. If the per-minute limit is too low for the task, an owner of the account raises it on the label, on the account's rules page.",
   'account-unavailable':
     "The account's owner opens it under **Accounts** and reconnects it. Its missions work again with the keys they have.",
   'account-revoked':
@@ -331,7 +331,7 @@ function gateCell(row: Row, level: (typeof TRUST_LEVELS)[number]): string {
 export function trustLevelsMarkdown(): string {
   const levels = TRUST_LEVELS.map((level) => TRUST_LEVEL_LABELS[level]);
   return [
-    "A trust level is what a person sets a ticked macro-action to when creating a mission; from the row of each permission, it decides whether that permission runs freely, asks first or is left out, and it multiplies the limits. This page is generated from the gateway's policy engine; why the model works this way is explained in [how a permission is decided](/docs/concepts/permissions).",
+    "A trust level is what an account's owners set a macro-action to when they open it on a label; from the row of each permission, it decides whether that permission runs freely, asks first or is left out, and it multiplies the limits. This page is generated from the gateway's policy engine; why the model works this way is explained in [how a permission is decided](/docs/concepts/permissions).",
     '',
     '## The matrix',
     '',
@@ -343,7 +343,7 @@ export function trustLevelsMarkdown(): string {
       ]),
     ),
     '',
-    'It only pre-fills the mission: every line stays editable before the mission is created, and the mission stores the explicit list of permissions, never the trust level.',
+    "It only pre-fills the label: every line stays editable on the account's rules page, and the label stores the explicit list of permissions. A mission picks labels and carries no trust level.",
     '',
     '## The levels',
     '',
