@@ -447,12 +447,9 @@ function ApprovalBody({
           url={request.url}
         />
         <Hint>
-          {who.you || !who.holder ? 'Your agent' : `${who.holder}’s agent`} handed out this link;
-          only you can answer it. Too many of these?{' '}
-          <Link href={missionPath(mission.id)}>
-            Set the permission to “{GATE_WORDS.free}” on the mission
-          </Link>{' '}
-          — its limits stay.
+          {who.you || !who.holder ? 'Your agent' : `${who.holder}’s agent`} handed out this link; a
+          validator of the account answers it. Too many of these? An owner of the account can set
+          this permission to “{GATE_WORDS.free}” in the label that gives it — its limits stay.
         </Hint>
       </Context>
     </>
@@ -722,8 +719,8 @@ function ClaimBody({
           url={request.url}
         />
         <Hint>
-          The agent was told to hand this link to its human. Only you can answer it; until then,
-          every call that needs this permission is refused.
+          The agent was told to hand this link to its human. A validator of the account answers it;
+          until then, every call that needs this permission is refused.
         </Hint>
       </Context>
     </>

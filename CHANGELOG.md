@@ -21,7 +21,9 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   creator** (spec §3.6). By default every owner of the account answers: the one who connected
   it, the members of the group that owns it, everyone it is shared with. The first yes or no
   settles the request. The owners may name some of them; an owner left out reads one sentence
-  on the request page, and who answered once someone did. Each naming is in the audit.
+  on the request page, and who answered once someone did. Each naming is in the audit. The
+  inbox, the request pages and the agent's wait tool say so; an approval page no longer
+  links to a per-mission permission switch that is gone.
 - **One action for one call.** A validator answers a `risk-not-accepted` request with
   "Approve this call": the refused call, shown in clear, runs once when the agent sends it
   again exactly, from the same token holder; the label's rights are unchanged.

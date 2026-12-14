@@ -361,8 +361,9 @@ export const DECISION_WORDS = {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const WAITING = {
-  /** Why only the reader can answer. */
-  onlyYou: 'Only you can answer: you created these missions.',
+  /** Why these requests are the reader's: they validate the accounts the calls touch. */
+  onlyYou:
+    'You answer these as a validator of the accounts they touch; the first answer settles each.',
   nothing: 'Nothing needs you.',
   /** What a yes is worth, under the two buttons. */
   yesIsWorth:

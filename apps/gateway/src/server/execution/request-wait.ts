@@ -45,7 +45,7 @@ const REQUEST_PROPERTY = {
 export const requestStatusTool: ListToolsResult['tools'][number] = {
   name: REQUEST_STATUS_TOOL_NAME,
   description:
-    'Read, at once, whether a request of this mission to its creator is open, granted, refused or expired, and what to do next. Opens nothing, changes nothing.',
+    'Read, at once, whether a request of this mission is open, granted, refused or expired, and what to do next. Opens nothing, changes nothing.',
   inputSchema: {
     type: 'object',
     properties: { request: REQUEST_PROPERTY },
@@ -57,7 +57,7 @@ export const requestStatusTool: ListToolsResult['tools'][number] = {
 export function waitForRequestTool(maxSeconds: number): ListToolsResult['tools'][number] {
   return {
     name: WAIT_FOR_REQUEST_TOOL_NAME,
-    description: `Wait for the mission creator to answer a request of this mission. Answers as soon as it is granted, refused or expires, or after timeout_seconds (at most ${maxSeconds}) with the state then: call again to keep waiting, or change course. Send a progressToken to receive a heartbeat every ${WAIT_HEARTBEAT_MS / MS_PER_SECOND} s.`,
+    description: `Wait for a validator of the account to answer a request of this mission. Answers as soon as it is granted, refused or expires, or after timeout_seconds (at most ${maxSeconds}) with the state then: call again to keep waiting, or change course. Send a progressToken to receive a heartbeat every ${WAIT_HEARTBEAT_MS / MS_PER_SECOND} s.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -101,7 +101,7 @@ export interface RequestWaitDeps {
   readonly watch: RequestWatch;
   /** `requests.wait_max_seconds`. */
   readonly waitMaxSeconds: number;
-  /** How long the mission's creator usually takes to answer now; absent: not told. */
+  /** How long the account's validators usually take to answer now; absent: not told. */
   readonly usualAnswer?: UsualAnswerReader;
 }
 
@@ -116,7 +116,7 @@ export interface RequestStateView {
   readonly decided_at: string | null;
   /** A granted approval or permission request: until when the same call can be replayed. */
   readonly approval_expires_at?: string;
-  /** While open: how long the mission creator usually takes to answer now (spec §4.1). */
+  /** While open: how long the account's validators usually take to answer now (spec §4.1). */
   readonly usual_answer?: UsualAnswerView;
   readonly hint: string;
 }

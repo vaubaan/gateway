@@ -743,7 +743,7 @@ describe('the home, when something waits', () => {
     inOrder(text(html), [
       'Now',
       'Waiting for you',
-      'Only you can answer',
+      'You answer these as a validator',
       'Nightly dependency audit reached its daily limit',
       'Merge to a protected branch',
       'Running now',

@@ -256,8 +256,8 @@ export const REQUEST_WORDS = {
       ? 'Nothing answered in the last 24 hours.'
       : `In the last 24 hours: ${parts.join(', ')}.`;
   },
-  /** "2 open · only you can answer: you created these missions" */
+  /** "2 open · you answer for the accounts you validate" */
   openLede(n: number): string {
-    return `${formatNumber(n)} open · only you can answer: you created these missions`;
+    return `${formatNumber(n)} open · you answer for the accounts you validate`;
   },
 } as const;

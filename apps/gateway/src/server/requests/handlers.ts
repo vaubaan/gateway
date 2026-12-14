@@ -20,7 +20,7 @@
  *      valid session cookie)
  *   3. origin check (mutation only)              → 403 `origin-mismatch`
  *   4. a user session                            → sign-in redirect / 401
- *   5. the user is the mission's creator         → 403, with no detail
+ *   5. the user validates the request's account  → 403, with no detail
  */
 import type { BearerKind } from '@vaubaan/gateway-core';
 
