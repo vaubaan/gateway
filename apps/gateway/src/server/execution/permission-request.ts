@@ -11,7 +11,7 @@ import { NO_NOTIFICATIONS, type NotificationEvents } from '../notifications/even
 export const permissionRequestTool: ListToolsResult['tools'][number] = {
   name: 'vaubaan__request_permission',
   description:
-    "Deliberately ask the validators of the account to let one refused call run once, after a risk-not-accepted refusal, only when the assigned task requires it. Explain why, then give the returned URL to the human. A yes covers that exact call once, for you; it never changes the label's rights and never runs the call itself. Reuse the same refusal_id to read the answer.",
+    "Deliberately ask the validators of the account, only when the assigned task requires it, after a refusal that carries a refusal_id: a risk-not-accepted one (a yes lets that exact call run once, for you; the label's rights never change) or a resource-not-in-mission one (a yes adds to the mission the label the resource is in). Explain why, then give the returned URL to the human. A yes never runs the call itself: send it again after the answer. Reuse the same refusal_id to read the answer.",
   inputSchema: {
     type: 'object',
     properties: {

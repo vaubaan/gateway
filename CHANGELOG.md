@@ -11,6 +11,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **One more label.** A call refused because its resource is in a label the mission does not
+  pick carries a reference; the agent asks with it, and a validator of the account may add that
+  label to the mission. The yes is judged exactly as the mission creator's own edit would be,
+  and the mission's history shows it under the validator's name. A resource in no label, or one
+  of the instance's own, carries no reference: the agent is told an owner sorts the first.
+
 - **A request goes to the validators of the account it touches, not to the mission's
   creator** (spec §3.6). By default every owner of the account answers: the one who connected
   it, the members of the group that owns it, everyone it is shared with. The first yes or no

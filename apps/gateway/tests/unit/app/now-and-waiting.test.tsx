@@ -75,6 +75,7 @@ function summary(overrides: Partial<RequestSummary> = {}): RequestSummary {
   return {
     id: 'req-approval',
     kind: 'approval',
+    label: null,
     state: 'open',
     risk_id: MERGE,
     risk_label: 'Merge to a protected branch',

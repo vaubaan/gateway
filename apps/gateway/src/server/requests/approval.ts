@@ -57,6 +57,10 @@ export const APPROVAL_PROBLEM_CODES = [
   'mission-closed',
   'mission-expired',
   'risk-not-in-policy',
+  /** A request for one more label: the label was deleted since. */
+  'label-gone',
+  /** A request for one more label: the creator's own edit adding it would be refused. */
+  'edit-refused',
 ] as const;
 export type ApprovalProblemCode = (typeof APPROVAL_PROBLEM_CODES)[number];
 

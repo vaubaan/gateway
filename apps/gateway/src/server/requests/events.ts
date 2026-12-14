@@ -85,7 +85,10 @@ function describeCall(
 
 /** `claim`, `approval request`: the kind as a sentence names it. */
 function nameOf(kind: RequestEventDetails['request_kind']): string {
-  return kind === 'approval' ? 'approval request' : kind;
+  if (kind === 'approval') return 'approval request';
+  if (kind === 'permission') return 'request for one call';
+  if (kind === 'label') return 'request for a label';
+  return kind;
 }
 
 function describeRequest(details: RequestEventDetails): string {
@@ -96,7 +99,9 @@ function describeRequest(details: RequestEventDetails): string {
       ? `The ${kind} was closed: the creator removed the permission it was about`
       : `A validator refused the ${kind}`;
   }
-  if (details.request_kind === 'permission') return 'The agent requested missing permissions';
+  if (details.request_kind === 'permission')
+    return 'The agent asked a validator to let one refused call run once';
+  if (details.request_kind === 'label') return 'The agent asked a validator for one more label';
   if (details.request_kind !== 'approval') return 'A claim was dropped in the validators’ inbox';
   const risks = details.risk_ids?.length ?? 1;
   return `An approval request for ${details.tool || 'a tool'} was dropped in the validators’ inbox${coveringRisks(risks)}`;

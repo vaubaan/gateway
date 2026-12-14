@@ -348,7 +348,7 @@ function isCountsByRisk(value: unknown): value is Readonly<Record<RiskId, number
 }
 
 function isRequestKind(value: unknown): value is RequestKind {
-  return value === 'claim' || value === 'approval' || value === 'permission';
+  return value === 'claim' || value === 'approval' || value === 'permission' || value === 'label';
 }
 
 function isRequestClosedState(value: unknown): value is RequestClosedState {

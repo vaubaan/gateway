@@ -113,7 +113,7 @@ interface Props {
 /** What waits on this mission, as the banner shows it. */
 interface Waiting {
   readonly id: string;
-  readonly kind: 'claim' | 'approval' | 'permission';
+  readonly kind: 'claim' | 'approval' | 'permission' | 'label';
   readonly labels: readonly string[];
   /** An approval: what the agent wants to do, as the banner heads it. */
   readonly call: RequestCall | null;

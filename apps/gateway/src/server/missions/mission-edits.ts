@@ -7,7 +7,7 @@ import type { Subject } from '../authority';
 import { isFinalLoss } from '../authority';
 import { revivesEndedMission } from '../limits';
 import { toIso } from '../store/clock';
-import type { MissionRecord, MissionVersionRecord } from '../store/types';
+import type { MissionAccountInput, MissionRecord, MissionVersionRecord } from '../store/types';
 import {
   auditOfChanges,
   changeSummaryOf,
@@ -81,6 +81,17 @@ export type MissionEditHost = Pick<
   'issuanceContext' | 'ownMission' | 'ownInspected' | 'access' | 'activeMissionCeiling'
 >;
 
+/** `MissionEdits.judgeLabelGrant`: the creator's edit a validator's yes would make. */
+export type LabelGrantJudgement =
+  | {
+      readonly ok: true;
+      /** Every account of the mission after the yes, with its picks: `writeAccounts`' input. */
+      readonly accounts: readonly MissionAccountInput[];
+      /** The mission is still the one judged; read inside the deciding transaction. */
+      readonly unchanged: (current: MissionRecord) => boolean;
+    }
+  | { readonly ok: false; readonly code: 'label-gone' | 'edit-refused'; readonly message: string };
+
 export class MissionEdits {
   constructor(
     private readonly deps: MissionServiceDeps,
@@ -149,6 +160,60 @@ export class MissionEdits {
       judgement,
       asked: body.revision,
       revision: revisionOfRecord(mission),
+    };
+  }
+
+  /**
+   * A validator's yes to a request for one more label (spec §3.3 bis), judged as the
+   * creator's own edit would be: the mission as it stands plus that label (and its account,
+   * should the mission not hold it), through `judgeEdit` under the creator's authority now.
+   * No check of its own: what the creator could not add, a yes does not add. Writes nothing;
+   * the request's decision writes `accounts` while `unchanged` holds.
+   */
+  async judgeLabelGrant(
+    missionId: string,
+    accountId: string,
+    labelId: string,
+  ): Promise<LabelGrantJudgement> {
+    const stored = await this.deps.store.missions.getById(missionId);
+    if (!stored) return { ok: false, code: 'edit-refused', message: 'The mission is gone.' };
+    const creator = { id: stored.creatorUserId };
+    const mission = await this.host.ownMission(creator, missionId);
+    if (!mission) return { ok: false, code: 'edit-refused', message: 'The mission is gone.' };
+    if (editBlockedBy(mission)) {
+      return { ok: false, code: 'edit-refused', message: 'The mission cannot be edited any more.' };
+    }
+    const label = this.deps.store.accountSorting
+      .sortingOf(accountId)
+      .labels.find((l) => l.id === labelId);
+    if (!label) {
+      return { ok: false, code: 'label-gone', message: 'The label was deleted since.' };
+    }
+    const snapshot = await this.snapshotOf(mission);
+    const draft = draftOfSnapshot(snapshot);
+    const held = draft.accounts.some((c) => c.account_id === accountId);
+    const accounts = held
+      ? draft.accounts.map((c) =>
+          c.account_id === accountId ? { ...c, labels: [...(c.labels ?? []), label.name] } : c,
+        )
+      : [...draft.accounts, { account_id: accountId, labels: [label.name] }];
+    const judgement = judgeEdit(
+      { accounts: await this.host.issuanceContext(creator), now: this.deps.clock.now() },
+      snapshot,
+      { ...draft, accounts },
+    );
+    if (!judgement.ok) {
+      const message = judgement.issues.map((issue) => issue.message).join(' ');
+      return { ok: false, code: 'edit-refused', message };
+    }
+    const revision = revisionOfRecord(mission);
+    return {
+      ok: true,
+      accounts: judgement.after.accounts.map((c) => ({
+        accountId: c.account_id,
+        labelIds: c.labels.map((l) => l.id),
+      })),
+      unchanged: (current) => revisionOfRecord(current) === revision,
     };
   }
 

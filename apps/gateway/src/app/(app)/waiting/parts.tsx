@@ -125,6 +125,7 @@ function RefusedCall({ call }: { call: RequestCall }) {
 /** The statement of a row: what the agent wants to do (an approval), or that a limit was reached. */
 export function titleOf(item: WaitingItem): React.ReactNode {
   const { request } = item;
+  if (request.kind === 'label') return labelAsked(request);
   if (request.kind === 'permission') return <PermissionHeadline request={request} />;
   if (request.kind !== 'approval') {
     return missionReachedLimit(request.mission.name, item.period_seconds);
@@ -132,10 +133,17 @@ export function titleOf(item: WaitingItem): React.ReactNode {
   return request.call ? <CallHeadline call={request.call} /> : permissionsOf(request);
 }
 
+/** "Label requested: “scratch”": a request for one more label, by the label's name. */
+function labelAsked(request: WaitingItem['request']): string {
+  const name = request.label?.name;
+  return name ? `Label requested: “${name}”` : 'Label requested: a label since deleted';
+}
+
 /** The shorter statement of an inbox item. */
 export function shortTitleOf(item: WaitingItem): React.ReactNode {
   const { request } = item;
   if (request.kind === 'permission') return <PermissionHeadline request={request} />;
+  if (request.kind === 'label') return labelAsked(request);
   if (request.kind !== 'approval') return limitReachedOn(request.risk_label, item.period_seconds);
   return request.call ? <CallHeadline call={request.call} /> : permissionsOf(request);
 }
@@ -163,6 +171,12 @@ export function WaitingDescription({ item, who, now }: { item: WaitingItem; who:
             · <RefusedCall call={request.call} />
           </>
         )}
+      </>
+    );
+  if (request.kind === 'label')
+    return (
+      <>
+        {who.words}, on {request.mission.name} · asks for one more label
       </>
     );
   if (request.kind === 'approval') {

@@ -5,10 +5,7 @@ import { openSealedColumn, sealText, type Encryptor } from '../encryptor.ts';
 import { InvariantError, NotFoundError } from '../errors.ts';
 import type {
   AnsweredRequest,
-  ApprovalRecord,
-  EventRecord,
   Iso,
-  MissionStatus,
   NewEvent,
   RequestKind,
   RequestLine,
@@ -28,11 +25,7 @@ import {
 import { REQUEST_KINDS, REQUEST_STATES, STORED_MISSION_STATUSES } from './enums.ts';
 import { policyLineKey, type PolicyLineKey } from '@vaubaan/shared';
 
-import {
-  createMissionLogPrimitives,
-  type EventScope,
-  type RiskEventQuery,
-} from './mission-logs.ts';
+import { createMissionLogPrimitives, type EventScope } from './mission-logs.ts';
 import { createVersionPrimitives } from './mission-versions.ts';
 import { missionScopePiece } from './audit-sql.ts';
 
@@ -74,6 +67,8 @@ export interface RequestInput {
    * label or account). Absent: the account of the labels its lines name.
    */
   readonly accountId?: string;
+  /** A request for one more label (kind `label`): the label it asks for. */
+  readonly labelId?: string;
 }
 
 /** Input of the asynchronous `create`: clear arguments, sealed by the repository. */
@@ -86,87 +81,25 @@ export interface InsertRequestInput extends RequestInput {
   readonly prepared?: PreparedArguments | null;
 }
 
-/**
- * The fields of the request's mission a decision is checked against, as the store
- * holds them inside the decision's transaction: a rule checked on them and the write
- * that follows see the same row. `status` is the stored one, never `orphaned` (that
- * verdict is derived by the caller, before the transaction).
- */
-export interface StoredMissionFacts {
-  readonly status: Exclude<MissionStatus, 'orphaned'>;
-  readonly expiresAt: Iso | null;
-}
-
-/**
- * What the `apply` callback of `decideClaim` sees and may do, all inside the open
- * transaction. The rules (which resolution, which amount, which date) belong to the
- * `RequestService`; this context only makes their effects atomic with the decision.
- */
-export interface ClaimDecisionContext {
-  /** The claim, still `open` and unexpired at `now`. */
-  readonly request: RequestRecord;
-  /** The claim's mission as stored, read inside this transaction. */
-  readonly mission: StoredMissionFacts;
-  /** The mission log; null only when the mission log row was deleted since. */
-  readonly missionLog: MissionLogRecord | null;
-  readonly now: Iso;
-  /** Consumed count per line in the period starting at `periodStart`. */
-  counters(periodStart: Iso): ReadonlyMap<PolicyLineKey, number>;
-  /**
-   * Sets the counter of ONE line to zero in the period; returns what it held (0
-   * when there was nothing to give back, or no mission log). No other line is touched.
-   */
-  resetCounter(periodStart: Iso, line: RequestLine): number;
-  /** Gives `amount` actions back on one line; false (nothing written) when fewer were consumed. */
-  creditCounter(periodStart: Iso, line: RequestLine, amount: number): boolean;
-  /** Moves the mission's expiry; a mission stored `expired` becomes `active` again. */
-  setMissionExpiry(expiresAt: Iso): void;
-  /** Records an event on the mission log; null when there is no mission log. */
-  recordEvent(event: NewEvent): EventRecord | null;
-}
-
-export interface RequestDecisionOutcome {
-  readonly state: 'granted' | 'refused';
-  /** Persisted in `requests.decision_json` (resolution, amounts, dates). Never arguments. */
-  readonly decision: Record<string, unknown>;
-}
-
-export type RequestDecisionResult<R extends RequestDecisionOutcome> =
-  | { readonly status: 'decided'; readonly request: RequestRecord; readonly outcome: R }
-  /**
-   * Already granted, refused or expired. An overdue open request is expired here:
-   * `expired` says this decision is the one that closed it.
-   */
-  | { readonly status: 'not-open'; readonly request: RequestRecord; readonly expired?: true };
-
-export type ClaimDecisionOutcome = RequestDecisionOutcome;
-export type ClaimDecisionResult<R extends ClaimDecisionOutcome> = RequestDecisionResult<R>;
-
-/**
- * What the `apply` callback of `decideApproval` sees and may do, all inside the open
- * transaction (spec §3.5). The rules (grant, refuse, open the gate) belong to the
- * `RequestService`; this context makes their effects atomic with the decision and with
- * the erasure of the sealed arguments.
- */
-export interface ApprovalDecisionContext {
-  /** The approval request, still `open` and unexpired at `now`. */
-  readonly request: RequestRecord;
-  /** The request's mission as stored, read inside this transaction. */
-  readonly mission: StoredMissionFacts;
-  /** The mission log; null only when the mission log row was deleted since. */
-  readonly missionLog: MissionLogRecord | null;
-  readonly now: Iso;
-  /**
-   * The approval a grant produces: bound to the request's mission, tool and fingerprint,
-   * covering every risk the request lists, single-use, valid until `expiresAt`. A one-call
-   * yes (spec §3.3 bis) is also bound to the `holder` of the token that asked.
-   */
-  createApproval(expiresAt: Iso, holder?: string | null): ApprovalRecord;
-  /** Events of the mission log about some risks (empty when there is no mission log). */
-  riskEvents(query: RiskEventQuery): EventRecord[];
-  /** Records an event on the mission log; null when there is no mission log. */
-  recordEvent(event: NewEvent): EventRecord | null;
-}
+// The decision contexts and results: `request-decision-types.ts`.
+export type {
+  ApprovalDecisionContext,
+  ClaimDecisionContext,
+  ClaimDecisionOutcome,
+  ClaimDecisionResult,
+  RequestDecisionOutcome,
+  RequestDecisionResult,
+  StoredMissionFacts,
+} from './request-decision-types.ts';
+import type {
+  ApprovalDecisionContext,
+  ClaimDecisionContext,
+  ClaimDecisionOutcome,
+  ClaimDecisionResult,
+  RequestDecisionOutcome,
+  RequestDecisionResult,
+  StoredMissionFacts,
+} from './request-decision-types.ts';
 
 /**
  * A request's held arguments are read with its mission: never by the request id alone
@@ -264,12 +197,14 @@ interface RequestRow {
   decided_by_user_id: string | null;
   decision_json: string | null;
   account_id: string | null;
+  label_id: string | null;
 }
 
 const COLUMNS = `r.id, r.mission_id, r.mission_log_id, r.kind, r.state, r.risk_id, r.risk_ids_json,
   r.tool, r.fingerprint,
   CASE WHEN r.args_blob IS NULL THEN 0 ELSE 1 END AS has_args, r.created_at, r.expires_at,
-  r.decided_at, r.decided_by_user_id, r.decision_json, r.account_id`;
+  r.decided_at, r.decided_by_user_id, r.decision_json, r.account_id,
+  r.label_id`;
 
 /**
  * The risks a request lists, read off its lines: a migration that rewrites a
@@ -313,13 +248,16 @@ export function setRisksJsonOf(lines: readonly RequestLine[]): string {
 
 function toRecord(ctx: RepoContext, row: RequestRow): RequestRecord {
   const lines = storedLinesOf(ctx, row.id);
-  const riskIds = requestRiskIdsOf(row, lines);
+  // A permission row with a label asks for that label, and for no risk (migration 0061).
+  const isLabel = row.kind === 'permission' && row.label_id !== null;
+  const riskIds = isLabel ? [] : requestRiskIdsOf(row, lines);
   return {
     id: row.id,
     missionId: row.mission_id,
     accountId: row.account_id,
     missionLogId: row.mission_log_id,
-    kind: parseEnum(REQUEST_KINDS, row.kind, 'requests.kind'),
+    kind: isLabel ? 'label' : parseEnum(REQUEST_KINDS, row.kind, 'requests.kind'),
+    labelId: row.label_id,
     state: parseEnum(REQUEST_STATES, row.state, 'requests.state'),
     riskId: riskIds[0] ?? row.risk_id,
     riskIds,
@@ -446,26 +384,36 @@ export function insertRequestSync(
   if (input.kind === 'claim' && input.riskIds !== undefined) {
     throw new InvariantError('a claim is about one risk');
   }
-  // An approval request lists its risks; a claim stores none (its risk is `risk_id`).
-  const risks = input.kind !== 'claim' ? riskIdsColumn(input.riskIds ?? [input.riskId]) : null;
+  const isLabel = input.kind === 'label';
+  if (isLabel && (input.riskIds?.length !== 0 || !input.accountId || !input.labelId)) {
+    throw new InvariantError('a request for a label names its label, its account and no risk');
+  }
+  // An approval request lists its risks; a claim stores none (its risk is `risk_id`); a
+  // request for a label, none either (`[]`, its label in `label_id`).
+  const risks = isLabel
+    ? { riskId: input.riskId, json: '[]' }
+    : input.kind !== 'claim'
+      ? riskIdsColumn(input.riskIds ?? [input.riskId])
+      : null;
   if (risks !== null && risks.riskId !== input.riskId) {
     throw new InvariantError('the risk of an approval request is the first of its risks');
   }
   const listed = new Set(input.riskIds ?? [input.riskId]);
-  const lines =
-    input.lines ??
-    [...listed].flatMap((riskId) =>
-      ctx.db
-        .prepare<[string, string], { holding_id: string }>(
-          // The labels the mission picks that grant the risk, in `labelHoldingsOf`'s order.
-          `SELECT g.label_id AS holding_id FROM label_rights g
+  const lines = isLabel
+    ? []
+    : (input.lines ??
+      [...listed].flatMap((riskId) =>
+        ctx.db
+          .prepare<[string, string], { holding_id: string }>(
+            // The labels the mission picks that grant the risk, in `labelHoldingsOf`'s order.
+            `SELECT g.label_id AS holding_id FROM label_rights g
              JOIN mission_labels m ON m.label_id = g.label_id
              JOIN labels l ON l.id = g.label_id
            WHERE m.mission_id = ? AND g.risk_id = ? ORDER BY m.account_id, l.created_at, l.id`,
-        )
-        .all(input.missionId, riskId)
-        .map((row) => ({ holdingId: row.holding_id, riskId })),
-    );
+          )
+          .all(input.missionId, riskId)
+          .map((row) => ({ holdingId: row.holding_id, riskId })),
+      ));
   if (input.kind === 'claim' && lines.length > 1) {
     throw new InvariantError('a claim is about one line: its risk in one set');
   }
@@ -494,7 +442,8 @@ export function insertRequestSync(
       id,
       input.missionId,
       input.missionLogId ?? null,
-      input.kind,
+      // The table's kinds predate `label`: it is stored as `permission` (migration 0061).
+      isLabel ? 'permission' : input.kind,
       input.riskId,
       risks?.json ?? null,
       input.tool ?? null,
@@ -512,6 +461,11 @@ export function insertRequestSync(
   ctx.db
     .prepare<[string | null, string]>('UPDATE requests SET account_id = ? WHERE id = ?')
     .run(input.accountId ?? accountOfLines(ctx, id), id);
+  if (isLabel) {
+    ctx.db
+      .prepare<[string, string]>('UPDATE requests SET label_id = ? WHERE id = ?')
+      .run(input.labelId!, id);
+  }
   return requireRow(getRequestRecord(ctx, id) ?? undefined, 'request', id);
 }
 
@@ -709,7 +663,7 @@ export function createRequestsRepo(ctx: RepoContext): RequestsRepo {
   }
 
   return {
-    ...createPermissionRequests(ctx),
+    ...createPermissionRequests(ctx, decideOpenSync),
     prepareArguments,
     async create(input) {
       const { arguments: args, ...rest } = input;

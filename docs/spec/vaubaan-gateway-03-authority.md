@@ -132,9 +132,12 @@ the justification is marked as the agent's text. Each request goes to the valida
 account it touches (§3.6).
 
 - **One more label or account.** A call refused `resource-not-in-mission` because its resource is
-  in a label, or an account, the mission did not pick: the request names that label or account
-  . A yes adds it to the mission with the label's rights; a no changes nothing.
-  "No label" and the instance's own resources cannot be asked for.
+  in a label, or an account, the mission did not pick: the request names that label or account,
+  as the gateway reads it off the refused resource, never as the agent says. A yes adds it to the
+  mission with the label's rights, judged as the creator's own edit adding it would be, under the
+  creator's authority at that moment, with no check of its own; the mission's history records
+  the change under the validator's name. A no changes nothing. "No label" and the instance's own
+  resources cannot be asked for: the refusal says an owner sorts the first into a label.
 - **One action for one call.** A call refused `risk-not-accepted` because its label does not
   accept an action (a force push on a protected branch): the request shows the tool and its
   arguments as an approval request does (§3.5). A yes gives a single-use approval bound to

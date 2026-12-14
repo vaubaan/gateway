@@ -817,6 +817,9 @@ const RULES: Readonly<Record<string, Rule>> = {
   'MissionEdits.editView': exempt('the body of MissionService.editView, classified there'),
   'MissionEdits.previewEdit': exempt('the body of MissionService.previewEdit, classified there'),
   'MissionEdits.edit': exempt('the body of MissionService.edit, classified there'),
+  'MissionEdits.judgeLabelGrant': exempt(
+    'the body of MissionService.judgeLabelGrant, classified there',
+  ),
   'MissionEdits.history': exempt('the body of MissionService.history, classified there'),
   'MissionEdits.restore': exempt('the body of MissionService.restore, classified there'),
   // The bodies of MissionService's other acts, one use-case module each, classified on the service.
@@ -894,6 +897,9 @@ const RULES: Readonly<Record<string, Rule>> = {
 
   'MissionService.editView': READ,
   'MissionService.previewEdit': READ,
+  // Judges a validator's yes as the creator's edit; writes nothing (the request's decision,
+  // audited `label-request-granted`, does).
+  'MissionService.judgeLabelGrant': READ,
   'MissionService.edit': {
     kind: 'mutation',
     target: missions,

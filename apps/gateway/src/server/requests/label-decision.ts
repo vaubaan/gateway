@@ -1,0 +1,104 @@
+/**
+ * The answer to a request for one more label (spec §3.3 bis): a validator of the label's
+ * account adds it to the mission, or refuses. A yes is judged as the creator's own edit adding
+ * that label would be (`judgeLabelGrant`: the edit path's `judgeEdit`, under the creator's
+ * authority), no more and no less; it is written by the edit's own writer, with a version the
+ * validator authored (`permission-request`) and an audit entry. A refusal changes nothing in
+ * the mission. Either way the agent's call runs only when it is sent again.
+ */
+import type { Subject } from '../authority';
+import { budgetMissionOf, deriveMissionState } from '../budget';
+import { toIso } from '../store/clock';
+import type { RequestRecord } from '../store/types';
+import { checkApprovalDecision, parseApprovalDecision } from './approval';
+import { ApprovalProblemError } from './apply-approval';
+import { notOpen } from './expiry';
+import type { RequestReads } from './request-reads';
+import type { DecideResult, RequestServiceDeps } from './request-shapes';
+
+export async function decideLabelRequest(
+  deps: RequestServiceDeps,
+  reads: RequestReads,
+  user: Subject,
+  requestId: string,
+  raw: unknown,
+  tellAnswered: (request: RequestRecord) => void,
+): Promise<DecideResult> {
+  const owned = await reads.answerable(user, requestId);
+  if (!owned) return { ok: false, reason: 'forbidden' };
+  const parsed = parseApprovalDecision(raw);
+  if (!parsed.ok) return { ok: false, reason: 'invalid', problem: parsed.problem };
+  const { decision } = parsed;
+  const { mission, request: asked } = owned;
+  const now = deps.clock.now();
+  const problem = checkApprovalDecision(
+    {
+      mission_state: deriveMissionState(budgetMissionOf(mission), [], now).kind,
+      risks: [],
+      tool: asked.tool ?? '',
+      approval_valid_seconds: deps.approvalValiditySeconds,
+      request_expires_at: asked.expiresAt,
+    },
+    decision,
+  );
+  if (problem) return { ok: false, reason: 'invalid', problem };
+  if (!deps.labelGrants || asked.labelId === null || asked.accountId === null) {
+    return { ok: false, reason: 'unsupported-kind', kind: asked.kind };
+  }
+
+  const { labelGrants } = deps;
+  const grant =
+    decision.resolution === 'grant'
+      ? await labelGrants.judgeLabelGrant(mission.id, asked.accountId, asked.labelId)
+      : null;
+  if (grant && !grant.ok) {
+    return { ok: false, reason: 'invalid', problem: { code: grant.code, message: grant.message } };
+  }
+
+  let result;
+  try {
+    result = await deps.store.requests.decideLabel(requestId, user.id, (ctx) => {
+      const { request } = ctx;
+      const state = grant ? ('granted' as const) : ('refused' as const);
+      if (grant) {
+        if (!grant.unchanged(ctx.missionNow())) {
+          throw new ApprovalProblemError({
+            code: 'edit-refused',
+            message: 'The mission changed while you answered: open the request and answer again.',
+          });
+        }
+        ctx.writeAccounts(grant.accounts);
+      }
+      ctx.recordEvent({
+        kind: 'request',
+        riskId: null,
+        actorUserId: user.id,
+        details: { request_id: request.id, request_kind: 'label', state },
+      });
+      return { state, decision: { resolution: grant ? 'grant' : 'refuse' } };
+    });
+  } catch (err) {
+    if (err instanceof ApprovalProblemError) {
+      return { ok: false, reason: 'invalid', problem: err.problem };
+    }
+    throw err;
+  }
+  if (result.status === 'not-open') return notOpen(deps, result);
+  const { request, outcome } = result;
+  await deps.store.auditWriter.write({
+    kind: 'admin',
+    ts: toIso(now),
+    user_id: user.id,
+    act: outcome.state === 'granted' ? 'label-request-granted' : 'request-refused',
+    object: { type: 'request', id: request.id },
+    before: null,
+    after: {
+      mission_id: mission.id,
+      account_id: request.accountId,
+      label_id: request.labelId,
+      ...outcome.decision,
+    },
+  });
+  tellAnswered(request);
+  return { ok: true, request: reads.summaryOf(request, mission, now) };
+}

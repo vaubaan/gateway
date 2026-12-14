@@ -129,19 +129,17 @@ const result = (body: object, isError = false): CallToolResult => ({
 function hintOf(request: RequestRecord, state: RequestStatus, approval: ApprovalRecord | null) {
   switch (state) {
     case 'open':
-      return `The mission creator has not answered yet. Call ${WAIT_FOR_REQUEST_TOOL_NAME} to wait for the answer, or go on with work that does not need it.`;
+      return `No validator of the account has answered yet. Call ${WAIT_FOR_REQUEST_TOOL_NAME} to wait for the answer, or go on with work that does not need it.`;
     case 'refused':
-      return 'The mission creator refused. Do not replay the call: stop this action, or ask the person what to do instead.';
+      return 'A validator refused. Do not replay the call: stop this action, or ask the person what to do instead.';
     case 'expired':
       return 'The request expired unanswered. Replaying the call opens a new request; ask the person first if they may be away.';
     case 'granted':
-      if (request.kind !== 'claim' && approval !== null) {
+      if ((request.kind === 'approval' || request.kind === 'permission') && approval !== null) {
         return 'Approved. Replay the same call with exactly the same arguments before approval_expires_at; any change asks again.';
       }
-      if (request.kind === 'approval') {
-        return 'The mission creator let this action pass for the rest of the period: replay the call.';
-      }
       if (request.kind === 'claim') return 'The limit was reset or raised: replay the call.';
+      if (request.kind === 'label') return 'The label was added to the mission: replay the call.';
       return 'Granted: replay the same call with exactly the same arguments.';
   }
 }
@@ -158,7 +156,7 @@ export class RequestWait {
   private async viewOf(request: RequestRecord): Promise<RequestStateView> {
     const state = effectiveState(request, this.deps.clock.now());
     const approval =
-      state === 'granted' && request.kind !== 'claim'
+      state === 'granted' && (request.kind === 'approval' || request.kind === 'permission')
         ? await this.deps.store.approvals.getByRequest(request.id)
         : null;
     const usual =

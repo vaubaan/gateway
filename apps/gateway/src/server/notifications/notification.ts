@@ -109,12 +109,14 @@ const REQUEST_WORDS: Readonly<Record<RequestNotificationKind, string>> = {
   claim: 'asks for more budget',
   approval: 'asks for your approval',
   permission: 'asks for a permission',
+  label: 'asks for one more label',
 };
 
 const REQUEST_NAMES: Readonly<Record<RequestNotificationKind, string>> = {
   claim: 'request for more budget',
   approval: 'approval request',
   permission: 'permission request',
+  label: 'request for a label',
 };
 
 const ANSWERED_WORDS: Readonly<Record<AnsweredState, string>> = {

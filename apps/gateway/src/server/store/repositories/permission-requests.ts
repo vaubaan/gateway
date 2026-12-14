@@ -1,14 +1,25 @@
 import { withImmediateTransaction } from '../db.ts';
 import { openSealedColumn, sealText } from '../encryptor.ts';
 import { nowIso, type RepoContext } from './context.ts';
-import type { RequestLine } from '../types.ts';
+import type {
+  Iso,
+  MissionAccountInput,
+  MissionLogRecord,
+  MissionRecord,
+  RequestKind,
+  RequestLine,
+  RequestRecord,
+} from '../types.ts';
 import {
   insertRequestSync,
   prepareRequestArguments,
   setRisksJsonOf,
   type PreparedArguments,
+  type RequestDecisionOutcome,
+  type RequestDecisionResult,
 } from './requests.ts';
 import { createMissionLogPrimitives } from './mission-logs.ts';
+import { createMissionCore } from './missions/core.ts';
 
 export interface PermissionRefusalInput {
   readonly missionId: string;
@@ -24,6 +35,11 @@ export interface PermissionRefusalInput {
    * read the call in clear once the agent asks (spec §3.3 bis).
    */
   readonly arguments: unknown;
+  /**
+   * A refusal about one more label (spec §3.3 bis, migration 0061): the label of the account
+   * the cited resource is in. No risk and no line then.
+   */
+  readonly labelId?: string | null;
 }
 
 /** The associated data a refusal's sealed arguments are bound to. */
@@ -35,6 +51,35 @@ export interface PermissionRequestDetails {
   readonly tokenId: string;
   readonly reason: string;
 }
+/**
+ * What the answer to a request for one more label (spec §3.3 bis) reads and does, inside
+ * the transaction that decides it.
+ */
+export interface LabelDecisionContext {
+  readonly request: RequestRecord;
+  readonly now: Iso;
+  /** The mission as it stands, read in this transaction. */
+  missionNow(): MissionRecord;
+  /**
+   * Makes the mission's accounts and picks `accounts` (the mission edit's own writer,
+   * `writeAccounts`), then records its version: cause `permission-request`, authored by the
+   * validator. `accounts` is what the creator's edit judgement allowed (`judgeLabelGrant`).
+   */
+  writeAccounts(accounts: readonly MissionAccountInput[]): void;
+  recordEvent(
+    event: Parameters<ReturnType<typeof createMissionLogPrimitives>['recordEvent']>[1],
+  ): void;
+}
+
+/** `decideOpenSync` of the requests repository: the shared open → decided step. */
+type DecideOpen = <R extends RequestDecisionOutcome>(
+  id: string,
+  kind: RequestKind,
+  decidedByUserId: string,
+  now: Iso,
+  apply: (request: RequestRecord, missionLog: MissionLogRecord | null) => R,
+) => RequestDecisionResult<R>;
+
 export type AskPermissionResult =
   | { readonly ok: true; readonly requestId: string; readonly created: boolean }
   | { readonly ok: false; readonly reason: 'invalid-refusal' | 'rate-limited' };
@@ -51,11 +96,13 @@ interface EvidenceRow {
   request_id: string | null;
   args_blob: Buffer | null;
   key_version: number | null;
+  label_id: string | null;
 }
 
 /** Persistent refusal references; recording one never opens an inbox request. */
-export function createPermissionRequests(ctx: RepoContext) {
+export function createPermissionRequests(ctx: RepoContext, decideOpen: DecideOpen) {
   const { db } = ctx;
+  const missionCore = createMissionCore(ctx);
 
   /**
    * The refused call's arguments, sealed again for the request the agent would open with
@@ -80,7 +127,134 @@ export function createPermissionRequests(ctx: RepoContext) {
     return prepareRequestArguments(ctx.encryptor, ctx.newId(), JSON.parse(text) as unknown);
   }
 
+  /** The refusal now has its request; the arguments live sealed in it: the refusal keeps none. */
+  function markAsked(refusalId: string, requestId: string): void {
+    db.prepare(
+      'UPDATE permission_refusals SET request_id = ?, args_blob = NULL, key_version = NULL WHERE id = ?',
+    ).run(requestId, refusalId);
+  }
+
+  /** At most ten new requests asked by the agent per mission per rolling 24 hours. */
+  function overDailyCap(missionId: string, now: string): boolean {
+    const since = new Date(Date.parse(now) - 24 * 60 * 60_000).toISOString();
+    const count =
+      db
+        .prepare<[string, string], { n: number }>(
+          "SELECT count(*) AS n FROM requests WHERE mission_id = ? AND kind = 'permission' AND created_at > ?",
+        )
+        .get(missionId, since)?.n ?? 0;
+    return count >= 10;
+  }
+
+  /**
+   * One more label (spec §3.3 bis), inside `askPermission`'s transaction: an open request of
+   * the same holder for the same label is reused; otherwise a request of kind `label` is
+   * opened on the label's account, where its validators answer it.
+   */
+  function askForLabel(
+    row: EvidenceRow,
+    labelId: string,
+    input: { missionId: string; reason: string; expirySeconds: number },
+    now: string,
+  ): AskPermissionResult {
+    const label = db
+      .prepare<[string], { account_id: string }>('SELECT account_id FROM labels WHERE id = ?')
+      .get(labelId);
+    if (!label) return { ok: false, reason: 'invalid-refusal' };
+    const existing = db
+      .prepare<[string, string, string, string], { id: string }>(
+        `SELECT r.id FROM requests r JOIN permission_requests p ON p.request_id = r.id
+         WHERE r.mission_id = ? AND p.holder = ? AND r.label_id = ?
+         AND r.state = 'open' AND r.expires_at > ? ORDER BY r.created_at LIMIT 1`,
+      )
+      .get(input.missionId, row.holder, labelId, now);
+    if (existing) return { ok: true, requestId: existing.id, created: false };
+    if (overDailyCap(input.missionId, now)) return { ok: false, reason: 'rate-limited' };
+    const missionLog = db
+      .prepare<[string], { id: string }>('SELECT id FROM mission_logs WHERE mission_id = ?')
+      .get(input.missionId);
+    const request = insertRequestSync(
+      ctx,
+      {
+        missionId: input.missionId,
+        missionLogId: missionLog?.id ?? null,
+        kind: 'label',
+        riskId: '',
+        riskIds: [],
+        accountId: label.account_id,
+        labelId,
+        tool: row.tool,
+        fingerprint: row.fingerprint,
+        expiresAt: new Date(Date.parse(now) + input.expirySeconds * 1000).toISOString(),
+      },
+      now,
+    );
+    db.prepare(
+      `INSERT INTO permission_requests (request_id, holder, token_id, reason, risk_set)
+       VALUES (?, ?, ?, ?, ?)`,
+    ).run(request.id, row.holder, row.token_id, input.reason, `label:${labelId}`);
+    if (missionLog)
+      createMissionLogPrimitives(ctx).recordEvent(
+        missionLog.id,
+        {
+          kind: 'request',
+          riskId: null,
+          holdingId: null,
+          details: {
+            request_id: request.id,
+            request_kind: 'label',
+            tool: row.tool,
+            fingerprint: row.fingerprint,
+          },
+        },
+        now,
+      );
+    return { ok: true, requestId: request.id, created: true };
+  }
+
+  function labelContext(
+    request: RequestRecord,
+    missionLog: MissionLogRecord | null,
+    decidedByUserId: string,
+    now: Iso,
+  ): LabelDecisionContext {
+    return {
+      request,
+      now,
+      missionNow: () => missionCore.requireMission(request.missionId),
+      writeAccounts(accounts) {
+        missionCore.writeAccounts(request.missionId, accounts);
+        missionCore.touch.run(now, request.missionId);
+        missionCore.versions.recordSync(
+          request.missionId,
+          { cause: 'permission-request', author: missionCore.byPerson(decidedByUserId) },
+          now,
+        );
+      },
+      recordEvent(event) {
+        if (missionLog) createMissionLogPrimitives(ctx).recordEvent(missionLog.id, event, now);
+      },
+    };
+  }
+
   return {
+    /**
+     * Decides an open request for one more label in one `BEGIN IMMEDIATE` transaction: the
+     * state change and, for a yes, the label's pick and the mission's version. `apply` is
+     * synchronous; if it throws, nothing is written.
+     */
+    async decideLabel<R extends RequestDecisionOutcome>(
+      id: string,
+      decidedByUserId: string,
+      apply: (ctx: LabelDecisionContext) => R,
+    ): Promise<RequestDecisionResult<R>> {
+      const now = nowIso(ctx);
+      return withImmediateTransaction(db, () =>
+        decideOpen(id, 'label', decidedByUserId, now, (request, missionLog) =>
+          apply(labelContext(request, missionLog, decidedByUserId, now)),
+        ),
+      );
+    },
     async recordPermissionRefusal(input: PermissionRefusalInput): Promise<string> {
       const id = ctx.newId();
       const sealed = await sealText(ctx.encryptor, refusalAd(id), JSON.stringify(input.arguments));
@@ -89,8 +263,8 @@ export function createPermissionRequests(ctx: RepoContext) {
       db.prepare(
         `INSERT INTO permission_refusals
         (id, mission_id, token_id, holder, tool, fingerprint, risk_ids_json, created_at, expires_at,
-         args_blob, key_version)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         args_blob, key_version, label_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         id,
         input.missionId,
@@ -103,6 +277,7 @@ export function createPermissionRequests(ctx: RepoContext) {
         expires,
         sealed.blob,
         sealed.keyVersion,
+        input.labelId ?? null,
       );
       const line = db.prepare(
         `INSERT INTO permission_refusal_lines (refusal_id, holding_id, risk_id)
@@ -138,6 +313,11 @@ export function createPermissionRequests(ctx: RepoContext) {
         }
         if (row.request_id) return { ok: true, requestId: row.request_id, created: false };
         if (row.expires_at <= now) return { ok: false, reason: 'invalid-refusal' };
+        if (row.label_id !== null) {
+          const asked = askForLabel(row, row.label_id, input, now);
+          if (asked.ok) markAsked(row.id, asked.requestId);
+          return asked;
+        }
         const lines: RequestLine[] = db
           .prepare<[string], { holding_id: string; risk_id: string }>(
             `SELECT holding_id, risk_id FROM permission_refusal_lines
@@ -158,14 +338,7 @@ export function createPermissionRequests(ctx: RepoContext) {
           .get(input.missionId, row.holder, riskSet, row.tool, row.fingerprint, now);
         let requestId = existing?.id;
         if (!requestId) {
-          const since = new Date(Date.parse(now) - 24 * 60 * 60_000).toISOString();
-          const count =
-            db
-              .prepare<[string, string], { n: number }>(
-                "SELECT count(*) AS n FROM requests WHERE mission_id = ? AND kind = 'permission' AND created_at > ?",
-              )
-              .get(input.missionId, since)?.n ?? 0;
-          if (count >= 10) return { ok: false, reason: 'rate-limited' };
+          if (overDailyCap(input.missionId, now)) return { ok: false, reason: 'rate-limited' };
           const risks = JSON.parse(row.risk_ids_json) as string[];
           const first = risks[0];
           if (!first) return { ok: false, reason: 'invalid-refusal' };
@@ -210,10 +383,7 @@ export function createPermissionRequests(ctx: RepoContext) {
             'INSERT INTO permission_requests (request_id, holder, token_id, reason, risk_set) VALUES (?, ?, ?, ?, ?)',
           ).run(requestId, row.holder, row.token_id, input.reason, riskSet);
         }
-        // The arguments now live sealed in the request, erased with it: the refusal keeps none.
-        db.prepare(
-          'UPDATE permission_refusals SET request_id = ?, args_blob = NULL, key_version = NULL WHERE id = ?',
-        ).run(requestId, row.id);
+        markAsked(row.id, requestId);
         return { ok: true, requestId, created: !existing };
       });
     },

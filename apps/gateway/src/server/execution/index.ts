@@ -33,6 +33,7 @@ import { AccountCredentialCache } from './credential-cache';
 import { CreatedResources } from './created-resources';
 import { ExecutionDoor } from './door';
 import { createResourceStage } from './resource-stage';
+import { withLabelAsk } from './label-ask';
 import { withCallPath } from './call-path';
 import { withDecisionTelemetry, type TelemetrySink } from './telemetry-sink';
 import { createRiskStage } from './risk-stage';
@@ -142,12 +143,17 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
         },
         missing,
       ),
-    resources: createResourceStage({
-      registry: deps.registry,
-      accounts: deps.store.accounts,
-      notServed: deps.notServed ?? new Map(),
-      itemsPending: (accountId) => deps.accounts.itemsAtStart.pendingSentence(accountId),
-    }),
+    // A resource in a label the mission did not pick: the refusal carries a reference to ask
+    // for that label with (spec §3.3 bis).
+    resources: withLabelAsk(
+      createResourceStage({
+        registry: deps.registry,
+        accounts: deps.store.accounts,
+        notServed: deps.notServed ?? new Map(),
+        itemsPending: (accountId) => deps.accounts.itemsAtStart.pendingSentence(accountId),
+      }),
+      { store: deps.store, selfResources: deps.config.selfResources },
+    ),
     risks: createRiskStage({ registry: deps.registry }),
     budget: createBudgetStage({ service: deps.budget, missions: deps.store.missions }),
     upstream: createUpstreamStage({

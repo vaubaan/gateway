@@ -14,6 +14,7 @@ tracks:
   - apps/gateway/src/server/store/repositories/permission-requests.ts
   - apps/gateway/src/server/budget/consistency.ts
   - apps/gateway/src/server/budget/mission-log-service.ts
+  - apps/gateway/src/server/execution/label-ask.ts
   - apps/gateway/src/app/(app)/waiting/
 last_reviewed: 2026-12-14
 ---
@@ -168,6 +169,20 @@ Spec §3.3 bis, ADR [permission-request-asked-by-the-agent](../decisions/permiss
   charged) and finds the holder's approval **again in its own transaction**: of two
   identical replays one consumes it, the other gets `risk-not-accepted` with nothing
   written (`OnceGone`). The edges are `tests/integration/requests/one-call-permission.test.ts`.
+- **One more label** (spec §3.3 bis, migration 0061). `withLabelAsk` (`execution/label-ask.ts`)
+  wraps the resource stage: on `resource-not-in-mission` for a mission account it checks the
+  instance's own resources **first** (no reference, their own sentence), then reads the label
+  the cited resource is in through `resourcesByLabel`, as the engine does; "no label" gets the
+  "an owner sorts it" hint and no reference. A label request is stored as kind `permission`
+  with `requests.label_id` set (the kind CHECK is not rebuilt): `toRecord` reads it as kind
+  `label`. Never filter on `kind = 'label'` in SQL; filter on `label_id IS NOT NULL`.
+- A yes to a label request is never judged here: `decideLabelRequest` asks
+  `MissionService.judgeLabelGrant`, which runs the creator's own edit judgement (`judgeEdit`
+  under the creator's `issuanceContext`) on the mission plus that label. The store then writes
+  it with the edit's own `writeAccounts`, inside the decide transaction, only while the
+  mission's revision is the judged one, and stamps the version `permission-request`, authored
+  by the validator. Audit act `label-request-granted`. The edges are
+  `tests/integration/requests/label-request.test.ts`.
 - An approval request has two answers: approve this call, or refuse. No answer opens a
   gate: the gate is the label's (ADR
   [each-label-carries-its-rights-a-mission-picks-labels](../decisions/each-label-carries-its-rights-a-mission-picks-labels.md)),

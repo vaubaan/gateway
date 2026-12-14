@@ -164,6 +164,8 @@ export type AdminAct =
   /** An owner named who answers the account's requests (spec §3.6). Object: the account;
    *  `before` / `after` carry `validators`, the user ids, `null` for every owner. */
   | 'account-validators-set'
+  /** A validator added the label a request asked for to its mission (spec §3.3 bis). */
+  | 'label-request-granted'
   | 'share-created'
   | 'share-revoked'
   | 'mission-issued'

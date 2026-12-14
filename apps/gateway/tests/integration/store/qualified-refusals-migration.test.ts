@@ -174,7 +174,7 @@ describe('migration 0053: refusals recorded before 0048 name its unqualified ris
       ]),
       clock: new ManualClock(NOW),
     });
-    expect(store.schemaVersion).toBe(60);
+    expect(store.schemaVersion).toBe(61);
     return store;
   }
   const refusalOf = (s: Store, id: string) => ({

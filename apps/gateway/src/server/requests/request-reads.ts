@@ -40,6 +40,8 @@ import { effectiveState } from './state';
 import { requestUrl } from './url';
 import { requestActionsOf, riskLabelOf } from './catalog-words';
 import {
+  LABEL_NOTE,
+  PERMISSION_NOTE,
   MISSION_LOG_EVENTS_SHOWN,
   type GrantedApproval,
   type RequestServiceDeps,
@@ -52,7 +54,6 @@ import {
   type ApprovalGateLine,
   type ApprovalView,
   type ViewResult,
-  PERMISSION_NOTE,
 } from './request-shapes';
 import {
   claimPeriodOf,
@@ -179,9 +180,8 @@ export class RequestReads {
     const { request, mission } = owned;
     const now = this.deps.clock.now();
     const summary = this.summaryOf(request, mission, now, await this.resourceOf(request));
-    if (request.kind === 'permission') {
-      const { store } = this.deps;
-      const details = await store.requests.permissionDetails(request.id);
+    if (request.kind === 'permission' || request.kind === 'label') {
+      const details = await this.deps.store.requests.permissionDetails(request.id);
       const state = deriveMissionState(budgetMissionOf(mission), [], now);
       const open = effectiveState(request, now) === 'open';
       // Sealed as an approval request's are, opened only here: for a validator, while open.
@@ -192,6 +192,40 @@ export class RequestReads {
           })
         : null;
       const tool = request.tool ?? '';
+      const missionView = {
+        id: mission.id,
+        name: mission.name,
+        state: state.kind,
+        expires_at: mission.expiresAt,
+        period_seconds: null,
+      };
+      const call = {
+        tool,
+        fingerprint: request.fingerprint ?? '',
+        // Secrets shown as a fingerprint, a value too long to read cut; the replay is whole.
+        arguments: shownArguments(this.deps.registry, tool, openArguments),
+        arguments_erased: !open,
+        service_pages: servicePagesOf(this.deps.registry, tool, openArguments),
+      };
+      if (request.kind === 'label') {
+        const account = request.accountId
+          ? await this.deps.store.accounts.getById(request.accountId)
+          : null;
+        return {
+          outcome: 'ok',
+          view: {
+            kind: 'label',
+            request: summary,
+            mission: missionView,
+            asker: await this.askerOf(request),
+            events: [],
+            reason: details?.reason ?? '',
+            account: { id: request.accountId ?? '', name: account?.displayName ?? '' },
+            call,
+            note: LABEL_NOTE,
+          },
+        };
+      }
       const approval =
         request.state === 'granted'
           ? await this.deps.store.approvals.getByRequest(request.id)
@@ -201,24 +235,11 @@ export class RequestReads {
         view: {
           kind: 'permission',
           request: summary,
-          mission: {
-            id: mission.id,
-            name: mission.name,
-            state: state.kind,
-            expires_at: mission.expiresAt,
-            period_seconds: null,
-          },
+          mission: missionView,
           asker: await this.askerOf(request),
           events: [],
           reason: details?.reason ?? '',
-          call: {
-            tool,
-            fingerprint: request.fingerprint ?? '',
-            // Secrets shown as a fingerprint, a value too long to read cut; the replay is whole.
-            arguments: shownArguments(this.deps.registry, tool, openArguments),
-            arguments_erased: !open,
-            service_pages: servicePagesOf(this.deps.registry, tool, openArguments),
-          },
+          call,
           approval: approval ? grantedOf(approval, now) : null,
           approval_valid_seconds: this.deps.approvalValiditySeconds,
           note: PERMISSION_NOTE,
@@ -383,7 +404,7 @@ export class RequestReads {
    * (a replay is refused again and points to the same request).
    */
   private async askerOf(request: RequestRecord): Promise<RequestAsker | null> {
-    if (request.kind === 'permission') {
+    if (request.kind === 'permission' || request.kind === 'label') {
       const details = await this.deps.store.requests.permissionDetails(request.id);
       if (!details) return null;
       const member = details.holder.startsWith('member:');
@@ -493,6 +514,8 @@ export class RequestReads {
       url: requestUrl(this.deps.publicUrl, request.id),
       mission: { id: mission.id, name: mission.name },
       tool: request.tool,
+      label:
+        request.labelId === null ? null : { id: request.labelId, name: this.labelName(request) },
       call:
         request.kind !== 'claim' && request.tool
           ? {
@@ -502,6 +525,15 @@ export class RequestReads {
             }
           : null,
     };
+  }
+
+  /** The name of the label a request asks for, as the account calls it now. */
+  private labelName(request: RequestRecord): string | null {
+    if (request.labelId === null || request.accountId === null) return null;
+    const label = this.deps.store.accountSorting
+      .sortingOf(request.accountId)
+      .labels.find((l) => l.id === request.labelId);
+    return label?.name ?? null;
   }
 
   private lineOf(

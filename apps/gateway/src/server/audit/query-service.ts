@@ -494,10 +494,12 @@ class NameCache {
       if (!request) return null;
       const what =
         request.kind === 'permission'
-          ? 'permissions for'
-          : request.kind === 'approval'
-            ? 'a call of'
-            : 'the limit of';
+          ? 'one call of'
+          : request.kind === 'label'
+            ? 'a label for'
+            : request.kind === 'approval'
+              ? 'a call of'
+              : 'the limit of';
       const mission = (await this.mission(request.missionId)).name;
       return `${what} ${mission ?? request.missionId}`;
     });

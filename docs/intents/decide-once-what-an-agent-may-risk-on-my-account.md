@@ -120,17 +120,30 @@ acceptance:
 - Two missions on one label each count their own calls against the label's quota.
 - A mission at its quota gets a claim; a validator gives a temporary raise for the current period or refuses, and the label's quota does not change.
 
-## Answer a request for one more label or account
+## Answer a request for one more label
 
-status: proposed
+status: implemented
 requires: request, mission, label, account
+anchors: apps/gateway/src/server/execution/label-ask.ts, apps/gateway/src/server/requests/label-decision.ts, apps/gateway/src/server/missions/mission-edits.ts, apps/gateway/src/server/store/repositories/permission-requests.ts, apps/gateway/src/app/(app)/waiting/label-view.tsx, apps/gateway/tests/integration/requests/label-request.test.ts
 relieves: an-agent-that-keeps-hitting-walls
 acceptance:
 
-- A call refused because its resource is in a label, or an account, the mission does not hold carries a reference the agent can ask with; the request names the label or the account.
-- A validator of that account answers yes or no; a yes adds the label or the account with the label's rights, and nothing else changes.
-- The request page fits on one screen: the refused call, the agent's words, and what a yes adds, named by the label or the account and the macro-actions it grants, never as a list of permission ids; yes and no sit right under it, before any detail.
-- No table of the mission's permissions is on the page; what each macro-action holds opens on demand.
+- A call refused because its resource is in a label of a mission account the mission does not pick carries a reference the agent can ask with; the request names the label, which the gateway reads off the refused resource, never off the agent's words.
+- A resource in "no label", or one of the instance's own, carries no reference; the agent is told an owner sorts the first, and that the second is out of reach.
+- A validator of that account answers yes or no. A yes adds exactly that label, judged as the mission's creator's own edit would be, and the mission's history shows it under the validator's name; a no changes nothing.
+- The request page fits on one screen: the refused call, the agent's words, and what a yes adds, named by the label, never as a list of permission ids; yes and no sit right under it.
+- No table of the mission's permissions is on the page.
+
+## Answer a request for one more account
+
+status: proposed
+requires: request, mission, account
+relieves: an-agent-that-keeps-hitting-walls
+acceptance:
+
+- First of the Lot 6 list. The shape leaks nothing: the agent asks by service name ("github") and a reason, never by account, and always reads the same answer, "request sent", whatever exists.
+- The request goes to the validators of that service's accounts the mission's creator can use (the yes is judged as the creator's own edit, under the creator's authority, so no other account could be added). With no such account nobody receives it, and the agent still reads "request sent".
+- A validator of one of those accounts answers yes or no; a yes adds that account with the label the validator picks, judged as the creator's edit and recorded in the mission's history under the validator's name; a no changes nothing.
 
 ## Allow one action the label does not grant, for one call
 

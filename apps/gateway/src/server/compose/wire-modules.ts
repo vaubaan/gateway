@@ -359,6 +359,7 @@ export async function wireModules(
     logger,
     ceilings: limits,
     notifications: events,
+    labelGrants: missions.service,
   });
   opened.push(() => requests.sweeper.stop());
 

@@ -91,6 +91,13 @@ export interface ResourceNotInMissionRefusal extends RefusalBase<'resource-not-i
   readonly account: { readonly id: string; readonly name: string };
   /** The resources the mission may touch on that account. */
   readonly allowed_resources: readonly ReachedResourceView[];
+  /**
+   * The resource is in a label of the account the mission did not pick: the reference the
+   * agent asks for that label with (`vaubaan__request_permission`, spec §3.3 bis).
+   */
+  readonly refusal_id?: string;
+  /** That label's name, when `refusal_id` is set. */
+  readonly label?: string;
 }
 
 /** One account a refused call could have meant, with what the mission reaches on it. */
@@ -233,6 +240,13 @@ const ACCEPTED_AT: Readonly<Record<BearerKind, string>> = {
   'human-session': 'A human-session opens the web interface only, never an MCP door.',
 };
 
+/**
+ * The last sentence of a `resource-not-in-mission` hint: the gateway replaces it when it
+ * knows more (the label the resource is in, or that it is in none: `label-ask.ts`).
+ */
+export const CREATOR_MAY_ADD =
+  "If your task needs another, tell the human: the mission's creator may add it (your key stays the same and your next call reaches it).";
+
 export const refuse = {
   riskNotAccepted(input: {
     missing_risks: readonly RiskId[];
@@ -324,7 +338,7 @@ export const refuse = {
       cited_ref: input.cited_ref,
       account: { id: input.account.id, name: input.account.name },
       allowed_resources: input.allowed_resources,
-      hint: `Resource '${input.cited_ref}' is not part of this mission on account '${input.account.name}'. The mission may touch: ${allowed}.${labels} A resource this mission creates through the gateway is reached right after its creation. For one created elsewhere, use one of these refs, or ask the mission creator to add the resource: they edit the mission, your key stays the same and your next call reaches it.`,
+      hint: `Resource '${input.cited_ref}' is not part of this mission on account '${input.account.name}'. The mission may touch: ${allowed}.${labels} A resource this mission creates through the gateway is reached right after its creation. For one created elsewhere, use one of these refs. ${CREATOR_MAY_ADD}`,
     };
   },
 

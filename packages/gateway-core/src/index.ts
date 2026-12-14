@@ -25,6 +25,7 @@ export {
   AUTH_REQUIRED_HTTP_STATUS,
   AUTH_REQUIRED_RPC_CODE,
   AuthError,
+  CREATOR_MAY_ADD,
   isRefusal,
   isUnavailableAccountStatus,
   REFUSAL_RPC_CODE,

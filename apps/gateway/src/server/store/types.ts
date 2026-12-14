@@ -452,6 +452,8 @@ export interface RequestRecord {
   readonly accountId: string | null;
   readonly missionLogId: string | null;
   readonly kind: RequestKind;
+  /** A request of kind `label`: the label of the account it asks the mission to pick. */
+  readonly labelId: string | null;
   readonly state: RequestState;
   /** The claimed risk; for an approval request, the first of `riskIds`. */
   readonly riskId: RiskId;

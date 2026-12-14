@@ -74,6 +74,7 @@ import {
   Notices,
   StateMark,
 } from './request-parts';
+import { LabelBody } from './label-view';
 import styles from './waiting.styles';
 
 export interface RequestViewProps {
@@ -730,6 +731,18 @@ function ClaimBody({
 }
 
 export function RequestView(props: RequestViewProps) {
+  if (props.view.kind === 'label') {
+    const { view } = props;
+    return (
+      <LabelBody
+        view={view}
+        asking={<Asking asker={view.asker} viewerId={props.viewerId} />}
+        state={<StateMark request={view.request} />}
+        notices={<Notices {...props} view={view} />}
+        args={argumentsOf(view.call.arguments)}
+      />
+    );
+  }
   if (props.view.kind === 'permission') {
     return (
       <article className={styles.request} data-testid="request-view" data-kind="permission">

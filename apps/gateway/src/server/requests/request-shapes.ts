@@ -26,10 +26,14 @@ import type { ApprovalOption, ApprovalProblem } from './approval';
 import type { ClaimOption, ClaimProblem } from './claim';
 import type { MissionLogEventLine } from './events';
 import type { NotificationEvents } from '../notifications/events';
+import type { MissionService } from '../missions/mission-service';
 
 /** What a validator's yes to a permission request does, and what it leaves alone (spec §3.3 bis). */
 export const PERMISSION_NOTE =
   'A yes lets this one call run once, exactly as sent, for the agent that asked. The label is unchanged: to allow this action for good, an owner edits the label.';
+
+export const LABEL_NOTE =
+  'A yes adds this label to the mission, as its creator could by editing it: the agent then reaches every resource the label holds, with the rights the label carries. The mission’s history shows the change under your name.';
 
 /** How many mission log events the creator's view shows, most recent first. */
 export const MISSION_LOG_EVENTS_SHOWN = 20;
@@ -51,7 +55,14 @@ export interface RequestServiceDeps {
     | 'auditWriter'
     | 'users'
     | 'accounts'
+    | 'accountSorting'
   >;
+  /**
+   * Judges a validator's yes to a request for one more label as the creator's own edit
+   * (`MissionService.judgeLabelGrant`): the requests never judge a mission edit themselves.
+   * Absent, a request for a label is not answered here (`unsupported-kind`).
+   */
+  readonly labelGrants?: Pick<MissionService, 'judgeLabelGrant'>;
   /** Derives `orphaned` on every mission read (handbook authority). */
   readonly grounds: Pick<MissionGrounds, 'derive'>;
   /**
@@ -121,6 +132,8 @@ export interface RequestSummary {
    * resolved to. `null` for a claim. Never the arguments.
    */
   readonly call: RequestCall | null;
+  /** A request for one more label: the label asked for, by name (`null` once deleted). */
+  readonly label: { readonly id: string; readonly name: string | null } | null;
 }
 
 /** The call of an approval request, from what the gateway already knows of it. */
@@ -300,7 +313,22 @@ export interface PermissionView {
   /** What a yes does, and what it leaves alone (spec §3.3 bis). */
   readonly note: string;
 }
-export type RequestView = ClaimView | ApprovalView | PermissionView;
+/** A validator's view of a request for one more label (spec §3.3 bis). */
+export interface LabelView {
+  readonly kind: 'label';
+  readonly request: RequestSummary;
+  readonly mission: RequestMissionView;
+  readonly asker: RequestAsker | null;
+  readonly events: readonly MissionLogEventLine[];
+  readonly reason: string;
+  /** The account the label is of. */
+  readonly account: { readonly id: string; readonly name: string };
+  /** The refused call: its tool and its arguments in clear while the request is open. */
+  readonly call: PermissionView['call'];
+  /** What a yes does (spec §3.3 bis). */
+  readonly note: string;
+}
+export type RequestView = ClaimView | ApprovalView | PermissionView | LabelView;
 
 export type ViewResult =
   | { readonly outcome: 'ok'; readonly view: RequestView }

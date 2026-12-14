@@ -234,7 +234,7 @@ describe('refusal fields', () => {
       'A resource this mission creates through the gateway is reached right after its creation.',
     );
     expect(r.hint).toContain(
-      'ask the mission creator to add the resource: they edit the mission, your key stays the same and your next call reaches it.',
+      "tell the human: the mission's creator may add it (your key stays the same and your next call reaches it).",
     );
   });
 

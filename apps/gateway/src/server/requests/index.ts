@@ -11,7 +11,7 @@ import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import type { Authenticator } from '../auth';
 import type { MissionGrounds } from '../authority';
-import type { RequestValidators } from './request-shapes';
+import type { RequestServiceDeps, RequestValidators } from './request-shapes';
 import type { RateLimiter } from '../compose/ports';
 import type { InstanceConfig } from '../config';
 import type { CeilingCheck } from '../limits';
@@ -58,6 +58,8 @@ export interface RequestsModuleDeps {
   readonly ceilings?: CeilingCheck;
   /** Told of each request answered or expired; default: nobody. */
   readonly notifications?: Pick<NotificationEvents, 'requestAnswered'>;
+  /** Judges a yes to a request for one more label as the creator's edit (spec §3.3 bis). */
+  readonly labelGrants: NonNullable<RequestServiceDeps['labelGrants']>;
 }
 
 export function createRequestsModule(deps: RequestsModuleDeps): RequestsModule {
@@ -73,6 +75,7 @@ export function createRequestsModule(deps: RequestsModuleDeps): RequestsModule {
     logger,
     ceilings: deps.ceilings,
     notifications: deps.notifications,
+    labelGrants: deps.labelGrants,
   });
   const handlers = createRequestHandlers({
     publicUrl: deps.config.publicUrl,
@@ -142,8 +145,9 @@ export {
   type RequestMissionView,
   type WaitingItem,
   type ApprovalView,
-  type ClaimView,
+  type LabelView,
   type PermissionView,
+  type ClaimView,
   type DecideResult,
   type GrantedApproval,
   type RequestServiceDeps,

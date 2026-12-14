@@ -33,7 +33,7 @@ import type { BootstrapKit } from './bootstrap-kit';
 import type { IssuanceAccount, MissionDraft, MissionPreview } from '../../lib/missions/model';
 import { type MissionHistoryView, type RestoreResult } from './history';
 import { MissionClosing } from './mission-closing';
-import { MissionEdits } from './mission-edits';
+import { MissionEdits, type LabelGrantJudgement } from './mission-edits';
 import { MissionIssuance } from './mission-issuance';
 import { MissionLookups } from './mission-lookups';
 import { MissionReads } from './mission-reads';
@@ -130,6 +130,15 @@ export class MissionService {
     options: IssueOptions = {},
   ): Promise<EditResult> {
     return this.#edits.edit(user, missionId, raw, options);
+  }
+
+  /** A validator's yes to a request for one more label, judged as the creator's edit. */
+  judgeLabelGrant(
+    missionId: string,
+    accountId: string,
+    labelId: string,
+  ): Promise<LabelGrantJudgement> {
+    return this.#edits.judgeLabelGrant(missionId, accountId, labelId);
   }
 
   /** The mission's versions, newest first; `null` when the user cannot read the mission. */
