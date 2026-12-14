@@ -28,7 +28,7 @@
  *     through `MissionService.verifyToken`, `small-mission` (a mission of Ada
  *     with a two-action quota and its token), `developer-mission` (a mission
  *     composed from the GitHub plugin's macro-actions at their trust levels
- *     (`DEVELOPER_TRUST_LEVELS`), for a user of their own, and its token), `validators-scenario` (an owner's account shared with a co-owner and a mission on it, for the validators spec), `share-scenario` (an owner with a
+ *     (`DEVELOPER_TRUST_LEVELS`), for a user of their own, and its token), `validators-scenario` (an owner's account shared with a co-owner and a mission on it, for the validators spec), `label-request-scenario` (the same cast, the account sorted into two labels and the validators narrowed to the co-owner, for the label request spec), `share-scenario` (an owner with a
  *     GitHub account of their own, a beneficiary and the operator, for
  *     the share spec), `labels-scenario` (the labels spec's owner and her GitHub
  *     account), `github-account` (a GitHub account of Ada's on the mocked repository,
@@ -810,6 +810,53 @@ async function main(): Promise<void> {
         const issued = await root.missions.service.issue(owner, {
           name,
           accounts: [developerLabels(root, account.id)],
+          expires_at: null,
+        });
+        if (!issued.ok) throw new Error(`mission "${name}" was not issued`);
+        sendJson(res, 200, {
+          mission_id: issued.mission.id,
+          token: issued.token.secret,
+          account_id: account.id,
+        });
+        return;
+      }
+      if (url.pathname === `${CONTROL_PREFIX}/label-request-scenario` && req.method === 'POST') {
+        // The label request spec: Emmy's GitHub account shared with Rosalind, sorted into
+        // `feature` (feature/billing) and `release` (release-1), each accepting reads; the
+        // validators are Rosalind alone. Emmy's mission picks `feature`.
+        const { name } = JSON.parse(await readBody(req)) as { name: string };
+        const [owner, coOwner] = await Promise.all(
+          [E2E_VALIDATOR_OWNER, E2E_VALIDATOR_COOWNER].map((user) =>
+            root.store.users.upsertFromIdp({
+              issuer: IDP_ISSUER,
+              subject: user.sub,
+              email: user.email,
+              displayName: user.name,
+            }),
+          ),
+        );
+        if (!owner || !coOwner) throw new Error('the label request cast was not created');
+        const account = await seedGithub(root, owner.id, `${name} account`);
+        await root.shares.service.share({ user: owner, groups: [] }, account.id, {
+          target: { kind: 'user', email: coOwner.email },
+        });
+        const github = root.registry.get('github');
+        if (!github) throw new Error('the github plugin is not registered');
+        const reads = rightsAtTrustLevels(github.plugin.catalog, { read: 'autonomous' });
+        sortAccount(root.store, account.id, {
+          labels: {
+            feature: { when: ['name feature/billing'], rights: reads },
+            release: { when: ['name release-1'], rights: reads },
+          },
+          account: reads,
+        });
+        const narrowed = await root.authority.validators.setValidators(owner, account, [
+          coOwner.id,
+        ]);
+        if (!narrowed.ok) throw new Error('the validators were not narrowed');
+        const issued = await root.missions.service.issue(owner, {
+          name,
+          accounts: [{ account_id: account.id, labels: ['feature', '*account'] }],
           expires_at: null,
         });
         if (!issued.ok) throw new Error(`mission "${name}" was not issued`);

@@ -54,8 +54,12 @@ test('the creator edits a running mission, the same key sees it at its next call
   });
   const card = 'GitHub · billing-org';
   await page.goto('/auth/login?return_to=/missions/new');
-  await page.getByLabel('Mission name').fill('Read the billing code');
+  // The sign-in redirects land first; the name is typed once the form answers clicks, so a
+  // late render cannot wipe it (a wiped name left "Create mission" disabled until timeout).
+  await expect(page).toHaveURL(/\/missions\/new$/);
   await addAccount(page, card);
+  await page.getByLabel('Mission name').fill('Read the billing code');
+  await expect(page.getByLabel('Mission name')).toHaveValue('Read the billing code');
   const token = await createMission(page);
   await openCreatedMission(page, 'Read the billing code');
   const missionId = page.url().split('/missions/')[1]?.split(/[?#]/)[0] ?? '';

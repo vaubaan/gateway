@@ -135,6 +135,24 @@ describe('one more label: a validator adds the label a refused resource is in', 
     });
   });
 
+  it('the refused call is sealed into the request, read by a validator, gone from the refusal', async () => {
+    const requestId = await asked();
+    const seen = await rig.root.requests.service.view(bob, requestId);
+    expect(seen).toMatchObject({
+      outcome: 'ok',
+      view: { kind: 'label', call: { tool: READ_TOOL, arguments_erased: false } },
+    });
+    if (seen.outcome !== 'ok' || seen.view.kind !== 'label') throw new Error('no label view');
+    expect(JSON.stringify(seen.view.call.arguments)).toContain('scratch');
+    expect(JSON.stringify(seen.view.call.arguments)).toContain('notes');
+    const left = rig.root.store.db
+      .prepare<[], { n: number }>(
+        'SELECT count(*) AS n FROM permission_refusals WHERE args_blob IS NOT NULL',
+      )
+      .get()?.n;
+    expect(left).toBe(0);
+  });
+
   it('edge 2: a resource in no label stays refused, with nothing to ask; the agent is told an owner sorts it', async () => {
     sortAccount(rig.root.store, rig.account.id, {
       labels: {

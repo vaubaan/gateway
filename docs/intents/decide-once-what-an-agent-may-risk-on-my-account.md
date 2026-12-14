@@ -124,7 +124,7 @@ acceptance:
 
 status: implemented
 requires: request, mission, label, account
-anchors: apps/gateway/src/server/execution/label-ask.ts, apps/gateway/src/server/requests/label-decision.ts, apps/gateway/src/server/missions/mission-edits.ts, apps/gateway/src/server/store/repositories/permission-requests.ts, apps/gateway/src/app/(app)/waiting/label-view.tsx, apps/gateway/tests/integration/requests/label-request.test.ts
+anchors: apps/gateway/src/server/execution/label-ask.ts, apps/gateway/src/server/requests/label-decision.ts, apps/gateway/src/server/missions/mission-edits.ts, apps/gateway/src/server/store/repositories/permission-requests.ts, apps/gateway/src/app/(app)/waiting/label-view.tsx, apps/gateway/tests/integration/requests/label-request.test.ts, apps/gateway/tests/e2e/label-request.spec.ts
 relieves: an-agent-that-keeps-hitting-walls
 acceptance:
 

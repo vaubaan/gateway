@@ -156,6 +156,8 @@ export function createPermissionRequests(ctx: RepoContext, decideOpen: DecideOpe
     labelId: string,
     input: { missionId: string; reason: string; expirySeconds: number },
     now: string,
+    /** The call's arguments, sealed again under the new request's id (`argumentsForRequest`). */
+    prepared: PreparedArguments | null,
   ): AskPermissionResult {
     const label = db
       .prepare<[string], { account_id: string }>('SELECT account_id FROM labels WHERE id = ?')
@@ -186,6 +188,7 @@ export function createPermissionRequests(ctx: RepoContext, decideOpen: DecideOpe
         tool: row.tool,
         fingerprint: row.fingerprint,
         expiresAt: new Date(Date.parse(now) + input.expirySeconds * 1000).toISOString(),
+        prepared,
       },
       now,
     );
@@ -314,7 +317,7 @@ export function createPermissionRequests(ctx: RepoContext, decideOpen: DecideOpe
         if (row.request_id) return { ok: true, requestId: row.request_id, created: false };
         if (row.expires_at <= now) return { ok: false, reason: 'invalid-refusal' };
         if (row.label_id !== null) {
-          const asked = askForLabel(row, row.label_id, input, now);
+          const asked = askForLabel(row, row.label_id, input, now, prepared);
           if (asked.ok) markAsked(row.id, asked.requestId);
           return asked;
         }

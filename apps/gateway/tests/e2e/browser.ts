@@ -271,6 +271,16 @@ export async function seedValidatorsScenario(
   return (await response.json()) as SmallMission & { account_id: string };
 }
 
+/** The label request spec's cast, account (two labels, Rosalind the only validator) and mission. */
+export async function seedLabelRequestScenario(
+  request: APIRequestContext,
+  name: string,
+): Promise<SmallMission & { account_id: string }> {
+  const response = await request.post(controlUrl('/label-request-scenario'), { data: { name } });
+  if (!response.ok()) throw new Error(`label-request-scenario answered ${response.status()}`);
+  return (await response.json()) as SmallMission & { account_id: string };
+}
+
 export interface UpstreamLog {
   /** The token of Ada's GitHub account, as pasted: never to reach a browser or an executor. */
   readonly account_token: string;
