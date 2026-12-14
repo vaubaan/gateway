@@ -50,7 +50,7 @@ export interface Rig extends AuditRig {
    * Ada's own labels on her GitHub account: `web` and `ops` (no rule between them), and
    * the id of a rule keeping `api` and `jobs` apart.
    */
-  readonly labels: { readonly web: string; readonly rule: string };
+  readonly labels: { readonly web: string };
 }
 
 /** `user`: an identified user. `operator`: the admin rule. `origin-only`: no session is required. */
@@ -277,21 +277,6 @@ export const MUTATIONS: Readonly<Record<string, Mutation>> = {
       post(`/api/accounts/${rig.seeded.github.account.id}/labels/${rig.labels.web}`, headers, {}),
       rig.seeded.github.account.id,
       rig.labels.web,
-    ),
-  ),
-  'accounts.handlers.createRule': json('user', 201, (rig, headers) =>
-    rig.root.accounts.handlers.createRule(
-      post(`/api/accounts/${rig.seeded.github.account.id}/rules`, headers, {
-        labels: ['web', 'ops'],
-      }),
-      rig.seeded.github.account.id,
-    ),
-  ),
-  'accounts.handlers.deleteRule': json('user', 200, (rig, headers) =>
-    rig.root.accounts.handlers.deleteRule(
-      post(`/api/accounts/${rig.seeded.github.account.id}/rules/${rig.labels.rule}`, headers, {}),
-      rig.seeded.github.account.id,
-      rig.labels.rule,
     ),
   ),
   'accounts.handlers.setSettings': form('user', 303, (rig, headers) =>
@@ -940,15 +925,11 @@ export async function buildRig(): Promise<Rig> {
     });
   const web = await label('web');
   await label('ops');
-  const rule = await root.store.labels.createRule(seeded.github.account.id, [
-    (await label('api')).id,
-    (await label('jobs')).id,
-  ]);
   return {
     ...base,
     operator,
     mission,
     claimId: refused.result.request_id,
-    labels: { web: web.id, rule: rule.id },
+    labels: { web: web.id },
   };
 }

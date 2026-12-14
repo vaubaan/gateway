@@ -35,33 +35,14 @@ export function everyItemsPhrase(
 export const LABEL_WORDS = {
   /** The end of the read-back line on the account page, and of the picker's rule line. */
   changeTheRules: 'Change the rules',
-  addARule: 'Add a rule',
-  /** "From Vercel:" before the service's own labels. */
-  fromService: (service: string): string => `From ${service}:`,
-  /** After the service's labels read on the path: "on every project, as Vercel names them". */
-  onEvery: (one: string, service: string): string => `on every ${one}, as ${service} names them.`,
   fromServiceTitle: (service: string): string => `From ${service}`,
   /** A service label read on the path: "an environment of every project, as Vercel names it". */
   onEveryLevel: (level: string, one: string, service: string): string =>
     `${/^[aeiou]/i.test(level) ? 'an' : 'a'} ${level} of every ${one}, as ${service} names it`,
   givenBy: (service: string): string => `given by ${service}`,
-  givenByService: (service: string): string => `Given by ${service}; it is not changed here.`,
-  noLabel: 'none',
-  labelItem: (ref: string): string => `Label ${ref}`,
-  byHandHint:
-    'A label of your own, given to this one by hand: type a new name or one you have. Blank takes it away.',
-  // ── The labels page ────────────────────────────────────────────────────────
-  pageTitle: 'Labels and rules',
   yourLabels: 'Your labels',
   noLabelYet: 'No label of yours yet.',
-  /** The lede of the labels step: "Your labels for these projects." */
-  labelsLede: (other: string, service: string, has: boolean): string =>
-    has
-      ? `Your labels for these ${other}. ${service}'s own words come as they are; yours add to them.`
-      : `Your labels for these ${other}. ${service} has no word for this, so the names are yours.`,
-  rulesLede: 'Mission exclusion rules, built on your labels: what never goes in the same mission.',
   later: 'You can change these rules later, on the account page.',
-  next: 'Next',
   connect: 'Connect',
   done: 'Done',
   newLabel: '+ New label',
@@ -111,34 +92,6 @@ export const LABEL_WORDS = {
   markedToday: (names: readonly string[]): string =>
     `Today: ${names.length > 0 ? names.join(', ') : 'none'}.`,
   add: 'Add',
-  /** A suggested rule on a label the account does not have yet. */
-  addLabelFirst: (names: readonly string[]): string => `add the label ${names.join(' and ')} first`,
-  // ── Rules ──────────────────────────────────────────────────────────────────
-  rulesTitle: 'Never in the same mission',
-  noRuleYet: 'No rule yet.',
-  addRule: '+ Add a rule',
-  never: 'Never',
-  with: 'with',
-  choose: 'choose a label',
-  saveRule: 'Add the rule',
-  /** "What a rule can name, as the plugin declares it: one of your project labels, or preview." */
-  canName: (what: string): string => `What a rule can name, as the plugin declares it: ${what}.`,
-  noRuleHere: (service: string): string =>
-    `None: ${service} declares nothing a rule could keep apart.`,
-  /** "Today: web on one side, api on the other." */
-  todaySides: (one: string, other: string): string =>
-    `Today: ${one} on one side, ${other} on the other.`,
-  /** Both labels of a rule given to the same items today: the rule cannot keep them apart. */
-  sharedTitle: (a: string, b: string, items: readonly string[]): string =>
-    `${a} and ${b} are both given to ${items.join(', ')}`,
-  sharedBody: (n: number): string =>
-    `A mission naming ${n === 1 ? 'it' : 'them'} breaks this rule, and one holding either label reaches ${n === 1 ? 'it' : 'them'} anyway. Leave ${n === 1 ? 'it' : 'them'} out of one label first, by hand or with "!" in its pattern (*, !main).`,
-  /** The answer of a rule that running missions break. */
-  breaksTitle: (n: number): string =>
-    `${formatNumber(n)} ${n === 1 ? 'mission holds' : 'missions hold'} both today`,
-  breaksBody:
-    'Nothing is changed in them. Once the rule is written, each of their calls on this account is refused until the mission is changed.',
-  breaksKeep: 'Add the rule anyway',
   // ── Deleting a label missions hold ─────────────────────────────────────────
   heldTitle: (name: string, n: number): string =>
     `${formatNumber(n)} ${n === 1 ? 'mission holds' : 'missions hold'} ${name}`,
@@ -146,29 +99,10 @@ export const LABEL_WORDS = {
     `Deleting it takes it out of them. A card that also names ${noun} keeps them; one that held only this label keeps its permissions and reaches nothing here until its mission is edited.`,
   reachesNothing: 'then reaches nothing on this account',
   heldDelete: 'Delete it and take it out of them',
-  // ── The mission picker ─────────────────────────────────────────────────────
-  /** "Which branches may the agent touch?" */
-  whichItems: (other: string): string => `Which ${other} may the agent touch?`,
   /** "Every dev branch, now and later"; "Every branch, now and later" for `all-branches`. */
   everyLabel: (
     word: string,
     noun: { readonly one: string; readonly other: string },
     everyItem = false,
   ): string => `${capitalizeFirst(everyItemsPhrase(word, noun, everyItem))}, now and later`,
-  orByName: 'Or by name',
-  includedAbove: 'included above',
-  /** "Rules of this account: you cannot mix stable and dev; nor test and preview" */
-  rulesOfAccount: (sentences: readonly string[]): string =>
-    `${sentences.length === 1 ? 'Rule' : 'Rules'} of this account: ${sentences.join('; nor ')}`,
-  noRuleOnAccount: (other: string): string =>
-    `No rule on this account: any ${other} can go together`,
-  /**
-   * Said before a label is given where missions hold the unlabelled items: "2 missions
-   * reach this branch as unlabelled: a label of yours takes it out of them from the next
-   * call."
-   */
-  leavesUnlabelled: (n: number, what: string): string =>
-    `${formatNumber(n)} ${n === 1 ? 'mission reaches' : 'missions reach'} ${what} as unlabelled: a label of yours takes it out of ${n === 1 ? 'that mission' : 'them'} from the next call.`,
-  /** The footer: "2 branches today". */
-  itemsToday: (count: string): string => `${count} today`,
 } as const;

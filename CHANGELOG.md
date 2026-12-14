@@ -91,6 +91,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Removed
 
+- **Labels given by hand and "never in the same mission" rules.** An item's label is where the
+  account's rules put it: the account page's Label cell only reads it, and an item's settings no
+  longer take a `label`. `POST /api/accounts/<id>/rules` and `DELETE …/rules/<ruleId>` are gone;
+  a mission picks labels, so there is nothing left to keep apart.
 - **The v4 importer** (operator's decision, 2026-12-13: no v4 organization is left to import).
   `import-v4.mjs` and its exporter `scripts/export-v4.mjs` are gone from the tree and the image,
   with the handbook import-from-v4, the account service's import paths (`importPastedKey`,

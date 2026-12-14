@@ -576,9 +576,6 @@ const RULES: Readonly<Record<string, Rule>> = {
   'AccountLabels.ensureServiceLabels': exempt(
     'creates the labels the plugin declares the service gives, before a discovery or an issuance that is audited itself: nobody chooses them',
   ),
-  'AccountLabels.setItemLabel': exempt(
-    'the body of AccountService.updateResource when the label of an item changes, classified there',
-  ),
   'AccountLabels.createLabel': {
     kind: 'mutation',
     target: labels,
@@ -602,33 +599,6 @@ const RULES: Readonly<Record<string, Rule>> = {
     drive: (rig, { account, blue }: Labelled) =>
       rig.root.accounts.service.labels.deleteLabel(rig.alice, account.id, blue),
     writes: { act: 'account-label-changed', object: 'account', actor: 'alice' },
-  },
-  'AccountLabels.createRule': {
-    kind: 'mutation',
-    target: labels,
-    prepare: (rig) => labelled(rig),
-    drive: (rig, { account }: Labelled) =>
-      rig.root.accounts.service.labels.createRule(rig.alice, account.id, {
-        labels: ['blue', 'green'],
-      }),
-    writes: { act: 'account-rule-changed', object: 'account', actor: 'alice' },
-  },
-  'AccountLabels.deleteRule': {
-    kind: 'mutation',
-    target: labels,
-    prepare: async (rig) => {
-      const prepared = await labelled(rig);
-      const outcome = await rig.root.accounts.service.labels.createRule(
-        rig.alice,
-        prepared.account.id,
-        { labels: ['blue', 'green'] },
-      );
-      if (outcome.kind !== 'created') throw new Error('expected the rule written');
-      return { ...prepared, rule: outcome.rule.id };
-    },
-    drive: (rig, { account, rule }: Labelled & { rule: string }) =>
-      rig.root.accounts.service.labels.deleteRule(rig.alice, account.id, rule),
-    writes: { act: 'account-rule-changed', object: 'account', actor: 'alice' },
   },
   // The bodies of AccountService's ownership acts (ownership.ts), each classified on the service.
   'AccountOwnership.revoke': exempt('the body of AccountService.revoke, classified there'),
@@ -733,7 +703,6 @@ const RULES: Readonly<Record<string, Rule>> = {
       if (!resource) throw new Error('expected a discovered resource');
       return rig.root.accounts.service.updateResource(rig.alice, account.id, resource.id, {
         displayName: 'Renamed',
-        label: 'blue',
         hidden: true,
       });
     },
@@ -2078,22 +2047,16 @@ describe('every administrative mutation writes an admin audit entry', () => {
         (e) => e.kind === 'admin' && e.act === 'resource-edited',
       );
 
-    await root.accounts.service.updateResource(alice, account.id, resource.id, {
-      label: 'blue',
-      hidden: true,
-    });
+    await root.accounts.service.updateResource(alice, account.id, resource.id, { hidden: true });
     expect(await edits()).toMatchObject([
       {
         object: { type: 'account', id: account.id },
-        before: { resource_id: resource.id, ref: 'acct-a', labels: [], hidden: false },
-        after: { resource_id: resource.id, ref: 'acct-a', labels: ['blue'], hidden: true },
+        before: { resource_id: resource.id, ref: 'acct-a', hidden: false },
+        after: { resource_id: resource.id, ref: 'acct-a', hidden: true },
       },
     ]);
 
-    await root.accounts.service.updateResource(alice, account.id, resource.id, {
-      label: 'blue',
-      hidden: true,
-    });
+    await root.accounts.service.updateResource(alice, account.id, resource.id, { hidden: true });
     expect(await edits()).toHaveLength(1);
   });
 

@@ -120,22 +120,6 @@ export interface LabelInput {
   readonly identifiers?: readonly string[];
 }
 
-/** A rule as the owner writes it: the labels it keeps apart, by name. */
-export interface RuleInput {
-  readonly labels: readonly string[];
-  /** The owner saw the missions the rule breaks and writes it anyway. */
-  readonly confirm?: boolean;
-}
-
-/** A rule written, or not written because missions break it and the owner did not confirm. */
-export type RuleOutcome =
-  | { readonly kind: 'created'; readonly rule: RuleView }
-  | {
-      readonly kind: 'breaks';
-      readonly sentence: string;
-      readonly missions: readonly MissionRef[];
-    };
-
 /** A mission a label's deletion changes: whether it then reaches nothing on the account. */
 export interface ReleasedMission extends MissionRef {
   readonly reaches_nothing: boolean;
@@ -354,115 +338,6 @@ export class AccountLabels {
     void account;
     void labelId;
     return [];
-  }
-
-  /**
-   * The label an item carries by hand, from the Label cell of its row on the account
-   * page: the item leaves every user label given to it by hand and gets the one named,
-   * created by hand on the plugin's first level of user labels when the account has none
-   * of that name. A blank name only takes the hand-given labels away. A label read on the
-   * call's path, or given by discovery, cannot be given by hand.
-   */
-  async setItemLabel(account: AccountRecord, resourceId: string, raw: string): Promise<void> {
-    const name = raw.trim().toLowerCase();
-    const labels = this.deps.store.labels.labelsOf(account.id);
-    const target = name === '' ? undefined : labels.find((label) => label.name === name);
-    if (target?.kind === 'service') {
-      throw new ConnectError('label-read-only');
-    }
-    for (const label of labels) {
-      if (label.kind !== 'user' || !label.itemIds.includes(resourceId)) continue;
-      if (label.id === target?.id) continue;
-      await this.deps.store.labels.updateUserLabel(account.id, label.id, {
-        itemIds: label.itemIds.filter((id) => id !== resourceId),
-      });
-    }
-    if (name === '') return;
-    if (target) {
-      if (!target.itemIds.includes(resourceId)) {
-        await this.deps.store.labels.updateUserLabel(account.id, target.id, {
-          itemIds: [...target.itemIds, resourceId],
-        });
-      }
-      return;
-    }
-    const paths = this.requirePaths(account);
-    const where = paths.userLabels.find((u) => u.byHand);
-    if (!where) throw invalid('this service labels its items by pattern only');
-    await this.write(() =>
-      this.deps.store.labels.createUserLabel({
-        accountId: account.id,
-        level: where.level,
-        name: this.checkName(name, paths),
-        pattern: null,
-        itemIds: [resourceId],
-      }),
-    );
-  }
-
-  /**
-   * A "Never in the same mission" rule over labels of the account. When running missions
-   * hold two of its labels, nothing is written unless `confirm`: the answer lists them,
-   * and the owner decides; no mission is changed (they are refused at each call until
-   * their creator changes them or the owner the labels).
-   */
-  async createRule(actor: Actor, accountId: string, input: RuleInput): Promise<RuleOutcome> {
-    const account = await this.requireWritable(actor, accountId);
-    const paths = this.requirePaths(account);
-    const labels = this.deps.store.labels.labelsOf(account.id);
-    const names = [...new Set(input.labels.map((name) => name.trim().toLowerCase()))];
-    if (names.length < 2) throw invalid('a rule keeps two labels apart');
-    const chosen = names.map((name) => {
-      const label = labels.find((l) => l.name === name);
-      if (!label) throw invalid(`the account has no label "${name}"`);
-      if (!paths.ruleCanName.includes(label.level)) {
-        throw invalid(
-          paths.ruleCanName.length === 0
-            ? 'this service declares no rule'
-            : `a rule names labels of ${paths.ruleCanName.join(', ')} only`,
-        );
-      }
-      return label;
-    });
-    const sentence = ruleSentence(names, labels);
-    // The labels a mission picks are disjoint by the account's ordered rules: no mission
-    // breaks one of these rules (batch 8 drops them).
-    const breaking: MissionRef[] = [];
-    if (breaking.length > 0 && input.confirm !== true) {
-      return { kind: 'breaks', sentence, missions: breaking };
-    }
-    const rule = await this.write(() =>
-      this.deps.store.labels.createRule(
-        account.id,
-        chosen.map((label) => label.id),
-      ),
-    );
-    await this.deps.audit.write({
-      kind: 'admin',
-      ts: this.host.nowIso(),
-      user_id: actor.user.id,
-      act: 'account-rule-changed',
-      object: { type: 'account', id: account.id },
-      before: { rule: null },
-      after: { rule: { labels: rule.labels }, breaks: breaking.map((m) => m.id) },
-    });
-    return { kind: 'created', rule: await this.ruleView(account, rule) };
-  }
-
-  async deleteRule(actor: Actor, accountId: string, ruleId: string): Promise<void> {
-    const account = await this.requireWritable(actor, accountId);
-    const rule = this.deps.store.labels.rulesOf(account.id).find((r) => r.id === ruleId);
-    if (!rule) throw new ConnectError('not-found');
-    await this.write(() => this.deps.store.labels.deleteRule(account.id, ruleId));
-    await this.deps.audit.write({
-      kind: 'admin',
-      ts: this.host.nowIso(),
-      user_id: actor.user.id,
-      act: 'account-rule-changed',
-      object: { type: 'account', id: account.id },
-      before: { rule: { labels: rule.labels } },
-      after: { rule: null },
-    });
   }
 
   // ── Reads ──────────────────────────────────────────────────────────────────

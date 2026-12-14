@@ -42,8 +42,6 @@ export interface LabelHandlers {
   touches(request: Request, accountId: string, labelId: string): Promise<Response>;
   updateLabel(request: Request, accountId: string, labelId: string): Promise<Response>;
   deleteLabel(request: Request, accountId: string, labelId: string): Promise<Response>;
-  createRule(request: Request, accountId: string): Promise<Response>;
-  deleteRule(request: Request, accountId: string, ruleId: string): Promise<Response>;
 }
 
 function json(status: number, body: unknown): Response {
@@ -175,35 +173,6 @@ export function createLabelHandlers(deps: LabelHandlerDeps): LabelHandlers {
             'Missions hold this label: deleting it takes it out of them, and those holding nothing else then reach nothing on this account. Send again with ?confirm=true to delete it.',
           missions: outcome.missions,
         });
-      });
-    },
-
-    async createRule(request, accountId) {
-      const actor = await writer(request);
-      if (actor instanceof Response) return actor;
-      const body = await objectBody(request);
-      const names = body ? stringList(body.labels) : null;
-      if (!body || !names || (body.confirm !== undefined && typeof body.confirm !== 'boolean')) {
-        return json(400, INVALID_BODY);
-      }
-      const confirm = body.confirm === true;
-      return answer(async () => {
-        const outcome = await labels().createRule(actor, accountId, { labels: names, confirm });
-        if (outcome.kind === 'created') return json(201, outcome.rule);
-        return json(409, {
-          error: 'rule-breaks',
-          message: `Running missions hold labels this rule keeps apart (${outcome.sentence}): they will be refused at each call until changed. Send again with "confirm": true to write it.`,
-          missions: outcome.missions,
-        });
-      });
-    },
-
-    async deleteRule(request, accountId, ruleId) {
-      const actor = await writer(request);
-      if (actor instanceof Response) return actor;
-      return answer(async () => {
-        await labels().deleteRule(actor, accountId, ruleId);
-        return json(200, { deleted: ruleId });
       });
     },
   };

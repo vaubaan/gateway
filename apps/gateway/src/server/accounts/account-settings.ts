@@ -13,8 +13,6 @@ import { cleanName, editableMetadataKeys, parseListValue, readAccountSettings } 
 /** What the owner's edits read of the account service. */
 export interface AccountSettingsHost {
   requireOwned(actor: Actor, accountId: string): Promise<AccountRecord>;
-  /** Gives the item the user label named by hand (`AccountLabels.setItemLabel`). */
-  setItemLabel(account: AccountRecord, resourceId: string, name: string): Promise<void>;
 }
 
 export class AccountSettings {
@@ -52,10 +50,6 @@ export class AccountSettings {
       }
     }
 
-    // The label first: the one edit whose refusal is only known as it is written.
-    if (patch.label !== undefined) {
-      await this.host.setItemLabel(account, resource.id, patch.label);
-    }
     if (patch.displayName !== undefined) {
       const name = cleanName(patch.displayName);
       if (name === null) {

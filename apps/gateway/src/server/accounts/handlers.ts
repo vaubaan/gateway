@@ -577,7 +577,6 @@ export function createAccountHandlers(deps: AccountHandlerDeps): AccountHandlers
       try {
         const resource = await deps.accounts.updateResource(who.actor, accountId, resourceId, {
           ...(form.has('display_name') ? { displayName: stringField(form, 'display_name') } : {}),
-          ...(form.has('label') ? { label: stringField(form, 'label') } : {}),
           // A checkbox is absent when unchecked: `hidden_present` marks a form that carries it.
           ...(form.has('hidden_present') ? { hidden: form.get('hidden') === 'on' } : {}),
           metadata: prefixedFields(form, METADATA_PREFIX),

@@ -321,11 +321,6 @@ export type StartResult =
 export interface ResourcePatch {
   /** Blank hands the name back to discovery. */
   readonly displayName?: string;
-  /**
-   * The user label the item carries by hand, by name; created when the account has none
-   * of that name. Blank takes the hand-given labels away. A service label is refused.
-   */
-  readonly label?: string;
   readonly hidden?: boolean;
   /** Raw list text per editable metadata key. */
   readonly metadata?: Readonly<Record<string, string>>;

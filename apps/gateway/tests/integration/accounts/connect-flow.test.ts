@@ -288,7 +288,6 @@ describe('accounts: registered client, connect, resources, revoke', () => {
     const edited = await handlers.updateResource(
       post(`/accounts/${accountId}/resources/${discovered[0]!.id}`, alice, {
         display_name: 'Main project',
-        label: 'prod',
         hidden_present: '1',
       }),
       accountId,
@@ -308,7 +307,7 @@ describe('accounts: registered client, connect, resources, revoke', () => {
     expect(await noticeOf(refreshed, alice)).toMatchObject({ title: 'Refreshed' });
     const curated = await root.store.accounts.listResources(accountId);
     expect(curated.map((r) => [r.ref, r.displayName, r.labels, r.staleSince !== null])).toEqual([
-      ['proj-a', 'Main project', ['prod'], false],
+      ['proj-a', 'Main project', [], false],
       ['proj-b', 'Project B', [], true],
       ['proj-c', 'Project C', [], false],
     ]);
@@ -470,14 +469,13 @@ describe('accounts: registered client, connect, resources, revoke', () => {
     expect(dump).toContain('team_acme'); // non-secret field, kept in clear for display
     expect(dump).toContain(sshSecret.publicKey); // the public key is shown to the owner
 
-    // Editing a plugin-set label is refused; the row is unchanged.
+    // A label sent with an item's settings is ignored: the plugin-set label stays.
     const live = (await root.store.accounts.listResources(keyId))[0]!;
-    const refused = await handlers.updateResource(
+    await handlers.updateResource(
       post(`/accounts/${keyId}/resources/${live.id}`, alice, { label: 'test' }),
       keyId,
       live.id,
     );
-    expect((await noticeOf(refused, alice))?.lines[0]).toContain('given by the service');
     expect((await root.store.accounts.getResource(live.id))!.serviceLabel).toBe('live');
   });
 

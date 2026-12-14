@@ -713,7 +713,7 @@ describe('resources — discovery merge and owner edits', () => {
   }
   const fields = { token: 'tok-1', team_id: 'team_a' };
 
-  it('keeps the owner label, name, hidden flag and list settings across re-discovery', async () => {
+  it('keeps the owner name, hidden flag and list settings across re-discovery', async () => {
     const { h, state } = harness();
     const alice = await h.actor('alice@example.com');
     state.resources = [
@@ -727,7 +727,6 @@ describe('resources — discovery merge and owner edits', () => {
 
     await h.service.updateResource(alice, account.id, domain!.id, {
       displayName: 'Transactional mail',
-      label: 'Web',
       hidden: false,
       metadata: { internal_domains: 'acme.com, Acme.io' },
     });
@@ -750,7 +749,6 @@ describe('resources — discovery merge and owner edits', () => {
       id: domain!.id,
       displayName: 'Transactional mail', // owner edit kept
       displayNameEdited: true,
-      labels: ['web'], // owner label kept
       hidden: false,
       staleSince: null,
       metadata: {
@@ -774,16 +772,16 @@ describe('resources — discovery merge and owner edits', () => {
     state.resources = [resource('keyco', 'proj-a'), resource('keyco', 'proj-b')];
     const { account } = connectedOf(await h.service.start(alice, 'keyco', { fields }));
     const a = (await h.store.accounts.listResources(account.id))[0]!;
-    await h.service.updateResource(alice, account.id, a.id, { label: 'web' });
+    await h.service.updateResource(alice, account.id, a.id, { displayName: 'Project A' });
 
     state.resources = [resource('keyco', 'proj-b')];
     // Past the grace a fresh row has (FRESH_RESOURCE_STALE_GRACE_MS, 15 minutes).
     h.clock.advance(16 * 60_000);
     await h.service.discover(alice, account.id);
     let rows = await h.store.accounts.listResources(account.id);
-    expect(rows.map((r) => [r.ref, r.staleSince, r.labels])).toEqual([
-      ['proj-a', '2026-10-13T09:16:00.000Z', ['web']],
-      ['proj-b', null, []],
+    expect(rows.map((r) => [r.ref, r.staleSince, r.displayName])).toEqual([
+      ['proj-a', '2026-10-13T09:16:00.000Z', 'Project A'],
+      ['proj-b', null, 'Display proj-b'],
     ]);
     expect(rows[0]!.id).toBe(a.id);
 
@@ -796,10 +794,10 @@ describe('resources — discovery merge and owner edits', () => {
     state.resources = [resource('keyco', 'proj-a'), resource('keyco', 'proj-b')];
     await h.service.discover(alice, account.id);
     rows = await h.store.accounts.listResources(account.id);
-    expect(rows[0]).toMatchObject({ id: a.id, staleSince: null, labels: ['web'] });
+    expect(rows[0]).toMatchObject({ id: a.id, staleSince: null, displayName: 'Project A' });
   });
 
-  it('makes a label given by the service read-only and keeps it in step with the plugin', async () => {
+  it("keeps a label given by the service in step with the plugin, beside the owner's edits", async () => {
     const { h, state } = harness();
     const alice = await h.actor('alice@example.com');
     state.resources = [
@@ -816,19 +814,11 @@ describe('resources — discovery merge and owner edits', () => {
     ]);
 
     const prod = rows[0]!;
-    await expectConnectError(
-      h.service.updateResource(alice, account.id, prod.id, { label: 'staging' }),
-      'label-read-only',
-    );
-    // A label of the owner's own sits beside the service's.
-    await h.service.updateResource(alice, account.id, prod.id, {
-      label: 'web',
-      displayName: 'Live account',
-    });
+    await h.service.updateResource(alice, account.id, prod.id, { displayName: 'Live account' });
 
     await h.service.discover(alice, account.id);
     expect((await h.store.accounts.getResource(prod.id))!).toMatchObject({
-      labels: ['prod', 'web'],
+      labels: ['prod'],
       serviceLabel: 'prod',
       displayName: 'Live account',
     });
@@ -872,13 +862,6 @@ describe('resources — discovery merge and owner edits', () => {
     const second = connectedOf(await h.service.start(alice, 'keyco', { fields }));
     const r1 = (await h.store.accounts.listResources(first.account.id))[0]!;
 
-    await expectConnectError(
-      h.service.updateResource(alice, first.account.id, r1.id, {
-        displayName: 'Renamed',
-        label: 'Not Valid',
-      }),
-      'invalid-input',
-    );
     await expectConnectError(
       h.service.updateResource(alice, first.account.id, r1.id, {
         displayName: 'Renamed',

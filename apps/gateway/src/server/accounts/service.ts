@@ -118,8 +118,6 @@ export class AccountService {
     });
     this.#settings = new AccountSettings(deps, {
       requireOwned: (actor, id) => this.requireOwned(actor, id),
-      setItemLabel: (account, resourceId, name) =>
-        this.labels.setItemLabel(account, resourceId, name),
     });
   }
 
