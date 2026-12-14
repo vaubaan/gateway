@@ -32,6 +32,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 - **"No label" opens the rule that catches it; a resource is put in a label by hand.** The rules
   page's "no label" count carries a button that opens a new rule, and each resource a "Put in…"
   that writes a rule for that name alone on top of the list; the preview shows the move.
+- **A rule places the resources it matches later in its label at once, and says so.** The choices
+  "never" and "ask a validator" were offered but never applied: an owner picking "never" saw new
+  branches land in the label with its rights. The rules page offers neither, a draft carrying one
+  is refused, and a rule that stored one reads back "auto (… is not applied yet)".
 - **The `level` rule field and the presets testing it are hidden** until the plugins say where a
   resource's level is read: a rule on it caught nothing (Brevo's "Domains apart from lists").
 - **The docs and the agents' reference speak of labels.** The public docs (permissions,

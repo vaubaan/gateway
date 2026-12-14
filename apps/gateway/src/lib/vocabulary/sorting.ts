@@ -13,6 +13,17 @@ export const FUTURE_WORDS = {
   approval: 'ask a validator',
 } as const;
 
+/**
+ * What a rule's choice for later resources does today: only `auto` is applied (the other two
+ * wait for the intent "Choose what becomes of a resource a rule will match later", Lot 8), so a
+ * stored `never` or `approval` reads as what applies, never as what was picked.
+ */
+export function futureApplied(future: keyof typeof FUTURE_WORDS): string {
+  return future === 'auto'
+    ? FUTURE_WORDS.auto
+    : `auto (“${FUTURE_WORDS[future]}” is not applied yet)`;
+}
+
 export const SORTING_WORDS = {
   pageTitle: 'Rules and labels',
   lede: 'The first rule that matches a resource puts it in its label; a mission picks labels.',
@@ -45,6 +56,7 @@ export const SORTING_WORDS = {
   operator: { and: 'all of these (AND)', or: 'any of these (OR)' },
   not: 'not',
   future: 'New ones it matches later',
+  futureOnlyAuto: 'go into its label at once',
   noCondition: 'A rule with no condition catches nothing.',
   label: { noLabel: 'no label' },
   addLabel: '+ New label',

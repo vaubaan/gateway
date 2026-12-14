@@ -605,6 +605,12 @@ function draftRules(
     keyOf.set(label.name, label.id ?? byName?.id ?? newLabelKey(label.name));
   }
   const rules = draft.rules.map((rule) => {
+    // TEMPORARY (until Lot 8, intent "Choose what becomes of a resource a rule will match
+    // later"): only `auto` is applied, so no other choice is written. An owner picking "never"
+    // would believe new resources stay out, while they land in the label with its rights.
+    if (rule.future !== 'auto') {
+      throw new DraftError('a rule places the resources it matches later in its label at once');
+    }
     for (const c of rule.conditions) {
       if (!fields.has(c.field)) throw new DraftError(`a condition cannot test "${c.field}" here`);
     }

@@ -168,8 +168,13 @@ describe('the sorting editor model', () => {
     expect(ruleSentence(prod!, 'prod', FIELDS, 'branches')).toBe(
       'branches matching main → prod, new ones: auto',
     );
+    // A stored "never" reads as what applies today, and the draft writes `auto` back.
+    expect(ruleSentence(VIEW.rules[1]!, 'dev', FIELDS, 'branches')).toBe(
+      'branches matching feat/* and not feat/legacy → dev, new ones: auto (“never” is not applied yet)',
+    );
+    expect(dev!.future).toBe('auto');
     expect(ruleSentence(dev!, 'dev', FIELDS, 'branches')).toBe(
-      'branches matching feat/* and not feat/legacy → dev, new ones: never',
+      'branches matching feat/* and not feat/legacy → dev, new ones: auto',
     );
     const typed = {
       operator: 'or' as const,
@@ -177,7 +182,7 @@ describe('the sorting editor model', () => {
       conditions: [{ field: 'type', glob: 'preview', negated: false }],
     };
     expect(ruleSentence(typed, null, FIELDS, 'branches')).toBe(
-      'branches matching branch type is preview → no label, new ones: ask a validator',
+      'branches matching branch type is preview → no label, new ones: auto (“ask a validator” is not applied yet)',
     );
   });
 

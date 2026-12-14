@@ -20,8 +20,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button, Callout, Checkbox, Input, Radio, Select } from '@/components/ui';
 import { postJson, putJson } from '@/lib/http/post-json';
-import { FUTURE_WORDS, SORTING_WORDS } from '@/lib/vocabulary';
-import { RULE_FUTURES, type RuleCondition } from '@/lib/labels/sorting';
+import { SORTING_WORDS } from '@/lib/vocabulary';
+import type { RuleCondition } from '@/lib/labels/sorting';
 import type { SortingPreviewView, SortingView } from '@/server/accounts/sorting-service';
 
 import {
@@ -697,23 +697,9 @@ function RuleForm({
           {SORTING_WORDS.addCondition}
         </Button>
       </div>
-      <label className={styles.ruleLine}>
-        <span>{SORTING_WORDS.future}</span>
-        <Select
-          size="sm"
-          value={rule.future}
-          onChange={(e) => {
-            const future = RULE_FUTURES.find((f) => f === e.target.value);
-            if (future) onChange({ future });
-          }}
-        >
-          {RULE_FUTURES.map((f) => (
-            <option key={f} value={f}>
-              {FUTURE_WORDS[f]}
-            </option>
-          ))}
-        </Select>
-      </label>
+      <p className={styles.ruleLine} data-testid="rule-future">
+        {SORTING_WORDS.future}: {SORTING_WORDS.futureOnlyAuto}
+      </p>
     </div>
   );
 }

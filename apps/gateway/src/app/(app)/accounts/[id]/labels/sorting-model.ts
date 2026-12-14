@@ -7,7 +7,7 @@
  * (`@/lib/labels/rights`), keyed like the label (the built-in ones by their stored name).
  */
 import type { RuleCondition, RuleFuture, RuleOperator } from '@/lib/labels/sorting';
-import { FUTURE_WORDS, SORTING_WORDS } from '@/lib/vocabulary';
+import { futureApplied, SORTING_WORDS } from '@/lib/vocabulary';
 import type {
   SortingFieldView,
   SortingPresetView,
@@ -49,7 +49,8 @@ export function draftOf(view: SortingView): Draft {
       key: `rule:${index}`,
       label: rule.label === null ? null : (keyOf.get(rule.label) ?? null),
       operator: rule.operator,
-      future: rule.future,
+      // Only `auto` is applied (`futureApplied`) and accepted: the next save writes what applies.
+      future: 'auto' as const,
       conditions: rule.conditions,
     })),
     rights: view.rights.flatMap(({ label, ...right }) => {
@@ -124,7 +125,7 @@ export function ruleSentence(
   if (rule.conditions.length === 0) return `${SORTING_WORDS.noCondition} → ${target}`;
   const joiner = rule.operator === 'and' ? ' and ' : ' or ';
   const what = rule.conditions.map((c) => conditionText(c, fields)).join(joiner);
-  return `${other} matching ${what} → ${target}, new ones: ${FUTURE_WORDS[rule.future]}`;
+  return `${other} matching ${what} → ${target}, new ones: ${futureApplied(rule.future)}`;
 }
 
 /** The rules in a new order: the one at `from` moved to `to`. */

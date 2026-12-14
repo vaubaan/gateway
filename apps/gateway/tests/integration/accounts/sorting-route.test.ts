@@ -14,6 +14,8 @@
  *   - a save on a revision another owner saved over is refused "preview again", nothing
  *     written; a label id of another account is refused, never adopted;
  *   - a label missions pick leaves only with `confirm`, the missions in front of the owner;
+ *   - a rule whose later resources would be "never" or "ask a validator" is refused: only "auto"
+ *     is applied until Lot 8;
  *   - "an owner" is `AccountValidators.isOwner`, the predicate that names validators: a
  *     co-owner through a share previews and saves; a stranger reads "not found".
  */
@@ -360,6 +362,23 @@ describe('the sorting of an account over HTTP', () => {
     );
     expect(sortingNow()).toEqual(before);
   });
+
+  it.each(['never', 'approval'])(
+    'refuses a rule whose later resources would be "%s": only "auto" is applied, nothing written',
+    async (future) => {
+      const before = sortingNow();
+      const body = edit();
+      const asked = { ...body, rules: [{ ...body.rules[0]!, future }, body.rules[1]!] };
+      for (const kind of ['preview', 'put'] as const) {
+        const response = await send(kind, asked);
+        expect(response.status).toBe(400);
+        expect(await response.text()).toContain('at once');
+      }
+      expect(sortingNow()).toEqual(before);
+      // The same draft with "auto" passes: the refusal is the choice alone.
+      expect((await send('preview', body)).status).toBe(200);
+    },
+  );
 
   it('refuses a malformed body and a field the plugin does not declare', async () => {
     expect((await send('put', { labels: [] })).status).toBe(400);
