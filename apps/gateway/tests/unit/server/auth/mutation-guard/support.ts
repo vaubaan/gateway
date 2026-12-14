@@ -75,6 +75,24 @@ function post(path: string, headers: Headers, body: unknown): Request {
   });
 }
 
+/** The account's sorting as it is, as a body of the sorting handlers: a write that moves nothing. */
+function sortingAsIs(root: GatewayRoot, accountId: string): unknown {
+  const sorting = root.store.accountSorting.sortingOf(accountId);
+  const nameOf = new Map(sorting.labels.map((l) => [l.id, l.name]));
+  return {
+    revision: root.store.accountSorting.revisionOf(accountId),
+    labels: sorting.labels
+      .filter((l) => l.builtin === null)
+      .map((l) => ({ id: l.id, name: l.name })),
+    rules: sorting.rules.map((r) => ({
+      label: r.labelId === null ? null : nameOf.get(r.labelId),
+      operator: r.operator,
+      future: r.future,
+      conditions: r.conditions,
+    })),
+  };
+}
+
 const json = (
   role: Role,
   passes: number,
@@ -287,6 +305,26 @@ export const MUTATIONS: Readonly<Record<string, Mutation>> = {
       post(`/accounts/${rig.seeded.github.account.id}/rename`, headers, {
         display_name: 'Renamed',
       }),
+      rig.seeded.github.account.id,
+    ),
+  ),
+  'accounts.handlers.previewSorting': json('user', 200, (rig, headers) =>
+    rig.root.accounts.handlers.previewSorting(
+      post(
+        `/api/accounts/${rig.seeded.github.account.id}/sorting/preview`,
+        headers,
+        sortingAsIs(rig.root, rig.seeded.github.account.id),
+      ),
+      rig.seeded.github.account.id,
+    ),
+  ),
+  'accounts.handlers.putSorting': json('user', 200, (rig, headers) =>
+    rig.root.accounts.handlers.putSorting(
+      post(
+        `/api/accounts/${rig.seeded.github.account.id}/sorting`,
+        headers,
+        sortingAsIs(rig.root, rig.seeded.github.account.id),
+      ),
       rig.seeded.github.account.id,
     ),
   ),
@@ -747,6 +785,8 @@ export const MUTATIONS: Readonly<Record<string, Mutation>> = {
 /** Handlers that change nothing on behalf of a browser form or script: why they have no origin check. */
 export const READS: Readonly<Record<string, string>> = {
   'accounts.handlers.overview': 'GET; the labels and rules of an account, for its owner',
+  'accounts.handlers.getSorting':
+    'GET; the labels, ordered rules and rights of an account with their revision, for an owner',
   'accounts.handlers.touches': 'GET; what one label of an account touches today, for its owner',
   'auth.handlers.loginStart': 'GET; starts a sign-in, the pending login is bound to a cookie',
   'auth.handlers.loginCallback': 'GET from the IdP; protected by the single-use state and PKCE',

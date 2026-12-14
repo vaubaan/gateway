@@ -1,0 +1,439 @@
+/**
+ * An account's labels, ordered rules and rights as its owners read, preview and write them
+ * (risk model §4.7, "A label edited in place"; spec §4.2, the account screen; intent "Sort
+ * what my account holds into labels"; ADR each-label-carries-its-rights-a-mission-picks-labels).
+ *
+ * Only an owner of the account may: its owner, a member of its owning group, or a co-owner
+ * through an active share (`AccountValidators.isOwner`, the predicate that names validators);
+ * anyone else reads "not found", as if the account did not exist.
+ *
+ *   view     the sorting now: each rule with what it catches, each label with its resources
+ *            and the missions picking it, the resources with the rule that caught them, the
+ *            count in no label, the fields a condition may test, and the revision;
+ *   preview  an edit against the sorting now: the resources moving in and out of each label,
+ *            the missions that reaches, the labels it would delete and who picks them;
+ *   save     the edit, on the revision previewed: another owner's save in between refuses it
+ *            ("preview again"), a label left out that missions pick needs `confirm`; a label
+ *            given with its id keeps it, renamed or not, so its missions keep it. Audited.
+ *
+ * Rights left out of an edit are kept, following their label through a rename.
+ */
+import { ruleFieldNames, type PathsDeclaration, type PluginRegistry } from '@vaubaan/plugin-sdk';
+
+import {
+  newLabelKey,
+  sortingPreview,
+  type PreviewResource,
+  type RulePreview,
+} from '../../lib/labels/sorting-preview';
+import type {
+  RuleCondition,
+  RuleFuture,
+  RuleOperator,
+  SortingRule,
+} from '../../lib/labels/sorting';
+import { isSelfResource, type SelfResource } from '../config';
+import type { Store } from '../store';
+import {
+  LabelHeldError,
+  LabelWriteError,
+  SortingStaleError,
+  UnknownRiskIdError,
+  type LabelHolder,
+} from '../store/errors';
+import type {
+  AccountSorting,
+  LabelRightRecord,
+  SortingInput,
+} from '../store/repositories/account-sorting';
+import type { AccountRecord } from '../store/types';
+import type { Actor } from './service';
+import type { AuditWriter } from '@vaubaan/gateway-core';
+import { toIso, type Clock } from '../store/clock';
+import { fieldsOfResource } from './label-placement';
+
+export interface SortingServiceDeps {
+  readonly store: Pick<Store, 'accounts' | 'accountSorting'>;
+  readonly registry: PluginRegistry;
+  /** The account when the actor is one of its owners (`AccountValidators.isOwner`), else `null`. */
+  readonly owned: (actor: Actor, accountId: string) => Promise<AccountRecord | null>;
+  readonly audit: AuditWriter;
+  readonly clock: Clock;
+  /** The instance's own resources: in no label, never moved by an edit. */
+  readonly selfResources: readonly SelfResource[];
+}
+
+/** A label as an edit writes it: with its id when it exists. */
+export interface SortingDraftLabel {
+  readonly id?: string;
+  readonly name: string;
+}
+
+export interface SortingDraftRule {
+  /** A label's name (`*account` for the built-in one); `null`: no label. */
+  readonly label: string | null;
+  readonly operator: RuleOperator;
+  readonly future: RuleFuture;
+  readonly conditions: readonly RuleCondition[];
+}
+
+export type SortingDraftRight = Omit<LabelRightRecord, 'labelId'> & { readonly label: string };
+
+/** An owner's edit of the account's sorting. */
+export interface SortingDraft {
+  /** The revision the edit was previewed on (`SortingView.revision`). */
+  readonly revision: string;
+  readonly labels: readonly SortingDraftLabel[];
+  readonly rules: readonly SortingDraftRule[];
+  /** Absent: every right is kept, following its label through a rename. */
+  readonly rights?: readonly SortingDraftRight[];
+  /** The owner saw the missions picking the labels the edit deletes. */
+  readonly confirm?: boolean;
+}
+
+export interface MissionRef {
+  readonly id: string;
+  readonly name: string;
+}
+
+export interface SortingLabelView {
+  readonly id: string;
+  readonly name: string;
+  readonly builtin: 'account' | 'open' | null;
+  readonly resources: number;
+  readonly missions: readonly MissionRef[];
+}
+
+export interface SortingRuleView extends SortingDraftRule, RulePreview {}
+
+export interface SortingResourceView {
+  readonly ref: string;
+  readonly name: string;
+  /** The label's name, `null`: no label. */
+  readonly label: string | null;
+  /** The position of the rule that caught it, from 1; `null`: none. */
+  readonly rule: number | null;
+}
+
+export interface SortingView {
+  readonly account_id: string;
+  readonly revision: string;
+  readonly labels: readonly SortingLabelView[];
+  readonly rules: readonly SortingRuleView[];
+  readonly resources: readonly SortingResourceView[];
+  readonly no_label: number;
+  /** The fields a condition may test, the name field first. */
+  readonly fields: readonly string[];
+  /** The service's word for the name field (`path`, `domain`). */
+  readonly name_word: string;
+  readonly rights: readonly SortingDraftRight[];
+}
+
+export interface SortingMove {
+  readonly ref: string;
+  readonly name: string;
+  readonly from: string | null;
+  readonly to: string | null;
+}
+
+export interface SortingPreviewView {
+  readonly revision: string;
+  readonly moves: readonly SortingMove[];
+  readonly rules: readonly RulePreview[];
+  readonly no_label: number;
+  /** The missions picking a label a resource moves into or out of. */
+  readonly missions: readonly MissionRef[];
+  /** The labels the edit deletes, each with the missions picking it. */
+  readonly deleting: readonly { readonly name: string; readonly missions: readonly MissionRef[] }[];
+}
+
+export type SortingRefusal =
+  | { readonly ok: false; readonly reason: 'not-found' }
+  | { readonly ok: false; readonly reason: 'stale'; readonly message: string }
+  | { readonly ok: false; readonly reason: 'invalid'; readonly message: string }
+  | {
+      readonly ok: false;
+      readonly reason: 'held';
+      readonly message: string;
+      readonly labels: readonly string[];
+      readonly missions: readonly LabelHolder[];
+    };
+
+export type SortingResult<T> = { readonly ok: true; readonly value: T } | SortingRefusal;
+
+const STALE = "Another owner changed this account's labels since this preview: preview again.";
+
+class DraftError extends Error {}
+
+export class AccountSortingService {
+  constructor(private readonly deps: SortingServiceDeps) {}
+
+  async view(actor: Actor, accountId: string): Promise<SortingResult<SortingView>> {
+    const account = await this.deps.owned(actor, accountId);
+    if (!account) return { ok: false, reason: 'not-found' };
+    const sorting = this.deps.store.accountSorting.sortingOf(account.id);
+    const resources = await this.resourcesOf(account);
+    const rules = sorting.rules.map((r) => ({
+      labelId: r.labelId,
+      operator: r.operator,
+      conditions: r.conditions,
+    }));
+    const preview = sortingPreview(rules, rules, resources);
+    const nameOf = labelNames(sorting);
+    const pickers = this.missionsByLabel(sorting.labels.map((l) => l.id));
+    const paths = this.pathsOf(account);
+    return {
+      ok: true,
+      value: {
+        account_id: account.id,
+        revision: this.deps.store.accountSorting.revisionOf(account.id),
+        labels: sorting.labels.map((label) => ({
+          id: label.id,
+          name: label.name,
+          builtin: label.builtin,
+          resources: preview.placements.filter((p) => p.after === label.id).length,
+          missions: pickers.get(label.id) ?? [],
+        })),
+        rules: sorting.rules.map((rule, index) => ({
+          label: rule.labelId === null ? null : (nameOf.get(rule.labelId) ?? null),
+          operator: rule.operator,
+          future: rule.future,
+          conditions: rule.conditions,
+          ...(preview.rules[index] ?? { catches: 0, shadowed: false }),
+        })),
+        resources: preview.placements.map((p) => ({
+          ref: p.ref,
+          name: p.name,
+          label: p.after === null ? null : (nameOf.get(p.after) ?? null),
+          rule: p.afterRule === -1 ? null : p.afterRule + 1,
+        })),
+        no_label: preview.noLabel,
+        fields: paths ? ruleFieldNames(paths) : ['name', 'identifier'],
+        name_word: paths?.nameWord ?? 'name',
+        rights: namedRights(sorting),
+      },
+    };
+  }
+
+  async preview(
+    actor: Actor,
+    accountId: string,
+    draft: SortingDraft,
+  ): Promise<SortingResult<SortingPreviewView>> {
+    const account = await this.deps.owned(actor, accountId);
+    if (!account) return { ok: false, reason: 'not-found' };
+    const sorting = this.deps.store.accountSorting.sortingOf(account.id);
+    let after: { rules: SortingRule[]; keyOf: Map<string, string> };
+    try {
+      after = draftRules(sorting, draft, this.allowedFields(account));
+    } catch (err) {
+      if (err instanceof DraftError) return { ok: false, reason: 'invalid', message: err.message };
+      throw err;
+    }
+    const before = sorting.rules.map((r) => ({
+      labelId: r.labelId,
+      operator: r.operator,
+      conditions: r.conditions,
+    }));
+    const preview = sortingPreview(before, after.rules, await this.resourcesOf(account));
+    const nameOfKey = new Map<string, string>(labelNames(sorting));
+    for (const [name, key] of after.keyOf) nameOfKey.set(key, name);
+    const kept = new Set(after.keyOf.values());
+    const deleted = sorting.labels.filter((l) => l.builtin === null && !kept.has(l.id));
+    const pickers = this.missionsByLabel([...preview.touched, ...deleted.map((l) => l.id)]);
+    const reached = new Map<string, MissionRef>();
+    for (const key of preview.touched) for (const m of pickers.get(key) ?? []) reached.set(m.id, m);
+    return {
+      ok: true,
+      value: {
+        revision: this.deps.store.accountSorting.revisionOf(account.id),
+        moves: preview.moves.map((m) => ({
+          ref: m.ref,
+          name: m.name,
+          from: m.before === null ? null : (nameOfKey.get(m.before) ?? null),
+          to: m.after === null ? null : (nameOfKey.get(m.after) ?? null),
+        })),
+        rules: preview.rules,
+        no_label: preview.noLabel,
+        missions: [...reached.values()],
+        deleting: deleted.map((l) => ({ name: l.name, missions: pickers.get(l.id) ?? [] })),
+      },
+    };
+  }
+
+  async save(
+    actor: Actor,
+    accountId: string,
+    draft: SortingDraft,
+  ): Promise<SortingResult<SortingView>> {
+    const account = await this.deps.owned(actor, accountId);
+    if (!account) return { ok: false, reason: 'not-found' };
+    const before = this.deps.store.accountSorting.sortingOf(account.id);
+    try {
+      draftRules(before, draft, this.allowedFields(account));
+    } catch (err) {
+      if (err instanceof DraftError) return { ok: false, reason: 'invalid', message: err.message };
+      throw err;
+    }
+    const input: SortingInput = {
+      labels: draft.labels,
+      rules: draft.rules,
+      rights: draft.rights ?? keptRights(before, draft),
+      revision: draft.revision,
+      ...(draft.confirm === true ? { confirmedBy: actor.user.id } : {}),
+    };
+    let after: AccountSorting;
+    try {
+      after = this.deps.store.accountSorting.replaceSorting(account.id, input);
+    } catch (err) {
+      if (err instanceof SortingStaleError) return { ok: false, reason: 'stale', message: STALE };
+      if (err instanceof LabelHeldError) {
+        return {
+          ok: false,
+          reason: 'held',
+          message: err.message,
+          labels: err.labels,
+          missions: err.missions,
+        };
+      }
+      if (err instanceof LabelWriteError || err instanceof UnknownRiskIdError) {
+        return { ok: false, reason: 'invalid', message: err.message };
+      }
+      throw err;
+    }
+    const keptIds = new Set(after.labels.map((l) => l.id));
+    const removed = before.labels.filter((l) => !keptIds.has(l.id));
+    await this.deps.audit.write({
+      kind: 'admin',
+      ts: toIso(this.deps.clock.now()),
+      user_id: actor.user.id,
+      act: 'account-sorting-changed',
+      object: { type: 'account', id: account.id },
+      before: { sorting: auditedSorting(before) },
+      after: {
+        sorting: auditedSorting(after),
+        ...(removed.length > 0 ? { labels_deleted: removed.map((l) => l.name) } : {}),
+      },
+    });
+    return this.view(actor, account.id);
+  }
+
+  private pathsOf(account: AccountRecord): PathsDeclaration | null {
+    return this.deps.registry.get(account.service)?.plugin.paths ?? null;
+  }
+
+  private allowedFields(account: AccountRecord): ReadonlySet<string> {
+    const paths = this.pathsOf(account);
+    return new Set(paths ? ruleFieldNames(paths) : ['name', 'identifier']);
+  }
+
+  /** The account's live resources, the instance's own left out. */
+  private async resourcesOf(account: AccountRecord): Promise<PreviewResource[]> {
+    const listed = await this.deps.store.accounts.listResources(account.id);
+    return listed
+      .filter(
+        (r) =>
+          r.staleSince === null && !isSelfResource(this.deps.selfResources, account.service, r.ref),
+      )
+      .map((r) => ({
+        ref: r.ref,
+        name: r.displayName,
+        read: fieldsOfResource(account.service, r),
+      }));
+  }
+
+  private missionsByLabel(labelIds: readonly string[]): Map<string, MissionRef[]> {
+    const byLabel = new Map<string, MissionRef[]>();
+    for (const p of this.deps.store.accountSorting.pickersOf(labelIds)) {
+      byLabel.set(p.labelId, [
+        ...(byLabel.get(p.labelId) ?? []),
+        { id: p.missionId, name: p.missionName },
+      ]);
+    }
+    return byLabel;
+  }
+}
+
+function labelNames(sorting: AccountSorting): Map<string, string> {
+  return new Map(sorting.labels.map((l) => [l.id, l.name]));
+}
+
+function namedRights(sorting: AccountSorting): SortingDraftRight[] {
+  const nameOf = labelNames(sorting);
+  return sorting.rights.flatMap(({ labelId, ...right }) => {
+    const label = nameOf.get(labelId);
+    return label === undefined ? [] : [{ ...right, label }];
+  });
+}
+
+/** The rights of the sorting now, under each label's name in the draft; a deleted label's go. */
+function keptRights(sorting: AccountSorting, draft: SortingDraft): SortingDraftRight[] {
+  const nameOf = new Map<string, string>(
+    sorting.labels.filter((l) => l.builtin !== null).map((l) => [l.id, l.name]),
+  );
+  for (const label of draft.labels) {
+    const id =
+      label.id ?? sorting.labels.find((l) => l.builtin === null && l.name === label.name)?.id;
+    if (id !== undefined) nameOf.set(id, label.name);
+  }
+  return sorting.rights.flatMap(({ labelId, ...right }) => {
+    const label = nameOf.get(labelId);
+    return label === undefined ? [] : [{ ...right, label }];
+  });
+}
+
+/**
+ * The draft's rules over label keys, and each draft label's key: its id when it has one or
+ * keeps a name, `new:<name>` otherwise. Refuses a rule naming no label of the draft, a field
+ * the plugin does not declare, an id that is not one of the account's user labels.
+ */
+function draftRules(
+  sorting: AccountSorting,
+  draft: SortingDraft,
+  fields: ReadonlySet<string>,
+): { rules: SortingRule[]; keyOf: Map<string, string> } {
+  const userIds = new Set(sorting.labels.filter((l) => l.builtin === null).map((l) => l.id));
+  const keyOf = new Map<string, string>();
+  for (const label of sorting.labels) if (label.builtin !== null) keyOf.set(label.name, label.id);
+  const claimed = new Set(draft.labels.flatMap((l) => (l.id === undefined ? [] : [l.id])));
+  for (const label of draft.labels) {
+    if (label.id !== undefined && !userIds.has(label.id)) {
+      throw new DraftError(`${label.id} is not a label of this account`);
+    }
+    const byName = sorting.labels.find(
+      (l) => l.builtin === null && l.name === label.name && !claimed.has(l.id),
+    );
+    keyOf.set(label.name, label.id ?? byName?.id ?? newLabelKey(label.name));
+  }
+  const rules = draft.rules.map((rule) => {
+    for (const c of rule.conditions) {
+      if (!fields.has(c.field)) throw new DraftError(`a condition cannot test "${c.field}" here`);
+    }
+    if (rule.label !== null && !keyOf.has(rule.label)) {
+      throw new DraftError(`no label is named ${rule.label}`);
+    }
+    return {
+      labelId: rule.label === null ? null : (keyOf.get(rule.label) as string),
+      operator: rule.operator,
+      conditions: rule.conditions,
+    };
+  });
+  return { rules, keyOf };
+}
+
+/** The sorting as the audit keeps it: labels by name, rules in order, rights by label name. */
+function auditedSorting(sorting: AccountSorting) {
+  const nameOf = labelNames(sorting);
+  return {
+    labels: sorting.labels
+      .filter((l) => l.builtin === null)
+      .map((l) => ({ id: l.id, name: l.name })),
+    rules: sorting.rules.map((r) => ({
+      label: r.labelId === null ? null : (nameOf.get(r.labelId) ?? null),
+      operator: r.operator,
+      future: r.future,
+      conditions: r.conditions,
+    })),
+    rights: namedRights(sorting),
+  };
+}

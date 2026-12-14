@@ -5,6 +5,7 @@ tracks:
   - apps/gateway/src/server/compose/shipped-plugins.ts
   - apps/gateway/src/server/store/repositories/accounts.ts
   - apps/gateway/src/server/store/repositories/labels.ts
+  - apps/gateway/src/server/store/repositories/account-sorting.ts
   - apps/gateway/src/lib/labels/
   - apps/gateway/src/app/(app)/accounts/
   - apps/gateway/src/app/(app)/connections/callback/
@@ -12,7 +13,7 @@ tracks:
   - apps/gateway/src/server/plugins/connect-files.ts
   - apps/gateway/src/app/(app)/reference/[id]/connect/
   - apps/gateway/tests/integration/accounts/
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-14
 ---
 
 # Accounts — handbook
@@ -37,6 +38,7 @@ discovering and curating its resources. Spec:
 - [`shipped-plugins.ts`](../../apps/gateway/src/server/compose/shipped-plugins.ts) — the plugins compiled into the server (`vaubaan`, `ssh`); the others are installed from the catalog. Picker, catalog index and tool list derive from the running registry.
 - [`discovery-after-call.ts`](../../apps/gateway/src/server/accounts/discovery-after-call.ts) — discovery after a creating call (ADR [created-resources-join-the-mission](../decisions/created-resources-join-the-mission.md)).
 - [`account-labels.ts`](../../apps/gateway/src/server/accounts/account-labels.ts) — `AccountLabels` (`AccountService.labels`): an account's labels and rules (migration 0048). The service labels are created from the plugin's `paths.serviceLabels` before a discovery stores what it gives (`ensureServiceLabels`); a label of the owner's goes at a level of `paths.userLabels`, by pattern and/or by hand, never with a service label's name; at a level that `qualifies` permissions (Gmail's correspondents) it is given by patterns (comma-separated) and/or to identifiers written by hand (`account_label_identifiers`, migration 0051), never to items, its name a permission can carry (`QUALIFIER_LABEL_NAME_RE`, never `unlabelled`), and it is not renamed nor deleted while a running mission's lines name it (`missionsNaming`); the host hands those labels to the classifier and the executor at each call (`loadMissionContext`, `MissionAccount.labels`); a rule names labels of `paths.ruleCanName` levels, and one that running missions would break is written only with `confirm` (the missions are then refused at each call on that account, never changed). Its JSON doors are [`label-handlers.ts`](../../apps/gateway/src/server/accounts/label-handlers.ts), merged into `accounts.handlers` (`/api/accounts/<id>/labels`, `/api/accounts/<id>/rules`). Nothing is written into a mission when an item gains or loses a label: what a label reaches is read at each call ([missions](missions.md)).
+- [`sorting-service.ts`](../../apps/gateway/src/server/accounts/sorting-service.ts) — `AccountSortingService` (`accounts.sorting`): the label model's labels, ordered rules and rights (`store.accountSorting`, migration 0057) as owners read, preview and save them; the pure preview is [`lib/labels/sorting-preview.ts`](../../apps/gateway/src/lib/labels/sorting-preview.ts). Its JSON doors are [`sorting-handlers.ts`](../../apps/gateway/src/server/accounts/sorting-handlers.ts): `GET /api/accounts/<id>/sorting`, `POST …/sorting/preview`, `PUT …/sorting` (409 `preview-again`, 409 `label-held`). The account page still writes the old `AccountLabels` until Lot 6 step 3 moves it here.
 - [`validator-handlers.ts`](../../apps/gateway/src/server/accounts/validator-handlers.ts) — who answers the account's requests (spec §3.6): `PUT /api/accounts/<id>/validators` (`{ user_ids }` or `{ all_owners: true }`) and the account page's form `POST /accounts/<id>/validators` ("Who answers requests", `validators-section.tsx`), both behind `guardMutation`, merged into `accounts.handlers`. The rule and the audit are `AccountValidators.setValidators` ([requests](requests.md)); a non-owner and a missing account both read 404.
 - [`account-refresh.ts`](../../apps/gateway/src/server/accounts/account-refresh.ts) — `AccountRefresher`: accounts refresh themselves, hourly and when a page shows one stale (`AccountService.refreshOnItsOwn`; the page side is `components/accounts/AutoRefresh.tsx` and `POST /api/accounts/refresh`; ADR amendment 2026-11-15).
 - [`items-at-start.ts`](../../apps/gateway/src/server/accounts/items-at-start.ts) — `ItemsAtStart`: at each start, in the background, the discovery of every serving account whose plugin qualifies its items by the level above (GitHub's branches) and that lists none — the branches migration 0050 cleared. The execution side is `execution/pending-items.ts`.
@@ -77,6 +79,10 @@ discovering and curating its resources. Spec:
 - **Audit of the automatic refresh**: one `resources-discovered` entry (actor `discovery`, `cause: scheduled | on-open | at-start`, `added`, `removed`, `rights_changed`, `expired` when the key was rejected) **only when it changed something**; a no-op refresh writes nothing, so the Record is not flooded.
 - **"Check now"** (`POST /api/missions/<id>/resources/check`, `{ account_id }`, `AccountService.checkForMission`): the mission's creator or an owner of the account; anyone else, or an account the mission does not carry, is `not-found` (404). Rate-limited per user (`CHECK_NOW_RATE_LIMIT`), audited `resources-discovered` with `cause: check-now`. Answers the discovery record and `last_checked_at`.
 - **"Updated … ago"** (formerly "Last checked") is `metadata.discovery.at` (`lastDiscoveryAt`), written by every discovery whatever its outcome; the mission detail and the door's mission view carry it per account (`last_checked_at`).
+
+- **"An owner" of the sorting is the validators' owner** (`AccountValidators.isOwner`: the owner, a member of the owning group, or a co-owner through an active share, as `ownersOf` counts them). Never `AccountService.owns` or `requireOwned` there: they leave share co-owners out. Anyone else reads 404.
+- **A sorting write carries the revision it was previewed on** (`sortingRevision`: a digest of labels, rules in order and rights, never the rule ids every write renews). `replaceSorting` compares it inside its transaction and throws `SortingStaleError` before writing anything; the API answers 409 `preview-again`. A client that skips the preview has no revision to send: the PUT requires one.
+- **A label is kept by its id, never adopted**: `replaceSorting` keeps an id given with a label (a rename, the missions keep picking it, risk model §4.7) or a user label kept by name; an id that is not one of that account's user labels (another account's, a built-in one, unknown, given twice) is `LabelWriteError('unknown-label')`, nothing written. Renames go through a placeholder name so two labels may swap names under `UNIQUE (account_id, name)`. A PUT without `rights` keeps every right, following its label through a rename.
 
 ## Traps
 

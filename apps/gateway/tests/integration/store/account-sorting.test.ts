@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   InvariantError,
   LabelWriteError,
+  SortingStaleError,
   UnknownRiskIdError,
 } from '../../../src/server/store/errors.ts';
 import type { Store } from '../../../src/server/store/index.ts';
@@ -92,6 +93,120 @@ describe("store: an account's labels, rules and rights", () => {
     expect(second.prod).toBe(first.prod);
     expect(second.dev).toBeUndefined();
     expect(second['*account']).toBe(first['*account']);
+  });
+
+  it('renames a label given with its id in place: same id, its rules and rights follow the new name', () => {
+    const first = sortAccount(store, accountId, {
+      labels: { prod: { when: ['name main'], rights: { 'github.contents.W': 'approval' } } },
+    });
+    const sorting = store.accountSorting.replaceSorting(accountId, {
+      labels: [{ id: first.prod, name: 'production' }],
+      rules: [{ label: 'production', operator: 'or', conditions: [conditionOf('name main')] }],
+      rights: [
+        {
+          label: 'production',
+          riskId: 'github.contents.W',
+          gate: 'approval',
+          quota: 1,
+          periodSeconds: 86_400,
+          rateLimit: 1,
+          rateWindowSeconds: 60,
+        },
+      ],
+    });
+    const renamed = sorting.labels.find((l) => l.name === 'production');
+    expect(renamed?.id).toBe(first.prod);
+    expect(sorting.labels.map((l) => l.name)).not.toContain('prod');
+    expect(sorting.rules[0]?.labelId).toBe(first.prod);
+    expect(sorting.rights[0]?.labelId).toBe(first.prod);
+  });
+
+  it('lets two labels swap names, each keeping its id', () => {
+    const first = sortAccount(store, accountId, { labels: { prod: {}, dev: {} } });
+    const sorting = store.accountSorting.replaceSorting(accountId, {
+      labels: [
+        { id: first.prod, name: 'dev' },
+        { id: first.dev, name: 'prod' },
+      ],
+      rules: [],
+      rights: [],
+    });
+    const idOf = Object.fromEntries(sorting.labels.map((l) => [l.name, l.id]));
+    expect(idOf).toMatchObject({ dev: first.prod, prod: first.dev });
+  });
+
+  it('refuses a label id of another account, an unknown one, a built-in one, or one given twice: nothing written', async () => {
+    const mine = sortAccount(store, accountId, { labels: { prod: { when: ['name main'] } } });
+    const otherAccount = (
+      await store.accounts.create({
+        service: 'github',
+        owner: {
+          kind: 'user',
+          id: (
+            await store.users.upsertFromIdp({
+              issuer: 'http://idp.test',
+              subject: 'p',
+              email: 'p@x',
+            })
+          ).id,
+        },
+        displayName: 'acme/other',
+        credential: null,
+      })
+    ).id;
+    const theirs = sortAccount(store, otherAccount, { labels: { secret: {} } });
+    const before = store.accountSorting.sortingOf(accountId);
+    const write = (labels: { id?: string; name: string }[]) => () =>
+      store.accountSorting.replaceSorting(accountId, { labels, rules: [], rights: [] });
+    expect(write([{ id: theirs.secret, name: 'secret' }])).toThrow(LabelWriteError);
+    expect(write([{ id: 'no-such-label', name: 'ghost' }])).toThrow(LabelWriteError);
+    expect(write([{ id: mine['*account'], name: 'account-renamed' }])).toThrow(LabelWriteError);
+    expect(
+      write([
+        { id: mine.prod, name: 'a' },
+        { id: mine.prod, name: 'b' },
+      ]),
+    ).toThrow(LabelWriteError);
+    expect(write([{ name: 'twice' }, { name: 'twice' }])).toThrow(LabelWriteError);
+    // The other account's label was not adopted, and nothing of either write stays.
+    expect(store.accountSorting.sortingOf(accountId)).toEqual(before);
+    expect(store.accountSorting.sortingOf(otherAccount).labels.map((l) => l.id)).toContain(
+      theirs.secret,
+    );
+  });
+
+  it('refuses a write computed on a revision saved over since: "preview again", nothing written', () => {
+    sortAccount(store, accountId, { labels: { prod: { when: ['name main'] } } });
+    const previewed = store.accountSorting.revisionOf(accountId);
+    // Another owner saves in between.
+    sortAccount(store, accountId, { labels: { prod: { when: ['name main', 'name release/*'] } } });
+    const between = store.accountSorting.sortingOf(accountId);
+    expect(store.accountSorting.revisionOf(accountId)).not.toBe(previewed);
+    expect(() =>
+      store.accountSorting.replaceSorting(accountId, {
+        labels: [{ name: 'prod' }],
+        rules: [],
+        rights: [],
+        revision: previewed,
+      }),
+    ).toThrow(SortingStaleError);
+    expect(store.accountSorting.sortingOf(accountId)).toEqual(between);
+    // On the current revision, the same write goes through.
+    store.accountSorting.replaceSorting(accountId, {
+      labels: [{ name: 'prod' }],
+      rules: [],
+      rights: [],
+      revision: store.accountSorting.revisionOf(accountId),
+    });
+    expect(store.accountSorting.sortingOf(accountId).rules).toEqual([]);
+  });
+
+  it('keeps the revision when nothing changes, though every write renews the rule ids', () => {
+    const spec = { labels: { prod: { when: ['name main'] } } };
+    sortAccount(store, accountId, spec);
+    const revision = store.accountSorting.revisionOf(accountId);
+    sortAccount(store, accountId, spec);
+    expect(store.accountSorting.revisionOf(accountId)).toBe(revision);
   });
 
   it('refuses a rule or a right on a label the account does not have, and a name starting with *', () => {

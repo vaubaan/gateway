@@ -70,6 +70,15 @@ export class AccountValidators {
     return active.sort();
   }
 
+  /**
+   * Whether `user` is an owner of the account now: its owner, a member of its owning group,
+   * or someone an active share reaches, as `ownersOf` counts them. The one predicate of
+   * "an owner" for naming validators and for writing the account's labels and rules.
+   */
+  async isOwner(user: Subject, account: AccountRecord): Promise<boolean> {
+    return (await this.deps.authority.authorityOf(user, account)).basis !== 'none';
+  }
+
   /** The owners, and who of them answers the account's requests now. */
   async viewOf(account: AccountRecord): Promise<ValidatorsView> {
     const owners = await this.ownersOf(account);
@@ -120,7 +129,7 @@ export class AccountValidators {
     account: AccountRecord,
     userIds: readonly string[] | null,
   ): Promise<SetValidatorsResult> {
-    if ((await this.deps.authority.authorityOf(actor, account)).basis === 'none') {
+    if (!(await this.isOwner(actor, account))) {
       return {
         ok: false,
         reason: 'forbidden',

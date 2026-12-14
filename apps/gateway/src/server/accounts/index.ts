@@ -28,6 +28,8 @@ import { UnlabelledAtStart } from './unlabelled-at-start';
 import { createAccountHandlers, type AccountHandlers } from './handlers';
 import type { AccountValidators } from '../authority';
 import { createLabelHandlers, type LabelHandlers } from './label-handlers';
+import { createSortingHandlers, type SortingHandlers } from './sorting-handlers';
+import { AccountSortingService } from './sorting-service';
 import { createValidatorHandlers, type ValidatorHandlers } from './validator-handlers';
 import { OAuth2Clients } from './oauth2-clients';
 import { productionAttestationKit } from './attestation-kit';
@@ -73,7 +75,7 @@ export interface AccountsModuleDeps {
   /** How an owner group is named to a person (`root.groupNames`). */
   readonly groupNames: Pick<GroupNames, 'text'>;
   /** Who answers each account's requests (spec §3.6): the owners name them. */
-  readonly validators: Pick<AccountValidators, 'setValidators'>;
+  readonly validators: Pick<AccountValidators, 'setValidators' | 'isOwner'>;
 }
 
 export interface AccountsModule {
@@ -83,9 +85,12 @@ export interface AccountsModule {
   readonly notices: NoticeStore;
   /**
    * The form handlers of `handlers.ts`, the JSON ones of labels and rules
-   * (`label-handlers.ts`), and who answers the requests (`validator-handlers.ts`).
+   * (`label-handlers.ts`, `sorting-handlers.ts`), and who answers the requests
+   * (`validator-handlers.ts`).
    */
-  readonly handlers: AccountHandlers & LabelHandlers & ValidatorHandlers;
+  readonly handlers: AccountHandlers & LabelHandlers & ValidatorHandlers & SortingHandlers;
+  /** An account's labels, ordered rules and rights as its owners preview and save them. */
+  readonly sorting: AccountSortingService;
   /**
    * Runs an account's discovery after a call that created one of its
    * resources (ADR created-resources-join-the-mission): the execution door's
@@ -239,7 +244,25 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     accounts: deps.store.accounts,
     validators: deps.validators,
   });
-  const handlers = { ...formHandlers, ...labelHandlers, ...validatorHandlers };
+  const sorting = new AccountSortingService({
+    store: deps.store,
+    registry: deps.registry,
+    audit: deps.store.auditWriter,
+    clock,
+    selfResources: deps.config.selfResources,
+    // The owners who name validators: direct, through the owning group, or through a share.
+    owned: async (actor, accountId) => {
+      const account = await deps.store.accounts.getById(accountId);
+      return account && (await deps.validators.isOwner(actor.user, account)) ? account : null;
+    },
+  });
+  const sortingHandlers = createSortingHandlers({
+    publicUrl: deps.config.publicUrl,
+    authenticator: deps.authenticator,
+    sorting,
+    logger,
+  });
+  const handlers = { ...formHandlers, ...labelHandlers, ...validatorHandlers, ...sortingHandlers };
   const discoveryAfterCall = new DiscoveryAfterCall({
     registry: deps.registry,
     service,
@@ -255,6 +278,7 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
   }
   return {
     service,
+    sorting,
     credentials,
     notices,
     handlers,

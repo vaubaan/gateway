@@ -554,6 +554,21 @@ const RULES: Readonly<Record<string, Rule>> = {
   ),
   'AccountSettings.setSettings': exempt('the body of AccountService.setSettings, classified there'),
   'AccountSettings.rename': exempt('the body of AccountService.rename, classified there'),
+  // The label model's labels, rules and rights of an account (sorting-service.ts, 0057).
+  'AccountSortingService.view': READ,
+  'AccountSortingService.preview': READ,
+  'AccountSortingService.save': {
+    kind: 'mutation',
+    target: (root) => root.accounts.sorting,
+    prepare: (rig) => rig.connectByKey(),
+    drive: (rig, account: AccountRecord) =>
+      rig.root.accounts.sorting.save(rig.alice, account.id, {
+        revision: rig.root.store.accountSorting.revisionOf(account.id),
+        labels: [{ name: 'blue' }],
+        rules: [],
+      }),
+    writes: { act: 'account-sorting-changed', object: 'account', actor: 'alice' },
+  },
   // Labels and rules of an account (account-labels.ts, migration 0048).
   'AccountLabels.declarationOf': READ,
   'AccountLabels.overview': READ,
@@ -1053,6 +1068,7 @@ const RULES: Readonly<Record<string, Rule>> = {
   'AccountValidators.viewOf': READ,
   'AccountValidators.validatorsOf': READ,
   'AccountValidators.isValidator': READ,
+  'AccountValidators.isOwner': READ,
   'AccountValidators.accountsAnsweredBy': READ,
   'AccountValidators.setValidators': {
     kind: 'mutation',

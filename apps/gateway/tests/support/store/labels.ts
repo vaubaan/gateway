@@ -89,7 +89,7 @@ export function sortAccount(
 ): Record<string, string> {
   const labels = Object.entries(spec.labels ?? {});
   const input: SortingInput = {
-    labels: labels.map(([name]) => name),
+    labels: labels.map(([name]) => ({ name })),
     rules: labels.flatMap(([name, label]) =>
       label.when && label.when.length > 0
         ? [

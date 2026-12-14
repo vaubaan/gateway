@@ -140,6 +140,21 @@ export class LabelHeldError extends StoreError {
   }
 }
 
+/**
+ * A write of an account's sorting computed on a revision another owner has saved over since
+ * (`AccountSortingReads.revisionOf`): nothing is written, the owner previews again.
+ */
+export class SortingStaleError extends StoreError {
+  override readonly code = 'store.sorting-stale';
+
+  constructor(
+    readonly expected: string,
+    readonly current: string,
+  ) {
+    super("the account's labels changed since this preview: preview again");
+  }
+}
+
 /** A write on labels or rules the store refuses, with its reason. */
 export class LabelWriteError extends StoreError {
   override readonly code = 'store.label-write';

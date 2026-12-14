@@ -149,6 +149,7 @@ export type AdminAct =
    *  label). Object: the account; `before` / `after` carry `label` (`name`, `level`,
    *  `pattern`, `items`), `null` on the side where it did not exist. */
   | 'account-label-changed'
+  | 'account-sorting-changed'
   /** The owner wrote or deleted a "Never in the same mission" rule of the account
    *  (spec §0 Rule). Object: the account; `before` / `after` carry `rule` (`labels`),
    *  `null` on the side where it did not exist; `after.breaks` lists the missions the

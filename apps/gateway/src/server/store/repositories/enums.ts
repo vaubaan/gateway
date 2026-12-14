@@ -81,6 +81,7 @@ export const ADMIN_ACTS = membersOf<AdminAct>({
   'resource-edited': true,
   'account-default-env-set': true,
   'account-label-changed': true,
+  'account-sorting-changed': true,
   'account-rule-changed': true,
   'account-settings-changed': true,
   'account-validators-set': true,

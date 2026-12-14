@@ -8,6 +8,8 @@
  * owner gives them rights; `replaceSorting` writes an account's labels, rules and rights in
  * one transaction (the migration command writes them on an existing gateway).
  */
+import { createHash } from 'node:crypto';
+
 import {
   RULE_FUTURES,
   RULE_OPERATORS,
@@ -17,7 +19,7 @@ import {
 } from '../../../lib/labels/sorting.ts';
 import { assertRightsWithinCatalog } from '../catalog-index.ts';
 import { withImmediateTransaction, type StoreDb } from '../db.ts';
-import { LabelHeldError, LabelWriteError, type LabelHolder } from '../errors.ts';
+import { LabelHeldError, LabelWriteError, SortingStaleError, type LabelHolder } from '../errors.ts';
 import { nowIso, parseEnum, type RepoContext } from './context.ts';
 import { createVersionPrimitives } from './mission-versions.ts';
 
@@ -68,10 +70,19 @@ export const BUILTIN_LABEL_NAMES: Readonly<Record<BuiltinLabel, string>> = {
   open: '*open',
 };
 
+/**
+ * A user label as an owner writes it: with its id when it exists, so a rename keeps it (and
+ * every mission picking it); by name alone for a new one, or one kept under its name.
+ */
+export interface SortingLabelInput {
+  readonly id?: string;
+  readonly name: string;
+}
+
 /** An account's labels, rules and rights as an owner writes them, labels named. */
 export interface SortingInput {
   /** The user labels, in order; the built-in ones always exist. */
-  readonly labels: readonly string[];
+  readonly labels: readonly SortingLabelInput[];
   /** The rules, first match wins; `label: null` puts what it matches in no label. */
   readonly rules: readonly {
     readonly label: string | null;
@@ -86,16 +97,51 @@ export interface SortingInput {
    * front of them. Absent, such a write is refused (`LabelHeldError`) and nothing is written.
    */
   readonly confirmedBy?: string;
+  /**
+   * The revision of the sorting this write was computed on (`revisionOf`, what the owner
+   * previewed). Another write since refuses it (`SortingStaleError`), nothing written.
+   */
+  readonly revision?: string;
+}
+
+/**
+ * The revision of an account's sorting: a digest of its labels (id, name), its rules in order
+ * and its rights. Rule ids are left out: every write renews them.
+ */
+export function sortingRevision(sorting: AccountSorting): string {
+  const canonical = {
+    labels: sorting.labels.map((l) => [l.id, l.name, l.builtin]),
+    rules: sorting.rules.map((r) => [
+      r.position,
+      r.labelId,
+      r.operator,
+      r.future,
+      r.conditions.map((c) => [c.field, c.glob, c.negated]),
+    ]),
+    rights: sorting.rights.map((g) => [
+      g.labelId,
+      g.riskId,
+      g.gate,
+      g.quota,
+      g.periodSeconds,
+      g.rateLimit,
+      g.rateWindowSeconds,
+    ]),
+  };
+  return createHash('sha256').update(JSON.stringify(canonical), 'utf8').digest('hex').slice(0, 32);
 }
 
 export interface AccountSortingRepo extends AccountSortingReads {
   /** Creates the account's built-in labels when they are missing; idempotent. */
   ensureBuiltinLabels(accountId: string): void;
   /**
-   * Replaces the account's user labels, rules and rights. A label kept by name keeps its id,
-   * so the missions picking it keep it; a label left out is deleted, and with it its picks:
-   * when missions pick it, only with `confirmedBy` (else `LabelHeldError`), each of them
-   * then getting a version, an edit by that owner.
+   * Replaces the account's user labels, rules and rights. A label given with its id keeps it,
+   * renamed or not, and one given by a name it already has keeps its id too, so the missions
+   * picking it keep it (risk model §4.7, "A label edited in place"); an id that is not one of
+   * the account's user labels is refused, never adopted. A label left out is deleted, and
+   * with it its picks: when missions pick it, only with `confirmedBy` (else `LabelHeldError`),
+   * each of them then getting a version, an edit by that owner. With `revision`, a sorting
+   * saved since refuses the write (`SortingStaleError`). Nothing is written when refused.
    */
   replaceSorting(accountId: string, input: SortingInput): AccountSorting;
 }
@@ -105,6 +151,17 @@ export interface AccountSortingReads {
   sortingOf(accountId: string): AccountSorting;
   /** The ids of the labels the mission picks on the account. */
   pickedLabels(missionId: string, accountId: string): string[];
+  /** The revision of the account's sorting now (`sortingRevision`). */
+  revisionOf(accountId: string): string;
+  /** The missions picking each of these labels, by mission name then id. */
+  pickersOf(labelIds: readonly string[]): LabelPicker[];
+}
+
+/** A mission that picks a label. */
+export interface LabelPicker {
+  readonly labelId: string;
+  readonly missionId: string;
+  readonly missionName: string;
 }
 
 interface LabelRow {
@@ -161,8 +218,12 @@ export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
   const picksStmt = db.prepare<[string, string], { label_id: string }>(
     'SELECT label_id FROM mission_labels WHERE mission_id = ? AND account_id = ? ORDER BY label_id',
   );
+  const pickersStmt = db.prepare<[string], { mission_id: string; name: string }>(
+    `SELECT m.mission_id, s.name FROM mission_labels m JOIN missions s ON s.id = m.mission_id
+     WHERE m.label_id = ? ORDER BY s.name, m.mission_id`,
+  );
 
-  return {
+  const reads: AccountSortingReads = {
     sortingOf(accountId) {
       const conditionsOf = new Map<string, RuleCondition[]>();
       for (const row of conditionsStmt.all(accountId)) {
@@ -200,7 +261,18 @@ export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
     pickedLabels(missionId, accountId) {
       return picksStmt.all(missionId, accountId).map((row) => row.label_id);
     },
+    revisionOf(accountId) {
+      return sortingRevision(reads.sortingOf(accountId));
+    },
+    pickersOf(labelIds) {
+      return [...new Set(labelIds)].flatMap((labelId) =>
+        pickersStmt
+          .all(labelId)
+          .map((row) => ({ labelId, missionId: row.mission_id, missionName: row.name })),
+      );
+    },
   };
+  return reads;
 }
 
 export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
@@ -213,6 +285,7 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
     'INSERT INTO labels (id, account_id, name, builtin, created_at) VALUES (?, ?, ?, ?, ?)',
   );
   const deleteLabel = db.prepare<[string]>('DELETE FROM labels WHERE id = ?');
+  const renameLabel = db.prepare<[string, string]>('UPDATE labels SET name = ? WHERE id = ?');
   const pickersOf = db.prepare<[string], { mission_id: string; name: string }>(
     `SELECT DISTINCT m.mission_id, s.name
      FROM mission_labels m JOIN missions s ON s.id = m.mission_id WHERE m.label_id = ?`,
@@ -270,25 +343,51 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
         // Inside the transaction, before any write: an unknown risk or a rate above the
         // catalog's ceiling leaves the account as it was.
         assertRightsWithinCatalog(ctx.catalog, input.rights);
+        if (input.revision !== undefined) {
+          const current = reads.revisionOf(accountId);
+          if (current !== input.revision) throw new SortingStaleError(input.revision, current);
+        }
         ensureBuiltins(accountId);
         const heldBefore = heldRights.all(accountId);
-        const idOf = new Map(labelIdsStmt.all(accountId).map((row) => [row.name, row.id]));
-        const wanted = new Set(input.labels);
-        for (const name of input.labels) {
-          if (name.startsWith('*')) {
-            throw new LabelWriteError('name-taken', `${name}: a label's name never starts with *`);
+        const existing = labelIdsStmt.all(accountId);
+        const userLabels = new Map(
+          existing.filter((row) => row.builtin === null).map((row) => [row.id, row]),
+        );
+        // Each label of the input, resolved to the id it keeps or `null` for a new one.
+        const names = new Set<string>();
+        const claimed = new Set<string>();
+        for (const label of input.labels) {
+          if (label.name.startsWith('*')) {
+            throw new LabelWriteError(
+              'name-taken',
+              `${label.name}: a label's name never starts with *`,
+            );
           }
-          if (!idOf.has(name)) {
-            const id = ctx.newId();
-            insertLabel.run(id, accountId, name, null, nowIso(ctx));
-            idOf.set(name, id);
+          if (names.has(label.name)) {
+            throw new LabelWriteError('name-taken', `two labels are named ${label.name}`);
+          }
+          names.add(label.name);
+          if (label.id !== undefined) {
+            if (!userLabels.has(label.id) || claimed.has(label.id)) {
+              throw new LabelWriteError(
+                'unknown-label',
+                `${label.id} is not a label of this account`,
+              );
+            }
+            claimed.add(label.id);
           }
         }
+        const resolved = input.labels.map((label) => {
+          if (label.id !== undefined) return { name: label.name, id: label.id };
+          const byName = [...userLabels.values()].find(
+            (row) => row.name === label.name && !claimed.has(row.id),
+          );
+          if (byName) claimed.add(byName.id);
+          return { name: label.name, id: byName ? byName.id : null };
+        });
         // A label deleted leaves the missions picking it (its picks go with it): each of
         // them gets a version, as every write of a mission's configuration does.
-        const leaving = labelIdsStmt
-          .all(accountId)
-          .filter((row) => row.builtin === null && !wanted.has(row.name));
+        const leaving = existing.filter((row) => row.builtin === null && !claimed.has(row.id));
         const leavingIds = new Set(leaving.map((row) => row.id));
         const holders = new Map<string, LabelHolder>();
         const heldLabels: string[] = [];
@@ -308,9 +407,21 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
         if (holders.size > 0 && input.confirmedBy === undefined) {
           throw new LabelHeldError(heldLabels, [...holders.values()]);
         }
-        for (const row of leaving) {
-          deleteLabel.run(row.id);
-          idOf.delete(row.name);
+        for (const row of leaving) deleteLabel.run(row.id);
+        // Renames in two passes, so two labels may swap names under UNIQUE (account, name).
+        const renamed = resolved.filter(
+          (label): label is { name: string; id: string } =>
+            label.id !== null && userLabels.get(label.id)?.name !== label.name,
+        );
+        for (const label of renamed) renameLabel.run(`~renaming~${label.id}`, label.id);
+        for (const label of renamed) renameLabel.run(label.name, label.id);
+        const idOf = new Map(
+          existing.filter((row) => row.builtin !== null).map((row) => [row.name, row.id]),
+        );
+        for (const label of resolved) {
+          const id = label.id ?? ctx.newId();
+          if (label.id === null) insertLabel.run(id, accountId, label.name, null, nowIso(ctx));
+          idOf.set(label.name, id);
         }
         const now = nowIso(ctx);
         for (const missionId of holders.keys()) {

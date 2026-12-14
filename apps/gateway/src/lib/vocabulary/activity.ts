@@ -184,6 +184,7 @@ export const ACT_WORDS = {
   'resource-edited': 'edited a resource',
   'account-default-env-set': 'changed the default environment of an account',
   'account-label-changed': 'changed a label of an account',
+  'account-sorting-changed': "changed an account's labels and rules",
   'account-rule-changed': 'changed what never goes in the same mission on an account',
   'account-settings-changed': 'changed the settings of an account',
   'account-validators-set': 'named who answers the requests of an account',
