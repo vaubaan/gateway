@@ -140,11 +140,17 @@ describe('labelHoldingsOf', () => {
     ]);
   });
 
-  it('marks "account" as the holding of what names no resource, and skips "open"', () => {
+  it('marks "account" as the holding of what names no resource, and "open" as its own', () => {
     const held = read(['L-account', 'L-open', 'L-dev']);
-    expect(held.holdings.map((h) => h.id)).toEqual(['L-account', 'L-dev']);
+    expect(held.holdings.map((h) => h.id)).toEqual(['L-account', 'L-open', 'L-dev']);
     expect(held.holdings[0]).toMatchObject({ account_wide: true, resource_ids: [] });
+    expect(held.holdings[1]).toMatchObject({ open: true, resource_ids: [] });
+    expect(held.holdings[1]?.account_wide).toBeUndefined();
     expect(held.policy.map((l) => l.holding_id)).toEqual(['L-account', 'L-dev']);
+  });
+
+  it('holds "open" only when the mission holds it, like any label', () => {
+    expect(read(['L-account', 'L-dev']).holdings.map((h) => h.id)).toEqual(['L-account', 'L-dev']);
   });
 
   it('places a branch made since the last discovery by the rules', () => {

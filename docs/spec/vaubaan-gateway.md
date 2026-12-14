@@ -150,7 +150,8 @@ in the interface, the code, the store and the protocol:
     default.
   - **"Open"** — the tools the plugin's catalog marks as touching no data of the
     account (documentation, regions, "who am I"; never free/busy or anything revealing account
-    data). Held by every mission that holds a label of the account.
+    data). Picked like any label, ticked by default and untickable; held only beside another
+    label of the account.
 - **Rule** — one entry of an account's ordered list that puts the resources it matches in one label;
   the first rule that matches a resource decides, as in a firewall. It is boolean: one operator,
   AND or OR, over its conditions, each a **rule field** and a glob on it (`*` standing for any run

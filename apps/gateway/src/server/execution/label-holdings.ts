@@ -16,8 +16,11 @@
  *     placed by the rules (`places`).
  *
  * The mission reaches the live resources of the labels it picks: a stale one, or one of
- * the instance's own hosting, is left out; a hidden one stays. The label "open" (tools
- * touching no data of the account) waits for the plugins to mark those tools (batch 7).
+ * the instance's own hosting, is left out; a hidden one stays. The label "open" holds the
+ * tools the plugin marks as touching no data of the account (`noAccountDataTools`): a mission
+ * holds it when its held labels say so (`mission_held_labels`: ticked by default with any
+ * other label of the account, untickable), it reaches no resource, and it grants what its
+ * rights grant, nothing until an owner opens it.
  * Each right's quota restarts with its own period, counted from the mission's anchor.
  */
 import type { MissionHolding } from '@vaubaan/gateway-core';
@@ -40,7 +43,7 @@ export function labelHoldingsOf(input: {
   /** Where the account's plugin reads a resource's rule fields (its `paths`). */
   readonly sources: FieldSources;
   readonly sorting: AccountSorting;
-  /** The ids of the labels the mission picks on the account. */
+  /** The ids of the labels the mission holds on the account (`mission_held_labels`). */
   readonly picks: readonly string[];
   readonly discovered: readonly AccountResourceRecord[];
   readonly isSelf: (r: AccountResourceRecord) => boolean;
@@ -54,8 +57,8 @@ export function labelHoldingsOf(input: {
   const policy: MissionPolicyEntry[] = [];
   let position = 0;
   for (const label of sorting.labels) {
-    // "open" holds no resource and no tool yet: its tools are marked in batch 7.
-    if (!picked.has(label.id) || label.builtin === 'open') continue;
+    if (!picked.has(label.id)) continue;
+    const open = label.builtin === 'open';
     position += 1;
     const accountWide = label.builtin === 'account';
     holdings.push({
@@ -64,14 +67,16 @@ export function labelHoldingsOf(input: {
       position,
       resource_ids: (reachedBy.get(label.id) ?? []).map((r) => r.id),
       label: null,
-      ...(accountWide
-        ? { account_wide: true }
-        : {
-            places: (item) =>
-              labelOfResource(rules, (field) =>
-                field === NAME_FIELD ? item.ident : field === IDENTIFIER_FIELD ? item.ref : null,
-              ) === label.id,
-          }),
+      ...(open
+        ? { open: true }
+        : accountWide
+          ? { account_wide: true }
+          : {
+              places: (item) =>
+                labelOfResource(rules, (field) =>
+                  field === NAME_FIELD ? item.ident : field === IDENTIFIER_FIELD ? item.ref : null,
+                ) === label.id,
+            }),
     });
     for (const right of sorting.rights) {
       if (right.labelId !== label.id) continue;

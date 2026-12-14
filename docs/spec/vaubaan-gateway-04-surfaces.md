@@ -312,7 +312,7 @@ the (i) itself never leaves the page.
   catches them ("4 branches in no label: no agent can touch them"). An account with no rule yet
   opens on its plugin's presets. Then its **labels**, each with its rights (macro-actions at a
   trust level, opened line by line: action, gate, quota and period), "account" closed until
-  opened, "open" listing the tools any mission holding a label may call; who has access, and its **validators** (all owners, or the ones named); its resources at
+  opened, "open" listing the tools it holds, which a mission picks like any label, ticked by default; who has access, and its **validators** (all owners, or the ones named); its resources at
   each level in the service's words, with a Label column and the rule that caught each; the items no longer found at the service are listed after the
   live ones, with no reason the service gave them before; a rule is edited in place and a label renamed in
   place (a catch-all label the migration named "unlabelled" that holds rights shows a suggested

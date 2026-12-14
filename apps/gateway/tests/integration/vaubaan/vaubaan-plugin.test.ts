@@ -167,7 +167,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       ]);
       const gh = data.accounts.find((c) => c.account_id === github)!;
       expect(gh.basis).toBe('owner');
-      expect(gh.labels.map((l) => l.name)).toEqual(['*account', 'code', 'infra']);
+      expect(gh.labels.map((l) => l.name)).toEqual(['*account', '*open', 'code', 'infra']);
       const code = gh.labels.find((l) => l.name === 'code')!;
       expect(code.resources.map((r) => r.ref).sort()).toEqual(['acme/app', 'acme/web']);
       expect(code.rights.map((r) => r.risk_id)).toContain('github.feature-branch-write');

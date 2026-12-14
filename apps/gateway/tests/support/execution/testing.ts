@@ -79,7 +79,8 @@ export interface DepotPlugin {
 
 /**
  * Tools: `depot__read_item {space?, item?}`, `depot__write_item {space?}`,
- * `depot__purge {space?}`, `depot__whoami {}`, `depot__create_space {space}`.
+ * `depot__purge {space?}`, `depot__whoami {}`, `depot__create_space {space}`,
+ * `depot__regions {space?}` (marked as touching no account data: the label "open").
  * A space is a resource ref; it defaults to the mission's single resource and
  * must be one of them — except for `create_space`, an account-level write that
  * creates one (declared in `resourceCreatingTools`).
@@ -111,6 +112,7 @@ export function depotPlugin(): DepotPlugin {
       tool('write_item', 'Write an item of a space.'),
       tool('purge', 'Delete every item of a space.'),
       tool('whoami', 'The account behind the account.'),
+      tool('regions', 'The regions the service runs in: no data of the account.'),
       tool('create_space', 'Create a space.'),
     ],
     resourceCreatingTools: [`${DEPOT}__create_space`],
@@ -197,6 +199,13 @@ export function depotPlugin(): DepotPlugin {
           vector: VECTOR,
         },
         {
+          id: `${DEPOT}.regions`,
+          label: 'List the regions',
+          reason: "The service's own list: no data of the account.",
+          matches: `${DEPOT}.account.regions.R`,
+          vector: VECTOR,
+        },
+        {
           id: `${DEPOT}.uncategorized-write`,
           label: 'Uncategorized write',
           reason: 'Catch-all for writes the catalog does not name.',
@@ -228,13 +237,30 @@ export function depotPlugin(): DepotPlugin {
             { risk_id: `${DEPOT}.purge`, quota: 5, rate_limit: { max: 1, window_seconds: 60 } },
           ],
         },
+        {
+          id: 'look',
+          label: 'Look up',
+          description: 'List the regions.',
+          entries: [
+            {
+              risk_id: `${DEPOT}.regions`,
+              quota: 100,
+              rate_limit: { max: 60, window_seconds: 60 },
+            },
+          ],
+        },
       ],
     },
     credential: apiKeyCredentialFixture([{ name: 'token', label: 'Token', secret: true }]),
+    noAccountDataTools: [`${DEPOT}__regions`],
+    examples: { [`${DEPOT}__regions`]: [{ args: {} }] },
     classify(name, args, resources) {
       if (classifierFault) throw classifierFault(name, args);
       if (name === `${DEPOT}__whoami`)
         return { slices: [parseSlice(`${DEPOT}.account.profile.R`)] };
+      // Marked as touching no account data ("open"); naming a space, it reads that space.
+      if (name === `${DEPOT}__regions` && typeof args.space !== 'string')
+        return { slices: [parseSlice(`${DEPOT}.account.regions.R`)] };
       // No risk of its own: the catalog's fallback write covers it (the shares
       // tests pin the catalog's explicit ids).
       if (name === `${DEPOT}__create_space`)
@@ -247,6 +273,7 @@ export function depotPlugin(): DepotPlugin {
       if (!refs.includes(space)) return { denied: `space '${space}' is not part of this mission.` };
       switch (name) {
         case `${DEPOT}__read_item`:
+        case `${DEPOT}__regions`:
           return { slices: [parseSlice(`${DEPOT}.space[${space}].item[*].R`)] };
         case `${DEPOT}__write_item`:
           return { slices: [parseSlice(`${DEPOT}.space[${space}].item[*].W`)] };

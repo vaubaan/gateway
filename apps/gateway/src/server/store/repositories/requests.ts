@@ -432,7 +432,7 @@ export function insertRequestSync(
           .prepare<[string, string], { holding_id: string }>(
             // The labels the mission picks that grant the risk, in `labelHoldingsOf`'s order.
             `SELECT g.label_id AS holding_id FROM label_rights g
-             JOIN mission_labels m ON m.label_id = g.label_id
+             JOIN mission_held_labels m ON m.label_id = g.label_id
              JOIN labels l ON l.id = g.label_id
            WHERE m.mission_id = ? AND g.risk_id = ? ORDER BY m.account_id, l.created_at, l.id`,
           )

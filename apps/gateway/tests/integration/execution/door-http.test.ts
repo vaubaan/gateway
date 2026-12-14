@@ -279,6 +279,7 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
         'depot__create_space',
         'depot__purge',
         'depot__read_item',
+        'depot__regions',
         'depot__whoami',
         'depot__write_item',
         'vaubaan__request_account',
@@ -317,7 +318,7 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
       // The whole surface of the instance, with what this mission can call flagged.
       expect(tools.some((t) => t.service === 'github' && !t.callable)).toBe(true);
       expect(tools.filter((t) => t.callable).map((t) => t.service)).toEqual([
-        ...Array<string>(5).fill('depot'),
+        ...Array<string>(6).fill('depot'),
         ...Array<string>(4).fill('vaubaan'),
       ]);
       expect([...catalog.callable_tools].sort()).toEqual(

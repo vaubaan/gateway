@@ -54,6 +54,8 @@ export interface AccountLabelsSpec {
   readonly labels?: Readonly<Record<string, LabelSpec>>;
   /** The rights of the built-in label "account". */
   readonly account?: Readonly<Record<string, RightSpec>>;
+  /** The rights of the built-in label "open" (the tools touching no account data). */
+  readonly open?: Readonly<Record<string, RightSpec>>;
   /** The owner confirming the deletion of labels missions pick (`SortingInput.confirmedBy`). */
   readonly confirmedBy?: string;
 }
@@ -104,6 +106,7 @@ export function sortAccount(
     rights: [
       ...labels.flatMap(([name, label]) => rightsOf(name, label.rights)),
       ...rightsOf(BUILTIN_LABEL_NAMES.account, spec.account),
+      ...rightsOf(BUILTIN_LABEL_NAMES.open, spec.open),
     ],
     ...(spec.confirmedBy !== undefined ? { confirmedBy: spec.confirmedBy } : {}),
   };

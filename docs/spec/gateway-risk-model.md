@@ -349,8 +349,9 @@ What an owner ticks on a label, in the connector's words
   resource: creating one, account-wide calls, and lists that would span several labels. On a GitHub
   account, one repository, labels sort branches and the repository-wide calls (§7.4) are in
   "account".
-- **"Open"**, built in beside "account", is held by every mission that holds a
-  label of the account. It contains the tools the plugin's catalog marks as touching no data of
+- **"Open"**, built in beside "account", is picked by a mission like any label: ticked by
+  default with the account's other labels, and untickable; a mission holding no other label of
+  the account holds no "open" there. It contains the tools the plugin's catalog marks as touching no data of
   the account: the service's documentation, its list of regions, "who am I". A tool revealing any
   account data, a calendar's free/busy included, is never marked; "account" stays closed. A
   marked tool only reads: a plugin that marks a tool which writes is refused when it is built.

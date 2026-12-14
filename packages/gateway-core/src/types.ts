@@ -181,6 +181,13 @@ export interface MissionHolding {
    * resource (a creation, a list across labels, a repository-wide GitHub tool).
    */
   readonly account_wide?: boolean;
+  /**
+   * The built-in label "open": it decides a call of a tool its plugin marks as touching no
+   * data of the account (`noAccountDataTools`), or the part of one, that names no resource.
+   * A mission picks it like any label, ticked by default; it grants what its rights grant,
+   * nothing until an owner opens it.
+   */
+  readonly open?: boolean;
 }
 
 /** What the pipeline needs of the mission row. `period` is the shared

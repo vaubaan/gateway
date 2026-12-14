@@ -224,7 +224,7 @@ main or preview, Stripe `mode`, and `niveau` where the grant holds two levels: B
 list, Resend domain or segment, GitHub organisation secret or variable; one label may hold both).
 Its catalog marks the tools that touch no data of the account (documentation, regions, "who am
 I"; never free/busy or anything revealing account data): they go to the built-in "open" label,
-held by every mission holding a label of the account.
+which a mission picks like any label, ticked by default.
 A plugin whose project holds environments with different stakes grants the environment, not the
 project, so each lands in its own label: Railway moves its grant from `project` to `environment`,
 like Mux, and declares an `environnement` field; its preset is `environnement` = `production` →

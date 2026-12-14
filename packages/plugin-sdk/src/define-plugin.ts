@@ -77,6 +77,7 @@ export function pluginIssues(plugin: ServicePlugin): string[] {
       plugin.noAccountDataTools,
       new Set(isList(plugin.tools) ? plugin.tools.map((t) => t?.name) : []),
     ),
+    ...noAccountDataReadIssues(plugin),
     ...gitRemoteIssues(plugin),
     ...toolReasonIssues(plugin.unboundTools, declaredToolNames(plugin), 'unboundTools'),
     ...excludedToolIssues(plugin),
@@ -109,6 +110,33 @@ export function toolWrites(
     }
   }
   return writes;
+}
+
+/**
+ * A tool the plugin marks as touching no account data (`noAccountDataTools`, the label
+ * "open") only reads, as its own samples prove: one sample at least classifies, and none
+ * yields a `W` slice (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths,
+ * amendment 2026-12-14). Whether a read reveals account data stays the reviewer's call.
+ */
+function noAccountDataReadIssues(plugin: ServicePlugin): string[] {
+  if (!isList(plugin.noAccountDataTools)) return [];
+  const writes = toolWrites(plugin);
+  const tools = new Set(isList(plugin.tools) ? plugin.tools.map((t) => t?.name) : []);
+  // A name that is not a tool is `noAccountDataToolIssues`' to report.
+  return plugin.noAccountDataTools.flatMap((tool) => {
+    if (typeof tool !== 'string' || !tools.has(tool)) return [];
+    const writing = writes.get(tool);
+    if (writing === undefined) {
+      return [
+        `noAccountDataTools: '${tool}' has no example that classifies: nothing shows it only reads`,
+      ];
+    }
+    return writing
+      ? [
+          `noAccountDataTools: '${tool}' writes (an example classifies to a W slice): it cannot be in "open"`,
+        ]
+      : [];
+  });
 }
 
 /** The slices one sample classifies to; `null` when it is refused or does not classify. */

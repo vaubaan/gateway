@@ -216,10 +216,10 @@ export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
      WHERE l.account_id = ? ORDER BY g.label_id, g.risk_id`,
   );
   const picksStmt = db.prepare<[string, string], { label_id: string }>(
-    'SELECT label_id FROM mission_labels WHERE mission_id = ? AND account_id = ? ORDER BY label_id',
+    'SELECT label_id FROM mission_held_labels WHERE mission_id = ? AND account_id = ? ORDER BY label_id',
   );
   const pickersStmt = db.prepare<[string], { mission_id: string; name: string }>(
-    `SELECT m.mission_id, s.name FROM mission_labels m JOIN missions s ON s.id = m.mission_id
+    `SELECT m.mission_id, s.name FROM mission_held_labels m JOIN missions s ON s.id = m.mission_id
      WHERE m.label_id = ? ORDER BY s.name, m.mission_id`,
   );
 
@@ -288,8 +288,9 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
   const renameLabel = db.prepare<[string, string]>('UPDATE labels SET name = ? WHERE id = ?');
   const pickersOf = db.prepare<[string], { mission_id: string; name: string }>(
     `SELECT DISTINCT m.mission_id, s.name
-     FROM mission_labels m JOIN missions s ON s.id = m.mission_id WHERE m.label_id = ?`,
+     FROM mission_held_labels m JOIN missions s ON s.id = m.mission_id WHERE m.label_id = ?`,
   );
+  // The labels it picks itself ("open" follows them: `mission_held_labels`).
   const picksOnAccount = db.prepare<[string, string], { label_id: string }>(
     'SELECT label_id FROM mission_labels WHERE mission_id = ? AND account_id = ?',
   );
@@ -301,7 +302,7 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
   >(
     `SELECT g.label_id, g.risk_id, m.mission_id FROM label_rights g
        JOIN labels l ON l.id = g.label_id
-       JOIN mission_labels m ON m.label_id = g.label_id
+       JOIN mission_held_labels m ON m.label_id = g.label_id
      WHERE l.account_id = ?`,
   );
   const retireApprovals = db.prepare<[string, string, string, string]>(

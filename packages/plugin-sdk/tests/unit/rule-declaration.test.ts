@@ -118,14 +118,37 @@ describe('the rule part of paths', () => {
 });
 
 describe('noAccountDataTools', () => {
+  // A tool in "open" proves by its own examples that it only reads.
+  const examples = {
+    acme__list_things: [{ args: { space: 'main' } }],
+    acme__update_thing: [{ args: { space: 'main', thing_id: 't1' } }],
+  };
+
+  test('edge 3: a marked tool that writes is refused, as is one no example shows reading', () => {
+    expect(
+      pluginIssues({ ...acmePlugin, examples, noAccountDataTools: ['acme__update_thing'] }),
+    ).toEqual([
+      `noAccountDataTools: 'acme__update_thing' writes (an example classifies to a W slice): it cannot be in "open"`,
+    ]);
+    expect(pluginIssues({ ...acmePlugin, noAccountDataTools: ['acme__list_things'] })).toEqual([
+      "noAccountDataTools: 'acme__list_things' has no example that classifies: nothing shows it only reads",
+    ]);
+    expect(
+      pluginIssues({ ...acmePlugin, examples, noAccountDataTools: ['acme__list_things'] }),
+    ).toEqual([]);
+  });
+
   test('names MCP tools of the plugin, once each', () => {
-    expect(pluginIssues({ ...acmePlugin, noAccountDataTools: ['acme__list_things'] })).toEqual([]);
+    expect(
+      pluginIssues({ ...acmePlugin, examples, noAccountDataTools: ['acme__list_things'] }),
+    ).toEqual([]);
     expect(pluginIssues({ ...acmePlugin, noAccountDataTools: [] })).toEqual([
       'noAccountDataTools: expected a non-empty list of tool names when present',
     ]);
     expect(
       pluginIssues({
         ...acmePlugin,
+        examples,
         noAccountDataTools: ['acme__nope', 'acme__list_things', 'acme__list_things'],
       }),
     ).toEqual([

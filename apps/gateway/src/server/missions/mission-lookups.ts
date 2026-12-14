@@ -142,27 +142,26 @@ export class MissionLookups {
       resources,
       (r) => this.isSelf(account.service, r),
     );
-    return sorting.labels
-      .filter((label) => label.builtin !== 'open')
-      .map((label) => ({
-        id: label.id,
-        name: label.name,
-        word: sortingLabelWord(label),
-        builtin: label.builtin,
-        resources: (placed.get(label.id) ?? []).map((r) => toIssuanceResource(r, false)),
-        ...this.withActions(
-          account,
-          sorting.rights
-            .filter((right) => right.labelId === label.id)
-            .map((right): LabelRight => ({
-              risk_id: right.riskId,
-              gate: right.gate,
-              quota: right.quota,
-              period_seconds: right.periodSeconds,
-              rate_limit: { max: right.rateLimit, window_seconds: right.rateWindowSeconds },
-            })),
-        ),
-      }));
+    // Every label, "open" included: a mission picks it like the others, ticked by default.
+    return sorting.labels.map((label) => ({
+      id: label.id,
+      name: label.name,
+      word: sortingLabelWord(label),
+      builtin: label.builtin,
+      resources: (placed.get(label.id) ?? []).map((r) => toIssuanceResource(r, false)),
+      ...this.withActions(
+        account,
+        sorting.rights
+          .filter((right) => right.labelId === label.id)
+          .map((right): LabelRight => ({
+            risk_id: right.riskId,
+            gate: right.gate,
+            quota: right.quota,
+            period_seconds: right.periodSeconds,
+            rate_limit: { max: right.rateLimit, window_seconds: right.rateWindowSeconds },
+          })),
+      ),
+    }));
   }
 
   /**
@@ -335,7 +334,7 @@ export class MissionLookups {
       const rows = new Map(this.risksOf(account.service, account.id).map((r) => [r.risk_id, r]));
       const picked = new Set(c.labelIds);
       const labels = sorting.labels
-        .filter((label) => picked.has(label.id) && label.builtin !== 'open')
+        .filter((label) => picked.has(label.id))
         .map((label): MissionDetailLabel => ({
           id: label.id,
           name: label.name,

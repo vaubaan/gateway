@@ -61,6 +61,8 @@ How a mission is previewed, issued, edited, shared with teammates and handed to 
 - **Creating and editing ask nothing** (spec §4.2: a confirmation only before an irreversible act). "Create mission" posts the draft at once and shows the key; "Save changes" posts the edit and lands on `/missions/<id>?edited=1` (`mission-edited` callout). The server re-judges both (`issue`, `edit` → `judgeEdit`); a 422 maps its issues back to the accounts (`issuesOfAccount`). The bar's change phrases (`changeSummary`) are the only recap.
 - **Pages decide nothing.** An act is shown when the server would take it (`MissionTeam`, the state); Edit mission is offered to the creator of a mission that is neither stopped nor orphaned, the rule `editView` applies.
 
+- **"Open" is read whole, never from `mission_labels`** (migration 0064; ADR each-label-carries-its-rights-a-mission-picks-labels, amendment 2026-12-14). A mission picks "open" like any label, ticked by default, but the store keeps only the untick (`mission_open_left_out`); `mission_held_labels` is the one reader of what a mission holds: its picks, plus "open" on an account where it picks another label and has no left-out row. The engine (`pickedLabels`), the mission record, its versions, the label's pickers and the audit's fallbacks read the view; `writeAccounts` turns the open id of a draft into the left-out row and never writes it as a pick. A reader of `mission_labels` that means "what the mission holds" misses "open"; only the writer's own diff and `picksOnAccount` (does it still pick an ordinary label?) read the table.
+
 ## Traps
 
 - **Two transactions at issuance.** The mission row and its first token are written apart; a mission left without a token is repaired by `rotate`.

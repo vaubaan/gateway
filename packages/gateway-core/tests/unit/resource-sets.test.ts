@@ -18,8 +18,9 @@ const ids = (
   candidates:
     | { kind: 'placed'; holdings: { id: string }[] }
     | { kind: 'uncovered' }
-    | { kind: 'account-not-picked' },
-): string[] | 'uncovered' | 'account-not-picked' =>
+    | { kind: 'account-not-picked' }
+    | { kind: 'open-not-held' },
+): string[] | 'uncovered' | 'account-not-picked' | 'open-not-held' =>
   candidates.kind === 'placed' ? candidates.holdings.map((s) => s.id) : candidates.kind;
 
 describe('candidateHoldings on an account sorted by labels', () => {
@@ -41,6 +42,39 @@ describe('candidateHoldings on an account sorted by labels', () => {
     expect(
       ids(candidateHoldings(slices('twin.account.profile.R'), LABELS, undefined, undefined, true)),
     ).toBe('account-not-picked');
+  });
+
+  const OPEN = { id: '*open', position: 4, refs: [], path_label: null, open: true };
+
+  it('edge 1: an unmarked tool naming nothing goes to "account", never to "open"', () => {
+    const call = slices('twin.account.profile.R');
+    expect(
+      ids(candidateHoldings(call, [...LABELS, ACCOUNT, OPEN], undefined, undefined, true)),
+    ).toEqual(['*account']);
+    expect(ids(candidateHoldings(call, [...LABELS, OPEN], undefined, undefined, true))).toBe(
+      'account-not-picked',
+    );
+  });
+
+  it('a marked tool naming nothing goes to "open" alone, never to "account"', () => {
+    const call = slices('twin.account.profile.R');
+    expect(
+      ids(candidateHoldings(call, [...LABELS, ACCOUNT, OPEN], undefined, undefined, true, true)),
+    ).toEqual(['*open']);
+    expect(
+      ids(candidateHoldings(call, [...LABELS, ACCOUNT], undefined, undefined, true, true)),
+    ).toBe('open-not-held');
+  });
+
+  it('edge 2: a marked tool naming a resource is decided on its label, never on "open" alone', () => {
+    const named = slices('twin.space[beta].item[*].R');
+    expect(
+      ids(candidateHoldings(named, [...LABELS, ACCOUNT, OPEN], undefined, undefined, true, true)),
+    ).toEqual(['dev']);
+    const both = slices('twin.account.profile.R', 'twin.space[beta].item[*].R');
+    expect(
+      ids(candidateHoldings(both, [...LABELS, ACCOUNT, OPEN], undefined, undefined, true, true)),
+    ).toEqual(['dev', '*open']);
   });
 });
 

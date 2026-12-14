@@ -37,6 +37,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   "never" and "ask a validator" were offered but never applied: an owner picking "never" saw new
   branches land in the label with its rights. The rules page offers neither, a draft carrying one
   is refused, and a rule that stored one reads back "auto (… is not applied yet)".
+- **"Open" holds the tools that touch no data of the account, and a mission picks it.** Fly's
+  list of regions, Miro's format guide and Vercel's documentation search go to the built-in
+  "open" label when they name nothing; a call naming a resource is still decided on that
+  resource's label. "Open" grants nothing until an owner opens it, and a mission picks it like
+  any label, ticked by default: the creator may untick it, and a mission issued before holds it
+  wherever it holds a label of the account. A plugin marking a tool that writes is refused.
 - **The `level` rule field catches by the level discovery gives each resource.** Brevo, Resend
   and GitHub organisation accounts list each resource at its level (domain or list, domain or
   segment, secret or variable), so `level` = list catches lists only, on the rules page and at

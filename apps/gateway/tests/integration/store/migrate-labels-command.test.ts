@@ -536,6 +536,59 @@ describe('migrate-labels on a local copy shaped like the dogfood', () => {
     expect(snapshot()).toEqual(first);
   });
 
+  it('leaves each mission holding "open" exactly where it picks a label, and keeps an untick on a re-run', async () => {
+    // The command never writes "open" (migration 0064): what a mission holds is read whole.
+    const heldOpen = (db: StoreDb) =>
+      db
+        .prepare(
+          `SELECT h.mission_id, h.account_id FROM mission_held_labels h
+           JOIN labels l ON l.id = h.label_id WHERE l.builtin = 'open'
+           ORDER BY h.mission_id, h.account_id`,
+        )
+        .all() as { mission_id: string; account_id: string }[];
+    const pairs = (db: StoreDb) =>
+      db
+        .prepare(
+          `SELECT DISTINCT m.mission_id, m.account_id FROM mission_labels m
+           JOIN labels l ON l.id = m.label_id WHERE l.builtin IS NULL OR l.builtin <> 'open'
+           ORDER BY m.mission_id, m.account_id`,
+        )
+        .all() as { mission_id: string; account_id: string }[];
+    let picking: { mission_id: string; account_id: string }[];
+    {
+      const db = openReadonlyDb(path);
+      try {
+        picking = pairs(db);
+        expect(picking.length).toBeGreaterThan(1);
+        expect(heldOpen(db)).toEqual(picking);
+      } finally {
+        db.close();
+      }
+    }
+    // An owner leaves "open" out on one of them, then the command runs again.
+    const [untick, ...rest] = picking;
+    const rw = openDb({ path });
+    try {
+      rw.prepare('INSERT INTO mission_open_left_out (mission_id, account_id) VALUES (?, ?)').run(
+        untick!.mission_id,
+        untick!.account_id,
+      );
+    } finally {
+      rw.close();
+    }
+    const code = await runMigrateLabelsCli(['--db', path], io().io, {
+      now: () => new Date('2026-12-14T01:00:00.000Z'),
+    });
+    expect(code).toBe(EXIT_OK);
+    const db = openReadonlyDb(path);
+    try {
+      expect(count(db, 'mission_open_left_out')).toBe(1);
+      expect(heldOpen(db)).toEqual(rest);
+    } finally {
+      db.close();
+    }
+  });
+
   it('refuses root, and a store older than migration 0057', async () => {
     const root = io();
     expect(await runMigrateLabelsCli(['--db', path], { ...root.io, uid: 0 })).toBe(

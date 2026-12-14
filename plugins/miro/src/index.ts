@@ -58,6 +58,8 @@ export const miroPlugin = definePlugin({
   // read from Miro's answer and reached by the mission that created it (ADR
   // created-resources-join-the-mission).
   resourceCreatingTools: [TOOL.boardCreate],
+  // Touch no data of the account: in the built-in label "open" (only reads, by its examples).
+  noAccountDataTools: [TOOL.canvasFormatSkill],
   createdResources: createdMiroResources,
 });
 

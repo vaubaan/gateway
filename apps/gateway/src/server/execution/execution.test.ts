@@ -186,7 +186,7 @@ describe('tool discovery', () => {
     }) as unknown as MissionContext;
 
   it('needs both an account and an accepted risk of the service', () => {
-    expect(callableTools(context(['depot'], ['depot.read']), registry)).toHaveLength(5);
+    expect(callableTools(context(['depot'], ['depot.read']), registry)).toHaveLength(6);
     expect(callableTools(context(['depot'], ['other.read-things']), registry)).toEqual([]);
     expect(callableTools(context([], ['depot.read']), registry)).toEqual([]);
     expect([

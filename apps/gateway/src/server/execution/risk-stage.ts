@@ -48,6 +48,7 @@ export function holdingsToJudge(
         ? { reaches_later: reachesLater(holding.label.pattern) }
         : {}),
       ...(holding.account_wide === true ? { account_wide: true } : {}),
+      ...(holding.open === true ? { open: true } : {}),
       accepted_risks: ctx.policy
         .filter((entry) => entry.holding_id === holding.id)
         .map((entry) => entry.risk_id),
