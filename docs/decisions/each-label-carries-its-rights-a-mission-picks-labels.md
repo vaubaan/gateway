@@ -43,7 +43,9 @@ answered by a validator of the account it touches: by default any of its owners,
   rule shadowed by earlier ones is flagged.
   Each rule says what becomes of a resource it matches later: `auto`, `never` (it stays in "no
   label") or `approval` (a validator is asked to put it there). Any owner edits labels, rules and
-  rights; the change applies from the next call to every mission and is audited.
+  rights; the change applies from the next call to every mission and is audited. A mission picks
+  a label by its identity, never its name: editing its rules in place or renaming it keeps every
+  mission that picks it, and only deleting it takes it out of them (amendment 2026-12-14).
   The ordered rule list is the centre of the account page, before labels and rights.
 - A plugin may declare **rule presets** for its common cases (GitHub: `main` OR `release/*` →
   prod, the rest → dev; Vercel by environment; Stripe live and test; Fly and Cloudflare by name

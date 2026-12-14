@@ -383,6 +383,13 @@ What an owner ticks on a label, in the connector's words
 - **Placed at call time.** A call is placed in the label its resource is in when the call is made;
   a resource relabelled since is judged on its new label. Nothing is written into a mission when a
   resource appears or moves.
+- **A label edited in place.** An owner changes a rule's condition, its operator, a `!`, its
+  future option or the order of the rules, or renames a label, without deleting anything: the
+  label keeps its identity, so every mission picking it still picks it, under its new name if
+  renamed, and nothing warns that missions break. Before saving, the screen shows which
+  resources move into and out of each label and which missions that reaches; the change applies
+  from the next call (placed at call time, below). Only deleting a label takes it out of
+  missions.
 - **A label deleted** is taken out of the missions holding it, after an owner confirmed with the
   list of those missions in front of them; its resources fall into "no label" unless another
   label's rules catch them. Each mission changed gets a version, an edit by the owner who deleted

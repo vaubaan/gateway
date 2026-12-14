@@ -27,6 +27,10 @@ acceptance:
 - The editor reads each rule back as a sentence ("branches matching feat/* and not feat/legacy") before saving.
 - Each resource shows the rule that caught it, and a rule that catches nothing because earlier rules take all it matches is flagged as shadowed.
 - Moving a rule up or down changes the label of the resources it then catches from the next call, and the editor shows which resources move before saving.
+- An owner edits one rule in place: a condition, AND or OR, a `!`, what becomes of resources it matches later. Before saving, the editor reads the rule back and lists the resources that would move into and out of each label, and the missions that reaches.
+- An edit in place keeps the label: every mission picking it still picks it after the save, its next call is placed on the new rules, and nothing warns that missions break. Only deleting a label asks for a confirmation with the list of the missions that pick it.
+- An owner renames a label in place: the missions picking it keep it and show the new name at once; the label's rights and counters are unchanged.
+- In a browser, an owner edits the condition of a rule a mission's label depends on, reads the preview naming the branch that moves in, saves, and the mission's agent reaches that branch on its next call; renaming the label keeps the mission's pick.
 - On a GitHub account, one repository, the labels sort its branches; a pull request from `feat/x` into `main` needs the rights of "account" and of the labels of both branches.
 - On an account with a single resource (a Gmail mailbox), a call naming nothing goes to that resource's label, and "account" is not shown.
 - A resource no rule reaches is shown in "no label", and every call on it is refused, reads included.
