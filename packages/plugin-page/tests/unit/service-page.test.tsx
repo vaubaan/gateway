@@ -35,6 +35,7 @@ import {
   callsOf,
   connectSentences,
   isResourceEntity,
+  macroActionCover,
   MAP_ROWS,
   mapOf,
   modelOf,
@@ -334,6 +335,41 @@ describe('2 · macro-actions', () => {
       expect(card).toContain(action.description);
       expect(card).toContain(`${action.entries.length} permission`);
     });
+  });
+
+  it('lists on each card its permissions, each linked to its anchor, and the tools that touch them', () => {
+    for (const plugin of plugins) {
+      const page = html(plugin.id);
+      const ids = new Set([...page.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]!));
+      for (const action of plugin.macroActions) {
+        const card = new RegExp(
+          `<li id="macro-${action.id}" class="pp-vc"[^>]*>([\\s\\S]*?)</li>`,
+        ).exec(section(page, 'macro-actions'))?.[1];
+        expect(card, `${plugin.id}: ${action.id}`).toBeDefined();
+        const links = [...card!.matchAll(/<a href="#([^"]+)">/g)].map((m) => m[1]!);
+        expect(links).toEqual(action.entries.map((entry) => `risk-${entry.riskId}`));
+        for (const link of links) expect(ids.has(link), `${plugin.id}: #${link}`).toBe(true);
+        const tools = plugin.tools.filter((tool) =>
+          tool.touches.some((id) => action.entries.some((entry) => entry.riskId === id)),
+        );
+        for (const tool of tools) expect(words(card!)).toContain(tool.name);
+      }
+    }
+  });
+
+  it('answers which macro-action covers a tool: Brevo’s "Run campaigns" names brevo__send_campaign', () => {
+    const brevo = byId('brevo');
+    const campaign = brevo.macroActions.find((a) => a.id === 'campaign')!;
+    const cover = macroActionCover(brevo, campaign);
+    expect(cover.tools).toEqual(
+      expect.arrayContaining(['brevo__create_campaign', 'brevo__send_campaign']),
+    );
+    expect(cover.permissions.map((p) => p.label)).toContain('Send a campaign to its list');
+    const card = /<li id="macro-campaign" class="pp-vc"[^>]*>([\s\S]*?)<\/li>/.exec(
+      section(html('brevo'), 'macro-actions'),
+    )![1]!;
+    expect(words(card)).toContain('brevo__send_campaign');
+    expect(words(card)).not.toContain('brevo__send_email');
   });
 });
 

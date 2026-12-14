@@ -37,6 +37,8 @@ import {
 } from '@vaubaan/policy-engine';
 
 import type { ConnectStepInfo, CredentialInfo, LevelBudgets, PluginInfo } from './info';
+import { MacroActionCoverView } from './MacroActionCover';
+import { macroAnchorOf, riskAnchorOf } from './macro-actions';
 import { Gate, Info, Mono, ServiceMark } from './marks';
 import {
   ALTERNATIVES_LEGEND,
@@ -86,15 +88,7 @@ export type HrefOf = (path: string) => string;
 
 const SAME: HrefOf = (path) => path;
 
-/** The anchor of a permission, from its unqualified id (`risk-github.read-code`): the gateway's pages link to it. */
-export function riskAnchorOf(riskId: string): string {
-  return `risk-${riskId}`;
-}
-
-/** The anchor of a macro-action (`macro-read`). */
-export function macroAnchorOf(actionId: string): string {
-  return `macro-${actionId}`;
-}
+export { macroAnchorOf, riskAnchorOf };
 
 /** The levels of the page's headings: the title's, then one under it for the sections, two for their parts. */
 type Depth = 0 | 1;
@@ -421,7 +415,7 @@ function MacroActionsSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number
                 <Inline text={action.narrative} links={false} />
               </p>
             )}
-            <p className="pp-ct">{plural(action.entries.length, 'permission', 'permissions')}</p>
+            <MacroActionCoverView plugin={plugin} action={action} />
           </li>
         ))}
       </ol>

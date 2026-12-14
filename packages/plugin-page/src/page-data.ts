@@ -285,6 +285,8 @@ export function macroActionsTitle(plugin: PluginInfo): string {
   return `What an agent does at ${plugin.name}: ${plural(plugin.macroActions.length, 'macro-action', 'macro-actions')}`;
 }
 
+export { macroActionCover, type MacroActionCover } from './macro-actions';
+
 // ---------------------------------------------------------------------------
 // 3 · The map
 // ---------------------------------------------------------------------------

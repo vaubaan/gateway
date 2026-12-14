@@ -198,6 +198,13 @@ describe('the Markdown twin', () => {
     );
   });
 
+  it('lists under each macro-action its permissions and the tools that touch them', () => {
+    const md = pluginPageMarkdown(byId('brevo'), thresholds);
+    expect(md).toMatch(/^3\. \*\*Run campaigns\*\* — /m);
+    expect(md).toMatch(/^ {3}- 3 permissions: .*Send a campaign to its list\.$/m);
+    expect(md).toMatch(/^ {3}- \d+ tools: .*`brevo__send_campaign`.*\.$/m);
+  });
+
   it('gives every service label of a qualified permission, each at its own row', () => {
     const md = pluginPageMarkdown(byId('vercel'), thresholds);
     expect(md).toContain('  - On prod: Careful: ask me · 50 a day · Trusting: ask me');

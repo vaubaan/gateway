@@ -55,6 +55,7 @@ import {
   ledeOf,
   levelHeading,
   MACRO_ACTIONS_SENTENCE,
+  macroActionCover,
   macroActionsTitle,
   mapOf,
   modelOf,
@@ -209,10 +210,18 @@ function macroActionsMarkdown(plugin: PluginInfo): string[] {
     '',
     MACRO_ACTIONS_SENTENCE,
     '',
-    ...plugin.macroActions.map(
-      (a, i) =>
-        `${i + 1}. **${text(a.label)}** — ${text(a.description)}${a.narrative ? ` ${text(a.narrative)}` : ''} (${plural(a.entries.length, 'permission', 'permissions')})`,
-    ),
+    ...plugin.macroActions.flatMap((a, i) => {
+      const cover = macroActionCover(plugin, a);
+      return [
+        `${i + 1}. **${text(a.label)}** — ${text(a.description)}${a.narrative ? ` ${text(a.narrative)}` : ''}`,
+        `   - ${plural(cover.permissions.length, 'permission', 'permissions')}: ${cover.permissions.map((p) => text(p.label)).join(', ')}.`,
+        ...(cover.tools.length > 0
+          ? [
+              `   - ${plural(cover.tools.length, 'tool', 'tools')}: ${cover.tools.map(code).join(', ')}.`,
+            ]
+          : []),
+      ];
+    }),
     '',
   ];
 }
