@@ -26,8 +26,9 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   owning team): a co-owner neither sees them nor reaches them.
 - **A label's rights read per macro-action in issuance.** On the mission form and the mission
   page, each label reads one line per macro-action: the trust level its owners gave it
-  (Careful, Trusting, Autonomous) or "set by hand", and what asks first.
-  `vaubaan__list_my_accounts` and `vaubaan__list_my_missions` give an agent the same, as
+  (Careful, Trusting, Autonomous) or "set by hand", and what asks first, each such action a
+  link to its entry in the Reference; the rights end on "Details", to the service's
+  macro-actions. `vaubaan__list_my_accounts` and `vaubaan__list_my_missions` give an agent the same, as
   `actions` on each label.
 - **"No label" opens the rule that catches it; a resource is put in a label by hand.** The rules
   page's "no label" count carries a button that opens a new rule, and each resource a "Put in…"

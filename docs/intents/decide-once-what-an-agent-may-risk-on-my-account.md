@@ -93,12 +93,16 @@ acceptance:
 - Any owner edits a label; the change applies from the next call to every mission that holds it, and the audit holds before and after and the missions it reached.
 - Each macro-action the editor names links to its card in the service's Reference, `/reference/<service>#macro-<id>`.
 
-## Open the detailed doc of a label's rights
+## Read what a macro-action holds in the service's Reference
 
 status: implemented
-requires: label, rights, macro-action, plugin
-anchors: apps/gateway/src/app/(app)/missions/cards/account-card.tsx, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/src/lib/services/links.ts, packages/plugin-page/src/macro-actions.ts, packages/plugin-page/src/MacroActionCover.tsx, apps/website/src/content/plugin-pages.ts, apps/gateway/tests/unit/app/account-card-rights.test.tsx, packages/plugin-page/tests/unit/service-page.test.tsx, apps/gateway/tests/e2e/issue-mission.spec.ts
+requires: rights, macro-action, plugin
+anchors: apps/gateway/src/lib/services/links.ts, packages/plugin-page/src/macro-actions.ts, packages/plugin-page/src/MacroActionCover.tsx, apps/website/src/content/plugin-pages.ts, packages/plugin-page/tests/unit/service-page.test.tsx
 spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
+acceptance:
+
+- On a service's page, the site's `/plugins/<id>` and the gateway's `/reference/<id>`, each macro-action card lists its permissions by their label and the tools that usually touch them: Brevo's "Run campaigns" names `brevo__send_campaign`.
+- Following a link from the gateway lands on the permission or the macro-action it names, scrolled into view. The links themselves are the label's rights line ("Write a mission as a role by picking accounts and labels").
 
 ## Choose who answers the requests on my account
 
@@ -122,6 +126,7 @@ acceptance:
 
 - The mission form picks accounts, then labels within each (all by default); it shows no action, gate or quota to set.
 - Each label reads its rights, read-only, in one line per macro-action: the trust level its owners gave it (Careful, Trusting, Autonomous), or "set by hand" when its lines match none, and the actions that ask first; `vaubaan__list_my_accounts` gives an agent the same, per label.
+- On an account card, on the mission form and on the mission page, each action that asks first a rights line names links to its entry in the service's Reference, `/reference/<service>#risk-<id>` (in a new tab on the form, so the mission being written is kept); the rights end with a "Details" link to the service's macro-actions, `/reference/<service>#macro-actions`, even on a label that grants nothing yet.
 - «Build new features outside finance» is written by not adding the payment account, or by unticking its `finance` label; the mission page reads the role back as its accounts and labels.
 - A mission has no end by default; "Set an end" is there for a truly one-off role.
 - Each member and each named holder of the mission keeps a token of their own, and each token may be given its own expiry, replaced or revoked without changing the mission; the mission page lists each token's expiry.
