@@ -32,7 +32,7 @@ acceptance:
 - An edit in place keeps the label: every mission picking it still picks it after the save, its next call is placed on the new rules, and nothing warns that missions break. Only deleting a label asks for a confirmation with the list of the missions that pick it.
 - An owner renames a label in place: the missions picking it keep it and show the new name at once; the label's rights and counters are unchanged.
 - In a browser, an owner edits the condition of a rule a mission's label depends on, reads the preview naming the branch that moves in, saves, and the mission's agent reaches that branch on its next call; renaming the label keeps the mission's pick.
-- On a GitHub account, one repository, the labels sort its branches; a pull request from `feat/x` into `main` needs the rights of "account" and of the labels of both branches.
+- On a GitHub account, one repository, the labels sort its branches; a pull request from `feat/x` into `main` needs the rights of "account" and of the labels of both branches. A mission missing one of them is refused with a sentence naming the label it lacks (`main`'s "prod", or `feat/x`'s "dev"), and nothing reaches GitHub.
 - On an account with a single resource (a Gmail mailbox), a call naming nothing goes to that resource's label, and "account" is not shown.
 - On such an account, "account" is absent from the rules page, the mission form and a request's label choices, and a draft picking it is refused as an unknown label.
 - The instance's own resource never counts as that single resource: a call naming nothing on an account whose one resource hosts the instance goes to "account", as on any account.
@@ -67,6 +67,8 @@ acceptance:
 - Each rule offers three choices for resources it matches later: auto, never, ask a validator.
 - Under auto, a branch the agent creates is in the label as soon as the creating call returns; under never, it stays in "no label" and its calls are refused, naming the rule.
 - Under ask, a validator gets a request "put staging-api in staging?"; until a yes, the resource is in "no label".
+- The choice is stored per rule and read back as stored: a rule saved with never or ask shows that choice when reopened and acts on it; none falls back to auto.
+- The request names the rule and the resource; a no leaves the resource in "no label" naming the rule, and a later discovery does not ask again for it.
 
 ## Create a resource where the rules place it
 
@@ -136,6 +138,7 @@ acceptance:
 - «Build new features outside finance» is written by not adding the payment account, or by unticking its `finance` label; the mission page reads the role back as its accounts and labels.
 - A mission has no end by default; "Set an end" is there for a truly one-off role.
 - Each member and each named holder of the mission keeps a token of their own, and each token may be given its own expiry, replaced or revoked without changing the mission; the mission page lists each token's expiry.
+- An expired token is refused at the door with a sentence naming when it expired, and nothing runs; replacing it gives a new token with its own expiry, the mission unchanged.
 - A draft carrying a gate, a trust level or a quota, from the form or from `vaubaan__issue_mission`, is refused by the server.
 
 ## Keep my mission's count against the label's quotas
