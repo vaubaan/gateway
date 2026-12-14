@@ -8,7 +8,7 @@
  * period it is counted over, or is removed. Production lines sit apart from preview's, first.
  * Nothing is written here: the lines are part of the page's draft, saved with the rules.
  */
-import { Button, Input, Select } from '@/components/ui';
+import { Button, NumberInput, Select } from '@/components/ui';
 import type { TrustLevel } from '@/lib/missions/macro-actions';
 import { GATE_WORDS, SORTING_WORDS, TRUST_LEVEL_LABELS } from '@/lib/vocabulary';
 import type { SortingCatalogView } from '@/server/accounts/sorting-service';
@@ -155,15 +155,15 @@ export function LabelRights({
                           <option value="auto">{GATE_WORDS.free}</option>
                           <option value="approval">{GATE_WORDS.ask}</option>
                         </Select>
-                        <Input
+                        <NumberInput
                           size="sm"
-                          type="number"
                           min={1}
                           aria-label={SORTING_WORDS.quota(name)}
-                          value={String(right.quota)}
+                          value={right.quota}
                           className="w-24"
                           data-testid="right-quota"
-                          onChange={(e) => set({ quota: Number(e.target.value) })}
+                          // Blank or not a whole number: 0, which the draft refuses to save.
+                          onValueChange={(value) => set({ quota: value ?? 0 })}
                         />
                         <Select
                           size="sm"
