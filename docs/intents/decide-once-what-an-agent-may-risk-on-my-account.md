@@ -41,8 +41,9 @@ acceptance:
 
 ## Start from a preset the plugin offers
 
-status: proposed
+status: implemented
 requires: account, plugin, rule, label
+anchors: apps/gateway/src/server/accounts/sorting-service.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-editor.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-model.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-model.test.ts, apps/gateway/tests/integration/execution/closed-label.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 relieves: a-mission-on-production-i-know-nothing-about
 acceptance:
 

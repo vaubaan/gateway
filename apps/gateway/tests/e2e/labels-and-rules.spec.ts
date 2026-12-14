@@ -13,7 +13,8 @@
  * - she renames stable: nothing moves, the mission keeps its pick under the new name, and the
  *   agent still reads feature/billing;
  * - the account page reads the rules back and puts each branch in its label with its rule;
- * - a new connection lands on the same editor, ending on "Connect";
+ * - a new connection lands on the same editor, on its plugin's presets: picking one shows what
+ *   each rule catches before saving, the rules are ordinary ones after, the labels closed;
  * - on a Gmail mailbox, the correspondent labels (which qualify permissions, still the old
  *   model's until Lot 8) are offered under the rules, and one is saved there.
  *
@@ -182,6 +183,29 @@ test('edit a rule in place: the preview says what moves, the mission keeps its l
     '3 branches in no label: no agent can touch them.',
   );
   await expect(step).toContainText('No rule yet');
+  // An account with no rule opens on its plugin's presets, none picked. Picking one fills the
+  // rules and their labels, and the server reads back what each catches before anything is
+  // saved; the labels it creates start closed.
+  const presets = step.getByTestId('presets');
+  await expect(presets.getByTestId('preset-none')).toBeChecked();
+  await presets.getByTestId('preset-main-and-releases').check();
+  await expect(step.getByTestId('rule-sentence')).toHaveText([
+    'branches matching main or release/* → prod, new ones: auto',
+    'branches matching * → dev, new ones: auto',
+  ]);
+  await expect(step.getByTestId('rule-catches')).toHaveText(['catches 1', 'catches 2']);
+  await expect(step.getByTestId('sorting-moves')).toContainText('main moves into prod');
+  await step.getByTestId('save-sorting').click();
+  await expect(step.getByTestId('sorting-changes')).toContainText('Saved');
+  // Ordinary rules now, edited in place; the presets are no longer offered.
+  await expect(step.getByTestId('rule')).toHaveCount(2);
+  await expect(step.getByTestId('presets')).toHaveCount(0);
+  await expect(step.getByTestId('no-label-count')).toHaveText(
+    'Every one of the branches is in a label.',
+  );
+  await expect(step.getByTestId('label-rights-prod').getByTestId('rights-summary')).toHaveText(
+    'Closed: no agent may do anything here.',
+  );
   await step.getByRole('link', { name: 'Connect' }).click();
   await expect(page.getByRole('heading', { name: SECOND, level: 1 })).toBeVisible();
 });

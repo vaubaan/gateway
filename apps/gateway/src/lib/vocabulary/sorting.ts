@@ -79,6 +79,11 @@ export const SORTING_WORDS = {
   baseMoved:
     "Another owner changed this account's rules since you opened this page: reload it to see their change before saving.",
   reload: 'Reload',
+  // An account with no rule: the plugin's presets.
+  presetsTitle: 'Start from a common way to sort them',
+  presetsLede:
+    'A preset only writes rules and labels: read what each rule catches below, change anything, then save. Its labels start closed until you open their rights.',
+  presetNone: 'None: I write my own rules',
   // Each label's rights.
   rightsTitle: 'What an agent may do on each label',
   rightsLede:

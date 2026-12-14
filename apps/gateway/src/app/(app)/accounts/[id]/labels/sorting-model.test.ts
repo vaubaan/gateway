@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import type { SortingView } from '@/server/accounts/sorting-service';
 
-import { bodyOf, draftOf, isChanged, moved, problemOf, ruleSentence } from './sorting-model';
+import {
+  bodyOf,
+  draftOf,
+  isChanged,
+  moved,
+  problemOf,
+  ruleSentence,
+  withPreset,
+} from './sorting-model';
 
 const FIELDS: SortingView['fields'] = [
   { name: 'name', word: 'branch', values: null },
@@ -53,6 +61,48 @@ const VIEW = {
 } as unknown as SortingView;
 
 describe('the sorting editor model', () => {
+  it('fills the draft from a preset: its rules, its new labels closed, a label it names kept', () => {
+    const draft = draftOf(VIEW);
+    let n = 0;
+    const filled = withPreset(
+      draft,
+      {
+        id: 'main-and-releases',
+        title: 'Production: main and release branches',
+        why: 'What ships is judged apart.',
+        rules: [
+          {
+            label: 'prod',
+            operator: 'or',
+            future: 'auto',
+            conditions: [
+              { field: 'name', glob: 'main', negated: false },
+              { field: 'name', glob: 'release/*', negated: false },
+            ],
+          },
+          {
+            label: 'work',
+            operator: 'or',
+            future: 'auto',
+            conditions: [{ field: 'name', glob: '*', negated: false }],
+          },
+        ],
+      },
+      () => `label:new:${(n += 1)}`,
+    );
+    // "prod" exists: kept by key, with its rights; "work" is new; "dev" stays, named by no rule.
+    expect(filled.labels.map((l) => [l.key, l.name])).toEqual([
+      ['L-prod', 'prod'],
+      ['L-dev', 'dev'],
+      ['label:new:1', 'work'],
+    ]);
+    expect(filled.rules.map((r) => r.label)).toEqual(['L-prod', 'label:new:1']);
+    expect(filled.rights).toEqual(draft.rights);
+    const body = bodyOf(filled, 'r1');
+    expect(body.labels).toContainEqual({ name: 'work' });
+    expect(body.rights.some((r) => r.label === 'work')).toBe(false);
+  });
+
   it("carries each label's rights through a rename, and drops a deleted label's", () => {
     const draft = draftOf(VIEW);
     expect(draft.rights.map((r) => [r.label, r.riskId])).toEqual([

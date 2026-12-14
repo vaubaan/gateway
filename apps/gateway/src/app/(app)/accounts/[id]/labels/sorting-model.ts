@@ -8,7 +8,11 @@
  */
 import type { RuleCondition, RuleFuture, RuleOperator } from '@/lib/labels/sorting';
 import { FUTURE_WORDS, SORTING_WORDS } from '@/lib/vocabulary';
-import type { SortingFieldView, SortingView } from '@/server/accounts/sorting-service';
+import type {
+  SortingFieldView,
+  SortingPresetView,
+  SortingView,
+} from '@/server/accounts/sorting-service';
 
 import type { DraftRight } from '@/lib/labels/rights';
 
@@ -130,4 +134,29 @@ export function moved<T>(list: readonly T[], from: number, to: number): T[] {
   const [item] = next.splice(from, 1);
   next.splice(to, 0, item as T);
   return next;
+}
+
+/**
+ * The draft with a preset's rules in place of the draft's (spec §4.2: "An account with no rule
+ * yet opens on its plugin's presets"): a label it names that the draft has keeps its key (and
+ * its rights), one it does not have is new; labels it does not name stay. Rights are never
+ * written: a new label starts closed. Nothing is saved until the owner saves.
+ */
+export function withPreset(draft: Draft, preset: SortingPresetView, newKey: () => string): Draft {
+  const labels = [...draft.labels];
+  const keyOf = (name: string): string => {
+    const found = labels.find((l) => l.name.trim() === name);
+    if (found) return found.key;
+    const key = newKey();
+    labels.push({ key, id: null, name });
+    return key;
+  };
+  const rules = preset.rules.map((rule, index) => ({
+    key: `rule:preset:${preset.id}:${index}`,
+    label: rule.label === null ? null : keyOf(rule.label),
+    operator: rule.operator,
+    future: rule.future,
+    conditions: rule.conditions,
+  }));
+  return { ...draft, labels, rules };
 }

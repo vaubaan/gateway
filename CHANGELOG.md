@@ -20,6 +20,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **An account with no rule opens on its plugin's presets.** Connecting a GitHub account
+  offers "Production: main and release branches; the rest in development", none picked;
+  picking it fills the rules and their labels, and the page reads back what each rule catches
+  before anything is saved. After saving they are ordinary rules, edited in place, and the
+  labels a preset creates allow nothing until an owner opens their rights.
 - **Each label's rights, on the account's rules page.** Every label, "account" and "open"
   included, opens at a trust level (Careful, Trusting, Autonomous) for all its actions or one,
   then line by line: runs freely or asks first, a quota, its period. Vercel's production

@@ -165,6 +165,16 @@ export interface SortingView {
   readonly rights: readonly SortingDraftRight[];
   /** What a label's rights are written from: the account's catalog, as a mission reads it. */
   readonly catalog: SortingCatalogView;
+  /** The plugin's common ways to sort the account (`paths.presets`): rules and labels only. */
+  readonly presets: readonly SortingPresetView[];
+}
+
+/** A preset as the page offers it: its rules as an edit writes them, label names created. */
+export interface SortingPresetView {
+  readonly id: string;
+  readonly title: string;
+  readonly why: string;
+  readonly rules: readonly SortingDraftRule[];
 }
 
 export interface SortingMove {
@@ -257,6 +267,7 @@ export class AccountSortingService {
         fields: fieldsOf(paths),
         rights: namedRights(sorting),
         catalog: this.catalogOf(account),
+        presets: presetsOf(paths),
       },
     };
   }
@@ -614,4 +625,19 @@ function auditedSorting(sorting: AccountSorting) {
     })),
     rights: namedRights(sorting),
   };
+}
+
+/** The plugin's presets, each rule a new one: "new ones: auto", like a rule written by hand. */
+function presetsOf(paths: PathsDeclaration | null): SortingPresetView[] {
+  return (paths?.presets ?? []).map((preset) => ({
+    id: preset.id,
+    title: preset.title,
+    why: preset.why,
+    rules: preset.rules.map((rule) => ({
+      label: rule.label,
+      operator: rule.operator,
+      future: 'auto',
+      conditions: rule.when.map((c) => ({ field: c.field, glob: c.glob, negated: c.not === true })),
+    })),
+  }));
 }

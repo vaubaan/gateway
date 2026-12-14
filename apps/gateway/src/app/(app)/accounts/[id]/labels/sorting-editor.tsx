@@ -18,7 +18,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { Button, Callout, Checkbox, Input, Select } from '@/components/ui';
+import { Button, Callout, Checkbox, Input, Radio, Select } from '@/components/ui';
 import { postJson, putJson } from '@/lib/http/post-json';
 import { FUTURE_WORDS, SORTING_WORDS } from '@/lib/vocabulary';
 import { RULE_FUTURES, type RuleCondition } from '@/lib/labels/sorting';
@@ -31,6 +31,7 @@ import {
   moved,
   problemOf,
   ruleSentence,
+  withPreset,
   type Draft,
   type DraftRule,
 } from './sorting-model';
@@ -65,6 +66,8 @@ export function SortingEditor({
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [dragged, setDragged] = useState<number | null>(null);
+  // The preset the owner picked on an account with no rule; none is picked at first.
+  const [picked, setPicked] = useState<string | null>(null);
   const counter = useRef(0);
 
   // A new view (after a save, or a reload) is the new starting point.
@@ -73,6 +76,7 @@ export function SortingEditor({
     setPreview(null);
     setEditing(null);
     setConfirm(false);
+    setPicked(null);
   }, [saved]);
 
   const changed = isChanged(draft, saved);
@@ -171,6 +175,45 @@ export function SortingEditor({
           ? SORTING_WORDS.noLabel(noLabel, noun.one, noun.other)
           : SORTING_WORDS.everyPlaced(noun.other)}
       </p>
+
+      {view.rules.length === 0 && view.presets.length > 0 && (
+        <section className={styles.block} aria-labelledby="presets-title" data-testid="presets">
+          <h2 id="presets-title" className={styles.head}>
+            {SORTING_WORDS.presetsTitle}
+          </h2>
+          <p className={styles.quiet}>{SORTING_WORDS.presetsLede}</p>
+          <div className={styles.choices}>
+            {view.presets.map((preset) => (
+              <Radio
+                key={preset.id}
+                name="preset"
+                checked={picked === preset.id}
+                data-testid={`preset-${preset.id}`}
+                onChange={() => {
+                  setPicked(preset.id);
+                  setDone(false);
+                  setEditing(null);
+                  setDraft(withPreset(saved, preset, () => newKey('label')));
+                }}
+              >
+                <span className={styles.strong}>{preset.title}</span>{' '}
+                <span className={styles.quiet}>{preset.why}</span>
+              </Radio>
+            ))}
+            <Radio
+              name="preset"
+              checked={picked === null}
+              data-testid="preset-none"
+              onChange={() => {
+                setPicked(null);
+                setDraft(saved);
+              }}
+            >
+              {SORTING_WORDS.presetNone}
+            </Radio>
+          </div>
+        </section>
+      )}
 
       <section className={styles.block} aria-labelledby="rules-title">
         <h2 id="rules-title" className={styles.head}>
