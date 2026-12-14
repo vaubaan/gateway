@@ -28,8 +28,8 @@ function consumedOn(consumed: ReadonlyMap<string, number>, risk: string): number
  * A mission's rights are its labels' (ADR each-label-carries-its-rights-a-mission-picks-labels):
  * here the rig's label `mission-1` holds `app-staging`; an owner changing its rights is what
  * once was the creator's permission edit. A yes to a permission request lets that one call
- * run once (spec §3.3 bis); until Lot 5 puts the account's validators in `own()`, the
- * mission's creator gives it.
+ * run once (spec §3.3 bis); Ada, the creator, gives it here as an owner, so a validator, of
+ * the rig's account.
  */
 describe('label rights changed under a mission, and deliberate agent requests', () => {
   let rig: ExecutionInstance;

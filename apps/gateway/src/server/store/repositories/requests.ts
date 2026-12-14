@@ -158,9 +158,10 @@ export interface ApprovalDecisionContext {
   readonly now: Iso;
   /**
    * The approval a grant produces: bound to the request's mission, tool and fingerprint,
-   * covering every risk the request lists, single-use, valid until `expiresAt`.
+   * covering every risk the request lists, single-use, valid until `expiresAt`. A one-call
+   * yes (spec §3.3 bis) is also bound to the `holder` of the token that asked.
    */
-  createApproval(expiresAt: Iso): ApprovalRecord;
+  createApproval(expiresAt: Iso, holder?: string | null): ApprovalRecord;
   /** Events of the mission log about some risks (empty when there is no mission log). */
   riskEvents(query: RiskEventQuery): EventRecord[];
   /** Records an event on the mission log; null when there is no mission log. */
@@ -649,7 +650,7 @@ export function createRequestsRepo(ctx: RepoContext): RequestsRepo {
       mission: missionFactsSync(request.missionId),
       missionLog,
       now,
-      createApproval(expiresAt) {
+      createApproval(expiresAt, holder = null) {
         return insertApprovalSync(
           ctx,
           {
@@ -658,6 +659,7 @@ export function createRequestsRepo(ctx: RepoContext): RequestsRepo {
             riskIds: request.riskIds,
             tool,
             fingerprint,
+            holder,
             expiresAt,
           },
           now,

@@ -27,6 +27,10 @@ import type { ClaimOption, ClaimProblem } from './claim';
 import type { MissionLogEventLine } from './events';
 import type { NotificationEvents } from '../notifications/events';
 
+/** What a validator's yes to a permission request does, and what it leaves alone (spec §3.3 bis). */
+export const PERMISSION_NOTE =
+  'A yes lets this one call run once, exactly as sent, for the agent that asked. The label is unchanged: to allow this action for good, an owner edits the label.';
+
 /** How many mission log events the creator's view shows, most recent first. */
 export const MISSION_LOG_EVENTS_SHOWN = 20;
 
@@ -280,18 +284,21 @@ export interface PermissionView {
   readonly asker: RequestAsker | null;
   readonly events: readonly MissionLogEventLine[];
   readonly reason: string;
-  /**
-   * The refused call: its arguments in clear while open (none for a refusal before 0058).
-   * A yes lets that exact call run once (spec §3.3 bis); the mission and its labels never
-   * change. Until batch 5 of the labels refactor, the mission's creator answers; batch 5
-   * puts the account's validators in `own()` and adds the grant of a label.
-   */
-  readonly call: Pick<
-    ApprovalCall,
-    'tool' | 'fingerprint' | 'arguments' | 'arguments_erased' | 'service_pages'
-  >;
-  /** How long a yes stays usable for the replay (`approvalValiditySeconds`). */
+  /** The refused call: its tool and its arguments in clear while the request is open. */
+  readonly call: {
+    readonly tool: string;
+    readonly fingerprint: string;
+    readonly arguments: unknown;
+    readonly arguments_erased: boolean;
+    /** Links to the service's own pages for what the arguments name (`servicePagesOf`). */
+    readonly service_pages: ApprovalCall['service_pages'];
+  };
+  /** Set once a validator said yes: the single-use approval of this one call. */
+  readonly approval: GrantedApproval | null;
+  /** How long a yes stays usable (`approvals.expiry`), in seconds. */
   readonly approval_valid_seconds: number;
+  /** What a yes does, and what it leaves alone (spec §3.3 bis). */
+  readonly note: string;
 }
 export type RequestView = ClaimView | ApprovalView | PermissionView;
 

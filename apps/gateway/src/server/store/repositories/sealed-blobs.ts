@@ -7,7 +7,7 @@
  *   accounts.credential_blob                 the account id (table `connections` before 0036)
  *   instance_config.secret_blob              `instance_config:<key>` (the VAPID key pair too)
  *   requests.args_blob                       `request:<id>`
- *   permission_refusals.args_blob            `request:<planned_request_id>` (0058)
+ *   permission_refusals.args_blob            `permission-refusal:<id>` (0058, 0060)
  *   local_secrets.blob                       `local-secret:<id>`
  *   user_second_factor_secrets.blob          `user-second-factor:<id>`
  *   notification_devices.subscription_blob   `notification-device:<id>`
@@ -30,6 +30,7 @@ import { withImmediateTransaction, type StoreDb } from '../db.ts';
 import type { Encryptor } from '../encryptor.ts';
 import { secretAd } from './config.ts';
 import type { RepoContext } from './context.ts';
+import { refusalAd } from './permission-requests.ts';
 import { requestAd } from './requests.ts';
 import { localSecretAd } from './sign-in-accounts.ts';
 import { secondFactorSecretAd } from './second-factors.ts';
@@ -57,11 +58,11 @@ export const SEALED_COLUMNS = [
     associatedData: requestAd,
   },
   {
-    // The request a refusal is asked with takes this id and this very blob (0058).
+    // Opened when the agent asks, sealed again under the request's id, erased here.
     table: 'permission_refusals',
-    idColumn: 'planned_request_id',
+    idColumn: 'id',
     blobColumn: 'args_blob',
-    associatedData: requestAd,
+    associatedData: refusalAd,
   },
   {
     table: 'local_secrets',

@@ -136,9 +136,14 @@ acceptance:
 
 status: implemented
 requires: request, approval, label
+anchors: packages/gateway-core/src/pipeline.ts, packages/gateway-core/src/one-call-permission.ts, apps/gateway/src/server/budget/mission-log-service.ts, apps/gateway/src/server/store/repositories/permission-requests.ts, apps/gateway/src/server/requests/request-service.ts, apps/gateway/src/app/(app)/waiting/permission-body.tsx, apps/gateway/migrations/0058_refusal_arguments.sql, apps/gateway/migrations/0060_one_call_permission.sql, apps/gateway/tests/integration/requests/one-call-permission.test.ts, apps/gateway/tests/e2e/permission-request.spec.ts
 delivers: stopped-at-the-right-place
-anchors: apps/gateway/src/app/(app)/waiting/permission-body.tsx, apps/gateway/src/server/requests/permission-decision.ts, apps/gateway/src/server/budget/budget-stage.ts, apps/gateway/src/server/budget/mission-log-lines.ts, apps/gateway/src/server/store/repositories/permission-requests.ts, apps/gateway/migrations/0058_refusal_arguments.sql, apps/gateway/tests/integration/missions/permissions.test.ts, apps/gateway/tests/unit/server/budget/decide.test.ts, apps/gateway/tests/e2e/permission-request.spec.ts
 spec: ../spec/vaubaan-gateway-03-authority.md#33-bis-asking-for-more-a-label-an-account-one-call
+acceptance:
+
+- A call refused because its label does not grant the action (a force push on prod) carries a reference; the agent asks with it and a reason, and a validator of the account sees the tool and its arguments in clear.
+- A yes gives a single-use approval bound to the mission, the holder of the token that asked, the tool and the arguments' fingerprint; the agent replays the same call and it runs once. The same call with one byte changed, or from another holder, is refused again.
+- The label's rights are unchanged after the approval.
 
 ## Read what the move to labels left open
 

@@ -26,7 +26,7 @@ const FILE_SIZE_BASELINE: Readonly<Record<string, number>> = {
   'apps/gateway/src/server/auth/sign-in-providers.ts': 893,
   'apps/gateway/src/server/store/repositories/audit.ts': 1126,
   'apps/gateway/src/server/vaubaan/acts.ts': 806,
-  'packages/gateway-core/src/pipeline.ts': 1003,
+  'packages/gateway-core/src/pipeline.ts': 961,
   'packages/plugin-page/src/ServicePage.tsx': 1259,
   'plugins/gmail/src/execute.ts': 854,
   'plugins/supabase/src/classify.ts': 801,

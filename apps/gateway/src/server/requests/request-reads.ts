@@ -24,7 +24,13 @@ import {
 import type { Subject } from '../authority';
 import { InvariantError } from '../store/errors';
 import { toIso } from '../store/clock';
-import type { AccountRecord, EventRecord, MissionRecord, RequestRecord } from '../store/types';
+import type {
+  AccountRecord,
+  ApprovalRecord,
+  EventRecord,
+  MissionRecord,
+  RequestRecord,
+} from '../store/types';
 import { approvalOptions } from './approval';
 import { claimOptions } from './claim';
 import { toolTitleOf } from '../services/tool-titles';
@@ -35,6 +41,7 @@ import { requestUrl } from './url';
 import { requestActionsOf, riskLabelOf } from './catalog-words';
 import {
   MISSION_LOG_EVENTS_SHOWN,
+  type GrantedApproval,
   type RequestServiceDeps,
   type OwnedRequest,
   type RequestSummary,
@@ -45,6 +52,7 @@ import {
   type ApprovalGateLine,
   type ApprovalView,
   type ViewResult,
+  PERMISSION_NOTE,
 } from './request-shapes';
 import {
   claimPeriodOf,
@@ -175,11 +183,19 @@ export class RequestReads {
       const { store } = this.deps;
       const details = await store.requests.permissionDetails(request.id);
       const state = deriveMissionState(budgetMissionOf(mission), [], now);
-      const openArguments =
-        summary.state === 'open'
-          ? await store.requests.getArguments({ missionId: mission.id, requestId: request.id })
-          : null;
+      const open = effectiveState(request, now) === 'open';
+      // Sealed as an approval request's are, opened only here: for a validator, while open.
+      const openArguments = open
+        ? await this.deps.store.requests.getArguments({
+            missionId: mission.id,
+            requestId: request.id,
+          })
+        : null;
       const tool = request.tool ?? '';
+      const approval =
+        request.state === 'granted'
+          ? await this.deps.store.approvals.getByRequest(request.id)
+          : null;
       return {
         outcome: 'ok',
         view: {
@@ -200,10 +216,12 @@ export class RequestReads {
             fingerprint: request.fingerprint ?? '',
             // Secrets shown as a fingerprint, a value too long to read cut; the replay is whole.
             arguments: shownArguments(this.deps.registry, tool, openArguments),
-            arguments_erased: openArguments === null,
+            arguments_erased: !open,
             service_pages: servicePagesOf(this.deps.registry, tool, openArguments),
           },
+          approval: approval ? grantedOf(approval, now) : null,
           approval_valid_seconds: this.deps.approvalValiditySeconds,
+          note: PERMISSION_NOTE,
         },
       };
     }
@@ -334,18 +352,7 @@ export class RequestReads {
       },
       gate: { policy: firstGate.policy },
       gates,
-      approval: approval
-        ? {
-            id: approval.id,
-            expires_at: approval.expiresAt,
-            consumed_at: approval.consumedAt,
-            state: approval.consumedAt
-              ? 'consumed'
-              : Date.parse(approval.expiresAt) <= now.getTime()
-                ? 'expired'
-                : 'usable',
-          }
-        : null,
+      approval: approval ? grantedOf(approval, now) : null,
       approval_valid_seconds: this.deps.approvalValiditySeconds,
       events: events.map(eventLineOf),
       options: open
@@ -515,4 +522,18 @@ export class RequestReads {
   private labelOf(riskId: RiskId): string {
     return riskLabelOf(this.deps.registry, riskId);
   }
+}
+
+/** A granted approval as a page shows it: usable, consumed or expired at `now`. */
+function grantedOf(approval: ApprovalRecord, now: Date): GrantedApproval {
+  return {
+    id: approval.id,
+    expires_at: approval.expiresAt,
+    consumed_at: approval.consumedAt,
+    state: approval.consumedAt
+      ? 'consumed'
+      : Date.parse(approval.expiresAt) <= now.getTime()
+        ? 'expired'
+        : 'usable',
+  };
 }

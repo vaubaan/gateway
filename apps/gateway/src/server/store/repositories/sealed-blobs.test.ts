@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createEncryptor, type EncryptedBlob, type Encryptor } from '../../crypto';
 import { SetCatalogIndex } from '../catalog-index.ts';
-import { openMemoryStore, type Store } from '../index.ts';
+import { openMemoryStore, SEALED_COLUMNS, type Store } from '../index.ts';
 
 const KEY_1 = new Uint8Array(randomBytes(32));
 const KEY_2 = new Uint8Array(randomBytes(32));
@@ -364,5 +364,25 @@ describe('sealed blobs: the master-key re-seal', () => {
     });
     encryptor.inner = await v2Alone();
     expect(await store.accounts.getCredential(ids[0] ?? '')).toBe('refreshed-credential');
+  });
+});
+
+describe('sealed blobs: every sealed column is re-sealed', () => {
+  it('lists every blob column of the schema with its key version, so a rotation reaches it', async () => {
+    const { store } = await seeded();
+    const tables = store.db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .all() as { name: string }[];
+    const blobColumns = tables.flatMap(({ name }) =>
+      (store.db.prepare(`PRAGMA table_info("${name}")`).all() as { name: string; type: string }[])
+        .filter((column) => column.type.toUpperCase() === 'BLOB' || column.name.endsWith('_blob'))
+        .map((column) => `${name}.${column.name}`),
+    );
+    const registered = SEALED_COLUMNS.map((column) => `${column.table}.${column.blobColumn}`);
+    // A column sealed by a repository but missing here would keep the previous key forever.
+    expect(blobColumns.filter((column) => !registered.includes(column))).toEqual([]);
+    expect(blobColumns).toEqual(
+      expect.arrayContaining(['permission_refusals.args_blob', 'requests.args_blob']),
+    );
   });
 });

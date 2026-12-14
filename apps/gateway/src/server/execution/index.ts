@@ -1,4 +1,4 @@
-import { fingerprintArguments } from '@vaubaan/gateway-core';
+import { fingerprintArguments, tokenAttributionOf } from '@vaubaan/gateway-core';
 import type { NotificationEvents } from '../notifications/events';
 import { createConnectGuideTool } from './connect-guide';
 import { permissionRequestTool, requestPermission } from './permission-request';
@@ -28,6 +28,7 @@ import { stackFramesOf, type Logger } from '../logging';
 import type { MissionsModule } from '../missions';
 import type { Store } from '../store';
 import { systemClock, type Clock } from '../store/clock';
+import { holderKeyOf } from '../store/repositories/approvals';
 import { AccountCredentialCache } from './credential-cache';
 import { CreatedResources } from './created-resources';
 import { ExecutionDoor } from './door';
@@ -123,16 +124,24 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
       deps.store.requests.recordPermissionRefusal({
         missionId: ctx.mission.id,
         tokenId: ctx.token.id,
-        holder:
-          ctx.token.holder.kind === 'member'
-            ? `member:${ctx.token.holder.user_id}`
-            : `named:${ctx.token.holder.name}`,
+        holder: holderKeyOf(tokenAttributionOf(ctx.token)),
         tool: call.tool,
         fingerprint: fingerprintArguments(call.args),
         riskIds: missing,
         lines: lines.map((line) => ({ holdingId: line.holding_id, riskId: line.risk_id })),
         arguments: call.args,
       }),
+    // A validator's yes to one call (spec §3.3 bis): read here, consumed by the budget.
+    oneCallPermission: (ctx, call, missing) =>
+      deps.store.approvals.coversOnce(
+        ctx.mission.id,
+        {
+          tool: call.tool,
+          fingerprint: fingerprintArguments(call.args),
+          holder: holderKeyOf(tokenAttributionOf(ctx.token)),
+        },
+        missing,
+      ),
     resources: createResourceStage({
       registry: deps.registry,
       accounts: deps.store.accounts,
@@ -140,11 +149,7 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
       itemsPending: (accountId) => deps.accounts.itemsAtStart.pendingSentence(accountId),
     }),
     risks: createRiskStage({ registry: deps.registry }),
-    budget: createBudgetStage({
-      service: deps.budget,
-      missions: deps.store.missions,
-      approvals: deps.store.approvals,
-    }),
+    budget: createBudgetStage({ service: deps.budget, missions: deps.store.missions }),
     upstream: createUpstreamStage({
       hostExecutes: deps.hostExecutes,
       credentials: deps.accounts.credentials,

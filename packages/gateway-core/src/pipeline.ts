@@ -74,6 +74,13 @@ import {
   upstreamErrorClassName,
 } from './upstream-errors.ts';
 import {
+  askableRisks,
+  coveredOnceCall,
+  judgedFields,
+  missingLinesOf,
+  type MissingLine,
+} from './one-call-permission.ts';
+import {
   tokenAttributionOf,
   type BearerKind,
   type Door,
@@ -358,27 +365,13 @@ export interface BudgetInput {
    *  is checked and charged. Absent: a risk stage that does not judge by set; the
    *  budget then charges the sets whose policy names a touched risk. */
   readonly holding_ids?: readonly string[];
-  /**
-   * Touched risks the mission does not accept, which a one-call approval of this exact
-   * call covers (spec §3.3 bis): the budget consumes that approval and neither counts nor
-   * rate-limits them; the call's other risks are charged as usual.
-   */
-  readonly approved_missing?: readonly RiskId[];
+  /** Missing risks a one-call yes covers (spec §3.3 bis): consumed with the charge, never charged. */
+  readonly covered_once?: readonly RiskId[];
   readonly now: Date;
 }
 
 export interface BudgetStage {
   decide(ctx: MissionContext, call: CallRequest, input: BudgetInput): Promise<BudgetDecision>;
-  /**
-   * Whether a usable one-call approval of this exact call (tool and arguments) covers every
-   * risk the mission does not accept (spec §3.3 bis). Reads only; `decide` consumes it.
-   * Optional: without it a `risk-not-accepted` verdict always refuses.
-   */
-  coversMissing?(
-    ctx: MissionContext,
-    call: CallRequest,
-    missing: readonly RiskId[],
-  ): Promise<boolean>;
   /**
    * The refusal the call's limits alone would get (`budget-exhausted`,
    * `rate-limited`), recorded as `decide` records it; `null` when they are
@@ -480,6 +473,12 @@ export interface CallPipelineDeps {
     /** Each missing risk in each holding it is missing from (risk model §4.7). */
     lines: readonly MissingLine[],
   ) => Promise<string>;
+  /** A usable one-call yes covering `missing` (spec §3.3 bis); read only, the budget consumes it. */
+  readonly oneCallPermission?: (
+    ctx: MissionContext,
+    call: CallRequest,
+    missing: readonly RiskId[],
+  ) => Promise<boolean>;
   readonly resources: ResourceStage;
   readonly risks: RiskStage;
   readonly budget: BudgetStage;
@@ -529,41 +528,12 @@ interface TargetedCall {
   readonly entry: CallAuditEntry;
 }
 
-/** A risk a refused call needs, in one holding it was judged against. */
-export interface MissingLine {
-  readonly holding_id: string;
-  readonly risk_id: RiskId;
-}
-
 /** A call the risk stage allowed, with its audit entry so far. */
 interface ClassifiedCall {
   readonly risks_touched: readonly RiskId[];
   readonly holding_ids?: readonly string[];
-  /** Risks the mission does not accept, covered by a one-call approval (`BudgetInput`). */
-  readonly approved_missing?: readonly RiskId[];
+  readonly covered_once?: readonly RiskId[];
   readonly entry: CallAuditEntry;
-}
-
-/** The lines a `risk-not-accepted` verdict found missing. */
-function missingLinesOf(verdict: Extract<CallVerdict, { kind: 'deny' }>): MissingLine[] {
-  if (verdict.missing_by_set) {
-    return verdict.missing_by_set.flatMap((set) =>
-      set.missing_risks.map((risk_id) => ({ holding_id: set.holding_id, risk_id })),
-    );
-  }
-  return (verdict.holding_ids ?? []).flatMap((holding_id) =>
-    verdict.missing_risks.map((risk_id) => ({ holding_id, risk_id })),
-  );
-}
-
-/** What the audit entry learns of the sets a verdict judged the call against. */
-function judgedFields(
-  verdict: Pick<Extract<CallVerdict, { kind: 'allow' }>, 'holding_ids' | 'accepted_risks'>,
-): Partial<Pick<CallAuditEntry, 'holding_ids' | 'accepted_risks_snapshot'>> {
-  return {
-    ...(verdict.holding_ids ? { holding_ids: verdict.holding_ids } : {}),
-    ...(verdict.accepted_risks ? { accepted_risks_snapshot: verdict.accepted_risks } : {}),
-  };
 }
 
 /** A stage result that ends the call. Every `CallOutcome` carries its `audit` entry; no intermediate value does. */
@@ -661,7 +631,7 @@ export class CallPipeline {
       preflight(ctx, call, {
         risks_touched: classified.risks_touched,
         ...(classified.holding_ids ? { holding_ids: classified.holding_ids } : {}),
-        ...(classified.approved_missing ? { approved_missing: classified.approved_missing } : {}),
+        ...(classified.covered_once ? { covered_once: classified.covered_once } : {}),
         now,
       }),
     );
@@ -781,26 +751,14 @@ export class CallPipeline {
       case 'classify-denied':
         return this.rejected(entry, verdict.reason, auditReason(verdict.reason, call.args));
       case 'deny': {
-        // A validator approved this very call once (spec §3.3 bis): it goes on to the budget,
-        // which consumes the approval; the mission is unchanged.
-        if (verdict.missing_risks.length > 0 && this.deps.budget.coversMissing) {
-          const covered = await this.attempt('risk', call, entry, () =>
-            this.deps.budget.coversMissing!(ctx, call, verdict.missing_risks),
+        // A validator's yes to this one call (spec §3.3 bis; `one-call-permission.ts`).
+        const missing = askableRisks(verdict);
+        if (this.deps.oneCallPermission && missing.length > 0) {
+          const once = await this.attempt('risk', call, entry, () =>
+            this.deps.oneCallPermission!(ctx, call, missing),
           );
-          if (!covered.ok) return covered.outcome;
-          if (covered.value) {
-            return {
-              risks_touched: verdict.risks_touched,
-              ...(verdict.holding_ids ? { holding_ids: verdict.holding_ids } : {}),
-              approved_missing: verdict.missing_risks,
-              entry: {
-                ...entry,
-                slices_executed: verdict.executed_slices,
-                risks_touched: verdict.risks_touched,
-                ...judgedFields(verdict),
-              },
-            };
-          }
+          if (!once.ok) return once.outcome;
+          if (once.value) return coveredOnceCall(verdict, missing, entry);
         }
         const refusal = refuse.riskNotAccepted({
           missing_risks: verdict.missing_risks,
@@ -856,7 +814,7 @@ export class CallPipeline {
       this.deps.budget.decide(ctx, call, {
         risks_touched: classified.risks_touched,
         ...(classified.holding_ids ? { holding_ids: classified.holding_ids } : {}),
-        ...(classified.approved_missing ? { approved_missing: classified.approved_missing } : {}),
+        ...(classified.covered_once ? { covered_once: classified.covered_once } : {}),
         now,
       }),
     );

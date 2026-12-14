@@ -1,17 +1,17 @@
 /**
- * A permission request, as its creator reads it (spec §3.3 bis): an agent asked for one call
- * no label of its mission gives. On one screen, in this order: who asks and what it wants to
- * do, what is not given (its macro-action and service), the agent's words, then the answers —
- * before the arguments and any detail. A yes lets that exact call run once; neither the
- * mission nor its labels change, so no table of permissions is shown here. For a lasting
- * answer, "Edit mission" picks the label that gives it. Until batch 5 of the labels refactor
- * the mission's creator answers, not the account's validators.
+ * A permission request, as a validator of its account reads it (spec §3.3 bis, §3.6): an
+ * agent asked for one call no label of its mission gives. On one screen, in this order: who
+ * asks and what it wants to do, what is not given (its macro-action and service), the agent's
+ * words, then the answers — before the arguments and any detail. A yes lets that exact call
+ * run once, for the agent that asked; neither the mission nor its labels change, so no table
+ * of permissions is shown here. For good, an owner edits the label (the note).
  */
 import Link from 'next/link';
 
 import {
   ArgList,
   Button,
+  Callout,
   CallBox,
   DecideBar,
   Disclosure,
@@ -19,7 +19,7 @@ import {
   Mono,
   RequestStatement,
 } from '@/components/ui';
-import { ANSWERS, delay, MISSION_ACTIONS, REQUEST_WORDS } from '@/lib/vocabulary';
+import { ANSWERS, delay, REQUEST_WORDS } from '@/lib/vocabulary';
 import type { PermissionView } from '@/server/requests';
 
 import { askedOf, CallHeadline } from './parts';
@@ -68,6 +68,15 @@ export function PermissionBody({
         No label of the mission gives {askedOf(request)}, so this call was refused.
       </p>
       <Notices view={view} decided={decided} problem={problem} />
+      {view.approval && (
+        <Callout tone="ok" testId="approval-outcome">
+          {view.approval.state === 'consumed'
+            ? 'The agent ran this call once with this yes.'
+            : view.approval.state === 'expired'
+              ? 'The yes expired before the agent ran the call.'
+              : 'The yes lets the agent run this call once, exactly as sent.'}
+        </Callout>
+      )}
 
       <section aria-labelledby="agent-says" data-testid="permission-reason">
         <h3 id="agent-says" className={styles.answerTitle}>
@@ -85,9 +94,9 @@ export function PermissionBody({
             <div data-testid="consequence-grant">
               <dt>{ANSWERS.grant.label}</dt>
               <dd>
-                This exact call runs once, if the agent sends it again within{' '}
+                This exact call runs once, for the agent that asked, if it sends it again within{' '}
                 {delay(view.approval_valid_seconds)}. Neither the mission nor its labels change: the
-                same call with other arguments is refused again.
+                same call with other arguments, or from another key, is refused again.
               </dd>
             </div>
             <div data-testid="consequence-refuse">
@@ -115,10 +124,6 @@ export function PermissionBody({
             ))}
           </DecideBar>
           <Hint>{REQUEST_WORDS.eitherAnswer}</Hint>
-          <p data-testid="permission-lasting">
-            To let such calls run on every key, pick the label that gives it:{' '}
-            <Link href={`${missionPath(mission.id)}/edit`}>{MISSION_ACTIONS.editMission}</Link>
-          </p>
         </section>
       )}
 
@@ -168,11 +173,7 @@ export function PermissionBody({
           urlField="request_url"
           url={request.url}
         />
-        <Hint>
-          A yes changes neither the mission nor its labels. To let such calls run without asking,{' '}
-          <Link href={`${missionPath(mission.id)}/edit`}>edit the mission</Link> to pick the label
-          that gives it.
-        </Hint>
+        <p data-testid="permission-note">{view.note}</p>
       </Context>
     </>
   );

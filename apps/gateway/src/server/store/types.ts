@@ -496,6 +496,11 @@ export interface ApprovalRecord {
   /** The tool of the approved call; empty only on a row older than migration 0005. */
   readonly tool: string;
   readonly fingerprint: string;
+  /**
+   * The token holder a one-call yes is for (`member:<user id>`, `named:<name>`; migration
+   * 0059); null for the yes to an approval request, which any holder of the mission replays.
+   */
+  readonly holder: string | null;
   readonly createdAt: Iso;
   readonly expiresAt: Iso;
   readonly consumedAt: Iso | null;

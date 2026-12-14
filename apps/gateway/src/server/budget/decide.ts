@@ -58,12 +58,6 @@ export interface DecideInput {
    *  caller inside the transaction; consumed only when the call is allowed). One
    *  approval may cover several risks: the same id then stands under each. */
   readonly approvals?: ReadonlyMap<RiskId, string>;
-  /**
-   * Touched risks the mission's labels do not give, which a one-call approval of this call
-   * covers (spec §3.3 bis). A risk of these the policy holds no line for is neither
-   * counted nor rate-limited; its approval, when `approvals` names it, is consumed.
-   */
-  readonly approved_missing?: readonly RiskId[];
 }
 
 export interface ApprovalToConsume {
@@ -162,12 +156,7 @@ function rateLimitedRefusal(entry: MissionPolicyEntry, probe: RateProbe): Refuse
 }
 
 export function decide(input: DecideInput): BudgetOutcome {
-  const approvedMissing = new Set(input.approved_missing ?? []);
-  const held = new Set(input.policy.map((entry) => entry.risk_id));
-  const touched = distinctRisks(input.risks_touched);
-  // An approved risk no label gives has no line: nothing to count or limit.
-  const unheld = touched.filter((riskId) => approvedMissing.has(riskId) && !held.has(riskId));
-  const risks = touched.filter((riskId) => !unheld.includes(riskId));
+  const risks = distinctRisks(input.risks_touched);
   const entries = risks.map((riskId) => entryOf(input.policy, riskId));
   const approvals = input.approvals ?? new Map<RiskId, string>();
 
@@ -198,11 +187,6 @@ export function decide(input: DecideInput): BudgetOutcome {
     // `uncovered` is undefined: every gated risk has an approval.
     approval_id: approvals.get(riskId)!,
   }));
-  for (const riskId of unheld) {
-    const approvalId = approvals.get(riskId);
-    if (approvalId !== undefined)
-      approvalsToConsume.push({ risk_id: riskId, approval_id: approvalId });
-  }
 
   const remaining: Record<RiskId, number> = {};
   for (const entry of entries) {

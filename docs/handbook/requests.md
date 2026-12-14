@@ -13,6 +13,7 @@ tracks:
   - apps/gateway/src/server/store/repositories/approvals.ts
   - apps/gateway/src/server/store/repositories/permission-requests.ts
   - apps/gateway/src/server/budget/consistency.ts
+  - apps/gateway/src/server/budget/mission-log-service.ts
   - apps/gateway/src/app/(app)/waiting/
 last_reviewed: 2026-12-14
 ---
@@ -62,13 +63,14 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
   nothing to a stranger guessing ids.
 - A validator is an owner (`authorityOf` basis `owner` or `share`): an account
   whose plugin is not registered has no authority, so no validator.
-- `approvalView()` and the permission view are the only callers of
-  `RequestsRepo.getArguments`, after `answerable()`; the arguments are in no summary, event, audit entry, log or
-  `decision_json`.
+- `approvalView()` and the permission branch of `view()` are the only callers of
+  `RequestsRepo.getArguments`, after `answerable()`; the arguments are in no summary,
+  event, audit entry, log or `decision_json`.
 - The approval view shows `shownArguments()` (`masked-arguments.ts`): the plugin's
   `secretArguments` masked first, then every string over `LONG_VALUE_CHARACTERS` (4096), at any
   depth, cut to `[<size>, sha256:<12 hex>] <first 200 characters>…`. Never applied to what is
-  sealed, fingerprinted or replayed. The permission view shows them the same way; no other view (inbox, list) does.
+  sealed, fingerprinted or replayed. The permission view shows them the same way; no other
+  view (inbox, home) does.
 - `requestUrl()` builds both the URL a refusal carries and the route that
   answers it.
 - `effectiveState()` reads an overdue request as `expired`: no reader depends
@@ -103,31 +105,16 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
 ## Permission requests: one call, approved once
 
 Spec §3.3 bis, ADR [permission-request-asked-by-the-agent](../decisions/permission-request-asked-by-the-agent.md).
-Until batch 5 of the labels refactor, these hold (owner, points 616 and the labels rebase):
 
-- **Who answers**: the mission's creator, as for every request (`own()`). The account's
-  validators exist only as a table (`account_validators`, 0057): batch 5 only has to put
-  them in `own()` for a permission request, and add the grant of a label beside the
-  one-call approval, which already exists.
-- **A lasting answer** is not given here: the page links to "Edit mission", where the
-  creator picks a label an owner gave the right.
+- **Who answers**: the validators of the account the call touches (`answerable()`), as for
+  every request; the mission's creator only when they are one.
+- **A lasting answer** is not given here: the page's note says an owner edits the label. The
+  page has no "Edit mission" link: a validator is not always the mission's creator, and a
+  mission picks labels, it never holds a right of its own.
 - **How long a yes lasts**: `approvalValiditySeconds`, as any approval; the request itself
   expires on the usual delay.
-- **What a yes counts**: the approved permission, which no label of the mission gives, is
-  neither counted nor rate-limited for that call (`chargedLinesOf` in `mission-log-lines.ts`,
-  `decide`'s `approved_missing`);
-  the call's other permissions are counted and limited as usual, and may still refuse it.
-- **How the replay passes**: the pipeline's `deny` branch asks `BudgetStage.coversMissing`
-  (an active approval of the same tool and fingerprint listing every missing risk); if
-  covered, the call goes to the budget with `approved_missing`, which consumes the approval
-  in its transaction. Two replays racing for one approval: the loser's budget throws
-  `BudgetInvariantError`, a stage failure, never a second run.
-- **Arguments are sealed on the refusal** (migration 0058: `permission_refusals.args_blob`,
-  associated data `request:<planned_request_id>`, in `SEALED_COLUMNS`), moved to the
-  request when asked and dropped from the refusal. A request asked before 0058 has none:
-  the page says so and can still be approved (the fingerprint binds the call).
-- **A request is for one call**: an open request is reused only for the same holder, tool
-  and fingerprint; the same permission with other arguments opens another.
+- **A request asked before 0058** has no arguments: the page says so and can still be
+  approved (the fingerprint binds the call).
 
 ## Traps
 
@@ -162,6 +149,25 @@ Until batch 5 of the labels refactor, these hold (owner, points 616 and the labe
 - Removing a permission from a mission closes its open claims and approval
   requests in the edit's transaction (`mission-changed`); permission requests
   stay open.
+- **One action for one call** (spec §3.3 bis, migrations 0058 and 0060). A `risk-not-accepted`
+  refusal seals the call's arguments on its `permission_refusals` row (associated data
+  `permission-refusal:<id>`); `askPermission` opens them, seals them again under the new
+  request's id before its transaction, and erases them from the refusal. Both columns are in
+  `SEALED_COLUMNS`, so a key rotation re-seals them; `sealed-blobs.test.ts` fails on a
+  `*_blob` column of the schema that is not. An unasked
+  refusal is deleted at its expiry (15 minutes) by the sweeper. A permission request is
+  reused only for the same holder, lines **and call** (tool, fingerprint).
+- A yes to a permission request goes through `decideApproval` (`decidePermission` in the
+  store): only the mission's state is checked, since its risks are by definition none the
+  labels accept. The approval carries `approvals.holder` (`holderKeyOf`: `member:<id>` or
+  `named:<name>`); the yes to an approval request leaves it NULL, for any holder.
+- The replay: the pipeline asks `oneCallPermission` (`approvals.coversOnce`) only for a
+  refusal placed in holdings the mission holds with `missing_risks`; a label or an account
+  the mission does not hold, "no label" and the instance's own resources carry none and are
+  never covered. The budget then charges the accepted risks only (`covered_once` is never
+  charged) and finds the holder's approval **again in its own transaction**: of two
+  identical replays one consumes it, the other gets `risk-not-accepted` with nothing
+  written (`OnceGone`). The edges are `tests/integration/requests/one-call-permission.test.ts`.
 - An approval request has two answers: approve this call, or refuse. No answer opens a
   gate: the gate is the label's (ADR
   [each-label-carries-its-rights-a-mission-picks-labels](../decisions/each-label-carries-its-rights-a-mission-picks-labels.md)),

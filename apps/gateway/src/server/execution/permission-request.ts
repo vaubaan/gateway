@@ -11,7 +11,7 @@ import { NO_NOTIFICATIONS, type NotificationEvents } from '../notifications/even
 export const permissionRequestTool: ListToolsResult['tools'][number] = {
   name: 'vaubaan__request_permission',
   description:
-    'Deliberately ask the mission creator to let one refused call run once, after a risk-not-accepted refusal, only when the assigned task requires it. Explain why, then give the returned URL to the human. Asking never runs the call and never changes the mission or its labels; once granted, send the same call again with exactly the same arguments before the approval expires. Reuse the same refusal_id to read the answer.',
+    "Deliberately ask the validators of the account to let one refused call run once, after a risk-not-accepted refusal, only when the assigned task requires it. Explain why, then give the returned URL to the human. A yes covers that exact call once, for you; it never changes the label's rights and never runs the call itself. Reuse the same refusal_id to read the answer.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -87,6 +87,6 @@ export async function requestPermission(
     state: effectiveState(request, clock.now()),
     request_url: requestUrl(config.publicUrl, request.id),
     expires_at: request.expiresAt,
-    hint: 'Give this URL to the mission creator, then call `vaubaan__wait_for_request` with it and a `timeout_seconds` to learn their answer. A grant changes the mission; retry the original call only after it.',
+    hint: 'Give this URL to the human, then call `vaubaan__wait_for_request` with it and a `timeout_seconds` to learn the answer. After a yes, send the refused call again with exactly the same arguments: it runs once. Any change to the arguments asks again.',
   });
 }

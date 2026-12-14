@@ -138,7 +138,7 @@ account it touches (§3.6).
 - **One action for one call.** A call refused `risk-not-accepted` because its label does not
   accept an action (a force push on a protected branch): the request shows the tool and its
   arguments as an approval request does (§3.5). A yes gives a single-use approval bound to
-  `(mission, tool, argument fingerprint)`, covering the missing actions of that call only; the
+  `(mission, holder, tool, argument fingerprint)`, covering the missing actions of that call only; the
   label is unchanged, and the call still counts against the quotas of what the label accepts.
 - An answer never executes the call; the agent retries, identically for a single call.
 - An open request with the same mission, holder and subject is reused; a used reference returns its

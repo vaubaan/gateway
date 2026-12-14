@@ -104,7 +104,6 @@ export type {
   CallTarget,
   ClientOrigin,
   CredentialResolver,
-  MissingLine,
   ResolvedCredential,
   ResourceResolution,
   ResourceStage,
@@ -113,3 +112,4 @@ export type {
 } from './pipeline.ts';
 export { jsonBytes, jsonMeter, requestBytesOf } from './bytes.ts';
 export type { CallBytes, CallMeter } from './bytes.ts';
+export type { MissingLine } from './one-call-permission.ts';

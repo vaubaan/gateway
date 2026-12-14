@@ -40,6 +40,8 @@ export interface ApplyApprovalInput {
   /** When the approval of a grant stops being usable. */
   readonly expiresAt: Iso8601;
   readonly situation: ApprovalSituation;
+  /** A one-call yes (spec §3.3 bis): the holder of the token that asked, the only one it serves. */
+  readonly holder?: string | null;
 }
 
 /** Runs inside the store's transaction: check, effect, event. Synchronous. */
@@ -59,7 +61,7 @@ export function applyApproval(
   switch (decision.resolution) {
     case 'grant': {
       // One approval for the call: it covers every gated risk the request lists.
-      const approval = ctx.createApproval(input.expiresAt);
+      const approval = ctx.createApproval(input.expiresAt, input.holder ?? null);
       const granted = {
         approval_id: approval.id,
         approval_expires_at: approval.expiresAt,

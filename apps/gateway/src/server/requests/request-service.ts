@@ -46,11 +46,6 @@ import {
 } from './request-lines';
 import { ClaimProblemError, applyClaim } from './apply-claim';
 import { RequestReads } from './request-reads';
-import {
-  applyPermission,
-  parsePermissionDecision,
-  PermissionProblemError,
-} from './permission-decision';
 
 const MS_PER_SECOND = 1000;
 
@@ -102,61 +97,16 @@ export class RequestService {
     const owned = await this.reads.answerable(user, requestId);
     if (!owned) return { ok: false, reason: 'forbidden' };
     switch (owned.request.kind) {
-      case 'permission': {
-        const parsed = parsePermissionDecision(raw);
+      case 'permission':
+      case 'approval': {
+        const parsed = parseApprovalDecision(raw);
         if (!parsed.ok) return { ok: false, reason: 'invalid', problem: parsed.problem };
-        const { mission } = owned;
-        const now = this.deps.clock.now();
-        const expiresAt = toIso(
-          new Date(now.getTime() + this.deps.approvalValiditySeconds * MS_PER_SECOND),
-        );
-        let result;
-        try {
-          result = await this.deps.store.requests.decidePermission(requestId, user.id, (ctx) =>
-            applyPermission(ctx, {
-              resolution: parsed.resolution,
-              user,
-              expiresAt,
-              missionState: deriveMissionState(decidedMissionOf(mission, ctx.mission), [], now)
-                .kind,
-            }),
-          );
-        } catch (err) {
-          if (err instanceof PermissionProblemError) {
-            return { ok: false, reason: 'invalid', problem: err.problem };
-          }
-          throw err;
-        }
-        if (result.status === 'not-open') return notOpen(this.deps, result);
-        const { outcome, request } = result;
-        // The tool and the fingerprint, never the arguments (spec §3.5, §6).
-        await this.deps.store.auditWriter.write({
-          kind: 'admin',
-          ts: toIso(now),
-          user_id: user.id,
-          act: outcome.act,
-          object: { type: 'request', id: requestId },
-          before: null,
-          after: {
-            mission_id: mission.id,
-            risk_ids: request.riskIds,
-            tool: request.tool,
-            fingerprint: request.fingerprint,
-            ...outcome.after,
-          },
-        });
-        this.tellAnswered(request);
-        return { ok: true, request: this.reads.summaryOf(request, mission, now) };
+        return this.decideApproval(user, requestId, parsed.decision);
       }
       case 'claim': {
         const parsed = parseClaimDecision(raw);
         if (!parsed.ok) return { ok: false, reason: 'invalid', problem: parsed.problem };
         return this.decideClaim(user, requestId, parsed.decision);
-      }
-      case 'approval': {
-        const parsed = parseApprovalDecision(raw);
-        if (!parsed.ok) return { ok: false, reason: 'invalid', problem: parsed.problem };
-        return this.decideApproval(user, requestId, parsed.decision);
       }
     }
   }
@@ -175,31 +125,49 @@ export class RequestService {
     const owned = await this.reads.answerable(user, requestId);
     if (!owned) return { ok: false, reason: 'forbidden' };
     const { mission } = owned;
-    if (owned.request.kind !== 'approval') {
-      return { ok: false, reason: 'unsupported-kind', kind: owned.request.kind };
+    const { kind } = owned.request;
+    if (kind !== 'approval' && kind !== 'permission') {
+      return { ok: false, reason: 'unsupported-kind', kind };
+    }
+    // A request for an action the label does not accept (spec §3.3 bis): a yes lets that
+    // one call run once, for the holder of the token that asked; the label is unchanged.
+    const holder =
+      kind === 'permission'
+        ? ((await this.deps.store.requests.permissionDetails(requestId))?.holder ?? null)
+        : null;
+    if (kind === 'permission' && holder === null) {
+      throw new InvariantError(`permission request ${requestId} has no holder`);
     }
     const now = this.deps.clock.now();
     const validitySeconds = this.deps.approvalValiditySeconds;
+    const decideIn =
+      kind === 'permission'
+        ? this.deps.store.requests.decidePermission.bind(this.deps.store.requests)
+        : this.deps.store.requests.decideApproval.bind(this.deps.store.requests);
 
     let result;
     try {
-      result = await this.deps.store.requests.decideApproval(requestId, user.id, (ctx) => {
+      result = await decideIn(requestId, user.id, (ctx) => {
         // The mission's status and expiry are read inside the transaction: the check and
         // the write see the same rows.
         const budget = decidedMissionOf(mission, ctx.mission);
         const { tool } = ctx.request;
         if (!tool) throw new InvariantError(`approval request ${ctx.request.id} has no tool`);
+        const situation = approvalSituationOf(
+          budget,
+          deriveMissionState(budget, [], now).kind,
+          { ...ctx.request, tool },
+          validitySeconds,
+          // The actions a one-call yes covers are, by definition, none the labels accept:
+          // only the mission's state is checked.
+          kind === 'permission' ? [] : requestLines(budget, ctx.request),
+        );
         return applyApproval(ctx, {
           decision,
           user,
           expiresAt: toIso(new Date(now.getTime() + validitySeconds * MS_PER_SECOND)),
-          situation: approvalSituationOf(
-            budget,
-            deriveMissionState(budget, [], now).kind,
-            { ...ctx.request, tool },
-            validitySeconds,
-            requestLines(budget, ctx.request),
-          ),
+          situation,
+          holder,
         });
       });
     } catch (err) {

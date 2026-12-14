@@ -45,39 +45,6 @@ function input(overrides: Partial<DecideInput> = {}): DecideInput {
 const counters = (c: Record<string, number>) => new Map<RiskId, number>(Object.entries(c));
 const windows = (w: Record<string, RateProbe>) => new Map<RiskId, RateProbe>(Object.entries(w));
 
-describe('decide — a call approved once for a permission the mission does not hold', () => {
-  const DELETE = 'github.delete-repo';
-
-  it('the approved permission is neither counted nor rate-limited; the call’s others are', () => {
-    const outcome = decide(
-      input({
-        risks_touched: [READ, DELETE],
-        approved_missing: [DELETE],
-        approvals: new Map([[DELETE, 'apr_once']]),
-        rate_windows: windows({ [DELETE]: { count: 99, retry_after_seconds: 30 } }),
-      }),
-    );
-    expect(outcome).toEqual({
-      kind: 'allow',
-      decrements: [READ],
-      remaining: { [READ]: 9 },
-      approvals_to_consume: [{ risk_id: DELETE, approval_id: 'apr_once' }],
-    });
-  });
-
-  it('the call’s other permissions still refuse it at their limit', () => {
-    const outcome = decide(
-      input({
-        risks_touched: [WRITE, DELETE],
-        approved_missing: [DELETE],
-        approvals: new Map([[DELETE, 'apr_once']]),
-        counters: counters({ [WRITE]: 1 }),
-      }),
-    );
-    expect(outcome).toMatchObject({ kind: 'refuse', code: 'budget-exhausted', risk_id: WRITE });
-  });
-});
-
 describe('decide — allow', () => {
   it('a call touching N risks decrements N counters, one per distinct risk', () => {
     const outcome = decide(input({ risks_touched: [READ, WRITE, READ] }));

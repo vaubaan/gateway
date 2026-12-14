@@ -1,7 +1,13 @@
 import { withImmediateTransaction } from '../db.ts';
+import { openSealedColumn, sealText } from '../encryptor.ts';
 import { nowIso, type RepoContext } from './context.ts';
 import type { RequestLine } from '../types.ts';
-import { insertRequestSync, prepareRequestArguments, setRisksJsonOf } from './requests.ts';
+import {
+  insertRequestSync,
+  prepareRequestArguments,
+  setRisksJsonOf,
+  type PreparedArguments,
+} from './requests.ts';
 import { createMissionLogPrimitives } from './mission-logs.ts';
 
 export interface PermissionRefusalInput {
@@ -13,8 +19,16 @@ export interface PermissionRefusalInput {
   readonly riskIds: readonly string[];
   /** The (set, risk) lines found missing: each missing risk in each set the call was judged against. */
   readonly lines: readonly RequestLine[];
-  /** The refused call's arguments, sealed until the refusal is asked with or swept (0058). */
+  /**
+   * The refused call's arguments, sealed here (`permission-refusal:<id>`) so the validators
+   * read the call in clear once the agent asks (spec §3.3 bis).
+   */
   readonly arguments: unknown;
+}
+
+/** The associated data a refusal's sealed arguments are bound to. */
+export function refusalAd(id: string): string {
+  return `permission-refusal:${id}`;
 }
 export interface PermissionRequestDetails {
   readonly holder: string;
@@ -35,7 +49,6 @@ interface EvidenceRow {
   risk_ids_json: string;
   expires_at: string;
   request_id: string | null;
-  planned_request_id: string | null;
   args_blob: Buffer | null;
   key_version: number | null;
 }
@@ -43,19 +56,41 @@ interface EvidenceRow {
 /** Persistent refusal references; recording one never opens an inbox request. */
 export function createPermissionRequests(ctx: RepoContext) {
   const { db } = ctx;
+
+  /**
+   * The refused call's arguments, sealed again for the request the agent would open with
+   * this refusal (the request id is the blob's associated data). `null` when the refusal
+   * already has its request, holds no arguments, or does not exist: the transaction that
+   * follows decides on the row as it then is.
+   */
+  async function argumentsForRequest(refusalId: string): Promise<PreparedArguments | null> {
+    const row = db
+      .prepare<[string], Pick<EvidenceRow, 'request_id' | 'args_blob' | 'key_version'>>(
+        'SELECT request_id, args_blob, key_version FROM permission_refusals WHERE id = ?',
+      )
+      .get(refusalId);
+    if (!row || row.request_id) return null;
+    const text = await openSealedColumn(
+      ctx.encryptor,
+      refusalAd(refusalId),
+      row.args_blob,
+      row.key_version,
+    );
+    if (text === null) return null;
+    return prepareRequestArguments(ctx.encryptor, ctx.newId(), JSON.parse(text) as unknown);
+  }
+
   return {
     async recordPermissionRefusal(input: PermissionRefusalInput): Promise<string> {
       const id = ctx.newId();
-      // Sealed under the id the request asked with it will take: the ask, synchronous, writes
-      // the request with this very blob.
-      const prepared = await prepareRequestArguments(ctx.encryptor, ctx.newId(), input.arguments);
+      const sealed = await sealText(ctx.encryptor, refusalAd(id), JSON.stringify(input.arguments));
       const now = nowIso(ctx);
       const expires = new Date(Date.parse(now) + 15 * 60_000).toISOString();
       db.prepare(
         `INSERT INTO permission_refusals
         (id, mission_id, token_id, holder, tool, fingerprint, risk_ids_json, created_at, expires_at,
-         planned_request_id, args_blob, key_version)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         args_blob, key_version)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         id,
         input.missionId,
@@ -66,9 +101,8 @@ export function createPermissionRequests(ctx: RepoContext) {
         JSON.stringify([...new Set(input.riskIds)].sort()),
         now,
         expires,
-        prepared.requestId,
-        prepared.blob,
-        prepared.keyVersion,
+        sealed.blob,
+        sealed.keyVersion,
       );
       const line = db.prepare(
         `INSERT INTO permission_refusal_lines (refusal_id, holding_id, risk_id)
@@ -93,6 +127,7 @@ export function createPermissionRequests(ctx: RepoContext) {
       reason: string;
       expirySeconds: number;
     }): Promise<AskPermissionResult> {
+      const prepared = await argumentsForRequest(input.refusalId);
       return withImmediateTransaction(db, () => {
         const now = nowIso(ctx);
         const row = db
@@ -110,9 +145,9 @@ export function createPermissionRequests(ctx: RepoContext) {
           )
           .all(row.id)
           .map((l) => ({ holdingId: l.holding_id, riskId: l.risk_id }));
-        // What makes two refusals the same ask: their lines (sets and risks), else their risks.
+        // What makes two refusals the same ask: the call (its tool and the fingerprint of its
+        // arguments, which a yes is bound to) and its lines (sets and risks), else its risks.
         const riskSet = lines.length > 0 ? setRisksJsonOf(lines) : row.risk_ids_json;
-        // A request is for one call: the same holder asking for the same call joins it.
         const existing = db
           .prepare<[string, string, string, string, string, string], { id: string }>(
             `SELECT r.id FROM requests r JOIN permission_requests p ON p.request_id = r.id
@@ -150,14 +185,7 @@ export function createPermissionRequests(ctx: RepoContext) {
               tool: row.tool,
               fingerprint: row.fingerprint,
               expiresAt: new Date(Date.parse(now) + input.expirySeconds * 1000).toISOString(),
-              prepared:
-                row.planned_request_id && row.args_blob && row.key_version !== null
-                  ? {
-                      requestId: row.planned_request_id,
-                      blob: row.args_blob,
-                      keyVersion: row.key_version,
-                    }
-                  : null,
+              prepared,
             },
             now,
           );
@@ -182,7 +210,7 @@ export function createPermissionRequests(ctx: RepoContext) {
             'INSERT INTO permission_requests (request_id, holder, token_id, reason, risk_set) VALUES (?, ?, ?, ?, ?)',
           ).run(requestId, row.holder, row.token_id, input.reason, riskSet);
         }
-        // The request holds the arguments now (or another one does): the refusal keeps none.
+        // The arguments now live sealed in the request, erased with it: the refusal keeps none.
         db.prepare(
           'UPDATE permission_refusals SET request_id = ?, args_blob = NULL, key_version = NULL WHERE id = ?',
         ).run(requestId, row.id);

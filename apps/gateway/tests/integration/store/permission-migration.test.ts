@@ -25,10 +25,12 @@ it('upgrades existing requests and approvals without losing encrypted arguments 
     // writes: they run after its statements, before the repositories write.
     // 0052, 0053 and 0058 change the refusals 0016 creates: they wait for the upgrade too.
     // 0059 adds a column to `requests`, which the 0016 rebuild drops: its statement runs by
-    // hand for the repositories, and once more on the upgrade, after 0016.
+    // hand for the repositories, and once more on the upgrade, after 0016. 0060 adds a column
+    // to `approvals`, which the repositories read, and drops one of `permission_refusals`,
+    // which 0016 creates: the first runs by hand, and 0060 whole on the upgrade.
     if (
       /^\d{4}_/.test(file) &&
-      ![16, MISSION_LOGS, 52, 53, 58, REQUESTS_ACCOUNT].includes(Number(file.slice(0, 4)))
+      ![16, MISSION_LOGS, 52, 53, 58, REQUESTS_ACCOUNT, ONE_CALL].includes(Number(file.slice(0, 4)))
     )
       copyFileSync(join(DEFAULT_MIGRATIONS_DIR, file), join(oldDir, file));
   }
@@ -48,6 +50,7 @@ it('upgrades existing requests and approvals without losing encrypted arguments 
   db.exec(missionLogsMigration());
   runMigrations(db, old, systemClock);
   db.exec(migrationText('0059_'));
+  db.exec('ALTER TABLE approvals ADD COLUMN holder TEXT');
   db.close();
   let store = openStore({ ...options, migrationsDir: oldDir });
   try {
@@ -107,7 +110,7 @@ it('upgrades existing requests and approvals without losing encrypted arguments 
     store.db.exec(UNDO_MISSION_LOGS);
     await store.close();
     store = openStore(options);
-    expect(store.schemaVersion).toBe(59);
+    expect(store.schemaVersion).toBe(60);
     // A request written before 0059 touches no account its validators would answer for.
     expect(await store.requests.getById(request.id)).toEqual({ ...request, accountId: null });
     expect(await heldArguments(store, request.id)).toEqual({
@@ -128,6 +131,9 @@ const MISSION_LOGS = 43;
 
 /** Migration 0059, the account a request touches: a column the 0016 rebuild drops. */
 const REQUESTS_ACCOUNT = 59;
+
+/** Migration 0059, one action for one call: columns on `approvals` and on 0016's refusals. */
+const ONE_CALL = 60;
 
 function migrationText(prefix: string): string {
   const file = readdirSync(DEFAULT_MIGRATIONS_DIR).find((f) => f.startsWith(prefix));

@@ -31,7 +31,7 @@
  * its increment (spec §3.2 counts allowed calls; see the ADR).
  */
 
-import type { Refusal, UsualAnswerView } from '@vaubaan/gateway-core';
+import { refuse, type Refusal, type UsualAnswerView } from '@vaubaan/gateway-core';
 import {
   lineKeyOf,
   policyLineKey,
@@ -51,6 +51,7 @@ import type {
 } from '../store/index.ts';
 import type { NotificationEvents } from '../notifications/events.ts';
 import type { PreparedArguments } from '../store/repositories/requests.ts';
+import { holderKeyOf } from '../store/repositories/approvals.ts';
 import { rateWindowKey, type SlidingWindows } from '../rate-limit/index.ts';
 import {
   combineSetDecisions,
@@ -61,7 +62,6 @@ import {
   type RateProbe,
   type RefuseAcrossSets,
 } from './decide.ts';
-import { BudgetInvariantError } from './errors.ts';
 import { fingerprintArguments } from './fingerprint.ts';
 import type { BudgetMission } from './mapping.ts';
 import type { MissionState } from './mission-state.ts';
@@ -71,7 +71,7 @@ import { requestForRefusal, refusalOf } from './refusal-requests.ts';
 import {
   livePolicy,
   setsOf,
-  chargedLinesOf,
+  linesOf,
   startsOf,
   periodsOfSet,
   countersOfSet,
@@ -96,12 +96,6 @@ export interface RecordCallInput {
    * refused.
    */
   readonly holding_ids?: readonly string[];
-  /**
-   * Touched risks no label of the mission gives, which a one-call approval of this exact
-   * call covers (spec §3.3 bis): that approval is consumed, and they are neither counted
-   * nor rate-limited where the mission holds no line for them.
-   */
-  readonly approved_missing?: readonly RiskId[];
   /** Free-form attribution; recorded on the event, no effect on the decision. */
   readonly agent_label?: string | null;
   /**
@@ -110,6 +104,13 @@ export interface RecordCallInput {
    * (spec §3.2 "one budget per mission, however many agents or tokens").
    */
   readonly token?: TokenAttribution | null;
+  /**
+   * Risks the call's labels do not accept that a validator let through for this one call
+   * (spec §3.3 bis): the approval of this holder, tool and fingerprint covering them all is
+   * consumed with the charge, or the call is refused `risk-not-accepted` and nothing is
+   * written. Never charged.
+   */
+  readonly covered_once?: readonly RiskId[];
   readonly now: Date;
 }
 
@@ -171,6 +172,11 @@ export interface MissionLogServiceDeps {
   ) => Promise<UsualAnswerView | null>;
 }
 
+/** The one-call yes a replay counted on is gone (used, expired): nothing written. */
+interface OnceGone extends DecisionOutcome {
+  readonly gone: true;
+}
+
 /** A preflight that found the limits clear: nothing written. */
 interface PreflightPass extends DecisionOutcome {
   readonly pass: true;
@@ -201,18 +207,20 @@ export class MissionLogService {
     const fingerprint = fingerprintArguments(input.args);
     const prepared = await this.prepareApprovalArguments(input, risks);
 
-    const lines = chargedLinesOf(input, sets, risks);
     const result = await this.deps.missionLogs.decideAndDecrement(
       {
         missionId: mission.id,
-        lines,
+        lines: linesOf(sets, risks),
         periodStart: period.start,
         periodStarts: startsOf(periods),
       },
-      (ctx): TransactionOutcome => {
+      (ctx): TransactionOutcome | OnceGone => {
+        // Read in this very transaction: of two identical replays, one consumes it.
+        const once = this.onceApproval(ctx, input, fingerprint);
+        if (once === null) return { allow: false, event: null, gone: true };
         const live: BudgetMission = {
           ...mission,
-          policy: livePolicy(mission.policy, ctx.limits, lines),
+          policy: livePolicy(mission.policy, ctx.limits, linesOf(sets, risks)),
         };
         const decision = this.decideSets(
           ctx,
@@ -226,11 +234,25 @@ export class MissionLogService {
         );
         const decided = { ...input, mission: live };
         return decision.kind === 'allow'
-          ? this.applyAllow(ctx, decided, decision, fingerprint, now)
+          ? this.applyAllow(ctx, decided, decision, fingerprint, now, once)
           : this.applyRefusal(ctx, decided, decision, fingerprint, prepared, now);
       },
     );
 
+    if ('gone' in result.outcome) {
+      return {
+        outcome: 'refused',
+        mission_log_id: result.missionLog.id,
+        period,
+        fingerprint,
+        refusal: refuse.riskNotAccepted({
+          missing_risks: input.covered_once ?? [],
+          executed_slices: [],
+          hint: 'The yes a validator gave for this one call was used or has expired: ask again.',
+        }),
+        request_id: null,
+      };
+    }
     const { decision, request, approvalIds, policy } = result.outcome;
     this.notifyOpened(result.outcome, mission.id, input.tool);
     if (decision.kind === 'allow') {
@@ -283,20 +305,7 @@ export class MissionLogService {
         risks.includes(entry.risk_id),
     );
     const needed = distinctRisks(gated.map((entry) => entry.risk_id));
-    const missing = distinctRisks(input.approved_missing ?? []);
-    const approvals = this.lookupApprovals(
-      ctx,
-      input.tool,
-      distinctRisks([...needed, ...missing]),
-      fingerprint,
-    );
-    const unapproved = missing.find((riskId) => !approvals.has(riskId));
-    if (unapproved !== undefined) {
-      // Read a moment ago by the pipeline: another identical replay consumed it since.
-      throw new BudgetInvariantError(
-        `risk '${unapproved}' is given by no label and no approval of this call covers it any more`,
-      );
-    }
+    const approvals = this.lookupApprovals(ctx, input, needed, fingerprint);
     return combineSetDecisions(
       sets.map((holdingId) => {
         const policy = live.policy.filter((entry) => entry.holding_id === holdingId);
@@ -311,7 +320,6 @@ export class MissionLogService {
             periods: periodsOfSet(periods, holdingId, risks),
             fingerprint,
             approvals,
-            approved_missing: missing,
           }),
         };
       }),
@@ -334,18 +342,17 @@ export class MissionLogService {
     const period = currentPeriod(mission.period, now);
     const periods = linePeriods(mission.period, mission.policy, now);
     const fingerprint = fingerprintArguments(input.args);
-    const lines = chargedLinesOf(input, sets, risks);
     const result = await this.deps.missionLogs.decideAndDecrement(
       {
         missionId: mission.id,
-        lines,
+        lines: linesOf(sets, risks),
         periodStart: period.start,
         periodStarts: startsOf(periods),
       },
       (ctx): TransactionOutcome | PreflightPass => {
         const live: BudgetMission = {
           ...mission,
-          policy: livePolicy(mission.policy, ctx.limits, lines),
+          policy: livePolicy(mission.policy, ctx.limits, linesOf(sets, risks)),
         };
         const decision = combineSetDecisions(
           sets.map((holdingId) => {
@@ -363,7 +370,6 @@ export class MissionLogService {
                 // Approvals are not this question: only the limits are, which `decide`
                 // checks before the gates.
                 approvals: new Map(),
-                approved_missing: input.approved_missing ?? [],
               }),
             };
           }),
@@ -470,13 +476,13 @@ export class MissionLogService {
    */
   private lookupApprovals(
     ctx: DecideContext,
-    tool: string,
+    input: Pick<RecordCallInput, 'tool' | 'token'>,
     needed: readonly RiskId[],
     fingerprint: string,
   ): Map<RiskId, string> {
     const approvals = new Map<RiskId, string>();
     if (needed.length === 0) return approvals;
-    const usable = ctx.findApprovals({ tool, fingerprint });
+    const usable = this.usableApprovals(ctx, input, fingerprint);
     const whole = usable.find((approval) => needed.every((r) => approval.riskIds.includes(r)));
     for (const riskId of needed) {
       const approval = whole ?? usable.find((candidate) => candidate.riskIds.includes(riskId));
@@ -485,15 +491,50 @@ export class MissionLogService {
     return approvals;
   }
 
+  /** The approvals this caller may replay the call with: any holder's, or its own. */
+  private usableApprovals(
+    ctx: DecideContext,
+    input: Pick<RecordCallInput, 'tool' | 'token'>,
+    fingerprint: string,
+  ) {
+    return ctx.findApprovals({
+      tool: input.tool,
+      fingerprint,
+      holder: input.token ? holderKeyOf(input.token) : null,
+    });
+  }
+
+  /**
+   * The one-call yes a replay counts on (spec §3.3 bis): `[]` when it counts on none, the
+   * id of a usable approval of this holder covering every risk of `covered_once`, or `null`
+   * when there is none any more (consumed by another replay, expired).
+   */
+  private onceApproval(
+    ctx: DecideContext,
+    input: RecordCallInput,
+    fingerprint: string,
+  ): readonly string[] | null {
+    const covered = input.covered_once ?? [];
+    if (covered.length === 0) return [];
+    const found = this.usableApprovals(ctx, input, fingerprint).find(
+      (approval) =>
+        approval.holder !== null && covered.every((risk) => approval.riskIds.includes(risk)),
+    );
+    return found ? [found.id] : null;
+  }
+
   private applyAllow(
     ctx: DecideContext,
     input: RecordCallInput,
     decision: AllowAcrossSets,
     fingerprint: string,
     now: Date,
+    once: readonly string[],
   ): TransactionOutcome {
     // One approval may stand under several risks: it is consumed once.
-    const approvalIds = [...new Set(decision.approvals_to_consume.map((a) => a.approval_id))];
+    const approvalIds = [
+      ...new Set([...decision.approvals_to_consume.map((a) => a.approval_id), ...once]),
+    ];
     for (const approvalId of approvalIds) {
       if (!ctx.consumeApproval(approvalId)) {
         // Found a moment ago in this very transaction: anything else is a store bug.

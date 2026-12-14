@@ -16,6 +16,9 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   it, the members of the group that owns it, everyone it is shared with. The first yes or no
   settles the request. The owners may name some of them; an owner left out reads one sentence
   on the request page, and who answered once someone did. Each naming is in the audit.
+- **One action for one call.** A validator answers a `risk-not-accepted` request with
+  "Approve this call": the refused call, shown in clear, runs once when the agent sends it
+  again exactly, from the same token holder; the label's rights are unchanged.
 - **"Who answers requests" on the account page**, and `PUT /api/accounts/<id>/validators`
   (`{ "user_ids": [...] }` or `{ "all_owners": true }`): an owner ticks the owners who answer the
   account's requests, or gives them back to every owner.
@@ -43,6 +46,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Security
 
+- **A refused call's arguments, kept for its request, are re-sealed by a key rotation.** The
+  refusal's sealed arguments are registered with the master-key re-seal, and a test fails on
+  any sealed column of the schema the re-seal does not know, so the previous key can go
+  without leaving a request unreadable.
 - **A one-call approval no longer survives the removal of its right.** When an owner takes a
   right off a label, the unused approvals of every mission picking that label are cancelled in
   the same write, so a right removed and then put back asks again.
