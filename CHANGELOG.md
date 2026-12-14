@@ -29,6 +29,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   (Careful, Trusting, Autonomous) or "set by hand", and what asks first.
   `vaubaan__list_my_accounts` and `vaubaan__list_my_missions` give an agent the same, as
   `actions` on each label.
+- **"No label" opens the rule that catches it; a resource is put in a label by hand.** The rules
+  page's "no label" count carries a button that opens a new rule, and each resource a "Put in…"
+  that writes a rule for that name alone on top of the list; the preview shows the move.
+- **The `level` rule field and the presets testing it are hidden** until the plugins say where a
+  resource's level is read: a rule on it caught nothing (Brevo's "Domains apart from lists").
 - **The docs and the agents' reference speak of labels.** The public docs (permissions,
   accounts, missions, platform management, the call's path, the glossary, the first checks) say
   that an account's owners sort its resources into labels and give each label its rights, and

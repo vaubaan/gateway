@@ -160,3 +160,22 @@ export function withPreset(draft: Draft, preset: SortingPresetView, newKey: () =
   }));
   return { ...draft, labels, rules };
 }
+
+/**
+ * The draft with one resource put in a label by hand (spec §4.2, "a resource ticked by hand is
+ * saved as an exact-name rule"): an exact rule at the top of the list, so it catches that
+ * resource alone whatever the rules below say. A name holding `*` cannot be matched exactly by
+ * a glob, so the rule then tests the identifier. `label` is a label's key, `null` for no label.
+ */
+export function withResourcePlaced(
+  draft: Draft,
+  resource: { readonly ref: string; readonly name: string },
+  label: string | null,
+  key: string,
+): Draft {
+  const condition: RuleCondition = resource.name.includes('*')
+    ? { field: 'identifier', glob: resource.ref, negated: false }
+    : { field: 'name', glob: resource.name, negated: false };
+  const rule: DraftRule = { key, label, operator: 'or', future: 'auto', conditions: [condition] };
+  return { ...draft, rules: [rule, ...draft.rules] };
+}

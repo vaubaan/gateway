@@ -32,6 +32,7 @@ import {
   problemOf,
   ruleSentence,
   withPreset,
+  withResourcePlaced,
   type Draft,
   type DraftRule,
 } from './sorting-model';
@@ -44,6 +45,8 @@ interface Noun {
 }
 
 const NEW_LABEL = '__new__';
+/** The "no label" choice of the by-hand picker; the empty value is its prompt. */
+const NO_LABEL = '__none__';
 
 export function SortingEditor({
   view,
@@ -175,6 +178,13 @@ export function SortingEditor({
           ? SORTING_WORDS.noLabel(noLabel, noun.one, noun.other)
           : SORTING_WORDS.everyPlaced(noun.other)}
       </p>
+      {noLabel > 0 && (
+        <div className={styles.actions}>
+          <Button size="sm" onClick={addRule} data-testid="rule-for-no-label">
+            {SORTING_WORDS.ruleForNoLabel(noun.other)}
+          </Button>
+        </div>
+      )}
 
       {view.rules.length === 0 && view.presets.length > 0 && (
         <section className={styles.block} aria-labelledby="presets-title" data-testid="presets">
@@ -403,6 +413,31 @@ export function SortingEditor({
                 {r.label === null
                   ? SORTING_WORDS.noLabelChoice
                   : `${r.label} · ${SORTING_WORDS.caughtBy(r.rule ?? 0)}`}
+              </span>
+              <span className={styles.actions}>
+                <Select
+                  size="sm"
+                  value=""
+                  aria-label={SORTING_WORDS.placeByHand(r.name)}
+                  data-testid="place-by-hand"
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    if (value === '') return;
+                    setDone(false);
+                    setEditing(null);
+                    setDraft((d) =>
+                      withResourcePlaced(d, r, value === NO_LABEL ? null : value, newKey('rule')),
+                    );
+                  }}
+                >
+                  <option value="">{SORTING_WORDS.putInByHand}</option>
+                  {draft.labels.map((l) => (
+                    <option key={l.key} value={l.key}>
+                      {l.name || '…'}
+                    </option>
+                  ))}
+                  <option value={NO_LABEL}>{SORTING_WORDS.noLabelChoice}</option>
+                </Select>
               </span>
             </li>
           ))}

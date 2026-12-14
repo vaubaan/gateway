@@ -20,10 +20,11 @@ relieves: a-mission-on-production-i-know-nothing-about
 acceptance:
 
 - The account page opens on the ordered rule list, before labels and rights; the order is shown and a rule is moved by dragging it.
-- Each rule shows, live, how many resources it catches; "no label" shows its count prominently, with a way to write the rule that catches them.
+- Each rule shows, live, how many resources it catches; "no label" shows its count prominently, with a button that opens a new rule to catch them.
 - The account's rules are an ordered list; the first rule whose conditions match a resource's name puts it in that rule's label, and later rules are ignored for it.
 - A condition tests one field the plugin declares, with a glob: the name field always (its word in the service: name, path, domain…), plus the typed fields the plugin offers, such as a Supabase project's `type`; the editor lists only these fields, and `type` = `preview` catches every preview branch whatever its name.
 - Each rule has one operator, AND or OR, over its conditions, and any condition may be negated with `!`: `feat/*` AND `!feat/legacy` catches `feat/billing` and not `feat/legacy`. The editor offers no parentheses; a resource ticked by hand is saved as an exact-name rule.
+- From the list of resources, an owner puts any one of them in a label by hand: the editor writes an exact-name rule at the top of the list, which catches that resource alone (by its identifier when its name holds a `*`), and the preview shows the move before saving.
 - The editor reads each rule back as a sentence ("branches matching feat/* and not feat/legacy") before saving.
 - Each resource shows the rule that caught it, and a rule that catches nothing because earlier rules take all it matches is flagged as shadowed.
 - Moving a rule up or down changes the label of the resources it then catches from the next call, and the editor shows which resources move before saving.

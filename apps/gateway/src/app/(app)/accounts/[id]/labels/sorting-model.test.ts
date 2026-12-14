@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { labelOfResource, resourceFields } from '@/lib/labels/sorting';
 import type { SortingView } from '@/server/accounts/sorting-service';
 
 import {
@@ -10,6 +11,7 @@ import {
   problemOf,
   ruleSentence,
   withPreset,
+  withResourcePlaced,
 } from './sorting-model';
 
 const FIELDS: SortingView['fields'] = [
@@ -189,6 +191,45 @@ describe('the sorting editor model', () => {
       rules: [{ ...draft.rules[0]!, conditions: [{ field: 'name', glob: ' ', negated: false }] }],
     };
     expect(problemOf(empty)).toBe('Every condition needs a value.');
+  });
+
+  it('puts one resource in a label by hand: an exact rule on top, catching it alone', () => {
+    const saved = draftOf(VIEW);
+    const placed = withResourcePlaced(
+      saved,
+      { ref: 'acme/app:feat/x', name: 'feat/x' },
+      'L-prod',
+      'k',
+    );
+    expect(placed.rules[0]).toEqual({
+      key: 'k',
+      label: 'L-prod',
+      operator: 'or',
+      future: 'auto',
+      conditions: [{ field: 'name', glob: 'feat/x', negated: false }],
+    });
+    expect(placed.rules.slice(1)).toEqual(saved.rules);
+    // Sorted as the server sorts: feat/x moves to prod, feat/y stays in dev, main in prod.
+    const rules = placed.rules.map((r) => ({ labelId: r.label, ...r }));
+    const labelOf = (ref: string, name: string) =>
+      labelOfResource(rules, resourceFields({ ref, displayName: name }));
+    expect(labelOf('acme/app:feat/x', 'feat/x')).toBe('L-prod');
+    expect(labelOf('acme/app:feat/y', 'feat/y')).toBe('L-dev');
+    expect(labelOf('acme/app:main', 'main')).toBe('L-prod');
+    expect(isChanged(placed, saved)).toBe(true);
+  });
+
+  it('places a resource whose name holds * by its identifier, and can put it in no label', () => {
+    const placed = withResourcePlaced(
+      draftOf(VIEW),
+      { ref: 'acme/app:feat/*star', name: 'feat/*star' },
+      null,
+      'k',
+    );
+    expect(placed.rules[0]?.conditions).toEqual([
+      { field: 'identifier', glob: 'acme/app:feat/*star', negated: false },
+    ]);
+    expect(placed.rules[0]?.label).toBeNull();
   });
 
   it('moves a rule to a new place', () => {

@@ -1,0 +1,141 @@
+/**
+ * A write that lands on a branch is decided on that branch's label (risk model §7.4): a mission
+ * picking the label of `feat/x` and "account", but not the label of `main`, cannot merge into
+ * `main` (the declared base or, left out, the default branch) nor commit to it, whatever rights
+ * its own labels carry; nothing reaches GitHub. Moving a pull request's base names no head, so
+ * the plugin refuses it before any label is read. Opening a pull request from `feat/x` into
+ * `main` writes nothing on `main`: today it is decided on `feat/x`'s label and "account"
+ * (`propose-to[main]` is the head's verb, `github.create-pr`). Through the real execution door,
+ * the real GitHub plugin, a mocked upstream (never GitHub).
+ */
+import { githubPlugin } from '@vaubaan/plugin-github';
+import { mockFetch } from '@vaubaan/plugin-sdk/testing';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { createGithubAccount } from '../../support/accounts/github';
+import { executionInstance, type ExecutionInstance } from '../../support/execution/testing';
+import { rightsAtTrustLevels, sortAccount } from '../../support/store/labels';
+
+const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
+const REPO = { owner: 'acme', repo: 'app' };
+
+describe('a mission picking the label of feat/x, not the label of main', () => {
+  let rig: ExecutionInstance | undefined;
+  afterEach(async () => {
+    await rig?.close();
+    rig = undefined;
+  });
+
+  /** Every macro-action open at Autonomous on every label: only reach can refuse. */
+  async function onFeatureOnly(picked: readonly string[]) {
+    const upstream = mockFetch([
+      {
+        method: 'GET',
+        url: /\/repos\/acme\/app\/pulls\/1$/,
+        body: { number: 1, base: { ref: 'main' }, head: { ref: 'feat/x' }, state: 'open' },
+      },
+      { method: 'PUT', url: /\/pulls\/1\/merge/, body: { merged: true, sha: 'abc' } },
+      { method: 'PATCH', url: /\/pulls\/1$/, body: { number: 1 } },
+      { method: 'POST', url: /\/repos\/acme\/app\/pulls$/, body: { number: 2 } },
+      { method: 'PUT', url: /\/contents\//, body: { commit: { sha: 'def' } } },
+    ]);
+    rig = await executionInstance({ plugins: [githubPlugin], deps: { serviceFetch: upstream } });
+    const github = await createGithubAccount(rig.root.store, {
+      owner: { kind: 'user', id: rig.ada.id },
+      displayName: 'acme-org',
+      token: PAT,
+      repository: 'acme/app',
+      branches: ['main', 'feat/x'],
+    });
+    const catalog = rig.root.registry.get('github')!.plugin.catalog;
+    const rights = rightsAtTrustLevels(catalog, {
+      read: 'autonomous',
+      search: 'autonomous',
+      propose: 'autonomous',
+      ship: 'autonomous',
+      'run-ci': 'autonomous',
+      administer: 'autonomous',
+    });
+    sortAccount(rig.root.store, github.id, {
+      labels: {
+        prod: { when: ['name main'], rights },
+        dev: { when: ['name feat/*'], rights },
+      },
+      account: rights,
+    });
+    const issued = await rig.root.missions.service.issue(rig.ada, {
+      name: 'Build feat/x',
+      accounts: [{ account_id: github.id, labels: [...picked] }],
+      expires_at: null,
+    });
+    if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
+    return {
+      upstream,
+      mission: { mission: issued.mission, token: issued.token.secret, prefix: issued.token.prefix },
+    };
+  }
+
+  const WRITES_ON_MAIN: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
+    [
+      'merges a pull request into main',
+      'github__merge_pull_request',
+      { pull_number: 1, base: 'main' },
+    ],
+    [
+      'merges with the base left out (the default branch)',
+      'github__merge_pull_request',
+      { pull_number: 1 },
+    ],
+    [
+      'commits a file to main',
+      'github__create_or_update_file',
+      { branch: 'main', path: 'README.md', content: 'x', message: 'm' },
+    ],
+  ];
+
+  it.each(WRITES_ON_MAIN)(
+    'is refused when it %s, and nothing reaches GitHub',
+    async (_what, tool, args) => {
+      const { upstream, mission } = await onFeatureOnly(['dev', '*account']);
+      const body = await rig!.call(mission, tool, { ...REPO, ...args });
+      expect(body.error?.data?.code).toMatch(/^(resource-not-in-mission|risk-not-accepted)$/);
+      expect(upstream.calls.filter((c) => c.method !== 'GET')).toEqual([]);
+    },
+  );
+
+  it("refuses moving a pull request's base to main: the plugin cannot name the head", async () => {
+    const { upstream, mission } = await onFeatureOnly(['dev', '*account']);
+    const body = await rig!.call(mission, 'github__update_pull_request', {
+      ...REPO,
+      pull_number: 1,
+      base: 'main',
+    });
+    expect(body.error?.message).toContain('Vaubaan rejected the call');
+    expect(upstream.calls).toEqual([]);
+  });
+
+  it('opens a pull request from feat/x into main: nothing is written on main', async () => {
+    const { upstream, mission } = await onFeatureOnly(['dev', '*account']);
+    const body = await rig!.call(mission, 'github__create_pull_request', {
+      ...REPO,
+      head: 'feat/x',
+      base: 'main',
+      title: 'Ship it',
+    });
+    expect(body.error).toBeUndefined();
+    expect(upstream.calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      'POST https://api.github.com/repos/acme/app/pulls',
+    ]);
+  });
+
+  it('the same mission with main picked too merges (the refusals above are reach, not rights)', async () => {
+    const { upstream, mission } = await onFeatureOnly(['dev', 'prod', '*account']);
+    const body = await rig!.call(mission, 'github__merge_pull_request', {
+      ...REPO,
+      pull_number: 1,
+      base: 'main',
+    });
+    expect(body.error).toBeUndefined();
+    expect(upstream.calls.some((c) => c.method === 'PUT' && /\/merge/.test(c.url))).toBe(true);
+  });
+});

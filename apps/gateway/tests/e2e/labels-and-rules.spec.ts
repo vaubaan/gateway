@@ -15,6 +15,9 @@
  * - the account page reads the rules back and puts each branch in its label with its rule;
  * - a new connection lands on the same editor, on its plugin's presets: picking one shows what
  *   each rule catches before saving, the rules are ordinary ones after, the labels closed;
+ * - from "no label", a button opens the rule that catches what is there; a branch is put in a
+ *   label by hand (an exact rule on top); a rule moved down by keyboard and one dragged change
+ *   where a branch is, the preview names the move, and the agent's next call follows;
  * - on a Gmail mailbox, the correspondent labels (which qualify permissions, still the old
  *   model's until Lot 8) are offered under the rules, and one is saved there.
  *
@@ -208,6 +211,99 @@ test('edit a rule in place: the preview says what moves, the mission keeps its l
   );
   await step.getByRole('link', { name: 'Connect' }).click();
   await expect(page.getByRole('heading', { name: SECOND, level: 1 })).toBeVisible();
+});
+
+test('no label gets its rule, a branch is put by hand, rules are reordered: the next call follows', async ({
+  page,
+  context,
+  request,
+}) => {
+  await routeToInstance(context);
+  const seeded = await request.post(controlUrl('/labels-scenario'), {
+    data: { name: 'hedwige-sorted' },
+  });
+  expect(seeded.ok()).toBe(true);
+  const { account_id: accountId } = (await seeded.json()) as { account_id: string };
+  await setAccountLabels(request, accountId, {
+    labels: {
+      stable: { when: ['name main'], levels: { read: 'autonomous' } },
+      wip: { when: ['name feature/*'], levels: { read: 'autonomous' } },
+    },
+    account: { read: 'autonomous' },
+  });
+  await signIn(page, request, '/missions/new');
+  const mission = 'Hedwige’s work in progress';
+  await page.getByLabel('Mission name').fill(mission);
+  await addAccount(page, 'GitHub · hedwige-sorted', { labels: ['wip'] });
+  const executor = (agent = await connectAgent(await createMission(page)));
+  expect(await executor.call('github__get_file_contents', readOn('feature/billing'))).toMatchObject(
+    { outcome: 'allowed' },
+  );
+
+  // ── "No label" opens the rule that catches what is there ──────────────────
+  await page.goto(`/accounts/${accountId}/labels`);
+  await expect(page.getByTestId('no-label-count')).toHaveText(
+    '1 branch in no label: no agent can touch it.',
+  );
+  await page.getByTestId('rule-for-no-label').click();
+  await expect(page.getByTestId('rule')).toHaveCount(3);
+  const opened = page.getByTestId('rule').nth(2).getByTestId('rule-form');
+  await opened.getByTestId('rule-label').selectOption({ label: 'stable' });
+  await opened.getByTestId('rule-glob').first().fill('release-*');
+  await previewAndSave(page, {
+    moves: ['release-1 moves into stable'],
+    reaches: /No mission picks/,
+  });
+  await expect(page.getByTestId('no-label-count')).toHaveText(
+    'Every one of the branches is in a label.',
+  );
+
+  // ── A branch put in a label by hand: an exact rule on top ─────────────────
+  const billing = page.getByTestId('sorted-resource').filter({ hasText: 'feature/billing' });
+  await billing.getByTestId('place-by-hand').selectOption({ label: 'stable' });
+  await expect(page.getByTestId('rule').first().getByTestId('rule-sentence')).toHaveText(
+    'branches matching feature/billing → stable, new ones: auto',
+  );
+  await previewAndSave(page, {
+    moves: ['feature/billing moves from wip to stable'],
+    reaches: new RegExp(`reaches the mission ${mission}`),
+  });
+  expect(await executor.call('github__get_file_contents', readOn('feature/billing'))).toMatchObject(
+    { outcome: 'refused' },
+  );
+
+  // ── Moved down by keyboard below feature/* → wip: shadowed, the branch goes back ─
+  const down = page.getByTestId('rule').first().getByRole('button', { name: 'Move down' });
+  await down.focus();
+  await page.keyboard.press('Enter');
+  await page.getByTestId('rule').nth(1).getByRole('button', { name: 'Move down' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('rule').nth(2).getByTestId('rule-sentence')).toHaveText(
+    'branches matching feature/billing → stable, new ones: auto',
+  );
+  await expect(page.getByTestId('rule').nth(2).getByTestId('rule-catches')).toHaveText(
+    'catches nothing: earlier rules take all it matches',
+  );
+  await previewAndSave(page, {
+    moves: ['feature/billing moves from stable to wip'],
+    reaches: new RegExp(`reaches the mission ${mission}`),
+  });
+  expect(await executor.call('github__get_file_contents', readOn('feature/billing'))).toMatchObject(
+    { outcome: 'allowed' },
+  );
+
+  // ── Dragged back to the top: the branch leaves wip again ──────────────────
+  await page.getByTestId('rule').nth(2).dragTo(page.getByTestId('rule').first());
+  await expect(page.getByTestId('rule').first().getByTestId('rule-sentence')).toHaveText(
+    'branches matching feature/billing → stable, new ones: auto',
+  );
+  await previewAndSave(page, {
+    moves: ['feature/billing moves from wip to stable'],
+    reaches: new RegExp(`reaches the mission ${mission}`),
+  });
+  expect(await executor.call('github__get_file_contents', readOn('feature/billing'))).toMatchObject(
+    { outcome: 'refused' },
+  );
 });
 
 test('a mailbox keeps its correspondent labels under the rules, and saves one there', async ({

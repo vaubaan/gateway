@@ -25,10 +25,10 @@ Reconnect, Transfer ownership and Disconnect touch the account's identity and ke
 
 An account's owners sort what it holds into **labels**, by an ordered list of **rules**: the first rule that matches a resource puts it in its label. A rule tests the plugin's fields with a pattern (`feat/*`), one operator over its conditions, and `!` to leave a name out: "branches matching `feat/*` and not `feat/legacy` → dev". Each rule reads back as a sentence with what it catches; a rule that catches nothing because an earlier one takes it all is flagged. An account with no rule yet opens on its plugin's presets ("main and release branches in production, the rest in development"), which you pick, see and change before saving.
 
-- **No label** holds every resource no rule catches. It grants nothing, not even a read: the page counts them first, as the call to write the rule that catches them.
+- **No label** holds every resource no rule catches. It grants nothing, not even a read: the page counts them first, with a button that opens the rule to catch them. Any resource can also be put in a label by hand from the list: the page writes a rule for that name alone at the top of the list.
 - **Account** is built in: the calls that name no single resource (creating one, account-wide calls, lists across labels). It allows nothing until its owners open it.
-- **Open** is built in too: the tools that touch no data of the account (the service's documentation, "who am I"). Every mission picking a label of the account may call them.
-- **Future resources**: each rule says what becomes of a resource it matches later, found by discovery or created through the gateway: into the label at once, left in "no label", or held there until a validator places it.
+- **Open** is built in too, for the tools that touch no data of the account (the service's documentation, "who am I"). It holds no tool yet: the plugins do not mark them so far.
+- **Future resources**: a resource found later by discovery, or created through the gateway, is placed by the rules like any other, from the next call. Each rule also records what should become of the resources it matches later (into the label at once, left in "no label", held for a validator); only the first is applied so far.
 
 Each label carries its **rights**: macro-actions opened at a trust level (Careful, Trusting, Autonomous), every line then editable by hand: the action, runs freely or asks first, its limit and period. A new label allows nothing. How a trust level decides: [how a permission is decided](/docs/concepts/permissions).
 
