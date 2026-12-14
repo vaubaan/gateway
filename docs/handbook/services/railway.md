@@ -10,7 +10,7 @@ last_reviewed: 2026-11-20
 
 `@vaubaan/plugin-railway` rewraps Railway's MCP server (`mcp.railway.com`, tools frozen in
 `src/upstream-tools.json`, [ADR](../../decisions/rewrap-official-mcps.md)) and adds GraphQL variable
-tools. Resource: the Railway project.
+tools. Resource: one environment of a Railway project (`environments.ts`), ref `project:environment`.
 
 ## Start here
 
@@ -39,7 +39,7 @@ tools. Resource: the Railway project.
 - Every refusal of a target names the mission's projects as `name (id)`, ten at most, and points to
   `list-projects`: the agent must be able to act on it without guessing.
 - **`list-projects` never reaches Railway**: it answers the mission's projects from `ctx.resources`
-  (id, name, owner label, environments, services). Railway's answer is free text over every project
+  (id, name, environments, services). Railway's answer is free text over every project
   the token sees; filtering it would trust its format to keep the others out. A project created
   after discovery shows up once it is a resource (created hook or refresh).
 - Two schemas: the declared one (what the agent reads) gives every project-scoped tool a `projectId`
@@ -64,9 +64,19 @@ tools. Resource: the Railway project.
 
 ## Traps
 
-- **A label covers the whole project**, whatever Railway environment `environmentId` names: no risk
-  depends on a Railway environment, and a write carries the production vector. To trust staging
-  more than production, keep production in its own project and hold the two by label.
+- **A resource is an environment, the classifier reads projects** (Lot 7, settled 2026-12-13):
+  discovery and the created-project hook list one resource per environment (`environmentResources`:
+  ref `project:environment`, the level `environment` qualified by `project`, name `project/env`,
+  `metadata` the project, the `environment` name, every environment and service of it). `classify`
+  and `execute` read them back as projects (`projectsOf`) before `resolveTarget`, so every binding
+  check is the project one. The slice's `environment[…]` carries the `environmentId` the call
+  names: the call lands in that environment's label. A call naming a project but no environment
+  (list services, deployments, `create-project`) names no resource and is decided on "account".
+  Services not recorded stay unknown in the project view (no `services` key): the refusal asks for
+  a refresh. The instance's own project (`VAUBAAN_SELF_RESOURCES=railway:<projectId>`) covers each
+  of its environments (`isSelfResource` reads the top ref). An account connected under the
+  project grant lists environments at its next discovery; its project items go stale, and the
+  labels migration writes each project rule with its environment form (`P:*`, `p/*`).
 - The created-project hook trusts an undocumented answer: exactly one object whose `id` passes the
   grammar and whose `name` is the one asked; otherwise the project waits for discovery. One created
   by `railway-agent` always waits for a refresh.

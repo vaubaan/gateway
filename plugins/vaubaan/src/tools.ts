@@ -34,7 +34,7 @@ const WHAT_A_MISSION_IS =
 const DESCRIPTIONS: Readonly<Record<VaubaanActName, string>> = {
   listMyAccounts: [
     'Lists the accounts the user may build a mission from: owned, or shared with them directly or through a group.',
-    'For each account: `labels` — each with its `name` (what a draft picks), the `resources` the rules put in it now and its `rights` (an empty list: the label grants nothing yet) —, and `in_no_label`, the resources no rule places, which no mission reaches. `*account` is the built-in label for the account as a whole: creations, lists across labels, repository-wide tools.',
+    'For each account: `labels` — each with its `name` (what a draft picks), the `resources` the rules put in it now, its `rights` (empty: it grants nothing yet) and its `actions` (per macro-action: trust level, what asks first) —, and `in_no_label`, resources no mission reaches. `*account` is the built-in label for the account as a whole (creations, lists across labels); absent on an account of one resource. `*open`: tools touching no account data, picked like any label.',
     WHAT_A_MISSION_IS,
     'Call this first.',
     ORDER_OF_CALLS,
@@ -48,7 +48,7 @@ const DESCRIPTIONS: Readonly<Record<VaubaanActName, string>> = {
     'For a service the user has no account of yet, call `vaubaan__how_to_connect_account`: never pass a secret to an MCP tool.',
   ].join(' '),
   listMyMissions: [
-    'Lists the missions of the user, newest first — the ones they created (`role: creator`) and the ones another user shared with them as a member (`role: member`, read-only here) —: state (`active`, `expired`, `orphaned`, `revoked`), `orphan` — why an orphaned mission lost its authority and whether it can come back —, `lost_accounts` — accounts that no longer serve a mission still running on its others —, the labels it picks on each account, the rights of those labels with what is left of each quota this period (`policy`), the masked token prefix, and `issued_via`: the mission whose agent issued it (`this_mission` when it is the mission making this call).',
+    'Lists the missions of the user, newest first — the ones they created (`role: creator`) and the ones another user shared with them as a member (`role: member`, read-only here) —: state (`active`, `expired`, `orphaned`, `revoked`), `orphan` — why an orphaned mission lost its authority and whether it can come back —, `lost_accounts` — accounts that no longer serve a mission still running on its others —, the labels it picks on each account with their `actions` (each macro-action at its trust level, and what asks first), the rights of those labels with what is left of each quota this period (`policy`), the masked token prefix, and `issued_via`: the mission whose agent issued it (`this_mission` when it is the mission making this call).',
     'With `mission_id`, returns that mission with each label’s resources and rights, and — for a mission the user created — `draft`: the mission as a draft, the starting point of `vaubaan__edit_mission`.',
     'Reading only: a quota cannot be given back, a period reset or a label’s rights changed from here — validators and owners do that in the web interface, when the executing agent hands them the URL of a refusal.',
   ].join(' '),

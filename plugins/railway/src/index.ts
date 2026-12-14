@@ -16,6 +16,7 @@ import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugi
 import { classifyRailway, environmentsOf, isProjectScopedTool } from './classify.ts';
 import { railwayDataModel } from './data-model.ts';
 import { railwayPaths } from './paths.ts';
+import { projectsOf } from './environments.ts';
 import { RAILWAY_AGENT_HINT, discoverRailwayResources, executeRailway } from './execute.ts';
 import { createdRailwayResources } from './created.ts';
 import { railwayExamples } from './examples.ts';
@@ -46,15 +47,15 @@ export const railwayPlugin = definePlugin({
   description:
     'Deploy, redeploy, read logs and manage variables of Railway projects through the official Railway MCP server and GraphQL API.',
   summary:
-    'One account is one workspace token (or an account token) pasted by hand; every tool runs with it. One resource is one project. Its owner labels the projects (prod, staging…), and a mission holds labels or projects by name, each at its own trust levels; deploys and variable changes are permissions of their own.',
+    'One account is one workspace token (or an account token) pasted by hand; every tool runs with it. One resource is one environment of a project (`api/production`), so its owners sort production into a label of its own; a mission picks labels, each with its own rights; deploys and variable changes are permissions of their own.',
   manualRevocation:
     'Delete the token in Railway, signed in as the account that created it: Account settings, Tokens.',
   docsUrl: 'https://github.com/vaubaan/gateway/blob/main/docs/handbook/services/railway.md',
   tools: railwayTools,
   toolTitles: railwayToolTitles,
   examples: railwayExamples,
-  // A project is what a Railway account lists : a created project is
-  // discovered at once (ADR created-resources-join-the-mission).
+  // A created project's environments are what a Railway account lists : they
+  // are placed by the rules at once (ADR created-resources-join-the-mission).
   resourceCreatingTools: [TOOL.createProject],
   // Read from the call's answer: the mission that created it reaches it at once
   // (ADR created-resources-join-the-mission).
@@ -70,7 +71,8 @@ export const railwayPlugin = definePlugin({
     [TOOL.railwayAgent]:
       "Railway's agent acts on a free-text request with the whole credential, so it cannot be kept away from the project that hosts this gateway.",
   },
-  classify: classifyRailway,
+  // The gateway passes environments; the classifier reads their projects (`projectsOf`).
+  classify: (tool, args, resources) => classifyRailway(tool, args, projectsOf(resources)),
   execute: executeRailway,
   discoverResources: discoverRailwayResources,
 });
@@ -97,6 +99,7 @@ export {
   toUpstreamName,
 };
 export type { RailwayEnvironmentRef } from './classify.ts';
+export { environmentResources, projectsOf } from './environments.ts';
 export { EXAMPLE_PROD, EXAMPLE_STAGING, railwayExamples } from './examples.ts';
 export {
   explainMcpRefusal,

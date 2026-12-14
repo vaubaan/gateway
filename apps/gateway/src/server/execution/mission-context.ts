@@ -83,6 +83,8 @@ export function missionResourceOf(
     labels: record.labels,
     displayName: record.displayName,
     discovered_at: record.discoveredAt,
+    // The level discovery listed it at (an Outlook calendar beside the mailbox).
+    ...(record.level !== null ? { level: record.level } : {}),
     ...(record.metadata ? { metadata: record.metadata } : {}),
   };
 }

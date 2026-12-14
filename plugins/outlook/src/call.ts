@@ -135,7 +135,8 @@ const MAX_COMMENT = 10_000;
 
 /** The mission's Outlook mailboxes. */
 export function mailboxesOf(resources: readonly Resource[]): Resource[] {
-  return resources.filter((r) => r.service === SERVICE_ID);
+  // A calendar is a resource of its own (level `calendar`), never a mailbox.
+  return resources.filter((r) => r.service === SERVICE_ID && r.level !== 'calendar');
 }
 
 /** The mailbox a `mailbox` argument names, when it is one of the mission's. */

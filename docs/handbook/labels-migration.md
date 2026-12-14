@@ -4,7 +4,7 @@ tracks:
   - apps/gateway/src/server/migrate-labels/
   - apps/gateway/migrations/0057_labels_carry_rights.sql
   - apps/gateway/src/lib/labels/sorting.ts
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-14
 ---
 
 # Labels migration — handbook
@@ -59,6 +59,13 @@ that ships the model, and the command goes with them.
   places. On an account of one resource (Gmail, vaubaan: a fixed list, as plugins declare
   `paths.singleResource` only from SDK 3.6.0), that label is named after the resource
   (`ada@acme.com` → `ada-acme-com`) when the name is free. Every rule takes `auto` for resources found later.
+- **What the next discovery turns resources into** (Lot 7, `withLaterForms`, supervisor
+  2026-12-14): Railway lists environments, not projects, so each condition naming a project
+  also names its environments, joined by OR (`identifier P` → also `P:*`, name `p` → also
+  `p/*`; an AND rule gets a sibling of the same label right after it). On Outlook, the label the
+  mailbox lands in also catches `level calendar`. The later forms match no resource the store
+  holds today, so the line-by-line check is unchanged; test
+  `tests/integration/store/migrate-labels-later-forms.test.ts`, discovery before and after.
 - **Not sorted**: labels read on the call's path (Vercel's environments) and Gmail's
   correspondents stay qualifiers inside the rights (`vercel[prod].deploy`,
   `gmail[partners].send-to`); their rows in `account_labels` stay.

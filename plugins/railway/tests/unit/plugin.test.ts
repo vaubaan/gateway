@@ -9,6 +9,8 @@ import { describe, expect, test } from 'vitest';
 
 import {
   UpstreamProtocolError,
+  itemRefsOfSlice,
+  pluginIssues,
   serializeSlice,
   type AccountContext,
   type ExecuteContext,
@@ -33,6 +35,8 @@ import {
   environmentsOf,
   railwayPlugin,
 } from '../../src/index.ts';
+import { environmentResources, projectsOf } from '../../src/environments.ts';
+import { railwayPaths } from '../../src/paths.ts';
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -42,41 +46,29 @@ const SERVICE = '00000000-0000-4000-8000-00000000000a';
 const ENV_STG = '00000000-0000-4000-8000-0000000000e1';
 const ENV_PRD = '00000000-0000-4000-8000-0000000000e2';
 
-const staging: Resource = {
-  service: 'railway',
-  ref: PROJECT_STG,
-  env: 'staging',
-  displayName: 'api (staging)',
-  metadata: {
-    services: [{ id: SERVICE, name: 'api' }],
-    environments: [{ id: ENV_STG, name: 'staging' }],
-  },
-};
-const prod: Resource = {
-  service: 'railway',
-  ref: PROJECT_PRD,
-  env: 'prod',
-  displayName: 'api (prod)',
-  metadata: {
-    services: [{ id: SERVICE, name: 'api' }],
-    environments: [{ id: ENV_PRD, name: 'production' }],
-  },
-};
-/** Discovered, but the owner has not labelled it yet. */
-const unlabelled: Resource = {
-  service: 'railway',
-  ref: PROJECT_STG,
-  displayName: 'api',
-  metadata: {
-    services: [{ id: SERVICE, name: 'api' }],
-    environments: [{ id: ENV_STG, name: 'staging' }],
-  },
-};
-/** A project resource whose environments discovery never stored. */
+// The gateway passes ENVIRONMENT resources (`environmentResources`, ref `project:environment`):
+// the plugin's `classify` and `execute` read their projects back (`projectsOf`).
+/** The one environment of the project `api (staging)`. */
+const [staging] = environmentResources({
+  id: PROJECT_STG,
+  name: 'api (staging)',
+  environments: [{ id: ENV_STG, name: 'staging' }],
+  services: [{ id: SERVICE, name: 'api' }],
+}) as [Resource];
+/** The one environment of the project `api (prod)`. */
+const [prod] = environmentResources({
+  id: PROJECT_PRD,
+  name: 'api (prod)',
+  environments: [{ id: ENV_PRD, name: 'production' }],
+  services: [{ id: SERVICE, name: 'api' }],
+}) as [Resource];
+/**
+ * A PROJECT view (what `classifyRailway` reads) whose environments discovery never stored:
+ * no environment resource can carry it, so it is given to `classifyRailway` directly.
+ */
 const undiscovered: Resource = {
   service: 'railway',
   ref: PROJECT_STG,
-  env: 'staging',
   displayName: 'api',
 };
 const foreign: Resource = { service: 'vercel', ref: 'prj_1', displayName: 'other' };
@@ -178,13 +170,16 @@ describe('railway plugin — structural kit', () => {
 
 // ─── Classifier on Resource[] ────────────────────────────────────────────────
 
-describe('classifyRailway', () => {
+describe('the plugin classifier on environment resources', () => {
+  // Through `railwayPlugin.classify`: the environments the gateway passes, their projects read back.
+  const classify = (tool: string, args: Record<string, unknown>, resources: readonly Resource[]) =>
+    railwayPlugin.classify(tool, args, resources);
   const slices = (
     tool: string,
     args: Record<string, unknown>,
     resources: readonly Resource[] = [staging],
   ) => {
-    const out = classifyRailway(tool, args, resources);
+    const out = classify(tool, args, resources);
     if ('denied' in out) throw new Error(out.denied);
     return out.slices.map(serializeSlice);
   };
@@ -193,26 +188,55 @@ describe('classifyRailway', () => {
     args: Record<string, unknown>,
     resources: readonly Resource[] = [staging],
   ) => {
-    const out = classifyRailway(tool, args, resources);
+    const out = classify(tool, args, resources);
     return 'denied' in out ? out.denied : `allowed with ${out.slices.length} slice(s)`;
   };
 
-  test('stamps the owner label of the project into the environment segment', () => {
-    expect(
-      slices(
-        'railway__redeploy',
-        { projectId: PROJECT_PRD, serviceId: SERVICE, environmentId: ENV_PRD },
-        [staging, prod],
-      ),
-    ).toEqual([
-      `railway.project[${PROJECT_PRD}].environment[prod].service[${SERVICE}].deployment.W`,
+  /** One project holding a production and a staging environment: two resources. */
+  const SHOP = '00000000-0000-4000-8000-000000000005';
+  const SHOP_PRD = '00000000-0000-4000-8000-0000000000f1';
+  const SHOP_STG = '00000000-0000-4000-8000-0000000000f2';
+  const shop = environmentResources({
+    id: SHOP,
+    name: 'shop',
+    environments: [
+      { id: SHOP_PRD, name: 'production' },
+      { id: SHOP_STG, name: 'staging' },
+    ],
+    services: [{ id: SERVICE, name: 'api' }],
+  });
+
+  test("a deploy naming a project's production names that environment's resource", () => {
+    const out = classify(
+      'railway__redeploy',
+      { projectId: SHOP, serviceId: SERVICE, environmentId: SHOP_PRD },
+      shop,
+    );
+    if ('denied' in out) throw new Error(out.denied);
+    expect(out.slices.map(serializeSlice)).toEqual([
+      `railway.project[${SHOP}].environment[${SHOP_PRD}].service[${SERVICE}].deployment.W`,
+    ]);
+    // The engine reads the ref `project:environment`: production's resource, not staging's.
+    const prodRef = `${SHOP}:${SHOP_PRD}`;
+    expect(shop.map((r) => r.ref)).toEqual([prodRef, `${SHOP}:${SHOP_STG}`]);
+    expect(itemRefsOfSlice(railwayPaths, out.slices[0]!)).toContain(prodRef);
+    expect(itemRefsOfSlice(railwayPaths, out.slices[0]!)).not.toContain(`${SHOP}:${SHOP_STG}`);
+  });
+
+  test('a deploy resolved from its environment alone names that environment too', () => {
+    expect(slices('railway__accept-deploy', { environmentId: SHOP_STG }, shop)).toEqual([
+      `railway.project[${SHOP}].environment[${SHOP_STG}].service[*].deployment.W`,
     ]);
   });
 
-  test('an unlabelled project yields a wildcard environment segment', () => {
-    expect(slices('railway__list-variables', { environmentId: ENV_STG }, [unlabelled])).toEqual([
-      `railway.project[${PROJECT_STG}].environment[*].service-var[*].R`,
+  test('a call naming no environment leaves it a wildcard: it names no environment resource', () => {
+    const out = classify('railway__get-status', { projectId: SHOP }, shop);
+    if ('denied' in out) throw new Error(out.denied);
+    expect(out.slices.map(serializeSlice)).toEqual([
+      `railway.project[${SHOP}].environment[*].service[*].deployment[*].status.R`,
     ]);
+    for (const r of shop)
+      expect(itemRefsOfSlice(railwayPaths, out.slices[0]!)).not.toContain(r.ref);
   });
 
   test('projectId defaults to the single Railway project, ignoring other services', () => {
@@ -223,13 +247,13 @@ describe('classifyRailway', () => {
 
   test('accept-deploy finds its project through the discovered environments', () => {
     expect(slices('railway__accept-deploy', { environmentId: ENV_PRD }, [staging, prod])).toEqual([
-      `railway.project[${PROJECT_PRD}].environment[prod].service[*].deployment.W`,
+      `railway.project[${PROJECT_PRD}].environment[${ENV_PRD}].service[*].deployment.W`,
     ]);
   });
 
   test('accept-deploy with a single mission project still checks the environment belongs to it', () => {
     expect(slices('railway__accept-deploy', { environmentId: ENV_STG })).toEqual([
-      `railway.project[${PROJECT_STG}].environment[staging].service[*].deployment.W`,
+      `railway.project[${PROJECT_STG}].environment[${ENV_STG}].service[*].deployment.W`,
     ]);
     // ENV_PRD is an environment of a project the mission does not select.
     expect(denied('railway__accept-deploy', { environmentId: ENV_PRD })).toBe(
@@ -254,16 +278,32 @@ describe('classifyRailway', () => {
   });
 
   test('a project without discovered environments accepts no environmentId', () => {
-    expect(denied('railway__accept-deploy', { environmentId: ENV_STG }, [undiscovered])).toMatch(
+    // `classifyRailway` on a project view: no environment resource carries such a project.
+    const deniedOn = (tool: string, args: Record<string, unknown>) => {
+      const out = classifyRailway(tool, args, [undiscovered]);
+      return 'denied' in out ? out.denied : `allowed with ${out.slices.length} slice(s)`;
+    };
+    expect(deniedOn('railway__accept-deploy', { environmentId: ENV_STG })).toMatch(
       /^environmentId: the environments of railway project '.+' are unknown/,
     );
-    expect(denied('railway__list-variables', { environmentId: ENV_STG }, [undiscovered])).toMatch(
+    expect(deniedOn('railway__list-variables', { environmentId: ENV_STG })).toMatch(
       /^environmentId: the environments of railway project '.+' are unknown/,
     );
     // Nothing to bind without an environmentId.
-    expect(slices('railway__list-services', {}, [undiscovered])).toEqual([
+    const out = classifyRailway('railway__list-services', {}, [undiscovered]);
+    expect('slices' in out && out.slices.map(serializeSlice)).toEqual([
       `railway.project[${PROJECT_STG}].environment[*].service[*].R`,
     ]);
+  });
+
+  test('a resource that names no project is not read: the mission touches no Railway project', () => {
+    const projectless: Resource = { ...staging, metadata: { environment: 'staging' } };
+    expect(denied('railway__list-services', {}, [projectless])).toMatch(
+      /touches no Railway project/,
+    );
+    expect(denied('railway__list-services', { projectId: PROJECT_STG }, [projectless])).toMatch(
+      /is not a resource of this mission/,
+    );
   });
 
   test('refuses an unknown project, an ambiguous target, a mission without Railway project', () => {
@@ -311,7 +351,7 @@ describe('classifyRailway', () => {
     expect(denied('railway__nope', {}, [])).toBe("unknown railway tool 'railway__nope'.");
   });
 
-  test('environmentsOf tolerates missing or malformed metadata', () => {
+  test('environmentsOf tolerates missing or malformed metadata (on a project view)', () => {
     expect(environmentsOf(undiscovered)).toEqual([]);
     expect(environmentsOf({ ...undiscovered, metadata: { environments: 'nope' } })).toEqual([]);
     expect(
@@ -323,6 +363,123 @@ describe('classifyRailway', () => {
         },
       }),
     ).toEqual([{ id: 'e', name: 'n' }]);
+  });
+});
+
+// ─── Environments as resources ───────────────────────────────────────────────
+
+describe('railway environments as resources', () => {
+  const SHOP = '00000000-0000-4000-8000-000000000005';
+  const SHOP_PRD = '00000000-0000-4000-8000-0000000000f1';
+  const SHOP_STG = '00000000-0000-4000-8000-0000000000f2';
+  const facts = {
+    id: SHOP,
+    name: 'shop',
+    environments: [
+      { id: SHOP_PRD, name: 'production' },
+      { id: SHOP_STG, name: 'staging' },
+    ],
+    services: [{ id: SERVICE, name: 'api' }],
+  };
+
+  test('environmentResources gives one resource per environment, ref project:environment', () => {
+    const environments = [
+      { id: SHOP_PRD, name: 'production' },
+      { id: SHOP_STG, name: 'staging' },
+    ];
+    const metadata = (environment: string) => ({
+      project: { id: SHOP, name: 'shop' },
+      environment,
+      environments,
+      services: [{ id: SERVICE, name: 'api' }],
+    });
+    expect(environmentResources(facts)).toEqual([
+      {
+        service: 'railway',
+        ref: `${SHOP}:${SHOP_PRD}`,
+        displayName: 'shop/production',
+        level: 'environment',
+        metadata: metadata('production'),
+      },
+      {
+        service: 'railway',
+        ref: `${SHOP}:${SHOP_STG}`,
+        displayName: 'shop/staging',
+        level: 'environment',
+        metadata: metadata('staging'),
+      },
+    ]);
+  });
+
+  test('services not recorded stay unknown: the refusal asks the owner to refresh', () => {
+    // An environment discovered before services were recorded: no `services` key at all.
+    const { services: _unrecorded, ...facts } = staging.metadata as Record<string, unknown>;
+    const noServices: Resource = { ...staging, metadata: facts };
+    const out = railwayPlugin.classify(
+      'railway__redeploy',
+      { projectId: PROJECT_STG, environmentId: ENV_STG, serviceId: SERVICE },
+      [noServices],
+    );
+    expect('denied' in out ? out.denied : 'allowed').toMatch(/refresh the resources/);
+    expect(projectsOf([noServices])[0]?.metadata).not.toHaveProperty('services');
+    // Recorded, even empty, they are known: the service is simply not one of them.
+    const none: Resource = { ...staging, metadata: { ...facts, services: [] } };
+    const known = railwayPlugin.classify(
+      'railway__redeploy',
+      { projectId: PROJECT_STG, environmentId: ENV_STG, serviceId: SERVICE },
+      [none],
+    );
+    expect('denied' in known ? known.denied : 'allowed').toMatch(
+      /not a service of railway project/,
+    );
+  });
+
+  test('projectsOf groups the environments of one project into one project view', () => {
+    const projectless: Resource = { service: 'railway', ref: 'x', displayName: 'x', metadata: {} };
+    expect(projectsOf([...environmentResources(facts), projectless, staging, foreign])).toEqual([
+      {
+        service: 'railway',
+        ref: SHOP,
+        displayName: 'shop',
+        metadata: { environments: facts.environments, services: facts.services },
+      },
+      {
+        service: 'railway',
+        ref: PROJECT_STG,
+        displayName: 'api (staging)',
+        metadata: {
+          environments: [{ id: ENV_STG, name: 'staging' }],
+          services: [{ id: SERVICE, name: 'api' }],
+        },
+      },
+    ]);
+    // A resource with no project in its metadata is skipped, not turned into a project.
+    expect(projectsOf([projectless])).toEqual([]);
+  });
+
+  test('the plugin loads with its paths: environment granted, qualified by project', () => {
+    expect(pluginIssues(railwayPlugin)).toEqual([]);
+    expect(railwayPlugin.paths).toBe(railwayPaths);
+    expect(railwayPaths.grant).toEqual(['environment']);
+    expect(railwayPaths.levels.find((l) => l.entity === 'environment')?.qualifiedBy).toBe(
+      'project',
+    );
+    expect(railwayPaths.ruleFields).toEqual([
+      expect.objectContaining({ name: 'environment', from: { metadata: 'environment' } }),
+    ]);
+  });
+
+  test("the production-apart preset puts an environment named production in 'prod'", () => {
+    const preset = railwayPaths.presets?.find((p) => p.id === 'production-apart');
+    expect(preset?.rules[0]).toEqual({
+      label: 'prod',
+      operator: 'and',
+      when: [{ field: 'environment', glob: 'production' }],
+    });
+    // The field it tests is what each environment resource carries.
+    const [prodEnv, stagingEnv] = environmentResources(facts);
+    expect(prodEnv?.metadata?.environment).toBe('production');
+    expect(stagingEnv?.metadata?.environment).toBe('staging');
   });
 });
 
@@ -643,7 +800,12 @@ describe("an agent finds its mission's projects", () => {
       },
     ]);
   const PROJECT_OTHER = '00000000-0000-4000-8000-000000000003';
-  const twin: Resource = { ...prod, ref: PROJECT_OTHER, displayName: 'api (staging)' };
+  const [twin] = environmentResources({
+    id: PROJECT_OTHER,
+    name: 'api (staging)',
+    environments: [{ id: ENV_PRD, name: 'production' }],
+    services: [{ id: SERVICE, name: 'api' }],
+  }) as [Resource];
 
   test('list-projects answers the mission projects from the resources, no request, others left out', async () => {
     const never = mockFetch([]);
@@ -661,14 +823,12 @@ describe("an agent finds its mission's projects", () => {
       {
         id: PROJECT_STG,
         name: 'api (staging)',
-        label: 'staging',
         environments: [{ id: ENV_STG, name: 'staging' }],
         services: [{ id: SERVICE, name: 'api' }],
       },
       {
         id: PROJECT_PRD,
         name: 'api (prod)',
-        label: 'prod',
         environments: [{ id: ENV_PRD, name: 'production' }],
         services: [{ id: SERVICE, name: 'api' }],
       },
@@ -681,7 +841,7 @@ describe("an agent finds its mission's projects", () => {
   test('an account-level tool takes no projectId: refused, never forwarded unread', async () => {
     const never = mockFetch([]);
     for (const tool of ['railway__list-projects', 'railway__whoami']) {
-      expect(classifyRailway(tool, { projectId: PROJECT_STG }, [staging])).toEqual({
+      expect(railwayPlugin.classify(tool, { projectId: PROJECT_STG }, [staging])).toEqual({
         denied: `projectId: not an argument of '${tool}' — nothing classifies it, so it is not sent.`,
       });
       expect(
@@ -692,7 +852,7 @@ describe("an agent finds its mission's projects", () => {
   });
 
   test('projectId takes the exact name; the slice and the request carry the id', async () => {
-    const out = classifyRailway('railway__list-services', { projectId: 'api (prod)' }, [
+    const out = railwayPlugin.classify('railway__list-services', { projectId: 'api (prod)' }, [
       staging,
       prod,
     ]);
@@ -706,7 +866,7 @@ describe("an agent finds its mission's projects", () => {
     expect(argsOf(fetch)).toEqual({ projectId: PROJECT_PRD });
     // The GraphQL tools too.
     expect(
-      classifyRailway(
+      railwayPlugin.classify(
         'railway__list-variables',
         { projectId: 'api (prod)', environmentId: ENV_PRD },
         [staging, prod],
@@ -716,13 +876,13 @@ describe("an agent finds its mission's projects", () => {
 
   test('a name is matched exactly, never loosely', () => {
     for (const projectId of ['API (PROD)', 'api', 'api (prod) ', 'prod']) {
-      const out = classifyRailway('railway__list-services', { projectId }, [staging, prod]);
+      const out = railwayPlugin.classify('railway__list-services', { projectId }, [staging, prod]);
       expect('denied' in out && out.denied, projectId).toMatch(/Projects of this mission: /);
     }
   });
 
   test('a name two mission projects share asks for the id', async () => {
-    const out = classifyRailway('railway__list-services', { projectId: 'api (staging)' }, [
+    const out = railwayPlugin.classify('railway__list-services', { projectId: 'api (staging)' }, [
       staging,
       twin,
     ]);
@@ -731,7 +891,10 @@ describe("an agent finds its mission's projects", () => {
     );
     // The id still reaches either.
     expect(
-      classifyRailway('railway__list-services', { projectId: PROJECT_OTHER }, [staging, twin]),
+      railwayPlugin.classify('railway__list-services', { projectId: PROJECT_OTHER }, [
+        staging,
+        twin,
+      ]),
     ).toHaveProperty('slices');
     const never = mockFetch([]);
     expect(
@@ -759,7 +922,7 @@ describe("an agent finds its mission's projects", () => {
     // The named project does not own the environment: refused, nothing sent.
     const never = mockFetch([]);
     const crossed = { projectId: 'api (staging)', environmentId: ENV_PRD };
-    expect(classifyRailway('railway__accept-deploy', crossed, [staging, prod])).toEqual({
+    expect(railwayPlugin.classify('railway__accept-deploy', crossed, [staging, prod])).toEqual({
       denied: `environmentId: not an environment of railway project '${PROJECT_STG}'.`,
     });
     expect(
@@ -786,12 +949,15 @@ describe("an agent finds its mission's projects", () => {
   });
 
   test('a refusal names ten projects at most, then how many more', () => {
-    const many: Resource[] = Array.from({ length: 12 }, (_, i) => ({
-      ...staging,
-      ref: `00000000-0000-4000-8000-0000000001${String(i).padStart(2, '0')}`,
-      displayName: `p${i}`,
-    }));
-    const out = classifyRailway('railway__list-services', {}, many);
+    const many: Resource[] = Array.from({ length: 12 }, (_, i) =>
+      environmentResources({
+        id: `00000000-0000-4000-8000-0000000001${String(i).padStart(2, '0')}`,
+        name: `p${i}`,
+        environments: [{ id: ENV_STG, name: 'staging' }],
+        services: [],
+      }),
+    ).flat();
+    const out = railwayPlugin.classify('railway__list-services', {}, many);
     const text = 'denied' in out ? out.denied : '';
     expect(text).toMatch(/p9 \([^)]+\), and 2 more — railway__list-projects lists them/);
     expect(text).not.toMatch(/p10/);
@@ -828,7 +994,7 @@ describe('discoverRailwayResources', () => {
     },
   });
 
-  test('maps projects to resources with their environments, following the cursor', async () => {
+  test('maps each environment of each project to a resource, following the cursor', async () => {
     const fetch = mockFetch([
       {
         method: 'POST',
@@ -862,24 +1028,31 @@ describe('discoverRailwayResources', () => {
       },
     ]);
     const resources = await railwayPlugin.discoverResources(connCtx(fetch));
+    // One resource per environment; `web` has none, so it gives none.
+    const environments = [
+      { id: ENV_STG, name: 'staging' },
+      { id: ENV_PRD, name: 'production' },
+    ];
+    const metadata = (environment: string) => ({
+      project: { id: PROJECT_STG, name: 'api' },
+      environment,
+      environments,
+      services: [{ id: SERVICE, name: 'api' }],
+    });
     expect(resources).toEqual([
       {
         service: 'railway',
-        ref: PROJECT_STG,
-        displayName: 'api',
-        metadata: {
-          environments: [
-            { id: ENV_STG, name: 'staging' },
-            { id: ENV_PRD, name: 'production' },
-          ],
-          services: [{ id: SERVICE, name: 'api' }],
-        },
+        ref: `${PROJECT_STG}:${ENV_STG}`,
+        displayName: 'api/staging',
+        level: 'environment',
+        metadata: metadata('staging'),
       },
       {
         service: 'railway',
-        ref: PROJECT_PRD,
-        displayName: 'web',
-        metadata: { environments: [], services: [] },
+        ref: `${PROJECT_STG}:${ENV_PRD}`,
+        displayName: 'api/production',
+        level: 'environment',
+        metadata: metadata('production'),
       },
     ]);
     // The services are asked for with the projects : what a `serviceId` is bound to.
@@ -899,7 +1072,7 @@ describe('discoverRailwayResources', () => {
         respond: (c) =>
           (c.json as { query: string }).query.includes('vaubaanWorkspaces')
             ? { data: { me: { workspaces: [] } } }
-            : page([{ id: PROJECT_STG, name: 'p', envs: [] }], 'more'),
+            : page([{ id: PROJECT_STG, name: 'p', envs: [[ENV_STG, 'staging']] }], 'more'),
       },
     ]);
     const resources = await railwayPlugin.discoverResources(connCtx(fetch));

@@ -37,6 +37,15 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   "never" and "ask a validator" were offered but never applied: an owner picking "never" saw new
   branches land in the label with its rights. The rules page offers neither, a draft carrying one
   is refused, and a rule that stored one reads back "auto (… is not applied yet)".
+- **Railway production gets a label of its own.** A Railway account lists each environment of its
+  projects (`api/production`, `api/staging`), and its rules sort them by the `environment` field:
+  the preset puts `production` in "prod" and the rest in "dev". A deploy is decided on the label
+  of the environment it names; a call naming a project but no environment goes to "account". An
+  account connected before lists its environments at its next discovery.
+- **Outlook calendars are sorted like Google calendars.** An Outlook account lists its calendars
+  beside the mailbox; a call on the default calendar is decided on that calendar's label.
+- **Miro says where a board lands.** A board refused names the label model: it lands where the
+  account's rules place it, one the mission created included.
 - **A Gmail mailbox decides on its own label.** On an account holding one resource (a Gmail
   mailbox), a call that names none is decided on that resource's label, and "account" is no
   longer shown on the rules page, in the mission form or in a request. An account that holds a

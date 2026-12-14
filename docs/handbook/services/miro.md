@@ -80,7 +80,8 @@ One resource per board; no service label. Rules common to every plugin:
 
 ## Debug
 
-- A board refused although it exists → created in Miro itself: the mission's creator adds it (or,
-  where the mission holds a label the board carries, it is reached once discovery saw it: hourly,
-  or "check now").
+- A board refused although it exists → it is in a label the mission does not pick, in "no label",
+  or not discovered yet (created in Miro itself: hourly discovery, or "check now"). A board lands
+  where the account's rules place it, one the mission created included; the agent asks for its
+  label (the refusal says so).
 - `miro_url` refused → send `board` (ref or board URL) instead.

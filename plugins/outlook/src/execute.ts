@@ -41,7 +41,7 @@ import { executeCalendar } from './calendar.ts';
 import { readOutlookCall } from './call.ts';
 import { missingScopes, scopesNotGrantedMessage } from './credential.ts';
 import { graph } from './graph.ts';
-import { mailboxRefOf } from './identifiers.ts';
+import { graphId, mailboxRefOf } from './identifiers.ts';
 import { CALENDAR_TOOLS, SERVICE_ID } from './identity.ts';
 import { executeMail } from './mail.ts';
 
@@ -157,7 +157,47 @@ export async function discoverOutlookResources(ctx: AccountContext): Promise<rea
     }
     throw err;
   }
-  return [mailboxResource(me ?? {})];
+  const calendars = await graph(ctx, 'GET', '/me/calendars', {
+    query: { $select: 'id,name,isDefaultCalendar', $top: String(MAX_CALENDARS) },
+    guard: isCalendarPage,
+  });
+  return [mailboxResource(me ?? {}), ...calendarResources(calendars?.value ?? [])];
+}
+
+/** Most calendars one discovery lists (one Graph page). */
+const MAX_CALENDARS = 100;
+
+interface CalendarPage {
+  readonly value: readonly unknown[];
+}
+
+const isCalendarPage: Guard<CalendarPage> = (x): x is CalendarPage =>
+  isRecord(x) && Array.isArray(x.value);
+
+/**
+ * The account's calendars as resources, sorted by the owner's rules as on Google Calendar:
+ * ref the Graph id, the calendar's name, level `calendar`; `metadata.default` marks the one
+ * a call naming `default` acts on. An entry with no usable id is left out.
+ */
+export function calendarResources(list: readonly unknown[]): Resource[] {
+  const out: Resource[] = [];
+  for (const item of list) {
+    if (!isRecord(item)) continue;
+    const id = graphId(item.id);
+    if (id === null) continue;
+    const name =
+      typeof item.name === 'string' && item.name.trim() !== ''
+        ? printable(item.name.trim().slice(0, 120))
+        : id;
+    out.push({
+      service: SERVICE_ID,
+      ref: id,
+      displayName: name,
+      level: 'calendar',
+      metadata: { default: item.isDefaultCalendar === true },
+    });
+  }
+  return out;
 }
 
 /** The mailbox resource of a `/me` answer; a `CredentialRefusal` when it names no address. */
@@ -172,6 +212,7 @@ export function mailboxResource(me: Me): Resource {
     service: SERVICE_ID,
     ref: mailboxRefOf(address.address),
     displayName: name === null ? address.address : `${name} <${address.address}>`,
+    level: 'mailbox',
     metadata: {
       account_email: address.address,
       internal_domains: CONSUMER_DOMAINS.has(address.domain) ? [] : [address.domain],

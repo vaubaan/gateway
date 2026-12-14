@@ -227,7 +227,7 @@ I"; never free/busy or anything revealing account data): they go to the built-in
 which a mission picks like any label, ticked by default.
 A plugin whose project holds environments with different stakes grants the environment, not the
 project, so each lands in its own label: Railway moves its grant from `project` to `environment`,
-like Mux, and declares an `environnement` field; its preset is `environnement` = `production` →
+like Mux, and declares an `environment` field; its preset is `environment` = `production` →
 prod, then `*` → dev (settled by the operator, 2026-12-13; a plugin change). Outlook adds
 `calendar`, already a declared level whose calls each name one calendar, to its grant and its
 discovery, so rules sort calendars as on Google Calendar (settled 2026-12-13; a plugin change).

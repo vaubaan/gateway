@@ -32,6 +32,7 @@
 
 import { labelsOfItem, UNLABELLED, type LabelDefinition } from '../../lib/labels/labels.ts';
 import {
+  catchingRule,
   IDENTIFIER_FIELD,
   labelOfResource,
   NAME_FIELD,
@@ -39,7 +40,13 @@ import {
 } from '../../lib/labels/sorting.ts';
 import { reachedResourcesByHolding, userLabelNames } from '../store/mission-reach.ts';
 
-import { cond, rulesMayMeet, rulesOfPattern, type DraftRule } from './rules-of-labels.ts';
+import {
+  cond,
+  rulesMayMeet,
+  rulesOfPattern,
+  withLaterForms,
+  type DraftRule,
+} from './rules-of-labels.ts';
 import { covers, missionRights, mostPermissive, type Rights } from './rights.ts';
 import { display, rightWords, ruleWords } from './words.ts';
 import { ACCOUNT_LABEL_NAME, OPEN_LABEL_NAME } from './types.ts';
@@ -319,6 +326,14 @@ export function planMigration(
         name: OPEN_LABEL_NAME,
         builtin: 'open',
       },
+    );
+    // What discovery turns the resources into next: Railway's environments, Outlook's calendars.
+    const mailbox = items.find((r) => r.staleSince === null);
+    const mailboxRule = mailbox === undefined ? -1 : catchingRule(draft, readerOf(mailbox));
+    draft.splice(
+      0,
+      draft.length,
+      ...withLaterForms(account.service, draft, mailboxRule === -1 ? null : mailboxRule),
     );
     const place = placeWith(draft);
     labels.push(...accountLabels);

@@ -21,6 +21,7 @@ import { describe, expect, test } from 'vitest';
 import { PluginRegistry, type Resource } from '@vaubaan/plugin-sdk';
 import { decideCall, policyFromMacroActions, type CallDecision } from '@vaubaan/plugin-sdk/testing';
 
+import { environmentResources } from '../../src/environments.ts';
 import { railwayPlugin } from '../../src/index.ts';
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
@@ -31,17 +32,19 @@ const SERVICE = '00000000-0000-4000-8000-00000000000a';
 const ENV_ID = '00000000-0000-4000-8000-0000000000e1';
 const OTHER_ENV_ID = '00000000-0000-4000-8000-0000000000e2';
 
-/** The Railway project of the mission : no service label, whatever its owner calls it. */
+/**
+ * The environment of the mission's Railway project, as the gateway passes it (ref
+ * `project:environment`) : no service label, whatever its owner calls it.
+ */
 function project(): Resource {
-  return {
-    service: 'railway',
-    ref: PROJECT,
-    displayName: 'api',
-    metadata: {
-      services: [{ id: SERVICE, name: 'api' }],
-      environments: [{ id: ENV_ID, name: 'main' }],
-    },
-  };
+  const [env] = environmentResources({
+    id: PROJECT,
+    name: 'api',
+    environments: [{ id: ENV_ID, name: 'main' }],
+    services: [{ id: SERVICE, name: 'api' }],
+  });
+  if (env === undefined) throw new Error('unreachable');
+  return env;
 }
 
 const catalog = new PluginRegistry([railwayPlugin]).catalogOf(railwayPlugin.id);
@@ -308,15 +311,12 @@ describe('railway risks — one id whatever the project is', () => {
 
 describe('railway environmentId — must belong to the resolved project', () => {
   const accepted = [...missionRisks('operator'), 'railway.agent-action'];
-  const other: Resource = {
-    service: 'railway',
-    ref: OTHER_PROJECT,
-    displayName: 'billing',
-    metadata: {
-      services: [{ id: SERVICE, name: 'api' }],
-      environments: [{ id: OTHER_ENV_ID, name: 'production' }],
-    },
-  };
+  const [other] = environmentResources({
+    id: OTHER_PROJECT,
+    name: 'billing',
+    environments: [{ id: OTHER_ENV_ID, name: 'production' }],
+    services: [{ id: SERVICE, name: 'api' }],
+  }) as [Resource];
   const foreignEnvironment = `classify-denied: environmentId: not an environment of railway project '${PROJECT}'.`;
 
   test('accept-deploy on an environment of a project outside the mission is refused', () => {
@@ -347,10 +347,12 @@ describe('railway environmentId — must belong to the resolved project', () => 
   });
 
   test('a call naming an environment is refused when the project has none discovered', () => {
+    // A resource naming its project, but no environment list stored for it.
     const undiscovered: Resource = {
       service: 'railway',
-      ref: PROJECT,
-      displayName: 'api',
+      ref: `${PROJECT}:${ENV_ID}`,
+      displayName: 'api/main',
+      metadata: { project: { id: PROJECT, name: 'api' }, services: [{ id: SERVICE, name: 'api' }] },
     };
     const unknown =
       /^classify-denied: environmentId: the environments of railway project '.*' are unknown/;
@@ -360,7 +362,13 @@ describe('railway environmentId — must belong to the resolved project', () => 
       ),
     ).toMatch(unknown);
     expect(
-      outcome(decide(...CALLS.redeploy, [{ ...undiscovered, metadata: {} }], accepted)),
+      outcome(
+        decide(
+          ...CALLS.redeploy,
+          [{ ...undiscovered, metadata: { ...undiscovered.metadata, environments: 'nope' } }],
+          accepted,
+        ),
+      ),
     ).toMatch(unknown);
     // Without an environmentId there is nothing to bind : project-wide reads still classify.
     expect(outcome(decide(...CALLS.listServices, [undiscovered], accepted))).toBe('allow');

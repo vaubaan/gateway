@@ -9,9 +9,10 @@
  * object whose `id` passes the Railway identifier grammar and whose `name` is
  * the name the call asked for. Exactly one such project, or nothing : a text
  * answer, or one that names several projects, gives `[]` and the project waits
- * for the discovery that follows the call. The resource is described as
- * discovery describes it : `metadata.environments` and `metadata.services` as
- * `{ id, name }` lists, empty when the answer does not carry them.
+ * for the discovery that follows the call. Its resources are described as
+ * discovery describes them : one per environment the answer carries
+ * (`environmentResources`), none when it carries none (the discovery that
+ * follows lists them).
  */
 
 import {
@@ -24,7 +25,8 @@ import {
 
 import { railwayId } from './classify.ts';
 import { nodesOf } from './graphql.ts';
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { environmentResources } from './environments.ts';
+import { TOOL } from './identity.ts';
 /** How deep the answer is searched for the project. */
 const MAX_DEPTH = 6;
 
@@ -33,7 +35,7 @@ interface Named {
   readonly name: string;
 }
 
-/** `ServicePlugin.createdResources` : the project `create-project` made, or `[]`. */
+/** `ServicePlugin.createdResources` : the environments of the project `create-project` made, or `[]`. */
 export function createdRailwayResources(
   tool: string,
   args: Readonly<Record<string, unknown>>,
@@ -57,17 +59,13 @@ export function createdRailwayResources(
   if (found.size !== 1) return [];
   const [[id, project] = []] = [...found.entries()];
   if (id === undefined || project === undefined) return [];
-  return [
-    {
-      service: SERVICE_ID,
-      ref: id,
-      displayName: wanted,
-      metadata: {
-        environments: namedList(project.environments),
-        services: namedList(project.services),
-      },
-    },
-  ];
+  // Its environments, placed by the account's rules at once, as discovery lists them.
+  return environmentResources({
+    id,
+    name: wanted,
+    environments: namedList(project.environments),
+    services: namedList(project.services),
+  });
 }
 
 /** A `{ id, name }` list from an array or a GraphQL connection (`{ edges: [{ node }] }`). */

@@ -20,6 +20,7 @@ import {
   classifyRailway,
   railwayPlugin,
 } from '../../src/index.ts';
+import { environmentResources } from '../../src/environments.ts';
 import { UNBOUND_ARGUMENTS } from '../../src/tools.ts';
 import upstreamTools from '../../src/upstream-tools.json' with { type: 'json' };
 
@@ -32,26 +33,23 @@ const ENV = '00000000-0000-4000-8000-0000000000e1';
 const OTHER_ENV = '00000000-0000-4000-8000-0000000000e2';
 const FOREIGN_ENV = '00000000-0000-4000-8000-0000000000ef';
 
-const project: Resource = {
-  service: 'railway',
-  ref: PROJECT,
-  env: 'staging',
-  displayName: 'api',
-  metadata: {
-    services: [{ id: SERVICE, name: 'api' }],
-    environments: [{ id: ENV, name: 'staging' }],
-  },
-};
-const other: Resource = {
-  service: 'railway',
-  ref: OTHER_PROJECT,
-  env: 'prod',
-  displayName: 'web',
-  metadata: {
-    services: [{ id: SERVICE, name: 'api' }],
-    environments: [{ id: OTHER_ENV, name: 'production' }],
-  },
-};
+// The gateway passes environment resources (ref `project:environment`); `classify` and
+// `execute` both read their projects back (`projectsOf`). Each project here has one environment.
+const [project] = environmentResources({
+  id: PROJECT,
+  name: 'api',
+  environments: [{ id: ENV, name: 'staging' }],
+  services: [{ id: SERVICE, name: 'api' }],
+}) as [Resource];
+const [other] = environmentResources({
+  id: OTHER_PROJECT,
+  name: 'web',
+  environments: [{ id: OTHER_ENV, name: 'production' }],
+  services: [{ id: SERVICE, name: 'api' }],
+}) as [Resource];
+
+/** The plugin's classifier, on the same environment resources `execute` is given. */
+const classify = railwayPlugin.classify;
 
 const execCtx = (
   fetch: typeof globalThis.fetch,
@@ -160,7 +158,7 @@ function isDenied(
   args: Record<string, unknown>,
   resources: readonly Resource[] = [project],
 ): boolean {
-  return 'denied' in classifyRailway(tool, args, resources);
+  return 'denied' in classify(tool, args, resources);
 }
 
 function slicesOf(
@@ -168,7 +166,7 @@ function slicesOf(
   args: Record<string, unknown>,
   resources: readonly Resource[] = [project],
 ): string[] {
-  const out = classifyRailway(tool, args, resources);
+  const out = classify(tool, args, resources);
   if ('denied' in out) throw new Error(`unexpected denial: ${out.denied}`);
   return out.slices.map(serializeSlice);
 }
@@ -257,7 +255,7 @@ describe('railway identifiers — variable names', () => {
   test('ordinary names are classified and sent unchanged', async () => {
     for (const name of ['API_KEY', 'NEXT_PUBLIC_URL', 'feature.flag-1']) {
       expect(slicesOf('railway__upsert-variable', { ...base, name, value: 'v' })).toEqual([
-        `railway.project[${PROJECT}].environment[staging].service[*].service-var[${name}].W`,
+        `railway.project[${PROJECT}].environment[${ENV}].service[*].service-var[${name}].W`,
       ]);
       const { payload } = await sent('railway__upsert-variable', { ...base, name, value: 'v' });
       expect(payload).toEqual({ projectId: PROJECT, environmentId: ENV, name, value: 'v' });
@@ -318,7 +316,7 @@ describe('railway identifiers — execute runs on the target the classifier reso
   test('with several projects, the project owning the environment is the one sent', async () => {
     const args = { environmentId: OTHER_ENV, serviceId: SERVICE };
     expect(slicesOf('railway__redeploy', args, [project, other])).toEqual([
-      `railway.project[${OTHER_PROJECT}].environment[prod].service[${SERVICE}].deployment.W`,
+      `railway.project[${OTHER_PROJECT}].environment[${OTHER_ENV}].service[${SERVICE}].deployment.W`,
     ]);
     const { payload } = await sent('railway__redeploy', args, [project, other]);
     expect(payload).toEqual({
@@ -331,7 +329,7 @@ describe('railway identifiers — execute runs on the target the classifier reso
   test('the ids sent are the ids classified (rewrapped tool)', async () => {
     const args = { ...base, serviceId: SERVICE, limit: 10 };
     expect(slicesOf('railway__get-logs', args)).toEqual([
-      `railway.project[${PROJECT}].environment[*].service[${SERVICE}].deployment[*].logs.R`,
+      `railway.project[${PROJECT}].environment[${ENV}].service[${SERVICE}].deployment[*].logs.R`,
     ]);
     const { url, payload } = await sent('railway__get-logs', args);
     expect(url).toBe(RAILWAY_MCP_URL);
@@ -370,7 +368,7 @@ describe('railway identifiers — execute runs on the target the classifier reso
       '%s refuses %s whatever its value, in classify',
       (tool, name, ok, instead) => {
         for (const value of VALUES) {
-          const out = classifyRailway(tool, { ...ok, [name]: value }, [project]);
+          const out = classify(tool, { ...ok, [name]: value }, [project]);
           const refusal = 'denied' in out ? out.denied : null;
           expect(refusal, String(value)).toBe(
             `${name}: not accepted by '${tool}' — it cannot be bound to the mission's project, so it is not sent. ${UNBOUND_ARGUMENTS[tool]![name]}`,
@@ -448,8 +446,13 @@ describe('railway identifiers — execute runs on the target the classifier reso
   });
 
   test('a project ref that is not a Railway id is never used, named or implied', async () => {
-    const odd: Resource = { ...project, ref: '../x' };
-    for (const args of [{}, { projectId: odd.ref }]) {
+    const [odd] = environmentResources({
+      id: '../x',
+      name: 'api',
+      environments: [{ id: ENV, name: 'staging' }],
+      services: [{ id: SERVICE, name: 'api' }],
+    }) as [Resource];
+    for (const args of [{}, { projectId: '../x' }]) {
       expect(isDenied('railway__list-services', args, [odd])).toBe(true);
       await expectRefusedWithoutCall('railway__list-services', args, [odd]);
     }
@@ -498,7 +501,7 @@ describe('railway arguments — a tool takes what its schema declares, nothing e
     // The camelCase / snake_case twin of an id names nothing.
     ['railway__redeploy', { ...base, serviceId: SERVICE, service_id: SERVICE }, 'service_id'],
   ])('%s %j is refused by classify and by execute, no request', async (tool, args, name) => {
-    expect(classifyRailway(tool, args, [project])).toEqual({ denied: refusal(tool, name) });
+    expect(classify(tool, args, [project])).toEqual({ denied: refusal(tool, name) });
     const fetch = mockFetch(upstream);
     const result = await railwayPlugin.execute(execCtx(fetch), tool, args);
     expect(result.isError).toBe(true);
@@ -541,7 +544,7 @@ describe('railway serviceId — bound to the project the mission holds (threat m
     '%s : a service of another project is refused by classify and by execute, no request',
     async (tool, args) => {
       const call = { ...args, serviceId: FOREIGN_SERVICE };
-      expect(classifyRailway(tool, call, [project])).toEqual({ denied: NOT_A_SERVICE });
+      expect(classify(tool, call, [project])).toEqual({ denied: NOT_A_SERVICE });
       const fetch = mockFetch(upstream);
       const result = await railwayPlugin.execute(execCtx(fetch), tool, call);
       expect(result.isError).toBe(true);
@@ -558,35 +561,49 @@ describe('railway serviceId — bound to the project the mission holds (threat m
   });
 
   test("a service of another project OF THE SAME MISSION is still not the named project's", async () => {
-    const otherWithService: Resource = {
-      ...other,
-      metadata: { ...other.metadata, services: [{ id: FOREIGN_SERVICE, name: 'web' }] },
-    };
+    const [otherWithService] = environmentResources({
+      id: OTHER_PROJECT,
+      name: 'web',
+      environments: [{ id: OTHER_ENV, name: 'production' }],
+      services: [{ id: FOREIGN_SERVICE, name: 'web' }],
+    }) as [Resource];
     const call = { ...base, serviceId: FOREIGN_SERVICE };
-    expect(classifyRailway('railway__redeploy', call, [project, otherWithService])).toEqual({
+    expect(classify('railway__redeploy', call, [project, otherWithService])).toEqual({
       denied: NOT_A_SERVICE,
     });
     await expectRefusedWithoutCall('railway__redeploy', call, [project, otherWithService]);
   });
 
   test('a project discovered before services were recorded names none : refused, with what to do', async () => {
-    const undiscovered: Resource = {
-      ...project,
+    // `classifyRailway` on a PROJECT view without `services`: its contract on the projects it reads.
+    const undiscoveredProject: Resource = {
+      service: 'railway',
+      ref: PROJECT,
+      displayName: 'api',
       metadata: { environments: [{ id: ENV, name: 'staging' }] },
     };
     const call = { ...base, serviceId: SERVICE };
-    const outcome = classifyRailway('railway__redeploy', call, [undiscovered]);
+    const outcome = classifyRailway('railway__redeploy', call, [undiscoveredProject]);
     expect(outcome).toEqual({
       denied: `serviceId: the services of railway project '${PROJECT}' are unknown ; ask the account owner to refresh the resources of the account.`,
     });
+    // An environment resource without `services`: refused by both all the same, nothing sent.
+    const { services: _services, ...noServices } = project.metadata ?? {};
+    const undiscovered: Resource = { ...project, metadata: noServices };
+    expect(isDenied('railway__redeploy', call, [undiscovered])).toBe(true);
     await expectRefusedWithoutCall('railway__redeploy', call, [undiscovered]);
     // A call that names no service is not concerned.
     expect(isDenied('railway__list-variables', { ...base }, [undiscovered])).toBe(false);
   });
 
   test('a project with no service at all refuses every serviceId', () => {
-    const empty: Resource = { ...project, metadata: { ...project.metadata, services: [] } };
-    expect(classifyRailway('railway__redeploy', { ...base, serviceId: SERVICE }, [empty])).toEqual({
+    const [empty] = environmentResources({
+      id: PROJECT,
+      name: 'api',
+      environments: [{ id: ENV, name: 'staging' }],
+      services: [],
+    }) as [Resource];
+    expect(classify('railway__redeploy', { ...base, serviceId: SERVICE }, [empty])).toEqual({
       denied: NOT_A_SERVICE,
     });
   });

@@ -309,10 +309,12 @@ relieves: a-mission-on-production-i-know-nothing-about
 acceptance:
 
 - A Railway account's resources are the environments of its projects, not the projects: a project with production and staging shows two resources.
-- The rule editor offers the `environnement` field beside the name, and `environnement` = `production` catches the production environment of every project.
-- The plugin's preset writes `environnement` = `production` → prod, then `*` → dev; its labels start closed.
+- The rule editor offers the `environment` field beside the name, and `environment` = `production` catches the production environment of every project.
+- The plugin's preset writes `environment` = `production` → prod, then `*` → dev; its labels start closed.
 - With prod on "demander d'abord" and dev on auto, a deploy to staging passes and a deploy to production in the same project waits for a validator.
-- An account connected when Railway granted projects lists its environments at its next discovery, in "no label", until an owner writes rules on them; the old project resources leave, with nothing kept for them.
+- An account connected when Railway granted projects lists its environments at its next discovery; the old project resources leave, with nothing kept for them.
+- A mission moved by the labels migration keeps every call it passed: each environment lands in the label its project was in (the migrated rules name `P` or `P:*`, `p` or `p/*`), whether the discovery comes before the migration or after it; putting production apart is then the owner's re-sort.
+- A call naming a project but no environment (its services, its deployments, `create-project`) names no environment and is decided on "account".
 
 ### Sort my Outlook calendars into labels
 
@@ -324,7 +326,9 @@ acceptance:
 - An Outlook account's resources are its mailbox and its calendars; each calendar is listed at connect and caught by the rules like a Google calendar.
 - A rule `Équipe*` → team on auto and the rest closed lets the agent create an event in "Équipe produit" and refuses one in "Perso".
 - Reading free/busy across calendars stays in "account", never in "open".
-- An account connected before calendars were resources lists them at its next discovery, in "no label", until an owner's rules catch them; its mailbox stays where it was.
+- An account connected before calendars were resources lists them at its next discovery; its mailbox stays where it was.
+- A mission moved by the labels migration keeps its calendar calls: the label the mailbox lands in also catches the account's calendars (`level calendar`), so a call on `default` passes on the default calendar after the discovery; the owner may split them out.
+- A call on `default` before any calendar is discovered names none and is decided on "account"; with calendars discovered, it is decided on the default calendar's label, and refused when the mission does not hold it.
 
 ## Let my agent work on my TikTok
 

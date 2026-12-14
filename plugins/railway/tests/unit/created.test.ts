@@ -22,7 +22,7 @@ const text = (payload: unknown) => ({
 });
 
 describe('railway createdResources', () => {
-  test('a JSON answer naming the project asked for gives it, described as discovery does', () => {
+  test('a JSON answer naming the project asked for gives its environments, described as discovery does', () => {
     const created = createdRailwayResources(
       TOOL,
       { name: 'shop' },
@@ -34,12 +34,19 @@ describe('railway createdResources', () => {
         },
       }),
     );
+    // One resource per environment: ref `project:environment`, name `project/environment`.
     expect(created).toEqual([
       {
         service: 'railway',
-        ref: ID,
-        displayName: 'shop',
-        metadata: { environments: [{ id: ENV, name: 'production' }], services: [] },
+        ref: `${ID}:${ENV}`,
+        displayName: 'shop/production',
+        level: 'environment',
+        metadata: {
+          project: { id: ID, name: 'shop' },
+          environment: 'production',
+          environments: [{ id: ENV, name: 'production' }],
+          services: [],
+        },
       },
     ]);
     expect(railwayPlugin.createdResources).toBe(createdRailwayResources);
@@ -58,11 +65,23 @@ describe('railway createdResources', () => {
     ).toEqual([
       {
         service: 'railway',
-        ref: ID,
-        displayName: 'shop',
-        metadata: { environments: [{ id: ENV, name: 'staging' }], services: [] },
+        ref: `${ID}:${ENV}`,
+        displayName: 'shop/staging',
+        level: 'environment',
+        metadata: {
+          project: { id: ID, name: 'shop' },
+          environment: 'staging',
+          environments: [{ id: ENV, name: 'staging' }],
+          services: [],
+        },
       },
     ]);
+  });
+
+  test('a project answered without environments gives nothing yet: discovery lists them', () => {
+    expect(createdRailwayResources(TOOL, { name: 'shop' }, text({ id: ID, name: 'shop' }))).toEqual(
+      [],
+    );
   });
 
   test('nothing from a text answer, another name, an id outside the grammar or two projects', () => {

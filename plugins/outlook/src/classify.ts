@@ -7,7 +7,8 @@
  *
  * Pure. The call is read once by `readOutlookCall`; this file places what it
  * read on the data model. `m` is the mailbox ref (`[*]` when the slice
- * grammar cannot carry it), `c` the calendar (`default` or an id).
+ * grammar cannot carry it), `c` the calendar's id: `default` is the one discovery
+ * marked default among the mission's calendars (refused when it holds none).
  *
  *   describe_zones        mailbox[m].R
  *   list_folders          mailbox[m].folder[*].R
@@ -47,7 +48,13 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import { readOutlookCall, type OutlookCall } from './call.ts';
-import { CALENDAR_TOOLS, SERVICE_ID, TOOL } from './identity.ts';
+import {
+  CALENDAR_ARGUMENT,
+  CALENDAR_TOOLS,
+  DEFAULT_CALENDAR,
+  SERVICE_ID,
+  TOOL,
+} from './identity.ts';
 
 const name = (value: string): SliceSegment => ({ kind: 'name', value });
 const ident = (value: string | null): SliceSegment =>
@@ -138,5 +145,31 @@ export function classifyOutlook(
 ): ClassifyOutcome {
   const read = readOutlookCall(tool, args, resources);
   if ('denied' in read) return read;
-  return { slices: slicesOf(read.call) };
+  const call = withDefaultCalendar(read.call, resources);
+  if ('denied' in call) return call;
+  return { slices: slicesOf(call) };
+}
+
+/**
+ * A call naming the `default` calendar names the calendar discovery marked default
+ * (`metadata.default`), so it is decided on that calendar's label. When the mission holds
+ * calendars of the account but not the default one, the call is refused: it never goes to
+ * "account" in its place. When it holds none, none is known yet (an account connected before
+ * calendars were resources, until its next discovery): the call names no calendar and is
+ * decided on "account", as before.
+ */
+function withDefaultCalendar(
+  call: OutlookCall,
+  resources: readonly Resource[],
+): OutlookCall | { readonly denied: string } {
+  if (call.calendar !== DEFAULT_CALENDAR) return call;
+  const calendars = resources.filter((r) => r.service === SERVICE_ID && r.level === 'calendar');
+  if (calendars.length === 0) return { ...call, calendar: null };
+  const own = calendars.find((r) => r.metadata?.default === true);
+  if (own === undefined) {
+    return {
+      denied: `${CALENDAR_ARGUMENT}: the default calendar is not in this mission; name a calendar id from ${TOOL.listCalendars}.`,
+    };
+  }
+  return { ...call, calendar: own.ref };
 }

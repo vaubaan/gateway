@@ -277,16 +277,27 @@ describe('writes', () => {
 });
 
 describe('discovery', () => {
-  test('one mailbox from /me: the address as ref, its domain internal', async () => {
+  test('the mailbox from /me, then each calendar: the address as ref, its domain internal', async () => {
     const fetch = mockFetch([
       {
         method: 'GET',
-        url: () => true,
+        url: (u) => new URL(u).pathname.endsWith('/me'),
         body: {
           id: 'u1',
           displayName: 'Alice Martin',
           mail: 'Alice@Contoso.example',
           userPrincipalName: 'alice@contoso.onmicrosoft.com',
+        },
+      },
+      {
+        method: 'GET',
+        url: (u) => new URL(u).pathname.endsWith('/me/calendars'),
+        body: {
+          value: [
+            { id: 'AAMkDefaultCal', name: 'Calendar', isDefaultCalendar: true },
+            { id: 'AAMkTeamCal', name: 'Équipe produit', isDefaultCalendar: false },
+            { id: 'not an id!', name: 'Broken' },
+          ],
         },
       },
     ]);
@@ -295,17 +306,36 @@ describe('discovery', () => {
       path: '/me',
       query: { $select: 'id,displayName,mail,userPrincipalName' },
     });
+    expect(requestOf(fetch.calls[1]!)).toMatchObject({
+      path: '/me/calendars',
+      query: { $select: 'id,name,isDefaultCalendar', $top: '100' },
+    });
     expect(resources).toEqual([
       {
         service: SERVICE_ID,
         ref: 'alice~contoso.example',
         displayName: 'Alice Martin <alice@contoso.example>',
+        level: 'mailbox',
         metadata: {
           account_email: 'alice@contoso.example',
           internal_domains: ['contoso.example'],
           allowlist_domains: [],
           allowlist_addresses: [],
         },
+      },
+      {
+        service: SERVICE_ID,
+        ref: 'AAMkDefaultCal',
+        displayName: 'Calendar',
+        level: 'calendar',
+        metadata: { default: true },
+      },
+      {
+        service: SERVICE_ID,
+        ref: 'AAMkTeamCal',
+        displayName: 'Équipe produit',
+        level: 'calendar',
+        metadata: { default: false },
       },
     ]);
   });

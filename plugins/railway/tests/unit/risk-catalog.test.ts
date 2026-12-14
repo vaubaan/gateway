@@ -19,6 +19,7 @@ import { indexCatalog, prepareCatalog, risksTouchedBy } from '@vaubaan/plugin-sd
 
 import { type Slice } from '@vaubaan/plugin-sdk';
 
+import { environmentResources } from '../../src/environments.ts';
 import { railwayPlugin } from '../../src/index.ts';
 
 const catalog = railwayPlugin.catalog;
@@ -231,15 +232,13 @@ describe('railway risk catalog — variable writes as classified', () => {
   const indexed = indexCatalog(catalog);
   const PROJECT = 'p-xyz';
   const ENV_ID = 'env-1';
-  const resources = [
-    {
-      service: 'railway',
-      ref: PROJECT,
-      displayName: 'api',
-      env: 'staging',
-      metadata: { environments: [{ id: ENV_ID, name: 'staging' }] },
-    },
-  ];
+  // The environment resource the gateway passes (`project:environment`).
+  const resources = environmentResources({
+    id: PROJECT,
+    name: 'api',
+    environments: [{ id: ENV_ID, name: 'staging' }],
+    services: [],
+  });
 
   function touchedBy(tool: string, extra: Record<string, unknown>): string[] {
     const args = { projectId: PROJECT, environmentId: ENV_ID, ...extra };

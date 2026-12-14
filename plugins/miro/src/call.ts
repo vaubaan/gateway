@@ -94,7 +94,7 @@ export function resolveBoard(
   }
   if (!boardsOf(resources).some((r) => r.ref === ref)) {
     return {
-      denied: `${BOARD_ARGUMENT}: board '${ref}' is not a board of this mission. A board this mission creates through the gateway is reached right after its creation; one created elsewhere must be added to the mission by its creator.`,
+      denied: `${BOARD_ARGUMENT}: board '${ref}' is not a board of this mission. A board lands where the account's rules place it, one this mission creates included, and the mission reaches it when it picks that label; ask for the label it is in otherwise.`,
     };
   }
   return { board: ref };

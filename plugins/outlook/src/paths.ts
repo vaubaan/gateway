@@ -2,8 +2,8 @@
  * What the `outlook` plugin declares on its paths (SDK 3.0, ADR
  * a-plugin-declares-levels-labels-and-rule-names-on-its-paths).
  *
- * A mission ticks mailboxes (calendars are not resources); the owner labels them by address
- * or by hand.
+ * A mission picks labels of the mailbox and of the calendars, each one a resource; the owner
+ * sorts them by name, address, level, or by hand.
  */
 import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 
@@ -13,9 +13,12 @@ export const outlookPaths: PathsDeclaration = {
     { entity: 'folder', word: { one: 'folder', other: 'folders' } },
     { entity: 'calendar', word: { one: 'calendar', other: 'calendars' } },
   ],
-  grant: ['mailbox'],
+  // The mailbox and each calendar, sorted by the owner's rules as on Google Calendar
+  // (settled 2026-12-13): the `level` field tells them apart.
+  grant: ['mailbox', 'calendar'],
   userLabels: [
     { level: 'mailbox', pattern: { on: 'name', example: '*@contoso.com' }, byHand: true },
+    { level: 'calendar', pattern: { on: 'name', example: 'Team*' }, byHand: true },
   ],
-  ruleCanName: ['mailbox'],
+  ruleCanName: ['mailbox', 'calendar'],
 };

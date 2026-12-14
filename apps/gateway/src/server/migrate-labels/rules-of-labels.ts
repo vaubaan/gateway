@@ -76,3 +76,49 @@ export function rulesMayMeet(a: DraftRule, b: DraftRule): boolean {
   if (pa.length === 0 || pb.length === 0) return true;
   return pa.some((ca) => pb.some((cb) => ca.field !== cb.field || globsMayMeet(ca.glob, cb.glob)));
 }
+
+/** A Railway condition's environment form: its identifier or its name, else none. */
+function railwayLaterGlob(c: RuleCondition): string | null {
+  if (c.field === 'identifier') return `${c.glob}:*`;
+  if (c.field === 'name') return `${c.glob}/*`;
+  return null;
+}
+
+/**
+ * The rules of an account, catching too what its resources become at the plugin's next
+ * discovery (Lot 7, settled 2026-12-14: lose a little security, never break). A Railway
+ * project becomes its environments (ref `project:environment`, name `project/environment`):
+ * each condition naming a project gains that form, joined by OR — in the same rule when it
+ * is an OR, in a rule of the same label right after it otherwise. An Outlook mailbox gains its
+ * calendars (level `calendar`): the label the mailbox lands in catches them too, in the same
+ * way. What the resources are today lands where it landed: the later forms match none of them.
+ */
+export function withLaterForms(
+  service: string,
+  draft: readonly DraftRule[],
+  mailboxRule: number | null,
+): DraftRule[] {
+  if (service === 'railway') {
+    return draft.flatMap((rule) => {
+      const later = (c: RuleCondition) => {
+        const glob = railwayLaterGlob(c);
+        return glob === null ? c : { ...c, glob };
+      };
+      if (!rule.conditions.some((c) => railwayLaterGlob(c) !== null)) return [rule];
+      if (rule.operator === 'or') {
+        const added = rule.conditions.filter((c) => railwayLaterGlob(c) !== null);
+        return [{ ...rule, conditions: [...rule.conditions, ...added.map(later)] }];
+      }
+      return [rule, { ...rule, conditions: rule.conditions.map(later) }];
+    });
+  }
+  if (service === 'outlook' && mailboxRule !== null) {
+    const calendars = cond('level', 'calendar');
+    return draft.flatMap((rule, i) => {
+      if (i !== mailboxRule || rule.labelId === null) return [rule];
+      if (rule.operator === 'or') return [{ ...rule, conditions: [...rule.conditions, calendars] }];
+      return [rule, { ...rule, operator: 'or' as const, conditions: [calendars] }];
+    });
+  }
+  return [...draft];
+}

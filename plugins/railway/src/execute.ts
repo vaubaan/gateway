@@ -65,6 +65,7 @@ import {
   undeclaredArgument,
 } from './classify.ts';
 import { CUSTOM_TOOL_NAMES } from './custom-tools.ts';
+import { environmentResources, projectsOf } from './environments.ts';
 import { explainMcpRefusal, railwayBearerOf } from './credential.ts';
 import { askRailwayGraphql, nodesOf, railwayGraphql, type GraphqlRequest } from './graphql.ts';
 import { SERVICE_ID, RAILWAY_MCP_SERVER, TOOL } from './identity.ts';
@@ -229,11 +230,13 @@ export async function executeRailway(
   return declining(async () => {
     if (!DECLARED_TOOLS.has(tool)) return refusalResult(`unknown tool '${tool}'`);
     const token = railwayBearerOf(ctx.credential);
-    const effective = pinTarget(tool, args, ctx.resources);
+    // The gateway passes environments; the target is resolved on their projects.
+    const projects = projectsOf(ctx.resources);
+    const effective = pinTarget(tool, args, projects);
     // Declined here, before any request : a result the agent reads, not an upstream failure.
     if ('refused' in effective) return refusalResult(effective.refused);
     // Answered from the mission, never forwarded : Railway's answer lists every project the token sees.
-    if (tool === TOOL.listProjects) return jsonResult(missionProjects(ctx.resources));
+    if (tool === TOOL.listProjects) return jsonResult(missionProjects(projects));
     if (CUSTOM_TOOL_NAMES.has(tool)) {
       return jsonResult(await executeVariableTool(ctx, token, tool, effective.args));
     }
@@ -265,10 +268,10 @@ async function callMcpTool(
 }
 
 /**
- * Resources reachable with this credential : one `Resource` per Railway
- * project, its environments (`{ id, name }`) in `metadata.environments` so
- * the owner can label the project and the classifier can resolve
- * `environmentId` back to a project.
+ * Resources reachable with this credential : one `Resource` per environment
+ * of each Railway project (`environmentResources`), so the owner's rules sort
+ * production apart; each carries its project, every environment and service of
+ * it, so the classifier resolves `environmentId` back to its project.
  */
 export async function discoverRailwayResources(ctx: AccountContext): Promise<readonly Resource[]> {
   const token = railwayBearerOf(ctx.credential);
@@ -314,16 +317,16 @@ async function listProjects(
           `Railway GraphQL ${query.operation}: project id ${JSON.stringify(node.id)} is not a Railway identifier`,
         );
       }
-      out.push({
-        service: SERVICE_ID,
-        ref: node.id,
-        displayName: node.name,
-        metadata: {
+      // One resource per environment: what an owner's rules sort (`environments.ts`).
+      out.push(
+        ...environmentResources({
+          id: node.id,
+          name: node.name,
           environments: namedNodesOf(node.environments),
           // What a `serviceId` is bound to (`readService`) : always a list, empty included.
           services: namedNodesOf(node.services),
-        },
-      });
+        }),
+      );
     }
     const pageInfo = data.projects.pageInfo;
     if (!pageInfo?.hasNextPage || !pageInfo.endCursor) break;
@@ -464,7 +467,6 @@ export const LIST_PROJECTS_NOTE =
 export interface MissionProject {
   readonly id: string;
   readonly name: string;
-  readonly label: string | null;
   readonly environments: readonly RailwayEnvironmentRef[];
   readonly services: readonly RailwayServiceRef[];
 }
@@ -485,7 +487,6 @@ export function missionProjects(resources: readonly Resource[]): {
     .map((r) => ({
       id: r.ref,
       name: r.displayName,
-      label: r.env ?? null,
       environments: environmentsOf(r),
       services: servicesOf(r) ?? [],
     }));

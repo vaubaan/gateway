@@ -210,7 +210,9 @@ describe('railway token — discovery', () => {
       }),
     ]);
     const resources = await railwayPlugin.discoverResources(ctx(fetch));
-    expect(resources.map((r) => r.ref)).toEqual([PERSONAL, TEAM]);
+    // One resource per environment of each project: ref `project:environment`.
+    expect(resources.map((r) => r.ref)).toEqual([`${PERSONAL}:${ENV}`, `${TEAM}:${ENV}`]);
+    expect(resources.map((r) => r.displayName)).toEqual(['mine/production', 'team/production']);
     const perWorkspace = fetch.calls.find((c) => queryOf(c).includes('vaubaanWorkspaceProjects'));
     expect((perWorkspace?.json as { variables: { workspaceId: string } }).variables).toMatchObject({
       workspaceId: 'ws-1',
@@ -220,7 +222,7 @@ describe('railway token — discovery', () => {
   test('a workspace token: its projects, and the refused me ends the list', async () => {
     const fetch = mockFetch([graphqlRoute(WORKSPACE_TOKEN_API)]);
     const resources = await railwayPlugin.discoverResources(ctx(fetch));
-    expect(resources.map((r) => r.ref)).toEqual([TEAM]);
+    expect(resources.map((r) => r.ref)).toEqual([`${TEAM}:${ENV}`]);
     for (const call of fetch.calls) expect(call.headers.authorization).toBe(`Bearer ${TOKEN}`);
   });
 });

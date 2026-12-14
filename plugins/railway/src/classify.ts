@@ -24,10 +24,12 @@
  *     project with no discovered environment — is denied. `accept-deploy`
  *     has nothing but `environmentId` to designate its target, so the
  *     argument is mandatory there.
- *   - The `environment[...]` segment carries the project's service label
- *     (`Resource.env`). Railway declares none, so it is a wildcard : no risk
- *     is qualified, and the owner's labels on a project (`prod`, `staging`…)
- *     are what a mission holds, each with its own trust levels.
+ *   - The `environment[...]` segment carries the environment the call names
+ *     (`environmentId`), so the call names that environment's resource
+ *     (`project:environment`, the grant level) and is decided on its label. A
+ *     call naming no environment is a wildcard there : it names no resource and
+ *     is decided on "account". Railway has no service label : no risk is
+ *     qualified.
  *   - Every identifier has one grammar, which `execute` uses too : a Railway
  *     id (`projectId`, `environmentId`, `serviceId`) is a `railwayId`, a
  *     variable name a `variableName` ; a malformed one is denied, never
@@ -240,13 +242,7 @@ export function classifyRailway(
 
   const service: SliceSegment =
     target.serviceId === null ? wildOne() : { kind: 'ident', value: target.serviceId };
-  return classifyProjectScoped(
-    kind,
-    target.project.ref,
-    target.project.env ?? null,
-    service,
-    write,
-  );
+  return classifyProjectScoped(kind, target.project.ref, target.environmentId, service, write);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -527,9 +523,7 @@ function classifyProjectScoped(
   switch (kind) {
     case 'read-runtime-services':
       return {
-        slices: [
-          slice([...project, name('environment'), wildOne(), name('service'), wildOne()], 'R'),
-        ],
+        slices: [slice([...project, name('environment'), envSeg, name('service'), wildOne()], 'R')],
       };
 
     case 'read-runtime-deployments':
@@ -539,7 +533,7 @@ function classifyProjectScoped(
             [
               ...project,
               name('environment'),
-              wildOne(),
+              envSeg,
               name('service'),
               wildOne(),
               name('deployment'),
@@ -557,7 +551,7 @@ function classifyProjectScoped(
             [
               ...project,
               name('environment'),
-              wildOne(),
+              envSeg,
               name('service'),
               service,
               name('deployment'),
@@ -576,7 +570,7 @@ function classifyProjectScoped(
             [
               ...project,
               name('environment'),
-              wildOne(),
+              envSeg,
               name('service'),
               service,
               name('deployment'),

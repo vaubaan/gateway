@@ -13,8 +13,8 @@ last_reviewed: 2026-11-27
 tools on Microsoft Graph v1.0 (`https://graph.microsoft.com/v1.0`), called with an access token from
 the OAuth broker's `microsoft` provider
 ([outlook-through-the-oauth-broker-microsoft-provider](../../decisions/outlook-through-the-oauth-broker-microsoft-provider.md),
-[broker contract](../oauth-broker-contract.md)). One resource per account, the account's
-mailbox; no service label. Mail keeps the zoning model Gmail had before its correspondent
+[broker contract](../oauth-broker-contract.md)). Its resources are the account's mailbox and each of
+its calendars (level `mailbox` or `calendar`, Lot 7); no service label. Mail keeps the zoning model Gmail had before its correspondent
 labels, the calendar Google Calendar's. Rules common to every plugin:
 [services README](README.md).
 
@@ -34,14 +34,19 @@ labels, the calendar Google Calendar's. Rules common to every plugin:
 | `calendar` | `calendar[default\|<id>]` | `event` → `delete`, `response`, `notify`; marker `guests`                                               |
 | `calendar` | `free-busy`               | —                                                                                                       |
 
-Every mail slice names the mission resource. Calendars are not resources: one account usually has
-one, shared calendars are reached by id; the calendar slice binds the calendar, and the mission's
-single mailbox binds the account. No sensitive-label marker in this version (Outlook categories
+Every mail slice names the mission resource. Each calendar is a resource (`/me/calendars` at
+discovery, ref its Graph id, `metadata.default` on the default one), sorted by the owner's rules
+as on Google Calendar: a calendar slice names it, and the call is decided on its label. `default`
+names the calendar discovery marked default among the mission's resources; the mission holding
+calendars but not the default one is refused; holding none (nothing discovered yet, an account
+connected before calendars were resources), the call names no calendar (`calendar[*]`) and is
+decided on "account", as before. A calendar call still reads the zones from the mission's mailbox:
+a mission picking a calendar's label without the mailbox's is refused (`no Outlook mailbox`). No sensitive-label marker in this version (Outlook categories
 could play that part later).
 
 ## 2. Tool → slice mapping
 
-`m` the mailbox ref, `c` `default` or a calendar id; `z` a zone.
+`m` the mailbox ref, `c` a calendar id (`default` resolved, `*` when unknown); `z` a zone.
 
 | Tool                                 | Slices                                                                                      |
 | ------------------------------------ | ------------------------------------------------------------------------------------------- |

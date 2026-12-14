@@ -9,7 +9,8 @@
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { environmentResources } from './environments.ts';
+import { TOOL } from './identity.ts';
 
 export const EXAMPLE_PROJECT_STAGING = '00000000-0000-4000-8000-000000000001';
 export const EXAMPLE_PROJECT_PROD = '00000000-0000-4000-8000-000000000002';
@@ -17,29 +18,21 @@ export const EXAMPLE_SERVICE = '00000000-0000-4000-8000-00000000000a';
 export const EXAMPLE_ENV_STAGING = '00000000-0000-4000-8000-0000000000e1';
 export const EXAMPLE_ENV_PROD = '00000000-0000-4000-8000-0000000000e2';
 
-/** A staging project, with the service and environment discovery stored. */
-export const EXAMPLE_STAGING: Resource = {
-  service: SERVICE_ID,
-  ref: EXAMPLE_PROJECT_STAGING,
-  env: 'staging',
-  displayName: 'api (staging)',
-  metadata: {
-    services: [{ id: EXAMPLE_SERVICE, name: 'api' }],
-    environments: [{ id: EXAMPLE_ENV_STAGING, name: 'staging' }],
-  },
-};
+/** The staging environment of a project, as discovery lists it (`environmentResources`). */
+export const [EXAMPLE_STAGING] = environmentResources({
+  id: EXAMPLE_PROJECT_STAGING,
+  name: 'api-staging',
+  environments: [{ id: EXAMPLE_ENV_STAGING, name: 'staging' }],
+  services: [{ id: EXAMPLE_SERVICE, name: 'api' }],
+}) as [Resource];
 
-/** The prod project of the same service. */
-export const EXAMPLE_PROD: Resource = {
-  service: SERVICE_ID,
-  ref: EXAMPLE_PROJECT_PROD,
-  env: 'prod',
-  displayName: 'api (prod)',
-  metadata: {
-    services: [{ id: EXAMPLE_SERVICE, name: 'api' }],
-    environments: [{ id: EXAMPLE_ENV_PROD, name: 'production' }],
-  },
-};
+/** The production environment of another project of the same service. */
+export const [EXAMPLE_PROD] = environmentResources({
+  id: EXAMPLE_PROJECT_PROD,
+  name: 'api',
+  environments: [{ id: EXAMPLE_ENV_PROD, name: 'production' }],
+  services: [{ id: EXAMPLE_SERVICE, name: 'api' }],
+}) as [Resource];
 
 const both = [EXAMPLE_STAGING, EXAMPLE_PROD];
 const onStaging = { projectId: EXAMPLE_PROJECT_STAGING, environmentId: EXAMPLE_ENV_STAGING };

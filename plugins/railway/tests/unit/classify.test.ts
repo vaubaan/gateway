@@ -42,12 +42,14 @@ const DISCOVERED = {
   services: [{ id: SERVICE, name: 'api' }],
 };
 
+// `classifyRailway` reads PROJECT views (what `projectsOf` gives back from the environment
+// resources the gateway passes): these fixtures are projects, ref = the project id. The
+// plugin's `classify`, on environment resources, is covered in `plugin.test.ts`.
 function stagingResource(): Resource {
   return {
     service: 'railway',
     ref: PROJECT,
     displayName: 'railway-staging',
-    env: 'staging',
     metadata: DISCOVERED,
   };
 }
@@ -57,7 +59,6 @@ function prodResource(): Resource {
     service: 'railway',
     ref: PROJECT,
     displayName: 'railway-prod',
-    env: 'prod',
     metadata: DISCOVERED,
   };
 }
@@ -100,10 +101,11 @@ describe('classifyRailway — project-scoped reads', () => {
     );
     expect(slices).toHaveLength(1);
     expect(slices[0]!.action).toBe('R');
-    // project[<id>] then environment[*] then service[*] — env is wild for
-    // *read* surface that spans environments.
+    // project[<id>] then environment[*] then service[*] — no environmentId named,
+    // so the environment is a wildcard : the call names no environment resource.
     const text = serializeSlice(slices[0]!);
     expect(text).toContain(`project[${PROJECT}]`);
+    expect(text).toContain('environment[*]');
     expect(text).toContain('service');
   });
 
@@ -121,7 +123,7 @@ describe('classifyRailway — project-scoped reads', () => {
     expect(text).toContain(`service[${SERVICE}]`);
   });
 
-  test('list-variables : env label of the resource stamped in slice', () => {
+  test('list-variables : the environment the call names stamped in slice', () => {
     const slices = ok(
       classifyRailway('railway__list-variables', { projectId: PROJECT, environmentId: ENV_ID }, [
         prodResource(),
@@ -129,7 +131,8 @@ describe('classifyRailway — project-scoped reads', () => {
     );
     expect(slices).toHaveLength(1);
     const text = serializeSlice(slices[0]!);
-    expect(text).toContain('environment[prod]'); // Vaubaan slug, not Railway native.
+    // The environmentId named, so the engine sees the resource `project:environment`.
+    expect(text).toContain(`project[${PROJECT}].environment[${ENV_ID}]`);
     expect(text).toMatch(/service-var\[\*\]\.R$/);
   });
 });
@@ -137,7 +140,7 @@ describe('classifyRailway — project-scoped reads', () => {
 // ─── Deploys ───────────────────────────────────────────────────────────────
 
 describe('classifyRailway — deploys', () => {
-  test('redeploy : deployment.W qualified by env=staging', () => {
+  test('redeploy : deployment.W qualified by the environment named', () => {
     const slices = ok(
       classifyRailway(
         'railway__redeploy',
@@ -148,7 +151,7 @@ describe('classifyRailway — deploys', () => {
     expect(slices).toHaveLength(1);
     expect(slices[0]!.action).toBe('W');
     const text = serializeSlice(slices[0]!);
-    expect(text).toContain('environment[staging]');
+    expect(text).toContain(`environment[${ENV_ID}]`);
     expect(text).toContain(`service[${SERVICE}]`);
     expect(text).toMatch(/deployment\.W$/);
   });
@@ -161,7 +164,7 @@ describe('classifyRailway — deploys', () => {
     );
     expect(slices).toHaveLength(1);
     const text = serializeSlice(slices[0]!);
-    expect(text).toContain('environment[prod]');
+    expect(text).toContain(`environment[${ENV_ID}]`);
     expect(text).toContain('service[*]');
   });
 });
@@ -184,8 +187,8 @@ describe('classifyRailway — upsert-variables (replace branching)', () => {
       ),
     );
     expect(slices.map(serializeSlice)).toEqual([
-      `railway.project[${PROJECT}].environment[staging].service[${SERVICE}].service-var[*].W`,
-      `railway.project[${PROJECT}].environment[staging].service[${SERVICE}].service-var-replace.W`,
+      `railway.project[${PROJECT}].environment[${ENV_ID}].service[${SERVICE}].service-var[*].W`,
+      `railway.project[${PROJECT}].environment[${ENV_ID}].service[${SERVICE}].service-var-replace.W`,
     ]);
   });
 
@@ -239,8 +242,8 @@ describe('classifyRailway — upsert-variables (replace branching)', () => {
     );
     // Empty bulk → pessimistic : wildcard leaf and the replace marker.
     expect(slices.map(serializeSlice)).toEqual([
-      `railway.project[${PROJECT}].environment[staging].service[*].service-var[*].W`,
-      `railway.project[${PROJECT}].environment[staging].service[*].service-var-replace.W`,
+      `railway.project[${PROJECT}].environment[${ENV_ID}].service[*].service-var[*].W`,
+      `railway.project[${PROJECT}].environment[${ENV_ID}].service[*].service-var-replace.W`,
     ]);
   });
 
@@ -340,24 +343,24 @@ describe('classifyRailway — railway-agent (meta-tool, pessimistic)', () => {
     // for deploy-{staging,prod}.
     const text2 = serializeSlice(slices[1]!);
     expect(text2).toContain(`project[${PROJECT}]`);
-    expect(text2).toContain('environment[staging]');
+    expect(text2).toContain(`environment[${ENV_ID}]`);
     expect(text2).toMatch(/deployment\.W$/);
 
     // Slice 3 : project[X].environment[Y].service[*].service-var[*].W —
     // catch-all for upsert-variable.
     const text3 = serializeSlice(slices[2]!);
     expect(text3).toContain(`project[${PROJECT}]`);
-    expect(text3).toContain('environment[staging]');
+    expect(text3).toContain(`environment[${ENV_ID}]`);
     expect(text3).toMatch(/service-var\[\*\]\.W$/);
 
     // Slice 4 : project[X].environment[Y].service[*].service-var-replace.W —
     // the agent may replace every variable : bulk-variables-replace.
     expect(serializeSlice(slices[3]!)).toBe(
-      `railway.project[${PROJECT}].environment[staging].service[*].service-var-replace.W`,
+      `railway.project[${PROJECT}].environment[${ENV_ID}].service[*].service-var-replace.W`,
     );
   });
 
-  test('railway-agent on a prod resource stamps env=prod in the catch-all slices', () => {
+  test('railway-agent stamps the environment named in the catch-all slices', () => {
     const slices = ok(
       classifyRailway(
         'railway__railway-agent',
@@ -367,7 +370,19 @@ describe('classifyRailway — railway-agent (meta-tool, pessimistic)', () => {
     );
     expect(slices).toHaveLength(4);
     for (const projectScoped of slices.slice(1)) {
-      expect(serializeSlice(projectScoped)).toContain('environment[prod]');
+      expect(serializeSlice(projectScoped)).toContain(`environment[${ENV_ID}]`);
+    }
+  });
+
+  test('railway-agent naming no environment leaves the environment a wildcard', () => {
+    const slices = ok(
+      classifyRailway('railway__railway-agent', { projectId: PROJECT, message: 'fix the deploy' }, [
+        prodResource(),
+      ]),
+    );
+    expect(slices).toHaveLength(4);
+    for (const projectScoped of slices.slice(1)) {
+      expect(serializeSlice(projectScoped)).toContain(`project[${PROJECT}].environment[*]`);
     }
   });
 });
