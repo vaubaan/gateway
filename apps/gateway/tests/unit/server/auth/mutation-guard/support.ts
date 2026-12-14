@@ -290,6 +290,20 @@ export const MUTATIONS: Readonly<Record<string, Mutation>> = {
       rig.seeded.github.account.id,
     ),
   ),
+  'accounts.handlers.putValidators': json('user', 200, (rig, headers) =>
+    rig.root.accounts.handlers.putValidators(
+      post(`/api/accounts/${rig.seeded.github.account.id}/validators`, headers, {
+        all_owners: true,
+      }),
+      rig.seeded.github.account.id,
+    ),
+  ),
+  'accounts.handlers.postValidatorsForm': form('user', 303, (rig, headers) =>
+    rig.root.accounts.handlers.postValidatorsForm(
+      post(`/accounts/${rig.seeded.github.account.id}/validators`, headers, { all_owners: '1' }),
+      rig.seeded.github.account.id,
+    ),
+  ),
   'accounts.handlers.transfer': form('user', 303, (rig, headers) =>
     rig.root.accounts.handlers.transfer(
       post(`/accounts/${rig.seeded.github.account.id}/transfer`, headers, {

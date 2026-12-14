@@ -315,6 +315,7 @@ export async function wireModules(
     itemsAtStartTimeoutMs: deps.itemsAtStartTimeoutMs,
     reach: authority.service,
     groupNames,
+    validators: authority.validators,
   });
   // The accounts refresh themselves, hourly and when a page shows one stale; stopped
   // before the store closes (the refreshes in progress finish).

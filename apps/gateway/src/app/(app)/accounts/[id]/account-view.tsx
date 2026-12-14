@@ -85,6 +85,7 @@ import { MissionsSection, type HeldWords } from './account-missions';
 import { AccountTitle } from './account-title';
 import { AccountNotRunning } from './not-served';
 import { AccountSettingsSection, RenameForm } from './account-edit-forms';
+import { ValidatorsSection, type ValidatorsChoice } from './validators-section';
 import styles from '../accounts.styles';
 import { MS_PER_DAY } from '@vaubaan/shared/time';
 
@@ -127,6 +128,22 @@ export interface AccountData {
    * (`AutoRefresh`) and reads "Refreshing…" meanwhile.
    */
   readonly stale: boolean;
+  /** Who answers its requests (spec §3.6), among its owners by name. */
+  readonly validators: ValidatorsChoice;
+}
+
+/** The account's owners by name, and who of them answers its requests (the page is an owner's). */
+async function validatorsChoice(root: GatewayRoot, accountId: string): Promise<ValidatorsChoice> {
+  const account = await root.store.accounts.getById(accountId);
+  if (!account) return { owners: [], validators: [], named: false };
+  const view = await root.authority.validators.viewOf(account);
+  const owners = await Promise.all(
+    view.owners.map(async (id) => {
+      const user = await root.store.users.getById(id);
+      return { id, name: user?.displayName ?? user?.email ?? id };
+    }),
+  );
+  return { owners, validators: view.validators, named: view.named };
 }
 
 /** Everything the page shows. Throws the services' "not found" for anyone but an owner. */
@@ -136,7 +153,7 @@ export async function loadAccount(
   accountId: string,
 ): Promise<AccountData> {
   const detail = await root.accounts.service.get(actor, accountId);
-  const [context, holders, missions, validation, labels] = await Promise.all([
+  const [context, holders, missions, validation, labels, validators] = await Promise.all([
     root.shares.service.contextFor(actor, accountId),
     root.shares.service.holders(actor, accountId),
     root.missions.service.onAccount(actor.user, accountId),
@@ -144,6 +161,7 @@ export async function loadAccount(
     root.accounts.service.labels.declarationOf(detail.account.service)
       ? root.accounts.service.labels.overview(actor, accountId)
       : null,
+    validatorsChoice(root, accountId),
   ]);
   const selfRefs = new Set(
     root.config.selfResources
@@ -170,6 +188,7 @@ export async function loadAccount(
       tools: permission.tools.map((tool) => toolTitleOf(root.registry, tool) ?? tool),
     })),
     stale: root.accounts.refresher.staleAmong([detail.account]).length > 0,
+    validators,
   };
 }
 
@@ -619,6 +638,8 @@ export function AccountView({
           testId="access-table"
         />
       </Section>
+
+      {!revoked && <ValidatorsSection action={`${base}/validators`} choice={data.validators} />}
 
       {!revoked && detail.settings.length > 0 && (
         <AccountSettingsSection action={`${base}/settings`} settings={detail.settings} />

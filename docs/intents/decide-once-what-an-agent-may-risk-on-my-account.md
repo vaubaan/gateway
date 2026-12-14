@@ -87,8 +87,9 @@ acceptance:
 
 ## Choose who answers the requests on my account
 
-status: proposed
+status: implemented
 requires: account, owner, request
+anchors: apps/gateway/src/server/authority/validators.ts, apps/gateway/src/server/requests/request-reads.ts, apps/gateway/src/server/accounts/validator-handlers.ts, apps/gateway/src/app/(app)/accounts/[id]/validators-section.tsx, apps/gateway/tests/integration/authority/validators.test.ts, apps/gateway/tests/integration/accounts/validators-route.test.ts, apps/gateway/tests/integration/requests/approval-access.test.ts
 relieves: stuck-when-the-creator-is-away
 acceptance:
 

@@ -26,7 +26,9 @@ import { AccountRefresher, type RefreshTimers } from './account-refresh';
 import { ItemsAtStart } from './items-at-start';
 import { UnlabelledAtStart } from './unlabelled-at-start';
 import { createAccountHandlers, type AccountHandlers } from './handlers';
+import type { AccountValidators } from '../authority';
 import { createLabelHandlers, type LabelHandlers } from './label-handlers';
+import { createValidatorHandlers, type ValidatorHandlers } from './validator-handlers';
 import { OAuth2Clients } from './oauth2-clients';
 import { productionAttestationKit } from './attestation-kit';
 import { OAuthBrokers } from './oauth-broker';
@@ -70,6 +72,8 @@ export interface AccountsModuleDeps {
   readonly reach?: Pick<AuthorityService, 'accountsOf'>;
   /** How an owner group is named to a person (`root.groupNames`). */
   readonly groupNames: Pick<GroupNames, 'text'>;
+  /** Who answers each account's requests (spec §3.6): the owners name them. */
+  readonly validators: Pick<AccountValidators, 'setValidators'>;
 }
 
 export interface AccountsModule {
@@ -77,8 +81,11 @@ export interface AccountsModule {
   /** Decrypted credentials and their refresh — the hook the execution door calls. */
   readonly credentials: CredentialBroker;
   readonly notices: NoticeStore;
-  /** The form handlers of `handlers.ts`, and the JSON ones of labels and rules (`label-handlers.ts`). */
-  readonly handlers: AccountHandlers & LabelHandlers;
+  /**
+   * The form handlers of `handlers.ts`, the JSON ones of labels and rules
+   * (`label-handlers.ts`), and who answers the requests (`validator-handlers.ts`).
+   */
+  readonly handlers: AccountHandlers & LabelHandlers & ValidatorHandlers;
   /**
    * Runs an account's discovery after a call that created one of its
    * resources (ADR created-resources-join-the-mission): the execution door's
@@ -225,7 +232,14 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     accounts: service,
     logger,
   });
-  const handlers = { ...formHandlers, ...labelHandlers };
+  const validatorHandlers = createValidatorHandlers({
+    publicUrl: deps.config.publicUrl,
+    authenticator: deps.authenticator,
+    notices,
+    accounts: deps.store.accounts,
+    validators: deps.validators,
+  });
+  const handlers = { ...formHandlers, ...labelHandlers, ...validatorHandlers };
   const discoveryAfterCall = new DiscoveryAfterCall({
     registry: deps.registry,
     service,

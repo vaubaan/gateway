@@ -16,6 +16,9 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   it, the members of the group that owns it, everyone it is shared with. The first yes or no
   settles the request. The owners may name some of them; an owner left out reads one sentence
   on the request page, and who answered once someone did. Each naming is in the audit.
+- **"Who answers requests" on the account page**, and `PUT /api/accounts/<id>/validators`
+  (`{ "user_ids": [...] }` or `{ "all_owners": true }`): an owner ticks the owners who answer the
+  account's requests, or gives them back to every owner.
 - **The `vaubaan` plugin's tools speak labels.** `vaubaan__preview_policy` is now
   `vaubaan__preview_mission`. A draft is a name, an end and accounts each with the labels it
   picks (`labels` left out: every label of the account); `trust_levels`, `policy`,

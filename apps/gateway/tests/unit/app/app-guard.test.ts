@@ -93,6 +93,8 @@ const AUTHENTICATING_HANDLERS: readonly string[] = [
   'accounts.handlers.setDefaultEnv',
   'accounts.handlers.setSettings',
   'accounts.handlers.rename',
+  // Who answers the account's requests (`validator-handlers.ts`): `guardMutation` first.
+  'accounts.handlers.postValidatorsForm',
   // `transfer` (accounts) and the share acts (`src/server/shares/handlers.ts`): `guardMutation`
   // first, like the others.
   'accounts.handlers.transfer',
