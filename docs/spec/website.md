@@ -168,7 +168,9 @@ section opens with a numbered kicker ("3 · The map"), in order:
    service, or that the service has none; the levels where a person gives labels of their own).
 3. **Macro-actions** — "What an agent does at <Service>: <N> macro-actions", a fixed sentence,
    one card per macro-action in catalog order: number, label, description, narrative
-   ([gateway-risk-model](./gateway-risk-model.md) §4.6), its count of permissions.
+   ([gateway-risk-model](./gateway-risk-model.md) §4.6), its permissions by their label, each
+   a link to its anchor on the page, and the tools that usually touch them, so the card answers
+   "which macro-action covers this tool?".
 4. **The map** — every permission placed by macro-action (columns) and by its row of the tree,
    worst first (Cannot be repaired, Repairable at a price, Worth a look, Harmless),
    each row tinted and named by its word (no glyph: the word carries the order), with the sentence of what the trust levels do with it. A chip

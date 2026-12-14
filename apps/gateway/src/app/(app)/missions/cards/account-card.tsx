@@ -8,10 +8,14 @@
  * to its quota, each right's use on hover). Rights are changed on the account's labels by an
  * owner, never here.
  */
+import { Fragment } from 'react';
+import Link from 'next/link';
+
 import type { MissionCardSection } from '@vaubaan/plugin-sdk';
 
 import { Button, Checkbox, Meter, Mono, ServiceMark } from '@/components/ui';
 import type { ServiceMarkIcon } from '@/components/ui';
+import { REFERENCE_SECTIONS, riskReferencePath, sectionPath } from '@/lib/services/links';
 import { CARD_WORDS, formatNumber } from '@/lib/vocabulary';
 import type { CatalogRisk } from '@/lib/missions/model';
 import type { ServiceWord } from '@vaubaan/plugin-sdk';
@@ -138,9 +142,7 @@ export function AccountCard({
                     <span className={styles.actionDescription} data-testid="label-resources">
                       {labelResourcesLine(account.resource_noun, l)}
                     </span>
-                    <span className={styles.actionDescription} data-testid="label-rights">
-                      {labelRightsLine(account.risks, l)}
-                    </span>
+                    <RightsLineView account={account} label={l} newTab={editable} />
                   </td>
                   {use && (
                     <td className={styles.today}>
@@ -171,6 +173,63 @@ export function AccountCard({
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * A label's rights in one line: each action named links to its catalog entry in the Reference,
+ * and "Details" to the service's macro-actions there (spec §4.2 "Reference"); on the form they
+ * open in a new tab.
+ */
+function RightsLineView({
+  account,
+  label,
+  newTab,
+}: {
+  account: CardAccount;
+  label: CardLabel;
+  /** On the form: the links open beside it, so the mission being written is kept. */
+  newTab: boolean;
+}) {
+  const line = labelRightsLine(account.risks, label);
+  const away = newTab ? { target: '_blank', rel: 'noopener' } : {};
+  return (
+    <span className={styles.actionDescription} data-testid="label-rights">
+      {line === null ? (
+        CARD_WORDS.grantsNothing
+      ) : (
+        <>
+          {line.free}
+          {line.free !== null && line.asks.length > 0 && ' · '}
+          {line.asks.length > 0 && `${CARD_WORDS.asksFirst}: `}
+          {line.asks.map((ask, i) => {
+            const href = riskReferencePath(ask.risk_id);
+            return (
+              <Fragment key={ask.risk_id}>
+                {i > 0 && ', '}
+                {href ? (
+                  <Link href={href} data-testid="label-right" {...away}>
+                    {ask.label}
+                  </Link>
+                ) : (
+                  ask.label
+                )}
+              </Fragment>
+            );
+          })}
+          {line.more > 0 && ` ${CARD_WORDS.andMore(line.more)}`}
+        </>
+      )}
+      {' · '}
+      <Link
+        href={sectionPath(account.service, REFERENCE_SECTIONS.macroActions)}
+        aria-label={CARD_WORDS.rightsDetailsOf(account.service_label)}
+        data-testid="label-rights-details"
+        {...away}
+      >
+        {CARD_WORDS.rightsDetails}
+      </Link>
+    </span>
   );
 }
 

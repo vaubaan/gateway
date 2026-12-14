@@ -78,8 +78,8 @@ export function labelResourcesLine(noun: ServiceWord, label: CardLabel): string 
 /** What a label lets a mission do, counted: what runs freely, and what asks first by name. */
 export interface RightsDigest {
   readonly free: number;
-  /** The catalog labels of the actions that ask first, catalog order. */
-  readonly asks: readonly string[];
+  /** The actions that ask first, catalog order: their catalog label, or their id once retired. */
+  readonly asks: readonly { readonly risk_id: RiskId; readonly label: string }[];
 }
 
 export function rightsDigest(
@@ -89,27 +89,45 @@ export function rightsDigest(
   const gateOf = new Map<RiskId, Gate>(label.rights.map((r) => [r.risk_id, r.gate]));
   const known = new Set(risks.map((r) => r.risk_id));
   const asks = [
-    ...risks.filter((r) => gateOf.get(r.risk_id) === 'approval').map((r) => r.label),
+    ...risks
+      .filter((r) => gateOf.get(r.risk_id) === 'approval')
+      .map((r) => ({ risk_id: r.risk_id, label: r.label })),
     // A right the catalog no longer words is still the label's: named by its id.
     ...label.rights
       .filter((r) => r.gate === 'approval' && !known.has(r.risk_id))
-      .map((r) => r.risk_id),
+      .map((r) => ({ risk_id: r.risk_id, label: r.risk_id })),
   ];
   return { free: label.rights.filter((r) => r.gate === 'auto').length, asks };
 }
 
-/** The rights of a label in one line, read-only: "4 actions run freely · asks first: Merge". */
+/** The most actions that ask first a rights line names; the others are counted. */
+export const RIGHTS_LINE_NAMED = 4;
+
+/**
+ * The rights of a label in one line, read-only, in parts the card draws ("4 actions run
+ * freely · Asks first: Merge"): each action named is a link to its catalog entry. `null` when
+ * the label grants nothing yet.
+ */
+export interface RightsLine {
+  /** "4 actions run freely", or `null` when nothing does. */
+  readonly free: string | null;
+  /** The actions that ask first named on the line, at most `RIGHTS_LINE_NAMED`. */
+  readonly asks: RightsDigest['asks'];
+  /** The actions that ask first left unnamed: "and 2 more". */
+  readonly more: number;
+}
+
 export function labelRightsLine(
   risks: readonly Pick<CatalogRisk, 'risk_id' | 'label'>[],
   label: Pick<CardLabel, 'rights'>,
-): string {
-  if (label.rights.length === 0) return CARD_WORDS.grantsNothing;
+): RightsLine | null {
+  if (label.rights.length === 0) return null;
   const { free, asks } = rightsDigest(risks, label);
-  const parts = [
-    ...(free > 0 ? [CARD_WORDS.runFreely(free)] : []),
-    ...(asks.length > 0 ? [`${CARD_WORDS.asksFirst}: ${listed(asks, 4)}`] : []),
-  ];
-  return parts.join(' · ');
+  return {
+    free: free > 0 ? CARD_WORDS.runFreely(free) : null,
+    asks: asks.slice(0, RIGHTS_LINE_NAMED),
+    more: Math.max(0, asks.length - RIGHTS_LINE_NAMED),
+  };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

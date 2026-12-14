@@ -3,7 +3,7 @@ title: Decide once what an agent may risk on my account
 status: proposed
 actors: [developer, team-lead, consultant, teammate]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-14
 ---
 
 # Decide once what an agent may risk on my account
@@ -88,15 +88,10 @@ acceptance:
 
 ## Open the detailed doc of a label's rights
 
-status: proposed
+status: implemented
 requires: label, rights, macro-action, plugin
+anchors: apps/gateway/src/app/(app)/missions/cards/account-card.tsx, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/src/lib/services/links.ts, packages/plugin-page/src/macro-actions.ts, packages/plugin-page/src/MacroActionCover.tsx, apps/website/src/content/plugin-pages.ts, apps/gateway/tests/unit/app/account-card-rights.test.tsx, packages/plugin-page/tests/unit/service-page.test.tsx, apps/gateway/tests/e2e/issue-mission.spec.ts
 spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
-acceptance:
-
-- On an account card, on the mission form and on the mission page, each permission a label's rights line names links to its entry in the service's Reference, `/reference/<service>#risk-<id>`.
-- The rights line ends with a "Details" link to the service's macro-actions, `/reference/<service>#macro-actions`.
-- On a service's page, the site's `/plugins/<id>` and the gateway's `/reference/<id>`, each macro-action card lists its permissions by their label and the tools that usually touch them: Brevo's "Run campaigns" names `brevo__send_campaign`.
-- Following a link from the gateway lands on the permission or the macro-action it names, scrolled into view.
 
 ## Choose who answers the requests on my account
 

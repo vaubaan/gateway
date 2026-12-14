@@ -10,6 +10,7 @@ import {
   labelRightsLine,
   labelUse,
   rightsDigest,
+  RIGHTS_LINE_NAMED,
 } from './card-model';
 
 const acme = acmeAccount();
@@ -45,20 +46,42 @@ describe('a label’s line on a card', () => {
     expect(labelResourcesLine(noun, account)).toBe('calls that name no thing: the account itself');
   });
 
-  it('reads its rights in one line: what runs freely, what asks first by name', () => {
-    expect(labelRightsLine(acme.risks, staging)).toBe('2 actions run freely');
-    expect(labelRightsLine(acme.risks, prod)).toMatch(/^1 action runs freely · Asks first: /);
-    expect(labelRightsLine(acme.risks, account)).toBe('Asks first: Change account settings');
-    expect(labelRightsLine(acme.risks, { rights: [] })).toBe(
-      'grants nothing yet: its owners set what it allows',
-    );
+  it('reads its rights in one line: what runs freely, what asks first by name and id', () => {
+    expect(labelRightsLine(acme.risks, staging)).toEqual({
+      free: '2 actions run freely',
+      asks: [],
+      more: 0,
+    });
+    const onProd = labelRightsLine(acme.risks, prod);
+    expect(onProd?.free).toBe('1 action runs freely');
+    expect(onProd?.asks.length).toBeGreaterThan(0);
+    expect(labelRightsLine(acme.risks, account)).toEqual({
+      free: null,
+      asks: [{ risk_id: 'acme.admin', label: 'Change account settings' }],
+      more: 0,
+    });
+    expect(labelRightsLine(acme.risks, { rights: [] })).toBeNull();
+  });
+
+  it('names at most four actions that ask first, and counts the others', () => {
+    const rights = acme.risks.map((r) => ({ risk_id: r.risk_id, gate: 'approval' as const }));
+    const extra = ['acme.x1', 'acme.x2', 'acme.x3', 'acme.x4', 'acme.x5'].map((risk_id) => ({
+      risk_id,
+      gate: 'approval' as const,
+    }));
+    const line = labelRightsLine(acme.risks, { rights: [...rights, ...extra] });
+    expect(line?.asks).toHaveLength(RIGHTS_LINE_NAMED);
+    expect(line?.more).toBe(acme.risks.length + extra.length - RIGHTS_LINE_NAMED);
   });
 
   it('names a right the catalog no longer words by its id', () => {
     const digest = rightsDigest(acme.risks, {
       rights: [{ risk_id: 'acme.retired', gate: 'approval' }],
     });
-    expect(digest).toEqual({ free: 0, asks: ['acme.retired'] });
+    expect(digest).toEqual({
+      free: 0,
+      asks: [{ risk_id: 'acme.retired', label: 'acme.retired' }],
+    });
   });
 });
 

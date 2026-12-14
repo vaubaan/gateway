@@ -128,6 +128,11 @@ export const CARD_WORDS = {
     `${formatNumber(n)} ${n === 1 ? 'action runs' : 'actions run'} freely`,
   runsFreely: 'Runs freely',
   asksFirst: 'Asks first',
+  /** The actions that ask first a rights line leaves unnamed. */
+  andMore: (n: number): string => `and ${formatNumber(n)} more`,
+  /** The link of a rights line to the service's macro-actions in the Reference. */
+  rightsDetails: 'Details',
+  rightsDetailsOf: (service: string): string => `Details of the ${service} actions`,
   removeCard: (account: string): string => `Remove ${account}`,
   /** A card on the mission page: when discovery last ran, and running it now. */
   checked: (ago: string): string => `checked ${ago}`,

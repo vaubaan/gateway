@@ -117,6 +117,14 @@ test('create a mission card by card on one page, then replace its key and stop i
   );
   await expect(code.getByTestId('label-rights')).toContainText(/runs? freely/);
   await expect(code.getByTestId('label-rights')).toContainText('Asks first');
+  // Each action it names leads to its catalog entry, "Details" to the macro-actions; on the
+  // form both open in a new tab, so the mission being written is kept.
+  const named = code.getByTestId('label-right').first();
+  await expect(named).toHaveAttribute('href', /^\/reference\/github#risk-github\.[a-z-]+$/);
+  await expect(named).toHaveAttribute('target', '_blank');
+  const details = code.getByTestId('label-rights-details');
+  await expect(details).toHaveAttribute('href', '/reference/github#macro-actions');
+  await expect(details).toHaveAttribute('target', '_blank');
   await expect(
     cardOf(page, github).getByTestId('label-*account').getByTestId('label-resources'),
   ).toHaveText('calls that name no branch: the account itself');
@@ -214,6 +222,14 @@ test('create a mission card by card on one page, then replace its key and stop i
   await expect(page.getByTestId('mission-permissions')).toHaveCount(0);
   await expect(page.getByTestId('mission-stop')).toHaveCount(0);
   await snap(page, 'mission-detail');
+  // A right named on the page lands on its entry in the Reference, in view.
+  const right = cardOf(page, github).getByTestId('label-code').getByTestId('label-right').first();
+  await expect(right).not.toHaveAttribute('target', '_blank');
+  const href = (await right.getAttribute('href')) ?? '';
+  const reference = await page.context().newPage();
+  await reference.goto(href);
+  await expect(reference.locator(`[id="${href.split('#')[1]}"]`)).toBeInViewport();
+  await reference.close();
   // The key is a detail of "Keys".
   const prefix = token.split('_')[2] ?? '';
   await expect(page.getByText(`vbn_live_${prefix}_…`)).toBeHidden();
