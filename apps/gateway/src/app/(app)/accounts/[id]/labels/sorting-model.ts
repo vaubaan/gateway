@@ -3,11 +3,14 @@
  * risk model §4.7, "A label edited in place"): the draft made from the server's view, each
  * rule read back as a sentence, the body the preview and the save send, and whether the draft
  * differs from what is saved. A label keeps its id through a rename, so the missions picking
- * it keep it; a new one has a local key until saved.
+ * it keep it; a new one has a local key until saved. Each label's rights are part of the draft
+ * (`@/lib/labels/rights`), keyed like the label (the built-in ones by their stored name).
  */
 import type { RuleCondition, RuleFuture, RuleOperator } from '@/lib/labels/sorting';
 import { FUTURE_WORDS, SORTING_WORDS } from '@/lib/vocabulary';
 import type { SortingFieldView, SortingView } from '@/server/accounts/sorting-service';
+
+import type { DraftRight } from '@/lib/labels/rights';
 
 export interface DraftLabel {
   /** Stable in the editor: the label's id, or `new:<n>` for one not saved yet. */
@@ -28,6 +31,8 @@ export interface DraftRule {
 export interface Draft {
   readonly labels: readonly DraftLabel[];
   readonly rules: readonly DraftRule[];
+  /** Every label's rights; `label` is the label's key (`*account`, `*open` for the built-in). */
+  readonly rights: readonly DraftRight[];
 }
 
 /** The draft of what is saved now. */
@@ -43,10 +48,14 @@ export function draftOf(view: SortingView): Draft {
       future: rule.future,
       conditions: rule.conditions,
     })),
+    rights: view.rights.flatMap(({ label, ...right }) => {
+      const key = label.startsWith('*') ? label : keyOf.get(label);
+      return key === undefined ? [] : [{ ...right, label: key }];
+    }),
   };
 }
 
-/** The body of `POST …/sorting/preview` and `PUT …/sorting`; rights are left out (kept). */
+/** The body of `POST …/sorting/preview` and `PUT …/sorting`, rights included. */
 export function bodyOf(draft: Draft, revision: string, confirm = false) {
   const nameOf = new Map(draft.labels.map((l) => [l.key, l.name.trim()]));
   return {
@@ -60,6 +69,10 @@ export function bodyOf(draft: Draft, revision: string, confirm = false) {
       future: rule.future,
       conditions: rule.conditions,
     })),
+    rights: draft.rights.flatMap(({ label, ...right }) => {
+      const name = label.startsWith('*') ? label : nameOf.get(label);
+      return name === undefined ? [] : [{ ...right, label: name }];
+    }),
     ...(confirm ? { confirm: true } : {}),
   };
 }
@@ -76,6 +89,9 @@ export function problemOf(draft: Draft): string | null {
   if (names.some((n) => n.startsWith('*'))) return "A label's name never starts with *.";
   const twice = names.find((n, i) => names.indexOf(n) !== i);
   if (twice !== undefined) return `Two labels are named ${twice}.`;
+  if (draft.rights.some((r) => !Number.isInteger(r.quota) || r.quota < 1)) {
+    return 'Every allowed action needs a quota of at least 1.';
+  }
   if (draft.rules.some((r) => r.conditions.some((c) => c.glob.trim() === ''))) {
     return 'Every condition needs a value.';
   }

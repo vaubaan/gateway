@@ -10,6 +10,14 @@ const FIELDS: SortingView['fields'] = [
   { name: 'type', word: 'branch type', values: ['main', 'preview'] },
 ];
 
+const RIGHT = {
+  gate: 'auto',
+  quota: 10,
+  periodSeconds: 86_400,
+  rateLimit: 60,
+  rateWindowSeconds: 60,
+} as const;
+
 const VIEW = {
   labels: [
     { id: 'L-account', name: '*account', builtin: 'account', resources: 0, missions: [] },
@@ -37,9 +45,38 @@ const VIEW = {
       shadowed: false,
     },
   ],
+  rights: [
+    { label: '*account', ...RIGHT, riskId: 'acme.read' },
+    { label: 'prod', ...RIGHT, riskId: 'acme.write', gate: 'approval' },
+    { label: 'dev', ...RIGHT, riskId: 'acme.write' },
+  ],
 } as unknown as SortingView;
 
 describe('the sorting editor model', () => {
+  it("carries each label's rights through a rename, and drops a deleted label's", () => {
+    const draft = draftOf(VIEW);
+    expect(draft.rights.map((r) => [r.label, r.riskId])).toEqual([
+      ['*account', 'acme.read'],
+      ['L-prod', 'acme.write'],
+      ['L-dev', 'acme.write'],
+    ]);
+    const edited = {
+      ...draft,
+      labels: draft.labels
+        .filter((l) => l.key !== 'L-dev')
+        .map((l) => (l.key === 'L-prod' ? { ...l, name: 'live' } : l)),
+      rules: draft.rules.filter((r) => r.label !== 'L-dev'),
+    };
+    expect(bodyOf(edited, 'r1').rights.map((r) => [r.label, r.riskId, r.gate])).toEqual([
+      ['*account', 'acme.read', 'auto'],
+      ['live', 'acme.write', 'approval'],
+    ]);
+    expect(isChanged({ ...draft, rights: draft.rights.slice(1) }, draft)).toBe(true);
+    expect(problemOf({ ...draft, rights: [{ ...draft.rights[0]!, quota: 0 }] })).toBe(
+      'Every allowed action needs a quota of at least 1.',
+    );
+  });
+
   it('drafts the user labels by id and the rules by label key, the built-in labels left out', () => {
     const draft = draftOf(VIEW);
     expect(draft.labels.map((l) => [l.key, l.id, l.name])).toEqual([

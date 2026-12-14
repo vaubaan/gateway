@@ -20,6 +20,14 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **Each label's rights, on the account's rules page.** Every label, "account" and "open"
+  included, opens at a trust level (Careful, Trusting, Autonomous) for all its actions or one,
+  then line by line: runs freely or asks first, a quota, its period. Vercel's production
+  deploys and env-var writes are lines of their own, first, apart from preview's: at Trusting,
+  preview runs freely while production still asks. The platform management mission's form says
+  in one line when the Vaubaan account's "account" label allows nothing yet, and opens it at
+  Careful on the owner's click; a label that already has rights is never opened from there.
+  Saved and audited with the rules.
 - **An account's rules, edited in place.** The account's "Rules and labels" page opens on its
   ordered rules: the count of resources in no label, each rule read back as a sentence with
   what it catches, a rule earlier ones shadow flagged, each resource with the rule that caught

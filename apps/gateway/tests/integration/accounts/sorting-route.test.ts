@@ -174,6 +174,53 @@ describe('the sorting of an account over HTTP', () => {
     expect(audited[0]).toMatchObject({ user_id: rig.ada.id, object: { id: rig.account.id } });
   });
 
+  it("writes each label's rights as the editor sends them, with the catalog they are written from; audited", async () => {
+    const before = (await (await get()).json()) as SortingView;
+    expect(before.catalog.risks.map((r) => r.risk_id)).toContain(READ);
+    expect(before.catalog.macro_actions.length).toBeGreaterThan(0);
+    const right = {
+      riskId: READ,
+      gate: 'approval',
+      quota: 4,
+      periodSeconds: 3600,
+      rateLimit: 10,
+      rateWindowSeconds: 60,
+    };
+    const response = await send(
+      'put',
+      edit({
+        rights: [
+          { label: '*account', ...right },
+          { label: 'production', ...right, gate: 'auto' },
+        ],
+      }),
+    );
+    expect(response.status).toBe(200);
+    const view = (await response.json()) as SortingView;
+    // Staging's rights are left out of the body: it is closed now; "account" opened.
+    expect(view.rights).toEqual([
+      expect.objectContaining({ label: '*account', riskId: READ, gate: 'approval', quota: 4 }),
+      expect.objectContaining({
+        label: 'production',
+        riskId: READ,
+        gate: 'auto',
+        periodSeconds: 3600,
+      }),
+    ]);
+    const [entry] = await rig.adminEntries('account-sorting-changed');
+    expect(JSON.stringify(entry?.after)).toContain('*account');
+    // A risk the account's catalog does not list is refused, nothing written.
+    const unknown = await send(
+      'put',
+      edit({
+        revision: view.revision,
+        rights: [{ label: 'staging', ...right, riskId: 'depot.nope' }],
+      }),
+    );
+    expect(unknown.status).toBe(400);
+    expect(sortingNow().rights).toHaveLength(2);
+  });
+
   it('refuses a save on a revision another owner saved over: "preview again", nothing written', async () => {
     const previewed = edit();
     // Another owner saves in between.

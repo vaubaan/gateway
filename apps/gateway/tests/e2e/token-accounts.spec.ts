@@ -173,6 +173,17 @@ test('Vercel: one project or the team, the narrowest first; a project token name
   const editor = page.getByTestId('sorting-editor');
   await expect(editor).toContainText('No rule yet');
   await expect(editor.getByTestId('rule')).toHaveCount(0);
+  // What the old "preview never with production" suggestion protected: a label's rights keep
+  // production apart from preview, production first. At Trusting, preview deploys run freely
+  // while production deploys still ask first.
+  const rights = editor.getByTestId('label-rights-account');
+  await rights.getByTestId('open-all').selectOption('trusting');
+  const deploys = rights.locator('[data-testid="right-line"][data-risk$="].deploy"]');
+  await expect(deploys).toHaveCount(3);
+  await expect(deploys.first()).toHaveAttribute('data-risk', 'vercel[prod].deploy');
+  await expect(deploys.first().getByTestId('right-gate')).toHaveValue('approval');
+  const preview = rights.locator('[data-risk="vercel[preview].deploy"]');
+  await expect(preview.getByTestId('right-gate')).toHaveValue('auto');
 
   const log = await upstreamLog(request);
   const projectReads = log.calls.filter((c) =>

@@ -138,6 +138,12 @@ export const E2E_PLATFORM_USER = {
   email: 'frances@example.com',
   name: 'Frances',
 } as const;
+/** Who the platform form's offer test signs in as: her Vaubaan account starts closed. */
+export const E2E_PLATFORM_OFFER_USER = {
+  sub: 'idp|grace',
+  email: 'grace@example.com',
+  name: 'Grace',
+} as const;
 /** Who the token-accounts spec signs in as: what she connects changes no other spec's accounts. */
 export const E2E_TOKEN_USER = {
   sub: 'idp|lise',

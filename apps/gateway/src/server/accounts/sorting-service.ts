@@ -16,9 +16,14 @@
  *            ("preview again"), a label left out that missions pick needs `confirm`; a label
  *            given with its id keeps it, renamed or not, so its missions keep it. Audited.
  *
+ *   openLabel  one label opened at a trust level, every macro-action, the rest as it is: the
+ *            one-line offer of the platform mission's form when "account" allows nothing yet;
+ *            the same save, so the same owner check and the same audit.
+ *
  * Rights left out of an edit are kept, following their label through a rename.
  */
 import {
+  readsLabelsOnPath,
   ruleFieldNames,
   serviceIconOf,
   type PathsDeclaration,
@@ -26,7 +31,16 @@ import {
   type ServiceIcon,
 } from '@vaubaan/plugin-sdk';
 
+import { hasQualifiedEntries } from '@vaubaan/policy-engine';
+
+import { catalogOfAccount } from '../../lib/authority/catalog-authority';
+import { enumerateCatalog } from '../../lib/missions/catalog-view';
+import { macroActionsOf } from '../../lib/missions/macro-actions';
 import { resourceNounOf } from '../../lib/services/resource-noun';
+import { openedAt, type SortingCatalogView } from '../../lib/labels/rights';
+import type { TrustLevel } from '../../lib/missions/macro-actions';
+
+export type { SortingCatalogView };
 
 import {
   newLabelKey,
@@ -61,7 +75,7 @@ import { toIso, type Clock } from '../store/clock';
 import { fieldsOfResource } from './label-placement';
 
 export interface SortingServiceDeps {
-  readonly store: Pick<Store, 'accounts' | 'accountSorting'>;
+  readonly store: Pick<Store, 'accounts' | 'accountSorting' | 'labels'>;
   readonly registry: PluginRegistry;
   /** The account when the actor is one of its owners (`AccountValidators.isOwner`), else `null`. */
   readonly owned: (actor: Actor, accountId: string) => Promise<AccountRecord | null>;
@@ -149,6 +163,8 @@ export interface SortingView {
   /** The fields a condition may test, the name field first. */
   readonly fields: readonly SortingFieldView[];
   readonly rights: readonly SortingDraftRight[];
+  /** What a label's rights are written from: the account's catalog, as a mission reads it. */
+  readonly catalog: SortingCatalogView;
 }
 
 export interface SortingMove {
@@ -173,6 +189,7 @@ export type SortingRefusal =
   | { readonly ok: false; readonly reason: 'not-found' }
   | { readonly ok: false; readonly reason: 'stale'; readonly message: string }
   | { readonly ok: false; readonly reason: 'invalid'; readonly message: string }
+  | { readonly ok: false; readonly reason: 'already-open'; readonly message: string }
   | {
       readonly ok: false;
       readonly reason: 'held';
@@ -239,7 +256,73 @@ export class AccountSortingService {
         no_label: preview.noLabel,
         fields: fieldsOf(paths),
         rights: namedRights(sorting),
+        catalog: this.catalogOf(account),
       },
+    };
+  }
+
+  /**
+   * The label `label` (its stored name: `*account` for the built-in one) opened at `level` on
+   * every macro-action of the account's catalog, labels and rules as they are, the other
+   * labels' rights kept. Only a label with no right yet: one with lines of an owner's is
+   * refused, nothing written. The revision is read with the sorting, in the same synchronous
+   * span as the write, and the store's transaction refuses it if another owner saved since.
+   * Audited as any edit of the sorting, the label and level named.
+   */
+  async openLabel(
+    actor: Actor,
+    accountId: string,
+    label: string,
+    level: TrustLevel,
+  ): Promise<SortingResult<SortingView>> {
+    const account = await this.deps.owned(actor, accountId);
+    if (!account) return { ok: false, reason: 'not-found' };
+    const revision = this.deps.store.accountSorting.revisionOf(account.id);
+    const sorting = this.deps.store.accountSorting.sortingOf(account.id);
+    const target = sorting.labels.find((l) => l.name === label);
+    if (!target) {
+      return { ok: false, reason: 'invalid', message: `the account has no label "${label}"` };
+    }
+    if (sorting.rights.some((r) => r.labelId === target.id)) {
+      return {
+        ok: false,
+        reason: 'already-open',
+        message: `The label ${label} already has rights: change them on the account's rules page.`,
+      };
+    }
+    const nameOf = labelNames(sorting);
+    const rights = openedAt(namedRights(sorting), this.catalogOf(account), label, level);
+    return this.write(
+      actor,
+      account,
+      {
+        revision,
+        labels: sorting.labels
+          .filter((l) => l.builtin === null)
+          .map((l) => ({ id: l.id, name: l.name })),
+        rules: sorting.rules.map((rule) => ({
+          label: rule.labelId === null ? null : (nameOf.get(rule.labelId) ?? null),
+          operator: rule.operator,
+          future: rule.future,
+          conditions: rule.conditions,
+        })),
+        rights,
+      },
+      { label, level },
+    );
+  }
+
+  /** The account's catalog as the rights editor reads it; empty when its plugin is not loaded. */
+  private catalogOf(account: AccountRecord): SortingCatalogView {
+    const plugin = this.deps.registry.get(account.service)?.plugin;
+    if (!plugin) return { risks: [], macro_actions: [], label_on_call: false };
+    const catalog = hasQualifiedEntries(plugin.catalog)
+      ? catalogOfAccount(plugin.catalog, this.deps.store.labels.labelsOf(account.id))
+      : plugin.catalog;
+    return {
+      risks: enumerateCatalog(catalog),
+      macro_actions: macroActionsOf(catalog),
+      label_on_call: readsLabelsOnPath(plugin.paths),
     };
   }
 
@@ -296,6 +379,20 @@ export class AccountSortingService {
   ): Promise<SortingResult<SortingView>> {
     const account = await this.deps.owned(actor, accountId);
     if (!account) return { ok: false, reason: 'not-found' };
+    return this.write(actor, account, draft);
+  }
+
+  /**
+   * An edit written for an owner already checked: no `await` before `replaceSorting`, whose
+   * transaction refuses a revision another owner saved over. `opened`: the label and level of
+   * `openLabel`, named in the audit.
+   */
+  private async write(
+    actor: Actor,
+    account: AccountRecord,
+    draft: SortingDraft,
+    opened?: { readonly label: string; readonly level: TrustLevel },
+  ): Promise<SortingResult<SortingView>> {
     const before = this.deps.store.accountSorting.sortingOf(account.id);
     try {
       draftRules(before, draft, this.allowedFields(account));
@@ -341,6 +438,7 @@ export class AccountSortingService {
       after: {
         sorting: auditedSorting(after),
         ...(removed.length > 0 ? { labels_deleted: removed.map((l) => l.name) } : {}),
+        ...(opened ? { opened } : {}),
       },
     });
     return this.view(actor, account.id);

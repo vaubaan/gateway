@@ -569,6 +569,14 @@ const RULES: Readonly<Record<string, Rule>> = {
       }),
     writes: { act: 'account-sorting-changed', object: 'account', actor: 'alice' },
   },
+  'AccountSortingService.openLabel': {
+    kind: 'mutation',
+    target: (root) => root.accounts.sorting,
+    prepare: (rig) => rig.connectByKey(),
+    drive: (rig, account: AccountRecord) =>
+      rig.root.accounts.sorting.openLabel(rig.alice, account.id, '*account', 'careful'),
+    writes: { act: 'account-sorting-changed', object: 'account', actor: 'alice' },
+  },
   // Labels and rules of an account (account-labels.ts, migration 0048).
   'AccountLabels.declarationOf': READ,
   'AccountLabels.overview': READ,

@@ -1,0 +1,193 @@
+/**
+ * Each label's rights as the account's rules page holds them before saving, pure (spec §4.2:
+ * "each with its rights (macro-actions at a trust level, opened line by line: action, gate,
+ * quota and period)"; risk model §4.6; ADR each-label-carries-its-rights-a-mission-picks-labels).
+ *
+ * A macro-action opened at a trust level writes the lines the mission form's own functions
+ * prefill (`prefillOfTrustLevels`), as an owner sees the account: the whole catalog granted,
+ * every row resolvable; each line is then changed by hand. The lines of an action qualified by
+ * the call (Vercel's production, preview, development) stay apart, production first, so a
+ * label can let preview run freely while production asks first.
+ */
+import type { RiskId } from '@vaubaan/shared';
+
+import type { MacroAction } from '@vaubaan/shared';
+
+import {
+  macroActionOfRisk,
+  prefillOfTrustLevels,
+  type TrustLevel,
+} from '../missions/macro-actions';
+import type { CatalogRisk } from '../missions/model';
+
+/**
+ * The account's risks and macro-actions (Gmail's per label of a level that qualifies them),
+ * and whether a call names its service labels (Vercel's `env[...]`): what a label's rights are
+ * written from, the same catalog a mission reads.
+ */
+export interface SortingCatalogView {
+  readonly risks: readonly CatalogRisk[];
+  readonly macro_actions: readonly MacroAction[];
+  readonly label_on_call: boolean;
+}
+
+/** The period a quota is counted over when a trust level opens a line: a day. */
+export const DAY_SECONDS = 86_400;
+
+/** The periods a line's quota may be counted over, shortest first. */
+export const RIGHT_PERIODS = [3600, DAY_SECONDS, 7 * DAY_SECONDS, 30 * DAY_SECONDS] as const;
+
+export type RightGate = 'auto' | 'approval';
+
+/** One line of a label's rights in the draft; `label` is the draft's key of the label. */
+export interface DraftRight {
+  readonly label: string;
+  readonly riskId: RiskId;
+  readonly gate: RightGate;
+  readonly quota: number;
+  readonly periodSeconds: number;
+  readonly rateLimit: number;
+  readonly rateWindowSeconds: number;
+}
+
+/** The environments read as production, which come first among an action's lines. */
+const PRODUCTION = new Set(['prod', 'production', 'live']);
+
+/**
+ * The lines of every macro-action given here at a trust level, for the label `label`, as the
+ * mission form prefills them on an account its owner holds whole.
+ */
+export function rightsAtTrustLevels(
+  catalog: SortingCatalogView,
+  levels: Readonly<Record<string, TrustLevel>>,
+  label: string,
+): DraftRight[] {
+  const { lines } = prefillOfTrustLevels(
+    {
+      risks: catalog.risks,
+      authority: catalog.risks.map((r) => r.risk_id),
+      // An owner writes the rights of every environment, whatever the label holds today.
+      label_on_call: true,
+      macro_actions: catalog.macro_actions,
+    },
+    levels,
+    [],
+  );
+  return lines.map((line) => ({
+    label,
+    riskId: line.risk_id,
+    gate: line.gate === 'auto' ? 'auto' : 'approval',
+    quota: line.quota,
+    periodSeconds: DAY_SECONDS,
+    rateLimit: line.rate_limit.max,
+    rateWindowSeconds: line.rate_limit.window_seconds,
+  }));
+}
+
+/**
+ * The label's rights with one macro-action opened at a trust level: that action's lines
+ * replaced by what the trust level writes, every other line kept; `null` closes it.
+ */
+export function withMacroAction(
+  rights: readonly DraftRight[],
+  catalog: SortingCatalogView,
+  label: string,
+  actionId: string,
+  level: TrustLevel | null,
+): DraftRight[] {
+  const ofAction = new Set(
+    catalog.risks
+      .filter((risk) => macroActionOfRisk(catalog, risk)?.id === actionId)
+      .map((risk) => risk.risk_id),
+  );
+  const kept = rights.filter((r) => r.label !== label || !ofAction.has(r.riskId));
+  if (level === null) return kept;
+  return [...kept, ...rightsAtTrustLevels(catalog, { [actionId]: level }, label)];
+}
+
+/** The label's rights with every macro-action at the same trust level. */
+export function openedAt(
+  rights: readonly DraftRight[],
+  catalog: SortingCatalogView,
+  label: string,
+  level: TrustLevel,
+): DraftRight[] {
+  const levels = Object.fromEntries(catalog.macro_actions.map((a) => [a.id, level]));
+  return [
+    ...rights.filter((r) => r.label !== label),
+    ...rightsAtTrustLevels(catalog, levels, label),
+  ];
+}
+
+/** A macro-action with the label's lines under it, in the catalog's order. */
+export interface ActionLines {
+  readonly id: string;
+  readonly label: string;
+  readonly description: string;
+  readonly lines: readonly { readonly right: DraftRight; readonly risk: CatalogRisk }[];
+}
+
+/**
+ * The label's lines grouped by macro-action, catalog order, the lines of one action qualified
+ * by the call side by side with production first. A line whose risk the catalog no longer
+ * lists is dropped from the view (the server refuses it).
+ */
+export function linesByAction(
+  rights: readonly DraftRight[],
+  catalog: SortingCatalogView,
+  label: string,
+): ActionLines[] {
+  const index = new Map(catalog.risks.map((risk, i) => [risk.risk_id, i] as const));
+  const firstOfBase = new Map<RiskId, number>();
+  catalog.risks.forEach((risk, i) => {
+    if (!firstOfBase.has(risk.base_id)) firstOfBase.set(risk.base_id, i);
+  });
+  const riskOf = new Map(catalog.risks.map((risk) => [risk.risk_id, risk] as const));
+  const order = (risk: CatalogRisk): [number, number, number] => [
+    firstOfBase.get(risk.base_id) ?? 0,
+    risk.env !== null && PRODUCTION.has(risk.env) ? 0 : 1,
+    index.get(risk.risk_id) ?? 0,
+  ];
+  const mine = rights
+    .filter((r) => r.label === label)
+    .flatMap((right) => {
+      const risk = riskOf.get(right.riskId);
+      return risk ? [{ right, risk }] : [];
+    })
+    .sort((a, b) => {
+      const [x, y] = [order(a.risk), order(b.risk)];
+      return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+    });
+  return catalog.macro_actions.flatMap((action) => {
+    const lines = mine.filter(({ risk }) => macroActionOfRisk(catalog, risk)?.id === action.id);
+    return lines.length === 0
+      ? []
+      : [{ id: action.id, label: action.label, description: action.description, lines }];
+  });
+}
+
+/** One line changed by hand. */
+export function withRight(
+  rights: readonly DraftRight[],
+  label: string,
+  riskId: RiskId,
+  change: Partial<Pick<DraftRight, 'gate' | 'quota' | 'periodSeconds'>> | null,
+): DraftRight[] {
+  if (change === null) return rights.filter((r) => r.label !== label || r.riskId !== riskId);
+  return rights.map((r) => (r.label === label && r.riskId === riskId ? { ...r, ...change } : r));
+}
+
+/** "2 run freely, 3 ask first", or that the label is closed. */
+export function rightsSummary(
+  rights: readonly DraftRight[],
+  label: string,
+): {
+  readonly free: number;
+  readonly ask: number;
+} {
+  const mine = rights.filter((r) => r.label === label);
+  return {
+    free: mine.filter((r) => r.gate === 'auto').length,
+    ask: mine.filter((r) => r.gate === 'approval').length,
+  };
+}

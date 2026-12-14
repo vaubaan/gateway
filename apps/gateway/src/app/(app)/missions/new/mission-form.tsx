@@ -92,6 +92,7 @@ import {
   type FormState,
 } from './form-state';
 import { editDraftOf, initialEditState, type EditSource } from './edit-state';
+import { OpenAccountLabel } from './open-account-label';
 import { isRecord } from '@vaubaan/shared/guards';
 
 export interface InitialDraft {
@@ -102,6 +103,8 @@ export interface InitialDraft {
   readonly sourceName: string;
   /** A copy of a mission, or the platform management mission on a Vaubaan account. */
   readonly origin: 'copy' | 'platform';
+  /** The platform account's id when its "account" label allows nothing yet: offered at Careful. */
+  readonly closedAccount?: string;
 }
 
 interface Created {
@@ -346,6 +349,9 @@ export function MissionForm({
             Your {initial.sourceName} account with its labels: what the agent may do there, and what
             it asks you first, is what you set on the account&apos;s labels. Change anything before
             you create it. A mission it prepares never holds a Vaubaan account.
+            {initial.closedAccount !== undefined && (
+              <OpenAccountLabel accountId={initial.closedAccount} />
+            )}
           </Callout>
         </div>
       )}

@@ -79,4 +79,30 @@ export const SORTING_WORDS = {
   baseMoved:
     "Another owner changed this account's rules since you opened this page: reload it to see their change before saving.",
   reload: 'Reload',
+  // Each label's rights.
+  rightsTitle: 'What an agent may do on each label',
+  rightsLede:
+    'A mission picking a label may do what its rights allow on its resources, nothing more. Open a label at a trust level, then change any line.',
+  rightsOf: (label: string): string => `Rights of ${label}`,
+  closed: 'Closed: no agent may do anything here.',
+  rightsCount: (free: number, ask: number): string =>
+    `${formatNumber(free)} ${free === 1 ? 'runs' : 'run'} freely, ${formatNumber(ask)} ${ask === 1 ? 'asks' : 'ask'} first`,
+  openAll: 'Open every action at',
+  openAction: (action: string): string => `${action} at`,
+  notOpened: 'not allowed',
+  closeLabel: 'Close the label',
+  gate: (action: string): string => `When an agent calls ${action}`,
+  quota: (action: string): string => `How many calls of ${action}`,
+  period: (action: string): string => `Counted over, for ${action}`,
+  perPeriod: {
+    3600: 'per hour',
+    86400: 'per day',
+    604800: 'per week',
+    2592000: 'per 30 days',
+  } as Readonly<Record<number, string>>,
+  perSeconds: (seconds: number): string => `per ${formatNumber(seconds)} seconds`,
+  removeLine: (action: string): string => `Remove ${action}`,
+  accountClosed: 'Its "account" label allows nothing yet: the mission could not do anything.',
+  openAtCareful: 'Open it at Careful',
+  rightsChanged: 'The rights of a label change from the next call of every mission picking it.',
 } as const;

@@ -12,7 +12,8 @@
  * and which missions that reaches; a label left out asks to be taken out of the missions that
  * pick it. A rename keeps the label, so its missions keep it, and nothing warns that they
  * break. The save carries the revision the preview was computed on: if another owner saved in
- * between, the server refuses it and the page says to reload.
+ * between, the server refuses it and the page says to reload. Each label's rights follow, one
+ * panel per label ("account" first, "open" last), saved with the rest (`label-rights.tsx`).
  */
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -33,6 +34,7 @@ import {
   type Draft,
   type DraftRule,
 } from './sorting-model';
+import { LabelRights } from './label-rights';
 import styles from './labels.styles';
 
 interface Noun {
@@ -74,6 +76,8 @@ export function SortingEditor({
   }, [saved]);
 
   const changed = isChanged(draft, saved);
+  const rightsChanged =
+    JSON.stringify(bodyOf(draft, '').rights) !== JSON.stringify(bodyOf(saved, '').rights);
   const problem = changed ? problemOf(draft) : null;
 
   // Every change is read back by the server, a moment after the owner stops typing.
@@ -320,6 +324,30 @@ export function SortingEditor({
         <p className={styles.quiet}>{SORTING_WORDS.builtinOpen}</p>
       </section>
 
+      <section className={styles.block} aria-labelledby="rights-title">
+        <h2 id="rights-title" className={styles.head}>
+          {SORTING_WORDS.rightsTitle}
+        </h2>
+        <p className={styles.quiet}>{SORTING_WORDS.rightsLede}</p>
+        {[
+          { key: '*account', word: 'account' },
+          ...draft.labels.map((l) => ({ key: l.key, word: l.name.trim() || '…' })),
+          { key: '*open', word: 'open' },
+        ].map(({ key, word }) => (
+          <LabelRights
+            key={key}
+            labelKey={key}
+            word={word}
+            rights={draft.rights}
+            catalog={view.catalog}
+            onChange={(rights) => {
+              setDone(false);
+              setDraft((d) => ({ ...d, rights }));
+            }}
+          />
+        ))}
+      </section>
+
       <section className={styles.block} aria-labelledby="resources-title">
         <h2 id="resources-title" className={styles.head}>
           {SORTING_WORDS.resourcesTitle(noun.other)}
@@ -347,6 +375,11 @@ export function SortingEditor({
             <p className={styles.quiet}>{SORTING_WORDS.previewing}</p>
           )}
           {changed && preview !== null && !previewing && <Changes preview={preview} />}
+          {changed && rightsChanged && (
+            <p className={styles.readBack} data-testid="rights-changed">
+              {SORTING_WORDS.rightsChanged}
+            </p>
+          )}
           {baseMoved && (
             <Callout
               tone="warning"

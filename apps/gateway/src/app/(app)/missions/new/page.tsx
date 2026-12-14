@@ -78,6 +78,10 @@ export default async function NewMissionPage({ searchParams }: Props) {
         issues: preview.issues,
         sourceName: account.display_name,
         origin: 'platform',
+        // Its "account" label allows nothing yet: the form offers to open it at Careful.
+        ...(account.labels.some((l) => l.builtin === 'account' && l.rights.length === 0)
+          ? { closedAccount: account.id }
+          : {}),
       };
     }
   }

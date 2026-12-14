@@ -11,11 +11,16 @@
  *                                               when another owner saved since the revision;
  *                                               409 `label-held` with the missions, unless
  *                                               confirm; nothing written on any refusal
+ *   POST /api/accounts/<id>/sorting/open      { label, level }
+ *                                             → 200 the sorting with that label opened at the
+ *                                               trust level on every macro-action, the rest
+ *                                               as it is (the platform mission's offer)
  *
  * Reads need a web session; writes pass the origin check too (spec §6). A label leaves the
  * account by a PUT that leaves it out. Every check is the service's (`AccountSortingService`).
  */
 import { RULE_FUTURES, RULE_OPERATORS } from '../../lib/labels/sorting';
+import { TRUST_LEVELS } from '../../lib/missions/macro-actions';
 import { RIGHT_GATES } from '../store/repositories/account-sorting';
 import type { Authenticator } from '../auth/authenticator';
 import { guardMutation, guardSession, refusalResponse, type RefusalWording } from '../auth/guard';
@@ -48,6 +53,7 @@ export interface SortingHandlers {
   getSorting(request: Request, accountId: string): Promise<Response>;
   previewSorting(request: Request, accountId: string): Promise<Response>;
   putSorting(request: Request, accountId: string): Promise<Response>;
+  openLabel(request: Request, accountId: string): Promise<Response>;
 }
 
 function json(status: number, body: unknown): Response {
@@ -56,6 +62,11 @@ function json(status: number, body: unknown): Response {
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   });
 }
+
+const OPEN_BODY = {
+  error: 'invalid-input',
+  message: 'The body is `{ "label": "*account", "level": "careful" | "trusting" | "autonomous" }`.',
+};
 
 const INVALID_BODY = {
   error: 'invalid-input',
@@ -153,6 +164,8 @@ function resultResponse<T>(result: SortingResult<T>): Response {
       });
     case 'invalid':
       return json(400, { error: 'invalid-input', message: result.message });
+    case 'already-open':
+      return json(409, { error: 'label-already-open', message: result.message });
   }
 }
 
@@ -204,6 +217,28 @@ export function createSortingHandlers(deps: SortingHandlerDeps): SortingHandlers
       if (given instanceof Response) return given;
       return answer(async () =>
         resultResponse(await deps.sorting.save(given.actor, accountId, given.draft)),
+      );
+    },
+
+    async openLabel(request, accountId) {
+      const guard = await guardMutation(request, deps, 'user');
+      if (!guard.ok) return refusalResponse(guard, REFUSALS);
+      let raw: unknown;
+      try {
+        raw = await request.json();
+      } catch {
+        // expected: a body that is not JSON is a 400
+        return json(400, OPEN_BODY);
+      }
+      const level = isObject(raw) ? TRUST_LEVELS.find((l) => l === raw.level) : undefined;
+      if (!isObject(raw) || typeof raw.label !== 'string' || level === undefined) {
+        return json(400, OPEN_BODY);
+      }
+      const label = raw.label;
+      return answer(async () =>
+        resultResponse(
+          await deps.sorting.openLabel(actorOf(guard.principal), accountId, label, level),
+        ),
       );
     },
   };
