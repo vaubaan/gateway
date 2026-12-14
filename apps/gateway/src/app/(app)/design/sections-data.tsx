@@ -723,7 +723,7 @@ export function PermissionSections() {
                 who={<Avatar name="Carol Diaz" size="md" />}
                 title={
                   <>
-                    Merge pull request #418 into <Mono>main</Mono> on acme/web · {waitingFor(null)}
+                    Merge pull request #418 into <Mono>main</Mono> on acme/web · {waitingFor(true)}
                   </>
                 }
                 description={`Carol · codex · 4 min ago · ${roomLeft(49, 50)}`}
@@ -738,7 +738,7 @@ export function PermissionSections() {
               <AnswerRow
                 boxed
                 who={<Avatar name="Carol Diaz" size="md" />}
-                title={<>Merge pull request #418 into main · {waitingFor('Alice')}</>}
+                title={<>Merge pull request #418 into main · {waitingFor(false)}</>}
                 description={`You asked 4 min ago · ${WAITING.recorded}`}
               />
             </Pile>

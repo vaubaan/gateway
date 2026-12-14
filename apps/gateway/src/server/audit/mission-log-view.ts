@@ -6,9 +6,10 @@
  * Read-only. The mission's creator, and its members (spec §11.2 "What a member
  * sees": the whole mission log; arguments are never shown, and requests stay the
  * creator's): "does not exist" and "not yours" are the same answer, as on the
- * mission detail page. Open requests are listed by link to the creator's view
- * of the request (`/waiting/<id>`): their arguments stay there, and a
- * member is given no link (`path: null`) — only the creator answers. An event shows the fields named below and nothing
+ * mission detail page. Open requests are listed by link to a validator's view
+ * of the request (`/waiting/<id>`): their arguments stay there, and anyone who
+ * is not a validator of the account a request touches is given no link
+ * (`path: null`, spec §3.6). An event shows the fields named below and nothing
  * else of its details, read through `parseEventDetails` (`@vaubaan/shared`):
  * an event whose stored details do not have the shape of its kind is listed
  * with its kind, time, risk and actor, and no detail. What a page says of
@@ -62,7 +63,7 @@ import {
   type MissionLogEventDetails,
 } from '@vaubaan/shared';
 
-import type { Subject } from '../authority';
+import type { AccountValidators, Subject } from '../authority';
 import type { MissionState } from '../budget';
 import type { MissionDetail, MissionRole, MissionService, Row } from '../missions';
 import { missionChangeClauses } from '../../lib/missions/change-words';
@@ -281,6 +282,8 @@ export interface MissionLogView {
 export interface MissionLogViewDeps {
   readonly store: Pick<Store, 'missionLogs' | 'requests' | 'audit' | 'users'>;
   readonly missions: Pick<MissionService, 'get'>;
+  /** Who answers each account's requests (spec §3.6). */
+  readonly validators: Pick<AccountValidators, 'accountsAnsweredBy'>;
   readonly clock: Clock;
 }
 
@@ -309,7 +312,9 @@ export class MissionLogViewService {
     const holderActivity: MissionLogHolderActivity[] = [];
     for (const row of byHolder) holderActivity.push(await holderActivityView(row, names));
     holderActivity.sort(byActivityThenLabel);
-    const answers = detail.role === 'creator';
+    // A request is linked for a validator of the account it touches, creator or not.
+    const answered = new Set(await this.deps.validators.accountsAnsweredBy(user));
+    const answers = (r: RequestRecord) => r.accountId !== null && answered.has(r.accountId);
 
     return {
       mission: { id: detail.mission.id, name: detail.mission.name },
@@ -328,7 +333,7 @@ export class MissionLogViewService {
             risk_id: r.riskId,
             created_at: r.createdAt,
             expires_at: r.expiresAt,
-            path: answers ? inboxRequestPath(r.id) : null,
+            path: answers(r) ? inboxRequestPath(r.id) : null,
             tool: r.kind === 'claim' ? null : r.tool,
             resource_ref:
               r.kind !== 'claim' && r.tool && r.fingerprint

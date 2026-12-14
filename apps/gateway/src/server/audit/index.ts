@@ -4,6 +4,7 @@
  * purge.
  * Handbook: docs/handbook/audit.md.
  */
+import type { AccountValidators } from '../authority';
 import { MissionLogRetention } from '../budget/retention';
 import type { CredentialKind } from '@vaubaan/shared';
 
@@ -37,6 +38,8 @@ export interface AuditModuleDeps {
   readonly timers?: SweepTimers;
   /** How a group is named to a person (`root.groupNames`). */
   readonly groupNames: Pick<GroupNames, 'text'>;
+  /** Who answers each account's requests: a mission's activity links only those (spec §3.6). */
+  readonly validators: Pick<AccountValidators, 'accountsAnsweredBy'>;
 }
 
 export function createAuditModule(deps: AuditModuleDeps): AuditModule {
@@ -46,6 +49,7 @@ export function createAuditModule(deps: AuditModuleDeps): AuditModule {
     missionLogs: new MissionLogViewService({
       store: deps.store,
       missions: deps.missions,
+      validators: deps.validators,
       clock,
     }),
     overview: new ActivityOverviewService({

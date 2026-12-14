@@ -371,6 +371,7 @@ export async function wireModules(
     credentialKindOf: (service) => registry.get(service)?.plugin.credential.kind ?? null,
     logger,
     groupNames,
+    validators: authority.validators,
   });
   opened.push(() => audit.retention.stop());
   await audit.retention.start();

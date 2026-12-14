@@ -8,7 +8,7 @@
  */
 import type { Gate, RateLimit } from '@vaubaan/shared';
 
-import { count, listed, MISSION_STATES, possessive, TERMS, type StateWord } from '@/lib/vocabulary';
+import { count, listed, MISSION_STATES, TERMS, type StateWord } from '@/lib/vocabulary';
 import type { MissionState } from '@/server/budget';
 import { SECONDS_PER_MINUTE } from '@vaubaan/shared/time';
 
@@ -35,7 +35,7 @@ export interface MissionMark extends StateWord {
 /**
  * The state of a mission in words (spec §2.3). The normal state has no tone;
  * what needs the reader is the accent, what is stopped against their will is red.
- * `waiting` is how many requests of this mission wait for its creator.
+ * `waiting` is how many requests of this mission wait for a validator's answer.
  */
 export function missionMark(
   state: MissionState,
@@ -177,11 +177,6 @@ export function nearestLimit(policy: readonly UsageEntry[]): NearLimit | null {
 export function createdBy(creator: string | null, mine: boolean): string {
   if (mine) return 'Created by you';
   return creator ? `Created by ${creator}` : 'Created by someone who left';
-}
-
-/** "Alice’s yes": whose answer a waiting request needs, for a teammate. */
-export function yesOf(creator: string | null): string {
-  return creator ? `${possessive(creator)} yes` : 'the creator’s yes';
 }
 
 /** The services and resources of a mission in a few words: "GitHub acme/app, acme/web". */

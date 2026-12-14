@@ -96,9 +96,9 @@ export default async function MissionLogPage({ params }: Props) {
   const now = new Date();
   const base = `${ROUTES.missions}/${encodeURIComponent(mission.id)}`;
   const recordOfMission = missionRecordHref(mission.id);
-  const isCreator = view.viewer_role === 'creator';
-  const creatorName = isCreator ? null : (detail.creator.email ?? 'the creator');
-  const mark = missionMark(state, view.open_requests.length, creatorName);
+  // The reader answers the requests of the accounts they validate (spec §3.6): those carry a link.
+  const answersSome = view.open_requests.some((request) => request.path !== null);
+  const mark = missionMark(state, view.open_requests.length, answersSome ? null : 'a validator');
   const periodSeconds = periodSecondsOf(state);
   const period = periodWord(periodSeconds);
   const labels = new Map(view.risks.map((risk) => [risk.risk_id, risk.label]));
@@ -227,14 +227,14 @@ export default async function MissionLogPage({ params }: Props) {
       {view.open_requests.length > 0 && (
         <Section
           first
-          title={isCreator ? SECTIONS.waiting : `Waiting for ${creatorName}`}
+          title={answersSome ? SECTIONS.waiting : 'Waiting for a validator'}
           count={view.open_requests.length}
           testId="open-requests"
         >
-          {!isCreator && (
-            <p className={styles.quiet} data-testid="requests-are-the-creators">
-              What the agents of this mission ask is answered by its creator alone. You see that it
-              waits; you cannot answer it.
+          {!answersSome && (
+            <p className={styles.quiet} data-testid="requests-go-to-validators">
+              What the agents of this mission ask is answered by the validators of the account it
+              touches. You see that it waits; you cannot answer it.
             </p>
           )}
           <AnswerList label="Requests of this mission">
@@ -245,7 +245,9 @@ export default async function MissionLogPage({ params }: Props) {
                 title={
                   <>
                     {labels.get(request.risk_id) ?? request.risk_id} ·{' '}
-                    {request.kind === 'claim' ? 'asks for more room' : waitingFor(creatorName)}
+                    {request.kind === 'claim'
+                      ? 'asks for more room'
+                      : waitingFor(request.path !== null)}
                   </>
                 }
                 description={

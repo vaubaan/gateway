@@ -161,9 +161,9 @@ function factsOf(mission: RunningMission, holders: string): string {
 
 /** The one figure of a row: what waits, a limit reached, or the nearest limit when it is near. */
 function Figure({ mission }: { mission: RunningMission }) {
-  // The creator reads what waits above this list; a teammate reads it here.
+  // A validator reads what waits above this list; a teammate reads it here.
   if (mission.open_requests > 0 && mission.creator) {
-    return <StatusMark tone="warn">{waitingFor(mission.creator)}</StatusMark>;
+    return <StatusMark tone="warn">{waitingFor(false)}</StatusMark>;
   }
   if (mission.limits_reached > 0) {
     return <StatusMark tone="bad">{LIMIT_WORDS.limitReached}</StatusMark>;

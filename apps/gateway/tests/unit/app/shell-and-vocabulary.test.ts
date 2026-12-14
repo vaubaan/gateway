@@ -187,7 +187,7 @@ describe('the vocabulary', () => {
     expect(GATE_WORDS[gateWordOf('approval')]).toBe('ask me first');
     expect(asksFirst(null)).toBe('Asks you first');
     // A label of a narrow column: the role, not the address (the header names the creator).
-    expect(asksFirst('alice@acme-demo.example')).toBe('Asks the creator first');
+    expect(asksFirst('alice@acme-demo.example')).toBe('Asks a validator first');
   });
 
   it('says roles and keys in sentences', () => {
@@ -199,9 +199,8 @@ describe('the vocabulary', () => {
     expect(keyOf({ name: 'Carol' })).toBe('Carol’s key');
     expect(keyOf({ name: 'Alice', you: true })).toBe('your key');
     expect(keyOf({ name: 'nightly', machine: true })).toBe('the machine key nightly');
-    expect(waitingFor(null)).toBe('waiting for your yes');
-    expect(waitingFor('Alice')).toBe('waiting for Alice’s yes');
-    expect(waitingFor('Chris')).toBe('waiting for Chris’ yes');
+    expect(waitingFor(true)).toBe('waiting for your yes');
+    expect(waitingFor(false)).toBe('waiting for a validator’s yes');
     expect(reachedLimit('Nightly audit')).toBe('Nightly audit reached its daily limit');
   });
 

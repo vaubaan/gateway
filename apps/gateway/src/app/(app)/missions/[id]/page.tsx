@@ -118,7 +118,7 @@ interface Waiting {
   /** An approval: what the agent wants to do, as the banner heads it. */
   readonly call: RequestCall | null;
   readonly created_at: string;
-  /** Where the creator answers; `null` for a teammate. */
+  /** Where the reader answers, as a validator of the account; `null` for anyone else. */
   readonly path: string | null;
 }
 
@@ -143,25 +143,30 @@ export default async function MissionPage({ params, searchParams }: Props) {
   const [team, activity, inbox, history] = await Promise.all([
     root.missions.team.team(user, id),
     root.audit.missionLogs.get(user, id),
-    isCreator ? root.requests.service.inbox(user) : Promise.resolve([]),
+    root.requests.service.inbox(user),
     root.missions.service.history(user, id),
   ]);
   if (!team || !activity || !history) notFound();
 
-  const creatorName = isCreator ? null : (detail.creator.email ?? 'the creator');
   const labelOf = new Map(detail.policy.map((entry) => [entry.risk_id, entry.label]));
-  const waiting: Waiting[] = isCreator
-    ? inbox
-        .filter((request) => request.mission.id === mission.id)
-        .map((request) => ({
-          id: request.id,
-          kind: request.kind,
-          labels: request.risks.map((risk) => risk.label),
-          call: request.call,
-          created_at: request.created_at,
-          path: inboxRequestPath(request.id),
-        }))
-    : activity.open_requests.map((request) => ({
+  // The requests the reader answers, as a validator of their account (spec §3.6), then the
+  // others of the mission, which the reader sees wait.
+  const mine: Waiting[] = inbox
+    .filter((request) => request.mission.id === mission.id)
+    .map((request) => ({
+      id: request.id,
+      kind: request.kind,
+      labels: request.risks.map((risk) => risk.label),
+      call: request.call,
+      created_at: request.created_at,
+      path: inboxRequestPath(request.id),
+    }));
+  const answerable = new Set(mine.map((request) => request.id));
+  const waiting: Waiting[] = [
+    ...mine,
+    ...activity.open_requests
+      .filter((request) => !answerable.has(request.id))
+      .map((request) => ({
         id: request.id,
         kind: request.kind,
         labels: [labelOf.get(request.risk_id) ?? request.risk_id],
@@ -176,9 +181,15 @@ export default async function MissionPage({ params, searchParams }: Props) {
           : null,
         created_at: request.created_at,
         path: null,
-      }));
+      })),
+  ];
 
-  const mark = missionMark(state, waiting.length, creatorName, detail.lost.length);
+  const mark = missionMark(
+    state,
+    waiting.length,
+    mine.length > 0 ? null : 'a validator',
+    detail.lost.length,
+  );
   const orphanExplanation = orphan && explainOrphan(orphan, detail.accounts);
   // An account that no longer serves the mission says so in its own card, red and folded,
   // until the creator removes it in Edit mission (no banner, nothing removed on its own).
@@ -248,7 +259,10 @@ export default async function MissionPage({ params, searchParams }: Props) {
       ) : (
         listed([...request.labels], 2)
       )}{' '}
-      · {request.kind === 'claim' && isCreator ? 'asks you for more room' : waitingFor(creatorName)}
+      ·{' '}
+      {request.kind === 'claim' && request.path
+        ? 'asks you for more room'
+        : waitingFor(request.path !== null)}
     </>
   );
   const descriptionOf = (request: Waiting) => (
@@ -256,7 +270,7 @@ export default async function MissionPage({ params, searchParams }: Props) {
       {request.kind === 'approval' && <>needs “{listed([...request.labels], 2)}” · </>}
       {askerOf(request)?.agent_label && `${askerOf(request)?.agent_label} · `}
       asked {agoSentence(request.created_at, now)}
-      {!isCreator && ' · only the creator of the mission answers'}
+      {request.path === null && ' · a validator of its account answers'}
     </>
   );
   // Who asked is the holder of the key the refused call presented, when the event is still listed.
@@ -393,7 +407,8 @@ export default async function MissionPage({ params, searchParams }: Props) {
               were retired. The name is what the app said about itself; it is not verified.
             </>
           )}{' '}
-          You are the creator of this mission and the only one who answers what its agents ask.
+          You are the creator of this mission. What its agents ask is answered by the validators of
+          the account it touches.
         </p>
       )}
 
@@ -423,13 +438,13 @@ export default async function MissionPage({ params, searchParams }: Props) {
           />
           {others.length > 0 && (
             <Hint>
-              {isCreator ? (
+              {mine.length > 1 ? (
                 <>
                   And {count(others.length, TERMS.request)} more on this mission, in{' '}
                   <Link href={ROUTES.waiting}>{SECTIONS.waiting}</Link>.
                 </>
               ) : (
-                `And ${count(others.length, TERMS.request)} more, also ${waitingFor(creatorName)}.`
+                `And ${count(others.length, TERMS.request)} more, ${waitingFor(false)}.`
               )}
             </Hint>
           )}
@@ -532,7 +547,6 @@ export default async function MissionPage({ params, searchParams }: Props) {
                 events={activity.events.slice(0, LAST_EVENTS)}
                 openRequests={activity.open_requests}
                 labels={labelOf}
-                creator={creatorName}
                 caption="The last events of this mission"
                 empty={null}
                 testId="mission-events"

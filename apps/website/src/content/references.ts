@@ -277,7 +277,7 @@ export function refusalsMarkdown(bootstrap: string): string {
     JSON.stringify(rpc, null, 2),
     '```',
     '',
-    "**The agent never works around a refusal**: no other tool, no other key, no direct access to the service, no splitting an action to slip under a limit. A link in a refusal (`claim_url`, `approval_url`) is for you: only the mission's creator, signed in, can answer it, and the same request is under **Waiting for you**.",
+    '**The agent never works around a refusal**: no other tool, no other key, no direct access to the service, no splitting an action to slip under a limit. A link in a refusal (`claim_url`, `approval_url`) is for you: only a validator of the account it touches, signed in, can answer it, and the same request is under **Waiting for you**.',
   ];
   for (const code of REFUSAL_CODES) {
     const row = refusal(code);

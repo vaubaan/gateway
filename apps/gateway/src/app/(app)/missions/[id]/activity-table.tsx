@@ -16,7 +16,7 @@ import type { MissionLogEventView } from '@/server/audit';
 import { riskReferencePath } from '@/lib/services/links';
 
 import styles from '../missions.styles';
-import { yesOf } from '../mission-view';
+import { waitingFor } from '@/lib/vocabulary';
 import { eventWords } from './activity/event-words';
 
 /** A request of the rows that still waits: where to answer it (`null`: not the reader's to answer). */
@@ -31,7 +31,6 @@ export function ActivityTable({
   events,
   openRequests,
   labels,
-  creator,
   caption,
   empty,
   testId,
@@ -40,8 +39,6 @@ export function ActivityTable({
   openRequests: readonly OpenRequest[];
   /** What each permission lets an agent do, by its id. */
   labels: ReadonlyMap<string, string>;
-  /** Who answers the requests, for a teammate; `null` when the reader is the creator. */
-  creator: string | null;
   caption: string;
   empty: React.ReactNode;
   testId?: string;
@@ -134,7 +131,7 @@ export function ActivityTable({
                   Review and answer
                 </Link>
               ) : (
-                <span className={styles.sub}>waiting for {yesOf(creator)}</span>
+                <span className={styles.sub}>{waitingFor(false)}</span>
               ))}
           </span>
         );

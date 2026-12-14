@@ -13,7 +13,6 @@ import {
   perMinuteOf,
   periodSecondsOf,
   reachOf,
-  yesOf,
 } from './mission-view';
 
 const PERIOD = { index: 0, start: '2026-10-13T00:00:00.000Z', end: '2026-10-14T00:00:00.000Z' };
@@ -148,8 +147,6 @@ describe('small sentences', () => {
     expect(createdBy('alice@acme.test', true)).toBe('Created by you');
     expect(createdBy('alice@acme.test', false)).toBe('Created by alice@acme.test');
     expect(createdBy(null, false)).toBe('Created by someone who left');
-    expect(yesOf('Alice')).toBe('Alice’s yes');
-    expect(yesOf(null)).toBe('the creator’s yes');
   });
 
   it('says what a mission reaches in a few words', () => {

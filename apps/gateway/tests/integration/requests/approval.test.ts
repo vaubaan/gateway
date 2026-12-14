@@ -334,7 +334,7 @@ describe('approval gate: refusal, decision, replay', () => {
       ]);
       expect(view.events.map((e) => e.summary)).toEqual([
         `Refused ${TOOL} (approval-required) by “builder”`,
-        `An approval request for ${TOOL} was dropped in the creator’s inbox`,
+        `An approval request for ${TOOL} was dropped in the validators’ inbox`,
         'Allowed github__get_file by “builder”',
       ]);
     });

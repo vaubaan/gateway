@@ -154,9 +154,9 @@ export const REFUSAL_GUIDANCE: Readonly<Record<RefusalCode, string>> = {
   'risk-not-accepted':
     'no label of the mission gives this action. Do not look for another way to obtain the same effect. If the assigned task requires this call, call `vaubaan__request_permission` with the returned `refusal_id` and a reason, then give `request_url` to the human and wait. A yes lets this exact call run once: send it again with exactly the same arguments. Otherwise stop this action. A request never changes the mission or its labels.',
   'budget-exhausted':
-    'the limit of that permission is reached for the period. Stop that kind of action, hand `claim_url` to the human so the mission creator can reset or raise the limit, and continue with work that does not need it. Do not retry in a loop.',
+    'the limit of that permission is reached for the period. Stop that kind of action, hand `claim_url` to the human so a validator of the account can raise the limit for the period, and continue with work that does not need it. Do not retry in a loop.',
   'approval-required':
-    'the mission creator asked to be asked first for this action. Nothing was executed. Hand `approval_url` to the human, then call `vaubaan__wait_for_request` with that URL and a `timeout_seconds` (or `vaubaan__request_status` to read it once) instead of replaying: once granted, replay the call with exactly the same arguments before `approval_expires_at`; any change asks again. Refused or expired: do not replay.',
+    'the account asks a validator’s yes first for this action. Nothing was executed. Hand `approval_url` to the human, then call `vaubaan__wait_for_request` with that URL and a `timeout_seconds` (or `vaubaan__request_status` to read it once) instead of replaying: once granted, replay the call with exactly the same arguments before `approval_expires_at`; any change asks again. Refused or expired: do not replay.',
   'resource-not-in-mission':
     'the arguments cite a resource outside the mission. Use one of the refs listed above (`allowed_resources`), or ask the human to have the resource added.',
   'account-ambiguous':
@@ -225,7 +225,7 @@ function quotaPeriodPhrase(entry: KitPolicyLine): string {
 
 function policyLine(entry: KitPolicyLine): string {
   const gate =
-    entry.gate === 'approval' ? 'asks the mission creator first, each time' : 'runs freely';
+    entry.gate === 'approval' ? 'asks a validator of the account first, each time' : 'runs freely';
   const where = entry.holding ? ` (label "${entry.holding}")` : '';
   return `- \`${entry.risk_id}\`${where} — ${entry.label}: ${entry.quota} ${quotaPeriodPhrase(entry)}, at most ${entry.rate_limit.max} per ${entry.rate_limit.window_seconds}s, ${gate}`;
 }
@@ -345,7 +345,7 @@ function agentInstructions(input: BootstrapKitInput, endpoint: string): string {
     '### Whose key this is',
     `- This key belongs to one holder, and every call you make with it is recorded under that holder's name in the activity of the mission. \`GET ${endpoint}/catalog\` tells you who (\`token.holder\`) and who created the mission (\`mission.creator\`).`,
     '- Other people or machines may work on this mission with their own keys. The limits are one for all of them: what they use is used for you too.',
-    '- What you ask (more room after a limit, a yes before an action) is answered by the mission creator alone, whoever holds the key that asked.',
+    '- What you ask (more room after a limit, a yes before an action) is answered by a validator of the account it touches, one of its owners, whoever holds the key that asked.',
     '',
     ...agentLabelGuidance(),
     '',

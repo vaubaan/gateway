@@ -811,7 +811,7 @@ describe('the home, when nothing waits', () => {
     expect(html).toContain('href="/missions/new"');
   });
 
-  it('a teammate reads that a mission shared with them waits for its creator', () => {
+  it('a teammate reads that a mission shared with them waits for a validator', () => {
     const html = renderToStaticMarkup(
       <NowView
         view={model({
@@ -822,7 +822,7 @@ describe('the home, when nothing waits', () => {
         viewerId={VIEWER}
       />,
     );
-    expect(text(html)).toContain('waiting for Alice’s yes');
+    expect(text(html)).toContain('waiting for a validator’s yes');
     expect(text(html)).toContain('shared by Alice');
   });
 });

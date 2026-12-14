@@ -202,13 +202,12 @@ export const SECTIONS = {
 // site prints the same words (re-exported at the top of this file).
 
 /**
- * Said of someone else's mission: who is asked is the creator, not the reader.
- * A label of a narrow column: it names the role, not the address — the page
- * names the creator in its header, and an email here ran under the value
- * beside it.
+ * Said of someone else's mission: who is asked is a validator of the account
+ * (spec §3.6), not the reader. A label of a narrow column: it names the role,
+ * never an address.
  */
 export function asksFirst(creator: string | null): string {
-  return creator ? 'Asks the creator first' : ALLOW_WORDS.asks;
+  return creator ? 'Asks a validator first' : ALLOW_WORDS.asks;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -371,9 +370,12 @@ export const WAITING = {
   recorded: 'Recorded in the activity, like every change.',
 } as const;
 
-/** "waiting for your yes" / "waiting for Alice’s yes" — what a teammate reads. */
-export function waitingFor(creator: string | null): string {
-  return creator ? `waiting for ${possessive(creator)} yes` : 'waiting for your yes';
+/**
+ * What a request waits for (spec §3.6): the reader's yes when they are a validator of the
+ * account it touches, else a validator's.
+ */
+export function waitingFor(mine: boolean): string {
+  return mine ? 'waiting for your yes' : 'waiting for a validator’s yes';
 }
 
 /** "you asked to be asked first" — why an approval exists. */

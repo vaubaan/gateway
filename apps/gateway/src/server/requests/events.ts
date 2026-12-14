@@ -1,6 +1,6 @@
 /**
- * One line per mission log event, for the creator's view of a request (spec §3.4
- * "the creator sees the mission log history"). Pure and total: an event kind this
+ * One line per mission log event, for a validator's view of a request (spec §3.4, §3.6:
+ * the request page shows the mission log history). Pure and total: an event kind this
  * module does not know (a later feature's) reads as its bare kind.
  *
  * Event details are written by the budget's `MissionLogService` (calls, request
@@ -50,7 +50,7 @@ export interface MissionLogEventLine {
   readonly details: Readonly<Record<string, unknown>> | null;
 }
 
-const RESET_LINE = 'The creator reset the period for the claimed risk: its counter is back to zero';
+const RESET_LINE = 'A validator reset the period for the claimed risk: its counter is back to zero';
 const ROTATION_LINE = 'A mission token was rotated';
 const TOKEN_ISSUED_LINE = 'A mission token was issued';
 const REVOCATION_LINE = 'The mission was revoked';
@@ -94,12 +94,12 @@ function describeRequest(details: RequestEventDetails): string {
     if (details.state === 'expired') return `The ${kind} expired unanswered`;
     return details.reason === 'mission-changed'
       ? `The ${kind} was closed: the creator removed the permission it was about`
-      : `The creator refused the ${kind}`;
+      : `A validator refused the ${kind}`;
   }
   if (details.request_kind === 'permission') return 'The agent requested missing permissions';
-  if (details.request_kind !== 'approval') return 'A claim was dropped in the creator’s inbox';
+  if (details.request_kind !== 'approval') return 'A claim was dropped in the validators’ inbox';
   const risks = details.risk_ids?.length ?? 1;
-  return `An approval request for ${details.tool || 'a tool'} was dropped in the creator’s inbox${coveringRisks(risks)}`;
+  return `An approval request for ${details.tool || 'a tool'} was dropped in the validators’ inbox${coveringRisks(risks)}`;
 }
 
 /** Said only when one request or approval covers several gated risks of the call. */
@@ -109,23 +109,23 @@ function coveringRisks(count: number): string {
 
 function describeApproval(details: ApprovalEventDetails): string {
   const risks = details.risk_ids?.length ?? 1;
-  return `The creator approved one ${details.tool || 'call'}${coveringRisks(risks)}, usable until ${details.expires_at}`;
+  return `A validator approved one ${details.tool || 'call'}${coveringRisks(risks)}, usable until ${details.expires_at}`;
 }
 
 function describeGateOpened(details: GateOpenedEventDetails): string {
-  return `The creator opened the gate until the period ends (${details.period_end})`;
+  return `A validator opened the gate until the period ends (${details.period_end})`;
 }
 
 function describeGateChanged(details: GateChangedEventDetails): string {
-  return `The creator set the gate to ${details.gate} (was ${details.gate_before})`;
+  return `A validator set the gate to ${details.gate} (was ${details.gate_before})`;
 }
 
 function describeExtension(details: ExtensionEventDetails): string {
   if (details.dimension === 'expiry') {
-    return `The creator extended the expiry to ${details.expires_at}`;
+    return `A validator extended the expiry to ${details.expires_at}`;
   }
   const { amount } = details;
-  return `The creator gave back ${amount} ${amount === 1 ? 'action' : 'actions'} for the period`;
+  return `A validator gave back ${amount} ${amount === 1 ? 'action' : 'actions'} for the period`;
 }
 
 /** The line of an event whose stored details cannot be read: the kind, no detail. */
@@ -140,13 +140,13 @@ function describeWithoutDetails(kind: string): string {
     case 'reset':
       return RESET_LINE;
     case 'extension':
-      return 'The creator extended the mission';
+      return 'A validator extended the mission';
     case 'approval':
-      return 'The creator approved an action';
+      return 'A validator approved an action';
     case 'gate-opened':
-      return 'The creator opened a gate for the period';
+      return 'A validator opened a gate for the period';
     case 'gate-changed':
-      return 'The creator edited a gate';
+      return 'A validator edited a gate';
     case 'limits-changed':
       return 'The creator changed the limits of a risk';
     case 'resources-created':
