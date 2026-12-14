@@ -29,7 +29,7 @@ export const NOTIFICATION_KINDS = [
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
-/** A request the creator may answer: a claim, an approval request, a permission request. */
+/** A request a validator may answer: a claim, an approval request, a permission request. */
 export type RequestNotificationKind = RequestKind;
 
 /** How a request ended: granted (an approval, an opened gate, a credit, a permission), refused or expired. */
@@ -60,6 +60,12 @@ export type NotificationBody = { readonly path: string } & (
       readonly request: RequestNotificationKind;
       readonly requestId: string;
       readonly state: AnsweredState;
+      /**
+       * Another validator granted or refused it (spec §3.6); `false` when it expired or a
+       * change of the mission closed it. Never their name: a notification names nobody
+       * (spec §4.2 bis "What a notification says").
+       */
+      readonly byAnotherValidator: boolean;
       readonly mission: string;
     }
   | { readonly kind: 'account-needs-reconnecting'; readonly account: string }
@@ -119,8 +125,10 @@ const ANSWERED_WORDS: Readonly<Record<AnsweredState, string>> = {
 
 function bodyOf(notification: Notification): string {
   switch (notification.kind) {
-    case 'request-answered':
-      return `The ${REQUEST_NAMES[notification.request]} of ${line(notification.mission)} ${ANSWERED_WORDS[notification.state]}.`;
+    case 'request-answered': {
+      const by = notification.byAnotherValidator ? ' by another validator' : '';
+      return `The ${REQUEST_NAMES[notification.request]} of ${line(notification.mission)} ${ANSWERED_WORDS[notification.state]}${by}.`;
+    }
     case 'request-opened': {
       const tool = notification.tool === null ? '' : ` to ${line(notification.tool)}`;
       return `${line(notification.mission)} ${REQUEST_WORDS[notification.request]}${tool}. Open it to answer.`;

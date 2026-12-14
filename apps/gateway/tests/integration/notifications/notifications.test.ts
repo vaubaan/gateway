@@ -174,6 +174,12 @@ describe('notifications', () => {
     }
     const requestsSent = () =>
       web.sent.map((s) => ({ kind: s.json.kind, request: s.json.request }));
+    /** Bob co-owns the account through a share: a validator too, who answers here. */
+    async function shareToBob(): Promise<void> {
+      await root.shares.service.share({ user: seeded.ada, groups: [] }, seeded.github.account.id, {
+        target: { kind: 'user', email: seeded.bob.email },
+      });
+    }
     async function openRequest(pull: number): Promise<string> {
       const result = await refusedMerge({ owner: 'acme', repo: 'app', pull_number: pull });
       if (result.outcome !== 'refused' || !result.request_id) throw new Error('not refused');
@@ -181,12 +187,13 @@ describe('notifications', () => {
       return result.request_id;
     }
 
-    it('tells the generic address of its opening, then of its grant, by id; the phone only of the opening', async () => {
+    it('tells the generic address of its opening, then of a co-owner’s grant, by id; the phone only of the opening', async () => {
       await addGeneric();
       await addDevice(seeded.ada);
+      await shareToBob();
       const id = await openRequest(1);
       expect(
-        await root.requests.service.decide(seeded.ada, id, { resolution: 'grant' }),
+        await root.requests.service.decide(seeded.bob, id, { resolution: 'grant' }),
       ).toMatchObject({ ok: true });
       await root.notifications.idle();
       expect(requestsSent()).toEqual([
@@ -195,12 +202,23 @@ describe('notifications', () => {
       ]);
       expect(push.sent).toHaveLength(1);
       expect(mailer.sent).toEqual([]);
+      expect(web.sent[1]?.json.body).toContain('was granted by another validator.');
+      expect(JSON.stringify(web.sent[1]?.json)).not.toContain(seeded.bob.email);
+    });
+
+    it('never tells the validator who answered: they know it', async () => {
+      await addGeneric();
+      const id = await openRequest(4);
+      await root.requests.service.decide(seeded.ada, id, { resolution: 'refuse' });
+      await root.notifications.idle();
+      expect(requestsSent().map((s) => s.kind)).toEqual(['request-opened']);
     });
 
     it('tells it of a refusal, and of an expiry', async () => {
       await addGeneric();
+      await shareToBob();
       const refused = await openRequest(2);
-      await root.requests.service.decide(seeded.ada, refused, { resolution: 'refuse' });
+      await root.requests.service.decide(seeded.bob, refused, { resolution: 'refuse' });
       const lapsed = await openRequest(3);
       root.store.db
         .prepare("UPDATE requests SET expires_at = '2000-01-01T00:00:00.000Z' WHERE id = ?")

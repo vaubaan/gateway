@@ -58,24 +58,33 @@ describe('usual answer time', () => {
       answered('2026-12-10T09:00:00.000Z', 30),
       answered('2026-12-09T09:00:00.000Z', 20),
     ];
-    expect(usualAnswerOf(PARIS, history, MONDAY_10)).toEqual({
+    expect(usualAnswerOf([PARIS], history, MONDAY_10)).toEqual({
       within_working_hours: true,
       minutes: 20,
     });
     // Outside: one answer only, so unknown.
-    expect(usualAnswerOf(PARIS, history, MONDAY_20)).toEqual({
+    expect(usualAnswerOf([PARIS], history, MONDAY_20)).toEqual({
       within_working_hours: false,
       minutes: null,
     });
   });
 
+  it('is within working hours when it is within those of any validator of the account', () => {
+    // 20:00 in Paris is 14:00 in New York: a validator there is at work.
+    const newYork: WorkingHours = { ...DEFAULT_WORKING_HOURS, timeZone: 'America/New_York' };
+    expect(usualAnswerOf([PARIS], [], MONDAY_20).within_working_hours).toBe(false);
+    expect(usualAnswerOf([PARIS, newYork], [], MONDAY_20).within_working_hours).toBe(true);
+    // No validator at all: never within.
+    expect(usualAnswerOf([], [], MONDAY_10).within_working_hours).toBe(false);
+  });
+
   it('is unknown with fewer than 3 answers, and keeps only the latest 20', () => {
-    expect(usualAnswerOf(PARIS, [], MONDAY_10).minutes).toBeNull();
+    expect(usualAnswerOf([PARIS], [], MONDAY_10).minutes).toBeNull();
     const many = [
       ...Array.from({ length: 20 }, () => answered('2026-12-11T09:00:00.000Z', 5)),
       ...Array.from({ length: 30 }, () => answered('2026-12-01T09:00:00.000Z', 500)),
     ];
-    expect(usualAnswerOf(PARIS, many, MONDAY_10).minutes).toBe(5);
+    expect(usualAnswerOf([PARIS], many, MONDAY_10).minutes).toBe(5);
   });
 
   it('says it in words an agent reads', () => {
@@ -83,7 +92,7 @@ describe('usual answer time', () => {
     expect(durationWords(200)).toBe('about 3 h 20 min');
     expect(durationWords(120)).toBe('about 2 h');
     expect(usualAnswerSentence({ within_working_hours: false, minutes: null })).toMatch(
-      /outside the mission creator’s working hours; .* not known yet/,
+      /outside the working hours of every validator of the account; .* not known yet/,
     );
   });
 });

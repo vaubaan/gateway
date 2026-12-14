@@ -26,11 +26,14 @@ export interface RequestAnsweredEvent {
 }
 
 export interface NotificationEvents {
-  /** A request opened in its creator's inbox (claim, approval request, permission request). */
+  /**
+   * A request opened in the inbox of the validators of the account it touches (claim,
+   * approval request, permission request).
+   */
   requestOpened(event: RequestOpenedEvent): void;
   /**
    * A request left the inbox: granted, refused or expired. Called by the act that moved it
-   * from `open`, once; the generic addresses of its creator hear of it.
+   * from `open`, once; the generic addresses of the other validators hear who answered it.
    */
   requestAnswered(event: RequestAnsweredEvent): void;
   /** An account turned `expired`: its credential was rejected and could not be refreshed. */

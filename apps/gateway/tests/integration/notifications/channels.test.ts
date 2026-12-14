@@ -221,8 +221,15 @@ describe('messaging addresses', () => {
     for (const kind of ['slack', 'generic'] as const) expect((await add(r, kind)).ok).toBe(true);
     r.web.sent.length = 0;
     const missionId = await missionOf(r, r.seeded.ada);
+    // A request on Ada's account, closed with nobody named: Ada, its one validator, hears it.
+    const { id } = await r.root.store.requests.create({
+      missionId,
+      kind: 'claim',
+      riskId: 'github.read-code',
+      expiresAt: '2099-01-01T00:00:00.000Z',
+    });
     r.root.notifications.events.requestAnswered({
-      requestId: 'req-1',
+      requestId: id,
       missionId,
       request: 'approval',
       state: 'refused',
@@ -232,8 +239,8 @@ describe('messaging addresses', () => {
     expect(r.web.sent[0]?.json).toMatchObject({
       kind: 'request-answered',
       body: 'The approval request of Release train was refused.',
-      url: 'https://gateway.example.com/r/req-1',
-      request: { id: 'req-1', kind: 'approval', state: 'refused' },
+      url: `https://gateway.example.com/r/${id}`,
+      request: { id, kind: 'approval', state: 'refused' },
     });
     expect(JSON.stringify(r.web.sent[0]?.json)).not.toMatch(/fingerprint|arguments/);
   });

@@ -4,8 +4,9 @@
  * Every method returns at once; the reads and the deliveries run in the background
  * runner, and nothing they do reaches the caller.
  *
- *   request opened                → the mission's creator
- *   request answered              → the mission's creator (generic addresses only)
+ *   request opened                → every validator of the account it touches
+ *   request answered              → the other validators, "by another validator"
+ *                                   (generic addresses only)
  *   account needs reconnecting    → its owner (each member of an owning group)
  *   mission orphaned by another   → its creator
  *   account lost by another       → the mission's creator
@@ -17,7 +18,13 @@
  */
 import type { Logger } from '../logging';
 import { requestPath } from '../requests/url';
-import type { AccountRecord, MissionRecord, Principal, UserRecord } from '../store/types';
+import type {
+  AccountRecord,
+  MissionRecord,
+  Principal,
+  RequestRecord,
+  UserRecord,
+} from '../store/types';
 import type { BackgroundRunner } from './background';
 import type { NotificationEvents } from './events';
 import type { Notification, NotificationBody } from './notification';
@@ -39,6 +46,9 @@ export interface DispatchDeps {
   readonly accounts: { getById(id: string): Promise<AccountRecord | null> };
   readonly users: { getById(id: string): Promise<UserRecord | null> };
   readonly groups: { listMembers(groupId: string): Promise<UserRecord[]> };
+  readonly requests: { getById(id: string): Promise<RequestRecord | null> };
+  /** Who answers the account's requests now (spec §3.6): `AccountValidators.validatorsOf`. */
+  readonly validatorsOf: (account: AccountRecord) => Promise<readonly string[]>;
   /** Every administrator's user id. */
   readonly administrators: () => Promise<readonly string[]>;
   /** The instance's name, or the host of its public URL. */
@@ -98,14 +108,30 @@ export function createNotificationDispatch(deps: DispatchDeps): NotificationEven
     };
   }
 
+  /**
+   * The request, its mission, and the validators of the account it touches; `null` for a
+   * request of the old model, which touches none, or one whose account or mission is gone.
+   */
+  async function addressed(requestId: string, missionId: string) {
+    const request = await deps.requests.getById(requestId);
+    if (!request?.accountId) return null;
+    const [mission, account] = await Promise.all([
+      deps.missions.getById(missionId),
+      deps.accounts.getById(request.accountId),
+    ]);
+    if (!mission || !account) return null;
+    return { request, mission, validators: await deps.validatorsOf(account) };
+  }
+
   return {
     requestOpened(event) {
       send('request-opened', async () => {
-        const mission = await deps.missions.getById(event.missionId);
-        if (!mission) return null;
+        const found = await addressed(event.requestId, event.missionId);
+        if (!found) return null;
+        const { mission } = found;
         const tool = event.tool === null ? null : (deps.toolTitle(event.tool) ?? event.tool);
         return {
-          to: [mission.creatorUserId],
+          to: [...found.validators],
           draft: {
             kind: 'request-opened',
             request: event.request,
@@ -119,16 +145,20 @@ export function createNotificationDispatch(deps: DispatchDeps): NotificationEven
     },
     requestAnswered(event) {
       send('request-answered', async () => {
-        const mission = await deps.missions.getById(event.missionId);
-        if (!mission) return null;
+        const found = await addressed(event.requestId, event.missionId);
+        if (!found) return null;
+        // The one who answered knows it; the others hear once that another validator did.
+        // An expiry, or a change of the mission that closed it, was nobody's answer.
+        const answerer = found.request.decidedByUserId;
         return {
-          to: [mission.creatorUserId],
+          to: found.validators.filter((id) => id !== answerer),
           draft: {
             kind: 'request-answered',
             request: event.request,
             requestId: event.requestId,
             state: event.state,
-            mission: mission.name,
+            byAnotherValidator: answerer !== null,
+            mission: found.mission.name,
             path: requestPath(event.requestId),
           },
         };

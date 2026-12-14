@@ -162,9 +162,7 @@ export class RequestWait {
         ? await this.deps.store.approvals.getByRequest(request.id)
         : null;
     const usual =
-      state === 'open' && this.deps.usualAnswer
-        ? await this.deps.usualAnswer(request.missionId)
-        : null;
+      state === 'open' && this.deps.usualAnswer ? await this.deps.usualAnswer(request) : null;
     const hint = hintOf(request, state, approval);
     return {
       request_id: request.id,

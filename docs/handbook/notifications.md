@@ -20,7 +20,7 @@ tracks:
   - apps/gateway/src/components/notifications/
   - apps/gateway/src/app/(app)/settings/notifications/
   - apps/gateway/src/app/api/notifications/
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-14
 ---
 
 # Notifications — handbook
@@ -43,6 +43,7 @@ messaging addresses (a service's incoming webhook, or a generic address of the p
 
 - **`request-answered` reaches the generic addresses only** (`reachesEveryChannel` in `notification.ts`, read by the device, address and mail notifiers): a request granted, refused or expired. Its dispatch points, after commit: `RequestService.tellAnswered` (the three decisions), `requests/expiry.ts` `auditExpired` (the sweep and a late answer that found the request overdue: the only places a request turns `expired`), `missions/mission-policy-changes.ts` (a permission request granted by adding its permissions) and `missions/mission-edits.ts` (claims and approval requests an edit closed, `refused`). A new path that moves a request out of `open` calls `requestAnswered` too, or the tool keeps it listed.
 - **The dispatch points**, each called after its commit, never awaited: `budget/mission-log-service.ts` (`notifyOpened`, a claim or approval request this call created, not one found open), `execution/permission-request.ts`, `accounts/credentials.ts` (only the call whose `markExpired` made the transition), `authority/mission-grounds.ts` (`settle`, so every act that orphans a mission or takes an account from one that keeps running — `mission-account-lost`, once its audit entry is written — is covered, sign-ins and deactivations included), `missions/mission-closing.ts` `revoke`. The dispatch drops a mission orphaned, revoked or losing an account by its own creator's act: they know, `backup/scheduled.ts`, `auth/recovery.ts`.
+- **A request notifies the validators of the account it touches** (spec §3.6), read by the dispatch from the stored request (`requests.account_id`) through `validatorsOf`, wired lazily in `wire-modules.ts` because the authority module is built after the notifications: `request-opened` reaches every validator; `request-answered` reaches every validator but the one who answered (`decidedByUserId`), saying "by another validator" (`byAnotherValidator`) and never their name (spec §4.2 bis), and every validator when it expired or closed. A request of the old model (no account) notifies nobody.
 - **A payload carries no argument**: `notification.ts` has no field for one, the builder is pure, and a property test feeds arbitrary arguments through a refusal. Never add a field of the call to `NotificationBody`.
 - **Best effort, at once, once**: `background.ts` runs at most 4 deliveries, drops past 1000 waiting, never retries. `404`/`410` drops the device (`gone`); any other failure only stamps `last_failure_*`. Nothing reaches the executor.
 - **The endpoint is a capability URL**: sealed in `subscription_blob`, never logged, audited or shown; rows dedupe on its SHA-256, so a person subscribing on a shared browser takes the device over (a `device-removed` entry lands in the former person's trail). At most `DEVICES_MAX` (20) live devices per person: each notification posts to every one.

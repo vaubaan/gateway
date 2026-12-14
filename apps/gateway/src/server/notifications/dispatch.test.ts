@@ -1,12 +1,13 @@
 /**
  * Who each event reaches (spec §4.2 bis "each to the one person concerned"), with the store's
- * reads faked: the creator, the owner or each member of the owning group, every
- * administrator; never a deactivated person; never the creator who revoked their own mission.
+ * reads faked: the validators of a request's account (spec §3.6), the creator, the owner or
+ * each member of the owning group, every administrator; never a deactivated person; never
+ * the creator who revoked their own mission, nor the validator who answered.
  */
 import { describe, expect, it } from 'vitest';
 
 import { createLogger } from '../logging';
-import type { AccountRecord, MissionRecord, UserRecord } from '../store/types';
+import type { AccountRecord, MissionRecord, RequestRecord, UserRecord } from '../store/types';
 import { createBackgroundRunner } from './background';
 import { createNotificationDispatch } from './dispatch';
 import type { Notification } from './notification';
@@ -39,6 +40,12 @@ function setup() {
     ['c1', { id: 'c1', displayName: 'acme-org', owner: { kind: 'user', id: 'ada' } }],
     ['c2', { id: 'c2', displayName: 'team account', owner: { kind: 'group', id: 'g1' } }],
   ]);
+  // r1 waits, r2 was answered by Bob; r0 is of the old model and touches no account.
+  const requests = new Map<string, Pick<RequestRecord, 'id' | 'accountId' | 'decidedByUserId'>>([
+    ['r1', { id: 'r1', accountId: 'c2', decidedByUserId: null }],
+    ['r2', { id: 'r2', accountId: 'c2', decidedByUserId: 'bob' }],
+    ['r0', { id: 'r0', accountId: null, decidedByUserId: null }],
+  ]);
   const runner = createBackgroundRunner(logger);
   const events = createNotificationDispatch({
     notifier: {
@@ -53,6 +60,9 @@ function setup() {
     },
     users: { getById: async (id) => users.get(id) ?? null },
     groups: { listMembers: async () => [user('bob'), user('cyd'), user('gone', 'removed')] },
+    requests: { getById: async (id) => (requests.get(id) as RequestRecord | undefined) ?? null },
+    // The team account's validators: every member of its group. Ada created the missions.
+    validatorsOf: async (account) => (account.id === 'c2' ? ['bob', 'cyd', 'gone'] : ['ada']),
     administrators: async () => ['cyd', 'gone'],
     instanceName: async () => 'Acme',
     toolTitle: (tool) => (tool === 'github__merge_pull_request' ? 'Merge a pull request' : null),
@@ -66,7 +76,7 @@ function setup() {
 }
 
 describe('notification dispatch', () => {
-  it('tells the creator of a request, naming the tool by its title', async () => {
+  it('tells every active validator of the account a request touches, naming the tool by its title', async () => {
     const { events, sent, recipients } = setup();
     events.requestOpened({
       requestId: 'r1',
@@ -75,7 +85,8 @@ describe('notification dispatch', () => {
       tool: 'github__merge_pull_request',
     });
     expect(sent).toEqual([]); // nothing in the caller's turn
-    expect(await recipients()).toEqual(['ada']);
+    // Not Ada, who created the mission: she is not a validator of the team account.
+    expect(await recipients()).toEqual(['bob', 'cyd']);
     expect(sent[0]?.notification).toEqual({
       kind: 'request-opened',
       instance: 'Acme',
@@ -87,25 +98,50 @@ describe('notification dispatch', () => {
     });
   });
 
-  it('tells the creator how a request ended, by its id and state', async () => {
+  it('tells the other validators that another one answered a request, by its id and state; never the one who did', async () => {
     const { events, sent, recipients } = setup();
     events.requestAnswered({
-      requestId: 'r1',
+      requestId: 'r2',
       missionId: 'm1',
       request: 'approval',
       state: 'granted',
     });
     expect(sent).toEqual([]);
-    expect(await recipients()).toEqual(['ada']);
+    expect(await recipients()).toEqual(['cyd']);
     expect(sent[0]?.notification).toEqual({
       kind: 'request-answered',
       instance: 'Acme',
       request: 'approval',
-      requestId: 'r1',
+      requestId: 'r2',
       state: 'granted',
+      byAnotherValidator: true,
       mission: 'Release train',
-      path: '/r/r1',
+      path: '/r/r2',
     });
+  });
+
+  it('tells every validator of a request that expired: nobody answered it', async () => {
+    const { events, sent, recipients } = setup();
+    events.requestAnswered({
+      requestId: 'r1',
+      missionId: 'm1',
+      request: 'claim',
+      state: 'expired',
+    });
+    expect(await recipients()).toEqual(['bob', 'cyd']);
+    expect(sent[0]?.notification).toMatchObject({ state: 'expired', byAnotherValidator: false });
+  });
+
+  it('tells nobody of a request of the old model, which touches no account', async () => {
+    const { events, recipients } = setup();
+    events.requestOpened({ requestId: 'r0', missionId: 'm1', request: 'claim', tool: null });
+    events.requestAnswered({
+      requestId: 'r0',
+      missionId: 'm1',
+      request: 'claim',
+      state: 'expired',
+    });
+    expect(await recipients()).toEqual([]);
   });
 
   it('tells the owner of an account, or each active member of the owning group', async () => {

@@ -71,6 +71,7 @@ describe('notification payload', () => {
         request: 'approval',
         requestId: 'req-1',
         state: 'granted',
+        byAnotherValidator: true,
         mission: 'M',
         path: '/r/req-1',
       },
@@ -80,6 +81,7 @@ describe('notification payload', () => {
         request: 'claim',
         requestId: 'req-2',
         state: 'expired',
+        byAnotherValidator: false,
         mission: 'M',
         path: '/r/req-2',
       },
@@ -89,17 +91,18 @@ describe('notification payload', () => {
     for (const body of bodies) expect(body.length).toBeGreaterThan(0);
   });
 
-  it('words how a request ended', () => {
+  it('words how a request ended, and who answered it', () => {
     const { body } = buildPayload({
       kind: 'request-answered',
       instance: INSTANCE,
       request: 'approval',
       requestId: 'req-1',
       state: 'refused',
+      byAnotherValidator: true,
       mission: 'Release train',
       path: '/r/req-1',
     });
-    expect(body).toBe('The approval request of Release train was refused.');
+    expect(body).toBe('The approval request of Release train was refused by another validator.');
   });
 
   it('sends a request answered to the generic addresses only, every other kind everywhere', () => {

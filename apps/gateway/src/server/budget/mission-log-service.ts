@@ -166,7 +166,9 @@ export interface MissionLogServiceDeps {
    * How long the mission's creator usually takes to answer now (spec §4.1), told in an
    * `approval-required` refusal; absent: not told.
    */
-  readonly usualAnswer?: (missionId: string) => Promise<UsualAnswerView | null>;
+  readonly usualAnswer?: (
+    request: Pick<RequestRecord, 'missionId' | 'accountId'>,
+  ) => Promise<UsualAnswerView | null>;
 }
 
 /** A preflight that found the limits clear: nothing written. */
@@ -253,7 +255,7 @@ export class MissionLogService {
         mission,
         decision,
         request,
-        await this.usualAnswerOf(mission, decision),
+        await this.usualAnswerOf(request, decision),
       ),
       request_id: request?.id ?? null,
     };
@@ -393,19 +395,19 @@ export class MissionLogService {
           mission,
           decision,
           request,
-          await this.usualAnswerOf(mission, decision),
+          await this.usualAnswerOf(request, decision),
         );
   }
 
   /** Read for an `approval-required` refusal only; a failure tells nothing, never refuses. */
   private async usualAnswerOf(
-    mission: BudgetMission,
+    request: RequestRecord | null,
     decision: { readonly kind: string; readonly code?: string },
   ): Promise<UsualAnswerView | null> {
     if (decision.kind === 'allow' || decision.code !== 'approval-required') return null;
-    if (!this.deps.usualAnswer) return null;
+    if (!this.deps.usualAnswer || !request) return null;
     try {
-      return await this.deps.usualAnswer(mission.id);
+      return await this.deps.usualAnswer(request);
     } catch {
       // expected: a hint only; the refusal leaves without it
       return null;

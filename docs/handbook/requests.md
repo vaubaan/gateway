@@ -41,10 +41,15 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
   `MissionLogService.recordCall` inside the refusal transaction
   ([budget-and-mission-logs](budget-and-mission-logs.md)); permission requests only by
   `vaubaan__request_permission`. This module starts from the row. Both tell the
-  creator's devices after commit, only for a request they created, never one
-  found open ([notifications](notifications.md)). Every act that moves a request
-  out of `open` (a decision, the expiry, an edit that closes it) calls
-  `requestAnswered` after its write: the creator's generic addresses hear it.
+  devices of every validator of the account after commit, only for a request
+  they created, never one found open ([notifications](notifications.md)). Every
+  act that moves a request out of `open` (a decision, the expiry, an edit that
+  grants or closes it) calls `requestAnswered` after its write: the generic
+  addresses of the other validators hear that another validator answered (never
+  who: a notification names nobody); the one who did is not told.
+- The usual answer time an agent reads (`usual-answer.ts`) is within working
+  hours when it is within those of any validator of the account; the sample is
+  every validator's answers on the mission.
 - A request touches one account, written when it is dropped
   (`requests.account_id`, from the labels of its lines, `request-account.ts`).
   `RequestReads.answerable()` is the only access check, for every read and
@@ -133,7 +138,7 @@ Until batch 5 of the labels refactor, these hold (owner, points 616 and the labe
 - Bearers are refused on `/r/*` and `/api/requests` even with a valid cookie:
   an executor holding its human's cookie cannot answer for itself.
 - Only `/r/*` is rate-limited, per address: a flood never blocks a signed-in
-  creator. Without `trusted_proxies` every caller shares one key.
+  validator. Without `trusted_proxies` every caller shares one key.
 - A request of an orphaned mission still expires on the normal delay: sealed
   arguments must not outlive it. Known wart: the expiry event reads "The
   claim expired unanswered" though only a refusal was possible.

@@ -208,6 +208,9 @@ export async function wireModules(
       accounts: store.accounts,
       users: store.users,
       groups: store.groups,
+      requests: store.requests,
+      // Read when a request opens or closes, long after the authority below is built.
+      validatorsOf: (account) => authority.validators.validatorsOf(account),
       administrators: async () =>
         (await auth.administrators.withAWayIn({ anyWay: true })).map((user) => user.id),
       instanceName: async () => (await instance.name.identity()).label,
@@ -380,7 +383,11 @@ export async function wireModules(
     requestExpirySeconds: config.requests.expirySeconds,
     approvalValiditySeconds: config.approvals.expirySeconds,
     notifications: events,
-    usualAnswer: createUsualAnswerReader({ store, clock: deps.clock ?? systemClock }),
+    usualAnswer: createUsualAnswerReader({
+      store,
+      validatorsOf: (account) => authority.validators.validatorsOf(account),
+      clock: deps.clock ?? systemClock,
+    }),
   });
   // Off unless the operator turned it on and a real collector is configured.
   const telemetry = await createTelemetryModule({
@@ -473,6 +480,7 @@ export async function wireModules(
     missions,
     accounts,
     grounds: authority.grounds,
+    validators: authority.validators,
     budget,
     cache,
     rateLimiter,
