@@ -7,6 +7,7 @@ import { PluginRegistry, PluginRegistryError } from '@vaubaan/plugin-sdk';
 import { vaubaanPlugin } from '@vaubaan/plugin-vaubaan';
 import { describe, expect, it } from 'vitest';
 
+import { accountRequestTool } from '../execution/account-request';
 import { connectGuideTool } from '../execution/connect-guide';
 import { permissionRequestTool } from '../execution/permission-request';
 import { checkHostToolNames, HOST_TOOL_NAMES, hostToolNameProblems } from './registry';
@@ -14,11 +15,13 @@ import { SHIPPED_PLUGINS } from './shipped-plugins';
 import { REPOSITORY_PLUGINS } from '../../../tests/support/plugins/repository';
 
 describe('host tool names', () => {
-  it('the host answers `vaubaan__request_permission` and `vaubaan__how_to_connect_account`: agents call them by name, so a rename breaks them', () => {
+  it('the host answers `vaubaan__request_permission`, `vaubaan__request_account` and `vaubaan__how_to_connect_account`: agents call them by name, so a rename breaks them', () => {
     expect(HOST_TOOL_NAMES).toEqual([
       'vaubaan__request_permission',
+      'vaubaan__request_account',
       'vaubaan__how_to_connect_account',
     ]);
+    expect(HOST_TOOL_NAMES).toContain(accountRequestTool.name);
     expect(HOST_TOOL_NAMES).toContain(permissionRequestTool.name);
     expect(HOST_TOOL_NAMES).toContain(connectGuideTool.name);
   });

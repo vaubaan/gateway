@@ -39,6 +39,7 @@ const MODERN_REVISION = '2026-07-28';
 const BRANCHES = [{ name: 'main' }, { name: 'feature/billing' }];
 /** The gateway's own tools, listed beside a plugin's. */
 const GATEWAY_TOOLS = [
+  'vaubaan__request_account',
   'vaubaan__request_permission',
   'vaubaan__request_status',
   'vaubaan__wait_for_request',
@@ -152,7 +153,7 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
       const client = await connect(instance, mission.token, { modern: era === MODERN_REVISION });
 
       const { tools } = await client.listTools();
-      expect(tools.length).toBe(githubPlugin.tools.length + 3);
+      expect(tools.length).toBe(githubPlugin.tools.length + 4);
       expect(
         tools.every((t) => t.name.startsWith('github__') || GATEWAY_TOOLS.includes(t.name)),
       ).toBe(true);
@@ -239,7 +240,7 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
     });
     expect(status).toBe(200);
     expect(headers.get('content-type')).toContain('application/json');
-    expect((body.result?.tools as unknown[]).length).toBe(githubPlugin.tools.length + 3);
+    expect((body.result?.tools as unknown[]).length).toBe(githubPlugin.tools.length + 4);
   });
 
   it('is stateless: GET and DELETE open or close nothing', async () => {
@@ -280,6 +281,7 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
         'depot__read_item',
         'depot__whoami',
         'depot__write_item',
+        'vaubaan__request_account',
         'vaubaan__request_permission',
         'vaubaan__request_status',
         'vaubaan__wait_for_request',
@@ -316,7 +318,7 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
       expect(tools.some((t) => t.service === 'github' && !t.callable)).toBe(true);
       expect(tools.filter((t) => t.callable).map((t) => t.service)).toEqual([
         ...Array<string>(5).fill('depot'),
-        ...Array<string>(3).fill('vaubaan'),
+        ...Array<string>(4).fill('vaubaan'),
       ]);
       expect([...catalog.callable_tools].sort()).toEqual(
         tools

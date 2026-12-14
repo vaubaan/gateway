@@ -319,7 +319,7 @@ export interface MissionLogCounter {
  * `permission`: one action for one call; `label`: one more label of an account (spec §3.3
  * bis). Both are asked by the agent with a refusal's reference.
  */
-export type RequestKind = 'claim' | 'approval' | 'permission' | 'label';
+export type RequestKind = 'claim' | 'approval' | 'permission' | 'label' | 'account';
 export type RequestStatus = 'open' | 'granted' | 'refused' | 'expired';
 
 /** A message from the executor to the creator, dropped by the gateway. */

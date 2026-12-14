@@ -128,6 +128,13 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Added
 
+- **An agent may ask for one more account of a service.** `vaubaan__request_account` takes a
+  service id and a reason, never an account, and always answers "request sent": the agent
+  learns nothing of what exists. The validators of that service's accounts the mission's
+  creator can use read it in their inbox, pick one account and the label it joins with, and
+  add it as the creator's own edit would, under their name in the mission's history; with no
+  such account, nobody reads it. It shares the ten new requests per mission per day.
+
 - **SDK 3.6.0: what a plugin declares for an account's ordered rules** (ADR
   each-label-carries-its-rights-a-mission-picks-labels; handbook plugin-sdk). Optional, read by no
   host yet: `paths.ruleFields` (fields a rule may read beyond name and identifier),

@@ -167,7 +167,7 @@ describe('migration 0052: Gmail refusals on the correspondent labels', () => {
       ]),
       clock: new ManualClock(NOW),
     });
-    expect(store.schemaVersion).toBe(61);
+    expect(store.schemaVersion).toBe(62);
     return store;
   }
   const refusalOf = (s: Store, id: string) => ({

@@ -28,6 +28,7 @@
  * a teammate generates, replaces and revokes their own key; the creator adds
  * and removes people, makes machine keys, edits and stops the mission.
  */
+import type { RequestKind } from '@vaubaan/shared';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
@@ -113,7 +114,7 @@ interface Props {
 /** What waits on this mission, as the banner shows it. */
 interface Waiting {
   readonly id: string;
-  readonly kind: 'claim' | 'approval' | 'permission' | 'label';
+  readonly kind: RequestKind;
   readonly labels: readonly string[];
   /** An approval: what the agent wants to do, as the banner heads it. */
   readonly call: RequestCall | null;

@@ -69,6 +69,8 @@ export interface RequestInput {
   readonly accountId?: string;
   /** A request for one more label (kind `label`): the label it asks for. */
   readonly labelId?: string;
+  /** A request for one more account (kind `account`): the service it asks one of. */
+  readonly service?: string;
 }
 
 /** Input of the asynchronous `create`: clear arguments, sealed by the repository. */
@@ -125,6 +127,13 @@ export interface RequestsRepo extends PermissionRequestsRepo {
    * `since`, latest first: what their validators' "Answered today" counts.
    */
   listClosedForAccounts(accountIds: readonly string[], since: Iso): Promise<RequestRecord[]>;
+  /**
+   * Open requests for one more account (kind `account`), oldest first: they touch no account,
+   * so who reads each is decided from the accounts it reaches now (`requests/account-asks.ts`).
+   */
+  listOpenAccountAsks(): Promise<RequestRecord[]>;
+  /** Requests for one more account closed at or after `since`, latest first. */
+  listClosedAccountAsks(since: Iso): Promise<RequestRecord[]>;
   listForMission(missionId: string): Promise<RequestRecord[]>;
   /**
    * The claims and approval requests of a mission a person granted or refused, latest
@@ -198,13 +207,14 @@ interface RequestRow {
   decision_json: string | null;
   account_id: string | null;
   label_id: string | null;
+  service: string | null;
 }
 
 const COLUMNS = `r.id, r.mission_id, r.mission_log_id, r.kind, r.state, r.risk_id, r.risk_ids_json,
   r.tool, r.fingerprint,
   CASE WHEN r.args_blob IS NULL THEN 0 ELSE 1 END AS has_args, r.created_at, r.expires_at,
   r.decided_at, r.decided_by_user_id, r.decision_json, r.account_id,
-  r.label_id`;
+  r.label_id, r.service`;
 
 /**
  * The risks a request lists, read off its lines: a migration that rewrites a
@@ -250,14 +260,21 @@ function toRecord(ctx: RepoContext, row: RequestRow): RequestRecord {
   const lines = storedLinesOf(ctx, row.id);
   // A permission row with a label asks for that label, and for no risk (migration 0061).
   const isLabel = row.kind === 'permission' && row.label_id !== null;
-  const riskIds = isLabel ? [] : requestRiskIdsOf(row, lines);
+  // A permission row with a service asks for one more account of it (migration 0062).
+  const isAccount = row.kind === 'permission' && row.service !== null;
+  const riskIds = isLabel || isAccount ? [] : requestRiskIdsOf(row, lines);
   return {
     id: row.id,
     missionId: row.mission_id,
     accountId: row.account_id,
     missionLogId: row.mission_log_id,
-    kind: isLabel ? 'label' : parseEnum(REQUEST_KINDS, row.kind, 'requests.kind'),
+    kind: isLabel
+      ? 'label'
+      : isAccount
+        ? 'account'
+        : parseEnum(REQUEST_KINDS, row.kind, 'requests.kind'),
     labelId: row.label_id,
+    service: row.service,
     state: parseEnum(REQUEST_STATES, row.state, 'requests.state'),
     riskId: riskIds[0] ?? row.risk_id,
     riskIds,
@@ -384,8 +401,16 @@ export function insertRequestSync(
   if (input.kind === 'claim' && input.riskIds !== undefined) {
     throw new InvariantError('a claim is about one risk');
   }
-  const isLabel = input.kind === 'label';
-  if (isLabel && (input.riskIds?.length !== 0 || !input.accountId || !input.labelId)) {
+  const isAccount = input.kind === 'account';
+  if (isAccount && (input.riskIds?.length !== 0 || input.accountId || !input.service)) {
+    throw new InvariantError('a request for an account names its service, no account and no risk');
+  }
+  // A request for an account is stored like one for a label: no risk, no line.
+  const isLabel = input.kind === 'label' || isAccount;
+  if (
+    input.kind === 'label' &&
+    (input.riskIds?.length !== 0 || !input.accountId || !input.labelId)
+  ) {
     throw new InvariantError('a request for a label names its label, its account and no risk');
   }
   // An approval request lists its risks; a claim stores none (its risk is `risk_id`); a
@@ -442,7 +467,7 @@ export function insertRequestSync(
       id,
       input.missionId,
       input.missionLogId ?? null,
-      // The table's kinds predate `label`: it is stored as `permission` (migration 0061).
+      // The table's kinds predate `label` and `account`: stored as `permission` (0061, 0062).
       isLabel ? 'permission' : input.kind,
       input.riskId,
       risks?.json ?? null,
@@ -461,10 +486,15 @@ export function insertRequestSync(
   ctx.db
     .prepare<[string | null, string]>('UPDATE requests SET account_id = ? WHERE id = ?')
     .run(input.accountId ?? accountOfLines(ctx, id), id);
-  if (isLabel) {
+  if (input.kind === 'label') {
     ctx.db
       .prepare<[string, string]>('UPDATE requests SET label_id = ? WHERE id = ?')
       .run(input.labelId!, id);
+  }
+  if (isAccount) {
+    ctx.db
+      .prepare<[string, string]>('UPDATE requests SET service = ? WHERE id = ?')
+      .run(input.service!, id);
   }
   return requireRow(getRequestRecord(ctx, id) ?? undefined, 'request', id);
 }

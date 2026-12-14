@@ -87,13 +87,14 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
     return answer.data;
   }
 
-  it('lists the eleven tools beside the gateway’s own four, each with a description and an input schema', async () => {
+  it('lists the eleven tools beside the gateway’s own five, each with a description and an input schema', async () => {
     const agent = await rig.agentOf(ADA);
     const { tools } = await agent.client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toEqual(
       [
         ...VAUBAAN_TOOLS,
         'vaubaan__request_permission',
+        'vaubaan__request_account',
         'vaubaan__how_to_connect_account',
         'vaubaan__request_status',
         'vaubaan__wait_for_request',

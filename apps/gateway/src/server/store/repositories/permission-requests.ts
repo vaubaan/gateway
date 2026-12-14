@@ -80,6 +80,19 @@ type DecideOpen = <R extends RequestDecisionOutcome>(
   apply: (request: RequestRecord, missionLog: MissionLogRecord | null) => R,
 ) => RequestDecisionResult<R>;
 
+/** A request for one more account of a service (spec §3.3 bis): no refusal, no call. */
+export interface AskAccountInput {
+  readonly missionId: string;
+  readonly tokenId: string;
+  readonly holder: string;
+  readonly service: string;
+  readonly reason: string;
+  /** The asking tool and the fingerprint of its arguments, which every request names. */
+  readonly tool: string;
+  readonly fingerprint: string;
+  readonly expirySeconds: number;
+}
+
 export type AskPermissionResult =
   | { readonly ok: true; readonly requestId: string; readonly created: boolean }
   | { readonly ok: false; readonly reason: 'invalid-refusal' | 'rate-limited' };
@@ -215,6 +228,58 @@ export function createPermissionRequests(ctx: RepoContext, decideOpen: DecideOpe
     return { ok: true, requestId: request.id, created: true };
   }
 
+  /**
+   * One more account (spec §3.3 bis): an open request of the same holder for the same service
+   * is reused; otherwise one of kind `account` is written, whatever accounts exist, so the
+   * agent's answer and the daily cap read the same whether anyone receives it or not.
+   */
+  function askForAccount(input: AskAccountInput, now: string): AskPermissionResult {
+    const existing = db
+      .prepare<[string, string, string, string], { id: string }>(
+        `SELECT r.id FROM requests r JOIN permission_requests p ON p.request_id = r.id
+         WHERE r.mission_id = ? AND p.holder = ? AND r.service = ?
+         AND r.state = 'open' AND r.expires_at > ? ORDER BY r.created_at LIMIT 1`,
+      )
+      .get(input.missionId, input.holder, input.service, now);
+    if (existing) return { ok: true, requestId: existing.id, created: false };
+    if (overDailyCap(input.missionId, now)) return { ok: false, reason: 'rate-limited' };
+    const missionLog = db
+      .prepare<[string], { id: string }>('SELECT id FROM mission_logs WHERE mission_id = ?')
+      .get(input.missionId);
+    const request = insertRequestSync(
+      ctx,
+      {
+        missionId: input.missionId,
+        missionLogId: missionLog?.id ?? null,
+        kind: 'account',
+        riskId: '',
+        riskIds: [],
+        service: input.service,
+        tool: input.tool,
+        fingerprint: input.fingerprint,
+        expiresAt: new Date(Date.parse(now) + input.expirySeconds * 1000).toISOString(),
+        prepared: null,
+      },
+      now,
+    );
+    db.prepare(
+      `INSERT INTO permission_requests (request_id, holder, token_id, reason, risk_set)
+       VALUES (?, ?, ?, ?, ?)`,
+    ).run(request.id, input.holder, input.tokenId, input.reason, `account:${input.service}`);
+    if (missionLog)
+      createMissionLogPrimitives(ctx).recordEvent(
+        missionLog.id,
+        {
+          kind: 'request',
+          riskId: null,
+          holdingId: null,
+          details: { request_id: request.id, request_kind: 'account', tool: input.tool },
+        },
+        now,
+      );
+    return { ok: true, requestId: request.id, created: true };
+  }
+
   function labelContext(
     request: RequestRecord,
     missionLog: MissionLogRecord | null,
@@ -254,6 +319,27 @@ export function createPermissionRequests(ctx: RepoContext, decideOpen: DecideOpe
       const now = nowIso(ctx);
       return withImmediateTransaction(db, () =>
         decideOpen(id, 'label', decidedByUserId, now, (request, missionLog) =>
+          apply(labelContext(request, missionLog, decidedByUserId, now)),
+        ),
+      );
+    },
+    /** Asks for one more account of a service (`askForAccount`), in one transaction. */
+    async askAccount(input: AskAccountInput): Promise<AskPermissionResult> {
+      return withImmediateTransaction(db, () => askForAccount(input, nowIso(ctx)));
+    },
+    /**
+     * Decides an open request for one more account like one for a label (`decideLabel`):
+     * the state change and, for a yes, the account and its label in the mission, with its
+     * version, in one transaction.
+     */
+    async decideAccount<R extends RequestDecisionOutcome>(
+      id: string,
+      decidedByUserId: string,
+      apply: (ctx: LabelDecisionContext) => R,
+    ): Promise<RequestDecisionResult<R>> {
+      const now = nowIso(ctx);
+      return withImmediateTransaction(db, () =>
+        decideOpen(id, 'account', decidedByUserId, now, (request, missionLog) =>
           apply(labelContext(request, missionLog, decidedByUserId, now)),
         ),
       );

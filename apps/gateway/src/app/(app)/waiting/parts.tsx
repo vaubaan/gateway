@@ -126,6 +126,7 @@ function RefusedCall({ call }: { call: RequestCall }) {
 export function titleOf(item: WaitingItem): React.ReactNode {
   const { request } = item;
   if (request.kind === 'label') return labelAsked(request);
+  if (request.kind === 'account') return accountAsked(request);
   if (request.kind === 'permission') return <PermissionHeadline request={request} />;
   if (request.kind !== 'approval') {
     return missionReachedLimit(request.mission.name, item.period_seconds);
@@ -139,11 +140,17 @@ function labelAsked(request: WaitingItem['request']): string {
   return name ? `Label requested: “${name}”` : 'Label requested: a label since deleted';
 }
 
+/** "Account requested: GitHub": a request for one more account, by its service. */
+function accountAsked(request: WaitingItem['request']): string {
+  return `Account requested: ${request.service?.name ?? 'a service'}`;
+}
+
 /** The shorter statement of an inbox item. */
 export function shortTitleOf(item: WaitingItem): React.ReactNode {
   const { request } = item;
   if (request.kind === 'permission') return <PermissionHeadline request={request} />;
   if (request.kind === 'label') return labelAsked(request);
+  if (request.kind === 'account') return accountAsked(request);
   if (request.kind !== 'approval') return limitReachedOn(request.risk_label, item.period_seconds);
   return request.call ? <CallHeadline call={request.call} /> : permissionsOf(request);
 }
@@ -177,6 +184,12 @@ export function WaitingDescription({ item, who, now }: { item: WaitingItem; who:
     return (
       <>
         {who.words}, on {request.mission.name} · asks for one more label
+      </>
+    );
+  if (request.kind === 'account')
+    return (
+      <>
+        {who.words}, on {request.mission.name} · asks for one more account
       </>
     );
   if (request.kind === 'approval') {

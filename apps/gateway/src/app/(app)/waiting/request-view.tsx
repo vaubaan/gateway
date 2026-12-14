@@ -74,6 +74,7 @@ import {
   Notices,
   StateMark,
 } from './request-parts';
+import { AccountBody } from './account-view';
 import { LabelBody } from './label-view';
 import styles from './waiting.styles';
 
@@ -728,6 +729,17 @@ function ClaimBody({
 }
 
 export function RequestView(props: RequestViewProps) {
+  if (props.view.kind === 'account') {
+    const { view } = props;
+    return (
+      <AccountBody
+        view={view}
+        asking={<Asking asker={view.asker} viewerId={props.viewerId} />}
+        state={<StateMark request={view.request} />}
+        notices={<Notices {...props} view={view} />}
+      />
+    );
+  }
   if (props.view.kind === 'label') {
     const { view } = props;
     return (

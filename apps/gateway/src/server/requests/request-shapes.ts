@@ -35,13 +35,16 @@ export const PERMISSION_NOTE =
 export const LABEL_NOTE =
   'A yes adds this label to the mission, as its creator could by editing it: the agent then reaches every resource the label holds, with the rights the label carries. The mission’s history shows the change under your name.';
 
+export const ACCOUNT_NOTE =
+  'A yes adds this account to the mission with the label you pick, as its creator could by editing it: the agent then reaches every resource the label holds, with the rights the label carries. The mission’s history shows the change under your name.';
+
 /** How many mission log events the creator's view shows, most recent first. */
 export const MISSION_LOG_EVENTS_SHOWN = 20;
 
 /** What the requests read of the validators of an account (spec §3.6). */
 export type RequestValidators = Pick<
   AccountValidators,
-  'isValidator' | 'accountsAnsweredBy' | 'ownersOf'
+  'isValidator' | 'accountsAnsweredBy' | 'ownersOf' | 'accountsUsableBy'
 >;
 
 export interface RequestServiceDeps {
@@ -134,6 +137,8 @@ export interface RequestSummary {
   readonly call: RequestCall | null;
   /** A request for one more label: the label asked for, by name (`null` once deleted). */
   readonly label: { readonly id: string; readonly name: string | null } | null;
+  /** A request for one more account: the service asked one more account of. */
+  readonly service: { readonly id: string; readonly name: string } | null;
 }
 
 /** The call of an approval request, from what the gateway already knows of it. */
@@ -328,7 +333,29 @@ export interface LabelView {
   /** What a yes does (spec §3.3 bis). */
   readonly note: string;
 }
-export type RequestView = ClaimView | ApprovalView | PermissionView | LabelView;
+/** A validator's view of a request for one more account of a service (spec §3.3 bis). */
+export interface AccountView {
+  readonly kind: 'account';
+  readonly request: RequestSummary;
+  readonly mission: RequestMissionView;
+  readonly asker: RequestAsker | null;
+  readonly events: readonly MissionLogEventLine[];
+  readonly reason: string;
+  /** The service the agent asked one more account of. */
+  readonly service: { readonly id: string; readonly name: string };
+  /**
+   * The accounts the request reaches that this validator answers for, each with the labels a
+   * yes may give; once granted, the account it added.
+   */
+  readonly accounts: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly labels: readonly { readonly id: string; readonly name: string }[];
+  }[];
+  /** What a yes does (spec §3.3 bis). */
+  readonly note: string;
+}
+export type RequestView = ClaimView | ApprovalView | PermissionView | LabelView | AccountView;
 
 export type ViewResult =
   | { readonly outcome: 'ok'; readonly view: RequestView }

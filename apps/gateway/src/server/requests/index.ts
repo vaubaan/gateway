@@ -146,6 +146,7 @@ export {
   type WaitingItem,
   type ApprovalView,
   type LabelView,
+  type AccountView,
   type PermissionView,
   type ClaimView,
   type DecideResult,

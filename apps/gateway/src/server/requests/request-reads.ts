@@ -39,7 +39,9 @@ import { eventLineOf } from './events';
 import { effectiveState } from './state';
 import { requestUrl } from './url';
 import { requestActionsOf, riskLabelOf } from './catalog-words';
+import { accountsAskedOf } from './account-asks';
 import {
+  ACCOUNT_NOTE,
   LABEL_NOTE,
   PERMISSION_NOTE,
   MISSION_LOG_EVENTS_SHOWN,
@@ -79,7 +81,24 @@ export class RequestReads {
    */
   private async openFor(user: Subject): Promise<RequestRecord[]> {
     const accounts = await this.deps.validators.accountsAnsweredBy(user);
-    return this.deps.store.requests.listOpenForAccounts(accounts);
+    const touching = await this.deps.store.requests.listOpenForAccounts(accounts);
+    const asks = await this.asksFor(user, await this.deps.store.requests.listOpenAccountAsks());
+    return [...touching, ...asks].sort(
+      (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+    );
+  }
+
+  /**
+   * Of the requests for one more account, those reaching an account `user` answers for
+   * (spec §3.6): a request reaching no account, or only accounts of other validators, is
+   * nobody's here.
+   */
+  private async asksFor(user: Subject, asks: readonly RequestRecord[]): Promise<RequestRecord[]> {
+    const mine: RequestRecord[] = [];
+    for (const ask of asks) {
+      if ((await accountsAskedOf(this.deps, user, ask)).length > 0) mine.push(ask);
+    }
+    return mine;
   }
 
   /** Open requests awaiting this user as a validator, oldest first (spec §4.2). */
@@ -155,7 +174,13 @@ export class RequestReads {
     const now = this.deps.clock.now();
     const from = since.getTime();
     const accounts = await this.deps.validators.accountsAnsweredBy(user);
-    const closed = await this.deps.store.requests.listClosedForAccounts(accounts, toIso(since));
+    const closed = [
+      ...(await this.deps.store.requests.listClosedForAccounts(accounts, toIso(since))),
+      ...(await this.asksFor(
+        user,
+        await this.deps.store.requests.listClosedAccountAsks(toIso(since)),
+      )),
+    ];
     const missions = new Map<string, MissionRecord | null>();
     const summaries: RequestSummary[] = [];
     for (const request of closed) {
@@ -180,6 +205,44 @@ export class RequestReads {
     const { request, mission } = owned;
     const now = this.deps.clock.now();
     const summary = this.summaryOf(request, mission, now, await this.resourceOf(request));
+    if (request.kind === 'account') {
+      const details = await this.deps.store.requests.permissionDetails(request.id);
+      const state = deriveMissionState(budgetMissionOf(mission), [], now);
+      const accounts = await accountsAskedOf(this.deps, user, request);
+      const decided =
+        request.decision?.resolution === 'grant' ? String(request.decision.account_id) : null;
+      return {
+        outcome: 'ok',
+        view: {
+          kind: 'account',
+          request: summary,
+          mission: {
+            id: mission.id,
+            name: mission.name,
+            state: state.kind,
+            expires_at: mission.expiresAt,
+            period_seconds: null,
+          },
+          asker: await this.askerOf(request),
+          events: [],
+          reason: details?.reason ?? '',
+          service: summary.service ?? { id: '', name: '' },
+          // What a validator picks from: the user's labels and "account", never "open"; "no
+          // label" is not a label, and the instance's own resources are in none.
+          accounts: accounts
+            .filter((a) => decided === null || a.id === decided)
+            .map((a) => ({
+              id: a.id,
+              name: a.displayName,
+              labels: this.deps.store.accountSorting
+                .sortingOf(a.id)
+                .labels.filter((l) => l.builtin !== 'open')
+                .map((l) => ({ id: l.id, name: l.name })),
+            })),
+          note: ACCOUNT_NOTE,
+        },
+      };
+    }
     if (request.kind === 'permission' || request.kind === 'label') {
       const details = await this.deps.store.requests.permissionDetails(request.id);
       const state = deriveMissionState(budgetMissionOf(mission), [], now);
@@ -444,13 +507,24 @@ export class RequestReads {
    * nobody answers it.
    */
   async answerable(user: Subject, requestId: string): Promise<OwnedRequest | null> {
-    const found = await this.requestAndAccount(requestId);
-    if (!found || !(await this.deps.validators.isValidator(user, found.account))) return null;
-    const stored = await this.deps.store.missions.getById(found.request.missionId);
+    const request = await this.answerableRequest(user, requestId);
+    if (!request) return null;
+    const stored = await this.deps.store.missions.getById(request.missionId);
     if (!stored) return null;
     // `orphaned` is derived, never stored: the view and every decision read the
     // mission as the creator's authority makes it at this instant.
-    return { request: found.request, mission: await this.deps.grounds.derive(stored) };
+    return { request, mission: await this.deps.grounds.derive(stored) };
+  }
+
+  /** The request when `user` answers it: for one more account, one of the accounts it reaches. */
+  private async answerableRequest(user: Subject, requestId: string): Promise<RequestRecord | null> {
+    const request = await this.deps.store.requests.getById(requestId);
+    if (request?.kind === 'account') {
+      return (await accountsAskedOf(this.deps, user, request)).length > 0 ? request : null;
+    }
+    const found = await this.requestAndAccount(requestId);
+    if (!found || !(await this.deps.validators.isValidator(user, found.account))) return null;
+    return found.request;
   }
 
   /**
@@ -459,6 +533,7 @@ export class RequestReads {
    * while the request waits.
    */
   private async answererFor(user: Subject, requestId: string): Promise<string | null> {
+    // A request for one more account names no account: who answered is told to its validators only.
     const found = await this.requestAndAccount(requestId);
     const answerer = found?.request.decidedByUserId;
     if (!found || !answerer) return null;
@@ -482,7 +557,8 @@ export class RequestReads {
    * fingerprint the request holds. `null` for a claim.
    */
   private async resourceOf(request: RequestRecord): Promise<string | null> {
-    if (request.kind === 'claim' || !request.tool || !request.fingerprint) return null;
+    if (request.kind === 'claim' || request.kind === 'account') return null;
+    if (!request.tool || !request.fingerprint) return null;
     const audited = await this.deps.store.audit.latestCall({
       missionId: request.missionId,
       tool: request.tool,
@@ -516,8 +592,15 @@ export class RequestReads {
       tool: request.tool,
       label:
         request.labelId === null ? null : { id: request.labelId, name: this.labelName(request) },
+      service:
+        request.service === null
+          ? null
+          : {
+              id: request.service,
+              name: this.deps.registry.get(request.service)?.plugin.displayName ?? request.service,
+            },
       call:
-        request.kind !== 'claim' && request.tool
+        request.kind !== 'claim' && request.kind !== 'account' && request.tool
           ? {
               tool: request.tool,
               title: toolTitleOf(this.deps.registry, request.tool),

@@ -57,6 +57,7 @@ export const REQUEST_KINDS = membersOf<RequestKind>({
   approval: true,
   permission: true,
   label: true,
+  account: true,
 });
 
 export const REQUEST_STATES = membersOf<RequestState>({
@@ -86,6 +87,7 @@ export const ADMIN_ACTS = membersOf<AdminAct>({
   'account-settings-changed': true,
   'account-validators-set': true,
   'label-request-granted': true,
+  'account-request-granted': true,
   'account-renamed': true,
   'share-created': true,
   'share-revoked': true,

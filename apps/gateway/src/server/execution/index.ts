@@ -1,6 +1,7 @@
 import { fingerprintArguments, tokenAttributionOf } from '@vaubaan/gateway-core';
 import type { NotificationEvents } from '../notifications/events';
 import { createConnectGuideTool } from './connect-guide';
+import { accountRequestTool, requestAccount } from './account-request';
 import { permissionRequestTool, requestPermission } from './permission-request';
 /**
  * Execution MCP door (spec §4.1, §2.4, §6, §7.5): the pipeline
@@ -213,6 +214,11 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
         declaration: permissionRequestTool,
         run: (ctx, args) =>
           requestPermission(deps.store, deps.config, ctx, args, clock, deps.notifications),
+      },
+      {
+        declaration: accountRequestTool,
+        run: (ctx, args) =>
+          requestAccount(deps.store, deps.config, ctx, args, clock, deps.notifications),
       },
       createConnectGuideTool({ registry: deps.registry, publicUrl: deps.config.publicUrl }),
       { declaration: requestStatusTool, run: (ctx, args) => requestWait.status(ctx, args) },

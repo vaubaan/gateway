@@ -41,10 +41,16 @@ function setup() {
     ['c2', { id: 'c2', displayName: 'team account', owner: { kind: 'group', id: 'g1' } }],
   ]);
   // r1 waits, r2 was answered by Bob; r0 is of the old model and touches no account.
-  const requests = new Map<string, Pick<RequestRecord, 'id' | 'accountId' | 'decidedByUserId'>>([
-    ['r1', { id: 'r1', accountId: 'c2', decidedByUserId: null }],
-    ['r2', { id: 'r2', accountId: 'c2', decidedByUserId: 'bob' }],
-    ['r0', { id: 'r0', accountId: null, decidedByUserId: null }],
+  // ra asks for one more account and reaches both accounts; rn reaches none.
+  const requests = new Map<
+    string,
+    Pick<RequestRecord, 'id' | 'kind' | 'accountId' | 'decidedByUserId'>
+  >([
+    ['r1', { id: 'r1', kind: 'approval', accountId: 'c2', decidedByUserId: null }],
+    ['r2', { id: 'r2', kind: 'approval', accountId: 'c2', decidedByUserId: 'bob' }],
+    ['r0', { id: 'r0', kind: 'approval', accountId: null, decidedByUserId: null }],
+    ['ra', { id: 'ra', kind: 'account', accountId: null, decidedByUserId: null }],
+    ['rn', { id: 'rn', kind: 'account', accountId: null, decidedByUserId: null }],
   ]);
   const runner = createBackgroundRunner(logger);
   const events = createNotificationDispatch({
@@ -63,6 +69,10 @@ function setup() {
     requests: { getById: async (id) => (requests.get(id) as RequestRecord | undefined) ?? null },
     // The team account's validators: every member of its group. Ada created the missions.
     validatorsOf: async (account) => (account.id === 'c2' ? ['bob', 'cyd', 'gone'] : ['ada']),
+    accountsAsked: async (request) =>
+      request.id === 'ra'
+        ? [accounts.get('c1'), accounts.get('c2')].map((a) => a as AccountRecord)
+        : [],
     administrators: async () => ['cyd', 'gone'],
     instanceName: async () => 'Acme',
     toolTitle: (tool) => (tool === 'github__merge_pull_request' ? 'Merge a pull request' : null),
@@ -96,6 +106,14 @@ describe('notification dispatch', () => {
       tool: 'Merge a pull request',
       path: '/r/r1',
     });
+  });
+
+  it('tells a request for one more account to the validators of every account it reaches, and to nobody when it reaches none', async () => {
+    const { events, recipients } = setup();
+    events.requestOpened({ requestId: 'rn', missionId: 'm1', request: 'account', tool: null });
+    expect(await recipients()).toEqual([]);
+    events.requestOpened({ requestId: 'ra', missionId: 'm1', request: 'account', tool: null });
+    expect(await recipients()).toEqual(['ada', 'bob', 'cyd']);
   });
 
   it('tells the other validators that another one answered a request, by its id and state; never the one who did', async () => {

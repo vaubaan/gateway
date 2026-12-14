@@ -30,6 +30,7 @@ import { baseRiskId, parseRiskId, type RiskId } from '@vaubaan/shared';
 
 import { ConfigError, type InstanceConfig } from '../config';
 import { connectGuideTool } from '../execution/connect-guide';
+import { accountRequestTool } from '../execution/account-request';
 import { permissionRequestTool } from '../execution/permission-request';
 import { KNOWN_CATALOG_VERSIONS } from '../plugins/catalog';
 import type { CatalogIndex } from '../store';
@@ -140,6 +141,7 @@ export function brokeredPluginProblems(
  */
 export const HOST_TOOL_NAMES: readonly string[] = [
   permissionRequestTool.name,
+  accountRequestTool.name,
   connectGuideTool.name,
 ];
 

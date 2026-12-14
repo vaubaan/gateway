@@ -1047,6 +1047,7 @@ const RULES: Readonly<Record<string, Rule>> = {
   'AccountValidators.isValidator': READ,
   'AccountValidators.isOwner': READ,
   'AccountValidators.accountsAnsweredBy': READ,
+  'AccountValidators.accountsUsableBy': READ,
   'AccountValidators.setValidators': {
     kind: 'mutation',
     target: (root) => root.authority.validators,

@@ -251,6 +251,32 @@ describe('one more label: a validator adds the label a refused resource is in', 
     );
   });
 
+  for (const ended of ['revoked', 'expired'] as const) {
+    it(`edge 5: a yes on a mission ${ended} since the ask is refused, writing nothing`, async () => {
+      const requestId = await asked();
+      if (ended === 'revoked') {
+        expect(await rig.root.missions.service.revoke(rig.ada, mission.mission.id)).toMatchObject({
+          ok: true,
+        });
+      } else {
+        rig.root.store.db
+          .prepare('UPDATE missions SET expires_at = ? WHERE id = ?')
+          .run('2000-01-01T00:00:00.000Z', mission.mission.id);
+      }
+      const before = { picks: await picks(), versions: (await versions()).length };
+      const decided = await rig.root.requests.service.decide(bob, requestId, {
+        resolution: 'grant',
+      });
+      expect(decided).toMatchObject({
+        ok: false,
+        reason: 'invalid',
+        problem: { code: ended === 'revoked' ? 'mission-closed' : 'mission-expired' },
+      });
+      expect({ picks: await picks(), versions: (await versions()).length }).toEqual(before);
+      expect(await rig.root.store.audit.list({ act: 'label-request-granted' })).toHaveLength(0);
+    });
+  }
+
   it('edge 4: a yes the creator’s own edit could not make is refused, and writes nothing', async () => {
     const requestId = await asked();
     // The account's credential expired: the creator's edit could not add a label of it

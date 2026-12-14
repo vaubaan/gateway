@@ -13,6 +13,7 @@ import {
   AGENT_LABEL_PUNCTUATION,
   buildBootstrapKit,
   codexServerName,
+  ACCOUNT_REQUEST_LINE,
   SHORT_INSTRUCTIONS_MAX,
   MISSION_TOKEN_ENV,
   REFUSAL_GUIDANCE,
@@ -123,6 +124,10 @@ describe('buildBootstrapKit', () => {
     );
     expect(text).toContain('each restarts with its own period; the mission never expires');
     expect(text).toContain('the limits below are shared, they are not multiplied');
+    // An account the task needs and the mission lacks: asked for by service, nothing to hand over.
+    expect(text).toContain(ACCOUNT_REQUEST_LINE);
+    expect(ACCOUNT_REQUEST_LINE).toContain('`vaubaan__request_account`');
+    expect(ACCOUNT_REQUEST_LINE).toContain('"request sent"');
   });
 
   it('3 — tells an orchestrator how to hand the mission to sub-agents and how each labels itself', () => {
@@ -362,6 +367,7 @@ describe('the short form handed in the MCP handshake (spec §4.4)', () => {
     for (const account of INPUT.accounts) expect(short).toContain(account.display_name);
     expect(short).toContain('`approval-required`');
     expect(short).toContain('`vaubaan__wait_for_request`');
+    expect(short).toContain(ACCOUNT_REQUEST_LINE);
     expect(short).toContain('Never work around a refusal');
     expect(short).toContain('/mcp/catalog');
     expect(short).toContain('`instructions`');

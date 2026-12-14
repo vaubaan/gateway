@@ -38,5 +38,12 @@ export function ownersAnswer(store: Pick<Store, 'accounts' | 'groups'>): Request
       }
       return answered;
     },
+    accountsUsableBy: async (user) => {
+      const usable: AccountRecord[] = [];
+      for (const account of await store.accounts.list()) {
+        if ((await ownersOf(account)).includes(user.id)) usable.push(account);
+      }
+      return usable;
+    },
   };
 }

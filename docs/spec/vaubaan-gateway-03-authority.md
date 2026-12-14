@@ -138,15 +138,24 @@ account it touches (§3.6).
   creator's authority at that moment, with no check of its own; the mission's history records
   the change under the validator's name. A no changes nothing. "No label" and the instance's own
   resources cannot be asked for: the refusal says an owner sorts the first into a label.
+- **One more account of a service.** An agent that needs an account its mission does not hold
+  asks by the service's id and a reason (`vaubaan__request_account`), never by account: it
+  cannot know which exist. Whatever exists, it reads the same answer, "request sent", with no
+  reference. The request goes to the validators of the accounts of that service the mission's
+  creator can use now and the mission does not hold; with none, nobody sees it and nobody is
+  told. A validator answers on one of those accounts: a yes adds it to the mission with the
+  label they pick, judged as the creator's own edit, the history naming the validator; "no
+  label" and the instance's own resources are never offered. A no changes nothing.
 - **One action for one call.** A call refused `risk-not-accepted` because its label does not
   accept an action (a force push on a protected branch): the request shows the tool and its
   arguments as an approval request does (§3.5). A yes gives a single-use approval bound to
   `(mission, holder, tool, argument fingerprint)`, covering the missing actions of that call only; the
   label is unchanged, and the call still counts against the quotas of what the label accepts.
 - An answer never executes the call; the agent retries, identically for a single call.
-- An open request with the same mission, holder and subject is reused; a used reference returns its
-  existing request, even after a decision. At most ten new such requests per mission per rolling
-  24 hours.
+- An open request with the same mission, holder and subject (the refusal, or the service asked
+  for) is reused; a used reference returns its existing request, even after a decision. At most
+  ten new such requests per mission per rolling 24 hours, a request for an account included,
+  whether or not anyone receives it.
 
 ### 3.4 Requests to the validators — the claim
 
@@ -200,8 +209,9 @@ forwards the URL.
   requests. A validator is always an owner: one who loses the account stops being a validator,
   and an account left with none goes back to all its owners.
 - **A request reaches only the validators of the account it touches**: a claim, an approval
-  request, a one-call request and a placement on that account's labels; for one more label or
-  account, the validators of that account. The audit names who answered.
+  request, a one-call request and a placement on that account's labels; for one more label, the
+  validators of its account; for one more account of a service, the validators of each account
+  of that service the creator can use now and the mission does not hold. The audit names who answered.
 
 Every refusal calling for more goes to a validator: `budget-exhausted` through a claim,
 `approval-required` through an approval request, `risk-not-accepted` through a one-call request,

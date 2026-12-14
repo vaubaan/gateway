@@ -36,6 +36,7 @@ import {
   type NotificationsModule,
   type PushTransport,
 } from '../notifications';
+import { accountsAsked } from '../requests/account-asks';
 import { createUsualAnswerReader } from '../requests/usual-answer';
 import { createRequestWatch } from '../requests/watch';
 import { toolTitleOf } from '../services/tool-titles';
@@ -211,6 +212,8 @@ export async function wireModules(
       requests: store.requests,
       // Read when a request opens or closes, long after the authority below is built.
       validatorsOf: (account) => authority.validators.validatorsOf(account),
+      accountsAsked: (request) =>
+        accountsAsked({ store, validators: authority.validators }, request),
       administrators: async () =>
         (await auth.administrators.withAWayIn({ anyWay: true })).map((user) => user.id),
       instanceName: async () => (await instance.name.identity()).label,

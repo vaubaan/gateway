@@ -30,6 +30,7 @@ import { addAccount, cardOf, createMission, labelTick, openCreatedMission } from
 
 /** The gateway's own tools, listed beside a plugin's. */
 const GATEWAY_TOOLS = [
+  'vaubaan__request_account',
   'vaubaan__request_permission',
   'vaubaan__request_status',
   'vaubaan__wait_for_request',

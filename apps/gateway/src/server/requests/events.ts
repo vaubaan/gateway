@@ -88,6 +88,7 @@ function nameOf(kind: RequestEventDetails['request_kind']): string {
   if (kind === 'approval') return 'approval request';
   if (kind === 'permission') return 'request for one call';
   if (kind === 'label') return 'request for a label';
+  if (kind === 'account') return 'request for an account';
   return kind;
 }
 
@@ -102,6 +103,8 @@ function describeRequest(details: RequestEventDetails): string {
   if (details.request_kind === 'permission')
     return 'The agent asked a validator to let one refused call run once';
   if (details.request_kind === 'label') return 'The agent asked a validator for one more label';
+  if (details.request_kind === 'account')
+    return 'The agent asked the validators of a service for one more account';
   if (details.request_kind !== 'approval') return 'A claim was dropped in the validators’ inbox';
   const risks = details.risk_ids?.length ?? 1;
   return `An approval request for ${details.tool || 'a tool'} was dropped in the validators’ inbox${coveringRisks(risks)}`;

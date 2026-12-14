@@ -21,6 +21,7 @@ function request(overrides: Partial<RequestRecord> = {}): RequestRecord {
     missionLogId: null,
     kind: 'claim',
     labelId: null,
+    service: null,
     state: 'open',
     riskId: 'depot.write',
     riskIds: ['depot.write'],

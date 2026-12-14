@@ -167,6 +167,8 @@ export type AdminAct =
   | 'account-validators-set'
   /** A validator added the label a request asked for to its mission (spec §3.3 bis). */
   | 'label-request-granted'
+  /** A validator added an account a request asked for to its mission (spec §3.3 bis). */
+  | 'account-request-granted'
   | 'share-created'
   | 'share-revoked'
   | 'mission-issued'

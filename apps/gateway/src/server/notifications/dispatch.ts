@@ -49,6 +49,11 @@ export interface DispatchDeps {
   readonly requests: { getById(id: string): Promise<RequestRecord | null> };
   /** Who answers the account's requests now (spec §3.6): `AccountValidators.validatorsOf`. */
   readonly validatorsOf: (account: AccountRecord) => Promise<readonly string[]>;
+  /**
+   * The accounts a request for one more account reaches now (`requests/account-asks.ts`):
+   * their validators hear of it; with none, nobody does. Absent: nobody hears of one.
+   */
+  readonly accountsAsked?: (request: RequestRecord) => Promise<readonly AccountRecord[]>;
   /** Every administrator's user id. */
   readonly administrators: () => Promise<readonly string[]>;
   /** The instance's name, or the host of its public URL. */
@@ -114,6 +119,16 @@ export function createNotificationDispatch(deps: DispatchDeps): NotificationEven
    */
   async function addressed(requestId: string, missionId: string) {
     const request = await deps.requests.getById(requestId);
+    if (request?.kind === 'account') {
+      const reached = (await deps.accountsAsked?.(request)) ?? [];
+      const mission = await deps.missions.getById(missionId);
+      if (!mission || reached.length === 0) return null;
+      const validators = new Set<string>();
+      for (const account of reached) {
+        for (const id of await deps.validatorsOf(account)) validators.add(id);
+      }
+      return { request, mission, validators: [...validators] };
+    }
     if (!request?.accountId) return null;
     const [mission, account] = await Promise.all([
       deps.missions.getById(missionId),

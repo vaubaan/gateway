@@ -275,6 +275,8 @@ describe('authority is recomputed, never snapshotted', () => {
         'reads the name and the creator only, to address and word a notification; never the status',
       'requests/usual-answer.ts':
         'reads the creator only, whose working hours word the usual answer time; never the status',
+      'requests/account-asks.ts':
+        'reads the creator and the accounts the mission holds, to find who a request for one more account reaches; never the status',
       'budget/budget-stage.ts':
         'reads the period anchor only; the status it decides on is the context’s, derived by the door',
       'budget/retention.ts':
@@ -313,6 +315,7 @@ describe('authority is recomputed, never snapshotted', () => {
         'audit/query-service.ts',
         'notifications/dispatch.ts',
         'requests/usual-answer.ts',
+        'requests/account-asks.ts',
         'budget/budget-stage.ts',
         'budget/retention.ts',
         'missions/token-issuer.ts',

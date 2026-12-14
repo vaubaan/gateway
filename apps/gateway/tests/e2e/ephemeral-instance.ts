@@ -28,7 +28,7 @@
  *     through `MissionService.verifyToken`, `small-mission` (a mission of Ada
  *     with a two-action quota and its token), `developer-mission` (a mission
  *     composed from the GitHub plugin's macro-actions at their trust levels
- *     (`DEVELOPER_TRUST_LEVELS`), for a user of their own, and its token), `validators-scenario` (an owner's account shared with a co-owner and a mission on it, for the validators spec), `label-request-scenario` (the same cast, the account sorted into two labels and the validators narrowed to the co-owner, for the label request spec), `share-scenario` (an owner with a
+ *     (`DEVELOPER_TRUST_LEVELS`), for a user of their own, and its token), `validators-scenario` (an owner's account shared with a co-owner and a mission on it, for the validators spec), `label-request-scenario` (the same cast, the account sorted into two labels and the validators narrowed to the co-owner, for the label request spec), `account-request-scenario` (the same cast, a mission on one of the owner's two GitHub accounts, the other shared with the co-owner, for the account request spec), `share-scenario` (an owner with a
  *     GitHub account of their own, a beneficiary and the operator, for
  *     the share spec), `labels-scenario` (the labels spec's owner and her GitHub
  *     account), `gmail-account` (a Gmail mailbox of hers, for the correspondent labels), `github-account` (a GitHub account of Ada's on the mocked repository,
@@ -864,6 +864,50 @@ async function main(): Promise<void> {
           mission_id: issued.mission.id,
           token: issued.token.secret,
           account_id: account.id,
+        });
+        return;
+      }
+      if (url.pathname === `${CONTROL_PREFIX}/account-request-scenario` && req.method === 'POST') {
+        // The account request spec: Emmy's mission holds her first GitHub account; her second
+        // one, shared with Rosalind and sorted into `release`, is not in it. Rosalind owns a
+        // third, Emmy cannot use it.
+        const { name } = JSON.parse(await readBody(req)) as { name: string };
+        const [owner, coOwner] = await Promise.all(
+          [E2E_VALIDATOR_OWNER, E2E_VALIDATOR_COOWNER].map((user) =>
+            root.store.users.upsertFromIdp({
+              issuer: IDP_ISSUER,
+              subject: user.sub,
+              email: user.email,
+              displayName: user.name,
+            }),
+          ),
+        );
+        if (!owner || !coOwner) throw new Error('the account request cast was not created');
+        const github = root.registry.get('github');
+        if (!github) throw new Error('the github plugin is not registered');
+        const reads = rightsAtTrustLevels(github.plugin.catalog, { read: 'autonomous' });
+        const first = await seedGithub(root, owner.id, `${name} main`);
+        sortAccount(root.store, first.id, {
+          labels: { feature: { when: ['name feature/billing'], rights: reads } },
+        });
+        const second = await seedGithub(root, owner.id, `${name} second`);
+        sortAccount(root.store, second.id, {
+          labels: { release: { when: ['name release-1'], rights: reads } },
+        });
+        await root.shares.service.share({ user: owner, groups: [] }, second.id, {
+          target: { kind: 'user', email: coOwner.email },
+        });
+        await seedGithub(root, coOwner.id, `${name} Rosalind's own`);
+        const issued = await root.missions.service.issue(owner, {
+          name,
+          accounts: [{ account_id: first.id, labels: ['feature'] }],
+          expires_at: null,
+        });
+        if (!issued.ok) throw new Error(`mission "${name}" was not issued`);
+        sendJson(res, 200, {
+          mission_id: issued.mission.id,
+          token: issued.token.secret,
+          account_id: second.id,
         });
         return;
       }

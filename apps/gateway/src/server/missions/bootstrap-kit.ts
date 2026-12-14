@@ -146,6 +146,10 @@ export interface BootstrapKit {
 const NEVER_WORK_AROUND =
   'Never work around a refusal: no other tool, no other key, no direct access to the service, no splitting of an action to slip under a limit.';
 
+/** What the agent does when its task needs an account the mission does not hold (spec §3.3 bis). */
+export const ACCOUNT_REQUEST_LINE =
+  'No account of a service your task needs: call `vaubaan__request_account` with the service and a reason, give nothing to the person, and go on. The answer is always "request sent".';
+
 /**
  * What the agent does on each structured refusal (spec §4.1). Keyed by the
  * closed set of codes, so a new code fails to compile until it has its line.
@@ -358,6 +362,7 @@ function agentInstructions(input: BootstrapKitInput, endpoint: string): string {
     ...input.policy.map(policyLine),
     '',
     'Anything else is refused. Call `tools/list` to see the tools this mission makes callable.',
+    ACCOUNT_REQUEST_LINE,
     '',
     '### When a call is refused',
     'A refusal is a structured error with a `code` and a `hint`. Read the hint, then:',
@@ -450,6 +455,7 @@ export function shortInstructions(input: BootstrapKitInput, endpoint: string): s
   const tail = [
     '',
     `Call \`tools/list\` for the tools you may call. \`GET ${endpoint}/catalog\` (same key) gives the resources, the limits left and, in \`instructions\`, the whole text these lines are cut from: read it before a long task.`,
+    ACCOUNT_REQUEST_LINE,
     '',
     'When a call is refused, it changed nothing. The error carries a `code` and a `hint`: read the hint and do what it says.',
     '- `approval-required`: the person asked to be asked first. Give them `approval_url`, then call `vaubaan__wait_for_request` with it and a `timeout_seconds`; once granted, send the same call again with exactly the same arguments.',

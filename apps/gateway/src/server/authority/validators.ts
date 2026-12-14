@@ -110,6 +110,14 @@ export class AccountValidators {
     return true;
   }
 
+  /**
+   * The accounts `user` can use now, owned or shared: what a mission they created may be
+   * given (spec §3.3 bis, a request for one more account reaches those of its service).
+   */
+  async accountsUsableBy(user: Subject): Promise<AccountRecord[]> {
+    return this.deps.authority.accountsOf(user);
+  }
+
   /** The ids of the accounts whose requests `user` answers now. */
   async accountsAnsweredBy(user: Subject): Promise<string[]> {
     const answered: string[] = [];

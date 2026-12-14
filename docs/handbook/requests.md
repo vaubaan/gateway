@@ -15,6 +15,8 @@ tracks:
   - apps/gateway/src/server/budget/consistency.ts
   - apps/gateway/src/server/budget/mission-log-service.ts
   - apps/gateway/src/server/execution/label-ask.ts
+  - apps/gateway/src/server/execution/account-request.ts
+  - apps/gateway/src/server/notifications/dispatch.ts
   - apps/gateway/src/app/(app)/waiting/
 last_reviewed: 2026-12-14
 ---
@@ -183,6 +185,24 @@ Spec §3.3 bis, ADR [permission-request-asked-by-the-agent](../decisions/permiss
   mission's revision is the judged one, and stamps the version `permission-request`, authored
   by the validator. Audit act `label-request-granted`. The edges are
   `tests/integration/requests/label-request.test.ts`.
+- A request for one more account (`vaubaan__request_account`, a service id and a reason) is
+  stored as kind `permission` with `requests.service` set and **no `account_id`** (migration
+  0062): `toRecord` reads it as kind `account`. It is written whatever exists, so the agent's
+  answer (`ACCOUNT_REQUEST_SENT`, no id) and the daily cap read the same with no account.
+  Who it reaches is never stored: `requests/account-asks.ts` reads, at each read, the accounts
+  of the service the creator can use (`accountsUsableBy`) that the mission does not hold
+  while it is open. The inbox (`listOpenAccountAsks` / `listClosedAccountAsks`, filtered per
+  user), `answerable` and the notification dispatch (`accountsAsked`) all go through it: a
+  request that reaches no account is read by nobody and told to nobody. A yes names the
+  account and its label (`{ resolution: 'grant', account_id, label_id }`); it goes through
+  `judgeLabelGrant` like a label request, with no check of its own beyond "an account the
+  request reaches that this validator answers for" — "open" is refused by the creator's edit
+  judgement. A yes on a mission revoked, orphaned or expired since the ask is refused first
+  (`checkApprovalDecision`: `mission-closed`, `mission-expired`), as for a label request: the
+  creator's edit judgement alone would let an expired mission take one. Audit act
+  `account-request-granted`. The reuse is per (mission, holder, service);
+  the cap is the shared ten per mission per 24 hours. Edges:
+  `tests/integration/requests/account-request.test.ts`.
 - An approval request has two answers: approve this call, or refuse. No answer opens a
   gate: the gate is the label's (ADR
   [each-label-carries-its-rights-a-mission-picks-labels](../decisions/each-label-carries-its-rights-a-mission-picks-labels.md)),

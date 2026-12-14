@@ -143,8 +143,12 @@ any other; the tools then act **in the name of the mission's creator**, on the a
   rolling back or removing a plugin, or changing the trusted signers.
 - The plugin's `execute` is composed by the host from the mission service, never through the SDK;
   a plugin declaring a host account is compiled into the server, never loaded from an archive. The host's
-  own tools `vaubaan__request_permission` and `vaubaan__how_to_connect_account` are answered by exact
+  own tools `vaubaan__request_permission`, `vaubaan__request_account` and
+  `vaubaan__how_to_connect_account` are answered by exact
   name before the registry, which refuses a plugin tool of the same name.
+- **Ask for one more account** (`vaubaan__request_account`, a service id and a reason): a tool
+  the gateway serves itself (§3.3 bis). Its answer is always the same, "request sent", whatever
+  accounts exist; the mission's tools grow once a validator said yes.
 - **Connect** an account by its key, from the agent's shell (§4.1 quater): the risk
   `vaubaan.account-connect`, in the macro-action "Connect accounts", which no tool of the plugin
   reaches. **How to connect an account** (`vaubaan__how_to_connect_account`, only a service id) is

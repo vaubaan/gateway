@@ -150,14 +150,17 @@ acceptance:
 
 ## Answer a request for one more account
 
-status: proposed
+status: implemented
 requires: request, mission, account
+anchors: apps/gateway/src/server/execution/account-request.ts, apps/gateway/src/server/requests/account-asks.ts, apps/gateway/src/server/requests/account-decision.ts, apps/gateway/src/server/requests/request-reads.ts, apps/gateway/src/server/notifications/dispatch.ts, apps/gateway/src/server/store/repositories/permission-requests.ts, apps/gateway/migrations/0062_account_requests.sql, apps/gateway/src/app/(app)/waiting/account-view.tsx, apps/gateway/tests/integration/requests/account-request.test.ts, apps/gateway/src/server/notifications/dispatch.test.ts, apps/gateway/tests/e2e/account-request.spec.ts
 relieves: an-agent-that-keeps-hitting-walls
 acceptance:
 
-- First of the Lot 6 list. The shape leaks nothing: the agent asks by service name ("github") and a reason, never by account, and always reads the same answer, "request sent", whatever exists.
+- The shape leaks nothing: the agent asks by service name ("github") and a reason, never by account, and always reads the same answer, "request sent", whatever exists.
 - The request goes to the validators of that service's accounts the mission's creator can use (the yes is judged as the creator's own edit, under the creator's authority, so no other account could be added). With no such account nobody receives it, and the agent still reads "request sent".
 - A validator of one of those accounts answers yes or no; a yes adds that account with the label the validator picks, judged as the creator's edit and recorded in the mission's history under the validator's name; a no changes nothing.
+- The answer is byte-identical whether the service has no usable account, one, several, or one already in the mission; with none, no request anyone can see is written and nobody is told. "No label" and the instance's own resources are never offered to pick.
+- The agent cannot flood the validators: the reuse of an open request for the same service and the ten new requests per mission per 24 hours apply, whether or not anyone receives it.
 
 ## Allow one action the label does not grant, for one call
 

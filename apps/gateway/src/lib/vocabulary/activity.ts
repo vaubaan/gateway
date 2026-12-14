@@ -189,6 +189,7 @@ export const ACT_WORDS = {
   'account-settings-changed': 'changed the settings of an account',
   'account-validators-set': 'named who answers the requests of an account',
   'label-request-granted': 'added a label to a mission, as its agent asked',
+  'account-request-granted': 'added an account to a mission, as its agent asked',
   'account-renamed': 'renamed an account',
   'share-created': 'gave access',
   'share-revoked': 'removed an access',

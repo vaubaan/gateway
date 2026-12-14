@@ -110,6 +110,7 @@ const REQUEST_WORDS: Readonly<Record<RequestNotificationKind, string>> = {
   approval: 'asks for your approval',
   permission: 'asks for a permission',
   label: 'asks for one more label',
+  account: 'asks for one more account',
 };
 
 const REQUEST_NAMES: Readonly<Record<RequestNotificationKind, string>> = {
@@ -117,6 +118,7 @@ const REQUEST_NAMES: Readonly<Record<RequestNotificationKind, string>> = {
   approval: 'approval request',
   permission: 'permission request',
   label: 'request for a label',
+  account: 'request for an account',
 };
 
 const ANSWERED_WORDS: Readonly<Record<AnsweredState, string>> = {

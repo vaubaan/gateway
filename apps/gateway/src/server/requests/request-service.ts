@@ -46,6 +46,7 @@ import {
 } from './request-lines';
 import { ClaimProblemError, applyClaim } from './apply-claim';
 import { RequestReads } from './request-reads';
+import { decideAccountRequest } from './account-decision';
 import { decideLabelRequest } from './label-decision';
 
 const MS_PER_SECOND = 1000;
@@ -98,6 +99,10 @@ export class RequestService {
     const owned = await this.reads.answerable(user, requestId);
     if (!owned) return { ok: false, reason: 'forbidden' };
     switch (owned.request.kind) {
+      case 'account':
+        return decideAccountRequest(this.deps, this.reads, user, requestId, raw, (request) =>
+          this.tellAnswered(request),
+        );
       case 'label':
         return decideLabelRequest(this.deps, this.reads, user, requestId, raw, (request) =>
           this.tellAnswered(request),
