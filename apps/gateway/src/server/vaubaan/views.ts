@@ -23,6 +23,7 @@ import {
   TRUST_LEVELS,
   type IssuanceAccount,
   type IssuanceLabel,
+  type LabelActionLine,
   type IssuanceResource,
   type MissionDetail,
   type MissionIssuer,
@@ -68,6 +69,19 @@ export interface LabelView {
   readonly resources: readonly ResourceView[];
   /** Empty: the label grants nothing yet, whatever a mission picks. */
   readonly rights: readonly LabelRightView[];
+  /**
+   * The same rights per macro-action, as the mission form reads them: the trust level its
+   * owners gave each (`careful`, `trusting`, `autonomous`), or `null` when set by hand, and
+   * the permissions that ask first.
+   */
+  readonly actions: readonly LabelActionView[];
+}
+
+export interface LabelActionView {
+  readonly id: string;
+  readonly label: string;
+  readonly trust_level: 'careful' | 'trusting' | 'autonomous' | null;
+  readonly asks_first: readonly string[];
 }
 
 export interface AccountView {
@@ -91,6 +105,15 @@ function resourceView(r: IssuanceResource): ResourceView {
   return { ref: r.ref, display_name: r.display_name, service_label: r.env };
 }
 
+function actionView(action: LabelActionLine): LabelActionView {
+  return {
+    id: action.id,
+    label: action.label,
+    trust_level: action.trust_level,
+    asks_first: [...action.asks_first],
+  };
+}
+
 function labelView(label: IssuanceLabel): LabelView {
   return {
     name: label.name,
@@ -104,6 +127,7 @@ function labelView(label: IssuanceLabel): LabelView {
       period_seconds: right.period_seconds,
       rate_limit: right.rate_limit,
     })),
+    actions: label.actions.map(actionView),
   };
 }
 
@@ -440,6 +464,7 @@ export function missionDetailView(
           period_seconds: right.period_seconds ?? 0,
           rate_limit: right.rate_limit,
         })),
+        actions: l.actions.map(actionView),
       })),
     })),
   };

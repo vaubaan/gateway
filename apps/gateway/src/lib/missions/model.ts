@@ -95,6 +95,22 @@ export interface LabelRight {
   readonly rate_limit: { readonly max: number; readonly window_seconds: number };
 }
 
+/**
+ * One macro-action of a label's rights, as issuance reads it (spec §4.2: "its rights in one
+ * line per macro-action, the trust level the owners gave it, the actions that ask first").
+ */
+export interface LabelActionLine {
+  readonly id: string;
+  readonly label: string;
+  /**
+   * The trust level whose lines the label's lines of this action are, exactly (risk, gate,
+   * quota, period, rate); `null` when an owner changed them by hand and they match none.
+   */
+  readonly trust_level: 'careful' | 'trusting' | 'autonomous' | null;
+  /** The action's permissions that ask first, catalog order. */
+  readonly asks_first: readonly RiskId[];
+}
+
 /** A label of an account, as a mission picks it. */
 export interface IssuanceLabel {
   readonly id: string;
@@ -106,6 +122,8 @@ export interface IssuanceLabel {
   /** The account's resources the rules put in it now. */
   readonly resources: readonly IssuanceResource[];
   readonly rights: readonly LabelRight[];
+  /** Its rights per macro-action, catalog order; empty when it grants nothing. */
+  readonly actions: readonly LabelActionLine[];
 }
 
 /** An account the creator holds authority on, with everything issuance needs. */

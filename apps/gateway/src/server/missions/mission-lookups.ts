@@ -38,6 +38,7 @@ import {
 import { gitRemoteBase } from '../git/paths';
 import { catalogOfAccount } from '../../lib/authority/catalog-authority';
 import { enumerateCatalog } from '../../lib/missions/catalog-view';
+import { actionLinesOf, type ActionRight } from '../../lib/labels/rights';
 import { macroActionsOf } from '../../lib/missions/macro-actions';
 import { resourceNounOf } from '../../lib/services/resource-noun';
 import type {
@@ -45,6 +46,7 @@ import type {
   IssuanceAccount,
   IssuanceLabel,
   IssuanceResource,
+  LabelActionLine,
   LabelRight,
 } from '../../lib/missions/model';
 import type {
@@ -145,16 +147,36 @@ export class MissionLookups {
         word: sortingLabelWord(label),
         builtin: label.builtin,
         resources: (placed.get(label.id) ?? []).map((r) => toIssuanceResource(r, false)),
-        rights: sorting.rights
-          .filter((right) => right.labelId === label.id)
-          .map((right): LabelRight => ({
-            risk_id: right.riskId,
-            gate: right.gate,
-            quota: right.quota,
-            period_seconds: right.periodSeconds,
-            rate_limit: { max: right.rateLimit, window_seconds: right.rateWindowSeconds },
-          })),
+        ...this.withActions(
+          account,
+          sorting.rights
+            .filter((right) => right.labelId === label.id)
+            .map((right): LabelRight => ({
+              risk_id: right.riskId,
+              gate: right.gate,
+              quota: right.quota,
+              period_seconds: right.periodSeconds,
+              rate_limit: { max: right.rateLimit, window_seconds: right.rateWindowSeconds },
+            })),
+        ),
       }));
+  }
+
+  /**
+   * A label's rights and the same rights read per macro-action (`actionLinesOf`, spec §4.2):
+   * the trust level its owners gave each action, or none when set by hand.
+   */
+  private withActions<R extends ActionRight>(
+    account: AccountRecord,
+    rights: readonly R[],
+  ): { readonly rights: readonly R[]; readonly actions: readonly LabelActionLine[] } {
+    const catalog = {
+      risks: this.risksOf(account.service, account.id),
+      macro_actions: this.macroActionsOf(account.service, account.id),
+      // As the rules page writes them: every environment's line.
+      label_on_call: true,
+    };
+    return { rights, actions: actionLinesOf(catalog, rights) };
   }
 
   /**
@@ -314,20 +336,23 @@ export class MissionLookups {
           word: sortingLabelWord(label),
           builtin: label.builtin,
           resources: (placed.get(label.id) ?? []).map((r) => toIssuanceResource(r, false)),
-          rights: mission.lines
-            .filter((line) => line.holdingId === label.id)
-            .map((line) => {
-              const entry = policyEntryOf(line);
-              const key = `${line.holdingId}::${line.riskId}` as const;
-              const active = state?.kind === 'active' ? state : null;
-              return {
-                ...entry,
-                label: rows.get(line.riskId)?.label ?? line.riskId,
-                row: rows.get(line.riskId)?.row ?? null,
-                remaining: active ? (active.remaining[key] ?? entry.quota) : null,
-                resets_at: active ? (active.periods.get(key)?.end ?? null) : null,
-              };
-            }),
+          ...this.withActions(
+            account,
+            mission.lines
+              .filter((line) => line.holdingId === label.id)
+              .map((line) => {
+                const entry = policyEntryOf(line);
+                const key = `${line.holdingId}::${line.riskId}` as const;
+                const active = state?.kind === 'active' ? state : null;
+                return {
+                  ...entry,
+                  label: rows.get(line.riskId)?.label ?? line.riskId,
+                  row: rows.get(line.riskId)?.row ?? null,
+                  remaining: active ? (active.remaining[key] ?? entry.quota) : null,
+                  resets_at: active ? (active.periods.get(key)?.end ?? null) : null,
+                };
+              }),
+          ),
         }));
       details.push({
         ...accountSummaryOf(account),

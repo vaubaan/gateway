@@ -115,7 +115,13 @@ test('create a mission card by card on one page, then replace its key and stop i
   await expect(code.getByTestId('label-resources')).toHaveText(
     '3 branches: feature/billing, main, release-1',
   );
-  await expect(code.getByTestId('label-rights')).toContainText(/runs? freely/);
+  // Its rights, one line per macro-action: the trust level its owners gave it, or "set by
+  // hand", and what asks first.
+  const actions = code.getByTestId('label-action');
+  await expect(actions.first()).toBeVisible();
+  for (const line of await actions.allTextContents()) {
+    expect(line).toMatch(/^[^:]+: (Careful|Trusting|Autonomous|set by hand)( · Asks first: .+)?$/);
+  }
   await expect(code.getByTestId('label-rights')).toContainText('Asks first');
   // Each action it names leads to its catalog entry, "Details" to the macro-actions; on the
   // form both open in a new tab, so the mission being written is kept.

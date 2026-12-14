@@ -23,7 +23,7 @@ import type { ServiceWord } from '@vaubaan/plugin-sdk';
 import {
   gaugeOf,
   labelResourcesLine,
-  labelRightsLine,
+  labelRightsLines,
   type CardLabel,
   type LineUsage,
 } from './card-model';
@@ -191,36 +191,36 @@ function RightsLineView({
   /** On the form: the links open beside it, so the mission being written is kept. */
   newTab: boolean;
 }) {
-  const line = labelRightsLine(account.risks, label);
+  const lines = labelRightsLines(account.risks, label);
   const away = newTab ? { target: '_blank', rel: 'noopener' } : {};
   return (
     <span className={styles.actionDescription} data-testid="label-rights">
-      {line === null ? (
-        CARD_WORDS.grantsNothing
-      ) : (
-        <>
-          {line.free}
-          {line.free !== null && line.asks.length > 0 && ' · '}
-          {line.asks.length > 0 && `${CARD_WORDS.asksFirst}: `}
-          {line.asks.map((ask, i) => {
-            const href = riskReferencePath(ask.risk_id);
-            return (
-              <Fragment key={ask.risk_id}>
-                {i > 0 && ', '}
-                {href ? (
-                  <Link href={href} data-testid="label-right" {...away}>
-                    {ask.label}
-                  </Link>
-                ) : (
-                  ask.label
-                )}
-              </Fragment>
-            );
-          })}
-          {line.more > 0 && ` ${CARD_WORDS.andMore(line.more)}`}
-        </>
-      )}
-      {' · '}
+      {lines === null
+        ? CARD_WORDS.grantsNothing
+        : lines.map((line, n) => (
+            <span key={line.head ?? n} className={styles.rightsLine} data-testid="label-action">
+              {line.head}
+              {line.head !== null && line.asks.length > 0 && ' · '}
+              {line.asks.length > 0 && `${CARD_WORDS.asksFirst}: `}
+              {line.asks.map((ask, i) => {
+                const href = riskReferencePath(ask.risk_id);
+                return (
+                  <Fragment key={ask.risk_id}>
+                    {i > 0 && ', '}
+                    {href ? (
+                      <Link href={href} data-testid="label-right" {...away}>
+                        {ask.label}
+                      </Link>
+                    ) : (
+                      ask.label
+                    )}
+                  </Fragment>
+                );
+              })}
+              {line.more > 0 && ` ${CARD_WORDS.andMore(line.more)}`}
+            </span>
+          ))}
+      {lines === null && ' · '}
       <Link
         href={sectionPath(account.service, REFERENCE_SECTIONS.macroActions)}
         aria-label={CARD_WORDS.rightsDetailsOf(account.service_label)}

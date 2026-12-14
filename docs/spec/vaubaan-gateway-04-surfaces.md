@@ -277,9 +277,9 @@ the (i) itself never leaves the page.
   mission itself (activity, duplicate, leave, stop), drawn as a button like its neighbours. **Edit
   mission** opens the creation screen prefilled; its bar says what changed, and saving applies at
   once, back on the mission page that says it was saved.
-  **History**: the versions of its configuration, newest first — number, author (a person, a
-  mission through its Vaubaan account, or the gateway for a resource the mission created or one
-  that joined on its own), date, cause (created, edited, label or account added by an answered
+  **History**: the versions of its configuration, newest first — number, author (a person, or a
+  mission through its Vaubaan account; a resource created or discovered joins a label by the
+  account's rules, never the mission, so it writes no version and bears no mark here), date, cause (created, edited, label or account added by an answered
   request, label deleted by an owner, end moved by an answered request, restored from version N)
   and what moved; expanding a version shows what differs from the previous one. Every change of
   the configuration (name, end, accounts, the labels picked) writes one version; a write that moves nothing writes none. Keys,

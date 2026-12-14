@@ -407,9 +407,9 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
     'everything else it may do keeps working',
   );
   await expect(creator.getByTestId('answer-extend-expiry')).toHaveCount(0);
-  await expect(creator.getByTestId('claim-change-limit')).toHaveAttribute(
-    'href',
-    `/missions/${missionId}?edit=limits#permissions`,
+  // A limit for good is the label's, set by its owners on the account's rules page.
+  await expect(creator.getByTestId('claim-change-limit')).toContainText(
+    "changes the rights of the label on the account's rules page",
   );
   await creator.getByTestId('answer-reset-period').getByRole('radio').check();
   await creator.getByRole('button', { name: 'Reset the count' }).click();

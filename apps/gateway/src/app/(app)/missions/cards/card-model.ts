@@ -18,9 +18,10 @@ import type {
   CatalogRisk,
   IssuanceAccount,
   IssuanceResource,
+  LabelActionLine,
   LabelRight,
 } from '@/lib/missions/model';
-import { CARD_WORDS, formatNumber, listed } from '@/lib/vocabulary';
+import { CARD_WORDS, formatNumber, listed, TRUST_LEVEL_LABELS } from '@/lib/vocabulary';
 
 import type { FormState } from '../new/form-state';
 
@@ -55,6 +56,8 @@ export interface CardLabel {
     'display_name' | 'ref' | 'stale' | 'self' | 'hidden'
   >[];
   readonly rights: readonly Pick<LabelRight, 'risk_id' | 'gate'>[];
+  /** Its rights per macro-action (`actionLinesOf`): what the card reads, one line each. */
+  readonly actions: readonly Pick<LabelActionLine, 'id' | 'label' | 'trust_level' | 'asks_first'>[];
 }
 
 /**
@@ -104,30 +107,58 @@ export function rightsDigest(
 export const RIGHTS_LINE_NAMED = 4;
 
 /**
- * The rights of a label in one line, read-only, in parts the card draws ("4 actions run
- * freely · Asks first: Merge"): each action named is a link to its catalog entry. `null` when
- * the label grants nothing yet.
+ * One line of a label's rights, read-only, in parts the card draws (spec §4.2): `head` is the
+ * macro-action and the trust level its owners gave it, or "set by hand" ("Read: Careful"); on a
+ * label whose rights no macro-action holds (a catalog that dropped them), what runs freely
+ * ("4 actions run freely"), `null` when nothing does. Each action that asks first is a link to
+ * its catalog entry.
  */
 export interface RightsLine {
-  /** "4 actions run freely", or `null` when nothing does. */
-  readonly free: string | null;
+  readonly head: string | null;
   /** The actions that ask first named on the line, at most `RIGHTS_LINE_NAMED`. */
   readonly asks: RightsDigest['asks'];
   /** The actions that ask first left unnamed: "and 2 more". */
   readonly more: number;
 }
 
-export function labelRightsLine(
-  risks: readonly Pick<CatalogRisk, 'risk_id' | 'label'>[],
-  label: Pick<CardLabel, 'rights'>,
-): RightsLine | null {
-  if (label.rights.length === 0) return null;
-  const { free, asks } = rightsDigest(risks, label);
+function named(asks: RightsDigest['asks']): Pick<RightsLine, 'asks' | 'more'> {
   return {
-    free: free > 0 ? CARD_WORDS.runFreely(free) : null,
     asks: asks.slice(0, RIGHTS_LINE_NAMED),
     more: Math.max(0, asks.length - RIGHTS_LINE_NAMED),
   };
+}
+
+/**
+ * The rights of a label, one line per macro-action ("Read: Careful", "Change: Trusting · Asks
+ * first: Merge"); `null` when the label grants nothing yet.
+ */
+export function labelRightsLines(
+  risks: readonly Pick<CatalogRisk, 'risk_id' | 'label'>[],
+  label: Pick<CardLabel, 'rights' | 'actions'>,
+): RightsLine[] | null {
+  if (label.rights.length === 0) return null;
+  if (label.actions.length === 0) {
+    const { free, asks } = rightsDigest(risks, label);
+    return [{ head: free > 0 ? CARD_WORDS.runFreely(free) : null, ...named(asks) }];
+  }
+  const nameOf = new Map(risks.map((r) => [r.risk_id, r.label] as const));
+  return label.actions.map((action) => ({
+    head: `${action.label}: ${
+      action.trust_level ? TRUST_LEVEL_LABELS[action.trust_level] : CARD_WORDS.setByHand
+    }`,
+    ...named(action.asks_first.map((id) => ({ risk_id: id, label: nameOf.get(id) ?? id }))),
+  }));
+}
+
+/** A rights line as plain text, as the card reads it: "Change: set by hand · Asks first: X". */
+export function rightsLineText(line: RightsLine): string {
+  const asks =
+    line.asks.length === 0
+      ? null
+      : `${CARD_WORDS.asksFirst}: ${line.asks.map((a) => a.label).join(', ')}${
+          line.more > 0 ? ` ${CARD_WORDS.andMore(line.more)}` : ''
+        }`;
+  return [line.head, asks].filter((part) => part !== null).join(' · ');
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

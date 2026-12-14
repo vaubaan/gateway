@@ -931,7 +931,14 @@ describe('views', () => {
         rate_limit: { max: 60, window_seconds: 60 },
       },
     ]);
-    // Nothing an agent would write: no authority list, no trust level, no macro-action.
+    // Each label read per macro-action, as the mission form reads it: the trust level its
+    // owners gave each, or null when set by hand, and what asks first. Read-only: a draft
+    // carrying a trust level is refused (issue/edit tests).
+    expect(prod?.actions).toEqual([
+      { id: 'read', label: 'Read', trust_level: 'careful', asks_first: [] },
+      { id: 'change', label: 'Change', trust_level: null, asks_first: ['acme[prod].write'] },
+    ]);
+    // Nothing an agent would write on the account: no authority list, no catalog of actions.
     for (const key of ['authority', 'macro_actions', 'everything_i_hold', 'qualified_risks']) {
       expect(view, key).not.toHaveProperty(key);
     }

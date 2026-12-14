@@ -16,9 +16,10 @@ import type { MacroAction } from '@vaubaan/shared';
 import {
   macroActionOfRisk,
   prefillOfTrustLevels,
+  TRUST_LEVELS,
   type TrustLevel,
 } from '../missions/macro-actions';
-import type { CatalogRisk } from '../missions/model';
+import type { CatalogRisk, LabelActionLine, LabelRight } from '../missions/model';
 
 /**
  * The account's risks and macro-actions (Gmail's per label of a level that qualifies them),
@@ -190,4 +191,76 @@ export function rightsSummary(
     free: mine.filter((r) => r.gate === 'auto').length,
     ask: mine.filter((r) => r.gate === 'approval').length,
   };
+}
+
+/** A right as `actionLinesOf` reads it: a label's, or a mission's line of that label. */
+export type ActionRight = Pick<LabelRight, 'risk_id' | 'gate' | 'quota' | 'rate_limit'> & {
+  readonly period_seconds?: number;
+};
+
+/** A line's identity as a trust level writes it: risk, gate, quota, period and rate. */
+function lineKey(line: {
+  readonly riskId: RiskId;
+  readonly gate: string;
+  readonly quota: number;
+  readonly periodSeconds: number;
+  readonly rateLimit: number;
+  readonly rateWindowSeconds: number;
+}): string {
+  return [
+    line.riskId,
+    line.gate,
+    line.quota,
+    line.periodSeconds,
+    line.rateLimit,
+    line.rateWindowSeconds,
+  ].join('|');
+}
+
+/**
+ * A label's rights read per macro-action, catalog order (spec §4.2): for each action the label
+ * has lines of, the trust level whose lines they are exactly (`rightsAtTrustLevels`, what the
+ * rules page writes when an owner opens it), or `null` when an owner changed them by hand; and
+ * its permissions that ask first. A line whose permission no action holds is not read here.
+ */
+export function actionLinesOf(
+  catalog: SortingCatalogView,
+  rights: readonly ActionRight[],
+): LabelActionLine[] {
+  const actionOf = new Map<RiskId, string>();
+  for (const risk of catalog.risks) {
+    const action = macroActionOfRisk(catalog, risk);
+    if (action) actionOf.set(risk.risk_id, action.id);
+  }
+  return catalog.macro_actions.flatMap((action): LabelActionLine[] => {
+    const mine = rights.filter((r) => actionOf.get(r.risk_id) === action.id);
+    if (mine.length === 0) return [];
+    const keys = new Set(
+      mine.map((r) =>
+        lineKey({
+          riskId: r.risk_id,
+          gate: r.gate === 'auto' ? 'auto' : 'approval',
+          quota: r.quota,
+          // No period never matches a trust level, which always counts over a day.
+          periodSeconds: r.period_seconds ?? -1,
+          rateLimit: r.rate_limit.max,
+          rateWindowSeconds: r.rate_limit.window_seconds,
+        }),
+      ),
+    );
+    const level =
+      TRUST_LEVELS.find((candidate) => {
+        const written = rightsAtTrustLevels(catalog, { [action.id]: candidate }, '');
+        return written.length === keys.size && written.every((line) => keys.has(lineKey(line)));
+      }) ?? null;
+    const asks = new Set(mine.filter((r) => r.gate === 'approval').map((r) => r.risk_id));
+    return [
+      {
+        id: action.id,
+        label: action.label,
+        trust_level: level,
+        asks_first: catalog.risks.filter((risk) => asks.has(risk.risk_id)).map((r) => r.risk_id),
+      },
+    ];
+  });
 }

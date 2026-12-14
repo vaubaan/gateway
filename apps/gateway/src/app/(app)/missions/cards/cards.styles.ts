@@ -24,6 +24,8 @@ const styles: Readonly<Record<string, string>> = {
     'vb-cards-actionName block text-foreground font-semibold [.vb-cards-rowOff_&]:text-muted-foreground [.vb-cards-rowOff_&]:font-normal',
   actionDescription:
     'vb-cards-actionDescription block text-muted-foreground text-caption [overflow-wrap:anywhere]',
+  /** One macro-action of a label's rights, a line of its own. */
+  rightsLine: 'vb-cards-rightsLine block',
   trust:
     'vb-cards-trust w-[1px] whitespace-nowrap max-[641px]:[grid-column:1_/_-1] max-[641px]:w-auto max-[641px]:min-w-0 max-[641px]:pt-0! max-[641px]:[white-space:normal]',
   today:

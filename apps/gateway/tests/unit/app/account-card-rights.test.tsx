@@ -16,7 +16,11 @@ if (!builtin) throw new Error('the Acme labels are three');
 function rightsOf(html: string, name: string): string {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const row = new RegExp(`data-testid="label-${escaped}"[\\s\\S]*?</tr>`).exec(html)?.[0];
-  const line = /data-testid="label-rights">([\s\S]*?)<\/span>/.exec(row ?? '')?.[1];
+  // The rights hold one span per macro-action, then "Details": read up to that link.
+  const line =
+    /data-testid="label-rights">([\s\S]*?data-testid="label-rights-details"[^>]*>[^<]*<\/a>)/.exec(
+      row ?? '',
+    )?.[1];
   if (line === undefined) throw new Error(`no rights line on '${name}'`);
   return line;
 }
@@ -50,7 +54,8 @@ describe('a label’s rights line', () => {
     );
     for (const label of ACME_LABELS) {
       const line = rightsOf(html, label.name);
-      expect(line).toMatch(/ · <a [^>]*>Details<\/a>$/);
+      // After the macro-action lines, or after "grants nothing yet · ".
+      expect(line).toMatch(/(<\/span>| · )<a [^>]*>Details<\/a>$/);
       expect(linksOf(line).at(-1)).toEqual({
         attrs: {
           href: '/reference/acme#macro-actions',

@@ -15,6 +15,8 @@ import type { Principal, RiskCatalog } from '@vaubaan/shared';
 import type { Store } from '../../../src/server/store';
 import type { AccountRecord, AccountResourceRecord } from '../../../src/server/store/types';
 import { enumerateCatalog } from '../../../src/lib/missions/catalog-view';
+import { actionLinesOf } from '../../../src/lib/labels/rights';
+import { macroActionsOf } from '../../../src/lib/missions/macro-actions';
 import type {
   IssuanceAccount,
   IssuanceLabel,
@@ -184,31 +186,41 @@ export function acmeRight(
  * (reads freely, writes asked first) and the built-in "account" (settings, asked first).
  * `scratch` is in no label.
  */
+/** A label of the Acme fixture, its rights also read per macro-action, as issuance reads them. */
+function acmeLabel(label: Omit<IssuanceLabel, 'actions'>): IssuanceLabel {
+  const catalog = {
+    risks: enumerateCatalog(ACME_CATALOG),
+    macro_actions: macroActionsOf(ACME_CATALOG),
+    label_on_call: true,
+  };
+  return { ...label, actions: actionLinesOf(catalog, label.rights) };
+}
+
 export const ACME_LABELS: readonly IssuanceLabel[] = [
-  {
+  acmeLabel({
     id: 'label-staging',
     name: 'staging',
     word: 'staging',
     builtin: null,
     resources: ACME_RESOURCES.filter((r) => r.labels.includes('staging')),
     rights: [acmeRight('acme.read'), acmeRight('acme[staging].write')],
-  },
-  {
+  }),
+  acmeLabel({
     id: 'label-prod',
     name: 'prod',
     word: 'prod',
     builtin: null,
     resources: ACME_RESOURCES.filter((r) => r.labels.includes('prod')),
     rights: [acmeRight('acme.read'), acmeRight('acme[prod].write', { gate: 'approval', quota: 5 })],
-  },
-  {
+  }),
+  acmeLabel({
     id: 'label-account',
     name: '*account',
     word: 'account',
     builtin: 'account',
     resources: [],
     rights: [acmeRight('acme.admin', { gate: 'approval', quota: 1 })],
-  },
+  }),
 ];
 
 /** The issuance context of an owner on one Acme account. */

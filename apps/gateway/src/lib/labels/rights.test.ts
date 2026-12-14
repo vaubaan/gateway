@@ -3,9 +3,10 @@ import { vercelPlugin } from '@vaubaan/plugin-vercel';
 import { describe, expect, it } from 'vitest';
 
 import { enumerateCatalog } from '@/lib/missions/catalog-view';
-import { macroActionsOf } from '@/lib/missions/macro-actions';
+import { macroActionOfRisk, macroActionsOf } from '@/lib/missions/macro-actions';
 
 import {
+  actionLinesOf,
   DAY_SECONDS,
   linesByAction,
   openedAt,
@@ -72,5 +73,55 @@ describe("a label's rights on the account page", () => {
     );
     expect(rightsSummary(removed, '*account')).toEqual(rightsSummary(both, '*account'));
     expect(rightsSummary([], 'web')).toEqual({ free: 0, ask: 0 });
+  });
+});
+
+describe("a label's rights read per macro-action, as issuance shows them", () => {
+  /** The draft lines as a label's stored rights read them. */
+  const stored = (rights: ReturnType<typeof openedAt>) =>
+    rights.map((r) => ({
+      risk_id: r.riskId,
+      gate: r.gate,
+      quota: r.quota,
+      period_seconds: r.periodSeconds,
+      rate_limit: { max: r.rateLimit, window_seconds: r.rateWindowSeconds },
+    }));
+
+  it('reads the trust level a label was opened at, on each of its actions', () => {
+    for (const level of ['careful', 'trusting', 'autonomous'] as const) {
+      const lines = actionLinesOf(VERCEL, stored(openedAt([], VERCEL, 'web', level)));
+      expect(lines.length).toBeGreaterThan(0);
+      expect(new Set(lines.map((l) => l.trust_level))).toEqual(new Set([level]));
+    }
+  });
+
+  it('reads each action at its own level, and "by hand" (null) once a line is changed', () => {
+    const mixed = withMacroAction(
+      openedAt([], VERCEL, 'web', 'careful'),
+      VERCEL,
+      'web',
+      'deploy',
+      'autonomous',
+    );
+    const read = actionLinesOf(VERCEL, stored(mixed));
+    expect(read.find((l) => l.id === 'deploy')?.trust_level).toBe('autonomous');
+    expect(read.filter((l) => l.id !== 'deploy').every((l) => l.trust_level === 'careful')).toBe(
+      true,
+    );
+    const first = mixed.find((r) => r.label === 'web')!;
+    const changed = withRight(mixed, 'web', first.riskId, { quota: first.quota + 1 });
+    // Only the action holding the changed line reads "by hand"; the others keep their level.
+    const byHand = actionLinesOf(VERCEL, stored(changed)).filter((l) => l.trust_level === null);
+    expect(byHand).toHaveLength(1);
+    const risk = VERCEL.risks.find((r) => r.risk_id === first.riskId)!;
+    expect(byHand[0]?.id).toBe(macroActionOfRisk(VERCEL, risk)?.id);
+  });
+
+  it('names what asks first, catalog order, and leaves out actions the label has no line of', () => {
+    const careful = stored(openedAt([], VERCEL, 'web', 'careful'));
+    const read = actionLinesOf(VERCEL, careful);
+    const asked = careful.filter((r) => r.gate === 'approval').map((r) => r.risk_id);
+    expect(read.flatMap((l) => l.asks_first).sort()).toEqual([...asked].sort());
+    expect(actionLinesOf(VERCEL, [])).toEqual([]);
   });
 });

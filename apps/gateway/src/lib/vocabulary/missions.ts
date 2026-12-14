@@ -87,8 +87,6 @@ export const MISSION_WORDS = {
   wholeAccount: 'the whole account, including resources found later',
   /** A holding of a label, now and later (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths). */
   futureResources: 'items given the same label later',
-  /** After a resource the mission created itself (ADR created-resources-join-the-mission). */
-  createdByMission: 'created by this mission',
   peopleLater: 'Just you for now; teammates and machine keys are added after creating.',
   railTitle: 'What this mission will be able to do',
   /** The details line of a mission page: what a report or the audit names it by. */
@@ -127,6 +125,8 @@ export const CARD_WORDS = {
   runFreely: (n: number): string =>
     `${formatNumber(n)} ${n === 1 ? 'action runs' : 'actions run'} freely`,
   runsFreely: 'Runs freely',
+  /** A macro-action of a label whose lines an owner changed by hand: no trust level matches. */
+  setByHand: 'set by hand',
   asksFirst: 'Asks first',
   /** The actions that ask first a rights line leaves unnamed. */
   andMore: (n: number): string => `and ${formatNumber(n)} more`,

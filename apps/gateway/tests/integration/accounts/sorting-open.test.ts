@@ -12,10 +12,16 @@
  *   - the write is the save's, on the revision read with the sorting: another owner's save
  *     landing before it is refused "preview again", their lines kept;
  *   - "an owner" is `AccountValidators.isOwner`: a co-owner through a share opens; a stranger
- *     reads "not found", nothing written.
+ *     reads "not found", nothing written;
+ *   - the integration path of `prefillOfTrustLevels` (risk model §4.6): the lines stored are
+ *     exactly those the mission form's prefill writes at that trust level, and a mission
+ *     picking the label is governed by them at its next call: what runs freely runs, what the
+ *     trust level leaves out is refused.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { rightsAtTrustLevels } from '../../../src/lib/labels/rights';
+import type { TrustLevel } from '../../../src/lib/missions/macro-actions';
 import { line } from '../../support/execution/testing';
 import { authorityRig, type AuthorityRig } from '../authority/support';
 import { sortInto } from '../missions/labelled';
@@ -74,6 +80,80 @@ describe('one label of an account opened at a trust level', () => {
       object: { type: 'account', id: rig.account.id },
       after: { opened: { label: '*account', level: 'careful' } },
     });
+  });
+
+  it("stores exactly the prefill's lines at that trust level, and a mission picking the label runs by them", async () => {
+    // A label of the scratch space with no right yet, opened at Careful.
+    const sorted = sortInto(rig.root, rig.account, {
+      staging: { when: ['identifier app-staging'], with: { policy: [line(READ, 3)] } },
+      scratch: { when: ['identifier scratch'] },
+    });
+    const response = await open({ label: 'scratch', level: 'careful' });
+    expect(response.status).toBe(200);
+    const view = (await response.json()) as SortingView;
+    const careful: Record<string, TrustLevel> = Object.fromEntries(
+      view.catalog.macro_actions.map((a) => [a.id, 'careful' as const]),
+    );
+    const byRisk = <T extends { riskId: string }>(lines: readonly T[]) =>
+      [...lines].sort((a, b) => a.riskId.localeCompare(b.riskId));
+    const prefilled = rightsAtTrustLevels(view.catalog, careful, 'scratch');
+    expect(prefilled.length).toBeGreaterThan(0);
+    expect(byRisk(view.rights.filter((r) => r.label === 'scratch'))).toEqual(byRisk(prefilled));
+    const stored = rightsOf(sorted.scratch!);
+    const essentials = (lines: readonly { riskId: string; gate: string; quota: number }[]) =>
+      byRisk(lines).map(({ riskId, gate, quota }) => ({ riskId, gate, quota }));
+    expect(essentials(stored)).toEqual(essentials(prefilled));
+    // Careful leaves purging out: no line, so a mission picking the label is refused it.
+    expect(stored.some((r) => r.riskId === 'depot.purge')).toBe(false);
+
+    const issued = await rig.root.missions.service.issue(rig.ada, {
+      name: 'Scratch',
+      accounts: [{ account_id: rig.account.id, labels: ['scratch'] }],
+      expires_at: null,
+    });
+    if (!issued.ok) throw new Error(JSON.stringify(issued));
+    const mission = {
+      mission: issued.mission,
+      token: issued.token.secret,
+      prefix: issued.token.prefix,
+    };
+    // Issuance reads the label back per macro-action at the level it was opened at.
+    const issuing = async () =>
+      (await rig.root.missions.service.issuanceContext(rig.ada))
+        .find((a) => a.id === rig.account.id)!
+        .labels.find((l) => l.name === 'scratch')!.actions;
+    const read = await issuing();
+    expect(read.length).toBeGreaterThan(0);
+    expect(read.every((action) => action.trust_level === 'careful')).toBe(true);
+    expect((await rig.read(mission)).error).toBeUndefined();
+    expect((await rig.call(mission, 'depot__purge', { space: 'scratch' })).error?.data?.code).toBe(
+      'risk-not-accepted',
+    );
+
+    // An owner changes one line by hand: its action reads "by hand" (null), the others Careful.
+    const ada = await rig.actor(rig.ada);
+    const now = await rig.root.accounts.sorting.view(ada, rig.account.id);
+    if (!now.ok) throw new Error(JSON.stringify(now));
+    const first = now.value.rights.find((r) => r.label === 'scratch')!;
+    const saved = await rig.root.accounts.sorting.save(ada, rig.account.id, {
+      revision: now.value.revision,
+      labels: now.value.labels
+        .filter((l) => l.builtin === null)
+        .map((l) => ({ id: l.id, name: l.name })),
+      rules: now.value.rules.map(({ label, operator, future, conditions }) => ({
+        label,
+        operator,
+        future,
+        conditions,
+      })),
+      rights: now.value.rights.map((r) => (r === first ? { ...r, quota: r.quota + 1 } : r)),
+    });
+    expect(saved).toMatchObject({ ok: true });
+    const after = await issuing();
+    expect(after.filter((action) => action.trust_level === null)).toHaveLength(1);
+    expect(after.filter((action) => action.trust_level === 'careful')).toHaveLength(
+      read.length - 1,
+    );
   });
 
   it("refuses a label that already has rights, nothing written: an owner's lines are kept", async () => {

@@ -7,10 +7,11 @@ import {
   changeSummary,
   gaugeOf,
   labelResourcesLine,
-  labelRightsLine,
+  labelRightsLines,
   labelUse,
   rightsDigest,
   RIGHTS_LINE_NAMED,
+  rightsLineText,
 } from './card-model';
 
 const acme = acmeAccount();
@@ -46,32 +47,52 @@ describe('a label’s line on a card', () => {
     expect(labelResourcesLine(noun, account)).toBe('calls that name no thing: the account itself');
   });
 
-  it('reads its rights in one line: what runs freely, what asks first by name and id', () => {
-    expect(labelRightsLine(acme.risks, staging)).toEqual({
-      free: '2 actions run freely',
-      asks: [],
-      more: 0,
-    });
-    const onProd = labelRightsLine(acme.risks, prod);
-    expect(onProd?.free).toBe('1 action runs freely');
-    expect(onProd?.asks.length).toBeGreaterThan(0);
-    expect(labelRightsLine(acme.risks, account)).toEqual({
-      free: null,
-      asks: [{ risk_id: 'acme.admin', label: 'Change account settings' }],
-      more: 0,
-    });
-    expect(labelRightsLine(acme.risks, { rights: [] })).toBeNull();
+  it('reads its rights one line per macro-action: the trust level or "set by hand", what asks first', () => {
+    // The fixture's read line is what Careful writes; its change lines are not any level's.
+    const text = (l: Parameters<typeof labelRightsLines>[1]) =>
+      labelRightsLines(acme.risks, l)?.map(rightsLineText);
+    expect(text(staging)).toEqual(['Read: Careful', 'Change: set by hand']);
+    expect(text(prod)).toEqual([
+      'Read: Careful',
+      'Change: set by hand · Asks first: Write a thing',
+    ]);
+    expect(text(account)).toEqual([
+      'Administer: set by hand · Asks first: Change account settings',
+    ]);
+    // Each action that asks first carries its id, for its link to the Reference.
+    expect(labelRightsLines(acme.risks, account)?.[0]?.asks).toEqual([
+      { risk_id: 'acme.admin', label: 'Change account settings' },
+    ]);
+    expect(
+      text({
+        rights: [{ risk_id: 'acme.read', gate: 'auto' }],
+        actions: [{ id: 'read', label: 'Read', trust_level: 'careful', asks_first: [] }],
+      }),
+    ).toEqual(['Read: Careful']);
+    expect(labelRightsLines(acme.risks, { rights: [], actions: [] })).toBeNull();
   });
 
-  it('names at most four actions that ask first, and counts the others', () => {
-    const rights = acme.risks.map((r) => ({ risk_id: r.risk_id, gate: 'approval' as const }));
-    const extra = ['acme.x1', 'acme.x2', 'acme.x3', 'acme.x4', 'acme.x5'].map((risk_id) => ({
-      risk_id,
-      gate: 'approval' as const,
-    }));
-    const line = labelRightsLine(acme.risks, { rights: [...rights, ...extra] });
+  it('names at most four actions that ask first on a line, and counts the others', () => {
+    const ids = ['acme.x1', 'acme.x2', 'acme.x3', 'acme.x4', 'acme.x5', 'acme.x6'];
+    const [line] =
+      labelRightsLines(acme.risks, {
+        rights: ids.map((risk_id) => ({ risk_id, gate: 'approval' as const })),
+        actions: [{ id: 'change', label: 'Change', trust_level: null, asks_first: ids }],
+      }) ?? [];
     expect(line?.asks).toHaveLength(RIGHTS_LINE_NAMED);
-    expect(line?.more).toBe(acme.risks.length + extra.length - RIGHTS_LINE_NAMED);
+    expect(line?.more).toBe(ids.length - RIGHTS_LINE_NAMED);
+    expect(rightsLineText(line!)).toBe(
+      'Change: set by hand · Asks first: acme.x1, acme.x2, acme.x3, acme.x4 and 2 more',
+    );
+  });
+
+  it('reads in counts the rights no macro-action holds', () => {
+    expect(
+      labelRightsLines(acme.risks, {
+        rights: [{ risk_id: 'acme.retired', gate: 'approval' }],
+        actions: [],
+      })?.map(rightsLineText),
+    ).toEqual(['Asks first: acme.retired']);
   });
 
   it('names a right the catalog no longer words by its id', () => {

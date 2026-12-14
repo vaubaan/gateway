@@ -24,6 +24,14 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   name its resources, rename it, change its settings and check it from a mission, as its owner
   does. Disconnecting, transferring and reconnecting stay with the account's owner (or its
   owning team): a co-owner neither sees them nor reaches them.
+- **A label's rights read per macro-action in issuance.** On the mission form and the mission
+  page, each label reads one line per macro-action: the trust level its owners gave it
+  (Careful, Trusting, Autonomous) or "set by hand", and what asks first.
+  `vaubaan__list_my_accounts` and `vaubaan__list_my_missions` give an agent the same, as
+  `actions` on each label.
+- **A limit reached says where it is changed for good.** The claim page no longer links to the
+  mission's limits, which the mission no longer has: it says that an owner changes the label's
+  rights on the account's rules page.
 - **An account with no rule opens on its plugin's presets.** Connecting a GitHub account
   offers "Production: main and release branches; the rest in development", none picked;
   picking it fills the rules and their labels, and the page reads back what each rule catches

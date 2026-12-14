@@ -26,6 +26,7 @@ import type {
   MissionIssuer,
   MissionPreview,
   PreviewIssue,
+  LabelActionLine,
   PreviewNotice,
   Row,
 } from '../../lib/missions/model';
@@ -343,6 +344,8 @@ export interface MissionDetailLabel {
   readonly resources: readonly IssuanceResource[];
   /** Its rights, read now; changed by the account's owners, never on the mission. */
   readonly rights: readonly MissionDetailRisk[];
+  /** The same rights per macro-action: the trust level its owners gave each, or none. */
+  readonly actions: readonly LabelActionLine[];
 }
 
 export interface MissionDetailAccount {

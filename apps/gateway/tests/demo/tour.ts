@@ -143,11 +143,11 @@ Things to try
      Autonomous ("why?" unfolds the reason and the five facts behind a
      row), its tools, how it is modelled. Supabase adds a filter by part
      (db, storage, auth, functions).
-  4. Create a mission on one screen: Missions -> New mission. Include an
-     account and tick its macro-actions at a trustLevel: each says what it yields
-     here, and the rail says what the mission will be able to do. "Edit the permissions one by one"
-     opens every permission with its limits and "ask me first". "Create
-     mission" lists every permission with its limit before anything exists.
+  4. Create a mission on one screen: Missions -> New mission. Add an account: its
+     labels come ticked, each with what it holds and its rights, one line per
+     macro-action (the trust level its owners gave it, what asks first). Untick
+     what the role leaves out; "Create mission" creates it at once. The rights
+     themselves are the labels', set on the account's rules page.
   5. Read what follows the creation: the key (shown once), then the kit — the
      MCP client configuration, the instructions for the agent, a curl.
   6. Call tools/list on /mcp with the key of a mission (the kit's own command; here
@@ -157,7 +157,7 @@ Things to try
      ${quotaLoopCommand(origin, seeded)}
      The last answer is a refusal "budget-exhausted" carrying a claim_url. Open
      it as Alice (or "Waiting for you"), reset the count or give back some calls, run the loop
-     again; or follow "change the limit" to raise it on the mission for good. An older request of the same kind is already waiting: ${seeded.openClaimUrl}
+     again. A limit for good is the label's: an owner changes it on the account's rules page. An older request of the same kind is already waiting: ${seeded.openClaimUrl}
   8. Approve the pending action: "Waiting for you" shows a merge of pull request #128
      with its arguments (${seeded.openApprovalUrl}).
      Approve it, then replay the call with exactly the same arguments:

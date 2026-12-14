@@ -44,7 +44,6 @@ import {
   periodNow,
   perPeriod,
   REQUEST_WORDS,
-  ROUTES,
   roomLeft,
   TERMS,
   until,
@@ -681,15 +680,11 @@ function ClaimBody({
             leaveLabel={period.end ? 'Leave it until the reset' : 'Leave it'}
           />
           <Hint>
-            Your answer is written to the activity. Leaving it does not stop the mission. For
-            another limit from now on,{' '}
-            <Link
-              href={`${ROUTES.missions}/${mission.id}?edit=limits#permissions`}
-              data-testid="claim-change-limit"
-            >
-              change the limit
-            </Link>{' '}
-            on the mission.
+            Your answer is written to the activity. Leaving it does not stop the mission.{' '}
+            <span data-testid="claim-change-limit">
+              For another limit from now on, an owner of the account changes the rights of the label
+              on the account&apos;s rules page: every mission picking it follows.
+            </span>
           </Hint>
         </section>
       )}

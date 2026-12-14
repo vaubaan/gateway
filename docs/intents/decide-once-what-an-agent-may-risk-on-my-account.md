@@ -120,6 +120,7 @@ delivers: each-mission-gets-less
 acceptance:
 
 - The mission form picks accounts, then labels within each (all by default); it shows no action, gate or quota to set.
+- Each label reads its rights, read-only, in one line per macro-action: the trust level its owners gave it (Careful, Trusting, Autonomous), or "set by hand" when its lines match none, and the actions that ask first; `vaubaan__list_my_accounts` gives an agent the same, per label.
 - «Build new features outside finance» is written by not adding the payment account, or by unticking its `finance` label; the mission page reads the role back as its accounts and labels.
 - A mission has no end by default; "Set an end" is there for a truly one-off role.
 - Each member and each named holder of the mission keeps a token of their own, and each token may be given its own expiry, replaced or revoked without changing the mission; the mission page lists each token's expiry.
