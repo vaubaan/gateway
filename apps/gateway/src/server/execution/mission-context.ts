@@ -41,6 +41,7 @@ import type {
   MissionResource,
   MissionHolding,
 } from '@vaubaan/gateway-core';
+import { qualifyingLevels, type PathsDeclaration } from '@vaubaan/plugin-sdk';
 import type { IdentifierLabel, MissionPolicyEntry } from '@vaubaan/shared';
 
 import { periodOf } from '../budget';
@@ -128,8 +129,8 @@ export async function loadMissionContext(
   selfResources: readonly SelfResource[],
   /** The accounts whose part of the mission is lost (`MissionGrounds.inspect`). */
   lost: readonly LostPart[] = [],
-  /** The levels of a service whose labels qualify permissions (its plugin's `paths`). */
-  qualifyingLevelsOf: (service: string) => readonly string[] = () => [],
+  /** A service's plugin declaration: its qualifying levels and its rule fields' sources. */
+  pathsOf: (service: string) => PathsDeclaration | null = () => null,
 ): Promise<MissionContext> {
   const accounts: MissionAccount[] = [];
   const resources: MissionResource[] = [];
@@ -148,7 +149,7 @@ export async function loadMissionContext(
       isSelfResource(selfResources, account.service, r.ref);
     const held = labelHoldingsOf({
       accountId: account.id,
-      service: account.service,
+      sources: pathsOf(account.service),
       sorting: store.accountSorting.sortingOf(account.id),
       picks: store.accountSorting.pickedLabels(mission.id, account.id),
       discovered,
@@ -163,7 +164,7 @@ export async function loadMissionContext(
       public_fields: accountPublicFields(account),
       // Read at this call: an owner's change applies from the next one, with no refresh.
       settings: account.settings,
-      ...qualifierLabelsOf(labels, qualifyingLevelsOf(account.service)),
+      ...qualifierLabelsOf(labels, qualifyingLevelsOf(pathsOf(account.service))),
       // Any resource it reaches, selected or not, stale or not: the credential still reaches it.
       hosts_instance: discovered.some((r) => isSelfResource(selfResources, account.service, r.ref)),
       holds_labels: true,
@@ -197,4 +198,9 @@ export async function loadMissionContext(
     policy,
     missionLog: missionLog ? { id: missionLog.id, started_at: missionLog.createdAt } : null,
   };
+}
+
+/** The levels whose labels qualify permissions, by the plugin's declaration; none without one. */
+function qualifyingLevelsOf(paths: PathsDeclaration | null): readonly string[] {
+  return paths ? qualifyingLevels(paths) : [];
 }

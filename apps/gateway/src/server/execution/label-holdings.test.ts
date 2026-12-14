@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { AccountSorting } from '../store/repositories/account-sorting';
 import type { AccountResourceRecord } from '../store/types';
-import { fieldsOfResource } from '../accounts/label-placement';
+import { fieldsOfResource, type FieldSources } from '../accounts/label-placement';
 import { labelHoldingsOf } from './label-holdings';
 
 function resource(
@@ -21,6 +21,7 @@ function resource(
     ref,
     labels: [],
     serviceLabel: null,
+    level: null,
     displayName: ref.split(':').pop() ?? ref,
     discoveredAt: '2026-12-13T00:00:00.000Z',
     metadata: null,
@@ -102,7 +103,7 @@ const DISCOVERED = [
 const read = (picks: string[], isSelf: (r: AccountResourceRecord) => boolean = () => false) =>
   labelHoldingsOf({
     accountId: 'gh',
-    service: 'github',
+    sources: null,
     sorting: SORTING,
     picks,
     discovered: DISCOVERED,
@@ -160,20 +161,56 @@ describe('labelHoldingsOf', () => {
 });
 
 describe('fieldsOfResource', () => {
-  it('reads a field beyond name and identifier from the label discovery gave', () => {
-    const preview = fieldsOfResource('supabase', {
-      ref: 'br_1',
-      displayName: 'feature',
-      serviceLabel: 'preview',
-    });
-    const main = fieldsOfResource('supabase', {
+  // As Supabase and Stripe declare them, plus a metadata source.
+  const SOURCES: FieldSources = {
+    serviceLabels: [
+      {
+        name: 'preview',
+        word: 'preview branch',
+        level: 'project',
+        readFrom: 'discovery',
+        effect: '',
+      },
+      { name: 'live', level: 'mode', readFrom: 'discovery', effect: '' },
+    ],
+    ruleFields: [
+      {
+        name: 'type',
+        word: 'branch type',
+        values: ['main', 'preview'],
+        from: { serviceLabelLevel: 'project', otherwise: 'main' },
+      },
+      { name: 'region', word: 'region', values: ['eu', 'us'], from: { metadata: 'region' } },
+    ],
+  };
+  const of = (extra: Partial<AccountResourceRecord>) =>
+    fieldsOfResource(SOURCES, {
       ref: 'proj',
       displayName: 'prod',
       serviceLabel: null,
+      level: null,
+      metadata: null,
+      ...extra,
     });
-    expect(preview('type')).toBe('preview');
-    expect(main('type')).toBe('main');
-    expect(main('name')).toBe('prod');
-    expect(main('identifier')).toBe('proj');
+
+  it('reads a typed field from the service label discovery gave at its level, else its default', () => {
+    expect(of({ serviceLabel: 'preview' })('type')).toBe('preview');
+    expect(of({})('type')).toBe('main');
+    // A service label of another level is not this field's value.
+    expect(of({ serviceLabel: 'live' })('type')).toBe('main');
+  });
+
+  it('reads a typed field declared on metadata from that key, a string only', () => {
+    expect(of({ metadata: { region: 'eu' } })('region')).toBe('eu');
+    expect(of({ metadata: { region: 3 } })('region')).toBeNull();
+    expect(of({ serviceLabel: 'preview' })('region')).toBeNull();
+  });
+
+  it('reads the level discovery listed the resource at, and nothing for an undeclared field', () => {
+    expect(of({ level: 'list' })('level')).toBe('list');
+    expect(of({})('level')).toBeNull();
+    expect(of({ serviceLabel: 'preview' })('mode')).toBeNull();
+    expect(of({})('name')).toBe('prod');
+    expect(of({})('identifier')).toBe('proj');
   });
 });

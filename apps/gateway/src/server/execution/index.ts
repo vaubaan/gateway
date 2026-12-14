@@ -153,7 +153,7 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
         notServed: deps.notServed ?? new Map(),
         itemsPending: (accountId) => deps.accounts.itemsAtStart.pendingSentence(accountId),
       }),
-      { store: deps.store, selfResources: deps.config.selfResources },
+      { store: deps.store, selfResources: deps.config.selfResources, registry: deps.registry },
     ),
     risks: createRiskStage({ registry: deps.registry }),
     budget: createBudgetStage({ service: deps.budget, missions: deps.store.missions }),

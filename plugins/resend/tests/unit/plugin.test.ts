@@ -996,6 +996,7 @@ describe('discoverResendResources with mockFetch', () => {
         service: 'resend',
         ref: 'notifications.acme.com',
         displayName: 'Notifications.acme.com',
+        level: 'domain',
         metadata: {
           kind: 'domain',
           domain_id: 'dom_1',
@@ -1010,6 +1011,7 @@ describe('discoverResendResources with mockFetch', () => {
         service: 'resend',
         ref: 'staging.acme.dev',
         displayName: 'staging.acme.dev (pending)',
+        level: 'domain',
         metadata: {
           kind: 'domain',
           domain_id: 'dom_2',
@@ -1023,6 +1025,7 @@ describe('discoverResendResources with mockFetch', () => {
         service: 'resend',
         ref: 'seg_news',
         displayName: 'Newsletter',
+        level: 'segment',
         metadata: { kind: 'segment', segment_id: 'seg_news' },
       },
     ]);

@@ -164,6 +164,8 @@ export interface AccountResourceRecord {
    * label-qualified risk reads (risk model §6 step 2); `null` for none.
    */
   readonly serviceLabel: string | null;
+  /** The level discovery listed it at (`Resource.level`, migration 0063); `null` for none. */
+  readonly level: string | null;
   readonly displayName: string;
   readonly discoveredAt: Iso;
   /** Effective metadata: the service facts of the last discovery overlaid by the owner's edits. */
@@ -209,6 +211,11 @@ export interface DiscoveredResource {
    * the one it had, `null` from a discovery takes it away.
    */
   readonly serviceLabel?: string | null;
+  /**
+   * The level the plugin lists it at (`Resource.level`); omitted by a creating call's answer
+   * keeps the one it had, `null` from a discovery takes it away.
+   */
+  readonly level?: string | null;
   /** Service-specific, non-secret facts (`Resource.metadata`); only `syncDiscoveredResources` stores them. */
   readonly metadata?: Readonly<Record<string, unknown>> | null;
   /** The plugin's hint (`Resource.hiddenByDefault`); applied only while the owner never chose. */

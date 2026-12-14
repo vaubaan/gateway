@@ -235,6 +235,7 @@ interface ResourceRow {
   hidden_edited: number;
   stale_since: string | null;
   first_seen_at: string | null;
+  level: string | null;
 }
 
 /** A `host` account (the Vaubaan account): the kind its connect stored. */
@@ -247,7 +248,7 @@ const COLUMNS = `id, service, owner_kind, owner_user_id, owner_group_id, display
   service_grant, settings_json`;
 const RESOURCE_COLUMNS = `id, account_id, ref, display_name, discovered_at, metadata_json,
   owner_metadata_json, display_name_edited, hidden, hidden_edited, stale_since,
-  first_seen_at`;
+  first_seen_at, level`;
 
 /** Every status of the schema's `CHECK`; a status added to the union fails to compile here. */
 const ACCOUNT_STATUSES = Object.keys({
@@ -306,6 +307,7 @@ function resourceToRecord(
     ref: row.ref,
     labels: labelsOfItem(item, labels),
     serviceLabel: serviceLabelOfItem(item, labels),
+    level: row.level,
     displayName: row.display_name,
     discoveredAt: row.discovered_at,
     metadata: discovered || ownerMetadata ? { ...discovered, ...ownerMetadata } : null,
@@ -478,6 +480,10 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
   const setHiddenStmt = db.prepare<[number, string]>(
     'UPDATE account_resources SET hidden = ?, hidden_edited = 1 WHERE id = ?',
   );
+  // The level a discovery or a creating call's answer gives (migration 0063).
+  const setLevelStmt = db.prepare<[string | null, string]>(
+    'UPDATE account_resources SET level = ? WHERE id = ?',
+  );
   const setOwnerMetadataStmt = db.prepare<[string | null, string]>(
     'UPDATE account_resources SET owner_metadata_json = ? WHERE id = ?',
   );
@@ -502,8 +508,9 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
     keepMetadata: boolean,
   ): void {
     const existing = resourceByRef.get(accountId, r.ref);
-    const giveServiceLabel = (resourceId: string): void => {
+    const giveDiscoveryFacts = (resourceId: string): void => {
       // Absent (a creating call's answer that says nothing of it) keeps the one it had.
+      if (r.level !== undefined) setLevelStmt.run(r.level, resourceId);
       if (r.serviceLabel === undefined) return;
       dropDiscoveryLabels.run(resourceId);
       if (r.serviceLabel !== null) giveDiscoveryLabel.run(resourceId, accountId, r.serviceLabel);
@@ -520,14 +527,14 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
         now,
         r.hidden === true ? 1 : 0,
       );
-      giveServiceLabel(id);
+      giveDiscoveryFacts(id);
       return;
     }
     const known = keepMetadata
       ? parseJsonObject(existing.metadata_json, 'account_resources.metadata_json')
       : null;
     const metadata = known ? { ...known, ...(r.metadata ?? {}) } : (r.metadata ?? null);
-    giveServiceLabel(existing.id);
+    giveDiscoveryFacts(existing.id);
     updateDiscovered.run(
       existing.display_name_edited === 1 ? existing.display_name : r.displayName,
       now,

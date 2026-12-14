@@ -415,18 +415,21 @@ describe('Connecting a github-org account lists its secret names and variable na
         service: SERVICE_ID,
         ref: 'secrets:DEPLOY_KEY',
         displayName: 'DEPLOY_KEY',
+        level: 'secret',
         metadata: { kind: 'secret', visibility: 'selected', wide: false },
       },
       {
         service: SERVICE_ID,
         ref: 'secrets:NPM_TOKEN',
         displayName: 'NPM_TOKEN',
+        level: 'secret',
         metadata: { kind: 'secret', visibility: 'all', wide: true },
       },
       {
         service: SERVICE_ID,
         ref: 'variables:DEPLOY_KEY',
         displayName: 'DEPLOY_KEY',
+        level: 'variable',
         metadata: { kind: 'variable', visibility: 'private' },
       },
     ]);

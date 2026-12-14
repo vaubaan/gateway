@@ -38,6 +38,7 @@ export function createdResendResources(
         service: SERVICE_ID,
         ref,
         displayName: status === 'verified' || status === null ? name : `${name} (${status})`,
+        level: 'domain',
         metadata: {
           kind: 'domain',
           domain_id: id,
@@ -57,6 +58,7 @@ export function createdResendResources(
         service: SERVICE_ID,
         ref: id,
         displayName: name,
+        level: 'segment',
         metadata: { kind: 'segment', segment_id: id },
       },
     ];

@@ -161,6 +161,7 @@ export async function discoverBrevoResources(ctx: AccountContext): Promise<reado
         service: SERVICE_ID,
         ref,
         displayName: ref,
+        level: 'domain',
         metadata: {
           kind: 'domain',
           internal_domains: [],
@@ -174,6 +175,7 @@ export async function discoverBrevoResources(ctx: AccountContext): Promise<reado
     service: SERVICE_ID,
     ref: String(l.id),
     displayName: l.name,
+    level: 'list',
     metadata: { kind: 'list' },
   }));
   return [...domains, ...lists];

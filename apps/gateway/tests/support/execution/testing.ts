@@ -126,6 +126,15 @@ export function depotPlugin(): DepotPlugin {
       })),
       userLabels: [{ level: 'space', byHand: true }],
       ruleCanName: ['space'],
+      // The field a label's rule tests (`env staging`), read from that service label.
+      ruleFields: [
+        {
+          name: 'env',
+          word: 'environment',
+          values: ['staging', 'prod'],
+          from: { serviceLabelLevel: 'space' },
+        },
+      ],
     },
     dataModel: {
       service: DEPOT,
@@ -501,7 +510,10 @@ export async function executionInstance(
       if (!same) {
         const caught = (label: LabelSpec, r: AccountResourceRecord) =>
           (label.when ?? []).some((c) =>
-            conditionHolds(conditionOf(c), fieldsOfResource(account.service, r)),
+            conditionHolds(
+              conditionOf(c),
+              fieldsOfResource(root.registry.get(account.service)?.plugin.paths ?? null, r),
+            ),
           );
         const taken = resources.filter(
           (r) => caught(spec, r) && Object.values(labels).some((l) => caught(l, r)),

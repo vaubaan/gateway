@@ -31,6 +31,7 @@ describe('resend createdResources', () => {
         service: 'resend',
         ref: 'mail.acme.com',
         displayName: 'Mail.Acme.com (not_started)',
+        level: 'domain',
         metadata: {
           kind: 'domain',
           domain_id: '4dd369bc-aa82-4ff3-97de-514ae3000ee0',
@@ -61,6 +62,7 @@ describe('resend createdResources', () => {
         service: 'resend',
         ref: '78261eea-8f8b-4381-83c6-79fa7120f1cf',
         displayName: 'Beta users',
+        level: 'segment',
         metadata: { kind: 'segment', segment_id: '78261eea-8f8b-4381-83c6-79fa7120f1cf' },
       },
     ]);

@@ -9,6 +9,7 @@ import {
   readCredentialFields,
   readCredentialForm,
   resolveReturnTo,
+  usableResourcesOf,
   type FormFields,
 } from './input';
 import { API_KEY_SPEC, PUBLIC_URL } from '../../../tests/support/accounts/testing';
@@ -206,5 +207,24 @@ describe('owner edits', () => {
     expect(
       parseListValue(Array.from({ length: 201 }, (_, i) => `d${i}.example.com`).join(' ')).ok,
     ).toBe(false);
+  });
+});
+
+describe('usableResourcesOf', () => {
+  it('keeps a level the plugin grants and drops any other', () => {
+    const { usable } = usableResourcesOf(
+      'brevo',
+      [
+        { service: 'brevo', ref: '12', displayName: 'news', level: 'list' },
+        { service: 'brevo', ref: '13', displayName: 'odd', level: 'campaign' },
+        { service: 'brevo', ref: 'acme.com', displayName: 'acme.com' },
+      ],
+      ['domain', 'list'],
+    );
+    expect(usable.map((r) => [r.ref, r.level])).toEqual([
+      ['12', 'list'],
+      ['13', null],
+      ['acme.com', null],
+    ]);
   });
 });

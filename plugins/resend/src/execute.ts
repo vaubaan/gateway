@@ -315,6 +315,7 @@ export async function discoverResendResources(ctx: AccountContext): Promise<read
       service: SERVICE_ID,
       ref: domainRef(d.name),
       displayName: d.status === 'verified' || !d.status ? d.name : `${d.name} (${d.status})`,
+      level: 'domain',
       metadata: {
         kind: 'domain',
         domain_id: d.id,
@@ -330,6 +331,7 @@ export async function discoverResendResources(ctx: AccountContext): Promise<read
       ref: s.id,
       // A segment Resend lists without a name is shown by its id.
       displayName: s.name ?? s.id,
+      level: 'segment',
       metadata: { kind: 'segment', segment_id: s.id },
     })),
   ];

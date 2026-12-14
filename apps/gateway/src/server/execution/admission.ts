@@ -19,7 +19,7 @@
  * Each door renders a denial in its own protocol: JSON-RPC for MCP, HTTP and
  * pkt-lines for git. The key itself is never logged: the token's prefix is.
  */
-import { qualifyingLevels, type PluginRegistry } from '@vaubaan/plugin-sdk';
+import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 import {
   AuthError,
   BOOTSTRAP_ACTOR_ID,
@@ -247,10 +247,7 @@ export class MissionAdmission {
             verified.token,
             this.deps.config.selfResources,
             lost,
-            (service) => {
-              const paths = this.deps.registry?.get(service)?.plugin.paths;
-              return paths ? qualifyingLevels(paths) : [];
-            },
+            (service) => this.deps.registry?.get(service)?.plugin.paths ?? null,
           );
           this.missionsByContext.set(context, mission);
           return { kind: 'mission-token', context };

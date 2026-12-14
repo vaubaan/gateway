@@ -388,6 +388,7 @@ describe('executeBrevo with mockFetch', () => {
         service: SERVICE_ID,
         ref: 'mail.acme.com',
         displayName: 'mail.acme.com',
+        level: 'domain',
         metadata: {
           kind: 'domain',
           internal_domains: [],
@@ -395,7 +396,13 @@ describe('executeBrevo with mockFetch', () => {
           allowlist_addresses: [],
         },
       },
-      { service: SERVICE_ID, ref: '12', displayName: 'Newsletter', metadata: { kind: 'list' } },
+      {
+        service: SERVICE_ID,
+        ref: '12',
+        displayName: 'Newsletter',
+        level: 'list',
+        metadata: { kind: 'list' },
+      },
     ]);
   });
 

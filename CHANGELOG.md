@@ -37,8 +37,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   "never" and "ask a validator" were offered but never applied: an owner picking "never" saw new
   branches land in the label with its rights. The rules page offers neither, a draft carrying one
   is refused, and a rule that stored one reads back "auto (… is not applied yet)".
-- **The `level` rule field and the presets testing it are hidden** until the plugins say where a
-  resource's level is read: a rule on it caught nothing (Brevo's "Domains apart from lists").
+- **The `level` rule field catches by the level discovery gives each resource.** Brevo, Resend
+  and GitHub organisation accounts list each resource at its level (domain or list, domain or
+  segment, secret or variable), so `level` = list catches lists only, on the rules page and at
+  the call, and Brevo's "Domains apart from lists" preset is offered. A typed field (Supabase
+  `type`, Stripe `mode`) is read where its plugin declares it; an account's resources get their
+  level at their next discovery.
 - **The docs and the agents' reference speak of labels.** The public docs (permissions,
   accounts, missions, platform management, the call's path, the glossary, the first checks) say
   that an account's owners sort its resources into labels and give each label its rights, and

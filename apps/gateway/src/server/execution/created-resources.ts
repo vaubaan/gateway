@@ -74,6 +74,7 @@ export class CreatedResources {
       const { usable, unusable } = usableResourcesOf(
         plugin.id,
         plugin.createdResources(call.tool, call.args ?? {}, call.result),
+        plugin.paths?.grant ?? [],
       );
       const created = usable.filter(
         (r) => !isSelfResource(this.deps.selfResources, plugin.id, r.ref),

@@ -511,7 +511,7 @@ export class AccountSortingService {
       .map((r) => ({
         ref: r.ref,
         name: r.displayName,
-        read: fieldsOfResource(account.service, r),
+        read: fieldsOfResource(this.pathsOf(account), r),
       }));
   }
 
@@ -527,18 +527,9 @@ export class AccountSortingService {
   }
 }
 
-/**
- * TEMPORARY (until Lot 7, where the SDK names the source a resource's level is read from): the
- * built-in `level` field is neither offered nor accepted, nor is a preset testing it. The host
- * reads no resource's level today (`fieldsOfResource` falls back on the service label, which
- * Brevo, Resend and github-org never give), so a rule on `level` would catch nothing.
- */
-const FIELDS_NOT_READ_YET: ReadonlySet<string> = new Set(['level']);
-
-/** The fields a rule may test on the plugin's accounts, those the host cannot read left out. */
+/** The fields a rule may test on the plugin's accounts (`ruleFieldNames`). */
 function offeredFieldNames(paths: PathsDeclaration | null): string[] {
-  const names = paths ? ruleFieldNames(paths) : ['name', 'identifier'];
-  return names.filter((name) => !FIELDS_NOT_READ_YET.has(name));
+  return paths ? ruleFieldNames(paths) : ['name', 'identifier'];
 }
 
 /** The fields a condition may test on the plugin's accounts, each in its word. */
@@ -549,6 +540,8 @@ function fieldsOf(paths: PathsDeclaration | null): SortingFieldView[] {
     const field = declared.get(name);
     if (field) return { name, word: field.word, values: field.values };
     if (name === 'name') return { name, word: paths?.nameWord ?? 'name', values: null };
+    // The level discovery listed a resource at: one of the grant's levels.
+    if (name === 'level') return { name, word: name, values: [...(paths?.grant ?? [])] };
     return { name, word: name, values: null };
   });
 }
@@ -645,9 +638,7 @@ function auditedSorting(sorting: AccountSorting) {
 
 /** The plugin's presets, each rule a new one: "new ones: auto", like a rule written by hand. */
 function presetsOf(paths: PathsDeclaration | null): SortingPresetView[] {
-  const readable = (preset: NonNullable<PathsDeclaration['presets']>[number]): boolean =>
-    preset.rules.every((rule) => rule.when.every((c) => !FIELDS_NOT_READ_YET.has(c.field)));
-  return (paths?.presets ?? []).filter(readable).map((preset) => ({
+  return (paths?.presets ?? []).map((preset) => ({
     id: preset.id,
     title: preset.title,
     why: preset.why,

@@ -136,8 +136,11 @@ export class MissionLookups {
     resources: readonly AccountResourceRecord[],
   ): IssuanceLabel[] {
     const sorting = this.deps.store.accountSorting.sortingOf(account.id);
-    const placed = resourcesByLabel(account.service, sorting, resources, (r) =>
-      this.isSelf(account.service, r),
+    const placed = resourcesByLabel(
+      this.deps.registry.get(account.service)?.plugin.paths ?? null,
+      sorting,
+      resources,
+      (r) => this.isSelf(account.service, r),
     );
     return sorting.labels
       .filter((label) => label.builtin !== 'open')
@@ -323,8 +326,11 @@ export class MissionLookups {
       if (!account) continue;
       const discovered = await this.deps.store.accounts.listResources(c.accountId);
       const sorting = this.deps.store.accountSorting.sortingOf(c.accountId);
-      const placed = resourcesByLabel(account.service, sorting, discovered, (r) =>
-        this.isSelf(account.service, r),
+      const placed = resourcesByLabel(
+        this.deps.registry.get(account.service)?.plugin.paths ?? null,
+        sorting,
+        discovered,
+        (r) => this.isSelf(account.service, r),
       );
       const rows = new Map(this.risksOf(account.service, account.id).map((r) => [r.risk_id, r]));
       const picked = new Set(c.labelIds);

@@ -289,6 +289,7 @@ function resourceOf(of: Kind, item: unknown): Resource | null {
     service: SERVICE_ID,
     ref: qualifiedRef(of === 'secret' ? STORE.secrets : STORE.variables, name),
     displayName: name,
+    level: of,
     metadata: {
       kind: of,
       visibility,

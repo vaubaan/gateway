@@ -395,7 +395,7 @@ describe('holdings through the execution door', () => {
     expect(fork).toBeDefined();
     // Placed by the rules in `two`, the label the call was judged against.
     const placed = resourcesByLabel(
-      'twin',
+      instance.root.registry.get('twin')?.plugin.paths ?? null,
       instance.root.store.accountSorting.sortingOf(twin.id),
       resources,
       () => false,

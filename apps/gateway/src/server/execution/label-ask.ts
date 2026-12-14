@@ -18,6 +18,8 @@ import {
   type ResourceStage,
 } from '@vaubaan/gateway-core';
 
+import type { PluginRegistry } from '@vaubaan/plugin-sdk';
+
 import { resourcesByLabel } from '../accounts/label-placement';
 import { isSelfResource, type SelfResource } from '../config';
 import type { Store } from '../store';
@@ -26,6 +28,8 @@ import { holderKeyOf } from '../store/repositories/approvals';
 export interface LabelAskDeps {
   readonly store: Pick<Store, 'accounts' | 'accountSorting' | 'requests'>;
   readonly selfResources: readonly Pick<SelfResource, 'service' | 'ref'>[];
+  /** The plugins: where a service reads its resources' rule fields. */
+  readonly registry: Pick<PluginRegistry, 'get'>;
 }
 
 export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): ResourceStage {
@@ -52,7 +56,12 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
       const known = discovered.find((r) => r.ref === cited && r.staleSince === null);
       if (!known) return resolution;
       const sorting = deps.store.accountSorting.sortingOf(account.id);
-      const placed = resourcesByLabel(account.service, sorting, discovered, (r) => isSelf(r.ref));
+      const placed = resourcesByLabel(
+        deps.registry.get(account.service)?.plugin.paths ?? null,
+        sorting,
+        discovered,
+        (r) => isSelf(r.ref),
+      );
       // The label is the server's reading of the cited resource now: never the agent's word.
       const label = sorting.labels.find(
         (l) => l.builtin === null && (placed.get(l.id) ?? []).some((r) => r.ref === cited),

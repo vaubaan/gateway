@@ -105,6 +105,12 @@ export interface Resource {
    * host hands back the one it stored. Never a user label. Absent or null: none.
    */
   readonly env?: string | null;
+  /**
+   * The level the resource was listed at: an entity of the plugin's `paths.levels`
+   * (Brevo's `domain` or `list`). Required where the plugin's grant holds two levels; the
+   * built-in rule field `level` reads it (SDK 4.0). Absent: the grant's one level.
+   */
+  readonly level?: string;
   readonly displayName: string;
   /** Service-specific, non-secret facts the classifier may need (Gmail allowlists, etc.). */
   readonly metadata?: Readonly<Record<string, unknown>>;

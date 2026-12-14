@@ -440,7 +440,7 @@ export class AccountDiscovery {
     sinks: DiscoverySinks,
     afterCall: DiscoveryAfterCallCause | null = null,
   ): Promise<DiscoveryRecord> {
-    const { usable, unusable } = usableResourcesOf(plugin.id, resources);
+    const { usable, unusable } = usableResourcesOf(plugin.id, resources, plugin.paths?.grant ?? []);
     for (const r of usable) sinks.returned?.add(r.ref);
     for (let i = 0; i < unusable; i += 1) {
       this.deps.logger.warn('plugin returned an unusable resource; ignored', {

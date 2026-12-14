@@ -4,6 +4,8 @@
  * labels are disjoint. Read by the engine (`execution/label-holdings.ts`), issuance and the
  * mission page (`missions/mission-lookups.ts`); pure.
  */
+import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
+
 import {
   labelOfResource,
   resourceFields,
@@ -13,22 +15,40 @@ import {
 import type { AccountSorting } from '../store/repositories/account-sorting';
 import type { AccountResourceRecord } from '../store/types';
 
-/**
- * TEMPORARY (until the catalog publishes the plugins declaring `paths.ruleFields`, batch 7):
- * the value of a field a discovery label gives when discovery gave none, as the migration
- * command reads it.
- */
-const FIELD_DEFAULTS: Readonly<Record<string, string>> = { 'supabase:type': 'main' };
+/** What of a plugin's declaration says where a resource's fields are read. */
+export type FieldSources = Pick<PathsDeclaration, 'ruleFields' | 'serviceLabels'> | null;
 
-/** A resource's value for a rule's field: name, identifier, else the label discovery gave it. */
+/** The built-in rule field reading the level discovery listed a resource at (SDK 4.0). */
+const LEVEL_FIELD = 'level';
+
+/**
+ * A resource's value for a rule's field: its name, its identifier, the level discovery
+ * listed it at, else the source its plugin declares for the field (ADR
+ * a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-14): the
+ * service label discovery gave it at that level, else the field's stated default; or a
+ * key of its metadata. A field the plugin does not declare reads nothing.
+ */
 export function fieldsOfResource(
-  service: string,
-  resource: Pick<AccountResourceRecord, 'ref' | 'displayName' | 'serviceLabel'>,
+  sources: FieldSources,
+  resource: Pick<
+    AccountResourceRecord,
+    'ref' | 'displayName' | 'serviceLabel' | 'level' | 'metadata'
+  >,
 ): FieldReader {
-  return resourceFields(
-    resource,
-    (field) => resource.serviceLabel ?? FIELD_DEFAULTS[`${service}:${field}`] ?? null,
-  );
+  return resourceFields(resource, (field) => {
+    if (field === LEVEL_FIELD) return resource.level;
+    const declared = sources?.ruleFields?.find((f) => f.name === field);
+    if (!declared) return null;
+    const from = declared.from;
+    if ('metadata' in from) {
+      const value = resource.metadata?.[from.metadata];
+      return typeof value === 'string' ? value : null;
+    }
+    const given = sources?.serviceLabels?.some(
+      (label) => label.name === resource.serviceLabel && label.level === from.serviceLabelLevel,
+    );
+    return given ? resource.serviceLabel : (from.otherwise ?? null);
+  });
 }
 
 /** The rules of an account as the sorting function reads them. */
@@ -46,7 +66,7 @@ export function rulesOf(sorting: AccountSorting): SortingRule[] {
  * is in none ("no label"). The one placement the engine, issuance and the mission page read.
  */
 export function resourcesByLabel(
-  service: string,
+  sources: FieldSources,
   sorting: AccountSorting,
   discovered: readonly AccountResourceRecord[],
   isSelf: (r: AccountResourceRecord) => boolean,
@@ -55,7 +75,7 @@ export function resourcesByLabel(
   const byLabel = new Map<string, AccountResourceRecord[]>();
   for (const resource of discovered) {
     if (resource.staleSince !== null || isSelf(resource)) continue;
-    const labelId = labelOfResource(rules, fieldsOfResource(service, resource));
+    const labelId = labelOfResource(rules, fieldsOfResource(sources, resource));
     if (labelId === null) continue;
     byLabel.set(labelId, [...(byLabel.get(labelId) ?? []), resource]);
   }

@@ -272,12 +272,15 @@ export function parseListValue(
  * store keeps them: a resource of another service or without a ref is left out (and
  * counted), a name is cleaned, the service label the plugin gives (`Resource.env`) must
  * have a label's grammar (otherwise the item is kept without it; `withDiscoveryLabels`
- * then keeps only the labels the plugin declares). One rule for the
- * discovery merge and for a created resource.
+ * then keeps only the labels the plugin declares); a level (`Resource.level`) is kept only
+ * when it is one of the levels the plugin grants. One rule for the discovery merge and for a
+ * created resource.
  */
 export function usableResourcesOf(
   serviceId: string,
   resources: readonly Resource[],
+  /** The levels the plugin grants (`paths.grant`). */
+  granted: readonly string[],
 ): { readonly usable: DiscoveredResource[]; readonly unusable: number } {
   const usable: DiscoveredResource[] = [];
   let unusable = 0;
@@ -290,6 +293,7 @@ export function usableResourcesOf(
       ref: r.ref,
       displayName: cleanName(r.displayName) ?? r.ref,
       serviceLabel: typeof r.env === 'string' ? serviceLabelOf(r.env) : null,
+      level: typeof r.level === 'string' && granted.includes(r.level) ? r.level : null,
       metadata: r.metadata ?? null,
       ...(r.hiddenByDefault === true ? { hidden: true } : {}),
     });
