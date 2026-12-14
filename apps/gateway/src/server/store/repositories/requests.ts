@@ -1,5 +1,5 @@
 import { createPermissionRequests, type PermissionRequestsRepo } from './permission-requests.ts';
-import { accountOfLines } from './request-account.ts';
+import { accountOfLines, accountRequestReads } from './request-account.ts';
 import { withImmediateTransaction } from '../db.ts';
 import { openSealedColumn, sealText, type Encryptor } from '../encryptor.ts';
 import { InvariantError, NotFoundError } from '../errors.ts';
@@ -181,8 +181,16 @@ export interface RequestsRepo extends PermissionRequestsRepo {
   /** Seals arguments for a request that a decision transaction will drop. */
   prepareArguments(args: unknown): Promise<PreparedArguments>;
   getById(id: string): Promise<RequestRecord | null>;
-  /** Open requests addressed to the creator of their mission (the inbox). */
-  listOpenForCreator(userId: string): Promise<RequestRecord[]>;
+  /**
+   * Open requests touching one of these accounts, oldest first: the inbox of their
+   * validators (spec §3.6). A request of the old model, which touches none, never shows.
+   */
+  listOpenForAccounts(accountIds: readonly string[]): Promise<RequestRecord[]>;
+  /**
+   * Requests touching one of these accounts that a decision or the expiry closed at or after
+   * `since`, latest first: what their validators' "Answered today" counts.
+   */
+  listClosedForAccounts(accountIds: readonly string[], since: Iso): Promise<RequestRecord[]>;
   listForMission(missionId: string): Promise<RequestRecord[]>;
   /**
    * The claims and approval requests of a mission a person granted or refused, latest
@@ -508,10 +516,6 @@ export function insertRequestSync(
 
 export function createRequestsRepo(ctx: RepoContext): RequestsRepo {
   const { db } = ctx;
-  const openForCreator = db.prepare<[string], RequestRow>(
-    `SELECT ${COLUMNS} FROM requests r JOIN missions m ON m.id = r.mission_id
-     WHERE r.state = 'open' AND m.creator_user_id = ? ORDER BY r.created_at`,
-  );
   const forMission = db.prepare<[string], RequestRow>(
     `SELECT ${COLUMNS} FROM requests r WHERE r.mission_id = ? ORDER BY r.created_at`,
   );
@@ -714,9 +718,7 @@ export function createRequestsRepo(ctx: RepoContext): RequestsRepo {
     async getById(id) {
       return getRequestRecord(ctx, id);
     },
-    async listOpenForCreator(userId) {
-      return openForCreator.all(userId).map((row) => toRecord(ctx, row));
-    },
+    ...accountRequestReads<RequestRow, RequestRecord>(ctx, COLUMNS, (row) => toRecord(ctx, row)),
     async listForMission(missionId) {
       return forMission.all(missionId).map((row) => toRecord(ctx, row));
     },

@@ -36,6 +36,7 @@ describe('mission logs repository', () => {
   let missionId: string;
   let setId: string;
   let creator: string;
+  let accountId: string;
 
   beforeEach(async () => {
     t = openTestStore();
@@ -53,6 +54,7 @@ describe('mission logs repository', () => {
       displayName: 'gh',
       credential: null,
     });
+    accountId = account.id;
     const mission = await store.missions.create({
       name: 'm',
       creatorUserId: creator,
@@ -334,7 +336,7 @@ describe('mission logs repository', () => {
       state: 'open',
       riskId: WRITE,
     });
-    expect((await store.requests.listOpenForCreator(creator)).map((r) => r.id)).toEqual([
+    expect((await store.requests.listOpenForAccounts([accountId])).map((r) => r.id)).toEqual([
       result.outcome.requestId,
     ]);
     const events = await store.missionLogs.listEvents(result.missionLog.id);

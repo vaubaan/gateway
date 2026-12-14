@@ -1181,7 +1181,7 @@ const RULES: Readonly<Record<string, Rule>> = {
   'RequestReads.waiting': READ,
   'RequestReads.answered': READ,
   'RequestReads.view': READ,
-  'RequestReads.own': READ,
+  'RequestReads.answerable': READ,
   'RequestReads.summaryOf': READ,
   'RequestService.decide': {
     kind: 'mutation',

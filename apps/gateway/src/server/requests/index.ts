@@ -11,6 +11,7 @@ import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import type { Authenticator } from '../auth';
 import type { MissionGrounds } from '../authority';
+import type { RequestValidators } from './request-shapes';
 import type { RateLimiter } from '../compose/ports';
 import type { InstanceConfig } from '../config';
 import type { CeilingCheck } from '../limits';
@@ -45,6 +46,8 @@ export interface RequestsModuleDeps {
   readonly registry: PluginRegistry;
   /** Derives `orphaned` on every mission read (handbook authority). */
   readonly grounds: Pick<MissionGrounds, 'derive'>;
+  /** Who answers the requests of each account (spec §3.6). */
+  readonly validators: RequestValidators;
   readonly authenticator: Authenticator;
   readonly rateLimiter: RateLimiter;
   readonly logger: Logger;
@@ -63,6 +66,7 @@ export function createRequestsModule(deps: RequestsModuleDeps): RequestsModule {
     store: deps.store,
     registry: deps.registry,
     grounds: deps.grounds,
+    validators: deps.validators,
     publicUrl: deps.config.publicUrl,
     approvalValiditySeconds: deps.config.approvals.expirySeconds,
     clock: deps.clock ?? systemClock,
@@ -118,7 +122,7 @@ export {
 export { clientIpOf, clientIpResolver, trustedProxyList, UNKNOWN_CLIENT } from './client-ip';
 export { describeEvent, eventLineOf, type MissionLogEventLine } from './events';
 export {
-  ADDRESSED_TO_CREATOR,
+  ADDRESSED_TO_VALIDATORS,
   createRequestHandlers,
   REQUEST_PAGE_RATE_LIMIT,
   REQUEST_PAGE_RATE_WINDOW_MS,

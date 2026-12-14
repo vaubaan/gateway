@@ -459,7 +459,7 @@ export const INVARIANTS: readonly Invariant[] = [
           'no answer of any API read by the creator, and no row of the store, carries it',
           'over HTTP: the secret is in the answer to the member who generated it, and in no answer to the creator',
           'cannot %s: not-found, and nothing is written',
-          'cannot see or answer the requests of the mission: they are the creator’s',
+          'cannot see or answer the requests of the mission: they go to the account’s validators',
         ],
       },
       {

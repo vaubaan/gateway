@@ -359,7 +359,9 @@ describe('share → issue → revoke → orphaned', () => {
         reason: 'inactive',
         state: 'orphaned',
       });
-      const viewed = await rig.root.requests.service.view(rig.bob, claim.id);
+      // Bob lost the account with his share: Ada, who owns it, answers its requests now.
+      expect((await rig.root.requests.service.view(rig.bob, claim.id)).outcome).toBe('forbidden');
+      const viewed = await rig.root.requests.service.view(rig.ada, claim.id);
       if (viewed.outcome !== 'ok' || viewed.view.kind !== 'claim') {
         throw new Error('expected the claim view');
       }
@@ -370,7 +372,7 @@ describe('share → issue → revoke → orphaned', () => {
         message: expect.stringContaining('orphaned') as string,
       });
       expect(
-        await rig.root.requests.service.decide(rig.bob, claim.id, { resolution: 'reset-period' }),
+        await rig.root.requests.service.decide(rig.ada, claim.id, { resolution: 'reset-period' }),
       ).toMatchObject({ ok: false, reason: 'invalid', problem: { code: 'mission-closed' } });
 
       // The authority is back: the same claim is granted, and the mission serves again.
@@ -540,8 +542,9 @@ describe('a request on an orphaned mission still expires on the normal delay', (
       first.share.id,
       first.share.accountId,
     );
-    // The page states the limit: the request can be granted until it expires.
-    const viewed = await rig.root.requests.service.view(rig.bob, claim.id);
+    // The page states the limit: the request can be granted until it expires. Bob lost the
+    // account with his share; Ada, who owns it, reads it.
+    const viewed = await rig.root.requests.service.view(rig.ada, claim.id);
     if (viewed.outcome !== 'ok' || viewed.view.kind !== 'claim') throw new Error('claim view');
     expect(viewed.view.mission.state).toBe('orphaned');
     expect(
@@ -609,7 +612,8 @@ describe('a request on an orphaned mission still expires on the normal delay', (
       status: 'orphaned',
     });
     // While orphaned and open: only a refusal can be recorded, and the page says until when.
-    const viewed = await rig.root.requests.service.view(rig.bob, request.id);
+    // Bob lost the account with his share; Ada, who owns it, answers.
+    const viewed = await rig.root.requests.service.view(rig.ada, request.id);
     if (viewed.outcome !== 'ok' || viewed.view.kind !== 'approval')
       throw new Error('approval view');
     expect(viewed.view.mission.state).toBe('orphaned');
@@ -621,7 +625,7 @@ describe('a request on an orphaned mission still expires on the normal delay', (
       viewed.view.options.find((o) => o.resolution === 'grant')?.unavailable?.message,
     ).toContain(`until it expires (${formatUtc(request.expires_at)})`);
     expect(
-      await rig.root.requests.service.decide(rig.bob, request.id, { resolution: 'grant' }),
+      await rig.root.requests.service.decide(rig.ada, request.id, { resolution: 'grant' }),
     ).toMatchObject({ ok: false, reason: 'invalid', problem: { code: 'mission-closed' } });
     expect(blobOf(request.id)).toBeInstanceOf(Buffer);
 

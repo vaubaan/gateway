@@ -28,6 +28,7 @@ describe('requests repository', () => {
   let creator: string;
   let other: string;
   let missionId: string;
+  let accountId: string;
 
   beforeEach(async () => {
     t = openTestStore();
@@ -52,6 +53,7 @@ describe('requests repository', () => {
       displayName: 'gh',
       credential: null,
     });
+    accountId = account.id;
     missionId = (
       await store.missions.create({
         name: 'm',
@@ -194,17 +196,28 @@ describe('requests repository', () => {
     ]);
   });
 
-  it('the inbox lists only the creator’s open requests', async () => {
+  it('the inbox of an account lists its open requests only, and the answered ones since a date', async () => {
     const r = await store.requests.create({
       missionId,
       kind: 'claim',
       riskId: MERGE,
       expiresAt: '2026-10-14T09:00:00.000Z',
     });
-    expect((await store.requests.listOpenForCreator(creator)).map((x) => x.id)).toEqual([r.id]);
-    expect(await store.requests.listOpenForCreator(other)).toEqual([]);
-    await refuseRequest(store, r.id, creator);
-    expect(await store.requests.listOpenForCreator(creator)).toEqual([]);
+    expect((await store.requests.listOpenForAccounts([accountId])).map((x) => x.id)).toEqual([
+      r.id,
+    ]);
+    expect(await store.requests.listOpenForAccounts(['another-account'])).toEqual([]);
+    expect(await store.requests.listOpenForAccounts([])).toEqual([]);
+    await refuseRequest(store, r.id, other);
+    expect(await store.requests.listOpenForAccounts([accountId])).toEqual([]);
+    const [answered] = await store.requests.listClosedForAccounts(
+      [accountId],
+      '2000-01-01T00:00:00.000Z',
+    );
+    expect(answered).toMatchObject({ id: r.id, state: 'refused', decidedByUserId: other });
+    expect(
+      await store.requests.listClosedForAccounts([accountId], '2999-01-01T00:00:00.000Z'),
+    ).toEqual([]);
     await expect(store.requests.getArguments({ missionId, requestId: 'missing' })).rejects.toThrow(
       /not found/,
     );

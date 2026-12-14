@@ -16,7 +16,7 @@ import type {
 } from '@vaubaan/shared';
 
 import type { CurrentPeriod, MissionState, MissionLogService } from '../budget';
-import type { MissionGrounds } from '../authority';
+import type { AccountValidators, MissionGrounds } from '../authority';
 import type { CeilingCheck } from '../limits';
 import type { Logger } from '../logging';
 import type { Store } from '../store';
@@ -30,13 +30,31 @@ import type { NotificationEvents } from '../notifications/events';
 /** How many mission log events the creator's view shows, most recent first. */
 export const MISSION_LOG_EVENTS_SHOWN = 20;
 
+/** What the requests read of the validators of an account (spec §3.6). */
+export type RequestValidators = Pick<
+  AccountValidators,
+  'isValidator' | 'accountsAnsweredBy' | 'ownersOf'
+>;
+
 export interface RequestServiceDeps {
   readonly store: Pick<
     Store,
-    'requests' | 'missions' | 'missionLogs' | 'approvals' | 'audit' | 'auditWriter' | 'users'
+    | 'requests'
+    | 'missions'
+    | 'missionLogs'
+    | 'approvals'
+    | 'audit'
+    | 'auditWriter'
+    | 'users'
+    | 'accounts'
   >;
   /** Derives `orphaned` on every mission read (handbook authority). */
   readonly grounds: Pick<MissionGrounds, 'derive'>;
+  /**
+   * Who answers the requests of each account (spec §3.6): a request is read, answered and
+   * listed by the validators of the account it touches, and nobody else.
+   */
+  readonly validators: RequestValidators;
   /** `approvals.expiry` of the configuration: how long a granted approval stays usable. */
   readonly approvalValiditySeconds: number;
   /** Risk labels come from the plugins' catalogs, the single service list. */
@@ -279,8 +297,11 @@ export type RequestView = ClaimView | ApprovalView | PermissionView;
 
 export type ViewResult =
   | { readonly outcome: 'ok'; readonly view: RequestView }
-  /** Not the creator, or no such request: one answer. */
-  | { readonly outcome: 'forbidden' };
+  /**
+   * Not a validator of the request's account, or no such request: one answer. An owner
+   * of the account also reads who answered it, once someone did; anyone else, `null`.
+   */
+  | { readonly outcome: 'forbidden'; readonly answered_by: string | null };
 
 export type DecideResult =
   | { readonly ok: true; readonly request: RequestSummary }

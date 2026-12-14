@@ -7,18 +7,21 @@ tracks:
   - apps/gateway/src/server/store/repositories/working-hours.ts
   - packages/gateway-core/src/usual-answer.ts
   - apps/gateway/src/server/store/repositories/requests.ts
+  - apps/gateway/src/server/store/repositories/request-account.ts
+  - apps/gateway/src/server/store/repositories/account-validators.ts
+  - apps/gateway/src/server/authority/validators.ts
   - apps/gateway/src/server/store/repositories/approvals.ts
   - apps/gateway/src/server/store/repositories/permission-requests.ts
   - apps/gateway/src/server/budget/consistency.ts
   - apps/gateway/src/app/(app)/waiting/
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-14
 ---
 
 # Requests — handbook
 
 Claims, approval requests and permission requests: the `/r/<id>` URL, the
-creator's decision, the expiry. Spec:
-[vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §4.2, §7.6, §7.7;
+decision of a validator of the account, the expiry. Spec:
+[vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, §7.6, §7.7;
 ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
 
 ## Start here
@@ -29,6 +32,7 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
 - [`requests.ts`](../../apps/gateway/src/server/store/repositories/requests.ts) — the decision transactions.
 - [`claim.ts`](../../apps/gateway/src/server/requests/claim.ts), [`approval.ts`](../../apps/gateway/src/server/requests/approval.ts) — options and checks of each kind.
 - [`permission-request.ts`](../../apps/gateway/src/server/execution/permission-request.ts) — the `vaubaan__request_permission` tool.
+- [`validators.ts`](../../apps/gateway/src/server/authority/validators.ts) — who answers an account's requests: every owner, or the owners they named (`account_validators`).
 - [`request-wait.ts`](../../apps/gateway/src/server/execution/request-wait.ts), [`watch.ts`](../../apps/gateway/src/server/requests/watch.ts) — the agent reads or waits for a request's answer (ADR [bounded-wait-for-a-decision](../decisions/bounded-wait-for-a-decision.md)).
 
 ## Invariants
@@ -41,11 +45,21 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
   found open ([notifications](notifications.md)). Every act that moves a request
   out of `open` (a decision, the expiry, an edit that closes it) calls
   `requestAnswered` after its write: the creator's generic addresses hear it.
-- `RequestService.own()` is the only access check, for every read and
-  decision: anyone but the creator gets `forbidden`, existing or not.
+- A request touches one account, written when it is dropped
+  (`requests.account_id`, from the labels of its lines, `request-account.ts`).
+  `RequestReads.answerable()` is the only access check, for every read and
+  decision: anyone but a validator of that account gets `forbidden`, existing
+  or not. The inbox, the badge, "Waiting for you" and "Answered today" list
+  by `AccountValidators.accountsAnsweredBy`. A row with no account (the old
+  model) is answered by nobody.
+- The `forbidden` view carries `answered_by` for an owner of the account only,
+  once the request is decided; for anyone else it is `null`, so the page leaks
+  nothing to a stranger guessing ids.
+- A validator is an owner (`authorityOf` basis `owner` or `share`): an account
+  whose plugin is not registered has no authority, so no validator.
 - `approvalView()` and the permission view are the only callers of
-  `RequestsRepo.getArguments`, after `own()`; the arguments are in no summary, event,
-  audit entry, log or `decision_json`.
+  `RequestsRepo.getArguments`, after `answerable()`; the arguments are in no summary, event, audit entry, log or
+  `decision_json`.
 - The approval view shows `shownArguments()` (`masked-arguments.ts`): the plugin's
   `secretArguments` masked first, then every string over `LONG_VALUE_CHARACTERS` (4096), at any
   depth, cut to `[<size>, sha256:<12 hex>] <first 200 characters>…`. Never applied to what is
@@ -152,8 +166,10 @@ Until batch 5 of the labels refactor, these hold (owner, points 616 and the labe
 
 ## Debug
 
-- **403 on `/r/…` for the right person** → not `missions.creator_user_id`
-  (owning the account is not enough), or a bootstrap session.
+- **403 on `/r/…` for the right person** → not a validator of the request's
+  account: the owners named others (`account_validators`), the share is no
+  longer active, or `requests.account_id` is NULL (a request of the old
+  model); or a bootstrap session. Creating the mission is not enough.
 - **429 on `/r/…` for everybody** → `trusted_proxies` empty.
 - **`invalid-expiry` on a later date than shown** → another decision extended
   it meanwhile. **`invalid-amount`** → more than the current period consumed.

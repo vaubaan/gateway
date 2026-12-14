@@ -99,7 +99,7 @@ export class RequestService {
    * dispatching on the request's kind.
    */
   async decide(user: Subject, requestId: string, raw: unknown): Promise<DecideResult> {
-    const owned = await this.reads.own(user, requestId);
+    const owned = await this.reads.answerable(user, requestId);
     if (!owned) return { ok: false, reason: 'forbidden' };
     switch (owned.request.kind) {
       case 'permission': {
@@ -172,7 +172,7 @@ export class RequestService {
     requestId: string,
     decision: ApprovalDecision,
   ): Promise<DecideResult> {
-    const owned = await this.reads.own(user, requestId);
+    const owned = await this.reads.answerable(user, requestId);
     if (!owned) return { ok: false, reason: 'forbidden' };
     const { mission } = owned;
     if (owned.request.kind !== 'approval') {
@@ -251,7 +251,7 @@ export class RequestService {
     requestId: string,
     decision: ClaimDecision,
   ): Promise<DecideResult> {
-    const owned = await this.reads.own(user, requestId);
+    const owned = await this.reads.answerable(user, requestId);
     if (!owned) return { ok: false, reason: 'forbidden' };
     const { mission } = owned;
     if (owned.request.kind !== 'claim') {

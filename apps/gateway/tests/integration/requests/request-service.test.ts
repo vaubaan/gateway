@@ -14,7 +14,7 @@ import type {
   RecordCallRefused,
   RecordCallResult,
 } from '../../../src/server/budget/index.ts';
-import { alwaysGrounded } from '../../support/authority/testing.ts';
+import { alwaysGrounded, ownersAnswer } from '../../support/authority/testing.ts';
 import { createLogger } from '../../../src/server/logging/index.ts';
 import {
   RequestService,
@@ -50,6 +50,7 @@ describe('RequestService', () => {
       // No plugin registered: labels fall back to the risk ids.
       registry: { get: () => undefined },
       grounds: alwaysGrounded,
+      validators: ownersAnswer(f.store),
       publicUrl: PUBLIC_URL,
       approvalValiditySeconds: APPROVAL_VALIDITY_SECONDS,
       clock: f.clock,
@@ -157,40 +158,31 @@ describe('RequestService', () => {
     });
   });
 
-  describe('creator-only access (spec §3.4)', () => {
+  describe('access for the validators of the account only (spec §3.6)', () => {
+    const FORBIDDEN = { outcome: 'forbidden', answered_by: null };
+
     it('any other user is refused, and so is an unknown id: one answer', async () => {
       const id = await exhaust();
       const bob = await otherUser('bob@x');
-      expect(await requests.view(bob, id)).toEqual({ outcome: 'forbidden' });
-      expect(await requests.view(creator(), 'no-such-request')).toEqual({ outcome: 'forbidden' });
-      expect(await requests.view(bob, 'no-such-request')).toEqual({ outcome: 'forbidden' });
+      expect(await requests.view(bob, id)).toEqual(FORBIDDEN);
+      expect(await requests.view(creator(), 'no-such-request')).toEqual(FORBIDDEN);
+      expect(await requests.view(bob, 'no-such-request')).toEqual(FORBIDDEN);
     });
 
-    it('a beneficiary of a share on the same account is refused', async () => {
-      const id = await exhaust();
-      const bob = await otherUser('bob@x');
-      await f.store.shares.create({
-        accountId: f.accountId,
-        target: { kind: 'user', id: bob.id },
-        createdByUserId: f.creatorId,
-      });
-      expect(await requests.view(bob, id)).toEqual({ outcome: 'forbidden' });
-      expect(await requests.decide(bob, id, { resolution: 'reset-period' })).toEqual({
-        ok: false,
-        reason: 'forbidden',
-      });
-    });
-
-    it('a co-owner of the account through its owner group is refused', async () => {
+    it('a co-owner of the account through its owner group reads it and answers it', async () => {
       const id = await exhaust();
       const bob = await otherUser('bob@x');
       const group = await f.store.groups.getOrCreate('platform', 'idp', 'idp');
       await f.store.groups.addMember(group.id, bob.id);
       await f.store.groups.addMember(group.id, f.creatorId);
       await f.store.accounts.transferOwner(f.accountId, { kind: 'group', id: group.id });
-      expect(await requests.view(bob, id)).toEqual({ outcome: 'forbidden' });
-      // The creator still is the creator.
+      expect((await requests.view(bob, id)).outcome).toBe('ok');
       expect((await requests.view(creator(), id)).outcome).toBe('ok');
+      expect(await requests.decide(bob, id, { resolution: 'refuse' })).toMatchObject({ ok: true });
+      expect(await f.store.requests.getById(id)).toMatchObject({
+        state: 'refused',
+        decidedByUserId: bob.id,
+      });
     });
 
     it('a refused decision changes nothing', async () => {

@@ -1,4 +1,5 @@
 import { InvariantError } from '../errors.ts';
+import type { Iso } from '../types.ts';
 import type { RepoContext } from './context.ts';
 
 /**
@@ -16,4 +17,39 @@ export function accountOfLines(ctx: RepoContext, requestId: string): string | nu
     throw new InvariantError(`request ${requestId} names the labels of several accounts`);
   }
   return accounts[0]?.account_id ?? null;
+}
+
+/**
+ * The requests their validators read, by the accounts they touch (spec §3.6): the open
+ * ones, and the ones closed since a date. `columns` and `toRecord` are the requests
+ * repository's own, so a row reads the same from here.
+ */
+export function accountRequestReads<Row, Rec>(
+  ctx: RepoContext,
+  columns: string,
+  toRecord: (row: Row) => Rec,
+) {
+  const open = ctx.db.prepare<[string], Row>(
+    `SELECT ${columns} FROM requests r
+     WHERE r.state = 'open' AND r.account_id IN (SELECT value FROM json_each(?))
+     ORDER BY r.created_at, r.id`,
+  );
+  // An open request past its expiry the sweeper has not reached yet is closed too.
+  const closed = ctx.db.prepare<[string, string, string], Row>(
+    `SELECT ${columns} FROM requests r
+     WHERE r.account_id IN (SELECT value FROM json_each(?))
+       AND ((r.state <> 'open' AND COALESCE(r.decided_at, r.expires_at) >= ?)
+         OR (r.state = 'open' AND r.expires_at >= ?))
+     ORDER BY COALESCE(r.decided_at, r.expires_at) DESC, r.id`,
+  );
+  return {
+    async listOpenForAccounts(accountIds: readonly string[]): Promise<Rec[]> {
+      if (accountIds.length === 0) return [];
+      return open.all(JSON.stringify(accountIds)).map(toRecord);
+    },
+    async listClosedForAccounts(accountIds: readonly string[], since: Iso): Promise<Rec[]> {
+      if (accountIds.length === 0) return [];
+      return closed.all(JSON.stringify(accountIds), since, since).map(toRecord);
+    },
+  };
 }

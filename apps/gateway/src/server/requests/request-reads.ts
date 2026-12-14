@@ -23,7 +23,8 @@ import {
 } from '../budget';
 import type { Subject } from '../authority';
 import { InvariantError } from '../store/errors';
-import type { EventRecord, MissionRecord, RequestRecord } from '../store/types';
+import { toIso } from '../store/clock';
+import type { AccountRecord, EventRecord, MissionRecord, RequestRecord } from '../store/types';
 import { approvalOptions } from './approval';
 import { claimOptions } from './claim';
 import { toolTitleOf } from '../services/tool-titles';
@@ -63,10 +64,19 @@ export class RequestReads {
     this.budget = deps.budget ?? missionUsageReader(deps.store.missionLogs);
   }
 
-  /** Open requests awaiting this user as creator, oldest first (spec §4.2). */
+  /**
+   * Open requests touching an account this user answers for, oldest first (spec §3.6,
+   * §4.2).
+   */
+  private async openFor(user: Subject): Promise<RequestRecord[]> {
+    const accounts = await this.deps.validators.accountsAnsweredBy(user);
+    return this.deps.store.requests.listOpenForAccounts(accounts);
+  }
+
+  /** Open requests awaiting this user as a validator, oldest first (spec §4.2). */
   async inbox(user: Subject): Promise<RequestSummary[]> {
     const now = this.deps.clock.now();
-    const open = await this.deps.store.requests.listOpenForCreator(user.id);
+    const open = await this.openFor(user);
     const names = new Map<string, string>();
     const summaries: RequestSummary[] = [];
     for (const request of open) {
@@ -91,18 +101,18 @@ export class RequestReads {
   /** The badge of the "Requests" entry of the application bar. */
   async openCount(user: Subject): Promise<number> {
     const now = this.deps.clock.now();
-    const open = await this.deps.store.requests.listOpenForCreator(user.id);
+    const open = await this.openFor(user);
     return open.filter((request) => effectiveState(request, now) === 'open').length;
   }
 
   /**
    * "Waiting for you": the inbox, each request with who asked and what is left of
    * the permissions it is about (spec §4.2). Oldest first, like `inbox`. Read-only:
-   * the same access rule — the creator's open requests and nothing else.
+   * the same access rule — the open requests of the accounts the user answers for.
    */
   async waiting(user: Subject): Promise<WaitingItem[]> {
     const now = this.deps.clock.now();
-    const open = await this.deps.store.requests.listOpenForCreator(user.id);
+    const open = await this.openFor(user);
     const missions = new Map<string, MissionRecord | null>();
     const items: WaitingItem[] = [];
     for (const request of open) {
@@ -128,28 +138,36 @@ export class RequestReads {
   }
 
   /**
-   * The requests of this creator's missions that are no longer open and were
-   * answered — or expired — at or after `since`, most recent first. What "Answered
-   * today" counts.
+   * The requests of the accounts this user answers for that are no longer open and
+   * were answered — or expired — at or after `since`, most recent first. What
+   * "Answered today" counts.
    */
   async answered(user: Subject, since: Date): Promise<RequestSummary[]> {
     const now = this.deps.clock.now();
     const from = since.getTime();
+    const accounts = await this.deps.validators.accountsAnsweredBy(user);
+    const closed = await this.deps.store.requests.listClosedForAccounts(accounts, toIso(since));
+    const missions = new Map<string, MissionRecord | null>();
     const summaries: RequestSummary[] = [];
-    for (const mission of await this.deps.store.missions.listForCreator(user.id)) {
-      for (const request of await this.deps.store.requests.listForMission(mission.id)) {
-        const summary = this.summaryOf(request, mission, now);
-        if (summary.state === 'open') continue;
-        if (Date.parse(closedAt(summary)) >= from) summaries.push(summary);
+    for (const request of closed) {
+      let mission = missions.get(request.missionId);
+      if (mission === undefined) {
+        mission = await this.deps.store.missions.getById(request.missionId);
+        missions.set(request.missionId, mission);
       }
+      if (!mission) continue;
+      const summary = this.summaryOf(request, mission, now);
+      if (summary.state === 'open') continue;
+      if (Date.parse(closedAt(summary)) >= from) summaries.push(summary);
     }
     return summaries.sort((a, b) => closedAt(b).localeCompare(closedAt(a)));
   }
 
-  /** The creator's view of one request. */
+  /** A validator's view of one request (spec §3.6). */
   async view(user: Subject, requestId: string): Promise<ViewResult> {
-    const owned = await this.own(user, requestId);
-    if (!owned) return { outcome: 'forbidden' };
+    const owned = await this.answerable(user, requestId);
+    if (!owned)
+      return { outcome: 'forbidden', answered_by: await this.answererFor(user, requestId) };
     const { request, mission } = owned;
     const now = this.deps.clock.now();
     const summary = this.summaryOf(request, mission, now, await this.resourceOf(request));
@@ -392,15 +410,42 @@ export class RequestReads {
     };
   }
 
-  /** The request and its mission when `user` is the mission's creator; otherwise `null`. */
-  async own(user: Subject, requestId: string): Promise<OwnedRequest | null> {
-    const request = await this.deps.store.requests.getById(requestId);
-    if (!request) return null;
-    const stored = await this.deps.store.missions.getById(request.missionId);
-    if (!stored || stored.creatorUserId !== user.id) return null;
+  /**
+   * The request and its mission when `user` is a validator of the account the request
+   * touches (spec §3.6); otherwise `null`. A request of the old model touches no account:
+   * nobody answers it.
+   */
+  async answerable(user: Subject, requestId: string): Promise<OwnedRequest | null> {
+    const found = await this.requestAndAccount(requestId);
+    if (!found || !(await this.deps.validators.isValidator(user, found.account))) return null;
+    const stored = await this.deps.store.missions.getById(found.request.missionId);
+    if (!stored) return null;
     // `orphaned` is derived, never stored: the view and every decision read the
     // mission as the creator's authority makes it at this instant.
-    return { request, mission: await this.deps.grounds.derive(stored) };
+    return { request: found.request, mission: await this.deps.grounds.derive(stored) };
+  }
+
+  /**
+   * Who answered a request, for an owner of its account who is not one of its validators:
+   * the one thing the page tells them beyond its sentence. `null` for anyone else, and
+   * while the request waits.
+   */
+  private async answererFor(user: Subject, requestId: string): Promise<string | null> {
+    const found = await this.requestAndAccount(requestId);
+    const answerer = found?.request.decidedByUserId;
+    if (!found || !answerer) return null;
+    if (!(await this.deps.validators.ownersOf(found.account)).includes(user.id)) return null;
+    const person = await this.deps.store.users.getById(answerer);
+    return person ? (person.displayName ?? person.email) : null;
+  }
+
+  private async requestAndAccount(
+    requestId: string,
+  ): Promise<{ request: RequestRecord; account: AccountRecord } | null> {
+    const request = await this.deps.store.requests.getById(requestId);
+    if (!request?.accountId) return null;
+    const account = await this.deps.store.accounts.getById(request.accountId);
+    return account ? { request, account } : null;
   }
 
   /**

@@ -107,7 +107,7 @@ describe('MissionLogService.recordCall', () => {
     expect(result.refusal.claim_url).toBe(f.requestUrl(result.request_id as string));
     expect(await countersOf(result.mission_log_id)).toEqual({ [WRITE]: 1 });
 
-    const inbox = await f.store.requests.listOpenForCreator(f.creatorId);
+    const inbox = await f.store.requests.listOpenForAccounts([f.accountId]);
     expect(inbox).toHaveLength(1);
     expect(inbox[0]).toMatchObject({
       id: result.request_id,
@@ -126,7 +126,7 @@ describe('MissionLogService.recordCall', () => {
     const first = refused(await call([WRITE]));
     const second = refused(await call([WRITE], { now: at('2026-10-13T09:05:00.000Z') }));
     expect(second.request_id).toBe(first.request_id);
-    expect(await f.store.requests.listOpenForCreator(f.creatorId)).toHaveLength(1);
+    expect(await f.store.requests.listOpenForAccounts([f.accountId])).toHaveLength(1);
     // Once the creator decided, a new refusal opens a new claim.
     await refuseRequest(f.store, first.request_id as string, f.creatorId);
     const third = refused(await call([WRITE], { now: at('2026-10-13T09:10:00.000Z') }));
@@ -187,7 +187,7 @@ describe('MissionLogService.recordCall', () => {
     expect(refusals.every((r) => r.refusal.code === 'budget-exhausted')).toBe(true);
     const missionLogId = (allows[0] as RecordCallAllowed).mission_log_id;
     expect(await countersOf(missionLogId)).toEqual({ [WRITE]: 1 });
-    expect(await f.store.requests.listOpenForCreator(f.creatorId)).toHaveLength(1);
+    expect(await f.store.requests.listOpenForAccounts([f.accountId])).toHaveLength(1);
     expect(new Set(refusals.map((r) => r.request_id)).size).toBe(1);
   });
 
@@ -222,7 +222,7 @@ describe('MissionLogService.recordCall', () => {
     );
     expect(limited.request_id).toBeNull();
     expect(await countersOf(limited.mission_log_id)).toEqual({ [READ]: 5 });
-    expect(await f.store.requests.listOpenForCreator(f.creatorId)).toHaveLength(0);
+    expect(await f.store.requests.listOpenForAccounts([f.accountId])).toHaveLength(0);
     allowed(await call([READ], { now: at('2026-10-13T09:01:00.000Z') }));
     expect(await countersOf(limited.mission_log_id)).toEqual({ [READ]: 6 });
   });
@@ -322,9 +322,9 @@ describe('MissionLogService.recordCall', () => {
       }
       const third = refused(await call([MERGE], { args: { pr: 3 }, tool, now: next() }));
       expect(third.refusal).toMatchObject({ code: 'budget-exhausted', risk_id: MERGE });
-      expect((await f.store.requests.listOpenForCreator(f.creatorId)).map((r) => r.kind)).toEqual([
-        'claim',
-      ]);
+      expect(
+        (await f.store.requests.listOpenForAccounts([f.accountId])).map((r) => r.kind),
+      ).toEqual(['claim']);
     });
   });
 

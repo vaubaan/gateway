@@ -227,7 +227,7 @@ describe('label rights changed under a mission, and deliberate agent requests', 
     ).toBe('approval-required');
     expect(rig.depot.calls).toHaveLength(0);
   });
-  it('only the creator may read and refuse the request', async () => {
+  it('only a validator of the account may read and refuse the request', async () => {
     const other = await rig.root.store.users.upsertFromIdp({
       issuer: 'http://idp.test',
       subject: 'bob',
@@ -235,7 +235,10 @@ describe('label rights changed under a mission, and deliberate agent requests', 
     });
     const asked = await ask(await refusal());
     const id = String(asked.request_id);
-    expect(await rig.root.requests.service.view(other, id)).toEqual({ outcome: 'forbidden' });
+    expect(await rig.root.requests.service.view(other, id)).toEqual({
+      outcome: 'forbidden',
+      answered_by: null,
+    });
     expect(
       await rig.root.requests.service.decide(other, id, { resolution: 'refuse' }),
     ).toMatchObject({ ok: false, reason: 'forbidden' });

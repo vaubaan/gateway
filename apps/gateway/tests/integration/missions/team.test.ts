@@ -569,7 +569,7 @@ describe('missions: members and per-holder tokens', () => {
       expect((await snapshot()).tokens).toEqual(before.tokens);
     });
 
-    it('cannot see or answer the requests of the mission: they are the creator’s', async () => {
+    it('cannot see or answer the requests of the mission: they go to the account’s validators', async () => {
       const riskId = mission.lines[0]?.riskId ?? '';
       const decided = await root.store.missionLogs.decideAndDecrement(
         { missionId: mission.id, riskIds: [riskId], periodStart: mission.periodAnchor },
@@ -586,7 +586,10 @@ describe('missions: members and per-holder tokens', () => {
 
       expect(await requests.inbox(bob)).toEqual([]);
       expect(await requests.openCount(bob)).toBe(0);
-      expect(await requests.view(bob, request.id)).toEqual({ outcome: 'forbidden' });
+      expect(await requests.view(bob, request.id)).toEqual({
+        outcome: 'forbidden',
+        answered_by: null,
+      });
       expect(await requests.decide(bob, request.id, { resolution: 'reset-period' })).toEqual({
         ok: false,
         reason: 'forbidden',
@@ -597,7 +600,7 @@ describe('missions: members and per-holder tokens', () => {
       });
       expect((await root.store.requests.getById(request.id))?.state).toBe('open');
 
-      // The creator, and only the creator, has it in their inbox and answers it.
+      // Ada, who owns the account, has it in her inbox and answers it.
       expect((await requests.inbox(ada)).map((r) => r.id)).toEqual([request.id]);
       expect((await requests.decide(ada, request.id, { resolution: 'reset-period' })).ok).toBe(
         true,

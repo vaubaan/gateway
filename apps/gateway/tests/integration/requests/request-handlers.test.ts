@@ -16,7 +16,7 @@ import {
 import type { GatewayRoot } from '../../../src/server/compose/root';
 import { SlidingWindowRateLimiter } from '../../../src/server/rate-limit';
 import {
-  ADDRESSED_TO_CREATOR,
+  ADDRESSED_TO_VALIDATORS,
   REQUEST_PAGE_RATE_LIMIT,
   type RequestSummary,
 } from '../../../src/server/requests';
@@ -127,7 +127,7 @@ describe('requests: exhaust and claim over HTTP', () => {
     expect(bob.status).toBe(403);
     expect(bob.headers.get('content-type')).toContain('text/html');
     const page = await bob.text();
-    expect(page).toContain(ADDRESSED_TO_CREATOR);
+    expect(page).toContain(ADDRESSED_TO_VALIDATORS);
     for (const detail of ['Read the billing code', RISK, mission.id, seeded.ada.email, 'acme']) {
       expect(page).not.toContain(detail);
     }
@@ -171,7 +171,7 @@ describe('requests: exhaust and claim over HTTP', () => {
     expect(await unknown.text()).toBe(await theirs.text());
   });
 
-  it('a co-owner of the account is not the creator', async () => {
+  it('a co-owner of the account answers it; an owner narrowed out of the validators reads one sentence', async () => {
     const claim = await exhaust();
     const group = await root.store.groups.getOrCreate('platform', 'idp', 'idp');
     await root.store.groups.addMember(group.id, seeded.ada.id);
@@ -180,18 +180,34 @@ describe('requests: exhaust and claim over HTTP', () => {
       kind: 'group',
       id: group.id,
     });
-    const headers = await sessionHeaders(root, seeded.bob);
-    expect((await root.requests.handlers.open(get(claim.url, headers), claim.id)).status).toBe(403);
-    const decided = await root.requests.handlers.decide(
-      decideRequest(claim.id, headers, { resolution: 'reset-period' }),
+    const account = await root.store.accounts.getById(seeded.github.account.id);
+    if (!account) throw new Error('account gone');
+    expect(
+      (await root.authority.validators.setValidators(seeded.ada, account, [seeded.bob.id])).ok,
+    ).toBe(true);
+
+    // Ada created the mission and owns the account: the others named Bob alone.
+    const ada = await sessionHeaders(root, seeded.ada);
+    expect((await root.requests.handlers.open(get(claim.url, ada), claim.id)).status).toBe(403);
+    const refused = await root.requests.handlers.decide(
+      decideRequest(claim.id, ada, { resolution: 'reset-period' }),
       claim.id,
     );
-    expect(decided.status).toBe(403);
-    expect(await decided.json()).toEqual({ error: 'forbidden', message: ADDRESSED_TO_CREATOR });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: 'forbidden', message: ADDRESSED_TO_VALIDATORS });
     expect((await call()).outcome).toBe('refused');
+
+    const bob = await sessionHeaders(root, seeded.bob);
+    expect((await root.requests.handlers.open(get(claim.url, bob), claim.id)).status).toBe(303);
+    const decided = await root.requests.handlers.decide(
+      decideRequest(claim.id, bob, { resolution: 'reset-period' }),
+      claim.id,
+    );
+    expect(decided.status).toBe(200);
+    expect((await call()).outcome).toBe('allowed');
   });
 
-  it('the bootstrap operator is nobody’s creator', async () => {
+  it('the bootstrap operator is nobody’s validator', async () => {
     const claim = await exhaust();
     const session = await root.auth.sessions.create({ kind: 'bootstrap' });
     const headers = new Headers({

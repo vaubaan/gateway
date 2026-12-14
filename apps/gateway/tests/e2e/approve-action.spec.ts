@@ -115,12 +115,16 @@ test('a gated action of the developer trust levels: refused, approved by its cre
   await expect(bob.getByText(E2E_OTHER_USER.email)).toBeVisible();
   const refused = await bob.goto(approvalUrl);
   expect(refused?.status()).toBe(403);
-  await expect(bob.getByText('This request is addressed to its creator.')).toBeVisible();
+  await expect(
+    bob.getByText('Only the validators of the account this request touches answer it.'),
+  ).toBeVisible();
   for (const detail of [MARKER, TOOL, MISSION, GATED, WORKFLOW.path]) {
     expect(await bob.content()).not.toContain(detail);
   }
   await bob.goto(approvalUrl.replace('/r/', '/waiting/'));
-  await expect(bob.getByText('This request is addressed to its creator.')).toBeVisible();
+  await expect(
+    bob.getByText('Only the validators of the account this request touches answer it.'),
+  ).toBeVisible();
   for (const detail of [MARKER, TOOL, MISSION]) expect(await bob.content()).not.toContain(detail);
   await bob.goto('/waiting');
   await expect(bob.getByTestId('waiting-empty')).toContainText('Nothing waits for you.');

@@ -18,7 +18,7 @@ import {
   type RecordCallRefused,
   type RecordCallResult,
 } from '../../../src/server/budget/index.ts';
-import { alwaysGrounded } from '../../support/authority/testing.ts';
+import { alwaysGrounded, ownersAnswer } from '../../support/authority/testing.ts';
 import { createLogger } from '../../../src/server/logging/index.ts';
 import {
   RequestService,
@@ -80,6 +80,7 @@ describe('approval gate: refusal, decision, replay', () => {
       // No plugin registered: labels fall back to the risk ids.
       registry: { get: () => undefined },
       grounds: alwaysGrounded,
+      validators: ownersAnswer(f.store),
       publicUrl: PUBLIC_URL,
       approvalValiditySeconds: APPROVAL_VALIDITY_SECONDS,
       clock: f.clock,
@@ -345,7 +346,7 @@ describe('approval gate: refusal, decision, replay', () => {
       expect(view.call.risks.map((r) => r.risk_id)).toEqual([MERGE]);
     });
 
-    it('is refused to anyone but the creator, with nothing about the request', async () => {
+    it('is refused to anyone but a validator of the account, with nothing about the request', async () => {
       const result = refused(await call());
       const other = await f.store.users.upsertFromIdp({
         issuer: 'http://idp.test',
@@ -354,6 +355,7 @@ describe('approval gate: refusal, decision, replay', () => {
       });
       expect(await requests.view({ id: other.id }, result.request_id)).toEqual({
         outcome: 'forbidden',
+        answered_by: null,
       });
       expect(await requests.inbox({ id: other.id })).toEqual([]);
       for (const resolution of ['grant', 'refuse'] as const) {
@@ -520,6 +522,7 @@ describe('approval gate: refusal, decision, replay', () => {
         store: f.store,
         registry: { get: () => undefined },
         grounds: alwaysGrounded,
+        validators: ownersAnswer(f.store),
         publicUrl: PUBLIC_URL,
         approvalValiditySeconds: 30,
         clock: f.clock,

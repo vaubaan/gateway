@@ -349,6 +349,7 @@ export async function wireModules(
     store,
     registry,
     grounds: authority.grounds,
+    validators: authority.validators,
     authenticator: auth.authenticator,
     rateLimiter,
     logger,

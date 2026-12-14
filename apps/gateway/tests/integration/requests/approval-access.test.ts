@@ -1,16 +1,18 @@
 /**
- * Who reads the arguments of an approval request (spec §3.5 "the request shows the
- * creator … the arguments in clear", §3.4 "any other identity is refused", §6): the
- * mission's creator and nobody else — not an operator, not a co-owner of the
- * account through its owner group, not the bootstrap operator, not the executor
- * holding the mission token. Over the real composition root and its HTTP handlers.
+ * Who reads the arguments of an approval request (spec §3.5 "the arguments in clear",
+ * §3.6 "a request reaches only the validators of the account it touches", §6): the
+ * validators of its account — every owner by default, here Ada and Carol through the
+ * group that owns it — and nobody else: not an operator, not another user, not an owner
+ * the others narrowed out (who reads who answered, and nothing more), not the bootstrap
+ * operator, not the executor holding the mission token. Over the real composition root
+ * and its HTTP handlers.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { SESSION_COOKIE } from '../../../src/server/auth';
 import { seedAccount } from '../../support/missions/testing';
-import { ADDRESSED_TO_CREATOR, type ApprovalView } from '../../../src/server/requests';
-import type { MissionRecord, UserRecord } from '../../../src/server/store/types';
+import { ADDRESSED_TO_VALIDATORS, type ApprovalView } from '../../../src/server/requests';
+import type { AccountRecord, MissionRecord, UserRecord } from '../../../src/server/store/types';
 import {
   ARGUMENT_MARKER,
   DAY_SECONDS,
@@ -28,10 +30,11 @@ const MISSION_NAME = 'Ship the team repository';
 const ARGS = { pull_number: 12, commit_title: ARGUMENT_MARKER };
 const FORM = 'application/x-www-form-urlencoded';
 
-describe('the arguments of an approval request are for the creator only', () => {
+describe('the arguments of an approval request are for the validators of its account only', () => {
   let rig: OperatorRig;
   let carol: UserRecord;
   let mission: MissionRecord;
+  let accountRecord: AccountRecord;
   let token: string;
   let requestId: string;
 
@@ -52,6 +55,7 @@ describe('the arguments of an approval request are for the creator only', () => 
       displayName: 'team-org',
       resources: [{ ref: 'team/app', displayName: 'team/app' }],
     });
+    accountRecord = account.account;
     const issued = await root.missions.service.issue(seeded.ada, {
       name: MISSION_NAME,
       // One label of the account, catching every repository, with the rights.
@@ -155,14 +159,61 @@ describe('the arguments of an approval request are for the creator only', () => 
     expect(opened.headers.get('location')).toBe(`/waiting/${requestId}`);
   });
 
+  it('a co-owner through the owner group reads it and answers it: the request is not the creator’s', async () => {
+    const view = await rig.root.requests.service.view(carol, requestId);
+    if (view.outcome !== 'ok' || view.view.kind !== 'approval') throw new Error('expected a view');
+    expect(view.view.call.arguments).toEqual(ARGS);
+    expect((await rig.root.requests.service.inbox(carol)).map((r) => r.id)).toEqual([requestId]);
+    const response = await rig.root.requests.handlers.decide(
+      decideRequest(await sessionHeaders(rig.root, carol), { resolution: 'grant' }),
+      requestId,
+    );
+    expect(response.status).toBe(200);
+    expect(await rig.root.store.requests.getById(requestId)).toMatchObject({
+      state: 'granted',
+      decidedByUserId: carol.id,
+    });
+    expect(await rig.root.requests.service.inbox(rig.seeded.ada)).toEqual([]);
+  });
+
+  it('an owner narrowed out of the validators reads one sentence, then who answered, and decides nothing', async () => {
+    const named = await rig.root.authority.validators.setValidators(rig.seeded.ada, accountRecord, [
+      carol.id,
+    ]);
+    expect(named.ok).toBe(true);
+    // Ada created the mission and still owns the account: neither makes her a validator.
+    expect(await rig.root.requests.service.view(rig.seeded.ada, requestId)).toEqual({
+      outcome: 'forbidden',
+      answered_by: null,
+    });
+    expect(await rig.root.requests.service.inbox(rig.seeded.ada)).toEqual([]);
+    const refused = await rig.root.requests.handlers.decide(
+      decideRequest(await sessionHeaders(rig.root, rig.seeded.ada), { resolution: 'grant' }),
+      requestId,
+    );
+    expect(refused.status).toBe(403);
+    await stillSealed();
+
+    await rig.root.requests.service.decide(carol, requestId, { resolution: 'refuse' });
+    expect(await rig.root.requests.service.view(rig.seeded.ada, requestId)).toEqual({
+      outcome: 'forbidden',
+      answered_by: 'carol@example.com',
+    });
+    // Someone who owns nothing of the account never reads who answered.
+    expect(await rig.root.requests.service.view(rig.seeded.bob, requestId)).toEqual({
+      outcome: 'forbidden',
+      answered_by: null,
+    });
+  });
+
   describe.each([
     ['an operator', () => rig.operator],
-    ['a co-owner of the account through its owner group', () => carol],
     ['another user', () => rig.seeded.bob],
   ] as const)('%s', (_who, userOf) => {
     it('gets no view from the service', async () => {
       expect(await rig.root.requests.service.view(userOf(), requestId)).toEqual({
         outcome: 'forbidden',
+        answered_by: null,
       });
       expect(await rig.root.requests.service.inbox(userOf())).toEqual([]);
       expect(await rig.root.requests.service.openCount(userOf())).toBe(0);
@@ -175,7 +226,7 @@ describe('the arguments of an approval request are for the creator only', () => 
       );
       expect(response.status).toBe(403);
       const page = await response.text();
-      expect(page).toContain(ADDRESSED_TO_CREATOR);
+      expect(page).toContain(ADDRESSED_TO_VALIDATORS);
       for (const secret of SECRETS) expect(page).not.toContain(secret);
     });
 
@@ -194,7 +245,7 @@ describe('the arguments of an approval request are for the creator only', () => 
       );
       expect(response.status).toBe(403);
       const body = await response.text();
-      expect(JSON.parse(body)).toEqual({ error: 'forbidden', message: ADDRESSED_TO_CREATOR });
+      expect(JSON.parse(body)).toEqual({ error: 'forbidden', message: ADDRESSED_TO_VALIDATORS });
       for (const secret of SECRETS) expect(body).not.toContain(secret);
       await stillSealed();
     });
@@ -205,7 +256,7 @@ describe('the arguments of an approval request are for the creator only', () => 
     });
   });
 
-  it('the bootstrap operator is nobody’s creator: 403 on the three routes', async () => {
+  it('the bootstrap operator is nobody’s validator: 403 on the three routes', async () => {
     const session = await rig.root.auth.sessions.create({ kind: 'bootstrap' });
     const headers = new Headers({
       cookie: `${SESSION_COOKIE}=${session.id}`,
@@ -215,7 +266,7 @@ describe('the arguments of an approval request are for the creator only', () => 
     const opened = await rig.root.requests.handlers.open(get(url(), headers), requestId);
     expect(opened.status).toBe(403);
     const page = await opened.text();
-    expect(page).toContain(ADDRESSED_TO_CREATOR);
+    expect(page).toContain(ADDRESSED_TO_VALIDATORS);
     for (const secret of SECRETS) expect(page).not.toContain(secret);
 
     const inbox = await rig.root.requests.handlers.inbox(
