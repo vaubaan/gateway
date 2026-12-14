@@ -1043,6 +1043,19 @@ const RULES: Readonly<Record<string, Rule>> = {
   'AccountAuthorityService.authorityOf': READ,
   'AccountAuthorityService.accountsOf': READ,
   'AccountAuthorityService.gapsOf': READ,
+  'AccountValidators.ownersOf': READ,
+  'AccountValidators.viewOf': READ,
+  'AccountValidators.validatorsOf': READ,
+  'AccountValidators.isValidator': READ,
+  'AccountValidators.accountsAnsweredBy': READ,
+  'AccountValidators.setValidators': {
+    kind: 'mutation',
+    target: (root) => root.authority.validators,
+    prepare: (rig) => rig.connectByKey(),
+    drive: (rig, account: AccountRecord) =>
+      rig.root.authority.validators.setValidators(rig.alice.user, account, [rig.alice.user.id]),
+    writes: { act: 'account-validators-set', object: 'account', actor: 'alice' },
+  },
   'MissionGrounds.check': READ,
   // `orphaned` is derived on every read and never stored (spec §2.3): the door's own
   // detection (`inspect`) and every reader's (`derive`) write nothing at all, in either

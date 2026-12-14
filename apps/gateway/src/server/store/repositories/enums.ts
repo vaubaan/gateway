@@ -82,6 +82,7 @@ export const ADMIN_ACTS = membersOf<AdminAct>({
   'account-label-changed': true,
   'account-rule-changed': true,
   'account-settings-changed': true,
+  'account-validators-set': true,
   'account-renamed': true,
   'share-created': true,
   'share-revoked': true,

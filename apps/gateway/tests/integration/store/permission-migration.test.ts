@@ -24,7 +24,12 @@ it('upgrades existing requests and approvals without losing encrypted arguments 
     // repositories, and are undone before the upgrade. 0044 and later read the names 0043
     // writes: they run after its statements, before the repositories write.
     // 0052, 0053 and 0058 change the refusals 0016 creates: they wait for the upgrade too.
-    if (/^\d{4}_/.test(file) && ![16, MISSION_LOGS, 52, 53, 58].includes(Number(file.slice(0, 4))))
+    // 0059 adds a column to `requests`, which the 0016 rebuild drops: its statement runs by
+    // hand for the repositories, and once more on the upgrade, after 0016.
+    if (
+      /^\d{4}_/.test(file) &&
+      ![16, MISSION_LOGS, 52, 53, 58, REQUESTS_ACCOUNT].includes(Number(file.slice(0, 4)))
+    )
       copyFileSync(join(DEFAULT_MIGRATIONS_DIR, file), join(oldDir, file));
   }
   const options = {
@@ -42,6 +47,7 @@ it('upgrades existing requests and approvals without losing encrypted arguments 
   );
   db.exec(missionLogsMigration());
   runMigrations(db, old, systemClock);
+  db.exec(migrationText('0059_'));
   db.close();
   let store = openStore({ ...options, migrationsDir: oldDir });
   try {
@@ -101,8 +107,9 @@ it('upgrades existing requests and approvals without losing encrypted arguments 
     store.db.exec(UNDO_MISSION_LOGS);
     await store.close();
     store = openStore(options);
-    expect(store.schemaVersion).toBe(58);
-    expect(await store.requests.getById(request.id)).toEqual(request);
+    expect(store.schemaVersion).toBe(59);
+    // A request written before 0059 touches no account its validators would answer for.
+    expect(await store.requests.getById(request.id)).toEqual({ ...request, accountId: null });
     expect(await heldArguments(store, request.id)).toEqual({
       marker: 'preserved encrypted content',
     });
@@ -119,10 +126,17 @@ it('upgrades existing requests and approvals without losing encrypted arguments 
 /** Migration 0043, the mission logs: names the 0016 rebuild of `requests` does not know. */
 const MISSION_LOGS = 43;
 
-function missionLogsMigration(): string {
-  const file = readdirSync(DEFAULT_MIGRATIONS_DIR).find((f) => f.startsWith('0043_'));
-  if (!file) throw new Error('migration 0043 not shipped');
+/** Migration 0059, the account a request touches: a column the 0016 rebuild drops. */
+const REQUESTS_ACCOUNT = 59;
+
+function migrationText(prefix: string): string {
+  const file = readdirSync(DEFAULT_MIGRATIONS_DIR).find((f) => f.startsWith(prefix));
+  if (!file) throw new Error(`migration ${prefix} not shipped`);
   return readFileSync(join(DEFAULT_MIGRATIONS_DIR, file), 'utf8');
+}
+
+function missionLogsMigration(): string {
+  return migrationText('0043_');
 }
 
 /** The schema before 0043, so that 0016 then 0043 run at the upgrade as an image runs them. */

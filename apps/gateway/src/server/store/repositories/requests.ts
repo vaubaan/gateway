@@ -1,4 +1,5 @@
 import { createPermissionRequests, type PermissionRequestsRepo } from './permission-requests.ts';
+import { accountOfLines } from './request-account.ts';
 import { withImmediateTransaction } from '../db.ts';
 import { openSealedColumn, sealText, type Encryptor } from '../encryptor.ts';
 import { InvariantError, NotFoundError } from '../errors.ts';
@@ -68,6 +69,11 @@ export interface RequestInput {
   readonly tool?: string | null;
   readonly fingerprint?: string | null;
   readonly expiresAt: Iso;
+  /**
+   * The account the request touches, when its lines name none (a request for one more
+   * label or account). Absent: the account of the labels its lines name.
+   */
+  readonly accountId?: string;
 }
 
 /** Input of the asynchronous `create`: clear arguments, sealed by the repository. */
@@ -248,12 +254,13 @@ interface RequestRow {
   decided_at: string | null;
   decided_by_user_id: string | null;
   decision_json: string | null;
+  account_id: string | null;
 }
 
 const COLUMNS = `r.id, r.mission_id, r.mission_log_id, r.kind, r.state, r.risk_id, r.risk_ids_json,
   r.tool, r.fingerprint,
   CASE WHEN r.args_blob IS NULL THEN 0 ELSE 1 END AS has_args, r.created_at, r.expires_at,
-  r.decided_at, r.decided_by_user_id, r.decision_json`;
+  r.decided_at, r.decided_by_user_id, r.decision_json, r.account_id`;
 
 /**
  * The risks a request lists, read off its lines: a migration that rewrites a
@@ -301,6 +308,7 @@ function toRecord(ctx: RepoContext, row: RequestRow): RequestRecord {
   return {
     id: row.id,
     missionId: row.mission_id,
+    accountId: row.account_id,
     missionLogId: row.mission_log_id,
     kind: parseEnum(REQUEST_KINDS, row.kind, 'requests.kind'),
     state: parseEnum(REQUEST_STATES, row.state, 'requests.state'),
@@ -492,6 +500,9 @@ export function insertRequestSync(
      ON CONFLICT DO NOTHING`,
   );
   for (const line of lines) insertLine.run(id, line.holdingId, line.riskId);
+  ctx.db
+    .prepare<[string | null, string]>('UPDATE requests SET account_id = ? WHERE id = ?')
+    .run(input.accountId ?? accountOfLines(ctx, id), id);
   return requireRow(getRequestRecord(ctx, id) ?? undefined, 'request', id);
 }
 

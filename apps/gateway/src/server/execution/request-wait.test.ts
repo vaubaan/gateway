@@ -17,6 +17,7 @@ function request(overrides: Partial<RequestRecord> = {}): RequestRecord {
   return {
     id: 'r1',
     missionId: 'm1',
+    accountId: 'a1',
     missionLogId: null,
     kind: 'claim',
     state: 'open',

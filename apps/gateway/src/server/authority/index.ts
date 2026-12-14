@@ -14,12 +14,21 @@ import { systemClock, type Clock } from '../store/clock';
 import { AccountAuthorityService } from './authority-service';
 import { MembershipSettler } from './membership';
 import { MissionGrounds } from './mission-grounds';
+import { AccountValidators } from './validators';
 import type { NotificationEvents } from '../notifications/events';
 
 export interface AuthorityModuleDeps {
   readonly store: Pick<
     Store,
-    'users' | 'groups' | 'accounts' | 'shares' | 'missions' | 'audit' | 'labels'
+    | 'users'
+    | 'groups'
+    | 'accounts'
+    | 'shares'
+    | 'missions'
+    | 'audit'
+    | 'labels'
+    | 'accountValidators'
+    | 'auditWriter'
   >;
   readonly registry: PluginRegistry;
   readonly logger: Logger;
@@ -32,6 +41,8 @@ export interface AuthorityModule {
   readonly service: AccountAuthorityService;
   readonly grounds: MissionGrounds;
   readonly membership: MembershipSettler;
+  /** Who answers each account's requests (spec §3.6). */
+  readonly validators: AccountValidators;
 }
 
 export function createAuthorityModule(deps: AuthorityModuleDeps): AuthorityModule {
@@ -58,7 +69,12 @@ export function createAuthorityModule(deps: AuthorityModuleDeps): AuthorityModul
     grounds,
     logger,
   });
-  return { service, grounds, membership };
+  const validators = new AccountValidators({
+    store: deps.store,
+    authority: service,
+    clock: deps.clock ?? systemClock,
+  });
+  return { service, grounds, membership, validators };
 }
 
 export {
@@ -102,3 +118,9 @@ export {
   type OrphanCause,
   type OrphanReason,
 } from './mission-grounds';
+export {
+  AccountValidators,
+  type AccountValidatorsDeps,
+  type SetValidatorsResult,
+  type ValidatorsView,
+} from './validators';

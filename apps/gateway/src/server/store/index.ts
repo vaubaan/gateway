@@ -40,6 +40,10 @@ import {
   type AccountSortingRepo,
 } from './repositories/account-sorting.ts';
 import {
+  createAccountValidatorsRepo,
+  type AccountValidatorsRepo,
+} from './repositories/account-validators.ts';
+import {
   createSignInAccountsRepo,
   type SignInAccountsRepo,
 } from './repositories/sign-in-accounts.ts';
@@ -118,6 +122,8 @@ export interface Store {
   readonly labels: LabelsRepo;
   /** Each account's labels, ordered rules and rights, and the labels missions pick (0057). */
   readonly accountSorting: AccountSortingRepo;
+  /** The validators an account's owners named; none: every owner (0057, spec §3.6). */
+  readonly accountValidators: AccountValidatorsRepo;
   readonly shares: SharesRepo;
   readonly missions: MissionsRepo;
   /** The versions of every mission's configuration, kept as long as the mission (0039). */
@@ -196,6 +202,7 @@ export function openStore(options: StoreOptions): Store {
     accounts: createAccountsRepo(ctx),
     labels: createLabelsRepo(ctx),
     accountSorting: createAccountSortingRepo(ctx),
+    accountValidators: createAccountValidatorsRepo(ctx),
     shares: createSharesRepo(ctx),
     missions: createMissionsRepo(ctx),
     missionVersions: createMissionVersionsRepo(ctx),

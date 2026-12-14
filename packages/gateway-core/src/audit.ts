@@ -161,6 +161,9 @@ export type AdminAct =
   /** The owner renamed the account. Object: the account; `before` / `after` carry
    *  `display_name`. */
   | 'account-renamed'
+  /** An owner named who answers the account's requests (spec §3.6). Object: the account;
+   *  `before` / `after` carry `validators`, the user ids, `null` for every owner. */
+  | 'account-validators-set'
   | 'share-created'
   | 'share-revoked'
   | 'mission-issued'

@@ -433,3 +433,109 @@ describe('approvals repository', () => {
     await expect(grant()).rejects.toThrow(/UNIQUE/);
   });
 });
+
+describe('the account a request touches (migration 0059, spec §3.6)', () => {
+  let t: TestStore;
+  let store: Store;
+  let first: { accountId: string; labelId: string };
+  let second: { accountId: string; labelId: string };
+  let missionId: string;
+
+  const accountWithLabel = async (owner: string, name: string) => {
+    const account = await store.accounts.create({
+      service: 'github',
+      owner: { kind: 'user', id: owner },
+      displayName: name,
+      credential: null,
+    });
+    const labelId = labelWith(store, account.id, [
+      { riskId: MERGE, quota: 1, rateLimit: 1, rateWindowSeconds: 60, gate: 'approval' },
+    ]);
+    return { accountId: account.id, labelId };
+  };
+
+  beforeEach(async () => {
+    t = openTestStore();
+    store = t.store;
+    const creator = (
+      await store.users.upsertFromIdp({ issuer: 'http://idp.test', subject: 'c', email: 'c@x' })
+    ).id;
+    first = await accountWithLabel(creator, 'gh-1');
+    second = await accountWithLabel(creator, 'gh-2');
+    missionId = (
+      await store.missions.create({
+        name: 'm',
+        creatorUserId: creator,
+        accounts: [
+          { accountId: first.accountId, labelIds: [first.labelId] },
+          { accountId: second.accountId, labelIds: [second.labelId] },
+        ],
+      })
+    ).id;
+  });
+  afterEach(() => store.close());
+
+  const EXPIRES = '2026-10-13T10:00:00.000Z';
+
+  it('is the account of the labels its lines name, for a claim, an approval and a one-call request', async () => {
+    const claim = await store.requests.create({
+      missionId,
+      kind: 'claim',
+      riskId: MERGE,
+      lines: [{ holdingId: first.labelId, riskId: MERGE }],
+      expiresAt: EXPIRES,
+    });
+    const approval = await store.requests.create({
+      missionId,
+      kind: 'approval',
+      riskId: MERGE,
+      lines: [{ holdingId: second.labelId, riskId: MERGE }],
+      tool: 'github__merge_pull_request',
+      fingerprint: 'f'.repeat(64),
+      arguments: { pull_number: 1 },
+      expiresAt: EXPIRES,
+    });
+    const oneCall = await store.requests.create({
+      missionId,
+      kind: 'permission',
+      riskId: MERGE,
+      lines: [{ holdingId: first.labelId, riskId: MERGE }],
+      tool: 'github__merge_pull_request',
+      fingerprint: 'e'.repeat(64),
+      expiresAt: EXPIRES,
+    });
+    expect([claim.accountId, approval.accountId, oneCall.accountId]).toEqual([
+      first.accountId,
+      second.accountId,
+      first.accountId,
+    ]);
+    expect((await store.requests.getById(approval.id))?.accountId).toBe(second.accountId);
+  });
+
+  it('is the account named when the lines name no label, and refused across two accounts', async () => {
+    const named = await store.requests.create({
+      missionId,
+      kind: 'permission',
+      riskId: MERGE,
+      lines: [],
+      tool: 'github__merge_pull_request',
+      fingerprint: 'd'.repeat(64),
+      accountId: second.accountId,
+      expiresAt: EXPIRES,
+    });
+    expect(named.accountId).toBe(second.accountId);
+
+    await expect(
+      store.requests.create({
+        missionId,
+        kind: 'claim',
+        riskId: MERGE,
+        lines: [
+          { holdingId: first.labelId, riskId: MERGE },
+          { holdingId: second.labelId, riskId: MERGE },
+        ],
+        expiresAt: EXPIRES,
+      }),
+    ).rejects.toThrow(InvariantError);
+  });
+});
