@@ -72,7 +72,6 @@ export default async function AccountLabelsPage({
             labels={qualifiers.view.labels.filter((l) => qualifiers.levels.has(l.level))}
             levels={qualifiers.view.levels}
             userLevels={qualifiers.view.user_label_levels.filter((l) => l.qualifies === true)}
-            suggestions={[]}
           />
         </section>
       )}

@@ -10,7 +10,6 @@
  *   discovery). This service has none: no key.
  * - `userLabels`: where the owner labels items their own way, by pattern and/or by hand.
  * - `ruleCanName`: the levels whose labels a "Never in the same mission" rule may name.
- * - `suggest`: labels or rules shown to the person, never applied; none here.
  */
 import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 

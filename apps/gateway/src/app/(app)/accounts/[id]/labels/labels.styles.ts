@@ -22,7 +22,6 @@ const styles: Readonly<Record<string, string>> = {
   readBack: 'vb-labels-readBack m-0 break-words text-small',
   ruleLine: 'vb-labels-ruleLine flex flex-wrap items-center gap-2',
   actions: 'vb-labels-actions flex flex-wrap items-center gap-2',
-  suggestion: 'vb-labels-suggestion m-0 flex flex-wrap items-center gap-2 min-w-0 text-small',
   steps: 'vb-labels-steps flex flex-col gap-8',
   rule: 'vb-labels-rule flex flex-col gap-2 rounded-md border border-border p-2',
   labelName: 'vb-labels-labelName w-48',

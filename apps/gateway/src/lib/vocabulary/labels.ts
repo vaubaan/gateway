@@ -86,11 +86,6 @@ export const LABEL_WORDS = {
   today: 'Today',
   unlabelled: 'unlabelled',
   none: 'none',
-  /** Before what the plugin suggests: shown, never applied. */
-  suggested: 'Suggested by the plugin:',
-  /** After a suggestion given by hand to what the service marks: "Today: main, release-2." */
-  markedToday: (names: readonly string[]): string =>
-    `Today: ${names.length > 0 ? names.join(', ') : 'none'}.`,
   add: 'Add',
   // ── Deleting a label missions hold ─────────────────────────────────────────
   heldTitle: (name: string, n: number): string =>

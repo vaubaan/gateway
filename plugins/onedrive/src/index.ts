@@ -37,7 +37,7 @@ export const oneDrivePlugin = definePlugin({
   icon: ONEDRIVE_ICON,
   iconColor: ONEDRIVE_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.3.0',
+  version: '0.4.0',
   description:
     'OneDrive through Microsoft Graph: list folders, search and read text files, upload new files and create folders. No sharing, no deletion.',
   summary:

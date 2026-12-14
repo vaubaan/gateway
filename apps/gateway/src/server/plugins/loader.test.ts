@@ -41,9 +41,14 @@ let bundle: string;
 async function bundleAcme(
   version: string,
   credential?: string,
-  shape: 'current' | 'legacy' = 'current',
+  shape: 'current' | 'legacy' | 'suggest' = 'current',
 ): Promise<string> {
-  const overrides = credential === undefined ? '' : `, credential: ${credential}`;
+  const overrides =
+    (credential === undefined ? '' : `, credential: ${credential}`) +
+    // SDK 4.0 removed `paths.suggest`: its definePlugin refuses a plugin still declaring it.
+    (shape === 'suggest'
+      ? `, paths: { ...acmePlugin.paths, suggest: [{ rule: { apart: ['a', 'b'] }, why: 'Apart.' }] }`
+      : '');
   // A bundle of an SDK before 0.9.4 says provider where this one says service.
   const legacy = [
     `const { service, ...catalog } = plugin.catalog;`,
@@ -174,6 +179,33 @@ describe('readPinnedPlugins', () => {
     expect(message).toContain('^0.5.1');
     expect(message).toContain(SDK);
     expect(message).toContain('plugins.dir');
+  });
+
+  it('refuses on this 4.0 host a 3.x build, one still declaring suggest included, before importing it', async () => {
+    // A build carries its own copy of the SDK: a 3.x copy accepts `suggest`, so the range
+    // is where this host refuses it, never by ignoring the declaration.
+    const dir = freshDir('sdk3-suggest');
+    const code = [
+      `export default { paths: { suggest: [{ rule: { apart: ['a', 'b'] }, why: 'Apart.' }] } };`,
+      `throw new Error('imported');`,
+    ].join('\n');
+    const path = pin(dir, 'acme', { range: '^3.6.0', code });
+    const message = await refusal(() => readPinnedPlugins(dir, { sdkVersion: SDK_VERSION }));
+    expect(message).toContain(path);
+    expect(message).toContain(
+      `was built for @vaubaan/plugin-sdk ^3.6.0; this gateway runs ${SDK_VERSION}`,
+    );
+    expect(message).not.toContain('imported');
+  });
+
+  it('refuses a 4.x build still declaring suggest: its own SDK copy refuses it at import', async () => {
+    const dir = freshDir('sdk4-suggest');
+    const path = pin(dir, 'acme', {
+      code: await bundleAcme('1.2.4', undefined, 'suggest'),
+    });
+    const message = await refusal(() => readPinnedPlugins(dir, { sdkVersion: SDK }));
+    expect(message).toContain(path);
+    expect(message).toContain('paths.suggest: removed in SDK 4.0');
   });
 
   it('hands a pin refused for its SDK range alone to the start, which goes on without it', async () => {
@@ -384,9 +416,16 @@ describe('sdkInRange', () => {
     expect(sdkInRange('3.0.0', '^3.1.0')).toBe(false);
   });
 
-  it('runs on this host the builds published for SDK 3.0 and 3.1: 3.1 to 3.6 only add to the contract', () => {
-    expect(SDK_VERSION).toBe('3.6.0');
-    expect(sdkInRange(SDK_VERSION, '^3.0.0')).toBe(true);
-    expect(sdkInRange(SDK_VERSION, '^3.1.0')).toBe(true);
+  it('runs on this 4.0 host 4.x builds only: 4.0 starts a new contract (labels Lot 7)', () => {
+    expect(SDK_VERSION).toBe('4.0.0');
+    // Before: a 3.6 host ran every 3.x build up to 3.6, and refuses a 4.0 build.
+    expect(sdkInRange('3.6.0', '^3.0.0', '3.0.0')).toBe(true);
+    expect(sdkInRange('3.6.0', '^4.0.0', '3.0.0')).toBe(false);
+    // After: no 3.x build, whatever it declares; every 4.x build up to this host.
+    for (const range of ['^3.0.0', '^3.6.0', '^3.0.0 || ^3.6.0']) {
+      expect(sdkInRange(SDK_VERSION, range)).toBe(false);
+    }
+    expect(sdkInRange(SDK_VERSION, '^4.0.0')).toBe(true);
+    expect(sdkInRange(SDK_VERSION, '^4.1.0')).toBe(false);
   });
 });

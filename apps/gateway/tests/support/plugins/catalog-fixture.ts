@@ -20,3 +20,11 @@ export const WITH_NOTION_FIXTURE: ReadonlyMap<string, KnownCatalogVersion> = new
     },
   ],
 ]);
+
+/**
+ * The SDK the tests installing that fixture run as: the catalog's notion 0.4.0 is a 3.x build,
+ * which a 4.0 gateway refuses by its range (SDK 4.0, labels Lot 7). They test signatures and
+ * installs, not the range. The release after Lot 8 replaces the fixture with the catalog's
+ * 4.x notion, as alpha.38 did for 3.0, and drops this.
+ */
+export const NOTION_FIXTURE_SDK = '3.6.0';

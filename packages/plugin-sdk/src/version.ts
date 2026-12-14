@@ -11,7 +11,7 @@
  * checks it) : bump both together (docs/handbook/plugin-sdk.md "Versions of
  * the SDK").
  */
-export const SDK_VERSION = '3.6.0';
+export const SDK_VERSION = '4.0.0';
 
 /**
  * The first SDK whose run-time contract this one keeps (ADR
@@ -19,9 +19,12 @@ export const SDK_VERSION = '3.6.0';
  * range lies between this version and its own. 3.0 breaks the contract: a host reads a
  * build's `paths` declaration (its levels, its service labels) where 2.x read
  * `resourceNoun` and `envOf`, so a 3.x host loads 3.x builds only (ADR
- * a-plugin-declares-levels-labels-and-rule-names-on-its-paths).
+ * a-plugin-declares-levels-labels-and-rule-names-on-its-paths). 4.0 breaks it again (labels
+ * Lot 7): a 4.0 build declares what only a 4.0 host reads (`open` tools, rule fields,
+ * presets, single resources, Railway's environments) and no longer `suggest`, so a 3.x host
+ * refuses 4.x builds and a 4.x host 3.x builds, which it replaces from the catalog at start.
  */
-export const SDK_CONTRACT_SINCE = '3.0.0';
+export const SDK_CONTRACT_SINCE = '4.0.0';
 
 /**
  * The range a plugin built with the SDK `sdkVersion` declares

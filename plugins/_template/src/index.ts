@@ -35,7 +35,7 @@ export const templatePlugin = definePlugin({
   icon: _TEMPLATE_ICON,
   iconColor: _TEMPLATE_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.4.0',
+  version: '0.5.0',
   description: 'Scaffold plugin. Copy it to start a real one.',
   // The paragraph of the service reference (`/services/<id>`), in plain words: what one
   // account is, what one resource is, which labels it carries.

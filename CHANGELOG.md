@@ -37,6 +37,14 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   "never" and "ask a validator" were offered but never applied: an owner picking "never" saw new
   branches land in the label with its rights. The rules page offers neither, a draft carrying one
   is refused, and a rule that stored one reads back "auto (… is not applied yet)".
+- **SDK 4.0: plugin suggestions are gone, and a gateway loads only 4.x plugins.** `paths.suggest`
+  is removed (a plugin's starting rules are its presets); `definePlugin` refuses it, and the
+  labels page no longer has suggestion rows. A 4.0 gateway refuses every plugin built on SDK 3.x
+  and replaces an installed one from the catalog at its first start; a 3.x gateway refuses 4.x
+  builds. Every plugin is bumped (unpublished until the release after Lot 8), and
+  `@vaubaan/plugin-cli` 0.6.0. A plugin refused by `definePlugin` now names its issues in the
+  gateway's load error. GitHub branches and GitHub organisation secrets no longer carry the
+  `protected` and `wide` marks only the suggestions read.
 - **Railway production gets a label of its own.** A Railway account lists each environment of its
   projects (`api/production`, `api/staging`), and its rules sort them by the `environment` field:
   the preset puts `production` in "prod" and the rest in "dev". A deploy is decided on the label

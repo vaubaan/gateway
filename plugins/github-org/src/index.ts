@@ -26,7 +26,7 @@ export const githubOrgPlugin = definePlugin({
   displayName: 'GitHub Organization',
   icon: GITHUB_ORG_ICON,
   iconColor: GITHUB_ORG_ICON_COLOR,
-  version: '0.1.0',
+  version: '0.2.0',
   description:
     "A GitHub organization's Actions secrets and variables, and which repositories read them.",
   summary:
@@ -56,6 +56,6 @@ export * from './credential.ts';
 export { GITHUB_API_BASE } from './api.ts';
 export { discoverGithubOrgResources, executeGithubOrg } from './execute.ts';
 export { SERVICE_ID, TOOL } from './identity.ts';
-export { STORE, WIDE_MARK } from './paths.ts';
+export { STORE } from './paths.ts';
 export { EXAMPLE_SECRET, EXAMPLE_VARIABLE, githubOrgExamples } from './examples.ts';
 export { sealForGithub } from './seal.ts';

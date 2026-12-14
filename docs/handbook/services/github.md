@@ -327,9 +327,9 @@ repository and a fine-grained personal access token made for it
   outside the grant) is gone.
 - **Discovery** reads `GET /repos/{owner}/{repo}` (the default branch) then the branches, 100 a
   page, at most 10 pages; a branch name outside the slice grammar is skipped with a warning. Each
-  branch carries `repository`, `default` and `protected` (GitHub's word today); the suggested
-  label `protected` is given by hand to those marked so when the owner adds it, and never
-  follows GitHub afterwards.
+  branch carries `repository` and `default` (read by `scope.ts`). GitHub's branch protection is
+  not recorded (SDK 4.0 dropped the suggested label that read it); the presets sort `main` and
+  `release/*` apart by name.
 - **A branch made since the last discovery** is reached when a label the mission holds matches
   its name by pattern (`later-items.ts` in the app); otherwise refused until the next discovery.
   Never on the account of the repository that hosts the gateway (`hosts_instance`).

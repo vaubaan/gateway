@@ -262,8 +262,12 @@ function registrationIssues(candidate: unknown): string[] {
 }
 
 function errorText(err: unknown): string {
-  if (err instanceof Error) return `${err.name}: ${err.message.split('\n')[0] ?? ''}`;
-  return String(err);
+  if (!(err instanceof Error)) return String(err);
+  const first = `${err.name}: ${err.message.split('\n')[0] ?? ''}`;
+  // `definePlugin`'s refusal lists its issues: read them off the build's own copy of the SDK.
+  const issues: unknown = (err as { issues?: unknown }).issues;
+  if (!Array.isArray(issues) || issues.length === 0) return first;
+  return `${first} ${issues.map(String).join('; ')}`;
 }
 
 /**

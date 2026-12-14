@@ -15,16 +15,13 @@ import { ruleDeclarationIssues } from './rule-declaration.ts';
 /** Upper bound of each form of a word (`PathLevel.word`, `PathServiceLabel.word`): a word or two. */
 export const SERVICE_WORD_MAX_LENGTH = 40;
 
-/** Upper bound of a one-sentence reason (`PathServiceLabel.effect`, a suggestion's `why`). */
+/** Upper bound of a one-sentence reason (`PathServiceLabel.effect`). */
 export const PATHS_SENTENCE_MAX_LENGTH = 300;
 
-/** Upper bound of a pattern (`UserLabelLevel.pattern.example`, a suggested label's `pattern`). */
+/** Upper bound of a pattern (`UserLabelLevel.pattern.example`). */
 export const LABEL_PATTERN_MAX_LENGTH = 100;
 
 const WORD_PART = /^[a-z0-9]+$/;
-
-/** A key of `Resource.metadata` a suggested label reads (`LabelSuggestion.label.marked`). */
-const METADATA_KEY = /^[a-z][A-Za-z0-9_]{0,39}$/;
 
 /** A lowercase noun: letters and digits, words joined by one space or a hyphen. */
 function isWord(word: string): boolean {
@@ -288,85 +285,13 @@ export function pathsIssues(plugin: Pick<ServicePlugin, 'paths' | 'dataModel'>):
     }
   }
 
-  issues.push(...suggestionIssues(paths.suggest, { serviceNames, userLevels, ruleLevels }));
-  issues.push(...ruleDeclarationIssues(paths));
-  return issues;
-}
-
-/** The suggestions: labels on a user level, rules on known labels a rule may name. */
-function suggestionIssues(
-  raw: unknown,
-  known: {
-    /** Each service label, with its level. */
-    readonly serviceNames: ReadonlyMap<string, string>;
-    readonly userLevels: ReadonlySet<string>;
-    readonly ruleLevels: ReadonlySet<string>;
-  },
-): string[] {
-  if (raw === undefined) return [];
-  if (!isList(raw)) return ['paths.suggest: expected a list when present'];
-  const issues: string[] = [];
-  // The labels a rule may be suggested on, with their level: the service's, then the suggested ones.
-  const labelLevel = new Map<string, string>(known.serviceNames);
-  const suggestedLabels = raw.filter((s) => isRecord(s) && isRecord(s.label));
-  for (const s of suggestedLabels as { label: { name?: unknown; level?: unknown } }[]) {
-    const name = s.label.name;
-    if (typeof name === 'string' && typeof s.label.level === 'string' && !labelLevel.has(name)) {
-      labelLevel.set(name, s.label.level);
-    }
+  // SDK 4.0 removed the suggestions: a plugin writes its starting rules as presets.
+  if ((paths as { suggest?: unknown }).suggest !== undefined) {
+    issues.push(
+      'paths.suggest: removed in SDK 4.0; write the rules a person may start from as paths.presets',
+    );
   }
-  raw.forEach((suggestion: unknown, i) => {
-    const at = `paths.suggest[${i}]`;
-    if (!isRecord(suggestion) || isRecord(suggestion.label) === isRecord(suggestion.rule)) {
-      issues.push(`${at}: expected { label, why } or { rule, why }`);
-      return;
-    }
-    const why = sentenceIssue(`${at}.why`, suggestion.why);
-    if (why) issues.push(why);
-    if (isRecord(suggestion.label)) {
-      const label = suggestion.label;
-      if (typeof label.name !== 'string' || !ENV_LABEL_PATTERN.test(label.name)) {
-        issues.push(`${at}.label.name: expected a lowercase label, got '${String(label.name)}'`);
-      } else if (known.serviceNames.has(label.name)) {
-        issues.push(`${at}.label.name: '${label.name}' is a service label already`);
-      }
-      if (typeof label.level !== 'string' || !known.userLevels.has(label.level)) {
-        issues.push(
-          `${at}.label.level: '${String(label.level)}' is not a level of paths.userLabels`,
-        );
-      }
-      if (label.pattern !== undefined) {
-        const pattern = patternIssue(`${at}.label.pattern`, label.pattern);
-        if (pattern) issues.push(pattern);
-      }
-      if (label.marked !== undefined) {
-        if (typeof label.marked !== 'string' || !METADATA_KEY.test(label.marked)) {
-          issues.push(`${at}.label.marked: expected a key of Resource.metadata ('protected')`);
-        } else if (label.pattern !== undefined) {
-          issues.push(`${at}.label.marked: a label given by its pattern marks nothing by hand`);
-        }
-      }
-      return;
-    }
-    const rule = suggestion.rule as Record<string, unknown>;
-    const apart = rule.apart;
-    if (!isList(apart) || apart.length !== 2 || apart[0] === apart[1]) {
-      issues.push(`${at}.rule.apart: expected two different labels`);
-      return;
-    }
-    apart.forEach((name: unknown, j) => {
-      const level = typeof name === 'string' ? labelLevel.get(name) : undefined;
-      if (level === undefined) {
-        issues.push(
-          `${at}.rule.apart[${j}]: '${String(name)}' is neither a service label nor a suggested label; a plugin cannot know a person's words`,
-        );
-      } else if (!known.ruleLevels.has(level)) {
-        issues.push(
-          `${at}.rule.apart[${j}]: '${String(name)}' sits on '${level}', which paths.ruleCanName does not list`,
-        );
-      }
-    });
-  });
+  issues.push(...ruleDeclarationIssues(paths));
   return issues;
 }
 

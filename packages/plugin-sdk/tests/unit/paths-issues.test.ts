@@ -56,9 +56,6 @@ const valid: PathsDeclaration = {
   ],
   userLabels: [{ level: 'project', pattern: { on: 'name', example: 'web-*' }, byHand: true }],
   ruleCanName: ['project', 'env'],
-  suggest: [
-    { rule: { apart: ['prod', 'preview'] }, why: 'Production is kept apart from previews.' },
-  ],
 };
 
 function issuesOf(paths: unknown): string[] {
@@ -85,12 +82,6 @@ describe('pathsIssues', () => {
         },
       ],
       ruleCanName: [],
-      suggest: [
-        {
-          label: { name: 'internal', level: 'correspondent', pattern: '*@acme.com' },
-          why: "The mailbox's own domain.",
-        },
-      ],
     };
     expect(issuesOf(mail)).toEqual([]);
   });
@@ -166,23 +157,6 @@ describe('pathsIssues', () => {
     ).toEqual(["paths.levels[2].qualifiedBy: 'mailbox' does not contain 'env' in the data model"]);
   });
 
-  test('a suggested label marked: a key of the metadata, never with a pattern (SDK 3.2)', () => {
-    const marked = (label: Record<string, unknown>) =>
-      issuesOf({
-        ...valid,
-        suggest: [{ label: { name: 'kept', level: 'project', ...label }, why: 'Kept apart.' }],
-      });
-    expect(marked({ marked: 'protected' })).toEqual([]);
-    for (const bad of ['', 'Protected', 'has space', 'x'.repeat(41), 3]) {
-      expect(marked({ marked: bad })).toEqual([
-        "paths.suggest[0].label.marked: expected a key of Resource.metadata ('protected')",
-      ]);
-    }
-    expect(marked({ marked: 'protected', pattern: 'web-*' })).toEqual([
-      'paths.suggest[0].label.marked: a label given by its pattern marks nothing by hand',
-    ]);
-  });
-
   test('grant: a non-empty list of declared levels, each once', () => {
     expect(issuesOf({ ...valid, grant: [] })).toEqual([
       'paths.grant: expected a non-empty list of levels',
@@ -198,17 +172,16 @@ describe('pathsIssues', () => {
   describe('serviceLabels', () => {
     const label = valid.serviceLabels![0]!;
     const withLabel = (changes: Record<string, unknown>) =>
-      issuesOf({ ...valid, serviceLabels: [{ ...label, ...changes }], suggest: [] });
+      issuesOf({ ...valid, serviceLabels: [{ ...label, ...changes }] });
 
     test('a list when present; absent is no service word at all', () => {
-      expect(issuesOf({ ...valid, serviceLabels: 'prod', suggest: [] })).toContain(
+      expect(issuesOf({ ...valid, serviceLabels: 'prod' })).toContain(
         'paths.serviceLabels: expected a list when present',
       );
       expect(
         issuesOf({
           ...valid,
           serviceLabels: undefined,
-          suggest: undefined,
           ruleCanName: ['project'],
         }),
       ).toEqual([]);
@@ -290,14 +263,13 @@ describe('pathsIssues', () => {
   });
 
   test('ruleCanName: declared levels that carry labels; empty is no rule', () => {
-    expect(issuesOf({ ...valid, ruleCanName: [], suggest: [] })).toEqual([]);
+    expect(issuesOf({ ...valid, ruleCanName: [] })).toEqual([]);
     expect(issuesOf({ ...valid, ruleCanName: 'project' })).toContain(
       'paths.ruleCanName: expected a list of levels',
     );
     const unlabelled = {
       ...valid,
       serviceLabels: [],
-      suggest: [],
       ruleCanName: ['project', 'env'],
     };
     expect(issuesOf(unlabelled)).toEqual([
@@ -305,43 +277,12 @@ describe('pathsIssues', () => {
     ]);
   });
 
-  describe('suggest', () => {
-    test('each a label or a rule, with why', () => {
-      expect(issuesOf({ ...valid, suggest: [{ why: 'Because.' }] })).toEqual([
-        'paths.suggest[0]: expected { label, why } or { rule, why }',
+  test('suggest is refused: SDK 4.0 removed it, presets replace it', () => {
+    for (const suggest of [[], [{ rule: { apart: ['prod', 'preview'] }, why: 'Apart.' }]]) {
+      expect(issuesOf({ ...valid, suggest })).toEqual([
+        'paths.suggest: removed in SDK 4.0; write the rules a person may start from as paths.presets',
       ]);
-      expect(
-        issuesOf({ ...valid, suggest: [{ rule: { apart: ['prod', 'preview'] }, why: '' }] }),
-      ).toEqual(['paths.suggest[0].why: expected one sentence']);
-    });
-
-    test('a suggested label sits on a level of userLabels, and is no service label', () => {
-      const suggestion = { label: { name: 'customer', level: 'env' }, why: 'Customers.' };
-      expect(issuesOf({ ...valid, suggest: [suggestion] })).toEqual([
-        "paths.suggest[0].label.level: 'env' is not a level of paths.userLabels",
-      ]);
-      expect(
-        issuesOf({
-          ...valid,
-          suggest: [{ label: { name: 'prod', level: 'project' }, why: 'Prod.' }],
-        }),
-      ).toEqual(["paths.suggest[0].label.name: 'prod' is a service label already"]);
-    });
-
-    test('a suggested rule keeps two known labels apart, on levels a rule may name', () => {
-      const rule = (apart: unknown, ruleCanName = valid.ruleCanName) =>
-        issuesOf({ ...valid, ruleCanName, suggest: [{ rule: { apart }, why: 'Apart.' }] });
-      expect(rule(['prod', 'prod'])).toEqual([
-        'paths.suggest[0].rule.apart: expected two different labels',
-      ]);
-      expect(rule(['prod', 'staging'])).toEqual([
-        "paths.suggest[0].rule.apart[1]: 'staging' is neither a service label nor a suggested label; a plugin cannot know a person's words",
-      ]);
-      expect(rule(['prod', 'preview'], ['project'])).toEqual([
-        "paths.suggest[0].rule.apart[0]: 'prod' sits on 'env', which paths.ruleCanName does not list",
-        "paths.suggest[0].rule.apart[1]: 'preview' sits on 'env', which paths.ruleCanName does not list",
-      ]);
-    });
+    }
   });
 });
 

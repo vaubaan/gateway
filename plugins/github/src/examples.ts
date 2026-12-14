@@ -10,10 +10,10 @@
 import { qualifiedRef, samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
 import { SERVICE_ID, TOOL } from './identity.ts';
-import { DEFAULT_BRANCH_MARK, PROTECTED_MARK } from './paths.ts';
+import { DEFAULT_BRANCH_MARK } from './paths.ts';
 
 /** A branch of `acme/app` as discovery lists it. */
-function exampleBranch(name: string, isDefault: boolean, isProtected: boolean): Resource {
+function exampleBranch(name: string, isDefault: boolean): Resource {
   return {
     service: SERVICE_ID,
     ref: qualifiedRef('acme/app', name),
@@ -21,7 +21,6 @@ function exampleBranch(name: string, isDefault: boolean, isProtected: boolean): 
     metadata: {
       repository: 'acme/app',
       [DEFAULT_BRANCH_MARK]: isDefault,
-      [PROTECTED_MARK]: isProtected,
     },
   };
 }
@@ -31,9 +30,9 @@ function exampleBranch(name: string, isDefault: boolean, isProtected: boolean): 
  * account is given): its default branch, a working one, a release one.
  */
 export const EXAMPLE_BRANCHES: readonly Resource[] = [
-  exampleBranch('main', true, true),
-  exampleBranch('feature/test', false, false),
-  exampleBranch('release-2026', false, true),
+  exampleBranch('main', true),
+  exampleBranch('feature/test', false),
+  exampleBranch('release-2026', false),
 ];
 
 const repo = { owner: 'acme', repo: 'app' };

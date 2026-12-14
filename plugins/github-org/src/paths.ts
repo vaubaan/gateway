@@ -16,9 +16,6 @@ import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 /** The identifier of the store of each kind, on the `actions` level and in the item refs. */
 export const STORE = { secrets: 'secrets', variables: 'variables' } as const;
 
-/** The key of an item's metadata set by discovery when every (private) repository reads it. */
-export const WIDE_MARK = 'wide';
-
 export const githubOrgPaths: PathsDeclaration = {
   levels: [
     { entity: 'actions', word: { one: 'store', other: 'stores' } },
@@ -41,12 +38,6 @@ export const githubOrgPaths: PathsDeclaration = {
         { label: 'secrets', operator: 'or', when: [{ field: 'level', glob: 'secret' }] },
         { label: 'variables', operator: 'or', when: [{ field: 'level', glob: 'variable' }] },
       ],
-    },
-  ],
-  suggest: [
-    {
-      label: { name: 'org-wide', level: 'secret', marked: WIDE_MARK },
-      why: 'A label for the secrets every repository, or every private one, reads today, so a rule can keep them out of a working mission.',
     },
   ],
 };

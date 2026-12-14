@@ -42,10 +42,4 @@ export const vercelPaths: PathsDeclaration = {
   })),
   userLabels: [{ level: 'project', pattern: { on: 'name', example: 'web-*' }, byHand: true }],
   ruleCanName: ['project', 'env'],
-  suggest: [
-    {
-      rule: { apart: ['preview', 'prod'] },
-      why: 'A mission that reaches production should not also be the one that tries changes on previews.',
-    },
-  ],
 };

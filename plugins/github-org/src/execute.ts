@@ -32,7 +32,7 @@ import { HTTP_FORBIDDEN } from './api.ts';
 import { actionsName, isDenied, readOrgCall, type Kind, type OrgCall } from './call.ts';
 import { accountOrgOf, githubSaid, statusOf } from './credential.ts';
 import { SERVICE_ID } from './identity.ts';
-import { STORE, WIDE_MARK } from './paths.ts';
+import { STORE } from './paths.ts';
 import { missingPermissionSentence } from './permissions.ts';
 import {
   NO_REPOSITORY,
@@ -244,9 +244,8 @@ const DISCOVERY = {
 
 /**
  * Resources of the account : every secret and variable of its organization, each in its
- * store (`secrets:DEPLOY_KEY`, `variables:REGION`, `paths.ts`), named by its name. A
- * secret every (private) repository reads carries the `wide` mark the suggested label
- * reads. A name the reader of the calls would refuse is left out, and said.
+ * store (`secrets:DEPLOY_KEY`, `variables:REGION`, `paths.ts`), named by its name, its
+ * `visibility` in its metadata. A name the reader of the calls would refuse is left out, and said.
  */
 export async function discoverGithubOrgResources(
   ctx: AccountContext,
@@ -293,7 +292,6 @@ function resourceOf(of: Kind, item: unknown): Resource | null {
     metadata: {
       kind: of,
       visibility,
-      ...(of === 'secret' ? { [WIDE_MARK]: visibility === 'all' || visibility === 'private' } : {}),
     },
   };
 }

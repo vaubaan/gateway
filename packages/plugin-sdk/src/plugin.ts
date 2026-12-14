@@ -178,7 +178,7 @@ export interface ServicePlugin {
    * a-plugin-declares-levels-labels-and-rule-names-on-its-paths): the levels a person
    * reads, each in the service's word; the levels a mission ticks; the words the service
    * itself gives some items; where a person labels items their own way; what a "Never in
-   * the same mission" rule may name; and what the plugin suggests, never applied. The
+   * the same mission" rule may name. The
    * host derives its screens from it, and the environment of a call from the service
    * labels read on the path. Checked against `dataModel` by `definePlugin`.
    */

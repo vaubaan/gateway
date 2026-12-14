@@ -1,6 +1,6 @@
 /**
  * The labels and rules of an account, as its owner writes them (spec §0 Label, User label,
- * Rule, Suggestion; intent scope-a-mission-with-my-own-labels; ADR
+ * Rule; intent scope-a-mission-with-my-own-labels; ADR
  * a-plugin-declares-levels-labels-and-rule-names-on-its-paths).
  *
  * Everything is checked here, on the server, against the plugin's `paths` declaration,
@@ -14,7 +14,7 @@
  * whenever the account's labels are read, never changed by the owner. Suggestions are
  * shown, never applied.
  */
-import type { PathsDeclaration, PathSuggestion } from '@vaubaan/plugin-sdk';
+import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 
 import { patternGlobs } from '@vaubaan/shared/label-pattern';
 import { parseRiskId } from '@vaubaan/shared/risk-id';
@@ -104,8 +104,6 @@ export interface AccountLabelsView {
   readonly user_label_levels: PathsDeclaration['userLabels'];
   /** The levels whose labels a rule may name. */
   readonly rule_can_name: readonly string[];
-  /** What the plugin suggests: shown, never applied. */
-  readonly suggestions: readonly PathSuggestion[];
   /** The one short line that reads the patterns and rules back (`labelsReadBack`). */
   readonly summary: string;
 }
@@ -358,7 +356,6 @@ export class AccountLabels {
       levels: paths?.levels ?? [],
       user_label_levels: paths?.userLabels ?? [],
       rule_can_name: paths?.ruleCanName ?? [],
-      suggestions: paths?.suggest ?? [],
       summary,
     };
   }

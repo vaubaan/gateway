@@ -40,8 +40,6 @@ environment is a slice segment read as a service label, not a label of the proje
   multi-env write cannot fail open. A host resolving from a project's label would qualify every
   preview deploy as prod. A mission holding `prod` reaches every project, and the path picks the
   calls it covers.
-- **What the plugin suggests** (`paths.suggest`): the rule "preview never with production",
-  shown on the labels page and at connect, written only when the owner adds it.
 - **The account's top level** (`CredentialCheck.top`, 4.6.0): `team <slug>` for a team token,
   `project <name>` for a token scoped to one project.
 - **Slices walk the data model**: deployments and env vars sit under `env` (`project[p].env[e].…`).

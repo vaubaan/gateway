@@ -29,6 +29,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildRoot, type GatewayRoot } from '../../../src/server/compose/root';
 import { loadInstanceConfig } from '../../../src/server/config';
 import { validEnv } from '../../support/config/testing';
+import { NOTION_FIXTURE_SDK } from '../../support/plugins/catalog-fixture';
 import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
@@ -106,9 +107,14 @@ describe('signatures decide what an instance installs', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  async function start(env: Record<string, string> = {}): Promise<GatewayRoot> {
+  /** `sdkVersion`: the catalog's notion fixture is a 3.x build (`NOTION_FIXTURE_SDK`). */
+  async function start(
+    env: Record<string, string> = {},
+    sdkVersion?: string,
+  ): Promise<GatewayRoot> {
     await root?.close();
     root = await buildRoot({
+      ...(sdkVersion === undefined ? {} : { sdkVersion }),
       loadConfig: () =>
         loadInstanceConfig({
           env: validEnv({ VAUBAAN_STORE_PATH: join(dir, 'gateway.db'), ...env }),
@@ -121,13 +127,13 @@ describe('signatures decide what an instance installs', () => {
   }
 
   it('installs the catalog’s notion, signed by Vaubaan, over the image’s own', async () => {
-    const r = await start();
+    const r = await start({}, NOTION_FIXTURE_SDK);
     expect(readArchive(NOTION).manifest.id).toBe('notion');
     const uploaded = await r.pluginInstall.service.upload(NOTION, ADMIN);
     expect(uploaded).toMatchObject({ ok: true, version: { trust: 'vaubaan', pluginId: 'notion' } });
     if (!uploaded.ok) return;
     await r.pluginInstall.service.activate(uploaded.version.digest, 'notion', ADMIN);
-    const next = await start();
+    const next = await start({}, NOTION_FIXTURE_SDK);
     expect(next.plugins.entries.find((e) => e.id === 'notion')).toMatchObject({
       origin: 'installed',
       version: '0.4.0',
@@ -189,7 +195,7 @@ describe('signatures decide what an instance installs', () => {
   });
 
   it('refuses the catalog’s signature on an archive changed after it was signed', async () => {
-    const r = await start();
+    const r = await start({}, NOTION_FIXTURE_SDK);
     const files = new Map(readArchive(NOTION).files);
     files.set('index.js', encode('export default {};\n'));
     // A new manifest over the changed files: the catalog's signature no longer covers it.

@@ -11,12 +11,9 @@ import {
   draftReady,
   EMPTY_DRAFT,
   sharedItems,
-  labelSuggestions,
-  marksOf,
   qualifierDraftReadBack,
   qualifierLine,
   ruleSides,
-  ruleSuggestions,
   sideToday,
   todayLine,
   writtenIdentifiers,
@@ -156,90 +153,6 @@ describe('the labels and rules read back', () => {
     const dev = line({ name: 'dev' });
     expect(ruleSides(stable, dev).map((side) => side.name)).toEqual(['dev', 'stable']);
     expect(ruleSides(dev, stable).map((side) => side.name)).toEqual(['dev', 'stable']);
-  });
-});
-
-describe('what the plugin suggests, shown until the owner has it', () => {
-  const suggestions = [
-    {
-      rule: { apart: ['preview', 'prod'] as [string, string] },
-      why: 'Keep tries away from production.',
-    },
-    { label: { name: 'live', level: 'project', pattern: '*-prod' }, why: 'The live projects.' },
-    { label: { name: 'protected', level: 'project' }, why: 'The ones GitHub protects.' },
-    { rule: { apart: ['live', 'preview'] as [string, string] }, why: 'Never both.' },
-  ];
-  const labels = [
-    line({ name: 'prod', word: 'production', kind: 'service', read_from: 'path' }),
-    line({ name: 'preview', kind: 'service', read_from: 'path' }),
-  ];
-
-  it('offers each label the account does not have, by pattern or by hand', () => {
-    expect(labelSuggestions(suggestions, labels)).toEqual([
-      { name: 'live', level: 'project', pattern: '*-prod', why: 'The live projects.', today: null },
-      {
-        name: 'protected',
-        level: 'project',
-        pattern: null,
-        why: 'The ones GitHub protects.',
-        today: null,
-      },
-    ]);
-    expect(labelSuggestions(suggestions, [...labels, line({ name: 'live' })])).toHaveLength(1);
-  });
-
-  it('a label marked by discovery is shown with the items marked so today (GitHub `protected`)', () => {
-    const marked = [
-      {
-        label: { name: 'protected', level: 'branch', marked: 'protected' },
-        why: 'The branches GitHub protects today.',
-      },
-    ];
-    const main = {
-      id: 'r1',
-      ref: 'acme/web:main',
-      name: 'main',
-      marks: marksOf(marked, { protected: true }),
-    };
-    const feat = {
-      id: 'r2',
-      ref: 'acme/web:feat/x',
-      name: 'feat/x',
-      marks: marksOf(marked, { protected: false }),
-    };
-    expect(main.marks).toEqual(['protected']);
-    expect(feat.marks).toEqual([]);
-    expect(marksOf(marked, null)).toEqual([]);
-    expect(labelSuggestions(marked, [], [main, feat])).toEqual([
-      {
-        name: 'protected',
-        level: 'branch',
-        pattern: null,
-        why: 'The branches GitHub protects today.',
-        today: [main],
-      },
-    ]);
-  });
-
-  it("reads a rule in the service's words, and says which label it needs first", () => {
-    expect(ruleSuggestions(suggestions, labels, [])).toEqual([
-      {
-        apart: ['preview', 'prod'],
-        never: 'preview never with production',
-        why: 'Keep tries away from production.',
-        missing: [],
-      },
-      {
-        apart: ['live', 'preview'],
-        never: 'live never with preview',
-        why: 'Never both.',
-        missing: ['live'],
-      },
-    ]);
-  });
-
-  it('is gone once the account has the rule, whatever its order', () => {
-    expect(ruleSuggestions(suggestions, labels, [{ labels: ['prod', 'preview'] }])).toHaveLength(1);
   });
 });
 

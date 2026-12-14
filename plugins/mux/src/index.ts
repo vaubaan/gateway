@@ -28,7 +28,7 @@ export const muxPlugin = definePlugin({
   icon: MUX_ICON,
   iconColor: MUX_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.2.0',
+  version: '0.3.0',
   description:
     'Mux video through its REST API: list and read videos and live streams, import a video from a URL, publish or withdraw it, delete it, run live streams, and read playback metrics. Stream keys are never shown.',
   summary:

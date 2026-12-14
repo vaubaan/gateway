@@ -54,3 +54,14 @@ SDK 3.0 ends that contract (ADR a-plugin-declares-levels-labels-and-rule-names-o
 3.x host refuses 1.x and 2.x builds by their range, so it no longer holds a build to lighter
 rules than its own, and `pluginIssues` has one rule set, the build's, at `definePlugin` and at
 load.
+
+## Amendment 2026-12-14: 4.0 starts a new contract
+
+SDK 4.0 (labels Lot 7) removes `paths.suggest`, and its builds declare what only a 4.0 host reads
+(tools touching no account data, rule fields, single-resource accounts, Railway's environments).
+`SDK_CONTRACT_SINCE` moves to 4.0.0: a 4.x build declares `^<its SDK>`, a 3.x host refuses it,
+and a 4.0 host refuses every 3.x build by its range. Keeping 3.x builds that never declared
+`suggest` was rejected: a build carries its own copy of the SDK, so a 3.x build's `suggest` would
+be accepted by that copy and ignored by the host, and no backward compatibility is kept (only the
+team runs gateways). Installed 3.x builds are replaced from the catalog at the first start; the
+SDK, the plugins and the catalog are published before the gateway's release.

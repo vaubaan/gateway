@@ -7,34 +7,15 @@
  * engine's own (`matchesPattern`), so what the editor shows before saving is what the
  * server gives after.
  */
-import type { PathLevel, PathSuggestion, ServiceWord } from '@vaubaan/plugin-sdk';
+import type { PathLevel, ServiceWord } from '@vaubaan/plugin-sdk';
 
-import { matchesPattern, ruleNever, ruleSentence } from '@/lib/labels/labels';
+import { matchesPattern, ruleSentence } from '@/lib/labels/labels';
 
 /** An item of the account, as the editors list it. */
 export interface ItemView {
   readonly id: string;
   readonly ref: string;
   readonly name: string;
-  /**
-   * The marks of the plugin's suggestions discovery set on it (`LabelSuggestion.label.
-   * marked`: GitHub's `protected`). Absent: none.
-   */
-  readonly marks?: readonly string[];
-}
-
-/** The marks the plugin's suggestions read, set on an item's metadata (`true`). Pure. */
-export function marksOf(
-  suggestions: readonly PathSuggestion[],
-  metadata: Readonly<Record<string, unknown>> | null,
-): string[] {
-  return suggestions.flatMap((suggestion) =>
-    'label' in suggestion &&
-    suggestion.label.marked !== undefined &&
-    metadata?.[suggestion.label.marked] === true
-      ? [suggestion.label.marked]
-      : [],
-  );
 }
 
 /** A label of the account, as the editors read it (a slice of the server's `LabelView`). */
@@ -256,78 +237,4 @@ export function sharedItems(a: LabelLine, b: LabelLine): string[] {
 /** The rule editor's read-back: "you cannot mix dev and stable". Pure. */
 export function ruleReadBack(names: readonly string[], labels: readonly LabelLine[]): string {
   return ruleSentence(names, labels);
-}
-
-/** A label the plugin suggests that the account does not have yet, as the labels step shows it. */
-export interface LabelSuggestionView {
-  readonly name: string;
-  readonly level: string;
-  readonly pattern: string | null;
-  readonly why: string;
-  /**
-   * Given by hand to the items discovery marks (`marked`): those items today, the ones
-   * "Add" gives it to. `null`: a suggestion by pattern, or by hand to items the person ticks.
-   */
-  readonly today: readonly ItemView[] | null;
-}
-
-/** A rule the plugin suggests that the account does not have yet, as the rules step shows it. */
-export interface RuleSuggestionView {
-  readonly apart: readonly [string, string];
-  /** "preview never with production" */
-  readonly never: string;
-  readonly why: string;
-  /** The labels it names that the account does not have yet: added first, by hand. */
-  readonly missing: readonly string[];
-}
-
-/**
- * The plugin's label suggestions still to show: a suggestion whose name the account
- * already has is taken (or the owner chose the name otherwise). Pure.
- */
-export function labelSuggestions(
-  suggestions: readonly PathSuggestion[],
-  labels: readonly Pick<LabelLine, 'name'>[],
-  items: readonly ItemView[] = [],
-): LabelSuggestionView[] {
-  const have = new Set(labels.map((label) => label.name));
-  return suggestions.flatMap((suggestion) => {
-    if (!('label' in suggestion) || have.has(suggestion.label.name)) return [];
-    const mark = suggestion.label.marked;
-    return [
-      {
-        name: suggestion.label.name,
-        level: suggestion.label.level,
-        pattern: suggestion.label.pattern ?? null,
-        why: suggestion.why,
-        today: mark === undefined ? null : items.filter((item) => item.marks?.includes(mark)),
-      },
-    ];
-  });
-}
-
-/**
- * The plugin's rule suggestions still to show, read with the service's words: a rule the
- * account already has, in either order, is not suggested again. Pure.
- */
-export function ruleSuggestions(
-  suggestions: readonly PathSuggestion[],
-  labels: readonly Pick<LabelLine, 'name' | 'word'>[],
-  rules: readonly { readonly labels: readonly string[] }[],
-): RuleSuggestionView[] {
-  const have = new Set(labels.map((label) => label.name));
-  const written = new Set(rules.map((rule) => [...rule.labels].sort().join('\n')));
-  return suggestions.flatMap((suggestion) => {
-    if (!('rule' in suggestion)) return [];
-    const apart = suggestion.rule.apart;
-    if (written.has([...apart].sort().join('\n'))) return [];
-    return [
-      {
-        apart,
-        never: ruleNever(apart, labels),
-        why: suggestion.why,
-        missing: apart.filter((name) => !have.has(name)),
-      },
-    ];
-  });
 }

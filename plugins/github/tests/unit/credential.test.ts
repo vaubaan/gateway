@@ -197,7 +197,7 @@ describe('github token — discovery and execution', () => {
         service: 'github',
         ref: 'acme/app:trunk',
         displayName: 'trunk',
-        metadata: { repository: 'acme/app', default: true, protected: false },
+        metadata: { repository: 'acme/app', default: true },
       },
     ]);
     expect(fetch.calls[0]!.headers.authorization).toBe(`Bearer ${PAT}`);

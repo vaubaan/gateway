@@ -31,7 +31,7 @@ export const asanaPlugin = definePlugin({
   icon: ASANA_ICON,
   iconColor: ASANA_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.2.0',
+  version: '0.3.0',
   description:
     'Read the projects, sections, tasks and comments of an Asana account; create, change, comment on and delete tasks.',
   summary:

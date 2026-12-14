@@ -37,7 +37,7 @@ import { executeGit } from './git-remote.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
 import { readJobLogs } from './job-logs.ts';
 import { dispatchGithubTool, type OctokitLike } from './octokit-dispatch.ts';
-import { DEFAULT_BRANCH_MARK, PROTECTED_MARK } from './paths.ts';
+import { DEFAULT_BRANCH_MARK } from './paths.ts';
 import { isMissingPermissionRefusal, missingPermissionSentence } from './permissions.ts';
 import { branchRefOf, githubScopeOf, NOT_ONE_REPOSITORY } from './scope.ts';
 
@@ -137,8 +137,7 @@ function refusalOf(tool: string, denied: string): string {
  * form), `GET /repos/{owner}/{repo}` for the default branch then
  * `GET /repos/{owner}/{repo}/branches`, paged by `DISCOVERY_PAGE_SIZE` up to
  * `DISCOVERY_MAX_PAGES`. Each is `owner/repo:branch` (`paths.ts`), named by its branch,
- * its metadata marking the default branch and the ones GitHub protects (the suggested
- * label `protected` reads that mark). An account that names no repository is refused
+ * its metadata marking the default branch (`scope.ts` reads it). An account that names no repository is refused
  * with `NOT_ONE_REPOSITORY` : its owner reconnects it. An answer that is not a list is
  * GitHub's failure (`UpstreamProtocolError`), not a repository without branches.
  */
@@ -187,7 +186,6 @@ function branchResourceOf(
     metadata: {
       repository: target.ref,
       [DEFAULT_BRANCH_MARK]: name === defaultBranch,
-      [PROTECTED_MARK]: branch.protected === true,
     },
   };
 }

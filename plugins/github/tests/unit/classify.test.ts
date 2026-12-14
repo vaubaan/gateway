@@ -26,7 +26,7 @@ import { classifyGithub as classifyOn } from '../../src/classify.ts';
 const repoRef = 'sbw-vaubaan/gateway';
 
 /** A branch of the account's repository, as discovery lists it (`acme/web:main`). */
-function branch(name: string, marks: { default?: boolean; protected?: boolean } = {}): Resource {
+function branch(name: string, marks: { default?: boolean } = {}): Resource {
   return {
     service: 'github',
     ref: `${repoRef}:${name}`,
@@ -34,15 +34,14 @@ function branch(name: string, marks: { default?: boolean; protected?: boolean } 
     metadata: {
       repository: repoRef,
       default: marks.default === true,
-      protected: marks.protected === true,
     },
   };
 }
 
 /** The branches the mission holds: the default one, a protected one, a working one. */
 const resources: readonly Resource[] = [
-  branch('main', { default: true, protected: true }),
-  branch('release-1', { protected: true }),
+  branch('main', { default: true }),
+  branch('release-1'),
   branch('feature/x'),
 ];
 

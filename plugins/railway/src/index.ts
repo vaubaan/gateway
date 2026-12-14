@@ -43,7 +43,7 @@ export const railwayPlugin = definePlugin({
   icon: RAILWAY_ICON,
   iconColor: RAILWAY_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '6.3.1',
+  version: '6.4.0',
   description:
     'Deploy, redeploy, read logs and manage variables of Railway projects through the official Railway MCP server and GraphQL API.',
   summary:

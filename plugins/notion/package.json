@@ -1,6 +1,6 @@
 {
   "name": "@vaubaan/plugin-notion",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "Notion plugin for Vaubaan Gateway — pages, databases and comments of the teamspaces a person joined, through Notion's MCP server",

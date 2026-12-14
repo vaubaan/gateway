@@ -22,7 +22,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildRoot, type GatewayRoot } from '../../../src/server/compose/root';
 import { KNOWN_CATALOG_VERSIONS } from '../../../src/server/plugins/catalog';
-import { WITH_NOTION_FIXTURE } from '../../support/plugins/catalog-fixture';
+import { WITH_NOTION_FIXTURE, NOTION_FIXTURE_SDK } from '../../support/plugins/catalog-fixture';
 import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
 import { loadInstanceConfig } from '../../../src/server/config';
 import { validEnv } from '../../support/config/testing';
@@ -61,6 +61,7 @@ describe('a catalog plugin installed at its first connection', () => {
   ): Promise<GatewayRoot> {
     await root?.close();
     root = await buildRoot({
+      sdkVersion: NOTION_FIXTURE_SDK,
       loadConfig: () =>
         loadInstanceConfig({
           env: validEnv({

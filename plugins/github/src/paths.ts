@@ -8,13 +8,9 @@
  * repository, so its ref is qualified by it (`acme/web:main`), and a call naming a branch
  * made since the last discovery is still checked: a label held now and later reaches it
  * when its pattern matches the name. GitHub has no environment word with an effect here;
- * its branch protection is suggested as a label, given by hand to the branches GitHub
- * protects today, never applied.
+ * its presets keep the default and release branches apart by name.
  */
 import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
-
-/** The key of a branch's metadata set by discovery when GitHub protects it. */
-export const PROTECTED_MARK = 'protected';
 
 /** The key of a branch's metadata set by discovery on the repository's default branch. */
 export const DEFAULT_BRANCH_MARK = 'default';
@@ -44,12 +40,6 @@ export const githubPaths: PathsDeclaration = {
         },
         { label: 'dev', operator: 'or', when: [{ field: 'name', glob: '*' }] },
       ],
-    },
-  ],
-  suggest: [
-    {
-      label: { name: 'protected', level: 'branch', marked: PROTECTED_MARK },
-      why: 'A label for the branches GitHub protects today, so a rule can keep them apart from the working ones.',
     },
   ],
 };

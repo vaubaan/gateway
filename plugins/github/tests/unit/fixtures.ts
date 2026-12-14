@@ -24,7 +24,7 @@ export const appRepo: Resource = {
   service: 'github',
   ref: 'acme/app:main',
   displayName: 'main',
-  metadata: { repository: 'acme/app', default: true, protected: true },
+  metadata: { repository: 'acme/app', default: true },
 };
 
 /** Branches of `acme/app` as discovery lists them, the default one named `main`. */
@@ -33,7 +33,7 @@ export function branchesOf(names: readonly string[]): Resource[] {
     service: 'github',
     ref: `acme/app:${name}`,
     displayName: name,
-    metadata: { repository: 'acme/app', default: name === 'main', protected: false },
+    metadata: { repository: 'acme/app', default: name === 'main' },
   }));
 }
 

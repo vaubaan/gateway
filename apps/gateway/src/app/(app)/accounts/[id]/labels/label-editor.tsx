@@ -15,7 +15,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-import type { PathLevel, PathSuggestion, ServiceWord, UserLabelLevel } from '@vaubaan/plugin-sdk';
+import type { PathLevel, ServiceWord, UserLabelLevel } from '@vaubaan/plugin-sdk';
 
 import {
   Button,
@@ -36,13 +36,11 @@ import {
   draftReady,
   EMPTY_DRAFT,
   itemName,
-  labelSuggestions,
   levelWordOf,
   qualifierDraftReadBack,
   qualifierLine,
   todayLine,
   writtenIdentifiers,
-  type LabelSuggestionView,
   type ItemView,
   type LabelDraft,
   type LabelLine,
@@ -84,7 +82,6 @@ export function LabelsPanel({
   labels,
   levels,
   userLevels,
-  suggestions,
 }: {
   /** `/api/accounts/<id>/labels`. */
   labelsUrl: string;
@@ -95,34 +92,14 @@ export function LabelsPanel({
   labels: readonly LabelLine[];
   levels: readonly PathLevel[];
   userLevels: readonly UserLabelLevel[];
-  /** What the plugin suggests: shown, never applied. */
-  suggestions: readonly PathSuggestion[];
 }) {
   const router = useRouter();
-  // `null`: closed; a draft: open, empty or filled from a suggestion given by hand.
+  // `null`: closed; a draft: open.
   const [editing, setEditing] = useState<LabelDraft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingDelete | null>(null);
-  const suggest = useAction();
   const fromService = labels.filter((label) => label.kind === 'service');
   const own = labels.filter((label) => label.kind === 'user');
-  const suggested = labelSuggestions(suggestions, labels, items);
-
-  // A suggestion by pattern, or by hand to the items discovery marks, is written as it
-  // reads; one given by hand to items the person ticks opens the editor.
-  async function take(suggestion: LabelSuggestionView) {
-    const { name, level, pattern, today } = suggestion;
-    if (pattern === null && today === null) {
-      setEditing({ ...EMPTY_DRAFT, name, how: 'hand' });
-      return;
-    }
-    const body =
-      pattern !== null
-        ? { name, level, pattern }
-        : { name, level, items: (today ?? []).map((item) => item.id) };
-    const answer = await suggest.run(labelsUrl, body);
-    if (answer.ok) router.refresh();
-  }
 
   // A label missions hold is deleted only once the owner saw which missions it leaves.
   async function remove(label: LabelLine, confirm = false) {
@@ -237,9 +214,9 @@ export function LabelsPanel({
             </div>
           </Callout>
         )}
-        {(error ?? suggest.error) && (
+        {error && (
           <p role="alert" className={styles.error}>
-            {error ?? suggest.error}
+            {error}
           </p>
         )}
         {editing ? (
@@ -262,32 +239,6 @@ export function LabelsPanel({
             </div>
           )
         )}
-        {suggested.map((suggestion) => (
-          <p
-            key={suggestion.name}
-            className={styles.suggestion}
-            data-testid={`label-suggestion-${suggestion.name}`}
-          >
-            <span className={styles.quiet}>{LABEL_WORDS.suggested}</span>
-            <LabelTag name={suggestion.name} />
-            <span className={styles.lineText}>
-              {suggestion.pattern
-                ? `${LABEL_WORDS.matching} ${suggestion.pattern} · ${suggestion.why}`
-                : suggestion.today
-                  ? `${suggestion.why} ${LABEL_WORDS.markedToday(suggestion.today.map(itemName))}`
-                  : suggestion.why}
-            </span>
-            <Button
-              type="button"
-              size="sm"
-              disabled={suggest.busy}
-              aria-label={`${LABEL_WORDS.add} ${suggestion.name}`}
-              onClick={() => void take(suggestion)}
-            >
-              {LABEL_WORDS.add}
-            </Button>
-          </p>
-        ))}
       </div>
       {userLevels.some((level) => level.qualifies === true) ? (
         <p className={styles.today} data-testid="labels-who">
@@ -321,7 +272,7 @@ function LabelEditor({
   levels: readonly PathLevel[];
   items: readonly ItemView[];
   userLevels: readonly UserLabelLevel[];
-  /** What the editor opens on: empty, or a suggestion's name given by hand. */
+  /** What the editor opens on. */
   initial: LabelDraft;
   onClose: () => void;
 }) {

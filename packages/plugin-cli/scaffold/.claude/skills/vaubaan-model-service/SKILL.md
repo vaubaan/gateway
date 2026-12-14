@@ -37,8 +37,8 @@ The plugin's id is fixed: `SERVICE_ID` in `src/identity.ts`. Do not change it.
      production / preview, read on the path as `env[prod]`, or given by the discovery);
    - `userLabels`: where a person labels items their own way, by pattern and/or by hand (the
      common case: the resource, by name and by hand);
-   - `ruleCanName`: the levels a "Never in the same mission" rule may name; `suggest`: shown, never
-     applied. `definePlugin` checks it against the data model.
+   - `ruleCanName`: the levels a "Never in the same mission" rule may name. `definePlugin` checks
+     it against the data model.
    - optional (SDK 3.6): `ruleFields`, what an owner's sorting rule may read beyond the name and
      identifier (Stripe's `mode`, from the label discovery gives); `presets`, common ways to sort
      the account (GitHub: `main` OR `release/*` → prod, the rest → dev); `singleResource` when the

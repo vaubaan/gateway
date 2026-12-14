@@ -390,7 +390,7 @@ describe('An agent lists the secret names (never a value) and the variables with
 });
 
 describe('Connecting a github-org account lists its secret names and variable names as the items a mission ticks', () => {
-  test('discovery : each in its store, named by its name ; a secret every repository reads is marked wide', async () => {
+  test('discovery : each in its store, named by its name, its visibility in its metadata', async () => {
     const fetch = mockFetch([
       {
         method: 'GET',
@@ -416,14 +416,14 @@ describe('Connecting a github-org account lists its secret names and variable na
         ref: 'secrets:DEPLOY_KEY',
         displayName: 'DEPLOY_KEY',
         level: 'secret',
-        metadata: { kind: 'secret', visibility: 'selected', wide: false },
+        metadata: { kind: 'secret', visibility: 'selected' },
       },
       {
         service: SERVICE_ID,
         ref: 'secrets:NPM_TOKEN',
         displayName: 'NPM_TOKEN',
         level: 'secret',
-        metadata: { kind: 'secret', visibility: 'all', wide: true },
+        metadata: { kind: 'secret', visibility: 'all' },
       },
       {
         service: SERVICE_ID,

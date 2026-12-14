@@ -24,7 +24,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildRoot, type GatewayRoot } from '../../../src/server/compose/root';
 import { loadInstanceConfig } from '../../../src/server/config';
 import { validEnv } from '../../support/config/testing';
-import { WITH_NOTION_FIXTURE } from '../../support/plugins/catalog-fixture';
+import { WITH_NOTION_FIXTURE, NOTION_FIXTURE_SDK } from '../../support/plugins/catalog-fixture';
 import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
 
 const NOTION = readFileSync(new URL('../../fixtures/sigstore/notion-v0.4.0.tgz', import.meta.url));
@@ -129,6 +129,7 @@ describe('installing a catalog version in one click', () => {
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), 'vbn-catalog-install-'));
     root = await buildRoot({
+      sdkVersion: NOTION_FIXTURE_SDK,
       loadConfig: () =>
         loadInstanceConfig({
           env: validEnv({

@@ -697,7 +697,7 @@ describe('discoverResources — the branches of the one repository, paged', () =
   const ctx = (fetch: Parameters<typeof accountCtx>[0]) =>
     accountCtx(fetch, { credential: repoCredential });
 
-  test('each branch is `owner/repo:branch`, named by its branch, marking the default and the protected ones', async () => {
+  test('each branch is `owner/repo:branch`, named by its branch, marking the default one', async () => {
     const fetch = mockFetch([
       { method: 'GET', url: repoUrl, body: repository },
       {
@@ -714,13 +714,13 @@ describe('discoverResources — the branches of the one repository, paged', () =
         service: 'github',
         ref: 'acme/app:main',
         displayName: 'main',
-        metadata: { repository: 'acme/app', default: true, protected: true },
+        metadata: { repository: 'acme/app', default: true },
       },
       {
         service: 'github',
         ref: 'acme/app:feature/x',
         displayName: 'feature/x',
-        metadata: { repository: 'acme/app', default: false, protected: false },
+        metadata: { repository: 'acme/app', default: false },
       },
     ]);
     expect(fetch.calls[1]!.headers.authorization).toBe(`Bearer ${PAT}`);

@@ -9,7 +9,7 @@
  * levels a person reads (each in the service's own word), the levels a mission ticks,
  * the words the service itself gives some items (`serviceLabels`), where a person
  * labels items their own way (`userLabels`), what a "Never in the same mission" rule may
- * name, and what the plugin suggests without applying. The host derives its screens
+ * name. The host derives its screens
  * and its rules from it; `definePlugin` checks it against the data model
  * (`paths-issues.ts`). It replaces `resourceNoun`, `envOf` and the data model's
  * `envScopable` of SDK 2.
@@ -110,35 +110,6 @@ export interface UserLabelLevel {
   readonly qualifies?: boolean;
 }
 
-/** A label the plugin suggests on a level of `userLabels`; shown, never applied. */
-export interface LabelSuggestion {
-  readonly label: {
-    readonly name: string;
-    readonly level: string;
-    /** The pattern it would match; absent: given by hand. */
-    readonly pattern?: string;
-    /**
-     * A key of `Resource.metadata` the plugin's discovery sets to `true` on the items the
-     * label would be given today (GitHub's `protected` branches): the host shows them with
-     * the suggestion, and gives the label by hand to them when the person adds it. Only on
-     * a label given by hand (no `pattern`). Since SDK 3.2.0.
-     */
-    readonly marked?: string;
-  };
-  /** Why, one sentence. */
-  readonly why: string;
-}
-
-/** A "Never in the same mission" rule the plugin suggests on labels it knows; shown, never applied. */
-export interface RuleSuggestion {
-  /** Two labels a mission never holds together: service labels or labels it suggests. */
-  readonly rule: { readonly apart: readonly [string, string] };
-  /** Why, one sentence. */
-  readonly why: string;
-}
-
-export type PathSuggestion = LabelSuggestion | RuleSuggestion;
-
 export interface PathsDeclaration {
   /** The levels a person reads, from the top of the paths down, each in the service's word. */
   readonly levels: readonly PathLevel[];
@@ -150,8 +121,6 @@ export interface PathsDeclaration {
   readonly userLabels: readonly UserLabelLevel[];
   /** The levels whose labels a "Never in the same mission" rule may name; empty: no rule. */
   readonly ruleCanName: readonly string[];
-  /** Labels and rules shown to the person as suggestions, never applied. */
-  readonly suggest?: readonly PathSuggestion[];
   /**
    * The name field of a rule's condition, in the service's word (`path`, `domain`).
    * Absent: `name`. Since SDK 3.6.0.

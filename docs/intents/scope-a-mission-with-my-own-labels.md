@@ -90,9 +90,8 @@ relieves: a-permission-that-silently-needs-a-label
 anchors: plugins/github/src/paths.ts, plugins/vercel/src/paths.ts, plugins/supabase/src/paths.ts, plugins/gmail/src/paths.ts, packages/plugin-sdk/src/mission-card.ts, packages/plugin-sdk/src/item-refs.ts, packages/policy-engine/src/qualifier-labels.ts, apps/gateway/src/app/(app)/activity/record/cells.tsx, apps/gateway/src/server/execution/mission-context.ts, apps/gateway/tests/integration/execution/correspondent-labels.test.ts, apps/gateway/tests/integration/store/github-branches-migration.test.ts
 acceptance:
 
-- A GitHub account is one repository and a mission is granted by branch; GitHub's branch protection is offered as a suggested label the user adds or ignores.
+- A GitHub account is one repository and a mission is granted by branch; its presets sort the default and release branches apart by name, written only when the user picks one.
 - Vercel's production, preview and development, and Supabase's preview on a preview branch, are service labels; the Supabase reference says that a project can hold preview branches, not that it runs one project per environment.
-- The Vercel plugin suggests "preview never with production" as a rule the user adds or ignores; nothing is added without them.
 - A plugin can add its own section to the mission card (the Git remote address) without restating the rights already picked.
 - The account page opens on the account's top level in the service's word ("team acme", "repository acme-org/web"), never only the service's name.
 - The Activity's "Where" shows the whole path of a call, level by level (repository › branch, team › project › environment), not only the item it named.
