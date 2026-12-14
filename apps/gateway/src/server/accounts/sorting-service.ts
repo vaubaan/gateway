@@ -312,6 +312,39 @@ export class AccountSortingService {
     );
   }
 
+  /**
+   * The missions a written edit reaches from their next call: those picking a label whose
+   * resources moved in or out, whose rights changed, or which was deleted (risk model §4.7: the
+   * audit holds before and after and the missions it reached).
+   */
+  private async missionsReached(
+    account: AccountRecord,
+    before: AccountSorting,
+    after: AccountSorting,
+    pickersBefore: ReadonlyMap<string, readonly MissionRef[]>,
+  ): Promise<MissionRef[]> {
+    const rulesOf = (s: AccountSorting) =>
+      s.rules.map((r) => ({ labelId: r.labelId, operator: r.operator, conditions: r.conditions }));
+    const moved = sortingPreview(rulesOf(before), rulesOf(after), await this.resourcesOf(account));
+    const rightsOf = (s: AccountSorting, labelId: string) =>
+      JSON.stringify(
+        s.rights
+          .filter((r) => r.labelId === labelId)
+          .map(({ labelId: _id, ...right }) => right)
+          .sort((a, b) => a.riskId.localeCompare(b.riskId)),
+      );
+    const keptIds = new Set(after.labels.map((l) => l.id));
+    const labels = new Set<string>(moved.touched);
+    for (const label of before.labels) {
+      if (!keptIds.has(label.id) || rightsOf(before, label.id) !== rightsOf(after, label.id)) {
+        labels.add(label.id);
+      }
+    }
+    const reached = new Map<string, MissionRef>();
+    for (const id of labels) for (const m of pickersBefore.get(id) ?? []) reached.set(m.id, m);
+    return [...reached.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
   /** The account's catalog as the rights editor reads it; empty when its plugin is not loaded. */
   private catalogOf(account: AccountRecord): SortingCatalogView {
     const plugin = this.deps.registry.get(account.service)?.plugin;
@@ -394,6 +427,8 @@ export class AccountSortingService {
     opened?: { readonly label: string; readonly level: TrustLevel },
   ): Promise<SortingResult<SortingView>> {
     const before = this.deps.store.accountSorting.sortingOf(account.id);
+    // Who picks each label now, read before the write (a deleted label's pickers go with it).
+    const pickersBefore = this.missionsByLabel(before.labels.map((l) => l.id));
     try {
       draftRules(before, draft, this.allowedFields(account));
     } catch (err) {
@@ -428,6 +463,7 @@ export class AccountSortingService {
     }
     const keptIds = new Set(after.labels.map((l) => l.id));
     const removed = before.labels.filter((l) => !keptIds.has(l.id));
+    const reached = await this.missionsReached(account, before, after, pickersBefore);
     await this.deps.audit.write({
       kind: 'admin',
       ts: toIso(this.deps.clock.now()),
@@ -438,6 +474,7 @@ export class AccountSortingService {
       after: {
         sorting: auditedSorting(after),
         ...(removed.length > 0 ? { labels_deleted: removed.map((l) => l.name) } : {}),
+        missions_reached: reached,
         ...(opened ? { opened } : {}),
       },
     });

@@ -221,6 +221,47 @@ describe('the sorting of an account over HTTP', () => {
     expect(sortingNow().rights).toHaveLength(2);
   });
 
+  it('audits the missions an edit reached: moved resources or changed rights of a label they pick', async () => {
+    const reached = async () => {
+      const entries = await rig.adminEntries('account-sorting-changed');
+      const after = entries[entries.length - 1]?.after as { missions_reached?: unknown };
+      return after.missions_reached;
+    };
+    const right = {
+      riskId: READ,
+      gate: 'auto',
+      quota: 9,
+      periodSeconds: 86_400,
+      rateLimit: 10,
+      rateWindowSeconds: 60,
+    };
+    const rightsNow = () =>
+      sortingNow().rights.map((r) => ({
+        label: r.labelId === ids.staging ? 'staging' : 'production',
+        riskId: r.riskId,
+        gate: r.gate,
+        quota: r.quota,
+        periodSeconds: r.periodSeconds,
+        rateLimit: r.rateLimit,
+        rateWindowSeconds: r.rateWindowSeconds,
+      }));
+    // Staging widened: scratch moves into the label the mission picks.
+    expect((await send('put', edit())).status).toBe(200);
+    expect(await reached()).toEqual([{ id: missionId, name: 'Staging reader' }]);
+
+    // Only production's rights change: no mission picks it.
+    const prodOnly = rightsNow().map((r) => (r.label === 'production' ? { ...r, ...right } : r));
+    expect((await send('put', edit({ rights: prodOnly }))).status).toBe(200);
+    expect(await reached()).toEqual([]);
+
+    // Staging's rights change, nothing moves: the mission picking it is reached.
+    const stagingToo = rightsNow().map((r) =>
+      r.label === 'staging' ? { ...r, quota: r.quota + 1 } : r,
+    );
+    expect((await send('put', edit({ rights: stagingToo }))).status).toBe(200);
+    expect(await reached()).toEqual([{ id: missionId, name: 'Staging reader' }]);
+  });
+
   it('refuses a save on a revision another owner saved over: "preview again", nothing written', async () => {
     const previewed = edit();
     // Another owner saves in between.

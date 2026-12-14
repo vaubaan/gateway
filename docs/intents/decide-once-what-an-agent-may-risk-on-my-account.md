@@ -77,8 +77,9 @@ acceptance:
 
 ## Say what an agent may do on each label
 
-status: proposed
+status: implemented
 requires: label, gate, quota
+anchors: apps/gateway/src/lib/labels/rights.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/label-rights.tsx, apps/gateway/src/server/accounts/sorting-service.ts, apps/gateway/src/server/execution/label-holdings.ts, apps/gateway/src/server/requests/approval.ts, apps/gateway/src/lib/labels/rights.test.ts, apps/gateway/tests/integration/accounts/sorting-route.test.ts, apps/gateway/tests/integration/accounts/sorting-open.test.ts, apps/gateway/tests/integration/execution/correspondent-labels.test.ts, apps/gateway/tests/e2e/token-accounts.spec.ts
 relieves: interrupted-all-the-time-or-not-when-it-mattered
 delivers: stopped-at-the-right-place
 acceptance:

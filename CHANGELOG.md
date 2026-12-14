@@ -27,7 +27,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   preview runs freely while production still asks. The platform management mission's form says
   in one line when the Vaubaan account's "account" label allows nothing yet, and opens it at
   Careful on the owner's click; a label that already has rights is never opened from there.
-  Saved and audited with the rules.
+  Saved and audited with the rules; each edit's audit entry names the missions it reached
+  (those picking a label whose resources moved, whose rights changed, or which went).
 - **An account's rules, edited in place.** The account's "Rules and labels" page opens on its
   ordered rules: the count of resources in no label, each rule read back as a sentence with
   what it catches, a rule earlier ones shadow flagged, each resource with the rule that caught
