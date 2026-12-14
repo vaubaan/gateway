@@ -38,7 +38,9 @@ acceptance:
 - A freshly connected account shows every resource in "no label" and allows no call until a label exists.
 - Creating a resource, the lists that span several labels and, on GitHub, the repository-wide tools (pull requests, issues, CI, releases) are in the built-in "account" label, closed until an owner opens it.
 - The tools the plugin's catalog marks as touching no data of the account (Miro's format guide, the list of regions, "who am I") are in the built-in "open" label, which every mission holding a label of the account holds; a calendar's free/busy, or any tool revealing account data, is never in it, and "account" stays closed.
-- On a service whose grant has two levels (Brevo, Resend, GitHub organisation), the rule editor offers the `niveau` field, so `niveau` = list AND `newsletter-*` catches lists only, and one label may hold domains and lists.
+- A tool in "open" only reads: a plugin that marks a tool which writes is refused when it is built, and a call on a marked tool is decided on "open" alone, never on "account".
+- On a service whose grant has two levels (Brevo, Resend, GitHub organisation), the rule editor offers the `level` field, read from the level discovery gives each resource: `level` = list AND `newsletter-*` catches lists only, on the page and at the call, and one label may hold domains and lists.
+- A typed field (Supabase `type`, Stripe `mode`) is read where the plugin declares it, and a resource whose value is missing there takes the plugin's stated default, never another field's value.
 
 ## Start from a preset the plugin offers
 
@@ -76,6 +78,7 @@ acceptance:
 - The warning reminds the agent it may propose a rule change that includes the name (`foo` → staging, or a widened pattern); it is optional, and a validator sees it read as a sentence with the resources it would move before accepting, editing or refusing.
 - The creating action stays subject to the rights and quota of the label it falls under ("account" when it names no resource): a creation that label refuses or that its quota has exhausted is refused, confirmed or not.
 - No sandbox or welcome label exists; a resource whose name the service picks is placed by the rules once created.
+- The name and level come from the plugin's own reading of the creating call, the same reading that gives the call's resources, never a second one; a call whose name the plugin cannot read is a call whose name the service picks (built after the release, supervisor 2026-12-14).
 
 ## Say what an agent may do on each label
 
@@ -191,6 +194,8 @@ acceptance:
 - After the migration, each label carries the most permissive gate and the highest quota the missions holding it had, every existing rule takes auto, and GitHub's repository-wide tools are open in "account".
 - The owners of each account see a report listing what was left open: actions running freely that cannot be repaired or are costly to undo, open "account" labels, rules on auto, the fallback accepted; each line links to where it is tightened.
 - Each gateway is moved by hand, as often as needed, before the engine reads the labels: a dry run prints that report for the gateway and writes nothing; a run copies the store first and writes only when every call that passes today still passes, at least as freely.
+- A catch-all label the migration named "unlabelled" that holds rights shows, on the rules page, a suggested name made from what it holds: its single resource's name (`telemetry`), else the account's name (`vaubaan-app`), else `all-` and the resources' word (`all-branches`).
+- Nothing is renamed until an owner saves the suggestion, as any rename: the label keeps its rights and the missions that pick it; opening the page writes nothing, and a label with no rights or another name gets no suggestion.
 
 ## See the rights model drawn on one GitHub account
 

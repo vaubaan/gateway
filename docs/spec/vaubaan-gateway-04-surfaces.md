@@ -315,7 +315,8 @@ the (i) itself never leaves the page.
   opened, "open" listing the tools any mission holding a label may call; who has access, and its **validators** (all owners, or the ones named); its resources at
   each level in the service's words, with a Label column and the rule that caught each; the items no longer found at the service are listed after the
   live ones, with no reason the service gave them before; a rule is edited in place and a label renamed in
-  place, both keeping the missions that pick the label (§4.7 of the risk model); a change to a rule or a label says
+  place (a catch-all label the migration named "unlabelled" that holds rights shows a suggested
+  name, made from what it holds, applied only when an owner saves), both keeping the missions that pick the label (§4.7 of the risk model); a change to a rule or a label says
   first which resources move and which missions it reaches; every mission that
   carries it, whoever created it — name, creator, state and who holds it, only this account's part,
   nothing of the mission's other accounts; removing an access or disconnecting says how many

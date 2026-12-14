@@ -312,6 +312,7 @@ acceptance:
 - The rule editor offers the `environnement` field beside the name, and `environnement` = `production` catches the production environment of every project.
 - The plugin's preset writes `environnement` = `production` → prod, then `*` → dev; its labels start closed.
 - With prod on "demander d'abord" and dev on auto, a deploy to staging passes and a deploy to production in the same project waits for a validator.
+- An account connected when Railway granted projects lists its environments at its next discovery, in "no label", until an owner writes rules on them; the old project resources leave, with nothing kept for them.
 
 ### Sort my Outlook calendars into labels
 
@@ -323,6 +324,7 @@ acceptance:
 - An Outlook account's resources are its mailbox and its calendars; each calendar is listed at connect and caught by the rules like a Google calendar.
 - A rule `Équipe*` → team on auto and the rest closed lets the agent create an event in "Équipe produit" and refuses one in "Perso".
 - Reading free/busy across calendars stays in "account", never in "open".
+- An account connected before calendars were resources lists them at its next discovery, in "no label", until an owner's rules catch them; its mailbox stays where it was.
 
 ## Let my agent work on my TikTok
 

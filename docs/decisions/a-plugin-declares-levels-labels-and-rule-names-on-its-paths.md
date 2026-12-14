@@ -243,3 +243,33 @@ Its `suggest` becomes
 and writing rules and closed labels, never rights; checked against the data model when the plugin
 is built, like the rest of the declaration. On GitHub, labels sort
 branches and repository-wide calls go to the built-in "account" label.
+
+## Amendment 2026-12-14 (accepted): SDK 4.0 reads what the plugins declare, `suggest` goes
+
+The gateway now reads the declarations of 2026-12-13, all in one SDK major (4.0), so the catalog
+is rebuilt once (supervisor, 2026-12-14):
+
+- **A resource names its level.** A discovered resource carries the entity it was listed as
+  (`Resource.level`, one of `paths.levels`), required from every plugin whose grant holds two
+  levels. The gateway stores it with the resource, and the built-in `level` rule field reads it,
+  never the service label; `metadata.kind` stays the plugin's own business. Rejected: the ref's
+  shape (a private convention the SDK cannot check); a service label per level (a qualifier,
+  not a placement).
+- **A typed field is read from its declared source** (`RuleFieldSource`: the service label at a
+  level, or a metadata key); no field falls back to the service label.
+- **"Open" holds reads only.** A tool in `noAccountDataTools` classifies, on the plugin's own
+  examples, to read slices only; `definePlugin` refuses a build marking a tool that writes.
+  Whether a read reveals account data stays the catalog reviewer's call.
+- **`suggest` is removed** from `PathsDeclaration` and from every plugin, with no tolerated old
+  key; presets replaced it (amendment 2026-12-13). `ruleCanName` stays until the correspondent
+  labels' old model goes.
+- **One major.** By its SDK range a 3.x gateway refuses 4.0 builds and a 4.0 gateway 3.x builds;
+  the catalog publishes the 4.0 builds the day the gateway release reading them ships, and
+  reinstall-at-start (amendment 2026-12-08) restores a refused build from the catalog.
+- **A creating call's name (built after the release).** When a plugin classifies a creating call,
+  its outcome also gives the name and level the created resource will have
+  (`ClassifyOutcome.creates`; `null` when the service picks the name), read from the same
+  arguments as the call's slices, so the gateway places it by the rules before the call is sent
+  (intent "Create a resource where the rules place it"). Rejected: a separate export reading the
+  arguments again (two readings of one call can disagree, which the risk model forbids); placing
+  the resource only once created (the warning would come after the act).

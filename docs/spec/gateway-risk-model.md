@@ -352,10 +352,12 @@ What an owner ticks on a label, in the connector's words
 - **"Open"**, built in beside "account", is held by every mission that holds a
   label of the account. It contains the tools the plugin's catalog marks as touching no data of
   the account: the service's documentation, its list of regions, "who am I". A tool revealing any
-  account data, a calendar's free/busy included, is never marked; "account" stays closed.
+  account data, a calendar's free/busy included, is never marked; "account" stays closed. A
+  marked tool only reads: a plugin that marks a tool which writes is refused when it is built.
 - **Two-level grants.** Where the grant holds two levels (a sending domain and a contact list, a
-  secret and a variable), the plugin declares a `niveau` rule field; a rule tests it beside the
-  name, and one label may hold resources of both levels.
+  secret and a variable), discovery gives each resource its level and a rule may test the
+  built-in `level` field beside the name; one label may hold resources of both levels. A typed
+  field is always read where the plugin declares it, never guessed.
 - **Single-resource accounts.** A plugin may declare that an account holds a single resource (a
   mailbox, the person's own account on the gateway): its tools never name it, and a call naming
   no resource goes to that resource's label; "account" is not shown for such an account.
