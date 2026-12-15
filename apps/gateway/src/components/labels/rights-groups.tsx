@@ -85,7 +85,7 @@ export function RightsGroups({
   return (
     <div className={styles.groups} data-testid="rights-groups" data-mode={mode}>
       {editing && (
-        <div className={cn(styles.head, styles.gridEdit)} aria-hidden="true">
+        <div className={styles.head} aria-hidden="true">
           <span />
           <span>{RIGHTS_WORDS.whatItCanDo}</span>
           <span className="max-[721px]:hidden">{RIGHTS_WORDS.preset}</span>
@@ -103,7 +103,7 @@ export function RightsGroups({
             data-testid={`rights-group-${group.id}`}
             data-level={group.level ?? 'off'}
           >
-            <div className={cn(styles.row, editing ? styles.gridEdit : styles.gridRead)}>
+            <div className={editing ? styles.rowEdit : styles.rowRead}>
               {editing && (
                 <Checkbox
                   id={id}
@@ -196,7 +196,7 @@ export function RightsGroups({
                         data-risk={line.riskId}
                         data-gate={line.gate ?? OUT}
                       >
-                        <td>{line.name}</td>
+                        <td className={styles.permission}>{line.name}</td>
                         <td>
                           {editing ? (
                             <GateSelect line={line} edit={edit} />

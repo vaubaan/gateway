@@ -100,7 +100,7 @@ function lines(html: string, mode: 'read' | 'edit'): string[][] {
   return [
     ...html.matchAll(/<tr data-testid="right-line"[^>]*data-risk="([^"]+)"[^>]*>([\s\S]*?)<\/tr>/g),
   ].map((m) => {
-    const cells = [...(m[2] ?? '').matchAll(/<td>([\s\S]*?)<\/td>/g)].map((c) => c[1] ?? '');
+    const cells = [...(m[2] ?? '').matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => c[1] ?? '');
     const behaviour =
       mode === 'edit'
         ? (/<option value="([^"]+)" selected/.exec(cells[1] ?? '')?.[1] ?? '')

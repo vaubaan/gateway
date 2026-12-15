@@ -6,13 +6,15 @@
  */
 const styles = {
   groups: 'vb-rights-groups flex flex-col',
-  head: 'vb-rights-head grid items-center gap-3 border-b border-b-border bg-muted [padding:6px_16px] text-caption text-muted-foreground',
-  // Edit: tick, what, preset. Read: what alone.
-  gridEdit:
-    'vb-rights-gridEdit [grid-template-columns:28px_minmax(0,_1fr)_minmax(0,_22rem)] max-[721px]:[grid-template-columns:28px_minmax(0,_1fr)]',
-  gridRead: 'vb-rights-gridRead [grid-template-columns:minmax(0,_1fr)]',
+  // The head is drawn in edit mode only: the edit columns.
+  head: 'vb-rights-head grid [grid-template-columns:28px_minmax(0,_1fr)_minmax(0,_22rem)] max-[721px]:[grid-template-columns:28px_minmax(0,_1fr)] items-center gap-3 border-b border-b-border bg-muted [padding:6px_16px] text-caption text-muted-foreground',
   group: 'vb-rights-group border-b border-b-border last:border-b-0',
-  row: 'vb-rights-row grid items-center gap-3 [padding:10px_16px]',
+  // Edit: tick, what, preset. Read: what alone.
+  rowEdit:
+    'vb-rights-rowEdit grid [grid-template-columns:28px_minmax(0,_1fr)_minmax(0,_22rem)] max-[721px]:[grid-template-columns:28px_minmax(0,_1fr)] items-center gap-3 [padding:10px_16px]',
+  rowRead:
+    'vb-rights-rowRead grid grid-cols-[minmax(0,1fr)] items-center gap-3 [padding:10px_16px]',
+  permission: 'vb-rights-permission [overflow-wrap:anywhere]',
   off: 'vb-rights-off',
   toggle:
     'vb-rights-toggle min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left text-body text-foreground [font:inherit] [.vb-rights-off_&]:opacity-45',
@@ -38,7 +40,7 @@ const styles = {
   lines: 'vb-rights-lines [padding:0_16px_12px_56px] max-[721px]:[padding:0_16px_12px]',
   linesRead: 'vb-rights-linesRead [padding:0_16px_12px_34px] max-[721px]:[padding:0_16px_12px]',
   table:
-    'vb-rights-table w-full overflow-hidden rounded-md border border-border [border-collapse:separate] [border-spacing:0] text-small [&_th]:[padding:6px_12px] [&_th]:bg-muted [&_th]:text-left [&_th]:text-caption [&_th]:font-normal [&_th]:text-muted-foreground [&_td]:[padding:6px_12px] [&_td]:border-t [&_td]:border-t-border [&_td]:align-middle [&_td:first-child]:[overflow-wrap:anywhere]',
+    'vb-rights-table w-full overflow-hidden rounded-md border border-border [border-collapse:separate] [border-spacing:0] text-small [&_th]:[padding:6px_12px] [&_th]:bg-muted [&_th]:text-left [&_th]:text-caption [&_th]:font-normal [&_th]:text-muted-foreground [&_td]:[padding:6px_12px] [&_td]:border-t [&_td]:border-t-border [&_td]:align-middle',
   colBehaviour: 'vb-rights-colBehaviour w-36',
   colLimit: 'vb-rights-colLimit w-40',
   gate: 'vb-rights-gate inline-flex rounded-md border [padding:2px_8px] text-caption',
