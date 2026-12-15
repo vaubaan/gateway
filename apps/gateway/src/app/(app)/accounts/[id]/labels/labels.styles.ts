@@ -1,6 +1,7 @@
 /**
- * The classes of the labels page and the connect flow's two steps (`label-editor.tsx`,
- * `rule-editor.tsx`, `page.tsx`). Each entry starts with a marker class (`vb-…`, no style
+ * The classes of the labels page and the connect flow's end (`sorting-editor.tsx`,
+ * `label-rights.tsx`, `page.tsx`) and of the account page's correspondents
+ * (`correspondents-section.tsx`). Each entry starts with a marker class (`vb-…`, no style
  * of its own).
  */
 const styles: Readonly<Record<string, string>> = {
@@ -14,11 +15,9 @@ const styles: Readonly<Record<string, string>> = {
   quiet: 'vb-labels-quiet m-0 text-small text-muted-foreground',
   strong: 'vb-labels-strong font-semibold',
   error: 'vb-labels-error m-0 text-small text-refused-fg',
-  today: 'vb-labels-today m-0 break-words text-small text-muted-foreground',
   editor: 'vb-labels-editor flex flex-col gap-3 rounded-md border border-border p-4 max-w-[640px]',
   editorTitle: 'vb-labels-editorTitle m-0 text-body font-semibold',
   choices: 'vb-labels-choices flex flex-col gap-1.5',
-  ticks: 'vb-labels-ticks flex flex-col gap-1.5',
   readBack: 'vb-labels-readBack m-0 break-words text-small',
   ruleLine: 'vb-labels-ruleLine flex flex-wrap items-center gap-2',
   actions: 'vb-labels-actions flex flex-wrap items-center gap-2',

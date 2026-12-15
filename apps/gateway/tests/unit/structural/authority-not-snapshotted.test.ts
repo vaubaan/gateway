@@ -281,8 +281,8 @@ describe('authority is recomputed, never snapshotted', () => {
         'reads the period anchor only; the status it decides on is the context’s, derived by the door',
       'budget/retention.ts':
         'reads the period anchor and length only, to know which period is the current one',
-      'accounts/account-labels.ts':
-        'reads the names of the missions a label or a rule touches and the stored `revoked` only, to leave out a mission that never calls again; an orphaned or expired one is still listed: the owner sees every mission the change touches',
+      'accounts/correspondents.ts':
+        'reads the names and lines of the missions on the account and the stored `revoked` only, to keep the name of a correspondent label a mission names; an orphaned or expired one still keeps it: the owner sees every mission the change touches',
       'accounts/discovery.ts':
         'reads the creator and the accounts of a mission only, to authorize "check now" (`checkForMission`); never the status: a discovery of an account is the owner’s act whatever the mission’s state',
     };

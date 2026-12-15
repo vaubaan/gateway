@@ -1,6 +1,5 @@
 /**
- * An account's items no longer found cleaned, and the holdings they leave empty moved to
- * its unlabelled items, now and later (ADR
+ * An account's items no longer found cleaned (ADR
  * a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-10;
  * intent scope-a-mission-with-my-own-labels, "Reach every unlabelled item, now and
  * later"). For an account whose granted level sits under its one top, with that top known

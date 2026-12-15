@@ -56,6 +56,7 @@ const SUBJECTS: Readonly<Record<NotificationKind, string>> = {
   'request-opened': 'Something waits for you',
   // Never mailed (`reachesEveryChannel`); named for a total map.
   'request-answered': 'A request was answered',
+  'placement-asked': 'Something waits for you',
   'account-needs-reconnecting': 'Something stopped without you',
   'mission-orphaned': 'Something stopped without you',
   'mission-account-lost': 'Something stopped without you',

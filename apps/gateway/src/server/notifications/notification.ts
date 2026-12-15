@@ -19,6 +19,7 @@ import type { RequestKind } from '@vaubaan/shared';
 export const NOTIFICATION_KINDS = [
   'request-opened',
   'request-answered',
+  'placement-asked',
   'account-needs-reconnecting',
   'mission-orphaned',
   'mission-account-lost',
@@ -67,6 +68,14 @@ export type NotificationBody = { readonly path: string } & (
        */
       readonly byAnotherValidator: boolean;
       readonly mission: string;
+    }
+  | {
+      /**
+       * A rule's "ask a validator" held a new resource of the account out of its label
+       * (`resource_holds`); never the resource's name: the account's rules page says it.
+       */
+      readonly kind: 'placement-asked';
+      readonly account: string;
     }
   | { readonly kind: 'account-needs-reconnecting'; readonly account: string }
   | { readonly kind: 'mission-orphaned'; readonly mission: string }
@@ -137,6 +146,8 @@ function bodyOf(notification: Notification): string {
       const tool = notification.tool === null ? '' : ` to ${line(notification.tool)}`;
       return `${line(notification.mission)} ${REQUEST_WORDS[notification.request]}${tool}. Open it to answer.`;
     }
+    case 'placement-asked':
+      return `${line(notification.account)}: a rule asks whether a new resource goes into its label. Open it to answer.`;
     case 'account-needs-reconnecting':
       return `${line(notification.account)} stopped serving: the service refused its credential. Reconnect it.`;
     case 'mission-orphaned':

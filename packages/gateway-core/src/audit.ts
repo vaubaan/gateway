@@ -152,11 +152,6 @@ export type AdminAct =
   | 'account-sorting-changed'
   /** A validator put a held resource in its label, or said no (risk model §4.7). */
   | 'resource-placement-answered'
-  /** The owner wrote or deleted a "Never in the same mission" rule of the account
-   *  (spec §0 Rule). Object: the account; `before` / `after` carry `rule` (`labels`),
-   *  `null` on the side where it did not exist; `after.breaks` lists the missions the
-   *  new rule breaks, which the owner was shown and confirmed. */
-  | 'account-rule-changed'
   /** The owner changed the account's settings (ADR
    *  account-settings-live-outside-the-key). Object: the account; `before` /
    *  `after` carry `settings`, the whole record (never a secret). */

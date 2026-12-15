@@ -75,11 +75,13 @@ import type { ValidationStatus } from '@/server/telemetry';
 
 import { RemoveAccess, TransferOwnership } from './account-actions';
 import { ITEM_PARAMS, ItemsSection, nounCount } from './account-items';
+import type { CorrespondentsView } from '@/server/accounts/correspondents';
 import type { SortingView } from '@/server/accounts/sorting-service';
 import { MissionsSection, type HeldWords } from './account-missions';
 import { AccountTitle } from './account-title';
 import { AccountNotRunning } from './not-served';
 import { AccountSettingsSection, RenameForm } from './account-edit-forms';
+import { CorrespondentsSection } from './correspondents-section';
 import { ValidatorsSection, type ValidatorsChoice } from './validators-section';
 import styles from '../accounts.styles';
 import { MS_PER_DAY } from '@vaubaan/shared/time';
@@ -125,6 +127,8 @@ export interface AccountData {
   readonly stale: boolean;
   /** Who answers its requests (spec §3.6), among its owners by name. */
   readonly validators: ValidatorsChoice;
+  /** Its correspondent labels (Gmail's); `null` when its plugin declares none. */
+  readonly correspondents: CorrespondentsView | null;
 }
 
 /** The account's owners by name, and who of them answers its requests (the page is an owner's). */
@@ -148,14 +152,16 @@ export async function loadAccount(
   accountId: string,
 ): Promise<AccountData> {
   const detail = await root.accounts.service.get(actor, accountId);
-  const [context, holders, missions, validation, sorting, validators] = await Promise.all([
-    root.shares.service.contextFor(actor, accountId),
-    root.shares.service.holders(actor, accountId),
-    root.missions.service.onAccount(actor.user, accountId),
-    root.telemetry.stats.statusFor(detail.account.service),
-    root.accounts.sorting.view(actor, accountId).then((r) => (r.ok ? r.value : null)),
-    validatorsChoice(root, accountId),
-  ]);
+  const [context, holders, missions, validation, sorting, validators, correspondents] =
+    await Promise.all([
+      root.shares.service.contextFor(actor, accountId),
+      root.shares.service.holders(actor, accountId),
+      root.missions.service.onAccount(actor.user, accountId),
+      root.telemetry.stats.statusFor(detail.account.service),
+      root.accounts.sorting.view(actor, accountId).then((r) => (r.ok ? r.value : null)),
+      validatorsChoice(root, accountId),
+      root.accounts.service.correspondents.view(actor, accountId),
+    ]);
   const selfRefs = new Set(
     root.config.selfResources
       .filter((self) => self.service === detail.account.service)
@@ -182,6 +188,7 @@ export async function loadAccount(
     })),
     stale: root.accounts.refresher.staleAmong([detail.account]).length > 0,
     validators,
+    correspondents,
   };
 }
 
@@ -638,6 +645,14 @@ export function AccountView({
       </Section>
 
       {!revoked && <ValidatorsSection action={`${base}/validators`} choice={data.validators} />}
+
+      {!revoked && data.correspondents && (
+        <CorrespondentsSection
+          url={`/api/accounts/${encodeURIComponent(account.id)}/correspondents`}
+          service={detail.service_label}
+          view={data.correspondents}
+        />
+      )}
 
       {!revoked && detail.settings.length > 0 && (
         <AccountSettingsSection action={`${base}/settings`} settings={detail.settings} />

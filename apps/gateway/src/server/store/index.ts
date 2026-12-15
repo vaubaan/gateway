@@ -291,7 +291,6 @@ export { TOKEN_NOT_ISSUABLE_REASONS, TokenNotIssuableError } from './errors.ts';
 export type { LabelRefusal, TokenNotIssuableReason } from './errors.ts';
 export type {
   DeclaredServiceLabel,
-  LabelHolder,
   LabelsRepo,
   UserLabelChange,
   UserLabelInput,

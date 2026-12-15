@@ -20,8 +20,9 @@
  *   where a branch is, the preview names the move, and the agent's next call follows;
  * - a catch-all label the migration named "unlabelled" offers a name made from what it holds;
  *   opening the page writes nothing, the owner saves it, and the mission keeps its pick;
- * - on a Gmail mailbox, the correspondent labels (which qualify permissions, still the old
- *   model's until Lot 8) are offered under the rules, and one is saved there.
+ * - on a Gmail mailbox, the correspondent labels (which qualify permissions, never a rule) are
+ *   saved in the account page's Correspondents section; one a mission's permission line names
+ *   keeps its name, its pattern still changes.
  *
  * The edges (a stale revision, a foreign label id, a picked label deleted, who is an owner) are
  * `tests/integration/accounts/sorting-route.test.ts`.
@@ -346,7 +347,7 @@ test('the catch-all "unlabelled" shows a name made from what it holds; saved, th
   );
 });
 
-test('a mailbox keeps its correspondent labels under the rules, and saves one there', async ({
+test('a mailbox’s correspondent labels are saved on its account page; one a mission names keeps its name', async ({
   page,
   context,
   request,
@@ -357,22 +358,48 @@ test('a mailbox keeps its correspondent labels under the rules, and saves one th
   });
   expect(seeded.ok()).toBe(true);
   const { account_id: accountId } = (await seeded.json()) as { account_id: string };
-  await signIn(page, request, `/accounts/${accountId}/labels`);
+  // Where a new connection lands: the rules, and a line naming the Correspondents section.
+  await signIn(page, request, `/accounts/${accountId}/labels?connect=labels`);
+  const atConnect = page.getByTestId('connect-correspondents');
+  await expect(atConnect).toContainText(
+    'Your labels for the correspondents are no rule: name them on the account page, under',
+  );
+  await atConnect.getByRole('link', { name: 'Correspondents' }).click();
+  await expect(page).toHaveURL(new RegExp(`/accounts/${accountId}#correspondents$`));
 
-  await expect(page.getByTestId('sorting-editor')).toBeVisible();
-  const correspondents = page.getByTestId('qualifier-labels');
-  await expect(correspondents).toContainText('Your labels for the correspondents.');
-  await correspondents.getByRole('button', { name: '+ New label' }).click();
-  const editor = correspondents.getByTestId('label-editor');
-  await editor.getByLabel(/^Name/).fill('partners');
-  await editor.getByRole('radio', { name: 'To every correspondent matching a pattern' }).check();
-  await editor.getByLabel(/^Pattern/).fill('*@vendor.com');
-  await editor.getByRole('button', { name: 'Save the label' }).click();
-  await expect(correspondents.getByTestId('label-partners')).toBeVisible();
+  const section = page.getByTestId('account-correspondents');
+  await expect(section).toBeInViewport();
+  await expect(section).toContainText('Your labels for the correspondents.');
+  await section.getByRole('button', { name: '+ New label' }).click();
+  const form = section.getByTestId('correspondent-form');
+  await form.getByLabel(/^Name/).fill('partners');
+  await form.getByLabel(/^Patterns/).fill('*@vendor.com');
+  await form.getByRole('button', { name: 'Save the label' }).click();
+  await expect(section.getByTestId('correspondent-partners')).toContainText('*@vendor.com');
 
   // Saved: still there once the page is read again.
   await page.reload();
-  await expect(page.getByTestId('qualifier-labels').getByTestId('label-partners')).toContainText(
-    '*@vendor.com',
+  const partners = page.getByTestId('account-correspondents').getByTestId('correspondent-partners');
+  await expect(partners).toContainText('*@vendor.com');
+
+  // A mission's permission line names it: the label keeps its name, and its pattern may change.
+  const mission = await request.post(controlUrl('/gmail-mission'), {
+    data: { account_id: accountId, label: 'partners', name: 'Hedwige’s mail' },
+  });
+  expect(mission.ok()).toBe(true);
+  await page.reload();
+  await expect(partners).toContainText('named by Hedwige’s mail');
+  await partners.getByRole('button', { name: 'Edit partners' }).click();
+  const editing = page.getByTestId('correspondent-form');
+  await editing.getByLabel(/^Name/).fill('vendors');
+  await editing.getByRole('button', { name: 'Save the label' }).click();
+  await expect(page.getByTestId('account-correspondents').getByRole('alert')).toContainText(
+    'to rename the label would rewrite what that mission may do',
   );
+  await editing.getByLabel(/^Name/).fill('partners');
+  await editing.getByLabel(/^Patterns/).fill('*@vendor.com, *@vendor.fr');
+  await editing.getByRole('button', { name: 'Save the label' }).click();
+  await expect(partners).toContainText('*@vendor.com, *@vendor.fr');
+  await page.reload();
+  await expect(partners).toContainText('named by Hedwige’s mail');
 });

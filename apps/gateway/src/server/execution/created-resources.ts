@@ -39,6 +39,7 @@ import { usableResourcesOf } from '../accounts/input';
 import type { Logger } from '../logging';
 import type { Store } from '../store';
 import { toIso, type Clock } from '../store/clock';
+import type { NotificationEvents } from '../notifications/events';
 
 /** `after.cause` of a `mission-resources-added` entry written by this step. */
 export const CREATED_BY_THE_MISSION = 'created-by-the-mission';
@@ -48,6 +49,8 @@ export interface CreatedResourcesDeps {
   readonly store: Pick<Store, 'accounts' | 'missionLogs' | 'accountSorting' | 'resourceHolds'>;
   readonly audit: AuditWriter;
   readonly selfResources: readonly Pick<SelfResource, 'service' | 'ref'>[];
+  /** Who hears that a rule's "ask a validator" held a resource the call created. */
+  readonly notifications?: Pick<NotificationEvents, 'placementAsked'>;
   readonly logger: Logger;
   readonly clock: Clock;
 }
@@ -95,7 +98,13 @@ export class CreatedResources {
           serviceLabel == null ? item : { ...item, serviceLabel },
         ),
         // Created where the rules place it: a rule's `never` or `approval` holds it out.
-        holdsAtFirstSight(this.deps.store, account, plugin.paths ?? null, this.deps.selfResources),
+        holdsAtFirstSight(
+          this.deps.store,
+          account,
+          plugin.paths ?? null,
+          this.deps.selfResources,
+          this.deps.notifications,
+        ),
       );
       const refs = rows.map((r) => r.ref);
       await this.deps.audit.write({

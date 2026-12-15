@@ -137,10 +137,6 @@ export class AccountReads {
     return {
       ...(await this.view(account)),
       resources: await this.deps.store.accounts.listResources(account.id),
-      label_choices: this.deps.store.labels
-        .labelsOf(account.id)
-        .filter((label) => label.kind === 'user')
-        .map((label) => label.name),
     };
   }
 

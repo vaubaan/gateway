@@ -36,6 +36,12 @@ export interface NotificationEvents {
    * from `open`, once; the generic addresses of the other validators hear who answered it.
    */
   requestAnswered(event: RequestAnsweredEvent): void;
+  /**
+   * A rule's "ask a validator" held a resource at its first sight (`resource_holds`, state
+   * `asked`): the validators of its account hear of it, as of a request. Called once the
+   * transaction that wrote the hold ended; a hold no longer asked by then tells nobody.
+   */
+  placementAsked(event: { readonly accountId: string; readonly resourceId: string }): void;
   /** An account turned `expired`: its credential was rejected and could not be refreshed. */
   accountNeedsReconnecting(accountId: string): void;
   /**
@@ -65,6 +71,7 @@ const ignore = (): void => undefined;
 export const NO_NOTIFICATIONS: NotificationEvents = {
   requestOpened: ignore,
   requestAnswered: ignore,
+  placementAsked: ignore,
   accountNeedsReconnecting: ignore,
   missionOrphaned: ignore,
   missionAccountLost: ignore,

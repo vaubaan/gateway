@@ -30,7 +30,7 @@ discovery writes one resource per mode (`acct_…/test`, `acct_…/live`).
   every risk is label-scoped on `[test, live]` and the engine qualifies from that label, so the
   classifier refuses a resource whose label is absent or differs, and a live call is never judged
   as `stripe[test].…`. Both layers are pinned in `policy.test.ts`; the owner cannot give or take a
-  service label (`label-read-only`). The owner's own labels sit on modes too and qualify nothing.
+  service label.
 - The fallback is label-scoped too, so a mission on the test mode never accepts a live write.
 - **Only declared arguments**: the classifier and the executor refuse any key the tool does not
   declare (`undeclaredStripeArgument`, the SDK's `undeclaredArgumentDenial`); declaring a property

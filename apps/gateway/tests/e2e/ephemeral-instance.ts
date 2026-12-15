@@ -31,9 +31,9 @@
  *     (`DEVELOPER_TRUST_LEVELS`), for a user of their own, and its token), `validators-scenario` (an owner's account shared with a co-owner and a mission on it, for the validators spec), `label-request-scenario` (the same cast, the account sorted into two labels and the validators narrowed to the co-owner, for the label request spec), `account-request-scenario` (the same cast, a mission on one of the owner's two GitHub accounts, the other shared with the co-owner, for the account request spec), `share-scenario` (an owner with a
  *     GitHub account of their own, a beneficiary and the operator, for
  *     the share spec), `labels-scenario` (the labels spec's owner and her GitHub
- *     account), `gmail-account` (a Gmail mailbox of hers, for the correspondent labels), `github-account` (a GitHub account of Ada's on the mocked repository,
- *     no label yet), `account-labels` (what an owner sets on an account's labels until
- *     the account screen edits rights, Lot 6), `permission-scenario` (an account of Ada's
+ *     account), `gmail-account` (a Gmail mailbox of hers, for the correspondent labels), `gmail-mission` (a mission of hers whose permission names one of them), `github-account` (a GitHub account of Ada's on the mocked repository,
+ *     no label yet), `account-labels` (an account's labels and their rights, set below
+ *     the screens, for the specs that start from a sorted account), `permission-scenario` (an account of Ada's
  *     and a small mission on it, for the permission-request spec), `upstream` (what the mocked service
  *     received), `seed-day` — a fixture written below the door: a
  *     day of calls recorded through `root.budget` and the audit writer, with
@@ -956,7 +956,7 @@ async function main(): Promise<void> {
       }
       if (url.pathname === `${CONTROL_PREFIX}/gmail-account` && req.method === 'POST') {
         // A Gmail mailbox of the labels spec's owner: its correspondents qualify permissions,
-        // labelled with the old editor under the rules until Lot 8 (`qualifierLabelsOf`).
+        // labelled in the account page's Correspondents section (`correspondents-section.tsx`).
         const { name } = JSON.parse(await readBody(req)) as { name: string };
         const owner = await root.store.users.upsertFromIdp({
           issuer: IDP_ISSUER,
@@ -971,6 +971,36 @@ async function main(): Promise<void> {
           resources: [],
         });
         sendJson(res, 200, { account_id: account.account.id });
+        return;
+      }
+      if (url.pathname === `${CONTROL_PREFIX}/gmail-mission` && req.method === 'POST') {
+        // A mission of the labels spec's owner on her mailbox whose permission line names a
+        // correspondent label (`gmail[<label>].send-to`).
+        const body = JSON.parse(await readBody(req)) as {
+          account_id: string;
+          label: string;
+          name: string;
+        };
+        const owner = await root.store.users.upsertFromIdp({
+          issuer: IDP_ISSUER,
+          subject: E2E_LABELS_USER.sub,
+          email: E2E_LABELS_USER.email,
+          displayName: E2E_LABELS_USER.name,
+        });
+        const issued = await root.missions.service.issue(owner, {
+          name: body.name,
+          accounts: [
+            heldBy(root.store, body.account_id, 'all', {
+              [`gmail[${body.label}].send-to`]: 'auto',
+            }),
+          ],
+          expires_at: null,
+        });
+        if (!issued.ok) {
+          sendJson(res, 400, { error: JSON.stringify(issued) });
+          return;
+        }
+        sendJson(res, 200, { mission_id: issued.mission.id });
         return;
       }
       if (url.pathname === `${CONTROL_PREFIX}/partial-loss-scenario` && req.method === 'POST') {

@@ -351,7 +351,6 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
       ): ResourceResolution => {
         const unavailable = toolUnavailableOn(plugin, account, call.tool);
         if (unavailable) return { ok: false, refusal: unavailable };
-        if (account.rule_broken !== undefined) return { ok: false, reason: account.rule_broken };
         return { ok: true, target: { account, resource } };
       };
 
@@ -359,7 +358,6 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
       const on = async (account: MissionAccount): Promise<ResourceResolution> => {
         const unavailable = toolUnavailableOn(plugin, account, call.tool);
         if (unavailable) return { ok: false, refusal: unavailable };
-        if (account.rule_broken !== undefined) return { ok: false, reason: account.rule_broken };
         const pool = await poolOf(account, ctx);
         const reading = read(plugin, call, account, pool, pool, ctx);
         if (reading.kind === 'unchecked') return { ok: false, reason: reading.reason };

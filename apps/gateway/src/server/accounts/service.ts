@@ -19,9 +19,9 @@ import type { Resource } from '@vaubaan/plugin-sdk';
 import { toIso } from '../store/clock';
 import type { AccountRecord, AccountResourceRecord, GroupRecord } from '../store/types';
 import { AccountReads } from './account-reads';
-import { AccountLabels } from './account-labels';
 import { AccountSettings } from './account-settings';
 import { AccountConnect } from './connect';
+import { AccountCorrespondents } from './correspondents';
 import { AccountDiscovery } from './discovery';
 import { ConnectError } from './errors';
 import { AccountOwnership } from './ownership';
@@ -102,17 +102,17 @@ export class AccountService {
   /** Revoke, transfer, reassign (`ownership.ts`). */
   readonly #ownership: AccountOwnership;
   /**
-   * The labels and rules of an account, as its owner writes them (`account-labels.ts`):
-   * a public property rather than methods forwarded one by one.
+   * The correspondent labels of an account (`correspondents.ts`, Gmail's): a public property
+   * rather than methods forwarded one by one.
    */
-  readonly labels: AccountLabels;
+  readonly correspondents: AccountCorrespondents;
 
   constructor(private readonly deps: AccountServiceDeps) {
     this.#discovery = new AccountDiscovery(deps, this);
     this.#connect = new AccountConnect(deps, this, this.#discovery);
     this.#reads = new AccountReads(deps, this);
     this.#ownership = new AccountOwnership(deps, this);
-    this.labels = new AccountLabels(deps, {
+    this.correspondents = new AccountCorrespondents(deps, {
       requireOwner: (actor, id) => this.requireOwner(actor, id),
       nowIso: () => this.nowIso(),
     });

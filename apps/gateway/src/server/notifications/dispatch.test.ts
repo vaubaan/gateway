@@ -52,6 +52,10 @@ function setup() {
     ['ra', { id: 'ra', kind: 'account', accountId: null, decidedByUserId: null }],
     ['rn', { id: 'rn', kind: 'account', accountId: null, decidedByUserId: null }],
   ]);
+  const holds = new Map<string, { state: string }>([
+    ['h1', { state: 'asked' }],
+    ['h2', { state: 'refused' }],
+  ]);
   const runner = createBackgroundRunner(logger);
   const events = createNotificationDispatch({
     notifier: {
@@ -67,6 +71,8 @@ function setup() {
     users: { getById: async (id) => users.get(id) ?? null },
     groups: { listMembers: async () => [user('bob'), user('cyd'), user('gone', 'removed')] },
     requests: { getById: async (id) => (requests.get(id) as RequestRecord | undefined) ?? null },
+    // A rule's "ask a validator" held h1 (asked) and h2 (already refused); h0 was never held.
+    holds: { get: (id) => holds.get(id) ?? null },
     // The team account's validators: every member of its group. Ada created the missions.
     validatorsOf: async (account) => (account.id === 'c2' ? ['bob', 'cyd', 'gone'] : ['ada']),
     accountsAsked: async (request) =>
@@ -159,6 +165,24 @@ describe('notification dispatch', () => {
       request: 'claim',
       state: 'expired',
     });
+    expect(await recipients()).toEqual([]);
+  });
+
+  it('tells every active validator of the account that a rule asks about a new resource, naming no resource; nobody once the hold is no longer asked', async () => {
+    const { events, sent, recipients } = setup();
+    events.placementAsked({ accountId: 'c2', resourceId: 'h1' });
+    expect(sent).toEqual([]); // nothing in the caller's turn
+    expect(await recipients()).toEqual(['bob', 'cyd']);
+    expect(sent[0]?.notification).toEqual({
+      kind: 'placement-asked',
+      instance: 'Acme',
+      account: 'team account',
+      path: '/accounts/c2/labels',
+    });
+    sent.length = 0;
+    events.placementAsked({ accountId: 'c2', resourceId: 'h2' });
+    events.placementAsked({ accountId: 'c2', resourceId: 'h0' });
+    events.placementAsked({ accountId: 'no-such-account', resourceId: 'h1' });
     expect(await recipients()).toEqual([]);
   });
 

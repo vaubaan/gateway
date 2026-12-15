@@ -1,18 +1,9 @@
 /**
- * Labels, rules and what a mission holds, as pure functions (spec §0 Label, Rule; risk
- * model §4.7; ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths; intent
- * scope-a-mission-with-my-own-labels).
- *
- * One statement of each rule, read by the store (a mission saved whatever the client),
- * the execution door (each call), the issuance preview and the screens:
- *
- *   - which labels an item carries now: the ones given to it by hand or by the plugin's
- *     discovery, and every user label whose pattern its identifier or name matches;
- *   - which labels a mission holds on an account: the labels it holds "now and later",
- *     and the labels its named items carry now (a label read on the call's path is
- *     held only as a label: a named item reaches every one of them);
- *   - which rules that breaks, and the sentence that says so, the picker's own
- *     ("you cannot mix preview and production").
+ * The labels of an account's items, as pure functions (spec §0 Label, Service label; risk
+ * model §4.7; ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths): which labels
+ * an item carries now (given by hand or by the plugin's discovery, and every user label whose
+ * pattern its identifier or name matches), the service label a discovery gave it, and the
+ * grammar of a label's name and pattern (Gmail's correspondent labels, `correspondents.ts`).
  *
  * Browser-safe, no IO.
  */
@@ -54,12 +45,6 @@ export interface LabelDefinition {
   readonly identifiers?: readonly string[];
 }
 
-/** "Never in the same mission": the labels (names) a mission never holds two of. */
-export interface RuleDefinition {
-  readonly id: string;
-  readonly labels: readonly string[];
-}
-
 /** An item of an account, as a label sees it. */
 export interface LabelledItem {
   readonly id: string;
@@ -78,17 +63,6 @@ export const LABEL_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
  * named so, and every place that carries a held label's name carries it unchanged.
  */
 export const UNLABELLED = '*unlabelled';
-
-/**
- * Whether an item carries one of the owner's labels (`kind: 'user'`) of the account:
- * service labels aside, the test of a holding of the unlabelled items. Pure.
- */
-export function carriesUserLabel(
-  itemLabels: readonly string[],
-  accountLabels: readonly { readonly name: string; readonly kind: string }[],
-): boolean {
-  return itemLabels.some((name) => accountLabels.some((l) => l.name === name && l.kind === 'user'));
-}
 
 /** Whether a holding's label is the unlabelled items (`UNLABELLED`). */
 export function isUnlabelled(label: string | null | undefined): boolean {
@@ -165,139 +139,4 @@ export function serviceLabelOfItem(
       label.kind === 'service' && label.readFrom === 'discovery' && label.itemIds.includes(item.id),
   );
   return given?.name ?? null;
-}
-
-/** How a person reads a label: the service's word, else its name. */
-export function labelWord(label: Pick<LabelDefinition, 'name' | 'word'>): string {
-  return label.word ?? label.name;
-}
-
-/** "a", "a and b", "a, b and c". */
-function joined(words: readonly string[]): string {
-  if (words.length <= 1) return words.join('');
-  return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1] ?? ''}`;
-}
-
-/**
- * The sentence of a rule, the picker's and the server's: "you cannot mix preview and
- * production". `names` are the labels it keeps apart, read with the service's word.
- */
-export function ruleSentence(
-  names: readonly string[],
-  labels: readonly Pick<LabelDefinition, 'name' | 'word'>[],
-): string {
-  const words = names.map((name) => {
-    const label = labels.find((l) => l.name === name);
-    return label ? labelWord(label) : name;
-  });
-  return `you cannot mix ${joined(words)}`;
-}
-
-/** What a mission holds on one account, for the rules. */
-export interface HeldOnAccount {
-  /** The labels it holds now and later, by name. */
-  readonly labels: readonly string[];
-  /** The items it names one by one, as the account knows them now. */
-  readonly items: readonly LabelledItem[];
-}
-
-/**
- * The labels a mission holds on an account: the ones it holds now and later, and every
- * label its named items carry now. Pure.
- */
-export function heldLabels(held: HeldOnAccount, labels: readonly LabelDefinition[]): Set<string> {
-  const names = new Set(held.labels);
-  for (const item of held.items) for (const name of labelsOfItem(item, labels)) names.add(name);
-  return names;
-}
-
-/** A rule a mission breaks: the labels of it the mission holds, and the sentence. */
-export interface BrokenRule {
-  readonly ruleId: string;
-  readonly held: readonly string[];
-  readonly sentence: string;
-}
-
-/**
- * The rules of the account the holdings break: every rule two labels of which the
- * mission holds (`heldLabels`). Empty when none. Pure.
- */
-export function brokenRules(
-  held: HeldOnAccount,
-  labels: readonly LabelDefinition[],
-  rules: readonly RuleDefinition[],
-): BrokenRule[] {
-  const names = heldLabels(held, labels);
-  return rules.flatMap((rule) => {
-    const together = rule.labels.filter((name) => names.has(name));
-    return together.length >= 2
-      ? [{ ruleId: rule.id, held: together, sentence: ruleSentence(together, labels) }]
-      : [];
-  });
-}
-
-/** The refusal of a save that breaks a rule: the picker's sentence, then what to do. */
-export function ruleRefusal(accountName: string, broken: BrokenRule): string {
-  const sentence = broken.sentence.charAt(0).toUpperCase() + broken.sentence.slice(1);
-  return `${sentence} in the same mission on "${accountName}": a rule of the account keeps them apart. Keep one of them, or change the rule.`;
-}
-
-/** The refusal of a call made while the mission breaks a rule (an item relabelled since). */
-export function ruleCallRefusal(accountName: string, broken: BrokenRule): string {
-  const sentence = broken.sentence.charAt(0).toUpperCase() + broken.sentence.slice(1);
-  return `${sentence}: this mission now holds on "${accountName}" what a rule of the account keeps apart (an item was labelled since it was saved). Every call on that account is refused until its creator changes the mission or the account's owner the labels.`;
-}
-
-/** "stable never with dev": a rule read back in one line, each label in the service's word. */
-export function ruleNever(
-  names: readonly string[],
-  labels: readonly Pick<LabelDefinition, 'name' | 'word'>[],
-): string {
-  const words = names.map((name) => {
-    const label = labels.find((l) => l.name === name);
-    return label ? labelWord(label) : name;
-  });
-  const [first = '', ...others] = words;
-  return `${first} never with ${others.join(' or ')}`;
-}
-
-/**
- * How a user label is given, read back: "main, release-*" (its pattern), "by hand", or
- * both. A service label is the service's: `null`.
- */
-export function givenAs(
-  label: Pick<LabelDefinition, 'kind' | 'pattern' | 'itemIds' | 'identifiers'>,
-): string | null {
-  if (label.kind === 'service') return null;
-  const ways = [
-    ...(label.pattern ? [label.pattern.glob] : []),
-    ...(label.itemIds.length > 0 || (label.identifiers ?? []).length > 0 || label.pattern === null
-      ? ['by hand']
-      : []),
-  ];
-  return ways.join(', ');
-}
-
-/**
- * The one short line above an account's items that reads its patterns and rules back:
- * "stable = main, release-* · dev = by hand · stable never with dev", "no rule" when
- * there is none. The service's labels are not read back here: they are the service's.
- * Pure.
- */
-export function labelsReadBack(
-  labels: readonly Pick<
-    LabelDefinition,
-    'name' | 'word' | 'kind' | 'pattern' | 'itemIds' | 'identifiers'
-  >[],
-  rules: readonly Pick<RuleDefinition, 'labels'>[],
-): string {
-  const own = labels.flatMap((label) => {
-    const how = givenAs(label);
-    return how === null ? [] : [`${label.name} = ${how}`];
-  });
-  const kept = rules.map((rule) => ruleNever(rule.labels, labels));
-  return [
-    ...(own.length > 0 ? own : ['no label of yours']),
-    ...(kept.length > 0 ? kept : ['no rule']),
-  ].join(' · ');
 }

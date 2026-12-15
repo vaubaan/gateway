@@ -33,6 +33,7 @@ import { accountTopOf, cleanName } from './input';
 import { grantedNames } from './token-permissions';
 import { isHostAccount } from './host-account';
 import { holdsAtFirstSight } from './resource-holds';
+import { ensureServiceLabels } from './service-labels';
 import type { FirstSight } from '../store/repositories/accounts';
 import type { AccountService, AccountServiceDeps } from './service';
 
@@ -106,10 +107,7 @@ export function isTransportFailure(err: unknown): boolean {
 export const DISCOVERY_TIMEOUT_MS = 30_000;
 
 /** What the discovery reads of the account service: ownership and the clock. */
-export type AccountDiscoveryHost = Pick<
-  AccountService,
-  'requireOwner' | 'isOwner' | 'nowIso' | 'labels'
->;
+export type AccountDiscoveryHost = Pick<AccountService, 'requireOwner' | 'isOwner' | 'nowIso'>;
 
 export class AccountDiscovery {
   constructor(
@@ -430,6 +428,7 @@ export class AccountDiscovery {
       account,
       plugin.paths ?? null,
       this.deps.selfResources,
+      this.deps.notifications,
     );
   }
 
@@ -460,7 +459,7 @@ export class AccountDiscovery {
       });
     }
     // The service labels first: the discovery gives some of them to the items it returns.
-    await this.host.labels.ensureServiceLabels(account);
+    await ensureServiceLabels(this.deps, account);
     await this.deps.store.accounts.syncDiscoveredResources(
       account.id,
       withDiscoveryLabels(usable, plugin),

@@ -35,9 +35,10 @@ holding it had; the account's labels and patterns become its ordered rules, each
 for future resources, the old "Never in the same mission" rules being dropped; resources no rule
 reaches go to "no label"; GitHub's repository-wide calls are opened in "account";
 every mission keeps its accounts and the labels it held, and loses its named items, trust levels
-and gates. Then each account's owners find a **report of what was left open**: actions running
-freely that cannot be repaired or are costly to undo, open "account" labels, rules on `auto`, the
-fallback accepted, each line linked to where it is tightened.
+and gates. Then the operator who runs the move reads its **report of what was left open**, per account and
+per mission: actions running freely that cannot be repaired or are costly to undo, open "account"
+labels, rules on `auto`, rights a merge raised, the fallback accepted; tightening any of it is an
+owner's edit on the account's rules page.
 
 ### 7.2 Connect an account
 

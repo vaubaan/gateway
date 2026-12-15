@@ -3,11 +3,9 @@
  * owners (spec §4.2, the account screen; risk model §4.7; intent "Sort what my account holds
  * into labels"). Anyone else reads "not found". "An owner" is `AccountValidators.isOwner`:
  * the owner, a member of the owning group, or a co-owner through an active share.
- *
- * Where the plugin's user labels qualify permissions (Gmail's correspondents, `qualifies`),
- * those labels are still written with the old editor (`label-editor.tsx` over
- * `/api/accounts/<id>/labels`), under the rules: a mission's permission lines name them and
- * the classifier reads them at each call. They move into the label model with Lot 8.
+
+ * Gmail's correspondent labels are not here: they are never granted nor a rule, and have
+ * their own section on the account page (`correspondents-section.tsx`).
  *
  * `?connect=labels` is where a new connection lands (`connectLabelsPath`): the same editor,
  * ending on "Connect". Every write goes to `/api/accounts/<id>/sorting`, which checks it again.
@@ -23,11 +21,9 @@ import {
   takeNotice,
   type PageSearchParams,
 } from '@/lib/accounts/session';
-import { LABEL_WORDS, PAGES, ROUTES, SORTING_WORDS } from '@/lib/vocabulary';
+import { CORRESPONDENT_WORDS, LABEL_WORDS, PAGES, ROUTES, SORTING_WORDS } from '@/lib/vocabulary';
 import { accountPath, CONNECT_STEP_PARAM } from '@/server/accounts';
-import { qualifierLabelsOf } from '@/server/accounts/qualifier-labels';
 
-import { LabelsPanel } from './label-editor';
 import { SortingEditor } from './sorting-editor';
 import styles from './labels.styles';
 
@@ -46,36 +42,19 @@ export default async function AccountLabelsPage({
   const { id } = await params;
   const sorting = await root.accounts.sorting.view(actor, id);
   if (!sorting.ok) notFound();
+  // Gmail's correspondent labels are no rule: the connection names where they are set.
+  const correspondents = await root.accounts.service.correspondents.view(actor, id);
   const { account } = sorting.value;
   const query = await searchParams;
   const notice = await takeNotice(root, principal.sessionId, query);
   const connecting = firstParam(query[CONNECT_STEP_PARAM]) !== null;
   const own = accountPath(id);
-  const qualifiers = await qualifierLabelsOf(root.accounts.service.labels, actor, id);
   const editor = (
-    <>
-      <SortingEditor
-        view={sorting.value}
-        sortingUrl={`/api/accounts/${encodeURIComponent(id)}/sorting`}
-        noun={account.resource_noun}
-      />
-      {qualifiers && (
-        <section data-testid="qualifier-labels">
-          <p className={styles.quiet}>
-            {LABEL_WORDS.qualifierLede(qualifiers.word.other, account.service_label)}
-          </p>
-          <LabelsPanel
-            labelsUrl={`/api/accounts/${encodeURIComponent(id)}/labels`}
-            serviceName={account.service_label}
-            noun={qualifiers.word}
-            items={[]}
-            labels={qualifiers.view.labels.filter((l) => qualifiers.levels.has(l.level))}
-            levels={qualifiers.view.levels}
-            userLevels={qualifiers.view.user_label_levels.filter((l) => l.qualifies === true)}
-          />
-        </section>
-      )}
-    </>
+    <SortingEditor
+      view={sorting.value}
+      sortingUrl={`/api/accounts/${encodeURIComponent(id)}/sorting`}
+      noun={account.resource_noun}
+    />
   );
   const mark = <ServiceMark name={account.service_label} icon={account.service_icon} size="lg" />;
 
@@ -97,6 +76,14 @@ export default async function AccountLabelsPage({
           {editor}
           <div className={styles.foot}>
             <span className={styles.footNote}>{LABEL_WORDS.later}</span>
+            {correspondents ? (
+              <span className={styles.footNote} data-testid="connect-correspondents">
+                {CORRESPONDENT_WORDS.atConnect(correspondents.word.other)}{' '}
+                <a href={`${own}#${CORRESPONDENT_WORDS.anchor}`}>
+                  {CORRESPONDENT_WORDS.title(correspondents.word.other)}
+                </a>
+              </span>
+            ) : null}
             <ButtonLink href={own} variant="primary">
               {LABEL_WORDS.connect}
             </ButtonLink>

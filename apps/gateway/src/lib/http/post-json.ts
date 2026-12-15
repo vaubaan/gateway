@@ -40,13 +40,22 @@ export async function putJson(
   return sendJson('PUT', url, payload, send);
 }
 
+/** PATCHes `payload` as JSON; never throws. */
+export async function patchJson(
+  url: string,
+  payload: unknown,
+  send: typeof fetch = fetch,
+): Promise<PostAnswer> {
+  return sendJson('PATCH', url, payload, send);
+}
+
 /** DELETEs `url`; never throws. */
 export async function deleteJson(url: string, send: typeof fetch = fetch): Promise<PostAnswer> {
   return sendJson('DELETE', url, undefined, send);
 }
 
 async function sendJson(
-  method: 'POST' | 'PUT' | 'DELETE',
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   url: string,
   payload: unknown,
   send: typeof fetch,

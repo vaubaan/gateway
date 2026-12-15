@@ -11,6 +11,15 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Added
 
+- **A mission key can expire.** Replacing one's own key, adding a machine key or replacing one
+  takes an optional expiry (none by default; a first key and the creator's rotation take none);
+  from that instant the key is refused at the MCP door and the git door with a sentence naming
+  when it expired, and the mission page lists each key's expiry. Every key made before keeps no
+  expiry and is never refused for it.
+- **The rules page suggests a name for the catch-all label "unlabelled".** When the migration's
+  catch-all holds rights, the rules page offers a name made from what it holds (its single
+  resource, else the account, else `all-<resources>`); only an owner's save renames it.
+
 - **Stripe 0.9.0: coupons limited to products, a date or a number of uses** (intent
   give-my-agent-my-product-services, "Create a coupon limited to products, a date or a number of
   uses"). `stripe__create_coupon` takes `applies_to` (`{ products: [prod_…] }`), `redeem_by` and
@@ -33,10 +42,27 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 - **"No label" opens the rule that catches it; a resource is put in a label by hand.** The rules
   page's "no label" count carries a button that opens a new rule, and each resource a "Put in…"
   that writes a rule for that name alone on top of the list; the preview shows the move.
-- **A rule places the resources it matches later in its label at once, and says so.** The choices
-  "never" and "ask a validator" were offered but never applied: an owner picking "never" saw new
-  branches land in the label with its rights. The rules page offers neither, a draft carrying one
-  is refused, and a rule that stored one reads back "auto (… is not applied yet)".
+- **A rule decides what becomes of a resource it matches later: auto, never, or ask a validator.**
+  The choice is read once, when the resource first appears (a discovery or a mission's creating
+  call). "Never" keeps it in "no label"; "ask a validator" keeps it there and asks the account's
+  validators "Put X in Y?" in the Requests badge, "Waiting for you" and Now, answered on the rules
+  page and audited with the validator. A call on a held resource is refused with a sentence that
+  names the rule and says whether a validator was asked. Putting the resource in a label by hand
+  releases it. Rules moved from the old model all stay "auto".
+- **A pull request into a branch needs that branch's label too.** Opening a pull request from
+  `feat/x` into `main` is decided on both branches' labels, and a refusal names the one the
+  mission lacks (SDK `PathLevel.alsoNamedBy`). The labels migration keeps every mission that
+  opened pull requests into a base doing so, and lists each widening in its report.
+- **Gmail's correspondent labels have their own section on the account page.** They were edited
+  under the rules; they are never granted nor a rule, so they move to a "Correspondents" section
+  of the account page, which the page a Gmail account opens on once connected names with a link. The old
+  label editor and `/api/accounts/<id>/labels` are gone (`/api/accounts/<id>/correspondents`
+  replaces them for Gmail).
+- **The labels migration's report names every right it raised.** A mission whose label now grants
+  an action more freely than the mission had it (automatic instead of asked, a higher quota)
+  reads one line per raise, to tighten by hand. A service label read at discovery becomes a rule
+  on the field the gateway reads (Supabase `type`, Stripe `mode`), or else lists its resources by
+  identifier, so a migrated mission's earlier calls keep passing.
 - **SDK 4.0: plugin suggestions are gone, and a gateway loads only 4.x plugins.** `paths.suggest`
   is removed (a plugin's starting rules are its presets); `definePlugin` refuses it, and the
   labels page no longer has suggestion rows. A 4.0 gateway refuses every plugin built on SDK 3.x

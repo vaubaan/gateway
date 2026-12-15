@@ -14,6 +14,7 @@ import { resourceNounOf } from '../../lib/services/resource-noun';
 import { catchingRule, placesByHand } from '../../lib/labels/sorting';
 import { isSelfResource, type SelfResource } from '../config';
 import type { Store } from '../store';
+import { NO_NOTIFICATIONS, type NotificationEvents } from '../notifications/events';
 import type { FirstSight } from '../store/repositories/accounts';
 import type { AccountSorting } from '../store/repositories/account-sorting';
 import type { HoldInput } from '../store/repositories/resource-holds';
@@ -92,6 +93,7 @@ export function holdsAtFirstSight(
   account: { readonly id: string; readonly service: string },
   paths: PathsDeclaration | null,
   selfResources: readonly Pick<SelfResource, 'service' | 'ref'>[],
+  notifications: Pick<NotificationEvents, 'placementAsked'> = NO_NOTIFICATIONS,
 ): FirstSight {
   let sorting: AccountSorting | null = null;
   const isSelf = (r: AccountResourceRecord) =>
@@ -99,6 +101,14 @@ export function holdsAtFirstSight(
   return (resource) => {
     sorting ??= store.accountSorting.sortingOf(account.id);
     const hold = holdAtFirstSight(paths, sorting, resource, isSelf);
-    if (hold) store.resourceHolds.write(hold);
+    if (!hold) return;
+    store.resourceHolds.write(hold);
+    // The validators hear of it once the transaction ended (it is synchronous): the
+    // dispatch reads the hold again, so a rolled-back first sight tells nobody.
+    if (hold.state === 'asked') {
+      queueMicrotask(() =>
+        notifications.placementAsked({ accountId: account.id, resourceId: resource.id }),
+      );
+    }
   };
 }

@@ -14,9 +14,10 @@ labels it reaches, as a long-lived role, and no mission is trusted more than the
 
 ## Sort what my account holds into labels
 
-status: proposed
+status: implemented
 requires: account, resource, label, rule
 relieves: a-mission-on-production-i-know-nothing-about
+anchors: apps/gateway/src/server/accounts/label-placement.ts, apps/gateway/src/server/accounts/sorting-service.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-editor.tsx, apps/gateway/src/server/execution/label-holdings.ts, packages/plugin-sdk/src/item-refs.ts, plugins/github/src/paths.ts, apps/gateway/tests/integration/accounts/sorting-route.test.ts, apps/gateway/tests/integration/execution/pull-request-both-branches.test.ts, apps/gateway/tests/integration/execution/closed-label.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 acceptance:
 
 - The account page opens on the ordered rule list, before labels and rights; the order is shown and a rule is moved by dragging it.
@@ -200,7 +201,7 @@ anchors: apps/gateway/src/server/migrate-labels/plan.ts, apps/gateway/src/server
 acceptance:
 
 - After the migration, each label carries the most permissive gate and the highest quota the missions holding it had, every existing rule takes auto, and GitHub's repository-wide tools are open in "account".
-- The owners of each account see a report listing what was left open: actions running freely that cannot be repaired or are costly to undo, open "account" labels, rules on auto, the fallback accepted; each line links to where it is tightened.
+- The operator who runs the move reads, in the command's report, what was left open per account and per mission: actions running freely that cannot be repaired or are costly to undo, open "account" labels, rules on auto, rights a merge raised, the fallback accepted; tightening any of it is an owner's edit on the account's rules page.
 - Each gateway is moved by hand, as often as needed, before the engine reads the labels: a dry run prints that report for the gateway and writes nothing; a run copies the store first and writes only when every call that passes today still passes, at least as freely.
 - A catch-all label the migration named "unlabelled" that holds rights shows, on the rules page, a suggested name made from what it holds: its single resource's name (`telemetry`), else the account's name (`vaubaan-app`), else `all-` and the resources' word (`all-branches`).
 - Nothing is renamed until an owner saves the suggestion, as any rename: the label keeps its rights and the missions that pick it; opening the page writes nothing, and a label with no rights or another name gets no suggestion.

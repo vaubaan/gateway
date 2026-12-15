@@ -28,7 +28,6 @@ import type { MissionPolicyEntry } from '@vaubaan/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { serializeSecret, type Actor } from '../../../src/server/accounts';
-import { qualifierLabelsOf } from '../../../src/server/accounts/qualifier-labels';
 import type { MissionDraft } from '../../../src/server/missions';
 import type { AccountRecord } from '../../../src/server/store/types';
 import {
@@ -211,20 +210,14 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
     await root.store.accounts.syncDiscoveredResources(post.id, [
       { ref: 'me@myorg.com', displayName: 'me@myorg.com' },
     ]);
-    const labels = root.accounts.service.labels;
-    await labels.createLabel(owner, post.id, {
-      name: 'internal',
-      level: LEVEL,
-      pattern: '*@myorg.com',
+    const labels = root.accounts.service.correspondents;
+    await labels.create(owner, post.id, { name: 'internal', pattern: '*@myorg.com' });
+    await labels.create(owner, post.id, {
+      name: 'partners',
+      pattern: '*@vendor.com, *@vendor.fr',
+      identifiers: ['CEO@partner.example'],
     });
-    partners = (
-      await labels.createLabel(owner, post.id, {
-        name: 'partners',
-        level: LEVEL,
-        pattern: '*@vendor.com, *@vendor.fr',
-        identifiers: ['CEO@partner.example'],
-      })
-    ).id;
+    partners = root.store.labels.labelIdOf(post.id, 'partners') ?? '';
   });
   afterEach(() => instance.close());
 
@@ -243,22 +236,26 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
   const send = (issued: IssuedMission, ...to: string[]) =>
     instance.call(issued, 'post__send', { to });
 
-  it("the account's rules page still offers its correspondent labels, and only on such an account", async () => {
-    const labels = instance.root.accounts.service.labels;
-    const shown = await qualifierLabelsOf(labels, owner, post.id);
+  it('the account page offers its correspondent labels, and only on such an account', async () => {
+    const labels = instance.root.accounts.service.correspondents;
+    const shown = await labels.view(owner, post.id);
     expect(shown?.word.other).toBe('correspondents');
-    expect(shown?.view.labels.filter((l) => shown.levels.has(l.level)).map((l) => l.name)).toEqual(
-      expect.arrayContaining(['internal', 'partners']),
-    );
-    // The Depot declares no level that qualifies: nothing under its rules.
-    expect(await qualifierLabelsOf(labels, owner, instance.account.id)).toBeNull();
-    // Someone who may not read the account's labels sees none.
+    expect(shown?.labels.map((l) => l.name)).toEqual(['internal', 'partners']);
+    expect(shown?.labels.find((l) => l.name === 'partners')).toMatchObject({
+      pattern: '*@vendor.com, *@vendor.fr',
+      identifiers: ['ceo@partner.example'],
+    });
+    // The Depot declares no level that qualifies: no section.
+    expect(await labels.view(owner, instance.account.id)).toBeNull();
+    // Someone who may not read the account reads "not found".
     const stranger = await instance.root.store.users.upsertFromIdp({
       issuer: 'http://idp.test',
       subject: 'idp|stranger',
       email: 'stranger@example.com',
     });
-    expect(await qualifierLabelsOf(labels, { user: stranger, groups: [] }, post.id)).toBeNull();
+    await expect(labels.view({ user: stranger, groups: [] }, post.id)).rejects.toMatchObject({
+      code: 'not-found',
+    });
   });
 
   it('a co-owner through a share sees the correspondent labels and saves one there, as on the account page', async () => {
@@ -274,16 +271,11 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
     const coOwner = { user: bob, groups: [] };
     // The same predicate as the account page: a co-owner opens both.
     await expect(root.accounts.service.get(coOwner, post.id)).resolves.toBeTruthy();
-    const shown = await qualifierLabelsOf(root.accounts.service.labels, coOwner, post.id);
-    expect(shown?.view.labels.map((l) => l.name)).toEqual(
-      expect.arrayContaining(['internal', 'partners']),
-    );
-    const saved = await root.accounts.service.labels.createLabel(coOwner, post.id, {
-      name: 'press',
-      level: LEVEL,
-      pattern: '*@press.example',
-    });
-    expect(saved.name).toBe('press');
+    const labels = root.accounts.service.correspondents;
+    const shown = await labels.view(coOwner, post.id);
+    expect(shown?.labels.map((l) => l.name)).toEqual(['internal', 'partners']);
+    await labels.create(coOwner, post.id, { name: 'press', pattern: '*@press.example' });
+    expect((await labels.view(coOwner, post.id))?.labels.map((l) => l.name)).toContain('press');
   });
 
   it('enumerates the account labels, and "not labelled", in the authority and the issuance', async () => {
@@ -339,7 +331,7 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
     expect((await send(issued, 'new@client.example')).error?.data).toMatchObject({
       code: 'risk-not-accepted',
     });
-    await instance.root.accounts.service.labels.updateLabel(owner, post.id, partners, {
+    await instance.root.accounts.service.correspondents.update(owner, post.id, partners, {
       identifiers: ['ceo@partner.example', 'new@client.example'],
     });
     expect((await send(issued, 'new@client.example')).error).toBeUndefined();
@@ -347,43 +339,41 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
 
   it('keeps the name of a label the permissions of a running mission name', async () => {
     await issue([line('post[partners].send-to')]);
-    const labels = instance.root.accounts.service.labels;
-    await expect(labels.updateLabel(owner, post.id, partners, { name: 'vendors' })).rejects.toThrow(
+    const labels = instance.root.accounts.service.correspondents;
+    await expect(labels.update(owner, post.id, partners, { name: 'vendors' })).rejects.toThrow(
       /written with "partners": to rename the label would rewrite what that mission may do, not only what it reaches\. Edit that mission to drop the permissions on "partners" first, then rename the label\./,
     );
-    await expect(labels.deleteLabel(owner, post.id, partners)).rejects.toThrow(
+    await expect(labels.remove(owner, post.id, partners)).rejects.toThrow(
       /Edit that mission to drop the permissions on "partners" first, then delete the label\./,
     );
     // Its pattern and its list may change: the permissions keep their meaning.
-    await expect(
-      labels.updateLabel(owner, post.id, partners, { pattern: '*@vendor.com' }),
-    ).resolves.toMatchObject({ name: 'partners' });
+    await labels.update(owner, post.id, partners, { pattern: '*@vendor.com' });
+    expect((await labels.view(owner, post.id))?.labels[1]).toMatchObject({
+      name: 'partners',
+      pattern: '*@vendor.com',
+    });
   });
 
-  it('refuses a label name a permission cannot carry, and items at a level never listed', async () => {
-    const labels = instance.root.accounts.service.labels;
+  it('refuses a label name a permission cannot carry, and an address that is not one', async () => {
+    const labels = instance.root.accounts.service.correspondents;
     await expect(
-      labels.createLabel(owner, post.id, { name: 'unlabelled', level: LEVEL, pattern: '*@x.com' }),
+      labels.create(owner, post.id, { name: 'unlabelled', pattern: '*@x.com' }),
     ).rejects.toThrow(/never "unlabelled"/);
     await expect(
-      labels.createLabel(owner, post.id, { name: 'my_team', level: LEVEL, pattern: '*@x.com' }),
+      labels.create(owner, post.id, { name: 'my_team', pattern: '*@x.com' }),
     ).rejects.toThrow(/lowercase letters, digits and dashes/);
     await expect(
-      labels.createLabel(owner, post.id, {
-        name: 'board',
-        level: LEVEL,
-        identifiers: ['two words@x.com'],
-      }),
+      labels.create(owner, post.id, { name: 'board', identifiers: ['two words@x.com'] }),
     ).rejects.toThrow(/is not one identifier/);
   });
 
   it('refuses a pattern leaving names out with "!": the classifier matches it, not the gateway', async () => {
-    const labels = instance.root.accounts.service.labels;
+    const labels = instance.root.accounts.service.correspondents;
     await expect(
-      labels.createLabel(owner, post.id, { name: 'others', level: LEVEL, pattern: '*, !*@x.com' }),
+      labels.create(owner, post.id, { name: 'others', pattern: '*, !*@x.com' }),
     ).rejects.toThrow(/leaving names out with "!" is not offered/);
     await expect(
-      labels.updateLabel(owner, post.id, partners, { pattern: '*@vendor.com, !boss@vendor.com' }),
+      labels.update(owner, post.id, partners, { pattern: '*@vendor.com, !boss@vendor.com' }),
     ).rejects.toThrow(/leaving names out with "!" is not offered/);
   });
 });

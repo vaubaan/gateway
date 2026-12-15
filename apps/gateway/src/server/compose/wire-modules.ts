@@ -210,6 +210,7 @@ export async function wireModules(
       users: store.users,
       groups: store.groups,
       requests: store.requests,
+      holds: store.resourceHolds,
       // Read when a request opens or closes, long after the authority below is built.
       validatorsOf: (account) => authority.validators.validatorsOf(account),
       accountsAsked: (request) =>

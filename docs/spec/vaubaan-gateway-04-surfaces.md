@@ -253,7 +253,10 @@ the (i) itself never leaves the page.
   catalog's label of the risks plus the tool and arguments by name, never a sentence composed from
   arguments. Answers are the protocol's (§3.3 bis, §3.4, §3.5); a right or a quota changes for good
   only on the label. A request already answered by another validator shows who answered;
-  anyone who is not a validator of that account reads one sentence and nothing of it.
+  anyone who is not a validator of that account reads one sentence and nothing of it. A new
+  resource a rule's "ask a validator" held ("Put staging-api in staging?", risk model §4.7) is
+  listed here too, has no page of its own and is answered on its account's rules page; its
+  notification names the account, never the resource.
 - **Missions** — mine and those I am a teammate of; a row says when it waits for my answer and names
   the mission whose agent prepared it ("prepared by mission X for you"); stopped missions are behind
   a filter. A mission is a **long-lived role** («Maintain production», «Build new features
@@ -312,7 +315,7 @@ the (i) itself never leaves the page.
   catches them ("4 branches in no label: no agent can touch them"). An account with no rule yet
   opens on its plugin's presets. Then its **labels**, each with its rights (macro-actions at a
   trust level, opened line by line: action, gate, quota and period), "account" closed until
-  opened, "open" listing the tools it holds, which a mission picks like any label, ticked by default; who has access, and its **validators** (all owners, or the ones named); its resources at
+  opened, "open" listing the tools it holds, which a mission picks like any label, ticked by default; who has access, and its **validators** (all owners, or the ones named); on an account whose service's correspondents qualify its permissions (Gmail), a **Correspondents** section listing the owners' labels of the correspondents, their patterns and addresses, and the missions whose permissions name each; its resources at
   each level in the service's words, with a Label column and the rule that caught each; the items no longer found at the service are listed after the
   live ones, with no reason the service gave them before; a rule is edited in place and a label renamed in
   place (a catch-all label the migration named "unlabelled" that holds rights shows a suggested

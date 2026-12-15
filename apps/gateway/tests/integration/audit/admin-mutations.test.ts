@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 import type { AdminAct, AdminObjectType } from '@vaubaan/gateway-core';
 import { createRegistry } from '@vaubaan/plugin-sdk';
+import gmailPlugin from '@vaubaan/plugin-gmail';
 import vaubaanPlugin, { type VaubaanCaller } from '@vaubaan/plugin-vaubaan';
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 import ts from 'typescript';
@@ -187,6 +188,7 @@ async function openRig(): Promise<Rig> {
         }),
         fixturePlugin({ id: 'oauthco', credential: OAUTH_SPEC }),
         vaubaanPlugin,
+        gmailPlugin,
       ]),
     serviceFetch: service,
     // The identity-provider form checks the issuer's discovery document before saving.
@@ -400,20 +402,26 @@ const SYSTEM_REFRESH =
   'performed by the gateway during a call or a discovery, with no human actor: an administrative entry always names a user (spec §8); the outcome is in the call entry and the instance log';
 
 const accounts = (root: GatewayRoot) => root.accounts.service;
-const labels = (root: GatewayRoot) => root.accounts.service.labels;
+const correspondents = (root: GatewayRoot) => root.accounts.service.correspondents;
 
-/** Alice's key account with two labels of her own, `blue` and `green`. */
-interface Labelled {
+/** Alice's Gmail mailbox, with the correspondent label `partners` when `labelled`. */
+interface Mailbox {
   readonly account: AccountRecord;
-  readonly blue: string;
+  readonly partners: string;
 }
-async function labelled(rig: Rig): Promise<Labelled> {
-  const account = await rig.connectByKey();
-  const blue = await rig.root.accounts.service.labels.createLabel(rig.alice, account.id, {
-    name: 'blue',
+async function mailbox(rig: Rig, labelled = true): Promise<Mailbox> {
+  const account = await rig.root.store.accounts.create({
+    service: 'gmail',
+    owner: { kind: 'user', id: rig.alice.user.id },
+    displayName: 'Alice mailbox',
+    credential: JSON.stringify({ kind: 'test', note: 'never sent upstream' }),
   });
-  await rig.root.accounts.service.labels.createLabel(rig.alice, account.id, { name: 'green' });
-  return { account, blue: blue.id };
+  if (!labelled) return { account, partners: '' };
+  await correspondents(rig.root).create(rig.alice, account.id, {
+    name: 'partners',
+    pattern: '*@vendor.com',
+  });
+  return { account, partners: rig.root.store.labels.labelIdOf(account.id, 'partners') ?? '' };
 }
 const signInAccounts = (root: GatewayRoot) => root.auth.signInAccounts;
 const LOCAL_OBJECT = 'sign-in-account:local';
@@ -607,35 +615,30 @@ const RULES: Readonly<Record<string, Rule>> = {
       rig.root.accounts.placements.answer(rig.alice.user, account.id, 'held-one', true),
     writes: { act: 'resource-placement-answered', object: 'account', actor: 'alice' },
   },
-  // Labels and rules of an account (account-labels.ts, migration 0048).
-  'AccountLabels.declarationOf': READ,
-  'AccountLabels.overview': READ,
-  'AccountLabels.touches': READ,
-  'AccountLabels.ensureServiceLabels': exempt(
-    'creates the labels the plugin declares the service gives, before a discovery or an issuance that is audited itself: nobody chooses them',
-  ),
-  'AccountLabels.createLabel': {
+  // Gmail's correspondent labels (correspondents.ts, migrations 0048 and 0051).
+  'AccountCorrespondents.view': READ,
+  'AccountCorrespondents.create': {
     kind: 'mutation',
-    target: labels,
-    prepare: (rig) => rig.connectByKey(),
-    drive: (rig, account: AccountRecord) =>
-      rig.root.accounts.service.labels.createLabel(rig.alice, account.id, { name: 'blue' }),
+    target: correspondents,
+    prepare: (rig) => mailbox(rig, false),
+    drive: (rig, { account }: Mailbox) =>
+      correspondents(rig.root).create(rig.alice, account.id, { name: 'partners' }),
     writes: { act: 'account-label-changed', object: 'account', actor: 'alice' },
   },
-  'AccountLabels.updateLabel': {
+  'AccountCorrespondents.update': {
     kind: 'mutation',
-    target: labels,
-    prepare: (rig) => labelled(rig),
-    drive: (rig, { account, blue }: Labelled) =>
-      rig.root.accounts.service.labels.updateLabel(rig.alice, account.id, blue, { name: 'navy' }),
+    target: correspondents,
+    prepare: (rig) => mailbox(rig),
+    drive: (rig, { account, partners }: Mailbox) =>
+      correspondents(rig.root).update(rig.alice, account.id, partners, { name: 'vendors' }),
     writes: { act: 'account-label-changed', object: 'account', actor: 'alice' },
   },
-  'AccountLabels.deleteLabel': {
+  'AccountCorrespondents.remove': {
     kind: 'mutation',
-    target: labels,
-    prepare: (rig) => labelled(rig),
-    drive: (rig, { account, blue }: Labelled) =>
-      rig.root.accounts.service.labels.deleteLabel(rig.alice, account.id, blue),
+    target: correspondents,
+    prepare: (rig) => mailbox(rig),
+    drive: (rig, { account, partners }: Mailbox) =>
+      correspondents(rig.root).remove(rig.alice, account.id, partners),
     writes: { act: 'account-label-changed', object: 'account', actor: 'alice' },
   },
   // The bodies of AccountService's ownership acts (ownership.ts), each classified on the service.

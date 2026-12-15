@@ -85,7 +85,6 @@ export const ADMIN_ACTS = membersOf<AdminAct>({
   'account-label-changed': true,
   'account-sorting-changed': true,
   'resource-placement-answered': true,
-  'account-rule-changed': true,
   'account-settings-changed': true,
   'account-validators-set': true,
   'label-request-granted': true,

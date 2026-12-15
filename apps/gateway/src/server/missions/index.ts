@@ -174,7 +174,6 @@ export {
   type TokenVerification,
   type VerifiedToken,
 } from './mission-service';
-export { ruleSentence } from '../../lib/labels/labels';
 export { tokenHolderOf } from './mission-tokens';
 export { createTeamHandlers, type TeamHandlers } from './team-handlers';
 export {

@@ -93,9 +93,9 @@ common to every plugin: [services README](README.md).
 - 2-Step Verification on, then an app password (16 letters); IMAP must be on, and "Show in IMAP" on
   for All Mail and Drafts. A Workspace admin can disable app passwords. No scopes, no expiry; the
   gateway cannot delete it (the app passwords page).
-- The owner writes the labels of the correspondents on the account's labels page (`internal =
-*@myorg.com`, `partners = *@vendor.com` and addresses by hand), and fills `sensitive_labels` on
-  the account page. Migration 0051 made `internal` and `partners` from the old zoning lists; a
+- The owner writes the labels of the correspondents in the account page's "Correspondents"
+  section (`internal = *@myorg.com`, `partners = *@vendor.com` and addresses by hand), and fills
+  `sensitive_labels` in its settings. Migration 0051 made `internal` and `partners` from the old zoning lists; a
   public webmail domain among the internal ones was left out and needs a look by hand.
 
 ## Debug

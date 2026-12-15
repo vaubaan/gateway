@@ -29,7 +29,7 @@ import type {
   ShareStatus,
 } from '@vaubaan/shared';
 
-import type { LabelDefinition, RuleDefinition } from '../../lib/labels/labels.ts';
+import type { LabelDefinition } from '../../lib/labels/labels.ts';
 import type { MissionVersionCause, MissionVersionConfig } from '../../lib/missions/versions.ts';
 
 export type {
@@ -191,14 +191,6 @@ export interface AccountResourceRecord {
  */
 export interface AccountLabelRecord extends LabelDefinition {
   readonly accountId: string;
-  readonly createdAt: Iso;
-}
-
-/** A "Never in the same mission" rule of an account (migration 0048, spec §0 Rule). */
-export interface AccountRuleRecord extends RuleDefinition {
-  readonly accountId: string;
-  /** The ids of its labels, in the order of `labels`. */
-  readonly labelIds: readonly string[];
   readonly createdAt: Iso;
 }
 

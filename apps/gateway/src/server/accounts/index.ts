@@ -27,7 +27,7 @@ import { ItemsAtStart } from './items-at-start';
 import { UnlabelledAtStart } from './unlabelled-at-start';
 import { createAccountHandlers, type AccountHandlers } from './handlers';
 import type { AccountValidators } from '../authority';
-import { createLabelHandlers, type LabelHandlers } from './label-handlers';
+import { createCorrespondentHandlers, type CorrespondentHandlers } from './correspondent-handlers';
 import { createSortingHandlers, type SortingHandlers } from './sorting-handlers';
 import { AccountSortingService } from './sorting-service';
 import { PlacementAsks } from './placement-asks';
@@ -63,7 +63,7 @@ export interface AccountsModuleDeps {
   /** The `limits.accounts` ceiling (`root.limits`); absent, none. */
   readonly ceilings?: CeilingCheck;
   /** Told when an account needs reconnecting (spec §4.2 bis); default: nobody. */
-  readonly notifications?: Pick<NotificationEvents, 'accountNeedsReconnecting'>;
+  readonly notifications?: Pick<NotificationEvents, 'accountNeedsReconnecting' | 'placementAsked'>;
   /** The automatic refresh's timers (tests drive them by hand). */
   readonly refreshTimers?: RefreshTimers;
   /** Tests: another deadline for each discovery of the start (`ITEMS_AT_START_TIMEOUT_MS`). */
@@ -89,10 +89,10 @@ export interface AccountsModule {
   readonly notices: NoticeStore;
   /**
    * The form handlers of `handlers.ts`, the JSON ones of labels and rules
-   * (`label-handlers.ts`, `sorting-handlers.ts`), and who answers the requests
-   * (`validator-handlers.ts`).
+   * (`sorting-handlers.ts`) and of correspondent labels (`correspondent-handlers.ts`), and who
+   * answers the requests (`validator-handlers.ts`).
    */
-  readonly handlers: AccountHandlers & LabelHandlers & ValidatorHandlers & SortingHandlers;
+  readonly handlers: AccountHandlers & CorrespondentHandlers & ValidatorHandlers & SortingHandlers;
   /** An account's labels, ordered rules and rights as its owners preview and save them. */
   readonly sorting: AccountSortingService;
   /** Resources a rule's `approval` held out, waiting for a validator (`placement-asks.ts`). */
@@ -176,6 +176,7 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     isOwner: (actor, account) => deps.validators.isOwner(actor.user, account),
     store: deps.store,
     selfResources: deps.config.selfResources,
+    notifications: deps.notifications,
     registry: deps.registry,
     clients,
     brokers,
@@ -240,10 +241,10 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
         file,
       ),
   });
-  const labelHandlers = createLabelHandlers({
+  const correspondentHandlers = createCorrespondentHandlers({
     publicUrl: deps.config.publicUrl,
     authenticator: deps.authenticator,
-    accounts: service,
+    correspondents: service.correspondents,
     logger,
   });
   const validatorHandlers = createValidatorHandlers({
@@ -279,7 +280,12 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     placements,
     logger,
   });
-  const handlers = { ...formHandlers, ...labelHandlers, ...validatorHandlers, ...sortingHandlers };
+  const handlers = {
+    ...formHandlers,
+    ...correspondentHandlers,
+    ...validatorHandlers,
+    ...sortingHandlers,
+  };
   const discoveryAfterCall = new DiscoveryAfterCall({
     registry: deps.registry,
     service,
@@ -372,7 +378,7 @@ export {
   type FreshToken,
   type RedeemedGrant,
 } from './oauth-broker';
-export type { AccountLabelsView, LabelView, MissionRef, RuleView } from './account-labels';
+export type { CorrespondentLabelView, CorrespondentsView } from './correspondents';
 export {
   actorOf,
   connectPagePath,

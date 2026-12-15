@@ -60,7 +60,10 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
   decision: anyone but a validator of that account gets `forbidden`, existing
   or not. The inbox, the badge, "Waiting for you" and "Answered today" list
   by `AccountValidators.accountsAnsweredBy`. A row with no account (the old
-  model) is answered by nobody.
+  model) is answered by nobody. They also list the resources a rule's "ask a
+  validator" held (`accounts/placement-asks.ts`): no `requests` row, no
+  notification (a gap, not a choice), no page of their own; each links to the
+  account's rules page, where the yes or no is given ([accounts](accounts.md)).
 - The `forbidden` view carries `answered_by` for an owner of the account only,
   once the request is decided; for anyone else it is `null`, so the page leaks
   nothing to a stranger guessing ids.
@@ -175,7 +178,9 @@ Spec §3.3 bis, ADR [permission-request-asked-by-the-agent](../decisions/permiss
   wraps the resource stage: on `resource-not-in-mission` for a mission account it checks the
   instance's own resources **first** (no reference, their own sentence), then reads the label
   the cited resource is in through `resourcesByLabel`, as the engine does; "no label" gets the
-  "an owner sorts it" hint and no reference. A label request is stored as kind `permission`
+  "an owner sorts it" hint and no reference; a resource a rule's choice holds in
+  no label (`AccountSorting.holds`) gets a sentence naming the rule and whether a
+  validator was asked (`heldSentence`), and no reference. A label request is stored as kind `permission`
   with `requests.label_id` set (the kind CHECK is not rebuilt): `toRecord` reads it as kind
   `label`. Never filter on `kind = 'label'` in SQL; filter on `label_id IS NOT NULL`.
 - A yes to a label request is never judged here: `decideLabelRequest` asks

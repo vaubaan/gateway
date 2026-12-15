@@ -46,11 +46,8 @@ export interface Rig extends AuditRig {
   readonly mission: MissionRecord;
   /** An open claim on `mission`, addressed to Ada. */
   readonly claimId: string;
-  /**
-   * Ada's own labels on her GitHub account: `web` and `ops` (no rule between them), and
-   * the id of a rule keeping `api` and `jobs` apart.
-   */
-  readonly labels: { readonly web: string };
+  /** Ada's correspondent label `partners` on her Gmail mailbox. */
+  readonly partners: string;
 }
 
 /** `user`: an identified user. `operator`: the admin rule. `origin-only`: no session is required. */
@@ -257,26 +254,32 @@ export const MUTATIONS: Readonly<Record<string, Mutation>> = {
       resourceId,
     );
   }),
-  'accounts.handlers.createLabel': json('user', 201, (rig, headers) =>
-    rig.root.accounts.handlers.createLabel(
-      post(`/api/accounts/${rig.seeded.github.account.id}/labels`, headers, { name: 'site' }),
-      rig.seeded.github.account.id,
-    ),
-  ),
-  'accounts.handlers.updateLabel': json('user', 200, (rig, headers) =>
-    rig.root.accounts.handlers.updateLabel(
-      post(`/api/accounts/${rig.seeded.github.account.id}/labels/${rig.labels.web}`, headers, {
-        name: 'site',
+  'accounts.handlers.createCorrespondent': json('user', 201, (rig, headers) =>
+    rig.root.accounts.handlers.createCorrespondent(
+      post(`/api/accounts/${rig.seeded.gmail.account.id}/correspondents`, headers, {
+        name: 'press',
       }),
-      rig.seeded.github.account.id,
-      rig.labels.web,
+      rig.seeded.gmail.account.id,
     ),
   ),
-  'accounts.handlers.deleteLabel': json('user', 200, (rig, headers) =>
-    rig.root.accounts.handlers.deleteLabel(
-      post(`/api/accounts/${rig.seeded.github.account.id}/labels/${rig.labels.web}`, headers, {}),
-      rig.seeded.github.account.id,
-      rig.labels.web,
+  'accounts.handlers.updateCorrespondent': json('user', 200, (rig, headers) =>
+    rig.root.accounts.handlers.updateCorrespondent(
+      post(`/api/accounts/${rig.seeded.gmail.account.id}/correspondents/${rig.partners}`, headers, {
+        name: 'vendors',
+      }),
+      rig.seeded.gmail.account.id,
+      rig.partners,
+    ),
+  ),
+  'accounts.handlers.deleteCorrespondent': json('user', 200, (rig, headers) =>
+    rig.root.accounts.handlers.deleteCorrespondent(
+      post(
+        `/api/accounts/${rig.seeded.gmail.account.id}/correspondents/${rig.partners}`,
+        headers,
+        {},
+      ),
+      rig.seeded.gmail.account.id,
+      rig.partners,
     ),
   ),
   'accounts.handlers.setSettings': form('user', 303, (rig, headers) =>
@@ -789,10 +792,9 @@ export const MUTATIONS: Readonly<Record<string, Mutation>> = {
 
 /** Handlers that change nothing on behalf of a browser form or script: why they have no origin check. */
 export const READS: Readonly<Record<string, string>> = {
-  'accounts.handlers.overview': 'GET; the labels and rules of an account, for its owner',
+  'accounts.handlers.correspondents': 'GET; the correspondent labels of an account, for an owner',
   'accounts.handlers.getSorting':
     'GET; the labels, ordered rules and rights of an account with their revision, for an owner',
-  'accounts.handlers.touches': 'GET; what one label of an account touches today, for its owner',
   'auth.handlers.loginStart': 'GET; starts a sign-in, the pending login is bound to a cookie',
   'auth.handlers.loginCallback': 'GET from the IdP; protected by the single-use state and PKCE',
   'auth.handlers.loopbackCallback':
@@ -935,21 +937,18 @@ export async function buildRig(): Promise<Rig> {
   if (refused.result.outcome !== 'refused' || !refused.result.request_id) {
     throw new Error('expected the third pull request to open a claim');
   }
-  const label = (name: string) =>
-    root.store.labels.createUserLabel({
-      accountId: seeded.github.account.id,
-      level: 'branch',
-      name,
-      pattern: null,
-      itemIds: [],
-    });
-  const web = await label('web');
-  await label('ops');
+  const partners = await root.store.labels.createUserLabel({
+    accountId: seeded.gmail.account.id,
+    level: 'correspondent',
+    name: 'partners',
+    pattern: { glob: '*@vendor.com', on: 'identifier' },
+    itemIds: [],
+  });
   return {
     ...base,
     operator,
     mission,
     claimId: refused.result.request_id,
-    labels: { web: web.id },
+    partners: partners.id,
   };
 }

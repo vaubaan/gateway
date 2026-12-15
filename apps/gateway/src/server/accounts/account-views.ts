@@ -32,6 +32,7 @@ import type { OAuth2Clients } from './oauth2-clients';
 import type { OAuthBrokers } from './oauth-broker';
 import type { StoredCredentialKind } from './mapping';
 import type { PendingConnectStore } from './pending';
+import type { NotificationEvents } from '../notifications/events';
 
 /**
  * The human behind a request, with their *current* groups (never a snapshot):
@@ -282,10 +283,6 @@ export interface AccountSettingView extends AccountSetting {
 export interface AccountDetail extends AccountView {
   /** Each with its effective label: its own, else the account's `defaultEnv`. */
   readonly resources: readonly AccountResourceRecord[];
-  /**
-   * The names of the account's own labels, offered in the Label cell of its items.
-   */
-  readonly label_choices: readonly string[];
 }
 
 export interface StartInput {
@@ -354,6 +351,8 @@ export interface AccountServiceDeps {
   >;
   /** The instance's own resources: never held by a rule's choice (`resource-holds.ts`). */
   readonly selfResources: readonly SelfResource[];
+  /** Who hears that a rule's "ask a validator" held a new resource; absent: nobody. */
+  readonly notifications?: Pick<NotificationEvents, 'placementAsked'>;
   readonly registry: PluginRegistry;
   /** The OAuth client of an `oauth2` service, registered by the gateway. */
   readonly clients: OAuth2Clients;

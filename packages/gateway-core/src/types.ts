@@ -120,10 +120,6 @@ export type MissionAccount = Pick<Account, 'id' | 'service' | 'display_name' | '
   /** The mission holds labels on the account, matched at each call: said in the
    *  `resource-not-in-mission` hint. Absent: false. */
   readonly holds_labels?: boolean;
-  /** The mission now holds on the account what a rule of the account keeps apart (an
-   *  item relabelled since it was saved): every call on it is refused with this
-   *  sentence (spec §3.1 "Labels and named items"). Absent: no rule broken. */
-  readonly rule_broken?: string;
   /** The account's resources are sorted into labels by its rules, and the mission's
    *  holdings are the labels it picks: a slice naming no resource goes to the label
    *  "account" alone, refused when the mission does not pick it. Absent: false. */

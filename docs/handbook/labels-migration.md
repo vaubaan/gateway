@@ -3,6 +3,7 @@ title: Labels migration — moving a gateway's store to the labels model, by han
 tracks:
   - apps/gateway/src/server/migrate-labels/
   - apps/gateway/migrations/0057_labels_carry_rights.sql
+  - apps/gateway/migrations/0066_drop_account_rules.sql
   - apps/gateway/src/lib/labels/sorting.ts
   - apps/gateway/src/lib/labels/catch-all-name.ts
 last_reviewed: 2026-12-14
@@ -15,8 +16,9 @@ missions picking labels (ADR
 [each-label-carries-its-rights-a-mission-picks-labels](../decisions/each-label-carries-its-rights-a-mission-picks-labels.md);
 intent
 [decide-once-what-an-agent-may-risk-on-my-account](../intents/decide-once-what-an-agent-may-risk-on-my-account.md),
-"Read what the move to labels left open"). Throwaway: the stores are reset before the release
-that ships the model, and the command goes with them.
+"Read what the move to labels left open"). The command ships in the release that ships the model and is
+run by hand on each gateway after the upgrade; it goes, with the old tables, in the release after
+(see the last invariant).
 
 ## Start here
 
@@ -35,19 +37,20 @@ that ships the model, and the command goes with them.
 
 ## Procedure, per gateway
 
-1. The gateway runs a release with migration 0057 (the tables exist, empty; nothing reads them).
-2. Dry run, inside the instance's container:
-   `vaubaan-entrypoint node /app/apps/gateway/migrate-labels.mjs --dry-run`. Read the report:
-   the check line, then **LEFT OPEN**, then the rules, labels and rights of each account and the
-   labels each mission picks. Exit 1 with **STOPPED** lists the lines that would work less well
-   than today: nothing can be written until the planner is fixed.
-3. The same command without `--dry-run` copies the store beside itself
+1. **Before deploying**, on a copy of the gateway's store: start the release image on the copy
+   (a scratch instance; its start runs the migrations up to 0066), then dry-run against it:
+   `node apps/gateway/migrate-labels.mjs --dry-run --db <copy>`. Read the report: the check
+   line, then **LEFT OPEN** (the hand-tightening list), then the rules, labels and rights of each
+   account and the labels each mission picks. Exit 1 with **STOPPED** lists the lines that would
+   work less well than today: nothing can be written until the planner is fixed.
+2. Deploy the release. From its start the engine reads the labels model, empty until the run:
+   **every mission's call on an account is refused** (nothing runs, nothing is written) until
+   step 3. Keep the two steps back to back.
+3. Right after the start, inside the instance's container:
+   `vaubaan-entrypoint node /app/apps/gateway/migrate-labels.mjs` copies the store beside itself
    (`pre-labels-<UTC time>.sqlite`), then replaces the rows of the labels model in one
-   transaction and records the run in `label_migration_runs`. Safe while the gateway runs.
-4. Run it again whenever the old screens have changed holdings since, and once more just before
-   deploying the release where the engine reads the new tables (no release is cut while main
-   holds the switch without the screens that edit labels: the engine would read tables nobody can
-   edit).
+   transaction and records the run in `label_migration_runs`. Safe while the gateway runs. Its
+   report should match step 1's; one call per mission key then answers (the release-day runbook).
 
 ## Invariants
 
@@ -140,3 +143,10 @@ that ships the model, and the command goes with them.
   the store; a plugin of the image alone (`vaubaan`, `ssh`) has none read, and its actions are
   listed without it.
 - Expired and revoked missions are not moved: they are named in the report.
+- The old tables go in two releases (operator decision (b), 2026-12-14). Migration 0066 drops
+  only `account_rules` and `account_rule_labels`, which the command never reads.
+  `mission_holdings`, `mission_policy`, `mission_resources` and `mission_trust_marks` stay in the
+  schema, read and written by nothing but this command (and the holding helpers of
+  `store/mission-reach.ts` it calls), until every gateway has run it; a later migration drops
+  them, with the command. Never drop them in the release that ships it: the start's migrations
+  run before the command, and a `DROP` there would leave it nothing to read.

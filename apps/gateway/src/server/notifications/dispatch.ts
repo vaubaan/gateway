@@ -34,6 +34,8 @@ import type { Notifier } from './notifier';
 export const NOTIFICATION_PATHS = {
   mission: (id: string) => `/missions/${encodeURIComponent(id)}`,
   account: (id: string) => `/accounts/${encodeURIComponent(id)}`,
+  /** The account's rules page, where a held resource is answered. */
+  accountRules: (id: string) => `/accounts/${encodeURIComponent(id)}/labels`,
   backup: '/admin/encryption',
   administrators: '/admin/users',
   plugins: '/admin/plugins',
@@ -47,6 +49,8 @@ export interface DispatchDeps {
   readonly users: { getById(id: string): Promise<UserRecord | null> };
   readonly groups: { listMembers(groupId: string): Promise<UserRecord[]> };
   readonly requests: { getById(id: string): Promise<RequestRecord | null> };
+  /** The hold a rule's choice wrote (`resource_holds`); absent: no placement is told. */
+  readonly holds?: { get(resourceId: string): { readonly state: string } | null };
   /** Who answers the account's requests now (spec §3.6): `AccountValidators.validatorsOf`. */
   readonly validatorsOf: (account: AccountRecord) => Promise<readonly string[]>;
   /**
@@ -175,6 +179,21 @@ export function createNotificationDispatch(deps: DispatchDeps): NotificationEven
             byAnotherValidator: answerer !== null,
             mission: found.mission.name,
             path: requestPath(event.requestId),
+          },
+        };
+      });
+    },
+    placementAsked(event) {
+      send('placement-asked', async () => {
+        if (deps.holds?.get(event.resourceId)?.state !== 'asked') return null;
+        const account = await deps.accounts.getById(event.accountId);
+        if (!account) return null;
+        return {
+          to: [...(await deps.validatorsOf(account))],
+          draft: {
+            kind: 'placement-asked',
+            account: account.displayName,
+            path: NOTIFICATION_PATHS.accountRules(account.id),
           },
         };
       });

@@ -84,7 +84,7 @@ export interface ExecutionModuleDeps {
   /** The `execute` of each plugin the host composes itself (`compose/vaubaan.ts`), by plugin id. */
   readonly hostExecutes?: ReadonlyMap<string, HostComposedExecute>;
   /** Told of a permission request the agent opened (spec §4.2 bis); default: nobody. */
-  readonly notifications?: Pick<NotificationEvents, 'requestOpened'>;
+  readonly notifications?: Pick<NotificationEvents, 'requestOpened' | 'placementAsked'>;
   /** Wakes `vaubaan__wait_for_request` when a request is answered; absent: a private one. */
   readonly requestWatch?: RequestWatch;
 }
@@ -190,6 +190,7 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
     store: deps.store,
     audit: deps.store.auditWriter,
     selfResources: deps.config.selfResources,
+    notifications: deps.notifications,
     logger,
     clock,
   });

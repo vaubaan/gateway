@@ -64,7 +64,7 @@ describe('the mutation guard covers every mutating handler', () => {
   it.each(MUTATING_ROUTES.filter((route) => !SETUP_ROUTES.includes(route.name)))(
     '$name delegates to a guarded mutation only',
     ({ source }) => {
-      // A `GET` beside the mutating methods (an account's labels) delegates to a read.
+      // A `GET` beside the mutating methods (an account's correspondents) delegates to a read.
       const [mutating, reading] = byMethod(source);
       const delegations = [...mutating.matchAll(DELEGATION)]
         .map((match) => match[1] ?? '')

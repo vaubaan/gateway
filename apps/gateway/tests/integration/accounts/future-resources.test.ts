@@ -14,6 +14,9 @@ import type { RuleFuture } from '../../../src/lib/labels/sorting';
 import { FRESH_RESOURCE_STALE_GRACE_MS } from '../../../src/server/store/repositories/accounts';
 import { DEPOT, executionInstance, type ExecutionInstance } from '../../support/execution/testing';
 import { sortAccount } from '../../support/store/labels';
+import { browserSubscription, fakePushTransport } from '../../support/notifications/testing';
+import type { RootDeps } from '../../../src/server/compose/root';
+import type { PushPayload } from '../../../src/server/notifications/notification';
 
 const READ = 'depot.read';
 const CREATE = 'depot.uncategorized-write';
@@ -28,9 +31,12 @@ describe('a resource a rule matches later', () => {
   });
 
   /** "apps" catches `app-*` with `future`; "account" allows creating a space. */
-  async function start(future: RuleFuture) {
+  async function start(future: RuleFuture, deps?: RootDeps) {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-14T09:00:00.000Z') });
-    const r = await executionInstance({ spaces: [{ ref: 'app-staging' }, { ref: 'scratch' }] });
+    const r = await executionInstance({
+      spaces: [{ ref: 'app-staging' }, { ref: 'scratch' }],
+      ...(deps ? { deps } : {}),
+    });
     rig = r;
     const ids = sortAccount(r.root.store, r.account.id, {
       labels: { apps: { when: ['identifier app-*'], future, rights: { [READ]: 'auto' } } },
@@ -140,6 +146,43 @@ describe('a resource a rule matches later', () => {
     expect(
       await r.root.accounts.placements.answer(r.ada, r.account.id, 'app-new', false),
     ).toMatchObject({ ok: false, reason: 'not-found' });
+  });
+
+  it('ask: the validators hear of it on their devices, as of a request, naming no resource; never does not tell', async () => {
+    const push = fakePushTransport();
+    const { r } = await start('approval', { notificationTransport: push });
+    const added = await r.root.notifications.devices.add(r.ada, {
+      subscription: browserSubscription('ada-phone'),
+      label: 'Phone',
+    });
+    if (!added.ok) throw new Error(added.problem);
+    await discovers(r, 'app-new');
+    await r.root.notifications.idle();
+    const payloads = push.sent.map((sent) => JSON.parse(sent.payload) as PushPayload);
+    expect(payloads).toEqual([
+      expect.objectContaining({
+        body: 'Depot main: a rule asks whether a new resource goes into its label. Open it to answer.',
+        url: `/accounts/${r.account.id}/labels`,
+      }),
+    ]);
+    expect(JSON.stringify(payloads)).not.toContain('app-new');
+    // Seen again, it is no longer new: nobody is told twice.
+    await discovers(r, 'app-new');
+    await r.root.notifications.idle();
+    expect(push.sent).toHaveLength(1);
+  });
+
+  it('never: nobody is told of a space a rule keeps out', async () => {
+    const push = fakePushTransport();
+    const { r } = await start('never', { notificationTransport: push });
+    const added = await r.root.notifications.devices.add(r.ada, {
+      subscription: browserSubscription('ada-phone'),
+      label: 'Phone',
+    });
+    if (!added.ok) throw new Error(added.problem);
+    await discovers(r, 'app-new');
+    await r.root.notifications.idle();
+    expect(push.sent).toEqual([]);
   });
 
   it('ask: a no keeps it out; a later discovery does not ask again', async () => {

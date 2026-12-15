@@ -10,9 +10,7 @@
  *   - confirmed by an owner, the label is taken out of them and deleted, with the rules
  *     naming it: a mission that picks another label keeps it, one that picked only this one
  *     reaches nothing on the account;
- *   - each mission changed gets a version, an edit by the owner who confirmed;
- *   - an owner's label of the old card model, which no mission picks, goes at once through
- *     the HTTP handler.
+ *   - each mission changed gets a version, an edit by the owner who confirmed.
  *
  * The account screen that sends the confirmation is Lot 6's: the refusal is the store's.
  */
@@ -23,20 +21,13 @@ import type { MissionRecord } from '../../../src/server/store/types';
 import { LabelHeldError } from '../../../src/server/store/errors';
 import { sortAccount } from '../../support/store/labels';
 import { openAuditRig, type OperatorRig } from '../audit/support';
-import { sessionHeaders } from '../missions/support';
 
 const VERCEL_READ = 'vercel.read-account';
 
 describe('deleting a label the missions hold', () => {
   let rig: OperatorRig;
-  let front: string;
 
   const vercelId = () => rig.seeded.vercel.account.id;
-  const project = (ref: string) => {
-    const found = rig.seeded.vercel.resources.find((r) => r.ref === ref);
-    if (!found) throw new Error(`no ${ref}`);
-    return found;
-  };
 
   /** The rights both labels carry. */
   const RIGHTS = {
@@ -64,41 +55,8 @@ describe('deleting a label the missions hold', () => {
     return issued.mission;
   }
 
-  async function remove(
-    confirm: boolean,
-  ): Promise<{ status: number; body: Record<string, unknown> }> {
-    const url = `https://gateway.example.com/api/accounts/${vercelId()}/labels/${front}${confirm ? '?confirm=true' : ''}`;
-    const response = await rig.root.accounts.handlers.deleteLabel(
-      new Request(url, {
-        method: 'DELETE',
-        headers: await sessionHeaders(rig.root, rig.seeded.ada),
-      }),
-      vercelId(),
-      front,
-    );
-    return { status: response.status, body: (await response.json()) as Record<string, unknown> };
-  }
-
   beforeEach(async () => {
     rig = await openAuditRig();
-    const labels = rig.root.store.labels;
-    front = (
-      await labels.createUserLabel({
-        accountId: vercelId(),
-        level: 'project',
-        name: 'front',
-        pattern: null,
-        itemIds: [project('prj_app').id],
-      })
-    ).id;
-    const api = await labels.createUserLabel({
-      accountId: vercelId(),
-      level: 'project',
-      name: 'api',
-      pattern: null,
-      itemIds: [],
-    });
-    await labels.createRule(vercelId(), [front, api.id]);
   });
 
   afterEach(async () => {
@@ -149,11 +107,5 @@ describe('deleting a label the missions hold', () => {
         author: { kind: 'person', userId: rig.seeded.ada.id },
       });
     }
-  });
-
-  it('deletes at once an owner label of the old card model, which no mission picks', async () => {
-    const done = await remove(false);
-    expect(done.status).toBe(200);
-    expect(done.body).toEqual({ deleted: front, missions: [] });
   });
 });

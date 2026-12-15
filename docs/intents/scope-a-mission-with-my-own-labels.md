@@ -24,20 +24,20 @@ anchors: apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gatewa
 status: deprecated
 requires: account, plugin
 relieves: a-permission-that-silently-needs-a-label
-anchors: apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/page.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.ts, apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.test.ts, apps/gateway/src/lib/labels/labels.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
+anchors: apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/page.tsx, apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/lib/labels/labels.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 
 ## Keep apart what never goes in the same mission
 
 status: deprecated
 requires: account, plugin
 relieves: a-mission-on-production-i-know-nothing-about
-anchors: apps/gateway/src/app/(app)/accounts/[id]/labels/page.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.ts, apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.test.ts, apps/gateway/tests/integration/accounts/token-connect.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
+anchors: apps/gateway/src/app/(app)/accounts/[id]/labels/page.tsx, apps/gateway/tests/integration/accounts/token-connect.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 
 ## Delete a label the missions hold
 
 status: deprecated
 requires: account, mission
-anchors: apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/src/server/accounts/label-handlers.ts, apps/gateway/src/server/store/repositories/labels.ts, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/tests/integration/accounts/label-delete.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
+anchors: apps/gateway/src/server/store/repositories/labels.ts, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/tests/integration/accounts/label-delete.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 acceptance:
 
 - Deleting a label of mine that running missions hold is never refused for that: the delete first
@@ -56,7 +56,7 @@ acceptance:
 
 status: deprecated
 requires: account, plugin
-anchors: apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/src/server/execution/later-items.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.ts, apps/gateway/src/lib/labels/labels.test.ts, apps/gateway/src/server/execution/later-items.test.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/labels-model.test.ts, apps/gateway/tests/integration/accounts/label-patterns.test.ts, apps/gateway/tests/integration/execution/correspondent-labels.test.ts
+anchors: apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/server/execution/later-items.ts, apps/gateway/src/lib/labels/labels.test.ts, apps/gateway/src/server/execution/later-items.test.ts, apps/gateway/tests/integration/execution/correspondent-labels.test.ts
 acceptance:
 
 - A label's pattern may leave names out with `!`: an item carries the label when its name matches
@@ -97,6 +97,19 @@ acceptance:
 - The Activity's "Where" shows the whole path of a call, level by level (repository › branch, team › project › environment), not only the item it named.
 - A Gmail mission gets the whole mailbox, with no exclusion rule; its permissions are written with the user's correspondent labels ("Draft to internal and partners"), which replace Internal, Allow-list and External.
 
+## Sort my correspondents into labels
+
+status: implemented
+requires: account, plugin
+relieves: a-permission-that-silently-needs-a-label
+anchors: apps/gateway/src/server/accounts/correspondents.ts, apps/gateway/src/server/accounts/correspondent-handlers.ts, apps/gateway/src/app/(app)/accounts/[id]/correspondents-section.tsx, apps/gateway/src/server/execution/mission-context.ts, apps/gateway/tests/integration/accounts/correspondents-route.test.ts, apps/gateway/tests/integration/execution/correspondent-labels.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
+acceptance:
+
+- On a Gmail account page, a "Correspondents" section lists my labels of the correspondents, each with its patterns and the addresses I wrote by hand, and the running missions whose permissions name it; I add, edit and remove them there.
+- A label is a name a permission can carry (lowercase letters, digits and dashes, never "unlabelled"), comma-separated patterns (`*@vendor.com, *@vendor.fr`) and addresses by hand; a pattern leaving addresses out with `!` is refused, saying it is not offered there yet.
+- A correspondent label is never granted nor named by a rule: it is not in the account's rules page, and a mission's permission lines name it (`gmail[partners].send-to`).
+- A label a running mission's permissions name is neither renamed nor deleted while they do: the refusal names the missions; its patterns and addresses may change, and the next call reads them.
+
 ## Reach every unlabelled item, now and later
 
 status: deprecated
@@ -126,7 +139,7 @@ acceptance:
 status: implemented
 requires: mission, account
 relieves: an-agent-that-keeps-hitting-walls
-anchors: apps/gateway/src/server/store/mission-reach.ts, apps/gateway/src/server/execution/mission-context.ts, apps/gateway/src/server/execution/resource-stage.ts, apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/lib/missions/preview.ts, apps/gateway/src/server/accounts/account-labels.ts, apps/gateway/tests/integration/store/missions.test.ts, apps/gateway/tests/integration/execution/pipeline.test.ts
+anchors: apps/gateway/src/server/execution/label-holdings.ts, apps/gateway/src/server/accounts/label-placement.ts, apps/gateway/src/server/execution/mission-context.ts, apps/gateway/src/server/execution/resource-stage.ts, apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/lib/missions/preview.ts, apps/gateway/tests/integration/store/missions.test.ts, apps/gateway/tests/integration/execution/pipeline.test.ts
 
 ## Save an edit to a mission that already breaks a rule
 

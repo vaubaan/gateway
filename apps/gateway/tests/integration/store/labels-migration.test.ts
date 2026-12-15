@@ -313,7 +313,7 @@ describe('migration 0048: labels replace environments', () => {
       ]),
       clock: new ManualClock(),
     });
-    expect(store.schemaVersion).toBe(65);
+    expect(store.schemaVersion).toBe(66);
     return store;
   }
   const labelsOf = (s: Store, accountId: string) =>
@@ -367,14 +367,40 @@ describe('migration 0048: labels replace environments', () => {
     expect(columns('account_resources')).not.toContain('env_source');
   });
 
-  it('Each account with two environments or more gains one "Never in the same mission" rule keeping those labels apart, shown like any rule the user wrote', async () => {
+  it('Each account with two environments or more gained one "Never in the same mission" rule keeping those labels apart, dropped with its tables by 0066', async () => {
+    // Read where 0048 left them, before 0066: nothing in the store reads them any more.
+    const at65 = openDb({ path: MEMORY_PATH, image });
+    try {
+      runMigrations(
+        at65,
+        loadMigrations().filter((m) => m.version < 66),
+        new ManualClock(),
+      );
+      const rules = at65
+        .prepare<[], { account_id: string; name: string }>(
+          `SELECT r.account_id, l.name FROM account_rule_labels rl
+             JOIN account_rules r ON r.id = rl.rule_id
+             JOIN account_labels l ON l.id = rl.label_id
+           ORDER BY r.account_id, l.name`,
+        )
+        .all();
+      expect(rules.map((r) => [r.account_id, r.name])).toEqual([
+        ['sb', 'preview'],
+        ['sb', 'prod'],
+        ['sb', 'staging'],
+        ['st', 'live'],
+        ['st', 'test'],
+      ]);
+    } finally {
+      at65.close();
+    }
     const s = upgraded();
-    expect(s.labels.rulesOf('sb').map((r) => [...r.labels].sort())).toEqual([
-      ['preview', 'prod', 'staging'],
-    ]);
-    expect(s.labels.rulesOf('st').map((r) => [...r.labels].sort())).toEqual([['live', 'test']]);
-    expect(s.labels.rulesOf('vc')).toEqual([]);
-    expect(s.labels.rulesOf('gh')).toEqual([]);
+    const left = s.db
+      .prepare<[], { name: string }>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'account_rule%'",
+      )
+      .all();
+    expect(left).toEqual([]);
   });
 
   it('A mission scoped by environment is scoped by that label, now and later, with the trust level it had; a mission that named items keeps those items', async () => {

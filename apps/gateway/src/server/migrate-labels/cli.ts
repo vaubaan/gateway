@@ -11,8 +11,9 @@
  * still passes, and prints the report of what the move left open. Without `--dry-run`, and
  * only when the check holds, it first copies the store beside itself (`VACUUM INTO`
  * `pre-labels-<UTC timestamp>.sqlite`), then replaces the rows of the labels model in one
- * transaction. Safe while the gateway runs: nothing reads those tables until the switch.
- * It never writes the tables the engine reads today.
+ * transaction. Safe while the gateway runs: until it does, the engine reads an empty labels
+ * model and refuses every mission's call on an account; one transaction swaps it whole. It
+ * never writes the old tables it reads.
  *
  * Exit codes (sysexits): 0 done, 1 the check failed (nothing written) or an unexpected
  * failure, 64 usage, 65 the store predates migration 0057, 66 no store, 77 run as root,
