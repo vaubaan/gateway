@@ -29,8 +29,10 @@ describe('store ids (UUIDv7)', () => {
       expect(cur > prev).toBe(true);
       expect(idTimestampMs(cur)).toBeGreaterThanOrEqual(idTimestampMs(prev));
     }
-    // 5,000 ids never push the embedded time more than a few ms ahead of the clock.
-    expect(idTimestampMs(ids[ids.length - 1] ?? '') - Date.now()).toBeLessThan(50);
+    // 5,000 ids never push the embedded time more than a few ms past the first one. Measured
+    // against the first id, not the clock: under --no-isolate a file that ran earlier on this
+    // worker may have set the clock ahead (2046) and minted ids, and the counter stays ahead.
+    expect(idTimestampMs(ids[ids.length - 1] ?? '') - idTimestampMs(ids[0] ?? '')).toBeLessThan(50);
   });
 
   it('never repeats', () => {
