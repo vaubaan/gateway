@@ -62,11 +62,12 @@ export function migrateLabelsAtStart(
       `labels migration at start: the store is at migration ${run.version}; nothing written`,
     );
   }
+  // turbopackIgnore: a computed path the bundler would otherwise trace as the whole app.
   const file = join(
-    dirname(path),
+    /* turbopackIgnore: true */ dirname(path),
     `labels-migration-${now.toISOString().replace(/[:.]/g, '-')}.txt`,
   );
-  writeFileSync(file, run.report, { mode: 0o600 });
+  writeFileSync(/* turbopackIgnore: true */ file, run.report, { mode: 0o600 });
   if (run.kind === 'stopped') {
     logger.error('labels migration at start STOPPED: nothing written, the gateway does not serve', {
       report_file: file,

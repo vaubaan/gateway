@@ -139,7 +139,7 @@ export async function runMigrateLabelsCli(
       throw err;
     }
   }
-  if (path === MEMORY_PATH || !existsSync(path)) {
+  if (path === MEMORY_PATH || !existsSync(/* turbopackIgnore: true */ path)) {
     io.stderr(
       `migrate-labels: no store at '${path}': run this command inside the instance's container, or give --db.\n`,
     );
@@ -201,7 +201,12 @@ export function runLabelsMigration(
     return plan.problems.length > 0 ? { kind: 'stopped', report } : { kind: 'dry-run', report };
   }
 
-  const copy = join(dirname(path), `pre-labels-${at.replace(/[:.]/g, '-')}.sqlite`);
+  // turbopackIgnore: computed paths the bundler would otherwise trace as the whole app (the
+  // start imports this run: `compose/labels-at-start.ts`).
+  const copy = join(
+    /* turbopackIgnore: true */ dirname(path),
+    `pre-labels-${at.replace(/[:.]/g, '-')}.sqlite`,
+  );
   const db: StoreDb = openDb({ path });
   try {
     backupTo(db, copy);
@@ -233,28 +238,30 @@ export function catalogReversibility(dir: string | null): ReversibilityOf {
     if (depth > 6) return;
     let names: string[];
     try {
-      names = readdirSync(folder);
+      names = readdirSync(/* turbopackIgnore: true */ folder);
     } catch {
       // expected: a folder that does not read is skipped, best effort
       return;
     }
     for (const name of names) {
-      const full = join(folder, name);
+      const full = join(/* turbopackIgnore: true */ folder, name);
       try {
         if (name === 'node_modules') continue;
-        if (statSync(full).isDirectory()) visit(full, depth + 1);
+        if (statSync(/* turbopackIgnore: true */ full).isDirectory()) visit(full, depth + 1);
         else if (name === 'risk-catalog.yaml') readCatalog(full, known);
       } catch {
         // expected: a file that does not read is skipped, best effort
       }
     }
   };
-  if (dir !== null && existsSync(dir)) visit(dir, 0);
+  if (dir !== null && existsSync(/* turbopackIgnore: true */ dir)) visit(dir, 0);
   return (riskId) => known.get(riskId.replace(/\[[^\]]*\]/, '')) ?? null;
 }
 
 function readCatalog(file: string, known: Map<string, Reversibility>): void {
-  const doc = parseYaml(readFileSync(file, 'utf8')) as { risks?: unknown } | null;
+  const doc = parseYaml(readFileSync(/* turbopackIgnore: true */ file, 'utf8')) as {
+    risks?: unknown;
+  } | null;
   if (doc === null || !Array.isArray(doc.risks)) return;
   for (const risk of doc.risks as { id?: unknown; vector?: { reversibility?: unknown } }[]) {
     const value = risk.vector?.reversibility;
