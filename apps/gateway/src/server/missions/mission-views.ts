@@ -335,6 +335,8 @@ export interface MissionOverview {
 /** One right of a label a mission picks, as its page reads it. */
 export interface MissionDetailRisk extends MissionPolicyEntry {
   readonly label: string;
+  /** The service label the permission is qualified by (`prod`), or `null`. */
+  readonly env: string | null;
   /** The row of the permission (risk model §4.6); `null` when its catalog no longer knows it. */
   readonly row: Row | null;
   /** Remaining actions this period; `null` when the mission is not active. */

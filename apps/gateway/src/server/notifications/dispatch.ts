@@ -35,7 +35,7 @@ export const NOTIFICATION_PATHS = {
   mission: (id: string) => `/missions/${encodeURIComponent(id)}`,
   account: (id: string) => `/accounts/${encodeURIComponent(id)}`,
   /** The account's rules page, where a held resource is answered. */
-  accountRules: (id: string) => `/accounts/${encodeURIComponent(id)}/labels`,
+  accountRules: (id: string) => `/accounts/${encodeURIComponent(id)}#labels`,
   backup: '/admin/encryption',
   administrators: '/admin/users',
   plugins: '/admin/plugins',

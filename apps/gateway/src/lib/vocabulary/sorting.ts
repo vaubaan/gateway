@@ -13,20 +13,48 @@ export const FUTURE_WORDS = {
   approval: 'ask a validator',
 } as const;
 
+/** "Projects", from the plugin's noun. */
+function capitalized(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
 export const SORTING_WORDS = {
-  pageTitle: 'Rules and labels',
-  lede: 'The first rule that matches a resource puts it in its label; a mission picks labels.',
-  rulesTitle: 'Rules',
-  labelsTitle: 'Labels',
-  resourcesTitle: (other: string): string => `Where each of the ${other} is`,
+  // The labels table of the account page.
+  labelsTitle: 'Labels and the rules that fill them',
+  labelsLede: (one: string): string =>
+    `The first rule that matches a ${one} puts it in its label. A mission picks labels.`,
+  columnLabel: 'Label',
+  columnRule: 'Rule that fills it (checked top to bottom)',
+  columnHolds: (other: string): string => `${capitalized(other)} in it now`,
+  columnMissions: 'Picked by',
+  noRuleFills: 'No rule fills it yet.',
+  accountRule: (one: string): string => `Built in · calls that name no ${one}`,
+  accountMeta: 'listing, creating, account-wide tools',
+  accountHolds: 'the account itself',
+  noMission: 'no mission',
+  nothingIn: '—',
+  andMore: (count: number): string => `and ${formatNumber(count)} more`,
+  newOnes: {
+    auto: 'new ones: go in at once',
+    never: 'new ones: stay out',
+    approval: 'new ones: wait for a validator',
+  },
+  addLabelAndRule: '+ New label and rule',
+  reorder: 'Reorder rules',
+  reorderTitle: 'The rules, in the order they are checked',
+  addRuleFor: '+ Add a rule for it',
+  removeRule: 'Remove this rule',
+  removeLabel: 'Remove the label',
+  byHand: (one: string): string => `Put one ${one} in a label by hand`,
+  findOne: (one: string): string => `Which ${one}`,
+  putIt: 'Put it in',
+  stillHeld: 'Waiting for a validator:',
   noLabel: (count: number, one: string, other: string): string =>
     `${formatNumber(count)} ${count === 1 ? one : other} in no label: no agent can touch ${count === 1 ? 'it' : 'them'}.`,
   everyPlaced: (other: string): string => `Every one of the ${other} is in a label.`,
   noRuleYet: 'No rule yet: every resource is in no label, and no call is allowed.',
   catches: (count: number): string => `catches ${formatNumber(count)}`,
   shadowed: 'catches nothing: earlier rules take all it matches',
-  ruleNumber: (position: number): string => `Rule ${position}`,
-  caughtBy: (position: number): string => `rule ${position}`,
   addRule: '+ Add a rule',
   addCondition: '+ Add a condition',
   edit: 'Edit',
@@ -34,11 +62,9 @@ export const SORTING_WORDS = {
   remove: 'Remove',
   moveUp: 'Move up',
   moveDown: 'Move down',
-  dragHint: 'Drag a rule, or use Move up and Move down, to change the order.',
+  dragHint: 'Drag a rule, or use Move up and Move down: the first that matches wins.',
   putIn: 'Put in',
   ruleForNoLabel: (other: string): string => `+ Write a rule for these ${other}`,
-  putInByHand: 'Put in…',
-  placeByHand: (name: string): string => `Put ${name} in a label by hand`,
   noLabelChoice: 'no label',
   newLabelChoice: 'a new label…',
   newLabelName: 'Name of the new label',
@@ -74,12 +100,14 @@ export const SORTING_WORDS = {
       ? 'no mission picks it'
       : `${names.length === 1 ? 'picked by' : `picked by ${formatNumber(names.length)} missions:`} ${names.join(', ')}`,
   namedByRule: 'A rule puts resources in it: change that rule first.',
-  builtinAccount:
-    'account — what names no single resource: creating, listing, repository-wide tools. Closed until an owner opens it.',
-  builtinOpen:
-    'open — the tools that touch no data of the account; every mission holding a label here holds it.',
-  // The preview before saving.
-  changesTitle: 'Before you save',
+  /** What the built-in "open" holds, on its card. */
+  openHolds:
+    'the tools that touch no data of the account; every mission picking a label here holds it',
+  // The save bar.
+  changes: (count: number): string =>
+    count === 0
+      ? 'Nothing changed yet'
+      : `${formatNumber(count)} ${count === 1 ? 'change' : 'changes'}`,
   previewing: 'Reading what this changes…',
   nothingMoves: 'No resource changes label.',
   moveIn: (name: string, to: string): string => `${name} moves into ${to}`,
@@ -105,29 +133,37 @@ export const SORTING_WORDS = {
   presetsLede:
     'A preset only writes rules and labels: read what each rule catches below, change anything, then save. Its labels start closed until you open their rights.',
   presetNone: 'None: I write my own rules',
-  // Each label's rights.
+  // Each label's rights: a card per label, a row per group (the mission card of 2.0.0-alpha.47).
   rightsTitle: 'What an agent may do on each label',
-  rightsLede:
-    'A mission picking a label may do what its rights allow on its resources, nothing more. Open a label at a trust level, then change any line.',
-  rightsOf: (label: string): string => `Rights of ${label}`,
-  closed: 'Closed: no agent may do anything here.',
-  rightsCount: (free: number, ask: number): string =>
-    `${formatNumber(free)} ${free === 1 ? 'runs' : 'run'} freely, ${formatNumber(ask)} ${ask === 1 ? 'asks' : 'ask'} first`,
-  openAll: 'Open every action at',
-  openAction: (action: string): string => `${action} at`,
-  notOpened: 'not allowed',
-  closeLabel: 'Close the label',
-  gate: (action: string): string => `When an agent calls ${action}`,
-  quota: (action: string): string => `How many calls of ${action}`,
-  period: (action: string): string => `Counted over, for ${action}`,
+  rightsLede: 'Every mission that picks a label gets these rights there, nothing more.',
+  noResourceYet: (one: string): string => `no ${one} yet`,
+  grantsNothing: 'grants nothing yet',
+  cardFree: (count: number): string => `${formatNumber(count)} run freely`,
+  cardAsk: (count: number): string => `${formatNumber(count)} ask you`,
+  whatItCanDo: 'What it can do',
+  trust: 'Trust',
+  custom: 'Custom',
+  trustOf: (group: string, label: string): string => `Trust level of ${group} on ${label}`,
+  allow: (group: string, label: string): string => `Allow ${group} on ${label}`,
+  permission: 'Permission',
+  behaviour: 'Behaviour',
+  limit: 'Limit',
+  behaviourOf: (permission: string): string => `When an agent calls ${permission}`,
+  limitOf: (permission: string): string => `How many calls of ${permission}`,
+  runsFreely: 'Runs freely',
+  asksFirst: 'Asks first',
+  leftOut: 'Left out',
   perPeriod: {
-    3600: 'per hour',
-    86400: 'per day',
-    604800: 'per week',
-    2592000: 'per 30 days',
+    3600: '/ hour',
+    86400: '/ day',
+    604800: '/ week',
+    2592000: '/ 30 days',
   } as Readonly<Record<number, string>>,
-  perSeconds: (seconds: number): string => `per ${formatNumber(seconds)} seconds`,
-  removeLine: (action: string): string => `Remove ${action}`,
+  perSeconds: (seconds: number): string => `/ ${formatNumber(seconds)} s`,
+  foot: (on: number, total: number, free: number, ask: number): string =>
+    `${formatNumber(on)} of ${formatNumber(total)} groups allowed · ${formatNumber(free)} run freely · ${formatNumber(ask)} ask you`,
+  setAll: 'Set every row to',
+  setAllTo: (level: string, label: string): string => `Set every row of ${label} to ${level}`,
   accountClosed: 'Its "account" label allows nothing yet: the mission could not do anything.',
   openAtCareful: 'Open it at Careful',
   rightsChanged: 'The rights of a label change from the next call of every mission picking it.',

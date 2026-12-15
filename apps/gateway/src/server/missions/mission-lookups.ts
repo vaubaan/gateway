@@ -353,6 +353,7 @@ export class MissionLookups {
                 return {
                   ...entry,
                   label: rows.get(line.riskId)?.label ?? line.riskId,
+                  env: rows.get(line.riskId)?.env ?? null,
                   row: rows.get(line.riskId)?.row ?? null,
                   remaining: active ? (active.remaining[key] ?? entry.quota) : null,
                   resets_at: active ? (active.periods.get(key)?.end ?? null) : null,

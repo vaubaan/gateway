@@ -6,7 +6,7 @@
 import Link from 'next/link';
 
 import { CloseOrphanedMission } from '@/components/accounts/CloseOrphanedMission';
-import { Disclosure, Hint, Row, Rows, Section, StatusMark } from '@/components/ui';
+import { Disclosure, Hint, LabelTag, Row, Rows, Section, StatusMark } from '@/components/ui';
 import {
   ACCOUNT_PAGES,
   ACTIONS,
@@ -23,10 +23,31 @@ import type { MissionOnAccount } from '@/server/missions/mission-service';
 
 /** How a mission's row names what it holds here: what a person reads on the account. */
 export interface HeldWords {
-  readonly refs: ReadonlyMap<string, string>;
   readonly noun: ServiceWord;
   /** A label's word (the service's, else its name). */
   readonly wordOf: (name: string) => string;
+  /** How many resources the label holds now; `null` for a built-in label. */
+  readonly countOf: (name: string) => number | null;
+}
+
+/**
+ * The labels a mission picks here, as chips with what each holds ("prod · 1 project"). The
+ * built-in "account" and "open" are left out: every mission picking a label holds them.
+ */
+export function pickedLabels(
+  labels: readonly string[],
+  held: HeldWords,
+): { readonly word: string; readonly holds: string }[] {
+  return labels.flatMap((name) => {
+    const count = held.countOf(name);
+    if (count === null) return [];
+    return [
+      {
+        word: held.wordOf(name),
+        holds: `${formatNumber(count)} ${count === 1 ? held.noun.one : held.noun.other}`,
+      },
+    ];
+  });
 }
 
 function missionFacts(
@@ -34,24 +55,30 @@ function missionFacts(
   held: HeldWords,
   youId: string,
   now: Date,
-): string {
-  // A mission picks labels on the account; it names no resource of its own.
-  const labelled = mission.labels.map((name) =>
-    LABEL_WORDS.everyLabel(held.wordOf(name), held.noun).toLowerCase(),
-  );
-  const facts = [
-    mission.creator.id === youId ? 'you' : mission.creator.label,
-    labelled.join(', ') || `no label of this account`,
-  ];
+): React.ReactNode {
+  const picked = pickedLabels(mission.labels, held);
+  const notes = [mission.creator.id === youId ? 'you' : mission.creator.label];
   if (mission.state === 'orphaned' && mission.orphan_cause) {
-    facts.push(ORPHAN_WORDS[mission.orphan_cause]);
+    notes.push(ORPHAN_WORDS[mission.orphan_cause]);
   } else if (mission.part_lost) {
-    facts.push(PART_LOSS_WORDS[mission.part_lost]);
+    notes.push(PART_LOSS_WORDS[mission.part_lost]);
   }
   if (mission.state === 'expired' && mission.expires_at) {
-    facts.push(`expired ${shortDate(mission.expires_at, now)}`);
+    notes.push(`expired ${shortDate(mission.expires_at, now)}`);
   }
-  return facts.join(' · ');
+  return (
+    <span data-testid="mission-labels">
+      {notes.join(' · ')} ·{' '}
+      {picked.length === 0
+        ? LABEL_WORDS.noLabelHere
+        : picked.map((label, i) => (
+            <span key={label.word}>
+              {i > 0 && ', '}
+              <LabelTag name={label.word} /> {label.holds}
+            </span>
+          ))}
+    </span>
+  );
 }
 
 function MissionRow({

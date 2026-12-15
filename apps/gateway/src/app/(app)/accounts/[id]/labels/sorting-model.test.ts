@@ -5,10 +5,13 @@ import type { SortingView } from '@/server/accounts/sorting-service';
 
 import {
   bodyOf,
+  changeCount,
   draftOf,
+  labelRows,
   isChanged,
   moved,
   problemOf,
+  rightsChangedLabels,
   withPreset,
   withResourcePlaced,
 } from './sorting-model';
@@ -238,5 +241,65 @@ describe('the sorting editor model', () => {
   it('moves a rule to a new place', () => {
     expect(moved(['a', 'b', 'c'], 2, 0)).toEqual(['c', 'a', 'b']);
     expect(moved(['a', 'b', 'c'], 0, 5)).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('the labels table and the save bar of the account page', () => {
+  it('reads one row per label in the order of the rules that fill them, "account" last', () => {
+    const draft = draftOf(VIEW);
+    const swapped = { ...draft, rules: moved(draft.rules, 1, 0) };
+    expect(labelRows(draft, false).map((r) => [r.name, r.rules])).toEqual([
+      ['prod', [0]],
+      ['dev', [1]],
+      ['account', []],
+    ]);
+    expect(labelRows(swapped, false).map((r) => r.name)).toEqual(['dev', 'prod', 'account']);
+  });
+
+  it('puts a label no rule fills after the others, the rules to no label next, and no "account" on a single resource', () => {
+    const draft = draftOf(VIEW);
+    const withNew = {
+      ...draft,
+      labels: [{ key: 'label:new:1', id: null, name: 'spare' }, ...draft.labels],
+      rules: [...draft.rules, { ...draft.rules[0]!, key: 'rule:x', label: null }],
+    };
+    expect(labelRows(withNew, true).map((r) => [r.key, r.rules])).toEqual([
+      ['L-prod', [0]],
+      ['L-dev', [1]],
+      ['label:new:1', []],
+      [null, [2]],
+    ]);
+  });
+
+  it('counts each label renamed or added, each rule moved, each right changed', () => {
+    const saved = draftOf(VIEW);
+    expect(changeCount(saved, saved)).toBe(0);
+    const renamed = {
+      ...saved,
+      labels: saved.labels.map((l) => (l.name === 'dev' ? { ...l, name: 'work' } : l)),
+    };
+    expect(changeCount(renamed, saved)).toBe(1);
+    expect(changeCount({ ...saved, rules: moved(saved.rules, 1, 0) }, saved)).toBe(2);
+    const tighter = {
+      ...saved,
+      rights: saved.rights.map((r) =>
+        r.label === 'L-dev' ? { ...r, gate: 'approval' as const } : r,
+      ),
+    };
+    expect(changeCount(tighter, saved)).toBe(1);
+    expect(changeCount({ ...saved, rights: [] }, saved)).toBe(3);
+  });
+
+  it('names the labels whose rights change, so the bar reaches the missions picking them', () => {
+    const saved = draftOf(VIEW);
+    expect(rightsChangedLabels(saved, saved)).toEqual([]);
+    const tighter = {
+      ...saved,
+      rights: saved.rights.map((r) => (r.label === 'L-dev' ? { ...r, quota: 1 } : r)),
+    };
+    expect(rightsChangedLabels(tighter, saved)).toEqual(['L-dev']);
+    expect(rightsChangedLabels({ ...saved, rights: [] }, saved).sort()).toEqual(
+      ['*account', 'L-dev', 'L-prod'].sort(),
+    );
   });
 });

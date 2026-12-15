@@ -121,22 +121,29 @@ test('create a mission card by card on one page, then replace its key and stop i
   await expect(code.getByTestId('label-resources')).toHaveText(
     '3 branches: feature/billing, main, release-1',
   );
-  // Its rights, one line per macro-action: the trust level its owners gave it, or "set by
-  // hand", and what asks first.
-  const actions = code.getByTestId('label-action');
-  await expect(actions.first()).toBeVisible();
-  for (const line of await actions.allTextContents()) {
-    expect(line).toMatch(/^[^:]+: (Careful|Trusting|Autonomous|set by hand)( · Asks first: .+)?$/);
-  }
-  await expect(code.getByTestId('label-rights')).toContainText('Asks first');
-  // Each action it names leads to its catalog entry, "Details" to the macro-actions; on the
-  // form both open in a new tab, so the mission being written is kept.
-  const named = code.getByTestId('label-right').first();
-  await expect(named).toHaveAttribute('href', /^\/reference\/github#risk-github\.[a-z-]+$/);
-  await expect(named).toHaveAttribute('target', '_blank');
-  const details = code.getByTestId('label-rights-details');
-  await expect(details).toHaveAttribute('href', '/reference/github#macro-actions');
-  await expect(details).toHaveAttribute('target', '_blank');
+  // Nothing in the row is editable but the pick: its rights are counted in badges, and
+  // "Details" unfolds them below the row, read-only, one folded group per macro-action.
+  await expect(code.getByTestId('label-badges')).toHaveText(
+    /^\d+ run freely\d+ ask first\d+ actions?$/,
+  );
+  await expect(code.locator('select, input:not([type="checkbox"])')).toHaveCount(0);
+  await code.getByTestId('label-details-toggle').click();
+  const details = cardOf(page, github).getByTestId('label-details');
+  await expect(details).toContainText('Every action this mission may take on “code”, read-only.');
+  // Its rights are changed on the account's page: on the form it opens in a new tab, so the
+  // mission being written is kept.
+  const change = details.getByTestId('details-change');
+  await expect(change).toHaveAttribute('href', /^\/accounts\/[^/]+$/);
+  await expect(change).toHaveAttribute('target', '_blank');
+  const group = details.locator('[data-testid^="details-group-"]').first();
+  await expect(group.getByRole('button')).toContainText(/(run freely|ask you first)$/);
+  await expect(group.getByTestId('details-action')).toHaveCount(0);
+  await group.getByRole('button').click();
+  const action = group.getByTestId('details-action').first();
+  await expect(action).toContainText(/Runs freely|Asks first/);
+  await expect(action).toContainText(/[\d,]+ \/ (hour|day|week|\d+ days)$/);
+  await code.getByTestId('label-details-toggle').click();
+  await expect(details).toHaveCount(0);
   await expect(
     cardOf(page, github).getByTestId('label-*account').getByTestId('label-resources'),
   ).toHaveText('calls that name no branch: the account itself');
@@ -238,14 +245,11 @@ test('create a mission card by card on one page, then replace its key and stop i
   await expect(page.getByTestId('mission-permissions')).toHaveCount(0);
   await expect(page.getByTestId('mission-stop')).toHaveCount(0);
   await snap(page, 'mission-detail');
-  // A right named on the page lands on its entry in the Reference, in view.
-  const right = cardOf(page, github).getByTestId('label-code').getByTestId('label-right').first();
-  await expect(right).not.toHaveAttribute('target', '_blank');
-  const href = (await right.getAttribute('href')) ?? '';
-  const reference = await page.context().newPage();
-  await reference.goto(href);
-  await expect(reference.locator(`[id="${href.split('#')[1]}"]`)).toBeInViewport();
-  await reference.close();
+  // "Details" on the page, read-only too: its link to the account's page stays in this tab.
+  await cardOf(page, github).getByTestId('label-code').getByTestId('label-details-toggle').click();
+  const shown = cardOf(page, github).getByTestId('label-details');
+  await expect(shown.locator('[data-testid^="details-group-"]').first()).toBeVisible();
+  await expect(shown.getByTestId('details-change')).not.toHaveAttribute('target', '_blank');
   // The key is a detail of "Keys".
   const prefix = token.split('_')[2] ?? '';
   await expect(page.getByText(`vbn_live_${prefix}_…`)).toBeHidden();

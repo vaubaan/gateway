@@ -12,7 +12,7 @@ import type { AuditWriter } from '@vaubaan/gateway-core';
 import type { AccountValidators, Subject } from '../authority';
 import type { Store } from '../store';
 import { toIso, type Clock } from '../store/clock';
-import { accountLabelsPath } from './handlers';
+import { accountPath } from './handlers';
 
 /** One resource waiting for a validator's yes. */
 export interface PlacementAsk {
@@ -24,7 +24,7 @@ export interface PlacementAsk {
   /** The rule that held it out, as it read then. */
   readonly rule: string;
   readonly since: string;
-  /** Where it is answered: the account's rules page, at the resource. */
+  /** Where it is answered: the account's page, at the resource. */
   readonly href: string;
 }
 
@@ -63,7 +63,7 @@ export class PlacementAsks {
         label: label?.name ?? hold.labelId,
         rule: hold.ruleSentence,
         since: hold.createdAt,
-        href: `${accountLabelsPath(account.id)}#held-${encodeURIComponent(resource.ref)}`,
+        href: `${accountPath(account.id)}#held-${encodeURIComponent(resource.ref)}`,
       });
     }
     return asks;

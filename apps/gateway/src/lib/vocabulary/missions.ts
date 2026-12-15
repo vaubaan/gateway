@@ -66,7 +66,7 @@ export const MISSION_HISTORY = {
 /** Sentences the mission pages share. */
 export const MISSION_WORDS = {
   editLede:
-    'Add or remove accounts, tick or untick labels, move the end. Same key, same mission log, same counters: the next call of every holder sees the edited mission.',
+    'Tick the labels this mission may work on. What it may do there is set on each account’s labels. Same key, same mission log, same counters: the next call of every holder sees the edited mission.',
   nothingChangedYet: 'Nothing changed yet.',
   edited: 'Saved. The next call of every holder sees the edited mission, with the same key.',
   yours: 'Created by you',
@@ -122,17 +122,44 @@ export const CARD_WORDS = {
   noneToday: (one: string): string => `no ${one} today`,
   /** A label whose owners opened no right on it. */
   grantsNothing: 'grants nothing yet: its owners set what it allows',
-  runFreely: (n: number): string =>
-    `${formatNumber(n)} ${n === 1 ? 'action runs' : 'actions run'} freely`,
+  /** The column head of a label's badges. */
+  mayDo: 'What an agent may do there',
+  /** The badges of a label's row. */
+  freeBadge: (n: number): string => `${formatNumber(n)} run freely`,
+  askBadge: (n: number): string => `${formatNumber(n)} ask first`,
+  actionsBadge: (n: number): string => `${formatNumber(n)} ${n === 1 ? 'action' : 'actions'}`,
   runsFreely: 'Runs freely',
-  /** A macro-action of a label whose lines an owner changed by hand: no trust level matches. */
-  setByHand: 'set by hand',
   asksFirst: 'Asks first',
-  /** The actions that ask first a rights line leaves unnamed. */
-  andMore: (n: number): string => `and ${formatNumber(n)} more`,
-  /** The link of a rights line to the service's macro-actions in the Reference. */
-  rightsDetails: 'Details',
-  rightsDetailsOf: (service: string): string => `Details of the ${service} actions`,
+  /** The button that unfolds a label's rights, read-only, below its row. */
+  details: 'Details',
+  detailsOf: (label: string): string => `Details of ${label}`,
+  detailsIntro: (label: string): string =>
+    `Every action this mission may take on “${label}”, read-only. Set on the account’s page, for every mission that picks this label.`,
+  changeItThere: 'Change it there',
+  /** The column heads of the "Details" panel. */
+  detailsAction: 'Action',
+  detailsBehaviour: 'Behaviour',
+  detailsLimit: 'Limit',
+  /** The group of the rights no macro-action of the catalog holds. */
+  anythingElse: 'Anything else',
+  /** A folded group of "Details": "all 4 run freely", "3 run freely, 1 ask you first". */
+  groupSummary: (free: number, ask: number): string =>
+    ask === 0
+      ? `all ${formatNumber(free)} run freely`
+      : free === 0
+        ? `all ${formatNumber(ask)} ask you first`
+        : `${formatNumber(free)} run freely, ${formatNumber(ask)} ask you first`,
+  /** A right's limit: "500 / day". */
+  limitPer: (quota: string, period: string): string => `${quota} / ${period}`,
+  /** A right's period, after "/": "day", "hour", "week", "30 days". */
+  period: (seconds: number): string => {
+    if (seconds === 3600) return 'hour';
+    if (seconds === 86_400) return 'day';
+    if (seconds === 604_800) return 'week';
+    if (seconds % 86_400 === 0) return `${formatNumber(seconds / 86_400)} days`;
+    if (seconds % 3600 === 0) return `${formatNumber(seconds / 3600)} hours`;
+    return `${formatNumber(Math.round(seconds / 60))} minutes`;
+  },
   removeCard: (account: string): string => `Remove ${account}`,
   /** A card on the mission page: when discovery last ran, and running it now. */
   checked: (ago: string): string => `checked ${ago}`,

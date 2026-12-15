@@ -7,11 +7,14 @@ import { macroActionOfRisk, macroActionsOf } from '@/lib/missions/macro-actions'
 
 import {
   actionLinesOf,
+  actionRowsOf,
+  customLinesOf,
   DAY_SECONDS,
   linesByAction,
   openedAt,
   rightsSummary,
   type SortingCatalogView,
+  withBehaviour,
   withMacroAction,
   withRight,
 } from './rights';
@@ -123,5 +126,45 @@ describe("a label's rights read per macro-action, as issuance shows them", () =>
     const asked = careful.filter((r) => r.gate === 'approval').map((r) => r.risk_id);
     expect(read.flatMap((l) => l.asks_first).sort()).toEqual([...asked].sort());
     expect(actionLinesOf(VERCEL, [])).toEqual([]);
+  });
+});
+
+describe("a label's rights card on the account page, one row per group", () => {
+  it('lists every group of the catalog, unticked on a closed label', () => {
+    const rows = actionRowsOf([], VERCEL, 'web');
+    expect(rows.map((r) => r.id)).toEqual(VERCEL.macro_actions.map((a) => a.id));
+    expect(rows.every((r) => r.level === null && r.free === 0 && r.ask === 0)).toBe(true);
+  });
+
+  it('reads the trust level a group was opened at, and Custom once a line is changed by hand', () => {
+    const careful = openedAt([], VERCEL, 'web', 'careful');
+    const rows = actionRowsOf(careful, VERCEL, 'web');
+    expect(rows.find((r) => r.id === 'deploy')?.level).toBe('careful');
+    const byHand = withRight(careful, 'web', 'vercel[preview].deploy', { quota: 3 });
+    expect(actionRowsOf(byHand, VERCEL, 'web').find((r) => r.id === 'deploy')?.level).toBe(
+      'custom',
+    );
+    const deploy = rows.find((r) => r.id === 'deploy');
+    expect((deploy?.free ?? 0) + (deploy?.ask ?? 0)).toBeGreaterThan(0);
+  });
+
+  it('Custom lists every permission of the group, production first, the ones left out as null', () => {
+    const lines = customLinesOf([], VERCEL, 'web', 'deploy');
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.every((l) => l.right === null)).toBe(true);
+    const deploys = lines.map((l) => l.risk.risk_id).filter((id) => id.endsWith('].deploy'));
+    expect(deploys[0]).toBe('vercel[prod].deploy');
+  });
+
+  it('a permission left out runs freely, asks first or is left out again from Custom', () => {
+    const risk = customLinesOf([], VERCEL, 'web', 'deploy')[0]!.risk;
+    const added = withBehaviour([], VERCEL, 'web', risk, 'auto');
+    expect(added).toHaveLength(1);
+    expect(added[0]).toMatchObject({ label: 'web', riskId: risk.risk_id, gate: 'auto' });
+    expect(added[0]!.quota).toBeGreaterThan(0);
+    expect(added[0]!.periodSeconds).toBe(DAY_SECONDS);
+    const asks = withBehaviour(added, VERCEL, 'web', risk, 'approval');
+    expect(asks).toEqual([{ ...added[0], gate: 'approval' }]);
+    expect(withBehaviour(asks, VERCEL, 'web', risk, null)).toEqual([]);
   });
 });

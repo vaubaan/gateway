@@ -362,7 +362,7 @@ What an owner ticks on a label, in the connector's words
 - **Single-resource accounts.** A plugin may declare that an account holds a single resource (a
   mailbox, the person's own account on the gateway): its tools never name it, and a call naming
   no resource goes to that resource's label; "account" is not shown for such an account, on the
-  rules page, in the mission form or in a request, and a mission cannot pick it there. This holds
+  account page, in the mission form or in a request, and a mission cannot pick it there. This holds
   while the account holds exactly one resource that is not the instance's own: one that gains a
   second, or whose one resource hosts the instance, follows the general rule ("account"), read
   at each call and each page, with nothing written.

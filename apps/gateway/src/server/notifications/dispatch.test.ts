@@ -177,7 +177,7 @@ describe('notification dispatch', () => {
       kind: 'placement-asked',
       instance: 'Acme',
       account: 'team account',
-      path: '/accounts/c2/labels',
+      path: '/accounts/c2#labels',
     });
     sent.length = 0;
     events.placementAsked({ accountId: 'c2', resourceId: 'h2' });

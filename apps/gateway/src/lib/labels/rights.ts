@@ -14,6 +14,7 @@ import type { RiskId } from '@vaubaan/shared';
 import type { MacroAction } from '@vaubaan/shared';
 
 import {
+  defaultLineOf,
   macroActionOfRisk,
   prefillOfTrustLevels,
   TRUST_LEVELS,
@@ -254,13 +255,134 @@ export function actionLinesOf(
         return written.length === keys.size && written.every((line) => keys.has(lineKey(line)));
       }) ?? null;
     const asks = new Set(mine.filter((r) => r.gate === 'approval').map((r) => r.risk_id));
+    const granted = new Set(mine.map((r) => r.risk_id));
     return [
       {
         id: action.id,
         label: action.label,
         trust_level: level,
         asks_first: catalog.risks.filter((risk) => asks.has(risk.risk_id)).map((r) => r.risk_id),
+        risk_ids: catalog.risks.filter((risk) => granted.has(risk.risk_id)).map((r) => r.risk_id),
       },
     ];
   });
+}
+
+/** A row of a label's rights card: a macro-action, its trust level, and its lines' gates. */
+export interface ActionRow {
+  readonly id: string;
+  readonly label: string;
+  readonly description: string;
+  /** The trust level its lines are exactly, `custom` when changed by hand, `null`: none. */
+  readonly level: TrustLevel | 'custom' | null;
+  readonly free: number;
+  readonly ask: number;
+}
+
+/**
+ * The label's rights as the account page's card reads them (the mission card of 2.0.0-alpha.47):
+ * one row per macro-action of the catalog, ticked when the label has a line of it, at the trust
+ * level whose lines they are (`actionLinesOf`), else Custom.
+ */
+export function actionRowsOf(
+  rights: readonly DraftRight[],
+  catalog: SortingCatalogView,
+  label: string,
+): ActionRow[] {
+  const mine = rights.filter((r) => r.label === label);
+  const read = actionLinesOf(
+    catalog,
+    mine.map((r) => ({
+      risk_id: r.riskId,
+      gate: r.gate,
+      quota: r.quota,
+      rate_limit: { max: r.rateLimit, window_seconds: r.rateWindowSeconds },
+      period_seconds: r.periodSeconds,
+    })),
+  );
+  const byAction = linesByAction(rights, catalog, label);
+  return catalog.macro_actions.map((action) => {
+    const lines = byAction.find((a) => a.id === action.id)?.lines ?? [];
+    const line = read.find((l) => l.id === action.id);
+    return {
+      id: action.id,
+      label: action.label,
+      description: action.description,
+      level: line ? (line.trust_level ?? 'custom') : null,
+      free: lines.filter((l) => l.right.gate === 'auto').length,
+      ask: lines.filter((l) => l.right.gate === 'approval').length,
+    };
+  });
+}
+
+/** Every permission of a macro-action with the label's line of it, `null` when left out. */
+export interface CustomLine {
+  readonly risk: CatalogRisk;
+  readonly right: DraftRight | null;
+}
+
+/**
+ * A macro-action opened as Custom: each of its permissions, in the catalog's order with
+ * production first, and the label's line of it or `null`. A deprecated permission is listed
+ * only while the label still has a line of it.
+ */
+export function customLinesOf(
+  rights: readonly DraftRight[],
+  catalog: SortingCatalogView,
+  label: string,
+  actionId: string,
+): CustomLine[] {
+  const mine = new Map(rights.filter((r) => r.label === label).map((r) => [r.riskId, r] as const));
+  const index = new Map(catalog.risks.map((risk, i) => [risk.risk_id, i] as const));
+  const firstOfBase = new Map<RiskId, number>();
+  catalog.risks.forEach((risk, i) => {
+    if (!firstOfBase.has(risk.base_id)) firstOfBase.set(risk.base_id, i);
+  });
+  const key = (risk: CatalogRisk): [number, number, number] => [
+    firstOfBase.get(risk.base_id) ?? 0,
+    risk.env !== null && PRODUCTION.has(risk.env) ? 0 : 1,
+    index.get(risk.risk_id) ?? 0,
+  ];
+  return catalog.risks
+    .filter(
+      (risk) =>
+        macroActionOfRisk(catalog, risk)?.id === actionId &&
+        (!risk.deprecated || mine.has(risk.risk_id)),
+    )
+    .sort((a, b) => {
+      const [x, y] = [key(a), key(b)];
+      return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+    })
+    .map((risk) => ({ risk, right: mine.get(risk.risk_id) ?? null }));
+}
+
+/**
+ * One permission set by hand from Custom: runs freely, asks first, or left out (`null`). A
+ * permission left out until now starts at the catalog's base budget, counted over a day.
+ */
+export function withBehaviour(
+  rights: readonly DraftRight[],
+  catalog: SortingCatalogView,
+  label: string,
+  risk: CatalogRisk,
+  gate: RightGate | null,
+): DraftRight[] {
+  if (gate === null) return withRight(rights, label, risk.risk_id, null);
+  if (rights.some((r) => r.label === label && r.riskId === risk.risk_id)) {
+    return withRight(rights, label, risk.risk_id, { gate });
+  }
+  const start = defaultLineOf(catalog, {}, risk);
+  if (start === null) return [...rights];
+  return [
+    ...rights,
+    {
+      label,
+      riskId: risk.risk_id,
+      gate,
+      quota: start.quota,
+      periodSeconds: DAY_SECONDS,
+      rateLimit: start.rate_limit.max,
+      rateWindowSeconds: start.rate_limit.window_seconds,
+    },
+  ];
 }

@@ -123,7 +123,7 @@ describe('a resource a rule matches later', () => {
     expect(waiting).toMatchObject([
       { resource_ref: 'app-new', label: 'apps', account_id: r.account.id },
     ]);
-    expect(waiting[0]?.href).toContain(`/accounts/${r.account.id}/labels#held-app-new`);
+    expect(waiting[0]?.href).toContain(`/accounts/${r.account.id}#held-app-new`);
 
     const refused = await reads(r, mission, 'app-new');
     expect(refused.error?.data).toMatchObject({ code: 'resource-not-in-mission' });
@@ -162,7 +162,7 @@ describe('a resource a rule matches later', () => {
     expect(payloads).toEqual([
       expect.objectContaining({
         body: 'Depot main: a rule asks whether a new resource goes into its label. Open it to answer.',
-        url: `/accounts/${r.account.id}/labels`,
+        url: `/accounts/${r.account.id}#labels`,
       }),
     ]);
     expect(JSON.stringify(payloads)).not.toContain('app-new');

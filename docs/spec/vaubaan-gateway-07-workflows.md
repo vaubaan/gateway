@@ -38,7 +38,7 @@ every mission keeps its accounts and the labels it held, and loses its named ite
 and gates. Then the operator who runs the move reads its **report of what was left open**, per account and
 per mission: actions running freely that cannot be repaired or are costly to undo, open "account"
 labels, rules on `auto`, rights a merge raised, the fallback accepted; tightening any of it is an
-owner's edit on the account's rules page.
+owner's edit on the account page.
 
 ### 7.2 Connect an account
 

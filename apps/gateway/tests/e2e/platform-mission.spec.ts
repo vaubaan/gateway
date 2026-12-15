@@ -44,20 +44,18 @@ test('connect Vaubaan in one click, create the platform mission, and its key rea
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Vaubaan$/);
   await expect(page.getByTestId('account-personal')).toContainText('yours alone');
   await expect(page.getByRole('link', { name: 'Share', exact: true })).toHaveCount(0);
-  // The owner opens the account's "account" label at Careful on its rules page (reads run
-  // freely, every write asks first), and saves.
+  // The owner opens the account's "account" label at Careful on its page (reads run freely,
+  // every write asks first), and saves.
   const accountId = new URL(page.url()).pathname.split('/').pop() ?? '';
-  await page.getByTestId('rules-read-back').getByRole('link', { name: 'Change the rules' }).click();
   const rights = page.getByTestId('label-rights-account');
-  await expect(rights.getByTestId('rights-summary')).toHaveText(
-    'Closed: no agent may do anything here.',
-  );
-  await rights.getByTestId('open-all').selectOption('careful');
-  await expect(rights.getByTestId('rights-summary')).toContainText('ask first');
-  await expect(page.getByTestId('rights-changed')).toBeVisible();
+  await expect(rights.getByTestId('rights-summary')).toHaveText('grants nothing yet');
+  await rights.getByTestId('rights-toggle').click();
+  await rights.getByTestId('set-all-careful').click();
+  await expect(rights.getByTestId('rights-summary')).toContainText('ask you');
+  await expect(page.getByTestId('sorting-count')).not.toHaveText('Nothing changed yet');
   await page.getByTestId('save-sorting').click();
   await expect(page.getByTestId('sorting-changes')).toContainText('Saved');
-  await expect(rights.getByTestId('rights-summary')).toContainText('ask first');
+  await expect(rights.getByTestId('rights-summary')).toContainText('ask you');
 
   await page.goto(`/accounts/${accountId}`);
   await page.getByRole('link', { name: 'Create the platform management mission' }).click();
@@ -106,9 +104,9 @@ test('the platform form opens a closed "account" label at Careful, in one line, 
   await offer.getByRole('button', { name: 'Open it at Careful' }).click();
   await expect(offer).toHaveCount(0);
 
-  // Written on the account: its rules page reads "account" open, reads freely, writes ask first.
-  await page.goto(`/accounts/${accountId}/labels`);
+  // Written on the account: its page reads "account" open, reads freely, writes ask first.
+  await page.goto(`/accounts/${accountId}`);
   await expect(
     page.getByTestId('label-rights-account').getByTestId('rights-summary'),
-  ).toContainText('ask first');
+  ).toContainText('ask you');
 });

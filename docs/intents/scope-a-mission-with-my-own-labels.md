@@ -24,14 +24,14 @@ anchors: apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gatewa
 status: deprecated
 requires: account, plugin
 relieves: a-permission-that-silently-needs-a-label
-anchors: apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/page.tsx, apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/lib/labels/labels.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
+anchors: apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/app/(app)/accounts/[id]/account-view.tsx, apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/lib/labels/labels.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 
 ## Keep apart what never goes in the same mission
 
 status: deprecated
 requires: account, plugin
 relieves: a-mission-on-production-i-know-nothing-about
-anchors: apps/gateway/src/app/(app)/accounts/[id]/labels/page.tsx, apps/gateway/tests/integration/accounts/token-connect.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
+anchors: apps/gateway/src/app/(app)/accounts/[id]/account-view.tsx, apps/gateway/tests/integration/accounts/token-connect.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 
 ## Delete a label the missions hold
 
@@ -107,7 +107,7 @@ acceptance:
 
 - On a Gmail account page, a "Correspondents" section lists my labels of the correspondents, each with its patterns and the addresses I wrote by hand, and the running missions whose permissions name it; I add, edit and remove them there.
 - A label is a name a permission can carry (lowercase letters, digits and dashes, never "unlabelled"), comma-separated patterns (`*@vendor.com, *@vendor.fr`) and addresses by hand; a pattern leaving addresses out with `!` is refused, saying it is not offered there yet.
-- A correspondent label is never granted nor named by a rule: it is not in the account's rules page, and a mission's permission lines name it (`gmail[partners].send-to`).
+- A correspondent label is never granted nor named by a rule: it is not in the account page, and a mission's permission lines name it (`gmail[partners].send-to`).
 - A label a running mission's permissions name is neither renamed nor deleted while they do: the refusal names the missions; its patterns and addresses may change, and the next call reads them.
 
 ## Reach every unlabelled item, now and later

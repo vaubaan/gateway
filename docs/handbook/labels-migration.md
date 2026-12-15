@@ -113,7 +113,7 @@ time it takes (the exec plus one transaction).
   places. On an account of one resource (Gmail, vaubaan: a fixed list, as plugins declare
   `paths.singleResource` only from SDK 3.6.0), that label is named after the resource
   (`ada@acme.com` → `ada-acme-com`) when the name is free. Every rule takes `auto` for resources found later.
-  Elsewhere `unlabelled` stays: the rules page offers, for a label of the names in
+  Elsewhere `unlabelled` stays: the account page offers, for a label of the names in
   `CATCH_ALL_LABEL_NAMES` (`lib/labels/catch-all-name.ts`, kept in step with the command's
   `CATCH_ALL_NAMES`) that holds rights, a name made from what it holds (its single resource,
   else the account, else `all-<resources>`); only an owner's save renames it, as any rename

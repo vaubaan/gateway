@@ -293,7 +293,7 @@ export default async function MissionPage({ params, searchParams }: Props) {
       account={{
         ...account,
         risks: account.labels.flatMap((l) =>
-          l.rights.map((r) => ({ risk_id: r.risk_id, label: r.label })),
+          l.rights.map((r) => ({ risk_id: r.risk_id, label: r.label, env: r.env })),
         ),
       }}
       labels={account.labels}

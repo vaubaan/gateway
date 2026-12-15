@@ -173,11 +173,11 @@ describe('accounts: registered client, connect, resources, revoke', () => {
     return new URL(res.headers.get('location') ?? '', PUBLIC_URL);
   }
 
-  /** The account a new connection landed on: its labels step (`/accounts/<id>/labels?connect=labels`). */
+  /** The account a new connection landed on: its page on its labels (`/accounts/<id>?connect=labels`). */
   function connectedAccountOf(res: Response): string {
     const target = location(res);
     expect(target.searchParams.get('connect')).toBe('labels');
-    return /^\/accounts\/([^/]+)\/labels$/.exec(target.pathname)?.[1] ?? '';
+    return /^\/accounts\/([^/]+)$/.exec(target.pathname)?.[1] ?? '';
   }
 
   async function noticeOf(res: Response, session: Session) {

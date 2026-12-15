@@ -6,12 +6,11 @@ import { addAccount, initialFormState, removeAccount, tickLabel } from '../new/f
 import {
   changeSummary,
   gaugeOf,
+  labelBadges,
+  labelDetails,
   labelResourcesLine,
-  labelRightsLines,
   labelUse,
-  rightsDigest,
-  RIGHTS_LINE_NAMED,
-  rightsLineText,
+  limitLine,
 } from './card-model';
 
 const acme = acmeAccount();
@@ -46,63 +45,92 @@ describe('a label’s line on a card', () => {
   it('reads the built-in "account" label as the calls that name no resource', () => {
     expect(labelResourcesLine(noun, account)).toBe('calls that name no thing: the account itself');
   });
+});
 
-  it('reads its rights one line per macro-action: the trust level or "set by hand", what asks first', () => {
-    // The fixture's read line is what Careful writes; its change lines are not any level's.
-    const text = (l: Parameters<typeof labelRightsLines>[1]) =>
-      labelRightsLines(acme.risks, l)?.map(rightsLineText);
-    expect(text(staging)).toEqual(['Read: Careful', 'Change: set by hand']);
-    expect(text(prod)).toEqual([
-      'Read: Careful',
-      'Change: set by hand · Asks first: Write a thing',
-    ]);
-    expect(text(account)).toEqual([
-      'Administer: set by hand · Asks first: Change account settings',
-    ]);
-    // Each action that asks first carries its id, for its link to the Reference.
-    expect(labelRightsLines(acme.risks, account)?.[0]?.asks).toEqual([
-      { risk_id: 'acme.admin', label: 'Change account settings' },
-    ]);
-    expect(
-      text({
-        rights: [{ risk_id: 'acme.read', gate: 'auto' }],
-        actions: [{ id: 'read', label: 'Read', trust_level: 'careful', asks_first: [] }],
-      }),
-    ).toEqual(['Read: Careful']);
-    expect(labelRightsLines(acme.risks, { rights: [], actions: [] })).toBeNull();
+describe('a label’s badges and its "Details"', () => {
+  it('counts what runs freely, what asks first and every action; nothing for a label that grants nothing', () => {
+    expect(labelBadges(prod)).toEqual({ free: 1, ask: 1, total: 2 });
+    expect(labelBadges(staging)).toEqual({ free: 2, ask: 0, total: 2 });
+    expect(labelBadges({ rights: [] })).toBeNull();
   });
 
-  it('names at most four actions that ask first on a line, and counts the others', () => {
-    const ids = ['acme.x1', 'acme.x2', 'acme.x3', 'acme.x4', 'acme.x5', 'acme.x6'];
-    const [line] =
-      labelRightsLines(acme.risks, {
-        rights: ids.map((risk_id) => ({ risk_id, gate: 'approval' as const })),
-        actions: [{ id: 'change', label: 'Change', trust_level: null, asks_first: ids }],
-      }) ?? [];
-    expect(line?.asks).toHaveLength(RIGHTS_LINE_NAMED);
-    expect(line?.more).toBe(ids.length - RIGHTS_LINE_NAMED);
-    expect(rightsLineText(line!)).toBe(
-      'Change: set by hand · Asks first: acme.x1, acme.x2, acme.x3, acme.x4 and 2 more',
-    );
+  it('sums up a folded group: all run freely, all ask you first, or both counted', () => {
+    const summary = (l: typeof staging) =>
+      labelDetails(acme.risks, l).map((g) => [g.summary, g.tone]);
+    expect(summary(staging)).toEqual([
+      ['all 1 run freely', 'free'],
+      ['all 1 run freely', 'free'],
+    ]);
+    expect(summary(account)).toEqual([['all 1 ask you first', 'ask']]);
+    const mixed = {
+      rights: [
+        {
+          risk_id: 'acme[staging].write',
+          gate: 'auto' as const,
+          quota: 100,
+          period_seconds: 86_400,
+        },
+        {
+          risk_id: 'acme[staging].bulk-delete',
+          gate: 'approval' as const,
+          quota: 5,
+          period_seconds: 86_400,
+        },
+      ],
+      actions: [
+        {
+          id: 'change',
+          label: 'Change',
+          risk_ids: ['acme[staging].write', 'acme[staging].bulk-delete'],
+        },
+      ],
+    };
+    expect(labelDetails(acme.risks, mixed)).toMatchObject([
+      { id: 'change', summary: '1 run freely, 1 ask you first', tone: 'mixed' },
+    ]);
   });
 
-  it('reads in counts the rights no macro-action holds', () => {
-    expect(
-      labelRightsLines(acme.risks, {
-        rights: [{ risk_id: 'acme.retired', gate: 'approval' }],
-        actions: [],
-      })?.map(rightsLineText),
-    ).toEqual(['Asks first: acme.retired']);
+  it('lists the groups in catalog order, and only the actions the label grants, named with their env', () => {
+    const groups = labelDetails(acme.risks, prod);
+    expect(groups.map((g) => g.label)).toEqual(['Read', 'Change']);
+    expect(groups.map((g) => g.actions.map((a) => [a.name, a.gate, a.limit]))).toEqual([
+      [['Read things', 'auto', '100 / day']],
+      [['Write a thing · prod', 'approval', '5 / day']],
+    ]);
   });
 
-  it('names a right the catalog no longer words by its id', () => {
-    const digest = rightsDigest(acme.risks, {
-      rights: [{ risk_id: 'acme.retired', gate: 'approval' }],
+  it('puts a right no macro-action holds in "Anything else", after the ones that group has', () => {
+    const groups = labelDetails(acme.risks, {
+      rights: [
+        { risk_id: 'acme.read', gate: 'auto', quota: 10, period_seconds: 86_400 },
+        { risk_id: 'acme.retired', gate: 'approval', quota: 1, period_seconds: 86_400 },
+      ],
+      actions: [{ id: 'read', label: 'Read', risk_ids: ['acme.read'] }],
     });
-    expect(digest).toEqual({
-      free: 0,
-      asks: [{ risk_id: 'acme.retired', label: 'acme.retired' }],
+    expect(groups.map((g) => [g.id, g.label, g.actions.map((a) => a.name)])).toEqual([
+      ['read', 'Read', ['Read things']],
+      ['anything-else', 'Anything else', ['acme.retired']],
+    ]);
+    const withOther = labelDetails(acme.risks, {
+      rights: [
+        { risk_id: 'acme.uncategorized-write', gate: 'auto', quota: 50, period_seconds: 86_400 },
+        { risk_id: 'acme.retired', gate: 'approval', quota: 1, period_seconds: 86_400 },
+      ],
+      actions: [
+        { id: 'anything-else', label: 'Anything else', risk_ids: ['acme.uncategorized-write'] },
+      ],
     });
+    expect(withOther.map((g) => g.actions.map((a) => a.risk_id))).toEqual([
+      ['acme.uncategorized-write', 'acme.retired'],
+    ]);
+  });
+
+  it('words a limit over its period: day, hour, week, 30 days; the number alone without one', () => {
+    expect(limitLine(5000, 86_400)).toBe('5,000 / day');
+    expect(limitLine(20, 3600)).toBe('20 / hour');
+    expect(limitLine(20, 604_800)).toBe('20 / week');
+    expect(limitLine(20, 30 * 86_400)).toBe('20 / 30 days');
+    expect(limitLine(20, undefined)).toBe('20');
   });
 });
 

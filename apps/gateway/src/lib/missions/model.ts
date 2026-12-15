@@ -109,6 +109,8 @@ export interface LabelActionLine {
   readonly trust_level: 'careful' | 'trusting' | 'autonomous' | null;
   /** The action's permissions that ask first, catalog order. */
   readonly asks_first: readonly RiskId[];
+  /** Every permission the label grants in this action, catalog order. */
+  readonly risk_ids: readonly RiskId[];
 }
 
 /** A label of an account, as a mission picks it. */

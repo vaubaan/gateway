@@ -45,8 +45,10 @@ import {
   ago,
   expiresOn,
   capitalize,
+  CORRESPONDENT_WORDS,
   count,
   formatNumber,
+  LABEL_WORDS,
   ownedBy,
   PAGES,
   ROUTES,
@@ -82,6 +84,8 @@ import { AccountTitle } from './account-title';
 import { AccountNotRunning } from './not-served';
 import { AccountSettingsSection, RenameForm } from './account-edit-forms';
 import { CorrespondentsSection } from './correspondents-section';
+import { SortingEditor } from './labels/sorting-editor';
+import labelStyles from './labels/labels.styles';
 import { ValidatorsSection, type ValidatorsChoice } from './validators-section';
 import styles from '../accounts.styles';
 import { MS_PER_DAY } from '@vaubaan/shared/time';
@@ -89,6 +93,7 @@ import { MS_PER_DAY } from '@vaubaan/shared/time';
 /** The query parameters that unfold one row of the page. */
 export const ACCOUNT_PARAMS = { ...ITEM_PARAMS, rename: 'rename' } as const;
 const ACCESS_ANCHOR = 'who-has-access';
+const ACCESS_AND_CREDENTIAL = 'access';
 /** A person who has not signed in for this long is worth a word beside their name. */
 const QUIET_SIGN_IN_DAYS = 21;
 
@@ -266,6 +271,7 @@ export function AccountView({
   unfolded,
   note,
   overlay,
+  connecting = false,
 }: {
   data: AccountData;
   actor: Actor;
@@ -275,13 +281,15 @@ export function AccountView({
     readonly item: string | null;
     readonly rename: boolean;
   };
+  /** The connect flow's last step (`?connect=labels`): the labels, then "Connect". */
+  connecting?: boolean;
   /** One more note above the lists (why the dialog did not open). */
   note?: React.ReactNode;
   /** The dialog drawn over the page ("Share"). */
   overlay?: React.ReactNode;
 }) {
   const { detail, context, holders, missions, transferTargets, selfRefs } = data;
-  const { account, resources } = detail;
+  const { account } = detail;
   const now = new Date();
   const base = accountPath(account.id);
   const revoked = account.status === 'revoked';
@@ -297,13 +305,19 @@ export function AccountView({
     (mission) => mission.state === 'active' && mission.part_lost === null,
   );
   // A built-in label reads as its word ("account"), an owner's label as its name.
-  const words = new Map(
-    (data.sorting?.labels ?? []).map((l) => [l.name, l.builtin ?? l.name] as const),
-  );
+  const labelsByName = new Map((data.sorting?.labels ?? []).map((l) => [l.name, l] as const));
+  // A mission names a built-in label by its stored name (`*account`) or by its word (`account`),
+  // whether or not the viewer reads the account's labels.
+  const builtins = new Set([
+    'account',
+    'open',
+    ...(data.sorting?.labels ?? []).flatMap((l) => (l.builtin ? [l.name] : [])),
+  ]);
   const held: HeldWords = {
-    refs: new Map(resources.map((item) => [item.id, item.ref] as const)),
     noun: detail.resource_noun,
-    wordOf: (name) => words.get(name) ?? name,
+    wordOf: (name) => labelsByName.get(name)?.builtin ?? name,
+    countOf: (name) =>
+      builtins.has(name) || name.startsWith('*') ? null : (labelsByName.get(name)?.resources ?? 0),
   };
 
   // What became of the access granted at the service: kept on the page for as long as the
@@ -379,6 +393,11 @@ export function AccountView({
     Date.parse(detail.token_expires_at) - now.getTime() <= TOKEN_EXPIRY_NOTICE_DAYS * MS_PER_DAY;
 
   const details = <DetailToggle key="details" />;
+  const toAccess = (
+    <Link key="access" href={`#${ACCESS_AND_CREDENTIAL}`} className={shared.reveal}>
+      {ACCOUNT_WORDS.accessAndCredential}
+    </Link>
+  );
   const renaming = unfolded.rename && !revoked;
   const renameHref = revoked ? null : `${base}?${ACCOUNT_PARAMS.rename}=1`;
   const reconnect = (
@@ -406,7 +425,7 @@ export function AccountView({
           ) : undefined
         }
         lede={lede}
-        secondary={ownerActs && holder ? [details, reconnect] : [details]}
+        secondary={ownerActs && holder ? [toAccess, reconnect] : [toAccess]}
         primary={
           ownerActs ? (
             <ButtonLink href={sharePath(account.id)} variant="primary">
@@ -524,7 +543,57 @@ export function AccountView({
         </div>
       )}
 
-      <DetailOnly>
+      {data.sorting && !revoked && (
+        <SortingEditor
+          view={data.sorting}
+          sortingUrl={`/api/accounts/${encodeURIComponent(account.id)}/sorting`}
+          noun={detail.resource_noun}
+        >
+          {connecting ? (
+            <div className={labelStyles.foot} data-testid="connect-labels">
+              <span className={labelStyles.footNote}>{LABEL_WORDS.later}</span>
+              {data.correspondents ? (
+                <span className={labelStyles.footNote} data-testid="connect-correspondents">
+                  {CORRESPONDENT_WORDS.atConnect(data.correspondents.word.other)}{' '}
+                  <a href={`#${CORRESPONDENT_WORDS.anchor}`}>
+                    {CORRESPONDENT_WORDS.title(data.correspondents.word.other)}
+                  </a>
+                </span>
+              ) : null}
+              <ButtonLink href={base} variant="primary">
+                {LABEL_WORDS.connect}
+              </ButtonLink>
+            </div>
+          ) : null}
+        </SortingEditor>
+      )}
+
+      <MissionsSection
+        missions={missions}
+        held={held}
+        youId={actor.user.id}
+        now={now}
+        accountId={revoked ? null : account.id}
+      />
+
+      <ItemsSection
+        detail={detail}
+        sorting={data.sorting}
+        running={running}
+        selfRefs={selfRefs}
+        stale={data.stale}
+        unfolded={{ item: unfolded.item }}
+        base={base}
+        revoked={revoked}
+        now={now}
+      />
+
+      <Section
+        title={ACCOUNT_WORDS.accessAndCredential}
+        id={ACCESS_AND_CREDENTIAL}
+        note={details}
+        testId="access-and-credential"
+      >
         <div className={styles.facts} data-testid="account-facts">
           <KeyValue
             items={[
@@ -589,10 +658,10 @@ export function AccountView({
             ]}
           />
         </div>
-      </DetailOnly>
+      </Section>
 
       {detail.public_key && !revoked && (
-        <Section title="Public key to install" first>
+        <Section title="Public key to install">
           <div className={styles.key}>
             <CodeBlock label="Public key" wrap>
               {detail.public_key}
@@ -611,7 +680,6 @@ export function AccountView({
         count={accessRows.length}
         note={`${ACCOUNT_PAGES.whoHasAccess} Owners also share it.`}
         id={ACCESS_ANCHOR}
-        first={!(detail.public_key && !revoked)}
         testId="who-has-access"
       >
         <DataTable
@@ -657,26 +725,6 @@ export function AccountView({
       {!revoked && detail.settings.length > 0 && (
         <AccountSettingsSection action={`${base}/settings`} settings={detail.settings} />
       )}
-
-      <ItemsSection
-        detail={detail}
-        sorting={data.sorting}
-        running={running}
-        selfRefs={selfRefs}
-        stale={data.stale}
-        unfolded={{ item: unfolded.item }}
-        base={base}
-        revoked={revoked}
-        now={now}
-      />
-
-      <MissionsSection
-        missions={missions}
-        held={held}
-        youId={actor.user.id}
-        now={now}
-        accountId={revoked ? null : account.id}
-      />
 
       {!revoked && holder && (
         <div className={styles.closing}>

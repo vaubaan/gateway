@@ -62,7 +62,7 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
   by `AccountValidators.accountsAnsweredBy`. A row with no account (the old
   model) is answered by nobody. They also list the resources a rule's "ask a
   validator" held (`accounts/placement-asks.ts`): no `requests` row and no page
-  of their own; each links to the account's rules page, where the yes or no is
+  of their own; each links to the account page, where the yes or no is
   given ([accounts](accounts.md)). The hold notifies the account's validators
   like a request (`placement-asked`, [notifications](notifications.md)).
 - The `forbidden` view carries `answered_by` for an owner of the account only,

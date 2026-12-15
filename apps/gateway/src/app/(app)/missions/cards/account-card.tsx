@@ -2,41 +2,45 @@
 
 /**
  * One account of a mission (spec §4.2): its labels as rows, each reading its resources today
- * and, read-only, its rights in one line (`card-model.ts`). The creation/edit screen ticks the
- * labels the role keeps (every label ticked when the account is added); the mission page shows
- * the labels picked, with one more column, the mission's use of each label (the right closest
- * to its quota, each right's use on hover). Rights are changed on the account's labels by an
- * owner, never here.
+ * and its rights counted in badges; "Details" unfolds below the row, read-only, the label's
+ * actions grouped per macro-action (`card-model.ts`). Nothing in a row is editable but the
+ * pick: the creation/edit screen ticks the labels the role keeps (every label ticked when the
+ * account is added); the mission page shows the labels picked, with one more column, the
+ * mission's use of each label (the right closest to its quota, each right's use on hover).
+ * Rights are changed on the account's page by an owner, never here.
  */
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import Link from 'next/link';
 
 import type { MissionCardSection } from '@vaubaan/plugin-sdk';
 
-import { Button, Checkbox, Meter, Mono, ServiceMark } from '@/components/ui';
+import { Button, Checkbox, Meter, Mono, ServiceMark, Icon } from '@/components/ui';
 import type { ServiceMarkIcon } from '@/components/ui';
-import { REFERENCE_SECTIONS, riskReferencePath, sectionPath } from '@/lib/services/links';
-import { CARD_WORDS, formatNumber } from '@/lib/vocabulary';
+import { cn } from '@/lib/utils';
+import { CARD_WORDS, formatNumber, ROUTES } from '@/lib/vocabulary';
 import type { CatalogRisk } from '@/lib/missions/model';
 import type { ServiceWord } from '@vaubaan/plugin-sdk';
 
 import {
   gaugeOf,
+  labelBadges,
+  labelDetails,
   labelResourcesLine,
-  labelRightsLines,
   type CardLabel,
+  type DetailsTone,
   type LineUsage,
 } from './card-model';
 import styles from './cards.styles';
 
 /** The account a card is about: what its head and its lines read. */
 export interface CardAccount {
+  readonly id: string;
   readonly service: string;
   readonly service_label: string;
   readonly display_name: string;
   readonly resource_noun: ServiceWord;
   /** The catalog, to word the rights. */
-  readonly risks: readonly Pick<CatalogRisk, 'risk_id' | 'label'>[];
+  readonly risks: readonly Pick<CatalogRisk, 'risk_id' | 'label' | 'env'>[];
 }
 
 /** The use of the period per label, on the mission page only. */
@@ -77,6 +81,9 @@ export function AccountCard({
 }) {
   const label = `${account.service_label} · ${account.display_name}`;
   const editable = ticked !== null;
+  // One label's "Details" open at a time on a card.
+  const [open, setOpen] = useState<string | null>(null);
+  const columns = 3 + (editable ? 1 : 0) + (use ? 1 : 0);
   return (
     <section className={styles.card} aria-label={label} data-testid={`card-${account.service}`}>
       <div className={styles.head}>
@@ -116,40 +123,74 @@ export function AccountCard({
                 </th>
               )}
               <th scope="col">{CARD_WORDS.label}</th>
+              <th scope="col">{CARD_WORDS.mayDo}</th>
               {use && <th scope="col">{use.header}</th>}
+              <th scope="col">
+                <span className="sr-only">{CARD_WORDS.details}</span>
+              </th>
             </tr>
           </thead>
           <tbody>
             {labels.map((l) => {
               const on = ticked?.includes(l.name) ?? true;
+              const unfolded = open === l.name;
+              const panelId = `details-${account.id}-${l.name}`;
               return (
-                <tr
-                  key={l.name}
-                  className={`${styles.row} ${on ? '' : styles.rowOff}`}
-                  data-testid={`label-${l.name}`}
-                >
-                  {editable && (
-                    <td className={styles.tick}>
-                      <Checkbox
-                        checked={on}
-                        aria-label={CARD_WORDS.tickLabel(l.word, label)}
-                        onChange={(e) => onTick?.(l.name, e.target.checked)}
-                      />
+                <Fragment key={l.name}>
+                  <tr
+                    className={cn(styles.row, !on && styles.rowOff)}
+                    data-testid={`label-${l.name}`}
+                  >
+                    {editable && (
+                      <td className={styles.tick}>
+                        <Checkbox
+                          checked={on}
+                          aria-label={CARD_WORDS.tickLabel(l.word, label)}
+                          onChange={(e) => onTick?.(l.name, e.target.checked)}
+                        />
+                      </td>
+                    )}
+                    <td className={styles.what}>
+                      <span className={styles.actionName}>{l.word}</span>
+                      <span className={styles.actionDescription} data-testid="label-resources">
+                        {labelResourcesLine(account.resource_noun, l)}
+                      </span>
                     </td>
-                  )}
-                  <td className={styles.what}>
-                    <span className={styles.actionName}>{l.word}</span>
-                    <span className={styles.actionDescription} data-testid="label-resources">
-                      {labelResourcesLine(account.resource_noun, l)}
-                    </span>
-                    <RightsLineView account={account} label={l} newTab={editable} />
-                  </td>
-                  {use && (
-                    <td className={styles.today}>
-                      <Gauge word={l.word} lines={use.byLabel[l.name] ?? []} />
+                    <td className={styles.badgesCell}>
+                      <Badges label={l} />
                     </td>
+                    {use && (
+                      <td className={styles.today}>
+                        <Gauge word={l.word} lines={use.byLabel[l.name] ?? []} />
+                      </td>
+                    )}
+                    <td className={styles.detailsCell}>
+                      <button
+                        type="button"
+                        className={styles.detailsToggle}
+                        aria-expanded={unfolded}
+                        aria-controls={unfolded ? panelId : undefined}
+                        aria-label={CARD_WORDS.detailsOf(l.word)}
+                        onClick={() => setOpen(unfolded ? null : l.name)}
+                        data-testid="label-details-toggle"
+                      >
+                        {CARD_WORDS.details}{' '}
+                        <Icon
+                          name="chevron"
+                          size={12}
+                          className={unfolded ? '-rotate-90' : 'rotate-90'}
+                        />
+                      </button>
+                    </td>
+                  </tr>
+                  {unfolded && (
+                    <tr className={styles.detailsRow}>
+                      <td colSpan={columns}>
+                        <DetailsPanel id={panelId} account={account} label={l} newTab={editable} />
+                      </td>
+                    </tr>
                   )}
-                </tr>
+                </Fragment>
               );
             })}
           </tbody>
@@ -176,60 +217,116 @@ export function AccountCard({
   );
 }
 
+const TONE: Readonly<Record<DetailsTone, string | undefined>> = {
+  free: styles.chipFree,
+  ask: styles.chipAsk,
+  mixed: styles.chipMuted,
+};
+
+function Chip({ tone, children }: { tone: string | undefined; children: React.ReactNode }) {
+  return <span className={cn(styles.chip, tone)}>{children}</span>;
+}
+
+/** A label's rights counted: what runs freely, what asks first, every action. */
+function Badges({ label }: { label: CardLabel }) {
+  const badges = labelBadges(label);
+  if (!badges) {
+    return (
+      <span className={styles.quiet} data-testid="label-grants-nothing">
+        {CARD_WORDS.grantsNothing}
+      </span>
+    );
+  }
+  return (
+    <span className={styles.badges} data-testid="label-badges">
+      <Chip tone={styles.chipFree}>{CARD_WORDS.freeBadge(badges.free)}</Chip>
+      <Chip tone={styles.chipAsk}>{CARD_WORDS.askBadge(badges.ask)}</Chip>
+      <Chip tone={styles.chipMuted}>{CARD_WORDS.actionsBadge(badges.total)}</Chip>
+    </span>
+  );
+}
+
 /**
- * A label's rights in one line: each action named links to its catalog entry in the Reference,
- * and "Details" to the service's macro-actions there (spec §4.2 "Reference"); on the form they
- * open in a new tab.
+ * Every action a label lets the mission take, read-only, one folded group per macro-action
+ * (catalog order); its owners change them on the account's page, which opens in a new tab
+ * on the form so the mission being written is kept.
  */
-function RightsLineView({
+export function DetailsPanel({
+  id,
   account,
   label,
   newTab,
 }: {
+  id: string;
   account: CardAccount;
   label: CardLabel;
-  /** On the form: the links open beside it, so the mission being written is kept. */
   newTab: boolean;
 }) {
-  const lines = labelRightsLines(account.risks, label);
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  const groups = labelDetails(account.risks, label);
   const away = newTab ? { target: '_blank', rel: 'noopener' } : {};
+  const toggle = (group: string) =>
+    setUnfolded((was) => {
+      const next = new Set(was);
+      if (!next.delete(group)) next.add(group);
+      return next;
+    });
   return (
-    <span className={styles.actionDescription} data-testid="label-rights">
-      {lines === null
-        ? CARD_WORDS.grantsNothing
-        : lines.map((line, n) => (
-            <span key={line.head ?? n} className={styles.rightsLine} data-testid="label-action">
-              {line.head}
-              {line.head !== null && line.asks.length > 0 && ' · '}
-              {line.asks.length > 0 && `${CARD_WORDS.asksFirst}: `}
-              {line.asks.map((ask, i) => {
-                const href = riskReferencePath(ask.risk_id);
-                return (
-                  <Fragment key={ask.risk_id}>
-                    {i > 0 && ', '}
-                    {href ? (
-                      <Link href={href} data-testid="label-right" {...away}>
-                        {ask.label}
-                      </Link>
-                    ) : (
-                      ask.label
-                    )}
-                  </Fragment>
-                );
-              })}
-              {line.more > 0 && ` ${CARD_WORDS.andMore(line.more)}`}
-            </span>
-          ))}
-      {lines === null && ' · '}
-      <Link
-        href={sectionPath(account.service, REFERENCE_SECTIONS.macroActions)}
-        aria-label={CARD_WORDS.rightsDetailsOf(account.service_label)}
-        data-testid="label-rights-details"
-        {...away}
-      >
-        {CARD_WORDS.rightsDetails}
-      </Link>
-    </span>
+    <div id={id} className={styles.panel} data-testid="label-details">
+      <p className={styles.panelIntro}>
+        {CARD_WORDS.detailsIntro(label.word)}{' '}
+        <Link
+          href={`${ROUTES.accounts}/${encodeURIComponent(account.id)}#rights`}
+          data-testid="details-change"
+          {...away}
+        >
+          {CARD_WORDS.changeItThere}
+        </Link>
+      </p>
+      <div className={cn(styles.panelGrid, styles.panelHead)} aria-hidden="true">
+        <span>{CARD_WORDS.detailsAction}</span>
+        <span>{CARD_WORDS.detailsBehaviour}</span>
+        <span>{CARD_WORDS.detailsLimit}</span>
+      </div>
+      {groups.map((g) => {
+        const isOpen = unfolded.has(g.id);
+        return (
+          <div key={g.id} data-testid={`details-group-${g.id}`}>
+            <button
+              type="button"
+              className={styles.groupToggle}
+              aria-expanded={isOpen}
+              onClick={() => toggle(g.id)}
+            >
+              <span>
+                <span className={styles.groupArrow} aria-hidden="true">
+                  <Icon name="chevron" size={12} className={isOpen ? 'rotate-90' : undefined} />
+                </span>
+                <span className={styles.groupName}>{g.label}</span>
+              </span>
+              <Chip tone={TONE[g.tone]}>{g.summary}</Chip>
+            </button>
+            {isOpen &&
+              g.actions.map((a) => (
+                <div
+                  key={a.risk_id}
+                  className={cn(styles.panelGrid, styles.detailsAction)}
+                  data-testid="details-action"
+                  data-permission={a.risk_id}
+                >
+                  <span>{a.name}</span>
+                  <span>
+                    <Chip tone={a.gate === 'approval' ? styles.chipAsk : styles.chipFree}>
+                      {a.gate === 'approval' ? CARD_WORDS.asksFirst : CARD_WORDS.runsFreely}
+                    </Chip>
+                  </span>
+                  <span className={styles.limit}>{a.limit}</span>
+                </div>
+              ))}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 

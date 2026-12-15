@@ -1,0 +1,171 @@
+/**
+ * The account page and the mission editor at the size of a real account (intents "Tighten what
+ * the move to labels left open, on a large account" and "Read what each picked label lets a
+ * mission do, before picking it"): a GitHub account sorted like masterclass's, `not-main` for
+ * the work branches and `every` for the rest, each label carrying thirty rights and more.
+ *
+ * The account page reads its labels in one table, in the order of the rules and with no rule
+ * number; each label's rights are a card that folds, a row per group, Custom opening the
+ * group's permissions in place; a change shows in a save bar. The mission editor picks labels
+ * and nothing else; "Details" reads a label's actions, read-only, a group at a time. No select
+ * of either screen spans the width of the page.
+ *
+ * With `E2E_V5_SCREENSHOT_DIR` set, both screens are kept for design review.
+ */
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+import { routeToInstance, seedOwnGithub, setAccountLabels, signInAs } from './browser';
+import { E2E_USER } from './instance';
+import { addAccount, createMission, openCreatedMission } from './mission-pages';
+
+async function snap(page: Page, name: string): Promise<void> {
+  const dir = process.env.E2E_V5_SCREENSHOT_DIR;
+  if (dir) await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
+}
+
+/** Every select and text field inside `scope` is narrower than `max` pixels. */
+async function noWideControl(scope: Locator, max: number): Promise<void> {
+  const widths = await scope
+    .locator('select, input:not([type=checkbox]):not([type=radio])')
+    .evaluateAll((nodes) =>
+      nodes
+        .filter((n) => (n as HTMLElement).offsetParent !== null)
+        .map((n) => n.getBoundingClientRect().width),
+    );
+  expect(widths.length).toBeGreaterThan(0);
+  expect(Math.max(...widths)).toBeLessThan(max);
+}
+
+/** Pixels between the last rights card and the "Missions using this account" section. */
+async function gapAboveMissions(page: Page): Promise<number> {
+  const card = await page
+    .getByTestId('label-rights')
+    .locator('.vb-labels-card')
+    .last()
+    .boundingBox();
+  const missions = await page.getByTestId('account-missions').boundingBox();
+  return Math.round((missions?.y ?? 0) - ((card?.y ?? 0) + (card?.height ?? 0)));
+}
+
+const ALL = (level: 'careful' | 'trusting' | 'autonomous') =>
+  ({
+    read: level,
+    search: level,
+    propose: level,
+    ship: level,
+    'run-ci': level,
+    administer: level,
+  }) as const;
+
+test.beforeEach(async ({ context, request }) => {
+  await routeToInstance(context);
+  await signInAs(request, E2E_USER);
+});
+
+test('the account page and the mission editor read a large account without a wall of text', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const accountId = await seedOwnGithub(request, 'masterclass');
+  await setAccountLabels(request, accountId, {
+    labels: {
+      'not-main': {
+        when: ['name staging', 'name *fix*', 'name *feat*', 'name */*'],
+        levels: ALL('autonomous'),
+      },
+      every: { when: ['name *'], levels: ALL('trusting') },
+    },
+    account: ALL('autonomous'),
+  });
+  const card = 'GitHub · masterclass';
+  await page.goto('/auth/login?return_to=/missions/new');
+  await expect(page).toHaveURL(/\/missions\/new$/);
+  await addAccount(page, card);
+  await page.getByLabel('Mission name').fill('masterclass-test');
+  await expect(page.getByLabel('Mission name')).toHaveValue('masterclass-test');
+  await createMission(page);
+  await openCreatedMission(page, 'masterclass-test');
+  const missionUrl = page.url();
+
+  // The account page: labels, rights, missions, then access and credential, in that order.
+  await page.goto(`/accounts/${accountId}`);
+  const order = await page
+    .locator(
+      '[data-testid="account-labels"], [data-testid="label-rights"], [data-testid="account-missions"], [data-testid="access-and-credential"]',
+    )
+    .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-testid')));
+  expect(order).toEqual([
+    'account-labels',
+    'label-rights',
+    'account-missions',
+    'access-and-credential',
+  ]);
+
+  // One row per label, in the order of the rules, "account" last; no rule has a number.
+  const rows = page.getByTestId('account-labels').getByTestId('label');
+  await expect(rows).toHaveCount(3);
+  expect(await rows.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-label')))).toEqual(
+    ['not-main', 'every', 'account'],
+  );
+  await expect(rows.first().getByTestId('rule')).toHaveCount(1);
+  await expect(rows.first().getByTestId('rule-sentence')).toContainText('matches staging');
+  await expect(page.getByTestId('sorting-editor')).not.toContainText(/\brule \d/i);
+
+  // The mission reads its labels with what they hold, not "account", "open" or "now and later".
+  const mission = page.getByTestId('account-missions').getByTestId('mission-labels');
+  await expect(mission).toContainText('not-main');
+  await expect(mission).not.toContainText('now and later');
+  await expect(mission).not.toContainText('account');
+
+  // A label's rights: a card that folds, a row per group; Custom opens the group in place.
+  const every = page.getByTestId('label-rights-every');
+  await every.getByTestId('rights-toggle').click();
+  const ship = every.getByTestId('rights-action-ship');
+  await expect(ship).toHaveAttribute('data-level', 'trusting');
+  await ship.getByTestId('level-custom').click({ force: true });
+  const custom = every.getByTestId('custom-ship');
+  await expect(custom.getByTestId('right-line').first()).toBeVisible();
+  const merge = custom.locator('[data-risk="github.merge-protected"]');
+  await merge.getByTestId('right-gate').selectOption('approval');
+  await merge.getByTestId('right-quota').fill('20');
+  await expect(page.getByTestId('sorting-count')).toHaveText(/^\d+ changes?$/);
+  await expect(page.getByTestId('sorting-reaches')).toContainText('masterclass-test');
+  await expect(page.getByTestId('save-sorting')).toBeEnabled();
+  await noWideControl(page.getByTestId('sorting-editor'), 400);
+  await expect(page.getByTestId('label-rights-open').getByTestId('rights-summary')).toHaveText(
+    'grants nothing yet',
+  );
+  await snap(page, 'account-page');
+  if (process.env.E2E_V5_SCREENSHOT_DIR) {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: `${process.env.E2E_V5_SCREENSHOT_DIR}/account-page-top.png` });
+  }
+  // With a change pending, the save bar sits between the last card and the missions, and
+  // nothing else does: no empty band below the cards.
+  await page.getByTestId('account-missions').scrollIntoViewIfNeeded();
+  const gapWith = await gapAboveMissions(page);
+  if (process.env.E2E_V5_SCREENSHOT_DIR) {
+    await page.screenshot({ path: `${process.env.E2E_V5_SCREENSHOT_DIR}/account-page-gap.png` });
+  }
+  await page.getByTestId('discard-sorting').click();
+  await expect(page.getByTestId('sorting-changes')).toHaveCount(0);
+  const gapWithout = await gapAboveMissions(page);
+  expect(gapWithout).toBeLessThan(48);
+  expect(gapWith - gapWithout).toBeLessThan(160);
+
+  // The mission editor: only the picks; Details reads a label's actions, a group at a time.
+  await page.goto(missionUrl);
+  await page.getByTestId('edit-mission').click();
+  await expect(page).toHaveURL(/\/missions\/[^/]+\/edit$/);
+  const row = page.getByTestId('label-every');
+  await expect(row.getByTestId('label-badges')).toContainText('run freely');
+  await row.getByTestId('label-details-toggle').click();
+  const details = page.getByTestId('label-details');
+  await expect(details).toContainText('Change it there');
+  await expect(details.locator('select, input')).toHaveCount(0);
+  await details.getByTestId('details-group-ship').getByRole('button').click();
+  await expect(details.getByTestId('details-action').first()).toBeVisible();
+  await noWideControl(page.locator('main'), 700);
+  await snap(page, 'mission-editor');
+});

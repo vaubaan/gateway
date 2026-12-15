@@ -36,10 +36,10 @@ test.beforeEach(async ({ context, request }) => {
  * account's page.
  */
 async function openTheNewAccount(page: Page): Promise<void> {
-  await expect(page).toHaveURL(/\/accounts\/[^/]+\/labels\?connect=labels/);
-  // One step since Lot 6: the rules editor, ending on "Connect".
+  await expect(page).toHaveURL(/\/accounts\/[^/?#]+\?connect=labels/);
+  // One step since Lot 6: the account page on its labels, ending on "Connect".
   await page.getByTestId('connect-labels').getByRole('link', { name: 'Connect' }).click();
-  await expect(page).toHaveURL(/\/accounts\/[^/]+$/);
+  await expect(page).toHaveURL(/\/accounts\/[^/?#]+$/);
 }
 
 async function signIn(page: Page, returnTo = '/accounts'): Promise<void> {
@@ -168,8 +168,7 @@ test('Vercel: one project or the team, the narrowest first; a project token name
   await expect(page.getByTestId('account-facts')).toContainText('acts as the site project');
   expect(await page.content()).not.toContain(token);
 
-  // Its rules page opens on no rule yet: the plugin's presets are offered there (Lot 6 step 5).
-  await page.goto(`${new URL(page.url()).pathname}/labels`);
+  // Its labels open on no rule yet: the plugin's presets are offered there (Lot 6 step 5).
   const editor = page.getByTestId('sorting-editor');
   await expect(editor).toContainText('No rule yet');
   await expect(editor.getByTestId('rule')).toHaveCount(0);
@@ -177,7 +176,12 @@ test('Vercel: one project or the team, the narrowest first; a project token name
   // production apart from preview, production first. At Trusting, preview deploys run freely
   // while production deploys still ask first.
   const rights = editor.getByTestId('label-rights-account');
-  await rights.getByTestId('open-all').selectOption('trusting');
+  await rights.getByTestId('rights-toggle').click();
+  await rights.getByTestId('set-all-trusting').click();
+  await rights
+    .getByTestId('rights-action-deploy')
+    .getByTestId('level-custom')
+    .click({ force: true });
   const deploys = rights.locator('[data-testid="right-line"][data-risk$="].deploy"]');
   await expect(deploys).toHaveCount(3);
   await expect(deploys.first()).toHaveAttribute('data-risk', 'vercel[prod].deploy');

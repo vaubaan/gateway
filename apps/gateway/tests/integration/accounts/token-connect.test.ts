@@ -189,7 +189,7 @@ describe('a GitHub account connected with a token', () => {
     expect(account?.metadata).toMatchObject({ credential_kind: 'api-key', account: 'acme-bot' });
     // Alice has created no mission yet: her first account takes the connect flow's two
     // steps like any other, the labels first (spec §7.2); no mission is filled in for it.
-    expect(landing.pathname).toBe(`/accounts/${account!.id}/labels`);
+    expect(landing.pathname).toBe(`/accounts/${account!.id}`);
     expect(landing.searchParams.get('connect')).toBe('labels');
     // One account, one repository: its branches are its items, whatever else the token reads.
     expect(
@@ -310,7 +310,7 @@ describe('a GitHub account connected with a token', () => {
     const created = (await root.store.accounts.list()).find(
       (a) => a.displayName === 'GitHub second',
     );
-    expect(labelsStep.pathname).toBe(`/accounts/${created!.id}/labels`);
+    expect(labelsStep.pathname).toBe(`/accounts/${created!.id}`);
     expect(labelsStep.searchParams.get('connect')).toBe('labels');
 
     // Removing it asks GitHub nothing and says where to delete the token.

@@ -4,19 +4,19 @@
  * the mocked GitHub (`labels-scenario`: main, feature/billing, release-1), sorted by one rule,
  * `main` → stable, whose label accepts reads; her mission picks stable.
  *
- * - the page opens on the rules: the count in "no label", the rule read back with what it
- *   catches, each branch with the rule that caught it;
+ * - the account page opens on its labels: one row per label in the order of its rules, the
+ *   rule with what it catches (never a number), what each holds and the missions picking it;
  * - she widens the rule in place: the preview names feature/billing moving into stable and the
  *   mission it reaches; saved, the mission still picks stable and its agent reads that branch;
  * - she narrows it: the preview names main leaving stable; saved, the agent's next read on main
  *   is refused;
  * - she renames stable: nothing moves, the mission keeps its pick under the new name, and the
  *   agent still reads feature/billing;
- * - the account page reads the rules back and puts each branch in its label with its rule;
- * - a new connection lands on the same editor, on its plugin's presets: picking one shows what
+ * - the list of branches puts each in its label;
+ * - a new connection lands on the same page, on its plugin's presets: picking one shows what
  *   each rule catches before saving, the rules are ordinary ones after, the labels closed;
- * - from "no label", a button opens the rule that catches what is there; a branch is put in a
- *   label by hand (an exact rule on top); a rule moved down by keyboard and one dragged change
+ * - a rule added to a label catches what was in no label; a branch is put in a label by hand,
+ *   found by name (an exact rule on top); a rule moved down by keyboard and one dragged change
  *   where a branch is, the preview names the move, and the agent's next call follows;
  * - a catch-all label the migration named "unlabelled" offers a name made from what it holds;
  *   opening the page writes nothing, the owner saves it, and the mission keeps its pick;
@@ -47,11 +47,27 @@ async function signIn(page: Page, request: Parameters<typeof signInAs>[0], landi
   await expect(page.getByTestId('user-menu')).toContainText(E2E_LABELS_USER.email);
 }
 
-/** Opens the rule at `position` (from 1) in place. */
-async function editRule(page: Page, position: number) {
-  const rule = page.getByTestId('rule').nth(position - 1);
-  await rule.getByRole('button', { name: 'Edit' }).click();
-  return rule.getByTestId('rule-form');
+/** A label's row in the labels table of the account page. */
+function rowOf(page: Page, label: string) {
+  return page.getByTestId('account-labels').locator(`[data-testid="label"][data-label="${label}"]`);
+}
+
+/** Opens a label's name and rules in place, under its row. */
+async function editLabel(page: Page, label: string) {
+  const row = rowOf(page, label);
+  await row.getByTestId('label-edit').click();
+  return row.getByTestId('label-editor');
+}
+
+/** The rules in the order they are checked, read in "Reorder rules" (opened if it is not). */
+async function openReorder(page: Page) {
+  if (!(await page.getByTestId('rules').isVisible()))
+    await page.getByTestId('reorder-rules').click();
+  await expect(page.getByTestId('rules')).toBeVisible();
+}
+
+function reorderRules(page: Page) {
+  return page.getByTestId('rules').getByTestId('reorder-rule');
 }
 
 /** Waits for the preview, checks it, saves, and waits for the saved page. */
@@ -89,20 +105,19 @@ test('edit a rule in place: the preview says what moves, the mission keeps its l
     labels: { stable: { when: ['name main'], levels: { read: 'autonomous' } } },
     account: { read: 'autonomous' },
   });
-  await signIn(page, request, `/accounts/${accountId}/labels`);
+  await signIn(page, request, `/accounts/${accountId}`);
 
-  // ── Rules first: "no label", the rule read back, each branch with its rule ──
-  await expect(page.getByRole('heading', { name: 'Rules and labels', level: 1 })).toBeVisible();
-  await expect(page.getByTestId('no-label-count')).toHaveText(
+  // ── Labels first: one row per label, its rule, what it holds; "no label" under them ──
+  await expect(
+    page.getByRole('heading', { name: 'Labels and the rules that fill them', level: 2 }),
+  ).toBeVisible();
+  await expect(page.getByTestId('no-label-count')).toContainText(
     '2 branches in no label: no agent can touch them.',
   );
-  const first = page.getByTestId('rule').first();
-  await expect(first.getByTestId('rule-sentence')).toHaveText(
-    'branches matching main → stable, new ones: auto',
-  );
-  await expect(first.getByTestId('rule-catches')).toHaveText('catches 1');
-  await expect(page.getByTestId('sorted-resources')).toContainText('main');
-  await expect(page.getByTestId('sorted-resources')).toContainText('stable · rule 1');
+  const first = rowOf(page, 'stable');
+  await expect(first.getByTestId('rule-sentence')).toHaveText('name matches main');
+  await expect(first.getByTestId('rule-catches')).toHaveText('new ones: go in at once · catches 1');
+  await expect(first.getByTestId('label-holds')).toHaveText('main');
 
   // ── A mission picks stable; its agent reads main, not feature/billing ──────
   await page.goto('/missions/new');
@@ -117,26 +132,24 @@ test('edit a rule in place: the preview says what moves, the mission keeps its l
   );
 
   // ── Widened in place: feature/billing moves in, the agent reads it ─────────
-  await page.goto(`/accounts/${accountId}/labels`);
-  let form = await editRule(page, 1);
+  await page.goto(`/accounts/${accountId}`);
+  let form = await editLabel(page, 'stable');
   await form.getByRole('button', { name: '+ Add a condition' }).click();
   await form.getByTestId('rule-glob').nth(1).fill('feature/*');
-  await expect(page.getByTestId('rule').first().getByTestId('rule-sentence')).toHaveText(
-    'branches matching main or feature/* → stable, new ones: auto',
+  await expect(rowOf(page, 'stable').getByTestId('rule-sentence')).toHaveText(
+    'name matches main or name matches feature/*',
   );
   await previewAndSave(page, {
     moves: ['feature/billing moves into stable'],
     reaches: new RegExp(`reaches the mission ${MISSION}`),
   });
-  await expect(page.getByTestId('label').first().getByTestId('label-holds')).toContainText(
-    `picked by ${MISSION}`,
-  );
+  await expect(rowOf(page, 'stable').getByTestId('label-missions')).toHaveText(MISSION);
   expect(await executor.call('github__get_file_contents', readOn('feature/billing'))).toMatchObject(
     { outcome: 'allowed' },
   );
 
   // ── Narrowed in place: main leaves stable, the agent's next read is refused ─
-  form = await editRule(page, 1);
+  form = await editLabel(page, 'stable');
   await form.getByTestId('rule-condition').first().getByRole('button', { name: 'Remove' }).click();
   await previewAndSave(page, {
     moves: ['main leaves stable for no label'],
@@ -147,32 +160,23 @@ test('edit a rule in place: the preview says what moves, the mission keeps its l
   });
 
   // ── Renamed in place: nothing moves, the mission keeps its pick ───────────
-  await page.getByTestId('label').first().getByLabel('Name').fill('steady');
+  form = await editLabel(page, 'stable');
+  await form.getByTestId('label-name').fill('steady');
   await previewAndSave(page, { moves: [], reaches: /No mission picks a label this changes\./ });
-  const steady = page.getByTestId('label').first();
-  await expect(steady.getByLabel('Name')).toHaveValue('steady');
-  await expect(steady.getByTestId('label-holds')).toContainText(`picked by ${MISSION}`);
-  await expect(page.getByTestId('rule').first().getByTestId('rule-sentence')).toHaveText(
-    'branches matching feature/* → steady, new ones: auto',
-  );
+  const steady = rowOf(page, 'steady');
+  await expect(steady.getByTestId('label-missions')).toHaveText(MISSION);
+  await expect(steady.getByTestId('rule-sentence')).toHaveText('name matches feature/*');
   expect(await executor.call('github__get_file_contents', readOn('feature/billing'))).toMatchObject(
     { outcome: 'allowed' },
   );
 
-  // ── The account page reads the rules back and places each branch ──────────
+  // ── The list of branches puts each in its label, with no rule number ──────
   await page.goto(`/accounts/${accountId}`);
-  const readBack = page.getByTestId('rules-read-back');
-  await expect(readBack.getByTestId('no-label-line')).toContainText(
+  await expect(page.getByTestId('no-label-count')).toContainText(
     '2 branches in no label: no agent can touch them.',
   );
-  await expect(readBack.getByTestId('account-rule')).toHaveText([
-    'branches matching feature/* → steady, new ones: auto · catches 1',
-  ]);
   const cell = page.getByTestId(`label-cell-${mockBranchRef('feature/billing')}`);
-  await expect(cell).toContainText('steady');
-  await expect(cell).toContainText('rule 1');
-  await readBack.getByRole('link', { name: 'Change the rules' }).click();
-  await expect(page.getByRole('heading', { name: 'Rules and labels', level: 1 })).toBeVisible();
+  await expect(cell).toHaveText('steady');
 
   // ── A new connection lands on the same editor, ending on "Connect" ────────
   await page.goto('/accounts/new/github');
@@ -180,15 +184,13 @@ test('edit a rule in place: the preview says what moves, the mission keeps its l
   await page.getByLabel(/Fine-grained personal access token/).fill(MOCK_GITHUB.token);
   await page.getByLabel(/^Repository/).fill(MOCK_GITHUB.repository);
   await page.getByRole('button', { name: 'Check and connect' }).click();
-  await expect(page).toHaveURL(/\/accounts\/[0-9a-f-]{36}\/labels\?connect=labels/);
-  await expect(
-    page.getByRole('heading', { name: `Connect GitHub · ${SECOND}`, level: 1 }),
-  ).toBeVisible();
-  const step = page.getByTestId('connect-labels');
-  await expect(step.getByTestId('no-label-count')).toHaveText(
+  await expect(page).toHaveURL(/\/accounts\/[0-9a-f-]{36}\?connect=labels/);
+  await expect(page.getByRole('heading', { name: SECOND, level: 1 })).toBeVisible();
+  const step = page.getByTestId('sorting-editor');
+  await expect(step.getByTestId('no-label-count')).toContainText(
     '3 branches in no label: no agent can touch them.',
   );
-  await expect(step).toContainText('No rule yet');
+  await expect(step.getByTestId('no-rule-yet')).toContainText('No rule yet');
   // An account with no rule opens on its plugin's presets, none picked. Picking one fills the
   // rules and their labels, and the server reads back what each catches before anything is
   // saved; the labels it creates start closed.
@@ -196,10 +198,13 @@ test('edit a rule in place: the preview says what moves, the mission keeps its l
   await expect(presets.getByTestId('preset-none')).toBeChecked();
   await presets.getByTestId('preset-main-and-releases').check();
   await expect(step.getByTestId('rule-sentence')).toHaveText([
-    'branches matching main or release/* → prod, new ones: auto',
-    'branches matching * → dev, new ones: auto',
+    'name matches main or name matches release/*',
+    'name matches *',
   ]);
-  await expect(step.getByTestId('rule-catches')).toHaveText(['catches 1', 'catches 2']);
+  await expect(step.getByTestId('rule-catches')).toHaveText([
+    'new ones: go in at once · catches 1',
+    'new ones: go in at once · catches 2',
+  ]);
   await expect(step.getByTestId('sorting-moves')).toContainText('main moves into prod');
   await step.getByTestId('save-sorting').click();
   await expect(step.getByTestId('sorting-changes')).toContainText('Saved');
@@ -210,9 +215,9 @@ test('edit a rule in place: the preview says what moves, the mission keeps its l
     'Every one of the branches is in a label.',
   );
   await expect(step.getByTestId('label-rights-prod').getByTestId('rights-summary')).toHaveText(
-    'Closed: no agent may do anything here.',
+    'grants nothing yet',
   );
-  await step.getByRole('link', { name: 'Connect' }).click();
+  await page.getByTestId('connect-labels').getByRole('link', { name: 'Connect' }).click();
   await expect(page.getByRole('heading', { name: SECOND, level: 1 })).toBeVisible();
 });
 
@@ -243,16 +248,15 @@ test('no label gets its rule, a branch is put by hand, rules are reordered: the 
     { outcome: 'allowed' },
   );
 
-  // ── "No label" opens the rule that catches what is there ──────────────────
-  await page.goto(`/accounts/${accountId}/labels`);
-  await expect(page.getByTestId('no-label-count')).toHaveText(
-    '1 branch in no label: no agent can touch it.',
+  // ── A rule added to stable catches what was in no label ───────────────────
+  await page.goto(`/accounts/${accountId}`);
+  await expect(page.getByTestId('no-label-count')).toContainText(
+    '1 branch in no label: no agent can touch it. release-1',
   );
-  await page.getByTestId('rule-for-no-label').click();
-  await expect(page.getByTestId('rule')).toHaveCount(3);
-  const opened = page.getByTestId('rule').nth(2).getByTestId('rule-form');
-  await opened.getByTestId('rule-label').selectOption({ label: 'stable' });
-  await opened.getByTestId('rule-glob').first().fill('release-*');
+  const stable = await editLabel(page, 'stable');
+  await stable.getByTestId('add-rule').click();
+  await expect(stable.getByTestId('rule-form')).toHaveCount(2);
+  await stable.getByTestId('rule-form').nth(1).getByTestId('rule-glob').first().fill('release-*');
   await previewAndSave(page, {
     moves: ['release-1 moves into stable'],
     reaches: /No mission picks/,
@@ -261,10 +265,13 @@ test('no label gets its rule, a branch is put by hand, rules are reordered: the 
     'Every one of the branches is in a label.',
   );
 
-  // ── A branch put in a label by hand: an exact rule on top ─────────────────
-  const billing = page.getByTestId('sorted-resource').filter({ hasText: 'feature/billing' });
-  await billing.getByTestId('place-by-hand').selectOption({ label: 'stable' });
-  await expect(page.getByTestId('rule').first().getByTestId('rule-sentence')).toHaveText(
+  // ── A branch put in a label by hand, found by name: an exact rule on top ──
+  const byHand = page.getByTestId('place-by-hand');
+  await byHand.getByTestId('place-resource').fill('feature/billing');
+  await byHand.getByTestId('place-label').selectOption({ label: 'stable' });
+  await byHand.getByTestId('place-it').click();
+  await openReorder(page);
+  await expect(reorderRules(page).first()).toContainText(
     'branches matching feature/billing → stable, new ones: auto',
   );
   await previewAndSave(page, {
@@ -276,15 +283,17 @@ test('no label gets its rule, a branch is put by hand, rules are reordered: the 
   );
 
   // ── Moved down by keyboard below feature/* → wip: shadowed, the branch goes back ─
-  const down = page.getByTestId('rule').first().getByRole('button', { name: 'Move down' });
+  await openReorder(page);
+  const down = reorderRules(page).first().getByRole('button', { name: 'Move down' });
   await down.focus();
   await page.keyboard.press('Enter');
-  await page.getByTestId('rule').nth(1).getByRole('button', { name: 'Move down' }).focus();
+  await reorderRules(page).nth(1).getByRole('button', { name: 'Move down' }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('rule').nth(2).getByTestId('rule-sentence')).toHaveText(
+  await expect(reorderRules(page).nth(2)).toContainText(
     'branches matching feature/billing → stable, new ones: auto',
   );
-  await expect(page.getByTestId('rule').nth(2).getByTestId('rule-catches')).toHaveText(
+  // No number: the row of stable reads the shadowed rule last among its own.
+  await expect(rowOf(page, 'stable').getByTestId('rule-catches').nth(1)).toContainText(
     'catches nothing: earlier rules take all it matches',
   );
   await previewAndSave(page, {
@@ -296,8 +305,9 @@ test('no label gets its rule, a branch is put by hand, rules are reordered: the 
   );
 
   // ── Dragged back to the top: the branch leaves wip again ──────────────────
-  await page.getByTestId('rule').nth(2).dragTo(page.getByTestId('rule').first());
-  await expect(page.getByTestId('rule').first().getByTestId('rule-sentence')).toHaveText(
+  await openReorder(page);
+  await reorderRules(page).nth(2).dragTo(reorderRules(page).first());
+  await expect(reorderRules(page).first()).toContainText(
     'branches matching feature/billing → stable, new ones: auto',
   );
   await previewAndSave(page, {
@@ -330,18 +340,21 @@ test('the catch-all "unlabelled" shows a name made from what it holds; saved, th
   await addAccount(page, 'GitHub · hedwige-catch-all', { labels: ['unlabelled'] });
   const executor = (agent = await connectAgent(await createMission(page)));
 
-  await page.goto(`/accounts/${accountId}/labels`);
-  const label = page.getByTestId('label').first();
-  await expect(label.getByLabel('Name')).toHaveValue('unlabelled');
+  await page.goto(`/accounts/${accountId}`);
   // Opening the page wrote nothing: the name is only offered.
   await page.reload();
-  await expect(label.getByLabel('Name')).toHaveValue('unlabelled');
-  await label.getByTestId('label-suggestion').click();
-  await expect(label.getByLabel('Name')).toHaveValue('feature-billing');
+  let editor = await editLabel(page, 'unlabelled');
+  await expect(editor.getByTestId('label-name')).toHaveValue('unlabelled');
+  await editor.getByTestId('label-suggestion').click();
+  // Renamed in the draft: the row now reads the new name.
+  await expect(rowOf(page, 'feature-billing').getByTestId('label-name')).toHaveValue(
+    'feature-billing',
+  );
   await previewAndSave(page, { moves: [], reaches: /No mission picks a label this changes\./ });
-  await expect(label.getByLabel('Name')).toHaveValue('feature-billing');
-  await expect(label.getByTestId('label-holds')).toContainText(`picked by ${mission}`);
-  await expect(label.getByTestId('label-suggestion')).toHaveCount(0);
+  const label = rowOf(page, 'feature-billing');
+  await expect(label.getByTestId('label-missions')).toHaveText(mission);
+  editor = await editLabel(page, 'feature-billing');
+  await expect(editor.getByTestId('label-suggestion')).toHaveCount(0);
   expect(await executor.call('github__get_file_contents', readOn('feature/billing'))).toMatchObject(
     { outcome: 'allowed' },
   );
@@ -359,13 +372,16 @@ test('a mailbox’s correspondent labels are saved on its account page; one a mi
   expect(seeded.ok()).toBe(true);
   const { account_id: accountId } = (await seeded.json()) as { account_id: string };
   // Where a new connection lands: the rules, and a line naming the Correspondents section.
-  await signIn(page, request, `/accounts/${accountId}/labels?connect=labels`);
+  await signIn(page, request, `/accounts/${accountId}?connect=labels`);
   const atConnect = page.getByTestId('connect-correspondents');
   await expect(atConnect).toContainText(
-    'Your labels for the correspondents are no rule: name them on the account page, under',
+    'Your labels for the correspondents are no rule: name them further down this page, under',
   );
   await atConnect.getByRole('link', { name: 'Correspondents' }).click();
-  await expect(page).toHaveURL(new RegExp(`/accounts/${accountId}#correspondents$`));
+  // The same page: the link only scrolls to the section.
+  await expect(page).toHaveURL(
+    new RegExp(`/accounts/${accountId}\\?connect=labels#correspondents$`),
+  );
 
   const section = page.getByTestId('account-correspondents');
   await expect(section).toBeInViewport();

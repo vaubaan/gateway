@@ -149,3 +149,83 @@ export function withResourcePlaced(
   const rule: DraftRule = { key, label, operator: 'or', future: 'auto', conditions: [condition] };
   return { ...draft, rules: [rule, ...draft.rules] };
 }
+
+/**
+ * How many changes the draft holds against what is saved, as the save bar counts them: a label
+ * added, removed or renamed; a rule whose place now holds another rule or none; a right added,
+ * removed or changed. Moving one rule up counts the two places it swaps.
+ */
+export function changeCount(draft: Draft, saved: Draft): number {
+  const savedLabels = new Map(saved.labels.map((l) => [l.key, l.name.trim()] as const));
+  const draftKeys = new Set(draft.labels.map((l) => l.key));
+  const labels =
+    draft.labels.filter((l) => savedLabels.get(l.key) !== l.name.trim()).length +
+    saved.labels.filter((l) => !draftKeys.has(l.key)).length;
+  // By label key, so a rename counts once, not once more for every rule and right it names.
+  const ruleOf = (rule: DraftRule) =>
+    JSON.stringify([rule.label, rule.operator, rule.future, rule.conditions]);
+  let rules = 0;
+  for (let i = 0; i < Math.max(draft.rules.length, saved.rules.length); i += 1) {
+    const [x, y] = [draft.rules[i], saved.rules[i]];
+    if ((x && ruleOf(x)) !== (y && ruleOf(y))) rules += 1;
+  }
+  const lineOf = (rights: readonly DraftRight[]) =>
+    new Map(rights.map((r) => [`${r.label}|${r.riskId}`, JSON.stringify(r)] as const));
+  const [a, b] = [lineOf(draft.rights), lineOf(saved.rights)];
+  let rights = 0;
+  for (const [key, line] of a) if (b.get(key) !== line) rights += 1;
+  for (const key of b.keys()) if (!a.has(key)) rights += 1;
+  return labels + rules + rights;
+}
+
+/** A row of the labels table: a label, the rules that fill it in their order, or a built-in. */
+export interface LabelRow {
+  /** The draft's key of the label; `null` for the rules that put resources in no label. */
+  readonly key: string | null;
+  readonly name: string;
+  readonly builtin: 'account' | null;
+  /** The places, in the rule order, of the rules that fill it. */
+  readonly rules: readonly number[];
+}
+
+/**
+ * The labels table of the account page: one row per label, in the order of the first rule that
+ * fills it (the rules are checked top to bottom, so the rows read in that order), the labels no
+ * rule fills after them, then the rules that keep resources in no label, then "account" (left
+ * out when the account holds a single resource, which a call naming nothing reaches).
+ */
+export function labelRows(draft: Draft, singleResource: boolean): LabelRow[] {
+  const placesOf = (key: string | null): number[] =>
+    draft.rules.flatMap((rule, index) => (rule.label === key ? [index] : []));
+  const rows = draft.labels.map((label): LabelRow => ({
+    key: label.key,
+    name: label.name,
+    builtin: null,
+    rules: placesOf(label.key),
+  }));
+  const first = (row: LabelRow): number => row.rules[0] ?? Number.MAX_SAFE_INTEGER;
+  const ordered = rows
+    .map((row, index) => ({ row, index }))
+    .sort((x, y) => first(x.row) - first(y.row) || x.index - y.index)
+    .map(({ row }) => row);
+  const none = placesOf(null);
+  return [
+    ...ordered,
+    ...(none.length > 0 ? [{ key: null, name: '', builtin: null, rules: none }] : []),
+    ...(singleResource
+      ? []
+      : [{ key: '*account', name: 'account', builtin: 'account' as const, rules: [] }]),
+  ];
+}
+
+/** The keys of the labels whose rights the draft changes, which reach every mission picking them. */
+export function rightsChangedLabels(draft: Draft, saved: Draft): string[] {
+  const lineOf = (rights: readonly DraftRight[]) =>
+    new Map(rights.map((r) => [`${r.label}|${r.riskId}`, JSON.stringify(r)] as const));
+  const [a, b] = [lineOf(draft.rights), lineOf(saved.rights)];
+  const keys = new Set<string>();
+  for (const r of draft.rights)
+    if (b.get(`${r.label}|${r.riskId}`) !== a.get(`${r.label}|${r.riskId}`)) keys.add(r.label);
+  for (const r of saved.rights) if (!a.has(`${r.label}|${r.riskId}`)) keys.add(r.label);
+  return [...keys];
+}

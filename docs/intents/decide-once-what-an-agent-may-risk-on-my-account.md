@@ -34,7 +34,7 @@ acceptance:
 - In a browser, an owner edits the condition of a rule a mission's label depends on, reads the preview naming the branch that moves in, saves, and the mission's agent reaches that branch on its next call; renaming the label keeps the mission's pick.
 - On a GitHub account, one repository, the labels sort its branches; a pull request from `feat/x` into `main` needs the rights of "account" and of the labels of both branches. A mission missing one of them is refused with a sentence naming the label it lacks (`main`'s "prod", or `feat/x`'s "dev"), and nothing reaches GitHub.
 - On an account with a single resource (a Gmail mailbox), a call naming nothing goes to that resource's label, and "account" is not shown.
-- On such an account, "account" is absent from the rules page, the mission form and a request's label choices, and a draft picking it is refused as an unknown label.
+- On such an account, "account" is absent from the account page, the mission form and a request's label choices, and a draft picking it is refused as an unknown label.
 - The instance's own resource never counts as that single resource: a call naming nothing on an account whose one resource hosts the instance goes to "account", as on any account.
 - An account whose service declares a single resource but that holds a second one follows the general rule (a call naming nothing goes to "account", which is shown again); opening its pages writes nothing.
 - A resource no rule reaches is shown in "no label", and every call on it is refused, reads included.
@@ -200,10 +200,37 @@ anchors: apps/gateway/src/server/migrate-labels/plan.ts, apps/gateway/src/server
 acceptance:
 
 - After the migration, each label carries the most permissive gate and the highest quota the missions holding it had, every existing rule takes auto, and GitHub's repository-wide tools are open in "account".
-- The operator who runs the move reads, in the command's report, what was left open per account and per mission: actions running freely that cannot be repaired or are costly to undo, open "account" labels, rules on auto, rights a merge raised, the fallback accepted; tightening any of it is an owner's edit on the account's rules page.
+- The operator who runs the move reads, in the command's report, what was left open per account and per mission: actions running freely that cannot be repaired or are costly to undo, open "account" labels, rules on auto, rights a merge raised, the fallback accepted; tightening any of it is an owner's edit on the account page.
 - Each gateway is moved by hand, as often as needed, before the engine reads the labels: a dry run prints that report for the gateway and writes nothing; a run copies the store first and writes only when every call that passes today still passes, at least as freely.
-- A catch-all label the migration named "unlabelled" that holds rights shows, on the rules page, a suggested name made from what it holds: its single resource's name (`telemetry`), else the account's name (`vaubaan-app`), else `all-` and the resources' word (`all-branches`).
+- A catch-all label the migration named "unlabelled" that holds rights shows, on the account page, a suggested name made from what it holds: its single resource's name (`telemetry`), else the account's name (`vaubaan-app`), else `all-` and the resources' word (`all-branches`).
 - Nothing is renamed until an owner saves the suggestion, as any rename: the label keeps its rights and the missions that pick it; opening the page writes nothing, and a label with no rights or another name gets no suggestion.
+
+## Tighten what the move to labels left open, on a large account
+
+status: proposed
+requires: account, label, rule, resource
+relieves: a-mission-on-production-i-know-nothing-about
+acceptance:
+
+- The account page holds the labels: no separate rules page. Its sections come in this order: the labels and the rules that fill them, what an agent may do on each label, the missions using the account, then access and credential.
+- The labels section is one table, one row per label (account last): the label, the rule that fills it with no rule number (the row order is the order the rules are checked, top to bottom), the resources in it now and the missions that pick it; a rule is edited in place from its row, and "+ New label and rule", "Reorder rules" and the count of resources in no label sit under the table.
+- Each label's rights are one card that folds, a row per action group: a tick, the group and what it covers, and Careful, Trusting, Autonomous or Custom; Custom opens that group's actions in place, each with its behaviour (runs freely, asks first, left out) and its limit per day; the card's foot gives the counts and "Set every row to".
+- From a line of the move's report ("not-main" runs force-push without asking), the owner sets that action to ask first and lowers its daily limit on that label, then saves from a bar that stays in view, with the count of changes and the missions it reaches.
+- Each mission using the account reads in one line: its name, who made it, and each label it picks with what it holds ("prod · 1 project"); "account", "open" and "now and later" are not written there.
+- No select or field of the page spans the whole width; at masterclass's size (four labels, thirty rights each) one label's rights are edited without scrolling past the others'.
+- The hand-tightening lists left by the move of dalae (`masterclass-hand-tightening.md`) and fiabilis-ai-dev (`fiabilis-hand-tightening.md`) can each be applied step by step on that page.
+
+## Read what each picked label lets a mission do, before picking it
+
+status: proposed
+requires: account, label, mission
+relieves: a-mission-on-production-i-know-nothing-about
+acceptance:
+
+- On the mission editor, only the labels are picked; nothing of a label's rights is set there.
+- Each label is one row: its tick, its name, what it holds, and "N run freely", "M ask first", "K actions".
+- "Details" opens, read-only, every action the mission may take on that label, under a line that says the rights are set on the account's page, with a link there.
+- The actions come under their group, each group folded (▸) with a one-line summary ("all 6 run freely", "2 run freely, 4 ask you first") and opened (▾) to list each action with its behaviour and its limit per day.
 
 ## See the rights model drawn on one GitHub account
 

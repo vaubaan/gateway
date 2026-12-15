@@ -40,3 +40,26 @@ export function sortingRuleSentence(
   const what = rule.conditions.map((c) => conditionText(c, fields)).join(joiner);
   return `${other} matching ${what} → ${target}, new ones: ${FUTURE_WORDS[rule.future]}`;
 }
+
+/**
+ * What a rule tests, as the labels table reads it beside its label, the label and what becomes
+ * of new ones said apart: "project identifier is pgwump…", "branch matches main or release/*".
+ */
+export function ruleTestText(
+  rule: { readonly operator: RuleOperator; readonly conditions: readonly RuleCondition[] },
+  fields: readonly FieldWord[],
+  one: string,
+): string {
+  if (rule.conditions.length === 0) return SORTING_WORDS.noCondition;
+  const joiner = rule.operator === 'and' ? ' and ' : ' or ';
+  return rule.conditions
+    .map((condition) => {
+      const word = fields.find((f) => f.name === condition.field)?.word ?? condition.field;
+      if (condition.field === 'name') {
+        return `${word} ${condition.negated ? 'does not match' : 'matches'} ${condition.glob}`;
+      }
+      const subject = word.toLowerCase().startsWith(one.toLowerCase()) ? word : `${one} ${word}`;
+      return `${subject} ${condition.negated ? 'is not' : 'is'} ${condition.glob}`;
+    })
+    .join(joiner);
+}

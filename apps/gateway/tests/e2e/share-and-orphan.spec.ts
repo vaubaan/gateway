@@ -150,9 +150,11 @@ test('share the account, issue on it, revoke the share: the mission is orphaned;
   await expect(joan.getByTestId('disconnect-account')).toHaveCount(0);
   await expect(joan.getByRole('link', { name: 'Reconnect' })).toHaveCount(0);
   await expect(joan.getByRole('button', { name: 'Transfer ownership' })).toHaveCount(0);
-  await joan.getByRole('link', { name: 'Change the rules' }).click();
-  await expect(joan).toHaveURL(new RegExp(`/accounts/${accountId}/labels$`));
-  await expect(joan.getByRole('heading', { name: /Rules and labels/, level: 1 })).toBeVisible();
+  // A co-owner through the share edits its labels on the same page.
+  await expect(joan.getByTestId('sorting-editor')).toBeVisible();
+  await expect(
+    joan.getByRole('heading', { name: 'Labels and the rules that fill them', level: 2 }),
+  ).toBeVisible();
   // Holding it is enough to share it on: Share on her row opens the dialog, closing back to it.
   await joan.goto('/accounts');
   await received.getByTestId('share-on').click();

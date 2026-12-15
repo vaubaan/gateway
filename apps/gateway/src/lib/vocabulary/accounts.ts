@@ -34,6 +34,8 @@ export const ACCOUNT_ACTIONS = {
 
 /** Column heads and short facts of the accounts pages. */
 export const ACCOUNT_WORDS = {
+  /** The account page's last section, and the header's link to it. */
+  accessAndCredential: 'Access and credential',
   account: 'Account',
   /** The column of what each account holds, counted in its plugin's word. */
   resources: 'Holds',

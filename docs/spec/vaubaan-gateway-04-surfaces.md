@@ -255,7 +255,7 @@ the (i) itself never leaves the page.
   only on the label. A request already answered by another validator shows who answered;
   anyone who is not a validator of that account reads one sentence and nothing of it. A new
   resource a rule's "ask a validator" held ("Put staging-api in staging?", risk model §4.7) is
-  listed here too, has no page of its own and is answered on its account's rules page; its
+  listed here too, has no page of its own and is answered on its account page; its
   notification names the account, never the resource.
 - **Missions** — mine and those I am a teammate of; a row says when it waits for my answer and names
   the mission whose agent prepared it ("prepared by mission X for you"); stopped missions are behind
@@ -264,9 +264,10 @@ the (i) itself never leaves the page.
   proposal), then "Add an account" for each account the role needs, and within each account its
   labels as ticks, every label but "no label" ticked by default and "account" shown with what it
   holds; the creator unticks what the role leaves out ("outside finance": the payment account not
-  added, or its `finance` label unticked). Each label reads its resources today and, read-only,
-  its rights in one line per macro-action (the trust level the owners gave it, the actions that ask
-  first); nothing about risks, gates or quotas is set here. No end by default: "Set an end"
+  added, or its `finance` label unticked). Each label reads what it holds today and how many
+  actions run freely and how many ask first; its "Details", read-only, list every action it
+  grants by macro-action, folded with a summary, each with its behaviour and limit, and link to
+  the account page where they are set; nothing about risks, gates or quotas is set here. No end by default: "Set an end"
   reveals a date, for a truly one-off role. **Creating asks nothing**: what is sent is the accounts
   and labels, checked again on arrival — a refusal shows beside the accounts —; then the key, shown
   once, with the setup kit. **On a mission**, in this order: its state and a waiting request (whose
@@ -304,22 +305,38 @@ the (i) itself never leaves the page.
   account shared with me, whole; the services I can connect. **On an account**, for its owners
   only: it opens on the account's top level in the service's word ("team acme", "repository
   acme-org/web"), as the service named it when the key was checked, else on the kind of key, never
-  on the service's name alone. Then, first and at the centre, its **rules**: the ordered list, its
-  order shown and changed by dragging, each condition picked from the plugin's rule fields (the
-  name in the service's word, then its typed fields: a project's type, a mode, an environment),
-  each rule read back as a sentence ("branches matching
-  feat/* and not feat/legacy → dev, new ones: auto") with a live count of the resources it
-  catches, a rule shadowed by earlier ones warned ("catches nothing: rule 2 takes all it
-  matches"), and a move previewing the resources that change label; above the list, the count of
-  resources in **"no label"**, prominent while it is not zero, as the call to write the rule that
-  catches them ("4 branches in no label: no agent can touch them"). An account with no rule yet
-  opens on its plugin's presets. Then its **labels**, each with its rights (macro-actions at a
-  trust level, opened line by line: action, gate, quota and period), "account" closed until
-  opened, "open" listing the tools it holds, which a mission picks like any label, ticked by default; who has access, and its **validators** (all owners, or the ones named); on an account whose service's correspondents qualify its permissions (Gmail), a **Correspondents** section listing the owners' labels of the correspondents, their patterns and addresses, and the missions whose permissions name each; its resources at
-  each level in the service's words, with a Label column and the rule that caught each; the items no longer found at the service are listed after the
-  live ones, with no reason the service gave them before; a rule is edited in place and a label renamed in
-  place (a catch-all label the migration named "unlabelled" that holds rights shows a suggested
-  name, made from what it holds, applied only when an owner saves), both keeping the missions that pick the label (§4.7 of the risk model); a change to a rule or a label says
+  on the service's name alone. Then, first and at the centre, its **labels and the rules that
+  fill them**, on the page itself (no separate rules page): one table, one row per label in the
+  order of the rules that fill it, since the rules are checked top to bottom and none carries a
+  number — the label, each rule that fills it read back by what it tests ("name matches feat/*
+  and does not match feat/legacy") with what becomes of new ones and a live count of what it
+  catches, a rule shadowed by earlier ones warned ("catches nothing: earlier rules take all it
+  matches"), the resources in it now, the missions that pick it, and "account" last; each row
+  opens in place its label's name and its rules, each condition picked from the plugin's rule
+  fields (the name in the service's word, then its typed fields: a project's type, a mode, an
+  environment); under the table, "+ New label and rule", "Reorder rules" (every rule in its
+  order, dragged or moved), the count of resources in **"no label"**, prominent while it is not
+  zero ("4 branches in no label: no agent can touch them"), the resources a validator is asked
+  to place, and one resource put in a label by hand, found by name. An account with no rule yet
+  opens on its plugin's presets. Then **what an agent may do on each label**: a card per label
+  that folds, a row per macro-action — a tick, the action and what it covers, and a trust level
+  (Careful, Trusting, Autonomous) or Custom, which opens the action's permissions in place, each
+  running freely, asking first or left out, with its limit per period; the card's foot counts
+  the actions allowed and sets every row at once; "account" grants nothing until opened, "open"
+  lists the tools it holds, which a mission picks like any label, ticked by default. A bar that
+  stays in view while an owner edits counts the changes, names the missions they reach, and
+  saves or discards them. Then the **missions using the account**, each in one line: its name,
+  who made it, and each label it picks with what it holds ("prod · 1 project"), the built-in
+  labels left out. Then its resources at each level in the service's words, with a Label column;
+  the items no longer found at the service are listed after the live ones, with no reason the
+  service gave them before. Last, **access and credential**: the service and the key's facts,
+  who has access, and its **validators** (all owners, or the ones named); on an account whose
+  service's correspondents qualify its permissions (Gmail), a **Correspondents** section listing
+  the owners' labels of the correspondents, their patterns and addresses, and the missions whose
+  permissions name each. A rule is edited in place and a label renamed in place (a catch-all
+  label the migration named "unlabelled" that holds rights shows a suggested name, made from what
+  it holds, applied only when an owner saves), both keeping the missions that pick the label
+  (§4.7 of the risk model); a change to a rule, a label or a right says
   first which resources move and which missions it reaches; every mission that
   carries it, whoever created it — name, creator, state and who holds it, only this account's part,
   nothing of the mission's other accounts; removing an access or disconnecting says how many

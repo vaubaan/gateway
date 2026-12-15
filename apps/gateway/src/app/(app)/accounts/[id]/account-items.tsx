@@ -2,17 +2,14 @@
  * The items of an account on its page, in the service's own words (intent
  * scope-a-mission-with-my-own-labels, "Read an account in the service's own words"; intent
  * decide-once-what-an-agent-may-risk-on-my-account, "Sort what my account holds into labels"):
- * the account's rules read back first (the count in "no label", each rule as a sentence with
- * what it catches, "Change the rules"), then the list, titled with the word of the level a
- * mission ticks ("Projects"), each row the label its rules put it in with the rule that caught
- * it, and the running missions picking that label.
+ * the list, titled with the word of the level a mission ticks ("Projects"), each row the label
+ * its rules put it in and the running missions picking that label. The rules themselves are
+ * the labels table above it (`labels/sorting-editor.tsx`).
  *
  * "Edit" opens the item's other settings (`?item=<id>`): its name, hidden from new missions,
  * the plugin's lists, posted to `/accounts/<id>/resources/<itemId>`. A label is never given by
  * hand: the rules place every item.
  */
-import Link from 'next/link';
-
 import { AutoRefresh } from '@/components/accounts/AutoRefresh';
 import shared from '@/components/accounts/account.styles';
 import {
@@ -38,22 +35,15 @@ import {
   agoSentence,
   capitalize,
   formatNumber,
-  LABEL_WORDS,
   shortDate,
   SORTING_WORDS,
 } from '@/lib/vocabulary';
 import type { ServiceWord } from '@vaubaan/plugin-sdk';
-import {
-  accountLabelsPath,
-  editableMetadataKeys,
-  METADATA_PREFIX,
-  type AccountDetail,
-} from '@/server/accounts';
+import { editableMetadataKeys, METADATA_PREFIX, type AccountDetail } from '@/server/accounts';
 import type { SortingView } from '@/server/accounts/sorting-service';
 import type { MissionOnAccount } from '@/server/missions/mission-service';
 import type { AccountResourceRecord } from '@/server/store';
 
-import { sortingRuleSentence } from '@/lib/labels/rule-sentence';
 import styles from '../accounts.styles';
 
 /** The query parameters that unfold one row of the list. */
@@ -136,44 +126,6 @@ function ItemEditor({
   );
 }
 
-/** The account's rules read back above the list, then "Change the rules". */
-function RulesReadBack({
-  accountId,
-  noun,
-  sorting,
-}: {
-  accountId: string;
-  noun: ServiceWord;
-  sorting: SortingView;
-}) {
-  return (
-    <div className={styles.readBack} data-testid="rules-read-back">
-      <p className={styles.readBackLine} data-testid="no-label-line">
-        {sorting.no_label > 0
-          ? SORTING_WORDS.noLabel(sorting.no_label, noun.one, noun.other)
-          : SORTING_WORDS.everyPlaced(noun.other)}{' '}
-        <Link href={accountLabelsPath(accountId)} className={shared.reveal}>
-          {LABEL_WORDS.changeTheRules}
-        </Link>
-      </p>
-      {sorting.rules.length === 0 ? (
-        <p className={styles.readBackLine}>{SORTING_WORDS.noRuleYet}</p>
-      ) : (
-        <ol className={styles.readBackLine} data-testid="account-rules">
-          {sorting.rules.map((rule, index) => (
-            <li key={index} data-testid="account-rule">
-              {sortingRuleSentence(rule, rule.label, sorting.fields, noun.other)} ·{' '}
-              <span className={shared.quiet}>
-                {rule.shadowed ? SORTING_WORDS.shadowed : SORTING_WORDS.catches(rule.catches)}
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
-    </div>
-  );
-}
-
 export function ItemsSection({
   detail,
   sorting,
@@ -221,8 +173,7 @@ export function ItemsSection({
     }
     return (
       <span data-testid={`label-cell-${item.ref}`}>
-        <LabelTag name={where.label} />{' '}
-        <span className={shared.quiet}>{SORTING_WORDS.caughtBy(where.rule ?? 0)}</span>
+        <LabelTag name={where.label} />
       </span>
     );
   };
@@ -337,9 +288,6 @@ export function ItemsSection({
       }
       testId="account-items"
     >
-      {sorting && !revoked && (
-        <RulesReadBack accountId={account.id} noun={noun} sorting={sorting} />
-      )}
       {items.length === 0 ? (
         <Hint>
           Nothing found yet.

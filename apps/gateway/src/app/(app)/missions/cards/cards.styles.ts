@@ -24,8 +24,37 @@ const styles: Readonly<Record<string, string>> = {
     'vb-cards-actionName block text-foreground font-semibold [.vb-cards-rowOff_&]:text-muted-foreground [.vb-cards-rowOff_&]:font-normal',
   actionDescription:
     'vb-cards-actionDescription block text-muted-foreground text-caption [overflow-wrap:anywhere]',
-  /** One macro-action of a label's rights, a line of its own. */
-  rightsLine: 'vb-cards-rightsLine block',
+  /** A label's badges: what runs freely, what asks first, every action. */
+  badgesCell:
+    'vb-cards-badgesCell w-[18rem] max-[641px]:[grid-column:1_/_-1] max-[641px]:w-auto max-[641px]:pt-0!',
+  badges: 'vb-cards-badges flex flex-wrap gap-1.5',
+  chip: 'vb-cards-chip inline-flex items-center rounded-full [padding:2px_8px] text-caption leading-4',
+  chipFree: 'vb-cards-chipFree bg-allowed-bg text-allowed-fg',
+  chipAsk: 'vb-cards-chipAsk bg-approval-bg text-approval-fg',
+  chipMuted: 'vb-cards-chipMuted bg-muted text-muted-foreground',
+  quiet: 'vb-cards-quiet text-muted-foreground text-caption',
+  detailsCell:
+    'vb-cards-detailsCell w-[6rem] text-right max-[641px]:[grid-column:1_/_-1] max-[641px]:w-auto max-[641px]:text-left',
+  detailsToggle:
+    'vb-cards-detailsToggle p-0 border-0 [background:none] text-primary text-small [font-family:inherit] cursor-pointer',
+  /** The row below a label holding its "Details" panel. */
+  detailsRow:
+    'vb-cards-detailsRow [&_td]:[padding:0_16px_12px_56px] max-[641px]:block max-[641px]:[&_td]:block max-[641px]:[&_td]:[padding:0_16px_12px]',
+  panel:
+    'vb-cards-panel border border-border [border-radius:var(--radius-md)] overflow-hidden bg-background text-small',
+  panelIntro:
+    'vb-cards-panelIntro m-0 [padding:8px_12px] border-b border-b-border text-muted-foreground text-caption [&_a]:text-primary [&_a]:underline',
+  panelGrid:
+    'vb-cards-panelGrid grid [grid-template-columns:minmax(0,_1fr)_8rem_7rem] gap-2.5 items-center max-[641px]:[grid-template-columns:minmax(0,_1fr)_auto]',
+  panelHead: 'vb-cards-panelHead [padding:6px_12px] bg-muted text-muted-foreground text-caption',
+  groupToggle:
+    'vb-cards-groupToggle flex w-full items-center justify-between gap-3 [padding:8px_12px] border-0 border-t border-t-border bg-card text-foreground text-small text-left [font-family:inherit] cursor-pointer',
+  groupArrow: 'vb-cards-groupArrow inline-block w-3.5 text-muted-foreground',
+  groupName: 'vb-cards-groupName font-semibold',
+  detailsAction:
+    'vb-cards-detailsAction [padding:4px_12px_4px_34px] bg-card [overflow-wrap:anywhere]',
+  limit:
+    'vb-cards-limit text-muted-foreground text-caption [font-family:var(--font-mono)] max-[641px]:[grid-column:2]',
   trust:
     'vb-cards-trust w-[1px] whitespace-nowrap max-[641px]:[grid-column:1_/_-1] max-[641px]:w-auto max-[641px]:min-w-0 max-[641px]:pt-0! max-[641px]:[white-space:normal]',
   today:

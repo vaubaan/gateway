@@ -664,17 +664,17 @@ export function createAccountHandlers(deps: AccountHandlerDeps): AccountHandlers
   };
 }
 
-/** The page of an account's labels and "Never in the same mission" rules. */
+/** An account's labels and rules: the first section of its page. */
 export function accountLabelsPath(accountId: string): string {
-  return `${accountPath(accountId)}/labels`;
+  return `${accountPath(accountId)}#labels`;
 }
 
-/** The query parameter of the connect flow's steps on that page: `labels`, then `rules`. */
+/** The query parameter of the connect flow's last step on the account page. */
 export const CONNECT_STEP_PARAM = 'connect';
 
-/** The first step of the connect flow after the credential: the account's labels. */
+/** The step of the connect flow after the credential: the account's page, on its labels. */
 export function connectLabelsPath(accountId: string): string {
-  return `${accountLabelsPath(accountId)}?${CONNECT_STEP_PARAM}=labels`;
+  return `${accountPath(accountId)}?${CONNECT_STEP_PARAM}=labels#labels`;
 }
 
 export function accountPath(accountId: string): string {

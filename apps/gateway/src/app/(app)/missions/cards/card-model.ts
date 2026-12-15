@@ -3,8 +3,9 @@
  * and counts are unit-tested without a browser (spec §4.2; ADR
  * each-label-carries-its-rights-a-mission-picks-labels).
  *
- * A card is one account; each label of it reads its resources today and, read-only, its rights
- * in one line (what runs freely, what asks first). Every word comes from a field every plugin
+ * A card is one account; each label of it reads its resources today, its rights counted in
+ * badges (what runs freely, what asks first) and, read-only in "Details", grouped per
+ * macro-action with each action's behaviour and limit. Every word comes from a field every plugin
  * declares or from a generic word of the gateway: the resource noun, the label's word, the
  * catalog's risk labels. Nothing here is written for one service.
  *
@@ -12,6 +13,7 @@
  * page is the screen read-only, plus the mission's use of each label.
  */
 import type { ServiceWord } from '@vaubaan/plugin-sdk';
+import { ANYTHING_ELSE_MACRO_ACTION } from '@vaubaan/policy-engine';
 import type { Gate, RiskId } from '@vaubaan/shared';
 
 import type {
@@ -21,7 +23,7 @@ import type {
   LabelActionLine,
   LabelRight,
 } from '@/lib/missions/model';
-import { CARD_WORDS, formatNumber, listed, TRUST_LEVEL_LABELS } from '@/lib/vocabulary';
+import { CARD_WORDS, formatNumber, listed } from '@/lib/vocabulary';
 
 import type { FormState } from '../new/form-state';
 
@@ -55,9 +57,12 @@ export interface CardLabel {
     IssuanceResource,
     'display_name' | 'ref' | 'stale' | 'self' | 'hidden'
   >[];
-  readonly rights: readonly Pick<LabelRight, 'risk_id' | 'gate'>[];
-  /** Its rights per macro-action (`actionLinesOf`): what the card reads, one line each. */
-  readonly actions: readonly Pick<LabelActionLine, 'id' | 'label' | 'trust_level' | 'asks_first'>[];
+  readonly rights: readonly (Pick<LabelRight, 'risk_id' | 'gate' | 'quota'> & {
+    /** Absent on a mission's line that counts over the mission's own period. */
+    readonly period_seconds?: number;
+  })[];
+  /** Its rights per macro-action (`actionLinesOf`), catalog order: the groups of "Details". */
+  readonly actions: readonly Pick<LabelActionLine, 'id' | 'label' | 'risk_ids'>[];
 }
 
 /**
@@ -78,87 +83,102 @@ export function labelResourcesLine(noun: ServiceWord, label: CardLabel): string 
   return hidden > 0 ? `${head}: ${names}, ${CARD_WORDS.andHidden(hidden)}` : `${head}: ${names}`;
 }
 
-/** What a label lets a mission do, counted: what runs freely, and what asks first by name. */
-export interface RightsDigest {
+/** What a label's row counts, as badges: what runs freely, what asks first, every action. */
+export interface LabelBadges {
   readonly free: number;
-  /** The actions that ask first, catalog order: their catalog label, or their id once retired. */
-  readonly asks: readonly { readonly risk_id: RiskId; readonly label: string }[];
+  readonly ask: number;
+  readonly total: number;
 }
 
-export function rightsDigest(
-  risks: readonly Pick<CatalogRisk, 'risk_id' | 'label'>[],
-  label: Pick<CardLabel, 'rights'>,
-): RightsDigest {
-  const gateOf = new Map<RiskId, Gate>(label.rights.map((r) => [r.risk_id, r.gate]));
-  const known = new Set(risks.map((r) => r.risk_id));
-  const asks = [
-    ...risks
-      .filter((r) => gateOf.get(r.risk_id) === 'approval')
-      .map((r) => ({ risk_id: r.risk_id, label: r.label })),
-    // A right the catalog no longer words is still the label's: named by its id.
-    ...label.rights
-      .filter((r) => r.gate === 'approval' && !known.has(r.risk_id))
-      .map((r) => ({ risk_id: r.risk_id, label: r.risk_id })),
-  ];
-  return { free: label.rights.filter((r) => r.gate === 'auto').length, asks };
-}
-
-/** The most actions that ask first a rights line names; the others are counted. */
-export const RIGHTS_LINE_NAMED = 4;
-
-/**
- * One line of a label's rights, read-only, in parts the card draws (spec §4.2): `head` is the
- * macro-action and the trust level its owners gave it, or "set by hand" ("Read: Careful"); on a
- * label whose rights no macro-action holds (a catalog that dropped them), what runs freely
- * ("4 actions run freely"), `null` when nothing does. Each action that asks first is a link to
- * its catalog entry.
- */
-export interface RightsLine {
-  readonly head: string | null;
-  /** The actions that ask first named on the line, at most `RIGHTS_LINE_NAMED`. */
-  readonly asks: RightsDigest['asks'];
-  /** The actions that ask first left unnamed: "and 2 more". */
-  readonly more: number;
-}
-
-function named(asks: RightsDigest['asks']): Pick<RightsLine, 'asks' | 'more'> {
-  return {
-    asks: asks.slice(0, RIGHTS_LINE_NAMED),
-    more: Math.max(0, asks.length - RIGHTS_LINE_NAMED),
-  };
-}
-
-/**
- * The rights of a label, one line per macro-action ("Read: Careful", "Change: Trusting · Asks
- * first: Merge"); `null` when the label grants nothing yet.
- */
-export function labelRightsLines(
-  risks: readonly Pick<CatalogRisk, 'risk_id' | 'label'>[],
-  label: Pick<CardLabel, 'rights' | 'actions'>,
-): RightsLine[] | null {
+/** The badges of a label's row; `null` when it grants nothing yet. */
+export function labelBadges(label: Pick<CardLabel, 'rights'>): LabelBadges | null {
   if (label.rights.length === 0) return null;
-  if (label.actions.length === 0) {
-    const { free, asks } = rightsDigest(risks, label);
-    return [{ head: free > 0 ? CARD_WORDS.runFreely(free) : null, ...named(asks) }];
-  }
-  const nameOf = new Map(risks.map((r) => [r.risk_id, r.label] as const));
-  return label.actions.map((action) => ({
-    head: `${action.label}: ${
-      action.trust_level ? TRUST_LEVEL_LABELS[action.trust_level] : CARD_WORDS.setByHand
-    }`,
-    ...named(action.asks_first.map((id) => ({ risk_id: id, label: nameOf.get(id) ?? id }))),
-  }));
+  const free = label.rights.filter((r) => r.gate === 'auto').length;
+  return { free, ask: label.rights.length - free, total: label.rights.length };
 }
 
-/** A rights line as plain text, as the card reads it: "Change: set by hand · Asks first: X". */
-export function rightsLineText(line: RightsLine): string {
-  const asks =
-    line.asks.length === 0
-      ? null
-      : `${CARD_WORDS.asksFirst}: ${line.asks.map((a) => a.label).join(', ')}${
-          line.more > 0 ? ` ${CARD_WORDS.andMore(line.more)}` : ''
-        }`;
-  return [line.head, asks].filter((part) => part !== null).join(' · ');
+/** "500 / day", "20 / hour", "5 / 30 days": a quota over its period; the number alone without one. */
+export function limitLine(quota: number, periodSeconds: number | undefined): string {
+  return periodSeconds === undefined
+    ? formatNumber(quota)
+    : CARD_WORDS.limitPer(formatNumber(quota), CARD_WORDS.period(periodSeconds));
+}
+
+/** One action of a label, read-only, in its group of the "Details" panel. */
+export interface DetailsAction {
+  readonly risk_id: RiskId;
+  /** Its catalog label, with " · <env>" when the permission names one; its id once retired. */
+  readonly name: string;
+  readonly gate: Gate;
+  readonly limit: string;
+}
+
+/** The colour of a group's summary: everything runs freely, everything asks, or both. */
+export type DetailsTone = 'free' | 'ask' | 'mixed';
+
+/** One macro-action of a label in the "Details" panel: its summary, folded, and its actions. */
+export interface DetailsGroup {
+  readonly id: string;
+  readonly label: string;
+  /** "all 4 run freely", "all 2 ask you first", "3 run freely, 1 ask you first". */
+  readonly summary: string;
+  readonly tone: DetailsTone;
+  readonly actions: readonly DetailsAction[];
+}
+
+/**
+ * A label's rights grouped per macro-action, catalog order (spec §4.2): only the actions the
+ * label grants, groups with none left out. A right no macro-action holds (a catalog that
+ * dropped it) falls in "Anything else", after the ones that group has.
+ */
+export function labelDetails(
+  risks: readonly Pick<CatalogRisk, 'risk_id' | 'label' | 'env'>[],
+  label: Pick<CardLabel, 'rights' | 'actions'>,
+): DetailsGroup[] {
+  const rightOf = new Map(label.rights.map((r) => [r.risk_id, r] as const));
+  const riskOf = new Map(risks.map((r) => [r.risk_id, r] as const));
+  const groups = label.actions.map((a) => ({ id: a.id, label: a.label, ids: [...a.risk_ids] }));
+  const placed = new Set(groups.flatMap((g) => g.ids));
+  const known = new Set(risks.map((r) => r.risk_id));
+  const rest = [
+    ...risks.filter((r) => rightOf.has(r.risk_id) && !placed.has(r.risk_id)).map((r) => r.risk_id),
+    ...label.rights
+      .filter((r) => !known.has(r.risk_id) && !placed.has(r.risk_id))
+      .map((r) => r.risk_id),
+  ];
+  if (rest.length > 0) {
+    const other = groups.find((g) => g.id === ANYTHING_ELSE_MACRO_ACTION);
+    if (other) other.ids.push(...rest);
+    else groups.push({ id: ANYTHING_ELSE_MACRO_ACTION, label: CARD_WORDS.anythingElse, ids: rest });
+  }
+  return groups.flatMap((g): DetailsGroup[] => {
+    const actions = g.ids.flatMap((id): DetailsAction[] => {
+      const right = rightOf.get(id);
+      if (!right) return [];
+      const risk = riskOf.get(id);
+      const name = risk ? (risk.env ? `${risk.label} · ${risk.env}` : risk.label) : id;
+      return [
+        {
+          risk_id: id,
+          name,
+          gate: right.gate,
+          limit: limitLine(right.quota, right.period_seconds),
+        },
+      ];
+    });
+    if (actions.length === 0) return [];
+    const free = actions.filter((a) => a.gate === 'auto').length;
+    const ask = actions.length - free;
+    return [
+      {
+        id: g.id,
+        label: g.label,
+        summary: CARD_WORDS.groupSummary(free, ask),
+        tone: ask === 0 ? 'free' : free === 0 ? 'ask' : 'mixed',
+        actions,
+      },
+    ];
+  });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -86,7 +86,7 @@ test('from a first account, connected like any other, to the first governed call
 
   // A first account like any other: its labels, then its rules, nothing set in advance.
   await expect(page.getByTestId('connect-labels')).toBeVisible();
-  // One step since Lot 6: the rules editor, ending on "Connect".
+  // One step since Lot 6: the account page on its labels, ending on "Connect".
   await page.getByTestId('connect-labels').getByRole('link', { name: 'Connect' }).click();
   // The account's page: no mission was filled in or created for it.
   await expect(page.getByRole('heading', { name: ACCOUNT, level: 1 })).toBeVisible();
@@ -144,12 +144,11 @@ test('from a first account, connected like any other, to the first governed call
   });
 
   // The screens of the path, and no other: the home, the services, GitHub's form, the
-  // account's labels and rules, its page, the mission.
+  // account's page (its labels first, then "Connect"), the mission.
   expect(screens).toEqual([
     '/',
     '/accounts/new',
     '/accounts/new/github',
-    '/accounts/<id>/labels',
     '/accounts/<id>',
     '/missions/new',
   ]);
