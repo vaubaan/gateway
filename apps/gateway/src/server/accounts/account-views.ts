@@ -2,6 +2,7 @@
  * What the account service takes and returns: its inputs, results and the views the pages and
  * the API read (`service.ts` re-exports every one). Types only.
  */
+import type { SelfResource } from '../config';
 import type { GroupNames } from '../groups/group-names';
 import type { CredentialKind } from '@vaubaan/shared';
 import type {
@@ -347,7 +348,12 @@ export interface AccountServiceDeps {
    */
   readonly isOwner: (actor: Actor, account: AccountRecord) => Promise<boolean>;
   /** The repositories the service reads and writes; never the raw handle. */
-  readonly store: Pick<Store, 'accounts' | 'users' | 'groups' | 'missions' | 'labels'>;
+  readonly store: Pick<
+    Store,
+    'accounts' | 'users' | 'groups' | 'missions' | 'labels' | 'accountSorting' | 'resourceHolds'
+  >;
+  /** The instance's own resources: never held by a rule's choice (`resource-holds.ts`). */
+  readonly selfResources: readonly SelfResource[];
   readonly registry: PluginRegistry;
   /** The OAuth client of an `oauth2` service, registered by the gateway. */
   readonly clients: OAuth2Clients;

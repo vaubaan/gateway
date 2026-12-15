@@ -150,6 +150,8 @@ export type AdminAct =
    *  `pattern`, `items`), `null` on the side where it did not exist. */
   | 'account-label-changed'
   | 'account-sorting-changed'
+  /** A validator put a held resource in its label, or said no (risk model §4.7). */
+  | 'resource-placement-answered'
   /** The owner wrote or deleted a "Never in the same mission" rule of the account
    *  (spec §0 Rule). Object: the account; `before` / `after` carry `rule` (`labels`),
    *  `null` on the side where it did not exist; `after.breaks` lists the missions the

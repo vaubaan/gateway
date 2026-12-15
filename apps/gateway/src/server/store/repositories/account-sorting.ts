@@ -22,6 +22,7 @@ import { withImmediateTransaction, type StoreDb } from '../db.ts';
 import { LabelHeldError, LabelWriteError, SortingStaleError, type LabelHolder } from '../errors.ts';
 import { nowIso, parseEnum, type RepoContext } from './context.ts';
 import { createVersionPrimitives } from './mission-versions.ts';
+import { createHoldReads, type ResourceHoldRecord } from './resource-holds.ts';
 
 export const BUILTIN_LABELS = ['account', 'open'] as const;
 export type BuiltinLabel = (typeof BUILTIN_LABELS)[number];
@@ -62,6 +63,8 @@ export interface AccountSorting {
   readonly labels: readonly SortingLabelRecord[];
   readonly rules: readonly SortingRuleRecord[];
   readonly rights: readonly LabelRightRecord[];
+  /** The resources a rule's `never` or `approval` holds out of its label (migration 0065). */
+  readonly holds: readonly ResourceHoldRecord[];
 }
 
 /** The names of the built-in labels: a user label's name never starts with `*`. */
@@ -197,6 +200,7 @@ interface RightRow {
 }
 
 export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
+  const holdReads = createHoldReads(db);
   const labelsStmt = db.prepare<[string], LabelRow>(
     'SELECT id, account_id, name, builtin FROM labels WHERE account_id = ? ORDER BY created_at, id',
   );
@@ -256,6 +260,7 @@ export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
           rateLimit: row.rate_limit,
           rateWindowSeconds: row.rate_window_seconds,
         })),
+        holds: holdReads.ofAccount(accountId),
       };
     },
     pickedLabels(missionId, accountId) {

@@ -43,6 +43,7 @@ import {
   createAccountValidatorsRepo,
   type AccountValidatorsRepo,
 } from './repositories/account-validators.ts';
+import { createResourceHoldsRepo, type ResourceHoldsRepo } from './repositories/resource-holds.ts';
 import {
   createSignInAccountsRepo,
   type SignInAccountsRepo,
@@ -124,6 +125,8 @@ export interface Store {
   readonly accountSorting: AccountSortingRepo;
   /** The validators an account's owners named; none: every owner (0057, spec §3.6). */
   readonly accountValidators: AccountValidatorsRepo;
+  /** Resources a rule's `never` or `approval` holds out of its label (migration 0065). */
+  readonly resourceHolds: ResourceHoldsRepo;
   readonly shares: SharesRepo;
   readonly missions: MissionsRepo;
   /** The versions of every mission's configuration, kept as long as the mission (0039). */
@@ -203,6 +206,7 @@ export function openStore(options: StoreOptions): Store {
     labels: createLabelsRepo(ctx),
     accountSorting: createAccountSortingRepo(ctx),
     accountValidators: createAccountValidatorsRepo(ctx),
+    resourceHolds: createResourceHoldsRepo(ctx),
     shares: createSharesRepo(ctx),
     missions: createMissionsRepo(ctx),
     missionVersions: createMissionVersionsRepo(ctx),

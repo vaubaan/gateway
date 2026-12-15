@@ -36,6 +36,7 @@ import { hasQualifiedEntries } from '@vaubaan/policy-engine';
 import { catalogOfAccount } from '../../lib/authority/catalog-authority';
 import { enumerateCatalog } from '../../lib/missions/catalog-view';
 import { macroActionsOf } from '../../lib/missions/macro-actions';
+import { suggestedName } from '../../lib/labels/catch-all-name';
 import { resourceNounOf } from '../../lib/services/resource-noun';
 import { openedAt, type SortingCatalogView } from '../../lib/labels/rights';
 import type { TrustLevel } from '../../lib/missions/macro-actions';
@@ -46,14 +47,10 @@ import {
   newLabelKey,
   sortingPreview,
   type PreviewResource,
+  type PreviewRules,
   type RulePreview,
 } from '../../lib/labels/sorting-preview';
-import type {
-  RuleCondition,
-  RuleFuture,
-  RuleOperator,
-  SortingRule,
-} from '../../lib/labels/sorting';
+import type { RuleCondition, RuleFuture, RuleOperator } from '../../lib/labels/sorting';
 import { isSelfResource, type SelfResource } from '../config';
 import type { Store } from '../store';
 import {
@@ -73,12 +70,16 @@ import type { Actor } from './service';
 import type { AuditWriter } from '@vaubaan/gateway-core';
 import { toIso, type Clock } from '../store/clock';
 import { fieldsOfResource, singleResourceOf } from './label-placement';
+import { heldResourceIds, releasedByHand } from './resource-holds';
+import type { HoldState } from '../store/repositories/resource-holds';
 
 export interface SortingServiceDeps {
-  readonly store: Pick<Store, 'accounts' | 'accountSorting' | 'labels'>;
+  readonly store: Pick<Store, 'accounts' | 'accountSorting' | 'labels' | 'resourceHolds'>;
   readonly registry: PluginRegistry;
   /** The account when the actor is one of its owners (`AccountValidators.isOwner`), else `null`. */
   readonly owned: (actor: Actor, accountId: string) => Promise<AccountRecord | null>;
+  /** Whether the person answers the account's requests (a held resource's yes or no). */
+  readonly answers: (actor: Actor, account: AccountRecord) => Promise<boolean>;
   readonly audit: AuditWriter;
   readonly clock: Clock;
   /** The instance's own resources: in no label, never moved by an edit. */
@@ -124,6 +125,11 @@ export interface SortingLabelView {
   readonly builtin: 'account' | 'open' | null;
   readonly resources: number;
   readonly missions: readonly MissionRef[];
+  /**
+   * A name made from what it holds, for a catch-all label the migration named and that holds
+   * rights (`suggestedName`); `null`: none. Shown only: an owner's save renames it.
+   */
+  readonly suggested_name: string | null;
 }
 
 export interface SortingRuleView extends SortingDraftRule, RulePreview {}
@@ -135,6 +141,13 @@ export interface SortingResourceView {
   readonly label: string | null;
   /** The position of the rule that caught it, from 1; `null`: none. */
   readonly rule: number | null;
+  /** The hold that keeps it in no label (risk model §4.7 "Future resources"); `null`: none. */
+  readonly held: {
+    readonly state: HoldState;
+    readonly rule: string;
+    /** The label the rule would have put it in. */
+    readonly label: string;
+  } | null;
 }
 
 /** A field a rule's condition may test, in the service's word. */
@@ -170,6 +183,8 @@ export interface SortingView {
   /** The account holds one resource its plugin declares single (`singleResourceOf`): a call
    *  naming nothing goes to that resource's label, and "account" is not shown. */
   readonly single_resource: boolean;
+  /** The viewer answers the account's requests: the held resources' yes or no is theirs. */
+  readonly may_answer_held: boolean;
 }
 
 /** A preset as the page offers it: its rules as an edit writes them, label names created. */
@@ -224,17 +239,22 @@ export class AccountSortingService {
     const account = await this.deps.owned(actor, accountId);
     if (!account) return { ok: false, reason: 'not-found' };
     const sorting = this.deps.store.accountSorting.sortingOf(account.id);
-    const resources = await this.resourcesOf(account);
+    const resources = await this.resourcesOf(account, sorting);
     const rules = sorting.rules.map((r) => ({
       labelId: r.labelId,
       operator: r.operator,
+      future: r.future,
       conditions: r.conditions,
     }));
     const preview = sortingPreview(rules, rules, resources);
     const nameOf = labelNames(sorting);
+    const listed = await this.deps.store.accounts.listResources(account.id);
+    const refOf = new Map(listed.map((r) => [r.id, r.ref]));
+    const holdOfRef = new Map(sorting.holds.map((h) => [refOf.get(h.resourceId) ?? '', h]));
     const pickers = this.missionsByLabel(sorting.labels.map((l) => l.id));
     const paths = this.pathsOf(account);
     const registered = this.deps.registry.get(account.service);
+    const noun = resourceNounOf(registered?.plugin ?? null);
     const single =
       singleResourceOf(paths, await this.deps.store.accounts.listResources(account.id), (r) =>
         isSelfResource(this.deps.selfResources, account.service, r.ref),
@@ -247,7 +267,7 @@ export class AccountSortingService {
           display_name: account.displayName,
           service_label: registered?.plugin.displayName ?? account.service,
           service_icon: registered ? serviceIconOf(registered.plugin) : null,
-          resource_noun: resourceNounOf(registered?.plugin ?? null),
+          resource_noun: noun,
         },
         revision: this.deps.store.accountSorting.revisionOf(account.id),
         // "account" is not shown on an account of one resource; its rights are kept as they are.
@@ -259,6 +279,19 @@ export class AccountSortingService {
             builtin: label.builtin,
             resources: preview.placements.filter((p) => p.after === label.id).length,
             missions: pickers.get(label.id) ?? [],
+            suggested_name:
+              label.builtin === null
+                ? suggestedName({
+                    name: label.name,
+                    hasRights: sorting.rights.some((r) => r.labelId === label.id),
+                    resources: preview.placements
+                      .filter((p) => p.after === label.id)
+                      .map((p) => p.name),
+                    accountName: account.displayName,
+                    resourcesWord: noun.other,
+                    taken: sorting.labels.filter((l) => l.id !== label.id).map((l) => l.name),
+                  })
+                : null,
           })),
         rules: sorting.rules.map((rule, index) => ({
           label: rule.labelId === null ? null : (nameOf.get(rule.labelId) ?? null),
@@ -267,18 +300,29 @@ export class AccountSortingService {
           conditions: rule.conditions,
           ...(preview.rules[index] ?? { catches: 0, shadowed: false }),
         })),
-        resources: preview.placements.map((p) => ({
-          ref: p.ref,
-          name: p.name,
-          label: p.after === null ? null : (nameOf.get(p.after) ?? null),
-          rule: p.afterRule === -1 ? null : p.afterRule + 1,
-        })),
+        resources: preview.placements.map((p) => {
+          const hold = holdOfRef.get(p.ref);
+          return {
+            ref: p.ref,
+            name: p.name,
+            label: p.after === null ? null : (nameOf.get(p.after) ?? null),
+            rule: p.afterRule === -1 ? null : p.afterRule + 1,
+            held: hold
+              ? {
+                  state: hold.state,
+                  rule: hold.ruleSentence,
+                  label: nameOf.get(hold.labelId) ?? '',
+                }
+              : null,
+          };
+        }),
         no_label: preview.noLabel,
         fields: fieldsOf(paths),
         rights: namedRights(sorting),
         catalog: this.catalogOf(account),
         presets: presetsOf(paths),
         single_resource: single,
+        may_answer_held: await this.deps.answers(actor, account),
       },
     };
   }
@@ -346,8 +390,18 @@ export class AccountSortingService {
     pickersBefore: ReadonlyMap<string, readonly MissionRef[]>,
   ): Promise<MissionRef[]> {
     const rulesOf = (s: AccountSorting) =>
-      s.rules.map((r) => ({ labelId: r.labelId, operator: r.operator, conditions: r.conditions }));
-    const moved = sortingPreview(rulesOf(before), rulesOf(after), await this.resourcesOf(account));
+      s.rules.map((r) => ({
+        labelId: r.labelId,
+        operator: r.operator,
+        future: r.future,
+        conditions: r.conditions,
+      }));
+    // Held as before the save: a hand placement this save made shows as a move into its label.
+    const moved = sortingPreview(
+      rulesOf(before),
+      rulesOf(after),
+      await this.resourcesOf(account, before),
+    );
     const rightsOf = (s: AccountSorting, labelId: string) =>
       JSON.stringify(
         s.rights
@@ -389,7 +443,7 @@ export class AccountSortingService {
     const account = await this.deps.owned(actor, accountId);
     if (!account) return { ok: false, reason: 'not-found' };
     const sorting = this.deps.store.accountSorting.sortingOf(account.id);
-    let after: { rules: SortingRule[]; keyOf: Map<string, string> };
+    let after: { rules: PreviewRules; keyOf: Map<string, string> };
     try {
       after = draftRules(sorting, draft, this.allowedFields(account));
     } catch (err) {
@@ -399,9 +453,10 @@ export class AccountSortingService {
     const before = sorting.rules.map((r) => ({
       labelId: r.labelId,
       operator: r.operator,
+      future: r.future,
       conditions: r.conditions,
     }));
-    const preview = sortingPreview(before, after.rules, await this.resourcesOf(account));
+    const preview = sortingPreview(before, after.rules, await this.resourcesOf(account, sorting));
     const nameOfKey = new Map<string, string>(labelNames(sorting));
     for (const [name, key] of after.keyOf) nameOfKey.set(key, name);
     const kept = new Set(after.keyOf.values());
@@ -483,6 +538,13 @@ export class AccountSortingService {
       }
       throw err;
     }
+    // A held resource the owner put in a label by hand is held no more (`releasedByHand`).
+    const released = releasedByHand(
+      this.pathsOf(account),
+      after,
+      await this.deps.store.accounts.listResources(account.id),
+    );
+    if (released.length > 0) this.deps.store.resourceHolds.release(released);
     const keptIds = new Set(after.labels.map((l) => l.id));
     const removed = before.labels.filter((l) => !keptIds.has(l.id));
     const reached = await this.missionsReached(account, before, after, pickersBefore);
@@ -496,6 +558,7 @@ export class AccountSortingService {
       after: {
         sorting: auditedSorting(after),
         ...(removed.length > 0 ? { labels_deleted: removed.map((l) => l.name) } : {}),
+        ...(released.length > 0 ? { holds_released: released } : {}),
         missions_reached: reached,
         ...(opened ? { opened } : {}),
       },
@@ -511,9 +574,13 @@ export class AccountSortingService {
     return new Set(offeredFieldNames(this.pathsOf(account)));
   }
 
-  /** The account's live resources, the instance's own left out. */
-  private async resourcesOf(account: AccountRecord): Promise<PreviewResource[]> {
+  /** The account's live resources, the instance's own left out, held as `sorting` holds them. */
+  private async resourcesOf(
+    account: AccountRecord,
+    sorting: AccountSorting,
+  ): Promise<PreviewResource[]> {
     const listed = await this.deps.store.accounts.listResources(account.id);
+    const held = heldResourceIds(sorting);
     return listed
       .filter(
         (r) =>
@@ -523,6 +590,7 @@ export class AccountSortingService {
         ref: r.ref,
         name: r.displayName,
         read: fieldsOfResource(this.pathsOf(account), r),
+        ...(held.has(r.id) ? { held: { displayName: r.displayName } } : {}),
       }));
   }
 
@@ -594,7 +662,7 @@ function draftRules(
   sorting: AccountSorting,
   draft: SortingDraft,
   fields: ReadonlySet<string>,
-): { rules: SortingRule[]; keyOf: Map<string, string> } {
+): { rules: PreviewRules; keyOf: Map<string, string> } {
   const userIds = new Set(sorting.labels.filter((l) => l.builtin === null).map((l) => l.id));
   const keyOf = new Map<string, string>();
   for (const label of sorting.labels) if (label.builtin !== null) keyOf.set(label.name, label.id);
@@ -609,12 +677,6 @@ function draftRules(
     keyOf.set(label.name, label.id ?? byName?.id ?? newLabelKey(label.name));
   }
   const rules = draft.rules.map((rule) => {
-    // TEMPORARY (until Lot 8, intent "Choose what becomes of a resource a rule will match
-    // later"): only `auto` is applied, so no other choice is written. An owner picking "never"
-    // would believe new resources stay out, while they land in the label with its rights.
-    if (rule.future !== 'auto') {
-      throw new DraftError('a rule places the resources it matches later in its label at once');
-    }
     for (const c of rule.conditions) {
       if (!fields.has(c.field)) throw new DraftError(`a condition cannot test "${c.field}" here`);
     }
@@ -624,6 +686,7 @@ function draftRules(
     return {
       labelId: rule.label === null ? null : (keyOf.get(rule.label) as string),
       operator: rule.operator,
+      future: rule.future,
       conditions: rule.conditions,
     };
   });

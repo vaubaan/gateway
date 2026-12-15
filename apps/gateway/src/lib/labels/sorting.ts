@@ -82,3 +82,20 @@ export function resourceFields(
     return extra(field);
   };
 }
+
+/**
+ * Whether a rule is an owner's hand placement of this one resource (spec §4.2, "a resource
+ * ticked by hand is saved as an exact-name rule"): one condition, not negated, no `*`, naming
+ * it exactly by name or identifier, into a label, new ones `auto`. Such a rule releases the
+ * hold a rule's `never` or `approval` put on the resource (risk model §4.7).
+ */
+export function placesByHand(
+  rule: Pick<SortingRule, 'labelId' | 'conditions'> & { readonly future: RuleFuture },
+  resource: { readonly ref: string; readonly displayName: string },
+): boolean {
+  const [only] = rule.conditions;
+  if (rule.labelId === null || rule.future !== 'auto' || rule.conditions.length !== 1) return false;
+  if (only === undefined || only.negated || only.glob.includes('*')) return false;
+  if (only.field === NAME_FIELD) return only.glob === resource.displayName;
+  return only.field === IDENTIFIER_FIELD && only.glob === resource.ref;
+}

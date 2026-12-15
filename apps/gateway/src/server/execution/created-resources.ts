@@ -34,6 +34,7 @@ import type { McpToolResult, PluginRegistry } from '@vaubaan/plugin-sdk';
 import { isSelfResource, type SelfResource } from '../config';
 import { callerUserId, type AnsweredCall } from '../accounts/discovery-after-call';
 import { withDiscoveryLabels } from '../accounts/discovery';
+import { holdsAtFirstSight } from '../accounts/resource-holds';
 import { usableResourcesOf } from '../accounts/input';
 import type { Logger } from '../logging';
 import type { Store } from '../store';
@@ -44,7 +45,7 @@ export const CREATED_BY_THE_MISSION = 'created-by-the-mission';
 
 export interface CreatedResourcesDeps {
   readonly registry: Pick<PluginRegistry, 'serviceForTool'>;
-  readonly store: Pick<Store, 'accounts' | 'missionLogs'>;
+  readonly store: Pick<Store, 'accounts' | 'missionLogs' | 'accountSorting' | 'resourceHolds'>;
   readonly audit: AuditWriter;
   readonly selfResources: readonly Pick<SelfResource, 'service' | 'ref'>[];
   readonly logger: Logger;
@@ -93,6 +94,8 @@ export class CreatedResources {
         withDiscoveryLabels(created, plugin).map(({ serviceLabel, ...item }) =>
           serviceLabel == null ? item : { ...item, serviceLabel },
         ),
+        // Created where the rules place it: a rule's `never` or `approval` holds it out.
+        holdsAtFirstSight(this.deps.store, account, plugin.paths ?? null, this.deps.selfResources),
       );
       const refs = rows.map((r) => r.ref);
       await this.deps.audit.write({

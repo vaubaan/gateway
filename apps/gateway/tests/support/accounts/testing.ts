@@ -357,6 +357,7 @@ export function accountsHarness(options: HarnessOptions): AccountsHarness {
   const service = new AccountService({
     isOwner: (actor, account) => authority.validators.isOwner(actor.user, account),
     store: test.store,
+    selfResources: [],
     registry,
     clients,
     brokers,

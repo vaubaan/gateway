@@ -19,6 +19,7 @@ import {
   type LabelDefinition,
 } from '../../../lib/labels/labels.ts';
 import { BUILTIN_LABEL_NAMES } from './account-sorting.ts';
+import { createDiscoveryWrites } from './discovered-resources.ts';
 import { createLabelReads } from './labels.ts';
 import { toIso } from '../clock.ts';
 import {
@@ -43,6 +44,9 @@ import {
  * just recorded (ADR created-resources-join-the-mission).
  */
 export const FRESH_RESOURCE_STALE_GRACE_MS = 15 * 60 * 1000;
+
+/** What a discovery or a creating call does, in its transaction, with a row it inserted. */
+export type FirstSight = (resource: AccountResourceRecord) => void;
 
 export interface CreateAccountInput {
   readonly service: string;
@@ -173,10 +177,13 @@ export interface AccountsRepo {
    *  - a ref the discovery no longer returns is marked stale (`staleSince`), unless it
    *    was first seen less than `FRESH_RESOURCE_STALE_GRACE_MS` ago; a stale ref that
    *    comes back is cleared (and counts as first seen again).
+   * `atFirstSight` runs, in the same transaction, on each row this call inserted (never on a
+   * known or a returning one): where a rule's `never` or `approval` holds it (migration 0065).
    */
   syncDiscoveredResources(
     accountId: string,
     resources: readonly DiscoveredResource[],
+    atFirstSight?: FirstSight,
   ): Promise<AccountResourceRecord[]>;
   /**
    * The resources a creating call made, read from its answer (ADR
@@ -185,11 +192,12 @@ export interface AccountsRepo {
    * discovery replaces them whole). Owner edits are kept as by `syncDiscoveredResources`;
    * no other row is touched, nothing is marked stale. A new row carries the service label
    * the answer gives, and every user label whose pattern it matches.
-   * Returns the rows of the given refs, in the given order.
+   * Returns the rows of the given refs, in the given order. `atFirstSight` as above.
    */
   upsertDiscoveredResources(
     accountId: string,
     resources: readonly DiscoveredResource[],
+    atFirstSight?: FirstSight,
   ): Promise<AccountResourceRecord[]>;
   /** Owner rename; `null` hands the name back to discovery (the current name stays until then). */
   setResourceDisplayName(
@@ -372,18 +380,6 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
     const labels = labelReads.labelsOf(accountId);
     return resourcesOf.all(accountId).map((row) => resourceToRecord(row, labels));
   };
-  // The service label discovery gives an item: one at a time, among those read at discovery.
-  const dropDiscoveryLabels = db.prepare<[string]>(
-    `DELETE FROM account_label_items WHERE resource_id = ? AND label_id IN (
-       SELECT l.id FROM account_labels l JOIN account_resources r ON r.account_id = l.account_id
-       WHERE r.id = account_label_items.resource_id AND l.kind = 'service'
-         AND l.read_from = 'discovery')`,
-  );
-  const giveDiscoveryLabel = db.prepare<[string, string, string]>(
-    `INSERT OR IGNORE INTO account_label_items (label_id, resource_id)
-     SELECT id, ? FROM account_labels
-     WHERE account_id = ? AND name = ? AND kind = 'service' AND read_from = 'discovery'`,
-  );
   const setSettingsStmt = db.prepare<[string | null, string, string]>(
     'UPDATE accounts SET settings_json = ?, updated_at = ? WHERE id = ?',
   );
@@ -449,29 +445,8 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
   const resourceByRef = db.prepare<[string, string], ResourceRow>(
     `SELECT ${RESOURCE_COLUMNS} FROM account_resources WHERE account_id = ? AND ref = ?`,
   );
-  const insertDiscovered = db.prepare<
-    [string, string, string, string, string, string | null, string, number]
-  >(
-    `INSERT INTO account_resources (id, account_id, ref, display_name, discovered_at,
-       metadata_json, first_seen_at, hidden)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  );
-  // The plugin's hidden hint, on a row whose owner never hid nor showed it (migration 0034).
-  const hintHidden = db.prepare<[number, string]>(
-    'UPDATE account_resources SET hidden = ? WHERE id = ? AND hidden_edited = 0',
-  );
-  // A stale row that comes back counts as first seen again: the grace protects it anew.
-  const updateDiscovered = db.prepare<[string, string, string | null, string, string]>(
-    `UPDATE account_resources SET display_name = ?, discovered_at = ?,
-       metadata_json = ?,
-       first_seen_at = CASE WHEN stale_since IS NULL THEN first_seen_at ELSE ? END,
-       stale_since = NULL
-     WHERE id = ?`,
-  );
-  // A row first seen after the cut-off is within its grace: left as it is.
-  const markStale = db.prepare<[string, string, string]>(
-    `UPDATE account_resources SET stale_since = COALESCE(stale_since, ?)
-     WHERE id = ? AND (first_seen_at IS NULL OR first_seen_at <= ?)`,
+  const discoveryWrites = createDiscoveryWrites(ctx, (accountId, ref) =>
+    resourceByRef.get(accountId, ref),
   );
   const setDisplayNameStmt = db.prepare<[string, number, string]>(
     'UPDATE account_resources SET display_name = ?, display_name_edited = ? WHERE id = ?',
@@ -479,10 +454,6 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
   // The owner's choice: discovery no longer changes it (`hidden_edited`).
   const setHiddenStmt = db.prepare<[number, string]>(
     'UPDATE account_resources SET hidden = ?, hidden_edited = 1 WHERE id = ?',
-  );
-  // The level a discovery or a creating call's answer gives (migration 0063).
-  const setLevelStmt = db.prepare<[string | null, string]>(
-    'UPDATE account_resources SET level = ? WHERE id = ?',
   );
   const setOwnerMetadataStmt = db.prepare<[string | null, string]>(
     'UPDATE account_resources SET owner_metadata_json = ? WHERE id = ?',
@@ -492,58 +463,6 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
     const row = byId.get(id);
     if (!row) throw new NotFoundError('account', id);
     return toRecord(row);
-  }
-
-  /**
-   * One discovered ref merged into the account's rows (`syncDiscoveredResources`,
-   * `upsertDiscoveredResources`): inserted, or refreshed with the owner's edits kept.
-   * `keepMetadata` merges the new service facts over the ones the row has instead of
-   * replacing them (a creating call knows fewer facts than a discovery). Inside the
-   * caller's transaction.
-   */
-  function mergeDiscovered(
-    accountId: string,
-    r: DiscoveredResource,
-    now: Iso,
-    keepMetadata: boolean,
-  ): void {
-    const existing = resourceByRef.get(accountId, r.ref);
-    const giveDiscoveryFacts = (resourceId: string): void => {
-      // Absent (a creating call's answer that says nothing of it) keeps the one it had.
-      if (r.level !== undefined) setLevelStmt.run(r.level, resourceId);
-      if (r.serviceLabel === undefined) return;
-      dropDiscoveryLabels.run(resourceId);
-      if (r.serviceLabel !== null) giveDiscoveryLabel.run(resourceId, accountId, r.serviceLabel);
-    };
-    if (!existing) {
-      const id = ctx.newId();
-      insertDiscovered.run(
-        id,
-        accountId,
-        r.ref,
-        r.displayName,
-        now,
-        toJson(r.metadata ?? null),
-        now,
-        r.hidden === true ? 1 : 0,
-      );
-      giveDiscoveryFacts(id);
-      return;
-    }
-    const known = keepMetadata
-      ? parseJsonObject(existing.metadata_json, 'account_resources.metadata_json')
-      : null;
-    const metadata = known ? { ...known, ...(r.metadata ?? {}) } : (r.metadata ?? null);
-    giveDiscoveryFacts(existing.id);
-    updateDiscovered.run(
-      existing.display_name_edited === 1 ? existing.display_name : r.displayName,
-      now,
-      toJson(metadata),
-      now,
-      existing.id,
-    );
-    // A discovery states the hint in full; a creating call's answer says nothing of it.
-    if (!keepMetadata) hintHidden.run(r.hidden === true ? 1 : 0, existing.id);
   }
 
   function requireResource(id: string): AccountResourceRecord {
@@ -743,33 +662,39 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
       }
       return serviceGrantStmt.run(outcome, id).changes === 1 ? requireAccount(id) : null;
     },
-    async syncDiscoveredResources(accountId, resources) {
+    async syncDiscoveredResources(accountId, resources, atFirstSight) {
       requireAccount(accountId);
       const now = nowIso(ctx);
       const graceCutoff = toIso(new Date(Date.parse(now) - FRESH_RESOURCE_STALE_GRACE_MS));
+      const firstSeen: string[] = [];
       withImmediateTransaction(db, () => {
         const seen = new Set<string>();
         for (const r of resources) {
           if (seen.has(r.ref)) continue; // a plugin listing a ref twice: the first one wins
           seen.add(r.ref);
-          mergeDiscovered(accountId, r, now, false);
+          const inserted = discoveryWrites.merge(accountId, r, now, false);
+          if (inserted !== null) firstSeen.push(inserted);
         }
         for (const row of resourcesOf.all(accountId)) {
-          if (!seen.has(row.ref)) markStale.run(now, row.id, graceCutoff);
+          if (!seen.has(row.ref)) discoveryWrites.markStale(now, row.id, graceCutoff);
         }
+        for (const id of firstSeen) atFirstSight?.(requireResource(id));
       });
       return labelledResources(accountId);
     },
-    async upsertDiscoveredResources(accountId, resources) {
+    async upsertDiscoveredResources(accountId, resources, atFirstSight) {
       requireAccount(accountId);
       const now = nowIso(ctx);
       const refs: string[] = [];
       withImmediateTransaction(db, () => {
+        const firstSeen: string[] = [];
         for (const r of resources) {
           if (refs.includes(r.ref)) continue; // the first one wins, as in a discovery
           refs.push(r.ref);
-          mergeDiscovered(accountId, r, now, true);
+          const inserted = discoveryWrites.merge(accountId, r, now, true);
+          if (inserted !== null) firstSeen.push(inserted);
         }
+        for (const id of firstSeen) atFirstSight?.(requireResource(id));
       });
       return refs.flatMap((ref) => {
         const row = resourceByRef.get(accountId, ref);

@@ -472,6 +472,13 @@ describe('migrate-labels on a local copy shaped like the dogfood', () => {
         db.prepare(`SELECT 1 FROM mission_labels WHERE mission_id = 'm-old'`).get(),
       ).toBeUndefined();
       expect(count(db, 'mission_holdings')).toBe(9);
+      // Every migrated rule places later resources at once, so no resource of a production
+      // gateway is ever held by the move (risk model §4.7 "Future resources", D3 condition).
+      expect(count(db, 'label_rules')).toBeGreaterThan(0);
+      expect(
+        db.prepare(`SELECT count(*) AS n FROM label_rules WHERE future <> 'auto'`).get(),
+      ).toEqual({ n: 0 });
+      expect(count(db, 'resource_holds')).toBe(0);
     } finally {
       db.close();
     }

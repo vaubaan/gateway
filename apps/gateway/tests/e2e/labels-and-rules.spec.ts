@@ -18,6 +18,8 @@
  * - from "no label", a button opens the rule that catches what is there; a branch is put in a
  *   label by hand (an exact rule on top); a rule moved down by keyboard and one dragged change
  *   where a branch is, the preview names the move, and the agent's next call follows;
+ * - a catch-all label the migration named "unlabelled" offers a name made from what it holds;
+ *   opening the page writes nothing, the owner saves it, and the mission keeps its pick;
  * - on a Gmail mailbox, the correspondent labels (which qualify permissions, still the old
  *   model's until Lot 8) are offered under the rules, and one is saved there.
  *
@@ -303,6 +305,44 @@ test('no label gets its rule, a branch is put by hand, rules are reordered: the 
   });
   expect(await executor.call('github__get_file_contents', readOn('feature/billing'))).toMatchObject(
     { outcome: 'refused' },
+  );
+});
+
+test('the catch-all "unlabelled" shows a name made from what it holds; saved, the mission keeps it', async ({
+  page,
+  context,
+  request,
+}) => {
+  await routeToInstance(context);
+  const seeded = await request.post(controlUrl('/labels-scenario'), {
+    data: { name: 'hedwige-catch-all' },
+  });
+  expect(seeded.ok()).toBe(true);
+  const { account_id: accountId } = (await seeded.json()) as { account_id: string };
+  await setAccountLabels(request, accountId, {
+    labels: { unlabelled: { when: ['name feature/*'], levels: { read: 'autonomous' } } },
+    account: { read: 'autonomous' },
+  });
+  await signIn(page, request, '/missions/new');
+  const mission = 'Hedwige’s catch-all';
+  await page.getByLabel('Mission name').fill(mission);
+  await addAccount(page, 'GitHub · hedwige-catch-all', { labels: ['unlabelled'] });
+  const executor = (agent = await connectAgent(await createMission(page)));
+
+  await page.goto(`/accounts/${accountId}/labels`);
+  const label = page.getByTestId('label').first();
+  await expect(label.getByLabel('Name')).toHaveValue('unlabelled');
+  // Opening the page wrote nothing: the name is only offered.
+  await page.reload();
+  await expect(label.getByLabel('Name')).toHaveValue('unlabelled');
+  await label.getByTestId('label-suggestion').click();
+  await expect(label.getByLabel('Name')).toHaveValue('feature-billing');
+  await previewAndSave(page, { moves: [], reaches: /No mission picks a label this changes\./ });
+  await expect(label.getByLabel('Name')).toHaveValue('feature-billing');
+  await expect(label.getByTestId('label-holds')).toContainText(`picked by ${mission}`);
+  await expect(label.getByTestId('label-suggestion')).toHaveCount(0);
+  expect(await executor.call('github__get_file_contents', readOn('feature/billing'))).toMatchObject(
+    { outcome: 'allowed' },
   );
 });
 

@@ -224,6 +224,10 @@ export const ANSWERS = {
 } as const;
 
 export const REQUEST_WORDS = {
+  /** A resource a rule's "ask a validator" held out when it first appeared. */
+  placementTitle: (resource: string, label: string): string => `Put ${resource} in ${label}?`,
+  placementContext: (account: string, rule: string): string =>
+    `${account} · new, held by the rule “${rule}”`,
   review: 'Review',
   answer: 'Answer',
   wantsTo: 'wants to',

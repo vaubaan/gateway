@@ -7,12 +7,7 @@
  * (`@/lib/labels/rights`), keyed like the label (the built-in ones by their stored name).
  */
 import type { RuleCondition, RuleFuture, RuleOperator } from '@/lib/labels/sorting';
-import { futureApplied, SORTING_WORDS } from '@/lib/vocabulary';
-import type {
-  SortingFieldView,
-  SortingPresetView,
-  SortingView,
-} from '@/server/accounts/sorting-service';
+import type { SortingPresetView, SortingView } from '@/server/accounts/sorting-service';
 
 import type { DraftRight } from '@/lib/labels/rights';
 
@@ -49,8 +44,7 @@ export function draftOf(view: SortingView): Draft {
       key: `rule:${index}`,
       label: rule.label === null ? null : (keyOf.get(rule.label) ?? null),
       operator: rule.operator,
-      // Only `auto` is applied (`futureApplied`) and accepted: the next save writes what applies.
-      future: 'auto' as const,
+      future: rule.future,
       conditions: rule.conditions,
     })),
     rights: view.rights.flatMap(({ label, ...right }) => {
@@ -101,31 +95,6 @@ export function problemOf(draft: Draft): string | null {
     return 'Every condition needs a value.';
   }
   return null;
-}
-
-/** One condition in words: `main`, `not feat/legacy`, `branch type is preview`. */
-function conditionText(condition: RuleCondition, fields: readonly SortingFieldView[]): string {
-  const field = fields.find((f) => f.name === condition.field);
-  if (condition.field === 'name') return `${condition.negated ? 'not ' : ''}${condition.glob}`;
-  const word = field?.word ?? condition.field;
-  return `${word} ${condition.negated ? 'is not' : 'is'} ${condition.glob}`;
-}
-
-/**
- * A rule read back: "branches matching feat/* and not feat/legacy → dev, new ones: auto".
- * `labelName` names its label, `null` for no label.
- */
-export function ruleSentence(
-  rule: Pick<DraftRule, 'operator' | 'future' | 'conditions'>,
-  labelName: string | null,
-  fields: readonly SortingFieldView[],
-  other: string,
-): string {
-  const target = labelName ?? SORTING_WORDS.noLabelChoice;
-  if (rule.conditions.length === 0) return `${SORTING_WORDS.noCondition} → ${target}`;
-  const joiner = rule.operator === 'and' ? ' and ' : ' or ';
-  const what = rule.conditions.map((c) => conditionText(c, fields)).join(joiner);
-  return `${other} matching ${what} → ${target}, new ones: ${futureApplied(rule.future)}`;
 }
 
 /** The rules in a new order: the one at `from` moved to `to`. */

@@ -32,6 +32,8 @@ import type {
 import { accountTopOf, cleanName } from './input';
 import { grantedNames } from './token-permissions';
 import { isHostAccount } from './host-account';
+import { holdsAtFirstSight } from './resource-holds';
+import type { FirstSight } from '../store/repositories/accounts';
 import type { AccountService, AccountServiceDeps } from './service';
 
 /** The outcome of the discovery attempted before the account is written. */
@@ -422,6 +424,15 @@ export class AccountDiscovery {
   }
 
   /** A discovery's context: the stored credential, under the discovery's deadline. */
+  private holdsAtFirstSight(account: AccountRecord, plugin: ServicePlugin): FirstSight {
+    return holdsAtFirstSight(
+      this.deps.store,
+      account,
+      plugin.paths ?? null,
+      this.deps.selfResources,
+    );
+  }
+
   private discoveryContextOf(resolved: ResolvedCredential): AccountContext {
     return this.deps.broker.contextOf(resolved, AbortSignal.timeout(DISCOVERY_TIMEOUT_MS));
   }
@@ -453,6 +464,7 @@ export class AccountDiscovery {
     await this.deps.store.accounts.syncDiscoveredResources(
       account.id,
       withDiscoveryLabels(usable, plugin),
+      this.holdsAtFirstSight(account, plugin),
     );
     return this.recordDiscovery(account.id, usable.length, null, afterCall);
   }

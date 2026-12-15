@@ -13,7 +13,9 @@
  *   - a slice naming no resource (a creation, a list across labels, a repository-wide
  *     GitHub tool) goes to the built-in label "account" (`account_wide`);
  *   - an item the account does not know yet (a branch made since the last discovery) is
- *     placed by the rules (`places`).
+ *     placed by the rules (`places`), only by a rule whose new ones go in at once (`auto`);
+ *   - a resource a rule's `never` or `approval` held out when it was first recorded is in
+ *     no label (`resourcesByLabel`, `AccountSorting.holds`).
  *
  * The mission reaches the live resources of the labels it picks: a stale one, or one of
  * the instance's own hosting, is left out; a hidden one stays. The label "open" holds the
@@ -26,7 +28,7 @@
 import type { MissionHolding } from '@vaubaan/gateway-core';
 import type { MissionPolicyEntry } from '@vaubaan/shared';
 
-import { IDENTIFIER_FIELD, NAME_FIELD, labelOfResource } from '../../lib/labels/sorting';
+import { IDENTIFIER_FIELD, NAME_FIELD, catchingRule } from '../../lib/labels/sorting';
 import { resourcesByLabel, rulesOf, type FieldSources } from '../accounts/label-placement';
 import type { AccountSorting } from '../store/repositories/account-sorting';
 import type { AccountResourceRecord } from '../store/types';
@@ -72,10 +74,16 @@ export function labelHoldingsOf(input: {
         : accountWide
           ? { account_wide: true }
           : {
-              places: (item) =>
-                labelOfResource(rules, (field) =>
+              // Placed only by a rule whose new ones go in at once: under `never` or
+              // `approval` an item discovery has not recorded yet is in no label until it
+              // is recorded (and held, or asked about) at its first sight.
+              places: (item) => {
+                const index = catchingRule(rules, (field) =>
                   field === NAME_FIELD ? item.ident : field === IDENTIFIER_FIELD ? item.ref : null,
-                ) === label.id,
+                );
+                const rule = sorting.rules[index];
+                return rule?.labelId === label.id && rule.future === 'auto';
+              },
             }),
     });
     for (const right of sorting.rights) {

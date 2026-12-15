@@ -206,6 +206,7 @@ describe('one label of an account opened at a trust level', () => {
       clock: { now: () => new Date() },
       selfResources: [],
       owned: async (_actor, id) => store.accounts.getById(id),
+      answers: async () => true,
     });
     const outcome = await service.openLabel(
       await rig.actor(rig.ada),

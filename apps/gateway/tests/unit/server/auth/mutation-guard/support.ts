@@ -313,6 +313,16 @@ export const MUTATIONS: Readonly<Record<string, Mutation>> = {
       rig.seeded.github.account.id,
     ),
   ),
+  // An answer on a resource with no hold: past the guard, "not found".
+  'accounts.handlers.answerHeld': json('user', 404, (rig, headers) =>
+    rig.root.accounts.handlers.answerHeld(
+      post(`/api/accounts/${rig.seeded.github.account.id}/sorting/held`, headers, {
+        resource: 'no-such-resource',
+        yes: true,
+      }),
+      rig.seeded.github.account.id,
+    ),
+  ),
   // The platform form's one-line offer: "open" carries no right on a fresh account.
   'accounts.handlers.openLabel': json('user', 200, (rig, headers) =>
     rig.root.accounts.handlers.openLabel(

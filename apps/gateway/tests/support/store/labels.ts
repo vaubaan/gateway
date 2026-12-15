@@ -17,7 +17,7 @@
  */
 import type { MissionPolicyEntry, RiskCatalog } from '@vaubaan/shared';
 
-import type { RuleCondition, RuleOperator } from '../../../src/lib/labels/sorting.ts';
+import type { RuleCondition, RuleFuture, RuleOperator } from '../../../src/lib/labels/sorting.ts';
 import { enumerateCatalog } from '../../../src/lib/missions/catalog-view.ts';
 import {
   macroActionsOf,
@@ -47,6 +47,8 @@ export interface LabelSpec {
   /** `field glob`, or `!field glob`; none: the label catches nothing by rule. */
   readonly when?: readonly string[];
   readonly operator?: RuleOperator;
+  /** What becomes of a resource the rule matches later; default `auto`. */
+  readonly future?: RuleFuture;
   readonly rights?: Readonly<Record<string, RightSpec>>;
 }
 
@@ -98,6 +100,7 @@ export function sortAccount(
             {
               label: name,
               operator: label.operator ?? 'or',
+              ...(label.future ? { future: label.future } : {}),
               conditions: label.when.map(conditionOf),
             },
           ]

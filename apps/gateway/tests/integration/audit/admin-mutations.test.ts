@@ -579,6 +579,34 @@ const RULES: Readonly<Record<string, Rule>> = {
       rig.root.accounts.sorting.openLabel(rig.alice, account.id, '*account', 'careful'),
     writes: { act: 'account-sorting-changed', object: 'account', actor: 'alice' },
   },
+  // A new resource a rule's "ask a validator" held out (placement-asks.ts, 0065).
+  'PlacementAsks.waitingFor': READ,
+  'PlacementAsks.answer': {
+    kind: 'mutation',
+    target: (root) => root.accounts.placements,
+    prepare: async (rig) => {
+      const account = await rig.connectByKey();
+      const sorting = rig.root.store.accountSorting.replaceSorting(account.id, {
+        labels: [{ name: 'blue' }],
+        rules: [],
+        rights: [],
+      });
+      const [held] = await rig.root.store.accounts.upsertDiscoveredResources(account.id, [
+        { ref: 'held-one', displayName: 'held-one' },
+      ]);
+      rig.root.store.resourceHolds.write({
+        resourceId: held!.id,
+        accountId: account.id,
+        labelId: sorting.labels.find((l) => l.name === 'blue')!.id,
+        ruleSentence: 'items matching held-* → blue, new ones: ask a validator',
+        state: 'asked',
+      });
+      return account;
+    },
+    drive: (rig, account: AccountRecord) =>
+      rig.root.accounts.placements.answer(rig.alice.user, account.id, 'held-one', true),
+    writes: { act: 'resource-placement-answered', object: 'account', actor: 'alice' },
+  },
   // Labels and rules of an account (account-labels.ts, migration 0048).
   'AccountLabels.declarationOf': READ,
   'AccountLabels.overview': READ,

@@ -9,10 +9,10 @@ import {
   isChanged,
   moved,
   problemOf,
-  ruleSentence,
   withPreset,
   withResourcePlaced,
 } from './sorting-model';
+import { sortingRuleSentence } from '@/lib/labels/rule-sentence';
 
 const FIELDS: SortingView['fields'] = [
   { name: 'name', word: 'branch', values: null },
@@ -165,24 +165,22 @@ describe('the sorting editor model', () => {
 
   it('reads a rule back as a sentence in the service words', () => {
     const [prod, dev] = draftOf(VIEW).rules;
-    expect(ruleSentence(prod!, 'prod', FIELDS, 'branches')).toBe(
+    expect(sortingRuleSentence(prod!, 'prod', FIELDS, 'branches')).toBe(
       'branches matching main → prod, new ones: auto',
     );
-    // A stored "never" reads as what applies today, and the draft writes `auto` back.
-    expect(ruleSentence(VIEW.rules[1]!, 'dev', FIELDS, 'branches')).toBe(
-      'branches matching feat/* and not feat/legacy → dev, new ones: auto (“never” is not applied yet)',
+    // A stored "never" reads back as itself, and the draft keeps it for the next save.
+    expect(sortingRuleSentence(VIEW.rules[1]!, 'dev', FIELDS, 'branches')).toBe(
+      'branches matching feat/* and not feat/legacy → dev, new ones: never',
     );
-    expect(dev!.future).toBe('auto');
-    expect(ruleSentence(dev!, 'dev', FIELDS, 'branches')).toBe(
-      'branches matching feat/* and not feat/legacy → dev, new ones: auto',
-    );
+    expect(dev!.future).toBe('never');
+    expect(bodyOf(draftOf(VIEW), 'r').rules[1]?.future).toBe('never');
     const typed = {
       operator: 'or' as const,
       future: 'approval' as const,
       conditions: [{ field: 'type', glob: 'preview', negated: false }],
     };
-    expect(ruleSentence(typed, null, FIELDS, 'branches')).toBe(
-      'branches matching branch type is preview → no label, new ones: auto (“ask a validator” is not applied yet)',
+    expect(sortingRuleSentence(typed, null, FIELDS, 'branches')).toBe(
+      'branches matching branch type is preview → no label, new ones: ask a validator',
     );
   });
 

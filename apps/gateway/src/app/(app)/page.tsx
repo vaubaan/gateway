@@ -30,9 +30,11 @@ export default async function HomePage() {
   if (!session) return <NeedsUser />;
   const { root, user, principal } = session;
   const view = await readNow(nowDepsOf(root), { user, groups: principal.groups });
+  const placements = await root.accounts.placements.waitingFor(user);
+  const waits = view.waiting.length + placements.length;
 
   // Something waiting is answered first, whoever the person is.
-  if (view.first_run && view.waiting.length === 0) {
+  if (view.first_run && waits === 0) {
     // A local instance's setup ended on `/welcome`: its one person reads no server checklist.
     const setup =
       principal.isOperator && !root.config.local ? await readSetup(setupDepsOf(root)) : null;
@@ -40,11 +42,11 @@ export default async function HomePage() {
   }
   // The proposal to receive notifications needs the key a browser subscribes with.
   const push =
-    view.waiting.length > 0
+    waits > 0
       ? {
           key: await root.notifications.vapid.publicKey(),
           knownDigests: await root.notifications.devices.liveEndpointDigests(user),
         }
       : null;
-  return <NowView view={view} viewerId={user.id} push={push} />;
+  return <NowView view={view} placements={placements} viewerId={user.id} push={push} />;
 }

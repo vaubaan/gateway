@@ -4,6 +4,7 @@ tracks:
   - apps/gateway/src/server/migrate-labels/
   - apps/gateway/migrations/0057_labels_carry_rights.sql
   - apps/gateway/src/lib/labels/sorting.ts
+  - apps/gateway/src/lib/labels/catch-all-name.ts
 last_reviewed: 2026-12-14
 ---
 
@@ -59,6 +60,11 @@ that ships the model, and the command goes with them.
   places. On an account of one resource (Gmail, vaubaan: a fixed list, as plugins declare
   `paths.singleResource` only from SDK 3.6.0), that label is named after the resource
   (`ada@acme.com` → `ada-acme-com`) when the name is free. Every rule takes `auto` for resources found later.
+  Elsewhere `unlabelled` stays: the rules page offers, for a label of the names in
+  `CATCH_ALL_LABEL_NAMES` (`lib/labels/catch-all-name.ts`, kept in step with the command's
+  `CATCH_ALL_NAMES`) that holds rights, a name made from what it holds (its single resource,
+  else the account, else `all-<resources>`); only an owner's save renames it, as any rename
+  (`suggested_name` of the sorting view; opening the page writes nothing).
 - **What the next discovery turns resources into** (Lot 7, `withLaterForms`, supervisor
   2026-12-14): Railway lists environments, not projects, so each condition naming a project
   also names its environments, joined by OR (`identifier P` → also `P:*`, name `p` → also

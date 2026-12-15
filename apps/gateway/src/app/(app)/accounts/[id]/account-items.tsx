@@ -53,7 +53,7 @@ import type { SortingView } from '@/server/accounts/sorting-service';
 import type { MissionOnAccount } from '@/server/missions/mission-service';
 import type { AccountResourceRecord } from '@/server/store';
 
-import { ruleSentence } from './labels/sorting-model';
+import { sortingRuleSentence } from '@/lib/labels/rule-sentence';
 import styles from '../accounts.styles';
 
 /** The query parameters that unfold one row of the list. */
@@ -162,7 +162,7 @@ function RulesReadBack({
         <ol className={styles.readBackLine} data-testid="account-rules">
           {sorting.rules.map((rule, index) => (
             <li key={index} data-testid="account-rule">
-              {ruleSentence(rule, rule.label, sorting.fields, noun.other)} ·{' '}
+              {sortingRuleSentence(rule, rule.label, sorting.fields, noun.other)} ·{' '}
               <span className={shared.quiet}>
                 {rule.shadowed ? SORTING_WORDS.shadowed : SORTING_WORDS.catches(rule.catches)}
               </span>

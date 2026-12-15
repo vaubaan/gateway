@@ -21,7 +21,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Callout, Checkbox, Input, Radio, Select } from '@/components/ui';
 import { postJson, putJson } from '@/lib/http/post-json';
 import { SORTING_WORDS } from '@/lib/vocabulary';
-import type { RuleCondition } from '@/lib/labels/sorting';
+import { RULE_FUTURES, type RuleCondition, type RuleFuture } from '@/lib/labels/sorting';
 import type { SortingPreviewView, SortingView } from '@/server/accounts/sorting-service';
 
 import {
@@ -30,13 +30,13 @@ import {
   isChanged,
   moved,
   problemOf,
-  ruleSentence,
   withPreset,
   withResourcePlaced,
   type Draft,
   type DraftRule,
 } from './sorting-model';
 import { LabelRights } from './label-rights';
+import { sortingRuleSentence } from '@/lib/labels/rule-sentence';
 import styles from './labels.styles';
 
 interface Noun {
@@ -145,6 +145,19 @@ export function SortingEditor({
     setError(answer.message);
   }
 
+  /** A validator's yes or no for a resource a rule's "ask a validator" held out. */
+  async function answerHeld(ref: string, yes: boolean) {
+    setBusy(true);
+    setError(null);
+    const answer = await postJson(`${sortingUrl}/held`, { resource: ref, yes });
+    setBusy(false);
+    if (answer.ok) {
+      router.refresh();
+      return;
+    }
+    setError(answer.message);
+  }
+
   function addRule() {
     const key = newKey('rule');
     const firstField = view.fields[0]?.name ?? 'name';
@@ -237,7 +250,12 @@ export function SortingEditor({
             <ol className={styles.list} data-testid="rules">
               {draft.rules.map((rule, index) => {
                 const counted = changed ? (preview?.rules[index] ?? null) : view.rules[index];
-                const sentence = ruleSentence(rule, labelName(rule.label), view.fields, noun.other);
+                const sentence = sortingRuleSentence(
+                  rule,
+                  labelName(rule.label),
+                  view.fields,
+                  noun.other,
+                );
                 return (
                   <li
                     key={rule.key}
@@ -353,6 +371,22 @@ export function SortingEditor({
                     ? `${SORTING_WORDS.resourcesIn(live.resources, noun.one, noun.other)} · ${SORTING_WORDS.pickedBy(live.missions.map((m) => m.name))}`
                     : ''}
                 </span>
+                {live?.suggested_name && label.name === live.name ? (
+                  <Button
+                    size="sm"
+                    data-testid="label-suggestion"
+                    onClick={() => {
+                      setDone(false);
+                      const name = live.suggested_name ?? label.name;
+                      setDraft((d) => ({
+                        ...d,
+                        labels: d.labels.map((l) => (l.key === label.key ? { ...l, name } : l)),
+                      }));
+                    }}
+                  >
+                    {SORTING_WORDS.suggestedName(live.suggested_name)}
+                  </Button>
+                ) : null}
                 <Button
                   size="sm"
                   variant="danger"
@@ -410,14 +444,42 @@ export function SortingEditor({
         </h2>
         <ul className={styles.list} data-testid="sorted-resources">
           {view.resources.map((r) => (
-            <li key={r.ref} className={styles.line} data-testid="sorted-resource">
+            <li
+              key={r.ref}
+              id={`held-${encodeURIComponent(r.ref)}`}
+              className={styles.line}
+              data-testid="sorted-resource"
+            >
               <span className={styles.strong}>{r.name}</span>
-              <span className={styles.lineText}>
-                {r.label === null
-                  ? SORTING_WORDS.noLabelChoice
-                  : `${r.label} · ${SORTING_WORDS.caughtBy(r.rule ?? 0)}`}
+              <span className={styles.lineText} data-testid="sorted-resource-place">
+                {r.held !== null && r.label === null
+                  ? SORTING_WORDS.held(r.held.state, r.held.rule)
+                  : r.label === null
+                    ? SORTING_WORDS.noLabelChoice
+                    : `${r.label} · ${SORTING_WORDS.caughtBy(r.rule ?? 0)}`}
               </span>
               <span className={styles.actions}>
+                {r.held?.state === 'asked' && r.label === null && view.may_answer_held && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={busy}
+                      onClick={() => void answerHeld(r.ref, true)}
+                      data-testid="held-yes"
+                    >
+                      {SORTING_WORDS.heldYes(r.held.label)}
+                    </Button>
+                    <Button
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => void answerHeld(r.ref, false)}
+                      data-testid="held-no"
+                    >
+                      {SORTING_WORDS.heldNo}
+                    </Button>
+                  </>
+                )}
                 <Select
                   size="sm"
                   value=""
@@ -700,9 +762,22 @@ function RuleForm({
           {SORTING_WORDS.addCondition}
         </Button>
       </div>
-      <p className={styles.ruleLine} data-testid="rule-future">
-        {SORTING_WORDS.future}: {SORTING_WORDS.futureOnlyAuto}
-      </p>
+      <label className={styles.ruleLine}>
+        {SORTING_WORDS.future}:{' '}
+        <Select
+          size="sm"
+          aria-label={SORTING_WORDS.future}
+          value={rule.future}
+          onChange={(e) => onChange({ future: e.target.value as RuleFuture })}
+          data-testid="rule-future"
+        >
+          {RULE_FUTURES.map((future) => (
+            <option key={future} value={future}>
+              {SORTING_WORDS.futureChoice[future]}
+            </option>
+          ))}
+        </Select>
+      </label>
     </div>
   );
 }

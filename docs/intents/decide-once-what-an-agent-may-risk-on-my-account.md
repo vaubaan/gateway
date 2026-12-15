@@ -60,8 +60,9 @@ acceptance:
 
 ## Choose what becomes of a resource a rule will match later
 
-status: proposed
+status: implemented
 requires: rule, resource, label, request
+anchors: apps/gateway/src/server/accounts/resource-holds.ts, apps/gateway/src/server/accounts/placement-asks.ts, apps/gateway/src/server/store/repositories/resource-holds.ts, apps/gateway/src/server/accounts/label-placement.ts, apps/gateway/src/server/execution/label-ask.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-editor.tsx, apps/gateway/tests/integration/accounts/future-resources.test.ts, apps/gateway/src/server/accounts/resource-holds.test.ts
 acceptance:
 
 - Each rule offers three choices for resources it matches later: auto, never, ask a validator.
@@ -193,8 +194,9 @@ acceptance:
 
 ## Read what the move to labels left open
 
-status: proposed
+status: implemented
 requires: account, label, rule
+anchors: apps/gateway/src/server/migrate-labels/plan.ts, apps/gateway/src/server/migrate-labels/report.ts, apps/gateway/src/lib/labels/catch-all-name.ts, apps/gateway/src/server/accounts/sorting-service.ts, apps/gateway/tests/integration/store/migrate-labels-command.test.ts, apps/gateway/tests/integration/accounts/sorting-route.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 acceptance:
 
 - After the migration, each label carries the most permissive gate and the highest quota the missions holding it had, every existing rule takes auto, and GitHub's repository-wide tools are open in "account".

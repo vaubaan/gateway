@@ -63,7 +63,9 @@ export function rulesOf(sorting: AccountSorting): SortingRule[] {
 /**
  * The live resources of an account by the label its rules put them in now: a stale
  * resource, or one of the instance's own hosting, is in none; a resource no rule matches
- * is in none ("no label"). The one placement the engine, issuance and the mission page read.
+ * is in none ("no label"); nor is one a rule's `never` or `approval` holds out
+ * (`AccountSorting.holds`, written when it was first seen). The one placement the engine,
+ * issuance and the mission page read.
  */
 export function resourcesByLabel(
   sources: FieldSources,
@@ -72,9 +74,10 @@ export function resourcesByLabel(
   isSelf: (r: AccountResourceRecord) => boolean,
 ): Map<string, AccountResourceRecord[]> {
   const rules = rulesOf(sorting);
+  const held = new Set(sorting.holds.map((h) => h.resourceId));
   const byLabel = new Map<string, AccountResourceRecord[]>();
   for (const resource of discovered) {
-    if (resource.staleSince !== null || isSelf(resource)) continue;
+    if (resource.staleSince !== null || isSelf(resource) || held.has(resource.id)) continue;
     const labelId = labelOfResource(rules, fieldsOfResource(sources, resource));
     if (labelId === null) continue;
     byLabel.set(labelId, [...(byLabel.get(labelId) ?? []), resource]);

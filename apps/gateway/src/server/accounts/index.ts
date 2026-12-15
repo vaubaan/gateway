@@ -30,6 +30,7 @@ import type { AccountValidators } from '../authority';
 import { createLabelHandlers, type LabelHandlers } from './label-handlers';
 import { createSortingHandlers, type SortingHandlers } from './sorting-handlers';
 import { AccountSortingService } from './sorting-service';
+import { PlacementAsks } from './placement-asks';
 import { createValidatorHandlers, type ValidatorHandlers } from './validator-handlers';
 import { OAuth2Clients } from './oauth2-clients';
 import { productionAttestationKit } from './attestation-kit';
@@ -75,7 +76,10 @@ export interface AccountsModuleDeps {
   /** How an owner group is named to a person (`root.groupNames`). */
   readonly groupNames: Pick<GroupNames, 'text'>;
   /** Who answers each account's requests (spec §3.6): the owners name them. */
-  readonly validators: Pick<AccountValidators, 'setValidators' | 'isOwner'>;
+  readonly validators: Pick<
+    AccountValidators,
+    'setValidators' | 'isOwner' | 'isValidator' | 'accountsAnsweredBy'
+  >;
 }
 
 export interface AccountsModule {
@@ -91,6 +95,8 @@ export interface AccountsModule {
   readonly handlers: AccountHandlers & LabelHandlers & ValidatorHandlers & SortingHandlers;
   /** An account's labels, ordered rules and rights as its owners preview and save them. */
   readonly sorting: AccountSortingService;
+  /** Resources a rule's `approval` held out, waiting for a validator (`placement-asks.ts`). */
+  readonly placements: PlacementAsks;
   /**
    * Runs an account's discovery after a call that created one of its
    * resources (ADR created-resources-join-the-mission): the execution door's
@@ -169,6 +175,7 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     // Owner, owning-group member or share co-owner: who reads and edits the account's page.
     isOwner: (actor, account) => deps.validators.isOwner(actor.user, account),
     store: deps.store,
+    selfResources: deps.config.selfResources,
     registry: deps.registry,
     clients,
     brokers,
@@ -257,11 +264,19 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
       const account = await deps.store.accounts.getById(accountId);
       return account && (await deps.validators.isOwner(actor.user, account)) ? account : null;
     },
+    answers: (actor, account) => deps.validators.isValidator(actor.user, account),
+  });
+  const placements = new PlacementAsks({
+    store: deps.store,
+    validators: deps.validators,
+    audit: deps.store.auditWriter,
+    clock,
   });
   const sortingHandlers = createSortingHandlers({
     publicUrl: deps.config.publicUrl,
     authenticator: deps.authenticator,
     sorting,
+    placements,
     logger,
   });
   const handlers = { ...formHandlers, ...labelHandlers, ...validatorHandlers, ...sortingHandlers };
@@ -281,6 +296,7 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
   return {
     service,
     sorting,
+    placements,
     credentials,
     notices,
     handlers,

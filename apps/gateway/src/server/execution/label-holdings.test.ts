@@ -91,6 +91,7 @@ const SORTING: AccountSorting = {
       rateWindowSeconds: 60,
     },
   ],
+  holds: [],
 };
 
 const DISCOVERED = [

@@ -17,11 +17,13 @@ export default async function WaitingPage() {
   const { root, user } = session;
   const inbox = await loadInbox(root, user);
   const [oldest] = inbox.items;
-  if (!oldest) return <NothingWaits inbox={inbox} />;
+  if (!oldest) return <NothingWaits inbox={inbox} viewerId={user.id} />;
 
   const result = await root.requests.service.view(user, oldest.request.id);
   // Listed a moment ago and gone since (it expired, the mission was deleted): nothing waits.
-  if (result.outcome !== 'ok') return <NothingWaits inbox={{ ...inbox, items: [] }} />;
+  if (result.outcome !== 'ok') {
+    return <NothingWaits inbox={{ ...inbox, items: [] }} viewerId={user.id} />;
+  }
   return (
     <WaitingFrame
       inbox={inbox}

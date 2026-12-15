@@ -13,17 +13,6 @@ export const FUTURE_WORDS = {
   approval: 'ask a validator',
 } as const;
 
-/**
- * What a rule's choice for later resources does today: only `auto` is applied (the other two
- * wait for the intent "Choose what becomes of a resource a rule will match later", Lot 8), so a
- * stored `never` or `approval` reads as what applies, never as what was picked.
- */
-export function futureApplied(future: keyof typeof FUTURE_WORDS): string {
-  return future === 'auto'
-    ? FUTURE_WORDS.auto
-    : `auto (“${FUTURE_WORDS[future]}” is not applied yet)`;
-}
-
 export const SORTING_WORDS = {
   pageTitle: 'Rules and labels',
   lede: 'The first rule that matches a resource puts it in its label; a mission picks labels.',
@@ -56,7 +45,24 @@ export const SORTING_WORDS = {
   operator: { and: 'all of these (AND)', or: 'any of these (OR)' },
   not: 'not',
   future: 'New ones it matches later',
-  futureOnlyAuto: 'go into its label at once',
+  /** A resource a rule's choice holds in no label, and the rule that did. */
+  held: (state: 'never' | 'asked' | 'refused', rule: string): string =>
+    `${
+      state === 'never'
+        ? 'no label: its rule keeps new ones out'
+        : state === 'asked'
+          ? 'no label: waiting for a validator to put it in'
+          : 'no label: a validator said no'
+    } (${rule})`,
+  heldYes: (label: string): string => (label === '' ? 'Put it in' : `Put it in ${label}`),
+  /** A catch-all label of the migration's: the name made from what it holds, applied on save. */
+  suggestedName: (name: string) => `Rename to ${name}`,
+  heldNo: 'Keep it out',
+  futureChoice: {
+    auto: 'go into its label at once',
+    never: 'stay in no label',
+    approval: 'wait for a validator to put them in',
+  },
   noCondition: 'A rule with no condition catches nothing.',
   label: { noLabel: 'no label' },
   addLabel: '+ New label',

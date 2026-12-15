@@ -6,7 +6,8 @@
  *
  * Wraps the resource stage: the stage decides, this adds the reference. Nothing can be asked
  * for a resource in "no label" (no rule of the account places it), for one of the instance's
- * own resources (in no label, `resourcesByLabel`), for a stale one, nor for the built-in
+ * own resources (in no label, `resourcesByLabel`), for a stale one, for one a rule's choice
+ * holds in no label (its sentence names the rule and whether a validator was asked), nor for the built-in
  * labels ("account" holds no resource; "open" waits for the batch that marks its tools).
  */
 import {
@@ -24,6 +25,7 @@ import { resourcesByLabel } from '../accounts/label-placement';
 import { isSelfResource, type SelfResource } from '../config';
 import type { Store } from '../store';
 import { holderKeyOf } from '../store/repositories/approvals';
+import type { HoldState } from '../store/repositories/resource-holds';
 
 export interface LabelAskDeps {
   readonly store: Pick<Store, 'accounts' | 'accountSorting' | 'requests'>;
@@ -66,6 +68,11 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
       const label = sorting.labels.find(
         (l) => l.builtin === null && (placed.get(l.id) ?? []).some((r) => r.ref === cited),
       );
+      const hold = sorting.holds.find((h) => h.resourceId === known.id);
+      if (!label && hold) {
+        const target = sorting.labels.find((l) => l.id === hold.labelId)?.name ?? hold.labelId;
+        return withLastSentence(refusal, heldSentence(cited, name, target, hold));
+      }
       if (!label) {
         return withLastSentence(
           refusal,
@@ -99,6 +106,27 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
       };
     },
   };
+}
+
+/**
+ * The sentence of a resource a rule's choice holds in no label (risk model §4.7 "Future
+ * resources"): which rule, and whether a validator was asked. Nothing is asked by the agent:
+ * an `asked` hold is already the request.
+ */
+function heldSentence(
+  cited: string,
+  account: string,
+  label: string,
+  hold: { readonly state: HoldState; readonly ruleSentence: string },
+): string {
+  const why = `the rule "${hold.ruleSentence}" kept it out of the label "${label}" when it first appeared`;
+  if (hold.state === 'asked') {
+    return `Resource '${cited}' of account '${account}' is in no label: ${why}, and it is waiting for a validator of the account to put it in. Tell the human; call again once a validator said yes. Do not retry before.`;
+  }
+  if (hold.state === 'refused') {
+    return `Resource '${cited}' of account '${account}' is in no label: ${why}, and a validator of the account said no. Do not retry; tell the human if your task needs it.`;
+  }
+  return `Resource '${cited}' of account '${account}' is in no label: ${why}, as it keeps new ones out. Do not retry; if your task needs it, tell the human: an owner of the account may put it in a label by hand.`;
 }
 
 function withHint(refusal: Refusal, hint: string): ResourceResolution & { refusal: Refusal } {
