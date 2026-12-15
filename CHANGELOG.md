@@ -9,6 +9,27 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+## [2.0.0-alpha.49] - 2026-12-15
+
+### Changed
+
+- **An account's page holds its labels, their rights and the missions using it: no separate
+  rules page.** `/accounts/<id>` opens on one table of labels in the order of the rules that
+  fill them (no rule number), each with its rule read by what it tests, what it holds now and
+  the missions that pick it, edited in place; "+ New label and rule", "Reorder rules", the
+  resources in no label and one put in a label by hand sit under it. Then a card per label
+  that folds: a row per group of actions with a tick and Careful, Trusting, Autonomous or
+  Custom, Custom opening the group's permissions in place (behaviour, limit per period), and
+  "Set every row to". Then the missions, each with its labels and what they hold, then access
+  and credential. A bar that stays in view counts the changes, names the missions they reach,
+  and saves or discards them. `/accounts/<id>/labels` is gone: connecting an account lands on
+  `/accounts/<id>?connect=labels`, and a rule asking about a new resource notifies with
+  `/accounts/<id>#labels`.
+- **The mission editor only picks labels.** Each label reads what it holds and how many
+  actions run freely or ask first; "Details" lists, read-only, every action the label grants,
+  a group at a time folded with its summary, each with its behaviour and limit, and links to
+  the account page where they are set. No select of either screen spans the page width.
+
 ## [2.0.0-alpha.48] - 2026-12-15
 
 ### Added
@@ -4863,7 +4884,8 @@ permission Workflows …`, with nothing sent to GitHub (it used to be stored at 
   package with a review date, and an audit that printed nothing is a broken gate, not a
   pass.
 
-[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.48...HEAD
+[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.49...HEAD
+[2.0.0-alpha.49]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.48...v2.0.0-alpha.49
 [2.0.0-alpha.48]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.47...v2.0.0-alpha.48
 [2.0.0-alpha.47]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.46...v2.0.0-alpha.47
 [2.0.0-alpha.46]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.45...v2.0.0-alpha.46
