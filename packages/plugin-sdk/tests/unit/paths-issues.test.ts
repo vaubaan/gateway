@@ -157,6 +157,27 @@ describe('pathsIssues', () => {
     ).toEqual(["paths.levels[2].qualifiedBy: 'mailbox' does not contain 'env' in the data model"]);
   });
 
+  test('alsoNamedBy: verb leaves, on a qualified level only (SDK 4.0)', () => {
+    const named = (alsoNamedBy: unknown, qualified = true) =>
+      issuesOf({
+        ...valid,
+        levels: valid.levels.map((level) =>
+          level.entity !== 'env'
+            ? level
+            : { ...level, alsoNamedBy, ...(qualified ? { qualifiedBy: 'project' } : {}) },
+        ),
+      });
+    expect(named(['promote-to'])).toEqual([]);
+    expect(named(['promote-to'], false)).toEqual([
+      'paths.levels[1].alsoNamedBy: only on a level qualifiedBy another',
+    ]);
+    expect(named([])).toEqual(['paths.levels[1].alsoNamedBy: expected a non-empty list of leaves']);
+    expect(named(['project', 7])).toEqual([
+      "paths.levels[1].alsoNamedBy[0]: 'project' is an entity of the data model, not a verb leaf",
+      'paths.levels[1].alsoNamedBy[1]: expected the name of a verb leaf',
+    ]);
+  });
+
   test('grant: a non-empty list of declared levels, each once', () => {
     expect(issuesOf({ ...valid, grant: [] })).toEqual([
       'paths.grant: expected a non-empty list of levels',

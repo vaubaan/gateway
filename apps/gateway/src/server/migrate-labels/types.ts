@@ -36,6 +36,10 @@ export interface OldResource {
   readonly ref: string;
   readonly displayName: string;
   readonly staleSince: string | null;
+  /** What discovery stored about it (`metadata_json`; GitHub marks the default branch). */
+  readonly metadata: Readonly<Record<string, unknown>> | null;
+  /** The level discovery listed it at (migration 0063); `null` before, or none given. */
+  readonly level: string | null;
 }
 
 export interface OldMission {
@@ -127,6 +131,8 @@ export interface MissionReport {
   readonly picks: readonly string[];
   /** What the mission may now do or reach that it could not, one sentence each. */
   readonly widened: readonly string[];
+  /** What it did today that now needs a label it does not pick, one sentence each. */
+  readonly narrowed: readonly string[];
 }
 
 export interface PlanReport {
@@ -140,6 +146,8 @@ export interface PlanReport {
     readonly reached: number;
     readonly lines: number;
     readonly accountWide: number;
+    /** Pull requests from a branch reached into a base kept (`pull-requests.ts`). */
+    readonly pullRequests: number;
   };
 }
 

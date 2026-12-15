@@ -32,6 +32,20 @@ const str = (row: Row, column: string): string => String(row[column]);
 const strOrNull = (row: Row, column: string): string | null =>
   row[column] === null ? null : String(row[column]);
 
+/** Discovery's facts about a resource; `null` when absent or not a JSON object. */
+function metadataOf(json: string | null): Record<string, unknown> | null {
+  if (json === null) return null;
+  try {
+    const value: unknown = JSON.parse(json);
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  } catch {
+    // expected: a row that does not parse marks nothing (best effort, like the catalogs)
+    return null;
+  }
+}
+
 export function readSnapshot(db: StoreDb): Snapshot {
   const all = (sql: string): Row[] => db.prepare(sql).all() as Row[];
   const accounts: OldAccount[] = all(
@@ -65,8 +79,12 @@ export function readSnapshot(db: StoreDb): Snapshot {
       itemIds: itemsOf.get(str(r, 'id')) ?? [],
       createdAt: str(r, 'created_at'),
     }));
+  // The level column comes with migration 0063; a store between 0057 and it has none.
+  const hasLevel = all('PRAGMA table_info(account_resources)').some((r) => r.name === 'level');
   const resources: OldResource[] = all(
-    'SELECT id, account_id, ref, display_name, stale_since FROM account_resources ORDER BY rowid',
+    `SELECT id, account_id, ref, display_name, stale_since, metadata_json,
+            ${hasLevel ? 'level' : 'NULL AS level'}
+       FROM account_resources ORDER BY rowid`,
   )
     .filter((r) => kept.has(str(r, 'account_id')))
     .map((r) => ({
@@ -75,6 +93,8 @@ export function readSnapshot(db: StoreDb): Snapshot {
       ref: str(r, 'ref'),
       displayName: str(r, 'display_name'),
       staleSince: strOrNull(r, 'stale_since'),
+      metadata: metadataOf(strOrNull(r, 'metadata_json')),
+      level: strOrNull(r, 'level'),
     }));
   const missions: OldMission[] = all(
     'SELECT id, name, status, period_seconds FROM missions ORDER BY created_at, id',

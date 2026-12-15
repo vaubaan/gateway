@@ -95,6 +95,27 @@ function levelListIssues(
 }
 
 /**
+ * The issues of a level's `alsoNamedBy`: on a qualified level only, a list of verb leaves,
+ * never an entity of the data model (an entity's identifier is its own item already).
+ */
+function alsoNamedByIssues(
+  at: string,
+  level: Record<string, unknown>,
+  entities: ReadonlySet<string>,
+): string[] {
+  const leaves = level.alsoNamedBy;
+  if (level.qualifiedBy === undefined) return [`${at}: only on a level qualifiedBy another`];
+  if (!isList(leaves) || leaves.length === 0) return [`${at}: expected a non-empty list of leaves`];
+  return leaves.flatMap((leaf, i) =>
+    typeof leaf !== 'string' || leaf.trim() === ''
+      ? [`${at}[${i}]: expected the name of a verb leaf`]
+      : entities.has(leaf)
+        ? [`${at}[${i}]: '${leaf}' is an entity of the data model, not a verb leaf`]
+        : [],
+  );
+}
+
+/**
  * Every issue of `plugin.paths`, against the plugin's data model. Empty: well-formed. A
  * model with issues of its own is not walked: `dataModelIssues` reports it.
  */
@@ -147,6 +168,9 @@ export function pathsIssues(plugin: Pick<ServicePlugin, 'paths' | 'dataModel'>):
             `${at}.qualifiedBy: '${parent}' does not contain '${entity}' in the data model`,
           );
         }
+      }
+      if (level.alsoNamedBy !== undefined) {
+        issues.push(...alsoNamedByIssues(`${at}.alsoNamedBy`, level, entities));
       }
       levels.add(entity);
       listed.push(entity);

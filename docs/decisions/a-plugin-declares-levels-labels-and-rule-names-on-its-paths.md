@@ -273,3 +273,26 @@ is rebuilt once (supervisor, 2026-12-14):
   (intent "Create a resource where the rules place it"). Rejected: a separate export reading the
   arguments again (two readings of one call can disagree, which the risk model forbids); placing
   the resource only once created (the warning would come after the act).
+
+## Amendment 2026-12-14 (accepted): a verb leaf may name one more item, `alsoNamedBy`
+
+Opening a pull request from `feat/x` into `main` produced `branch[feat/x].propose-to[main].W`:
+the base was on the path, yet the host read it as no branch, so the call was decided on the
+head's label alone and a mission held to its working branches opened pull requests into `main`
+(risk model §7.4, §4.7). SDK 4.0 adds `PathLevel.alsoNamedBy`, on a level `qualifiedBy` another
+only (checked by `pathsIssues`): the verb leaves whose identifier names one more item of that
+level under the same parent. The host lists that item beside the path's own
+(`qualifiedItemsOnSlice`), so the resource stage and the risk stage place the call in its label
+too. GitHub declares `alsoNamedBy: ['propose-to']`.
+
+Rejected: a new slice for the base (`branch[main].receive-pr.W`): a new verb, a catalog entry
+and a catalog version, and every mission's rights to redo, for a fact the existing slice already
+carries; reshaping the slice so the base is a `branch[...]` segment: the same catalog change, and
+two items of one level on one path that the data model forbids. A leaf is no entity of the data
+model, so its declaration lives with the level it names.
+
+Consequence: a pull request is decided on both branches; a mission missing the base's label is
+refused naming it, with the reference to ask for it. `migrate-labels` widens the missions that
+opened pull requests before: each keeps opening them into the repository's default branch and
+the branches it reaches (it picks the base's label, and the label allows `github.create-pr`,
+whichever was missing), and the report lists it under LEFT OPEN (handbook labels-migration).

@@ -1,0 +1,182 @@
+/**
+ * A pull request opened from `feat/x` into `main` names both branches (risk model §7.4, §4.7;
+ * intent decide-once-what-an-agent-may-risk-on-my-account, "Sort what my account holds into
+ * labels", #13): it needs the rights of "account" (the pull request, repository-wide) and of
+ * the labels of its head and of its base. The plugin declares that `propose-to[<base>]` names
+ * a branch (`paths.levels` `alsoNamedBy`), so the slice `branch[feat/x].propose-to[main]` is
+ * placed in both labels. A mission missing one is refused with a sentence naming the label it
+ * lacks, and nothing reaches GitHub. Through the real execution door, the real GitHub plugin,
+ * a mocked upstream (never GitHub). Edges:
+ *
+ *   1. all three held: passes, one request reaches GitHub;
+ *   2. main's label missing: refused naming "prod", with the reference to ask for it; held
+ *      without the right to propose: refused on its rights;
+ *   3. feat/x's label missing: refused naming "dev", with the reference to ask for it;
+ *   4. "account" missing: refused naming "account";
+ *   5. a head made since the last discovery is placed by the rules at call time: in a held
+ *      label it passes, in "no label" it is refused naming the branch;
+ *   6. a fork head (`owner:branch`) names no branch of the repository: refused before any
+ *      label is read; a head equal to its base names one branch, decided on its label;
+ *   7. two labels missing: refused on the first branch the call names (the head), one ask.
+ */
+import { githubPlugin } from '@vaubaan/plugin-github';
+import { mockFetch } from '@vaubaan/plugin-sdk/testing';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { createGithubAccount } from '../../support/accounts/github';
+import {
+  executionInstance,
+  type ExecutionInstance,
+  type RpcBody,
+} from '../../support/execution/testing';
+import { rightsAtTrustLevels, sortAccount } from '../../support/store/labels';
+
+const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
+const REPO = { owner: 'acme', repo: 'app' };
+const OPEN = 'github__create_pull_request';
+
+describe('opening a pull request from feat/x into main', () => {
+  let rig: ExecutionInstance | undefined;
+  afterEach(async () => {
+    await rig?.close();
+    rig = undefined;
+  });
+
+  /**
+   * Every macro-action open at Autonomous on every label, unless `prodReadsOnly`: only
+   * reach can refuse.
+   */
+  async function missionPicking(picked: readonly string[], prodReadsOnly = false) {
+    const upstream = mockFetch([
+      { method: 'POST', url: /\/repos\/acme\/app\/pulls$/, body: { number: 2 } },
+    ]);
+    rig = await executionInstance({ plugins: [githubPlugin], deps: { serviceFetch: upstream } });
+    const github = await createGithubAccount(rig.root.store, {
+      owner: { kind: 'user', id: rig.ada.id },
+      displayName: 'acme-org',
+      token: PAT,
+      repository: 'acme/app',
+      branches: ['main', 'feat/x', 'docs/a'],
+    });
+    const catalog = rig.root.registry.get('github')!.plugin.catalog;
+    const rights = rightsAtTrustLevels(catalog, {
+      read: 'autonomous',
+      search: 'autonomous',
+      propose: 'autonomous',
+      ship: 'autonomous',
+      'run-ci': 'autonomous',
+      administer: 'autonomous',
+    });
+    const reads = rightsAtTrustLevels(catalog, { read: 'autonomous' });
+    sortAccount(rig.root.store, github.id, {
+      labels: {
+        prod: { when: ['name main'], rights: prodReadsOnly ? reads : rights },
+        dev: { when: ['name feat/*'], rights },
+        docs: { when: ['name docs/*'], rights },
+      },
+      account: rights,
+    });
+    const issued = await rig.root.missions.service.issue(rig.ada, {
+      name: 'Ship feat/x',
+      accounts: [{ account_id: github.id, labels: [...picked] }],
+      expires_at: null,
+    });
+    if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
+    const mission = {
+      mission: issued.mission,
+      token: issued.token.secret,
+      prefix: issued.token.prefix,
+    };
+    const open = (head: string, base = 'main'): Promise<RpcBody> =>
+      rig!.call(mission, OPEN, { ...REPO, head, base, title: 'Ship it' });
+    return { upstream, open };
+  }
+
+  /** The refusal names `label` as the one the mission lacks, with the reference to ask for it. */
+  function expectLacking(body: RpcBody, label: string, branch: string): void {
+    expect(body.error?.data?.code).toBe('resource-not-in-mission');
+    expect(body.error?.data?.cited_ref).toBe(`acme/app:${branch}`);
+    expect(body.error?.data?.label).toBe(label);
+    expect(String(body.error?.data?.hint)).toContain(
+      `is in the label "${label}" of account 'acme-org', which this mission does not hold`,
+    );
+    expect(body.error?.data?.refusal_id).toEqual(expect.any(String));
+  }
+
+  it('edge 1: with "account", main\'s label and feat/x\'s label, it passes and reaches GitHub once', async () => {
+    const { upstream, open } = await missionPicking(['dev', 'prod', '*account']);
+    const body = await open('feat/x');
+    expect(body.error).toBeUndefined();
+    expect(upstream.calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      'POST https://api.github.com/repos/acme/app/pulls',
+    ]);
+  });
+
+  it('edge 2: without main\'s label it is refused naming "prod", and nothing reaches GitHub', async () => {
+    const { upstream, open } = await missionPicking(['dev', '*account']);
+    expectLacking(await open('feat/x'), 'prod', 'main');
+    expect(upstream.calls).toEqual([]);
+  });
+
+  it("edge 2: main's label held without the right to propose: refused on its rights, nothing sent", async () => {
+    const { upstream, open } = await missionPicking(['dev', 'prod', '*account'], true);
+    const body = await open('feat/x');
+    expect(body.error?.data?.code).toBe('risk-not-accepted');
+    expect(body.error?.data?.missing_risks).toEqual(['github.create-pr']);
+    expect(upstream.calls).toEqual([]);
+  });
+
+  it('edge 3: without feat/x\'s label it is refused naming "dev", and nothing reaches GitHub', async () => {
+    const { upstream, open } = await missionPicking(['prod', '*account']);
+    expectLacking(await open('feat/x'), 'dev', 'feat/x');
+    expect(upstream.calls).toEqual([]);
+  });
+
+  it('edge 4: without "account" it is refused naming "account", and nothing reaches GitHub', async () => {
+    const { upstream, open } = await missionPicking(['dev', 'prod']);
+    const body = await open('feat/x');
+    expect(body.error?.data?.code).toBe('risk-not-accepted');
+    expect(String(body.error?.data?.hint)).toContain('only the label "account" allows');
+    expect(upstream.calls).toEqual([]);
+  });
+
+  it('edge 5: a head made since the last discovery is placed by the rules: in "dev" it passes', async () => {
+    const { upstream, open } = await missionPicking(['dev', 'prod', '*account']);
+    const body = await open('feat/new');
+    expect(body.error).toBeUndefined();
+    expect(upstream.calls).toHaveLength(1);
+  });
+
+  it('edge 5: a head made since the last discovery that no rule places ("no label") is refused naming it', async () => {
+    const { upstream, open } = await missionPicking(['dev', 'prod', '*account']);
+    const body = await open('wip/y');
+    expect(body.error?.data?.code).toBe('resource-not-in-mission');
+    expect(body.error?.data?.cited_ref).toBe('acme/app:wip/y');
+    expect(body.error?.data?.refusal_id).toBeUndefined();
+    expect(upstream.calls).toEqual([]);
+  });
+
+  it('edge 6: a fork head (owner:branch) names no branch of the repository: refused, nothing sent', async () => {
+    const { upstream, open } = await missionPicking(['dev', 'prod', 'docs', '*account']);
+    const body = await open('octo:feat/x');
+    expect(body.error?.message).toContain('Vaubaan rejected the call');
+    expect(String(body.error?.message)).toContain('by no single name');
+    expect(upstream.calls).toEqual([]);
+  });
+
+  it('edge 6: a head equal to its base names one branch, decided on its label', async () => {
+    const refused = await missionPicking(['dev', '*account']);
+    expectLacking(await refused.open('main', 'main'), 'prod', 'main');
+    expect(refused.upstream.calls).toEqual([]);
+    await rig?.close();
+    const held = await missionPicking(['prod', '*account']);
+    expect((await held.open('main', 'main')).error).toBeUndefined();
+    expect(held.upstream.calls).toHaveLength(1);
+  });
+
+  it('edge 7: with both branch labels missing, it is refused on the head first, one label to ask for', async () => {
+    const { upstream, open } = await missionPicking(['docs', '*account']);
+    expectLacking(await open('feat/x'), 'dev', 'feat/x');
+    expect(upstream.calls).toEqual([]);
+  });
+});

@@ -46,6 +46,15 @@ export interface PathLevel {
    * this one in the data model. Absent: the identifier alone is the ref. Since SDK 3.2.0.
    */
   readonly qualifiedBy?: string;
+  /**
+   * The verb leaves whose identifier names an item of this level as well, under the same
+   * parent (GitHub's `branch[feat/x].propose-to[main]`: a pull request names its base
+   * `main` beside its head): the host reads that identifier as one more item of the level
+   * (`qualifiedItemsOnSlice`), so the call is placed in that item's label too (risk model
+   * §4.7). Only on a level `qualifiedBy` another; a leaf is no entity of the data model.
+   * Absent: a leaf's identifier names no item. Since SDK 4.0.0.
+   */
+  readonly alsoNamedBy?: readonly string[];
 }
 
 /**

@@ -57,6 +57,33 @@ describe('qualifiedItemsOnSlice', () => {
     }
   });
 
+  test('a verb leaf the level declares names one more item under the same parent', () => {
+    const proposing: Pick<PathsDeclaration, 'levels'> = {
+      levels: [
+        { entity: 'repo', word },
+        { entity: 'branch', word, qualifiedBy: 'repo', alsoNamedBy: ['propose-to'] },
+      ],
+    };
+    const slice = parseSlice('github.repo[acme/web].branch[feat-x].propose-to[main].W');
+    expect(qualifiedItemsOnSlice(proposing, slice)).toEqual([
+      { level: 'branch', ref: 'acme/web:feat-x', ident: 'feat-x' },
+      { level: 'branch', ref: 'acme/web:main', ident: 'main' },
+    ]);
+    expect(
+      qualifiedItemsOnSlice(
+        proposing,
+        parseSlice('github.repo[acme/web].branch[x].propose-to[*].W'),
+      ),
+    ).toEqual([
+      { level: 'branch', ref: 'acme/web:x', ident: 'x' },
+      { level: 'branch', ref: null, ident: null },
+    ]);
+    // Undeclared, the leaf's identifier names nothing.
+    expect(qualifiedItemsOnSlice(byBranch, slice)).toEqual([
+      { level: 'branch', ref: 'acme/web:feat-x', ident: 'feat-x' },
+    ]);
+  });
+
   test('a level reached as a whole, or a plugin with no qualified level, names nothing', () => {
     expect(qualifiedItemsOnSlice(byBranch, parseSlice('github.repo[acme/web].branch.R'))).toEqual(
       [],

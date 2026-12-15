@@ -94,7 +94,15 @@ describe('planMigration', () => {
       },
     ],
     resources: [
-      { id: 'r', accountId: 'a', ref: 'web-prod', displayName: 'web-prod', staleSince: null },
+      {
+        id: 'r',
+        accountId: 'a',
+        ref: 'web-prod',
+        displayName: 'web-prod',
+        staleSince: null,
+        metadata: null,
+        level: null,
+      },
     ],
     missions: [{ id: 'm', name: 'Prod', status: 'active', periodSeconds: 86_400 }],
     missionAccounts: [{ missionId: 'm', accountId: 'a' }],
@@ -155,7 +163,17 @@ describe('a single-resource account', () => {
   const one = (service: string, displayName: string): Snapshot => ({
     accounts: [{ id: 'a', service, displayName: 'one', createdAt: AT }],
     labels: [],
-    resources: [{ id: 'r', accountId: 'a', ref: 'ref-1', displayName, staleSince: null }],
+    resources: [
+      {
+        id: 'r',
+        accountId: 'a',
+        ref: 'ref-1',
+        displayName,
+        staleSince: null,
+        metadata: null,
+        level: null,
+      },
+    ],
     missions: [{ id: 'm', name: 'M', status: 'active', periodSeconds: 86_400 }],
     missionAccounts: [{ missionId: 'm', accountId: 'a' }],
     holdings: [

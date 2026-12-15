@@ -26,6 +26,10 @@ that ships the model, and the command goes with them.
   the check, pure.
 - [`store-io.ts`](../../apps/gateway/src/server/migrate-labels/store-io.ts) — what it reads and
   replaces.
+- [`pull-requests.ts`](../../apps/gateway/src/server/migrate-labels/pull-requests.ts) — the pull
+  requests a mission opens today, and the bases kept for them.
+- [`fields.ts`](../../apps/gateway/src/server/migrate-labels/fields.ts) — the field each
+  plugin's discovery label becomes a rule on, and what the gateway can read of a resource.
 - [`sorting.ts`](../../apps/gateway/src/lib/labels/sorting.ts) — the first rule that matches
   places a resource; the engine will read the same function.
 
@@ -52,10 +56,32 @@ that ships the model, and the command goes with them.
   holding: the resource lands in a label the mission picks whose rights allow the action at least
   as freely (gate, quota, period, rate, window); every line, for a call naming no resource, in
   `*account`. One failure and nothing is written.
+- **The check reads fields as the gateway will** (`gatewayFields`): name, identifier, `level`
+  (`account_resources.level`, from migration 0063) and the one field the table below declares
+  for the service; any other field reads nothing, a rule on it matches nothing. Never the values
+  the plan believes it gave: until 2026-12-14 the check read those, so a Depot-like discovery
+  label became a rule on its level's name (`space staging`), passed the check, and put the
+  resource in no label at the gateway (`resource-not-in-mission`). Test
+  `tests/integration/store/migrate-labels-discovery-fields.test.ts`, through the real door.
+- **Fields of discovery labels** (`DISCOVERY_FIELDS`, audit 2026-12-14 of every plugin of this
+  repository and its history since SDK 3.0, and of the catalog, whose entries all build from
+  this repository):
+
+  | Service  | Discovery labels (level) | Rule field | Default (no label) |
+  | -------- | ------------------------ | ---------- | ------------------ |
+  | supabase | `preview` (`project`)    | `type`     | `main`             |
+  | stripe   | `test`, `live` (`mode`)  | `mode`     | none               |
+
+  A discovery label of any other service, or at another level, becomes one OR rule listing by
+  `identifier` the resources it held at migration time (none: no rule), and a LEFT OPEN line of
+  the account: "lists its resources by identifier …: new ones will not follow the label".
+  Vercel's environments are read on the path: qualifiers, never rules.
+
 - **Order of the rules**: items given by hand first (one rule per label), then each owner's
   label's pattern in the order the labels were made (`a, b` one OR; `!c` joins each kept glob
   by AND NOT), then the labels a plugin's discovery gives on the plugin's field (Supabase
-  `type`, Stripe `mode`), then a last rule to `unlabelled`: `name *` when a mission held the
+  `type`, Stripe `mode`; any other plugin: by identifier, see above), then a last rule to
+  `unlabelled`: `name *` when a mission held the
   unlabelled items or a label read on the path, else the identifiers missions named that no rule
   places. On an account of one resource (Gmail, vaubaan: a fixed list, as plugins declare
   `paths.singleResource` only from SDK 3.6.0), that label is named after the resource
@@ -78,6 +104,27 @@ that ships the model, and the command goes with them.
 - **Rights**: per label and action, per mission the sum of its holdings' quotas and rates landing
   there, then the largest across missions, the shortest period and window, auto when one was. A
   one-off mission's quota restarts daily. Counters start at zero.
+- **Raised rights are said**: every right a mission had on a label it picks that the label now
+  grants more freely, whatever raised it (another mission's lines, a pull request's widening),
+  is a LEFT OPEN line of that mission:
+  `on "prod": github.create-pr now automatic (was ask first), now 50 per day (was 5)`; a right
+  it did not have is the "may now" line.
+- **Pull requests** (Lot 8, supervisor 2026-12-14): since SDK 4.0 opening one is decided on the
+  base's label as well as the head's (`alsoNamedBy`, ADR
+  [a-plugin-declares-levels-labels-and-rule-names-on-its-paths](../decisions/a-plugin-declares-levels-labels-and-rule-names-on-its-paths.md),
+  amendment 2026-12-14). A mission with a `github.create-pr` line on a holding (either gate)
+  keeps opening pull requests from every branch that holding reaches into the repository's
+  default branch (discovery's `default` metadata, read from `account_resources.metadata_json`)
+  and every branch the mission reaches, not into any branch: that would hand it every label of
+  the repository. Per base label, only the missing lever is pulled: the pick (the mission gains
+  what the label grants, on all it holds) when it does not pick it, the right (`create-pr` as
+  its lines had it, for every mission picking the label) when the label does not allow it as
+  freely. A base no rule places joins the last rule's strays. Each is a LEFT OPEN line of the
+  mission ("picks "prod" too, the label of main, so it keeps opening pull requests into main…",
+  or ""docs" now allows github.create-pr…"); under MISSIONS, "now needs a label" names the bases
+  kept, a pull request into any other branch needing its label. The check replays every such
+  pull request on both branches. GitHub-specific, fixed in the command (no plugin is loaded);
+  test `tests/integration/store/migrate-labels-pull-requests.test.ts`.
 - **Picks**: the labels where what a mission reaches lands, the label it held now and later,
   every label placed before it whose rule may catch a resource it would get later
   (`globsMayMeet`, yes when unsure), `*account` when it had a line on the account.

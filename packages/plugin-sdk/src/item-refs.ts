@@ -53,7 +53,7 @@ function singleIdent(segment: Slice['path'][number] | undefined): string | null 
 
 /**
  * The items the slice names at each level `qualifiedBy` another, from the top of the path
- * down. A level the slice reaches as a whole (`branch.R`, every branch: no bracket) names
+ * down, a verb leaf the level declares (`alsoNamedBy`) naming one more. A level the slice reaches as a whole (`branch.R`, every branch: no bracket) names
  * no item and is not listed. Empty for a plugin without such a level.
  */
 export function qualifiedItemsOnSlice(
@@ -67,7 +67,13 @@ export function qualifiedItemsOnSlice(
   for (let i = 0; i < slice.path.length; i += 1) {
     const segment = slice.path[i];
     if (segment?.kind !== 'name') continue;
-    const level = levels.find((l) => l.entity === segment.value);
+    const own = levels.find((l) => l.entity === segment.value);
+    // A verb leaf naming an item of a qualified level (`propose-to[main]`, a branch).
+    const level =
+      own ??
+      levels.find(
+        (l) => l.qualifiedBy !== undefined && l.alsoNamedBy?.includes(segment.value) === true,
+      );
     if (level === undefined) continue;
     const next = slice.path[i + 1];
     if (next === undefined || next.kind === 'name') continue;
@@ -78,7 +84,8 @@ export function qualifiedItemsOnSlice(
     }
     const parent = refs.get(level.qualifiedBy) ?? null;
     const ref = ident !== null && parent !== null ? qualifiedRef(parent, ident) : null;
-    refs.set(level.entity, ref);
+    // A leaf names one more item; the path's own item stays the parent of what follows.
+    if (own !== undefined) refs.set(level.entity, ref);
     out.push({ level: level.entity, ref, ident: ref === null ? null : ident });
   }
   return out;

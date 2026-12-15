@@ -11,7 +11,9 @@
  *
  *   - each owner's label becomes a label of the same name: first one rule per label for the
  *     items given it by hand, then its pattern's rules, in the order the labels were made; a label a plugin's discovery gives (Supabase's
- *     preview branch, Stripe's mode) becomes a rule on the plugin's field; a label read on
+ *     preview branch, Stripe's mode) becomes a rule on the plugin's field (`fields.ts`), or,
+ *     for a plugin the command does not know, one rule listing its resources by identifier;
+ *     a label read on
  *     the call's path (Vercel's environments) or at a level that qualifies risks (Gmail's
  *     correspondents) stays a qualifier, inside the rights;
  *   - a last rule puts in `unlabelled` what no rule places, when a mission reached it;
@@ -23,9 +25,17 @@
  *     largest across missions, the shortest period and window (a one-off quota restarts
  *     daily); every rule places later resources automatically.
  *
+ *   - a mission opening pull requests today (GitHub's `github.create-pr` on a branch it
+ *     reaches) keeps opening them into the default branch and the branches it reaches, now
+ *     that the base's label decides too (`pull-requests.ts`): it picks the base's label, and
+ *     the label allows the action, whichever of the two is missing.
+ *
  * `checkPlan` then proves it, line by line: every resource a mission reaches today, for every
  * line of the holding that reaches it, lands in a label the mission picks whose rights are at
- * least as permissive; every line, for a call naming no resource, in `*account`.
+ * least as permissive; every line, for a call naming no resource, in `*account`; every pull
+ * request from a head it reaches into a base kept, in the base's label too. It places each
+ * resource with what the gateway can read of it (`gatewayFields`), never with the fields the
+ * plan believes it gave. A right a mission had that a label now grants more freely is said.
  *
  * Pure: the snapshot in, the plan and its report out.
  */
@@ -47,13 +57,22 @@ import {
   withLaterForms,
   type DraftRule,
 } from './rules-of-labels.ts';
+import { list, narrowedWords, proposalsOf, type Proposal } from './pull-requests.ts';
 import { covers, missionRights, mostPermissive, type Rights } from './rights.ts';
-import { display, rightWords, ruleWords } from './words.ts';
+import { display, raiseWords, rightWords, ruleWords } from './words.ts';
+import {
+  DISCOVERY_FIELDS,
+  discoveryFieldOf,
+  discoveryLabelsOf,
+  gatewayFields,
+  LEVEL_FIELD,
+} from './fields.ts';
 import { ACCOUNT_LABEL_NAME, OPEN_LABEL_NAME } from './types.ts';
 import type {
   OldResource,
   OldMission,
   OldHolding,
+  OldLine,
   Snapshot,
   NewLabel,
   NewRule,
@@ -95,12 +114,6 @@ export type {
 const QUALIFIER_LEVELS: Readonly<Record<string, readonly string[]>> = {
   gmail: ['correspondent'],
 };
-
-/** The field a plugin's discovery label is read on, in the plugin's coming word. */
-const DISCOVERY_FIELDS: Readonly<Record<string, string>> = { supabase: 'type', stripe: 'mode' };
-
-/** A resource discovery gave no such label: its value for the field. */
-const DISCOVERY_DEFAULTS: Readonly<Record<string, string>> = { 'supabase:type': 'main' };
 
 const CATCH_ALL_NAMES = ['unlabelled', 'unlabelled-items', 'unlabelled-resources'];
 
@@ -159,7 +172,9 @@ export function planMigration(
   const widen = (missionId: string, sentence: string) => {
     widenedOf.set(missionId, [...(widenedOf.get(missionId) ?? []), sentence]);
   };
+  const narrowedOf = new Map<string, string[]>();
   let reachedChecked = 0;
+  let pullRequestsChecked = 0;
   let linesChecked = 0;
   let accountWideChecked = 0;
 
@@ -195,9 +210,7 @@ export function planMigration(
     const sorting = own
       .filter((l) => l.kind === 'user' && !qualifierLevels.has(l.level))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.name.localeCompare(b.name));
-    const discoveryLabels = own
-      .filter((l) => l.kind === 'service' && l.readFrom === 'discovery')
-      .sort((a, b) => a.name.localeCompare(b.name));
+    const discoveryLabels = discoveryLabelsOf(own);
     const accountLabels: NewLabel[] = [];
     const mapped = new Map<string, string>();
     const draft: DraftRule[] = [];
@@ -229,8 +242,28 @@ export function planMigration(
       }
     }
     const typed = new Map<string, Map<string, string>>();
+    const listedByIdentifier: string[] = [];
     for (const old of discoveryLabels) {
-      const field = DISCOVERY_FIELDS[account.service] ?? old.level;
+      const field = discoveryFieldOf(account.service, old);
+      if (field === null) {
+        // A field the gateway reads only through the plugin: the label lists what it holds.
+        const refs = old.itemIds.flatMap((itemId) => {
+          const item = itemById.get(itemId);
+          return item ? [item] : [];
+        });
+        if (refs.length > 0) {
+          draft.push({
+            labelId: labelIdOf(account.id, old.name),
+            operator: 'or',
+            conditions: refs.map((r) => cond(IDENTIFIER_FIELD, r.ref)),
+            byHand: true,
+          });
+        }
+        listedByIdentifier.push(
+          `"${old.name}", which discovery gave, lists its resources by identifier (${refs.length === 0 ? 'none today' : list(refs.map((r) => r.displayName))}): new ones will not follow the label.`,
+        );
+        continue;
+      }
       draft.push({
         labelId: labelIdOf(account.id, old.name),
         operator: 'and',
@@ -243,11 +276,13 @@ export function planMigration(
         typed.set(itemId, values);
       }
     }
+    const declared = DISCOVERY_FIELDS[account.service];
     const readerOf = (r: OldResource) =>
       resourceFields(r, (field) => {
-        return (
-          typed.get(r.id)?.get(field) ?? DISCOVERY_DEFAULTS[`${account.service}:${field}`] ?? null
-        );
+        if (field === LEVEL_FIELD) return r.level;
+        const value = typed.get(r.id)?.get(field);
+        if (value !== undefined) return value;
+        return field === declared?.field ? declared.otherwise : null;
       });
     const placeWith = (ruleSet: readonly DraftRule[]) => (r: OldResource) =>
       labelOfResource(ruleSet, readerOf(r));
@@ -279,6 +314,22 @@ export function planMigration(
       );
       reachOf.set(missionId, reach);
     }
+    const proposalsOfMission = new Map<string, Proposal[]>();
+    for (const missionId of missionsHere) {
+      const proposals = proposalsOf(
+        account.service,
+        items,
+        holdingsOf.get(`${missionId}|${account.id}`) ?? [],
+        reachOf.get(missionId) ?? new Map<string, OldResource[]>(),
+        (h) => linesOf.get(h.id) ?? [],
+      );
+      if (proposals.length === 0) continue;
+      proposalsOfMission.set(missionId, proposals);
+      narrowedOf.set(missionId, [
+        ...(narrowedOf.get(missionId) ?? []),
+        narrowedWords(account.displayName, proposals),
+      ]);
+    }
 
     // A last rule for what no rule places, when a mission reaches it now or later.
     const firstPlace = placeWith(draft);
@@ -291,6 +342,10 @@ export function planMigration(
       for (const list of reach.values()) {
         for (const r of list) if (firstPlace(r) === null) strays.set(r.id, r);
       }
+    }
+    // A base a mission opens pull requests into must land in a label too.
+    for (const proposals of proposalsOfMission.values()) {
+      for (const { base } of proposals) if (firstPlace(base) === null) strays.set(base.id, base);
     }
     let catchAllId: string | null = null;
     if (everyLater || strays.size > 0) {
@@ -336,6 +391,9 @@ export function planMigration(
       ...withLaterForms(account.service, draft, mailboxRule === -1 ? null : mailboxRule),
     );
     const place = placeWith(draft);
+    // The check places as the gateway will: what it reads without the plugin (`fields.ts`).
+    const gatewayReaderOf = gatewayFields(account.service, own);
+    const checkPlace = (r: OldResource) => labelOfResource(draft, gatewayReaderOf(r));
     labels.push(...accountLabels);
     draft.forEach((rule, i) =>
       rules.push({
@@ -417,9 +475,35 @@ export function planMigration(
       }
     }
 
+    // The labels the bases of each mission's pull requests land in, with the lines to keep.
+    const asked = new Map<string, Map<string, { lines: OldLine[]; bases: Set<string> }>>();
+    for (const [missionId, proposals] of proposalsOfMission) {
+      for (const { line, base } of proposals) {
+        const label = place(base);
+        if (label === null) continue; // the check names it
+        const byMission =
+          asked.get(label) ?? new Map<string, { lines: OldLine[]; bases: Set<string> }>();
+        const wanted = byMission.get(missionId) ?? { lines: [], bases: new Set<string>() };
+        if (!wanted.lines.includes(line)) wanted.lines.push(line);
+        wanted.bases.add(base.displayName);
+        byMission.set(missionId, wanted);
+        asked.set(label, byMission);
+      }
+    }
+
+    // What a label holds that a mission did not reach.
+    const newlyIn = (label: string, missionId: string) => {
+      const reached = new Set(
+        [...(reachOf.get(missionId)?.values() ?? [])].flatMap((l) => l.map((r) => r.id)),
+      );
+      return items
+        .filter((r) => r.staleSince === null && !reached.has(r.id) && place(r) === label)
+        .map((r) => r.displayName);
+    };
     // Rights: per label, the most permissive of the missions picking it.
     const labelRights = new Map<string, Map<string, Rights>>();
-    for (const [labelId, byMission] of contributions) {
+    for (const labelId of new Set([...contributions.keys(), ...asked.keys()])) {
+      const byMission = contributions.get(labelId) ?? new Map<string, OldHolding[]>();
       const merged = new Map<string, Rights>();
       const perMission = new Map<string, Map<string, Rights>>();
       for (const [missionId, holdings] of byMission) {
@@ -431,7 +515,49 @@ export function planMigration(
         perMission.set(missionId, own);
         for (const [riskId, r] of own) merged.set(riskId, mostPermissive(merged.get(riskId), r));
       }
+      // What each mission had here before any merge or widening: a raise of it is said below.
+      const had = new Map([...perMission].map(([m, own]) => [m, new Map(own)]));
+      // A base of a mission's pull requests: the mission picks its label and the label allows
+      // the action. Two levers, pulled only where missing: the pick (the mission gains what
+      // the label grants, on all it holds) and the grant (every mission picking the label
+      // gains the action there). "Less" counts what is added — a pick, a right — and only
+      // the missing ones are: a label already picked gets the right alone, a label already
+      // allowing it the pick alone. Granting the action on another label the mission picks
+      // would not do: the rules place the base in its label, and moving a rule would move
+      // the base for every mission.
+      for (const [missionId, wanted] of asked.get(labelId) ?? []) {
+        const mission = missionById.get(missionId) as OldMission;
+        const riskId = (wanted.lines[0] as OldLine).riskId;
+        const right = missionRights(wanted.lines, mission).get(riskId) as Rights;
+        const own = perMission.get(missionId);
+        const covered = wanted.lines.every((l) => covers(merged.get(riskId), l, mission));
+        if (own !== undefined && covered) continue;
+        if (!covered) merged.set(riskId, mostPermissive(merged.get(riskId), right));
+        if (own === undefined) perMission.set(missionId, new Map([[riskId, right]]));
+        else own.set(riskId, mostPermissive(own.get(riskId), right));
+        const name = display(nameOfNew.get(labelId) ?? labelId);
+        const bases = list([...wanted.bases].sort());
+        const why = `so it keeps opening pull requests into ${bases}, which now need its label`;
+        const allows = `"${name}" now allows ${rightWords(riskId, right, null)}`;
+        const others = `every mission picking "${name}" may open pull requests there`;
+        widen(
+          missionId,
+          own === undefined
+            ? `${account.displayName}: picks "${name}" too, the label of ${bases}, ${why}; it now reaches ${list(newlyIn(labelId, missionId))} there${covered ? '' : `; ${allows}, and ${others}`}`
+            : `${account.displayName}: ${allows}, ${why}; ${others}`,
+        );
+      }
       labelRights.set(labelId, merged);
+      const labelName = display(nameOfNew.get(labelId) ?? labelId);
+      for (const [missionId, own] of had) {
+        for (const [riskId, was] of own) {
+          const now = merged.get(riskId);
+          const raised = now === undefined ? null : raiseWords(was, now);
+          if (raised !== null) {
+            widen(missionId, `${account.displayName}, on "${labelName}": ${riskId} ${raised}`);
+          }
+        }
+      }
       for (const [missionId, own] of perMission) {
         const gains = [...merged.keys()].filter((riskId) => !own.has(riskId));
         if (gains.length > 0) {
@@ -460,7 +586,7 @@ export function planMigration(
         const lines = linesOf.get(h.id) ?? [];
         for (const r of reach.get(h.id) ?? []) {
           reachedChecked += 1;
-          const label = place(r);
+          const label = checkPlace(r);
           if (label === null || !picked.has(label)) {
             problems.push(
               `${mission.name} / ${account.displayName}: "${r.displayName}" lands in ${label === null ? 'no label' : `"${nameOfNew.get(label)}"`}, which the mission does not pick`,
@@ -488,10 +614,25 @@ export function planMigration(
           }
         }
       }
+      // Every pull request it opens today, into each base kept: the base's label decides too.
+      for (const { line, head, base } of proposalsOfMission.get(missionId) ?? []) {
+        pullRequestsChecked += 1;
+        const label = checkPlace(base);
+        const where = `a pull request from "${head.displayName}" into "${base.displayName}"`;
+        if (label === null || !picked.has(label)) {
+          problems.push(
+            `${mission.name} / ${account.displayName}: ${where} names "${base.displayName}", in ${label === null ? 'no label' : `"${nameOfNew.get(label)}"`}, which the mission does not pick`,
+          );
+        } else if (!covers(labelRights.get(label)?.get(line.riskId), line, mission)) {
+          problems.push(
+            `${mission.name} / ${account.displayName}: ${line.riskId} for ${where} is less permissive in "${nameOfNew.get(label)}" than today`,
+          );
+        }
+      }
     }
 
     // The account's report.
-    const open: string[] = [];
+    const open: string[] = [...listedByIdentifier];
     if (draft.length > 0) {
       open.push('Every rule places the resources it matches later automatically.');
     }
@@ -556,6 +697,7 @@ export function planMigration(
           `${accountName.get(accountId) ?? accountId}: ${list.map((p) => labelName.get(p.labelId) ?? p.labelId).join(', ')}`,
       ),
       widened: widenedOf.get(mission.id) ?? [],
+      narrowed: narrowedOf.get(mission.id) ?? [],
     };
   });
 
@@ -576,6 +718,7 @@ export function planMigration(
         reached: reachedChecked,
         lines: linesChecked,
         accountWide: accountWideChecked,
+        pullRequests: pullRequestsChecked,
       },
     },
   };

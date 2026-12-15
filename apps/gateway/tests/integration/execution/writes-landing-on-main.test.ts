@@ -4,8 +4,8 @@
  * `main` (the declared base or, left out, the default branch) nor commit to it, whatever rights
  * its own labels carry; nothing reaches GitHub. Moving a pull request's base names no head, so
  * the plugin refuses it before any label is read. Opening a pull request from `feat/x` into
- * `main` writes nothing on `main`: today it is decided on `feat/x`'s label and "account"
- * (`propose-to[main]` is the head's verb, `github.create-pr`). Through the real execution door,
+ * `main` writes nothing on `main`, yet names it: it needs `main`'s label too (risk model §7.4;
+ * its edges in `pull-request-both-branches.test.ts`). Through the real execution door,
  * the real GitHub plugin, a mocked upstream (never GitHub).
  */
 import { githubPlugin } from '@vaubaan/plugin-github';
@@ -114,7 +114,7 @@ describe('a mission picking the label of feat/x, not the label of main', () => {
     expect(upstream.calls).toEqual([]);
   });
 
-  it('opens a pull request from feat/x into main: nothing is written on main', async () => {
+  it("refuses opening a pull request from feat/x into main: it names main's label too", async () => {
     const { upstream, mission } = await onFeatureOnly(['dev', '*account']);
     const body = await rig!.call(mission, 'github__create_pull_request', {
       ...REPO,
@@ -122,10 +122,9 @@ describe('a mission picking the label of feat/x, not the label of main', () => {
       base: 'main',
       title: 'Ship it',
     });
-    expect(body.error).toBeUndefined();
-    expect(upstream.calls.map((c) => `${c.method} ${c.url}`)).toEqual([
-      'POST https://api.github.com/repos/acme/app/pulls',
-    ]);
+    expect(body.error?.data?.code).toBe('resource-not-in-mission');
+    expect(body.error?.data?.label).toBe('prod');
+    expect(upstream.calls).toEqual([]);
   });
 
   it('the same mission with main picked too merges (the refusals above are reach, not rights)', async () => {

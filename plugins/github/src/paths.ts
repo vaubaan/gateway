@@ -18,7 +18,14 @@ export const DEFAULT_BRANCH_MARK = 'default';
 export const githubPaths: PathsDeclaration = {
   levels: [
     { entity: 'repo', word: { one: 'repository', other: 'repositories' } },
-    { entity: 'branch', word: { one: 'branch', other: 'branches' }, qualifiedBy: 'repo' },
+    {
+      entity: 'branch',
+      word: { one: 'branch', other: 'branches' },
+      qualifiedBy: 'repo',
+      // A pull request opened names its base beside its head (risk model §7.4): the call is
+      // decided on the labels of both branches.
+      alsoNamedBy: ['propose-to'],
+    },
   ],
   grant: ['branch'],
   userLabels: [{ level: 'branch', pattern: { on: 'name', example: 'feat/*' }, byHand: true }],

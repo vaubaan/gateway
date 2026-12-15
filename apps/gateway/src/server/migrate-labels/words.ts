@@ -25,6 +25,26 @@ export function rightWords(riskId: string, r: Rights, reversibility: Reversibili
   return `${riskId}: ${r.gate === 'auto' ? 'automatic' : 'asks first'}, ${r.quota} ${periodWords(r.periodSeconds)}, at most ${r.rateLimit} every ${r.rateWindowSeconds} s${undo}`;
 }
 
+/**
+ * How a right a mission had on a label now runs more freely, or `null`: "now automatic (was
+ * ask first), now 50 per day (was 5)". The most permissive merge only ever raises.
+ */
+export function raiseWords(was: Rights, now: Rights): string | null {
+  const parts: string[] = [];
+  if (was.gate === 'approval' && now.gate === 'auto') parts.push('now automatic (was ask first)');
+  if (now.quota > was.quota || now.periodSeconds < was.periodSeconds) {
+    const wasPeriod =
+      now.periodSeconds === was.periodSeconds ? '' : ` ${periodWords(was.periodSeconds)}`;
+    parts.push(`now ${now.quota} ${periodWords(now.periodSeconds)} (was ${was.quota}${wasPeriod})`);
+  }
+  if (now.rateLimit > was.rateLimit || now.rateWindowSeconds < was.rateWindowSeconds) {
+    parts.push(
+      `now at most ${now.rateLimit} every ${now.rateWindowSeconds} s (was ${was.rateLimit} every ${was.rateWindowSeconds} s)`,
+    );
+  }
+  return parts.length === 0 ? null : parts.join(', ');
+}
+
 export function ruleWords(rule: SortingRule, names: ReadonlyMap<string, string>): string {
   const joined = rule.conditions
     .map((c) => `${c.negated ? 'not ' : ''}${c.field} ${c.glob}`)

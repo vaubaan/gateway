@@ -3,7 +3,7 @@ title: GitHub plugin
 tracks:
   - plugins/github/src/
   - plugins/github/README.md
-last_reviewed: 2026-12-08
+last_reviewed: 2026-12-14
 ---
 
 # GitHub plugin — handbook
@@ -165,6 +165,13 @@ repository and a fine-grained personal access token made for it
   (`branch-protection[B]`) and of a release (`target_commitish`, the default branch when omitted,
   repository-wide when a full commit id). The default branch is the shown branch whose metadata
   says `default: true`; with none shown (no discovery yet), a call defaulting to it is refused.
+- **A pull request opened is decided on "account" and the labels of both its branches** (risk
+  model §7.4): `pull_request.W` names no branch ("account"), and `branch[<head>].propose-to[<base>].W`
+  names the head and, the level declaring `alsoNamedBy: ['propose-to']`, the base too. A mission
+  missing the base's label is refused `resource-not-in-mission` naming it (`main`'s "prod"), with
+  the reference to ask for it; two missing, the head is named first. A fork head (`owner:branch`)
+  is `branch[*]`: refused, no one can check it. A merge is decided on its base alone
+  (`merge-into`); a new base by `update_pull_request` names no head, refused the same way.
 - **A revision is a branch name or a full 40-hex commit id** (`GitAt`, `revisionOf`): `ref`,
   `sha` and `target_commitish` refuse a tag, a short id or `HEAD~2`, which no branch check could
   read; an omitted one is sent as the default branch's name.

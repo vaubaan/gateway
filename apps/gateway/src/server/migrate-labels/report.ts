@@ -31,7 +31,7 @@ export function renderReport(plan: Plan, head: ReportHead): string {
     out.push('');
   } else {
     out.push(
-      `Checked: ${checked.missions} active mission(s); ${checked.reached} resource(s) reached today, each with every line of its holding (${checked.lines}), and ${checked.accountWide} line(s) on calls naming no resource: all still pass, at least as freely.`,
+      `Checked: ${checked.missions} active mission(s); ${checked.reached} resource(s) reached today, each with every line of its holding (${checked.lines}), and ${checked.accountWide} line(s) on calls naming no resource${checked.pullRequests > 0 ? `, and ${checked.pullRequests} pull request(s) from a branch reached into the default branch or a branch reached, on both branches` : ''}: all still pass, at least as freely.`,
     );
   }
   if (plan.report.skipped.length > 0) {
@@ -77,6 +77,7 @@ export function renderReport(plan: Plan, head: ReportHead): string {
     out.push(`  ${mission.name}`);
     if (mission.picks.length === 0) out.push('    picks nothing');
     for (const pick of mission.picks) out.push(`    ${pick}`);
+    for (const line of mission.narrowed) out.push(`    now needs a label: ${line}`);
   }
   out.push('');
   return out.join('\n');

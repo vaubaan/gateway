@@ -30,7 +30,8 @@
  *
  * Virtual slice leaves (verbs derived from the data model, see `data-model.ts`) :
  *   - `branch[X].merge-into.W`        — secondary slice of `merge_pull_request`
- *   - `branch[X].propose-to[Y].W`     — secondary slice of `create_pull_request`
+ *   - `branch[X].propose-to[Y].W`     — secondary slice of `create_pull_request` ;
+ *     it names both branches, Y read as a branch by the host (`paths.ts`)
  *   - `branch[X].workflow-via-file.W` — secondary slice when a file write
  *     targets `.github/workflows/*.yml`
  *   - `branch[X].files-bulk.W`        — secondary slice of `push_files`,
