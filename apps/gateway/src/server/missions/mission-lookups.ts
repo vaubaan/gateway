@@ -38,6 +38,8 @@ import {
 import { gitRemoteBase } from '../git/paths';
 import { catalogOfAccount } from '../../lib/authority/catalog-authority';
 import { enumerateCatalog } from '../../lib/missions/catalog-view';
+import { builtinLabelWord } from '../../lib/vocabulary/labels';
+import { builtinLabelScope } from '@vaubaan/gateway-core';
 import { actionLinesOf, type ActionRight } from '../../lib/labels/rights';
 import { macroActionsOf } from '../../lib/missions/macro-actions';
 import { resourceNounOf } from '../../lib/services/resource-noun';
@@ -70,9 +72,12 @@ function toIssuanceResource(r: AccountResourceRecord, self: boolean): IssuanceRe
   };
 }
 
-/** How a person reads a label of the account's rules: "account" for the built-in one. */
-export function sortingLabelWord(label: Pick<SortingLabelRecord, 'name' | 'builtin'>): string {
-  return label.builtin ?? label.name;
+/** How a person reads a label of the account's rules: the built-in ones by `builtinLabelWord`. */
+export function sortingLabelWord(
+  label: Pick<SortingLabelRecord, 'name' | 'builtin'>,
+  service: string,
+): string {
+  return label.builtin === null ? label.name : builtinLabelWord(label.builtin, service);
 }
 
 export class MissionLookups {
@@ -147,7 +152,7 @@ export class MissionLookups {
       .map((label) => ({
         id: label.id,
         name: label.name,
-        word: sortingLabelWord(label),
+        word: sortingLabelWord(label, account.service),
         builtin: label.builtin,
         resources: (placed.get(label.id) ?? []).map((r) => toIssuanceResource(r, false)),
         ...this.withActions(
@@ -161,6 +166,7 @@ export class MissionLookups {
               period_seconds: right.periodSeconds,
               rate_limit: { max: right.rateLimit, window_seconds: right.rateWindowSeconds },
             })),
+          label.builtin,
         ),
       }));
   }
@@ -171,8 +177,12 @@ export class MissionLookups {
    */
   private withActions<R extends ActionRight>(
     account: AccountRecord,
-    rights: readonly R[],
+    all: readonly R[],
+    builtin: 'account' | 'open' | null,
   ): { readonly rights: readonly R[]; readonly actions: readonly LabelActionLine[] } {
+    // "account" and "open" show only what their calls can reach (`builtinLabelScope`).
+    const scope = builtin === null ? null : this.builtinScopeOf(account, builtin);
+    const rights = scope === null ? all : all.filter((r) => scope.has(r.risk_id));
     const catalog = {
       risks: this.risksOf(account.service, account.id),
       macro_actions: this.macroActionsOf(account.service, account.id),
@@ -180,6 +190,21 @@ export class MissionLookups {
       label_on_call: true,
     };
     return { rights, actions: actionLinesOf(catalog, rights) };
+  }
+
+  /** The explicit permissions a built-in label can decide on this account; `null`: all. */
+  private builtinScopeOf(
+    account: AccountRecord,
+    builtin: 'account' | 'open',
+  ): ReadonlySet<string> | null {
+    const registered = this.deps.registry.get(account.service);
+    if (!registered) return null;
+    const entries = builtinLabelScope(registered.plugin)[builtin];
+    return new Set(
+      this.risksOf(account.service, account.id)
+        .filter((r) => entries.has(r.base_id))
+        .map((r) => r.risk_id),
+    );
   }
 
   /**
@@ -339,7 +364,7 @@ export class MissionLookups {
         .map((label): MissionDetailLabel => ({
           id: label.id,
           name: label.name,
-          word: sortingLabelWord(label),
+          word: sortingLabelWord(label, account.service),
           builtin: label.builtin,
           resources: (placed.get(label.id) ?? []).map((r) => toIssuanceResource(r, false)),
           ...this.withActions(
@@ -359,6 +384,7 @@ export class MissionLookups {
                   resets_at: active ? (active.periods.get(key)?.end ?? null) : null,
                 };
               }),
+            label.builtin,
           ),
         }));
       details.push({

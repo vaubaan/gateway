@@ -79,7 +79,7 @@ export class MissionClosing {
         part_lost: lost.find((part) => part.accountId === accountId)?.cause ?? null,
         labels: labels
           .filter((label) => selection?.labelIds.includes(label.id))
-          .map(sortingLabelWord),
+          .map((label) => sortingLabelWord(label, account.service)),
         readable: membership === 'creator' || membership === 'member',
         created_at: mission.createdAt,
       });

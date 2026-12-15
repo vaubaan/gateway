@@ -115,6 +115,21 @@ test('Supabase: the token is the way, guided, checked, never shown back', async 
   await expect(page.getByTestId('account-facts')).toContainText('no expiry known');
   expect(await page.content()).not.toContain(token);
   await expect(page.getByText('abcdefghijklmnopqrst')).toBeVisible();
+  // Its rights: the first card opened at Careful, one group unfolded, kept for design review.
+  const rights = page.locator('[data-testid^="label-rights-"]').first();
+  await rights.getByTestId('rights-toggle').click();
+  await rights.getByTestId('set-all-careful').click();
+  await rights
+    .locator('[data-testid^="rights-group-"]')
+    .first()
+    .getByTestId('group-toggle')
+    .click();
+  await expect(rights.getByTestId('right-line').first()).toBeVisible();
+  const shots = process.env.E2E_V5_SCREENSHOT_DIR;
+  if (shots) {
+    await rights.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${shots}/supabase-account-group.png` });
+  }
 
   const log = await upstreamLog(request);
   expect(log.calls.some((c) => c.url === 'https://api.supabase.com/v1/organizations')).toBe(true);
@@ -172,22 +187,17 @@ test('Vercel: one project or the team, the narrowest first; a project token name
   const editor = page.getByTestId('sorting-editor');
   await expect(editor).toContainText('No rule yet');
   await expect(editor.getByTestId('rule')).toHaveCount(0);
-  // What the old "preview never with production" suggestion protected: a label's rights keep
-  // production apart from preview, production first. At Trusting, preview deploys run freely
-  // while production deploys still ask first.
+  // The built-in "account" label decides only the calls that name no project: listing teams,
+  // reading the account. A deploy always names a project, so "account" offers no deploy
+  // (production apart from preview is set on a project's label: `rights.test.ts`).
   const rights = editor.getByTestId('label-rights-account');
   await rights.getByTestId('rights-toggle').click();
   await rights.getByTestId('set-all-trusting').click();
-  await rights
-    .getByTestId('rights-action-deploy')
-    .getByTestId('level-custom')
-    .click({ force: true });
-  const deploys = rights.locator('[data-testid="right-line"][data-risk$="].deploy"]');
-  await expect(deploys).toHaveCount(3);
-  await expect(deploys.first()).toHaveAttribute('data-risk', 'vercel[prod].deploy');
-  await expect(deploys.first().getByTestId('right-gate')).toHaveValue('approval');
-  const preview = rights.locator('[data-risk="vercel[preview].deploy"]');
-  await expect(preview.getByTestId('right-gate')).toHaveValue('auto');
+  // Its "Deploy and review" row holds only the deployment reads a call naming no project makes.
+  const deploy = rights.getByTestId('rights-group-deploy');
+  await deploy.getByTestId('group-toggle').click();
+  await expect(deploy.getByTestId('right-line').first()).toBeVisible();
+  await expect(rights.locator('[data-risk$="].deploy"]')).toHaveCount(0);
 
   const log = await upstreamLog(request);
   const projectReads = log.calls.filter((c) =>

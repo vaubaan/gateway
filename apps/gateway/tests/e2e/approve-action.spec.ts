@@ -281,15 +281,16 @@ test('a gated action of the developer trust levels: refused, approved by its cre
   const sessionPermissions = hedy.getByTestId('session-permissions');
   await sessionPermissions.getByRole('button', { name: /^All \d+ permissions?/ }).click();
   // The risk is a right of two labels the mission picks: "develop", which counted the one
-  // approved write (it names a branch), and the built-in "account". Each asks first.
+  // approved write (it names a branch), and the built-in "account" ("whole repository" on
+  // GitHub). Each asks first.
   const groupOf = (word: string) =>
     sessionPermissions
       .locator('tbody')
       .filter({ has: hedy.locator('th[scope="rowgroup"]', { hasText: `· ${word}` }) });
   await expect(permissionRow(groupOf('develop'), GATED)).toContainText('ask me first');
   await expect(permissionRow(groupOf('develop'), GATED)).toContainText('1 / 50');
-  await expect(permissionRow(groupOf('account'), GATED)).toContainText('ask me first');
-  await expect(permissionRow(groupOf('account'), GATED)).toContainText('0 / 50');
+  await expect(permissionRow(groupOf('whole repository'), GATED)).toContainText('ask me first');
+  await expect(permissionRow(groupOf('whole repository'), GATED)).toContainText('0 / 50');
   // Nobody changes "ask me first" from the activity: it is the label's, on the account.
   await expect(sessionPermissions.getByRole('switch')).toHaveCount(0);
 
@@ -324,7 +325,7 @@ test('a gated action of the developer trust levels: refused, approved by its cre
   // label's right still asks first, nothing changed it.
   await hedy.goto(`/missions/${issued.mission_id}/activity`);
   await expect(permissionRow(groupOf('develop'), GATED)).toContainText('ask me first');
-  await expect(permissionRow(groupOf('account'), GATED)).toContainText('ask me first');
+  await expect(permissionRow(groupOf('whole repository'), GATED)).toContainText('ask me first');
   // The decisions are in the Record of the mission, without the arguments.
   await hedy.getByRole('link', { name: 'Full record', exact: true }).click();
   await expect(hedy).toHaveURL(new RegExp(`/activity/record\\?mission=${issued.mission_id}$`));

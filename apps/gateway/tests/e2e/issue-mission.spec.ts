@@ -116,7 +116,7 @@ test('create a mission card by card on one page, then replace its key and stop i
   // The card comes with every label of the account ticked: what each holds, what it allows.
   const github = 'GitHub · shop-org';
   await expect(labelTick(page, github, 'code')).toBeChecked();
-  await expect(labelTick(page, github, 'account')).toBeChecked();
+  await expect(labelTick(page, github, 'whole repository')).toBeChecked();
   const code = cardOf(page, github).getByTestId('label-code');
   await expect(code.getByTestId('label-resources')).toHaveText(
     '3 branches: feature/billing, main, release-1',
@@ -135,11 +135,13 @@ test('create a mission card by card on one page, then replace its key and stop i
   const change = details.getByTestId('details-change');
   await expect(change).toHaveAttribute('href', /^\/accounts\/[^/]+$/);
   await expect(change).toHaveAttribute('target', '_blank');
-  const group = details.locator('[data-testid^="details-group-"]').first();
-  await expect(group.getByRole('button')).toContainText(/(run freely|ask you first)$/);
-  await expect(group.getByTestId('details-action')).toHaveCount(0);
-  await group.getByRole('button').click();
-  const action = group.getByTestId('details-action').first();
+  const group = details.locator('[data-testid^="rights-group-"]').first();
+  await expect(group.getByTestId('group-summary')).toHaveText(
+    /^(\d+ free|\d+ ask|\d+ free · \d+ ask)$/,
+  );
+  await expect(group.getByTestId('right-line')).toHaveCount(0);
+  await group.getByTestId('group-toggle').click();
+  const action = group.getByTestId('right-line').first();
   await expect(action).toContainText(/Runs freely|Asks first/);
   await expect(action).toContainText(/[\d,]+ \/ (hour|day|week|\d+ days)$/);
   await code.getByTestId('label-details-toggle').click();
@@ -149,13 +151,13 @@ test('create a mission card by card on one page, then replace its key and stop i
   ).toHaveText('calls that name no branch: the account itself');
   // A card with no label ticked allows nothing, and the card says so in the interface's words.
   await labelTick(page, github, 'code').uncheck();
-  await labelTick(page, github, 'account').uncheck();
+  await labelTick(page, github, 'whole repository').uncheck();
   await expect(cardOf(page, github).getByTestId('card-issues')).toContainText(
     'GitHub · shop-org: tick at least one label, or remove the account.',
   );
   await expect(create).toBeDisabled();
   await labelTick(page, github, 'code').check();
-  await labelTick(page, github, 'account').check();
+  await labelTick(page, github, 'whole repository').check();
   await expect(page.getByTestId('card-issues')).toHaveCount(0);
 
   // Supabase: one card, its two environment labels ticked; the built-in one left out.
@@ -248,7 +250,7 @@ test('create a mission card by card on one page, then replace its key and stop i
   // "Details" on the page, read-only too: its link to the account's page stays in this tab.
   await cardOf(page, github).getByTestId('label-code').getByTestId('label-details-toggle').click();
   const shown = cardOf(page, github).getByTestId('label-details');
-  await expect(shown.locator('[data-testid^="details-group-"]').first()).toBeVisible();
+  await expect(shown.locator('[data-testid^="rights-group-"]').first()).toBeVisible();
   await expect(shown.getByTestId('details-change')).not.toHaveAttribute('target', '_blank');
   // The key is a detail of "Keys".
   const prefix = token.split('_')[2] ?? '';

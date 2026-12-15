@@ -157,7 +157,7 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await page.getByLabel('Mission name').fill(MISSION);
   // One branch of the repository: the label holding the others is left out of the mission.
   const card = `GitHub · ${ACCOUNT}`;
-  await addAccount(page, card, { labels: ['main', 'account'] });
+  await addAccount(page, card, { labels: ['main', 'whole repository'] });
   await expect(labelTick(page, card, 'branches')).not.toBeChecked();
   await expect(
     cardOf(page, card).getByTestId('label-main').getByTestId('label-resources'),
@@ -342,7 +342,7 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await page.goto(`/missions/${missionId}`);
   // The mission says its limit is reached on the gauge of the label the calls counted on:
   // listing the branches is a call on the account itself, carried by "account".
-  await expect(cardOf(page, `GitHub · ${ACCOUNT}`).getByTestId('gauge-account')).toContainText(
+  await expect(cardOf(page, `GitHub · ${ACCOUNT}`).getByTestId('gauge-*account')).toContainText(
     'Limit reached',
   );
   await page.getByRole('link', { name: 'Everything this mission did' }).click();

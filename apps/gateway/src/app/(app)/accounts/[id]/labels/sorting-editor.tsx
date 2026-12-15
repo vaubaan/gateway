@@ -23,7 +23,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button, Callout, Checkbox, Input, LabelTag, Radio } from '@/components/ui';
 import { postJson, putJson } from '@/lib/http/post-json';
-import { SORTING_WORDS } from '@/lib/vocabulary';
+import { builtinLabelWord, SORTING_WORDS } from '@/lib/vocabulary';
 import { ruleTestText } from '@/lib/labels/rule-sentence';
 import type { SortingPreviewView, SortingView } from '@/server/accounts/sorting-service';
 
@@ -210,6 +210,11 @@ export function SortingEditor({
     }));
   };
 
+  /** How a row's label reads: the built-in ones by `builtinLabelWord` ("whole repository"). */
+  const wordOfRow = (row: LabelRow) =>
+    row.builtin === null
+      ? row.name.trim() || '…'
+      : builtinLabelWord(row.builtin, view.account.service);
   const rows = labelRows(draft, view.single_resource);
   const noLabel = changed && preview ? preview.no_label : view.no_label;
   const unplaced = view.resources.filter((r) => r.label === null);
@@ -245,11 +250,9 @@ export function SortingEditor({
   // The rights cards: each label in the table's order, "account", then "open".
   const cards = [
     ...rows.flatMap((row) =>
-      row.key === null
-        ? []
-        : [{ key: row.key, word: row.builtin ?? (row.name.trim() || '…'), row }],
+      row.key === null ? [] : [{ key: row.key, word: wordOfRow(row), row }],
     ),
-    { key: '*open', word: 'open', row: null },
+    { key: '*open', word: builtinLabelWord('open', view.account.service), row: null },
   ];
 
   return (
@@ -326,7 +329,7 @@ export function SortingEditor({
                       {row.key === null ? (
                         <LabelTag name={null} />
                       ) : (
-                        <LabelTag name={row.builtin ?? (row.name.trim() || '…')} />
+                        <LabelTag name={wordOfRow(row)} />
                       )}
                     </span>
                     <span className={styles.ruleText} data-testid="label-rules">

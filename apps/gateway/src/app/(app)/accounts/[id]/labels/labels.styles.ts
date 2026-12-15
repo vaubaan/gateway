@@ -95,6 +95,9 @@ const styles: Readonly<Record<string, string>> = {
     'vb-labels-behaviourAsk w-36 bg-approval-bg text-approval-fg border-approval-border',
   limit: 'vb-labels-limit flex items-center gap-1.5 text-muted-foreground',
   quota: 'vb-labels-quota w-20',
+  cardBody: 'vb-labels-cardBody border-t border-t-border',
+  cardEmpty:
+    'vb-labels-cardEmpty m-0 border-t border-t-border [padding:10px_16px] text-small text-muted-foreground',
   cardFoot:
     'vb-labels-cardFoot flex flex-wrap items-center justify-between gap-3 border-t border-t-border bg-background [padding:10px_16px] text-small text-muted-foreground',
   setAll: 'vb-labels-setAll inline-flex flex-wrap items-center gap-1',

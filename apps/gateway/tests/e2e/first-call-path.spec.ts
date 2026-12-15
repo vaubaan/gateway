@@ -119,7 +119,7 @@ test('from a first account, connected like any other, to the first governed call
   await expect(page.getByRole('heading', { name: 'New mission', level: 1 })).toBeVisible();
   await expect(page.getByTestId('cards').getByRole('region')).toHaveCount(1);
   await expect(labelTick(page, `GitHub · ${ACCOUNT}`, 'code')).toBeChecked();
-  await expect(labelTick(page, `GitHub · ${ACCOUNT}`, 'account')).toBeChecked();
+  await expect(labelTick(page, `GitHub · ${ACCOUNT}`, 'whole repository')).toBeChecked();
   await expect(page.getByLabel('Mission name')).toHaveValue('');
   await page.getByLabel('Mission name').fill(MISSION);
   await page.getByRole('button', { name: 'Create mission' }).click();

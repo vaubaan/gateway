@@ -43,6 +43,7 @@ import {
   ACCOUNT_WORDS,
   ACTIONS,
   ago,
+  builtinLabelWord,
   expiresOn,
   capitalize,
   CORRESPONDENT_WORDS,
@@ -311,11 +312,15 @@ export function AccountView({
   const builtins = new Set([
     'account',
     'open',
+    builtinLabelWord('account', detail.account.service),
     ...(data.sorting?.labels ?? []).flatMap((l) => (l.builtin ? [l.name] : [])),
   ]);
   const held: HeldWords = {
     noun: detail.resource_noun,
-    wordOf: (name) => labelsByName.get(name)?.builtin ?? name,
+    wordOf: (name) => {
+      const builtin = labelsByName.get(name)?.builtin;
+      return builtin ? builtinLabelWord(builtin, detail.account.service) : name;
+    },
     countOf: (name) =>
       builtins.has(name) || name.startsWith('*') ? null : (labelsByName.get(name)?.resources ?? 0),
   };

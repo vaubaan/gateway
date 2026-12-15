@@ -27,9 +27,10 @@ import {
   labelDetails,
   labelResourcesLine,
   type CardLabel,
-  type DetailsTone,
   type LineUsage,
 } from './card-model';
+import { RightsGroups } from '@/components/labels/rights-groups';
+
 import styles from './cards.styles';
 
 /** The account a card is about: what its head and its lines read. */
@@ -161,7 +162,7 @@ export function AccountCard({
                     </td>
                     {use && (
                       <td className={styles.today}>
-                        <Gauge word={l.word} lines={use.byLabel[l.name] ?? []} />
+                        <Gauge name={l.name} word={l.word} lines={use.byLabel[l.name] ?? []} />
                       </td>
                     )}
                     <td className={styles.detailsCell}>
@@ -217,12 +218,6 @@ export function AccountCard({
   );
 }
 
-const TONE: Readonly<Record<DetailsTone, string | undefined>> = {
-  free: styles.chipFree,
-  ask: styles.chipAsk,
-  mixed: styles.chipMuted,
-};
-
 function Chip({ tone, children }: { tone: string | undefined; children: React.ReactNode }) {
   return <span className={cn(styles.chip, tone)}>{children}</span>;
 }
@@ -262,15 +257,7 @@ export function DetailsPanel({
   label: CardLabel;
   newTab: boolean;
 }) {
-  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
-  const groups = labelDetails(account.risks, label);
   const away = newTab ? { target: '_blank', rel: 'noopener' } : {};
-  const toggle = (group: string) =>
-    setUnfolded((was) => {
-      const next = new Set(was);
-      if (!next.delete(group)) next.add(group);
-      return next;
-    });
   return (
     <div id={id} className={styles.panel} data-testid="label-details">
       <p className={styles.panelIntro}>
@@ -283,59 +270,25 @@ export function DetailsPanel({
           {CARD_WORDS.changeItThere}
         </Link>
       </p>
-      <div className={cn(styles.panelGrid, styles.panelHead)} aria-hidden="true">
-        <span>{CARD_WORDS.detailsAction}</span>
-        <span>{CARD_WORDS.detailsBehaviour}</span>
-        <span>{CARD_WORDS.detailsLimit}</span>
-      </div>
-      {groups.map((g) => {
-        const isOpen = unfolded.has(g.id);
-        return (
-          <div key={g.id} data-testid={`details-group-${g.id}`}>
-            <button
-              type="button"
-              className={styles.groupToggle}
-              aria-expanded={isOpen}
-              onClick={() => toggle(g.id)}
-            >
-              <span>
-                <span className={styles.groupArrow} aria-hidden="true">
-                  <Icon name="chevron" size={12} className={isOpen ? 'rotate-90' : undefined} />
-                </span>
-                <span className={styles.groupName}>{g.label}</span>
-              </span>
-              <Chip tone={TONE[g.tone]}>{g.summary}</Chip>
-            </button>
-            {isOpen &&
-              g.actions.map((a) => (
-                <div
-                  key={a.risk_id}
-                  className={cn(styles.panelGrid, styles.detailsAction)}
-                  data-testid="details-action"
-                  data-permission={a.risk_id}
-                >
-                  <span>{a.name}</span>
-                  <span>
-                    <Chip tone={a.gate === 'approval' ? styles.chipAsk : styles.chipFree}>
-                      {a.gate === 'approval' ? CARD_WORDS.asksFirst : CARD_WORDS.runsFreely}
-                    </Chip>
-                  </span>
-                  <span className={styles.limit}>{a.limit}</span>
-                </div>
-              ))}
-          </div>
-        );
-      })}
+      <RightsGroups
+        groups={labelDetails(account.risks, label)}
+        mode="read"
+        idPrefix={id}
+        labelWord={label.word}
+      />
     </div>
   );
 }
 
-/** A label's use this period: the right closest to its quota, every right on hover. */
-function Gauge({ word, lines }: { word: string; lines: readonly LineUsage[] }) {
+/**
+ * A label's use this period: the right closest to its quota, every right on hover. Found by
+ * the label's key, like its row: a built-in label's word may differ by service.
+ */
+function Gauge({ name, word, lines }: { name: string; word: string; lines: readonly LineUsage[] }) {
   const top = gaugeOf(lines);
   if (!top) return <span aria-hidden="true">—</span>;
   return (
-    <span className={styles.hover} data-testid={`gauge-${word}`}>
+    <span className={styles.hover} data-testid={`gauge-${name}`}>
       <button type="button" className={styles.gaugeButton} aria-label={CARD_WORDS.usageOf(word)}>
         <Meter used={top.used} limit={top.quota} threshold={0} />
       </button>

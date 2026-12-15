@@ -14,6 +14,8 @@
  *   - a save on a revision another owner saved over is refused "preview again", nothing
  *     written; a label id of another account is refused, never adopted;
  *   - a label missions pick leaves only with `confirm`, the missions in front of the owner;
+ *   - only active missions are named: a revoked mission picking a label is neither in its
+ *     "picked by" nor in what a preview or a save reaches;
  *   - a rule whose later resources would be "never" or "ask a validator" is stored and read
  *     back as itself (what each does: `future-resources.test.ts`);
  *   - a catch-all label the migration named "unlabelled" that holds rights carries a suggested
@@ -265,6 +267,28 @@ describe('the sorting of an account over HTTP', () => {
     );
     expect((await send('put', edit({ rights: stagingToo }))).status).toBe(200);
     expect(await reached()).toEqual([{ id: missionId, name: 'Staging reader' }]);
+  });
+
+  it('names only active missions: a revoked one picking the label is neither "picked by" nor reached', async () => {
+    const revoked = await rig.root.missions.service.issue(rig.ada, {
+      name: 'Old staging job',
+      accounts: [{ account_id: rig.account.id, labels: ['staging'] }],
+      expires_at: null,
+    });
+    if (!revoked.ok) throw new Error(JSON.stringify(revoked));
+    await rig.root.missions.service.revoke(rig.ada, revoked.mission.id);
+
+    const view = (await (await get()).json()) as SortingView;
+    const staging = view.labels.find((l) => l.name === 'staging');
+    expect(staging?.missions).toEqual([{ id: missionId, name: 'Staging reader' }]);
+
+    const preview = (await (await send('preview', edit())).json()) as SortingPreviewView;
+    expect(preview.missions).toEqual([{ id: missionId, name: 'Staging reader' }]);
+
+    expect((await send('put', edit())).status).toBe(200);
+    const entries = await rig.adminEntries('account-sorting-changed');
+    const after = entries[entries.length - 1]?.after as { missions_reached?: unknown };
+    expect(after.missions_reached).toEqual([{ id: missionId, name: 'Staging reader' }]);
   });
 
   it('refuses a save on a revision another owner saved over: "preview again", nothing written', async () => {

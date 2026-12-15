@@ -67,7 +67,7 @@ import type {
 } from '../store/repositories/account-sorting';
 import type { AccountRecord } from '../store/types';
 import type { Actor } from './service';
-import type { AuditWriter } from '@vaubaan/gateway-core';
+import { builtinLabelScope, type AuditWriter } from '@vaubaan/gateway-core';
 import { toIso, type Clock } from '../store/clock';
 import { fieldsOfResource, singleResourceOf } from './label-placement';
 import { heldResourceIds, releasedByHand } from './resource-holds';
@@ -164,6 +164,8 @@ export interface SortingView {
   /** What the page's header reads of the account, for every owner (a share co-owner too). */
   readonly account: {
     readonly display_name: string;
+    /** The plugin's id: how its built-in labels read (`builtinLabelWord`). */
+    readonly service: string;
     readonly service_label: string;
     readonly service_icon: ServiceIcon | null;
     readonly resource_noun: { readonly one: string; readonly other: string };
@@ -265,6 +267,7 @@ export class AccountSortingService {
         account_id: account.id,
         account: {
           display_name: account.displayName,
+          service: account.service,
           service_label: registered?.plugin.displayName ?? account.service,
           service_icon: registered ? serviceIconOf(registered.plugin) : null,
           resource_noun: noun,
@@ -424,14 +427,19 @@ export class AccountSortingService {
   /** The account's catalog as the rights editor reads it; empty when its plugin is not loaded. */
   private catalogOf(account: AccountRecord): SortingCatalogView {
     const plugin = this.deps.registry.get(account.service)?.plugin;
-    if (!plugin) return { risks: [], macro_actions: [], label_on_call: false };
+    if (!plugin) return { risks: [], macro_actions: [], label_on_call: false, builtin_scope: null };
     const catalog = hasQualifiedEntries(plugin.catalog)
       ? catalogOfAccount(plugin.catalog, this.deps.store.labels.labelsOf(account.id))
       : plugin.catalog;
+    const risks = enumerateCatalog(catalog);
+    const scope = builtinLabelScope(plugin);
+    const explicit = (entries: ReadonlySet<string>) =>
+      risks.filter((r) => entries.has(r.base_id)).map((r) => r.risk_id);
     return {
-      risks: enumerateCatalog(catalog),
+      risks,
       macro_actions: macroActionsOf(catalog),
       label_on_call: readsLabelsOnPath(plugin.paths),
+      builtin_scope: { account: explicit(scope.account), open: explicit(scope.open) },
     };
   }
 
@@ -594,9 +602,14 @@ export class AccountSortingService {
       }));
   }
 
+  /**
+   * The active missions picking each label: what a change reaches and what "Picked by" names.
+   * A revoked, expired or orphaned mission still holds its picks, but a change reaches none.
+   */
   private missionsByLabel(labelIds: readonly string[]): Map<string, MissionRef[]> {
     const byLabel = new Map<string, MissionRef[]>();
     for (const p of this.deps.store.accountSorting.pickersOf(labelIds)) {
+      if (p.missionStatus !== 'active') continue;
       byLabel.set(p.labelId, [
         ...(byLabel.get(p.labelId) ?? []),
         { id: p.missionId, name: p.missionName },

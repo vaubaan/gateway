@@ -79,6 +79,12 @@ export {
 } from './risk-gateway.ts';
 export type { CallVerdict, HoldingToJudge } from './risk-gateway.ts';
 export {
+  builtinLabelScope,
+  patternReach,
+  sampleReach,
+  type BuiltinLabelScope,
+} from './builtin-label-scope.ts';
+export {
   ACCOUNT_ARGUMENT,
   callAuditBase,
   CallPipeline,

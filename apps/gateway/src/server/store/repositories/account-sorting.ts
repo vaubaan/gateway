@@ -10,6 +10,8 @@
  */
 import { createHash } from 'node:crypto';
 
+import type { MissionStatus } from '@vaubaan/shared';
+
 import {
   RULE_FUTURES,
   RULE_OPERATORS,
@@ -156,7 +158,7 @@ export interface AccountSortingReads {
   pickedLabels(missionId: string, accountId: string): string[];
   /** The revision of the account's sorting now (`sortingRevision`). */
   revisionOf(accountId: string): string;
-  /** The missions picking each of these labels, by mission name then id. */
+  /** The missions picking each of these labels, by mission name then id, whatever their status. */
   pickersOf(labelIds: readonly string[]): LabelPicker[];
 }
 
@@ -165,6 +167,8 @@ export interface LabelPicker {
   readonly labelId: string;
   readonly missionId: string;
   readonly missionName: string;
+  /** Its stored status: a revoked mission still holds its picks. */
+  readonly missionStatus: MissionStatus;
 }
 
 interface LabelRow {
@@ -222,8 +226,11 @@ export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
   const picksStmt = db.prepare<[string, string], { label_id: string }>(
     'SELECT label_id FROM mission_held_labels WHERE mission_id = ? AND account_id = ? ORDER BY label_id',
   );
-  const pickersStmt = db.prepare<[string], { mission_id: string; name: string }>(
-    `SELECT m.mission_id, s.name FROM mission_held_labels m JOIN missions s ON s.id = m.mission_id
+  const pickersStmt = db.prepare<
+    [string],
+    { mission_id: string; name: string; status: MissionStatus }
+  >(
+    `SELECT m.mission_id, s.name, s.status FROM mission_held_labels m JOIN missions s ON s.id = m.mission_id
      WHERE m.label_id = ? ORDER BY s.name, m.mission_id`,
   );
 
@@ -271,9 +278,12 @@ export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
     },
     pickersOf(labelIds) {
       return [...new Set(labelIds)].flatMap((labelId) =>
-        pickersStmt
-          .all(labelId)
-          .map((row) => ({ labelId, missionId: row.mission_id, missionName: row.name })),
+        pickersStmt.all(labelId).map((row) => ({
+          labelId,
+          missionId: row.mission_id,
+          missionName: row.name,
+          missionStatus: row.status,
+        })),
       );
     },
   };

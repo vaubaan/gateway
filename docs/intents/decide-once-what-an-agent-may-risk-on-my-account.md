@@ -227,6 +227,20 @@ requires: account, label, mission
 relieves: a-mission-on-production-i-know-nothing-about
 anchors: apps/gateway/src/app/(app)/missions/cards/account-card.tsx, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/src/server/missions/mission-views.ts, apps/gateway/src/app/(app)/missions/cards/card-model.test.ts, apps/gateway/tests/unit/app/account-card-rights.test.tsx, apps/gateway/tests/e2e/labels-screens.spec.ts
 
+## Read and set a label's rights in one component, the same on the account and the mission
+
+status: implemented
+requires: account, label, macro-action, trust-level, mission
+relieves: a-mission-on-production-i-know-nothing-about
+anchors: apps/gateway/src/components/labels/rights-groups.tsx, apps/gateway/src/lib/labels/rights-groups.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/label-rights.tsx, apps/gateway/src/app/(app)/missions/cards/account-card.tsx, packages/gateway-core/src/builtin-label-scope.ts, apps/gateway/src/lib/vocabulary/labels.ts, apps/gateway/tests/unit/app/rights-groups.test.tsx, apps/gateway/src/lib/labels/rights-groups.test.ts, apps/gateway/tests/unit/server/accounts/builtin-label-scope.test.ts, apps/gateway/src/lib/vocabulary/labels.test.ts, apps/gateway/tests/e2e/labels-screens.spec.ts
+
+## Count only active missions where a label's change reaches
+
+status: implemented
+requires: account, label, mission
+relieves: a-mission-on-production-i-know-nothing-about
+anchors: apps/gateway/src/server/accounts/sorting-service.ts, apps/gateway/src/server/store/repositories/account-sorting.ts, apps/gateway/src/app/(app)/accounts/[id]/account-missions.tsx, apps/gateway/tests/integration/accounts/sorting-route.test.ts
+
 ## See the rights model drawn on one GitHub account
 
 status: proposed

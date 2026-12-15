@@ -23,6 +23,14 @@ async function snap(page: Page, name: string): Promise<void> {
   if (dir) await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
 }
 
+/** Keeps one part of a screen, for design review, when `E2E_V5_SCREENSHOT_DIR` is set. */
+async function snapPart(part: Locator, name: string): Promise<void> {
+  const dir = process.env.E2E_V5_SCREENSHOT_DIR;
+  if (!dir) return;
+  await part.scrollIntoViewIfNeeded();
+  await part.screenshot({ path: `${dir}/${name}.png` });
+}
+
 /** Every select and text field inside `scope` is narrower than `max` pixels. */
 async function noWideControl(scope: Locator, max: number): Promise<void> {
   const widths = await scope
@@ -118,17 +126,24 @@ test('the account page and the mission editor read a large account without a wal
   await expect(mission).not.toContainText('now and later');
   await expect(mission).not.toContainText('account');
 
-  // A label's rights: a card that folds, a row per group; Custom opens the group in place.
+  // A label's rights: a card that folds, a row per group that unfolds in place (a chevron). A hand
+  // edit marks the row "custom", no preset lit; there is no Custom button.
   const every = page.getByTestId('label-rights-every');
   await every.getByTestId('rights-toggle').click();
-  const ship = every.getByTestId('rights-action-ship');
+  const ship = every.getByTestId('rights-group-ship');
   await expect(ship).toHaveAttribute('data-level', 'trusting');
-  await ship.getByTestId('level-custom').click({ force: true });
-  const custom = every.getByTestId('custom-ship');
-  await expect(custom.getByTestId('right-line').first()).toBeVisible();
-  const merge = custom.locator('[data-risk="github.merge-protected"]');
+  await expect(ship.getByTestId('level-custom')).toHaveCount(0);
+  await expect(ship.getByTestId('group-custom')).toBeHidden();
+  await ship.getByTestId('group-toggle').click();
+  const lines = every.getByTestId('rights-lines-ship');
+  await expect(lines.getByTestId('right-line').first()).toBeVisible();
+  const merge = lines.locator('[data-risk="github.merge-protected"]');
   await merge.getByTestId('right-gate').selectOption('approval');
   await merge.getByTestId('right-quota').fill('20');
+  await expect(ship).toHaveAttribute('data-level', 'custom');
+  await expect(ship.getByTestId('group-custom')).toBeVisible();
+  await expect(ship.locator('input[type="radio"]:checked')).toHaveCount(0);
+  await snapPart(ship, 'custom-row');
   await expect(page.getByTestId('sorting-count')).toHaveText(/^\d+ changes?$/);
   await expect(page.getByTestId('sorting-reaches')).toContainText('masterclass-test');
   await expect(page.getByTestId('save-sorting')).toBeEnabled();
@@ -136,6 +151,13 @@ test('the account page and the mission editor read a large account without a wal
   await expect(page.getByTestId('label-rights-open').getByTestId('rights-summary')).toHaveText(
     'grants nothing yet',
   );
+  // GitHub's "account" reads "whole repository": one repository per account.
+  const whole = page.getByTestId('label-rights-account');
+  await expect(whole).toContainText('whole repository');
+  await whole.getByTestId('rights-toggle').click();
+  await whole.locator('[data-testid^="rights-group-"]').first().getByTestId('group-toggle').click();
+  await snapPart(whole, 'github-whole-repository');
+  await whole.getByTestId('rights-toggle').click();
   await snap(page, 'account-page');
   if (process.env.E2E_V5_SCREENSHOT_DIR) {
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -164,8 +186,9 @@ test('the account page and the mission editor read a large account without a wal
   const details = page.getByTestId('label-details');
   await expect(details).toContainText('Change it there');
   await expect(details.locator('select, input')).toHaveCount(0);
-  await details.getByTestId('details-group-ship').getByRole('button').click();
-  await expect(details.getByTestId('details-action').first()).toBeVisible();
+  await details.getByTestId('rights-group-ship').getByTestId('group-toggle').click();
+  await expect(details.getByTestId('right-line').first()).toBeVisible();
+  await snapPart(details, 'mission-details');
   await noWideControl(page.locator('main'), 700);
   await snap(page, 'mission-editor');
 });

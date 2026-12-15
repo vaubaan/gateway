@@ -167,7 +167,7 @@ test('share the account, issue on it, revoke the share: the mission is orphaned;
   await addAccount(joan, `GitHub · ${accountName}`, { labels: ['docs'] });
   // She may pick what its owner may: every label of the account, nothing held back.
   await expect(labelTick(joan, `GitHub · ${accountName}`, 'release')).toBeEnabled();
-  await expect(labelTick(joan, `GitHub · ${accountName}`, 'account')).toBeEnabled();
+  await expect(labelTick(joan, `GitHub · ${accountName}`, 'whole repository')).toBeEnabled();
   const token = await createMission(joan);
 
   const executor = (agent = await connectAgent(token));

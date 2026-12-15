@@ -319,13 +319,17 @@ the (i) itself never leaves the page.
   zero ("4 branches in no label: no agent can touch them"), the resources a validator is asked
   to place, and one resource put in a label by hand, found by name. An account with no rule yet
   opens on its plugin's presets. Then **what an agent may do on each label**: a card per label
-  that folds, a row per macro-action — a tick, the action and what it covers, and a trust level
-  (Careful, Trusting, Autonomous) or Custom, which opens the action's permissions in place, each
-  running freely, asking first or left out, with its limit per period; the card's foot counts
-  the actions allowed and sets every row at once; "account" grants nothing until opened, "open"
-  lists the tools it holds, which a mission picks like any label, ticked by default. A bar that
-  stays in view while an owner edits counts the changes, names the missions they reach, and
-  saves or discards them. Then the **missions using the account**, each in one line: its name,
+  that folds, a row per macro-action — a tick, the action, a summary of what runs freely and
+  what asks first and what it covers, and a preset (Careful, Trusting, Autonomous) that fills
+  its permissions; the row unfolds in place (▸/▾) to its permissions, each running freely,
+  asking first or left out, with its limit per period, and a row changed by hand reads
+  "custom", no preset lit; the card's foot counts the actions allowed and sets every row at
+  once; "account" grants nothing until opened, "open" lists the tools it holds, which a mission
+  picks like any label, ticked by default; both show only the permissions their calls can reach
+  (a call naming no resource, a tool touching no account data), and on an account of one
+  repository (GitHub) "account" reads "whole repository". The mission's "Details" reads the
+  same rows, read-only. A bar that stays in view while an owner edits counts the changes, names
+  the active missions they reach, and saves or discards them. Then the **missions using the account**, each in one line: its name,
   who made it, and each label it picks with what it holds ("prod · 1 project"), the built-in
   labels left out. Then its resources at each level in the service's words, with a Label column;
   the items no longer found at the service are listed after the live ones, with no reason the

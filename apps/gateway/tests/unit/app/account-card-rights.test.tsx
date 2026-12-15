@@ -80,15 +80,16 @@ describe('a label’s "Details"', () => {
     expect(page).not.toContain('target=');
   });
 
-  it('lists one folded group per macro-action, catalog order, each with its summary', () => {
+  it('lists one folded group per macro-action, catalog order, with its summary and description', () => {
     const html = renderToStaticMarkup(
       <DetailsPanel id="d" account={account} label={prod} newTab={false} />,
     );
-    const groups = [...html.matchAll(/data-testid="details-group-([\w-]+)"[\s\S]*?<\/button>/g)];
+    const groups = [...html.matchAll(/data-testid="rights-group-([\w-]+)"[\s\S]*?<\/button>/g)];
     expect(groups.map((g) => [g[1], text(g[0].replace(/^[^>]*>/, ''))])).toEqual([
-      ['read', 'Readall 1 run freely'],
-      ['change', 'Changeall 1 ask you first'],
+      ['read', 'Read1 freeRead records.'],
+      ['change', 'Change1 askWrite and bulk-delete records.'],
     ]);
-    expect(html).not.toContain('data-testid="details-action"');
+    expect(html).toContain('data-mode="read"');
+    expect(html).not.toContain('data-testid="right-line"');
   });
 });

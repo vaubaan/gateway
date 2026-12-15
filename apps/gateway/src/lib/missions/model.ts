@@ -102,6 +102,8 @@ export interface LabelRight {
 export interface LabelActionLine {
   readonly id: string;
   readonly label: string;
+  /** The macro-action's one line, shown under its name. */
+  readonly description: string;
   /**
    * The trust level whose lines the label's lines of this action are, exactly (risk, gate,
    * quota, period, rate); `null` when an owner changed them by hand and they match none.

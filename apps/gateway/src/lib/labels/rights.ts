@@ -31,6 +31,15 @@ export interface SortingCatalogView {
   readonly risks: readonly CatalogRisk[];
   readonly macro_actions: readonly MacroAction[];
   readonly label_on_call: boolean;
+  /**
+   * The permissions the built-in labels can decide (`builtinLabelScope`): a right of "account"
+   * or "open" on any other is never consulted, so their cards show only these. `null`: every
+   * permission (no plugin loaded); absent likewise.
+   */
+  readonly builtin_scope?: {
+    readonly account: readonly RiskId[];
+    readonly open: readonly RiskId[];
+  } | null;
 }
 
 /** The period a quota is counted over when a trust level opens a line: a day. */
@@ -260,6 +269,7 @@ export function actionLinesOf(
       {
         id: action.id,
         label: action.label,
+        description: action.description,
         trust_level: level,
         asks_first: catalog.risks.filter((risk) => asks.has(risk.risk_id)).map((r) => r.risk_id),
         risk_ids: catalog.risks.filter((risk) => granted.has(risk.risk_id)).map((r) => r.risk_id),

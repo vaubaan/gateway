@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { ACME_LABELS, acmeAccount } from '../../../../../tests/support/missions/testing';
+import { toneOf } from '@/lib/labels/rights-groups';
 
 import { addAccount, initialFormState, removeAccount, tickLabel } from '../new/form-state';
 import {
@@ -54,14 +55,14 @@ describe('a label’s badges and its "Details"', () => {
     expect(labelBadges({ rights: [] })).toBeNull();
   });
 
-  it('sums up a folded group: all run freely, all ask you first, or both counted', () => {
+  it('sums up a folded group: what runs freely, what asks first, and its tone', () => {
     const summary = (l: typeof staging) =>
-      labelDetails(acme.risks, l).map((g) => [g.summary, g.tone]);
+      labelDetails(acme.risks, l).map((g) => [g.free, g.ask, toneOf(g)]);
     expect(summary(staging)).toEqual([
-      ['all 1 run freely', 'free'],
-      ['all 1 run freely', 'free'],
+      [1, 0, 'free'],
+      [1, 0, 'free'],
     ]);
-    expect(summary(account)).toEqual([['all 1 ask you first', 'ask']]);
+    expect(summary(account)).toEqual([[0, 1, 'ask']]);
     const mixed = {
       rights: [
         {
@@ -85,17 +86,19 @@ describe('a label’s badges and its "Details"', () => {
         },
       ],
     };
-    expect(labelDetails(acme.risks, mixed)).toMatchObject([
-      { id: 'change', summary: '1 run freely, 1 ask you first', tone: 'mixed' },
-    ]);
+    const [change] = labelDetails(acme.risks, mixed);
+    expect(change).toMatchObject({ id: 'change', free: 1, ask: 1 });
+    expect(change && toneOf(change)).toBe('mixed');
   });
 
   it('lists the groups in catalog order, and only the actions the label grants, named with their env', () => {
     const groups = labelDetails(acme.risks, prod);
     expect(groups.map((g) => g.label)).toEqual(['Read', 'Change']);
-    expect(groups.map((g) => g.actions.map((a) => [a.name, a.gate, a.limit]))).toEqual([
-      [['Read things', 'auto', '100 / day']],
-      [['Write a thing · prod', 'approval', '5 / day']],
+    expect(
+      groups.map((g) => g.lines.map((a) => [a.name, a.gate, a.quota, a.periodSeconds])),
+    ).toEqual([
+      [['Read things', 'auto', 100, 86_400]],
+      [['Write a thing · prod', 'approval', 5, 86_400]],
     ]);
   });
 
@@ -107,7 +110,7 @@ describe('a label’s badges and its "Details"', () => {
       ],
       actions: [{ id: 'read', label: 'Read', risk_ids: ['acme.read'] }],
     });
-    expect(groups.map((g) => [g.id, g.label, g.actions.map((a) => a.name)])).toEqual([
+    expect(groups.map((g) => [g.id, g.label, g.lines.map((a) => a.name)])).toEqual([
       ['read', 'Read', ['Read things']],
       ['anything-else', 'Anything else', ['acme.retired']],
     ]);
@@ -120,7 +123,7 @@ describe('a label’s badges and its "Details"', () => {
         { id: 'anything-else', label: 'Anything else', risk_ids: ['acme.uncategorized-write'] },
       ],
     });
-    expect(withOther.map((g) => g.actions.map((a) => a.risk_id))).toEqual([
+    expect(withOther.map((g) => g.lines.map((a) => a.riskId))).toEqual([
       ['acme.uncategorized-write', 'acme.retired'],
     ]);
   });

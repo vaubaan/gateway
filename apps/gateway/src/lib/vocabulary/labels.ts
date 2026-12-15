@@ -9,6 +9,22 @@ function capitalizeFirst(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/**
+ * The display name of a built-in label on an account of a service, where the gateway words it
+ * otherwise than its key: GitHub's "account" holds one repository's calls that name no
+ * branch (one repository per account), so it reads "whole repository". The one place a
+ * service renames one; the label's key, its rules and what it decides do not change.
+ */
+const BUILTIN_LABEL_RENAMED: Readonly<Record<string, Partial<Record<'account' | 'open', string>>>> =
+  {
+    github: { account: 'whole repository' },
+  };
+
+/** How a person reads the built-in label `builtin` on an account of `service`. */
+export function builtinLabelWord(builtin: 'account' | 'open', service: string): string {
+  return BUILTIN_LABEL_RENAMED[service]?.[builtin] ?? builtin;
+}
+
 export const LABEL_WORDS = {
   later: 'You can change these rules later, on the account page.',
   connect: 'Connect',

@@ -23,6 +23,7 @@ import type {
   LabelActionLine,
   LabelRight,
 } from '@/lib/missions/model';
+import { groupsOfLabel, type RightsGroup } from '@/lib/labels/rights-groups';
 import { CARD_WORDS, formatNumber, listed } from '@/lib/vocabulary';
 
 import type { FormState } from '../new/form-state';
@@ -62,7 +63,8 @@ export interface CardLabel {
     readonly period_seconds?: number;
   })[];
   /** Its rights per macro-action (`actionLinesOf`), catalog order: the groups of "Details". */
-  readonly actions: readonly Pick<LabelActionLine, 'id' | 'label' | 'risk_ids'>[];
+  readonly actions: readonly (Pick<LabelActionLine, 'id' | 'label' | 'risk_ids'> &
+    Partial<Pick<LabelActionLine, 'description'>>)[];
 }
 
 /**
@@ -104,80 +106,19 @@ export function limitLine(quota: number, periodSeconds: number | undefined): str
     : CARD_WORDS.limitPer(formatNumber(quota), CARD_WORDS.period(periodSeconds));
 }
 
-/** One action of a label, read-only, in its group of the "Details" panel. */
-export interface DetailsAction {
-  readonly risk_id: RiskId;
-  /** Its catalog label, with " · <env>" when the permission names one; its id once retired. */
-  readonly name: string;
-  readonly gate: Gate;
-  readonly limit: string;
-}
-
-/** The colour of a group's summary: everything runs freely, everything asks, or both. */
-export type DetailsTone = 'free' | 'ask' | 'mixed';
-
-/** One macro-action of a label in the "Details" panel: its summary, folded, and its actions. */
-export interface DetailsGroup {
-  readonly id: string;
-  readonly label: string;
-  /** "all 4 run freely", "all 2 ask you first", "3 run freely, 1 ask you first". */
-  readonly summary: string;
-  readonly tone: DetailsTone;
-  readonly actions: readonly DetailsAction[];
-}
-
 /**
- * A label's rights grouped per macro-action, catalog order (spec §4.2): only the actions the
- * label grants, groups with none left out. A right no macro-action holds (a catalog that
- * dropped it) falls in "Anything else", after the ones that group has.
+ * A label's rights grouped per macro-action, catalog order (spec §4.2), as `RightsGroups`
+ * reads them: only the actions the label grants, groups with none left out. A right no
+ * macro-action holds (a catalog that dropped it) falls in "Anything else", after the ones that
+ * group has.
  */
 export function labelDetails(
   risks: readonly Pick<CatalogRisk, 'risk_id' | 'label' | 'env'>[],
   label: Pick<CardLabel, 'rights' | 'actions'>,
-): DetailsGroup[] {
-  const rightOf = new Map(label.rights.map((r) => [r.risk_id, r] as const));
-  const riskOf = new Map(risks.map((r) => [r.risk_id, r] as const));
-  const groups = label.actions.map((a) => ({ id: a.id, label: a.label, ids: [...a.risk_ids] }));
-  const placed = new Set(groups.flatMap((g) => g.ids));
-  const known = new Set(risks.map((r) => r.risk_id));
-  const rest = [
-    ...risks.filter((r) => rightOf.has(r.risk_id) && !placed.has(r.risk_id)).map((r) => r.risk_id),
-    ...label.rights
-      .filter((r) => !known.has(r.risk_id) && !placed.has(r.risk_id))
-      .map((r) => r.risk_id),
-  ];
-  if (rest.length > 0) {
-    const other = groups.find((g) => g.id === ANYTHING_ELSE_MACRO_ACTION);
-    if (other) other.ids.push(...rest);
-    else groups.push({ id: ANYTHING_ELSE_MACRO_ACTION, label: CARD_WORDS.anythingElse, ids: rest });
-  }
-  return groups.flatMap((g): DetailsGroup[] => {
-    const actions = g.ids.flatMap((id): DetailsAction[] => {
-      const right = rightOf.get(id);
-      if (!right) return [];
-      const risk = riskOf.get(id);
-      const name = risk ? (risk.env ? `${risk.label} · ${risk.env}` : risk.label) : id;
-      return [
-        {
-          risk_id: id,
-          name,
-          gate: right.gate,
-          limit: limitLine(right.quota, right.period_seconds),
-        },
-      ];
-    });
-    if (actions.length === 0) return [];
-    const free = actions.filter((a) => a.gate === 'auto').length;
-    const ask = actions.length - free;
-    return [
-      {
-        id: g.id,
-        label: g.label,
-        summary: CARD_WORDS.groupSummary(free, ask),
-        tone: ask === 0 ? 'free' : free === 0 ? 'ask' : 'mixed',
-        actions,
-      },
-    ];
+): RightsGroup[] {
+  return groupsOfLabel(risks, label, {
+    id: ANYTHING_ELSE_MACRO_ACTION,
+    label: CARD_WORDS.anythingElse,
   });
 }
 

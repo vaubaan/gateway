@@ -168,3 +168,24 @@ export const SORTING_WORDS = {
   openAtCareful: 'Open it at Careful',
   rightsChanged: 'The rights of a label change from the next call of every mission picking it.',
 } as const;
+
+/**
+ * The words of a label's rights as groups (`RightsGroups`), the same on the account page's
+ * label cards and in the mission's "Details".
+ */
+export const RIGHTS_WORDS = {
+  whatItCanDo: 'What it can do',
+  preset: 'Preset · fills every action below',
+  /** A folded group's chip: "2 free · 1 ask"; a group the label grants nothing of. */
+  summary: (free: number, ask: number): string =>
+    [free > 0 ? `${formatNumber(free)} free` : '', ask > 0 ? `${formatNumber(ask)} ask` : '']
+      .filter(Boolean)
+      .join(' · '),
+  closed: 'closed',
+  /** A group whose lines were changed by hand: no preset is lit. */
+  custom: 'custom',
+  unfold: (group: string): string => `Show the permissions of ${group}`,
+  /** A built-in label whose calls reach no permission of this service. */
+  decidesNothing: (label: string): string =>
+    `Nothing is ever decided on “${label}” for this service: every call names what it touches.`,
+} as const;

@@ -9,6 +9,25 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Changed
+
+- **A label's rights read the same on the account and on the mission.** One component draws
+  them: a row per group of actions, folded or opened with a chevron, its summary ("7 free ·
+  2 ask") and what it covers. On the account's page each row has a tick and three presets,
+  Careful, Trusting and Autonomous, that fill its permissions; opened, each permission has its
+  behaviour and limit per period, and a row changed by hand reads "custom" with no preset lit
+  (there is no Custom button any more). The mission's "Details" draws the same rows read-only,
+  with only what the label grants.
+- **The built-in "account" and "open" labels show only what their calls can reach.** "account"
+  lists the permissions a call naming no resource can use (listing, reading the account,
+  account-wide tools), "open" the tools that touch no account data; a preset fills only those.
+  Derived from each plugin's catalog and examples, with no catalog change. On GitHub, one
+  repository per account, "account" reads **"whole repository"**; its key and rules are
+  unchanged.
+- **Only active missions count where a label's change reaches.** "Picked by", the save bar's
+  list of the missions a change reaches and the audit's `missions_reached` leave revoked and
+  expired missions out.
+
 ## [2.0.0-alpha.49] - 2026-12-15
 
 ### Changed

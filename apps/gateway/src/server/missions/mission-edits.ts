@@ -111,7 +111,11 @@ export class MissionEdits {
         labels: this.deps.store.accountSorting
           .sortingOf(c.accountId)
           .labels.filter((label) => picked.has(label.id))
-          .map((label) => ({ id: label.id, name: label.name, word: sortingLabelWord(label) })),
+          .map((label) => ({
+            id: label.id,
+            name: label.name,
+            word: sortingLabelWord(label, account?.service ?? ''),
+          })),
       });
     }
     return { name: mission.name, expires_at: mission.expiresAt, accounts };
@@ -468,7 +472,7 @@ export class MissionEdits {
       if (!account) continue;
       accounts.set(id, { service: account.service, display_name: account.displayName });
       for (const label of this.deps.store.accountSorting.sortingOf(id).labels) {
-        labels.set(label.id, { name: label.name, word: sortingLabelWord(label) });
+        labels.set(label.id, { name: label.name, word: sortingLabelWord(label, account.service) });
       }
     }
     return {
