@@ -11,6 +11,15 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Added
 
+- **The start can run the labels migration itself, before the first request.** With
+  `VAUBAAN_MIGRATE_LABELS=run` (`store.migrate_labels`), a gateway's start runs the
+  `migrate-labels` run once, after the schema migrations and before it serves: the same check,
+  the same `pre-labels-…` copy, the report in the start log and in `labels-migration-…txt`
+  beside the store. No mission call is ever read against an empty labels model. When the check
+  stops, nothing is written and the start fails; once a run is recorded the variable does
+  nothing. `backup.mjs`, `reseal.mjs`, `restore.mjs` and `migrate-labels.mjs` never run it
+  (handbook labels-migration, "Procedure").
+
 - **A mission key can expire.** Replacing one's own key, adding a machine key or replacing one
   takes an optional expiry (none by default; a first key and the creator's rotation take none);
   from that instant the key is refused at the MCP door and the git door with a sentence naming

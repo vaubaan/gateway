@@ -2,11 +2,12 @@
 title: Labels migration — moving a gateway's store to the labels model, by hand
 tracks:
   - apps/gateway/src/server/migrate-labels/
+  - apps/gateway/src/server/compose/labels-at-start.ts
   - apps/gateway/migrations/0057_labels_carry_rights.sql
   - apps/gateway/migrations/0066_drop_account_rules.sql
   - apps/gateway/src/lib/labels/sorting.ts
   - apps/gateway/src/lib/labels/catch-all-name.ts
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-15
 ---
 
 # Labels migration — handbook
@@ -23,7 +24,10 @@ run by hand on each gateway after the upgrade; it goes, with the old tables, in 
 ## Start here
 
 - [`cli.ts`](../../apps/gateway/src/server/migrate-labels/cli.ts) — the command, shipped as
-  `/app/apps/gateway/migrate-labels.mjs` (`scripts/build-commands.mjs`).
+  `/app/apps/gateway/migrate-labels.mjs` (`scripts/build-commands.mjs`); `runLabelsMigration`
+  is its run, shared with the start.
+- [`labels-at-start.ts`](../../apps/gateway/src/server/compose/labels-at-start.ts) — the same
+  run inside the server's start, with `VAUBAAN_MIGRATE_LABELS=run`, once.
 - [`plan.ts`](../../apps/gateway/src/server/migrate-labels/plan.ts) — the optimistic choices and
   the check, pure.
 - [`store-io.ts`](../../apps/gateway/src/server/migrate-labels/store-io.ts) — what it reads and
@@ -37,20 +41,40 @@ run by hand on each gateway after the upgrade; it goes, with the old tables, in 
 
 ## Procedure, per gateway
 
-1. **Before deploying**, on a copy of the gateway's store: start the release image on the copy
-   (a scratch instance; its start runs the migrations up to 0066), then dry-run against it:
-   `node apps/gateway/migrate-labels.mjs --dry-run --db <copy>`. Read the report: the check
-   line, then **LEFT OPEN** (the hand-tightening list), then the rules, labels and rights of each
-   account and the labels each mission picks. Exit 1 with **STOPPED** lists the lines that would
-   work less well than today: nothing can be written until the planner is fixed.
-2. Deploy the release. From its start the engine reads the labels model, empty until the run:
-   **every mission's call on an account is refused** (nothing runs, nothing is written) until
-   step 3. Keep the two steps back to back.
-3. Right after the start, inside the instance's container:
-   `vaubaan-entrypoint node /app/apps/gateway/migrate-labels.mjs` copies the store beside itself
-   (`pre-labels-<UTC time>.sqlite`), then replaces the rows of the labels model in one
-   transaction and records the run in `label_migration_runs`. Safe while the gateway runs. Its
-   report should match step 1's; one call per mission key then answers (the release-day runbook).
+**The window.** From the first request the release serves until the run commits, the engine
+reads an empty labels model: every mission's call on an account is refused (nothing runs,
+nothing is written). The procedure makes it zero: the run happens inside the release's own
+start, after the schema migrations and before the server serves.
+
+1. **Before deploying, offline**, on a backup of the gateway's store (`backup.mjs`): run the
+   release image's command against it, `node /app/apps/gateway/migrate-labels.mjs --dry-run
+--db <copy>`, in a one-off container that mounts the copy (never as root: exit 77). An
+   alpha.47 store is at 0057, the command's minimum: no migration needed, and the report is the
+   one the release would print (the later migrations add nothing it reads differently; checked
+   on the upgrade fixture, the same but for the timestamp). Read it: the check line, then
+   **LEFT OPEN** (the hand-tightening list), then the rules, labels and rights of each account
+   and the labels each mission picks. Exit 1 with **STOPPED** lists the lines that would work
+   less well than today: no deploy until the planner is fixed. The operator gives the go on
+   this report.
+2. **On the go**: a fresh backup, then deploy the release with `VAUBAAN_MIGRATE_LABELS=run`
+   (`store.migrate_labels`). Its start copies the store (`pre-migration/…`), runs the schema
+   migrations, then the command's own run ([`labels-at-start.ts`](../../apps/gateway/src/server/compose/labels-at-start.ts)):
+   the same check on the live store, the same copy beside it (`pre-labels-<UTC time>.sqlite`),
+   the rows of the labels model replaced in one transaction, the run recorded in
+   `label_migration_runs`; only then does the server serve. The report goes to the start log
+   (`labels migration run at start`) and to `labels-migration-<UTC time>.txt` beside the store;
+   it should match step 1's. If the check STOPS (the store changed since step 1), nothing is
+   written, the start fails (the log names why, the report file lists it) and the server never
+   serves: roll back (restore the backup, previous image).
+3. **Read the start log, then remove the variable.** Left set, it does nothing: a start finding a
+   run recorded logs `labels migration already recorded` and serves. One call per mission key
+   then answers (the release-day runbook).
+
+Only the server's start reads the variable (`startInstance` sets the hook `buildRoot` runs once
+the store is open): `backup.mjs`, `reseal.mjs`, `restore.mjs` and `migrate-labels.mjs`, which
+inherit it in the container, never run the migration. Without the variable, the command run by
+hand inside the container right after the start does the same, with the window above for the
+time it takes (the exec plus one transaction).
 
 ## Invariants
 

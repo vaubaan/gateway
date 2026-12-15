@@ -321,7 +321,14 @@ export interface InstanceConfig {
    * comes from `X-Forwarded-For` through `trustedProxies`, or is unknown.
    */
   readonly clientIpHeader: ClientIpHeader | null;
-  readonly store: { readonly path: string };
+  readonly store: {
+    readonly path: string;
+    /**
+     * `store.migrate_labels: run`: the start runs the labels migration once, after the
+     * schema migrations and before the first request (`compose/labels-at-start.ts`).
+     */
+    readonly migrateLabels?: boolean;
+  };
   readonly restore: RestoreConfig;
   readonly encryption: EncryptionConfig;
   /**

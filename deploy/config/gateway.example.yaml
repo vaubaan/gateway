@@ -88,6 +88,12 @@
 #   # persistent (the /data volume in the image).
 #   # env: VAUBAAN_STORE_PATH
 #   path: /data/gateway.db
+#   # `run`: this start runs the labels migration once, after the schema
+#   # migrations and before the first request; it does nothing once a run is
+#   # recorded. Set it on the one deploy that moves the store, then remove it.
+#   # docs/handbook/labels-migration.md, "Procedure".
+#   # env: VAUBAAN_MIGRATE_LABELS
+#   migrate_labels: run
 
 # Restore at first boot: when the store file above does not exist yet, the
 # server puts this copy (made by apps/gateway/backup.mjs) in place before it

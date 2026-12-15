@@ -97,6 +97,15 @@ const KEY_TABLE = [
     default: false,
   },
   { path: 'store.path', env: 'VAUBAAN_STORE_PATH', kind: 'string', required: 'always' },
+  // The labels migration run by the start itself, after the schema migrations and before the
+  // first request (handbook labels-migration): set on the one deploy that moves the store.
+  {
+    path: 'store.migrate_labels',
+    env: 'VAUBAAN_MIGRATE_LABELS',
+    kind: 'string',
+    format: 'enum',
+    oneOf: ['run'],
+  },
   // A presigned URL is a credential: `restore.from` is a secret (see
   // docs/handbook/store.md).
   { path: 'restore.from', env: 'VAUBAAN_RESTORE_FROM', kind: 'secret' },

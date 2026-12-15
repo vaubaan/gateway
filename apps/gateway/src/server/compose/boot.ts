@@ -29,6 +29,7 @@ import { SlidingWindowRateLimiter } from '../rate-limit';
 import { setupMissesFile } from '../setup/misses';
 import { currentSetup, publishSetup } from '../setup/state';
 import { loadBootConfig, loadBootConfigOrSetup, localBootstrapToken } from './boot-config';
+import { migrateLabelsAtStart } from './labels-at-start';
 import { getRoot, rootStarted, type RootDeps } from './root';
 
 /** The logger of the built root, or of the setup state. */
@@ -131,7 +132,10 @@ export type BootState = 'ready' | 'setup';
  * never applies.
  */
 export async function startInstance(deps: BootDeps = {}): Promise<BootState> {
-  const { env, readFile, stdout = defaultStdout, ...rootDeps } = deps;
+  const { env, readFile, stdout = defaultStdout, ...given } = deps;
+  // The server's start, and only it, runs the labels migration it is told to
+  // (`store.migrate_labels`): the commands that open the store never build through here.
+  const rootDeps = { atStoreOpen: migrateLabelsAtStart, ...given };
   if (rootDeps.loadConfig || rootStarted()) {
     await getRoot(rootDeps);
     return 'ready';

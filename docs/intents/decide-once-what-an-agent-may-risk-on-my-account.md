@@ -14,10 +14,9 @@ labels it reaches, as a long-lived role, and no mission is trusted more than the
 
 ## Sort what my account holds into labels
 
-status: implemented
+status: proposed
 requires: account, resource, label, rule
 relieves: a-mission-on-production-i-know-nothing-about
-anchors: apps/gateway/src/server/accounts/label-placement.ts, apps/gateway/src/server/accounts/sorting-service.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-editor.tsx, apps/gateway/src/server/execution/label-holdings.ts, packages/plugin-sdk/src/item-refs.ts, plugins/github/src/paths.ts, apps/gateway/tests/integration/accounts/sorting-route.test.ts, apps/gateway/tests/integration/execution/pull-request-both-branches.test.ts, apps/gateway/tests/integration/execution/closed-label.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 acceptance:
 
 - The account page opens on the ordered rule list, before labels and rights; the order is shown and a rule is moved by dragging it.

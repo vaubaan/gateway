@@ -208,6 +208,7 @@ function validate(
   const clientIpHeader = readClientIpHeader(r, trustedProxies);
   requireAddressSource(r, env, trustedProxies, clientIpHeader);
   const storePath = r.string('store.path', { required: isKeyRequired(keySpec('store.path')) });
+  const migrateLabels = readMigrateLabels(r);
   const restore = readRestore(r);
   const encryption = readEncryption(r, masterKey, restore.from !== null);
   refuseSingleSignInProviderKeys(r, raw, env);
@@ -262,7 +263,7 @@ function validate(
     trustedProxies,
     selfResources,
     clientIpHeader,
-    store: { path: storePath },
+    store: { path: storePath, migrateLabels },
     restore,
     encryption,
     signIn,
@@ -294,4 +295,18 @@ function validate(
     oauthBrokers,
     log: { level },
   };
+}
+
+/** `store.migrate_labels`: `run`, or absent (the start runs no labels migration). */
+function readMigrateLabels(r: Reader): boolean {
+  const path = 'store.migrate_labels';
+  const raw = r.string(path);
+  if (raw === undefined) return false;
+  if (raw.trim() !== 'run') {
+    r.issues.add(path, `expected one of ${keySpec(path).oneOf.join(', ')}, got "${raw}"`, [
+      ...envNamesFor(path),
+    ]);
+    return false;
+  }
+  return true;
 }

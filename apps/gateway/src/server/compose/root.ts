@@ -119,6 +119,12 @@ export type { BuildInfo };
 export interface RootDeps extends PluginsDeps, ModulesDeps {
   readonly loadConfig?: () => LoadedConfig;
   readonly openStore?: (ctx: StoreContext) => Promise<Store>;
+  /**
+   * Run once the store is open and its schema migrated, before anything else is built: the
+   * server's start sets it (`boot.ts`, the labels migration at start); a command or a test
+   * that builds a root leaves it unset.
+   */
+  readonly atStoreOpen?: (root: Pick<GatewayRoot, 'config' | 'logger'>) => void;
   /** Outbound HTTP of the versions check (tests inject a fake; default: the global `fetch`). */
   readonly updatesFetch?: typeof fetch;
   /**
@@ -174,6 +180,7 @@ export async function buildRoot(deps: RootDeps = {}): Promise<GatewayRoot> {
   const bundled = deps.bundled ?? SHIPPED_PLUGINS;
   const knownCatalogVersions = deps.knownCatalogVersions ?? KNOWN_CATALOG_VERSIONS;
   try {
+    deps.atStoreOpen?.({ config, logger });
     const sdkVersion = deps.sdkVersion ?? SDK_VERSION;
     const { registry, inventory, installedDir, outgrownInstalled, outgrownPins } =
       await buildPlugins(config, logger, store, deps.buildRegistry, bundled, sdkVersion);

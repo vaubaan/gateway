@@ -11,9 +11,15 @@
  * still passes, and prints the report of what the move left open. Without `--dry-run`, and
  * only when the check holds, it first copies the store beside itself (`VACUUM INTO`
  * `pre-labels-<UTC timestamp>.sqlite`), then replaces the rows of the labels model in one
- * transaction. Safe while the gateway runs: until it does, the engine reads an empty labels
- * model and refuses every mission's call on an account; one transaction swaps it whole. It
- * never writes the old tables it reads.
+ * transaction. It never writes the old tables it reads.
+ *
+ * The window: from the first request a labels release serves until a run commits, the engine
+ * reads an empty labels model and refuses every mission's call on an account. The release
+ * day closes it: the same run (`runLabelsMigration`) inside the server's start, after the
+ * schema migrations and before it serves (`VAUBAAN_MIGRATE_LABELS=run`,
+ * `compose/labels-at-start.ts`). Run by hand right after a start instead, the window lasts the
+ * exec into the container plus one transaction; safe while the gateway runs, the transaction
+ * swaps the model whole.
  *
  * Exit codes (sysexits): 0 done, 1 the check failed (nothing written) or an unexpected
  * failure, 64 usage, 65 the store predates migration 0057, 66 no store, 77 run as root,
@@ -140,27 +146,59 @@ export async function runMigrateLabelsCli(
     return EXIT_NO_INPUT;
   }
 
-  const now = (deps.now ?? (() => new Date()))();
-  const at = now.toISOString();
-  const reversibilityOf = deps.reversibilityOf ?? catalogReversibility(installedDirFor(path));
+  const run = runLabelsMigration(path, {
+    dryRun: args.dryRun,
+    now: (deps.now ?? (() => new Date()))(),
+    reversibilityOf: deps.reversibilityOf,
+  });
+  if (run.kind === 'too-old') {
+    io.stderr(
+      `migrate-labels: this store is at migration ${run.version}; start the release that brings migration ${LABELS_SCHEMA_VERSION} once, then run this again.\n`,
+    );
+    return EXIT_DATA;
+  }
+  io.stdout(run.report);
+  return run.kind === 'stopped' ? EXIT_FAILED : EXIT_OK;
+}
+
+/** What one run of the labels migration did: its report, printed by the CLI and the start. */
+export type LabelsRun =
+  | { readonly kind: 'too-old'; readonly version: number }
+  /** The check failed: the report lists why under STOPPED; nothing was written. */
+  | { readonly kind: 'stopped'; readonly report: string }
+  | { readonly kind: 'dry-run'; readonly report: string }
+  | { readonly kind: 'written'; readonly report: string; readonly copy: string };
+
+/**
+ * The command's run on the store at `path`, shared by the CLI and the start
+ * (`compose/labels-at-start.ts`): the same check, the same pre-labels copy beside the store,
+ * the same report.
+ */
+export function runLabelsMigration(
+  path: string,
+  options: {
+    readonly dryRun: boolean;
+    readonly now: Date;
+    readonly reversibilityOf?: ReversibilityOf | undefined;
+    /** Tests: the planner (a stop cannot be made from data, the planner is built not to). */
+    readonly plan?: typeof planMigration | undefined;
+  },
+): LabelsRun {
+  const at = options.now.toISOString();
+  const reversibilityOf = options.reversibilityOf ?? catalogReversibility(installedDirFor(path));
   const reader = openReadonlyDb(path);
   let plan;
   try {
     const version = schemaVersionOf(reader);
-    if (version < LABELS_SCHEMA_VERSION) {
-      io.stderr(
-        `migrate-labels: this store is at migration ${version}; start the release that brings migration ${LABELS_SCHEMA_VERSION} once, then run this again.\n`,
-      );
-      return EXIT_DATA;
-    }
-    plan = planMigration(readSnapshot(reader), reversibilityOf);
+    if (version < LABELS_SCHEMA_VERSION) return { kind: 'too-old', version };
+    plan = (options.plan ?? planMigration)(readSnapshot(reader), reversibilityOf);
   } finally {
     reader.close();
   }
 
-  if (args.dryRun || plan.problems.length > 0) {
-    io.stdout(renderReport(plan, { store: path, dryRun: true, at, copy: null }));
-    return plan.problems.length > 0 ? EXIT_FAILED : EXIT_OK;
+  if (options.dryRun || plan.problems.length > 0) {
+    const report = renderReport(plan, { store: path, dryRun: true, at, copy: null });
+    return plan.problems.length > 0 ? { kind: 'stopped', report } : { kind: 'dry-run', report };
   }
 
   const copy = join(dirname(path), `pre-labels-${at.replace(/[:.]/g, '-')}.sqlite`);
@@ -171,9 +209,15 @@ export async function runMigrateLabelsCli(
   } finally {
     db.close();
   }
-  io.stdout(renderReport(plan, { store: path, dryRun: false, at, copy: basename(copy) }));
-  io.stdout(`Written: ${JSON.stringify(summaryOf(plan))}\n`);
-  return EXIT_OK;
+  const report =
+    renderReport(plan, { store: path, dryRun: false, at, copy: basename(copy) }) +
+    `Written: ${JSON.stringify(summaryOf(plan))}\n`;
+  return { kind: 'written', report, copy };
+}
+
+/** Whether a run of the command already wrote the labels model of this store. */
+export function labelsMigrationRecorded(db: StoreDb): boolean {
+  return db.prepare('SELECT 1 FROM label_migration_runs LIMIT 1').get() !== undefined;
 }
 
 const REVERSIBILITIES = new Set<Reversibility>(['reversible', 'costly', 'irreversible']);
