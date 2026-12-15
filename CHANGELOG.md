@@ -9,6 +9,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+## [2.0.0-alpha.48] - 2026-12-15
+
 ### Added
 
 - **The start can run the labels migration itself, before the first request.** With
@@ -4861,7 +4863,8 @@ permission Workflows …`, with nothing sent to GitHub (it used to be stored at 
   package with a review date, and an audit that printed nothing is a broken gate, not a
   pass.
 
-[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.47...HEAD
+[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.48...HEAD
+[2.0.0-alpha.48]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.47...v2.0.0-alpha.48
 [2.0.0-alpha.47]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.46...v2.0.0-alpha.47
 [2.0.0-alpha.46]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.45...v2.0.0-alpha.46
 [2.0.0-alpha.45]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.44...v2.0.0-alpha.45

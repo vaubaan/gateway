@@ -16,10 +16,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildRoot, type GatewayRoot } from '../../../src/server/compose/root';
 import { loadInstanceConfig } from '../../../src/server/config';
 import { validEnv } from '../../support/config/testing';
-import { WITH_NOTION_FIXTURE, NOTION_FIXTURE_SDK } from '../../support/plugins/catalog-fixture';
+import { WITH_NOTION_FIXTURE } from '../../support/plugins/catalog-fixture';
 import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
 
-const NOTION = readFileSync(new URL('../../fixtures/sigstore/notion-v0.4.0.tgz', import.meta.url));
+const NOTION = readFileSync(new URL('../../fixtures/sigstore/notion-v0.5.0.tgz', import.meta.url));
 const WITHOUT_NOTION = REPOSITORY_PLUGINS.filter((plugin) => plugin.id !== 'notion');
 
 describe('a plugin the accounts need, restored at a start', () => {
@@ -44,7 +44,6 @@ describe('a plugin the accounts need, restored at a start', () => {
     await root?.close();
     root = null;
     root = await buildRoot({
-      sdkVersion: NOTION_FIXTURE_SDK,
       loadConfig: () =>
         loadInstanceConfig({
           env: validEnv({ VAUBAAN_STORE_PATH: join(dir, 'gateway.db'), ...env }),
@@ -84,9 +83,9 @@ describe('a plugin the accounts need, restored at a start', () => {
       return new Response(Buffer.from(NOTION));
     });
     expect(requested).toEqual([
-      'https://github.com/vaubaan/gateway-plugins/releases/download/notion-v0.4.0/notion-v0.4.0.tgz',
+      'https://github.com/vaubaan/gateway-plugins/releases/download/notion-v0.5.0/notion-v0.5.0.tgz',
     ]);
-    expect(r.registry.get('notion')?.plugin.version).toBe('0.4.0');
+    expect(r.registry.get('notion')?.plugin.version).toBe('0.5.0');
     expect(r.plugins.entries.find((e) => e.id === 'notion')).toMatchObject({
       origin: 'installed',
       trust: 'vaubaan',
@@ -100,7 +99,7 @@ describe('a plugin the accounts need, restored at a start', () => {
     const activation = (await r.store.audit.list({ kind: 'admin' })).find(
       (e) => e.kind === 'admin' && e.act === 'plugin-activated',
     );
-    expect(activation).toMatchObject({ after: { version: '0.4.0', at: 'start' } });
+    expect(activation).toMatchObject({ after: { version: '0.5.0', at: 'start' } });
     expect(activation).not.toHaveProperty('after.replaced');
   });
 
@@ -109,7 +108,7 @@ describe('a plugin the accounts need, restored at a start', () => {
     const r = await start(WITHOUT_NOTION, async () => new Response(Buffer.from(NOTION)), {
       VAUBAAN_PLUGINS_ENABLED: 'notion',
     });
-    expect(r.registry.get('notion')?.plugin.version).toBe('0.4.0');
+    expect(r.registry.get('notion')?.plugin.version).toBe('0.5.0');
     expect(r.registry.has('github')).toBe(false);
   });
 

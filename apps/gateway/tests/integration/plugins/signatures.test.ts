@@ -2,7 +2,7 @@
  * Who signed a plugin decides whether an instance installs it (ADR
  * plugin-signature-sets-the-trust-level), end to end on a store file:
  *
- *   - an archive the catalog published (`notion-v0.4.0.tgz`, signed by the release workflow of
+ *   - an archive the catalog published (`notion-v0.5.0.tgz`, signed by the release workflow of
  *     vaubaan/gateway-plugins) is "Vaubaan", verified offline, and may replace the image's own;
  *   - an unsigned archive never takes an id of the image, whatever `plugins.allow_unsigned` says;
  *   - a company key's signature is refused until an administrator trusts the key, then shown by
@@ -29,12 +29,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildRoot, type GatewayRoot } from '../../../src/server/compose/root';
 import { loadInstanceConfig } from '../../../src/server/config';
 import { validEnv } from '../../support/config/testing';
-import { NOTION_FIXTURE_SDK } from '../../support/plugins/catalog-fixture';
 import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const ACME = join(REPO, 'packages/plugin-sdk/tests/fixtures/acme');
-const NOTION = readFileSync(new URL('../../fixtures/sigstore/notion-v0.4.0.tgz', import.meta.url));
+const NOTION = readFileSync(new URL('../../fixtures/sigstore/notion-v0.5.0.tgz', import.meta.url));
 const ADMIN = { userId: 'user-ops' };
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 
@@ -107,14 +106,9 @@ describe('signatures decide what an instance installs', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  /** `sdkVersion`: the catalog's notion fixture is a 3.x build (`NOTION_FIXTURE_SDK`). */
-  async function start(
-    env: Record<string, string> = {},
-    sdkVersion?: string,
-  ): Promise<GatewayRoot> {
+  async function start(env: Record<string, string> = {}): Promise<GatewayRoot> {
     await root?.close();
     root = await buildRoot({
-      ...(sdkVersion === undefined ? {} : { sdkVersion }),
       loadConfig: () =>
         loadInstanceConfig({
           env: validEnv({ VAUBAAN_STORE_PATH: join(dir, 'gateway.db'), ...env }),
@@ -127,16 +121,16 @@ describe('signatures decide what an instance installs', () => {
   }
 
   it('installs the catalog’s notion, signed by Vaubaan, over the image’s own', async () => {
-    const r = await start({}, NOTION_FIXTURE_SDK);
+    const r = await start();
     expect(readArchive(NOTION).manifest.id).toBe('notion');
     const uploaded = await r.pluginInstall.service.upload(NOTION, ADMIN);
     expect(uploaded).toMatchObject({ ok: true, version: { trust: 'vaubaan', pluginId: 'notion' } });
     if (!uploaded.ok) return;
     await r.pluginInstall.service.activate(uploaded.version.digest, 'notion', ADMIN);
-    const next = await start({}, NOTION_FIXTURE_SDK);
+    const next = await start();
     expect(next.plugins.entries.find((e) => e.id === 'notion')).toMatchObject({
       origin: 'installed',
-      version: '0.4.0',
+      version: '0.5.0',
       trust: 'vaubaan',
     });
   });
@@ -195,13 +189,13 @@ describe('signatures decide what an instance installs', () => {
   });
 
   it('refuses the catalog’s signature on an archive changed after it was signed', async () => {
-    const r = await start({}, NOTION_FIXTURE_SDK);
+    const r = await start();
     const files = new Map(readArchive(NOTION).files);
     files.set('index.js', encode('export default {};\n'));
     // A new manifest over the changed files: the catalog's signature no longer covers it.
     const { ARCHIVE_MANIFEST_FILE: m } = { ARCHIVE_MANIFEST_FILE };
     const rest = new Map([...files].filter(([path]) => !path.startsWith('vaubaan-manifest')));
-    files.set(m, encode(JSON.stringify(manifestOfFiles(rest, 'notion', '0.4.0'))));
+    files.set(m, encode(JSON.stringify(manifestOfFiles(rest, 'notion', '0.5.0'))));
     expect(await r.pluginInstall.service.upload(packArchive(files), ADMIN)).toMatchObject({
       ok: false,
       code: 'signature-invalid',
