@@ -3,7 +3,7 @@ title: Decide once what an agent may risk on my account
 status: proposed
 actors: [developer, team-lead, consultant, teammate]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-15
 ---
 
 # Decide once what an agent may risk on my account
@@ -222,15 +222,10 @@ acceptance:
 
 ## Read what each picked label lets a mission do, before picking it
 
-status: proposed
+status: implemented
 requires: account, label, mission
 relieves: a-mission-on-production-i-know-nothing-about
-acceptance:
-
-- On the mission editor, only the labels are picked; nothing of a label's rights is set there.
-- Each label is one row: its tick, its name, what it holds, and "N run freely", "M ask first", "K actions".
-- "Details" opens, read-only, every action the mission may take on that label, under a line that says the rights are set on the account's page, with a link there.
-- The actions come under their group, each group folded (▸) with a one-line summary ("all 6 run freely", "2 run freely, 4 ask you first") and opened (▾) to list each action with its behaviour and its limit per day.
+anchors: apps/gateway/src/app/(app)/missions/cards/account-card.tsx, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/src/server/missions/mission-views.ts, apps/gateway/src/app/(app)/missions/cards/card-model.test.ts, apps/gateway/tests/unit/app/account-card-rights.test.tsx, apps/gateway/tests/e2e/labels-screens.spec.ts
 
 ## See the rights model drawn on one GitHub account
 
