@@ -140,7 +140,7 @@ describe('the page, in eight sections', () => {
     expect(hero).toContain('class="pp-svc"');
     expect(words(hero)).toContain(`GitHub ${github.version}`);
     expect(words(hero)).toContain(github.description);
-    expect(words(hero)).toMatch(/31 permissions · 6 macro-actions · \d+ tools and the git remote/);
+    expect(words(hero)).toMatch(/35 permissions · 10 macro-actions · \d+ tools and the git remote/);
   });
 
   it('never says "tier" nor "severity", for any plugin', () => {
@@ -234,7 +234,7 @@ describe('1 · the model', () => {
   it('draws the planes and entities of the data model, the resource highlighted', () => {
     const github = byId('github');
     const model = section(html('github'), 'model');
-    expect(words(model)).toContain('1 plane, 31 things.');
+    expect(words(model)).toContain('1 plane, 30 things.');
     for (const entity of github.dataModel.planes.flatMap((p) => p.entities)) {
       expect(model, entity.name).toContain(`${entity.name}`);
     }
@@ -387,7 +387,7 @@ describe('3 · the map', () => {
     const github = byId('github');
     const map = mapOf(github);
     const ids = new Set(map.rows.flatMap((r) => r.cells.flat().map((c) => c.riskId)));
-    expect(ids.size).toBe(31);
+    expect(ids.size).toBe(35);
     expect(ids.has('github.uncategorized-write')).toBe(false);
     for (const row of map.rows) {
       for (const chip of row.cells.flat()) {
@@ -408,9 +408,9 @@ describe('3 · the map', () => {
     expect(page).toContain('<input class="sr" type="radio" id="lvl-t" name="trust-level"/>');
     expect(page).toContain('<input class="sr" type="radio" id="lvl-a" name="trust-level"/>');
     for (const key of ['c', 't', 'a']) expect(page).toContain(`label for="lvl-${key}"`);
-    const entry = byId('github').macroActions[0]!.entries.find(
-      (e) => e.riskId === 'github.read-code',
-    )!;
+    const entry = byId('github')
+      .macroActions.flatMap((action) => action.entries)
+      .find((e) => e.riskId === 'github.read-code')!;
     const chip = /<li [^>]*class="pp-ch"[^>]*data-risk-id="github.read-code"[^>]*>(.*?)<\/li>/.exec(
       page,
     )![1]!;

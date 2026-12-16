@@ -181,3 +181,35 @@ describe('candidateHoldings — branches qualified by their repository (SDK 3.2)
     expect(ids(candidateHoldings(call, [working, release], undefined, paths))).toEqual(['w', 'r']);
   });
 });
+
+describe('each slice placed in its own holdings (each level decides its own)', () => {
+  const LABELS = [
+    { id: 'prod', position: 1, refs: ['alpha'], path_label: null },
+    { id: 'dev', position: 2, refs: ['beta'], path_label: null },
+  ];
+  const ROOT = { id: '*root', position: 3, refs: [], path_label: null, root: true };
+  const bySlice = (placed: ReturnType<typeof candidateHoldings>): string[][] =>
+    placed.kind === 'placed' ? placed.bySlice.map((hs) => hs.map((h) => h.id)) : [];
+
+  it('places a root slice in root and a slice naming two labels in both, nowhere else', () => {
+    const call = slices('twin.account.profile.R', 'twin.space[alpha,beta].item[*].W');
+    expect(bySlice(candidateHoldings(call, [...LABELS, ROOT], undefined, undefined, true))).toEqual(
+      [['*root'], ['prod', 'dev']],
+    );
+  });
+
+  it('keeps a call within one holding whole: every slice in that holding', () => {
+    const call = slices('twin.space[beta].item[*].R', 'twin.space[beta].item[*].W');
+    expect(bySlice(candidateHoldings(call, [...LABELS, ROOT], undefined, undefined, true))).toEqual(
+      [['dev'], ['dev']],
+    );
+  });
+
+  it('sends every slice of a call that cannot be placed to every holding, as before', () => {
+    const call = slices('twin.space[beta].item[*].R', 'twin.account.profile.R');
+    expect(bySlice(candidateHoldings(call, SETS))).toEqual([
+      ['s1', 's2', 's3'],
+      ['s1', 's2', 's3'],
+    ]);
+  });
+});

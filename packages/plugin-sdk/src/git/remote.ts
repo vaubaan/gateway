@@ -125,11 +125,12 @@ export interface GitRemoteCapability {
   /** Audited name of a push (`github__git_push`) ; classified and executed. */
   readonly pushTool: string;
   /**
-   * The permission every push touches (`github.git-push`). A mission that
-   * does not hold it is refused the push advertisement itself, before any
-   * write credential is minted for it.
+   * The permission a push touches (`github.git-push`), or the permissions one
+   * may touch (a branch push, a tag push at root: SDK 5.0). A mission that holds
+   * none is refused the push advertisement itself, before any write credential
+   * is minted for it; each ref is then judged on its own.
    */
-  readonly pushRisk: string;
+  readonly pushRisk: string | readonly string[];
   /**
    * The resource ref of the repository a URL path names (`acme/app` for
    * `/git/github/acme/app.git`: the service segment and the `.git` suffix

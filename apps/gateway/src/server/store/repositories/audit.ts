@@ -28,6 +28,18 @@ import {
 import { withImmediateTransaction } from '../db.ts';
 import { acceptedSetOf, parseSlices, parseWhere, type AcceptedSet } from './audit-json.ts';
 import {
+  adminParams,
+  AUDIT_COLUMNS,
+  callParams,
+  COLUMNS,
+  holdingRiskRows,
+  riskRows,
+  riskToRecord,
+  type AuditRow,
+  type RiskRow,
+  type SqlParams,
+} from './audit-rows.ts';
+import {
   anyOf,
   EVERYTHING,
   inSet,
@@ -49,7 +61,6 @@ import {
   principalPredicate,
   requireColumn,
   requireRow,
-  toJson,
   type RepoContext,
 } from './context.ts';
 import { ADMIN_OBJECT_TYPES, AUDIT_ACT, AUDIT_DECISIONS, AUDIT_KINDS } from './enums.ts';
@@ -331,42 +342,6 @@ export interface CallDecisionCounts {
   readonly refused: number;
 }
 
-interface AuditRow {
-  id: string;
-  ts: string;
-  kind: string;
-  mission_id: string | null;
-  token_id: string | null;
-  token_kind: string | null;
-  token_holder: string | null;
-  mission_log_id: string | null;
-  account_id: string | null;
-  resource_ref: string | null;
-  where_json: string | null;
-  tool: string | null;
-  arguments_hash: string | null;
-  slices_json: string | null;
-  decision: string | null;
-  refusal_code: string | null;
-  refusal_reason: string | null;
-  approval_id: string | null;
-  agent_label: string | null;
-  upstream_latency_ms: number | null;
-  upstream_error: string | null;
-  request_bytes: number | null;
-  response_bytes: number | null;
-  client_ip: string | null;
-  client_user_agent: string | null;
-  user_id: string | null;
-  act: string | null;
-  object_type: string | null;
-  object_id: string | null;
-  before_json: string | null;
-  after_json: string | null;
-  delegated_client_id: string | null;
-  accepted_set_id: string | null;
-}
-
 interface CallTotalsDbRow {
   mission_id: string;
   account_id: string | null;
@@ -376,131 +351,6 @@ interface CallTotalsDbRow {
   refused: number;
   request_bytes: number;
   response_bytes: number;
-}
-
-interface RiskRow {
-  risk_id: string;
-  accepted: number;
-  touched: number;
-  remaining: number | null;
-}
-
-/** The one ordered column list: SELECTs, the INSERT and its parameters derive from it. */
-const AUDIT_COLUMNS = [
-  'id',
-  'ts',
-  'kind',
-  'mission_id',
-  'token_id',
-  'token_kind',
-  'token_holder',
-  'mission_log_id',
-  'account_id',
-  'resource_ref',
-  'where_json',
-  'tool',
-  'arguments_hash',
-  'slices_json',
-  'decision',
-  'refusal_code',
-  'refusal_reason',
-  'approval_id',
-  'agent_label',
-  'upstream_latency_ms',
-  'upstream_error',
-  'request_bytes',
-  'response_bytes',
-  'client_ip',
-  'client_user_agent',
-  'user_id',
-  'act',
-  'object_type',
-  'object_id',
-  'before_json',
-  'after_json',
-  'delegated_client_id',
-  'accepted_set_id',
-] as const satisfies readonly (keyof AuditRow)[];
-type AuditColumn = (typeof AUDIT_COLUMNS)[number];
-const COLUMNS = AUDIT_COLUMNS.join(', ');
-
-type SqlParams = (string | number | null)[];
-
-/** Positional parameters in `AUDIT_COLUMNS` order; columns the entry kind does not set are null. */
-function toParams(values: Partial<Record<AuditColumn, string | number | null>>): SqlParams {
-  return AUDIT_COLUMNS.map((column) => values[column] ?? null);
-}
-
-function callParams(id: string, e: CallAuditEntry, acceptedSetId: string): SqlParams {
-  return toParams({
-    id,
-    ts: e.ts,
-    kind: 'call',
-    mission_id: e.mission_id,
-    token_id: e.token_id,
-    token_kind: e.token_kind,
-    token_holder: e.token_holder,
-    mission_log_id: e.mission_log_id,
-    account_id: e.account_id,
-    resource_ref: e.resource_ref,
-    where_json: e.where ? toJson(e.where) : null,
-    tool: e.tool,
-    arguments_hash: e.arguments_hash,
-    slices_json: toJson(e.slices_executed),
-    decision: e.decision,
-    refusal_code: e.refusal_code,
-    refusal_reason: e.refusal_reason,
-    approval_id: e.approval_id,
-    agent_label: e.agent_label,
-    upstream_latency_ms: e.upstream_latency_ms,
-    upstream_error: e.upstream_error,
-    request_bytes: e.request_bytes ?? null,
-    response_bytes: e.response_bytes ?? null,
-    client_ip: e.client_ip,
-    client_user_agent: e.client_user_agent,
-    accepted_set_id: acceptedSetId,
-  });
-}
-
-function adminParams(id: string, e: AdminAuditEntry): SqlParams {
-  return toParams({
-    id,
-    ts: e.ts,
-    kind: 'admin',
-    user_id: e.user_id,
-    act: e.act,
-    object_type: e.object.type,
-    object_id: e.object.id,
-    before_json: toJson(e.before ?? null),
-    after_json: toJson(e.after ?? null),
-    // An act through the `vaubaan` plugin: the mission whose key made the call.
-    mission_id: e.via_mission_id ?? null,
-    delegated_client_id: e.delegated_client_id ?? null,
-  });
-}
-
-function riskToRecord(row: RiskRow): AuditRiskRow {
-  return {
-    riskId: row.risk_id,
-    accepted: row.accepted === 1,
-    touched: row.touched === 1,
-    remaining: row.remaining,
-  };
-}
-
-/**
- * One row per risk the call touched (a refused call's refused risk is one of them),
- * with its place in the snapshot and its remaining budget. An untouched risk has no
- * row: its remaining budget did not change, and its acceptance is in the set.
- */
-function riskRows(e: CallAuditEntry): AuditRiskRow[] {
-  const accepted = new Set(e.accepted_risks_snapshot);
-  return [...new Set(e.risks_touched)].sort().map((riskId) => ({
-    riskId,
-    accepted: accepted.has(riskId),
-    touched: true,
-    remaining: e.remaining_budget?.[riskId] ?? null,
-  }));
 }
 
 const REQUESTS_OF_MISSION = 'SELECT id FROM requests WHERE mission_id';
@@ -690,6 +540,9 @@ export function createAuditRepo(ctx: RepoContext): AuditRepo {
   const insertHolding = db.prepare<[string, string]>(
     'INSERT INTO audit_holdings (audit_id, holding_id) VALUES (?, ?)',
   );
+  const insertHoldingRisk = db.prepare<[string, string, string]>(
+    'INSERT INTO audit_holding_risks (audit_id, holding_id, risk_id) VALUES (?, ?, ?)',
+  );
   const holdingsOf = db.prepare<[string], { holding_id: string }>(
     'SELECT holding_id FROM audit_holdings WHERE audit_id = ? ORDER BY holding_id',
   );
@@ -698,7 +551,10 @@ export function createAuditRepo(ctx: RepoContext): AuditRepo {
        JOIN audit_risks r ON r.audit_id = a.id
        JOIN audit_holdings s ON s.audit_id = a.id
      WHERE a.kind = 'call' AND a.decision = 'allowed' AND a.mission_id = ?
-       AND s.holding_id = ? AND r.risk_id = ? AND r.touched = 1 AND a.ts >= ? AND a.ts < ?`,
+       AND s.holding_id = ? AND r.risk_id = ? AND r.touched = 1 AND a.ts >= ? AND a.ts < ?
+       AND (NOT EXISTS (SELECT 1 FROM audit_holding_risks h WHERE h.audit_id = a.id)
+            OR EXISTS (SELECT 1 FROM audit_holding_risks h WHERE h.audit_id = a.id
+                         AND h.holding_id = s.holding_id AND h.risk_id = r.risk_id))`,
   );
   const callsSince = db.prepare<[string], { readonly decision: string; readonly n: number }>(
     `SELECT decision, COUNT(*) AS n FROM audit
@@ -716,6 +572,9 @@ export function createAuditRepo(ctx: RepoContext): AuditRepo {
   );
   const purgeHoldings = db.prepare<[string, number]>(
     `DELETE FROM audit_holdings WHERE audit_id IN (${BATCH})`,
+  );
+  const purgeHoldingRisks = db.prepare<[string, number]>(
+    `DELETE FROM audit_holding_risks WHERE audit_id IN (${BATCH})`,
   );
   const purge = db.prepare<[string, number]>(`DELETE FROM audit WHERE id IN (${BATCH})`);
   // The sets no remaining entry references, once the old entries are gone (same window).
@@ -903,6 +762,7 @@ export function createAuditRepo(ctx: RepoContext): AuditRepo {
       try {
         purgeRisks.run(cutoff, batch);
         purgeHoldings.run(cutoff, batch);
+        purgeHoldingRisks.run(cutoff, batch);
         const purged = purge.run(cutoff, batch).changes;
         if (purged < batch) {
           purgeSetMembers.run();
@@ -940,6 +800,9 @@ export function createAuditRepo(ctx: RepoContext): AuditRepo {
         if (entry.kind === 'call') {
           for (const setId of new Set(entry.holding_ids ?? [])) {
             insertHolding.run(id, setId);
+          }
+          for (const row of holdingRiskRows(entry)) {
+            insertHoldingRisk.run(id, row.holdingId, row.riskId);
           }
         }
         for (const r of risks) {

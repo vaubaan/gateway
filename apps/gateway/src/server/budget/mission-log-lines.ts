@@ -65,9 +65,29 @@ export function setsOf(
   return sets;
 }
 
-/** Each touched risk in each set: the lines a call is charged on. */
-export function linesOf(sets: readonly string[], risks: readonly RiskId[]): RequestLine[] {
-  return sets.flatMap((holdingId) => risks.map((riskId) => ({ holdingId, riskId })));
+/**
+ * The touched risks one set is gated and charged on: those the risk stage judged in it
+ * (`holding_risks`, risk model §4.7: each level decides what happens at its level), else
+ * every touched risk.
+ */
+export function risksOfSet(
+  input: Pick<RecordCallInput, 'holding_risks'>,
+  holdingId: string,
+  risks: readonly RiskId[],
+): RiskId[] {
+  const judged = input.holding_risks?.[holdingId];
+  return judged === undefined ? [...risks] : risks.filter((risk) => judged.includes(risk));
+}
+
+/** Each set's touched risks (`risksOfSet`): the lines a call is charged on. */
+export function linesOf(
+  input: Pick<RecordCallInput, 'holding_risks'>,
+  sets: readonly string[],
+  risks: readonly RiskId[],
+): RequestLine[] {
+  return sets.flatMap((holdingId) =>
+    risksOfSet(input, holdingId, risks).map((riskId) => ({ holdingId, riskId })),
+  );
 }
 
 /** The start of each line's own current period, as the store counts it. */

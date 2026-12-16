@@ -28,3 +28,29 @@ CREATE TABLE resource_tree_carries (
   ran_at   TEXT NOT NULL,
   PRIMARY KEY (service, risk_id)
 ) STRICT; -- sqlite: STRICT
+
+-- audit_holding_risks   for an allowed call reaching several labels, the risks each label was
+--                       judged and charged on (risk model §4.7: each level decides what happens
+--                       at its level). An entry with no row here was charged on every touched
+--                       risk in every holding, as every entry before this release.
+CREATE TABLE audit_holding_risks (
+  audit_id    TEXT NOT NULL REFERENCES audit(id),
+  holding_id  TEXT NOT NULL CHECK (holding_id <> ''),
+  risk_id     TEXT NOT NULL CHECK (risk_id <> ''),
+  PRIMARY KEY (audit_id, holding_id, risk_id)
+) STRICT; -- sqlite: STRICT
+
+CREATE TRIGGER audit_holding_risks_no_update
+BEFORE UPDATE ON audit_holding_risks
+BEGIN
+  SELECT RAISE(ABORT, 'audit is append-only'); -- sqlite: RAISE syntax
+END;
+
+CREATE TRIGGER audit_holding_risks_no_delete
+BEFORE DELETE ON audit_holding_risks
+WHEN NOT EXISTS (
+  SELECT 1 FROM audit_purge_guard g JOIN audit a ON a.id = OLD.audit_id WHERE a.ts < g.cutoff
+)
+BEGIN
+  SELECT RAISE(ABORT, 'audit is append-only; use the retention purge'); -- sqlite: RAISE syntax
+END;

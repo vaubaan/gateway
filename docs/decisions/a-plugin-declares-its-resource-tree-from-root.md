@@ -28,7 +28,12 @@ data-free tools included, and its card shows the root groups; nothing is deduced
   parent, and an account still holds one root. An owner's label holds resources of one grant
   level only (M2), and root holds no resources, only calls. A risk belongs to one macro-action,
   so it sits at one level. A risk reached at two levels is split, with `carries_rights_of`
-  moving existing rights to the new id.
+  moving existing rights to the new id; a group split at one level carries them the same way.
+- Each level decides what happens at its level: a call reaching several labels is judged
+  slice by slice, each slice by the labels that cover it (a pull request's `pull_request.W`
+  by root, its branches by their labels); the strictest gate applies and each label's quota
+  counts its own slices. Judging every touched risk in every label reached, as before, would
+  ask root for `create-pr` and a branch for `pr-write`, which no card offers.
 - The SDK owns the routing predicate (which level a slice reaches). The gateway and every
   plugin's level test import it. `definePlugin` runs the proof on the examples: a build, the
   catalog's publish and a host start refuse a risk off its group's level (the plugin test
@@ -42,7 +47,9 @@ data-free tools included, and its card shows the root groups; nothing is deduced
   and runs from an alpha.47 store as from an alpha.50 one.
 - The SDK moves in steps, each with the catalog rebuilt the same day: 5.0 the tree, `level`, the
   check and `carries_rights_of`; 5.x per-level groups on the account page (M0); 6.0
-  `singleResource` folded into a root-only tree, `carries_rights_of` dropped.
+  `singleResource` folded into a root-only tree, `carries_rights_of` dropped, and the `labels`
+  table rebuilt: root stays stored as `builtin = 'account'` until then (no rebuild of a referenced
+  table inside 5.0's migration), and the CHECK loses "open".
 
 ## Rejected alternatives
 

@@ -30,7 +30,9 @@ plugin: [services/github](services/github.md).
 - Nothing is stored but rows of temporary refs: the fetch pack is streamed,
   the service credential lives in memory for the request, the mission key is
   never logged nor sent upstream.
-- A push is decided before any byte leaves: `pushRisk` before a write
+- A push is decided before any byte leaves: `pushRisk` (one risk or a list,
+  any of which lets the push through: GitHub names `git-push` and
+  `git-push-tag`, the classification then decides each ref) before a write
   credential exists, then the budget preflight and the pack inspection, before
   the pack is stored at GitHub.
 - One `github__git_push` call carries every ref: one decision, one request

@@ -365,6 +365,8 @@ export interface BudgetInput {
    *  is checked and charged. Absent: a risk stage that does not judge by set; the
    *  budget then charges the sets whose policy names a touched risk. */
   readonly holding_ids?: readonly string[];
+  /** The risks each holding was judged on, gated and charged there only (§4.7). */
+  readonly holding_risks?: Readonly<Record<string, readonly RiskId[]>>;
   /** Missing risks a one-call yes covers (spec §3.3 bis): consumed with the charge, never charged. */
   readonly covered_once?: readonly RiskId[];
   readonly now: Date;
@@ -529,11 +531,17 @@ interface TargetedCall {
 }
 
 /** A call the risk stage allowed, with its audit entry so far. */
-interface ClassifiedCall {
+interface ClassifiedCall extends Pick<
+  BudgetInput,
+  'holding_ids' | 'holding_risks' | 'covered_once'
+> {
   readonly risks_touched: readonly RiskId[];
-  readonly holding_ids?: readonly string[];
-  readonly covered_once?: readonly RiskId[];
   readonly entry: CallAuditEntry;
+}
+
+/** What the budget is asked about a call the risk stage allowed. */
+function budgetInputOf({ entry: _entry, ...asked }: ClassifiedCall, now: Date): BudgetInput {
+  return { ...asked, now };
 }
 
 /** A stage result that ends the call. Every `CallOutcome` carries its `audit` entry; no intermediate value does. */
@@ -628,12 +636,7 @@ export class CallPipeline {
     // the call these updates become touches at least these risks.
     const { classified } = placed;
     const attempt = await this.attempt('budget', call, classified.entry, () =>
-      preflight(ctx, call, {
-        risks_touched: classified.risks_touched,
-        ...(classified.holding_ids ? { holding_ids: classified.holding_ids } : {}),
-        ...(classified.covered_once ? { covered_once: classified.covered_once } : {}),
-        now,
-      }),
+      preflight(ctx, call, budgetInputOf(classified, now)),
     );
     if (!attempt.ok) return attempt.outcome;
     return attempt.value ? this.refused(classified.entry, attempt.value) : null;
@@ -793,6 +796,7 @@ export class CallPipeline {
         return {
           risks_touched: verdict.risks_touched,
           ...(verdict.holding_ids ? { holding_ids: verdict.holding_ids } : {}),
+          ...(verdict.holding_risks ? { holding_risks: verdict.holding_risks } : {}),
           entry: {
             ...entry,
             slices_executed: verdict.executed_slices,
@@ -811,12 +815,7 @@ export class CallPipeline {
     now: Date,
   ): Promise<CallOutcome | CallAuditEntry> {
     const attempt = await this.attempt('budget', call, classified.entry, () =>
-      this.deps.budget.decide(ctx, call, {
-        risks_touched: classified.risks_touched,
-        ...(classified.holding_ids ? { holding_ids: classified.holding_ids } : {}),
-        ...(classified.covered_once ? { covered_once: classified.covered_once } : {}),
-        now,
-      }),
+      this.deps.budget.decide(ctx, call, budgetInputOf(classified, now)),
     );
     if (!attempt.ok) return attempt.outcome;
     const budget = attempt.value;

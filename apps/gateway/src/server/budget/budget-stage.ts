@@ -62,6 +62,7 @@ export function createBudgetStage(deps: BudgetStageDeps): BudgetStage {
         args: call.args,
         risks_touched: input.risks_touched,
         ...(input.holding_ids ? { holding_ids: input.holding_ids } : {}),
+        ...(input.holding_risks ? { holding_risks: input.holding_risks } : {}),
         ...(input.covered_once ? { covered_once: input.covered_once } : {}),
         agent_label: call.agent_label,
         token: tokenAttributionOf(ctx.token),
@@ -76,6 +77,7 @@ export function createBudgetStage(deps: BudgetStageDeps): BudgetStage {
         args: call.args,
         risks_touched: input.risks_touched,
         ...(input.holding_ids ? { holding_ids: input.holding_ids } : {}),
+        ...(input.holding_risks ? { holding_risks: input.holding_risks } : {}),
         ...(input.covered_once ? { covered_once: input.covered_once } : {}),
         agent_label: call.agent_label,
         // Who called, from the authenticated context: the event is attributed to

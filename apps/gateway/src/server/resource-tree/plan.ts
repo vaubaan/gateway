@@ -169,8 +169,15 @@ export function planResourceTree(
     if (!services.has(account.service)) waiting.add(account.service);
     if (plan.fold !== null || plan.rights.length > 0 || plan.picks.length > 0) accounts.push(plan);
   }
+  // A store not moved to labels yet (an account with no label) has nothing to carry to: its
+  // service's rules wait for the first start after the move, never recorded as run before it.
+  const labelled = new Set(snapshot.labels.map((l) => l.accountId));
+  const notMoved = new Set(
+    snapshot.accounts.filter((a) => !labelled.has(a.id)).map((a) => a.service),
+  );
   const ran: { service: string; riskId: RiskId }[] = [];
   for (const [service, tree] of services) {
+    if (notMoved.has(service)) continue;
     for (const riskId of ruleIds(service, tree)) {
       if (!snapshot.ran.has(`${service}|${riskId}`)) ran.push({ service, riskId });
     }

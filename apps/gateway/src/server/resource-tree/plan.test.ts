@@ -218,4 +218,18 @@ describe('step 4: rights follow their permission to its level', () => {
     expect(plan.waiting).toEqual(['github']);
     expect(plan.ran).toEqual([]);
   });
+
+  it('records no rule of a service while one of its accounts has no label yet (the move not run)', () => {
+    const before = planResourceTree(snapshot({ labels: [] }), trees);
+    expect(before.accounts).toEqual([]);
+    expect(before.ran).toEqual([]);
+    const after = planResourceTree(
+      snapshot({
+        labels: noOpen,
+        rights: [{ labelId: 'root', riskId: 'github.read-code', ...R() }],
+      }),
+      trees,
+    );
+    expect(after.ran.map((r) => r.riskId)).toContain('github.pr-merge');
+  });
 });

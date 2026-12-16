@@ -106,6 +106,10 @@ runs, in this order, after the schema migrations and the move above when it runs
    - GitHub's branch protection, now on the branch label: root's right is copied to every branch
      label holding a right to write on branches.
      An account whose plugin is not loaded at this start waits for a start that loads it.
+     Trap: a service with an account holding no label yet (the move not run: the command is run
+     by hand after the start) records none of its rules, so they run at the first start after
+     the move; restart the gateway once the command has run, or its old rights miss their new
+     level (a clone refused for `github.read-repository`) until the next start.
 
 Steps 3 and 4 match nothing once done: a second start changes nothing. Each writes one audit
 entry per account (`account-sorting-changed`, by the start) and a report, in the start log and in

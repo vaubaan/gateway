@@ -60,13 +60,12 @@ describe('the catalog declares its levels', () => {
     ]);
   });
 
-  test('carries_rights_of names another risk of the catalog, at another level', () => {
+  test('carries_rights_of names another risk of the catalog, at its level or another', () => {
     const risks = acmePlugin.catalog.risks.map((r) =>
       r.id === 'acme.thing-write' ? { ...r, carries_rights_of: 'acme.read-things' } : r,
     );
-    expect(levelIssues(catalogWith({ risks }))).toEqual([
-      "risks[1].carries_rights_of 'acme.read-things' sits at the same level ('space'): a split at one level carries nothing",
-    ]);
+    // A group split at one level (Vercel's "Look up" out of "Browse the team").
+    expect(levelIssues(catalogWith({ risks }))).toEqual([]);
     const [read, write] = acmePlugin.catalog.macro_actions!;
     const split = catalogWith({ risks, macro_actions: [{ ...read!, level: ROOT_LEVEL }, write!] });
     expect(levelIssues(split)).toEqual([]);

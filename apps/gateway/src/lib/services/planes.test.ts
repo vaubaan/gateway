@@ -59,7 +59,7 @@ describe('the planes of the shipped plugins', () => {
 
   it('files every Supabase risk under a plane, and the two catch-alls under "other"', () => {
     const planes = riskPlanesOf(supabase.plugin.dataModel, supabase.plugin.catalog);
-    expect(planes?.planes).toEqual(['db', 'storage', 'auth', 'functions', OTHER_PLANE]);
+    expect(planes?.planes).toEqual(['account', 'db', 'storage', 'auth', 'functions', OTHER_PLANE]);
     expect(planes?.by_risk['supabase.migration-write']).toEqual(['db']);
     expect(planes?.by_risk['supabase.storage.bulk-object-write']).toEqual(['storage']);
     expect(planes?.by_risk['supabase.auth.generate-link']).toEqual(['auth']);

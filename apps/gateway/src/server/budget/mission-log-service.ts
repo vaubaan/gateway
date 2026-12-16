@@ -72,6 +72,7 @@ import {
   livePolicy,
   setsOf,
   linesOf,
+  risksOfSet,
   startsOf,
   periodsOfSet,
   countersOfSet,
@@ -96,6 +97,11 @@ export interface RecordCallInput {
    * refused.
    */
   readonly holding_ids?: readonly string[];
+  /**
+   * The touched risks the risk stage judged in each of those holdings: each is gated and
+   * charged on its own (risk model §4.7). Absent: every touched risk in each.
+   */
+  readonly holding_risks?: Readonly<Record<string, readonly RiskId[]>>;
   /** Free-form attribution; recorded on the event, no effect on the decision. */
   readonly agent_label?: string | null;
   /**
@@ -210,7 +216,7 @@ export class MissionLogService {
     const result = await this.deps.missionLogs.decideAndDecrement(
       {
         missionId: mission.id,
-        lines: linesOf(sets, risks),
+        lines: linesOf(input, sets, risks),
         periodStart: period.start,
         periodStarts: startsOf(periods),
       },
@@ -220,7 +226,7 @@ export class MissionLogService {
         if (once === null) return { allow: false, event: null, gone: true };
         const live: BudgetMission = {
           ...mission,
-          policy: livePolicy(mission.policy, ctx.limits, linesOf(sets, risks)),
+          policy: livePolicy(mission.policy, ctx.limits, linesOf(input, sets, risks)),
         };
         const decision = this.decideSets(
           ctx,
@@ -302,22 +308,23 @@ export class MissionLogService {
       (entry) =>
         entry.gate === 'approval' &&
         sets.includes(entry.holding_id ?? '') &&
-        risks.includes(entry.risk_id),
+        risksOfSet(input, entry.holding_id ?? '', risks).includes(entry.risk_id),
     );
     const needed = distinctRisks(gated.map((entry) => entry.risk_id));
     const approvals = this.lookupApprovals(ctx, input, needed, fingerprint);
     return combineSetDecisions(
       sets.map((holdingId) => {
+        const own = risksOfSet(input, holdingId, risks);
         const policy = live.policy.filter((entry) => entry.holding_id === holdingId);
         return {
           holding_id: holdingId,
           outcome: decide({
             policy,
-            risks_touched: risks,
-            counters: countersOfSet(ctx.counters, holdingId, risks),
-            rate_windows: this.probeWindows(live.id, holdingId, policy, risks, input.now),
+            risks_touched: own,
+            counters: countersOfSet(ctx.counters, holdingId, own),
+            rate_windows: this.probeWindows(live.id, holdingId, policy, own, input.now),
             period,
-            periods: periodsOfSet(periods, holdingId, risks),
+            periods: periodsOfSet(periods, holdingId, own),
             fingerprint,
             approvals,
           }),
@@ -345,27 +352,28 @@ export class MissionLogService {
     const result = await this.deps.missionLogs.decideAndDecrement(
       {
         missionId: mission.id,
-        lines: linesOf(sets, risks),
+        lines: linesOf(input, sets, risks),
         periodStart: period.start,
         periodStarts: startsOf(periods),
       },
       (ctx): TransactionOutcome | PreflightPass => {
         const live: BudgetMission = {
           ...mission,
-          policy: livePolicy(mission.policy, ctx.limits, linesOf(sets, risks)),
+          policy: livePolicy(mission.policy, ctx.limits, linesOf(input, sets, risks)),
         };
         const decision = combineSetDecisions(
           sets.map((holdingId) => {
+            const own = risksOfSet(input, holdingId, risks);
             const policy = live.policy.filter((entry) => entry.holding_id === holdingId);
             return {
               holding_id: holdingId,
               outcome: decide({
                 policy,
-                risks_touched: risks,
-                counters: countersOfSet(ctx.counters, holdingId, risks),
-                rate_windows: this.probeWindows(live.id, holdingId, policy, risks, now),
+                risks_touched: own,
+                counters: countersOfSet(ctx.counters, holdingId, own),
+                rate_windows: this.probeWindows(live.id, holdingId, policy, own, now),
                 period,
-                periods: periodsOfSet(periods, holdingId, risks),
+                periods: periodsOfSet(periods, holdingId, own),
                 fingerprint,
                 // Approvals are not this question: only the limits are, which `decide`
                 // checks before the gates.

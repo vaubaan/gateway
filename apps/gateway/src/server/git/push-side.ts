@@ -3,7 +3,7 @@
  * D4): the refs before a push, and the push itself (`push.ts`).
  *
  * Both ask first whether the mission may push at all — whether its policy
- * holds the plugin's `pushRisk` — so that a mission that cannot push gets
+ * holds one of the plugin's `pushRisk` — so that a mission that cannot push gets
  * neither the receive-pack advertisement nor a write credential minted for it.
  */
 import type { CallPipeline } from '@vaubaan/gateway-core';
@@ -63,9 +63,13 @@ export class PushSide {
    * reads it before any write credential exists, or `null`.
    */
   private async mayNotPush(scope: Scope): Promise<string | null> {
-    const risk = scope.registered.plugin.gitRemote!.pushRisk;
-    if (scope.ctx.policy.some((entry) => entry.risk_id === risk)) return null;
-    const reason = `permission ${risk} is not in this mission: it cannot push to this repository`;
+    const declared = scope.registered.plugin.gitRemote!.pushRisk;
+    const risks: readonly string[] = typeof declared === 'string' ? [declared] : declared;
+    if (scope.ctx.policy.some((entry) => risks.includes(entry.risk_id))) return null;
+    const reason =
+      risks.length === 1
+        ? `permission ${risks[0]} is not in this mission: it cannot push to this repository`
+        : `none of the permissions ${risks.join(', ')} is in this mission: it cannot push to this repository`;
     const outcome = await this.deps.pipeline.reject(
       scope.ctx,
       pushCall(scope, { repository: scope.repository }),

@@ -35,10 +35,14 @@ export function missingLinesOf(verdict: Denied): MissingLine[] {
 
 /** What the audit entry learns of the sets a verdict judged the call against. */
 export function judgedFields(
-  verdict: Pick<Extract<CallVerdict, { kind: 'allow' }>, 'holding_ids' | 'accepted_risks'>,
-): Partial<Pick<CallAuditEntry, 'holding_ids' | 'accepted_risks_snapshot'>> {
+  verdict: Pick<
+    Extract<CallVerdict, { kind: 'allow' }>,
+    'holding_ids' | 'accepted_risks' | 'holding_risks'
+  >,
+): Partial<Pick<CallAuditEntry, 'holding_ids' | 'accepted_risks_snapshot' | 'holding_risks'>> {
   return {
     ...(verdict.holding_ids ? { holding_ids: verdict.holding_ids } : {}),
+    ...(verdict.holding_risks ? { holding_risks: verdict.holding_risks } : {}),
     ...(verdict.accepted_risks ? { accepted_risks_snapshot: verdict.accepted_risks } : {}),
   };
 }
@@ -60,13 +64,25 @@ export function coveredOnceCall(
 ): {
   readonly risks_touched: readonly RiskId[];
   readonly holding_ids?: readonly string[];
+  readonly holding_risks?: Readonly<Record<string, readonly RiskId[]>>;
   readonly covered_once: readonly RiskId[];
   readonly entry: CallAuditEntry;
 } {
   const covered = new Set(missing);
+  const holdingRisks = verdict.holding_risks;
   return {
     risks_touched: verdict.risks_touched.filter((risk) => !covered.has(risk)),
     ...(verdict.holding_ids ? { holding_ids: verdict.holding_ids } : {}),
+    ...(holdingRisks
+      ? {
+          holding_risks: Object.fromEntries(
+            Object.entries(holdingRisks).map(([id, risks]) => [
+              id,
+              risks.filter((risk) => !covered.has(risk)),
+            ]),
+          ),
+        }
+      : {}),
     covered_once: missing,
     entry: {
       ...entry,

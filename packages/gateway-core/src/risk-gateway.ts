@@ -60,6 +60,9 @@ interface HoldingsJudged {
   /** The risks every candidate set accepts: what the call was judged against, for the
    *  audit's accepted snapshot. Absent: the mission's whole accepted list. */
   accepted_risks?: readonly RiskId[];
+  /** The risks each holding was judged on, by holding id, which the budget gates and
+   *  charges in it (risk model §4.7). Absent: every risk in every holding. */
+  holding_risks?: Readonly<Record<string, readonly RiskId[]>>;
 }
 
 export type CallVerdict =
@@ -199,7 +202,12 @@ export type PathLabelOf = (slice: Slice) => string | typeof NO_SINGLE_ENV | null
 
 /** Where the slices of a call go: their holdings, or the first slice no holding covers. */
 export type HoldingCandidates<S> =
-  | { readonly kind: 'placed'; readonly holdings: S[] }
+  | {
+      readonly kind: 'placed';
+      readonly holdings: S[];
+      /** The holdings each slice is placed in, in slice order (a subset of `holdings`). */
+      readonly bySlice: S[][];
+    }
   | { readonly kind: 'uncovered'; readonly label: string | null }
   /** A slice names no resource, on an account sorted by labels whose root the mission does not pick. */
   | { readonly kind: 'root-not-picked' }
@@ -247,6 +255,11 @@ export function candidateHoldings<
   const allRefs = new Set(holdings.flatMap((h) => h.refs));
   const holdsPathLabels = holdings.some((h) => h.path_label !== null);
   const chosen = new Set<S>();
+  const bySlice: S[][] = [];
+  const place = (found: readonly S[]): void => {
+    for (const h of found) chosen.add(h);
+    bySlice.push(holdings.filter((h) => found.includes(h)));
+  };
   for (const slice of slices) {
     const named = namedRefs(slice, allRefs, paths);
     const later = laterItems(slice, allRefs, paths);
@@ -255,7 +268,7 @@ export function candidateHoldings<
       (h) => covers(h, named, onPath) || later.some((item) => h.reaches_later?.(item) === true),
     );
     if (covering.length > 0) {
-      for (const h of covering) chosen.add(h);
+      place(covering);
       continue;
     }
     const pathNamesLabel = onPath !== undefined && onPath !== null;
@@ -266,20 +279,20 @@ export function candidateHoldings<
       // One resource on the account: naming none names it, and root is never asked.
       const onIt = holdings.filter((h) => h.refs.includes(singleRef));
       if (onIt.length === 0) return { kind: 'single-not-held' };
-      for (const h of onIt) chosen.add(h);
+      place(onIt);
       continue;
     }
     if (sortedByLabels) {
       const root = holdings.filter((h) => h.root === true);
       if (root.length === 0) return { kind: 'root-not-picked' };
-      for (const h of root) chosen.add(h);
+      place(root);
       continue;
     }
     // It names no item a holding reaches (an item outside the mission was refused by the
-    // resource stage): it cannot be placed, and goes to every holding.
-    return { kind: 'placed', holdings: [...holdings] };
+    // resource stage): it cannot be placed, and the whole call goes to every holding.
+    return { kind: 'placed', holdings: [...holdings], bySlice: slices.map(() => [...holdings]) };
   }
-  return { kind: 'placed', holdings: holdings.filter((h) => chosen.has(h)) };
+  return { kind: 'placed', holdings: holdings.filter((h) => chosen.has(h)), bySlice };
 }
 
 function covers(
@@ -336,10 +349,14 @@ function pathLabelReader(adapter: Classifier): PathLabelOf | undefined {
 
 /**
  * Pure, like `evaluateCallForMission`, for an account of the mission holding labels or
- * named items (risk model §4.7): the call is classified once, its candidate holdings
- * found from the slices at call time (`candidateHoldings`), and the risk step
- * (`evaluateCall`, unchanged) runs once per candidate against its accepted risks. Every
- * touched risk must be accepted in every candidate; the missing ones are the union.
+ * named items (risk model §4.7): the call is classified once, each slice placed in the
+ * holdings that cover it at call time (`candidateHoldings`), and the risk step
+ * (`evaluateCall`, unchanged) runs once per candidate on the slices placed in it, against
+ * its accepted risks: each level decides what happens at its level (a pull request's
+ * `pull_request.W` on root, its branches on their labels). A slice placed in several
+ * holdings is judged in each; a slice that cannot be placed sends the whole call to every
+ * holding. The missing ones are the union; `holding_risks` says which risks each holding
+ * is charged and gated on.
  * Service label resolution reads the resources of the whole account: the holding chooses
  * only the policy. When the account has several holdings, a refusal's hint names the
  * ones it was judged against.
@@ -418,26 +435,41 @@ export function evaluateCallForHoldings(input: {
   const decisions = candidates.map((set) => ({
     set,
     decision: evaluateCall({
-      executed_slices: slices,
+      executed_slices: slices.filter((_, i) => placement.bySlice[i]!.includes(set)),
       accepted_risks: new Set(set.accepted_risks),
       catalog,
       envResolver,
     }),
   }));
   const holding_ids = candidates.map((set) => set.id);
-  const accepted_risks = intersection(candidates.map((set) => set.accepted_risks));
+  const touchedIn = (decision: (typeof decisions)[number]['decision']): readonly RiskId[] =>
+    decision.outcome === 'allowed'
+      ? decision.risks_touched
+      : [...decision.covered_risks, ...decision.missing_risks];
+  const accepted_risks = acceptedAcross(
+    decisions.map(({ set, decision }) => ({
+      accepted: set.accepted_risks,
+      touched: touchedIn(decision),
+    })),
+  );
 
   const refused = decisions.flatMap(({ set, decision }) =>
     decision.outcome === 'denied' ? [{ set, decision }] : [],
   );
-  const [first] = decisions;
-  if (refused.length === 0 && first && first.decision.outcome === 'allowed') {
+  const holding_risks: Record<string, readonly RiskId[]> = {};
+  for (const { set, decision } of decisions) holding_risks[set.id] = touchedIn(decision);
+  if (refused.length === 0 && decisions.length > 0) {
+    const risks_touched: RiskId[] = [];
+    for (const { decision } of decisions) {
+      for (const r of touchedIn(decision)) if (!risks_touched.includes(r)) risks_touched.push(r);
+    }
     return {
       kind: 'allow',
-      risks_touched: first.decision.risks_touched,
+      risks_touched,
       executed_slices: slices,
       holding_ids,
       accepted_risks,
+      holding_risks,
     };
   }
   const [firstRefusal] = refused;
@@ -461,11 +493,7 @@ export function evaluateCallForHoldings(input: {
     for (const r of decision.missing_risks) if (!missing.includes(r)) missing.push(r);
   }
   for (const { decision } of decisions) {
-    const all =
-      decision.outcome === 'allowed'
-        ? decision.risks_touched
-        : [...decision.covered_risks, ...decision.missing_risks];
-    for (const r of all) if (!touched.includes(r)) touched.push(r);
+    for (const r of touchedIn(decision)) if (!touched.includes(r)) touched.push(r);
   }
   const several = holdings.length > 1;
   const hintOf = (decision: (typeof refused)[number]['decision']): string =>
@@ -474,9 +502,9 @@ export function evaluateCallForHoldings(input: {
     ? firstRefusal.decision.hint
     : candidates.length === 1
       ? `In ${holdingsLabel(candidates)} of this account, ${hintOf(firstRefusal.decision)}`
-      : `This call cannot be placed in one holding of this account, so it is judged against ${holdingsLabel(
+      : `This call reaches ${holdingsLabel(
           candidates,
-        )}: every risk it touches must be accepted in each. ${refused
+        )} of this account: each must accept what the call does there. ${refused
           .map(({ set, decision }) => `In ${holdingsLabel([set])}: ${hintOf(decision)}`)
           .join(' ')}`;
   return {
@@ -488,6 +516,7 @@ export function evaluateCallForHoldings(input: {
     hint,
     holding_ids,
     accepted_risks,
+    holding_risks,
     ...(several
       ? {
           missing_by_set: refused.map(({ set, decision }) => ({
@@ -500,9 +529,17 @@ export function evaluateCallForHoldings(input: {
 }
 
 /** The risks every list holds, in the order of the first. */
-function intersection(lists: readonly (readonly RiskId[])[]): RiskId[] {
-  const [first, ...rest] = lists;
-  if (!first) return [];
-  const others = rest.map((list) => new Set(list));
-  return [...new Set(first)].filter((r) => others.every((other) => other.has(r)));
+/**
+ * The risks the call was judged as accepting, for the audit's snapshot: a risk some holding
+ * was judged on is accepted when every holding judged on it accepts it; a risk none was
+ * judged on, when every holding accepts it.
+ */
+function acceptedAcross(
+  judged: readonly { accepted: readonly RiskId[]; touched: readonly RiskId[] }[],
+): RiskId[] {
+  const all = [...new Set(judged.flatMap((j) => j.accepted))];
+  return all.filter((r) => {
+    const on = judged.filter((j) => j.touched.includes(r));
+    return (on.length > 0 ? on : judged).every((j) => j.accepted.includes(r));
+  });
 }

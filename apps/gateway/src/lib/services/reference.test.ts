@@ -65,7 +65,7 @@ describe('the cards of the shipped plugins', () => {
   it('says, on a card, the planes of the model', () => {
     const cards = serviceCards(registry);
     expect(cards.find((card) => card.id === 'supabase')).toMatchObject({
-      plane_slugs: ['db', 'storage', 'auth', 'functions'],
+      plane_slugs: ['account', 'db', 'storage', 'auth', 'functions'],
     });
     expect(cards.find((card) => card.id === 'github')).toMatchObject({ plane_slugs: ['repo'] });
   });

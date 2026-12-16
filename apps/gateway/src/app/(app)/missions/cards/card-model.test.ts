@@ -164,13 +164,13 @@ describe('the use of each label on the mission page', () => {
           },
         ],
       },
-      { name: '*account', rights: [] },
+      { name: '*root', rights: [] },
     ]);
     expect(use.prod?.map((u) => [u.riskId, u.used, u.quota, u.gate])).toEqual([
       ['acme.read', 40, 100, 'auto'],
       ['acme[prod].write', 5, 5, 'approval'],
     ]);
-    expect(use['*account']).toEqual([]);
+    expect(use['*root']).toEqual([]);
     expect(gaugeOf(use.prod ?? [])?.riskId).toBe('acme[prod].write');
   });
 

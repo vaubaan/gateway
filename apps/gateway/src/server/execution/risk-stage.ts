@@ -9,9 +9,9 @@
  * are the mission's on that account, every holding together, so a label-qualified
  * risk the mission accepted (`stripe[live].refund-create`) matches through the
  * service label discovery gave the resource the call touches (`envResolverFor`,
- * gateway-core's default). The holdings choose only the policy: the call goes to
- * the holdings that reach what each slice names, matched now, and a call that cannot
- * be placed in one must be accepted in every candidate (`evaluateCallForHoldings`).
+ * gateway-core's default). The holdings choose only the policy: each slice goes to
+ * the holdings that reach what it names, matched now, and is judged in each of them
+ * (`evaluateCallForHoldings`).
  */
 import {
   evaluateCallForHoldings,

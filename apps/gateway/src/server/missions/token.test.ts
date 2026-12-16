@@ -67,14 +67,14 @@ describe('mission token', () => {
 describe('parseMissionDraft', () => {
   const valid = {
     name: 'm',
-    accounts: [{ service: 'github', labels: ['dev', '*account'] }],
+    accounts: [{ service: 'github', labels: ['dev', '*root'] }],
     expires_at: null,
   };
 
   it('accepts a well-formed draft: accounts and the labels picked on each', () => {
     const parsed = parseMissionDraft(valid);
     expect(parsed.ok).toBe(true);
-    expect(parsed.ok && parsed.draft.accounts[0]?.labels).toEqual(['dev', '*account']);
+    expect(parsed.ok && parsed.draft.accounts[0]?.labels).toEqual(['dev', '*root']);
     // No list of labels: every label of the account (the preview decides).
     const every = parseMissionDraft({ ...valid, accounts: [{ account_id: 'acc-1' }] });
     expect(every.ok && every.draft.accounts[0]).toEqual({ account_id: 'acc-1' });

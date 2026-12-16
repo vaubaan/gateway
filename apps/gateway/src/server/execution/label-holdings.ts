@@ -7,9 +7,10 @@
  * holdings, and that label's rights are its policy lines, so the existing machinery judges
  * a call as the model says:
  *
- *   - a call reaching resources of several labels is judged against each of them: every
- *     touched risk must be granted by each, any one gate asking first asks, and each
- *     label's counter is charged (`evaluateCallForHoldings`, the budget's per-set decision);
+ *   - a call reaching resources of several labels is judged against each of them on what
+ *     it does there (its slices placed in that label, a root slice in root): each label
+ *     must grant those risks, any one gate asking first asks, and each label's counter is
+ *     charged for its own (`evaluateCallForHoldings`, the budget's per-set decision);
  *   - a slice naming no resource (a creation, a list across labels, a repository-wide
  *     GitHub tool) goes to the built-in label root (`root`), the account itself;
  *   - an item the account does not know yet (a branch made since the last discovery) is

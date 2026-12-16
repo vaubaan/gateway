@@ -202,8 +202,13 @@ function gitRemoteIssues(plugin: ServicePlugin): string[] {
     if (typeof remote[fn] !== 'function') issues.push(`gitRemote.${fn}: expected a function`);
   }
   const risks = new Set((plugin.catalog?.risks ?? []).map((r) => r.id));
-  if (typeof remote.pushRisk !== 'string' || !risks.has(remote.pushRisk)) {
-    issues.push(`gitRemote.pushRisk '${String(remote.pushRisk)}' is not a risk of the catalog`);
+  const pushRisks: readonly unknown[] = Array.isArray(remote.pushRisk)
+    ? remote.pushRisk
+    : [remote.pushRisk];
+  for (const risk of pushRisks.length > 0 ? pushRisks : [undefined]) {
+    if (typeof risk !== 'string' || !risks.has(risk)) {
+      issues.push(`gitRemote.pushRisk '${String(risk)}' is not a risk of the catalog`);
+    }
   }
   const abilities: unknown = remote.abilities;
   if (abilities !== undefined) {

@@ -416,8 +416,13 @@ nothing else: no named item, no rights, no trust level.
   accounts (or of an account other than the one named), is refused `account-ambiguous` before any
   risk is evaluated: one call runs with one credential, and the gateway never picks one for the agent.
 - **The label of a call.** The label holding every item its slices name (the reading of §6, step
-  2); a call naming no item at a grant level is a root call. A call naming items of several labels is placed in each: every label
-  must accept its action, the strictest gate applies and each label's quota counts it. A call whose label
+  2); a call naming no item at a grant level is a root call. Each level decides what happens at its
+  level: each part of a call is judged by the labels that hold what that part names (a pull
+  request's own part by root, its head and base by their branch labels), and a part naming items
+  of several labels by each of them. Every label reached must accept what the call does there,
+  the strictest gate among them applies, and each label's quota counts the call for its own part.
+  A part that cannot be placed sends the whole call to every label the mission holds on the
+  account, each accepting all of it. A call whose label
   the mission did not pick, or "no label", is refused `resource-not-in-mission` before any risk is
   evaluated.
 - Service label resolution (§6) reads the resources of the whole account.

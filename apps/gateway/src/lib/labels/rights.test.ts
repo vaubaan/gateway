@@ -62,10 +62,10 @@ describe("a label's rights on the account page", () => {
   });
 
   it("one label's lines never touch another label's", () => {
-    const both = openedAt(openedAt([], VERCEL, 'web', 'careful'), VERCEL, '*account', 'careful');
+    const both = openedAt(openedAt([], VERCEL, 'web', 'careful'), VERCEL, '*root', 'careful');
     const changed = withRight(both, 'web', 'vercel[preview].deploy', { gate: 'auto', quota: 7 });
     expect(
-      changed.find((r) => r.label === '*account' && r.riskId === 'vercel[preview].deploy'),
+      changed.find((r) => r.label === '*root' && r.riskId === 'vercel[preview].deploy'),
     ).toMatchObject({ gate: 'approval' });
     expect(
       changed.find((r) => r.label === 'web' && r.riskId === 'vercel[preview].deploy'),
@@ -74,7 +74,7 @@ describe("a label's rights on the account page", () => {
     expect(removed.some((r) => r.label === 'web' && r.riskId === 'vercel[preview].deploy')).toBe(
       false,
     );
-    expect(rightsSummary(removed, '*account')).toEqual(rightsSummary(both, '*account'));
+    expect(rightsSummary(removed, '*root')).toEqual(rightsSummary(both, '*root'));
     expect(rightsSummary([], 'web')).toEqual({ free: 0, ask: 0 });
   });
 });

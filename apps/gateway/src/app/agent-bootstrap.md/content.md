@@ -235,9 +235,9 @@ Rules of a draft (the field names are the protocol's):
 - an account is named by `service` (when the human can use exactly one
   account of that service) or by `account_id`;
 - `labels` lists the labels of that account the mission picks, by name;
-  left out, the mission picks every label of the account. `*account` is the
-  built-in label for the account as a whole (creating a repository, listing
-  across labels);
+  left out, the mission picks every label of the account. `*root` is the
+  built-in label for the account itself, under the service's word (calls that
+  name no resource: creating a repository, listing across labels);
 - a draft never carries a permission, a limit, a gate or a trust level: those
   are the labels' rights. If no label allows what the task needs, say so to
   the human; its owners change the label, not the mission;

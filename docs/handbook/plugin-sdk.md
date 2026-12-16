@@ -148,10 +148,27 @@ contract**, even when it only adds exports.
 **5.0 breaks it again** (the resource tree, ADR [a-plugin-declares-its-resource-tree-from-root](../decisions/a-plugin-declares-its-resource-tree-from-root.md)):
 `paths.root` (the account itself, `{ word }` in the service's words) and `level` on every
 macro-action (`root` or one of `paths.grant`) are required, the fallback declares `levels`, a
-risk may declare `carries_rights_of`, and `noAccountDataTools` and the "open" label are gone.
+risk may declare `carries_rights_of` (any other risk, at its own level or another: a split
+group keeps today's missions whole that way), `gitRemote.pushRisk` may list several risks (the
+push passes when the mission holds any), and `noAccountDataTools` and the "open" label are gone.
 `assertLevelsMatchExamples(plugin)` proves the levels with the routing the host uses
 (`levelsOfSlice`, exported by the SDK and imported by the host); every plugin's suite runs it and
 the catalog's publish runs it on the archive.
+
+**Release day of a contract break (5.0's checklist).** The gateway's tests that install a
+catalog-signed plugin read `apps/gateway/tests/fixtures/sigstore/notion-v*.tgz`. A local build
+cannot replace it: the signature must name the catalog's release workflow. Until the release,
+those tests are skipped on `NOTION_FIXTURE_OUTGROWN`
+(`apps/gateway/tests/support/plugins/catalog-fixture.ts`). On release day, in this order:
+
+1. publish the SDK, then the plugins' SDK 5 builds to the catalog;
+2. download the catalog's `notion-v<new>.tgz` (the archive carries its signature) into
+   `tests/fixtures/sigstore/`, removing the old one (the cosign files there are another test's);
+3. set the version and sha256 in `catalog-fixture.ts`, and the version strings the five plugin
+   tests name;
+4. remove `NOTION_FIXTURE_OUTGROWN` and its `skipIf`s, and run those tests.
+
+alpha.38 and alpha.48 made the same swap.
 
 **The catalog builds with its own toolchain**, not with this commit: `toolchain.json` of
 `vaubaan/gateway-plugins` names the gateway commit whose `vaubaan-plugin` builds and packs every

@@ -78,6 +78,9 @@ export interface CallAuditEntry {
   /** The holdings of its account the call was judged against (risk model
    *  §4.7) and, when allowed, charged on. Absent or empty: the risk step did not run. */
   readonly holding_ids?: readonly string[];
+  /** The touched risks each of those holdings was judged and charged on, by holding id
+   *  (risk model §4.7). Absent: every touched risk in each. */
+  readonly holding_risks?: Readonly<Record<string, readonly RiskId[]>>;
   /** Free-form attribution label sent by the agent; no effect on
    *  authorization. */
   readonly agent_label: string | null;
