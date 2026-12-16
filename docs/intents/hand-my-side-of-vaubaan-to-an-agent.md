@@ -22,10 +22,10 @@ requires: request, mission, vaubaan-account
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-bis-management-surface-the-vaubaan-plugin
 acceptance:
 
-- A mission of my Vaubaan account can hold the permission to answer the requests of the missions I created, gated and limited like any other permission
-- The agent reads the open requests it may answer, with the call each one is about, and grants or refuses one with a tool; the answer takes effect as if I gave it, and the audit names me and the answering mission
-- It never answers a request of its own mission, nor of a mission it prepared or that prepared it: no agent approves itself, directly or through a chain
-- I take the permission back in one act; every request it answered stays in the history with the mission that answered it
+- A mission on my Vaubaan account can hold the right to answer the requests of the accounts I am a user of, limited and asking like any other right
+- The agent reads the open requests it may answer, with the call each one is about, and grants or refuses one with a tool; the answer counts as an answer of a user of the account, and the audit names the answering mission
+- It never answers a request raised by its own mission, nor by a mission it prepared or that prepared it: no agent approves itself, directly or through a chain
+- Any user of the account removes that right in one act; every request it answered stays in the history with the mission that answered it
 
 ### Let an agent that answers learn of a request without a page
 
@@ -34,14 +34,14 @@ requires: request, channel
 spec: ../spec/vaubaan-gateway-04-surfaces.md#42-bis-notifications
 acceptance:
 
-- The request id a generic address receives is enough for the answering agent to read the request and answer it with its tools, with no page to open
-- A request no agent may answer still reaches me as today, by every channel I set
+- The request id the bell sends to a generic address is enough for the answering agent to read the request and answer it with its tools, with no page to open
+- A request no agent may answer still rings every user of the account whose bell is on, by every channel they set
 
 ## Give an agent a place of its own
 
 ### Give an agent its own account on my instance
 
-status: proposed
+status: deprecated
 requires: mission
 spec: ../spec/vaubaan-gateway.md#3-vocabulary
 acceptance:
@@ -58,6 +58,6 @@ requires: channel, working-hours, vaubaan-account
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-bis-management-surface-the-vaubaan-plugin
 acceptance:
 
-- An agent holding a mission of my Vaubaan account adds a generic address of mine after the same test message, and receives its signing secret once, in the tool's answer
+- An agent holding a mission of my Vaubaan account adds a generic address of mine to my bell after the same test message, and receives its signing secret once, in the tool's answer
 - It sets my working hours the same way; each change is audited as mine, with the mission named
 - Neither can be done for another person

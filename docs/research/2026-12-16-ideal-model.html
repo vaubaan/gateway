@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vaubaan — the ideal model</title>
+<meta name="claude:search" content="An illustrated page describing the ideal, simplified model of the Vaubaan gateway and its plugins: ten words, an object diagram, one agent call told in swimlanes, a single decision formula with ten invariants, one way to ask for more, a worked GitHub example, a bridge from today's vocabulary, and four assumptions to confirm. Reads like a short architecture brief.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--paper:light-dark(#ffffff,#0b2f3d);--ink:light-dark(#06222e,#dff1f7);--soft:light-dark(#3d5964,#a9c6d0);--line:light-dark(#9ec3cf,#25506066);--hot:#ff2e7e;--hotsoft:light-dark(#ffe0ec,#4a1430);--deep:light-dark(#06222e,#dff1f7);--onDeep:light-dark(#dff1f7,#06222e);--ok:light-dark(#0b6e5a,#7fe0c8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:500;line-height:1.05;margin:0 0 .5em}
+h1{font-size:clamp(34px,5.4vw,52px);font-weight:700}
+h2{font-size:clamp(28px,3.6vw,40px)}
+h3{font-size:20px;line-height:1.2}
+p{margin:0 0 .9em;max-width:70ch}
+a{color:inherit}
+code,.src{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;overflow-wrap:anywhere}
+.src{color:var(--soft);white-space:normal}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.paper{background:var(--paper)}
+.deep{background:var(--deep);color:var(--onDeep)}
+.deep .src{color:inherit;opacity:.75}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);background:var(--paper);border-bottom:1px solid var(--line)}
+nav.scroll a{flex:none;text-decoration:none;padding:8px 12px;border-radius:999px;font-size:14px}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--bg)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,4vw,56px);align-items:center}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+.lead{font-size:18px;max-width:52ch}
+.kpis{display:flex;flex-wrap:wrap;gap:28px;margin-top:18px}
+.kpi b{display:block;font-family:"Space Grotesk",sans-serif;font-size:40px;font-weight:700;line-height:1}
+.kpi span{font-size:14px;color:var(--soft)}
+.kpi.hot b{color:var(--hot)}
+svg{max-width:100%;height:auto;display:block}
+figure{margin:0}
+figcaption{font-size:14px;color:var(--soft);margin-top:10px;max-width:80ch}
+.deep figcaption{color:inherit;opacity:.8}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px)}
+@media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--bg);border-radius:14px;padding:18px 20px}
+.paper .panel{background:var(--bg)}
+.steps{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.steps li{display:grid;grid-template-columns:38px minmax(0,1fr);gap:12px;align-items:start}
+.steps i{font-style:normal;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--deep);color:var(--onDeep);font-weight:600;font-size:14px}
+.steps li.stop i{background:var(--hot);color:#fff}
+.exits{display:grid;gap:8px}
+.exit{display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr);gap:8px;align-items:center}
+.exit .r{background:var(--hotsoft);border-radius:10px;padding:8px 12px}
+.exit .q{background:var(--bg);border-radius:10px;padding:8px 12px}
+.exit em{font-style:normal;text-align:center;color:var(--hot);font-weight:700}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;font-size:14px}
+.inv{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px}
+.inv li{background:var(--bg);border-radius:12px;padding:12px 14px}
+.inv b{display:block;margin-bottom:2px}
+.lat{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 14px}
+.lat span{padding:6px 12px;border-radius:999px;background:var(--bg)}
+.lat em{font-style:normal;color:var(--soft)}
+.tl td.a{background:light-dark(#d7f3ea,#0f3b33)}.tl td.p{background:light-dark(#fff1c9,#3d3410)}.tl td.n{background:var(--hotsoft)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+button.chip{font:inherit;font-size:15px;min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer}
+button.chip[aria-pressed=true]{background:var(--deep);color:var(--onDeep);border-color:var(--deep)}
+button.chip:focus-visible,.node:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.cards{display:grid;gap:12px}
+.card{background:var(--paper);border-radius:14px;padding:16px 18px;border:1px solid var(--line)}
+.card h3{margin-bottom:6px}
+.tag{display:inline-block;font-size:13px;padding:2px 10px;border-radius:999px;margin-right:6px;background:var(--bg)}
+.tag.brk{background:var(--hot);color:#fff}
+.sides{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:10px 0}
+@media(max-width:700px){.sides{grid-template-columns:minmax(0,1fr)}}
+.side{background:var(--bg);border-radius:10px;padding:10px 12px;font-size:15px}
+.opts{margin:8px 0 0;padding-left:20px}
+.opts li{margin-bottom:4px}
+.mm{display:grid;grid-template-columns:minmax(0,8fr) minmax(0,4fr);gap:20px;align-items:start}
+@media(max-width:960px){.mm{grid-template-columns:minmax(0,1fr)}}
+.node{cursor:pointer}
+.node rect{fill:var(--paper);stroke:var(--ink);stroke-width:1.2}
+.node.ring rect{fill:var(--deep)}
+.node.ring text{fill:var(--onDeep)}
+.node.on rect{fill:var(--hot);stroke:var(--hot)}
+.node.on text{fill:#fff}
+.node text{fill:var(--ink);font:500 14px Inter,sans-serif}
+.edge{stroke:var(--soft);stroke-width:1.2;fill:none}
+.verb{fill:var(--soft);font:12px Inter,sans-serif}
+#info h3{margin-top:0}
+#info ul{padding-left:18px;margin:6px 0 0}
+#info li{margin-bottom:6px;font-size:15px}
+.bars{display:grid;gap:8px}
+.bar{display:grid;grid-template-columns:minmax(0,170px) minmax(0,1fr) 32px;gap:10px;align-items:center;font-size:15px}
+.bar div{height:22px;background:var(--bg);border-radius:6px;overflow:hidden}
+.bar div i{display:block;height:100%;background:var(--deep)}
+.bar.core div i{background:var(--hot)}
+details{background:var(--paper);border-radius:12px;padding:10px 14px;border:1px solid var(--line);margin-bottom:8px}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+details li{font-size:15px;margin-bottom:4px}
+.scroll{overflow-x:auto}
+.note{font-size:14px;color:var(--soft)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.node rect{transition:fill .15s}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<style>
+.wide{overflow-x:auto}
+.wide svg{min-width:640px}
+.words{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px}
+.words li{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.words b{font-family:"Space Grotesk",sans-serif;font-size:22px;display:block}
+.words .attr{font-size:14px;color:var(--soft);margin-top:6px}
+.words .ex{font-size:14px;margin-top:6px;border-top:1px dashed var(--line);padding-top:6px}
+.formula{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:clamp(13px,1.6vw,16px);line-height:1.8;background:var(--deep);color:var(--onDeep);border-radius:14px;padding:18px 22px;overflow-x:auto;white-space:pre}
+.fns{display:grid;gap:8px}
+.fns div{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:12px;background:var(--bg);border-radius:10px;padding:8px 12px}
+@media(max-width:700px){.fns div{grid-template-columns:minmax(0,1fr);gap:2px}}
+.fns code{font-size:14px}
+.inv li i{font-style:normal;color:var(--hot);font-weight:700;margin-right:6px}
+.ok{color:var(--ok);font-weight:600}.no{color:var(--hot);font-weight:600}
+.bells{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
+.bells span{display:inline-flex;align-items:center;gap:8px;background:var(--bg);border-radius:999px;padding:6px 14px}
+.bells svg{width:18px;height:18px}
+.brk{display:grid;gap:10px}
+.brk article{display:grid;grid-template-columns:36px minmax(0,1fr) minmax(0,1fr);gap:12px;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px 14px;align-items:start}
+.brk i{font-style:normal;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--hot);color:#fff;font-weight:700;font-size:14px}
+.brk .today{color:var(--soft)}
+@media(max-width:700px){.brk article{grid-template-columns:30px minmax(0,1fr)}.brk .target{grid-column:2}}
+.assume{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:14px}
+.assume article{background:var(--paper);color:var(--ink);border:3px solid var(--hot);border-radius:16px;padding:18px 20px}
+.assume h3{margin-bottom:8px}
+.assume .k{display:inline-block;background:var(--hot);color:#fff;border-radius:999px;padding:2px 12px;font-weight:700;font-size:14px;margin-bottom:10px}
+.assume dl{margin:0}.assume dt{font-weight:600;font-size:14px;margin-top:8px}.assume dd{margin:0;font-size:15px}
+.decided{background:var(--bg);border-radius:12px;padding:12px 16px;margin-top:14px}
+.trees{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px}
+.trees ul{list-style:none;margin:0;padding-left:0}
+.trees ul ul{padding-left:18px;margin-left:8px;border-left:2px solid var(--line)}
+.trees li{margin:8px 0}
+.trees b{font-family:"Space Grotesk",sans-serif;font-size:17px}
+.trees em{font-style:normal;font-size:12px;background:var(--deep);color:var(--onDeep);border-radius:999px;padding:1px 8px;margin-left:6px}
+.trees span{display:block;font-size:14px;color:var(--soft)}
+</style>
+</head>
+<body>
+
+<header class="band paper">
+<div class="wrap hero">
+<div>
+<h1>Ten words, one formula</h1>
+<p class="lead">The ideal Vaubaan: what the gateway and its plugins would be if we started again with nothing but what the model needs. No history, no exceptions, one word per thing.</p>
+<div class="kpis">
+<div class="kpi"><b>10</b><span>words</span></div>
+<div class="kpi"><b>1</b><span>decision formula</span></div>
+<div class="kpi"><b>10</b><span>invariants</span></div>
+<div class="kpi hot"><b>5</b><span>assumptions, all confirmed</span></div>
+</div>
+</div>
+<div class="panel">
+<h3>The story this page tells</h3>
+<ol class="steps">
+<li><i>1</i><div><b>Ada connects GitHub.</b> Two repositories, <code>shop</code> and <code>blog</code>: two accounts, each with its branches.</div></li>
+<li><i>2</i><div><b>Ada sorts.</b> A few rules put every repository and branch into a label; each label gets its rights.</div></li>
+<li><i>3</i><div><b>Ada builds a mission.</b> "Ship the shop" is three labels. She makes a token named <code>ci-runner</code>.</div></li>
+<li><i>4</i><div><b>The agent calls.</b> It merges a pull request into <code>main</code>.</div></li>
+<li class="stop"><i>5</i><div><b>Refused, with a request.</b> Writing to <code>main</code> asks first.</div></li>
+<li><i>6</i><div><b>Bob answers.</b> Bob is another user of <code>shop</code>. He approves; the same call passes.</div></li>
+</ol>
+</div>
+</div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#sentence">One sentence</a><a href="#words">Ten words</a><a href="#tree">The tree</a><a href="#picture">The picture</a><a href="#call">One call</a><a href="#algebra">The algebra</a><a href="#asking">Asking for more</a><a href="#github">GitHub, worked</a><a href="#today">From today</a><a href="#assumptions">Assumptions</a>
+</nav>
+
+<section id="sentence" class="band deep">
+<div class="wrap">
+<h2>The model in one sentence</h2>
+<p style="font-size:clamp(19px,2.3vw,26px);line-height:1.45;max-width:46ch">A <b>plugin</b> splits each call into <b>parts</b>, one resource and one action each (merging a pull request: write on the branch, read on the repository); the <b>users</b> of an <b>account</b> sort its <b>resources</b> into <b>labels</b> with <b>rules</b> and give each label its <b>rights</b>; a <b>mission</b> is a set of labels from mixed accounts, opened by a <b>token</b>; a call passes when every part lands in a label of the mission that allows its action, within its limit, approved when it asks. Anything else becomes a <b>request</b>.</p>
+<p>Everything below unfolds this sentence. If a later section needs a word the sentence does not have, the model is wrong.</p>
+</div>
+</section>
+
+<section id="words" class="band">
+<div class="wrap">
+<h2>Ten words</h2>
+<p>These are the only nouns of the model. Each one carries a few attributes, listed under it; nothing else exists.</p>
+<ul class="words">
+<li><b>User</b>A person. One level: no owner, creator, member or validator.<div class="attr">accounts they are a user of</div><div class="ex">Ada, Bob</div></li>
+<li><b>Plugin</b>Describes one service: its tree of resource types from root, its actions, how a call splits into parts. Knows nothing of users, labels or missions.<div class="attr">resource types · actions · parts(call)</div><div class="ex">GitHub: repository (root), branch</div></li>
+<li><b>Account</b>One service, connected with a key. The service only ever sees the key.<div class="attr">kind (the plugin's word) · name (from the key) · key · users · bells</div><div class="ex">GitHub repository <code>shop</code></div></li>
+<li><b>Resource</b>A node in the account's tree, of one resource type. The root type has one resource: the account itself.<div class="attr">resource type · fields the plugin reads</div><div class="ex">repository <code>shop</code>, branch <code>shop:main</code></div></li>
+<li><b>Label</b>A set of resources of one type. The labels of a type split its resources with no overlap. Every type has a built-in label, <b>Unsorted</b>, with no rights.<div class="attr">resource type · rights</div><div class="ex">Whole repository, Protected, Unsorted</div></li>
+<li><b>Rule</b>One line of an ordered list: the resources it matches go to one label. The first rule that matches wins.<div class="attr">resource type · condition on fields · label</div><div class="ex">branch name is <code>main</code> → Protected</div></li>
+<li><b>Right</b>What a label allows for one action: how many per period, and whether each call asks first.<div class="attr">action · limit per period · ask</div><div class="ex">Protected: write, 5 a day, ask</div></li>
+<li><b>Mission</b>A set of labels, from one or more accounts. It carries no rights; it only keeps its own counters.<div class="attr">labels · counters</div><div class="ex">Ship the shop = labels of shop and of blog</div></li>
+<li><b>Token</b>A name and a mission. Nothing else: who calls with it is not an identity.<div class="attr">name · mission · expiry (optional)</div><div class="ex"><code>ci-runner</code></div></li>
+<li><b>Request</b>Raised by one refusal, answered by any user of the account. Its sort follows from the refusal.<div class="attr">sort · call · answer</div><div class="ex">Approve this merge into main</div></li>
+</ul>
+<p class="note" style="margin-top:14px">Plain words used with their everyday meaning: call, action, key, limit, period, ask, counter, bell. And <b>part</b>: one (resource, action) pair of a call, as the plugin splits it. A call touching two things has two parts, and each is judged on its own. And <b>resource type</b>: a kind of resource in the plugin's tree (see <a href="#tree">The tree</a>).</p>
+</div>
+</section>
+
+<section id="tree" class="band paper">
+<div class="wrap">
+<h2>The tree: what a plugin declares</h2>
+<p>Before anything else, a plugin draws the shape of its service: a tree of <b>resource types</b>, starting from root, which is the account itself. Everything else hangs on this tree. Resources are its nodes; every action is pinned to one type; labels and rules work one type at a time.</p>
+<div class="trees">
+<div class="panel"><h3>GitHub</h3><ul><li><b>repository</b><em>root</em><span>read · change settings · create a branch</span><ul><li><b>branch</b><span>read · write · merge</span></li></ul></li></ul><span class="note" style="display:block;margin-top:10px">A key reaches one repository, so the repository is the root.</span></div>
+<div class="panel"><h3>Google Drive</h3><ul><li><b>drive</b><em>root</em><span>search · create a top folder</span><ul><li><b>folder</b><span>list · create a file</span><ul><li><b>file</b><span>read · write · share · delete</span></li></ul></li></ul></li></ul></div>
+<div class="panel"><h3>Cloudflare DNS</h3><ul><li><b>account</b><em>root</em><span>list zones</span><ul><li><b>zone</b><span>read settings · purge cache · create a record</span><ul><li><b>record</b><span>read · edit · delete</span></li></ul></li></ul></li></ul></div>
+</div>
+<div class="grid2" style="margin-top:22px">
+<div>
+<h3>What a plugin says about each type</h3>
+<ul class="steps">
+<li><i>1</i><div><b>Its name and its parent.</b> Folder under drive, file under folder.</div></li>
+<li><i>2</i><div><b>The fields rules can test.</b> Always the name; sometimes more: a repository's visibility, a branch's protection, a field of its parent.</div></li>
+<li><i>3</i><div><b>How to find its resources.</b> The plugin lists them with the account's key.</div></li>
+<li><i>4</i><div><b>Its actions.</b> Each action belongs to exactly one type.</div></li>
+</ul>
+</div>
+<div>
+<h3>Three rules of the tree</h3>
+<ul class="inv">
+<li><b>One root</b>Each account has one root resource: the account itself.</li>
+<li><b>One type, one parent</b>Every resource has one type and, except the root, one parent.</li>
+<li><b>Creation lives on the parent</b>Creating a branch is a repository action; creating a record is a zone action. The new thing does not exist yet, so it cannot be judged.</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+
+<section id="picture" class="band">
+<div class="wrap">
+<h2>The picture</h2>
+<p>Read it top to bottom: the plugin describes, the users sort and give, the mission picks, the token opens.</p>
+<figure>
+<div class="wide">
+<svg viewBox="0 0 760 500" role="img" aria-label="Object diagram: a plugin describes an account; users use accounts, many to many; an account has resources; rules sort resources into labels; a label carries rights; a mission is a set of labels; a token opens a mission; a mission raises requests that users answer.">
+<defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--soft)"/></marker></defs>
+<g stroke="var(--soft)" stroke-width="1.4" fill="none" marker-end="url(#a3)">
+<path d="M190 68 H296"/>
+<path d="M556 68 H454"/>
+<path d="M375 96 V176"/>
+<path d="M375 232 V306"/>
+<path d="M190 334 H296"/>
+<path d="M556 334 H454"/>
+<path d="M190 202 C250 210 290 260 320 304"/>
+<path d="M635 416 V362"/>
+<path d="M635 306 V232"/>
+<path d="M635 96 V176"/>
+</g>
+<g font-family="Inter" font-size="12" fill="var(--soft)">
+<text x="243" y="60" text-anchor="middle">describes</text>
+<text x="505" y="60" text-anchor="middle">uses (N to N)</text>
+<text x="383" y="140">has, as a tree</text>
+<text x="383" y="274">is in exactly one</text>
+<text x="243" y="326" text-anchor="middle">carries</text>
+<text x="505" y="326" text-anchor="middle">is a set of</text>
+<text x="215" y="250">sorts into</text>
+<text x="643" y="395">opens</text>
+<text x="643" y="274">raises on refusal</text>
+<text x="643" y="140">answers, rings</text>
+</g>
+<g font-family="Space Grotesk" font-size="18" font-weight="700" text-anchor="middle">
+<rect x="40" y="40" width="150" height="56" rx="14" fill="var(--deep)"/><text x="115" y="74" fill="var(--onDeep)">Plugin</text>
+<rect x="300" y="40" width="150" height="56" rx="14" fill="var(--paper)" stroke="var(--ink)" marker-end="url(#mi)"/><text x="375" y="74" fill="var(--ink)">Account</text>
+<rect x="560" y="40" width="150" height="56" rx="14" fill="var(--deep)"/><text x="635" y="74" fill="var(--onDeep)">User</text>
+<rect x="300" y="176" width="150" height="56" rx="14" fill="var(--paper)" stroke="var(--ink)" marker-end="url(#mi)"/><text x="375" y="210" fill="var(--ink)">Resource</text>
+<rect x="40" y="176" width="150" height="56" rx="14" fill="var(--paper)" stroke="var(--ink)" marker-end="url(#mi)"/><text x="115" y="210" fill="var(--ink)">Rule</text>
+<rect x="560" y="176" width="150" height="56" rx="14" fill="var(--paper)" stroke="var(--ink)" marker-end="url(#mi)"/><text x="635" y="210" fill="var(--ink)">Request</text>
+<rect x="300" y="306" width="150" height="56" rx="14" fill="var(--hot)"/><text x="375" y="340" fill="#fff">Label</text>
+<rect x="40" y="306" width="150" height="56" rx="14" fill="var(--paper)" stroke="var(--ink)" marker-end="url(#mi)"/><text x="115" y="340" fill="var(--ink)">Right</text>
+<rect x="560" y="306" width="150" height="56" rx="14" fill="var(--paper)" stroke="var(--ink)" marker-end="url(#mi)"/><text x="635" y="340" fill="var(--ink)">Mission</text>
+<rect x="560" y="416" width="150" height="56" rx="14" fill="var(--paper)" stroke="var(--ink)" marker-end="url(#mi)"/><text x="635" y="450" fill="var(--ink)">Token</text>
+</g>
+<text x="40" y="440" font-family="Inter" font-size="13" fill="var(--soft)">Dark: who acts. Pink: the pivot.</text>
+<text x="40" y="460" font-family="Inter" font-size="13" fill="var(--soft)">Every arrow is a plain function or set.</text>
+</svg>
+</div>
+<figcaption>Access is derived, never stored: a user reaches a mission when they are a user of every account its labels come from. A user who lacks one sees the mission greyed out, with the accounts they miss.</figcaption>
+</figure>
+</div>
+</section>
+
+<section id="call" class="band paper">
+<div class="wrap">
+<h2>One call</h2>
+<p>Ada's agent, holding the token <code>ci-runner</code>, merges pull request 42 of <code>shop</code> into <code>main</code>. Follow the lanes.</p>
+<figure>
+<div class="wide">
+<svg viewBox="0 0 760 470" role="img" aria-label="Sequence: the agent calls the gateway; the gateway asks the plugin for the parts; checks four conditions per part; refuses with a request; Bob is rung and approves; the agent retries; the gateway calls the service with the account key and writes one audit record.">
+<defs><marker id="mi" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink)"/></marker><marker id="mh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--hot)"/></marker><marker id="mo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ok)"/></marker></defs>
+<g font-family="Space Grotesk" font-size="15" font-weight="700" text-anchor="middle" fill="var(--ink)">
+<text x="80" y="26">Agent</text><text x="250" y="26">Gateway</text><text x="420" y="26">Plugin</text><text x="570" y="26">Users of shop</text><text x="700" y="26">GitHub</text>
+</g>
+<g stroke="var(--line)" stroke-width="2"><path d="M80 38V455M250 38V455M420 38V455M570 38V455M700 38V455"/></g>
+<g font-family="Inter" font-size="13" fill="var(--ink)" stroke-width="1.6">
+<path d="M80 70H244" stroke="var(--ink)" marker-end="url(#mi)"/>
+<path d="M250 112H414" stroke="var(--ink)" marker-end="url(#mi)"/>
+<path d="M420 140H256" stroke="var(--ink)" marker-end="url(#mi)"/>
+<path d="M250 230H86" stroke="var(--hot)" marker-end="url(#mh)"/>
+<path d="M250 262H564" stroke="var(--hot)" marker-end="url(#mh)"/>
+<path d="M570 300H256" stroke="var(--ok)" marker-end="url(#mo)"/>
+<path d="M80 346H244" stroke="var(--ink)" marker-end="url(#mi)"/>
+<path d="M250 392H694" stroke="var(--ink)" marker-end="url(#mi)"/>
+</g>
+<g font-family="Inter" font-size="13" fill="var(--ink)">
+<text x="90" y="62">1 · call with token ci-runner</text>
+<text x="260" y="104">2 · parts(call)</text>
+<text x="300" y="134">two parts</text>
+<rect x="160" y="156" width="180" height="50" rx="10" fill="var(--paper)" stroke="var(--line)"/>
+<text x="250" y="177" text-anchor="middle">3 · four conditions</text><text x="250" y="195" text-anchor="middle">for each part</text>
+<text x="90" y="222" fill="var(--hot)">4 · refused: asks first</text>
+<text x="260" y="254" fill="var(--hot)">5 · request R-17, bell rings</text>
+<text x="300" y="292" fill="var(--ok)">6 · Bob approves</text>
+<text x="90" y="338">7 · same call again</text>
+<text x="260" y="384">8 · upstream with the account key</text>
+<rect x="160" y="414" width="180" height="34" rx="10" fill="var(--paper)" stroke="var(--line)"/>
+<text x="250" y="436" text-anchor="middle">9 · one audit record</text>
+</g>
+</svg>
+</div>
+</figure>
+<h3 style="margin-top:24px">Step 3, the four conditions</h3>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Part</th><th>Label</th><th>In the mission?</th><th>Action allowed?</th><th>Under the limit?</th><th>Asks?</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td>(<code>shop</code>, read)</td><td>Whole repository</td><td class="ok">yes</td><td class="ok">read</td><td class="ok">12 of 500 today</td><td>no</td><td class="ok">pass</td></tr>
+<tr><td>(<code>shop:main</code>, write)</td><td>Protected</td><td class="ok">yes</td><td class="ok">write</td><td class="ok">2 of 5 today</td><td class="no">yes</td><td class="no">needs an approved request</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note" style="margin-top:10px">A call passes only if every part passes. One refused part refuses the whole call, and nothing reaches GitHub.</p>
+</div>
+</section>
+
+<section id="algebra" class="band">
+<div class="wrap">
+<h2>The algebra</h2>
+<div class="grid2">
+<div>
+<h3>Functions</h3>
+<div class="fns">
+<div><code>parts(call)</code><span>The list of (resource, action) pairs. Given by the plugin.</span></div>
+<div><code>type(action)</code><span>The resource type an action works on (GitHub: repository or branch). Each part's resource is of that type.</span></div>
+<div><code>label(resource)</code><span>The label of the first rule of its type that matches; else Unsorted.</span></div>
+<div><code>rights(label)</code><span>Action to (limit, period, ask).</span></div>
+<div><code>labels(mission)</code><span>A set of labels.</span></div>
+<div><code>accounts(mission)</code><span>The accounts those labels belong to.</span></div>
+<div><code>access(user, mission)</code><span>True when the user is a user of every account of the mission.</span></div>
+<div><code>count(mission, label, action)</code><span>The mission's own counter for the current period.</span></div>
+</div>
+</div>
+<div>
+<h3>The decision</h3>
+<div class="formula">allow(call, mission) =
+  for every (r, a) in parts(call),
+    with L = label(r):
+      L in labels(mission)
+  and a in rights(L)
+  and count(mission, L, a) &lt; limit(L, a)
+  and (not ask(L, a) or approved(call))</div>
+<p class="note" style="margin-top:10px">One formula, no special case. The first condition that fails names the refusal, and the refusal names its request.</p>
+</div>
+</div>
+<h3 style="margin-top:28px">Ten invariants</h3>
+<ul class="inv">
+<li><b><i>1</i>Partition</b>Every resource is in exactly one label of its type.</li>
+<li><b><i>2</i>One type</b>A label holds resources of one type only.</li>
+<li><b><i>3</i>Unsorted is closed</b>The built-in Unsorted label carries no rights; a new resource lands there until a rule matches it.</li>
+<li><b><i>4</i>Missions carry no rights</b>Rights live on labels. A limit is an allowance per mission: each mission counts on its own.</li>
+<li><b><i>5</i>Never alone</b>An account has at least one user, and at least one user whose bell is on.</li>
+<li><b><i>6</i>One refusal, one request</b>A refused call raises at most one request; its sort follows from the failed condition.</li>
+<li><b><i>7</i>Users answer</b>Any user of the account answers a request on it. One answer settles it.</li>
+<li><b><i>8</i>The key is the identity</b>The service sees the account's key. Neither the token nor the user in the interface is an identity there.</li>
+<li><b><i>9</i>One record</b>Every call, passed or refused, leaves exactly one audit record.</li>
+<li><b><i>10</i>Plugins stay blind</b>A plugin knows nothing of users, labels, missions or tokens.</li>
+</ul>
+</div>
+</section>
+
+<section id="asking" class="band paper">
+<div class="wrap">
+<h2>Asking for more</h2>
+<p>There is one way to ask: a request. The condition that failed decides its sort, so the agent never chooses. Any user of the account answers.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Failed condition</th><th>Request sort</th><th>What an approval does</th></tr></thead>
+<tbody>
+<tr><td>The resource is Unsorted</td><td>Sort this resource</td><td>A rule places it in a label (the user picks which)</td></tr>
+<tr><td>The label is not in the mission</td><td>Add this label</td><td>The label joins the mission</td></tr>
+<tr><td>The action is not in the label's rights</td><td>Grant this action</td><td>The label gains the right, for every mission that has it</td></tr>
+<tr><td>The limit is reached</td><td>Reset the counter</td><td>This mission's counter restarts for the period</td></tr>
+<tr><td>The right asks first</td><td>Approve this call</td><td>This exact call passes once</td></tr>
+</tbody>
+</table>
+</div>
+<div class="grid2" style="margin-top:24px">
+<div class="panel">
+<h3>The bell</h3>
+<p>Each user has a bell per account. A request rings every user whose bell is on. Anyone may mute their bell; the last user with a bell on cannot mute it before turning on someone else's.</p>
+<div class="bells" aria-label="Users of shop and their bells">
+<span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zm-2 15a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2"/></svg>Ada: on</span>
+<span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zm-2 15a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2"/></svg>Bob: on</span>
+<span style="color:var(--soft)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zm-2 15a2 2 0 0 0 4 0M3 3l18 18" fill="none" stroke="currentColor" stroke-width="2"/></svg>Chloe: muted</span>
+</div>
+</div>
+<div class="panel">
+<h3>What is gone</h3>
+<p>No validators to name, no claim that extends a mission, no rule proposal, no separate tool to ask for an account: adding a label brings its account with it.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section id="github" class="band">
+<div class="wrap">
+<h2>GitHub, worked</h2>
+<p>A GitHub key reaches one repository, so one account is one repository. The plugin declares two resource types: the repository (root, the account itself) and the branch. Ada connects two accounts, <code>shop</code> and <code>blog</code>, and gives both the same rules. Colour is the label.</p>
+<figure>
+<div class="wide">
+<svg viewBox="0 0 760 300" role="img" aria-label="Two GitHub accounts. Account shop: root repository shop, labelled Whole repository; branches main in Protected, feature-cart in Work, scratch in Unsorted. Account blog: root repository blog, labelled Whole repository; branches main in Protected, feature-post in Work.">
+<g stroke="var(--soft)" stroke-width="1.3" fill="none">
+<path d="M190 76 L90 150M190 76 L200 150M190 76 L310 150"/>
+<path d="M560 76 L490 150M560 76 L630 150"/>
+</g>
+<g fill="none" stroke="var(--line)" stroke-width="1.5" stroke-dasharray="6 4"><rect x="20" y="14" width="350" height="200" rx="18"/><rect x="400" y="14" width="300" height="200" rx="18"/></g>
+<g font-family="Inter" font-size="12" fill="var(--soft)"><text x="34" y="34">account shop</text><text x="414" y="34">account blog</text></g>
+<g font-family="Inter" font-size="13" text-anchor="middle">
+<rect x="120" y="40" width="140" height="36" rx="18" fill="var(--deep)"/><text x="190" y="63" fill="var(--onDeep)">shop</text>
+<rect x="490" y="40" width="140" height="36" rx="18" fill="var(--deep)"/><text x="560" y="63" fill="var(--onDeep)">blog</text>
+<rect x="40" y="150" width="100" height="36" rx="18" fill="var(--hot)"/><text x="90" y="173" fill="#fff">main</text>
+<rect x="150" y="150" width="100" height="36" rx="18" fill="#0b8f6f"/><text x="200" y="173" fill="#fff">feature-cart</text>
+<rect x="260" y="150" width="100" height="36" rx="18" fill="var(--paper)" stroke="var(--soft)" stroke-dasharray="4 3"/><text x="310" y="173" fill="var(--soft)">scratch</text>
+<rect x="440" y="150" width="100" height="36" rx="18" fill="var(--hot)"/><text x="490" y="173" fill="#fff">main</text>
+<rect x="580" y="150" width="100" height="36" rx="18" fill="#0b8f6f"/><text x="630" y="173" fill="#fff">feature-post</text>
+</g>
+<g font-family="Inter" font-size="12" fill="var(--soft)"><text x="752" y="63" text-anchor="end">root</text><text x="752" y="173" text-anchor="end">branch</text></g>
+<g font-family="Inter" font-size="13" fill="var(--ink)">
+<rect x="20" y="246" width="14" height="14" rx="3" fill="var(--deep)"/><text x="40" y="258">Whole repository</text>
+<rect x="180" y="246" width="14" height="14" rx="3" fill="var(--hot)"/><text x="200" y="258">Protected</text>
+<rect x="290" y="246" width="14" height="14" rx="3" fill="#0b8f6f"/><text x="310" y="258">Work</text>
+<rect x="370" y="246" width="14" height="14" rx="3" fill="var(--paper)" stroke="var(--soft)" stroke-dasharray="3 2"/><text x="390" y="258">Unsorted</text>
+</g>
+</svg>
+</div>
+</figure>
+<div class="grid2" style="margin-top:20px">
+<div>
+<h3>Rules, in order, per resource type</h3>
+<table class="stack">
+<thead><tr><th>Type</th><th>If</th><th>Then label</th></tr></thead>
+<tbody>
+<tr><td>repository (root)</td><td>always (the built-in default)</td><td>Whole repository</td></tr>
+<tr><td>branch</td><td>name is <code>main</code></td><td>Protected</td></tr>
+<tr><td>branch</td><td>name starts with <code>feature-</code></td><td>Work</td></tr>
+</tbody>
+</table>
+<p class="note">Anything no rule matches, like <code>scratch</code>, stays Unsorted: closed until someone sorts it. Labels belong to their account: shop's Protected and blog's Protected are two labels.</p>
+</div>
+<div>
+<h3>Rights, and the mission</h3>
+<table class="stack">
+<thead><tr><th>Label</th><th>Rights</th></tr></thead>
+<tbody>
+<tr><td>Whole repository</td><td>read: 500 a day · create a branch: 20 a day</td></tr>
+<tr><td>Work</td><td>read, write: 200 a day</td></tr>
+<tr><td>Protected</td><td>read: 500 a day · write: 5 a day, asks</td></tr>
+</tbody>
+</table>
+<p style="margin-top:12px"><b>Ship the shop</b> = shop's Whole repository, Work and Protected, plus blog's Whole repository and Work: labels from mixed accounts. Its token <code>ci-runner</code> reads both, pushes features freely, merges into shop's <code>main</code> only with a yes, and cannot write to blog's <code>main</code> at all.</p>
+<p class="note">Who reaches this mission? Any user of both shop and blog.</p>
+<p class="note">The numbers on this page are illustrative. How a limit should be chosen is still open: see the thread on this table.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section id="today" class="band paper">
+<div class="wrap">
+<h2>From today to target</h2>
+<p>The current model, with its sources and the ten breaks, lives in the first page: <a href="https://claude.ai/artifact/XuHPLt2LkM8tvtssdMj9RG">The Vaubaan model, as built</a>. This table is the bridge.</p>
+<h3>Old word, new word</h3>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Today</th><th>Target</th></tr></thead>
+<tbody>
+<tr><td>owner, validator, creator, mission member</td><td>user</td></tr>
+<tr><td>share an account</td><td>add a user to an account</td></tr>
+<tr><td>validator notification</td><td>bell (per user and account)</td></tr>
+<tr><td>member token, named token</td><td>token (a name and a mission)</td></tr>
+<tr><td>holding, card</td><td>the mission's labels</td></tr>
+<tr><td>environment</td><td>label</td></tr>
+<tr><td>preset</td><td>gone: a plugin may ship default rules, which are ordinary rules</td></tr>
+<tr><td>owner's label</td><td>label</td></tr>
+<tr><td>service label (hosting[prod])</td><td>a field rules can test</td></tr>
+<tr><td>qualifying label (Gmail correspondents)</td><td>a field rules can test</td></tr>
+<tr><td>no label</td><td>Unsorted</td></tr>
+<tr><td>root, open, account scope</td><td>the root type: one resource, a default label</td></tr>
+<tr><td>top level, root word</td><td>the account's kind and name</td></tr>
+<tr><td>risk, macro-action</td><td>action</td></tr>
+<tr><td>slice</td><td>part</td></tr>
+<tr><td>gate</td><td>ask</td></tr>
+<tr><td>quota, rate limit</td><td>limit per period</td></tr>
+<tr><td>trust level</td><td>template: a shortcut that writes rights, never stored</td></tr>
+<tr><td>claim, approval request, permission request, placement, request_account</td><td>request</td></tr>
+<tr><td>OAuth client source (four kinds)</td><td>key source, outside the model</td></tr>
+</tbody>
+</table>
+</div>
+<h3 style="margin-top:28px">The ten breaks, resolved</h3>
+<div class="brk">
+<article><i>1</i><div class="today">"Label" names three kinds of thing.</div><div class="target">Label is the partition, only. The other two become fields rules can test.</div></article>
+<article><i>2</i><div class="today">Root is not a label like the others.</div><div class="target">Root is a resource type with one resource, and that resource has a default label. No exception.</div></article>
+<article><i>3</i><div class="today">"Cannot be placed" has three answers.</div><div class="target">One: an unknown resource is Unsorted, so the call is refused and the request offers to sort it.</div></article>
+<article><i>4</i><div class="today">The quota sits on the label but counts per mission.</div><div class="target">Said plainly: a limit is an allowance per mission (invariant 4).</div></article>
+<article><i>5</i><div class="today">The trust level is stored derived state.</div><div class="target">It becomes a template that writes rights and is never stored. No trust-raise proposals.</div></article>
+<article><i>6</i><div class="today">Six ways to ask for more.</div><div class="target">One request; its sort follows from the failed condition. A mission does not expire, so nothing extends it.</div></article>
+<article><i>7</i><div class="today">A grant that spans two levels.</div><div class="target">One resource type per label, strictly. A rule may read a parent's field.</div></article>
+<article><i>8</i><div class="today">The account has two names.</div><div class="target">Kind (the plugin's word) and name (from the key).</div></article>
+<article><i>9</i><div class="today">Four roles for a person.</div><div class="target">One user level. Decided by Renaud: no invitations, access derived from accounts, no validators, bells with at least one on, a token is a name and the key is the identity. The rest is assumptions A1 to A3 below, confirmed.</div></article>
+<article><i>10</i><div class="today">Four OAuth client sources, an ADR that counts two.</div><div class="target">Outside the model: where a key comes from is instance plumbing. Assumption A4, confirmed.</div></article>
+</div>
+</div>
+</section>
+
+<section id="assumptions" class="band deep">
+<div class="wrap">
+<h2>Assumptions, confirmed</h2>
+<p>Each one took the simplest option. Renaud confirmed all five on 16 December 2026; they are now part of the model.</p>
+<div class="assume">
+<article id="a1"><span class="k">A1 · confirmed</span><h3>Every user of an account manages it</h3><dl><dt>Rule</dt><dd>Any user of the account can reconnect it, delete it, and add or remove users.</dd><dt>Why</dt><dd>Reserving this to whoever connected it brings back an owner role.</dd><dt>If not</dt><dd>A second level returns, and invariant 5 needs that person to stay.</dd></dl></article>
+<article id="a2"><span class="k">A2 · confirmed</span><h3>No groups</h3><dl><dt>Rule</dt><dd>Only people are users of an account. A company directory group is not.</dd><dt>Why</dt><dd>Groups add a second kind of user and an indirection on every access check.</dd><dt>If not</dt><dd>A group is a set of users, and access unfolds it at each check.</dd></dl></article>
+<article id="a3"><span class="k">A3 · confirmed</span><h3>A token outlives its maker</h3><dl><dt>Rule</dt><dd>A token belongs to its mission. When the user who made it loses access, it keeps working; any user with access to the mission can revoke it.</dd><dt>Why</dt><dd>The token is a name, not an identity (invariant 8).</dd><dt>If not</dt><dd>A token remembers its maker, and losing an account stops it.</dd></dl></article>
+<article id="a4"><span class="k">A4 · confirmed</span><h3>Key sources stay outside the model</h3><dl><dt>Rule</dt><dd>How a key is obtained (a broker, the instance's own client, a local client, dynamic registration) is plumbing, one notion with four kinds.</dd><dt>Why</dt><dd>No decision depends on it.</dd><dt>If not</dt><dd>It joins the words as an eleventh noun.</dd></dl></article>
+<article id="a5"><span class="k">A5 · confirmed</span><h3>Running the instance stays outside the model</h3><dl><dt>Rule</dt><dd>Administering the instance (installing plugins, admitting people, exporting the activity, configuring sign-in) is not a role of the model. Users, accounts, labels, missions and requests know nothing of it.</dd><dt>Why</dt><dd>No decision on a call depends on it, and the model keeps one user level.</dd><dt>If not</dt><dd>A second kind of user returns, and every access check must ask which kind it is.</dd></dl></article>
+</div>
+</div>
+</section>
+
+</body>
+</html>

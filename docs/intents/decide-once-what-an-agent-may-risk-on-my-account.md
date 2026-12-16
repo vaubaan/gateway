@@ -78,13 +78,12 @@ requires: rule, resource, label, request
 relieves: an-agent-that-keeps-hitting-walls
 acceptance:
 
-- Before a creating call, the gateway runs the requested name through the rules; `api-staging`, caught by `*-staging` → staging, a label the mission holds, is created and reached at once with staging's rights.
-- A name that lands in a label the mission does not hold, or in "no label" (`foo`), first gets a warning that the mission will lose reach of it once created; no validator is asked, and resending the same call with the explicit confirmation flag creates it.
-- The next call on `foo` is refused as outside the mission, with the hint to ask for its label or to propose a rule.
-- The warning reminds the agent it may propose a rule change that includes the name (`foo` → staging, or a widened pattern); it is optional, and a validator sees it read as a sentence with the resources it would move before accepting, editing or refusing.
-- The creating action stays subject to the rights and quota of the label it falls under (root when it names no resource): a creation that label refuses or that its quota has exhausted is refused, confirmed or not.
+- Before a creating call, an action on the parent's resource type, the gateway runs the requested name through the rules of the new resource's type; `api-staging`, caught by `*-staging` → staging, a label the mission holds, is created and reached at once with staging's rights.
+- A name that lands in a label the mission does not hold, or in Unsorted (`foo`), first gets a warning that the mission will lose reach of it once created; nobody is asked, and resending the same call with the explicit confirmation flag creates it.
+- The next call on `foo` is refused and raises one request: add this label, or sort this resource when it is in Unsorted.
+- The creating action stays subject to the right and limit of its parent's label: a creation that label does not allow or whose limit is spent is refused, confirmed or not.
 - No sandbox or welcome label exists; a resource whose name the service picks is placed by the rules once created.
-- The name and level come from the plugin's own reading of the creating call, the same reading that gives the call's resources, never a second one; a call whose name the plugin cannot read is a call whose name the service picks (built after the release, supervisor 2026-12-14).
+- The name and resource type come from the plugin's own reading of the creating call, the same reading that gives the call's parts, never a second one; a call whose name the plugin cannot read is a call whose name the service picks.
 
 ## Say what an agent may do on each label
 
@@ -146,11 +145,11 @@ acceptance:
 ## Keep my mission's count against the label's quotas
 
 status: proposed
-requires: mission, quota, claim
+requires: mission, quota, request
 acceptance:
 
-- Two missions on one label each count their own calls against the label's quota.
-- A mission at its quota gets a claim; a validator gives a temporary raise for the current period or refuses, and the label's quota does not change.
+- Two missions on one label each count their own calls against the label's limit.
+- A mission at its limit raises the request "reset the counter"; any user of the account resets this mission's counter for the current period or refuses, and the label's limit does not change.
 
 ## Answer a request for one more label
 
@@ -214,10 +213,10 @@ relieves: a-mission-on-production-i-know-nothing-about
 acceptance:
 
 - The account page holds the labels: no separate rules page. Its sections come in this order: the labels and the rules that fill them, what an agent may do on each label, the missions using the account, then access and credential.
-- The labels section is one table, one row per label (account last): the label, the rule that fills it with no rule number (the row order is the order the rules are checked, top to bottom), the resources in it now and the missions that pick it; a rule is edited in place from its row, and "+ New label and rule", "Reorder rules" and the count of resources in no label sit under the table.
-- Each label's rights are one card that folds, a row per action group: a tick, the group and what it covers, and Careful, Trusting, Autonomous or Custom; Custom opens that group's actions in place, each with its behaviour (runs freely, asks first, left out) and its limit per day; the card's foot gives the counts and "Set every row to".
-- From a line of the move's report ("not-main" runs force-push without asking), the owner sets that action to ask first and lowers its daily limit on that label, then saves from a bar that stays in view, with the count of changes and the missions it reaches.
-- Each mission using the account reads in one line: its name, who made it, and each label it picks with what it holds ("prod · 1 project"); "account", "open" and "now and later" are not written there.
+- The labels section is one table, one row per label (the root label last): the label, the rule that fills it with no rule number (the row order is the order the rules are checked, top to bottom), the resources in it now and the missions that pick it; a rule is edited in place from its row, and "+ New label and rule", "Reorder rules" and the count of resources in Unsorted sit under the table.
+- Each label's rights are one card that folds, a row per action group: a tick, the group and what it covers, and a template (Careful, Trusting, Autonomous) that fills the group's rights and is not kept; each action opens in place with its behaviour (runs freely, asks first, left out) and its limit per day; the card's foot gives the counts and "Set every row to".
+- From a line of the move's report ("not-main" runs force-push without asking), a user of the account sets that action to ask first and lowers its daily limit on that label, then saves from a bar that stays in view, with the count of changes and the missions it reaches.
+- Each mission using the account reads in one line: its name and each label it picks with what it holds ("prod · 1 project"); "account", "open", "no label" and "now and later" are not written there.
 - No select or field of the page spans the whole width; at masterclass's size (four labels, thirty rights each) one label's rights are edited without scrolling past the others'.
 - The hand-tightening lists left by the move of dalae (`masterclass-hand-tightening.md`) and fiabilis-ai-dev (`fiabilis-hand-tightening.md`) can each be applied step by step on that page.
 
@@ -283,7 +282,7 @@ acceptance:
 
 ## Read a group's trust level in a mission's label Details
 
-status: proposed
+status: deprecated
 requires: account, label, macro-action, trust-level, mission
 relieves: a-mission-on-production-i-know-nothing-about
 acceptance:
@@ -304,7 +303,7 @@ requires: account, resource, rule, label, mission
 relieves: a-mission-on-production-i-know-nothing-about
 acceptance:
 
-- The next version of the user docs explains the rights model with the GitHub example drawing kept in [docs/research/images/2026-12-13-labels-model-github.svg](../research/images/2026-12-13-labels-model-github.svg) (source [2026-12-13-labels-model.html](../research/2026-12-13-labels-model.html)): resources → ordered rules → disjoint labels with their rights → a mission picking labels.
-- The drawing shows "no label" granting nothing, the built-in label root, under GitHub's word "whole repository", closed by default, a shadowed rule, the live count per rule, and the four requests a validator answers.
-- Its words match the accepted vocabulary at the time it ships (label, rule, preset, rule field, validator, mission as a role); any difference with the drafts of 2026-12-13 is redrawn, not explained in a caption.
-- It is drawn in English for the docs, in light and dark, from the same source, and the French original stays in docs/research.
+- The next version of the user docs explains the rights model with the GitHub example of [the ideal model](../research/2026-12-16-ideal-model.html) (section "GitHub, worked"): two repositories as two accounts, each a tree from root, ordered rules → disjoint labels of one resource type with their rights → a mission picking labels from both accounts.
+- The drawing shows Unsorted granting nothing, the root label under GitHub's word "whole repository", one call split into parts, and one request that any user of the account answers.
+- Its words are the ten words of [the ideal model](../decisions/the-ideal-model-is-the-reference-target.md); a word of the model as built is redrawn, not explained in a caption.
+- It is drawn in English for the docs, in light and dark, from one source; the French drawing of 2026-12-13 stays in docs/research.

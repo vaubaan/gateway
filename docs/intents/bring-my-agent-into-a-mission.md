@@ -68,8 +68,9 @@ requires: mission
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
 acceptance:
 
+- A refusal on a part names the condition that failed: the resource is in Unsorted, its label is not in the mission, the label does not allow the action, the mission's limit is spent, or the right asks first
 - Every refusal carries a stable link to the user docs, at the anchor of its code
-- That page lists every refusal code the gateway emits, with what the agent and the person do next
+- That page lists every refusal code the gateway emits, with the request each one raises and who answers it
 
 ## List only the tools a mission can call
 
@@ -79,7 +80,7 @@ requires: mission
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
 acceptance:
 
-- The tool list a mission's agent receives leaves out the tools no permission of the mission allows
+- The tool list a mission's agent receives leaves out the tools whose actions no label of the mission allows
 - A tool hidden this way still answers with its refusal code if called by name
 
 ## Let my agent find the resources of its mission
@@ -90,14 +91,14 @@ requires: mission
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
 acceptance:
 
-- A service's list tool answers the mission's resources of that account, at least id and name, and says the others are left out
+- A service's list tool answers the resources of the mission's labels on that account, at least id and name, and says the others are left out
 - A resource named by its id or by the name the service shows is accepted alike
 - Every argument a plugin requires to route a call is declared in that tool's input schema
 - A tool the service no longer exposes fails with a message that names the plugin as behind the service
 
 ## Restrict a mission token to one device
 
-status: proposed
+status: deprecated
 requires: mission-token
 spec: ../spec/vaubaan-gateway-06-security.md
 acceptance:

@@ -102,11 +102,11 @@ acceptance:
 ### Stop whoever leaves the company's directory
 
 status: proposed
-requires: user, sign-in-provider-idp
+requires: user, sign-in-provider-idp, account
 relieves: someone-who-left-stays-active
 spec: ../spec/vaubaan-gateway-02-domain.md#23-states
 acceptance:
 
-- A user the sign-in provider no longer admits can neither sign in nor call with their keys, without an administrator acting
-- Their missions show on the administrator's page as without an owner, with the reason and the date
+- A user the sign-in provider no longer admits can no longer sign in, without an administrator acting; the tokens of the missions they made keep working, since a token belongs to its mission
+- Each account where they were the last user shows on the administrator's page as without a user, with the reason and the date, until someone is added
 - The audit records the deactivation and the sign-in provider that caused it

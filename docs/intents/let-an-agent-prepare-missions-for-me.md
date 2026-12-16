@@ -77,8 +77,8 @@ requires: mission
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-bis-management-surface-the-vaubaan-plugin
 acceptance:
 
-- Revoking a mission that issued missions offers, on the same screen, to revoke them too, and says how many are still active
-- Revoking from the agent's side (`vaubaan__revoke_mission`) never revokes the calling mission's own children without the person
+- Revoking a mission that prepared missions offers, on the same screen, to revoke them too, and says how many are still active
+- Revoking from the agent's side (`vaubaan__revoke_mission`) never revokes the calling mission's own children without a user who reaches them
 - The audit records each revocation with the mission that triggered it
 
 ### Change only the missions this mission prepared
@@ -88,5 +88,5 @@ requires: mission
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-bis-management-surface-the-vaubaan-plugin
 acceptance:
 
-- `vaubaan__edit_mission` and `vaubaan__revoke_mission` refuse a mission the calling mission did not issue, as rotation already does
-- The refusal names the mission and says the person changes it in the web interface
+- `vaubaan__edit_mission` and `vaubaan__revoke_mission` refuse a mission the calling mission did not prepare, as rotation already does
+- The refusal names the mission and says that a user who reaches it changes it in the web interface
