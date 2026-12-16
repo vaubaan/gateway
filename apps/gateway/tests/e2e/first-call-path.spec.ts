@@ -94,11 +94,11 @@ test('from a first account, connected like any other, to the first governed call
   await expect(missions).toContainText('No mission uses this account yet.');
   const accountId = /\/accounts\/([^/?#]+)/.exec(new URL(page.url()).pathname)?.[1] ?? null;
   expect(accountId).toBeTruthy();
-  // The owner sorts the account: every branch in "code", and both "code" and the built-in
-  // "account" read at Careful.
+  // The owner sorts the account: every branch in "code", read at Careful, and the built-in
+  // root (the whole repository: the branch list) read at Careful.
   await setAccountLabels(request, accountId ?? '', {
     labels: { code: { when: ['name *'], levels: { read: 'careful' } } },
-    account: { read: 'careful' },
+    account: { 'read-repository': 'careful' },
   });
 
   // The home offers the next step too, "New mission", on the blank form.

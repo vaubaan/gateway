@@ -929,6 +929,33 @@
   font-size: var(--pp-text-sm);
 }
 
+/* Past six columns, each keeps 130px (a word of a column's label) and the map scrolls in its
+   wrapper instead: the class counts the columns, up to 12. */
+
+.plugin-page table.pp-grid.c7 {
+  min-width: 1100px;
+}
+
+.plugin-page table.pp-grid.c8 {
+  min-width: 1230px;
+}
+
+.plugin-page table.pp-grid.c9 {
+  min-width: 1360px;
+}
+
+.plugin-page table.pp-grid.c10 {
+  min-width: 1490px;
+}
+
+.plugin-page table.pp-grid.c11 {
+  min-width: 1620px;
+}
+
+.plugin-page table.pp-grid.c12 {
+  min-width: 1750px;
+}
+
 .plugin-page .pp-grid th,
 .plugin-page .pp-grid td {
   border-bottom: 0;

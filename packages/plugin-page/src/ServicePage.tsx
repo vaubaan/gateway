@@ -586,7 +586,7 @@ function MapSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: Ct
         aria-label={`${plugin.name} permissions by macro-action and row`}
         tabIndex={0}
       >
-        <table className={`pp-grid c${Math.min(map.columns.length, 6)}`}>
+        <table className={`pp-grid c${Math.min(map.columns.length, 12)}`}>
           <caption className="sr">
             {plugin.name} permissions by macro-action and row of the tree, with what the chosen
             trust level does and the quota a day

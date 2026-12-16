@@ -10,9 +10,9 @@
  * client on `/mcp`, which reads the person's accounts with
  * `vaubaan__list_my_accounts` and is asked to wait for a yes before it
  * issues anything. A freshly connected Vaubaan account grants nothing: the person opens its
- * "account" label at Careful on the account's rules page (reads run freely, every write asks
+ * built-in root label at Careful on the account's rules page (reads run freely, every write asks
  * first), saves, then creates the mission. Or, straight from the account page, the form says in
- * one line that "account" allows nothing yet and opens it at Careful on her click: an owner's
+ * one line that root allows nothing yet and opens it at Careful on her click: an owner's
  * act, audited like any edit of the rules. That Settings no longer lists Connected apps is a component test
  * (`tests/unit/app/settings-pages.test.tsx`).
  */
@@ -44,10 +44,10 @@ test('connect Vaubaan in one click, create the platform mission, and its key rea
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Vaubaan$/);
   await expect(page.getByTestId('account-personal')).toContainText('yours alone');
   await expect(page.getByRole('link', { name: 'Share', exact: true })).toHaveCount(0);
-  // The owner opens the account's "account" label at Careful on its page (reads run freely,
+  // The owner opens the account's root label at Careful on its page (reads run freely,
   // every write asks first), and saves.
   const accountId = new URL(page.url()).pathname.split('/').pop() ?? '';
-  const rights = page.getByTestId('label-rights-account');
+  const rights = page.getByTestId('label-rights-root');
   await expect(rights.getByTestId('rights-summary')).toHaveText('grants nothing yet');
   await rights.getByTestId('rights-toggle').click();
   await rights.getByTestId('set-all-careful').click();
@@ -88,7 +88,7 @@ test('connect Vaubaan in one click, create the platform mission, and its key rea
   }
 });
 
-test('the platform form opens a closed "account" label at Careful, in one line, on the owner\'s click', async ({
+test("the platform form opens a closed root label at Careful, in one line, on the owner's click", async ({
   page,
   request,
 }) => {
@@ -104,9 +104,9 @@ test('the platform form opens a closed "account" label at Careful, in one line, 
   await offer.getByRole('button', { name: 'Open it at Careful' }).click();
   await expect(offer).toHaveCount(0);
 
-  // Written on the account: its page reads "account" open, reads freely, writes ask first.
+  // Written on the account: its page reads root open, reads freely, writes ask first.
   await page.goto(`/accounts/${accountId}`);
-  await expect(
-    page.getByTestId('label-rights-account').getByTestId('rights-summary'),
-  ).toContainText('ask you');
+  await expect(page.getByTestId('label-rights-root').getByTestId('rights-summary')).toContainText(
+    'ask you',
+  );
 });

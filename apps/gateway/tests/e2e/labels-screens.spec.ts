@@ -55,14 +55,24 @@ async function gapAboveMissions(page: Page): Promise<number> {
   return Math.round((missions?.y ?? 0) - ((card?.y ?? 0) + (card?.height ?? 0)));
 }
 
+/** Every group of a branch label at one level (github 7.0.0). */
 const ALL = (level: 'careful' | 'trusting' | 'autonomous') =>
   ({
     read: level,
-    search: level,
     propose: level,
     ship: level,
     'run-ci': level,
     administer: level,
+  }) as const;
+
+/** Every group of root, the whole repository, at one level (github 7.0.0). */
+const ALL_ROOT = (level: 'careful' | 'trusting' | 'autonomous') =>
+  ({
+    'read-repository': level,
+    search: level,
+    discuss: level,
+    release: level,
+    'administer-repository': level,
   }) as const;
 
 test.beforeEach(async ({ context, request }) => {
@@ -84,7 +94,7 @@ test('the account page and the mission editor read a large account without a wal
       },
       every: { when: ['name *'], levels: ALL('trusting') },
     },
-    account: ALL('autonomous'),
+    account: ALL_ROOT('autonomous'),
   });
   const card = 'GitHub · masterclass';
   await page.goto('/auth/login?return_to=/missions/new');
@@ -110,11 +120,11 @@ test('the account page and the mission editor read a large account without a wal
     'access-and-credential',
   ]);
 
-  // One row per label, in the order of the rules, "account" last; no rule has a number.
+  // One row per label, in the order of the rules, root last; no rule has a number.
   const rows = page.getByTestId('account-labels').getByTestId('label');
   await expect(rows).toHaveCount(3);
   expect(await rows.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-label')))).toEqual(
-    ['not-main', 'every', 'account'],
+    ['not-main', 'every', 'root'],
   );
   await expect(rows.first().getByTestId('rule')).toHaveCount(1);
   await expect(rows.first().getByTestId('rule-sentence')).toContainText('matches staging');
@@ -148,11 +158,10 @@ test('the account page and the mission editor read a large account without a wal
   await expect(page.getByTestId('sorting-reaches')).toContainText('masterclass-test');
   await expect(page.getByTestId('save-sorting')).toBeEnabled();
   await noWideControl(page.getByTestId('sorting-editor'), 400);
-  await expect(page.getByTestId('label-rights-open').getByTestId('rights-summary')).toHaveText(
-    'grants nothing yet',
-  );
-  // GitHub's "account" reads "whole repository": one repository per account.
-  const whole = page.getByTestId('label-rights-account');
+  // No built-in "open" beside root any more: root holds the data-free calls too.
+  await expect(page.getByTestId('label-rights-open')).toHaveCount(0);
+  // GitHub's root reads "whole repository": one repository per account.
+  const whole = page.getByTestId('label-rights-root');
   await expect(whole).toContainText('whole repository');
   await whole.getByTestId('rights-toggle').click();
   await whole.locator('[data-testid^="rights-group-"]').first().getByTestId('group-toggle').click();

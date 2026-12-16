@@ -280,17 +280,17 @@ test('a gated action of the developer trust levels: refused, approved by its cre
   await hedy.goto(`/missions/${issued.mission_id}/activity`);
   const sessionPermissions = hedy.getByTestId('session-permissions');
   await sessionPermissions.getByRole('button', { name: /^All \d+ permissions?/ }).click();
-  // The risk is a right of two labels the mission picks: "develop", which counted the one
-  // approved write (it names a branch), and the built-in "account" ("whole repository" on
-  // GitHub). Each asks first.
+  // The risk is a right of the branch label the mission picks, "develop", which counted the
+  // one approved write (it names a branch), and asks first. A workflow file sits on a branch:
+  // root ("whole repository" on GitHub) does not carry it (each label decides its level).
   const groupOf = (word: string) =>
     sessionPermissions
       .locator('tbody')
       .filter({ has: hedy.locator('th[scope="rowgroup"]', { hasText: `· ${word}` }) });
   await expect(permissionRow(groupOf('develop'), GATED)).toContainText('ask me first');
   await expect(permissionRow(groupOf('develop'), GATED)).toContainText('1 / 50');
-  await expect(permissionRow(groupOf('whole repository'), GATED)).toContainText('ask me first');
-  await expect(permissionRow(groupOf('whole repository'), GATED)).toContainText('0 / 50');
+  await expect(groupOf('whole repository')).not.toHaveCount(0);
+  await expect(permissionRow(groupOf('whole repository'), GATED)).toHaveCount(0);
   // Nobody changes "ask me first" from the activity: it is the label's, on the account.
   await expect(sessionPermissions.getByRole('switch')).toHaveCount(0);
 
@@ -321,11 +321,11 @@ test('a gated action of the developer trust levels: refused, approved by its cre
   expect(await hedy.content()).not.toContain(MARKER);
   await snap(hedy, 'approval-audit');
 
-  // …and the activity of the mission, the permissions still unfolded (it remembered): each
+  // …and the activity of the mission, the permissions still unfolded (it remembered): the
   // label's right still asks first, nothing changed it.
   await hedy.goto(`/missions/${issued.mission_id}/activity`);
   await expect(permissionRow(groupOf('develop'), GATED)).toContainText('ask me first');
-  await expect(permissionRow(groupOf('whole repository'), GATED)).toContainText('ask me first');
+  await expect(permissionRow(groupOf('whole repository'), GATED)).toHaveCount(0);
   // The decisions are in the Record of the mission, without the arguments.
   await hedy.getByRole('link', { name: 'Full record', exact: true }).click();
   await expect(hedy).toHaveURL(new RegExp(`/activity/record\\?mission=${issued.mission_id}$`));

@@ -81,16 +81,18 @@ test('create a mission card by card on one page, then replace its key and stop i
   // The owner's step, before the browser: each account sorted into labels, each label with
   // its rights (the plugin's macro-actions at a level), a limit set by hand on read-code.
   const githubId = await seedOwnGithub(request, 'shop-org');
+  // Each label decides its level (github 7.0.0): the branches' code, pushes and merges on
+  // `code`; the repository as a whole (its reads, pull requests, releases) on root.
   const shipping = { read: 'trusting', propose: 'careful', ship: 'careful' } as const;
   await setAccountLabels(request, githubId, {
     labels: { code: { when: ['name *'], levels: shipping } },
-    account: shipping,
+    account: { 'read-repository': 'trusting', discuss: 'careful', release: 'careful' },
     quotas: { 'github.read-code': 42 },
   });
   await sortSupabase(page, request);
   await setAccountLabels(request, await accountIdOf(page, 'Acme Vercel'), {
     labels: { projects: { when: ['name *'], levels: { watch: 'careful', deploy: 'careful' } } },
-    account: { watch: 'careful' },
+    account: { 'browse-team': 'careful' },
   });
 
   await page.goto('/missions');
@@ -147,7 +149,7 @@ test('create a mission card by card on one page, then replace its key and stop i
   await code.getByTestId('label-details-toggle').click();
   await expect(details).toHaveCount(0);
   await expect(
-    cardOf(page, github).getByTestId('label-*account').getByTestId('label-resources'),
+    cardOf(page, github).getByTestId('label-*root').getByTestId('label-resources'),
   ).toHaveText('calls that name no branch: the account itself');
   // A card with no label ticked allows nothing, and the card says so in the interface's words.
   await labelTick(page, github, 'code').uncheck();
@@ -181,11 +183,11 @@ test('create a mission card by card on one page, then replace its key and stop i
   await snap(page, 'creation-cards');
 
   await page.getByLabel('Ends', { exact: true }).selectOption({ index: 3 });
-  // GitHub: code, account, open; Supabase: staging, prod; Vercel: projects, account, open.
-  // "open" is ticked by default like every label (ADR amendment 2026-12-14).
-  await expect(labelTick(page, github, 'open')).toBeChecked();
-  await expect(labelTick(page, supabase, 'open')).not.toBeChecked();
-  await expect(page.getByTestId('summary')).toHaveText('3 accounts · 8 labels');
+  // GitHub: code, root; Supabase: staging, prod; Vercel: projects, root. No built-in "open"
+  // beside root any more: root holds the data-free calls too.
+  await expect(labelTick(page, github, 'open')).toHaveCount(0);
+  await expect(labelTick(page, 'Vercel · Acme Vercel', 'team')).toBeChecked();
+  await expect(page.getByTestId('summary')).toHaveText('3 accounts · 6 labels');
   await expect(create).toBeEnabled();
   await expect(create).toBeInViewport();
 
@@ -197,7 +199,7 @@ test('create a mission card by card on one page, then replace its key and stop i
   ).toBeVisible();
   await expect(page.getByTestId('created')).toContainText('Shown once.');
   await expect(page.getByTestId('created')).toContainText(
-    'Created just now · 8 labels on GitHub, Supabase, Vercel',
+    'Created just now · 6 labels on GitHub, Supabase, Vercel',
   );
   await expect(page.getByTestId('kit-mcp')).toContainText('"url": "https://gateway.e2e.test/mcp"');
   await expect(page.getByTestId('kit-mcp')).toContainText('Bearer ${VAUBAAN_MISSION_TOKEN}');
@@ -234,9 +236,7 @@ test('create a mission card by card on one page, then replace its key and stop i
   await expect(frozen.getByRole('checkbox')).toHaveCount(0);
   await expect(cardOf(page, github).getByTestId('label-code')).toBeVisible();
   await expect(cardOf(page, 'Supabase · Acme Supabase').getByTestId('label-prod')).toBeVisible();
-  await expect(cardOf(page, 'Supabase · Acme Supabase').getByTestId('label-*account')).toHaveCount(
-    0,
-  );
+  await expect(cardOf(page, 'Supabase · Acme Supabase').getByTestId('label-*root')).toHaveCount(0);
   await expect(cardOf(page, github).getByRole('columnheader', { name: 'Use' })).toBeVisible();
   const gauge = cardOf(page, github).getByTestId('gauge-code');
   await expect(gauge).toContainText(/0 \/ \d+/);

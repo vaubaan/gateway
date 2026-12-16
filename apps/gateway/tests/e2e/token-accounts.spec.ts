@@ -187,17 +187,24 @@ test('Vercel: one project or the team, the narrowest first; a project token name
   const editor = page.getByTestId('sorting-editor');
   await expect(editor).toContainText('No rule yet');
   await expect(editor.getByTestId('rule')).toHaveCount(0);
-  // The built-in "account" label decides only the calls that name no project: listing teams,
-  // reading the account. A deploy always names a project, so "account" offers no deploy
-  // (production apart from preview is set on a project's label: `rights.test.ts`).
-  const rights = editor.getByTestId('label-rights-account');
+  // The built-in root label ("team" on Vercel) decides only the calls that name no project:
+  // browsing the team, looking up docs and domain prices (vercel 5.0.0). A deploy always names
+  // a project, so root offers no deploy (production apart from preview is set on a project's
+  // label: `rights.test.ts`).
+  const rights = editor.getByTestId('label-rights-root');
   await rights.getByTestId('rights-toggle').click();
   await rights.getByTestId('set-all-trusting').click();
-  // Its "Deploy and review" row holds only the deployment reads a call naming no project makes.
-  const deploy = rights.getByTestId('rights-group-deploy');
-  await deploy.getByTestId('group-toggle').click();
-  await expect(deploy.getByTestId('right-line').first()).toBeVisible();
-  await expect(rights.locator('[data-risk$="].deploy"]')).toHaveCount(0);
+  // Its rows are root's two groups, and nothing of a project's.
+  const groups = rights.locator('[data-testid^="rights-group-"]');
+  await expect(groups).toHaveCount(2);
+  expect(
+    await groups.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-testid'))),
+  ).toEqual(['rights-group-browse-team', 'rights-group-look-up']);
+  const browse = rights.getByTestId('rights-group-browse-team');
+  await browse.getByTestId('group-toggle').click();
+  await expect(browse.getByTestId('right-line').first()).toBeVisible();
+  await expect(rights.getByTestId('rights-group-deploy')).toHaveCount(0);
+  await expect(rights.locator('[data-risk$=".deploy"]')).toHaveCount(0);
 
   const log = await upstreamLog(request);
   const projectReads = log.calls.filter((c) =>

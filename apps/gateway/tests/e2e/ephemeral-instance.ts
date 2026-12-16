@@ -384,9 +384,9 @@ interface AccountLabelsBody {
 }
 
 /**
- * What a developer mission ticks on GitHub: Read and Propose at Trusting
+ * What a developer mission ticks on GitHub's branches: Read and Propose at Trusting
  * (reads, pushes and pull requests run freely, a force-push or a branch delete
- * asks first, limits ×3), Administer at Careful (a workflow file write asks
+ * asks first, limits ×3), Administer the branch at Careful (a workflow file write asks
  * first, at its base budget of 50).
  */
 const DEVELOPER_TRUST_LEVELS = {
@@ -396,9 +396,21 @@ const DEVELOPER_TRUST_LEVELS = {
 } as const;
 
 /**
+ * The same on the whole repository, root (github 7.0.0): Read the repository (the branch
+ * list, a clone) and Discuss (a pull request's own part) at Trusting, Administer the
+ * repository at Careful.
+ */
+const DEVELOPER_ROOT_TRUST_LEVELS = {
+  'read-repository': 'trusting',
+  discuss: 'trusting',
+  'administer-repository': 'careful',
+} as const;
+
+/**
  * Sorts a GitHub account into the label `develop`, every branch now and later, with the
- * rights the plugin's macro-actions give at `DEVELOPER_TRUST_LEVELS`, the same on "account";
- * returns the draft account picking both.
+ * rights the plugin's branch macro-actions give at `DEVELOPER_TRUST_LEVELS`, and root with
+ * those its root macro-actions give at `DEVELOPER_ROOT_TRUST_LEVELS` (each label decides its
+ * level); returns the draft account picking both.
  */
 function developerLabels(
   root: GatewayRoot,
@@ -406,10 +418,12 @@ function developerLabels(
 ): { account_id: string; labels: string[] } {
   const github = root.registry.get('github');
   if (!github) throw new Error('the github plugin is not registered');
-  const rights = rightsAtTrustLevels(github.plugin.catalog, DEVELOPER_TRUST_LEVELS);
+  const catalog = github.plugin.catalog;
   sortAccount(root.store, accountId, {
-    labels: { develop: { when: ['name *'], rights } },
-    account: rights,
+    labels: {
+      develop: { when: ['name *'], rights: rightsAtTrustLevels(catalog, DEVELOPER_TRUST_LEVELS) },
+    },
+    account: rightsAtTrustLevels(catalog, DEVELOPER_ROOT_TRUST_LEVELS),
   });
   return { account_id: accountId, labels: ['develop', '*root'] };
 }

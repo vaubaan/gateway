@@ -37,8 +37,9 @@ const GATEWAY_TOOLS = [
 ];
 const ACCOUNT = 'Cutover org';
 const MISSION = 'Cutover — acme/app';
-const READ_CODE = 'github.read-code';
-/** The quota the creator leaves on `github.read-code`, so the smoke can spend it. */
+/** Listing the branches reads the repository as a whole: root's right (github 7.0.0). */
+const READ_REPOSITORY = 'github.read-repository';
+/** The quota the creator leaves on `github.read-repository`, so the smoke can spend it. */
 const QUOTA = 2;
 /** The account's one repository, and one the token also reads that is not the account's. */
 const REPOSITORY = MOCK_GITHUB.repository;
@@ -143,15 +144,16 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
 
   // ── 3. The owner sorts the account; a mission picks one label ─────────────
   // The default branch alone in `main`, every other in `branches`; both at Read Trusting and
-  // Propose Careful, with a limit small enough to be reached in this test on read-code.
+  // Propose Careful. Root, the whole repository, at Read the repository Trusting and Discuss
+  // Careful, with a limit small enough to be reached in this test on read-repository.
   const levels = { read: 'trusting', propose: 'careful' } as const;
   await setAccountLabels(request, accountId, {
     labels: {
       main: { when: ['name main'], levels },
       branches: { when: ['name *'], levels },
     },
-    account: levels,
-    quotas: { [READ_CODE]: QUOTA },
+    account: { 'read-repository': 'trusting', discuss: 'careful' },
+    quotas: { [READ_REPOSITORY]: QUOTA },
   });
   await page.goto('/missions/new');
   await page.getByLabel('Mission name').fill(MISSION);
@@ -281,7 +283,7 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   expect(await listBranches()).toMatchObject({ outcome: 'allowed' });
   const exhausted = await listBranches();
   if (exhausted.outcome !== 'refused') throw new Error('the budget never refused');
-  expect(exhausted.refusal).toMatchObject({ code: 'budget-exhausted', risk_id: READ_CODE });
+  expect(exhausted.refusal).toMatchObject({ code: 'budget-exhausted', risk_id: READ_REPOSITORY });
   const claimUrl = String(exhausted.refusal.claim_url);
   expect(claimUrl).toMatch(new RegExp(`^${PUBLIC_URL}/r/[0-9a-f-]{36}$`));
   expect(exhausted.refusal.hint).toContain(claimUrl);
@@ -341,8 +343,8 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   // ── 9. …and in the record of the mission, from its page ───────────────────
   await page.goto(`/missions/${missionId}`);
   // The mission says its limit is reached on the gauge of the label the calls counted on:
-  // listing the branches is a call on the account itself, carried by "account".
-  await expect(cardOf(page, `GitHub · ${ACCOUNT}`).getByTestId('gauge-*account')).toContainText(
+  // listing the branches is a call on the whole repository, carried by root.
+  await expect(cardOf(page, `GitHub · ${ACCOUNT}`).getByTestId('gauge-*root')).toContainText(
     'Limit reached',
   );
   await page.getByRole('link', { name: 'Everything this mission did' }).click();
@@ -361,11 +363,11 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await page.goto(`/missions/${missionId}/activity`);
   const permissions = page.getByTestId('session-permissions');
   await permissions.getByRole('button', { name: /^All \d+ permissions?/ }).click();
-  // One row per label that carries the right: the label the calls were counted on ("account")
-  // reached its limit, the other ("main") did not.
-  const readCode = permissions.locator(`tr[data-permission="${READ_CODE}"]`);
-  await expect(readCode).toHaveCount(2);
-  await expect(readCode.filter({ hasText: 'Limit reached' })).toHaveCount(1);
+  // One row per label that carries the right: root alone carries read-repository (each label
+  // decides its level), and the calls counted on it reached its limit.
+  const readRepository = permissions.locator(`tr[data-permission="${READ_REPOSITORY}"]`);
+  await expect(readRepository).toHaveCount(1);
+  await expect(readRepository.filter({ hasText: 'Limit reached' })).toHaveCount(1);
   await expect(page.getByTestId('label-activity')).toContainText(AGENT_LABEL);
   await snap(page, 'cutover-activity');
 
@@ -381,7 +383,7 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
     other.getByText('Only the validators of the account this request touches answer it.'),
   ).toBeVisible();
   const forbiddenHtml = await other.content();
-  for (const detail of [MISSION, READ_CODE, E2E_CUTOVER_USER.email]) {
+  for (const detail of [MISSION, READ_REPOSITORY, E2E_CUTOVER_USER.email]) {
     expect(forbiddenHtml).not.toContain(detail);
   }
   await other.context().close();
