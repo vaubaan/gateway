@@ -2,7 +2,7 @@
  * One click installs a catalog version (intent "Install a catalog plugin in one click"),
  * end to end on a store file, the catalog faked by a `fetch` serving real archives:
  *
- *   - the archive the catalog published for notion 0.5.0 (signed by its release workflow)
+ *   - the archive the catalog published for notion 1.0.0 (signed by its release workflow)
  *     is kept pending, trust "Vaubaan", the download audited with where it came from;
  *   - an archive without the catalog's signature, or of another version than asked, is
  *     refused and nothing is kept, even for an id the configuration allows unsigned;
@@ -24,22 +24,19 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildRoot, type GatewayRoot } from '../../../src/server/compose/root';
 import { loadInstanceConfig } from '../../../src/server/config';
 import { validEnv } from '../../support/config/testing';
-import {
-  WITH_NOTION_FIXTURE,
-  NOTION_FIXTURE_OUTGROWN,
-} from '../../support/plugins/catalog-fixture';
+import { WITH_NOTION_FIXTURE } from '../../support/plugins/catalog-fixture';
 import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
 
-const NOTION = readFileSync(new URL('../../fixtures/sigstore/notion-v0.5.0.tgz', import.meta.url));
+const NOTION = readFileSync(new URL('../../fixtures/sigstore/notion-v1.0.0.tgz', import.meta.url));
 const ADMIN = { userId: 'user-ops' };
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 
-/** notion 0.5.0's files, its signatures removed: an unsigned archive of the same plugin. */
-function unsignedNotion(version = '0.5.0'): Uint8Array {
+/** notion 1.0.0's files, its signatures removed: an unsigned archive of the same plugin. */
+function unsignedNotion(version = '1.0.0'): Uint8Array {
   const files = new Map(
     [...readArchive(NOTION).files].filter(([path]) => !path.startsWith('vaubaan-manifest')),
   );
-  if (version !== '0.5.0') {
+  if (version !== '1.0.0') {
     const pkg = JSON.parse(new TextDecoder().decode(files.get('package.json'))) as Record<
       string,
       unknown
@@ -64,7 +61,7 @@ function unsignedOf(id: string): Uint8Array {
   };
   rename('risk-catalog.yaml');
   rename('package.json');
-  files.set('vaubaan-manifest.json', encode(JSON.stringify(manifestOfFiles(files, id, '0.5.0'))));
+  files.set('vaubaan-manifest.json', encode(JSON.stringify(manifestOfFiles(files, id, '1.0.0'))));
   return packArchive(files);
 }
 
@@ -72,19 +69,19 @@ const FEED = {
   schema: 1,
   generated_at: '2026-11-18T10:00:00Z',
   gateway: { latest: '2.0.0', prerelease: false },
-  plugins: { notion: { latest: '0.5.0' }, linear: { latest: '1.0.0' } },
+  plugins: { notion: { latest: '1.0.0' }, linear: { latest: '1.0.0' } },
   advisories: [],
 };
 
-/** The feed once an advisory names notion 0.3.0 and 0.5.0, the version this release knows. */
+/** The feed once an advisory names notion 0.3.0 and 1.0.0, the version this release knows. */
 const ADVISED_FEED = {
   ...FEED,
   advisories: [
     {
       id: 'VBN-2026-011',
       subject: 'plugin:notion',
-      affected: '>=0.3.0 <=0.5.0',
-      fixed: '0.5.1',
+      affected: '>=0.3.0 <=1.0.0',
+      fixed: '1.0.1',
       summary: 'Every page was shared with the workspace.',
       url: 'https://vaubaan.com/advisories/VBN-2026-011',
       date: '2026-12-08',
@@ -106,7 +103,7 @@ const INDEX = {
     },
     notion: {
       name: 'Notion',
-      version: '0.5.0',
+      version: '1.0.0',
       sha256: 'd820f1e5708919ac349acb7158eb568c4dbe3462a0b4a2fc3fb68aa0f564d0de',
     },
   },
@@ -162,71 +159,59 @@ describe('installing a catalog version in one click', () => {
 
   const kept = (): string[] => readdirSync(join(dir, 'plugins')).filter((n) => !n.startsWith('.'));
 
-  it.skipIf(NOTION_FIXTURE_OUTGROWN)(
-    'keeps the catalog’s archive pending, signed by Vaubaan, and audits where it came from',
-    async () => {
-      served.set('notion-v0.5.0/notion-v0.5.0.tgz', NOTION);
-      const result = await root!.pluginInstall.service.installFromCatalog('notion', '0.5.0', ADMIN);
-      expect(result).toMatchObject({
-        ok: true,
-        version: { pluginId: 'notion', version: '0.5.0', state: 'pending', trust: 'vaubaan' },
-      });
-      expect(requested.at(-1)).toBe(
-        'https://github.com/vaubaan/gateway-plugins/releases/download/notion-v0.5.0/notion-v0.5.0.tgz',
-      );
-      const entries = await root!.store.audit.list({ kind: 'admin' });
-      const entry = entries.find((e) => e.kind === 'admin' && e.act === 'plugin-uploaded');
-      expect(entry).toMatchObject({
-        act: 'plugin-uploaded',
-        after: { from: 'catalog', trust: 'vaubaan', source: requested.at(-1) },
-      });
-    },
-  );
+  it('keeps the catalog’s archive pending, signed by Vaubaan, and audits where it came from', async () => {
+    served.set('notion-v1.0.0/notion-v1.0.0.tgz', NOTION);
+    const result = await root!.pluginInstall.service.installFromCatalog('notion', '1.0.0', ADMIN);
+    expect(result).toMatchObject({
+      ok: true,
+      version: { pluginId: 'notion', version: '1.0.0', state: 'pending', trust: 'vaubaan' },
+    });
+    expect(requested.at(-1)).toBe(
+      'https://github.com/vaubaan/gateway-plugins/releases/download/notion-v1.0.0/notion-v1.0.0.tgz',
+    );
+    const entries = await root!.store.audit.list({ kind: 'admin' });
+    const entry = entries.find((e) => e.kind === 'admin' && e.act === 'plugin-uploaded');
+    expect(entry).toMatchObject({
+      act: 'plugin-uploaded',
+      after: { from: 'catalog', trust: 'vaubaan', source: requested.at(-1) },
+    });
+  });
 
-  it.skipIf(NOTION_FIXTURE_OUTGROWN)(
-    'refuses an archive the catalog did not sign, and keeps nothing',
-    async () => {
-      const before = kept();
-      served.set('notion-v0.5.1/notion-v0.5.1.tgz', unsignedNotion('0.5.1'));
-      expect(
-        await root!.pluginInstall.service.installFromCatalog('notion', '0.5.1', ADMIN),
-      ).toMatchObject({ ok: false, code: 'signature-invalid' });
-      expect(kept()).toEqual(before);
-    },
-  );
+  it('refuses an archive the catalog did not sign, and keeps nothing', async () => {
+    const before = kept();
+    served.set('notion-v1.0.1/notion-v1.0.1.tgz', unsignedNotion('1.0.1'));
+    expect(
+      await root!.pluginInstall.service.installFromCatalog('notion', '1.0.1', ADMIN),
+    ).toMatchObject({ ok: false, code: 'signature-invalid' });
+    expect(kept()).toEqual(before);
+  });
 
-  it.skipIf(NOTION_FIXTURE_OUTGROWN)(
-    'refuses another version than the one asked for, and keeps nothing',
-    async () => {
-      const before = kept();
-      // The catalog's real 0.5.0 archive, served where 0.3.0 was expected.
-      served.set('notion-v0.3.0/notion-v0.3.0.tgz', NOTION);
-      expect(
-        await root!.pluginInstall.service.installFromCatalog('notion', '0.3.0', ADMIN),
-      ).toMatchObject({ ok: false, code: 'not-the-catalog-version' });
-      expect(kept()).toEqual(before);
-      expect(await root!.pluginInstall.service.list()).toHaveLength(1);
-    },
-  );
+  it('refuses another version than the one asked for, and keeps nothing', async () => {
+    const before = kept();
+    // The catalog's real 1.0.0 archive, served where 0.3.0 was expected.
+    served.set('notion-v0.3.0/notion-v0.3.0.tgz', NOTION);
+    expect(
+      await root!.pluginInstall.service.installFromCatalog('notion', '0.3.0', ADMIN),
+    ).toMatchObject({ ok: false, code: 'not-the-catalog-version' });
+    expect(kept()).toEqual(before);
+    expect(await root!.pluginInstall.service.list()).toHaveLength(1);
+  });
 
-  it.skipIf(NOTION_FIXTURE_OUTGROWN)(
-    'reserves the ids the versions feed names to the catalog’s signature, at upload',
-    async () => {
-      // Before the feed is read, `linear` is no id this instance knows: allowed unsigned.
-      const first = await root!.pluginInstall.service.upload(unsignedOf('linear'), ADMIN);
-      expect(first).toMatchObject({ ok: true, version: { pluginId: 'linear', trust: 'unsigned' } });
-      await root!.pluginInstall.service.refuse(
-        (first as { version: { digest: string } }).version.digest,
-        ADMIN,
-      );
+  it('reserves the ids the versions feed names to the catalog’s signature, at upload', async () => {
+    // Before the feed is read, `linear` is no id this instance knows: allowed unsigned.
+    const first = await root!.pluginInstall.service.upload(unsignedOf('linear'), ADMIN);
+    expect(first).toMatchObject({ ok: true, version: { pluginId: 'linear', trust: 'unsigned' } });
+    await root!.pluginInstall.service.refuse(
+      (first as { version: { digest: string } }).version.digest,
+      ADMIN,
+    );
 
-      expect((await root!.updates.refresh())?.catalogIds).toEqual(['linear', 'notion']);
-      expect(await root!.pluginInstall.service.upload(unsignedOf('linear'), ADMIN)).toMatchObject({
-        ok: false,
-        code: 'reserved-id',
-      });
-    },
-  );
+    expect((await root!.updates.refresh())?.catalogIds).toEqual(['linear', 'notion']);
+    expect(await root!.pluginInstall.service.upload(unsignedOf('linear'), ADMIN)).toMatchObject({
+      ok: false,
+      code: 'reserved-id',
+    });
+  });
 
   it('keeps a version built for another SDK, and never activates it', async () => {
     // What a gateway upgrade leaves behind: a kept version the new SDK does not read.
@@ -253,38 +238,32 @@ describe('installing a catalog version in one click', () => {
     await root!.pluginInstall.service.refuse(digest, ADMIN);
   });
 
-  it.skipIf(NOTION_FIXTURE_OUTGROWN)(
-    'updates a plugin in one act, with nothing typed, activating the version already downloaded',
-    async () => {
-      // notion 0.5.0 is pending since the first test: it is activated, not fetched again.
-      const before = requested.length;
-      const result = await root!.pluginInstall.service.updateFromCatalog('notion', '0.5.0', ADMIN);
-      expect(requested.length).toBe(before);
-      expect(result).toMatchObject({ ok: true });
-      const notion = (await root!.pluginInstall.service.list()).find(
-        (v) => v.pluginId === 'notion' && v.version === '0.5.0',
-      );
-      expect(notion).toMatchObject({ trust: 'vaubaan' });
-      expect(['active', 'trial']).toContain(notion?.state);
-      const acts = (await root!.store.audit.list({ kind: 'admin' })).map((e) =>
-        e.kind === 'admin' ? e.act : null,
-      );
-      expect(acts).toContain('plugin-activated');
-    },
-  );
+  it('updates a plugin in one act, with nothing typed, activating the version already downloaded', async () => {
+    // notion 1.0.0 is pending since the first test: it is activated, not fetched again.
+    const before = requested.length;
+    const result = await root!.pluginInstall.service.updateFromCatalog('notion', '1.0.0', ADMIN);
+    expect(requested.length).toBe(before);
+    expect(result).toMatchObject({ ok: true });
+    const notion = (await root!.pluginInstall.service.list()).find(
+      (v) => v.pluginId === 'notion' && v.version === '1.0.0',
+    );
+    expect(notion).toMatchObject({ trust: 'vaubaan' });
+    expect(['active', 'trial']).toContain(notion?.state);
+    const acts = (await root!.store.audit.list({ kind: 'admin' })).map((e) =>
+      e.kind === 'admin' ? e.act : null,
+    );
+    expect(acts).toContain('plugin-activated');
+  });
 
-  it.skipIf(NOTION_FIXTURE_OUTGROWN)(
-    'activates nothing when the catalog download is refused',
-    async () => {
-      served.set('notion-v0.2.2/notion-v0.2.2.tgz', unsignedNotion('0.2.2'));
-      expect(
-        await root!.pluginInstall.service.updateFromCatalog('notion', '0.2.2', ADMIN),
-      ).toMatchObject({ ok: false, code: 'signature-invalid' });
-      expect((await root!.pluginInstall.service.list()).some((v) => v.version === '0.2.2')).toBe(
-        false,
-      );
-    },
-  );
+  it('activates nothing when the catalog download is refused', async () => {
+    served.set('notion-v0.2.2/notion-v0.2.2.tgz', unsignedNotion('0.2.2'));
+    expect(
+      await root!.pluginInstall.service.updateFromCatalog('notion', '0.2.2', ADMIN),
+    ).toMatchObject({ ok: false, code: 'signature-invalid' });
+    expect((await root!.pluginInstall.service.list()).some((v) => v.version === '0.2.2')).toBe(
+      false,
+    );
+  });
 
   it('says a version the catalog has not published', async () => {
     expect(
@@ -314,7 +293,7 @@ describe('installing a catalog version in one click', () => {
     await root!.updates.refresh();
     const before = requested.length;
     served.set('notion-v0.3.0/notion-v0.3.0.tgz', unsignedNotion('0.3.0'));
-    for (const version of ['0.3.0', '0.5.0']) {
+    for (const version of ['0.3.0', '1.0.0']) {
       const sentence = `Notion ${version} is withdrawn by an advisory (VBN-2026-011); it cannot be installed.`;
       for (const act of [
         () => root!.pluginInstall.service.installFromCatalog('notion', version, ADMIN),

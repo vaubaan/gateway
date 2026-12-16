@@ -614,8 +614,6 @@ export const INVARIANTS: readonly Invariant[] = [
           'stops the start, naming the plugin, when the catalog cannot give it',
           'refuses an archive whose sha256 is not the one this release pins',
         ],
-        conditional:
-          'the install from the catalog skips while the signed notion fixture is an SDK 4.x build (`NOTION_FIXTURE_OUTGROWN`), until the release swaps it (handbook plugin-sdk, "Release day")',
       },
     ],
   },

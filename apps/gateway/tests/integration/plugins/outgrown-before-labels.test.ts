@@ -9,7 +9,7 @@
  * on Now, and each call through them is refused with that sentence.
  *
  * The build stands for Stripe 0.6.0 of alpha.38: the SDK's `acme` fixture (and the notion
- * plugin, whose Vaubaan-signed 0.5.0 the replacement installs) with a qualifier its `paths`
+ * plugin, whose Vaubaan-signed 1.0.0 the replacement installs) with a qualifier its `paths`
  * does not declare, exported without `definePlugin`, which now refuses it. It is set active
  * in the store as an earlier release left it: this release refuses to activate it.
  */
@@ -29,17 +29,14 @@ import { loadInstanceConfig } from '../../../src/server/config';
 import { nowDepsOf, readNow } from '../../../src/server/now';
 import type { KnownCatalogVersion } from '../../../src/server/plugins/catalog';
 import { validEnv } from '../../support/config/testing';
-import {
-  WITH_NOTION_FIXTURE,
-  NOTION_FIXTURE_OUTGROWN,
-} from '../../support/plugins/catalog-fixture';
+import { WITH_NOTION_FIXTURE } from '../../support/plugins/catalog-fixture';
 import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const ACME = join(REPO, 'packages/plugin-sdk/tests/fixtures/acme');
 const NOTION_SRC = join(REPO, 'plugins/notion/src');
 const NOTION_ARCHIVE = readFileSync(
-  new URL('../../fixtures/sigstore/notion-v0.5.0.tgz', import.meta.url),
+  new URL('../../fixtures/sigstore/notion-v1.0.0.tgz', import.meta.url),
 );
 const WITHOUT_NOTION = REPOSITORY_PLUGINS.filter((plugin) => plugin.id !== 'notion');
 const ADMIN = { userId: 'user-ops' };
@@ -198,109 +195,101 @@ describe('a plugin build made before labels', () => {
     return { page: page.plugin_not_served, now: now.not_served_accounts, call };
   }
 
-  it.skipIf(NOTION_FIXTURE_OUTGROWN)(
-    'replaces an installed one at the start by the catalog version this release knows, audited as the start and shown on Administration › Plugins',
-    async () => {
-      dir = mkdtempSync(join(tmpdir(), 'vbn-pre-labels-'));
-      const env = { VAUBAAN_PLUGINS_ALLOW_UNSIGNED: 'notion' };
-      const earlier = await start({ env, bundled: WITHOUT_NOTION });
-      await installedEarlier(
-        earlier,
+  it('replaces an installed one at the start by the catalog version this release knows, audited as the start and shown on Administration › Plugins', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'vbn-pre-labels-'));
+    const env = { VAUBAAN_PLUGINS_ALLOW_UNSIGNED: 'notion' };
+    const earlier = await start({ env, bundled: WITHOUT_NOTION });
+    await installedEarlier(
+      earlier,
+      'notion',
+      '0.3.0',
+      buildFiles(
         'notion',
         '0.3.0',
-        buildFiles(
-          'notion',
-          '0.3.0',
-          await notionBeforeLabels(),
-          join(NOTION_SRC, 'risk-catalog.yaml'),
-        ),
-      );
+        await notionBeforeLabels(),
+        join(NOTION_SRC, 'risk-catalog.yaml'),
+      ),
+    );
 
-      const requested: string[] = [];
-      const root = await start({
-        env,
-        bundled: WITHOUT_NOTION,
-        knownCatalogVersions: WITH_NOTION_FIXTURE,
-        catalogFetch: async (url) => {
-          requested.push(String(url));
-          return new Response(Buffer.from(NOTION_ARCHIVE));
-        },
-      });
+    const requested: string[] = [];
+    const root = await start({
+      env,
+      bundled: WITHOUT_NOTION,
+      knownCatalogVersions: WITH_NOTION_FIXTURE,
+      catalogFetch: async (url) => {
+        requested.push(String(url));
+        return new Response(Buffer.from(NOTION_ARCHIVE));
+      },
+    });
 
-      expect(requested).toEqual([
-        'https://github.com/vaubaan/gateway-plugins/releases/download/notion-v0.5.0/notion-v0.5.0.tgz',
-      ]);
-      expect(root.registry.get('notion')?.plugin.version).toBe('0.5.0');
-      expect(root.pluginInstall.outgrown.replaced).toEqual([
-        { id: 'notion', name: 'Notion', from: '0.3.0', to: '0.5.0', outgrown: 'before-labels' },
-      ]);
-      expect(root.pluginInstall.outgrown.notServed.size).toBe(0);
-      const acts = (await root.store.audit.list({ kind: 'admin' })).flatMap((e) =>
-        e.kind === 'admin' && e.act === 'plugin-activated' ? [e.user_id] : [],
-      );
-      expect(acts).toContain(STARTUP_ACTOR_ID);
-    },
-    60_000,
-  );
+    expect(requested).toEqual([
+      'https://github.com/vaubaan/gateway-plugins/releases/download/notion-v1.0.0/notion-v1.0.0.tgz',
+    ]);
+    expect(root.registry.get('notion')?.plugin.version).toBe('1.0.0');
+    expect(root.pluginInstall.outgrown.replaced).toEqual([
+      { id: 'notion', name: 'Notion', from: '0.3.0', to: '1.0.0', outgrown: 'before-labels' },
+    ]);
+    expect(root.pluginInstall.outgrown.notServed.size).toBe(0);
+    const acts = (await root.store.audit.list({ kind: 'admin' })).flatMap((e) =>
+      e.kind === 'admin' && e.act === 'plugin-activated' ? [e.user_id] : [],
+    );
+    expect(acts).toContain(STARTUP_ACTOR_ID);
+  }, 60_000);
 
-  it.skipIf(NOTION_FIXTURE_OUTGROWN)(
-    'names what became of the replaced version: on Administration › Plugins, in the audit entry of the replacement, and in one info log line',
-    async () => {
-      dir = mkdtempSync(join(tmpdir(), 'vbn-pre-labels-'));
-      const env = { VAUBAAN_PLUGINS_ALLOW_UNSIGNED: 'notion' };
-      const earlier = await start({ env, bundled: WITHOUT_NOTION });
-      const { digest: replaced } = await installedEarlier(
-        earlier,
+  it('names what became of the replaced version: on Administration › Plugins, in the audit entry of the replacement, and in one info log line', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'vbn-pre-labels-'));
+    const env = { VAUBAAN_PLUGINS_ALLOW_UNSIGNED: 'notion' };
+    const earlier = await start({ env, bundled: WITHOUT_NOTION });
+    const { digest: replaced } = await installedEarlier(
+      earlier,
+      'notion',
+      '0.3.0',
+      buildFiles(
         'notion',
         '0.3.0',
-        buildFiles(
-          'notion',
-          '0.3.0',
-          await notionBeforeLabels(),
-          join(NOTION_SRC, 'risk-catalog.yaml'),
-        ),
-      );
+        await notionBeforeLabels(),
+        join(NOTION_SRC, 'risk-catalog.yaml'),
+      ),
+    );
 
-      const lines: { level: string; msg: string }[] = [];
-      const root = await start({
-        env,
-        bundled: WITHOUT_NOTION,
-        knownCatalogVersions: WITH_NOTION_FIXTURE,
-        catalogFetch: async () => new Response(Buffer.from(NOTION_ARCHIVE)),
-        logWrite: (_level, line) => {
-          const { level, msg } = JSON.parse(line) as { level: string; msg: string };
-          lines.push({ level, msg });
-        },
-      });
+    const lines: { level: string; msg: string }[] = [];
+    const root = await start({
+      env,
+      bundled: WITHOUT_NOTION,
+      knownCatalogVersions: WITH_NOTION_FIXTURE,
+      catalogFetch: async () => new Response(Buffer.from(NOTION_ARCHIVE)),
+      logWrite: (_level, line) => {
+        const { level, msg } = JSON.parse(line) as { level: string; msg: string };
+        lines.push({ level, msg });
+      },
+    });
 
-      const versions = await root.pluginInstall.service.list();
-      expect(versions.find((v) => v.digest === replaced)).toMatchObject({
-        version: '0.3.0',
-        state: 'failed',
-        failure: 'Built before labels: replaced by 0.5.0 from the catalog at start.',
-      });
-      const activation = (await root.store.audit.list({ kind: 'admin' })).find(
-        (e) => e.kind === 'admin' && e.act === 'plugin-activated' && e.user_id === STARTUP_ACTOR_ID,
-      );
-      expect(activation).toMatchObject({
-        after: {
-          plugin: 'notion',
-          version: '0.5.0',
-          state: 'active',
-          at: 'start',
-          replaced: { version: '0.3.0', digest: replaced },
-        },
-      });
-      const aboutNotion = lines.filter((line) => line.msg.startsWith('plugin notion'));
-      expect(aboutNotion).toEqual([
-        {
-          level: 'info',
-          msg: 'plugin notion 0.3.0 was built before labels: replaced by 0.5.0 from the catalog',
-        },
-      ]);
-    },
-    60_000,
-  );
+    const versions = await root.pluginInstall.service.list();
+    expect(versions.find((v) => v.digest === replaced)).toMatchObject({
+      version: '0.3.0',
+      state: 'failed',
+      failure: 'Built before labels: replaced by 1.0.0 from the catalog at start.',
+    });
+    const activation = (await root.store.audit.list({ kind: 'admin' })).find(
+      (e) => e.kind === 'admin' && e.act === 'plugin-activated' && e.user_id === STARTUP_ACTOR_ID,
+    );
+    expect(activation).toMatchObject({
+      after: {
+        plugin: 'notion',
+        version: '1.0.0',
+        state: 'active',
+        at: 'start',
+        replaced: { version: '0.3.0', digest: replaced },
+      },
+    });
+    const aboutNotion = lines.filter((line) => line.msg.startsWith('plugin notion'));
+    expect(aboutNotion).toEqual([
+      {
+        level: 'info',
+        msg: 'plugin notion 0.3.0 was built before labels: replaced by 1.0.0 from the catalog',
+      },
+    ]);
+  }, 60_000);
 
   it('when the catalog is unreachable, starts without it: its accounts say so on their page and on Now, and each call through them is refused with that sentence', async () => {
     dir = mkdtempSync(join(tmpdir(), 'vbn-pre-labels-'));

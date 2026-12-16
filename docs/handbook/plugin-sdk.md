@@ -155,20 +155,20 @@ push passes when the mission holds any), and `noAccountDataTools` and the "open"
 (`levelsOfSlice`, exported by the SDK and imported by the host); every plugin's suite runs it and
 the catalog's publish runs it on the archive.
 
-**Release day of a contract break (5.0's checklist).** The gateway's tests that install a
-catalog-signed plugin read `apps/gateway/tests/fixtures/sigstore/notion-v*.tgz`. A local build
-cannot replace it: the signature must name the catalog's release workflow. Until the release,
-those tests are skipped on `NOTION_FIXTURE_OUTGROWN`
-(`apps/gateway/tests/support/plugins/catalog-fixture.ts`). On release day, in this order:
+**Release day of a contract break.** The gateway's tests that install a catalog-signed plugin
+read `apps/gateway/tests/fixtures/sigstore/notion-v*.tgz`. A local build cannot replace it: the
+signature must name the catalog's release workflow. From the contract break to its release,
+those tests are skipped on a flag in `apps/gateway/tests/support/plugins/catalog-fixture.ts`
+(5.0's was `NOTION_FIXTURE_OUTGROWN`). On release day, in this order:
 
-1. publish the SDK, then the plugins' SDK 5 builds to the catalog;
+1. publish the SDK, then the plugins' new builds to the catalog;
 2. download the catalog's `notion-v<new>.tgz` (the archive carries its signature) into
    `tests/fixtures/sigstore/`, removing the old one (the cosign files there are another test's);
 3. set the version and sha256 in `catalog-fixture.ts`, and the version strings the five plugin
    tests name;
-4. remove `NOTION_FIXTURE_OUTGROWN` and its `skipIf`s, and run those tests.
+4. remove the flag and its `skipIf`s, and run those tests.
 
-alpha.38 and alpha.48 made the same swap.
+alpha.38, alpha.48 and alpha.51 (notion 1.0.0, SDK 5.0) made the same swap.
 
 **The catalog builds with its own toolchain**, not with this commit: `toolchain.json` of
 `vaubaan/gateway-plugins` names the gateway commit whose `vaubaan-plugin` builds and packs every
