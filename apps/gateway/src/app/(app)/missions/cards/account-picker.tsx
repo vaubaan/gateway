@@ -2,7 +2,7 @@
 
 /**
  * "+ Add an account" (spec §4.2): picks one account the reader may put in a mission, in
- * alphabetical order, searchable; it joins the mission with every label ticked. An account
+ * alphabetical order, searchable; it joins the mission with every label that grants something ticked. An account
  * already in the mission is shown, disabled: each is in a mission once.
  */
 import { useState } from 'react';

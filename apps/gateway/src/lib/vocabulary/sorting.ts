@@ -30,7 +30,8 @@ export const SORTING_WORDS = {
   noRuleFills: 'No rule fills it yet.',
   accountRule: (one: string): string => `Built in · calls that name no ${one}`,
   accountMeta: 'listing, creating, account-wide tools',
-  accountHolds: 'the account itself',
+  /** What root holds: "calls that name no branch: the whole repository". */
+  rootHolds: (one: string, root: string): string => `calls that name no ${one}: the ${root}`,
   noMission: 'no mission',
   nothingIn: '—',
   andMore: (count: number): string => `and ${formatNumber(count)} more`,
@@ -137,8 +138,10 @@ export const SORTING_WORDS = {
   rightsLede: 'Every mission that picks a label gets these rights there, nothing more.',
   noResourceYet: (one: string): string => `no ${one} yet`,
   grantsNothing: 'grants nothing yet',
+  /** A label whose level decides no permission of the plugin (Stripe's root), as the mission editor says it. */
+  nothingToAllow: 'nothing to allow here',
   cardFree: (count: number): string => `${formatNumber(count)} run freely`,
-  cardAsk: (count: number): string => `${formatNumber(count)} ask you`,
+  cardAsk: (count: number): string => `${formatNumber(count)} ask first`,
   whatItCanDo: 'What it can do',
   trust: 'Trust',
   custom: 'Custom',
@@ -160,7 +163,7 @@ export const SORTING_WORDS = {
   } as Readonly<Record<number, string>>,
   perSeconds: (seconds: number): string => `/ ${formatNumber(seconds)} s`,
   foot: (on: number, total: number, free: number, ask: number): string =>
-    `${formatNumber(on)} of ${formatNumber(total)} groups allowed · ${formatNumber(free)} run freely · ${formatNumber(ask)} ask you`,
+    `${formatNumber(on)} of ${formatNumber(total)} ${total === 1 ? 'group' : 'groups'} allowed · ${formatNumber(free)} run freely · ${formatNumber(ask)} ask first`,
   setAll: 'Set every row to',
   setAllTo: (level: string, label: string): string => `Set every row of ${label} to ${level}`,
   accountClosed: (word: string): string =>

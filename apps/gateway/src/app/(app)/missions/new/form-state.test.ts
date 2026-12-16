@@ -48,6 +48,14 @@ describe('mission screen — accounts and their labels', () => {
     ]);
   });
 
+  it("adds an account with a label that grants nothing listed but unticked (Stripe's root, a held label with no account)", () => {
+    const bare = acmeAccount({
+      labels: acme.labels.map((l) => (l.name === 'prod' ? { ...l, rights: [], actions: [] } : l)),
+    });
+    const state = addAccount(named(), bare);
+    expect(state.accounts).toEqual([{ accountId: bare.id, labels: ['staging', '*root'] }]);
+  });
+
   it('adds an account once: a second add leaves it as the creator left it', () => {
     const once = tickLabel(addAccount(named(), acme), acme, 'prod', false);
     expect(addAccount(once, acme)).toBe(once);

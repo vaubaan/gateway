@@ -236,7 +236,7 @@ export function SortingEditor({
     return id ? view.labels.find((l) => l.id === id) : undefined;
   };
   const holdsOf = (row: LabelRow): readonly string[] => {
-    if (row.builtin === 'root') return [SORTING_WORDS.accountHolds];
+    if (row.builtin === 'root') return [SORTING_WORDS.rootHolds(noun.one, view.account.root_word)];
     const name = liveOf(row.key)?.name;
     return name === undefined
       ? []

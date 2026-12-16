@@ -7,7 +7,7 @@
  *
  *   - Above the accounts: the name (or a copy of a mission, or a pasted agent's proposal), and
  *     when the mission ends (never, by default).
- *   - "+ Add an account" adds an account with every label ticked (`AccountPicker`); its card
+ *   - "+ Add an account" adds an account with every label that grants something ticked (`AccountPicker`); its card
  *     (`AccountCard`) reads each label's resources today and its rights, read-only, and the
  *     creator unticks what the role leaves out. Nothing about risks, gates or quotas is set
  *     here: an owner sets them on the account's labels.
@@ -146,7 +146,7 @@ export function MissionForm({
   icons: Readonly<Record<string, ServiceMarkIcon | null>>;
   missions: readonly { id: string; name: string }[];
   initial: InitialDraft | null;
-  /** The account the creation starts with (`?account=`), every label ticked. */
+  /** The account the creation starts with (`?account=`), every label that grants something ticked. */
   adding?: string | null;
   /** The mission this screen edits; `null` for a creation. */
   edit?: EditSource | null;

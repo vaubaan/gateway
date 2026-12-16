@@ -43,8 +43,14 @@ describe('a label’s line on a card', () => {
     );
   });
 
-  it('reads the built-in "account" label as the calls that name no resource', () => {
-    expect(labelResourcesLine(noun, account)).toBe('calls that name no thing: the account itself');
+  it("reads the built-in root label as the calls that name no resource, in the plugin's root word", () => {
+    expect(labelResourcesLine(noun, { ...account, word: 'whole repository' })).toBe(
+      'calls that name no thing: the whole repository',
+    );
+    expect(labelResourcesLine(noun, { ...account, word: 'gateway account' })).toBe(
+      'calls that name no thing: the gateway account',
+    );
+    expect(labelResourcesLine(noun, account)).not.toContain('the account itself');
   });
 });
 

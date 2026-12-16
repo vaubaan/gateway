@@ -247,6 +247,47 @@ acceptance:
 - At the first start of the release, "account" becomes root, and every mission that held "open" with rights holds root. Where both labels set the same action, root carries the wider right. No mission is refused a call it made before, and a second start changes nothing.
 - A gateway on 2.0.0-alpha.47 that never ran the labels migration moves in one start, and so does one on 2.0.0-alpha.50. Their missions' calls pass as before.
 
+## Leave unticked in a new mission a label that grants nothing
+
+status: proposed
+requires: account, label, mission
+relieves: a-mission-on-production-i-know-nothing-about
+acceptance:
+
+- In the mission editor, a label that grants nothing is listed but not ticked by default, the same as on the account's Labels page, where it stays listed too.
+- Stripe's root label, where nothing reaches root, says "nothing to allow here" in place of "its owners set what it allows"; vaubaan's "held" label, with no account today, says "no account today" and stays unticked.
+- A label that grants something keeps its default tick as before.
+- A label with nothing to allow shows no "Details" in the mission editor: there is nothing to read.
+- An account whose every label has nothing to allow says "Nothing on this account can be allowed until its owners sort its resources into labels." and does not block the mission: it is issued, and reaches nothing there.
+
+## Name each root label by its plugin's root word
+
+status: proposed
+requires: account, label, plugin, mission
+relieves: a-mission-on-production-i-know-nothing-about
+acceptance:
+
+- A root label's subtitle names the calls it decides with the plugin's own words, e.g. "calls that name no branch: the whole repository" on GitHub, "… : the gateway account" on vaubaan, on the account's Labels page and in the mission editor alike.
+- No screen shows the fixed text "the account itself".
+
+## Read the same words for a request on the account and the mission
+
+status: proposed
+requires: account, label, mission
+relieves: a-mission-on-production-i-know-nothing-about
+acceptance:
+
+- The count of actions that ask before they run reads "N ask first" on the account's Labels page and in the mission editor alike; no screen reads "ask you".
+
+## Read a group's trust level in a mission's label Details
+
+status: proposed
+requires: account, label, macro-action, trust-level, mission
+relieves: a-mission-on-production-i-know-nothing-about
+acceptance:
+
+- In the mission editor, the read-only Details of a picked label show each allowed group's trust level (Careful, Trusting, Autonomous, or custom) beside its permissions and limits, as the account's Labels page shows it.
+
 ## Count only active missions where a label's change reaches
 
 status: implemented

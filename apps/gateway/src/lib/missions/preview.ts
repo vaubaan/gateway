@@ -119,7 +119,18 @@ export function previewAccount(
       ...where,
     });
   }
-  if (labels.length === 0 && unknown.length === 0) {
+  // Every label has nothing to allow (Stripe before its resources are sorted): the account
+  // reaches nothing, and the mission is still issued.
+  const allowsNothing =
+    account.labels.length > 0 && account.labels.every((l) => l.offers_nothing === true);
+  if (labels.length === 0 && unknown.length === 0 && allowsNothing) {
+    notices.push({
+      code: 'account-allows-nothing',
+      message: `Nothing on account "${account.display_name}" can be allowed until its owners sort its resources into labels.`,
+      labels: [],
+      ...where,
+    });
+  } else if (labels.length === 0 && unknown.length === 0) {
     issues.push({
       code: 'no-label-picked',
       message:

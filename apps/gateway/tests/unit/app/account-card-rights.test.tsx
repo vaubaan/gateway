@@ -43,6 +43,38 @@ describe('a label’s row', () => {
     expect(row).not.toContain('label-badges');
   });
 
+  it('says "nothing to allow here" for a label whose level the plugin gives no permission (Stripe\'s root)', () => {
+    const empty = { ...builtin, rights: [], actions: [], offers_nothing: true };
+    const row = rowOf(
+      renderToStaticMarkup(<AccountCard account={account} labels={[empty]} icon={null} />),
+      empty.name,
+    );
+    expect(text(row)).toContain('nothing to allow here');
+    expect(row).not.toContain('its owners set what it allows');
+  });
+
+  it('hides "Details" on a label with nothing to allow, and keeps it on the others', () => {
+    const empty = { ...builtin, rights: [], actions: [], offers_nothing: true };
+    const html = renderToStaticMarkup(
+      <AccountCard account={account} labels={[empty, prod]} icon={null} />,
+    );
+    expect(rowOf(html, empty.name)).not.toContain('label-details-toggle');
+    expect(rowOf(html, prod.name)).toContain('label-details-toggle');
+  });
+
+  it('says once that an account whose every label has nothing to allow can be allowed nothing yet', () => {
+    const empty = { ...builtin, rights: [], actions: [], offers_nothing: true };
+    const html = renderToStaticMarkup(
+      <AccountCard account={account} labels={[empty]} icon={null} ticked={[]} />,
+    );
+    expect(html).toContain(
+      'Nothing on this account can be allowed until its owners sort its resources into labels.',
+    );
+    expect(
+      renderToStaticMarkup(<AccountCard account={account} labels={[empty, prod]} icon={null} />),
+    ).not.toContain('card-allows-nothing');
+  });
+
   it('holds no control but the pick and a folded "Details", and no link away', () => {
     const row = rowOf(
       renderToStaticMarkup(

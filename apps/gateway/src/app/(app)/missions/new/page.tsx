@@ -5,7 +5,7 @@
  * starts from the platform management mission on the reader's Vaubaan account
  * (`platformMissionDraft`): a prefill they see and may change, never issued by
  * itself. `?account=<account id>` (the account page's "New mission") starts the form with
- * that account, every label ticked, when the reader may use it (`accountToAdd`); otherwise
+ * that account, every label that grants something ticked, when the reader may use it (`accountToAdd`); otherwise
  * the blank form. The header, the form and what follows
  * the creation (the key, shown once) are `MissionForm`.
  */

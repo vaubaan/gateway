@@ -51,11 +51,11 @@ test('connect Vaubaan in one click, create the platform mission, and its key rea
   await expect(rights.getByTestId('rights-summary')).toHaveText('grants nothing yet');
   await rights.getByTestId('rights-toggle').click();
   await rights.getByTestId('set-all-careful').click();
-  await expect(rights.getByTestId('rights-summary')).toContainText('ask you');
+  await expect(rights.getByTestId('rights-summary')).toContainText('ask first');
   await expect(page.getByTestId('sorting-count')).not.toHaveText('Nothing changed yet');
   await page.getByTestId('save-sorting').click();
   await expect(page.getByTestId('sorting-changes')).toContainText('Saved');
-  await expect(rights.getByTestId('rights-summary')).toContainText('ask you');
+  await expect(rights.getByTestId('rights-summary')).toContainText('ask first');
 
   await page.goto(`/accounts/${accountId}`);
   await page.getByRole('link', { name: 'Create the platform management mission' }).click();
@@ -107,6 +107,6 @@ test("the platform form opens a closed root label at Careful, in one line, on th
   // Written on the account: its page reads root open, reads freely, writes ask first.
   await page.goto(`/accounts/${accountId}`);
   await expect(page.getByTestId('label-rights-root').getByTestId('rights-summary')).toContainText(
-    'ask you',
+    'ask first',
   );
 });

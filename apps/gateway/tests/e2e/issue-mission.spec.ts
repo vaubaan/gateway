@@ -150,7 +150,7 @@ test('create a mission card by card on one page, then replace its key and stop i
   await expect(details).toHaveCount(0);
   await expect(
     cardOf(page, github).getByTestId('label-*root').getByTestId('label-resources'),
-  ).toHaveText('calls that name no branch: the account itself');
+  ).toHaveText('calls that name no branch: the whole repository');
   // A card with no label ticked allows nothing, and the card says so in the interface's words.
   await labelTick(page, github, 'code').uncheck();
   await labelTick(page, github, 'whole repository').uncheck();

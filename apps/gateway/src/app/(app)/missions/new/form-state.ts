@@ -4,7 +4,7 @@
  *
  * A mission is a role written as accounts and the labels picked on each (ADR
  * each-label-carries-its-rights-a-mission-picks-labels): "+ Add an account" adds an account
- * with every label ticked, and the creator unticks what the role leaves out. Nothing about
+ * with every label that grants something ticked, and the creator unticks what the role leaves out. Nothing about
  * risks, gates or quotas is set here: they are the labels', set by the account's owners. The
  * decision itself is `previewDraft`, shared with the server.
  */
@@ -58,12 +58,18 @@ export function initialFormState(): FormState {
 // Accounts and labels: added, ticked, removed
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** An account as "+ Add an account" adds it: every label ticked. */
+/**
+ * An account as "+ Add an account" adds it: every label that grants something ticked. A label
+ * that grants nothing (Stripe's root, a label with no right yet) stays listed, unticked.
+ */
 export function pickOf(account: Pick<IssuanceAccount, 'id' | 'labels'>): AccountPick {
-  return { accountId: account.id, labels: account.labels.map((l) => l.name) };
+  return {
+    accountId: account.id,
+    labels: account.labels.filter((l) => l.rights.length > 0).map((l) => l.name),
+  };
 }
 
-/** The account added at the end, every label ticked; an account already there stays as it is. */
+/** The account added at the end, every label that grants something ticked; an account already there stays as it is. */
 export function addAccount(
   state: FormState,
   account: Pick<IssuanceAccount, 'id' | 'labels'>,

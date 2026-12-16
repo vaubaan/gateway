@@ -54,6 +54,8 @@ export interface CardLabel {
   readonly name: string;
   readonly word: string;
   readonly builtin: 'root' | null;
+  /** Its level decides no permission of the plugin (Stripe's root): there is nothing to allow. */
+  readonly offers_nothing?: boolean;
   readonly resources: readonly Pick<
     IssuanceResource,
     'display_name' | 'ref' | 'stale' | 'self' | 'hidden'
@@ -74,7 +76,7 @@ export interface CardLabel {
  * hidden from new missions".
  */
 export function labelResourcesLine(noun: ServiceWord, label: CardLabel): string {
-  if (label.builtin === 'root') return CARD_WORDS.accountLabelHolds(noun.one);
+  if (label.builtin === 'root') return CARD_WORDS.rootLabelHolds(noun.one, label.word);
   const live = label.resources.filter((r) => !r.stale && !r.self);
   if (live.length === 0) return CARD_WORDS.noneToday(noun.one);
   const shown = live.filter((r) => !r.hidden);

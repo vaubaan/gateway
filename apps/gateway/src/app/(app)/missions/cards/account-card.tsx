@@ -4,7 +4,7 @@
  * One account of a mission (spec §4.2): its labels as rows, each reading its resources today
  * and its rights counted in badges; "Details" unfolds below the row, read-only, the label's
  * actions grouped per macro-action (`card-model.ts`). Nothing in a row is editable but the
- * pick: the creation/edit screen ticks the labels the role keeps (every label ticked when the
+ * pick: the creation/edit screen ticks the labels the role keeps (every label that grants something ticked when the
  * account is added); the mission page shows the labels picked, with one more column, the
  * mission's use of each label (the right closest to its quota, each right's use on hover).
  * Rights are changed on the account's page by an owner, never here.
@@ -112,6 +112,11 @@ export function AccountCard({
           ))}
         </ul>
       )}
+      {labels.length > 0 && labels.every((l) => l.offers_nothing === true) && (
+        <p className={styles.sectionLine} data-testid="card-allows-nothing">
+          {CARD_WORDS.accountAllowsNothing}
+        </p>
+      )}
       {labels.length === 0 ? (
         <p className={styles.sectionLine}>{CARD_WORDS.noLabel}</p>
       ) : (
@@ -166,22 +171,25 @@ export function AccountCard({
                       </td>
                     )}
                     <td className={styles.detailsCell}>
-                      <button
-                        type="button"
-                        className={styles.detailsToggle}
-                        aria-expanded={unfolded}
-                        aria-controls={unfolded ? panelId : undefined}
-                        aria-label={CARD_WORDS.detailsOf(l.word)}
-                        onClick={() => setOpen(unfolded ? null : l.name)}
-                        data-testid="label-details-toggle"
-                      >
-                        {CARD_WORDS.details}{' '}
-                        <Icon
-                          name="chevron"
-                          size={12}
-                          className={unfolded ? '-rotate-90' : 'rotate-90'}
-                        />
-                      </button>
+                      {/* A label with nothing to allow has no Details: there is nothing to read. */}
+                      {l.offers_nothing !== true && (
+                        <button
+                          type="button"
+                          className={styles.detailsToggle}
+                          aria-expanded={unfolded}
+                          aria-controls={unfolded ? panelId : undefined}
+                          aria-label={CARD_WORDS.detailsOf(l.word)}
+                          onClick={() => setOpen(unfolded ? null : l.name)}
+                          data-testid="label-details-toggle"
+                        >
+                          {CARD_WORDS.details}{' '}
+                          <Icon
+                            name="chevron"
+                            size={12}
+                            className={unfolded ? '-rotate-90' : 'rotate-90'}
+                          />
+                        </button>
+                      )}
                     </td>
                   </tr>
                   {unfolded && (
@@ -228,7 +236,7 @@ function Badges({ label }: { label: CardLabel }) {
   if (!badges) {
     return (
       <span className={styles.quiet} data-testid="label-grants-nothing">
-        {CARD_WORDS.grantsNothing}
+        {label.offers_nothing === true ? CARD_WORDS.nothingToAllow : CARD_WORDS.grantsNothing}
       </span>
     );
   }

@@ -150,6 +150,7 @@ export class MissionLookups {
       name: label.name,
       word: sortingLabelWord(label, rootWord),
       builtin: label.builtin,
+      offers_nothing: this.levelScopeOfLabel(account, label)?.size === 0,
       resources: (placed.get(label.id) ?? []).map((r) => toIssuanceResource(r, false)),
       ...this.withActions(
         account,

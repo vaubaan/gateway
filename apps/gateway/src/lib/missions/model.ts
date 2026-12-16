@@ -122,6 +122,8 @@ export interface IssuanceLabel {
   /** How a person reads it (the plugin's root word for `*root`: "account", "team"). */
   readonly word: string;
   readonly builtin: 'root' | null;
+  /** Its level decides no permission of the plugin (Stripe's root): there is nothing to allow. Absent: false. */
+  readonly offers_nothing?: boolean;
   /** The account's resources the rules put in it now. */
   readonly resources: readonly IssuanceResource[];
   readonly rights: readonly LabelRight[];
@@ -202,6 +204,8 @@ export const PREVIEW_NOTICE_CODES = [
   'label-grants-nothing',
   /** A picked label holds no resource now (the built-in "account" aside). */
   'label-holds-nothing',
+  /** Every label of an account has nothing to allow (Stripe's root alone): it reaches nothing. */
+  'account-allows-nothing',
 ] as const;
 export type PreviewNoticeCode = (typeof PREVIEW_NOTICE_CODES)[number];
 

@@ -83,7 +83,9 @@ export function LabelRights({
         </span>
         <span className={styles.cardBadges} data-testid="rights-summary">
           {free + ask === 0 ? (
-            <span className={styles.cardHolds}>{SORTING_WORDS.grantsNothing}</span>
+            <span className={styles.cardHolds}>
+              {groups.length === 0 ? SORTING_WORDS.nothingToAllow : SORTING_WORDS.grantsNothing}
+            </span>
           ) : (
             <>
               <span className={styles.badgeFree}>{SORTING_WORDS.cardFree(free)}</span>
