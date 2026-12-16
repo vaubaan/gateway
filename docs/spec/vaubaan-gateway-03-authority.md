@@ -50,10 +50,13 @@ Executor(s)                 one token per holder (each may expire), the mission'
   rule shows, before saving, which resources change label.
 - **"No label"** holds every resource no rule reaches. It grants nothing, not even a read: a call
   on it is refused `resource-not-in-mission`, naming the resource and saying no rule labels it.
-- **"Account"** is a built-in label of every account, closed by default: it holds what targets no
-  single labelled resource, creating a resource and the lists that span several labels. On GitHub,
-  one account is one repository, its labels sort branches, and the repository-wide tools (pull
-  requests, issues, CI, secrets, releases, tags) are in "account".
+- **Root** is the built-in label of every account, closed by default and shown under the
+  plugin's word for the account ("account", "whole repository", "team"): it holds what names no
+  item at the grant level, creating a resource, the lists the gateway answers and the tools
+  touching no account data. On GitHub, one account is one repository, its labels sort branches,
+  and the repository-wide tools (pull requests, issues, CI runs, secrets, releases, tags) are in
+  root, "whole repository". Each action group of a plugin sits at root or at one grant level, and
+  a label offers the groups of its level only (risk model §4.7).
 - **A fresh account allows nothing** until an owner writes a label and opens rights on it.
 - **Future resources.** Each rule says what becomes of a resource it matches once it is saved (one
   discovered later, or created through the gateway): `auto`, in the label at once; `never`, it

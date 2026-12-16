@@ -202,8 +202,8 @@ Spec §3.3 bis, ADR [permission-request-asked-by-the-agent](../decisions/permiss
   request that reaches no account is read by nobody and told to nobody. A yes names the
   account and its label (`{ resolution: 'grant', account_id, label_id }`); it goes through
   `judgeLabelGrant` like a label request, with no check of its own beyond "an account the
-  request reaches that this validator answers for" — "open" alone, or "account" on an account
-  of one resource (not offered there), is refused by the creator's edit judgement. A yes on a mission revoked, orphaned or expired since the ask is refused first
+  request reaches that this validator answers for" — root on an account
+  of one resource (not offered there) is refused by the creator's edit judgement. A yes on a mission revoked, orphaned or expired since the ask is refused first
   (`checkApprovalDecision`: `mission-closed`, `mission-expired`), as for a label request: the
   creator's edit judgement alone would let an expired mission take one. Audit act
   `account-request-granted`. The reuse is per (mission, holder, service);

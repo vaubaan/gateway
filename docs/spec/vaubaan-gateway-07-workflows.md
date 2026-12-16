@@ -33,12 +33,19 @@ The upgrade that brings the labels' rights (§0 Label, Rights) is optimistic, so
 stops: each label gets, per action, the most permissive gate and the highest quota the missions
 holding it had; the account's labels and patterns become its ordered rules, each taking `auto`
 for future resources, the old "Never in the same mission" rules being dropped; resources no rule
-reaches go to "no label"; GitHub's repository-wide calls are opened in "account";
+reaches go to "no label"; GitHub's repository-wide calls are opened in root;
 every mission keeps its accounts and the labels it held, and loses its named items, trust levels
 and gates. Then the operator who runs the move reads its **report of what was left open**, per account and
-per mission: actions running freely that cannot be repaired or are costly to undo, open "account"
+per mission: actions running freely that cannot be repaired or are costly to undo, open root
 labels, rules on `auto`, rights a merge raised, the fallback accepted; tightening any of it is an
 owner's edit on the account page.
+
+The upgrade that brings the resource tree from root runs at the first start, after the move
+above when the store still needs it, and takes nothing away. The built-in "account" becomes root.
+"Open" folds into root, which takes for each action the wider of the two rights. A mission that
+held "open" with rights picks root, so no call it made before is refused. A permission split in
+two by its plugin keeps its rights under both ids. The operator reads a report of every mission
+the upgrade widened, and a second start changes nothing.
 
 ### 7.2 Connect an account
 

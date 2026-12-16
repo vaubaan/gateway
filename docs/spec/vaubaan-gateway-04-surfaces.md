@@ -262,7 +262,7 @@ the (i) itself never leaves the page.
   a filter. A mission is a **long-lived role** («Maintain production», «Build new features
   outside finance»). **Creating**, on one screen: a name (or a copy of a mission, or a pasted agent
   proposal), then "Add an account" for each account the role needs, and within each account its
-  labels as ticks, every label but "no label" ticked by default and "account" shown with what it
+  labels as ticks, every label but "no label" ticked by default and root shown with what it
   holds; the creator unticks what the role leaves out ("outside finance": the payment account not
   added, or its `finance` label unticked). Each label reads what it holds today and how many
   actions run freely and how many ask first; its "Details", read-only, list every action it
@@ -311,7 +311,7 @@ the (i) itself never leaves the page.
   number — the label, each rule that fills it read back by what it tests ("name matches feat/*
   and does not match feat/legacy") with what becomes of new ones and a live count of what it
   catches, a rule shadowed by earlier ones warned ("catches nothing: earlier rules take all it
-  matches"), the resources in it now, the missions that pick it, and "account" last; each row
+  matches"), the resources in it now, the missions that pick it, and root last; each row
   opens in place its label's name and its rules, each condition picked from the plugin's rule
   fields (the name in the service's word, then its typed fields: a project's type, a mode, an
   environment); under the table, "+ New label and rule", "Reorder rules" (every rule in its
@@ -324,10 +324,10 @@ the (i) itself never leaves the page.
   its permissions; the row unfolds in place (▸/▾) to its permissions, each running freely,
   asking first or left out, with its limit per period, and a row changed by hand reads
   "custom", no preset lit; the card's foot counts the actions allowed and sets every row at
-  once; "account" grants nothing until opened, "open" lists the tools it holds, which a mission
-  picks like any label, ticked by default; both show only the permissions their calls can reach
-  (a call naming no resource, a tool touching no account data), and on an account of one
-  repository (GitHub) "account" reads "whole repository". The mission's "Details" reads the
+  once; each card offers only the macro-actions its plugin declares at its level, root's under
+  the plugin's word for the account ("whole repository" on GitHub, "team" on a hosting platform), which
+  grants nothing until opened and reads "nothing reaches the ⟨word⟩" when no group sits there
+  (Stripe). The mission's "Details" reads the
   same rows, read-only. A bar that stays in view while an owner edits counts the changes, names
   the active missions they reach, and saves or discards them. Then the **missions using the account**, each in one line: its name,
   who made it, and each label it picks with what it holds ("prod · 1 project"), the built-in

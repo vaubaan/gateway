@@ -76,13 +76,35 @@ inherit it in the container, never run the migration. Without the variable, the 
 hand inside the container right after the start does the same, with the window above for the
 time it takes (the exec plus one transaction).
 
+## After the move: the resource tree's start steps
+
+Since the release that brings the resource tree (ADR [a-plugin-declares-its-resource-tree-from-root](../decisions/a-plugin-declares-its-resource-tree-from-root.md)), every start
+runs, in this order, after the schema migrations and the move above when it runs:
+
+1. **Schema**: the built-in label `account` is renamed `root` (`*root`), same ids, same rights and picks.
+2. **The move**, only when `store.migrate_labels` is set and no run is recorded (above).
+3. **Fold "open" into root**: per account, each right of "open" lands on root, the wider of the
+   two where both exist (gate `auto` if either is, the higher quota over the shorter period, the
+   higher rate over the shorter window: never narrower in any window). A mission holding "open"
+   with rights and not root picks root, as an edit with its version; requests and refusals naming
+   "open" name root; its counters are dropped (a quota restarted widens, never narrows); "open" and
+   the unticks are deleted.
+4. **Carry rights to split permissions**: a permission whose plugin declares
+   `carries_rights_of: <old id>` gets, on every label at its level holding the old id and not it,
+   the same right.
+
+Steps 3 and 4 match nothing once done: a second start changes nothing. Each writes one audit
+entry per account and a report, in the start log and in `resource-tree-<UTC time>.txt` beside the
+store: every right copied or widened, every mission that now picks root with what root adds. Read
+it after the deploy; a widening there is the owners' to tighten on the account page.
+
 ## Invariants
 
 - **Optimistic, proven line by line.** For every active mission, every resource each holding
   reaches today (`reachedResourcesByHolding`, the door's own rule) and every line of that
   holding: the resource lands in a label the mission picks whose rights allow the action at least
   as freely (gate, quota, period, rate, window); every line, for a call naming no resource, in
-  `*account`. One failure and nothing is written.
+  `*root`. One failure and nothing is written.
 - **The check reads fields as the gateway will** (`gatewayFields`): name, identifier, `level`
   (`account_resources.level`, from migration 0063) and the one field the table below declares
   for the service; any other field reads nothing, a rule on it matches nothing. Never the values
@@ -154,7 +176,8 @@ time it takes (the exec plus one transaction).
   test `tests/integration/store/migrate-labels-pull-requests.test.ts`.
 - **Picks**: the labels where what a mission reaches lands, the label it held now and later,
   every label placed before it whose rule may catch a resource it would get later
-  (`globsMayMeet`, yes when unsure), `*account` when it had a line on the account.
+  (`globsMayMeet`, yes when unsure), `*root` when it had a line on the account. It writes no "open" label: what
+  "open" would have held lands on root, so its check runs on the model the release reads.
 - **Ids** derive from the account and the label's name (`lbl:<account>:<name>`,
   `rule:<account>:<position>`): a second run gives the same rows, and counters keyed by label
   survive it. Validators an owner set and counters are never touched.

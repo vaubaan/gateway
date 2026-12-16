@@ -37,7 +37,7 @@ answered by a validator of the account it touches: by default any of its owners,
   rules. The plugin declares the fields a condition may use: always the name field, in the
   service's word (name, path, domain…), plus typed fields it knows (Supabase `type` main or
   preview, Stripe `mode`, the `niveau` of Brevo, Resend and GitHub organisation, whose grants hold
-  two levels, one label holding resources of both; Railway's environment, now its grant). Presets
+  two levels, one label holding resources of one of them (amendment 2026-12-16); Railway's environment, now its grant). Presets
   are written with these fields. A
   resource given by hand is an exact-name rule. Each resource shows the rule that caught it, and a
   rule shadowed by earlier ones is flagged.
@@ -53,14 +53,7 @@ answered by a validator of the account it touches: by default any of its owners,
   freely. A preset only writes rules and labels: the labels it creates start closed, granting
   nothing until an owner opens rights, except where the migration's optimistic choices open them.
 - What a call says below the labelled resource qualifies an action inside the label's rights: a
-  service label (`vercel[prod].deploy`, Stripe's mode), Gmail's correspondents. A built-in
-  "account" label, closed by default, holds creation and lists spanning labels; on GitHub, one
-  account is one repository, labels sort branches and repository-wide tools are in "account"
-  . A second built-in label, "open", built in beside "account", is picked like any label, ticked by
-  default and untickable, and held only beside another label of the account (amendment
-  2026-12-14): it contains the catalog's tools marked as touching no data of the account (the
-  service's documentation, its regions, "who am I"); anything that reveals account data, a
-  calendar's free/busy included, is not in it, and "account" stays closed. A fresh account allows nothing until a label exists.
+  service label (`vercel[prod].deploy`, Stripe's mode), Gmail's correspondents. The built-in label, **root**, closed by default, holds creation, account-wide calls and the tools touching no account data, shown under the plugin's word for the account; on GitHub, one account is one repository, labels sort branches and repository-wide tools are in root, "whole repository". Each action group sits at root or at one grant level, as its plugin declares ([a-plugin-declares-its-resource-tree-from-root](a-plugin-declares-its-resource-tree-from-root.md)). A fresh account allows nothing until a label exists.
 - A mission gets more only by asking a validator: one more label or account, yes or no; a
   temporary quota raise on its own counter (a claim); one action its label does not grant, for a
   single call with those arguments (the single-use approval, the label unchanged); a rule change.
@@ -77,13 +70,13 @@ answered by a validator of the account it touches: by default any of its owners,
   same call with an explicit confirmation flag. The resource then lives where the rules put it: to
   keep working on it, the agent asks for that label or proposes a rule change that includes the
   name, which the same warning reminds it of and which stays optional. In every case the creating
-  action itself stays subject to the rights and quota of the label it falls under ("account" for a
+  action itself stays subject to the rights and quota of the label it falls under (root for a
   creation that names no resource); the confirmation only acknowledges the loss of reach, it
   grants nothing. There is no sandbox or welcome label. A resource whose name the service picks
   is placed by the rules once created, like a discovered one.
 - The migration is optimistic: each label gets the most permissive gate and the highest quota the
   missions holding it had, existing rules take `auto`, GitHub's repository-wide tools are opened in
-  "account"; a report then lists everything left open for the owners to tighten.
+  root; a report then lists everything left open for the owners to tighten.
 
 ## Rejected alternatives
 
@@ -111,19 +104,6 @@ Convenient, but a rule that misses a resource would still grant it something.
 With disjoint labels each carrying its rights, keeping two labels apart adds a second place to read
 a risk; and the person who judged a resource, not whoever wrote the mission, says yes to more.
 
-## Amendment 2026-12-14 (accepted): "open" is picked, ticked by default
+## Amendment 2026-12-16: "open" folds into root
 
-"Open" was held by every mission holding a label of the account. That was harmless while it
-held nothing; now it carries rights (SDK 4.0, the tools a plugin marks as touching no account
-data), and once an owner opens it every such mission would gain them with no one choosing.
-So "open" is picked like any label: the form ticks it by default and the creator may untick it;
-unticking or ticking it again is a mission edit, judged, versioned and audited. What is stored
-is the untick (`mission_open_left_out`), not the pick, and one reader (`mission_held_labels`)
-says what a mission holds: its picks, plus "open" on an account where it picks another label
-and has not left "open" out. A mission issued or migrated before holds "open" exactly where it
-holds a label of the account, so nothing changes for it, and the frozen migrate-labels command,
-which rewrites the picks but not the untick, keeps an owner's untick on a re-run. A mission
-that drops every other label of an account holds no "open" there.
-
-Rejected: writing "open" as a pick in `mission_labels`. It needs a backfill of every mission
-and a change to the frozen migrate-labels command, which deletes and rewrites the picks.
+The built-in "open" label of the 2026-12-14 amendment is gone: its tools are root calls, and a store moves at start ([a-plugin-declares-its-resource-tree-from-root](a-plugin-declares-its-resource-tree-from-root.md)).

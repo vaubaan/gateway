@@ -296,3 +296,9 @@ refused naming it, with the reference to ask for it. `migrate-labels` widens the
 opened pull requests before: each keeps opening them into the repository's default branch and
 the branches it reaches (it picks the base's label, and the label allows `github.create-pr`,
 whichever was missing), and the report lists it under LEFT OPEN (handbook labels-migration).
+
+## Amendment 2026-12-16 (accepted): the tree starts at root, a label holds one level
+
+The paths gain `root`, the account itself in the service's word, and every macro-action of a
+catalog names its level, root or a grant level; a label holds resources of one level only. See
+[a-plugin-declares-its-resource-tree-from-root](a-plugin-declares-its-resource-tree-from-root.md).

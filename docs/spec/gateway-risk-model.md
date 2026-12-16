@@ -345,30 +345,34 @@ What an owner ticks on a label, in the connector's words
   picks one when connecting, sees its rules, labels and what each would catch, and edits them
   freely; nothing links the account to the preset afterwards. A preset writes rules and labels,
   never rights: its labels start closed.
-- **"Account"**, built in and closed by default, holds the calls that name no single labelled
-  resource: creating one, account-wide calls, and lists that would span several labels. On a GitHub
-  account, one repository, labels sort branches and the repository-wide calls (§7.4) are in
-  "account".
-- **"Open"**, built in beside "account", is picked by a mission like any label: ticked by
-  default with the account's other labels, and untickable; a mission holding no other label of
-  the account holds no "open" there. It contains the tools the plugin's catalog marks as touching no data of
-  the account: the service's documentation, its list of regions, "who am I". A tool revealing any
-  account data, a calendar's free/busy included, is never marked; "account" stays closed. A
-  marked tool only reads: a plugin that marks a tool which writes is refused when it is built.
+- **The resource tree** ([a-plugin-declares-its-resource-tree-from-root](../decisions/a-plugin-declares-its-resource-tree-from-root.md)). Each plugin declares its tree as vocabulary: **root**, the
+  account itself, under the service's word ("account", "whole repository", "team"), then the
+  named levels of its paths, the grant among them. Nothing nested is stored.
+- **Root**, the one built-in label, closed by default, holds the calls that name no item at a
+  grant level: creating one, account-wide calls, the lists the gateway answers ("the mission's
+  projects"), and the tools touching no account data (the service's documentation, its regions).
+  It is shown under the plugin's root word. On a GitHub account, one repository, labels sort
+  branches and the repository-wide calls (§7.4) are in root, "whole repository".
+- **Each action group sits at one level.** The plugin's catalog declares, for each macro-action,
+  `root` or one of its grant levels, and its own examples prove it: classified and placed by the
+  gateway's reading of a call, every permission lands at its group's level, or the plugin is
+  refused when it is built. A label's card offers the groups of its level only; a root with none
+  reads "nothing reaches the ⟨root word⟩". The catch-all "Anything else" shows on the levels its
+  plugin names.
 - **Two-level grants.** Where the grant holds two levels (a sending domain and a contact list, a
   secret and a variable), discovery gives each resource its level and a rule may test the
-  built-in `level` field beside the name; one label may hold resources of both levels. A typed
-  field is always read where the plugin declares it, never guessed.
+  built-in `level` field beside the name. A label holds resources of one level only, set when it
+  is made. A typed field is always read where the plugin declares it, never guessed.
 - **Single-resource accounts.** A plugin may declare that an account holds a single resource (a
   mailbox, the person's own account on the gateway): its tools never name it, and a call naming
-  no resource goes to that resource's label; "account" is not shown for such an account, on the
-  account page, in the mission form or in a request, and a mission cannot pick it there. This holds
+  no resource goes to that resource's label; root shows only its "nothing reaches" line there,
+  and a mission cannot pick it. This holds
   while the account holds exactly one resource that is not the instance's own: one that gains a
-  second, or whose one resource hosts the instance, follows the general rule ("account"), read
+  second, or whose one resource hosts the instance, follows the general rule (root), read
   at each call and each page, with nothing written.
 - **Records outside every level.** A record the service keeps for the whole account, outside any
-  granted level (a contact base shared by every list), stays in "account": reading, editing or
-  deleting it is an account call. Placing it in or out of a granted resource (adding a contact to
+  granted level (a contact base shared by every list), stays in root: reading, editing or
+  deleting it is a root call. Placing it in or out of a granted resource (adding a contact to
   a list) names that resource and follows its label.
 - **Future resources.** Each rule says what becomes of a resource it matches once it is saved:
   `auto`, `never` (it stays in "no label") or `approval` (it stays there until a validator places
@@ -384,7 +388,7 @@ What an owner ticks on a label, in the connector's words
   explicit confirmation flag creates it. The resource then lives where the rules put it; to keep
   working on it the agent asks for that label or proposes a rule change including the name, which
   the warning reminds it of and which stays optional. The creating action is still decided on the
-  rights and quota of the label it falls under ("account" for a creation naming no resource):
+  rights and quota of the label it falls under (root for a creation naming no resource):
   the confirmation acknowledges the loss of reach and grants nothing. There is no sandbox or welcome label. A name the service picks is
   placed by the rules after the call.
 - **Placed at call time.** A call is placed in the label its resource is in when the call is made;
@@ -402,7 +406,7 @@ What an owner ticks on a label, in the connector's words
   label's rules catch them. Each mission changed gets a version, an edit by the owner who deleted
   the label. A qualifying label a label's rights name (§7.5) is still refused deletion.
 
-**What a mission holds.** Per account, the labels it picked, "account" included when picked, and
+**What a mission holds.** Per account, the labels it picked, root included when picked, and
 nothing else: no named item, no rights, no trust level.
 
 - **The account of a call** comes before its label, when the mission carries several accounts of
@@ -412,8 +416,7 @@ nothing else: no named item, no rights, no trust level.
   accounts (or of an account other than the one named), is refused `account-ambiguous` before any
   risk is evaluated: one call runs with one credential, and the gateway never picks one for the agent.
 - **The label of a call.** The label holding every item its slices name (the reading of §6, step
-  2); a call naming no item is an "account" call, or an "open" one when its tool is marked as
-  touching no account data. A call naming items of several labels is placed in each: every label
+  2); a call naming no item at a grant level is a root call. A call naming items of several labels is placed in each: every label
   must accept its action, the strictest gate applies and each label's quota counts it. A call whose label
   the mission did not pick, or "no label", is refused `resource-not-in-mission` before any risk is
   evaluated.
@@ -570,9 +573,9 @@ it, never silently.
   target, a file read with no ref. A revision is a branch name or a full commit id (a commit is
   repository-wide); any other spelling (a tag, a short id, `HEAD~2`) is refused for want of a
   branch to check.
-- **A call that covers the whole repository is an "account" call**, decided on the rights of the
-  account's built-in "account" label, closed until an owner opens it; a call that also names
-  branches (opening a pull request names its base and head, a merge its base) needs each label it
+- **A call that covers the whole repository is a root call**, decided on the rights of the
+  account's root label, "whole repository", closed until an owner opens it; a call that also names
+  branches (opening a pull request names its base and head) needs each label it
   touches to accept its action as well, the strictest gate applying (§4.7). Repository-wide are:
   issues, pull requests (a pull request's base is where a change is proposed, it writes nothing
   there), workflows and their runs (not their artifacts: §7.2bis), deployments, their statuses and
@@ -582,13 +585,12 @@ it, never silently.
   narrows what is read; it is not checked as a held branch. Each stays gated by its own risk and trust level.
 - **A tag names a commit, never a branch**: pushing a tag over git is repository-wide, gated by the
   risk of writing a tag (the plugin has no other tool that creates a bare tag); a release, which
-  creates its tag, checks the branch it is cut from, as above. Known limit: a tag pushed on a commit only an unheld branch carries publishes that commit
+  creates its tag, is decided on root alone, like the tag. Known limit: a tag pushed on a commit only an unheld branch carries publishes that commit
   under the tag.
 - **An existing release follows the rule of the release it was**: editing it, publishing it,
   uploading a file to it or deleting one of its files declares where it was cut, as the service
-  answers it; the plugin holds it to the rule above (a branch the mission holds, or a commit) and
-  checks it against the release before anything is sent, declining otherwise; the release is
-  then decided on that branch's label as well as "account". Reading a release,
+  answers it; the release is decided on root, "whole repository", alone: no branch label is
+  consulted and the branch it was cut from need not be held. Reading a release,
   by its tag or the latest, is repository-wide like listing them. Each act is a risk of its own
   in the verb that creates and deletes releases, **Repairable, at a price**: publishing a draft
   is kept apart from editing one, because it makes the release public, notifies, and runs what

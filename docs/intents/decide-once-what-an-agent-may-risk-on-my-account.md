@@ -234,6 +234,19 @@ requires: account, label, macro-action, trust-level, mission
 relieves: a-mission-on-production-i-know-nothing-about
 anchors: apps/gateway/src/components/labels/rights-groups.tsx, apps/gateway/src/lib/labels/rights-groups.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/label-rights.tsx, apps/gateway/src/app/(app)/missions/cards/account-card.tsx, packages/gateway-core/src/builtin-label-scope.ts, apps/gateway/src/lib/vocabulary/labels.ts, apps/gateway/tests/unit/app/rights-groups.test.tsx, apps/gateway/src/lib/labels/rights-groups.test.ts, apps/gateway/tests/unit/server/accounts/builtin-label-scope.test.ts, apps/gateway/src/lib/vocabulary/labels.test.ts, apps/gateway/tests/e2e/labels-screens.spec.ts
 
+## Read on the root label only what an agent does on the account itself
+
+status: proposed
+requires: account, label, macro-action, plugin, mission
+relieves: a-mission-on-production-i-know-nothing-about
+acceptance:
+
+- Each account's built-in label is shown under its plugin's root name: "account" on Supabase and Stripe, "whole repository" on GitHub, "team" on Vercel. It shows only the action groups the plugin declares at root, and every other label shows only the groups of its own level, the same on the account page and in a mission's Details. On Supabase the root label offers "List projects" and never "Read data and schema".
+- A plugin whose examples land an action at another level than its group declares fails its own test, and the catalog refuses to publish it.
+- No account shows an "open" label. Vercel's documentation search, Fly's regions and Miro's format guide are root groups. An account where nothing reaches root (Stripe) shows its root label with one line saying so.
+- At the first start of the release, "account" becomes root, and every mission that held "open" with rights holds root. Where both labels set the same action, root carries the wider right. No mission is refused a call it made before, and a second start changes nothing.
+- A gateway on 2.0.0-alpha.47 that never ran the labels migration moves in one start, and so does one on 2.0.0-alpha.50. Their missions' calls pass as before.
+
 ## Count only active missions where a label's change reaches
 
 status: implemented
