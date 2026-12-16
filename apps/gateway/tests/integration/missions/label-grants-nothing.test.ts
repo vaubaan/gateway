@@ -83,4 +83,36 @@ describe('a label with nothing to allow, as issuance reads it', () => {
     if (!issued.ok) throw new Error(JSON.stringify(issued));
     expect(preview.resolved).toContainEqual({ account_id: stripe.id, label_ids: [] });
   });
+
+  it('refuses a named mission holding only an unsorted Stripe account: it would reach nothing', async () => {
+    rig = await executionInstance({ plugins: [stripePlugin] });
+    const stripe = await rig.root.store.accounts.create({
+      service: 'stripe',
+      owner: { kind: 'user', id: rig.ada.id },
+      displayName: 'Acme billing',
+      credential: serializeSecret({
+        kind: 'api-key',
+        fields: { secret_key: 'rk_test_0123456789abcdefghijklmnop' },
+        metadata: {},
+      }),
+      metadata: { fields: {} },
+    });
+    const draft = {
+      name: 'Billing only',
+      accounts: [{ account_id: stripe.id, labels: [] }],
+      expires_at: null,
+    };
+    const missionsBefore = (await rig.root.store.missions.listForCreator(rig.ada.id)).length;
+    const preview = await rig.root.missions.service.preview(rig.ada, draft);
+    expect(preview.ok).toBe(false);
+    expect(preview.issues).toEqual([
+      {
+        code: 'reaches-nothing',
+        message: 'This mission reaches nothing: add an account with a label that allows something.',
+      },
+    ]);
+    const issued = await rig.root.missions.service.issue(rig.ada, draft);
+    expect(issued.ok).toBe(false);
+    expect((await rig.root.store.missions.listForCreator(rig.ada.id)).length).toBe(missionsBefore);
+  });
 });

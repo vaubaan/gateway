@@ -63,6 +63,8 @@ const styles: Readonly<Record<string, string>> = {
     'vb-cards-section flex flex-col gap-1 [padding:8px_16px] border-t border-t-border text-small',
   sectionTitle: 'vb-cards-sectionTitle m-0 font-semibold',
   sectionLine: 'vb-cards-sectionLine m-0 min-w-0 [overflow-wrap:anywhere]',
+  /** A line of the card itself, under its head (no label, nothing to allow): the card's padding. */
+  note: 'vb-cards-note m-0 min-w-0 [padding:8px_16px] text-small [overflow-wrap:anywhere]',
   foot: 'vb-cards-foot flex flex-wrap items-center justify-between gap-2 [padding:8px_16px] border-t border-t-border text-muted-foreground text-caption',
   setAll: 'vb-cards-setAll inline-flex flex-wrap items-center gap-1',
   segments:

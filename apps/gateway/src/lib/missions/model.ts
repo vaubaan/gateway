@@ -182,6 +182,8 @@ export const PREVIEW_ISSUE_CODES = [
   'unknown-label',
   /** An account with no label picked: the mission could do nothing there. */
   'no-label-picked',
+  /** Every account of the mission reaches nothing (their labels all have nothing to allow). */
+  'reaches-nothing',
   'invalid-expiry',
   /** The store refused what the judgement passed, in its own words (`store-refusals.ts`). */
   'store-refused',

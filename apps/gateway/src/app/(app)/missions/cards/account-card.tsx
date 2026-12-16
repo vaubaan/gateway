@@ -113,12 +113,12 @@ export function AccountCard({
         </ul>
       )}
       {labels.length > 0 && labels.every((l) => l.offers_nothing === true) && (
-        <p className={styles.sectionLine} data-testid="card-allows-nothing">
+        <p className={styles.note} data-testid="card-allows-nothing">
           {CARD_WORDS.accountAllowsNothing}
         </p>
       )}
       {labels.length === 0 ? (
-        <p className={styles.sectionLine}>{CARD_WORDS.noLabel}</p>
+        <p className={styles.note}>{CARD_WORDS.noLabel}</p>
       ) : (
         <table className={styles.table}>
           <thead>

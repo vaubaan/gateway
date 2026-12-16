@@ -259,6 +259,7 @@ acceptance:
 - A label that grants something keeps its default tick as before.
 - A label with nothing to allow shows no "Details" in the mission editor: there is nothing to read.
 - An account whose every label has nothing to allow says "Nothing on this account can be allowed until its owners sort its resources into labels." and does not block the mission: it is issued, and reaches nothing there.
+- A mission whose every account reaches nothing that way is refused with "This mission reaches nothing: add an account with a label that allows something.", like a mission with no ticked label.
 
 ## Name each root label by its plugin's root word
 

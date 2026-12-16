@@ -227,6 +227,20 @@ export function previewDraft(context: PreviewContext, draft: MissionDraft): Miss
     used.push(account);
   });
 
+  // Every account left with no label (each one's labels all have nothing to allow): the
+  // mission would reach nothing, refused like a mission with no ticked label.
+  if (
+    previews.length > 0 &&
+    previews.every((p) =>
+      notices.some((n) => n.code === 'account-allows-nothing' && n.account_id === p.account_id),
+    )
+  ) {
+    issues.push({
+      code: 'reaches-nothing',
+      message: 'This mission reaches nothing: add an account with a label that allows something.',
+    });
+  }
+
   const expiry = expiryIssue(draft.expires_at, context.now);
   if (expiry) issues.push(expiry);
 

@@ -238,6 +238,8 @@ export function issueSentence(
   switch (issue.code) {
     case 'name-missing':
       return 'Give the mission a name.';
+    case 'reaches-nothing':
+      return 'This mission reaches nothing: add an account with a label that allows something.';
     case 'no-account':
       return 'Add at least one account.';
     case 'invalid-expiry':
