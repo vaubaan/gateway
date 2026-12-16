@@ -22,6 +22,8 @@ labels, the calendar Google Calendar's. Rules common to every plugin:
 
 - [`src/call.ts`](../../../plugins/outlook/src/call.ts) — `readOutlookCall`, shared by classify and
   execute: mailbox, identifiers, addresses, zones, argument rules.
+- [`src/mission-resources.ts`](../../../plugins/outlook/src/mission-resources.ts) — the mission's
+  mailbox and calendars a call names, and `calendarZoning`.
 - [`src/classify.ts`](../../../plugins/outlook/src/classify.ts) — the slice table in its header.
 - [`src/mail.ts`](../../../plugins/outlook/src/mail.ts), [`src/calendar.ts`](../../../plugins/outlook/src/calendar.ts)
   — the requests; [`src/graph.ts`](../../../plugins/outlook/src/graph.ts) — the one request helper.
@@ -41,12 +43,16 @@ names the calendar discovery marked default among the mission's resources. An ev
 refused when the mission holds no calendar (`NO_CALENDAR`: a mail-only mission never reaches the
 default calendar, which went to "account" before SDK 5.0, P715 §2.1), when it holds calendars but
 not the default one, or when the id named is not one of its calendars: an event slice always names
-a calendar the mission holds. **Calendar tools never read the mailbox** (P715 §4): they take no
+a calendar the mission holds. **Calendar tools never need the mailbox** (P715 §4): they take no
 `mailbox` argument, and guests are zoned on the calendar's own metadata (`account_email`,
 `internal_domains`), which discovery copies from the account onto every calendar; the owner edits a
-calendar's `internal_domains` like the mailbox's. A calendar listed before it carried them zones
-every guest `external` until the next discovery. `suggest_time` reads the account's address off a
-calendar of the mission, else from `GET /me`. No sensitive-label marker in this version (Outlook
+calendar's `internal_domains` like the mailbox's. When the mission also holds the mailbox, its
+address fills a calendar that has none and its internal domains join the calendar's
+(`calendarZoning`): a calendar stored by 2.0.0-alpha.50 or earlier carries neither, and its calls
+were zoned on the mailbox then (every call needed it), owner edits included, so they still are,
+never narrower. A calendar with neither and no mailbox in the mission zones every guest
+`external` until the next discovery. `suggest_time` reads the account's address off a calendar of
+the mission, else the mailbox's, else from `GET /me`. No sensitive-label marker in this version (Outlook
 categories could play that part later).
 
 ## 2. Tool → slice mapping

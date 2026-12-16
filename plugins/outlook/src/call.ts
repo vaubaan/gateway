@@ -29,7 +29,6 @@ import {
   graphId,
   instantOf,
   localDateTime,
-  mailboxRefOf,
   timeZoneName,
 } from './identifiers.ts';
 import {
@@ -39,10 +38,15 @@ import {
   DRAFTS_FOLDER,
   MAILBOX_ARGUMENT,
   NO_MOVE_FOLDERS,
-  SERVICE_ID,
   TOOL,
   TOOL_PREFIX,
 } from './identity.ts';
+import {
+  calendarsOf,
+  calendarZoning,
+  resolveCalendar,
+  resolveMailbox,
+} from './mission-resources.ts';
 import { parseQuery, type ParsedQuery } from './q-parser.ts';
 import {
   MAX_ATTENDEES,
@@ -133,82 +137,11 @@ export type OutlookCallOutcome = { readonly call: OutlookCall } | { readonly den
 const DECLARATION_OF = new Map(outlookTools.map((t) => [t.name, t] as const));
 const DECLARED_ARGUMENTS = declaredArgumentsOf(outlookTools);
 
-export const NO_MAILBOX = 'no Outlook mailbox is a resource of this mission.';
-/** A calendar tool on a mission holding no calendar of the account (a mail-only mission). */
-export const NO_CALENDAR = 'no calendar of this Outlook account is in this mission.';
-
 /** Bounds of the text an agent writes. */
 const MAX_SUBJECT = 255;
 const MAX_BODY = 1_000_000;
 const MAX_SHORT_TEXT = 255;
 const MAX_COMMENT = 10_000;
-
-/** The mission's Outlook mailboxes. */
-export function mailboxesOf(resources: readonly Resource[]): Resource[] {
-  // A calendar is a resource of its own (level `calendar`), never a mailbox.
-  return resources.filter((r) => r.service === SERVICE_ID && r.level !== 'calendar');
-}
-
-/** The mission's calendars of the account (level `calendar`). */
-export function calendarsOf(resources: readonly Resource[]): Resource[] {
-  return resources.filter((r) => r.service === SERVICE_ID && r.level === 'calendar');
-}
-
-/**
- * The mission's calendar a `calendar` value names: `default` is the one discovery marked
- * default (`metadata.default`), an id one of the mission's calendars. Refused when the
- * mission holds no calendar (P715 §2.1: a mail-only mission never reaches the default
- * calendar), or not the one named: a call never acts on a calendar it holds no label of.
- */
-export function resolveCalendar(
-  calendar: string,
-  resources: readonly Resource[],
-): { readonly calendar: Resource } | { readonly denied: string } {
-  const calendars = calendarsOf(resources);
-  if (calendars.length === 0) return { denied: NO_CALENDAR };
-  const found =
-    calendar === DEFAULT_CALENDAR
-      ? calendars.find((r) => r.metadata?.default === true)
-      : calendars.find((r) => r.ref === calendar);
-  if (found !== undefined) return { calendar: found };
-  return calendar === DEFAULT_CALENDAR
-    ? {
-        denied: `${CALENDAR_ARGUMENT}: the default calendar is not in this mission; name a calendar id from ${TOOL.listCalendars}.`,
-      }
-    : {
-        denied: `${CALENDAR_ARGUMENT}: '${calendar.slice(0, 80)}' is not a calendar of this mission.`,
-      };
-}
-
-/** The mailbox a `mailbox` argument names, when it is one of the mission's. */
-export function resolveMailbox(
-  value: unknown,
-  resources: readonly Resource[],
-): { readonly mailbox: Resource } | { readonly denied: string } {
-  const mailboxes = mailboxesOf(resources);
-  if (mailboxes.length === 0) return { denied: NO_MAILBOX };
-  if (value === undefined) {
-    const [only] = mailboxes;
-    if (mailboxes.length === 1 && only !== undefined) return { mailbox: only };
-    return { denied: `${MAILBOX_ARGUMENT}: this mission has several mailboxes; name one.` };
-  }
-  if (typeof value !== 'string') return { denied: `${MAILBOX_ARGUMENT}: expected a string.` };
-  let ref = value;
-  if (value.includes('@')) {
-    const address = parseAddress(value);
-    if (address === null) {
-      return { denied: `${MAILBOX_ARGUMENT}: expected a mailbox ref or exactly one address.` };
-    }
-    ref = mailboxRefOf(address.address);
-  }
-  const mailbox = mailboxes.find((m) => m.ref === ref);
-  if (!mailbox) {
-    return {
-      denied: `${MAILBOX_ARGUMENT}: '${ref.slice(0, 80)}' is not a mailbox of this mission.`,
-    };
-  }
-  return { mailbox };
-}
 
 // ─── Schema checks ───────────────────────────────────────────────────────────
 
@@ -474,9 +407,7 @@ function calendarTarget(
 ): { readonly zoning: MailboxMetadata } | { readonly denied: string } {
   if (tool === TOOL.listCalendars || tool === TOOL.suggestTime) {
     const known = calendarsOf(resources).find((r) => typeof r.metadata?.account_email === 'string');
-    return {
-      zoning: readMailboxMetadata(known ?? { service: SERVICE_ID, ref: '', displayName: '' }),
-    };
+    return { zoning: calendarZoning(known, resources) };
   }
   const named = calendarOf(args);
   if ('denied' in named) return named;
@@ -484,7 +415,7 @@ function calendarTarget(
   if ('denied' in resolved) return resolved;
   d.calendar = named.value;
   d.calendarResource = resolved.calendar;
-  return { zoning: readMailboxMetadata(resolved.calendar) };
+  return { zoning: calendarZoning(resolved.calendar, resources) };
 }
 
 /** Assigns a read value to the draft, or returns the refusal. */

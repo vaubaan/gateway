@@ -60,7 +60,8 @@ export const outlookPlugin = definePlugin({
 export default outlookPlugin;
 
 export { classifyOutlook, slicesOf } from './classify.ts';
-export { NO_MAILBOX, readOutlookCall, resolveMailbox, type OutlookCall } from './call.ts';
+export { readOutlookCall, type OutlookCall } from './call.ts';
+export { NO_MAILBOX, resolveMailbox } from './mission-resources.ts';
 export {
   REQUIRED_PERMISSIONS,
   missingScopes,

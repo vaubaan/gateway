@@ -8,7 +8,7 @@ import { describe, expect, test } from 'vitest';
 
 import { serializeSlice, type Resource } from '@vaubaan/plugin-sdk';
 
-import { NO_CALENDAR, NO_MAILBOX } from '../../src/call.ts';
+import { NO_CALENDAR, NO_MAILBOX } from '../../src/mission-resources.ts';
 import { classifyOutlook } from '../../src/classify.ts';
 import { SERVICE_ID, TOOL } from '../../src/identity.ts';
 import { ACCOUNT, CALENDAR, DRAFT, EVENT, FOLDER, MAILBOX, MESSAGE, mailbox } from './fixtures.ts';
@@ -356,6 +356,26 @@ describe('calendar', () => {
     ]);
     // A mail tool still needs the mailbox.
     expect(denied(TOOL.listFolders, {}, [defaultCalendar])).toBe(NO_MAILBOX);
+  });
+
+  test('a calendar stored before it carried the account zones its guests on the mailbox, as before: never narrower', () => {
+    // A row of gateway 2.0.0-alpha.50: the calendar knows only whether it is the default one.
+    const stored: Resource = { ...defaultCalendar, metadata: { default: true } };
+    // The owner had added a partner domain to the mailbox's internal ones.
+    const edited: Resource = {
+      ...mailbox,
+      metadata: { ...mailbox.metadata, internal_domains: ['contoso.example', 'partner.example'] },
+    };
+    const create = (attendees: string[]) =>
+      slices(TOOL.createEvent, { subject: 'x', ...at, attendees }, [edited, stored]);
+    expect(create([ACCOUNT, 'bob@contoso.example', 'ann@partner.example'])).toEqual([
+      'outlook.calendar[AAMkDefaultCal].event.W',
+      'outlook.calendar[AAMkDefaultCal].guests[internal].W',
+    ]);
+    expect(create(['zoe@else.example'])).toEqual([
+      'outlook.calendar[AAMkDefaultCal].event.W',
+      'outlook.calendar[AAMkDefaultCal].guests[external].W',
+    ]);
   });
 
   test('reads', () => {
