@@ -9,6 +9,59 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+## [2.0.0-alpha.51] - 2026-12-16
+
+### Highlights
+
+- **A plugin declares its resource tree from root** (ADR
+  `a-plugin-declares-its-resource-tree-from-root`). Every account has a built-in **root** label,
+  named in the plugin's word ("the whole repository" on GitHub, "the team" on Vercel), and each
+  permission decides at one level: root, or a level of the account's resources (a branch, a
+  project). The built-in "account" label is now root, and "open" is folded into it.
+
+### Plugin SDK
+
+- **SDK 5.0 breaks the run-time contract.** `paths.root` (`{ word }`) and `level` on every
+  macro-action are required, the fallback declares `levels`, and a permission may declare
+  `carries_rights_of`. `gitRemote.pushRisk` may list several permissions. `noAccountDataTools`
+  and the "open" label are gone. `assertLevelsMatchExamples(plugin)` proves the levels with the
+  host's routing, and the catalog's publish runs it on every archive. A 5.0 gateway refuses
+  every 4.x build by its range and replaces an installed one from the catalog at its start.
+- **The 25 catalog plugins move to SDK 5.0**, published the same day: GitHub, Railway and
+  Supabase 7.0.0; Gmail 4.0.0; Cloudflare DNS, Upstash Redis and Vercel 5.0.0; the others
+  1.0.0. A 2.0.0-alpha.50 gateway refuses them by their range: update it the same day.
+
+### Changed
+
+- **Each level decides what happens at its level.** A call naming no resource is judged by
+  root's rights, and a call naming a resource by the rights of the labels holding it, at the
+  permission's level. An account's page and a mission's card show a card per level.
+- **The start carries old rights to their new level** (migration 0067 and two steps run at
+  every start). "open" is folded into root, the wider of the two rights kept. A right now
+  deciding at root is copied there from the owners' labels, and the missions picking those
+  labels pick root. A permission split from another gets the same rights. Nothing a mission
+  could do is narrowed; what is widened is reported in the start log and in
+  `resource-tree-<time>.txt` beside the store.
+- **A label with nothing to allow is left unticked in a new mission**: "nothing to allow here"
+  (Stripe's root, before its owners sort its resources), with no "Details". A mission whose
+  every account reaches nothing is refused: "This mission reaches nothing: add an account with
+  a label that allows something."
+- **The same words on the account page and the mission**: "ask first", and "1 of 1 group".
+- **Outlook**: a calendar stored before this release keeps the account's zones.
+
+### Upgrade notes
+
+- **Read the dry run before the deploy.** From the new image, on a copy of the store:
+  `vaubaan-entrypoint node apps/gateway/resource-tree.mjs --db /data/store-copy.sqlite`. It
+  never writes the given file, and its report (`resource-tree-dry-run-<time>.txt` beside the
+  copy) lists every mission widened and why. The handbook `labels-migration` says how to read it.
+- **A store from before 2.0.0-alpha.48 goes through 2.0.0-alpha.50 first**, with the labels move
+  run there, then to this release.
+- **Update the gateway the same day as the catalog**: an alpha.50 gateway can no longer install
+  a catalog plugin (all are SDK 5.0 builds); its connected accounts keep working.
+- After the start, read the `resource-tree-<time>.txt` report: a widening there is the account
+  owners' to tighten on the account page.
+
 ## [2.0.0-alpha.50] - 2026-12-15
 
 ### Changed
@@ -4905,7 +4958,8 @@ permission Workflows …`, with nothing sent to GitHub (it used to be stored at 
   package with a review date, and an audit that printed nothing is a broken gate, not a
   pass.
 
-[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.50...HEAD
+[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.51...HEAD
+[2.0.0-alpha.51]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.50...v2.0.0-alpha.51
 [2.0.0-alpha.50]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.49...v2.0.0-alpha.50
 [2.0.0-alpha.49]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.48...v2.0.0-alpha.49
 [2.0.0-alpha.48]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.47...v2.0.0-alpha.48
