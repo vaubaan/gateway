@@ -7,14 +7,14 @@
  * classified is what is sent, a value outside its grammar refuses the call.
  * Creating and deleting a release stay in `call.ts`.
  *
- * Spec : docs/spec/gateway-risk-model.md §7.4 (a mission by branch : a release
- *        cut from a branch the mission does not hold is refused).
+ * A release is the whole repository's (root, SDK 5.0, ADR
+ * a-plugin-declares-its-resource-tree-from-root) : the branch it was cut from is no
+ * condition (P714).
  *
  * The reads cover the whole repository, as `list_releases`. An act names a
  * release by its id, which says nothing of where it was cut : the caller
- * declares it (`target_commitish`, as GitHub answers it), the rule of
- * `create_release` is applied to it here (a branch the mission holds, or a
- * full commit SHA, which is repository-wide), and the dispatcher reads the
+ * declares it (`target_commitish`, as GitHub answers it : a branch or a full
+ * commit SHA), and the dispatcher reads the
  * release and declines unless that is its `target_commitish`
  * (`release-dispatch.ts`, risk model §7.3).
  *
@@ -40,7 +40,7 @@ import {
   type RepoTarget,
 } from './call.ts';
 import { TOOL } from './identity.ts';
-import { branchNotHeld, holdsBranch, isFullSha, type Denied, type GithubScope } from './scope.ts';
+import { isFullSha, type Denied } from './scope.ts';
 
 /** Largest file an upload takes, once decoded : 1 MiB (its base64 text is about 1.4 MB). */
 export const MAX_ASSET_BYTES = 1024 * 1024;
@@ -134,15 +134,10 @@ function base64File(value: unknown): Uint8Array | null {
 }
 
 const TARGET_REQUIRED =
-  "requires 'target_commitish', the release's as get_release_by_tag answers it: a branch this mission holds or a full commit SHA. The release is read and the call declined when it is cut from anything else";
+  "requires 'target_commitish', the release's as get_release_by_tag answers it: a branch name or a full commit SHA. The release is read and the call declined when it is cut from anything else";
 
-/** Where an existing release is declared cut from : a branch the mission holds, or a commit. */
-function declaredFrom(
-  tool: string,
-  value: unknown,
-  scope: GithubScope,
-  target: RepoTarget,
-): GitAt | Denied {
+/** Where an existing release is declared cut from : a branch, or a commit. */
+function declaredFrom(tool: string, value: unknown): GitAt | Denied {
   if (!isGiven(value)) return denied(tool, TARGET_REQUIRED);
   if (typeof value === 'string' && isFullSha(value)) return { commit: value.toLowerCase() };
   const branch = branchName(value);
@@ -151,9 +146,6 @@ function declaredFrom(
       tool,
       `'target_commitish' must be a branch name or a full commit SHA, got '${quoted(value)}'`,
     );
-  }
-  if (!holdsBranch(scope, target, branch)) {
-    return denied(tool, branchNotHeld(target, branch, 'acts on a release cut from').denied);
   }
   return { branch };
 }
@@ -197,7 +189,6 @@ export function readReleaseCall(
   tool: ReleaseCall['tool'],
   args: Readonly<Record<string, unknown>>,
   target: RepoTarget,
-  scope: GithubScope,
 ): ReleaseCall | Denied {
   if (tool === TOOL.getLatestRelease) return { tool, target };
   if (tool === TOOL.getReleaseByTag) {
@@ -208,7 +199,7 @@ export function readReleaseCall(
   }
   const releaseId = positiveInteger(args.release_id);
   if (releaseId === null) return denied(tool, "requires 'release_id', a positive integer");
-  const from = declaredFrom(tool, args.target_commitish, scope, target);
+  const from = declaredFrom(tool, args.target_commitish);
   if ('denied' in from) return from;
   switch (tool) {
     case TOOL.updateRelease: {

@@ -11,12 +11,14 @@ export const EXAMPLE_SECRET: Resource = {
   service: SERVICE_ID,
   ref: 'secrets:DEPLOY_KEY',
   displayName: 'DEPLOY_KEY',
+  level: 'secret',
   metadata: { kind: 'secret', visibility: 'selected' },
 };
 export const EXAMPLE_VARIABLE: Resource = {
   service: SERVICE_ID,
   ref: 'variables:REGION',
   displayName: 'REGION',
+  level: 'variable',
   metadata: { kind: 'variable', visibility: 'all' },
 };
 

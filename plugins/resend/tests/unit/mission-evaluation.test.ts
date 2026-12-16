@@ -155,10 +155,26 @@ describe('resend — what a mission composed from macro-actions allows and refus
   type TrustLevels = Parameters<typeof policyFromMacroActions>[1];
   /** The missions of the table : macro-actions ticked at a trust level, no environment given. */
   const MISSIONS: Readonly<Record<string, TrustLevels>> = {
-    check: { check: 'careful' },
-    'check and send': { check: 'careful', send: 'careful' },
-    campaign: { check: 'trusting', send: 'trusting', campaign: 'trusting' },
-    domains: { check: 'careful', domains: 'careful' },
+    check: { 'look-around': 'careful', check: 'careful', contacts: 'careful' },
+    'check and send': {
+      'look-around': 'careful',
+      check: 'careful',
+      contacts: 'careful',
+      send: 'careful',
+    },
+    campaign: {
+      'look-around': 'trusting',
+      check: 'trusting',
+      contacts: 'trusting',
+      send: 'trusting',
+      campaign: 'trusting',
+    },
+    domains: {
+      'look-around': 'careful',
+      'check-domains': 'careful',
+      domains: 'careful',
+      add: 'careful',
+    },
   };
   const missionRisks = (id: string): readonly RiskId[] =>
     policyFromMacroActions(resendPlugin, MISSIONS[id]!).map((e) => e.risk_id);
@@ -167,6 +183,7 @@ describe('resend — what a mission composed from macro-actions allows and refus
   /** One representative call per capability ; the same list is judged under every mission. */
   const CALLS: Readonly<Record<string, readonly [string, Readonly<Record<string, unknown>>]>> = {
     'read email status': ['resend__get_email', { id: 'em_1' }],
+    'list domains': ['resend__list_domains', {}],
     'read domains': ['resend__get_domain', { domain: prod.ref }],
     'read broadcasts': ['resend__get_broadcast', { ...seg, id: 'brd_1' }],
     'read contacts': ['resend__list_contacts', {}],
@@ -199,7 +216,8 @@ describe('resend — what a mission composed from macro-actions allows and refus
     'create a domain': ['resend__create_domain', { name: 'mail.acme.com' }],
   };
 
-  const READS = ['read email status', 'read domains', 'read broadcasts', 'read contacts'];
+  // A domain's own read sits at the domain ("Check the domain"), apart from the listings.
+  const READS = ['read email status', 'list domains', 'read broadcasts', 'read contacts'];
   const ALLOWED: Readonly<Record<string, readonly string[]>> = {
     check: READS,
     'check and send': [
@@ -223,7 +241,14 @@ describe('resend — what a mission composed from macro-actions allows and refus
       'send a broadcast',
       'delete a broadcast',
     ],
-    domains: [...READS, 'verify a domain', 'update a domain', 'create a domain'],
+    domains: [
+      'read email status',
+      'list domains',
+      'read domains',
+      'verify a domain',
+      'update a domain',
+      'create a domain',
+    ],
   };
 
   test('the table covers every macro-action of the catalog', () => {

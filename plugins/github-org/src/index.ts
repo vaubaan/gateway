@@ -26,7 +26,7 @@ export const githubOrgPlugin = definePlugin({
   displayName: 'GitHub Organization',
   icon: GITHUB_ORG_ICON,
   iconColor: GITHUB_ORG_ICON_COLOR,
-  version: '0.2.0',
+  version: '1.0.0',
   description:
     "A GitHub organization's Actions secrets and variables, and which repositories read them.",
   summary:

@@ -5,7 +5,7 @@ tracks:
   - plugins/axonaut/tests/unit/
   - plugins/axonaut/package.json
   - plugins/axonaut/README.md
-last_reviewed: 2026-11-05
+last_reviewed: 2026-12-16
 ---
 
 # Axonaut plugin — handbook
@@ -62,6 +62,13 @@ An outcome (`won` / `lost`, `accepted` / `refused`) is the `outcome` leaf alone;
 13 named risks and the fallback, four macro-actions (`read`, `crm`, `sell`, `clean-up`), each
 with its `narrative` in the catalog. Choices that are not
 obvious:
+
+- **The tree (SDK 5.0, ADR
+  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)).**
+  The root is worded "axonaut account"; the grant level keeps the entity `account` (every slice
+  and pattern) but is worded "company file", so the owner's label and the root card never both
+  read "account". Every call names the company file: every group and the fallback sit at
+  `account`, and the root card shows "nothing reaches the axonaut account".
 
 - `read-crm` is `pii`: contact people, e-mail addresses, phone numbers, notes about people. It is
   row 2, so a Careful read of the CRM asks first, while sales, work and catalog reads run freely.

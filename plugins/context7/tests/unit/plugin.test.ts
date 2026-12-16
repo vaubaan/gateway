@@ -8,6 +8,7 @@ import { toolPrefixFor } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertSlicesOnDataModel,
   policyFromMacroActions,
   type ToolSamples,
@@ -30,6 +31,11 @@ import { DOCS_RESULT, ctx, index, mcpAnswers } from './support.ts';
 const SAMPLES: ToolSamples = context7Plugin.examples;
 
 describe('context7 plugin — structural kit', () => {
+  test('every permission its examples touch sits at its group’s level: the library index', () => {
+    assertLevelsMatchExamples(context7Plugin);
+    expect(context7Plugin.paths.root.word.one).toBe('teamspace');
+  });
+
   test('every tool classifies to slices the catalog covers, none on the fallback', () => {
     const report = assertCatalogCoverage(context7Plugin);
     assertSlicesOnDataModel(context7Plugin, SAMPLES, { resources: [index] });

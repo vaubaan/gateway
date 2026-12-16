@@ -146,6 +146,31 @@ describe('suggest_time', () => {
       availabilityUnknown: ['zoe@else.example'],
     });
   });
+
+  test('root alone: the account itself is asked about, its address read from the account (GET /me)', async () => {
+    const fetch = mockFetch([
+      {
+        method: 'GET',
+        url: (u) => new URL(u).pathname.endsWith('/me'),
+        body: { mail: null, userPrincipalName: 'Alice@Contoso.example' },
+      },
+      { method: 'POST', url: () => true, body: { value: [] } },
+    ]);
+    await executeOutlook(context(fetch, []), TOOL.suggestTime, {
+      attendees: ['bob@contoso.example'],
+      start: '2026-11-05T08:00:00Z',
+      end: '2026-11-05T18:00:00Z',
+    });
+    expect(requestOf(fetch.calls[0]!)).toMatchObject({
+      path: '/me',
+      query: { $select: 'mail,userPrincipalName' },
+    });
+    expect(requestOf(fetch.calls[1]!).path).toBe('/me/calendar/getSchedule');
+    expect((fetch.calls[1]?.json as { schedules: string[] }).schedules).toEqual([
+      ACCOUNT,
+      'bob@contoso.example',
+    ]);
+  });
 });
 
 describe('writes', () => {
@@ -277,7 +302,7 @@ describe('writes', () => {
 });
 
 describe('discovery', () => {
-  test('the mailbox from /me, then each calendar: the address as ref, its domain internal', async () => {
+  test('the mailbox from /me, then each calendar carrying the account: the address as ref, its domain internal', async () => {
     const fetch = mockFetch([
       {
         method: 'GET',
@@ -328,14 +353,22 @@ describe('discovery', () => {
         ref: 'AAMkDefaultCal',
         displayName: 'Calendar',
         level: 'calendar',
-        metadata: { default: true },
+        metadata: {
+          account_email: 'alice@contoso.example',
+          internal_domains: ['contoso.example'],
+          default: true,
+        },
       },
       {
         service: SERVICE_ID,
         ref: 'AAMkTeamCal',
         displayName: 'Équipe produit',
         level: 'calendar',
-        metadata: { default: false },
+        metadata: {
+          account_email: 'alice@contoso.example',
+          internal_domains: ['contoso.example'],
+          default: false,
+        },
       },
     ]);
   });

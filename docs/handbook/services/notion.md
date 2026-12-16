@@ -4,7 +4,7 @@ tracks:
   - plugins/notion/src/
   - plugins/notion/scripts/
   - plugins/notion/README.md
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-16
 ---
 
 # Notion plugin — handbook
@@ -39,8 +39,16 @@ Rules common to every plugin: [services README](README.md).
   is in `notion-list-private-pages`; teamspace R when `notion-search` in R for its title returns
   its id. Anything else is refused, never inferred.
 - **The classifier never infers the space from an id**: every tool takes `space` (or the single
-  Notion space of the mission), and all slices are emitted under `space[S]`. The model is flat
-  under the space.
+  Notion space of the mission), and all slices are emitted under `space[S]`, except the two root
+  leaves below. The model is flat under the space.
+- **The tree (SDK 5.0, ADR
+  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):**
+  root is the "workspace". `list_spaces` emits `spaces-list.R` and a fetch of
+  `notion://docs/<name>` emits `docs.R`, with `space` optional (checked when given): a slice
+  naming a space would be decided on that space's label. Both sit in "List spaces"
+  (`browse-workspace`, at root), as `read-spaces` and `read-docs`, split from `read-content`
+  with `carries_rights_of`. Every other group and the fallback sit at the space; a move across
+  two spaces is decided on both spaces' labels, by design.
 - A data source (`collection://…`) is placed through its database: the call names the database,
   which is placed, and its `notion-fetch` must list the data source in a `<data-source>` tag.
 - A search in a teamspace is sent with `teamspace_id`, and its results are what Notion's index

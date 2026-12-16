@@ -38,9 +38,12 @@
 # no risk, pattern or macro-action changed.
 # catalog_version 5 (2026-11-13) : the persistence axis is retired (spec §4.2) ;
 # no risk, pattern or macro-action changed.
+# catalog_version 6 (2026-12-16) : SDK 5.0, every macro-action and the fallback at the
+# calendar (ADR a-plugin-declares-its-resource-tree-from-root): nothing reaches the CalDAV
+# account; the unused `account` level leaves the paths.
 service: caldav
-catalog_version: 5
-catalog_date: 2026-11-13
+catalog_version: 6
+catalog_date: 2026-12-16
 
 risks:
   # ─── READS ─────────────────────────────────────────────────────────────
@@ -185,6 +188,7 @@ risks:
       macro-action.
     matches: 'caldav.[**].W'
     fallback: true
+    levels: [calendar]
     vector:
       reversibility: costly
       blast: account
@@ -197,6 +201,7 @@ risks:
 # ×3, ×10). The gateway adds "Anything else", holding the fallback.
 macro_actions:
   - id: read
+    level: calendar
     label: 'Read the agenda'
     description: 'Calendars and events, over a wide range too.'
     narrative: >-
@@ -215,6 +220,7 @@ macro_actions:
         quota: 50
         rate_limit: { max: 5, window_seconds: 60 }
   - id: schedule
+    level: calendar
     label: 'Schedule'
     description: 'Create, change and delete events.'
     narrative: >-
@@ -233,6 +239,7 @@ macro_actions:
         quota: 20
         rate_limit: { max: 5, window_seconds: 60 }
   - id: invite
+    level: calendar
     label: 'Invite'
     description: 'Invite, update or cancel attendees.'
     narrative: >-

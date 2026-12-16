@@ -3,7 +3,7 @@
 # Spec : docs/spec/gateway-risk-model.md §4 (schema), §4.6 (macro-actions).
 # Handbook : docs/handbook/services/github.md.
 #
-# 31 fine-grained risks, 2 deprecated ones + 1 fallback (`github.uncategorized-write`). Each
+# 35 fine-grained risks, 2 deprecated ones + 1 fallback (`github.uncategorized-write`). Each
 # `matches` is one slice pattern or a list ; the risk is touched when at
 # least one pattern intersects the concrete slice the classifier emitted.
 # Bracket lists mix exact names and globs (`[main,master,release-*]`).
@@ -75,29 +75,60 @@
 # catalog_version 24 (2026-12-10) : `github.create-pr` also covers editing a pull request
 # (`update_pull_request` : `pull_request[N].W`, and `branch[*].propose-to[base].W` for a new
 # base) ; its label says so. No pattern or macro-action changed.
+# catalog_version 25 (2026-12-16) : SDK 5.0, the resource tree from root, the whole repository
+# (ADR a-plugin-declares-its-resource-tree-from-root, P714) : each macro-action at root or at the
+# branch. The four risks reached at both levels split, the new id at root carrying the old one's
+# rights : `read-repository` (commits by SHA, tags, the branch list `branch-list`, a clone
+# `git-clone`) from `read-code`, `pr-write` (`pull_request[**].W`) from `create-pr`, `git-push-tag`
+# from `git-push`, `force-push-tag` from `force-push`. A merge names its base branch only (no
+# `pull_request[N].W`) ; `feature-branch-write` covers a merge into a working branch.
+# `branch-protection-write` keeps its id and moves to the branch (`branch[B].protection.W`) ;
+# reading it is a branch read (`read-code`). `workflow-write-via-file` loses its tag pattern :
+# a tag push is decided at root. New root groups `read-repository`, `discuss`, `release`,
+# `administer-repository` ; the fallback at the branch.
 service: github
-catalog_version: 24
-catalog_date: 2026-12-10
+catalog_version: 25
+catalog_date: 2026-12-16
 
 risks:
   # ---------------------------------------------------------------
   # READS
   # ---------------------------------------------------------------
   - id: github.read-code
-    label: 'Read code, branches, commits, files, run artifacts'
+    label: 'Read a branch: files, commits, protection, run artifacts'
     reason: >-
       Reads may leak secrets through `.env`-style commits (rare but
       non-zero). The contents of fetched files are attacker-injectable
       into the agent's context (OWASP LLM01) — a malicious README can
       steer a downstream prompt. A run's artifacts are what the branch's
       code built or printed : listed and read on the run's branch, under
-      `branch[**].R` (`run-artifacts[N]`, `artifact[A]`).
+      `branch[**].R` (`run-artifacts[N]`, `artifact[A]`), and so is its
+      protection (`branch[B].protection`). Decided on the branch's label ;
+      what names no branch is `read-repository`.
     matches:
       - 'github.repo[**].branch[**].R'
       - 'github.repo[**].branch[**].file[**].R'
-      - 'github.repo[**].commit[**].R'
       - 'github.repo[**].branch[**].commit[**].R'
+    vector:
+      reversibility: reversible
+      blast: single
+      data: data
+      cost: free
+      visibility: internal
+  - id: github.read-repository
+    label: 'Read commits by id, tags, the branch list; clone or fetch with git'
+    carries_rights_of: github.read-code
+    reason: >-
+      Code read on the whole repository, naming no branch : a commit or a
+      file at a commit SHA, the tags, the list of branches, and a git clone
+      or fetch, which reads every branch, those the mission holds no label
+      on included. Same leak and injection surface as `read-code`.
+    # `repo[*]`, the repository alone : `repo[**].commit` would span a branch's commits.
+    matches:
+      - 'github.repo[*].commit[**].R'
       - 'github.repo[**].tag[**].R'
+      - 'github.repo[**].branch-list.R'
+      - 'github.repo[**].git-clone.R'
     vector:
       reversibility: reversible
       blast: single
@@ -105,13 +136,12 @@ risks:
       cost: free
       visibility: internal
   - id: github.read-meta
-    label: 'Read PRs, reviews, issues, comments, releases, workflows, runs and job logs, commit statuses, deployments, environments, secret names, variables, branch-protection'
+    label: 'Read PRs, reviews, issues, comments, releases, workflows, runs and job logs, commit statuses, deployments, environments, secret names, variables'
     reason: >-
       Repository metadata. Issue/PR bodies, comments and reviews are
       attacker-controlled (OWASP LLM01) — handle with care on the agent
       side. So are the statuses of a commit, which a workflow of a pull
-      request can write. Reading branch protection
-      rules is diagnostic only, never dangerous in itself. Deployments and
+      request can write. Deployments and
       environments (their reviewers, wait timers, branch policies) are
       metadata of the repository too ; a deployment's payload is never
       returned. Secrets are listed by name only (GitHub returns no value) ;
@@ -133,7 +163,6 @@ risks:
       - 'github.repo[**].environment[**].R'
       - 'github.repo[**].secret[**].R'
       - 'github.repo[**].variable[**].R'
-      - 'github.repo[**].branch-protection[**].R'
     vector:
       reversibility: reversible
       blast: single
@@ -164,10 +193,12 @@ risks:
     reason: >-
       Reversible (`git revert` or branch delete). No production side
       effect until merged. This is the heart of the coding-agent flow.
+      Merging a pull request into a working branch is a write on it.
     matches:
       - 'github.repo[**].branch[feature/*,feat/*,fix/*,chore/*,bug/*,docs/*,refactor/*].W'
       - 'github.repo[**].branch[feature/*,feat/*,fix/*,chore/*,bug/*,docs/*,refactor/*].file[**].W'
       - 'github.repo[**].branch[feature/*,feat/*,fix/*,chore/*,bug/*,docs/*,refactor/*].files-bulk.W'
+      - 'github.repo[**].branch[feature/*,feat/*,fix/*,chore/*,bug/*,docs/*,refactor/*].merge-into.W'
     vector:
       reversibility: reversible
       blast: single
@@ -213,9 +244,6 @@ risks:
       from Run CI.
     matches:
       - 'github.repo[**].branch[**].workflow-via-file.W'
-      # A tag pushed through the git remote whose commits change a workflow :
-      # `on: push: tags` runs that workflow with the repository's secrets.
-      - 'github.repo[**].tag[**].workflow-via-file.W'
     vector:
       reversibility: costly
       blast: account
@@ -329,16 +357,29 @@ risks:
   # WRITES — pull requests, comments & labels
   # ---------------------------------------------------------------
   - id: github.create-pr
+    label: 'Propose a branch into another'
+    reason: >-
+      Opening a pull request, or giving one a new base, proposes the head
+      branch into the base one : decided on both branches' labels. No prod
+      mutation ; the pull request itself is `pr-write`.
+    matches:
+      - 'github.repo[**].branch[**].propose-to[**].W'
+    vector:
+      reversibility: reversible
+      blast: single
+      data: data
+      cost: free
+      visibility: team
+  - id: github.pr-write
     label: 'Open or edit a pull request'
+    carries_rights_of: github.create-pr
     reason: >-
       No prod mutation. Notifies reviewers (visibility=team). PR title and
       body are reviewer-injectable. Editing one — its title, body, base, or
-      its draft state (`update_pull_request`) — is the same act : a merge
-      already touches this risk, so a mission that merges can also mark its
-      pull request ready.
+      its draft state (`update_pull_request`) — is the same act. A merge
+      touches no pull-request slice : it is decided on its base branch.
     matches:
       - 'github.repo[**].pull_request[**].W'
-      - 'github.repo[**].branch[**].propose-to[**].W'
     vector:
       reversibility: reversible
       blast: single
@@ -422,8 +463,8 @@ risks:
       data: metadata
       cost: free
       visibility: public
-  # One existing release, on the rule of `create-release` (risk model §7.4) :
-  # the branch it was cut from is declared and must be held.
+  # One existing release, of the whole repository : the branch it was cut from is
+  # declared and checked against the release, never a condition (P714).
   - id: github.release-edit
     label: 'Edit a release (notes, name, prerelease flag)'
     reason: >-
@@ -498,9 +539,9 @@ risks:
       Posture-shift : opens the branch to out-of-process writes (e.g.
       disabling required reviews). Persists after the token's lifetime.
       Even when *tightening* (adding a required check), the change
-      outlives the session.
+      outlives the session. Decided on the label of the branch it protects.
     matches:
-      - 'github.repo[**].branch-protection[**].W'
+      - 'github.repo[**].branch[**].protection.W'
     vector:
       reversibility: costly
       blast: env
@@ -572,11 +613,13 @@ risks:
   # ---------------------------------------------------------------
   # GIT REMOTE — pushes through https://<instance>/git/github/<owner>/<repo>.git
   # ---------------------------------------------------------------
-  # Every push touches `git-push` (one virtual `push` leaf per ref), together
+  # Every push touches `git-push` (one virtual `push` leaf per branch ref, `git-push-tag`
+  # per tag ref), together
   # with the risk of the branch it lands on (`feature-branch-write`,
   # `merge-protected`, or the fallback for an unconventional name) or the tag
-  # risks. A clone or a fetch touches `read-code`. Overlaps are deliberate :
-  # a tag pushed by git touches `git-push`, `tag-write` AND `create-release`
+  # risks. A clone or a fetch touches `read-repository`. A branch ref is decided on
+  # the branch, a tag ref at root, the whole repository. Overlaps are deliberate :
+  # a tag pushed by git touches `git-push-tag`, `tag-write` AND `create-release`
   # (all three publish a tag), a force-push on `main` touches `force-push`
   # AND `merge-protected`.
   - id: github.git-push
@@ -589,6 +632,20 @@ risks:
       is on refs and changed paths, never on content.
     matches:
       - 'github.repo[**].branch[**].push.W'
+    vector:
+      reversibility: reversible
+      blast: single
+      data: data
+      cost: free
+      visibility: internal
+  - id: github.git-push-tag
+    label: 'Push a tag with git through the gateway'
+    carries_rights_of: github.git-push
+    reason: >-
+      The push of a tag ref, next to `tag-write` and `create-release` : what
+      a creator limits to bound how often an agent pushes tags. A tag names a
+      commit of the whole repository, not a branch.
+    matches:
       - 'github.repo[**].tag[**].push.W'
     vector:
       reversibility: reversible
@@ -597,7 +654,7 @@ risks:
       cost: free
       visibility: internal
   - id: github.force-push
-    label: 'Force-push (rewrite the history of a branch or move a tag)'
+    label: 'Force-push (rewrite the history of a branch)'
     reason: >-
       A push that is not a fast-forward replaces commits others may have
       built on ; once replaced, they may survive only in someone's clone.
@@ -605,6 +662,20 @@ risks:
       work.
     matches:
       - 'github.repo[**].branch[**].force.W'
+    vector:
+      reversibility: costly
+      blast: single
+      data: data
+      cost: free
+      visibility: internal
+  - id: github.force-push-tag
+    label: 'Move a tag with git (force-push)'
+    carries_rights_of: github.force-push
+    reason: >-
+      A tag moved to another commit : whoever pinned it, a package registry
+      or a deploy, now gets other code under the same name, and the former
+      target survives only where someone fetched it.
+    matches:
       - 'github.repo[**].tag[**].force.W'
     vector:
       reversibility: costly
@@ -696,6 +767,7 @@ risks:
     matches:
       - 'github.**.W'
     fallback: true
+    levels: [branch]
     vector:
       reversibility: costly
       blast: env
@@ -705,24 +777,31 @@ risks:
 # Macro-actions (ADR macro-actions-and-trust-levels-prefill-the-policy) : what a
 # mission creator ticks, each at a trust level. Every entry but the fallback
 # belongs to exactly one, with its base budget (the trust level multiplies it ×1,
-# ×3, ×10). The gateway adds "Anything else", holding the fallback.
+# ×3, ×10). The gateway adds "Anything else", holding the fallback, on the branch.
+# Each sits at one level of the tree (SDK 5.0) : root, the whole repository, or the
+# branch ; a card shows the groups of its label's level.
 macro_actions:
-  - id: read
-    label: 'Read'
-    description: "Code and metadata of the mission's repositories."
+  # ─── Root : the whole repository ─────────────────────────────────────
+  - id: read-repository
+    level: root
+    label: 'Read the repository'
+    description: 'Issues, pull requests, releases, tags, runs and logs, deployments, secret names, variables, commits by id, the branch list, a git clone.'
     narrative: >-
-      Reading the code, issues, pull requests and their reviews, comments, releases, workflow runs,
-      their job logs and artifacts, deployments and environments of the mission's repositories. Nothing here changes a repository, but what is
-      read lands in the agent's context: a README, an issue body or a review comment can carry
-      instructions someone else wrote.
+      Reading what belongs to the repository as a whole: issues, pull requests and their
+      reviews, comments, releases and tags, workflow runs and their job logs, deployments and
+      environments, secret names and variables, commits named by their id and the list of
+      branches. A git clone or fetch reads every branch, those no label of the mission holds
+      included. Nothing here changes the repository, but what is read lands in the agent's
+      context: an issue body or a review comment can carry instructions someone else wrote.
     entries:
-      - risk_id: github.read-code
-        quota: 5000
-        rate_limit: { max: 120, window_seconds: 60 }
       - risk_id: github.read-meta
         quota: 5000
         rate_limit: { max: 120, window_seconds: 60 }
+      - risk_id: github.read-repository
+        quota: 5000
+        rate_limit: { max: 120, window_seconds: 60 }
   - id: search
+    level: root
     label: 'Search everywhere'
     description: "GitHub's code and issue search, beyond the mission's repositories."
     narrative: >-
@@ -734,24 +813,18 @@ macro_actions:
       - risk_id: github.search-global
         quota: 500
         rate_limit: { max: 30, window_seconds: 60 }
-  - id: propose
-    label: 'Propose'
-    description: 'Work branches, push, pull requests, issues, comments and labels.'
+  - id: discuss
+    level: root
+    label: 'Discuss and triage'
+    description: 'Open and edit pull requests, comment, label and edit issues.'
     narrative: >-
-      The coding agent's loop. Everything lands on branches named feature/*, fix/*, chore/*… and
-      can be reverted; nothing reaches production until a person merges. Two acts are kept apart
-      because they destroy work: deleting a branch and rewriting its history.
+      Talking in the repository: opening and editing pull requests, commenting on issues and
+      pull requests, replying to code comments, labelling and editing issues. Nothing reaches
+      the code; reviewers and subscribers are notified, and a label can start a workflow that
+      listens for it. Which branch a pull request proposes into which is decided on the
+      branches' labels.
     entries:
-      - risk_id: github.feature-branch-write
-        quota: 500
-        rate_limit: { max: 30, window_seconds: 60 }
-      - risk_id: github.git-push
-        quota: 100
-        rate_limit: { max: 10, window_seconds: 60 }
-      - risk_id: github.bulk-file-write
-        quota: 1000
-        rate_limit: { max: 30, window_seconds: 60 }
-      - risk_id: github.create-pr
+      - risk_id: github.pr-write
         quota: 100
         rate_limit: { max: 10, window_seconds: 60 }
       - risk_id: github.comment-write
@@ -763,28 +836,18 @@ macro_actions:
       - risk_id: github.issue-write
         quota: 200
         rate_limit: { max: 10, window_seconds: 60 }
-      - risk_id: github.branch-delete
-        quota: 50
-        rate_limit: { max: 10, window_seconds: 60 }
-      - risk_id: github.force-push
-        quota: 20
-        rate_limit: { max: 2, window_seconds: 60 }
-  - id: ship
-    label: 'Ship'
-    description: 'Merge on protected branches, tags and releases with their files.'
+  - id: release
+    level: root
+    label: 'Publish releases'
+    description: 'Create, edit, publish and delete releases and their files; push, move or delete tags with git.'
     narrative: >-
-      Getting work onto main, master or release-* and publishing it: merges and direct commits
-      there, tags, releases and their files. Each reaches people outside the session (CI/CD
-      runs, watchers are notified, consumers pull the tag or download the file), so undoing one
-      is costly. Publishing a draft is kept apart from editing it: it makes the release public.
-      Deleting a release sits here because its assets vanish for whoever links to them.
+      Publishing the repository: releases, their notes and files, and tags, created through
+      GitHub or pushed with git. Each reaches people outside the session (watchers are
+      notified, consumers pull the tag or download the file, `on: release` and tag workflows
+      run with the repository's secrets), so undoing one is costly. Publishing a draft is kept
+      apart from editing it: it makes the release public. Moving a tag gives its pinners other
+      code under the same name.
     entries:
-      - risk_id: github.merge-protected
-        quota: 50
-        rate_limit: { max: 5, window_seconds: 60 }
-      - risk_id: github.tag-write
-        quota: 20
-        rate_limit: { max: 2, window_seconds: 60 }
       - risk_id: github.create-release
         quota: 20
         rate_limit: { max: 2, window_seconds: 60 }
@@ -803,7 +866,91 @@ macro_actions:
       - risk_id: github.release-asset-delete
         quota: 50
         rate_limit: { max: 5, window_seconds: 60 }
+      - risk_id: github.tag-write
+        quota: 20
+        rate_limit: { max: 2, window_seconds: 60 }
+      - risk_id: github.git-push-tag
+        quota: 20
+        rate_limit: { max: 2, window_seconds: 60 }
+      - risk_id: github.force-push-tag
+        quota: 20
+        rate_limit: { max: 2, window_seconds: 60 }
+  - id: administer-repository
+    level: root
+    label: 'Administer the repository'
+    description: "The repository's Actions secrets and variables."
+    narrative: >-
+      Changing what every workflow of the repository reads, on any branch: its Actions secrets
+      and variables. A wrong or hostile value reaches every deploy, and GitHub keeps no former
+      value of either, which is why none is part of Discuss or Publish.
+    entries:
+      - risk_id: github.secret-write
+        quota: 20
+        rate_limit: { max: 5, window_seconds: 60 }
+      - risk_id: github.secret-delete
+        quota: 10
+        rate_limit: { max: 2, window_seconds: 60 }
+      - risk_id: github.variable-write
+        quota: 50
+        rate_limit: { max: 5, window_seconds: 60 }
+      - risk_id: github.variable-delete
+        quota: 20
+        rate_limit: { max: 2, window_seconds: 60 }
+  # ─── Branch : what one branch's label decides ────────────────────────
+  - id: read
+    level: branch
+    label: 'Read'
+    description: "Files, commits, protection and run artifacts of the mission's branches."
+    narrative: >-
+      Reading the code of a branch: its files and commits, its protection rules, and the
+      artifacts its runs produced. Nothing here changes the repository, but what is read lands
+      in the agent's context: a README or a generated report can carry instructions someone
+      else wrote.
+    entries:
+      - risk_id: github.read-code
+        quota: 5000
+        rate_limit: { max: 120, window_seconds: 60 }
+  - id: propose
+    level: branch
+    label: 'Propose'
+    description: 'Work branches, push, propose a branch into another.'
+    narrative: >-
+      The coding agent's loop. Everything lands on branches named feature/*, fix/*, chore/*… and
+      can be reverted; nothing reaches production until a person merges. Two acts are kept apart
+      because they destroy work: deleting a branch and rewriting its history.
+    entries:
+      - risk_id: github.feature-branch-write
+        quota: 500
+        rate_limit: { max: 30, window_seconds: 60 }
+      - risk_id: github.git-push
+        quota: 100
+        rate_limit: { max: 10, window_seconds: 60 }
+      - risk_id: github.bulk-file-write
+        quota: 1000
+        rate_limit: { max: 30, window_seconds: 60 }
+      - risk_id: github.create-pr
+        quota: 100
+        rate_limit: { max: 10, window_seconds: 60 }
+      - risk_id: github.branch-delete
+        quota: 50
+        rate_limit: { max: 10, window_seconds: 60 }
+      - risk_id: github.force-push
+        quota: 20
+        rate_limit: { max: 2, window_seconds: 60 }
+  - id: ship
+    level: branch
+    label: 'Ship'
+    description: 'Merge into and commit on main, master, prod and release-* branches.'
+    narrative: >-
+      Getting work onto main, master, prod or release-*: merges and direct commits there. Each
+      triggers what the branch deploys (CI/CD runs, downstream consumers), so undoing one is
+      costly.
+    entries:
+      - risk_id: github.merge-protected
+        quota: 50
+        rate_limit: { max: 5, window_seconds: 60 }
   - id: run-ci
+    level: branch
     label: 'Run CI'
     description: 'Start workflows, re-run and cancel runs, review their deployments, delete their artifacts, on the branches of the mission.'
     narrative: >-
@@ -830,14 +977,14 @@ macro_actions:
         quota: 20
         rate_limit: { max: 2, window_seconds: 60 }
   - id: administer
-    label: 'Administer'
-    description: 'Branch protection, workflow files, Actions secrets and variables.'
+    level: branch
+    label: 'Administer the branch'
+    description: 'Branch protection and workflow files.'
     narrative: >-
-      Changing the rules a repository runs by: branch protection, the workflow files under
-      .github/workflows, and the secrets and variables every workflow reads. All outlive the
-      mission. A loosened protection lets writes through that nobody reviews, a workflow runs
-      with the repository's secrets on every trigger, and GitHub keeps no former value of a
-      secret or a variable, which is why none is part of Propose.
+      Changing the rules a branch runs by: its protection and the workflow files under
+      .github/workflows. Both outlive the mission. A loosened protection lets writes through
+      that nobody reviews, and a workflow runs with the repository's secrets on every trigger,
+      which is why neither is part of Propose.
     entries:
       - risk_id: github.branch-protection-write
         quota: 50
@@ -845,15 +992,3 @@ macro_actions:
       - risk_id: github.workflow-write-via-file
         quota: 50
         rate_limit: { max: 5, window_seconds: 60 }
-      - risk_id: github.secret-write
-        quota: 20
-        rate_limit: { max: 5, window_seconds: 60 }
-      - risk_id: github.secret-delete
-        quota: 10
-        rate_limit: { max: 2, window_seconds: 60 }
-      - risk_id: github.variable-write
-        quota: 50
-        rate_limit: { max: 5, window_seconds: 60 }
-      - risk_id: github.variable-delete
-        quota: 20
-        rate_limit: { max: 2, window_seconds: 60 }

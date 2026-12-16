@@ -11,11 +11,30 @@
 # no risk, pattern or macro-action changed.
 # catalog_version 3 (2026-11-13) : the persistence axis is retired (spec §4.2) ;
 # no risk, pattern or macro-action changed.
+# catalog_version 4 (2026-12-16) : SDK 5.0, the resource tree from root (ADR
+# a-plugin-declares-its-resource-tree-from-root). `list_projects` emits the root leaf
+# `projects-list.R`, matched by the new `read-projects-list` (carries the rights of
+# `project-read`) in "List projects" at root; the other groups and the fallback sit at the
+# project.
 service: asana
-catalog_version: 3
-catalog_date: 2026-11-13
+catalog_version: 4
+catalog_date: 2026-12-16
 
 risks:
+  - id: asana.read-projects-list
+    label: 'List the projects of the mission'
+    reason: >-
+      Gid and name of each project of the mission. Answered by the gateway
+      from what it discovered: no project outside the mission is named, and
+      nothing is read at Asana.
+    matches: 'asana.projects-list.R'
+    carries_rights_of: asana.project-read
+    vector:
+      reversibility: reversible
+      blast: single
+      data: metadata
+      cost: free
+      visibility: internal
   - id: asana.project-read
     label: 'Read projects and sections'
     reason: >-
@@ -135,6 +154,7 @@ risks:
       allows the writes this catalog has not reviewed.
     matches: 'asana.**.W'
     fallback: true
+    levels: [project]
     vector:
       reversibility: costly
       blast: env
@@ -142,7 +162,19 @@ risks:
       cost: free
       visibility: team
 macro_actions:
+  - id: browse-projects
+    level: root
+    label: 'List projects'
+    description: 'See the projects of the mission.'
+    narrative: >-
+      Seeing which projects the mission holds, answered by the gateway from what it discovered.
+      No project outside the mission is named, and nothing is read at Asana.
+    entries:
+      - risk_id: asana.read-projects-list
+        quota: 500
+        rate_limit: { max: 60, window_seconds: 60 }
   - id: read
+    level: project
     label: 'Read'
     description: 'Read projects, sections, tasks and comments.'
     narrative: >-
@@ -161,6 +193,7 @@ macro_actions:
         quota: 300
         rate_limit: { max: 20, window_seconds: 60 }
   - id: work
+    level: project
     label: 'Work on tasks'
     description: 'Create tasks and subtasks, change and rewrite them, comment on them.'
     narrative: >-
@@ -182,6 +215,7 @@ macro_actions:
         quota: 100
         rate_limit: { max: 10, window_seconds: 60 }
   - id: clean-up
+    level: project
     label: 'Clean up'
     description: "Delete tasks (to the account's trash, 30 days to restore)."
     narrative: >-

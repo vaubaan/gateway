@@ -3,7 +3,7 @@ title: CalDAV Calendar plugin
 tracks:
   - plugins/caldav/src/
   - plugins/caldav/package.json
-last_reviewed: 2026-10-31
+last_reviewed: 2026-12-16
 ---
 
 # CalDAV Calendar plugin — handbook
@@ -25,6 +25,10 @@ before anything is sent (that is `google-calendar`). Rules common to every plugi
 
 ## Invariants
 
+- **Nothing reaches the root** (SDK 5.0, root word "account"): the three macro-actions and the
+  fallback sit at `calendar`; every slice is rooted at `calendar[<ref>]`, `list_calendars`
+  included (one slice per mission calendar, never the calendar home). The data model keeps its
+  `account` entity (the principal), but it is no level of `paths`.
 - **The credential goes only to the host the person typed, and to one pinned home host.** The
   principal and its redirects stay on the typed host; the calendar home the principal announces may
   be a sibling under the same parent domain (`isHomeHost`; iCloud homes live on

@@ -20,8 +20,10 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertSlicesOnDataModel,
   guideText,
+  levelFindings,
   mockFetch,
   policyFromMacroActions,
   type ToolSamples,
@@ -101,6 +103,18 @@ describe('gmail plugin — SDK kit', () => {
     expect(report.fallbackHits).toEqual([]);
   });
 
+  test('every permission its examples touch sits at its group’s level: the mailbox, by singleResource', () => {
+    // `bulk-label-write` is kept for a future batch tool and no tool reaches it (risk-catalog
+    // test): it is the one permission no example proves.
+    expect(levelFindings(gmailPlugin)).toEqual([
+      "'gmail.bulk-label-write' (macro-action at 'mailbox') is reached by no example at its level",
+    ]);
+    assertLevelsMatchExamples(gmailPlugin, gmailPlugin.examples, { requireEveryRisk: false });
+    expect(new Set((gmailPlugin.catalog.macro_actions ?? []).map((a) => a.level))).toEqual(
+      new Set(['mailbox']),
+    );
+  });
+
   test('a write on a sensitive label reaches the fallback, which no macro-action offers', () => {
     const exposed = definePlugin({
       ...gmailPlugin,
@@ -168,6 +182,36 @@ describe('gmail classify — mailbox selection', () => {
         },
       ],
     });
+  });
+
+  test('a stale mailbox is refused: the account now signs in as another address', () => {
+    const fields = (email: string) => ({ fields: { email } });
+    const stale = gmailPlugin.classify(
+      'gmail__list_labels',
+      {},
+      [mailbox],
+      fields('new@myorg.com'),
+    );
+    expect(stale).toEqual({
+      denied: `mailbox '${mailbox.ref}' is stale: this account now signs in as 'new@myorg.com'. Refresh the account, then pick its mailbox again.`,
+    });
+    for (const tool of GMAIL_CLASSIFIED_TOOLS) {
+      expect(gmailPlugin.classify(tool, {}, [mailbox], fields('new@myorg.com'))).toHaveProperty(
+        'denied',
+        expect.stringMatching(/is stale/),
+      );
+    }
+    // The same address, in any case, is the live mailbox; no field from the host: unchanged.
+    const live = gmailPlugin.classify(
+      'gmail__list_labels',
+      {},
+      [mailbox],
+      fields(mailbox.ref.toUpperCase()),
+    );
+    expect(live).toHaveProperty('slices');
+    expect(
+      gmailPlugin.classify('gmail__list_labels', {}, [mailbox], { fields: {} }),
+    ).toHaveProperty('slices');
   });
 
   test('unknown tool is denied even with a mailbox', () => {
@@ -386,7 +430,7 @@ describe('gmail macro-actions', () => {
     expect(
       gmailPlugin.catalog.macro_actions?.filter((a) => a.per_label).map((a) => a.per_label),
     ).toEqual(['Read from {label}', 'Draft to {label}', 'Send to {label}']);
-    expect(gmailPlugin.catalog.catalog_version).toBe(11);
+    expect(gmailPlugin.catalog.catalog_version).toBe(12);
   });
 
   test('search at Careful : reads only ; bulk and sensitive reads ask first', () => {

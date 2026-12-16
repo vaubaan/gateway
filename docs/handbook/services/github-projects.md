@@ -3,7 +3,7 @@ title: GitHub Projects plugin
 tracks:
   - plugins/github-projects/src/
   - plugins/github-projects/README.md
-last_reviewed: 2026-11-16
+last_reviewed: 2026-12-16
 ---
 
 # GitHub Projects plugin — handbook
@@ -61,6 +61,12 @@ as a JSON number or its digits.
 Excluded (`excludedTools`): `list_projects` — it reads every project of the organization, outside
 the account's one project. Macro-actions: `read` (read), `track` (item-add, item-write), `remove`
 (item-delete), `shape` (board-shape). No tool lands on the fallback.
+
+Every group and "Anything else" sit at the project, the grant level (1.0.0, SDK 5.0,
+[ADR](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)): every call names its
+project. The root, the **organization**, holds no group, and its card reads "nothing reaches the
+organization" (P715 §1.2). `shape` (fields and views) stays at the project although it changes
+the board as a whole (P715 §4): the project is the grant, and its label carries those rights.
 
 ## Invariants
 

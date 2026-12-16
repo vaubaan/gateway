@@ -135,7 +135,7 @@ export const CALENDAR_TOOLS: ReadonlySet<string> = new Set([
   TOOL.respondToEvent,
 ]);
 
-/** The argument every tool takes to name the mailbox (the account); the single one when omitted. */
+/** The argument every mail tool takes to name the mailbox; the single one when omitted. */
 export const MAILBOX_ARGUMENT = 'mailbox';
 /** The argument of the calendar tools that names a calendar; the default one when omitted. */
 export const CALENDAR_ARGUMENT = 'calendar';

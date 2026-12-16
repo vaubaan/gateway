@@ -16,6 +16,7 @@ export const EXAMPLE_PROD_DOMAIN: Resource = {
   service: SERVICE_ID,
   ref: 'notifications.acme.com',
   env: 'prod',
+  level: 'domain',
   displayName: 'notifications.acme.com',
   metadata: {
     kind: 'domain',
@@ -30,6 +31,7 @@ export const EXAMPLE_STAGING_DOMAIN: Resource = {
   service: SERVICE_ID,
   ref: 'staging.acme.dev',
   env: 'staging',
+  level: 'domain',
   displayName: 'staging.acme.dev',
   metadata: {
     kind: 'domain',
@@ -43,6 +45,7 @@ export const EXAMPLE_NEWSLETTER: Resource = {
   service: SERVICE_ID,
   ref: 'seg_news',
   env: 'prod',
+  level: 'segment',
   displayName: 'Newsletter',
   metadata: { kind: 'segment', segment_id: 'seg_news' },
 };
@@ -50,6 +53,7 @@ export const EXAMPLE_TEST_SEGMENT: Resource = {
   service: SERVICE_ID,
   ref: 'seg_test',
   env: 'staging',
+  level: 'segment',
   displayName: 'QA list',
   metadata: { kind: 'segment', segment_id: 'seg_test' },
 };

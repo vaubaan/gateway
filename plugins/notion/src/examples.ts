@@ -49,6 +49,8 @@ export const notionExamples: ToolSamples = samplesOn([EXAMPLE_TEAMSPACE], {
   [TOOL.fetch]: [
     { args: { space: TEAMSPACE, id: `https://app.notion.com/p/${PAGE.replaceAll('-', '')}` } },
     { args: { id: source }, expectDenied: true },
+    // Notion's docs : no space needed, even on a mission of several.
+    { args: { id: 'notion://docs/enhanced-markdown-spec' }, resources: both },
   ],
   [TOOL.queryDataSources]: [
     { args: { database: DB, data: { mode: 'rows', data_source_url: source, limit: 20 } } },

@@ -34,9 +34,16 @@
 # (labels, migration 0048) ; `read-variables`, `deploy` and `upsert-variable`
 # lose `acceptable_in_envs` and carry the vector they had on prod, on every
 # project. No pattern or macro-action changed.
+# catalog_version 10 (2026-12-16) : SDK 5.0, the resource tree from root (ADR
+# a-plugin-declares-its-resource-tree-from-root). Three root macro-actions take the account
+# risks : `browse-workspace` (`read-account`, from `watch`), `create-projects`
+# (`create-project`) and `ask-agent` (`agent-action`), the last two from `create`, which goes.
+# `watch`, `deploy` and `configure` sit at the environment ; the fallback is offered at
+# both levels. Every project read names its
+# environment (`list-services` fans out to each). No risk or pattern changed.
 service: railway
-catalog_version: 9
-catalog_date: 2026-12-08
+catalog_version: 10
+catalog_date: 2026-12-16
 
 risks:
   # ───── Reads ────────────────────────────────────────────────────────────────
@@ -167,6 +174,7 @@ risks:
       the entry.
     matches: 'railway.**.W'
     fallback: true
+    levels: [root, environment]
     vector:
       reversibility: costly
       blast: env
@@ -178,18 +186,51 @@ risks:
 # belongs to exactly one, with its base budget (the trust level multiplies it ×1,
 # ×3, ×10). The gateway adds "Anything else", holding the fallback.
 macro_actions:
-  - id: watch
-    label: 'Watch'
-    description: 'Projects, services, deployments and logs.'
+  - id: browse-workspace
+    level: root
+    label: 'See the workspace'
+    description: "Who is signed in and the mission's projects."
     narrative: >-
-      Following what runs: the workspace's projects, then the services, deployments, statuses
-      and logs of the mission's projects. Nothing is changed. Logs are a permission of their own
-      because applications print secrets and personal data into them more often than they
-      should.
+      Finding out whose token this is and which projects of the workspace the agent may work on,
+      with their environments and services. The project list comes from the gateway's own
+      records. Nothing is changed.
     entries:
       - risk_id: railway.read-account
         quota: 1000
         rate_limit: { max: 60, window_seconds: 60 }
+  - id: create-projects
+    level: root
+    label: 'Create projects'
+    description: 'New projects in the workspace; cost without limit.'
+    narrative: >-
+      Creating a new Railway project in the workspace. It joins the mission's projects, and what
+      runs in it can cost without limit.
+    entries:
+      - risk_id: railway.create-project
+        quota: 5
+        rate_limit: { max: 1, window_seconds: 60 }
+  - id: ask-agent
+    level: root
+    label: "Ask Railway's agent"
+    description: "Hand a request to Railway's agent; it also needs deploy and variable rights on the environment."
+    narrative: >-
+      Handing a free-text request to Railway's own agent, which decides alone what to change
+      with the whole credential. The call also deploys and writes variables on the environment
+      it names, so a mission must hold deploy and variable rights on that environment's label
+      too.
+    entries:
+      - risk_id: railway.agent-action
+        quota: 50
+        rate_limit: { max: 10, window_seconds: 60 }
+  - id: watch
+    level: environment
+    label: 'Watch'
+    description: 'Services, deployments, statuses and logs.'
+    narrative: >-
+      Following what runs: the services, deployments, statuses and logs of the mission's
+      environments. Nothing is changed. Logs are a permission of their own because applications
+      print secrets and personal data into them more often than they should.
+    entries:
       - risk_id: railway.read-runtime
         quota: 2000
         rate_limit: { max: 120, window_seconds: 60 }
@@ -197,6 +238,7 @@ macro_actions:
         quota: 500
         rate_limit: { max: 30, window_seconds: 60 }
   - id: deploy
+    level: environment
     label: 'Deploy'
     description: 'Redeploy and apply staged changes.'
     narrative: >-
@@ -208,6 +250,7 @@ macro_actions:
         quota: 20
         rate_limit: { max: 2, window_seconds: 60 }
   - id: configure
+    level: environment
     label: 'Configure'
     description: 'Read and write variables.'
     narrative: >-
@@ -225,18 +268,3 @@ macro_actions:
       - risk_id: railway.bulk-variables-replace
         quota: 5
         rate_limit: { max: 1, window_seconds: 60 }
-  - id: create
-    label: 'Create'
-    description: "Projects and Railway's agent."
-    narrative: >-
-      Creating a new Railway project and handing a free-text request to Railway's own agent. A
-      project is created outside the mission's projects and can cost without limit. The agent
-      decides alone what to change with the whole credential, so a mission must also hold the
-      deploy and variable permissions it may use.
-    entries:
-      - risk_id: railway.create-project
-        quota: 5
-        rate_limit: { max: 1, window_seconds: 60 }
-      - risk_id: railway.agent-action
-        quota: 50
-        rate_limit: { max: 10, window_seconds: 60 }

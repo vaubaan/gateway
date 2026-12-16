@@ -17,7 +17,8 @@
  *   - two account-level tools need no database (`list_databases`,
  *     `create_database`) but still refuse a foreign `databaseId` ;
  *     `list_databases` answers the mission's databases alone (`execute`),
- *     so its `account.database[*]` slice is an upper bound ;
+ *     so its `account.database[*]` slice is an upper bound ; both name no
+ *     database, so they sit at root, the Upstash account (SDK 5.0) ;
  *   - the environment is the owner's label on the database resource : the
  *     slice carries `database[<id>]`, which the host's default
  *     `resourceEnvResolver` maps to the label — no plugin hook needed ;
@@ -729,7 +730,7 @@ export function classifyUpstashRedis(
 
     case TOOL.deleteDatabase:
       return {
-        slices: [slice('W', [name('account'), name('database'), dbSeg, name('delete')])],
+        slices: [slice('W', [name('database'), dbSeg, name('delete')])],
       };
 
     case TOOL.renameDatabase:

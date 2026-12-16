@@ -51,7 +51,7 @@ export const vercelPlugin = definePlugin({
   displayName: 'Vercel',
   icon: VERCEL_ICON,
   iconColor: VERCEL_ICON_COLOR,
-  version: '4.9.0',
+  version: '5.0.0',
   description:
     'Runtime hosting plane — projects, deployments, logs, env vars, custom domains, firewall, preview comments.',
   summary:
@@ -61,8 +61,6 @@ export const vercelPlugin = definePlugin({
   tools: vercelTools,
   toolTitles: vercelToolTitles,
   examples: vercelExamples,
-  // Touch no data of the account: in the built-in label "open" (only reads, by its examples).
-  noAccountDataTools: [TOOL.searchVercelDocumentation],
   dataModel: vercelDataModel,
   // Vercel's production, preview and development are service labels read on the
   // `env[<label>]` segment of the slice, not the owner's label on the project

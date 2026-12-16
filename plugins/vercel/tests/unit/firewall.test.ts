@@ -29,11 +29,11 @@ function classified(tool: string, args: Record<string, unknown>) {
 
 describe('classifyVercel — firewall tools', () => {
   test('get_firewall_config → firewall.R, risks firewall-read and the catch-all read', () => {
-    // `vercel.read-account` matches every read (`vercel.[**].R`) ; the
+    // `vercel.read-project` matches every project read (`vercel.project[**].R`) ; the
     // dedicated `firewall-read` is the one a mission must add to it.
     expect(classified('vercel__get_firewall_config', {})).toEqual({
       slices: ['vercel.project[prj_abc].firewall.R'],
-      risks: ['vercel.read-account', 'vercel.firewall-read'],
+      risks: ['vercel.read-project', 'vercel.firewall-read'],
     });
   });
 

@@ -315,7 +315,7 @@ describe('the `account_id` of a zone — a slice ident, never a request', () => 
         `cloudflare-dns.account[*].zone[${ZONE_ID}].R`,
       ]);
       expect(classify('cloudflare_dns__list_zones', {}, [odd])).toEqual([
-        'cloudflare-dns.account[*].zone[*].R',
+        'cloudflare-dns.zones-list.R',
       ]);
     }
     expect(accountIdOf(zone)).toBe(ACCOUNT_ID);

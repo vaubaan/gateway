@@ -44,14 +44,14 @@ type Row = readonly [
 ];
 
 const READS: readonly Row[] = [
-  ['list_branches', 'all branches', repo, ['read-code']],
+  ['list_branches', 'all branches', repo, ['read-repository']],
   ['list_commits', 'default branch', repo, ['read-code']],
   ['list_commits', 'of a branch', { ...repo, sha: 'feature/x' }, ['read-code']],
   ['get_file_contents', 'default branch', { ...repo, path: 'README.md' }, ['read-code']],
   ['get_file_contents', 'on main', { ...repo, path: 'src/a.ts', ref: 'main' }, ['read-code']],
   ['get_file_contents', 'a workflow file', { ...repo, path: WORKFLOW }, ['read-code']],
-  ['get_commit', 'one commit', { ...repo, sha: 'deadbeef' }, ['read-code']],
-  ['list_tags', 'all tags', repo, ['read-code']],
+  ['get_commit', 'one commit', { ...repo, sha: 'deadbeef' }, ['read-repository']],
+  ['list_tags', 'all tags', repo, ['read-repository']],
   ['list_pull_requests', 'open', { ...repo, state: 'open' }, ['read-meta']],
   ['get_pull_request', 'one', { ...repo, pull_number: 1 }, ['read-meta']],
   ['list_issues', 'all', repo, ['read-meta']],
@@ -108,7 +108,8 @@ const READS: readonly Row[] = [
     { ...repo, ref: 'feature/ü' },
     ['read-meta'],
   ],
-  ['get_branch_protection', 'of main', { ...repo, branch: 'main' }, ['read-meta']],
+  // On the branch it protects : a branch read (SDK 5.0).
+  ['get_branch_protection', 'of main', { ...repo, branch: 'main' }, ['read-code']],
   ['search_code', 'account-wide', { q: 'foo' }, ['search-global']],
   ['search_issues', 'account-wide', { q: 'foo' }, ['search-global']],
 ];
@@ -215,53 +216,55 @@ const OTHER_WRITES: readonly Row[] = [
     'create_pull_request',
     'feature/* into main',
     { ...repo, title: 't', head: 'feature/x', base: 'main' },
-    ['create-pr'],
+    ['pr-write', 'create-pr'],
   ],
-  // Editing a pull request, its draft state included, is the risk of opening one.
+  // Editing a pull request, its draft state included, is the risk of opening one ; a new base
+  // also proposes into it, on the branch.
   [
     'update_pull_request',
     'ready for review',
     { ...repo, pull_number: 1, draft: false },
-    ['create-pr'],
+    ['pr-write'],
   ],
   [
     'update_pull_request',
     'title and body',
     { ...repo, pull_number: 1, title: 't', body: 'b' },
-    ['create-pr'],
+    ['pr-write'],
   ],
   [
     'update_pull_request',
     'a new base, main',
     { ...repo, pull_number: 1, base: 'main' },
-    ['create-pr'],
+    ['pr-write', 'create-pr'],
   ],
-  // `pull_request[N].W` is a pattern of `create-pr` : a merge touches it too.
+  // A merge names its base branch alone : no pull-request risk (P714).
   [
     'merge_pull_request',
     'no declared base (main)',
     { ...repo, pull_number: 1 },
-    ['create-pr', 'merge-protected'],
+    ['merge-protected'],
   ],
   [
     'merge_pull_request',
     'into main',
     { ...repo, pull_number: 1, base: 'main' },
-    ['create-pr', 'merge-protected'],
+    ['merge-protected'],
   ],
   [
     'merge_pull_request',
     'into release-*',
     { ...repo, pull_number: 1, base: 'release-1' },
-    ['create-pr', 'merge-protected'],
+    ['merge-protected'],
   ],
-  // No named risk covers a merge into a non-protected branch : fallback.
   [
     'merge_pull_request',
     'into feature/*',
     { ...repo, pull_number: 1, base: 'feature/x' },
-    ['create-pr', FALLBACK],
+    ['feature-branch-write'],
   ],
+  // No named risk covers a merge into a branch outside both conventions : fallback.
+  ['merge_pull_request', 'into wip-x', { ...repo, pull_number: 1, base: 'wip-x' }, [FALLBACK]],
   ['add_issue_comment', 'on an issue', { ...repo, issue_number: 1, body: 'b' }, ['comment-write']],
   // A reply in a code-comment thread is a comment : not a pull-request write.
   [
@@ -416,8 +419,8 @@ const gitPush = (...updates: ReturnType<typeof gitUpdate>[]) => ({
 
 /** The git remote's two tools (spec §4.1 ter) : never MCP tools, classified the same way. */
 const GIT: readonly Row[] = [
-  ['git_fetch', 'refs', { repository: 'acme/app', step: 'refs' }, ['read-code']],
-  ['git_fetch', 'pack', { repository: 'acme/app', step: 'pack' }, ['read-code']],
+  ['git_fetch', 'refs', { repository: 'acme/app', step: 'refs' }, ['read-repository']],
+  ['git_fetch', 'pack', { repository: 'acme/app', step: 'pack' }, ['read-repository']],
   [
     'git_push',
     'new feature branch',
@@ -476,25 +479,26 @@ const GIT: readonly Row[] = [
     'git_push',
     'new tag',
     gitPush(gitUpdate('refs/tags/v1.2.0', 'create')),
-    ['git-push', 'tag-write', 'create-release'],
+    ['git-push-tag', 'tag-write', 'create-release'],
   ],
   [
     'git_push',
     'moved tag',
     gitPush(gitUpdate('refs/tags/v1.2.0', 'force')),
-    ['git-push', 'tag-write', 'create-release', 'force-push'],
+    ['git-push-tag', 'tag-write', 'create-release', 'force-push-tag'],
   ],
   [
     'git_push',
     'tag with a workflow change',
     gitPush(gitUpdate('refs/tags/v2', 'create', [WORKFLOW])),
-    ['git-push', 'tag-write', 'create-release', 'workflow-write-via-file'],
+    // A tag push is decided at root : no workflow marker on a tag (SDK 5.0).
+    ['git-push-tag', 'tag-write', 'create-release'],
   ],
   [
     'git_push',
     'deleted tag',
     gitPush(gitUpdate('refs/tags/v1.2.0', 'delete')),
-    ['git-push', 'tag-write', 'create-release'],
+    ['git-push-tag', 'tag-write', 'create-release'],
   ],
   [
     'git_push',
@@ -553,7 +557,7 @@ describe('github — the risks each tool touches', () => {
   });
 
   test('no read touches a write risk, and no row is left without a risk', () => {
-    const readRisks = new Set(['read-code', 'read-meta', 'search-global']);
+    const readRisks = new Set(['read-code', 'read-repository', 'read-meta', 'search-global']);
     for (const [tool, , args] of READS) {
       expect(risksOf(tool, args).filter((id) => !readRisks.has(id))).toEqual([]);
     }

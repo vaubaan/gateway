@@ -234,8 +234,10 @@ export const githubExamples: ToolSamples = samplesOn(EXAMPLE_BRANCHES, {
   [TOOL.updateRelease]: [
     { args: { ...repo, release_id: 1, target_commitish: 'main', body: 'Notes.' } },
     { args: { ...repo, release_id: 1, target_commitish: 'main', draft: false } },
+    // Cut from a branch no label of the mission holds : a release is the whole repository's.
+    { args: { ...repo, release_id: 1, target_commitish: 'feature/gone', draft: false } },
     {
-      args: { ...repo, release_id: 1, target_commitish: 'feature/gone', draft: false },
+      args: { ...repo, release_id: 1, target_commitish: 'a..b', draft: false },
       expectDenied: true,
     },
   ],
@@ -264,6 +266,7 @@ export const githubExamples: ToolSamples = samplesOn(EXAMPLE_BRANCHES, {
           gitUpdate('refs/heads/main', 'force', ['.github/workflows/ci.yml']),
           gitUpdate('refs/heads/feature/old', 'delete'),
           gitUpdate('refs/tags/v1.0.0', 'create'),
+          gitUpdate('refs/tags/v0.9.0', 'force'),
         ],
       },
     },

@@ -3,7 +3,7 @@ title: Meta Ads plugin
 tracks:
   - plugins/meta-ads/src/
   - plugins/meta-ads/README.md
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-16
 ---
 
 # Meta Ads plugin — handbook
@@ -50,6 +50,13 @@ and the refusal do.
   `paging.next` and `paging.previous` (Meta writes `access_token=` into them; `paging.cursors.after`
   is kept for the next page) and any occurrence of the token's value is replaced.
 - Requests are built field by field (form fields); undeclared arguments are refused.
+- **The tree (SDK 5.0, ADR
+  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):**
+  root is the "business" (the Business Manager); the grant level keeps the entity `account`,
+  worded "ad account". `list_ad_accounts` emits the root leaf `ad-accounts-list.R`, matched by
+  `read-ad-accounts` ("List ad accounts", at root), split from `read-ads` with
+  `carries_rights_of`; `read-ads` (`account[**].R`) no longer matches it. Every other group and the
+  fallback sit at the ad account.
 
 ## Traps
 

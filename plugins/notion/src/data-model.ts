@@ -4,7 +4,8 @@
  * Spec     : docs/spec/gateway-risk-model.md §2, §7.3.
  * Handbook : docs/handbook/services/notion.md.
  *
- * One plane, `content`. The resource is a **space** : a teamspace the person
+ * Two planes. `workspace` holds the root leaves (the space list, Notion's docs).
+ * `content` : the resource is a **space** : a teamspace the person
  * has joined, or their Private section. Notion's tree is recursive and a
  * slice cannot say "any depth below", so the model is **flat under the
  * space** : every page, database and comment of a space is a direct child of
@@ -30,6 +31,26 @@ const leaf = (name: string, parent: string, description: string) => ({
 export const notionDataModel: DataModel = {
   service: SERVICE_ID,
   planes: [
+    {
+      slug: 'workspace',
+      description: 'The workspace itself, the root : what names no space, nothing of its content.',
+      entities: [
+        {
+          name: 'spaces-list',
+          parent: null,
+          cardinalities: ['one'],
+          description:
+            "The workspace's space list as the mission sees it : `list_spaces`, answered from the mission's spaces.",
+        },
+        {
+          name: 'docs',
+          parent: null,
+          cardinalities: ['one'],
+          description:
+            "Notion's MCP documentation (`fetch` of `notion://docs/<name>`) : nothing of the workspace.",
+        },
+      ],
+    },
     {
       slug: 'content',
       description:

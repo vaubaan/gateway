@@ -3,7 +3,7 @@ title: Stripe plugin
 tracks:
   - plugins/stripe/src/
   - plugins/stripe/README.md
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-16
 ---
 
 # Stripe plugin — handbook
@@ -32,6 +32,12 @@ discovery writes one resource per mode (`acct_…/test`, `acct_…/live`).
   as `stripe[test].…`. Both layers are pinned in `policy.test.ts`; the owner cannot give or take a
   service label.
 - The fallback is label-scoped too, so a mission on the test mode never accepts a live write.
+- **Nothing reaches the root** (SDK 5.0, ADR
+  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):
+  the root word is "account". Balance, events, webhook endpoints and payouts look account-wide but
+  Stripe keeps each per mode, so every group and the fallback (`levels: [mode]`) sit at `mode`.
+  The fallback keeps its catch-all `stripe.[**].W`: the SDK requires it of every fallback, and
+  every write slice is rooted at `account[…].mode[…]` anyway.
 - **Only declared arguments**: the classifier and the executor refuse any key the tool does not
   declare (`undeclaredStripeArgument`, the SDK's `undeclaredArgumentDenial`); declaring a property
   means deciding its cost in `classify.ts`.

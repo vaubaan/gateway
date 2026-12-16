@@ -3,7 +3,7 @@ title: Brevo plugin
 tracks:
   - plugins/brevo/src/
   - plugins/brevo/README.md
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-16
 ---
 
 # Brevo plugin — handbook
@@ -43,6 +43,23 @@ Resend's handbook [`resend.md`](./resend.md) explains the zoning rules both shar
   move writes on both domains. No tool sends a template.
 - `list_domains`, `list_lists`, `list_campaigns` and `list_templates` are filtered to the mission; contacts and email
   events are account-level and are not.
+- **The resource tree** (SDK 5.0, root word "account"; two grant levels, so a label has a
+  `labels.level`):
+  - root: "Check the account" (`read-domains`, `list-lists`, `list-campaigns`, `list-templates`),
+    "Read delivery events" (`read-email-events`), "Create contacts" (`contact-write`);
+  - domain: "Send emails", "Read email templates" (`read-templates`), "Write email templates";
+  - list: "Check lists and campaigns" (`read-lists`, members only, and `read-campaigns`), "Run
+    campaigns" (`list-member-write`, `campaign-draft`, `campaign-send`);
+  - the fallback at all three (`levels: [root, domain, list]`).
+- **The listings emit root leaves** (`domains.R` for `list_domains` and `describe_zones`,
+  `lists.R`, `campaigns.R`, `templates.R`): a pattern cannot tell a listing from a read of one
+  item, so only the classifier keeps a listing off the items' labels.
+- **Splits of catalog 4**, each new id `carries_rights_of` the old one: `list-lists` ←
+  `read-lists`, `list-campaigns` ← `read-campaigns`, `list-templates` ← `read-templates`,
+  `list-member-write` ← `contact-write`. `create_contact` with `list_ids` needs both
+  `contact-write` (root) and `list-member-write` (each list).
+- **`get_email_events` reads every domain of the account** (P715: not filtered, it would take a
+  lookup per `messageId`): a root right whose group says "all domains of the account".
 - Attachments, schedules, a `templateId` on a send, custom headers and `messageVersions` as such are
   not declared arguments: asking for them is refused.
 

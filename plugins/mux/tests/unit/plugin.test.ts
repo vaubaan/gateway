@@ -18,6 +18,7 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertNoWildcard,
   assertPluginWellFormed,
   assertSlicesOnDataModel,
@@ -80,6 +81,11 @@ const touched = (tool: string, args: Record<string, unknown>): string[] =>
   ].sort();
 
 describe('mux plugin — structural kit', () => {
+  test('every permission its examples touch sits at its group’s level: the environment', () => {
+    assertLevelsMatchExamples(muxPlugin);
+    expect(muxPlugin.paths.root.word.one).toBe('account');
+  });
+
   test('well-formed, no wildcard', () => {
     assertPluginWellFormed(muxPlugin);
     assertNoWildcard(muxPlugin);

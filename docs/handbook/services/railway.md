@@ -3,7 +3,7 @@ title: Railway plugin
 tracks:
   - plugins/railway/src/
   - plugins/railway/README.md
-last_reviewed: 2026-11-20
+last_reviewed: 2026-12-16
 ---
 
 # Railway plugin — handbook
@@ -61,6 +61,14 @@ tools. Resource: one environment of a Railway project (`environments.ts`), ref `
   empty or not an object, and always by `railway-agent`.
 - `railway-agent` is unbound (`unboundTools`): unavailable on an account that sees the gateway's own
   project (`RAILWAY_PROJECT_ID`), since free text cannot be held to the mission's projects.
+- **The tree** (SDK 5.0, ADR
+  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):
+  the root word is "workspace". Root holds `browse-workspace` (`read-account`), `create-projects`
+  (`create-project`) and `ask-agent` (`agent-action`); the old `create` group is gone. Only the
+  agent's `account[*].agent-session.W` slice reaches root: its three other slices name the
+  environment, so "Ask Railway's agent" also needs deploy and variable rights on that
+  environment's label, as its description says. `watch`, `deploy` and `configure` sit at
+  `environment`; the fallback is offered at both (root has writes of its own).
 
 ## Traps
 
@@ -70,9 +78,12 @@ tools. Resource: one environment of a Railway project (`environments.ts`), ref `
   `metadata` the project, the `environment` name, every environment and service of it). `classify`
   and `execute` read them back as projects (`projectsOf`) before `resolveTarget`, so every binding
   check is the project one. The slice's `environment[…]` carries the `environmentId` the call
-  names: the call lands in that environment's label. A call naming a project but no environment
-  (list services, deployments, `create-project`) names no resource and is decided on "account".
-  Services not recorded stay unknown in the project view (no `services` key): the refusal asks for
+  names: the call lands in that environment's label. Since 7.0.0 every project call names one
+  (P715 §3.4): `list-deployments`, `get-status` and `get-logs` require `environmentId` (declared
+  required, refused without it: Railway would read a default environment or all of them), and
+  `list-services`, whose upstream takes the project only, fans out to one slice per environment of
+  the project (`metadata.environments`), so the mission needs every one of them; none known, it is
+  refused. Services not recorded stay unknown in the project view (no `services` key): the refusal asks for
   a refresh. The instance's own project (`VAUBAAN_SELF_RESOURCES=railway:<projectId>`) covers each
   of its environments (`isSelfResource` reads the top ref). An account connected under the
   project grant lists environments at its next discovery; its project items go stale, and the

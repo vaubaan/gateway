@@ -44,6 +44,8 @@
  *   - a tool addressed by a deployment id or URL is forwarded only after the
  *     deployment was resolved through the REST API under the pinned team and
  *     found to belong to that project (`bindDeployments`) ;
+ *   - `list_teams` answers the account's team alone (`team-list.ts`) : Vercel
+ *     lists every team of the token's user ;
  *   - a tool that cannot be bound to a project (`UNBOUND_TOOLS`), an unknown
  *     tool, or a rewrapped tool that cannot carry the team and was not
  *     reviewed (`TEAMLESS_UPSTREAM_TOOLS`) is refused.
@@ -101,6 +103,7 @@ import {
 } from './preview-fetch.ts';
 import { PROJECT_TOOLS, redactProjectResult } from './project-redact.ts';
 import { redactEncryptedEnvListing } from './redact.ts';
+import { teamListResult } from './team-list.ts';
 import { isCustomTool, toUpstreamName, toolAcceptsArgument, vercelToolByName } from './tools.ts';
 
 /** Projects per page and pages walked by `discoverResources` (1 000 projects). */
@@ -170,6 +173,8 @@ export async function executeVercel(
         : auth.mode === 'project' && tool === TOOL.webFetchVercelUrl
           ? jsonResult(await executeProjectFetch(call, bound, auth.projectId))
           : await callUpstreamTool(ctx, VERCEL_MCP_SERVER, token, toUpstreamName(tool), bound.args);
+    // Vercel lists every team of the token's user: keep the account's (`team-list.ts`).
+    if (tool === TOOL.listTeams) return teamListResult(result, call.teamId ?? '');
     // A project object carries env values and deploy-hook URLs (`project-redact.ts`).
     return PROJECT_TOOLS.has(tool) ? redactProjectResult(result) : result;
   });

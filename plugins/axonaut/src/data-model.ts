@@ -33,14 +33,14 @@ export const axonautDataModel: DataModel = {
   planes: [
     {
       slug: 'erp',
-      description: 'One Axonaut account: its CRM, sales documents, projects, tickets and products.',
+      description: 'One company file: its CRM, sales documents, projects, tickets and products.',
       entities: [
         {
           name: 'account',
           parent: null,
           cardinalities: ['one'],
           description:
-            'The Axonaut account the API key opens: the resource of an account, one per key.',
+            'The company file the API key opens: the resource of an account, one per key.',
         },
         collection('company', 'A company of the CRM: a customer, a prospect or a supplier.'),
         collection('contact', 'A contact person of a company (an Axonaut "employee").'),

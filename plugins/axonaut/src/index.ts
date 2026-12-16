@@ -32,7 +32,7 @@ export const axonautPlugin = definePlugin({
   displayName: 'Axonaut',
   icon: AXONAUT_ICON,
   iconColor: AXONAUT_ICON_COLOR,
-  version: '0.3.0',
+  version: '1.0.0',
   description:
     'CRM and sales of an Axonaut account: companies, contacts, pipeline, quotations, ' +
     'invoices, payments, projects, tasks and tickets.',

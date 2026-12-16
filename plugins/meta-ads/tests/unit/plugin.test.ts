@@ -18,6 +18,7 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertNoWildcard,
   assertPluginWellFormed,
   assertSlicesOnDataModel,
@@ -90,6 +91,20 @@ describe('meta-ads plugin — structural kit', () => {
     expect(report.risksTouched).toEqual(risks.filter((r) => !r.fallback).map((r) => r.id));
     expect(report.risksUntouched).toEqual([]);
     expect(report.fallbackHits).toEqual([]);
+  });
+
+  test('every permission its examples reach sits at its group’s level : the ad account list at root, the business', () => {
+    assertLevelsMatchExamples(metaAdsPlugin);
+    expect(metaAdsPlugin.paths.root.word.one).toBe('business');
+    expect(metaAdsPlugin.paths.levels[0]?.word.one).toBe('ad account');
+    expect(metaAdsPlugin.catalog.macro_actions?.map((a) => [a.id, a.level])).toEqual([
+      ['list-ad-accounts', 'root'],
+      ['read', 'account'],
+      ['optimise', 'account'],
+      ['launch', 'account'],
+    ]);
+    const split = metaAdsPlugin.catalog.risks.find((r) => r.id === 'meta-ads.read-ad-accounts');
+    expect(split?.carries_rights_of).toBe('meta-ads.read-ads');
   });
 
   test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
@@ -188,6 +203,11 @@ describe('classifyMetaAds', () => {
       'meta-ads.create-paused',
     ]);
     expect(touched(TOOL.getInsights, {})).toEqual(['meta-ads.read-ads']);
+  });
+
+  test('list_ad_accounts emits the root leaf, touched by read-ad-accounts alone', () => {
+    expect(slices(TOOL.listAdAccounts, {})).toEqual(['meta-ads.ad-accounts-list.R']);
+    expect(touched(TOOL.listAdAccounts, {})).toEqual(['meta-ads.read-ad-accounts']);
   });
 
   test('a campaign is created paused : status is not an argument', () => {

@@ -10,6 +10,7 @@ import { catalogPathIssues, parseSlice } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertSlicesOnDataModel,
   policyFromMacroActions,
   risksTouchedBy,
@@ -27,9 +28,16 @@ describe('asana plugin — structural kit', () => {
     expect(catalogPathIssues(asanaPlugin)).toEqual([]);
     const named = asanaCatalog.catalog.risks.filter((r) => !r.fallback).map((r) => r.id);
     expect(report.risksTouched).toEqual(named);
-    expect(report.risksTouched).toHaveLength(8);
+    expect(report.risksTouched).toHaveLength(9);
     expect(report.risksUntouched).toEqual([]);
     expect(report.fallbackHits).toEqual([]);
+  });
+
+  test('every permission its examples reach sits at its group’s level : the project list at root', () => {
+    assertLevelsMatchExamples(asanaPlugin);
+    expect(asanaPlugin.paths.root.word.one).toBe('account');
+    const split = asanaCatalog.catalog.risks.find((r) => r.id === 'asana.read-projects-list');
+    expect(split?.carries_rights_of).toBe('asana.project-read');
   });
 
   test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
@@ -123,16 +131,21 @@ describe('asana catalog — layering and macro-actions', () => {
       'asana.task-read',
     ]);
     expect(touched(TOOL.listSections, { project: PROJECT })).toEqual(['asana.project-read']);
-    expect(touched(TOOL.listProjects, {})).toEqual(['asana.project-read']);
+    expect(touched(TOOL.listProjects, {})).toEqual(['asana.read-projects-list']);
     // The fallback is reachable by pattern only.
     expect(risksTouchedBy(parseSlice('asana.project[1].unknown.W'), asanaCatalog.indexed)).toEqual([
       'asana.uncategorized-write',
     ]);
   });
 
-  test('macro-actions : read, work, clean-up ; the fallback in none', () => {
+  test('macro-actions : browse-projects at root ; read, work, clean-up at the project ; the fallback in none', () => {
     const actions = asanaCatalog.catalog.macro_actions;
-    expect(actions.map((a) => a.id)).toEqual(['read', 'work', 'clean-up']);
+    expect(actions.map((a) => [a.id, a.level])).toEqual([
+      ['browse-projects', 'root'],
+      ['read', 'project'],
+      ['work', 'project'],
+      ['clean-up', 'project'],
+    ]);
     const ids = actions.flatMap((a) => a.entries.map((e) => e.risk_id));
     expect(ids).not.toContain(`${SERVICE_ID}.uncategorized-write`);
   });

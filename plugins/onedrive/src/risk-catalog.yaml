@@ -12,9 +12,13 @@
 # what it holds (`file[id].content.R`) are two risks. Writes create only:
 # a new folder (`folder.W`) or a new file (`file.W`). No tool shares,
 # deletes or changes permissions (the plugin's excluded tools).
+#
+# catalog_version 2 (2026-12-16) : SDK 5.0, every macro-action and the fallback at the drive
+# or folder (ADR a-plugin-declares-its-resource-tree-from-root): nothing reaches the Microsoft
+# account. A drive ref no slice can carry is refused, never written `drive[*]`.
 service: onedrive
-catalog_version: 1
-catalog_date: 2026-11-27
+catalog_version: 2
+catalog_date: 2026-12-16
 
 risks:
   # ─── READS ─────────────────────────────────────────────────────────────
@@ -86,6 +90,7 @@ risks:
       includes it allows the writes this catalog has not reviewed.
     matches: 'onedrive.**.W'
     fallback: true
+    levels: [drive]
     vector:
       reversibility: costly
       blast: env
@@ -95,6 +100,7 @@ risks:
 
 macro_actions:
   - id: read
+    level: drive
     label: 'Read files'
     description: 'List folders, search files and read them.'
     narrative: >-
@@ -110,6 +116,7 @@ macro_actions:
         quota: 300
         rate_limit: { max: 30, window_seconds: 60 }
   - id: write
+    level: drive
     label: 'Add files'
     description: 'Create folders and upload new files.'
     narrative: >-

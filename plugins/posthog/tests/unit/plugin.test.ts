@@ -19,6 +19,7 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertNoWildcard,
   assertPluginWellFormed,
   assertSlicesOnDataModel,
@@ -84,6 +85,14 @@ describe('posthog plugin — structural kit', () => {
     expect(report.risksTouched).toEqual(risks.filter((r) => !r.fallback).map((r) => r.id));
     expect(report.risksUntouched).toEqual([]);
     expect(report.fallbackHits).toEqual([]);
+  });
+
+  test('every permission its examples reach sits at the project, its group’s level: nothing at root', () => {
+    assertLevelsMatchExamples(posthogPlugin);
+    expect(posthogPlugin.paths.root.word.one).toBe('account');
+    expect(new Set(posthogCatalog.catalog.macro_actions?.map((a) => a.level))).toEqual(
+      new Set(['project']),
+    );
   });
 
   test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {

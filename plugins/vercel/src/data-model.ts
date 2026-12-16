@@ -51,7 +51,7 @@ export const vercelDataModel: DataModel = {
           cardinalities: ['bounded'],
           description:
             'A Vercel team. An account is pinned to one team (`team_id` credential field) ; ' +
-            '`list_teams` may still enumerate the others the token can see.',
+            '`list_teams` answers that team alone, though the token may see others.',
         },
         {
           name: 'project',

@@ -10,6 +10,7 @@ import { toolPrefixFor } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertSlicesOnDataModel,
   policyFromMacroActions,
 } from '@vaubaan/plugin-sdk/testing';
@@ -27,6 +28,10 @@ describe('onedrive plugin — structural kit', () => {
     expect(report.risksTouched).toHaveLength(4);
     expect(report.risksUntouched).toEqual([]);
     expect(report.fallbackHits).toEqual([]);
+  });
+
+  test('every permission its examples touch sits at its group’s level: the drive or folder', () => {
+    assertLevelsMatchExamples(oneDrivePlugin);
   });
 
   test('hostile identifiers are refused by classify and by execute, or never reach a URL', async () => {

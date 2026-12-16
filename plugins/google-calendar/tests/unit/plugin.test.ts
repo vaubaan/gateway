@@ -10,6 +10,7 @@ import { toolPrefixFor } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertSlicesOnDataModel,
   policyFromMacroActions,
 } from '@vaubaan/plugin-sdk/testing';
@@ -31,6 +32,20 @@ describe('google-calendar plugin — structural kit', () => {
     expect(report.risksTouched).toHaveLength(10);
     expect(report.risksUntouched).toEqual([]);
     expect(report.fallbackHits).toEqual([]);
+  });
+
+  test('every permission its examples touch sits at its group’s level: root or the calendar', () => {
+    assertLevelsMatchExamples(googleCalendarPlugin);
+    const levels = Object.fromEntries(
+      (googleCalendarCatalog.catalog.macro_actions ?? []).map((a) => [a.id, a.level]),
+    );
+    expect(levels).toEqual({
+      'list-calendars': 'root',
+      'find-time': 'root',
+      read: 'calendar',
+      schedule: 'calendar',
+      invite: 'calendar',
+    });
   });
 
   test('hostile identifiers are refused by classify and by execute, or never reach a URL', async () => {
@@ -55,9 +70,15 @@ describe('google-calendar plugin — structural kit', () => {
     expect(googleCalendarPlugin.tools).toHaveLength(9);
   });
 
-  test('read, schedule, invite; the fallback in none; at Trusting deleting and inviting outside ask first', () => {
+  test('list-calendars, find-time, read, schedule, invite; the fallback in none; at Trusting deleting and inviting outside ask first', () => {
     const actions = googleCalendarCatalog.catalog.macro_actions ?? [];
-    expect(actions.map((a) => a.id)).toEqual(['read', 'schedule', 'invite']);
+    expect(actions.map((a) => a.id)).toEqual([
+      'list-calendars',
+      'find-time',
+      'read',
+      'schedule',
+      'invite',
+    ]);
     const policy = policyFromMacroActions(googleCalendarPlugin, {
       read: 'trusting',
       schedule: 'trusting',

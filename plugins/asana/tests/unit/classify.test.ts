@@ -43,11 +43,11 @@ const denied = (
 const P = `${SERVICE_ID}.project[${PROJECT}]`;
 
 describe('classifyAsana — slices', () => {
-  test('list_projects names every project of the mission, in one bounded slice', () => {
+  test('list_projects emits the root leaf, naming no project however many the mission holds', () => {
     expect(slices(TOOL.listProjects, {}, [project, otherProject])).toEqual([
-      `${SERVICE_ID}.project[${PROJECT},${OTHER_PROJECT}].R`,
+      `${SERVICE_ID}.projects-list.R`,
     ]);
-    expect(slices(TOOL.listProjects, {})).toEqual([`${P}.R`]);
+    expect(slices(TOOL.listProjects, {})).toEqual([`${SERVICE_ID}.projects-list.R`]);
   });
 
   test('project reads', () => {

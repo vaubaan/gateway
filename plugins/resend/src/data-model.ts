@@ -15,8 +15,10 @@
  *   segment[<id>]          resource — a contact list (Resend's former "audience")
  *     ├─ member[<contact>] ★ synthetic : a contact's membership of the segment
  *     └─ broadcast[<id>]     a campaign targeting the segment (draft → sent)
- *   contact[<id>]          account-level, PII ; belongs to zero or more segments
+ *   contact[<id>]          root (the account), PII ; belongs to zero or more segments
  *   email[<id>]            a sent transactional email (status read only)
+ *   domains, segments, broadcasts
+ *                          root leaves : the mission's items as a listing answers them
  *
  * ★ Synthetic entities exist for classification only ; Resend exposes no such
  * object. `recipient-count[batch]` carries the bulk-send risk on its own.
@@ -110,6 +112,28 @@ export const resendDataModel: DataModel = {
           description:
             'A sent transactional email : from, to, subject, status, tags. Unbounded history ; ' +
             'its sending domain is not known at classification time, hence account-level.',
+        },
+        // ─── Root leaves : the listings (SDK 5.0) ───────────────────────────
+        {
+          name: 'domains',
+          parent: null,
+          cardinalities: ['one'],
+          description:
+            "The mission's sending domains as `list_domains` and `describe_zones` answer them, filtered to the mission.",
+        },
+        {
+          name: 'segments',
+          parent: null,
+          cardinalities: ['one'],
+          description:
+            "The mission's segments as `list_segments` answers them, filtered to the mission.",
+        },
+        {
+          name: 'broadcasts',
+          parent: null,
+          cardinalities: ['one'],
+          description:
+            "The broadcasts of the mission's segments as `list_broadcasts` answers them, filtered to them.",
         },
       ],
     },

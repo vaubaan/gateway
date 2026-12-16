@@ -19,6 +19,7 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertSlicesOnDataModel,
   mockFetch,
   policyFromMacroActions,
@@ -73,6 +74,11 @@ describe('stripe plugin — structural kit', () => {
   // One table for the catalog coverage and for the identifier proof : the plugin's own
   // `examples` (`src/examples.ts`), on the live mode.
   const SAMPLES: ToolSamples = stripePlugin.examples;
+
+  test('every permission its examples touch sits at its group’s level: the mode', () => {
+    assertLevelsMatchExamples(stripePlugin);
+    expect(stripePlugin.paths.root.word.one).toBe('account');
+  });
 
   test('every tool classifies to slices the catalog covers', () => {
     const report = assertCatalogCoverage(stripePlugin);

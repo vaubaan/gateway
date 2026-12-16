@@ -10,6 +10,7 @@ import { catalogPathIssues } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertSlicesOnDataModel,
   policyFromMacroActions,
 } from '@vaubaan/plugin-sdk/testing';
@@ -28,6 +29,15 @@ describe('axonaut plugin — structural kit', () => {
     expect(report.risksTouched).toHaveLength(13);
     expect(report.risksUntouched).toEqual([]);
     expect(report.fallbackHits).toEqual([]);
+  });
+
+  test('every permission its examples reach sits at the company file: nothing at root', () => {
+    assertLevelsMatchExamples(axonautPlugin);
+    expect(axonautPlugin.paths.root.word.one).toBe('axonaut account');
+    expect(axonautPlugin.paths.levels[0]?.word.one).toBe('company file');
+    expect(new Set(axonautCatalog.catalog.macro_actions?.map((a) => a.level))).toEqual(
+      new Set(['account']),
+    );
   });
 
   test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {

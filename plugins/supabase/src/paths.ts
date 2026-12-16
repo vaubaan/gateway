@@ -8,10 +8,14 @@
  * It qualifies no risk of the catalog (spec §4.4) : a mission holds it, or keeps it apart
  * from production by a rule. Every other word, staging or prod, is the owner's, given to
  * projects by name or by hand.
+ *
+ * Root is the account itself (SDK 5.0, ADR a-plugin-declares-its-resource-tree-from-root): only
+ * `list_projects` reaches it; every other call names its project.
  */
 import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 
 export const supabasePaths: PathsDeclaration = {
+  root: { word: { one: 'account', other: 'accounts' } },
   levels: [{ entity: 'project', word: { one: 'project', other: 'projects' } }],
   grant: ['project'],
   serviceLabels: [

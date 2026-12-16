@@ -3,7 +3,7 @@ title: Resend plugin
 tracks:
   - plugins/resend/src/
   - plugins/resend/README.md
-last_reviewed: 2026-10-27
+last_reviewed: 2026-12-16
 ---
 
 # Resend plugin — handbook
@@ -46,6 +46,26 @@ and the catalog rationale are product rules: spec [`resend.md`](../../spec/resen
   update is refused, even `false`.
 - `list_domains` / `list_segments` / `list_broadcasts` are filtered to the mission; `list_contacts`
   is not (contacts are account-level).
+- **The resource tree** (SDK 5.0, root word "account"; two grant levels, so a label has a
+  `labels.level`):
+  - root: "Check the account" (`read-email-status`, `list-domains`, `list-segments`,
+    `list-broadcasts`), "Manage contacts" (`read-contacts`, `contact-write`), "Add domains and
+    segments" (`domain-create`, `segment-create`);
+  - domain: "Send", "Check the domain" (`read-domains`), "Domains" (`domain-verify`,
+    `domain-write`);
+  - segment: "Check segments" (`read-segments`, `read-broadcasts`), "Campaign";
+  - the fallback at all three (`levels: [root, domain, segment]`).
+- **The listings emit root leaves** (`domains.R`, `segments.R`, `broadcasts.R`;
+  `describe_zones` too): a pattern cannot tell `domain[*].R` from `domain[x].R`, so only the
+  classifier keeps a listing off the domains' labels.
+- **Splits of catalog 10**, each new id `carries_rights_of` the old one: `list-domains` ←
+  `read-domains`, `list-segments` and `read-contacts` ← `read-segments`, `list-broadcasts` ←
+  `read-broadcasts`, `domain-create` ← `domain-write`, `segment-create` ← `segment-write`,
+  `segment-member-write` ← `contact-write`. `create_contact` with a `segment_id` needs both
+  `contact-write` (root) and `segment-member-write` (the segment).
+- **`get_email` declines an email whose `from` is on no domain of the mission** (re-read after the
+  `GET`; P715): its slice `email[id].R` names no domain, so the check lives in `execute`. A mission
+  holding root alone reads no email.
 
 ## Traps
 

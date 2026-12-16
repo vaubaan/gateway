@@ -7,11 +7,16 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { serializeSlice, type ClassifyAccount, type Resource } from '@vaubaan/plugin-sdk';
+import {
+  levelsOfSlice,
+  serializeSlice,
+  type ClassifyAccount,
+  type Resource,
+} from '@vaubaan/plugin-sdk';
 import { mockFetch, risksTouchedByAll } from '@vaubaan/plugin-sdk/testing';
 
 import { TOOL } from '../../src/identity.ts';
-import { classifyFly, flyCatalog, flyPlugin } from '../../src/index.ts';
+import { classifyFly, flyCatalog, flyPaths, flyPlugin } from '../../src/index.ts';
 import { DIGEST, IMAGE, acme, app, canary, config, context } from './fixtures.ts';
 
 function slices(
@@ -50,12 +55,21 @@ const M = { app: 'acme-gw', machine_id: 'm1' };
 describe('organization tools', () => {
   test('regions and apps are read on the organization of the mission', () => {
     expect(slices(TOOL.listRegions, {})).toEqual(['fly.org[vaubaan].region[*].R']);
-    expect(slices(TOOL.listApps, {})).toEqual(['fly.org[vaubaan].app[*].R']);
+    expect(slices(TOOL.listApps, {})).toEqual(['fly.org[vaubaan].app.R']);
     expect(risks(TOOL.listApps, {})).toEqual(['fly.read-org']);
   });
 
   test('without an app in the mission, the organization is any', () => {
-    expect(slices(TOOL.listApps, {}, [])).toEqual(['fly.org[*].app[*].R']);
+    expect(slices(TOOL.listApps, {}, [])).toEqual(['fly.org[*].app.R']);
+  });
+
+  test('the app list sits at root, one app at the app (SDK 5.0)', () => {
+    expect(risks(TOOL.getApp, { app: 'acme-gw' })).toEqual(['fly.read-app']);
+    const list = classifyFly(TOOL.listApps, {}, [acme]);
+    const one = classifyFly(TOOL.getApp, { app: 'acme-gw' }, [acme]);
+    if (!('slices' in list) || !('slices' in one)) throw new Error('refused');
+    expect(levelsOfSlice(flyPaths, list.slices[0]!, [acme])).toEqual(['root']);
+    expect(levelsOfSlice(flyPaths, one.slices[0]!, [acme])).toEqual(['app']);
   });
 
   test('creating an app writes the collection, on its own network only', () => {
@@ -121,7 +135,7 @@ describe("the account's organization", () => {
       expect(cite(TOOL.createApp, { name: 'b', network: 'n' }, [], { fields })).toEqual([
         'fly.org[*].app.W',
       ]);
-      expect(cite(TOOL.listApps, {}, [acme], { fields })).toEqual(['fly.org[vaubaan].app[*].R']);
+      expect(cite(TOOL.listApps, {}, [acme], { fields })).toEqual(['fly.org[vaubaan].app.R']);
     }
   });
 

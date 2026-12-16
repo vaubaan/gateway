@@ -1,7 +1,11 @@
 /**
  * What the `template` plugin declares on its paths (SDK 3.0, ADR
- * a-plugin-declares-levels-labels-and-rule-names-on-its-paths).
+ * a-plugin-declares-levels-labels-and-rule-names-on-its-paths; SDK 5.0, ADR
+ * a-plugin-declares-its-resource-tree-from-root).
  *
+ * - `root`: the account itself, in the service's word, lowercase; the built-in label "root"
+ *   holds the calls naming no workspace, and every macro-action declares `level: root` or a
+ *   grant level.
  * - `levels`: the entities of `data-model.ts` a person reads, from the top down, each in
  *   the service's own word, singular and plural.
  * - `grant`: the levels a mission ticks; their word is what the console counts ("3 workspaces").
@@ -14,6 +18,7 @@
 import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 
 export const templatePaths: PathsDeclaration = {
+  root: { word: { one: 'account', other: 'accounts' } },
   levels: [
     { entity: 'workspace', word: { one: 'workspace', other: 'workspaces' } },
     { entity: 'widget', word: { one: 'widget', other: 'widgets' } },

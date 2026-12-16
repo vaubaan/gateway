@@ -166,7 +166,7 @@ async function dispatch(ctx: ExecuteContext, tool: string, args: Args): Promise<
   switch (tool) {
     // ─── Reads ────────────────────────────────────────────────────────────
     case TOOL.getEmail:
-      return request(ctx, 'GET', `/emails/${idSegment(args.id)}`);
+      return emailOfMission(ctx, args);
     case TOOL.listDomains: {
       const refs = new Set(domainResources(ctx.resources).map((r) => r.ref));
       const all = await listAll(ctx, '/domains', isDomainDto);
@@ -423,6 +423,24 @@ async function broadcastInSegment(ctx: ExecuteContext, args: Args): Promise<Broa
     );
   }
   return broadcast;
+}
+
+/**
+ * Read a sent email, and decline it unless its `from` is on a sending domain of the mission
+ * (P715 §2.3) : the slice names no domain (the id alone does not say it), so an email sent
+ * from another domain of the account would be read through root otherwise. Declined, nothing
+ * of the email reaches the agent.
+ */
+async function emailOfMission(ctx: ExecuteContext, args: Args): Promise<unknown> {
+  const id = idSegment(args.id);
+  const email = await request(ctx, 'GET', `/emails/${id}`);
+  const from = isRecord(email) ? email.from : undefined;
+  if (fromDomainOf(from, ctx.resources) === null) {
+    throw new ExecutorRefusal(
+      `resend: email '${id}' was not sent from a sending domain of this mission`,
+    );
+  }
+  return email;
 }
 
 /** The mission's domain resource a `from` address is on, or `null`. */

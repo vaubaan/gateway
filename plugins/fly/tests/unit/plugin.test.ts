@@ -6,6 +6,7 @@ import { describe, expect, test } from 'vitest';
 
 import {
   assertCatalogCoverage,
+  assertLevelsMatchExamples,
   assertIdentifiersRefused,
   assertSlicesOnDataModel,
   type ToolSamples,
@@ -27,6 +28,23 @@ import {
 export const SAMPLES: ToolSamples = flyPlugin.examples;
 
 describe('fly plugin — structural kit', () => {
+  test('every permission its examples touch sits at its group’s level: root or the app', () => {
+    assertLevelsMatchExamples(flyPlugin);
+    expect(flyPlugin.paths.root.word.one).toBe('organization');
+    const levels = Object.fromEntries(
+      (flyCatalog.catalog.macro_actions ?? []).map((a) => [a.id, a.level]),
+    );
+    expect(levels).toEqual({
+      'browse-org': 'root',
+      'create-apps': 'root',
+      observe: 'app',
+      operate: 'app',
+      build: 'app',
+      secrets: 'app',
+      'tear-down': 'app',
+    });
+  });
+
   test('every tool classifies to slices the catalog covers, every risk is reached, no fallback', () => {
     const report = assertCatalogCoverage(flyPlugin);
     // Paths only : this model's cardinalities count instances, not how a slice names them.

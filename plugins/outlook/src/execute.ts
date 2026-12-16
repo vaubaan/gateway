@@ -161,7 +161,18 @@ export async function discoverOutlookResources(ctx: AccountContext): Promise<rea
     query: { $select: 'id,name,isDefaultCalendar', $top: String(MAX_CALENDARS) },
     guard: isCalendarPage,
   });
-  return [mailboxResource(me ?? {}), ...calendarResources(calendars?.value ?? [])];
+  const mailbox = mailboxResource(me ?? {});
+  return [mailbox, ...calendarResources(calendars?.value ?? [], accountZoningOf(mailbox))];
+}
+
+/**
+ * What every calendar carries of the account (P715 §4): its address and the internal domains
+ * seeded as on the mailbox, so a calendar tool zones guests without the mailbox. The owner
+ * edits a calendar's `internal_domains` like the mailbox's.
+ */
+function accountZoningOf(mailbox: Resource): Readonly<Record<string, unknown>> {
+  const md = mailbox.metadata ?? {};
+  return { account_email: md.account_email, internal_domains: md.internal_domains };
 }
 
 /** Most calendars one discovery lists (one Graph page). */
@@ -177,9 +188,13 @@ const isCalendarPage: Guard<CalendarPage> = (x): x is CalendarPage =>
 /**
  * The account's calendars as resources, sorted by the owner's rules as on Google Calendar:
  * ref the Graph id, the calendar's name, level `calendar`; `metadata.default` marks the one
- * a call naming `default` acts on. An entry with no usable id is left out.
+ * a call naming `default` acts on, beside what it carries of the account (`account`: its
+ * address and internal domains). An entry with no usable id is left out.
  */
-export function calendarResources(list: readonly unknown[]): Resource[] {
+export function calendarResources(
+  list: readonly unknown[],
+  account: Readonly<Record<string, unknown>> = {},
+): Resource[] {
   const out: Resource[] = [];
   for (const item of list) {
     if (!isRecord(item)) continue;
@@ -194,7 +209,7 @@ export function calendarResources(list: readonly unknown[]): Resource[] {
       ref: id,
       displayName: name,
       level: 'calendar',
-      metadata: { default: item.isDefaultCalendar === true },
+      metadata: { ...account, default: item.isDefaultCalendar === true },
     });
   }
   return out;

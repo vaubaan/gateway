@@ -9,6 +9,10 @@
  * made since the last discovery is still checked: a label held now and later reaches it
  * when its pattern matches the name. GitHub has no environment word with an effect here;
  * its presets keep the default and release branches apart by name.
+ *
+ * Root is the whole repository (SDK 5.0, ADR a-plugin-declares-its-resource-tree-from-root):
+ * issues, pull requests, releases, tags, runs, secrets and variables, commits by SHA, the
+ * branch list and a clone name no branch.
  */
 import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 
@@ -16,6 +20,7 @@ import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 export const DEFAULT_BRANCH_MARK = 'default';
 
 export const githubPaths: PathsDeclaration = {
+  root: { word: { one: 'whole repository', other: 'whole repositories' } },
   levels: [
     { entity: 'repo', word: { one: 'repository', other: 'repositories' } },
     {

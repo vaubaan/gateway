@@ -25,7 +25,7 @@ export const metaAdsDataModel: DataModel = {
         {
           name: 'account',
           parent: null,
-          cardinalities: ['one', 'bounded'],
+          cardinalities: ['one'],
           description:
             'The resource: a Meta ad account, with its currency and the ceilings its owner set.',
         },
@@ -53,6 +53,19 @@ export const metaAdsDataModel: DataModel = {
           cardinalities: ['one'],
           description:
             "Synthetic: Meta's reporting over the account (spend, impressions, results).",
+        },
+      ],
+    },
+    {
+      slug: 'business',
+      description: 'The business itself, the root : what names no ad account.',
+      entities: [
+        {
+          name: 'ad-accounts-list',
+          parent: null,
+          cardinalities: ['one'],
+          description:
+            "The business's ad accounts as the mission sees them : `list_ad_accounts`, answered from the mission's ad accounts and their ceilings.",
         },
       ],
     },

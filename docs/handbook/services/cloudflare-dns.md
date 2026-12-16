@@ -3,7 +3,7 @@ title: Cloudflare DNS plugin
 tracks:
   - plugins/cloudflare-dns/src/
   - plugins/cloudflare-dns/README.md
-last_reviewed: 2026-11-20
+last_reviewed: 2026-12-16
 ---
 
 # Cloudflare DNS plugin — handbook
@@ -43,6 +43,13 @@ zone the token reaches; no service label. Rules common to every plugin: [service
   account). Filtering one page of `GET /zones` (20 by default) to the mission dropped mission zones
   as soon as the account held more; walking every page would read the other zones only to drop
   them. Live status and nameservers come from `get_zone`. It takes no `page`/`per_page` any more.
+- **The tree (SDK 5.0, ADR
+  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):**
+  root is the "account" (the API token, which may span several Cloudflare accounts). `list_zones`
+  emits the root leaf `zones-list.R`, without the Cloudflare account id: `account[a].zone[*].R`
+  had the shape of a zone read, so no pattern could tell the two apart. It is matched by
+  `read-zone-list` ("List zones", at root), split from `read-zone-metadata` with
+  `carries_rights_of`. Every other group and the fallback sit at the zone.
 
 ## Traps
 

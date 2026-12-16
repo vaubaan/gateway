@@ -6,16 +6,25 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import type { ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
+import {
+  isSliceIdent,
+  levelsOfSlice,
+  type ExecuteContext,
+  type Resource,
+} from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockFetch, type MockRoute } from '@vaubaan/plugin-sdk/testing';
 
 import { SERVICE_ID, TOOL } from '../../src/identity.ts';
 import {
+  ADDRESS_OUTSIDE_GRAMMAR,
   EXAMPLE_FOLDER,
+  classifyOneDrive,
   discoverOneDriveResources,
+  driveRefOutsideGrammar,
   executeOneDrive,
   folderOfEntry,
   folderRefOf,
+  oneDrivePaths,
   oneDrivePlugin,
   splitRef,
 } from '../../src/index.ts';
@@ -316,5 +325,72 @@ describe('a call on a folder resource', () => {
     expect(answer.nextPageToken).toContain('$skiptoken=t');
     expect(text(result)).not.toMatch(/OUT_1|REMOTE_1|dropped/);
     expect(requestOf(fetch.calls[0]!).path).toBe(`/v1.0/me/drive/items/${FOLDER}/search(q='x')`);
+  });
+});
+
+describe('every discovered ref fits a slice (the drive is never `[*]`)', () => {
+  const meOf = (address: string): MockRoute => ({
+    method: 'GET',
+    url: /\/me\?%24select=/,
+    body: { displayName: 'Alice', mail: address },
+  });
+  const folderRoute: MockRoute = {
+    method: 'GET',
+    url: (u) => u.includes('/me/drive/items/'),
+    respond: (call) => ({
+      id: decodeURIComponent(/\/items\/([^?]+)\?/.exec(call.url)![1]!),
+      name: 'Acme',
+      folder: { childCount: 0 },
+      parentReference: { id: 'P', path: '/drive/root:' },
+    }),
+  };
+
+  test('a drive and its folders, personal ids with `!` included, each name their item', async () => {
+    const cases: [string, string | undefined][] = [
+      ['alice@contoso.example', undefined],
+      ['Alice.Smith_2-b@Sub.Contoso.example', undefined],
+      ['alice@contoso.example', `${FOLDER} D4648F06C91D9D3D!54927`],
+    ];
+    for (const [address, folders] of cases) {
+      const fetch = mockFetch([meOf(address), folderRoute]);
+      const ctx = folders === undefined ? context(fetch, []) : on(fetch, [], folders);
+      const resources = await discoverOneDriveResources(ctx);
+      expect(resources.length).toBeGreaterThan(0);
+      for (const resource of resources) {
+        expect(isSliceIdent(resource.ref), resource.ref).toBe(true);
+        const out = classifyOneDrive(TOOL.listFolder, { drive: resource.ref }, resources);
+        if (!('slices' in out)) throw new Error(out.denied);
+        expect(levelsOfSlice(oneDrivePaths, out.slices[0]!, resources)).toEqual(['drive']);
+      }
+    }
+  });
+
+  test('an address no slice can carry fails the discovery, named', async () => {
+    for (const address of ['alice+work@contoso.example', "o'brien@contoso.example"]) {
+      const fetch = mockFetch([meOf(address)]);
+      await expect(discoverOneDriveResources(context(fetch, []))).rejects.toMatchObject({
+        name: 'CredentialRefusal',
+        message: ADDRESS_OUTSIDE_GRAMMAR,
+      });
+    }
+  });
+
+  test('a stored ref no slice can carry is refused, never decided on no drive', () => {
+    const stale: Resource = { ...alice, ref: 'alice+work~contoso.example' };
+    for (const tool of Object.values(TOOL)) {
+      const args =
+        tool === TOOL.readFile
+          ? { fileId: 'F1' }
+          : tool === TOOL.searchFiles
+            ? { query: 'x' }
+            : tool === TOOL.uploadFile
+              ? { name: 'a.txt', content: 'a', folderId: 'root' }
+              : tool === TOOL.createFolder
+                ? { name: 'A', parentId: 'root' }
+                : {};
+      expect(classifyOneDrive(tool, args, [stale]), tool).toEqual({
+        denied: driveRefOutsideGrammar(stale.ref),
+      });
+    }
   });
 });

@@ -3,7 +3,7 @@ title: Vercel plugin
 tracks:
   - plugins/vercel/src/
   - plugins/vercel/README.md
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-16
 ---
 
 # Vercel plugin — handbook
@@ -102,6 +102,20 @@ environment is a slice segment read as a service label, not a label of the proje
   proof of ownership.
 - Thread-addressed toolbar tools are denied (`UNBOUND_TOOLS`): no lookup ties a thread to a project,
   so they could act on any thread of the team. Re-enabling needs a verified thread → project lookup.
+  Their risk `toolbar-write`, reached by nothing, left the catalog in 5.0.0 (catalog 8).
+- **The tree** (SDK 5.0, ADR
+  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):
+  the root word is "team". The four `ACCOUNT_TOOLS` emit `account.*` slices naming no project:
+  the team list and the project list touch `read-account`, in the root group `browse-team`
+  ("Browse the team"); the docs search and the domain price touch `read-public`, in the root group
+  `look-up` ("Look up"), which carries the rights of `read-account` so the missions that searched
+  the docs (through "open" until now) keep it. Every project read touches `read-project`
+  (`project[**].R`) in `watch`, which carries the rights of `read-account` too. Every other group
+  and the fallback sit at `project`.
+- **`list_teams` answers the account's team alone** (`team-list.ts`, P715 §2.6): Vercel's MCP
+  server lists every team of the token's user whatever `teamId` it is sent. A team object is kept
+  when its `id` is the credential's `team_id` (`{ teams, pagination }` or a bare list; the
+  pagination is cut to the count kept); any other shape or non-JSON text is replaced by a note.
 - Rewrapped tools forward their arguments whole, so undeclared arguments are denied in classify and
   again in execute; another spelling is another argument (`project_id`). `teamId` / `projectId` are
   rewritten, never forwarded as given.
@@ -118,8 +132,6 @@ environment is a slice segment read as a service label, not a label of the proje
 
 ## Traps
 
-- **`search_vercel_documentation` is in the built-in label "open"** (`noAccountDataTools`): its answer holds no data
-  of the account, so a mission reaches it by picking "open", decided there whatever it names.
 - Vercel's MCP server changes its tools without notice (2026-11-20: `get_deployment_build_logs`
   "Tool not found", `get_project` wanting `idOrName`, every answer wrapped in `{ "result": … }`,
   which the project redaction replaced whole). The frozen list is not refreshed by CI: refreshing

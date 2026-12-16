@@ -5,10 +5,13 @@
  * A mission ticks modes, the test or live side one key speaks to. `test` and `live` are
  * service labels the discovery gives each mode (`Resource.env`): the words the catalog's
  * qualified risks name (`stripe[live].refund`). The owner's own labels sit on modes too.
+ * Every call names its mode: nothing reaches the root, the Stripe account (SDK 5.0, ADR
+ * a-plugin-declares-its-resource-tree-from-root).
  */
 import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 
 export const stripePaths: PathsDeclaration = {
+  root: { word: { one: 'account', other: 'accounts' } },
   levels: [
     { entity: 'account', word: { one: 'account', other: 'accounts' } },
     { entity: 'mode', word: { one: 'mode', other: 'modes' } },

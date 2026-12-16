@@ -9,7 +9,8 @@
  * must be checked first. Budgets and bids are checked here against the
  * owner's ceiling, so an amount above it never classifies.
  *
- *   reads       meta-ads.account[<a>].(campaign|adset|ad)[<id>|*].R, …insights.R, account[*].R
+ *   reads       meta-ads.account[<a>].(campaign|adset|ad)[<id>|*].R, …insights.R
+ *   the list    meta-ads.ad-accounts-list.R (root : names no ad account)
  *   pause       meta-ads.account[<a>].<level>[<id>].pause.W
  *   activate    meta-ads.account[<a>].<level>[<id>].activate.W
  *   budget      meta-ads.account[<a>].(campaign|adset)[<id>].budget.W
@@ -224,10 +225,13 @@ export function readCall(
   if (!DECLARED.has(tool)) return { denied: `unknown tool '${tool}'` };
   const undeclared = undeclaredArgumentDenial(DECLARED, tool, args);
   if (undeclared !== null) return { denied: undeclared };
+  // The business's ad accounts this mission holds, answered from the mission : a root leaf
+  // naming no ad account, so the root decides it (SDK 5.0, ADR
+  // a-plugin-declares-its-resource-tree-from-root).
   if (tool === TOOL.listAdAccounts) {
     return {
       account: null,
-      slices: [{ service: SERVICE_ID, path: [name('account'), ANY_IDENT], action: 'R' }],
+      slices: [{ service: SERVICE_ID, path: [name('ad-accounts-list')], action: 'R' }],
       request: null,
     };
   }

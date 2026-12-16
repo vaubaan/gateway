@@ -34,6 +34,7 @@ import {
   expectCredentialKind,
   httpJson,
   isRecord,
+  isSliceIdent,
   isUpstreamHttpError,
   jsonResult,
   queryString,
@@ -400,6 +401,10 @@ const isMe: Guard<Me> = (x): x is Me =>
 const CONTROL = /[\u0000-\u001f\u007f]/g;
 
 /** What a person reads when Microsoft names the account by no address. */
+/** What a person reads when the account's address cannot name a drive in a slice. */
+export const ADDRESS_OUTSIDE_GRAMMAR =
+  "This account's address holds a character a drive's name cannot carry (only letters, digits, '.', '_' and '-' before the @): its drive cannot be named.";
+
 export const NO_ADDRESS =
   'Microsoft names this account by no e-mail address (neither mail nor userPrincipalName is one): its drive cannot be named.';
 
@@ -505,6 +510,8 @@ export async function discoverOneDriveResources(ctx: AccountContext): Promise<re
   const address = accountAddress(me.mail) ?? accountAddress(me.userPrincipalName);
   if (address === null) throw new CredentialRefusal(NO_ADDRESS, 403);
   const driveRef = driveRefOf(address);
+  // Every ref discovered fits a slice: one that did not would name no drive (`classify.ts`).
+  if (!isSliceIdent(driveRef)) throw new CredentialRefusal(ADDRESS_OUTSIDE_GRAMMAR, 403);
   const folders = readFolders(accountSettingOf(ctx, FOLDERS_SETTING));
   if (folders.invalid.length > 0) {
     throw folderRefused(

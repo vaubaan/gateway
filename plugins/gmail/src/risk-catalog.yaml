@@ -59,9 +59,13 @@
 # `send` are offered per label ; `draft-self` and `send-self` hold the mailbox's
 # own address.
 
+# catalog_version 12 (2026-12-16) : SDK 5.0, every macro-action and the fallback at the
+# mailbox (ADR a-plugin-declares-its-resource-tree-from-root): nothing reaches the Google
+# account beside its one mailbox (`singleResource` routing kept until SDK 6.0). A call on a
+# stale mailbox is refused.
 service: gmail
-catalog_version: 11
-catalog_date: 2026-12-08
+catalog_version: 12
+catalog_date: 2026-12-16
 
 risks:
   # ─── READS ─────────────────────────────────────────────────────────────
@@ -294,6 +298,7 @@ risks:
       macro-action.
     matches: 'gmail.[**].W'
     fallback: true
+    levels: [mailbox]
     vector:
       reversibility: costly
       blast: env
@@ -308,6 +313,7 @@ risks:
 # gateway adds "Anything else", holding the fallback.
 macro_actions:
   - id: search
+    level: mailbox
     label: 'Search the mail'
     description: 'Search, list the threads and read drafts and automated notifications.'
     narrative: >-
@@ -334,6 +340,7 @@ macro_actions:
         quota: 20
         rate_limit: { max: 5, window_seconds: 60 }
   - id: read
+    level: mailbox
     label: 'Read'
     per_label: 'Read from {label}'
     description: 'Read the mail of these correspondents.'
@@ -345,6 +352,7 @@ macro_actions:
         quota: 500
         rate_limit: { max: 30, window_seconds: 60 }
   - id: draft-self
+    level: mailbox
     label: 'Draft to yourself'
     description: 'Write drafts to the mailbox itself. Nothing leaves.'
     narrative: >-
@@ -355,6 +363,7 @@ macro_actions:
         quota: 200
         rate_limit: { max: 20, window_seconds: 60 }
   - id: draft
+    level: mailbox
     label: 'Draft'
     per_label: 'Draft to {label}'
     description: 'Write drafts to these correspondents. Nothing leaves.'
@@ -367,6 +376,7 @@ macro_actions:
         quota: 200
         rate_limit: { max: 20, window_seconds: 60 }
   - id: send-self
+    level: mailbox
     label: 'Send to yourself'
     description: 'Send a message to the mailbox itself.'
     narrative: >-
@@ -377,6 +387,7 @@ macro_actions:
         quota: 50
         rate_limit: { max: 10, window_seconds: 60 }
   - id: send
+    level: mailbox
     label: 'Send'
     per_label: 'Send to {label}'
     description: 'Send to these correspondents. Nothing can call it back.'
@@ -390,6 +401,7 @@ macro_actions:
         quota: 20
         rate_limit: { max: 5, window_seconds: 60 }
   - id: tidy
+    level: mailbox
     label: 'Tidy'
     description: 'Apply, remove and create labels.'
     narrative: >-

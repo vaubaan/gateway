@@ -3,7 +3,7 @@ title: Google Drive plugin
 tracks:
   - plugins/google-drive/src/
   - plugins/google-drive/package.json
-last_reviewed: 2026-12-04
+last_reviewed: 2026-12-16
 ---
 
 # Google Drive plugin — handbook
@@ -31,6 +31,9 @@ plugin: [services README](README.md).
 
 ## Invariants
 
+- **Nothing reaches the root** (SDK 5.0, root word "google account"): both macro-actions and the
+  fallback sit at `drive`, since every slice names its drive or folder. The root card shows the
+  "nothing reaches" line.
 - **Reading what files are called and reading what they hold are two risks**: `list_folder` and
   `search_files` are `file-list` (`folder[f].R`, `file[*].R`); `read_file` is `file-read`
   (`file[id].content.R`, the verb leaf `content`).

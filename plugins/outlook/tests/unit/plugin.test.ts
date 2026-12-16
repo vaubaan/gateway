@@ -10,13 +10,14 @@ import { catalogPathIssues, toolPrefixFor } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertSlicesOnDataModel,
   policyFromMacroActions,
 } from '@vaubaan/plugin-sdk/testing';
 
-import { SERVICE_ID, SCOPES, TOOL } from '../../src/identity.ts';
+import { CALENDAR_TOOLS, SERVICE_ID, SCOPES, TOOL } from '../../src/identity.ts';
 import { outlookCatalog, outlookPlugin } from '../../src/index.ts';
-import { READ_FIRST, SAMPLES, context, mailbox } from './fixtures.ts';
+import { READ_FIRST, SAMPLES, context, mission } from './fixtures.ts';
 
 describe('outlook plugin — structural kit', () => {
   test('every tool classifies to slices the catalog covers, none to the fallback', () => {
@@ -29,13 +30,17 @@ describe('outlook plugin — structural kit', () => {
   });
 
   test('every slice and every pattern is a path of the data model', () => {
-    assertSlicesOnDataModel(outlookPlugin, SAMPLES, { resources: [mailbox] });
+    assertSlicesOnDataModel(outlookPlugin, SAMPLES, { resources: mission });
     expect(catalogPathIssues(outlookPlugin)).toEqual([]);
+  });
+
+  test('every permission its examples touch sits at its group’s level: root, the mailbox or the calendar', () => {
+    assertLevelsMatchExamples(outlookPlugin);
   });
 
   test('hostile identifiers are refused by classify and by execute, or never reach a URL', async () => {
     const report = await assertIdentifiersRefused(outlookPlugin, SAMPLES, {
-      resources: [mailbox],
+      resources: mission,
       context: (fetch, resources) => context(fetch, resources),
       routes: [...READ_FIRST],
     });
@@ -60,21 +65,27 @@ describe('outlook plugin — structural kit', () => {
     expect(outlookPlugin.tools).toHaveLength(23);
   });
 
-  test('six macro-actions; the fallback in none; at Trusting, external sends and invitations ask first', () => {
+  test('nine macro-actions, each at one level; the fallback in none; at Trusting, external sends and invitations ask first', () => {
     const actions = outlookCatalog.catalog.macro_actions ?? [];
-    expect(actions.map((a) => a.id)).toEqual([
-      'read',
-      'draft',
-      'send',
-      'tidy',
-      'schedule',
-      'invite',
+    expect(actions.map((a) => [a.id, a.level])).toEqual([
+      ['list-calendars', 'root'],
+      ['free-busy', 'root'],
+      ['read-mail', 'mailbox'],
+      ['read-agenda', 'calendar'],
+      ['draft', 'mailbox'],
+      ['send', 'mailbox'],
+      ['tidy', 'mailbox'],
+      ['schedule', 'calendar'],
+      ['invite', 'calendar'],
     ]);
     expect(actions.flatMap((a) => a.entries.map((e) => e.risk_id))).not.toContain(
       'outlook.uncategorized-write',
     );
     const policy = policyFromMacroActions(outlookPlugin, {
-      read: 'trusting',
+      'list-calendars': 'trusting',
+      'free-busy': 'trusting',
+      'read-mail': 'trusting',
+      'read-agenda': 'trusting',
       draft: 'trusting',
       send: 'trusting',
       tidy: 'trusting',
@@ -113,9 +124,12 @@ describe('outlook tools — declared in code', () => {
   const props = (name: string) =>
     Object.keys(outlookPlugin.tools.find((t) => t.name === name)?.inputSchema.properties ?? {});
 
-  test('every tool takes mailbox; every calendar write takes calendar', () => {
-    for (const tool of outlookPlugin.tools)
-      expect(props(tool.name), tool.name).toContain('mailbox');
+  test('every mail tool takes mailbox, no calendar tool does; every calendar write takes calendar', () => {
+    for (const tool of outlookPlugin.tools) {
+      if (CALENDAR_TOOLS.has(tool.name))
+        expect(props(tool.name), tool.name).not.toContain('mailbox');
+      else expect(props(tool.name), tool.name).toContain('mailbox');
+    }
     for (const tool of [
       TOOL.createEvent,
       TOOL.updateEvent,

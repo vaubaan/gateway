@@ -58,6 +58,8 @@ const MISSIONS = {
   }),
   /** Everything, at Trusting. */
   operator: policyFromMacroActions(upstashRedisPlugin, {
+    'list-databases': 'trusting',
+    'create-databases': 'trusting',
     peek: 'trusting',
     write: 'trusting',
     delete: 'trusting',
@@ -148,7 +150,6 @@ describe('peek — inspect, no write', () => {
       expect(decide(accepted, db, 'upstash_redis__get', { key: 'k' }).outcome).toBe('allowed');
       expect(decide(accepted, db, 'upstash_redis__keys', { pattern: '*' }).outcome).toBe('allowed');
       expect(decide(accepted, db, 'upstash_redis__get_database', {}).outcome).toBe('allowed');
-      expect(decide(accepted, db, 'upstash_redis__list_databases', {}).outcome).toBe('allowed');
       expect(decide(accepted, db, ...execute(['GET', 'k'])).outcome).toBe('allowed');
       expect(
         decide(
@@ -161,6 +162,19 @@ describe('peek — inspect, no write', () => {
         ).outcome,
       ).toBe('allowed');
     }
+  });
+
+  test('the database list is not a read of a database : it needs "List databases", at root', () => {
+    const db = database('prod');
+    expect(missing(decide(accepted, db, 'upstash_redis__list_databases', {}))).toEqual([
+      'upstash-redis.read-database-list',
+    ]);
+    const listing = new Set(
+      policyFromMacroActions(upstashRedisPlugin, { 'list-databases': 'careful' }).map(
+        (e) => e.risk_id,
+      ),
+    );
+    expect(decide(listing, db, 'upstash_redis__list_databases', {}).outcome).toBe('allowed');
   });
 
   test('refuses every write', () => {

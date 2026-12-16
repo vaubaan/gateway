@@ -116,10 +116,10 @@ export function classifyCloudflareDns(
     if (own.length === 0) return { denied: 'the mission touches no Cloudflare DNS zone' };
     const undeclared = undeclaredArgument(tool, args);
     if (undeclared !== null) return { denied: undeclared };
-    const accounts = new Set(own.map((r) => accountIdOf(r)));
-    const [only] = accounts;
-    const account = accounts.size === 1 && only ? ident(only) : ANY_IDENT;
-    return { slices: [slice('R', [name('account'), account, name('zone'), ANY_IDENT])] };
+    // The mission's zone list, answered from its own zones : a root leaf naming no zone and no
+    // Cloudflare account (a token may span several), so the root decides it (SDK 5.0, ADR
+    // a-plugin-declares-its-resource-tree-from-root).
+    return { slices: [slice('R', [name('zones-list')])] };
   }
 
   const target = resolveZoneResource(args, resources);

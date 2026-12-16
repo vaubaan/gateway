@@ -57,6 +57,8 @@ export interface CommentCheck {
 
 /** Where a slice of the call lands : its space, and below it. */
 export type Target =
+  /** Notion's MCP documentation (`notion://docs/<name>`) : no space, nothing of the account. */
+  | { readonly kind: 'docs' }
   | { readonly kind: 'space'; readonly space: string; readonly action: 'R' }
   | { readonly kind: 'new-page'; readonly space: string }
   | { readonly kind: 'new-database'; readonly space: string }
@@ -97,7 +99,8 @@ export type NotionCall =
       readonly kind: 'forward';
       readonly tool: string;
       readonly upstream: string;
-      readonly space: string;
+      /** The space the call acts in ; `null` for a docs fetch naming none. */
+      readonly space: string | null;
       readonly targets: readonly Target[];
       readonly placements: readonly Placement[];
       readonly comments: readonly CommentCheck[];
@@ -153,6 +156,72 @@ export function resolveSpace(
 }
 
 class Refused extends Error {}
+
+const DOCS_PREFIX = 'notion://docs/';
+
+function isDocsId(value: unknown): value is string {
+  return typeof value === 'string' && value.startsWith(DOCS_PREFIX);
+}
+
+/** Notion's own arguments of a call : required present, types checked, as given. */
+function forwardedArguments(
+  tool: string,
+  upstream: string,
+  declaration: NonNullable<ReturnType<typeof DECLARATION_OF.get>>,
+  args: Args,
+): Record<string, unknown> {
+  const forwarded: Record<string, unknown> = {};
+  const extra = EXTRA[upstream] ?? {};
+  for (const [name, schema] of Object.entries(declaration.inputSchema.properties ?? {})) {
+    if (name === SPACE_ARGUMENT || name in extra) continue;
+    const value = args[name];
+    if (value === undefined) {
+      if (declaration.inputSchema.required?.includes(name))
+        refuse(`${name}: required by '${tool}'.`);
+      continue;
+    }
+    const issue = argumentTypeIssue(name, schema, value);
+    if (issue !== null) refuse(issue);
+    forwarded[name] = value;
+  }
+  for (const [name, { required }] of Object.entries(extra)) {
+    if (required && args[name] === undefined)
+      refuse(`${name}: required by '${tool}' through this gateway.`);
+  }
+  return forwarded;
+}
+
+/**
+ * A fetch of Notion's MCP documentation : `id` through its grammar, `space` optional (checked
+ * when given), nothing placed. Its one target is the root leaf `docs`.
+ */
+function readDocsFetch(
+  tool: string,
+  upstream: string,
+  forwarded: Record<string, unknown>,
+  args: Args,
+  resources: readonly Resource[],
+): NotionCall {
+  if (!/^notion:\/\/docs\/[a-z0-9-]{1,80}$/.test(String(forwarded.id)))
+    refuse('id: expected notion://docs/<name>.');
+  let space: string | null = null;
+  if (args[SPACE_ARGUMENT] !== undefined) {
+    const resolved = resolveSpace(SPACE_ARGUMENT, args[SPACE_ARGUMENT], resources);
+    if ('denied' in resolved) refuse(resolved.denied);
+    space = resolved.space;
+  }
+  return {
+    kind: 'forward',
+    tool,
+    upstream,
+    space,
+    targets: [{ kind: 'docs' }],
+    placements: [],
+    comments: [],
+    filterResults: false,
+    arguments: forwarded,
+  };
+}
 
 function refuse(sentence: string): never {
   throw new Refused(sentence);
@@ -216,29 +285,15 @@ export function readNotionCall(
 function readForward(tool: string, args: Args, resources: readonly Resource[]): NotionCall {
   const upstream = upstreamNameOf(tool) ?? refuse(`unknown tool '${tool}'`);
   const declaration = DECLARATION_OF.get(tool) ?? refuse(`unknown tool '${tool}'`);
+  // Notion's own arguments : required present, types checked, forwarded as given.
+  const forwarded = forwardedArguments(tool, upstream, declaration, args);
+  // Notion's docs hold nothing of the account : a fetch of one needs no space (SDK 5.0, root).
+  if (upstream === UPSTREAM_TOOL.fetch && isDocsId(forwarded.id)) {
+    return readDocsFetch(tool, upstream, forwarded, args, resources);
+  }
   const resolved = resolveSpace(SPACE_ARGUMENT, args[SPACE_ARGUMENT], resources);
   if ('denied' in resolved) refuse(resolved.denied);
   const { space } = resolved;
-
-  // Notion's own arguments : required present, types checked, forwarded as given.
-  const forwarded: Record<string, unknown> = {};
-  const extra = EXTRA[upstream] ?? {};
-  for (const [name, schema] of Object.entries(declaration.inputSchema.properties ?? {})) {
-    if (name === SPACE_ARGUMENT || name in extra) continue;
-    const value = args[name];
-    if (value === undefined) {
-      if (declaration.inputSchema.required?.includes(name))
-        refuse(`${name}: required by '${tool}'.`);
-      continue;
-    }
-    const issue = argumentTypeIssue(name, schema, value);
-    if (issue !== null) refuse(issue);
-    forwarded[name] = value;
-  }
-  for (const [name, { required }] of Object.entries(extra)) {
-    if (required && args[name] === undefined)
-      refuse(`${name}: required by '${tool}' through this gateway.`);
-  }
 
   const targets: Target[] = [];
   const placements: Placement[] = [];
@@ -268,12 +323,6 @@ function readForward(tool: string, args: Args, resources: readonly Resource[]): 
     }
     case UPSTREAM_TOOL.fetch: {
       const value = forwarded.id;
-      if (typeof value === 'string' && value.startsWith('notion://docs/')) {
-        if (!/^notion:\/\/docs\/[a-z0-9-]{1,80}$/.test(value))
-          refuse('id: expected notion://docs/<name>.');
-        targets.push({ kind: 'space', space, action: 'R' });
-        break;
-      }
       if (typeof value === 'string' && /^(collection|view):\/\//.test(value)) {
         refuse('id: a data source or a view is read through its database: fetch the database.');
       }

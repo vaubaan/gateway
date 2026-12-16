@@ -7,8 +7,10 @@
  *
  * Pure. The call is read once by `readOutlookCall`; this file places what it
  * read on the data model. `m` is the mailbox ref (`[*]` when the slice
- * grammar cannot carry it), `c` the calendar's id: `default` is the one discovery
- * marked default among the mission's calendars (refused when it holds none).
+ * grammar cannot carry it), `c` the ref of the mission's calendar the call acts on:
+ * `default` is the one discovery marked default, refused when the mission holds no
+ * calendar or not that one (`resolveCalendar`): an event call always names its calendar.
+ * `list_calendars` and `suggest_time` name none: root, the Microsoft account.
  *
  *   describe_zones        mailbox[m].R
  *   list_folders          mailbox[m].folder[*].R
@@ -48,13 +50,7 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import { readOutlookCall, type OutlookCall } from './call.ts';
-import {
-  CALENDAR_ARGUMENT,
-  CALENDAR_TOOLS,
-  DEFAULT_CALENDAR,
-  SERVICE_ID,
-  TOOL,
-} from './identity.ts';
+import { CALENDAR_TOOLS, SERVICE_ID, TOOL } from './identity.ts';
 
 const name = (value: string): SliceSegment => ({ kind: 'name', value });
 const ident = (value: string | null): SliceSegment =>
@@ -65,6 +61,7 @@ function slice(action: 'R' | 'W', path: readonly SliceSegment[]): Slice {
 }
 
 function mailSlices(call: OutlookCall): Slice[] {
+  if (call.mailbox === null) throw new Error(`${SERVICE_ID}: '${call.tool}' names no mailbox`);
   const root = [name('mailbox'), ident(call.mailbox.ref)];
   const message = [...root, name('message'), ident(call.messageId)];
   const fromZones = call.fromZones.map((z) => slice('R', [...root, name('from-zone'), ident(z)]));
@@ -110,7 +107,10 @@ function mailSlices(call: OutlookCall): Slice[] {
 function calendarSlices(call: OutlookCall): Slice[] {
   if (call.tool === TOOL.listCalendars) return [slice('R', [name('calendar'), ANY_IDENT])];
   if (call.tool === TOOL.suggestTime) return [slice('R', [name('free-busy')])];
-  const root = [name('calendar'), ident(call.calendar)];
+  if (call.calendarResource === null) {
+    throw new Error(`${SERVICE_ID}: '${call.tool}' names no calendar`);
+  }
+  const root = [name('calendar'), ident(call.calendarResource.ref)];
   const event = [...root, name('event'), ident(call.eventId)];
   const guests = call.guests.map((z) => slice('W', [...root, name('guests'), ident(z)]));
   const notify = slice('W', [...event, name('notify')]);
@@ -145,31 +145,5 @@ export function classifyOutlook(
 ): ClassifyOutcome {
   const read = readOutlookCall(tool, args, resources);
   if ('denied' in read) return read;
-  const call = withDefaultCalendar(read.call, resources);
-  if ('denied' in call) return call;
-  return { slices: slicesOf(call) };
-}
-
-/**
- * A call naming the `default` calendar names the calendar discovery marked default
- * (`metadata.default`), so it is decided on that calendar's label. When the mission holds
- * calendars of the account but not the default one, the call is refused: it never goes to
- * "account" in its place. When it holds none, none is known yet (an account connected before
- * calendars were resources, until its next discovery): the call names no calendar and is
- * decided on "account", as before.
- */
-function withDefaultCalendar(
-  call: OutlookCall,
-  resources: readonly Resource[],
-): OutlookCall | { readonly denied: string } {
-  if (call.calendar !== DEFAULT_CALENDAR) return call;
-  const calendars = resources.filter((r) => r.service === SERVICE_ID && r.level === 'calendar');
-  if (calendars.length === 0) return { ...call, calendar: null };
-  const own = calendars.find((r) => r.metadata?.default === true);
-  if (own === undefined) {
-    return {
-      denied: `${CALENDAR_ARGUMENT}: the default calendar is not in this mission; name a calendar id from ${TOOL.listCalendars}.`,
-    };
-  }
-  return { ...call, calendar: own.ref };
+  return { slices: slicesOf(read.call) };
 }

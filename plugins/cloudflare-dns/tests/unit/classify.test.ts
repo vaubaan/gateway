@@ -46,10 +46,8 @@ function classify(
 }
 
 describe('classifyCloudflareDns — reads (zones)', () => {
-  test('list_zones -> zone[*].R', () => {
-    expect(classify('cloudflare_dns__list_zones')).toEqual([
-      'cloudflare-dns.account[acct_cf123].zone[*].R',
-    ]);
+  test('list_zones -> the root leaf zones-list.R, naming no zone and no account', () => {
+    expect(classify('cloudflare_dns__list_zones')).toEqual(['cloudflare-dns.zones-list.R']);
   });
 
   test('get_zone(zone_id=z1) -> zone[z1].R', () => {
@@ -188,8 +186,8 @@ describe('classifyCloudflareDns — writes (zone delete)', () => {
 
 describe('classifyCloudflareDns — account propagation from the zone resource', () => {
   test('account_id from the resource metadata appears in slices', () => {
-    expect(classify('cloudflare_dns__list_zones', {}, [zone])).toEqual([
-      'cloudflare-dns.account[acct_cf123].zone[*].R',
+    expect(classify('cloudflare_dns__get_zone', {}, [zone])).toEqual([
+      'cloudflare-dns.account[acct_cf123].zone[z1].R',
     ]);
   });
 
@@ -199,12 +197,12 @@ describe('classifyCloudflareDns — account propagation from the zone resource',
       ref: 'z1',
       displayName: 'example.com',
     };
-    expect(classify('cloudflare_dns__list_zones', {}, [noAccount])).toEqual([
-      'cloudflare-dns.account[*].zone[*].R',
+    expect(classify('cloudflare_dns__get_zone', {}, [noAccount])).toEqual([
+      'cloudflare-dns.account[*].zone[z1].R',
     ]);
   });
 
-  test('every tool emits slices rooted at the account, made of data-model entities only', () => {
+  test('every tool but list_zones emits slices rooted at the account, made of data-model entities only', () => {
     const entityNames = new Set(
       cloudflareDnsDataModel.planes.flatMap((plane) => plane.entities.map((e) => e.name)),
     );
@@ -221,7 +219,11 @@ describe('classifyCloudflareDns — account propagation from the zone resource',
         if ('denied' in result) throw new Error(`${tool}: unexpected denial: ${result.denied}`);
         expect(result.slices.length, tool).toBeGreaterThan(0);
         for (const s of result.slices) {
-          expect(serializeSlice(s), tool).toMatch(/^cloudflare-dns\.account\[/);
+          expect(serializeSlice(s), tool).toMatch(
+            tool === 'cloudflare_dns__list_zones'
+              ? /^cloudflare-dns\.zones-list\.R$/
+              : /^cloudflare-dns\.account\[/,
+          );
           for (const segment of s.path) {
             if (segment.kind === 'name') {
               expect(entityNames.has(segment.value), `${tool}: '${segment.value}'`).toBe(true);

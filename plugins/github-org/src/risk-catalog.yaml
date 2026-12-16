@@ -3,27 +3,73 @@
 # Spec : docs/spec/gateway-risk-model.md §4 (schema), §4.6 (macro-actions), §7.2bis (an
 # organization's secrets and variables). Handbook : docs/handbook/services/github-org.md.
 #
-# 8 risks + 1 fallback (`github-org.uncategorized-write`). Writing a value, deleting it and
+# 11 risks + 1 fallback (`github-org.uncategorized-write`). Writing a value, deleting it and
 # choosing which repositories read it are separate decisions ; naming the repositories a
 # secret reaches and widening it to every (private) repository are two. A `set_*` that
 # gives a visibility touches both its write and its reach.
 #
 # Adding a risk : append an entry, bump `catalog_version`, update `catalog_date`.
 # Renaming or removing a risk : forbidden — `deprecated: true` + `replaced_by`.
+#
+# catalog_version 2 (2026-12-16) : SDK 5.0, the resource tree from root, the organization (ADR
+# a-plugin-declares-its-resource-tree-from-root, P715 §1.6) : each macro-action at root, at the
+# secret or at the variable. `github-org.read` split : `list-secrets` and `list-variables` (the
+# listings, `actions[<store>].<kind>.R`, at root), `read-secret` (who reads a secret, at the
+# secret), `read` kept for the variable reads ; each new one carries `read`'s rights. `read` and
+# `reach` split per kind ; a new root group `list` ; the fallback at the secret and the variable.
 service: github-org
-catalog_version: 1
-catalog_date: 2026-12-08
+catalog_version: 2
+catalog_date: 2026-12-16
 
 risks:
-  - id: github-org.read
-    label: 'Read secret names, variables, and which repositories read them'
+  # The listings name no item : root, the organization. `actions[*]`, the store alone, so
+  # that `[**]` never spans a named secret or variable.
+  - id: github-org.list-secrets
+    label: "List the organization's secret names"
+    carries_rights_of: github-org.read
     reason: >-
-      Nothing is modified. GitHub returns no secret's value, only names, reach and
-      dates; variables are read with their values, which are not secrets, and the names
-      of the repositories that read them show.
-    matches:
-      - 'github-org.actions[**].secret[**].R'
-      - 'github-org.actions[**].variable[**].R'
+      Nothing is modified. GitHub returns every secret's name, reach and dates, never a
+      value, those no label of the mission holds included.
+    matches: 'github-org.actions[*].secret.R'
+    vector:
+      reversibility: reversible
+      blast: single
+      data: data
+      cost: free
+      visibility: internal
+  - id: github-org.list-variables
+    label: "List the organization's variables and their values"
+    carries_rights_of: github-org.read
+    reason: >-
+      Nothing is modified, but every variable comes with its value, those no label of the
+      mission holds included : wider than the names a secret listing shows. Variables are
+      not secrets.
+    matches: 'github-org.actions[*].variable.R'
+    vector:
+      reversibility: reversible
+      blast: single
+      data: data
+      cost: free
+      visibility: internal
+  - id: github-org.read-secret
+    label: 'See which repositories read a secret'
+    carries_rights_of: github-org.read
+    reason: >-
+      Nothing is modified. GitHub returns no secret's value : the names of the
+      repositories that read it show.
+    matches: 'github-org.actions[**].secret[*].R'
+    vector:
+      reversibility: reversible
+      blast: single
+      data: data
+      cost: free
+      visibility: internal
+  - id: github-org.read
+    label: 'Read a variable, and which repositories read it'
+    reason: >-
+      Nothing is modified. A variable is read with its value, which is not a secret, and
+      the names of the repositories that read it show.
+    matches: 'github-org.actions[**].variable[*].R'
     vector:
       reversibility: reversible
       blast: single
@@ -129,6 +175,7 @@ risks:
       allows the writes this catalog has not reviewed.
     matches: 'github-org.**.W'
     fallback: true
+    levels: [secret, variable]
     vector:
       reversibility: costly
       blast: env
@@ -136,19 +183,48 @@ risks:
       cost: moderate
       visibility: internal
 
+# Each macro-action sits at one level of the tree (SDK 5.0) : root, the organization, or a
+# grant level, the secret or the variable ; a label's card shows the groups of its level.
 macro_actions:
-  - id: read
-    label: 'Read'
-    description: 'Read secret names, variables, and which repositories read them.'
+  - id: list
+    level: root
+    label: 'List secrets and variables'
+    description: 'List every secret name and every variable of the organization, with its value.'
     narrative: >-
-      Reading what the organization's workflows run with: the names of its secrets (GitHub
-      never returns a value), its variables with their values, and which repositories read
-      each. Nothing is modified.
+      Seeing what the organization's workflows run with, as a whole: the names of every
+      secret (GitHub never returns a value) and every variable with its value, those no label
+      of the mission holds included. Nothing is modified.
+    entries:
+      - risk_id: github-org.list-secrets
+        quota: 1000
+        rate_limit: { max: 60, window_seconds: 60 }
+      - risk_id: github-org.list-variables
+        quota: 1000
+        rate_limit: { max: 60, window_seconds: 60 }
+  - id: read-secrets
+    level: secret
+    label: 'Read secrets'
+    description: 'See which repositories read a secret.'
+    narrative: >-
+      Seeing which repositories read a secret of the mission. GitHub never returns its value.
+      Nothing is modified.
+    entries:
+      - risk_id: github-org.read-secret
+        quota: 1000
+        rate_limit: { max: 60, window_seconds: 60 }
+  - id: read-variables
+    level: variable
+    label: 'Read variables'
+    description: 'Read a variable, and which repositories read it.'
+    narrative: >-
+      Reading a variable of the mission with its value, and which repositories read it.
+      Nothing is modified.
     entries:
       - risk_id: github-org.read
         quota: 1000
         rate_limit: { max: 60, window_seconds: 60 }
   - id: secrets
+    level: secret
     label: 'Secrets'
     description: 'Set and delete organization secrets.'
     narrative: >-
@@ -163,6 +239,7 @@ macro_actions:
         quota: 5
         rate_limit: { max: 2, window_seconds: 60 }
   - id: variables
+    level: variable
     label: 'Variables'
     description: 'Set and delete organization variables.'
     narrative: >-
@@ -176,9 +253,10 @@ macro_actions:
       - risk_id: github-org.variable-delete
         quota: 10
         rate_limit: { max: 2, window_seconds: 60 }
-  - id: reach
-    label: 'Reach'
-    description: 'Choose which repositories read secrets and variables.'
+  - id: reach-secrets
+    level: secret
+    label: 'Secret reach'
+    description: 'Choose which repositories read a secret.'
     narrative: >-
       Who reads a secret is how it leaks, so it is kept apart from setting its value.
       Naming the repositories that read a secret and widening it to every repository of
@@ -191,6 +269,14 @@ macro_actions:
       - risk_id: github-org.secret-reach-wide
         quota: 5
         rate_limit: { max: 1, window_seconds: 60 }
+  - id: reach-variables
+    level: variable
+    label: 'Variable reach'
+    description: 'Choose which repositories read a variable.'
+    narrative: >-
+      Which repositories' workflows see a variable's value. Nothing secret, and set back in
+      one call, but kept apart from writing the value.
+    entries:
       - risk_id: github-org.variable-reach
         quota: 20
         rate_limit: { max: 5, window_seconds: 60 }

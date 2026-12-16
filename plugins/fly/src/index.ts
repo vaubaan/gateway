@@ -30,7 +30,7 @@ export const flyPlugin = definePlugin({
   displayName: 'Fly.io',
   icon: FLY_ICON,
   iconColor: FLY_ICON_COLOR,
-  version: '0.8.0',
+  version: '1.0.0',
   description:
     'Apps on Fly.io: machines, images, volumes and snapshots, secrets, IP addresses and ' +
     'certificates — one resource per app.',
@@ -46,8 +46,6 @@ export const flyPlugin = definePlugin({
   // An app is what a Fly account lists : a created app is discovered at once
   // (ADR created-resources-join-the-mission).
   resourceCreatingTools: [TOOL.createApp],
-  // Touch no data of the account: in the built-in label "open" (only reads, by its examples).
-  noAccountDataTools: [TOOL.listRegions],
   // Read from the call's answer: the mission that created it reaches it at once
   // (ADR created-resources-join-the-mission).
   createdResources: createdFlyResources,

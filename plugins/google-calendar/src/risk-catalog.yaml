@@ -31,9 +31,14 @@
 # no risk, pattern or macro-action changed.
 # catalog_version 6 (2026-11-13) : the persistence axis is retired (spec §4.2) ;
 # no risk, pattern or macro-action changed.
+# catalog_version 7 (2026-12-16) : SDK 5.0, the resource tree from root (ADR
+# a-plugin-declares-its-resource-tree-from-root). `list_calendars` emits the root leaf
+# `calendars-list.R` (`calendar-list` retargeted from `calendar[*].R`), in "List calendars";
+# `free-busy-read` moves to "Find free time"; both groups sit at root, the Google account.
+# "Read the agenda", "Schedule", "Invite" and the fallback sit at the calendar.
 service: google-calendar
-catalog_version: 6
-catalog_date: 2026-11-13
+catalog_version: 7
+catalog_date: 2026-12-16
 
 risks:
   # ─── READS ─────────────────────────────────────────────────────────────
@@ -43,7 +48,7 @@ risks:
     reason: >-
       The names of the calendars the mission was given, answered by the
       gateway from what discovery found. Nothing of an event.
-    matches: 'google-calendar.calendar[*].R'
+    matches: 'google-calendar.calendars-list.R'
     vector:
       reversibility: reversible
       blast: single
@@ -187,6 +192,7 @@ risks:
       modelled. In no macro-action.
     matches: 'google-calendar.**.W'
     fallback: true
+    levels: [calendar]
     vector:
       reversibility: costly
       blast: account
@@ -198,25 +204,44 @@ risks:
 # belongs to exactly one, with its base budget (the trust level multiplies it ×1,
 # ×3, ×10). The gateway adds "Anything else", holding the fallback.
 macro_actions:
-  - id: read
-    label: 'Read the agenda'
-    description: 'Calendars, events and free/busy.'
+  - id: list-calendars
+    level: root
+    label: 'List calendars'
+    description: 'The calendars of the mission, read from Vaubaan.'
     narrative: >-
-      Reading the agenda: the calendars of the mission, their events, and when people are free
-      or busy. Nothing changes, but an agenda says who meets whom, when and where, and event
-      descriptions are text others wrote. Free/busy is a permission of its own because it asks
-      about people no calendar of the mission bounds.
+      Naming the calendars of the account the mission holds, as Vaubaan found them: no call
+      reaches Google and nothing of an event is read. A calendar outside the mission is never
+      named.
     entries:
       - risk_id: google-calendar.calendar-list
         quota: 500
         rate_limit: { max: 20, window_seconds: 60 }
-      - risk_id: google-calendar.event-read
-        quota: 2000
-        rate_limit: { max: 60, window_seconds: 60 }
+  - id: find-time
+    level: root
+    label: 'Find free time'
+    description: 'Busy slots of the primary calendar and of the people named.'
+    narrative: >-
+      Suggesting a meeting time from busy slots, never the events themselves: those of the
+      account's primary calendar, even when the mission does not hold it, and those of the
+      people named, as far as their calendars share them with this account. No calendar of the
+      mission bounds who is asked about.
+    entries:
       - risk_id: google-calendar.free-busy-read
         quota: 300
         rate_limit: { max: 20, window_seconds: 60 }
+  - id: read
+    level: calendar
+    label: 'Read the agenda'
+    description: 'Events of the calendar: list, search, read.'
+    narrative: >-
+      Reading the events of the calendar. Nothing changes, but an agenda says who meets whom,
+      when and where, and event descriptions are text others wrote.
+    entries:
+      - risk_id: google-calendar.event-read
+        quota: 2000
+        rate_limit: { max: 60, window_seconds: 60 }
   - id: schedule
+    level: calendar
     label: 'Schedule'
     description: 'Create, change, delete and answer events.'
     narrative: >-
@@ -238,6 +263,7 @@ macro_actions:
         quota: 100
         rate_limit: { max: 10, window_seconds: 60 }
   - id: invite
+    level: calendar
     label: 'Invite'
     description: 'Invite people and let Google email them.'
     narrative: >-

@@ -35,7 +35,7 @@ export const miroPlugin = definePlugin({
   icon: MIRO_ICON,
   iconColor: MIRO_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.7.0',
+  version: '1.0.0',
   description:
     "Miro boards through Miro's own MCP server: read and draw on boards, tables, comments, prototypes — one resource per board.",
   summary:
@@ -58,8 +58,6 @@ export const miroPlugin = definePlugin({
   // read from Miro's answer and reached by the mission that created it (ADR
   // created-resources-join-the-mission).
   resourceCreatingTools: [TOOL.boardCreate],
-  // Touch no data of the account: in the built-in label "open" (only reads, by its examples).
-  noAccountDataTools: [TOOL.canvasFormatSkill],
   createdResources: createdMiroResources,
 });
 

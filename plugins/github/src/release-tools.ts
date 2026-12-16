@@ -22,7 +22,7 @@ const releaseArgs = {
   release_id: { type: 'number', description: "The release's `id`." },
   target_commitish: {
     type: 'string',
-    description: `The release's \`target_commitish\`, as \`${TOOL.getReleaseByTag}\` answers it: a branch this mission holds, or a full commit SHA. The release is read first and the call declined when it is cut from anything else.`,
+    description: `The release's \`target_commitish\`, as \`${TOOL.getReleaseByTag}\` answers it: a branch name or a full commit SHA. The release is read first and the call declined when it is cut from anything else.`,
   },
 };
 

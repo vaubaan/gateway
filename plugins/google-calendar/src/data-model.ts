@@ -11,7 +11,8 @@
  * zone of the people (`internal`, `external`), decided from the addresses
  * against the calendar's `internal_domains` — the way Gmail zones recipients.
  * `notify`, `response` and `delete` are verb leaves of an event. `free-busy`
- * is the availability of people, which no calendar of the mission bounds.
+ * is the availability of people, which no calendar of the mission bounds;
+ * `calendars-list` the mission's calendar list. Both name no calendar: root.
  */
 
 import type { DataModel } from '@vaubaan/plugin-sdk';
@@ -28,8 +29,7 @@ export const googleCalendarDataModel: DataModel = {
         {
           name: 'calendar',
           parent: null,
-          // `bounded` : `list_calendars` names the calendars it reads as a list.
-          cardinalities: ['one', 'bounded'],
+          cardinalities: ['one'],
           description:
             'The resource an account exposes: one calendar of the account (the primary one, a secondary or a shared one).',
         },
@@ -72,6 +72,13 @@ export const googleCalendarDataModel: DataModel = {
           cardinalities: ['one'],
           description:
             'The availability of people (busy slots, never the events themselves), read to suggest a time.',
+        },
+        {
+          name: 'calendars-list',
+          parent: null,
+          cardinalities: ['one'],
+          description:
+            "The account's calendar list as the mission sees it: `list_calendars`, answered from the mission's calendars.",
         },
       ],
     },

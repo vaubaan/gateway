@@ -40,11 +40,9 @@ function denial(
 }
 
 describe('slices, tool by tool', () => {
-  test('list_boards names the boards of the mission, as a list when there are several', () => {
-    expect(slicesOf(TOOL.listBoards, {})).toEqual([`miro.board[${BOARD}].R`]);
-    expect(slicesOf(TOOL.listBoards, {}, [workshop, retro])).toEqual([
-      `miro.board[${BOARD},${OTHER_BOARD}].R`,
-    ]);
+  test('list_boards emits the root leaf, naming no board however many the mission holds', () => {
+    expect(slicesOf(TOOL.listBoards, {})).toEqual(['miro.boards-list.R']);
+    expect(slicesOf(TOOL.listBoards, {}, [workshop, retro])).toEqual(['miro.boards-list.R']);
   });
 
   test('reads under the board, on the item when one is named', () => {

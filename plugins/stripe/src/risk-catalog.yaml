@@ -41,9 +41,12 @@
 # catalog_version 10 (2026-12-12) : `read-webhook-endpoints` (list_webhook_endpoints),
 # in the macro-action set-up ; coupons and promotion codes read and updated under
 # the existing catalog risks. No other risk, pattern or macro-action changed.
+# catalog_version 11 (2026-12-16) : SDK 5.0, every macro-action and the fallback at the mode
+# (ADR a-plugin-declares-its-resource-tree-from-root): nothing reaches the Stripe account. The
+# fallback keeps the catch-all write the SDK requires of it; every write is rooted at a mode.
 service: stripe
-catalog_version: 10
-catalog_date: 2026-12-12
+catalog_version: 11
+catalog_date: 2026-12-16
 
 risks:
   # ─── Reads ───────────────────────────────────────────────────────────────
@@ -338,6 +341,7 @@ risks:
     matches: 'stripe.[**].W'
     acceptable_in_envs: [test, live]
     fallback: true
+    levels: [mode]
     vector:
       reversibility: costly
       blast: account
@@ -350,6 +354,7 @@ risks:
 # ×3, ×10). The gateway adds "Anything else", holding the fallback.
 macro_actions:
   - id: books
+    level: mode
     label: 'Look at the books'
     description: 'Catalog, billing history, balance and customers.'
     narrative: >-
@@ -372,6 +377,7 @@ macro_actions:
         quota: 500
         rate_limit: { max: 60, window_seconds: 60 }
   - id: set-up
+    level: mode
     label: 'Set up'
     description: 'Catalog and webhooks.'
     narrative: >-
@@ -394,6 +400,7 @@ macro_actions:
         quota: 20
         rate_limit: { max: 10, window_seconds: 60 }
   - id: bill
+    level: mode
     label: 'Bill'
     description: 'Subscriptions and invoices.'
     narrative: >-
@@ -415,6 +422,7 @@ macro_actions:
         quota: 100
         rate_limit: { max: 10, window_seconds: 60 }
   - id: money-out
+    level: mode
     label: 'Move money out'
     description: 'Refunds and payouts.'
     narrative: >-
@@ -430,6 +438,7 @@ macro_actions:
         quota: 5
         rate_limit: { max: 2, window_seconds: 60 }
   - id: cancel
+    level: mode
     label: 'Cancel and void'
     description: 'Cancel subscriptions, void invoices, delete customers.'
     narrative: >-

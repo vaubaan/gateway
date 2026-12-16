@@ -5,7 +5,7 @@ tracks:
   - plugins/fly/README.md
   - apps/gateway/src/server/config/self-resources.ts
   - apps/gateway/src/server/requests/masked-arguments.ts
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-16
 ---
 
 # Fly.io plugin — handbook
@@ -55,8 +55,14 @@ carries the vector it had on production. Rules common to every plugin:
 
 ## Traps
 
-- **`list_regions` is in the built-in label "open"** (`noAccountDataTools`): its answer holds no data
-  of the account, so a mission reaches it by picking "open", decided there whatever it names.
+- **The tree** (SDK 5.0, ADR
+  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):
+  the root word is "organization". Root holds `browse-org` (`read-org`: the regions, which hold no
+  data of the organization, and the app list) and `create-apps` (`app-create`). `list_apps` reads
+  the collection `org[o].app.R`, not `app[*]`: a pattern on `app[*]` also matches the wildcard
+  ident, so it could not tell the list from one app. `get_app` (`org[o].app[<name>].R`) touches
+  `fly.read-app` in `observe`, which carries the rights of `read-org`. Every other group and the
+  fallback sit at `app`.
 - `GET …/secrets?show_secrets=true` returns values (unlike `fly secrets list`).
 - `POST …/lease` answers `{ status, data: { nonce, expires_at, owner, version } }`: the nonce is
   under `data` (fly-go's `MachineLease`), never at the top.

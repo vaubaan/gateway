@@ -530,7 +530,7 @@ describe('railway serviceId — bound to the project the mission holds (threat m
 
   // Every tool that takes a `serviceId`, with the other arguments it needs.
   const WITH_SERVICE: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
-    ['railway__list-deployments', { projectId: PROJECT }],
+    ['railway__list-deployments', { ...base }],
     ['railway__get-logs', { ...base }],
     ['railway__redeploy', { ...base }],
     ['railway__railway-agent', { ...base, message: 'status?' }],

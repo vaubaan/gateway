@@ -5,9 +5,9 @@
  * ADR      : docs/decisions/outlook-through-the-oauth-broker-microsoft-provider.md.
  * Handbook : docs/handbook/services/outlook.md.
  *
- * Every tool takes `mailbox`, the account of the mission (its ref or its
- * address), the mission's single mailbox when omitted. The calendar tools
- * take `calendar` (`default` when omitted). `call.ts` reads every call
+ * Every mail tool takes `mailbox` (its ref or its address), the mission's
+ * single mailbox when omitted. The calendar tools take no mailbox: the event
+ * tools take `calendar` (`default` when omitted), a calendar of the mission. `call.ts` reads every call
  * against these schemas: an undeclared argument is refused; types, enums and
  * bounds are checked.
  */
@@ -29,6 +29,7 @@ export const MAX_ATTENDEES = 100;
 /** The most categories one update sets. */
 export const MAX_CATEGORIES = 25;
 
+/** The mailbox a mail tool acts on; a calendar tool takes none (it acts on a calendar). */
 const MAILBOX = {
   mailbox: {
     type: 'string',
@@ -317,7 +318,7 @@ export const outlookTools: readonly McpToolDeclaration[] = [
     name: TOOL.listCalendars,
     description:
       'List the calendars of the account: id, name, whether it is the default one, whether it may be edited, its owner. At most 100.',
-    inputSchema: { type: 'object', properties: { ...MAILBOX } },
+    inputSchema: { type: 'object', properties: {} },
   },
   {
     name: TOOL.listEvents,
@@ -325,7 +326,7 @@ export const outlookTools: readonly McpToolDeclaration[] = [
       'List the events of a calendar in a time range, recurring ones expanded into their occurrences, ordered by start. Times are UTC.',
     inputSchema: {
       type: 'object',
-      properties: { ...MAILBOX, ...CALENDAR, ...RANGE, top: TOP(MAX_EVENTS_PER_PAGE, 50) },
+      properties: { ...CALENDAR, ...RANGE, top: TOP(MAX_EVENTS_PER_PAGE, 50) },
       required: ['start', 'end'],
     },
   },
@@ -336,7 +337,6 @@ export const outlookTools: readonly McpToolDeclaration[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        ...MAILBOX,
         ...CALENDAR,
         text: {
           type: 'string',
@@ -353,7 +353,7 @@ export const outlookTools: readonly McpToolDeclaration[] = [
     description: 'Read one event of a calendar, its attendees and body included.',
     inputSchema: {
       type: 'object',
-      properties: { ...MAILBOX, ...CALENDAR, event_id: id('The event id') },
+      properties: { ...CALENDAR, event_id: id('The event id') },
       required: ['event_id'],
     },
   },
@@ -364,7 +364,6 @@ export const outlookTools: readonly McpToolDeclaration[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        ...MAILBOX,
         attendees: {
           type: 'array',
           items: { type: 'string' },
@@ -394,7 +393,6 @@ export const outlookTools: readonly McpToolDeclaration[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        ...MAILBOX,
         ...CALENDAR,
         ...EVENT_TEXT,
         ...WHEN,
@@ -410,7 +408,6 @@ export const outlookTools: readonly McpToolDeclaration[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        ...MAILBOX,
         ...CALENDAR,
         event_id: id('The event id'),
         ...EVENT_TEXT,
@@ -431,7 +428,7 @@ export const outlookTools: readonly McpToolDeclaration[] = [
       'Delete an event. On a meeting this account organises, Exchange sends the attendees a cancellation, which Graph cannot turn off: a permission of its own.',
     inputSchema: {
       type: 'object',
-      properties: { ...MAILBOX, ...CALENDAR, event_id: id('The event id') },
+      properties: { ...CALENDAR, event_id: id('The event id') },
       required: ['event_id'],
     },
   },
@@ -442,7 +439,6 @@ export const outlookTools: readonly McpToolDeclaration[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        ...MAILBOX,
         ...CALENDAR,
         event_id: id('The event id'),
         response: { type: 'string', enum: Object.keys(RESPONSE_ACTION) },

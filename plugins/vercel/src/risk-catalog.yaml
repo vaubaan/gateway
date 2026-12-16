@@ -32,21 +32,59 @@
 # no risk, pattern or macro-action changed.
 # catalog_version 7 (2026-11-13) : the persistence axis is retired (spec §4.2) ;
 # no risk, pattern or macro-action changed.
+# catalog_version 8 (2026-12-16) : SDK 5.0, the resource tree from root (ADR
+# a-plugin-declares-its-resource-tree-from-root). `read-account` retargeted to the team
+# list and the project list, in the new root macro-action `browse-team` ; the docs search
+# and the domain price in `vercel.read-public`, root macro-action `look-up`, carrying the
+# rights of `read-account` ; `vercel.read-project` (`project[**].R`), the baseline of every
+# project read, in `watch`, carrying the rights of `read-account` ; the dead `toolbar-write`
+# (reached only by the five refused toolbar-thread tools) removed from `deploy` and the
+# catalog. Every other macro-action and the fallback at the project.
 service: vercel
-catalog_version: 7
-catalog_date: 2026-11-13
+catalog_version: 8
+catalog_date: 2026-12-16
 
 risks:
   # ─── READS ─────────────────────────────────────────────────────────────
 
   - id: vercel.read-account
-    label: 'Read account / team / project metadata'
+    label: 'Read the team and its project list'
     reason: >-
-      Inventory of teams, projects, deployments, build/runtime logs, env-var
-      keys (encrypted), domains, toolbar threads. Surface of attack is
-      negligible : metadata only, no plaintext secret leaks. This permission is
-      the always-on baseline that every other read assumes.
-    matches: 'vercel.[**].R'
+      The account's team and the mission's projects as the gateway holds them.
+      Metadata only.
+    matches:
+      - 'vercel.account.team[*].R'
+      - 'vercel.account.project[*].R'
+    vector:
+      reversibility: reversible
+      blast: single
+      data: metadata
+      cost: free
+      visibility: internal
+  - id: vercel.read-public
+    label: 'Look up the docs and domain prices'
+    reason: >-
+      Vercel's public documentation and a domain's availability and price. The
+      docs and the registrar read no team data.
+    matches:
+      - 'vercel.account.docs.R'
+      - 'vercel.account.domain-registrar.R'
+    carries_rights_of: vercel.read-account
+    vector:
+      reversibility: reversible
+      blast: single
+      data: metadata
+      cost: free
+      visibility: internal
+  - id: vercel.read-project
+    label: 'Read project metadata'
+    reason: >-
+      A project's settings, domains, deployments, build/runtime logs,
+      env-var keys (encrypted) and toolbar threads. Surface of attack is
+      negligible : metadata only, no plaintext secret leaks. This permission
+      is the baseline that every other project read assumes.
+    matches: 'vercel.project[**].R'
+    carries_rights_of: vercel.read-account
     vector:
       reversibility: reversible
       blast: single
@@ -148,21 +186,6 @@ risks:
         blast: env
         visibility: public
 
-  # ─── WRITES — TOOLBAR (low-risk feedback comments) ─────────────────────
-
-  - id: vercel.toolbar-write
-    label: 'Write / edit / react on toolbar threads'
-    reason: >-
-      UI comment surface on deployment previews. Visible to the team only,
-      reversible via delete/edit, zero effect on build / runtime / routing.
-      Semantically a mutate but the risk is minimal.
-    matches: 'vercel.project[**].deployment[**].toolbar-thread[**].W'
-    vector:
-      reversibility: reversible
-      blast: single
-      data: data
-      cost: free
-      visibility: team
   # ─── WRITES — ENV VARS (secrets) ───────────────────────────────────────
 
   - id: vercel.env-var-write
@@ -305,6 +328,7 @@ risks:
       implicit accept).
     matches: 'vercel.[**].W'
     fallback: true
+    levels: [project]
     vector:
       reversibility: costly
       blast: env
@@ -316,7 +340,31 @@ risks:
 # belongs to exactly one, with its base budget (the trust level multiplies it ×1,
 # ×3, ×10). The gateway adds "Anything else", holding the fallback.
 macro_actions:
+  - id: browse-team
+    level: root
+    label: 'Browse the team'
+    description: "The team and the mission's projects."
+    narrative: >-
+      Finding out which projects the agent may work on, and under which team. The project list
+      comes from the gateway's own records and the team list shows this account's team alone.
+      Nothing changes.
+    entries:
+      - risk_id: vercel.read-account
+        quota: 2000
+        rate_limit: { max: 120, window_seconds: 60 }
+  - id: look-up
+    level: root
+    label: 'Look up'
+    description: 'Vercel docs and domain prices.'
+    narrative: >-
+      Looking up Vercel's documentation, or whether a domain is free and what it would cost.
+      Public reads: no team data leaves, nothing changes, nothing is bought.
+    entries:
+      - risk_id: vercel.read-public
+        quota: 2000
+        rate_limit: { max: 120, window_seconds: 60 }
   - id: watch
+    level: project
     label: 'Watch'
     description: 'Projects, deployments, encrypted environment keys and firewall.'
     narrative: >-
@@ -326,7 +374,7 @@ macro_actions:
       permissions of their own because logs can carry application data and the rules show an
       attacker what to get around.
     entries:
-      - risk_id: vercel.read-account
+      - risk_id: vercel.read-project
         quota: 2000
         rate_limit: { max: 120, window_seconds: 60 }
       - risk_id: vercel.read-deployment
@@ -339,8 +387,9 @@ macro_actions:
         quota: 200
         rate_limit: { max: 30, window_seconds: 60 }
   - id: deploy
+    level: project
     label: 'Deploy and review'
-    description: 'Deploy, open a preview and comment.'
+    description: 'Deploy and open a preview.'
     narrative: >-
       The everyday loop: deploying and opening a deployment URL. A preview build changes nothing anyone relies on and can be thrown away, while a
       production deploy is public and costly to roll back, so the two environments are held
@@ -356,10 +405,8 @@ macro_actions:
       - risk_id: vercel.mint-bypass-token
         quota: 50
         rate_limit: { max: 5, window_seconds: 60 }
-      - risk_id: vercel.toolbar-write
-        quota: 500
-        rate_limit: { max: 30, window_seconds: 60 }
   - id: configure
+    level: project
     label: 'Configure'
     description: 'Environment variables, in clear and in writing.'
     narrative: >-
@@ -379,6 +426,7 @@ macro_actions:
         quota: 50
         rate_limit: { max: 5, window_seconds: 60 }
   - id: protect
+    level: project
     label: 'Protect'
     description: 'Firewall and IP rules.'
     narrative: >-
@@ -397,6 +445,7 @@ macro_actions:
         quota: 100
         rate_limit: { max: 20, window_seconds: 60 }
   - id: own
+    level: project
     label: 'Own'
     description: 'Project settings and domains.'
     narrative: >-

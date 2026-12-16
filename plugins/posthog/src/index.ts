@@ -29,7 +29,7 @@ export const posthogPlugin = definePlugin({
   icon: POSTHOG_ICON,
   iconColor: POSTHOG_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.3.0',
+  version: '1.0.0',
   description:
     'PostHog product analytics through its REST API: read dashboards, insights, experiments and errors, query events in SQL, save analyses, and change feature flags.',
   summary:

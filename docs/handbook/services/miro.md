@@ -3,7 +3,7 @@ title: Miro plugin
 tracks:
   - plugins/miro/src/
   - plugins/miro/scripts/
-last_reviewed: 2026-11-04
+last_reviewed: 2026-12-16
 ---
 
 # Miro plugin — handbook
@@ -43,14 +43,18 @@ One resource per board; no service label. Rules common to every plugin:
   Many-item creators also touch `bulk-create`. Writes are layered on `content-write`.
 - **`board-share` is an exfiltration path**: whoever is named reads everything from then on. It is
   in `facilitator` only, behind an approval bound to the call's arguments.
+- **The tree (SDK 5.0, ADR
+  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):**
+  root is the "team". "List boards" (`read-boards`, `read-format-guide`) and "Create boards"
+  (`board-create`) sit at root, since their slices name no board; `look`, `draw`, `rework`,
+  `manage` and the fallback sit at the board.
 - `list_boards` answers from the mission's boards (`board_search_boards`, every board of the team,
-  serves discovery only). Upload-URL tools and telemetry arguments are never offered.
+  serves discovery only). It emits the root leaf `boards-list.R`, never the boards it lists: a
+  list naming boards would be decided on their labels. Upload-URL tools and telemetry arguments are never offered.
 - `connector`, `tag`, `tag-link` have no tool but stay: catalog patterns name them.
 
 ## Traps
 
-- **`canvas_load_format_skill` is in the built-in label "open"** (`noAccountDataTools`): its answer holds no data
-  of the account, so a mission reaches it by picking "open", decided there whatever it names.
 - Why not REST: every REST token belongs to a Miro app, and in an approved-apps-only Enterprise org
   it came back with `"scopes": []`. The MCP server accepts dynamic client registration.
 - A board summary has no id, only its `miro_url`: `boardsIn` reads board URLs and rejects item links

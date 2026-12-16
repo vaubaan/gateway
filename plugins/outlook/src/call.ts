@@ -5,7 +5,8 @@
  * ADR      : docs/decisions/plugin-identifiers-one-grammar-for-classify-and-execute.md.
  *
  * `readOutlookCall(tool, args, resources)` checks the tool, the closed
- * argument surface, the mailbox (one of the mission), every identifier
+ * argument surface, the mailbox of a mail tool or the calendar of an event tool (one of the
+ * mission; a calendar tool never needs the mailbox), every identifier
  * through its grammar, every address, the type, enum and bounds of every
  * other argument and the rules that tie arguments together; it returns what
  * the executor sends — the values it read — with what the classifier needs:
@@ -80,9 +81,16 @@ export interface OutlookCall {
   readonly tool: string;
   /** The tool name without its prefix (`get_message`). */
   readonly bare: string;
-  /** The mailbox of the mission the call acts on, and its zoning. */
-  readonly mailbox: Resource;
+  /** The mailbox of the mission a mail tool acts on; `null` for a calendar tool. */
+  readonly mailbox: Resource | null;
+  /**
+   * The zoning a call reads: the mailbox's for a mail tool; for a calendar tool the account's
+   * address and internal domains as discovery wrote them on the calendar it acts on (any
+   * calendar of the mission for `list_calendars` and `suggest_time`), never the mailbox's.
+   */
   readonly zoning: MailboxMetadata;
+  /** The mission's calendar an event tool acts on (`default` resolved); `null` otherwise. */
+  readonly calendarResource: Resource | null;
   readonly messageId: string | null;
   readonly attachmentId: string | null;
   readonly draftId: string | null;
@@ -126,6 +134,8 @@ const DECLARATION_OF = new Map(outlookTools.map((t) => [t.name, t] as const));
 const DECLARED_ARGUMENTS = declaredArgumentsOf(outlookTools);
 
 export const NO_MAILBOX = 'no Outlook mailbox is a resource of this mission.';
+/** A calendar tool on a mission holding no calendar of the account (a mail-only mission). */
+export const NO_CALENDAR = 'no calendar of this Outlook account is in this mission.';
 
 /** Bounds of the text an agent writes. */
 const MAX_SUBJECT = 255;
@@ -137,6 +147,37 @@ const MAX_COMMENT = 10_000;
 export function mailboxesOf(resources: readonly Resource[]): Resource[] {
   // A calendar is a resource of its own (level `calendar`), never a mailbox.
   return resources.filter((r) => r.service === SERVICE_ID && r.level !== 'calendar');
+}
+
+/** The mission's calendars of the account (level `calendar`). */
+export function calendarsOf(resources: readonly Resource[]): Resource[] {
+  return resources.filter((r) => r.service === SERVICE_ID && r.level === 'calendar');
+}
+
+/**
+ * The mission's calendar a `calendar` value names: `default` is the one discovery marked
+ * default (`metadata.default`), an id one of the mission's calendars. Refused when the
+ * mission holds no calendar (P715 §2.1: a mail-only mission never reaches the default
+ * calendar), or not the one named: a call never acts on a calendar it holds no label of.
+ */
+export function resolveCalendar(
+  calendar: string,
+  resources: readonly Resource[],
+): { readonly calendar: Resource } | { readonly denied: string } {
+  const calendars = calendarsOf(resources);
+  if (calendars.length === 0) return { denied: NO_CALENDAR };
+  const found =
+    calendar === DEFAULT_CALENDAR
+      ? calendars.find((r) => r.metadata?.default === true)
+      : calendars.find((r) => r.ref === calendar);
+  if (found !== undefined) return { calendar: found };
+  return calendar === DEFAULT_CALENDAR
+    ? {
+        denied: `${CALENDAR_ARGUMENT}: the default calendar is not in this mission; name a calendar id from ${TOOL.listCalendars}.`,
+      }
+    : {
+        denied: `${CALENDAR_ARGUMENT}: '${calendar.slice(0, 80)}' is not a calendar of this mission.`,
+      };
 }
 
 /** The mailbox a `mailbox` argument names, when it is one of the mission's. */
@@ -328,6 +369,7 @@ interface Draft {
   folder: string | null;
   parent: string | null;
   calendar: string | null;
+  calendarResource: Resource | null;
   eventId: string | null;
   query: ParsedQuery | null;
   fromZones: FromZone[];
@@ -358,6 +400,7 @@ function emptyDraft(): Draft {
     fromZones: [],
     bulk: false,
     readsDrafts: false,
+    calendarResource: null,
     recipients: null,
     draftZone: null,
     sendZone: null,
@@ -381,14 +424,25 @@ export function readOutlookCall(
   if (!declaration) return { denied: `unknown tool '${tool}'` };
   const undeclared = undeclaredArgumentDenial(DECLARED_ARGUMENTS, tool, args);
   if (undeclared !== null) return { denied: undeclared };
-  const resolved = resolveMailbox(args[MAILBOX_ARGUMENT], resources);
-  if ('denied' in resolved) return resolved;
+  const calendarTool = CALENDAR_TOOLS.has(tool);
+  let mailbox: Resource | null = null;
+  if (!calendarTool) {
+    const resolved = resolveMailbox(args[MAILBOX_ARGUMENT], resources);
+    if ('denied' in resolved) return resolved;
+    mailbox = resolved.mailbox;
+  }
   const schema = schemaIssue(declaration, args);
   if (schema !== null) return { denied: schema };
 
-  const zoning = readMailboxMetadata(resolved.mailbox);
   const d = emptyDraft();
-  const issue = CALENDAR_TOOLS.has(tool)
+  let zoning: MailboxMetadata;
+  if (mailbox !== null) zoning = readMailboxMetadata(mailbox);
+  else {
+    const target = calendarTarget(tool, args, resources, d);
+    if ('denied' in target) return target;
+    zoning = target.zoning;
+  }
+  const issue = calendarTool
     ? readCalendar(tool, args, zoning, d)
     : readMail(tool, args, zoning, d);
   if (issue !== null) return { denied: issue };
@@ -396,13 +450,41 @@ export function readOutlookCall(
     call: {
       tool,
       bare: tool.slice(TOOL_PREFIX.length),
-      mailbox: resolved.mailbox,
+      mailbox,
       zoning,
       ...d,
       fromZones: [...new Set(d.fromZones)],
       guests: [...new Set(d.guests)].sort(),
     },
   };
+}
+
+/**
+ * What a calendar tool acts on and the zoning it reads, from the account, never the mailbox
+ * (P715 §4): an event tool reads its calendar (`calendar` argument, the default one when
+ * omitted) and zones guests on that calendar's metadata (`account_email`,
+ * `internal_domains`, written by discovery); `list_calendars` and `suggest_time` act on no
+ * calendar and read the account's address off any calendar of the mission, if one.
+ */
+function calendarTarget(
+  tool: string,
+  args: Args,
+  resources: readonly Resource[],
+  d: Draft,
+): { readonly zoning: MailboxMetadata } | { readonly denied: string } {
+  if (tool === TOOL.listCalendars || tool === TOOL.suggestTime) {
+    const known = calendarsOf(resources).find((r) => typeof r.metadata?.account_email === 'string');
+    return {
+      zoning: readMailboxMetadata(known ?? { service: SERVICE_ID, ref: '', displayName: '' }),
+    };
+  }
+  const named = calendarOf(args);
+  if ('denied' in named) return named;
+  const resolved = resolveCalendar(named.value, resources);
+  if ('denied' in resolved) return resolved;
+  d.calendar = named.value;
+  d.calendarResource = resolved.calendar;
+  return { zoning: readMailboxMetadata(resolved.calendar) };
 }
 
 /** Assigns a read value to the draft, or returns the refusal. */
@@ -642,10 +724,6 @@ function readCalendar(tool: string, args: Args, zoning: MailboxMetadata, d: Draf
     });
   }
 
-  const calendar = take(calendarOf(args), (v) => {
-    d.calendar = v;
-  });
-  if (calendar !== null) return calendar;
   const event = take(idOf(args, 'event_id'), (v) => {
     d.eventId = v;
   });

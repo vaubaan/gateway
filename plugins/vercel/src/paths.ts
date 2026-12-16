@@ -8,6 +8,10 @@
  * triad (`env[*]`, a list, another word) resolves to no environment, and every
  * environment-qualified risk it touches is refused. The owner labels projects their own
  * way, by name or by hand.
+ *
+ * Root is the team itself (SDK 5.0, ADR a-plugin-declares-its-resource-tree-from-root): the
+ * team list, the project list, the docs search and the domain price reach it; every other call
+ * names its project.
  */
 import type { PathServiceLabel, PathsDeclaration } from '@vaubaan/plugin-sdk';
 
@@ -29,6 +33,7 @@ const ENVIRONMENTS: Readonly<Record<VercelEnv, { word?: string; effect: string }
 };
 
 export const vercelPaths: PathsDeclaration = {
+  root: { word: { one: 'team', other: 'teams' } },
   levels: [
     { entity: 'project', word: { one: 'project', other: 'projects' } },
     { entity: 'env', word: { one: 'environment', other: 'environments' } },

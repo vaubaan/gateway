@@ -12,6 +12,7 @@ export const EXAMPLE_DOMAIN: Resource = {
   service: SERVICE_ID,
   ref: 'mail.acme.com',
   env: 'prod',
+  level: 'domain',
   displayName: 'mail.acme.com',
   metadata: {
     kind: 'domain',
@@ -26,6 +27,7 @@ export const EXAMPLE_STAGING_DOMAIN: Resource = {
   service: SERVICE_ID,
   ref: 'staging.acme.com',
   env: 'staging',
+  level: 'domain',
   displayName: 'staging.acme.com',
   metadata: {
     kind: 'domain',
@@ -39,6 +41,7 @@ export const EXAMPLE_LIST: Resource = {
   service: SERVICE_ID,
   ref: '12',
   env: 'prod',
+  level: 'list',
   displayName: 'Newsletter',
   metadata: { kind: 'list' },
 };

@@ -35,7 +35,7 @@ export const outlookPlugin = definePlugin({
   icon: OUTLOOK_ICON,
   iconColor: OUTLOOK_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.3.0',
+  version: '1.0.0',
   description:
     'Mail and calendar of a Microsoft 365 or Outlook.com account, through Microsoft Graph',
   summary:
@@ -85,4 +85,10 @@ export {
 } from './identity.ts';
 export { parseQuery, type ParsedQuery } from './q-parser.ts';
 export { outlookDataModel, outlookPaths, outlookToolTitles, outlookTools };
-export { EXAMPLE_MAILBOX, outlookExamples } from './examples.ts';
+export {
+  EXAMPLE_CALENDAR,
+  EXAMPLE_DEFAULT_CALENDAR,
+  EXAMPLE_MAILBOX,
+  EXAMPLE_MISSION,
+  outlookExamples,
+} from './examples.ts';

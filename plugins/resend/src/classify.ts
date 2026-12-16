@@ -11,7 +11,8 @@
  *   batch send                 the same per from domain + .recipient-count[batch].W
  *   domain tools               domain[<ref>]…
  *   segment / broadcast tools  segment[<segment_id>]…
- *   contacts, sent emails      contact[…] / email[…] (account-level)
+ *   contacts, sent emails      contact[…] / email[…] (root, the Resend account)
+ *   listings                   domains / segments / broadcasts (root leaves)
  *
  * Resend-specific rules :
  *
@@ -35,6 +36,9 @@
  *      names a recipient or sender field (`ENVELOPE_HEADERS`), a malformed
  *      header name or a non-string / multi-line value is `denied` — the zone
  *      was computed from `from`, `to`, `cc` and `bcc` alone.
+ *   7. **A listing names no resource** (SDK 5.0) : `list_domains`, `describe_zones`,
+ *      `list_segments` and `list_broadcasts` answer the mission's items only, and emit one
+ *      root leaf each, so they are decided at root, never on a domain's or segment's label.
  *
  * The classifier states what a call does ; whether that is acceptable *here*
  * is the mission's decision. An `external-unbounded` send is classified as
@@ -215,7 +219,7 @@ export function classifyResend(
     // ─── Reads — domains ──────────────────────────────────────────────────
     case TOOL.listDomains:
     case TOOL.describeZones:
-      return { slices: [slice('R', [name('domain'), ANY])] };
+      return { slices: [slice('R', [name('domains')])] };
     case TOOL.getDomain: {
       const target = resolveDomainArg(args.domain, resources);
       if ('denied' in target) return target;
@@ -227,7 +231,7 @@ export function classifyResend(
 
     // ─── Reads — segments, contacts, broadcasts ───────────────────────────
     case TOOL.listSegments:
-      return { slices: [slice('R', [name('segment'), ANY])] };
+      return { slices: [slice('R', [name('segments')])] };
     case TOOL.getSegment: {
       const seg = resolveSegmentArg(args.segment_id, resources);
       if ('denied' in seg) return seg;
@@ -247,7 +251,7 @@ export function classifyResend(
       return { slices: [slice('R', [name('contact'), ident(contact.ident)])] };
     }
     case TOOL.listBroadcasts:
-      return { slices: [slice('R', [name('segment'), ANY, name('broadcast'), ANY])] };
+      return { slices: [slice('R', [name('broadcasts')])] };
     case TOOL.getBroadcast:
       return broadcastSlice('R', args, resources);
 

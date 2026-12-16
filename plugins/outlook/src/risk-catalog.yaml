@@ -22,9 +22,17 @@
 # no risk, pattern or macro-action changed.
 # catalog_version 3 (2026-11-13) : the persistence axis is retired (spec §4.2) ;
 # no risk, pattern or macro-action changed.
+# catalog_version 4 (2026-12-16) : SDK 5.0, the resource tree from root (ADR
+# a-plugin-declares-its-resource-tree-from-root). `read` is split by kind : "Read mail"
+# (`read-mail`) at the mailbox, "Read the agenda" (`read-agenda`, `event-read`) at the
+# calendar ; `calendar-list` and `free-busy-read` leave it for "List calendars" and "Find
+# free time", at root, the Microsoft account. "Draft", "Send", "Tidy" sit at the mailbox,
+# "Schedule" and "Invite" at the calendar, the fallback at both. An event call on a mission
+# holding no calendar is refused (it no longer reaches the default calendar through root),
+# and the calendar tools take no mailbox. No risk or pattern changed.
 service: outlook
-catalog_version: 3
-catalog_date: 2026-11-13
+catalog_version: 4
+catalog_date: 2026-12-16
 
 risks:
   # ─── MAIL — READS ──────────────────────────────────────────────────────
@@ -414,6 +422,7 @@ risks:
       modelled. In no macro-action.
     matches: 'outlook.**.W'
     fallback: true
+    levels: [mailbox, calendar]
     vector:
       reversibility: costly
       blast: account
@@ -426,14 +435,37 @@ risks:
 # The gateway adds "Anything else", holding the fallback. Base budgets are
 # those of the Gmail and Google Calendar catalogs.
 macro_actions:
-  - id: read
-    label: 'Read mail and agenda'
-    description: 'Folders, messages whoever sent them, drafts, calendars, events and free/busy.'
+  - id: list-calendars
+    level: root
+    label: 'List calendars'
+    description: "The account's calendars: names, owners, which may be edited."
+    narrative: >-
+      Seeing the calendars of the account, shared ones included, with their owners and whether
+      each may be edited. Nothing of an event is read.
+    entries:
+      - risk_id: outlook.calendar-list
+        quota: 500
+        rate_limit: { max: 20, window_seconds: 60 }
+  - id: free-busy
+    level: root
+    label: 'Find free time'
+    description: 'Suggest meeting times from the free/busy of the account and the people named.'
+    narrative: >-
+      Suggesting a meeting time from busy slots, never the events themselves: the account's own
+      and those of the people named, as far as Exchange shares them with this account. No
+      calendar bounds who is asked about.
+    entries:
+      - risk_id: outlook.free-busy-read
+        quota: 300
+        rate_limit: { max: 20, window_seconds: 60 }
+  - id: read-mail
+    level: mailbox
+    label: 'Read mail'
+    description: 'Folders, messages whoever sent them, and drafts.'
     narrative: >-
       Every mail read is priced by who sent it: a colleague, an allowlisted contact, a notification,
       or anyone, which is also the price of reading a message by its id. A search that does not name
-      exactly one sender is a bulk read. Calendars, events and free/busy come with it, because an
-      agenda is read for the same work.
+      exactly one sender is a bulk read.
     entries:
       - risk_id: outlook.read-mailbox
         quota: 2000
@@ -456,16 +488,19 @@ macro_actions:
       - risk_id: outlook.bulk-read
         quota: 20
         rate_limit: { max: 5, window_seconds: 60 }
-      - risk_id: outlook.calendar-list
-        quota: 500
-        rate_limit: { max: 20, window_seconds: 60 }
+  - id: read-agenda
+    level: calendar
+    label: 'Read the agenda'
+    description: 'Events of the calendar: list, search, read.'
+    narrative: >-
+      Reading the events of the calendar. Nothing changes, but an agenda says who meets whom,
+      when and where, and an event body is text others wrote.
+    entries:
       - risk_id: outlook.event-read
         quota: 2000
         rate_limit: { max: 60, window_seconds: 60 }
-      - risk_id: outlook.free-busy-read
-        quota: 300
-        rate_limit: { max: 20, window_seconds: 60 }
   - id: draft
+    level: mailbox
     label: 'Draft'
     description: 'Write drafts and reply drafts. Nothing leaves.'
     narrative: >-
@@ -486,6 +521,7 @@ macro_actions:
         quota: 100
         rate_limit: { max: 10, window_seconds: 60 }
   - id: send
+    level: mailbox
     label: 'Send'
     description: 'Send a message or a draft. Nothing can call it back.'
     narrative: >-
@@ -506,6 +542,7 @@ macro_actions:
         quota: 10
         rate_limit: { max: 2, window_seconds: 60 }
   - id: tidy
+    level: mailbox
     label: 'Tidy'
     description: 'Move, mark, flag and categorise messages; create folders.'
     narrative: >-
@@ -520,6 +557,7 @@ macro_actions:
         quota: 20
         rate_limit: { max: 5, window_seconds: 60 }
   - id: schedule
+    level: calendar
     label: 'Schedule'
     description: 'Create, change, delete and answer events.'
     narrative: >-
@@ -539,6 +577,7 @@ macro_actions:
         quota: 100
         rate_limit: { max: 10, window_seconds: 60 }
   - id: invite
+    level: calendar
     label: 'Invite'
     description: 'Invite people and let Exchange mail the attendees.'
     narrative: >-

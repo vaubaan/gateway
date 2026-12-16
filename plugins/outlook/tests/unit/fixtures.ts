@@ -15,6 +15,7 @@ import {
   DRAFT,
   EVENT,
   EXAMPLE_MAILBOX,
+  EXAMPLE_MISSION,
   FOLDER,
   MAILBOX,
   MESSAGE,
@@ -26,12 +27,14 @@ import { outlookPlugin } from '../../src/index.ts';
 export { ACCOUNT, ATTACHMENT, CALENDAR, DRAFT, EVENT, FOLDER, MAILBOX, MESSAGE };
 
 export const mailbox: Resource = EXAMPLE_MAILBOX;
+/** The mailbox and the two calendars of the account, each its own resource. */
+export const mission: readonly Resource[] = EXAMPLE_MISSION;
 
 export const TOKEN = 'eyJ0eXAiOiJKV1QiLCJub25jZSI6.brokered-access-token';
 
 export function context(
   fetch: MockFetch | typeof globalThis.fetch,
-  resources: readonly Resource[] = [mailbox],
+  resources: readonly Resource[] = mission,
   scopes: readonly string[] = [],
 ): ExecuteContext {
   return {

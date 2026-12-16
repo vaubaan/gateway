@@ -8,7 +8,7 @@
 #        docs/decisions/unified-gates-drop-confirm.md (no default_gate),
 #        docs/decisions/plugin-contract-and-credential-spec.md (loader).
 #
-# 18 entries : 15 live named risks, the fallback, and 2 deprecated ids.
+# 25 entries : 22 live named risks, the fallback, and 2 deprecated ids.
 # Slices are rooted at the mission resources — `domain[<name>]` for everything
 # that sends, `segment[<id>]` for broadcasts and membership. Two risks named
 # after Resend's retired "audiences" are deprecated and replaced :
@@ -44,9 +44,20 @@
 # (labels, migration 0048) ; `send-email-external-unbounded`
 # loses `acceptable_in_envs` (staging, dev) and is one risk, irreversible, which
 # Careful leaves out. No pattern or macro-action changed.
+# catalog_version 10 (2026-12-16) : SDK 5.0, the resource tree from root (ADR
+# a-plugin-declares-its-resource-tree-from-root). The six risks reached at root and at a
+# grant level are split, each new id carrying the old one's rights : the listings emit root
+# leaves (`domains.R`, `segments.R`, `broadcasts.R`) read by `list-domains`,
+# `list-segments`, `list-broadcasts` ; `read-contacts` takes the contact reads off
+# `read-segments`, `domain-create` and `segment-create` the creations off `domain-write` and
+# `segment-write`, `segment-member-write` the memberships off `contact-write`. Root, the
+# Resend account, holds "Check the account", "Manage contacts" and "Add domains and
+# segments" ; "Send", "Check the domain" (`read-domains`) and "Domains" sit at the domain,
+# "Check segments" and "Campaign" at the segment ; the fallback at all three. `get_email` declines an
+# email not sent from a domain of the mission.
 service: resend
-catalog_version: 9
-catalog_date: 2026-12-08
+catalog_version: 10
+catalog_date: 2026-12-16
 
 risks:
   # ─── READS ─────────────────────────────────────────────────────────────
@@ -56,6 +67,8 @@ risks:
     reason: >-
       Retrieve the status, subject, from/to and tags of a sent email.
       Metadata-level : GET /emails/:id returns no body content. Low risk.
+      An email whose from address is on no domain of the mission is declined
+      unread.
     matches: 'resend.email[**].R'
     vector:
       reversibility: reversible
@@ -66,14 +79,69 @@ risks:
   - id: resend.read-domains
     label: 'Read sending domains and DNS verification status'
     reason: >-
-      List or retrieve the mission's sending domains with their DKIM / SPF /
-      DMARC records and the recipient-zone configuration (describe_zones).
-      Reveals the sending posture ; no secret (DNS records are public).
+      Retrieve a sending domain of the mission with its DKIM / SPF / DMARC
+      records. Reveals the sending posture ; no secret (DNS records are
+      public).
     matches: 'resend.domain[**].R'
     vector:
       reversibility: reversible
       blast: single
       data: metadata
+      cost: free
+      visibility: internal
+  - id: resend.list-domains
+    label: 'List the sending domains of the mission'
+    reason: >-
+      Names and status of the mission's sending domains, and the recipient
+      zones of each (describe_zones). The list is filtered to the mission ;
+      no DNS record is read.
+    matches: 'resend.domains.R'
+    carries_rights_of: resend.read-domains
+    vector:
+      reversibility: reversible
+      blast: single
+      data: metadata
+      cost: free
+      visibility: internal
+  - id: resend.list-segments
+    label: 'List the segments of the mission'
+    reason: >-
+      Names of the mission's segments, filtered to the mission. No contact is
+      read.
+    matches: 'resend.segments.R'
+    carries_rights_of: resend.read-segments
+    vector:
+      reversibility: reversible
+      blast: single
+      data: metadata
+      cost: free
+      visibility: internal
+  - id: resend.list-broadcasts
+    label: 'List the broadcasts of the mission'
+    reason: >-
+      Name, subject and status of the broadcasts of the mission's segments,
+      filtered to them. No contact-level PII.
+    matches: 'resend.broadcasts.R'
+    carries_rights_of: resend.read-broadcasts
+    vector:
+      reversibility: reversible
+      blast: single
+      data: metadata
+      cost: free
+      visibility: internal
+  - id: resend.read-contacts
+    label: 'Read the contacts of the account (PII)'
+    reason: >-
+      Read one contact, or list the account's whole contact base (a list with
+      no segment). Contacts are account-wide at Resend, outside any segment ;
+      they carry PII (email, first_name, last_name, custom properties) —
+      GDPR-relevant, every read by an agent is a minimisation question.
+    matches: 'resend.contact[*].R'
+    carries_rights_of: resend.read-segments
+    vector:
+      reversibility: reversible
+      blast: account
+      data: pii
       cost: free
       visibility: internal
   - id: resend.read-audiences
@@ -94,17 +162,16 @@ risks:
       cost: free
       visibility: internal
   - id: resend.read-segments
-    label: 'Read segments and contacts (PII)'
+    label: 'Read segments and their members (PII)'
     reason: >-
-      List or retrieve the mission's segments, the account's contacts and the
-      members of a segment. Contacts carry PII (email, first_name, last_name,
-      custom properties) — GDPR-relevant, every read by an agent is a
-      minimisation question. Distinct from read-broadcasts so a campaign
-      status can be checked without unlocking the contact database.
+      Retrieve a segment of the mission and list its members. Members carry
+      PII (email, first_name, last_name, custom properties) — GDPR-relevant,
+      every read by an agent is a minimisation question. Distinct from
+      read-broadcasts so a campaign status can be checked without unlocking
+      the contact database.
     matches:
       - 'resend.segment[*].R'
       - 'resend.segment[*].member[*].R'
-      - 'resend.contact[*].R'
     vector:
       reversibility: reversible
       blast: account
@@ -114,8 +181,8 @@ risks:
   - id: resend.read-broadcasts
     label: 'Read broadcast campaigns'
     reason: >-
-      List or retrieve broadcast metadata (name, subject, status, schedule)
-      of the mission's segments. No contact-level PII, aggregate campaign
+      Retrieve broadcast metadata (name, subject, status, schedule) of a
+      segment of the mission. No contact-level PII, aggregate campaign
       information only.
     matches: 'resend.segment[*].broadcast[*].R'
     vector:
@@ -198,15 +265,25 @@ risks:
       data: metadata
       cost: free
       visibility: internal
-  - id: resend.segment-write
-    label: 'Create or delete a segment'
+  - id: resend.segment-create
+    label: 'Create a segment'
     reason: >-
-      Structural change to the contact database. Creating a segment is low
-      risk ; deleting one drops every membership it held (the contacts
-      survive). Conservative vector for the worst case.
-    matches:
-      - 'resend.segment.W'
-      - 'resend.segment[*].W'
+      A new, empty segment of the account. Low risk ; it lands in the label
+      the owner's rules place it in, possibly none.
+    matches: 'resend.segment.W'
+    carries_rights_of: resend.segment-write
+    vector:
+      reversibility: costly
+      blast: env
+      data: metadata
+      cost: free
+      visibility: internal
+  - id: resend.segment-write
+    label: 'Delete a segment'
+    reason: >-
+      Structural change to the contact database : deleting a segment drops
+      every membership it held (the contacts survive).
+    matches: 'resend.segment[*].W'
     vector:
       reversibility: costly
       blast: env
@@ -214,16 +291,27 @@ risks:
       cost: free
       visibility: internal
   - id: resend.contact-write
-    label: 'Create, update or delete contacts ; add or remove segment members'
+    label: 'Create, update or delete contacts'
     reason: >-
-      Mutate the contact database : add subscribers, edit PII fields,
-      unsubscribe, delete, or move contacts in and out of a segment (which
-      decides who a broadcast reaches). Reversible for creates, not for
-      deletes.
+      Mutate the account's contact database : add subscribers, edit PII
+      fields, unsubscribe, delete. A deleted contact leaves every segment,
+      in the mission or not. Reversible for creates, not for deletes.
     matches:
       - 'resend.contact.W'
       - 'resend.contact[*].W'
-      - 'resend.segment[*].member[*].W'
+    vector:
+      reversibility: costly
+      blast: env
+      data: pii
+      cost: free
+      visibility: internal
+  - id: resend.segment-member-write
+    label: 'Add or remove the members of a segment'
+    reason: >-
+      Move contacts in and out of a segment of the mission, which decides who
+      its broadcasts reach.
+    matches: 'resend.segment[*].member[*].W'
+    carries_rights_of: resend.contact-write
     vector:
       reversibility: costly
       blast: env
@@ -281,16 +369,27 @@ risks:
       visibility: internal
   # ─── WRITES — DOMAINS ──────────────────────────────────────────────────
 
-  - id: resend.domain-write
-    label: 'Add, update or remove a sending domain'
+  - id: resend.domain-create
+    label: 'Add a sending domain'
     reason: >-
-      Posture shift : adding a domain widens what the account can send from
-      ; removing one breaks delivery for every sender on it ; tracking and
-      TLS settings change what recipients see. DNS must be configured
-      outside Resend. Suggested : ask first.
-    matches:
-      - 'resend.domain.W'
-      - 'resend.domain[*].W'
+      Posture shift : a new domain widens what the account can send from once
+      its DNS is configured outside Resend. It lands in the label the owner's
+      rules place it in, possibly none. Suggested : ask first.
+    matches: 'resend.domain.W'
+    carries_rights_of: resend.domain-write
+    vector:
+      reversibility: costly
+      blast: account
+      data: metadata
+      cost: free
+      visibility: public
+  - id: resend.domain-write
+    label: 'Update or remove a sending domain'
+    reason: >-
+      Posture shift : removing a domain breaks delivery for every sender on
+      it ; tracking and TLS settings change what recipients see. Suggested :
+      ask first.
+    matches: 'resend.domain[*].W'
     vector:
       reversibility: costly
       blast: account
@@ -321,6 +420,7 @@ risks:
       macro-action.
     matches: 'resend.[**].W'
     fallback: true
+    levels: [root, domain, segment]
     vector:
       reversibility: costly
       blast: env
@@ -332,32 +432,63 @@ risks:
 # belongs to exactly one, with its base budget (the trust level multiplies it ×1,
 # ×3, ×10). The gateway adds "Anything else", holding the fallback.
 macro_actions:
-  - id: check
-    label: 'Check'
-    description: 'Email statuses, domains, broadcasts and segments.'
+  - id: look-around
+    level: root
+    label: 'Check the account'
+    description: 'Sent emails, and the lists of domains, segments and broadcasts.'
     narrative: >-
-      Checking what was sent and how sending is set up: the status of an email, the mission's
-      domains and their DNS records, broadcasts and segments. Nothing is sent or changed.
-      Reading segments is a permission of its own because it opens the contact list, names and
-      addresses included.
+      Checking the account as a whole: the status of a sent email, and which domains, segments
+      and broadcasts the mission holds. Nothing is sent or changed, and no contact is read. An
+      email sent from a domain outside the mission is declined unread.
     entries:
       - risk_id: resend.read-email-status
         quota: 2000
         rate_limit: { max: 120, window_seconds: 60 }
-      - risk_id: resend.read-domains
+      - risk_id: resend.list-domains
         quota: 1000
         rate_limit: { max: 60, window_seconds: 60 }
-      - risk_id: resend.read-broadcasts
+      - risk_id: resend.list-segments
         quota: 1000
         rate_limit: { max: 60, window_seconds: 60 }
-      - risk_id: resend.read-segments
+      - risk_id: resend.list-broadcasts
+        quota: 1000
+        rate_limit: { max: 60, window_seconds: 60 }
+  - id: contacts
+    level: root
+    label: 'Manage contacts'
+    description: "Read, create, update and delete the account's contacts."
+    narrative: >-
+      The account's contact base, which Resend keeps outside any segment: reading one contact
+      or the whole base, adding subscribers, editing or deleting them. Contacts are personal
+      data, and a deleted contact leaves every segment, in the mission or not.
+    entries:
+      - risk_id: resend.read-contacts
         quota: 5000
         rate_limit: { max: 120, window_seconds: 60 }
+      - risk_id: resend.contact-write
+        quota: 5000
+        rate_limit: { max: 120, window_seconds: 60 }
+  - id: add
+    level: root
+    label: 'Add domains and segments'
+    description: 'New sending domains and segments.'
+    narrative: >-
+      Adding a sending domain or a segment to the account. Each lands in the label the owner's
+      rules place it in, possibly none, until the owner sorts it. A new domain widens what the
+      account can send from once its DNS is set.
+    entries:
+      - risk_id: resend.domain-create
+        quota: 20
+        rate_limit: { max: 5, window_seconds: 60 }
+      - risk_id: resend.segment-create
+        quota: 20
+        rate_limit: { max: 5, window_seconds: 60 }
   - id: send
+    level: domain
     label: 'Send'
     description: 'Transactional emails, one by one or in batches.'
     narrative: >-
-      Sending transactional emails from a domain of the mission, cut by who receives them: the
+      Sending transactional emails from the domain, cut by who receives them: the
       organisation's own domains, the addresses its owner approved, or anyone. A sent email
       cannot be recalled, and an arbitrary recipient is where data leaves, so that zone is kept
       apart. Sending a batch of up to a hundred is its own permission, on top of the zone.
@@ -374,16 +505,59 @@ macro_actions:
       - risk_id: resend.send-batch
         quota: 50
         rate_limit: { max: 5, window_seconds: 60 }
-  - id: campaign
-    label: 'Campaign'
-    description: 'Contacts, segments and broadcasts.'
+  - id: check-domains
+    level: domain
+    label: 'Check the domain'
+    description: 'The sending domain and its DNS records.'
     narrative: >-
-      Building and sending campaigns: contacts, the segments they belong to and the broadcasts
-      sent to them. Contacts are personal data, and a segment decides who a broadcast reaches.
-      Drafting a broadcast changes nothing anyone sees, while sending it mails the whole segment
-      at once, so the two are kept apart.
+      Reading the domain the account sends from, with its DKIM, SPF and DMARC records. Nothing
+      is sent or changed, and DNS records are public.
     entries:
-      - risk_id: resend.contact-write
+      - risk_id: resend.read-domains
+        quota: 1000
+        rate_limit: { max: 60, window_seconds: 60 }
+  - id: domains
+    level: domain
+    label: 'Domains'
+    description: 'Verify, change and remove the sending domain.'
+    narrative: >-
+      Looking after the domain the account sends from: asking Resend to check its DNS records,
+      changing its settings or removing it. A check has no effect beyond the attempt. A change
+      shifts what recipients see, and removing the domain stops delivery for every sender on
+      it.
+    entries:
+      - risk_id: resend.domain-verify
+        quota: 200
+        rate_limit: { max: 10, window_seconds: 60 }
+      - risk_id: resend.domain-write
+        quota: 20
+        rate_limit: { max: 5, window_seconds: 60 }
+  - id: check
+    level: segment
+    label: 'Check segments'
+    description: 'The segment, its members and its broadcasts.'
+    narrative: >-
+      Reading the segment: its members and the broadcasts sent to it. Nothing is sent or
+      changed. Reading members is a permission of its own because it opens the contact list,
+      names and addresses included.
+    entries:
+      - risk_id: resend.read-broadcasts
+        quota: 1000
+        rate_limit: { max: 60, window_seconds: 60 }
+      - risk_id: resend.read-segments
+        quota: 5000
+        rate_limit: { max: 120, window_seconds: 60 }
+  - id: campaign
+    level: segment
+    label: 'Campaign'
+    description: 'Members, broadcasts, and deleting the segment.'
+    narrative: >-
+      Running campaigns on the segment: who belongs to it, the broadcasts sent to it, and
+      deleting it. A segment decides who a broadcast reaches. Drafting a broadcast changes
+      nothing anyone sees, while sending it mails the whole segment at once, so the two are
+      kept apart.
+    entries:
+      - risk_id: resend.segment-member-write
         quota: 5000
         rate_limit: { max: 120, window_seconds: 60 }
       - risk_id: resend.segment-write
@@ -398,18 +572,3 @@ macro_actions:
       - risk_id: resend.broadcast-delete
         quota: 50
         rate_limit: { max: 10, window_seconds: 60 }
-  - id: domains
-    label: 'Domains'
-    description: 'Verify and change sending domains.'
-    narrative: >-
-      Setting up the domains the account sends from: asking Resend to check their DNS records,
-      and adding, changing or removing a domain. A check has no effect beyond the attempt. A
-      change of domain shifts what the account can send and what recipients see, and removing
-      one stops delivery for every sender on it.
-    entries:
-      - risk_id: resend.domain-verify
-        quota: 200
-        rate_limit: { max: 10, window_seconds: 60 }
-      - risk_id: resend.domain-write
-        quota: 20
-        rate_limit: { max: 5, window_seconds: 60 }

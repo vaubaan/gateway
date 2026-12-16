@@ -56,7 +56,8 @@ export function workingBranchesOf(catalog: RiskCatalog): readonly string[] {
 export const githubGitRemoteOf = (catalog: RiskCatalog): GitRemoteCapability => ({
   fetchTool: GIT_FETCH_TOOL,
   pushTool: GIT_PUSH_TOOL,
-  pushRisk: 'github.git-push',
+  // A branch push needs `git-push` on the branch's label; a tag push `git-push-tag` at root.
+  pushRisk: ['github.git-push', 'github.git-push-tag'],
   repositoryOf,
   upstream,
   inspectPack,
@@ -64,8 +65,8 @@ export const githubGitRemoteOf = (catalog: RiskCatalog): GitRemoteCapability => 
   compareUrl,
   insteadOf: `${GITHUB_WEB_BASE}/`,
   abilities: [
-    { risk_id: 'github.read-code', words: 'clone and fetch' },
-    { risk_id: 'github.git-push', words: 'push' },
+    { risk_id: 'github.read-repository', words: 'clone and fetch' },
+    { risk_id: 'github.git-push', words: 'push branches' },
     {
       risk_id: WORKING_BRANCH_RISK,
       words: `push to working branches (${workingBranchesOf(catalog).join(', ')})`,
@@ -76,6 +77,8 @@ export const githubGitRemoteOf = (catalog: RiskCatalog): GitRemoteCapability => 
     },
     { risk_id: 'github.force-push', words: 'force-push (rewrite a branch)' },
     { risk_id: 'github.branch-delete', words: 'delete branches' },
+    { risk_id: 'github.git-push-tag', words: 'push tags' },
+    { risk_id: 'github.force-push-tag', words: 'move a tag (force-push)' },
     { risk_id: 'github.tag-write', words: 'push and delete tags' },
     {
       risk_id: 'github.workflow-write-via-file',

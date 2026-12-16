@@ -3,7 +3,7 @@ title: Gmail plugin
 tracks:
   - plugins/gmail/src/
   - plugins/gmail/package.json
-last_reviewed: 2026-12-08
+last_reviewed: 2026-12-16
 ---
 
 # Gmail plugin — handbook
@@ -28,6 +28,13 @@ common to every plugin: [services README](README.md).
 
 ## Invariants
 
+- **Nothing reaches the root** (SDK 5.0, root word "google account"): every macro-action and the
+  fallback sit at `mailbox`. Slices name no `mailbox[ref]`, so they reach the mailbox through
+  `singleResource` (kept until SDK 6.0); the root card still shows the "nothing reaches" line.
+- **A stale mailbox is refused at the classifier** (`staleMailboxDenial`): when the account's
+  public field `email` no longer is the mailbox's address, the call is denied, never left to fall
+  to root once the account holds no single live mailbox. `execute` checks the same against the
+  credential.
 - **A refused call opens no IMAP and no SMTP connection**: execute re-reads every argument with
   classify's functions before the session.
 - **A draft or a send is priced per label of its recipients**, Bcc included: one

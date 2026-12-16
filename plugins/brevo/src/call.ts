@@ -337,14 +337,16 @@ function readTool(
   resources: readonly Resource[],
 ): BrevoCall {
   switch (tool) {
+    // The listings answer the mission's items only: one root leaf each (SDK 5.0), never a
+    // read of each item, which a pattern could not tell from a named one.
     case TOOL.listDomains:
       return {
-        slices: [slice('R', [name('domain'), ANY_IDENT])],
+        slices: [slice('R', [name('domains')])],
         action: { kind: 'list-domains' },
       };
     case TOOL.describeZones:
       return {
-        slices: [slice('R', [name('domain'), ANY_IDENT])],
+        slices: [slice('R', [name('domains')])],
         action: { kind: 'describe-zones' },
       };
 
@@ -460,7 +462,7 @@ function readTool(
     }
 
     case TOOL.listLists:
-      return { slices: [slice('R', [name('list'), ANY_IDENT])], action: { kind: 'list-lists' } };
+      return { slices: [slice('R', [name('lists')])], action: { kind: 'list-lists' } };
 
     case TOOL.getListContacts: {
       const list = listOf(args.list_id, resources);
@@ -531,7 +533,7 @@ function readTool(
       if (status !== undefined && !/^[A-Za-z]{1,16}$/.test(status))
         refuse('status: expected a single word');
       return {
-        slices: [slice('R', [name('list'), ANY_IDENT, name('campaign'), ANY_IDENT])],
+        slices: [slice('R', [name('campaigns')])],
         action: {
           kind: 'list-campaigns',
           request: {
@@ -596,7 +598,7 @@ function readTool(
 
     case TOOL.listTemplates:
       return {
-        slices: [slice('R', [name('domain'), ANY_IDENT, name('template'), ANY_IDENT])],
+        slices: [slice('R', [name('templates')])],
         action: {
           kind: 'list-templates',
           request: {

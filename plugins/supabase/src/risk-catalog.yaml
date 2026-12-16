@@ -36,7 +36,7 @@
 # Removing or renaming a risk : forbidden — mark it `deprecated: true` and
 # point `replaced_by` at its successor.
 #
-# Risk count : 28 named risks + 1 fallback.
+# Risk count : 29 named risks + 1 fallback.
 
 # catalog_version 6 (2026-10-30) : macro-actions, each entry with its base
 # budget (ADR macro-actions-and-trust-levels-prefill-the-policy). No risk,
@@ -60,9 +60,15 @@
 # prod and preview alike, and is one account-wide risk with the vector it had.
 # The risks once refused on prod say so in their reason. No pattern or
 # macro-action changed.
+# catalog_version 13 (2026-12-16) : SDK 5.0, the resource tree from root (ADR
+# a-plugin-declares-its-resource-tree-from-root). `supabase.list-projects`, the one root
+# risk (`list_projects` reads the gateway's records, slice `projects-list.R`), in the new
+# root macro-action `list-projects`, carrying the rights of `read-data` ; `read-data`
+# narrowed to `supabase.project[**].**.R`. Every other macro-action and the fallback at the
+# project.
 service: supabase
-catalog_version: 12
-catalog_date: 2026-12-08
+catalog_version: 13
+catalog_date: 2026-12-16
 
 risks:
   # ───────────────────────────────────────────────────────────────────────
@@ -79,11 +85,25 @@ risks:
       `auth.read-users`, `storage.signed-url-read`, `functions.read`)
       co-fire to harden the policy. Alone, it lets `execute_sql` run only a
       plain query that names no schema Supabase manages.
-    matches: supabase.**.R
+    matches: supabase.project[**].**.R
     vector:
       reversibility: reversible
       blast: single
       data: data
+      cost: free
+      visibility: internal
+  - id: supabase.list-projects
+    label: List the mission's projects
+    reason: >-
+      `list_projects` answers the projects of this account the mission holds, with their
+      names, regions and preview branches, from the gateway's own records : no request
+      reaches Supabase, and no project outside the mission is named.
+    matches: supabase.projects-list.R
+    carries_rights_of: supabase.read-data
+    vector:
+      reversibility: reversible
+      blast: single
+      data: metadata
       cost: free
       visibility: internal
   - id: supabase.read-managed-schemas
@@ -488,6 +508,7 @@ risks:
       for an environment allows every uncategorized write of the service there ; its limits and “ask me first” bound it. A tool needing only this permission is a catalog bug.
     matches: supabase.**.W
     fallback: true
+    levels: [project]
     vector:
       reversibility: costly
       blast: env
@@ -500,7 +521,21 @@ risks:
 # belongs to exactly one, with its base budget (the trust level multiplies it ×1,
 # ×3, ×10). The gateway adds "Anything else", holding the fallback.
 macro_actions:
+  - id: list-projects
+    level: root
+    label: 'List projects'
+    description: 'See which projects of the account this mission holds.'
+    narrative: >-
+      Finding out which projects the agent may work on, and their names, before it reads or
+      changes one. The answer comes from the gateway's own records: nothing is asked of
+      Supabase, and a project outside the mission is never named.
+    entries:
+      - risk_id: supabase.list-projects
+        quota: 500
+        rate_limit: { max: 30, window_seconds: 60 }
+
   - id: query
+    level: project
     label: 'Query'
     description: 'Data, storage objects, functions, users and managed schemas.'
     narrative: >-
@@ -529,6 +564,7 @@ macro_actions:
         quota: 50
         rate_limit: { max: 10, window_seconds: 60 }
   - id: change-data
+    level: project
     label: 'Change data'
     description: 'Rows, storage objects, users and sign-in links.'
     narrative: >-
@@ -560,6 +596,7 @@ macro_actions:
         quota: 100
         rate_limit: { max: 10, window_seconds: 60 }
   - id: change-schema
+    level: project
     label: 'Change the schema'
     description: 'Migrations, row-level security, extensions and buckets.'
     narrative: >-
@@ -581,6 +618,7 @@ macro_actions:
         quota: 50
         rate_limit: { max: 10, window_seconds: 60 }
   - id: ship-functions
+    level: project
     label: 'Ship functions'
     description: 'Code, deployment and secrets of Edge Functions.'
     narrative: >-
@@ -599,6 +637,7 @@ macro_actions:
         quota: 50
         rate_limit: { max: 10, window_seconds: 60 }
   - id: administer
+    level: project
     label: 'Administer'
     description: 'Database roles, storage and auth configuration, SSO, preview branches.'
     narrative: >-

@@ -3,7 +3,7 @@ title: OneDrive plugin
 tracks:
   - plugins/onedrive/src/
   - plugins/onedrive/package.json
-last_reviewed: 2026-12-04
+last_reviewed: 2026-12-16
 ---
 
 # OneDrive plugin — handbook
@@ -27,11 +27,18 @@ plugin: [services README](README.md).
 
 ## Invariants
 
+- **Nothing reaches the root** (SDK 5.0, root word "microsoft account"): both macro-actions and
+  the fallback sit at `drive`. **The drive is never `[*]`**: a slice `drive[*]` would name no
+  drive and land on root, so classify refuses a ref the slice grammar cannot carry
+  (`driveRefOutsideGrammar`), and discovery refuses an address that would make one
+  (`ADDRESS_OUTSIDE_GRAMMAR`: a `+`, `'` or `%` before the `@`). A folder ref always fits (the
+  `!` written `.`).
 - Same model as Google Drive: listing and searching (`file-list`) apart from reading a file's text
   (`file-read`); writes only create (`folder-create`, `file-upload`, the latter `costly`, so it asks
   first at Careful and Trusting); sharing, deleting and permissions are `excludedTools`.
 - Identifiers: an item id is `[A-Za-z0-9!_-]{1,256}` (`root` included); personal ids hold a `!`,
-  which the slice grammar cannot carry: such an id is classified `[*]`. A file name is checked
+  which the slice grammar cannot carry: such a file or folder id is classified `[*]` (below the
+  drive, which still names the item). A file name is checked
   against OneDrive's forbidden characters plus `%` and `#`, then becomes a path segment of the
   upload (`…/items/{parent}:/{name}:/content`). The plugin builds each request field by field.
 - **A file's text is read from its pre-authenticated download address**, never with the access

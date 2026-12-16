@@ -2,7 +2,7 @@
 title: Context7 plugin
 tracks:
   - plugins/context7/src/
-last_reviewed: 2026-10-27
+last_reviewed: 2026-12-16
 ---
 
 # Context7 plugin — handbook
@@ -34,6 +34,11 @@ plugin: [services README](README.md).
   `pathIdentifiers: { none }`; `libraryId` still has a grammar because it lands in a slice.
 - The gateway does not check that a library exists or that the key may read it: teamspace policies
   decide, Context7 answers 404/403.
+- **Nothing reaches the root** (SDK 5.0, ADR
+  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):
+  the root word is "teamspace". The docs lookup stays at the index, not at root, though the
+  index is the account's only resource: it carries the teamspace's private sources (P715). The
+  group and the fallback sit at `index`; the root card shows "nothing reaches the teamspace".
 
 ## Traps
 

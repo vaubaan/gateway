@@ -103,7 +103,7 @@ const RECORD_DELETE = 'cloudflare-dns.record-delete';
 
 /** Minimal arguments (zone and record id only) : record writes are under-specified, hence critical. */
 const EXPECTED_MINIMAL: Readonly<Record<string, readonly string[]>> = {
-  cloudflare_dns__list_zones: [READ_META],
+  cloudflare_dns__list_zones: ['cloudflare-dns.read-zone-list'],
   cloudflare_dns__get_zone: [READ_META],
   cloudflare_dns__list_records: [READ_META, 'cloudflare-dns.read-records'],
   cloudflare_dns__get_record: [READ_META, 'cloudflare-dns.read-records'],

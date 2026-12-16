@@ -34,9 +34,12 @@
 # filed as irreversible (the question cannot be recalled), which put a
 # documentation read in the row "Cannot be repaired" ; it is now the vector of
 # a read (reversible, single, data, free, internal).
+# catalog_version 6 (2026-12-16) : SDK 5.0, the macro-action and the fallback at the library
+# index (ADR a-plugin-declares-its-resource-tree-from-root): the index carries the
+# teamspace's private sources, so the docs lookup stays on it; nothing reaches the teamspace.
 service: context7
-catalog_version: 5
-catalog_date: 2026-11-13
+catalog_version: 6
+catalog_date: 2026-12-16
 
 risks:
   - id: context7.query-docs
@@ -59,6 +62,7 @@ risks:
     reason: 'Catch-all for writes without a dedicated entry. No Context7 tool of this plugin writes.'
     matches: 'context7.**.W'
     fallback: true
+    levels: [index]
     vector: { reversibility: costly, blast: account, data: data, cost: moderate, visibility: team }
 
 # Macro-actions (ADR macro-actions-and-trust-levels-prefill-the-policy) : what a
@@ -67,6 +71,7 @@ risks:
 # ×3, ×10). The gateway adds "Anything else", holding the fallback.
 macro_actions:
   - id: ask
+    level: index
     label: 'Ask the docs'
     description: 'Ask Context7 about library documentation.'
     narrative: >-

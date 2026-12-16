@@ -21,6 +21,7 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertSlicesOnDataModel,
   mockFetch,
   policyFromMacroActions,
@@ -114,6 +115,10 @@ describe('resend plugin — structural kit', () => {
     expect(report.fallbackHits).toEqual([]);
     // Only the two retired catalog ids (account-rooted patterns) are never touched.
     expect(report.risksUntouched).toEqual(['resend.read-audiences', 'resend.audience-write']);
+  });
+
+  test('every permission its examples touch sits at its group’s level: root, the domain or the segment', () => {
+    assertLevelsMatchExamples(resendPlugin);
   });
 
   // `catalogPathIssues` skips deprecated entries, and so does the check of the
@@ -773,6 +778,43 @@ describe('executeResend with mockFetch', () => {
     ).toEqual({});
   });
 
+  test('get_email declines an email not sent from a sending domain of the mission (P715 §2.3)', async () => {
+    const fetch = mockFetch([
+      {
+        method: 'GET',
+        url: `${RESEND_API_BASE}/emails/em_1`,
+        body: { id: 'em_1', from: 'Bot <bot@Notifications.acme.com>', subject: 'Hi' },
+      },
+      {
+        method: 'GET',
+        url: `${RESEND_API_BASE}/emails/em_2`,
+        body: { id: 'em_2', from: 'ceo@other-brand.com', subject: 'Board pack' },
+      },
+      { method: 'GET', url: `${RESEND_API_BASE}/emails/em_3`, body: { id: 'em_3' } },
+    ]);
+    const ctx = ctxOf(fetch);
+    expect(jsonOf(await resendPlugin.execute(ctx, 'resend__get_email', { id: 'em_1' }))).toEqual({
+      id: 'em_1',
+      from: 'Bot <bot@Notifications.acme.com>',
+      subject: 'Hi',
+    });
+    for (const id of ['em_2', 'em_3']) {
+      const refusal = await refusalText(resendPlugin.execute(ctx, 'resend__get_email', { id }));
+      expect(refusal).toBe(
+        `resend: email '${id}' was not sent from a sending domain of this mission`,
+      );
+      expect(refusal).not.toMatch(/Board pack|other-brand/);
+    }
+    // A mission holding no domain (root alone) reads no email.
+    const segmentsOnly = ctxOf(
+      fetch,
+      mission.filter((r) => r.metadata?.kind === 'segment'),
+    );
+    expect(
+      await refusalText(resendPlugin.execute(segmentsOnly, 'resend__get_email', { id: 'em_1' })),
+    ).toMatch(/not sent from a sending domain of this mission/);
+  });
+
   test('send_broadcast re-reads the broadcast and refuses one of another segment', async () => {
     const fetch = mockFetch([
       {
@@ -1085,7 +1127,16 @@ describe('credential spec and macro-actions', () => {
 
   test('macro-actions : at Trusting, bulk sends, segment writes and domain mutations ask first', () => {
     const actions = resendPlugin.catalog.macro_actions ?? [];
-    expect(actions.map((a) => a.id)).toEqual(['check', 'send', 'campaign', 'domains']);
+    expect(actions.map((a) => [a.id, a.level])).toEqual([
+      ['look-around', 'root'],
+      ['contacts', 'root'],
+      ['add', 'root'],
+      ['send', 'domain'],
+      ['check-domains', 'domain'],
+      ['domains', 'domain'],
+      ['check', 'segment'],
+      ['campaign', 'segment'],
+    ]);
     const trustLevels = Object.fromEntries(actions.map((a) => [a.id, 'trusting' as const]));
     const approvals = policyFromMacroActions(resendPlugin, trustLevels)
       .filter((e) => e.gate === 'approval')
@@ -1096,6 +1147,7 @@ describe('credential spec and macro-actions', () => {
         'resend.broadcast-send',
         'resend.segment-write',
         'resend.domain-write',
+        'resend.domain-create',
       ]),
     );
     // Bulk sends are irreversible : they ask first even at Autonomous.

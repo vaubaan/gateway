@@ -3,7 +3,7 @@ title: Supabase plugin
 tracks:
   - plugins/supabase/src/
   - plugins/supabase/README.md
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-16
 ---
 
 # Supabase plugin — handbook
@@ -35,10 +35,16 @@ plain risks now: keep production apart with a rule, or hold its label at Careful
 - `list_projects` (6.3.0) answers the mission's projects of the account from the resources the
   gateway passes (`missionProjects`): ref, name, region, URL, and a preview branch's `branch_of` and
   `git_branch` (6.8.0 drops `environment`, the old environment model's word); no request reaches
-  Supabase, and a project outside the mission is never named. It is priced as reading the settings
-  of every project it names (`project[ref].project-settings.R`, as `get_project`) and refused when
+  Supabase, and a project outside the mission is never named. Since 7.0.0 it emits one root leaf,
+  `projects-list.R` (naming no project), priced by `supabase.list-projects`, and is refused when
   the mission holds none. Every project refusal (ambiguous, not a mission resource, shared name)
   also names them as `name (ref)`, ten at most, and points to `list_projects`.
+- **The tree** (SDK 5.0, ADR
+  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):
+  the root word is "account". Only `list_projects` reaches it: the root group `list-projects`
+  holds `supabase.list-projects`, which carries the rights of `read-data` (it was the risk
+  `list_projects` touched). `read-data` is narrowed to `supabase.project[**].**.R`, so the root
+  card never offers "Read data and schema". Every other group and the fallback sit at `project`.
 - Every argument landing in a path, query, host, header or plugin-written SQL is read by
   `readIdentifiers` / `tableSchemas`, refused when out of grammar, never escaped:
   `encodeURIComponent` leaves `..`, so `delete_function` with `..` would hit the project endpoint

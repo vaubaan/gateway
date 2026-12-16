@@ -7,12 +7,17 @@
  * `project:environment` (`environments.ts`), and an owner's rules put production in a label of
  * its own. The environment's name at Railway is the `environment` rule field. Railway has no
  * service label: no risk is qualified.
+ *
+ * Root is the workspace itself (SDK 5.0, ADR a-plugin-declares-its-resource-tree-from-root): who
+ * is signed in, the project list, project creation and the agent's session reach it; every
+ * project call names its environment.
  */
 import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 
 import { ENVIRONMENT_FIELD } from './environments.ts';
 
 export const railwayPaths: PathsDeclaration = {
+  root: { word: { one: 'workspace', other: 'workspaces' } },
   levels: [
     { entity: 'project', word: { one: 'project', other: 'projects' } },
     {

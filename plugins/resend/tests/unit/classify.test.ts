@@ -84,8 +84,8 @@ describe('classifyResend — reads (email status)', () => {
 });
 
 describe('classifyResend — reads (domains)', () => {
-  test('list_domains -> domain[*].R', () => {
-    expect(classify('resend__list_domains')).toEqual(['resend.domain[*].R']);
+  test('list_domains -> the root leaf domains.R', () => {
+    expect(classify('resend__list_domains')).toEqual(['resend.domains.R']);
   });
 
   test('get_domain(domain) -> domain[D].R + domain[D].dns-record[*].R', () => {
@@ -96,8 +96,8 @@ describe('classifyResend — reads (domains)', () => {
 });
 
 describe('classifyResend — reads (segments + contacts)', () => {
-  test('list_segments -> segment[*].R', () => {
-    expect(classify('resend__list_segments')).toEqual(['resend.segment[*].R']);
+  test('list_segments -> the root leaf segments.R', () => {
+    expect(classify('resend__list_segments')).toEqual(['resend.segments.R']);
   });
 
   test('list_contacts(segment_id=seg_x) -> segment[seg_x].member[*].R', () => {
@@ -114,8 +114,8 @@ describe('classifyResend — reads (segments + contacts)', () => {
 });
 
 describe('classifyResend — reads (broadcasts)', () => {
-  test('list_broadcasts -> segment[*].broadcast[*].R', () => {
-    expect(classify('resend__list_broadcasts')).toEqual(['resend.segment[*].broadcast[*].R']);
+  test('list_broadcasts -> the root leaf broadcasts.R', () => {
+    expect(classify('resend__list_broadcasts')).toEqual(['resend.broadcasts.R']);
   });
 
   test('get_broadcast(segment_id, id=brd_x) -> segment[seg_x].broadcast[brd_x].R', () => {
@@ -452,8 +452,8 @@ describe('classifyResend — fields that would escape the classification', () =>
 });
 
 describe('classifyResend — describe_zones synthetic tool', () => {
-  test('describe_zones -> domain[*].R (metadata-level, no risk)', () => {
-    expect(classify('resend__describe_zones')).toEqual(['resend.domain[*].R']);
+  test('describe_zones -> the root leaf domains.R (gateway records only)', () => {
+    expect(classify('resend__describe_zones')).toEqual(['resend.domains.R']);
   });
 });
 

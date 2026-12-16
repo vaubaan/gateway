@@ -3,7 +3,7 @@ title: Mux plugin
 tracks:
   - plugins/mux/src/
   - plugins/mux/README.md
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-16
 ---
 
 # Mux plugin — handbook
@@ -38,6 +38,10 @@ are product rules: spec [`mux.md`](../../spec/mux.md).
   `live-delete`.
 - An import URL is `https`, without credentials; Mux fetches it from its own network.
 - Requests are built field by field; undeclared arguments are refused by the shared reader.
+- **Nothing reaches the root** (SDK 5.0, ADR
+  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):
+  the root word is "account", and every call names the environment, so every group and the
+  fallback sit at `environment`. The root card shows only "nothing reaches the account".
 
 ## Traps
 

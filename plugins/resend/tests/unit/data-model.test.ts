@@ -12,13 +12,13 @@ describe('resendDataModel', () => {
     expect(resendDataModel.planes.map((p) => p.slug)).toEqual(['email']);
   });
 
-  test('the roots are the two resource kinds plus the account-level contact and email', () => {
+  test('the roots are the two resource kinds, the account-level contact and email, and the listings', () => {
     expect(
       entities
         .filter((e) => e.parent === null)
         .map((e) => e.name)
         .sort(),
-    ).toEqual(['contact', 'domain', 'email', 'segment']);
+    ).toEqual(['broadcasts', 'contact', 'domain', 'domains', 'email', 'segment', 'segments']);
   });
 
   test('domain and segment are the granted levels — the resources the owner labels', () => {

@@ -42,8 +42,15 @@ export const railwayExamples: ToolSamples = samplesOn([EXAMPLE_STAGING], {
   [TOOL.listProjects]: [{ args: {} }],
   [TOOL.createProject]: [{ args: { name: 'new' } }],
   [TOOL.listServices]: [{ args: { projectId: EXAMPLE_PROJECT_STAGING } }, { args: {} }],
-  [TOOL.listDeployments]: [{ args: { projectId: EXAMPLE_PROJECT_STAGING, limit: 10 } }],
-  [TOOL.getStatus]: [{ args: { ...onStaging } }],
+  [TOOL.listDeployments]: [
+    { args: { ...onStaging, limit: 10 } },
+    // Naming no environment, no label could decide it (SDK 5.0).
+    { args: { projectId: EXAMPLE_PROJECT_STAGING, limit: 10 }, expectDenied: true },
+  ],
+  [TOOL.getStatus]: [
+    { args: { ...onStaging } },
+    { args: { projectId: EXAMPLE_PROJECT_STAGING }, expectDenied: true },
+  ],
   [TOOL.getLogs]: [{ args: { ...onStaging, serviceId: EXAMPLE_SERVICE } }],
   [TOOL.redeploy]: [
     { args: { ...onStaging, serviceId: EXAMPLE_SERVICE } },

@@ -104,7 +104,7 @@ describe('the catalog keeps the ids of catalogs 1 and 2', () => {
     for (const id of ['miro.read-format-guide', 'miro.board-create']) {
       expect(ids, 'catalog 2').toContain(id);
     }
-    expect(miroCatalog.catalog.catalog_version).toBe(8);
+    expect(miroCatalog.catalog.catalog_version).toBe(9);
   });
 });
 
@@ -116,12 +116,21 @@ describe('macro-actions', () => {
       policyFromMacroActions(miroPlugin, trustLevels).map((l) => [l.risk_id, l.gate]),
     );
 
-  test('look, draw, rework, manage ; looking at Careful asks first for content and access', () => {
-    expect(actions.map((a) => a.id)).toEqual(['look', 'draw', 'rework', 'manage']);
-    expect(gates({ look: 'careful' })).toEqual({
+  test('two groups at root, four at the board ; looking at Careful asks first for content and access', () => {
+    expect(actions.map((a) => [a.id, a.level])).toEqual([
+      ['browse-team', 'root'],
+      ['create-boards', 'root'],
+      ['look', 'board'],
+      ['draw', 'board'],
+      ['rework', 'board'],
+      ['manage', 'board'],
+    ]);
+    expect(gates({ 'browse-team': 'careful' })).toEqual({
       'miro.read-boards': 'auto',
-      'miro.read-board-content': 'approval',
       'miro.read-format-guide': 'auto',
+    });
+    expect(gates({ look: 'careful' })).toEqual({
+      'miro.read-board-content': 'approval',
       'miro.read-board-details': 'auto',
       'miro.read-board-access': 'approval',
     });
@@ -156,6 +165,8 @@ describe('macro-actions', () => {
       'miro.board-share',
     ]);
     const all = gates({
+      'browse-team': 'trusting',
+      'create-boards': 'trusting',
       look: 'trusting',
       draw: 'trusting',
       rework: 'trusting',

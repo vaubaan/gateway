@@ -450,7 +450,7 @@ async function createFolder(ctx: ExecuteContext, call: OutlookCall): Promise<unk
 export async function executeMail(ctx: ExecuteContext, call: OutlookCall): Promise<McpToolResult> {
   switch (call.tool) {
     case TOOL.describeZones:
-      return jsonResult({ mailbox: call.mailbox.ref, zones: call.zoning });
+      return jsonResult({ mailbox: call.mailbox?.ref ?? null, zones: call.zoning });
     case TOOL.listFolders: {
       const path =
         call.parent === null

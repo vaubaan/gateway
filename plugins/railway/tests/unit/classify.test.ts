@@ -95,18 +95,29 @@ describe('classifyRailway — account-level reads', () => {
 });
 
 describe('classifyRailway — project-scoped reads', () => {
-  test('list-services names the project of the resource', () => {
-    const slices = ok(
-      classifyRailway('railway__list-services', { projectId: PROJECT }, [stagingResource()]),
-    );
-    expect(slices).toHaveLength(1);
-    expect(slices[0]!.action).toBe('R');
-    // project[<id>] then environment[*] then service[*] — no environmentId named,
-    // so the environment is a wildcard : the call names no environment resource.
-    const text = serializeSlice(slices[0]!);
-    expect(text).toContain(`project[${PROJECT}]`);
-    expect(text).toContain('environment[*]');
-    expect(text).toContain('service');
+  test('list-services fans out to every environment of the project, each named (SDK 5.0)', () => {
+    const OTHER_ENV = '00000000-0000-4000-8000-000000000004';
+    const project: Resource = {
+      ...stagingResource(),
+      metadata: {
+        ...DISCOVERED,
+        environments: [...DISCOVERED.environments, { id: OTHER_ENV, name: 'preview' }],
+      },
+    };
+    const slices = ok(classifyRailway('railway__list-services', { projectId: PROJECT }, [project]));
+    expect(slices.map(serializeSlice)).toEqual([
+      `railway.project[${PROJECT}].environment[${ENV_ID}].service[*].R`,
+      `railway.project[${PROJECT}].environment[${OTHER_ENV}].service[*].R`,
+    ]);
+  });
+
+  test('list-deployments, get-status and get-logs require the environment they read (SDK 5.0)', () => {
+    for (const tool of ['railway__list-deployments', 'railway__get-status', 'railway__get-logs']) {
+      const out = classifyRailway(tool, { projectId: PROJECT }, [stagingResource()]);
+      expect('denied' in out && out.denied, tool).toMatch(
+        /^environmentId: required — name the environment/,
+      );
+    }
   });
 
   test('get-logs : deployment[*].logs.R', () => {

@@ -196,15 +196,13 @@ describe('publishing a draft is a permission of its own, apart from editing it',
   });
 });
 
-describe('these follow the branch rule of create_release: a release cut from a branch the mission does not hold is refused', () => {
+describe('a release is the whole repository’s: the branch it is cut from is declared, never a condition (P714)', () => {
   test.each([
     [TOOL.updateRelease, { body: 'x' }],
     [TOOL.uploadReleaseAsset, { name: 'a.zip', content_base64: 'aGk=' }],
     [TOOL.deleteReleaseAsset, { asset_id: 9 }],
-  ])('%s on a release cut from an unheld branch is refused, naming it', (tool, args) => {
-    expect(deniedOf(tool, { ...args, release_id: 3, target_commitish: 'release-9' })).toContain(
-      "acts on a release cut from 'release-9' of acme/app, a branch this mission does not hold",
-    );
+  ])('%s on a release cut from a branch no label holds classifies, at root', (tool, args) => {
+    expect(slices(tool, { ...args, release_id: 3, target_commitish: 'release-9' })).toHaveLength(1);
   });
 
   test('the branch the release is cut from must be declared', () => {

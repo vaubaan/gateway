@@ -33,9 +33,12 @@
 # (labels, migration 0048) ; the
 # widget writes lose `acceptable_in_envs` (staging, prod) and carry the vector
 # they had on prod. No pattern or macro-action changed.
+# catalog_version 7 (2026-12-16) : SDK 5.0's resource tree ; each macro-action
+# declares its level (`workspace`), the fallback its `levels`. No risk or
+# pattern changed.
 service: template
-catalog_version: 6
-catalog_date: 2026-12-08
+catalog_version: 7
+catalog_date: 2026-12-16
 
 risks:
   - id: template.read-widgets
@@ -84,6 +87,8 @@ risks:
       who includes it allows the writes this catalog has not reviewed.
     matches: 'template.**.W'
     fallback: true
+    # The levels "Anything else" shows on: here a workspace's card only.
+    levels: [workspace]
     vector:
       reversibility: costly
       blast: env
@@ -97,6 +102,8 @@ risks:
 macro_actions:
   - id: read
     label: 'Read'
+    # `root` (the account itself) or one of `paths.grant`; the plugin's examples prove it.
+    level: workspace
     description: 'Read widgets.'
     # Two to four sentences in the connector's words (≤ 600 characters) : what an
     # agent does under this verb and why its permissions are cut this way. Shown on
@@ -110,6 +117,7 @@ macro_actions:
         rate_limit: { max: 60, window_seconds: 60 }
   - id: write
     label: 'Write'
+    level: workspace
     description: 'Create, modify and delete widgets.'
     narrative: >-
       Creating and changing widgets; in production customers see the change until it is

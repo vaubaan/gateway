@@ -75,9 +75,9 @@ function expectDenied(result: ClassifyOutcome): string {
 // ─── reads ─────────────────────────────────────────────────────────────────
 
 describe('classifyGithub — reads', () => {
-  test('list_branches → branch.R (bare-name read = "list all")', () => {
+  test('list_branches → branch-list.R (its own leaf : `branch[**].R` would absorb `branch.R`)', () => {
     const r = classifyGithub('github__list_branches', baseArgs, resources);
-    expect(expectSlices(r)).toEqual([`github.repo[${repoRef}].branch.R`]);
+    expect(expectSlices(r)).toEqual([`github.repo[${repoRef}].branch-list.R`]);
   });
 
   test('get_file_contents (with ref) → branch[ref].file[path].R', () => {
@@ -130,27 +130,27 @@ describe('classifyGithub — reads', () => {
     ).toContain("'sha' must be a branch name or a full commit SHA");
   });
 
-  test('branch protection and a release are only on a branch the mission holds', () => {
+  test('branch protection names its branch ; a release is cut from any branch (root, P714)', () => {
     const shown = [branch('feature/x')];
     expect(
-      expectDenied(
+      expectSlices(
         classifyGithub('github__get_branch_protection', { ...baseArgs, branch: 'main' }, shown),
       ),
-    ).toContain(`protects 'main' of ${repoRef}, a branch this mission does not hold`);
+    ).toEqual([`github.repo[${repoRef}].branch[main].protection.R`]);
     expect(
       expectDenied(
         classifyGithub('github__create_release', { ...baseArgs, tag_name: 'v1' }, shown),
       ),
     ).toContain(`'target_commitish' is omitted, so the call acts on the default branch`);
     expect(
-      expectDenied(
+      expectSlices(
         classifyGithub(
           'github__create_release',
           { ...baseArgs, tag_name: 'v1', target_commitish: 'release-1' },
           shown,
         ),
       ),
-    ).toContain(`cuts the release from 'release-1' of ${repoRef}`);
+    ).toEqual([`github.repo[${repoRef}].release.W`, `github.repo[${repoRef}].tag[v1].W`]);
     expect(
       expectSlices(
         classifyGithub(
@@ -181,13 +181,13 @@ describe('classifyGithub — reads', () => {
     expect(expectSlices(r)).toEqual([`github.repo[${repoRef}].workflow[ci.yml].workflow-run.R`]);
   });
 
-  test('get_branch_protection → branch-protection[branch].R', () => {
+  test('get_branch_protection → branch[branch].protection.R', () => {
     const r = classifyGithub(
       'github__get_branch_protection',
       { ...baseArgs, branch: 'main' },
       resources,
     );
-    expect(expectSlices(r)).toEqual([`github.repo[${repoRef}].branch-protection[main].R`]);
+    expect(expectSlices(r)).toEqual([`github.repo[${repoRef}].branch[main].protection.R`]);
   });
 });
 
@@ -442,16 +442,13 @@ describe('classifyGithub — PRs, comments, releases', () => {
     ]);
   });
 
-  test('merge_pull_request → pull_request[N].W + branch[base].merge-into.W', () => {
+  test('merge_pull_request → branch[base].merge-into.W alone (no pull-request slice, P714)', () => {
     const r = classifyGithub(
       'github__merge_pull_request',
       { ...baseArgs, pull_number: 42, base: 'main' },
       resources,
     );
-    expect(expectSlices(r)).toEqual([
-      `github.repo[${repoRef}].pull_request[42].W`,
-      `github.repo[${repoRef}].branch[main].merge-into.W`,
-    ]);
+    expect(expectSlices(r)).toEqual([`github.repo[${repoRef}].branch[main].merge-into.W`]);
   });
 
   test('merge_pull_request without base → defaults to main', () => {
@@ -460,10 +457,7 @@ describe('classifyGithub — PRs, comments, releases', () => {
       { ...baseArgs, pull_number: 7 },
       resources,
     );
-    expect(expectSlices(r)).toEqual([
-      `github.repo[${repoRef}].pull_request[7].W`,
-      `github.repo[${repoRef}].branch[main].merge-into.W`,
-    ]);
+    expect(expectSlices(r)).toEqual([`github.repo[${repoRef}].branch[main].merge-into.W`]);
   });
 
   test('add_issue_comment → issue[N].comment.W', () => {
@@ -659,13 +653,13 @@ describe('classifyGithub — PRs, comments, releases', () => {
 // ─── writes — rules ────────────────────────────────────────────────────────
 
 describe('classifyGithub — rules', () => {
-  test('update_branch_protection → branch-protection[branch].W', () => {
+  test('update_branch_protection → branch[branch].protection.W', () => {
     const r = classifyGithub(
       'github__update_branch_protection',
       { ...baseArgs, branch: 'main', required_status_checks: { strict: true, contexts: [] } },
       resources,
     );
-    expect(expectSlices(r)).toEqual([`github.repo[${repoRef}].branch-protection[main].W`]);
+    expect(expectSlices(r)).toEqual([`github.repo[${repoRef}].branch[main].protection.W`]);
   });
 });
 
@@ -694,7 +688,7 @@ describe('classifyGithub — structural denials', () => {
       { owner: 'SBW-Vaubaan', repo: 'Gateway' },
       [],
     );
-    expect(expectSlices(r)).toEqual([`github.repo[${repoRef}].branch.R`]);
+    expect(expectSlices(r)).toEqual([`github.repo[${repoRef}].branch-list.R`]);
   });
 
   test('an account that names no repository is not served', () => {

@@ -10,6 +10,9 @@
  * A name made since the last discovery is still checked: a label held now and later
  * reaches it when its pattern matches the name. Which repositories read one is an act on
  * it (`access[...]`), never a label.
+ *
+ * Root is the organization (SDK 5.0, ADR a-plugin-declares-its-resource-tree-from-root): the
+ * listings of a store name no item. Every other call names its secret or variable.
  */
 import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 
@@ -17,6 +20,7 @@ import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 export const STORE = { secrets: 'secrets', variables: 'variables' } as const;
 
 export const githubOrgPaths: PathsDeclaration = {
+  root: { word: { one: 'organization', other: 'organizations' } },
   levels: [
     { entity: 'actions', word: { one: 'store', other: 'stores' } },
     { entity: 'secret', word: { one: 'secret', other: 'secrets' }, qualifiedBy: 'actions' },

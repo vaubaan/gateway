@@ -1,1 +1,613 @@
-{}
+{
+  "asana": {
+    "grant": ["project"],
+    "levels": {
+      "asana.comment-create": ["project"],
+      "asana.comment-read": ["project"],
+      "asana.project-read": ["project"],
+      "asana.read-projects-list": ["root"],
+      "asana.task-create": ["project"],
+      "asana.task-delete": ["project"],
+      "asana.task-read": ["project"],
+      "asana.task-rewrite": ["project"],
+      "asana.task-update": ["project"],
+      "asana.uncategorized-write": ["project"]
+    },
+    "carries": { "asana.read-projects-list": "asana.project-read" },
+    "singleResource": false
+  },
+  "axonaut": {
+    "grant": ["account"],
+    "levels": {
+      "axonaut.crm-write": ["account"],
+      "axonaut.delete-record": ["account"],
+      "axonaut.invoice-create": ["account"],
+      "axonaut.opportunity-outcome": ["account"],
+      "axonaut.opportunity-write": ["account"],
+      "axonaut.payment-record": ["account"],
+      "axonaut.quotation-create": ["account"],
+      "axonaut.quotation-outcome": ["account"],
+      "axonaut.read-catalog": ["account"],
+      "axonaut.read-crm": ["account"],
+      "axonaut.read-sales": ["account"],
+      "axonaut.read-work": ["account"],
+      "axonaut.uncategorized-write": ["account"],
+      "axonaut.work-write": ["account"]
+    },
+    "carries": {},
+    "singleResource": false
+  },
+  "brevo": {
+    "grant": ["domain", "list"],
+    "levels": {
+      "brevo.campaign-draft": ["list"],
+      "brevo.campaign-send": ["list"],
+      "brevo.contact-write": ["root"],
+      "brevo.list-campaigns": ["root"],
+      "brevo.list-lists": ["root"],
+      "brevo.list-member-write": ["list"],
+      "brevo.list-templates": ["root"],
+      "brevo.read-campaigns": ["list"],
+      "brevo.read-domains": ["root"],
+      "brevo.read-email-events": ["root"],
+      "brevo.read-lists": ["list"],
+      "brevo.read-templates": ["domain"],
+      "brevo.send-batch": ["domain"],
+      "brevo.send-email-allowlist": ["domain"],
+      "brevo.send-email-external-unbounded": ["domain"],
+      "brevo.send-email-internal": ["domain"],
+      "brevo.template-write": ["domain"],
+      "brevo.uncategorized-write": ["root", "domain", "list"]
+    },
+    "carries": {
+      "brevo.list-campaigns": "brevo.read-campaigns",
+      "brevo.list-lists": "brevo.read-lists",
+      "brevo.list-member-write": "brevo.contact-write",
+      "brevo.list-templates": "brevo.read-templates"
+    },
+    "singleResource": false
+  },
+  "caldav": {
+    "grant": ["calendar"],
+    "levels": {
+      "caldav.attendees-allowlisted": ["calendar"],
+      "caldav.attendees-external": ["calendar"],
+      "caldav.attendees-internal": ["calendar"],
+      "caldav.event-change": ["calendar"],
+      "caldav.event-create": ["calendar"],
+      "caldav.event-delete": ["calendar"],
+      "caldav.read-calendars": ["calendar"],
+      "caldav.read-events": ["calendar"],
+      "caldav.read-wide-range": ["calendar"],
+      "caldav.uncategorized-write": ["calendar"]
+    },
+    "carries": {},
+    "singleResource": false
+  },
+  "cloudflare-dns": {
+    "grant": ["zone"],
+    "levels": {
+      "cloudflare-dns.cache-purge": ["zone"],
+      "cloudflare-dns.critical-record-write": ["zone"],
+      "cloudflare-dns.dnssec-write": ["zone"],
+      "cloudflare-dns.export-zone-file": ["zone"],
+      "cloudflare-dns.import-records": ["zone"],
+      "cloudflare-dns.read-records": ["zone"],
+      "cloudflare-dns.read-zone-list": ["root"],
+      "cloudflare-dns.read-zone-metadata": ["zone"],
+      "cloudflare-dns.record-delete": ["zone"],
+      "cloudflare-dns.record-write": ["zone"],
+      "cloudflare-dns.uncategorized-write": ["zone"],
+      "cloudflare-dns.zone-delete": ["zone"],
+      "cloudflare-dns.zone-settings-write": ["zone"]
+    },
+    "carries": { "cloudflare-dns.read-zone-list": "cloudflare-dns.read-zone-metadata" },
+    "singleResource": false
+  },
+  "context7": {
+    "grant": ["index"],
+    "levels": { "context7.query-docs": ["index"], "context7.uncategorized-write": ["index"] },
+    "carries": {},
+    "singleResource": false
+  },
+  "fly": {
+    "grant": ["app"],
+    "levels": {
+      "fly.app-create": ["root"],
+      "fly.app-destroy": ["app"],
+      "fly.certificate-remove": ["app"],
+      "fly.certificate-write": ["app"],
+      "fly.deploy": ["app"],
+      "fly.ip-release": ["app"],
+      "fly.ip-write": ["app"],
+      "fly.machine-config-write": ["app"],
+      "fly.machine-create": ["app"],
+      "fly.machine-destroy": ["app"],
+      "fly.machine-exec": ["app"],
+      "fly.machine-power": ["app"],
+      "fly.read-app": ["app"],
+      "fly.read-logs": ["app"],
+      "fly.read-org": ["root"],
+      "fly.read-runtime": ["app"],
+      "fly.read-secret-names": ["app"],
+      "fly.scale": ["app"],
+      "fly.secret-write": ["app"],
+      "fly.uncategorized-write": ["app"],
+      "fly.volume-backup-settings": ["app"],
+      "fly.volume-create": ["app"],
+      "fly.volume-destroy": ["app"],
+      "fly.volume-extend": ["app"],
+      "fly.volume-restore": ["app"],
+      "fly.volume-snapshot": ["app"]
+    },
+    "carries": { "fly.read-app": "fly.read-org" },
+    "singleResource": false
+  },
+  "github": {
+    "grant": ["branch"],
+    "levels": {
+      "github.artifact-delete": ["branch"],
+      "github.branch-delete": ["branch"],
+      "github.branch-protection-write": ["branch"],
+      "github.bulk-file-write": ["branch"],
+      "github.comment-write": ["root"],
+      "github.create-pr": ["branch"],
+      "github.create-release": ["root"],
+      "github.delete-release": ["root"],
+      "github.deployment-review": ["branch"],
+      "github.feature-branch-write": ["branch"],
+      "github.force-push": ["branch"],
+      "github.force-push-tag": ["root"],
+      "github.git-push": ["branch"],
+      "github.git-push-tag": ["root"],
+      "github.issue-write": ["root"],
+      "github.label-write": ["root"],
+      "github.merge-protected": ["branch"],
+      "github.pr-write": ["root"],
+      "github.read-code": ["branch"],
+      "github.read-meta": ["root"],
+      "github.read-repository": ["root"],
+      "github.release-asset-delete": ["root"],
+      "github.release-asset-upload": ["root"],
+      "github.release-edit": ["root"],
+      "github.release-publish": ["root"],
+      "github.search-global": ["root"],
+      "github.secret-delete": ["root"],
+      "github.secret-write": ["root"],
+      "github.tag-write": ["root"],
+      "github.uncategorized-write": ["branch"],
+      "github.variable-delete": ["root"],
+      "github.variable-write": ["root"],
+      "github.workflow-cancel": ["branch"],
+      "github.workflow-rerun": ["branch"],
+      "github.workflow-start": ["branch"],
+      "github.workflow-write-via-file": ["branch"]
+    },
+    "carries": {
+      "github.force-push-tag": "github.force-push",
+      "github.git-push-tag": "github.git-push",
+      "github.pr-write": "github.create-pr",
+      "github.read-repository": "github.read-code"
+    },
+    "singleResource": false
+  },
+  "github-org": {
+    "grant": ["secret", "variable"],
+    "levels": {
+      "github-org.list-secrets": ["root"],
+      "github-org.list-variables": ["root"],
+      "github-org.read": ["variable"],
+      "github-org.read-secret": ["secret"],
+      "github-org.secret-delete": ["secret"],
+      "github-org.secret-reach": ["secret"],
+      "github-org.secret-reach-wide": ["secret"],
+      "github-org.secret-write": ["secret"],
+      "github-org.uncategorized-write": ["secret", "variable"],
+      "github-org.variable-delete": ["variable"],
+      "github-org.variable-reach": ["variable"],
+      "github-org.variable-write": ["variable"]
+    },
+    "carries": {
+      "github-org.list-secrets": "github-org.read",
+      "github-org.list-variables": "github-org.read",
+      "github-org.read-secret": "github-org.read"
+    },
+    "singleResource": false
+  },
+  "github-projects": {
+    "grant": ["project"],
+    "levels": {
+      "github-projects.board-shape": ["project"],
+      "github-projects.item-add": ["project"],
+      "github-projects.item-delete": ["project"],
+      "github-projects.item-write": ["project"],
+      "github-projects.read": ["project"],
+      "github-projects.uncategorized-write": ["project"]
+    },
+    "carries": {},
+    "singleResource": false
+  },
+  "gmail": {
+    "grant": ["mailbox"],
+    "levels": {
+      "gmail.bulk-label-write": ["mailbox"],
+      "gmail.bulk-read": ["mailbox"],
+      "gmail.draft-to": ["mailbox"],
+      "gmail.draft-to-zone-self": ["mailbox"],
+      "gmail.label-create": ["mailbox"],
+      "gmail.label-write": ["mailbox"],
+      "gmail.read-drafts": ["mailbox"],
+      "gmail.read-from": ["mailbox"],
+      "gmail.read-from-zone-automated": ["mailbox"],
+      "gmail.read-mailbox": ["mailbox"],
+      "gmail.read-sensitive-label": ["mailbox"],
+      "gmail.send-to": ["mailbox"],
+      "gmail.send-to-zone-self": ["mailbox"],
+      "gmail.uncategorized-write": ["mailbox"]
+    },
+    "carries": {},
+    "singleResource": true
+  },
+  "google-calendar": {
+    "grant": ["calendar"],
+    "levels": {
+      "google-calendar.calendar-list": ["root"],
+      "google-calendar.event-change": ["calendar"],
+      "google-calendar.event-create": ["calendar"],
+      "google-calendar.event-delete": ["calendar"],
+      "google-calendar.event-read": ["calendar"],
+      "google-calendar.event-respond": ["calendar"],
+      "google-calendar.free-busy-read": ["root"],
+      "google-calendar.invite-external": ["calendar"],
+      "google-calendar.invite-internal": ["calendar"],
+      "google-calendar.notify-guests": ["calendar"],
+      "google-calendar.uncategorized-write": ["calendar"]
+    },
+    "carries": {},
+    "singleResource": false
+  },
+  "google-drive": {
+    "grant": ["drive"],
+    "levels": {
+      "google-drive.file-list": ["drive"],
+      "google-drive.file-read": ["drive"],
+      "google-drive.file-upload": ["drive"],
+      "google-drive.folder-create": ["drive"],
+      "google-drive.uncategorized-write": ["drive"]
+    },
+    "carries": {},
+    "singleResource": false
+  },
+  "meta-ads": {
+    "grant": ["account"],
+    "levels": {
+      "meta-ads.activate": ["account"],
+      "meta-ads.budget-write": ["account"],
+      "meta-ads.create-paused": ["account"],
+      "meta-ads.pause": ["account"],
+      "meta-ads.read-ad-accounts": ["root"],
+      "meta-ads.read-ads": ["account"],
+      "meta-ads.uncategorized-write": ["account"]
+    },
+    "carries": { "meta-ads.read-ad-accounts": "meta-ads.read-ads" },
+    "singleResource": false
+  },
+  "miro": {
+    "grant": ["board"],
+    "levels": {
+      "miro.board-create": ["root"],
+      "miro.board-details-write": ["board"],
+      "miro.board-share": ["board"],
+      "miro.boardcast-create": ["board"],
+      "miro.bulk-create": ["board"],
+      "miro.content-write": ["board"],
+      "miro.frame-delete": ["board"],
+      "miro.item-delete": ["board"],
+      "miro.read-board-access": ["board"],
+      "miro.read-board-content": ["board"],
+      "miro.read-board-details": ["board"],
+      "miro.read-boards": ["root"],
+      "miro.read-format-guide": ["root"],
+      "miro.uncategorized-write": ["board"]
+    },
+    "carries": {},
+    "singleResource": false
+  },
+  "mux": {
+    "grant": ["environment"],
+    "levels": {
+      "mux.asset-delete": ["environment"],
+      "mux.asset-write": ["environment"],
+      "mux.live-delete": ["environment"],
+      "mux.live-write": ["environment"],
+      "mux.playback-public": ["environment"],
+      "mux.playback-write": ["environment"],
+      "mux.read-video": ["environment"],
+      "mux.uncategorized-write": ["environment"]
+    },
+    "carries": {},
+    "singleResource": false
+  },
+  "notion": {
+    "grant": ["space"],
+    "levels": {
+      "notion.comment-create": ["space"],
+      "notion.comment-edit": ["space"],
+      "notion.database-create": ["space"],
+      "notion.database-update": ["space"],
+      "notion.entry-create": ["space"],
+      "notion.page-create": ["space"],
+      "notion.page-move": ["space"],
+      "notion.page-restore": ["space"],
+      "notion.page-trash": ["space"],
+      "notion.page-update": ["space"],
+      "notion.query-databases": ["space"],
+      "notion.read-comments": ["space"],
+      "notion.read-content": ["space"],
+      "notion.read-docs": ["root"],
+      "notion.read-spaces": ["root"],
+      "notion.uncategorized-write": ["space"]
+    },
+    "carries": {
+      "notion.read-docs": "notion.read-content",
+      "notion.read-spaces": "notion.read-content"
+    },
+    "singleResource": false
+  },
+  "onedrive": {
+    "grant": ["drive"],
+    "levels": {
+      "onedrive.file-list": ["drive"],
+      "onedrive.file-read": ["drive"],
+      "onedrive.file-upload": ["drive"],
+      "onedrive.folder-create": ["drive"],
+      "onedrive.uncategorized-write": ["drive"]
+    },
+    "carries": {},
+    "singleResource": false
+  },
+  "outlook": {
+    "grant": ["mailbox", "calendar"],
+    "levels": {
+      "outlook.bulk-read": ["mailbox"],
+      "outlook.calendar-list": ["root"],
+      "outlook.draft-to-zone-allowlist": ["mailbox"],
+      "outlook.draft-to-zone-internal": ["mailbox"],
+      "outlook.draft-to-zone-self": ["mailbox"],
+      "outlook.draft-write": ["mailbox"],
+      "outlook.event-change": ["calendar"],
+      "outlook.event-create": ["calendar"],
+      "outlook.event-delete": ["calendar"],
+      "outlook.event-read": ["calendar"],
+      "outlook.event-respond": ["calendar"],
+      "outlook.folder-create": ["mailbox"],
+      "outlook.free-busy-read": ["root"],
+      "outlook.invite-external": ["calendar"],
+      "outlook.invite-internal": ["calendar"],
+      "outlook.message-organize": ["mailbox"],
+      "outlook.notify-guests": ["calendar"],
+      "outlook.read-drafts": ["mailbox"],
+      "outlook.read-from-zone-automated": ["mailbox"],
+      "outlook.read-from-zone-internal": ["mailbox"],
+      "outlook.read-from-zone-known-external": ["mailbox"],
+      "outlook.read-from-zone-unknown": ["mailbox"],
+      "outlook.read-mailbox": ["mailbox"],
+      "outlook.send-to-zone-allowlist": ["mailbox"],
+      "outlook.send-to-zone-external": ["mailbox"],
+      "outlook.send-to-zone-internal": ["mailbox"],
+      "outlook.send-to-zone-self": ["mailbox"],
+      "outlook.uncategorized-write": ["mailbox", "calendar"]
+    },
+    "carries": {},
+    "singleResource": false
+  },
+  "posthog": {
+    "grant": ["project"],
+    "levels": {
+      "posthog.analysis-write": ["project"],
+      "posthog.flag-delete": ["project"],
+      "posthog.flag-write": ["project"],
+      "posthog.read-analytics": ["project"],
+      "posthog.read-events": ["project"],
+      "posthog.uncategorized-write": ["project"]
+    },
+    "carries": {},
+    "singleResource": false
+  },
+  "railway": {
+    "grant": ["environment"],
+    "levels": {
+      "railway.agent-action": ["root"],
+      "railway.bulk-variables-replace": ["environment"],
+      "railway.create-project": ["root"],
+      "railway.deploy": ["environment"],
+      "railway.read-account": ["root"],
+      "railway.read-logs": ["environment"],
+      "railway.read-runtime": ["environment"],
+      "railway.read-variables": ["environment"],
+      "railway.uncategorized-write": ["root", "environment"],
+      "railway.upsert-variable": ["environment"]
+    },
+    "carries": {},
+    "singleResource": false
+  },
+  "resend": {
+    "grant": ["domain", "segment"],
+    "levels": {
+      "resend.broadcast-delete": ["segment"],
+      "resend.broadcast-draft": ["segment"],
+      "resend.broadcast-send": ["segment"],
+      "resend.contact-write": ["root"],
+      "resend.domain-create": ["root"],
+      "resend.domain-verify": ["domain"],
+      "resend.domain-write": ["domain"],
+      "resend.list-broadcasts": ["root"],
+      "resend.list-domains": ["root"],
+      "resend.list-segments": ["root"],
+      "resend.read-broadcasts": ["segment"],
+      "resend.read-contacts": ["root"],
+      "resend.read-domains": ["domain"],
+      "resend.read-email-status": ["root"],
+      "resend.read-segments": ["segment"],
+      "resend.segment-create": ["root"],
+      "resend.segment-member-write": ["segment"],
+      "resend.segment-write": ["segment"],
+      "resend.send-batch": ["domain"],
+      "resend.send-email-allowlist": ["domain"],
+      "resend.send-email-external-unbounded": ["domain"],
+      "resend.send-email-internal": ["domain"],
+      "resend.uncategorized-write": ["root", "domain", "segment"]
+    },
+    "carries": {
+      "resend.domain-create": "resend.domain-write",
+      "resend.list-broadcasts": "resend.read-broadcasts",
+      "resend.list-domains": "resend.read-domains",
+      "resend.list-segments": "resend.read-segments",
+      "resend.read-contacts": "resend.read-segments",
+      "resend.segment-create": "resend.segment-write",
+      "resend.segment-member-write": "resend.contact-write"
+    },
+    "singleResource": false
+  },
+  "ssh": {
+    "grant": ["host"],
+    "levels": {
+      "ssh.exec-destructive": ["host"],
+      "ssh.exec-package-install": ["host"],
+      "ssh.exec-read": ["host"],
+      "ssh.exec-read-secret-files": ["host"],
+      "ssh.exec-service-control": ["host"],
+      "ssh.exec-sudo": ["host"],
+      "ssh.exec-write": ["host"],
+      "ssh.uncategorized-write": ["host"]
+    },
+    "carries": {},
+    "singleResource": false
+  },
+  "stripe": {
+    "grant": ["mode"],
+    "levels": {
+      "stripe.catalog-write": ["mode"],
+      "stripe.customer-delete": ["mode"],
+      "stripe.invoice-create-draft": ["mode"],
+      "stripe.invoice-finalize": ["mode"],
+      "stripe.invoice-void": ["mode"],
+      "stripe.mint-webhook-secret": ["mode"],
+      "stripe.payout-create": ["mode"],
+      "stripe.read-balance": ["mode"],
+      "stripe.read-billing-history": ["mode"],
+      "stripe.read-catalog": ["mode"],
+      "stripe.read-customer-pii": ["mode"],
+      "stripe.read-webhook-endpoints": ["mode"],
+      "stripe.refund-create": ["mode"],
+      "stripe.subscription-cancel": ["mode"],
+      "stripe.subscription-create": ["mode"],
+      "stripe.subscription-update": ["mode"],
+      "stripe.uncategorized-write": ["mode"],
+      "stripe.webhook-endpoint-write": ["mode"]
+    },
+    "carries": {},
+    "singleResource": false
+  },
+  "supabase": {
+    "grant": ["project"],
+    "levels": {
+      "supabase.auth-config-write": ["project"],
+      "supabase.auth.bulk-user-write": ["project"],
+      "supabase.auth.generate-link": ["project"],
+      "supabase.auth.read-users": ["project"],
+      "supabase.auth.user-credential-write": ["project"],
+      "supabase.auth.user-write-one": ["project"],
+      "supabase.branch-delete": ["project"],
+      "supabase.branch-reset": ["project"],
+      "supabase.bucket-write": ["project"],
+      "supabase.bulk-row-write": ["project"],
+      "supabase.db-role-write": ["project"],
+      "supabase.extension-write": ["project"],
+      "supabase.function-secret-write": ["project"],
+      "supabase.functions.body-write": ["project"],
+      "supabase.functions.deploy": ["project"],
+      "supabase.functions.read": ["project"],
+      "supabase.list-projects": ["root"],
+      "supabase.migration-write": ["project"],
+      "supabase.policy-write": ["project"],
+      "supabase.read-data": ["project"],
+      "supabase.read-managed-schemas": ["project"],
+      "supabase.sso-provider-write": ["project"],
+      "supabase.storage-config-write": ["project"],
+      "supabase.storage.bulk-object-write": ["project"],
+      "supabase.storage.object-read": ["project"],
+      "supabase.storage.object-write-one": ["project"],
+      "supabase.storage.signed-url-read": ["project"],
+      "supabase.third-party-auth-write": ["project"],
+      "supabase.uncategorized-write": ["project"]
+    },
+    "carries": { "supabase.list-projects": "supabase.read-data" },
+    "singleResource": false
+  },
+  "upstash-redis": {
+    "grant": ["database"],
+    "levels": {
+      "upstash-redis.create-database": ["root"],
+      "upstash-redis.delete-data": ["database"],
+      "upstash-redis.delete-database": ["database"],
+      "upstash-redis.execute-arbitrary": ["database"],
+      "upstash-redis.flush-database": ["database"],
+      "upstash-redis.modify-database": ["database"],
+      "upstash-redis.read-data": ["database"],
+      "upstash-redis.read-database-list": ["root"],
+      "upstash-redis.read-database-metadata": ["database"],
+      "upstash-redis.read-stats": ["database"],
+      "upstash-redis.uncategorized-write": ["root", "database"],
+      "upstash-redis.write-data": ["database"]
+    },
+    "carries": { "upstash-redis.read-database-list": "upstash-redis.read-database-metadata" },
+    "singleResource": false
+  },
+  "vaubaan": {
+    "grant": ["account"],
+    "levels": {
+      "vaubaan.account-connect": ["root"],
+      "vaubaan.mission-edit": ["root"],
+      "vaubaan.mission-issue": ["root"],
+      "vaubaan.mission-key-rotate": ["root"],
+      "vaubaan.mission-rename": ["root"],
+      "vaubaan.mission-revoke": ["root"],
+      "vaubaan.plugin-read": ["root"],
+      "vaubaan.plugin-upload": ["root"],
+      "vaubaan.read-missions": ["root"],
+      "vaubaan.read-setup": ["root"],
+      "vaubaan.uncategorized-write": ["root"]
+    },
+    "carries": {},
+    "singleResource": false
+  },
+  "vercel": {
+    "grant": ["project"],
+    "levels": {
+      "vercel.deploy": ["project"],
+      "vercel.domain-write": ["project"],
+      "vercel.env-var-fan-out": ["project"],
+      "vercel.env-var-write": ["project"],
+      "vercel.fetch-deployment-url": ["project"],
+      "vercel.firewall-read": ["project"],
+      "vercel.firewall-rule-write": ["project"],
+      "vercel.firewall-write": ["project"],
+      "vercel.ip-rule-write": ["project"],
+      "vercel.mint-bypass-token": ["project"],
+      "vercel.project-settings-write": ["project"],
+      "vercel.read-account": ["root"],
+      "vercel.read-deployment": ["project"],
+      "vercel.read-env-var": ["project"],
+      "vercel.read-env-var-plaintext": ["project"],
+      "vercel.read-project": ["project"],
+      "vercel.read-public": ["root"],
+      "vercel.uncategorized-write": ["project"]
+    },
+    "carries": {
+      "vercel.read-project": "vercel.read-account",
+      "vercel.read-public": "vercel.read-account"
+    },
+    "singleResource": false
+  }
+}

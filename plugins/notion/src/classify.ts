@@ -9,7 +9,8 @@
  * Pure. The call is read once by `readNotionCall` (space resolved against the
  * mission, ids through their grammar, the closed surface) ; this file only
  * places what it read on the data model. Every slice is rooted at
- * `notion.space[<ref>]`, the space the call names : the classifier never
+ * `notion.space[<ref>]`, the space the call names, except the two root leaves
+ * (`spaces-list.R`, the space list ; `docs.R`, Notion's docs) : the classifier never
  * infers a space from an id, the executor checks it before the call leaves.
  *
  * Conventions :
@@ -47,6 +48,7 @@ function slice(action: 'R' | 'W', path: readonly SliceSegment[]): Slice {
 }
 
 function sliceOf(target: Target): Slice {
+  if (target.kind === 'docs') return slice('R', [name('docs')]);
   const root = [name('space'), ident(target.space)];
   switch (target.kind) {
     case 'space':
@@ -79,14 +81,9 @@ function sliceOf(target: Target): Slice {
 
 /** The slices of a call that `readNotionCall` accepted. */
 export function slicesOf(call: NotionCall): Slice[] {
-  if (call.kind === 'list-spaces') {
-    // One slice naming every space listed : a list when there are several.
-    const refs = call.spaces.map((s) => s.ref);
-    const [only] = refs;
-    const spaces: SliceSegment =
-      refs.length === 1 && only !== undefined ? ident(only) : { kind: 'list', values: refs };
-    return [slice('R', [name('space'), spaces])];
-  }
+  // The mission's space list, answered from its own spaces : a root leaf naming no space, so
+  // the root decides it (SDK 5.0, ADR a-plugin-declares-its-resource-tree-from-root).
+  if (call.kind === 'list-spaces') return [slice('R', [name('spaces-list')])];
   if (call.targets.length === 0)
     throw new Error(`${SERVICE_ID}: '${call.tool}' has no slice mapping`);
   return call.targets.map(sliceOf);

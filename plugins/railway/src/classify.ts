@@ -26,10 +26,14 @@
  *     argument is mandatory there.
  *   - The `environment[...]` segment carries the environment the call names
  *     (`environmentId`), so the call names that environment's resource
- *     (`project:environment`, the grant level) and is decided on its label. A
- *     call naming no environment is a wildcard there : it names no resource and
- *     is decided on "account". Railway has no service label : no risk is
- *     qualified.
+ *     (`project:environment`, the grant level) and is decided on its label
+ *     (SDK 5.0, the resource tree from root). Every project-scoped call names
+ *     one : `environmentId` is required wherever Railway accepts it
+ *     (`TOOLS_NAMING_ENVIRONMENT`), and `list-services`, whose upstream takes
+ *     the project only, fans out to one slice per environment of the project,
+ *     each environment's label deciding. Only the account tools and the
+ *     agent's session slice reach root. Railway has no service label : no risk
+ *     is qualified.
  *   - Every identifier has one grammar, which `execute` uses too : a Railway
  *     id (`projectId`, `environmentId`, `serviceId`) is a `railwayId`, a
  *     variable name a `variableName` ; a malformed one is denied, never
@@ -74,7 +78,7 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import { SERVICE_ID, TOOL } from './identity.ts';
-import { railwayTools, UNBOUND_ARGUMENTS } from './tools.ts';
+import { railwayTools, TOOLS_NAMING_ENVIRONMENT, UNBOUND_ARGUMENTS } from './tools.ts';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Identifier grammars — one per kind, shared with `execute`
@@ -170,6 +174,11 @@ const ENVIRONMENT_REQUIRED =
   'environmentId: required, it is the only id the request carries to name the target.';
 const TOOLS_ADDRESSED_BY_ENVIRONMENT: ReadonlySet<string> = new Set([TOOL.acceptDeploy]);
 
+/** The refusal of a read of `TOOLS_NAMING_ENVIRONMENT` (`tools.ts`) without `environmentId`. */
+export const ENVIRONMENT_NAMED_REQUIRED =
+  'environmentId: required — name the environment the call reads, one of the project’s ' +
+  `environments as ${TOOL.listProjects} lists them ; its label decides the call.`;
+
 /** True when the tool needs a Railway project resource to be classified. */
 export function isProjectScopedTool(tool: string): boolean {
   const kind = TOOL_KIND[tool];
@@ -242,7 +251,48 @@ export function classifyRailway(
 
   const service: SliceSegment =
     target.serviceId === null ? wildOne() : { kind: 'ident', value: target.serviceId };
+  if (kind === 'read-runtime-services') return servicesFanOut(target.project);
   return classifyProjectScoped(kind, target.project.ref, target.environmentId, service, write);
+}
+
+/**
+ * `list-services` : Railway lists a project's services and takes no environment, so the
+ * call reads them for every environment of the project. One slice per environment
+ * discovery listed (`environmentsOf`), each decided on that environment's label : the
+ * mission must hold every environment of the project (SDK 5.0, P715 §3.4). A project whose
+ * environments are unknown is refused.
+ */
+function servicesFanOut(project: Resource): ClassifyOutcome {
+  const environments = environmentsOf(project);
+  if (environments.length === 0) {
+    return {
+      denied:
+        `${TOOL.listServices}: the environments of railway project '${project.ref}' are unknown ; ` +
+        `ask the account owner to refresh the resources of the account.`,
+    };
+  }
+  const slices = environments.flatMap((env) => {
+    const envId = railwayId(env.id);
+    return envId === null
+      ? []
+      : [
+          slice(
+            [
+              name('project'),
+              { kind: 'ident', value: project.ref },
+              name('environment'),
+              { kind: 'ident', value: envId },
+              name('service'),
+              wildOne(),
+            ],
+            'R',
+          ),
+        ];
+  });
+  if (slices.length !== environments.length) {
+    return { denied: `${TOOL.listServices}: an environment of the project is not a Railway id.` };
+  }
+  return { slices };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -468,9 +518,9 @@ function readEnvironment(
   project: Resource,
 ): { readonly id: string | null } | Denial {
   if (args.environmentId === undefined) {
-    return TOOLS_ADDRESSED_BY_ENVIRONMENT.has(tool)
-      ? { denied: ENVIRONMENT_REQUIRED }
-      : { id: null };
+    if (TOOLS_ADDRESSED_BY_ENVIRONMENT.has(tool)) return { denied: ENVIRONMENT_REQUIRED };
+    if (TOOLS_NAMING_ENVIRONMENT.has(tool)) return { denied: ENVIRONMENT_NAMED_REQUIRED };
+    return { id: null };
   }
   const environmentId = railwayId(args.environmentId);
   if (environmentId === null) return { denied: 'environmentId: malformed ref.' };
@@ -522,9 +572,8 @@ function classifyProjectScoped(
 
   switch (kind) {
     case 'read-runtime-services':
-      return {
-        slices: [slice([...project, name('environment'), envSeg, name('service'), wildOne()], 'R')],
-      };
+      // Fanned out per environment before this switch (`servicesFanOut`).
+      return { denied: `${TOOL.listServices}: classified per environment of the project.` };
 
     case 'read-runtime-deployments':
       return {

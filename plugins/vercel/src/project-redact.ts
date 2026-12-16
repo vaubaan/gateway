@@ -5,7 +5,7 @@
  *
  * Handbook : docs/handbook/services/vercel.md (projects).
  *
- * SEC 2026-10-15 (re-check H-1). Both tools are priced `vercel.read-account`
+ * SEC 2026-10-15 (re-check H-1). Both tools are priced `vercel.read-project`
  * (`data: metadata`), yet Vercel's project object carries `env[]` with values
  * (`value`, `vsmValue`, `legacyValue`) and `link.deployHooks[].url`, a
  * capability URL that triggers a deploy. The project keeps an **allow-list**

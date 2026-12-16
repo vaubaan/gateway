@@ -3,7 +3,7 @@ title: GitHub Organization plugin
 tracks:
   - plugins/github-org/src/
   - plugins/github-org/README.md
-last_reviewed: 2026-12-08
+last_reviewed: 2026-12-16
 ---
 
 # GitHub Organization plugin — handbook
@@ -49,8 +49,12 @@ the two refs apart (an account's refs are unique). Virtual leaves: `set`, `delet
 A mission ticks names or the owner's labels (`pattern: { on: 'name' }`, `DEPLOY_*`, or by hand).
 A name made since the last discovery is checked by the host (`later-items.ts`): held when a label
 the mission holds now and later matches it, `resource-not-in-mission` otherwise. A listing names
-the store and no item (`actions[secrets].secret.R`): it passes when the mission holds an item of
-that store now. A secret's `visibility` (`all`, `private`, `selected`) stays in its metadata;
+the store and no item (`actions[secrets].secret.R`): it is at root, the **organization** (1.0.0,
+SDK 5.0, [ADR](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)), decided by
+root's `list` group, and returns every name of the store (every variable with its value), those
+no label holds included. Every other call names its secret or variable and is decided on that
+item's label. Two grant levels: each group sits at one (P715 §1.6), so `read` and `reach` are split
+per kind; a label's card shows its level's groups (`labels.level`). A secret's `visibility` (`all`, `private`, `selected`) stays in its metadata;
 the suggested label `org-wide` and its `wide` mark went with SDK 4.0.
 
 ## Tool → slice → risk
@@ -59,12 +63,12 @@ the suggested label `org-wide` and its `wide` mark went with SDK 4.0.
 
 | Tool                         | Request                                                                        | Slice(s)                                                       | Risk                                  |
 | ---------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------- | ------------------------------------- |
-| `list_secrets`               | `GET …/secrets`                                                                | `S.R`                                                          | `read`                                |
-| `list_secret_repositories`   | `GET …/secrets/{n}/repositories`                                               | `S[n].R`                                                       | `read`                                |
+| `list_secrets`               | `GET …/secrets`                                                                | `S.R`                                                          | `list-secrets`                        |
+| `list_secret_repositories`   | `GET …/secrets/{n}/repositories`                                               | `S[n].R`                                                       | `read-secret`                         |
 | `set_secret`                 | `GET …/secrets/{n}`, (`GET /repos/…`), `GET …/public-key`, `PUT …/secrets/{n}` | `S[n].set.W` (+ `S[n].access[v].W` when `visibility` is given) | `secret-write` (+ reach)              |
 | `set_secret_repositories`    | `GET …/secrets/{n}`, `GET /repos/…`, `PUT …/secrets/{n}/repositories`          | `S[n].access[selected].W`                                      | `secret-reach`                        |
 | `delete_secret`              | `DELETE …/secrets/{n}`                                                         | `S[n].delete.W`                                                | `secret-delete`                       |
-| `list_variables`             | `GET …/variables`                                                              | `V.R`                                                          | `read`                                |
+| `list_variables`             | `GET …/variables`                                                              | `V.R`                                                          | `list-variables`                      |
 | `get_variable`               | `GET …/variables/{n}`                                                          | `V[n].R`                                                       | `read`                                |
 | `list_variable_repositories` | `GET …/variables/{n}/repositories`                                             | `V[n].R`                                                       | `read`                                |
 | `set_variable`               | `GET …/variables/{n}`, (`GET /repos/…`), `PATCH` or `POST`                     | `V[n].set.W` (+ `V[n].access[v].W`)                            | `variable-write` (+ `variable-reach`) |
@@ -76,17 +80,23 @@ the suggested label `org-wide` and its `wide` mark went with SDK 4.0.
 
 ## Risk table
 
-| Risk                  | Row (reason)                   | Verb      | Quota / rate |
-| --------------------- | ------------------------------ | --------- | ------------ |
-| `read`                | 1 Harmless                     | Read      | 1000 / 60    |
-| `secret-write`        | 3 Repairable (costly-to-undo)  | Secrets   | 20 / 5       |
-| `secret-delete`       | 3 Repairable (costly-to-undo)  | Secrets   | 5 / 2        |
-| `variable-write`      | 3 Repairable (costly-to-undo)  | Variables | 50 / 10      |
-| `variable-delete`     | 3 Repairable (costly-to-undo)  | Variables | 10 / 2       |
-| `secret-reach`        | 3 Repairable (costly-to-undo)  | Reach     | 20 / 5       |
-| `secret-reach-wide`   | 3 Repairable (costly-to-undo)  | Reach     | 5 / 1        |
-| `variable-reach`      | 2 Worth a look (whole-account) | Reach     | 20 / 5       |
-| `uncategorized-write` | 3 (fallback)                   | —         | —            |
+| Risk                  | Row (reason)                   | Verb (level)              | Quota / rate |
+| --------------------- | ------------------------------ | ------------------------- | ------------ |
+| `list-secrets`        | 1 Harmless                     | List (root)               | 1000 / 60    |
+| `list-variables`      | 1 Harmless                     | List (root)               | 1000 / 60    |
+| `read-secret`         | 1 Harmless                     | Read secrets (secret)     | 1000 / 60    |
+| `read`                | 1 Harmless                     | Read variables (variable) | 1000 / 60    |
+| `secret-write`        | 3 Repairable (costly-to-undo)  | Secrets (secret)          | 20 / 5       |
+| `secret-delete`       | 3 Repairable (costly-to-undo)  | Secrets (secret)          | 5 / 2        |
+| `variable-write`      | 3 Repairable (costly-to-undo)  | Variables (variable)      | 50 / 10      |
+| `variable-delete`     | 3 Repairable (costly-to-undo)  | Variables (variable)      | 10 / 2       |
+| `secret-reach`        | 3 Repairable (costly-to-undo)  | Secret reach (secret)     | 20 / 5       |
+| `secret-reach-wide`   | 3 Repairable (costly-to-undo)  | Secret reach (secret)     | 5 / 1        |
+| `variable-reach`      | 2 Worth a look (whole-account) | Variable reach (variable) | 20 / 5       |
+| `uncategorized-write` | 3 (fallback)                   | — (secret, variable)      | —            |
+
+`list-secrets`, `list-variables` and `read-secret` were split from `read` (1.0.0) and carry its
+rights at the gateway's start (`carries_rights_of`), each on the labels of its own level.
 
 No tool lands on the fallback.
 

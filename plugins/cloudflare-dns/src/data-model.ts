@@ -115,5 +115,18 @@ export const cloudflareDnsDataModel: DataModel = {
         },
       ],
     },
+    {
+      slug: 'token',
+      description: 'The API token itself, the root : what names no zone.',
+      entities: [
+        {
+          name: 'zones-list',
+          parent: null,
+          cardinalities: ['one'],
+          description:
+            "The token's zone list as the mission sees it : `list_zones`, answered from the mission's zones.",
+        },
+      ],
+    },
   ],
 };

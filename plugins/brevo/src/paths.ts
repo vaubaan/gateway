@@ -3,11 +3,14 @@
  * a-plugin-declares-levels-labels-and-rule-names-on-its-paths).
  *
  * A mission ticks sending domains and contact lists, the two resources of an account; the
- * owner labels each by pattern or by hand.
+ * owner labels each by pattern or by hand. Root, the Brevo account, holds what names neither:
+ * the listings, delivery events and contacts (SDK 5.0, ADR
+ * a-plugin-declares-its-resource-tree-from-root).
  */
 import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 
 export const brevoPaths: PathsDeclaration = {
+  root: { word: { one: 'account', other: 'accounts' } },
   levels: [
     { entity: 'domain', word: { one: 'domain', other: 'domains' } },
     { entity: 'list', word: { one: 'list', other: 'lists' } },

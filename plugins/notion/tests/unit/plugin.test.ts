@@ -11,6 +11,7 @@ import { isBrokeredSpec } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertSlicesOnDataModel,
   policyFromMacroActions,
 } from '@vaubaan/plugin-sdk/testing';
@@ -36,9 +37,18 @@ describe('notion plugin — structural kit', () => {
     assertSlicesOnDataModel(notionPlugin, notionExamples, { resources: [engineering] });
     const named = notionCatalog.catalog.risks.filter((r) => !r.fallback).map((r) => r.id);
     expect(report.risksTouched).toEqual(named);
-    expect(report.risksTouched).toHaveLength(13);
+    expect(report.risksTouched).toHaveLength(15);
     expect(report.risksUntouched).toEqual([]);
     expect(report.fallbackHits).toEqual([]);
+  });
+
+  test('every permission its examples reach sits at its group’s level : the space list and the docs at root', () => {
+    assertLevelsMatchExamples(notionPlugin);
+    expect(notionPlugin.paths.root.word.one).toBe('workspace');
+    for (const id of ['notion.read-spaces', 'notion.read-docs']) {
+      const risk = notionCatalog.catalog.risks.find((r) => r.id === id);
+      expect(risk?.carries_rights_of, id).toBe('notion.read-content');
+    }
   });
 
   test('hostile identifiers are refused by classify and by execute, or never reach a URL', async () => {
@@ -68,9 +78,15 @@ describe('notion plugin — structural kit', () => {
     expect(notionPlugin.version).toBe(pkg.version);
   });
 
-  test('macro-actions : read, comment, write, reorganize ; explicit risks, the fallback in none', () => {
+  test('macro-actions : browse-workspace at root ; read, comment, write, reorganize at the space ; explicit risks, the fallback in none', () => {
     const { risks, macro_actions: actions } = notionCatalog.catalog;
-    expect(actions.map((a) => a.id)).toEqual(['read', 'comment', 'write', 'reorganize']);
+    expect(actions.map((a) => [a.id, a.level])).toEqual([
+      ['browse-workspace', 'root'],
+      ['read', 'space'],
+      ['comment', 'space'],
+      ['write', 'space'],
+      ['reorganize', 'space'],
+    ]);
     const fallback = risks.find((r) => r.fallback)?.id;
     for (const entry of actions.flatMap((a) => a.entries)) {
       expect(entry.risk_id).not.toMatch(/[*?[\]]/);

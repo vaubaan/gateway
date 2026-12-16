@@ -54,9 +54,9 @@ describe('classifyUpstashRedis — management writes', () => {
     ).toEqual(['upstash-redis.account.database.W']);
   });
 
-  test('delete_database -> account.database[db-abc-123].delete.W', () => {
+  test('delete_database -> database[db-abc-123].delete.W', () => {
     expect(classify('upstash_redis__delete_database', { databaseId: 'db-abc-123' })).toEqual([
-      'upstash-redis.account.database[db-abc-123].delete.W',
+      'upstash-redis.database[db-abc-123].delete.W',
     ]);
   });
 

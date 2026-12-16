@@ -59,6 +59,7 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import { collectRecipients, parseBareAddress, type EmailAddress } from './address.ts';
+import { GMAIL_FIELDS } from './credential.ts';
 import { CORRESPONDENT_LEVEL } from './paths.ts';
 import { parseQ, type QParsed } from './q-parser.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
@@ -461,6 +462,24 @@ export function selectMailbox(resources: readonly Resource[]): Resource | { deni
   return mailboxes[0]!;
 }
 
+/**
+ * Why a call on a stale mailbox is refused, or `null`: the account now signs in as another
+ * address (its public field `email`) than the mailbox the mission holds, so the next discovery
+ * stales that mailbox. Its slices name no mailbox: decided at the classifier, the call never
+ * falls to the root (`singleResource` routing holds only while the account has one live
+ * mailbox; P715 §4). `execute` refuses the same mismatch against the credential.
+ */
+export function staleMailboxDenial(
+  mailbox: Resource,
+  account: ClassifyAccount | undefined,
+): string | null {
+  const signIn = account?.fields[GMAIL_FIELDS.email];
+  if (signIn === undefined || signIn.trim() === '') return null;
+  const address = parseBareAddress(signIn)?.address ?? null;
+  if (address !== null && address === mailbox.ref.toLowerCase()) return null;
+  return `mailbox '${mailbox.ref}' is stale: this account now signs in as '${signIn.trim()}'. Refresh the account, then pick its mailbox again.`;
+}
+
 // ─── Classifier ────────────────────────────────────────────────────────────
 
 /**
@@ -476,6 +495,8 @@ export function classifyGmail(
 ): ClassifyOutcome {
   const mailbox = selectMailbox(resources);
   if ('denied' in mailbox) return mailbox;
+  const stale = staleMailboxDenial(mailbox, account);
+  if (stale !== null) return { denied: stale };
   if (!GMAIL_CLASSIFIED_TOOLS.includes(tool)) {
     return { denied: `unknown gmail tool '${tool}'.` };
   }

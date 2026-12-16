@@ -3,7 +3,7 @@ title: PostHog plugin
 tracks:
   - plugins/posthog/src/
   - plugins/posthog/README.md
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-16
 ---
 
 # PostHog plugin — handbook
@@ -29,6 +29,11 @@ why not PostHog's MCP server: ADR
   declares PostHog's `project_id`, so an agent naming one is refused as an undeclared argument;
   `switch-project`, `switch-organization` and PostHog's tool that runs any tool on another account
   are not tools here.
+- **Nothing reaches the root** (SDK 5.0, ADR
+  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):
+  the root word is "account" (the personal API key, which may span several organizations), and
+  every group and the fallback sit at the project. The root card shows only "nothing reaches the
+  account".
 - **Requests are built field by field** in `readCall`; undeclared arguments are refused in
   `classify` and again in `execute` (the same reader). `query` (an insight's) and `filters` (a
   flag's) are forwarded as the objects given: they are the content of the write, not an

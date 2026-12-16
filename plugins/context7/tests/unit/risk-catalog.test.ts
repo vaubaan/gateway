@@ -14,9 +14,9 @@ import { SERVICE_ID, context7Catalog } from '../../src/index.ts';
 const { catalog, indexed } = context7Catalog;
 
 describe('context7 risk-catalog — YAML structural validation', () => {
-  test('one named risk and the fallback, at catalog version 5', () => {
+  test('one named risk and the fallback, at catalog version 6', () => {
     expect(catalog.service).toBe(SERVICE_ID);
-    expect(catalog.catalog_version).toBe(5);
+    expect(catalog.catalog_version).toBe(6);
     expect(catalog.risks.map((r) => [r.id, r.fallback === true])).toEqual([
       [`${SERVICE_ID}.query-docs`, false],
       [`${SERVICE_ID}.uncategorized-write`, true],

@@ -758,24 +758,22 @@ export function missionProjects(resources: readonly Resource[]): {
 }
 
 /**
- * The slices of `list_projects` : the metadata read of every project it
- * names (`project[ref].project-settings.R`, as `get_project`), so the
- * listing is priced like reading each project, and refused when the
- * mission holds none.
+ * The slice of `list_projects` : one root leaf, `projects-list.R`, naming no
+ * project (SDK 5.0, the resource tree from root) : the listing reads the
+ * gateway's own records, so it is decided on the account's root, not on
+ * each project's label. Refused when the mission holds no project.
  */
 function listProjectsOutcome(args: Args, resources: readonly Resource[]): ClassifyOutcome {
   const undeclared = undeclaredArgumentDenial(DECLARED_ARGUMENTS, TOOL.listProjects, args);
   if (undeclared !== null) return { denied: undeclared };
-  const slices: Slice[] = [];
-  for (const r of resources) {
-    if (r.service !== SERVICE_ID) continue;
-    const ref = projectRefIdent(r.ref);
-    if (ref === null) return { denied: missing('project_ref') };
-    slices.push(slice([...project(ref), n('project-settings')], 'R'));
+  if (!resources.some((r) => r.service === SERVICE_ID)) {
+    return { denied: 'The mission holds no Supabase project.' };
   }
-  if (slices.length === 0) return { denied: 'The mission holds no Supabase project.' };
-  return { slices };
+  return { slices: [slice([n(PROJECTS_LIST)], 'R')] };
 }
+
+/** The root leaf `list_projects` reads (`supabase.projects-list.R`). */
+export const PROJECTS_LIST = 'projects-list';
 
 export function classifySupabase(
   tool: string,

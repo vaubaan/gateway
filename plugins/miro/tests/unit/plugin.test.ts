@@ -10,6 +10,7 @@ import { grantWord, isBrokeredSpec, readsLabelsOnPath } from '@vaubaan/plugin-sd
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertSlicesOnDataModel,
 } from '@vaubaan/plugin-sdk/testing';
 
@@ -42,6 +43,11 @@ describe('miro plugin — structural kit', () => {
     expect(report.risksTouched).toHaveLength(13);
     expect(report.risksUntouched).toEqual([]);
     expect(report.fallbackHits).toEqual([]);
+  });
+
+  test('every permission its examples reach sits at its group’s level : the board list, new boards and the format guides at root, the team', () => {
+    assertLevelsMatchExamples(miroPlugin);
+    expect(miroPlugin.paths.root.word.one).toBe('team');
   });
 
   test('hostile identifiers are refused by classify and by execute, or never reach a URL', async () => {

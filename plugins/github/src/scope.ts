@@ -7,15 +7,12 @@
  * (`acme/web:main`, `paths.ts`). A call names the repository by `owner`/`repo` (or the
  * git remote's path): any other is refused. The branch it acts on is a slice segment the
  * host checks against the mission (a branch made since the last discovery included).
- * Three things are read off the branches the classifier is shown, the mission's own at
- * the door:
- *
- *   - the default branch, which a call that omits its optional branch acts on (a file or
- *     the commits read without `ref`/`sha`, a merge without `base`, a release without
- *     `target_commitish`): that branch must then be one the mission holds;
- *   - a release's branch, and a branch whose protection is read or changed, which are
- *     not slice segments of their own (`release.W`, `branch-protection[B]`): held, or
- *     the call is refused with the sentence below.
+ * One thing is read off the branches the classifier is shown, the mission's own at the
+ * door: the default branch, which a call that omits its optional branch acts on (a file or
+ * the commits read without `ref`/`sha`, a merge without `base`, a release without
+ * `target_commitish`): that branch must then be one the mission holds. A branch whose
+ * protection is read or changed is a slice segment (`branch[B].protection`); a release's
+ * branch is no condition, a release being the whole repository's (SDK 5.0).
  *
  * Pure : no IO.
  */
@@ -115,12 +112,6 @@ export function branchRefOf(target: RepoTarget, branch: string): string {
   return qualifiedRef(target.ref, branch);
 }
 
-/** Whether the scope shows `branch` of the repository (the mission holds it, at the door). */
-export function holdsBranch(scope: GithubScope, target: RepoTarget, branch: string): boolean {
-  const ref = branchRefOf(target, branch);
-  return scope.branches.some((r) => r.ref === ref);
-}
-
 /**
  * The repository's default branch, read off the branches shown (discovery marks it), or
  * the refusal naming the argument to give instead.
@@ -137,12 +128,5 @@ export function defaultBranchOf(
   if (name !== undefined && name !== '') return name;
   return {
     denied: `'${argument}' is omitted, so the call acts on the default branch of ${target.ref}, which this mission does not hold: name a branch it holds with '${argument}'.`,
-  };
-}
-
-/** The refusal of a branch the call acts on outside the slices, when the mission does not hold it. */
-export function branchNotHeld(target: RepoTarget, branch: string, what: string): Denied {
-  return {
-    denied: `${what} '${branch.slice(0, 120)}' of ${target.ref}, a branch this mission does not hold.`,
   };
 }

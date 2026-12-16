@@ -3,7 +3,7 @@ title: Google Calendar plugin
 tracks:
   - plugins/google-calendar/src/
   - plugins/google-calendar/package.json
-last_reviewed: 2026-11-27
+last_reviewed: 2026-12-16
 ---
 
 # Google Calendar plugin — handbook
@@ -34,8 +34,15 @@ common to every plugin: [services README](README.md).
   sends `all` when the agent says nothing (`externalOnly` still emails outsiders). The guests are
   unknown before the call, so without `none` it adds `notify-guests`. A response defaults to `none`.
 - One risk per write slice, not layered: deleting does not need `event-change`.
+- **Two groups sit at root** (SDK 5.0, root word "google account"): "List calendars"
+  (`calendar-list`) and "Find free time" (`free-busy-read`). "Read the agenda" (`event-read` only),
+  "Schedule", "Invite" and the fallback sit at `calendar`.
 - `list_calendars` is answered by the gateway from the mission's calendars; Google's calendarList
-  (every calendar of the account) serves discovery only.
+  (every calendar of the account) serves discovery only. Its slice is the root leaf
+  `calendars-list.R`, naming no calendar, so it is decided at root and not on each calendar's
+  label.
+- `suggest_time` (`free-busy.R`, root) reads the busy slots of the primary calendar even when the
+  mission does not hold it (P715: accepted, free/busy is not content); its group says so.
 - A calendar ref is its id with `@` written `~`; calendars whose id holds a `#` (holidays,
   birthdays, contacts) are not discovered. The path carries the id, percent-encoded, after
   `pathSegment` refused `/ ? # %`.

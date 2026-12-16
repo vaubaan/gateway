@@ -4,7 +4,7 @@ tracks:
   - plugins/outlook/src/
   - plugins/outlook/tests/unit/
   - plugins/outlook/package.json
-last_reviewed: 2026-11-27
+last_reviewed: 2026-12-16
 ---
 
 # Outlook plugin — handbook
@@ -37,16 +37,21 @@ labels, the calendar Google Calendar's. Rules common to every plugin:
 Every mail slice names the mission resource. Each calendar is a resource (`/me/calendars` at
 discovery, ref its Graph id, `metadata.default` on the default one), sorted by the owner's rules
 as on Google Calendar: a calendar slice names it, and the call is decided on its label. `default`
-names the calendar discovery marked default among the mission's resources; the mission holding
-calendars but not the default one is refused; holding none (nothing discovered yet, an account
-connected before calendars were resources), the call names no calendar (`calendar[*]`) and is
-decided on "account", as before. A calendar call still reads the zones from the mission's mailbox:
-a mission picking a calendar's label without the mailbox's is refused (`no Outlook mailbox`). No sensitive-label marker in this version (Outlook categories
-could play that part later).
+names the calendar discovery marked default among the mission's resources. An event call is
+refused when the mission holds no calendar (`NO_CALENDAR`: a mail-only mission never reaches the
+default calendar, which went to "account" before SDK 5.0, P715 §2.1), when it holds calendars but
+not the default one, or when the id named is not one of its calendars: an event slice always names
+a calendar the mission holds. **Calendar tools never read the mailbox** (P715 §4): they take no
+`mailbox` argument, and guests are zoned on the calendar's own metadata (`account_email`,
+`internal_domains`), which discovery copies from the account onto every calendar; the owner edits a
+calendar's `internal_domains` like the mailbox's. A calendar listed before it carried them zones
+every guest `external` until the next discovery. `suggest_time` reads the account's address off a
+calendar of the mission, else from `GET /me`. No sensitive-label marker in this version (Outlook
+categories could play that part later).
 
 ## 2. Tool → slice mapping
 
-`m` the mailbox ref, `c` a calendar id (`default` resolved, `*` when unknown); `z` a zone.
+`m` the mailbox ref, `c` the ref of a calendar of the mission (`default` resolved); `z` a zone.
 
 | Tool                                 | Slices                                                                                      |
 | ------------------------------------ | ------------------------------------------------------------------------------------------- |
@@ -71,11 +76,18 @@ could play that part later).
 
 ## 3. Catalog and macro-actions
 
-27 named risks + `outlook.uncategorized-write`; no risk label-scoped. Six macro-actions: `read` (every
-mail read, `calendar-list`, `event-read`, `free-busy-read`), `draft` (`draft-write` + three draft
-zones), `send` (four send zones), `tidy` (`message-organize`, `folder-create`), `schedule`
-(`event-create`/`change`/`delete`/`respond`), `invite` (`invite-internal`, `invite-external`,
-`notify-guests`). Vectors and base budgets are Gmail's and Google Calendar's; at Trusting,
+27 named risks + `outlook.uncategorized-write`; no risk label-scoped. Nine macro-actions, each at
+one level of the tree (SDK 5.0, root word "microsoft account"; two grant levels, so a label has a
+`labels.level`):
+
+- root: `list-calendars` (`calendar-list`), `free-busy` "Find free time" (`free-busy-read`);
+- mailbox: `read-mail` (every mail read), `draft` (`draft-write` + three draft zones), `send`
+  (four send zones), `tidy` (`message-organize`, `folder-create`);
+- calendar: `read-agenda` (`event-read`), `schedule` (`event-create`/`change`/`delete`/`respond`),
+  `invite` (`invite-internal`, `invite-external`, `notify-guests`);
+- the fallback at `[mailbox, calendar]`.
+
+Catalog 4 split the old `read` by kind (P715 §1.6); no risk id changed, so nothing carries. Vectors and base budgets are Gmail's and Google Calendar's; at Trusting,
 `send-to-zone-external`, `invite-external` and `notify-guests` ask first (irreversible, public).
 
 ## 4. Coverage
@@ -150,9 +162,10 @@ Every tool reaches a named risk; none reaches the fallback (`plugin.test.ts`: `f
   Microsoft issue a refresh token. `missingScopes` compares the four Graph permissions only,
   case-insensitively, the `https://graph.microsoft.com/` prefix tolerated; an empty list is "not
   reported".
-- Discovery: `GET /me?$select=id,displayName,mail,userPrincipalName` → one resource, ref the
+- Discovery: `GET /me?$select=id,displayName,mail,userPrincipalName` → the mailbox, ref the
   address (`mail`, else `userPrincipalName`) lower-cased with `@` as `~`; no address → a
-  `CredentialRefusal`; 403 → `PROFILE_REFUSED`.
+  `CredentialRefusal`; 403 → `PROFILE_REFUSED`. Then `GET /me/calendars` → one resource per
+  calendar, carrying the account's `account_email` and seeded `internal_domains`.
 - Execution: one reader (`readOutlookCall`), requests built field by field; bodies are sent as
   `{ contentType: 'Text' }`, recipients as `{ emailAddress: { address } }`; events are addressed
   under their calendar (`/me/calendar/events/{id}`, `/me/calendars/{c}/events/{id}`), never

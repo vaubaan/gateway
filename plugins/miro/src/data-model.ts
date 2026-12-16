@@ -33,8 +33,7 @@ export const miroDataModel: DataModel = {
         {
           name: 'board',
           parent: null,
-          // `bounded` : `list_boards` names the boards it reads as a list.
-          cardinalities: ['one', 'bounded'],
+          cardinalities: ['one'],
           description: 'The resource an account exposes : one Miro board.',
         },
         {
@@ -118,6 +117,19 @@ export const miroDataModel: DataModel = {
           parent: 'item',
           cardinalities: ['one'],
           description: 'Verb leaf on the item collection : many items created in one call.',
+        },
+      ],
+    },
+    {
+      slug: 'team',
+      description: 'The team itself, the root : what names no board.',
+      entities: [
+        {
+          name: 'boards-list',
+          parent: null,
+          cardinalities: ['one'],
+          description:
+            "The team's board list as the mission sees it : `list_boards`, answered from the mission's boards.",
         },
       ],
     },

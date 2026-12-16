@@ -27,6 +27,23 @@ export const supabaseDataModel: DataModel = {
   service: SERVICE_ID,
   planes: [
     // ─────────────────────────────────────────────────────────────────────
+    // Plane `account` — the account itself, the root of the resource tree.
+    // ─────────────────────────────────────────────────────────────────────
+    {
+      slug: 'account',
+      description: 'The account itself, above its projects: the root of the resource tree.',
+      entities: [
+        {
+          name: 'projects-list',
+          parent: null,
+          cardinalities: ['one'],
+          description:
+            'Verb leaf: the list of the mission’s projects, answered from the gateway’s own ' +
+            'records (`list_projects`), naming no project.',
+        },
+      ],
+    },
+    // ─────────────────────────────────────────────────────────────────────
     // Plane `db` — Postgres, RLS policies and the migrations ledger.
     // ─────────────────────────────────────────────────────────────────────
     {

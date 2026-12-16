@@ -2,7 +2,7 @@
 title: Asana plugin
 status: current
 date: 2026-11-05
-last_synced: 2026-11-05
+last_synced: 2026-12-16
 tracks:
   - plugins/asana/src/
   - plugins/asana/tests/unit/
@@ -28,7 +28,7 @@ project; no service label. Rules common to every plugin: [services README](READM
 
 ## 1. Data model
 
-One plane, `work`: `project` (the resource; `one`, `bounded` for `list_projects`) → `section`
+Two planes. `account` holds the root leaf `projects-list` alone. `work`: `project` (the resource) → `section`
 (`one`, `unbounded`) and `task` (`one`, `unbounded`) → `comment` (`one`, `unbounded`), and the verb
 leaves `rewrite` and `delete` under `task`. A subtask is a `task` under the project it belongs to through its
 ancestors. No service label (Asana has no such word).
@@ -37,13 +37,19 @@ ancestors. No service label (Asana has no such word).
 
 Read in [`src/classify.ts`](../../../plugins/asana/src/classify.ts) (`slicesOf`); the table is in the
 plugin [README](../../../plugins/asana/README.md#tools). Every slice is rooted at
-`project[<the project the call names>]`; `list_projects` names all the mission's projects in one
-bounded slice; `delete_task` emits two slices (`task[t].W` and `task[t].delete.W`), and so does
+`project[<the project the call names>]`, except `list_projects`, which emits the root leaf
+`projects-list.R` (a list naming the projects would be decided on their labels); `delete_task` emits two slices (`task[t].W` and `task[t].delete.W`), and so does
 `update_task` with `name` or `notes` (`task[t].W` and `task[t].rewrite.W`).
 
 ## 3. Catalog and macro-actions
 
-Eight named risks and `asana.uncategorized-write`, in `read` (project-read, task-read,
+**The tree (SDK 5.0, ADR
+[a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):**
+root is the "account" (one user's token, every workspace of that user). Only `browse-projects`
+("List projects": `read-projects-list`, split from `project-read` with `carries_rights_of`) sits
+at root; every other group and the fallback sit at the project.
+
+Nine named risks and `asana.uncategorized-write`, in `browse-projects` (read-projects-list), `read` (project-read, task-read,
 comment-read), `work` (task-create, task-update, task-rewrite, comment-create) and `clean-up`
 (task-delete). The patterns do not overlap except by design: `task[*].W` does not match
 `task[t].comment.W`, `task[t].rewrite.W` nor `task[t].delete.W`, so commenting never needs
@@ -59,7 +65,7 @@ it. Each macro-action's `narrative` is in the catalog.
 
 | Tool                   | Risks touched                                                          |
 | ---------------------- | ---------------------------------------------------------------------- |
-| `asana__list_projects` | `asana.project-read`                                                   |
+| `asana__list_projects` | `asana.read-projects-list`                                             |
 | `asana__get_project`   | `asana.project-read`                                                   |
 | `asana__list_sections` | `asana.project-read`                                                   |
 | `asana__list_tasks`    | `asana.task-read`                                                      |

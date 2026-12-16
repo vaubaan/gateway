@@ -42,7 +42,7 @@ export const flyDataModel: DataModel = {
           cardinalities: many,
           description:
             'A Fly app, named by its app name — the resource, labelled staging / prod by its owner. ' +
-            'Without an id : the collection, written by a creation.',
+            'Without an id : the collection, listed by `list_apps` and written by a creation.',
         },
         {
           name: 'app-destroy',

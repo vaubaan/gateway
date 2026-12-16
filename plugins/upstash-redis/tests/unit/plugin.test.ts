@@ -21,6 +21,7 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertSlicesOnDataModel,
   mockFetch,
   policyFromMacroActions,
@@ -96,9 +97,16 @@ const databaseRoute = {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('upstash-redis plugin — structural kit', () => {
-  test('ships peek, write, delete and manage ; key-level writes at Careful ; the fallback in none', () => {
+  test('ships list-databases and create-databases at root, peek, write, delete and manage at the database ; key-level writes at Careful ; the fallback in none', () => {
     const actions = upstashRedisPlugin.catalog.macro_actions ?? [];
-    expect(actions.map((a) => a.id)).toEqual(['peek', 'write', 'delete', 'manage']);
+    expect(actions.map((a) => [a.id, a.level])).toEqual([
+      ['list-databases', 'root'],
+      ['create-databases', 'root'],
+      ['peek', 'database'],
+      ['write', 'database'],
+      ['delete', 'database'],
+      ['manage', 'database'],
+    ]);
     for (const a of actions) {
       expect(
         a.entries.some((e) => e.risk_id.includes('uncategorized')),
@@ -141,6 +149,7 @@ describe('upstash-redis plugin — structural kit', () => {
     expect(devGate('upstash-redis.delete-data')).toBe('approval');
 
     const operator = policyFromMacroActions(upstashRedisPlugin, {
+      'create-databases': 'trusting',
       peek: 'trusting',
       write: 'trusting',
       delete: 'trusting',
@@ -183,6 +192,15 @@ describe('upstash-redis plugin — structural kit', () => {
     expect(report.fallbackHits).toEqual([]);
   });
 
+  test('every permission its examples reach sits at its group’s level : the list and a new database at root', () => {
+    assertLevelsMatchExamples(upstashRedisPlugin);
+    expect(upstashRedisPlugin.paths.root.word.one).toBe('account');
+    const split = upstashRedisPlugin.catalog.risks.find(
+      (r) => r.id === 'upstash-redis.read-database-list',
+    );
+    expect(split?.carries_rights_of).toBe('upstash-redis.read-database-metadata');
+  });
+
   // What is executed is what was classified (SDK kit) : every string argument of
   // every sample above is fed the hostile identifiers, through `classify` and
   // through `execute`. The finer cases are in this plugin's identifier tests.
@@ -221,7 +239,7 @@ describe('classifyUpstashRedis — database resolution against mission resources
       'upstash-redis.database[db-abc-123].R',
     ]);
     expect(slices('upstash_redis__delete_database', {}, [cache])).toEqual([
-      'upstash-redis.account.database[db-abc-123].delete.W',
+      'upstash-redis.database[db-abc-123].delete.W',
     ]);
   });
 

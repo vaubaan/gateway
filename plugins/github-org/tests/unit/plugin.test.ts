@@ -20,6 +20,7 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertSlicesOnDataModel,
   mockFetch,
   policyFromMacroActions,
@@ -87,6 +88,36 @@ describe('github-org plugin — structural kit', () => {
     expect(report.fallbackHits).toEqual([]);
   });
 
+  test('every permission sits at its group’s level — root, the secret or the variable — each reached by a sample (SDK 5.0)', () => {
+    assertLevelsMatchExamples(githubOrgPlugin);
+    expect(githubOrgPaths.root.word).toEqual({ one: 'organization', other: 'organizations' });
+    expect(
+      Object.fromEntries(githubOrgCatalog.catalog.macro_actions.map((a) => [a.id, a.level])),
+    ).toEqual({
+      list: 'root',
+      'read-secrets': 'secret',
+      'read-variables': 'variable',
+      secrets: 'secret',
+      variables: 'variable',
+      'reach-secrets': 'secret',
+      'reach-variables': 'variable',
+    });
+    // `read` split per level, each new permission carrying its rights (P715 §1.6).
+    expect(
+      githubOrgCatalog.catalog.risks
+        .filter((r) => r.carries_rights_of !== undefined)
+        .map((r) => [r.id, r.carries_rights_of]),
+    ).toEqual([
+      ['github-org.list-secrets', 'github-org.read'],
+      ['github-org.list-variables', 'github-org.read'],
+      ['github-org.read-secret', 'github-org.read'],
+    ]);
+    expect(githubOrgCatalog.catalog.risks.find((r) => r.fallback)?.levels).toEqual([
+      'secret',
+      'variable',
+    ]);
+  });
+
   test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(githubOrgPlugin, githubOrgPlugin.examples, {
       resources: HELD,
@@ -134,8 +165,17 @@ describe('Setting a secret, deleting one, writing a variable and deleting one ar
   });
 
   test('reading runs freely at Careful and touches no write', () => {
-    const policy = policyFromMacroActions(githubOrgPlugin, { read: 'careful' });
-    expect(policy.map((l) => [l.risk_id, l.gate])).toEqual([['github-org.read', 'auto']]);
+    const policy = policyFromMacroActions(githubOrgPlugin, {
+      list: 'careful',
+      'read-secrets': 'careful',
+      'read-variables': 'careful',
+    });
+    expect(Object.fromEntries(policy.map((l) => [l.risk_id, l.gate]))).toEqual({
+      'github-org.list-secrets': 'auto',
+      'github-org.list-variables': 'auto',
+      'github-org.read-secret': 'auto',
+      'github-org.read': 'auto',
+    });
   });
 
   test('set and delete name the secret or the variable in its store, never the value', () => {
@@ -208,7 +248,10 @@ describe('Changing which repositories read a secret is a permission of its own, 
       expect(out[1]).toBe(`${S}[DEPLOY_KEY].access[${wide}].W`);
       expect(touched(out[1]!)).toEqual(['github-org.secret-reach-wide']);
     }
-    const policy = policyFromMacroActions(githubOrgPlugin, { reach: 'trusting' });
+    const policy = policyFromMacroActions(githubOrgPlugin, {
+      'reach-secrets': 'trusting',
+      'reach-variables': 'trusting',
+    });
     const gates = Object.fromEntries(policy.map((l) => [l.risk_id, l.gate]));
     expect(gates).toEqual({
       'github-org.secret-reach': 'approval',
@@ -280,16 +323,21 @@ describe("A repository is named 'owner/name'; one outside the organization is re
 });
 
 describe('reads', () => {
-  test('every read is one permission, Read', () => {
-    for (const [tool, args, slice] of [
-      [TOOL.listSecrets, {}, `${S}.R`],
-      [TOOL.listSecretRepositories, { name: 'DEPLOY_KEY' }, `${S}[DEPLOY_KEY].R`],
-      [TOOL.listVariables, { per_page: 30 }, `${V}.R`],
-      [TOOL.getVariable, { name: 'REGION' }, `${V}[REGION].R`],
-      [TOOL.listVariableRepositories, { name: 'REGION' }, `${V}[REGION].R`],
+  test('each read is one permission at one level: the listings at root, an item’s reads on it', () => {
+    for (const [tool, args, slice, risk] of [
+      [TOOL.listSecrets, {}, `${S}.R`, 'github-org.list-secrets'],
+      [
+        TOOL.listSecretRepositories,
+        { name: 'DEPLOY_KEY' },
+        `${S}[DEPLOY_KEY].R`,
+        'github-org.read-secret',
+      ],
+      [TOOL.listVariables, { per_page: 30 }, `${V}.R`, 'github-org.list-variables'],
+      [TOOL.getVariable, { name: 'REGION' }, `${V}[REGION].R`, 'github-org.read'],
+      [TOOL.listVariableRepositories, { name: 'REGION' }, `${V}[REGION].R`, 'github-org.read'],
     ] as const) {
       expect(slices(tool, args)).toEqual([slice]);
-      expect(touched(slice)).toEqual(['github-org.read']);
+      expect(touched(slice)).toEqual([risk]);
     }
     expect(denied(TOOL.listVariables, { per_page: 31 })).toMatch(/from 1 to 30/);
   });

@@ -3,7 +3,7 @@ title: Upstash Redis plugin
 tracks:
   - plugins/upstash-redis/src/
   - plugins/upstash-redis/README.md
-last_reviewed: 2026-11-20
+last_reviewed: 2026-12-16
 ---
 
 # Upstash Redis plugin — handbook
@@ -50,6 +50,14 @@ plane, the database as resource, labelled by its owner only; no risk depends on 
 - **`list_databases` answers the mission's databases only** (`{ databases, note }`): the account
   list is fetched, then kept to the refs of `ctx.resources`. Its slice stays
   `account.database[*]`, an upper bound.
+- **The tree (SDK 5.0, ADR
+  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):**
+  root is the "account". Only `list_databases` and `create_database` name no database: "List
+  databases" (`read-database-list`, split from `read-database-metadata` with
+  `carries_rights_of`) and "Create databases" (`create-database`) sit at root, as two groups so a
+  mission can list without creating. Every other group sits at the database; the fallback at
+  both. `delete_database` emits `database[D].delete.W`: `delete-database` is `database[*]`, never
+  `[**]`, which would also match a key deletion (`database[D].key-space[K].delete.W`).
 
 ## Traps
 

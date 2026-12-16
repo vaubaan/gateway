@@ -7,17 +7,38 @@
 # Removing or renaming a risk : forbidden — mark it `deprecated: true` and
 # point `replaced_by` at its successor.
 #
-# 5 risks + 1 fallback, cut by the money a call commits : none (reads, a
+# 6 risks + 1 fallback, cut by the money a call commits : none (reads, a
 # pause, a paused campaign), up to the owner's ceiling (budget, bid), or
 # whatever the object carries (an activation, the highest risk). An amount
 # above the ceiling never classifies. No risk is env-scoped.
+#
+# catalog_version 2 (2026-12-16) : SDK 5.0, the resource tree from root (ADR
+# a-plugin-declares-its-resource-tree-from-root). `list_ad_accounts` emits the root leaf
+# `ad-accounts-list.R` (no longer `account[*].R`), matched by the new `read-ad-accounts`
+# (carries the rights of `read-ads`) in "List ad accounts" at root, the business; the other
+# groups and the fallback sit at the ad account.
 service: meta-ads
-catalog_version: 1
-catalog_date: 2026-12-01
+catalog_version: 2
+catalog_date: 2026-12-16
 
 risks:
+  - id: meta-ads.read-ad-accounts
+    label: 'List the ad accounts of the mission'
+    reason: >-
+      Id, name, currency and the owner's ceilings of each ad account of the
+      mission. Answered by the gateway from what it discovered: no ad account
+      outside the mission is named, and nothing is read at Meta.
+    matches: 'meta-ads.ad-accounts-list.R'
+    carries_rights_of: meta-ads.read-ads
+    vector:
+      reversibility: reversible
+      blast: single
+      data: metadata
+      cost: free
+      visibility: internal
+
   - id: meta-ads.read-ads
-    label: 'Read ad accounts, campaigns, ad sets, ads and results'
+    label: 'Read campaigns, ad sets, ads and results'
     reason: 'Names, statuses, budgets and spend of the ad account come back to the agent. Nothing changes.'
     matches: 'meta-ads.account[**].R'
     vector:
@@ -93,6 +114,7 @@ risks:
       reaches it; seeing it means an entry is missing.
     matches: 'meta-ads.**.W'
     fallback: true
+    levels: [account]
     vector:
       reversibility: costly
       blast: account
@@ -101,9 +123,22 @@ risks:
       visibility: public
 
 macro_actions:
+  - id: list-ad-accounts
+    level: root
+    label: 'List ad accounts'
+    description: "The business's ad accounts this mission holds, with their ceilings."
+    narrative: >-
+      Seeing which ad accounts of the business the mission holds, with the ceilings the owner set
+      on each, answered by the gateway. No ad account outside the mission is named.
+    entries:
+      - risk_id: meta-ads.read-ad-accounts
+        quota: 200
+        rate_limit: { max: 10, window_seconds: 60 }
+
   - id: read
+    level: account
     label: 'Read ads and results'
-    description: 'Read ad accounts, campaigns, ad sets, ads and their results.'
+    description: 'Read campaigns, ad sets, ads and their results.'
     narrative: >-
       Following how the ads do: what runs, what it costs, what it brings. Nothing changes in
       the ad account.
@@ -113,6 +148,7 @@ macro_actions:
         rate_limit: { max: 30, window_seconds: 60 }
 
   - id: optimise
+    level: account
     label: 'Pause and adjust spend'
     description: 'Pause what spends badly, change a budget or a bid within the ceiling.'
     narrative: >-
@@ -128,6 +164,7 @@ macro_actions:
         rate_limit: { max: 5, window_seconds: 60 }
 
   - id: launch
+    level: account
     label: 'Prepare and launch campaigns'
     description: 'Create paused campaigns, and activate campaigns, ad sets and ads.'
     narrative: >-

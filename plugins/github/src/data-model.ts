@@ -38,6 +38,10 @@
  *     `release[N].asset-delete[A]` : one release edited, published, a file of
  *     it uploaded or deleted
  *   - `<ref>.push`, `<ref>.force`, `<ref>.delete` : emitted by the git remote
+ *   - `branch[X].protection` : the protection rules of branch X (required reviews,
+ *     status checks), read or written on that branch (SDK 5.0)
+ *   - `repo[R].branch-list`, `repo[R].git-clone` : the repository's branch list and a git
+ *     clone or fetch, which read every branch and name none: root, the whole repository
  *
  * Account-plane entities (`org`, organization-level collaborators…) are
  * intentionally absent : the current tool set does not touch them. A future
@@ -126,8 +130,8 @@ export const githubDataModel: DataModel = {
           cardinalities: ['one', 'bounded'],
           description:
             'A pull request from a head ref to a base ref. Merging produces a ' +
-            'commit on the base branch — captured by a secondary slice ' +
-            '`branch[<base>].merge-into.W`. Editing it (`update_pull_request` : title, ' +
+            'commit on the base branch — its one slice is ' +
+            '`branch[<base>].merge-into.W`, decided on the base branch. Editing it (`update_pull_request` : title, ' +
             'body, base, draft state) is `pull_request[N].W` ; a new base adds ' +
             '`branch[*].propose-to[<base>].W`.',
         },
@@ -263,15 +267,6 @@ export const githubDataModel: DataModel = {
             "A commit's statuses and their combined state, as an external CI or a " +
             'deployment posted them (`list_commit_statuses`, slice `commit-status[<ref>].R`). ' +
             'Read-only via tools.',
-        },
-        {
-          name: 'branch-protection',
-          parent: 'repo',
-          cardinalities: ['one', 'bounded'],
-          description:
-            'The protection rules attached to a branch (required reviews, ' +
-            'status checks, restrictions). Writing here is a posture-shift — ' +
-            "the rule survives the token's lifetime.",
         },
         {
           name: 'collaborator',

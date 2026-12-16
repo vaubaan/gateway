@@ -26,6 +26,7 @@ export const EXAMPLE_MAILBOX: Resource = {
   service: SERVICE_ID,
   ref: MAILBOX,
   displayName: `Alice <${ACCOUNT}>`,
+  level: 'mailbox',
   metadata: {
     account_email: ACCOUNT,
     internal_domains: ['contoso.example'],
@@ -34,10 +35,35 @@ export const EXAMPLE_MAILBOX: Resource = {
   },
 };
 
+/** The account's default calendar, as discovery lists it: the account's address and domains. */
+export const DEFAULT_CALENDAR_ID = 'AAMkAGI2TGuDEF';
+export const EXAMPLE_DEFAULT_CALENDAR: Resource = {
+  service: SERVICE_ID,
+  ref: DEFAULT_CALENDAR_ID,
+  displayName: 'Calendar',
+  level: 'calendar',
+  metadata: { account_email: ACCOUNT, internal_domains: ['contoso.example'], default: true },
+};
+/** A second calendar of the account. */
+export const EXAMPLE_CALENDAR: Resource = {
+  service: SERVICE_ID,
+  ref: CALENDAR,
+  displayName: 'Team',
+  level: 'calendar',
+  metadata: { account_email: ACCOUNT, internal_domains: ['contoso.example'], default: false },
+};
+
+/** The mission the samples run on: the mailbox and two calendars, each its own resource. */
+export const EXAMPLE_MISSION: readonly Resource[] = [
+  EXAMPLE_MAILBOX,
+  EXAMPLE_DEFAULT_CALENDAR,
+  EXAMPLE_CALENDAR,
+];
+
 const at = { start: '2026-11-05T10:00:00Z', end: '2026-11-05T11:00:00Z' };
 const range = { start: '2026-11-05T08:00:00Z', end: '2026-11-05T18:00:00Z' };
 
-export const outlookExamples: ToolSamples = samplesOn([EXAMPLE_MAILBOX], {
+export const outlookExamples: ToolSamples = samplesOn(EXAMPLE_MISSION, {
   [TOOL.describeZones]: [{ args: {} }],
   [TOOL.listFolders]: [{ args: {} }, { args: { parent: FOLDER } }],
   [TOOL.searchMessages]: [
@@ -77,11 +103,20 @@ export const outlookExamples: ToolSamples = samplesOn([EXAMPLE_MAILBOX], {
     { args: { name: 'Clients 2026' } },
     { args: { name: 'Q4', parent: FOLDER } },
   ],
-  [TOOL.listCalendars]: [{ args: {} }],
-  [TOOL.listEvents]: [{ args: { ...range } }, { args: { calendar: CALENDAR, ...range, top: 10 } }],
+  [TOOL.listCalendars]: [{ args: {} }, { args: {}, resources: [EXAMPLE_CALENDAR] }],
+  [TOOL.listEvents]: [
+    { args: { ...range } },
+    { args: { calendar: CALENDAR, ...range, top: 10 } },
+    // A mail-only mission holds no calendar: the default one is out of its reach.
+    { args: { ...range }, resources: [EXAMPLE_MAILBOX], expectDenied: true },
+  ],
   [TOOL.searchEvents]: [{ args: { text: 'review' } }, { args: { text: 'review', ...range } }],
   [TOOL.getEvent]: [{ args: { event_id: EVENT } }],
-  [TOOL.suggestTime]: [{ args: { attendees: ['bob@contoso.example'], ...range } }],
+  [TOOL.suggestTime]: [
+    { args: { attendees: ['bob@contoso.example'], ...range } },
+    // Root alone: the account's address is read from the account, no resource needed.
+    { args: { attendees: ['bob@contoso.example'], ...range }, resources: [] },
+  ],
   [TOOL.createEvent]: [
     { args: { subject: 'Focus', ...at } },
     {

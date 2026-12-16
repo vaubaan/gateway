@@ -33,15 +33,7 @@ import { TOOL } from './identity.ts';
 import { readPullEditCall, type PullEditCall } from './pull-call.ts';
 import { isReleaseTool, readReleaseCall, type ReleaseCall } from './release-call.ts';
 import { isSecretsTool, readSecretsCall, type SecretsCall } from './secrets-call.ts';
-import {
-  branchNotHeld,
-  defaultBranchOf,
-  holdsBranch,
-  isFullSha,
-  resolveRepo,
-  type Denied,
-  type GithubScope,
-} from './scope.ts';
+import { defaultBranchOf, isFullSha, resolveRepo, type Denied, type GithubScope } from './scope.ts';
 
 /** Longest value a refusal quotes back. */
 const MAX_QUOTED_LENGTH = 80;
@@ -495,7 +487,7 @@ export function readGithubCall(
   if (isArtifactTool(tool)) return readArtifactCall(tool, args, target);
   if (isDeploymentTool(tool)) return readDeploymentCall(tool, args, target);
   if (isSecretsTool(tool)) return readSecretsCall(tool, args, target);
-  if (isReleaseTool(tool)) return readReleaseCall(tool, args, target, scope);
+  if (isReleaseTool(tool)) return readReleaseCall(tool, args, target);
   if (tool === TOOL.updatePullRequest) return readPullEditCall(tool, args, target);
 
   switch (tool) {
@@ -613,10 +605,7 @@ export function readGithubCall(
       if (!isGiven(args.branch)) return denied(tool, "requires 'branch'");
       const branch = branchName(args.branch);
       if (branch === null) return denied(tool, notABranch(args.branch));
-      // `branch-protection[B]` is no branch segment : the branch is checked here.
-      if (!holdsBranch(scope, target, branch)) {
-        return denied(tool, branchNotHeld(target, branch, 'protects').denied);
-      }
+      // `branch[B].protection` names the branch : the host decides it on the branch's label.
       return { tool, target, branch };
     }
     case TOOL.createBranch: {
@@ -679,13 +668,10 @@ export function readGithubCall(
       if (tag === null) {
         return denied(tool, `tag_name '${quoted(args.tag_name)}' is not a tag name`);
       }
-      // The release is cut from a branch the mission holds (the default one when
-      // omitted), or from a commit : `release.W` names no branch, so it is checked here.
+      // A release is the whole repository's (root, SDK 5.0) : cut from any branch (the
+      // default one when omitted) or a commit, its branch's label plays no part.
       const from = readAt(args.target_commitish, 'target_commitish', scope, target);
       if ('denied' in from) return denied(tool, from.denied);
-      if ('branch' in from && !holdsBranch(scope, target, from.branch)) {
-        return denied(tool, branchNotHeld(target, from.branch, 'cuts the release from').denied);
-      }
       return { tool, target, tagName: tag, from };
     }
     case TOOL.deleteRelease: {

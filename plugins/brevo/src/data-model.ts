@@ -80,6 +80,33 @@ export const brevoDataModel: DataModel = {
           cardinalities: ['one', 'unbounded'],
           description: 'A sent transactional email and its delivery events.',
         },
+        // Root leaves (SDK 5.0): the mission's items as a listing answers them.
+        {
+          name: 'domains',
+          parent: null,
+          cardinalities: ['one'],
+          description:
+            "The mission's sending domains with their zones, as `list_domains` and `describe_zones` answer them.",
+        },
+        {
+          name: 'lists',
+          parent: null,
+          cardinalities: ['one'],
+          description: "The mission's contact lists, as `list_lists` answers them.",
+        },
+        {
+          name: 'campaigns',
+          parent: null,
+          cardinalities: ['one'],
+          description: "The campaigns of the mission's lists, as `list_campaigns` answers them.",
+        },
+        {
+          name: 'templates',
+          parent: null,
+          cardinalities: ['one'],
+          description:
+            'The templates sent from a mission domain, as `list_templates` answers them.',
+        },
       ],
     },
   ],

@@ -55,15 +55,9 @@ function slice(action: 'R' | 'W', path: readonly SliceSegment[]): Slice {
 
 /** The slices of a call that `readMiroCall` accepted. */
 export function slicesOf(call: MiroCall): Slice[] {
-  if (call.kind === 'list-boards') {
-    // One slice naming every board listed : a list when there are several, so
-    // the audit keeps them all (the resource stage reads list values too).
-    const refs = call.boards.map((b) => b.ref);
-    const [only] = refs;
-    const boards: SliceSegment =
-      refs.length === 1 && only !== undefined ? ident(only) : { kind: 'list', values: refs };
-    return [slice('R', [name('board'), boards])];
-  }
+  // The team's board list, answered from the mission's own boards : a root leaf naming no
+  // board, so the root decides it (SDK 5.0, ADR a-plugin-declares-its-resource-tree-from-root).
+  if (call.kind === 'list-boards') return [slice('R', [name('boards-list')])];
 
   if (call.upstream === UPSTREAM_TOOL.boardCreate) return [slice('W', [name('board')])];
   if (

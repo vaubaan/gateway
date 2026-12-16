@@ -6,9 +6,11 @@ import { cloudflareDnsDataModel, cloudflareDnsPaths } from '../../src/index.ts';
 const entities = () => cloudflareDnsDataModel.planes[0]!.entities;
 
 describe('cloudflareDnsDataModel — referential integrity', () => {
-  test('declares exactly one plane (dns)', () => {
-    expect(cloudflareDnsDataModel.planes).toHaveLength(1);
-    expect(cloudflareDnsDataModel.planes[0]!.slug).toBe('dns');
+  test('declares the dns plane, and the token plane holding the root leaf of the zone list', () => {
+    expect(cloudflareDnsDataModel.planes.map((p) => p.slug)).toEqual(['dns', 'token']);
+    expect(cloudflareDnsDataModel.planes[1]!.entities.map((e) => [e.name, e.parent])).toEqual([
+      ['zones-list', null],
+    ]);
   });
 
   test('no service label (DNS has no test/live mode); the owner labels zones', () => {

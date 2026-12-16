@@ -11,9 +11,13 @@
 # cannot come back (a deleted video). A deletion touches its write risk too
 # (`asset[**].W` covers `asset[a].delete.W`), so a mission needs both. No risk
 # is env-scoped : an account is one environment, labelled by its owner.
+#
+# catalog_version 2 (2026-12-16) : SDK 5.0, every macro-action and the fallback at the
+# environment (ADR a-plugin-declares-its-resource-tree-from-root): nothing reaches the Mux
+# account.
 service: mux
-catalog_version: 1
-catalog_date: 2026-12-01
+catalog_version: 2
+catalog_date: 2026-12-16
 
 risks:
   - id: mux.read-video
@@ -121,6 +125,7 @@ risks:
       reaches it; seeing it means an entry is missing.
     matches: 'mux.**.W'
     fallback: true
+    levels: [environment]
     vector:
       reversibility: costly
       blast: env
@@ -130,6 +135,7 @@ risks:
 
 macro_actions:
   - id: read
+    level: environment
     label: 'Read videos'
     description: 'Read videos, uploads, live streams and playback metrics.'
     narrative: >-
@@ -142,6 +148,7 @@ macro_actions:
         rate_limit: { max: 60, window_seconds: 60 }
 
   - id: publish
+    level: environment
     label: 'Import and publish videos'
     description: 'Import videos, open uploads, add or remove playback ids, make a video public.'
     narrative: >-
@@ -160,6 +167,7 @@ macro_actions:
         rate_limit: { max: 5, window_seconds: 60 }
 
   - id: delete
+    level: environment
     label: 'Delete videos'
     description: 'Delete videos for good.'
     narrative: >-
@@ -171,6 +179,7 @@ macro_actions:
         rate_limit: { max: 2, window_seconds: 60 }
 
   - id: live
+    level: environment
     label: 'Run live streams'
     description: 'Create, enable, disable, reset and delete live streams.'
     narrative: >-

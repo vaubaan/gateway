@@ -14,7 +14,9 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertSlicesOnDataModel,
+  levelFindings,
   mockFetch,
   policyFromMacroActions,
   type ToolSamples,
@@ -66,6 +68,26 @@ const execCtx = (fetch: typeof globalThis.fetch, resources: readonly Resource[] 
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('supabase plugin — structural kit', () => {
+  test('every permission its examples touch sits at its group’s level: root or the project', () => {
+    // `auth.bulk-user-write` is reached by no tool yet (see the coverage below).
+    assertLevelsMatchExamples(supabasePlugin, undefined, { requireEveryRisk: false });
+    expect(levelFindings(supabasePlugin)).toEqual([
+      "'supabase.auth.bulk-user-write' (macro-action at 'project') is reached by no example at its level",
+    ]);
+    expect(supabasePlugin.paths.root.word.one).toBe('account');
+    const levels = Object.fromEntries(
+      (supabasePlugin.catalog.macro_actions ?? []).map((a) => [a.id, a.level]),
+    );
+    expect(levels).toEqual({
+      'list-projects': 'root',
+      query: 'project',
+      'change-data': 'project',
+      'change-schema': 'project',
+      'ship-functions': 'project',
+      administer: 'project',
+    });
+  });
+
   test('declares 49 tools, the same set the classifier knows', () => {
     const declared = supabasePlugin.tools.map((t) => t.name).sort();
     expect(declared).toHaveLength(49);
@@ -163,9 +185,10 @@ describe('supabase macro-actions', () => {
     supabasePlugin.catalog.risks.find((r) => r.id === riskId.replace(/\[[a-z-]+\]/, ''))!
       .matches === 'supabase.**.W' || /write|deploy|generate-link/.test(riskId);
 
-  test('ships query, change-data, change-schema, ship-functions and administer ; the fallback in none', () => {
+  test('ships list-projects, query, change-data, change-schema, ship-functions and administer ; the fallback in none', () => {
     const actions = supabasePlugin.catalog.macro_actions ?? [];
     expect(actions.map((a) => a.id)).toEqual([
+      'list-projects',
       'query',
       'change-data',
       'change-schema',

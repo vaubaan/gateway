@@ -58,7 +58,9 @@ function readSlices(call: FlyCall): Slice[] | null {
     case TOOL.listRegions:
       return [slice([...orgPath(call), name('region'), ANY_IDENT], 'R')];
     case TOOL.listApps:
-      return [slice([...orgPath(call), name('app'), ANY_IDENT], 'R')];
+      // The collection, naming no app (SDK 5.0): the list is decided at root, apart from
+      // `get_app`'s `app[<name>]`, which a pattern on `app[*]` would also match.
+      return [slice([...orgPath(call), name('app')], 'R')];
     case TOOL.getApp:
       return [slice(appPath(call), 'R')];
     case TOOL.listMachines:

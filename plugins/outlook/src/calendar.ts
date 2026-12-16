@@ -141,11 +141,26 @@ function busyOf(entry: unknown): Span[] | null {
   return spans;
 }
 
+/**
+ * The account's own address, read from the account (`GET /me`), never from the mailbox
+ * resource: a mission holding no calendar with the address discovery wrote, root alone
+ * included, still asks about the account itself (P715 §4).
+ */
+async function accountAddress(ctx: ExecuteContext, call: OutlookCall): Promise<string | null> {
+  if (call.zoning.account_email !== null) return call.zoning.account_email;
+  const me = await graph(ctx, 'GET', '/me', {
+    query: { $select: 'mail,userPrincipalName' },
+    guard: isRecord,
+  });
+  const address = parseAddress(me?.mail) ?? parseAddress(me?.userPrincipalName);
+  return address?.address ?? null;
+}
+
 async function suggestTime(ctx: ExecuteContext, call: OutlookCall): Promise<unknown> {
   const range = call.range;
   if (range === null) throw new ExecutorRefusal('start, end: missing.');
-  const self = call.zoning.account_email;
-  const people = [...(self !== null ? [self] : []), ...call.attendees];
+  const self = await accountAddress(ctx, call);
+  const people = [...(self !== null ? [self] : []), ...call.attendees.filter((a) => a !== self)];
   const utc = (ms: number) => ({ dateTime: iso(ms).slice(0, 19), timeZone: 'UTC' });
   const answer = await graph(ctx, 'POST', '/me/calendar/getSchedule', {
     body: {

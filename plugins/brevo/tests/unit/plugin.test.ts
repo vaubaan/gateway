@@ -18,6 +18,7 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertNoWildcard,
   assertPluginWellFormed,
   assertSlicesOnDataModel,
@@ -109,6 +110,30 @@ describe('brevo plugin — structural kit', () => {
     expect(report.toolsChecked).toBe(brevoPlugin.tools.length);
   });
 
+  test('every permission its examples touch sits at its group’s level: root, the domain or the list', () => {
+    assertLevelsMatchExamples(brevoPlugin);
+    expect((brevoCatalog.catalog.macro_actions ?? []).map((a) => [a.id, a.level])).toEqual([
+      ['look-around', 'root'],
+      ['events', 'root'],
+      ['contacts', 'root'],
+      ['send', 'domain'],
+      ['read-templates', 'domain'],
+      ['templates', 'domain'],
+      ['check', 'list'],
+      ['campaign', 'list'],
+    ]);
+  });
+
+  test('the listings emit root leaves ; delivery events stay a root read of every domain', () => {
+    expect(slices(TOOL.listDomains, {})).toEqual(['brevo.domains.R']);
+    expect(slices(TOOL.describeZones, {})).toEqual(['brevo.domains.R']);
+    expect(touched(TOOL.listLists, {})).toEqual(['brevo.list-lists']);
+    expect(touched(TOOL.listCampaigns, {})).toEqual(['brevo.list-campaigns']);
+    expect(touched(TOOL.getEmailEvents, {})).toEqual(['brevo.read-email-events']);
+    const events = (brevoCatalog.catalog.macro_actions ?? []).find((a) => a.id === 'events');
+    expect(events?.description).toMatch(/all domains of the account/);
+  });
+
   test('the catalog is read from a filesystem path next to the plugin module', () => {
     const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url));
     expect(path).toBe(fileURLToPath(new URL('../../src/risk-catalog.yaml', import.meta.url)));
@@ -128,7 +153,7 @@ describe('brevo plugin — structural kit', () => {
     const gates = Object.fromEntries(
       policyFromMacroActions(
         brevoPlugin,
-        { check: 'careful', send: 'careful', campaign: 'careful' },
+        { 'look-around': 'careful', check: 'careful', send: 'careful', campaign: 'careful' },
         {
           envs: ['staging', 'prod'],
         },
@@ -247,13 +272,15 @@ describe('lists, contacts and campaigns', () => {
     );
   });
 
-  test('reading contacts touches read-lists ; membership and contacts contact-write', () => {
+  test('reading contacts touches read-lists ; a contact contact-write, a membership list-member-write', () => {
     expect(touched(TOOL.getListContacts, { list_id: 12 })).toEqual(['brevo.read-lists']);
+    expect(touched(TOOL.createContact, { email: 'a@b.io' })).toEqual(['brevo.contact-write']);
     expect(touched(TOOL.createContact, { email: 'a@b.io', list_ids: [12] })).toEqual([
       'brevo.contact-write',
+      'brevo.list-member-write',
     ]);
     expect(touched(TOOL.addContactsToList, { list_id: 12, emails: ['a@b.io'] })).toEqual([
-      'brevo.contact-write',
+      'brevo.list-member-write',
     ]);
   });
 
@@ -433,7 +460,7 @@ describe('transactional templates', () => {
   const template = (email: string) => ({ id: 3, name: 'Voucher', sender: { email } });
 
   test('reads touch read-templates only ; writes template-write only, on the sender domain', () => {
-    expect(touched(TOOL.listTemplates, {})).toEqual(['brevo.read-templates']);
+    expect(touched(TOOL.listTemplates, {})).toEqual(['brevo.list-templates']);
     expect(touched(TOOL.getTemplate, ref)).toEqual(['brevo.read-templates']);
     expect(
       slices(TOOL.createTemplate, {

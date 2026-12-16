@@ -156,8 +156,8 @@ describe('railway risk catalog — shape', () => {
     expect(vector('railway.upsert-variable')).toMatchObject({ reversibility: 'costly' });
   });
 
-  test('catalog_version is 9 (4 brought the replace marker, 5 the macro-actions, 6 retired the presets, 7 the narratives, 8 retired persistence, 9 the qualifiers) : bulk-variables-replace matches the replace marker only', () => {
-    expect(catalog.catalog_version).toBe(9);
+  test('catalog_version is 10 (4 brought the replace marker, 5 the macro-actions, 6 retired the presets, 7 the narratives, 8 retired persistence, 9 the qualifiers, 10 the levels) : bulk-variables-replace matches the replace marker only', () => {
+    expect(catalog.catalog_version).toBe(10);
     const entry = catalog.risks.find((r) => r.id === 'railway.bulk-variables-replace');
     expect(entry?.matches).toBe('railway.project[**].environment[**].service-var-replace.W');
   });

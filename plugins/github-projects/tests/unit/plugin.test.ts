@@ -21,6 +21,7 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertSlicesOnDataModel,
   mockFetch,
   policyFromMacroActions,
@@ -82,6 +83,24 @@ describe('github-projects plugin — structural kit', () => {
     );
     expect(report.risksUntouched).toEqual([]);
     expect(report.fallbackHits).toEqual([]);
+  });
+
+  test('every permission sits at the project, each reached by a sample; nothing reaches the organization (SDK 5.0)', () => {
+    assertLevelsMatchExamples(githubProjectsPlugin);
+    expect(githubProjectsPlugin.paths.root.word).toEqual({
+      one: 'organization',
+      other: 'organizations',
+    });
+    // "Shape the board" stays at the project, the grant (P715 §4).
+    expect(githubProjectsCatalog.catalog.macro_actions.map((a) => [a.id, a.level])).toEqual([
+      ['read', 'project'],
+      ['track', 'project'],
+      ['remove', 'project'],
+      ['shape', 'project'],
+    ]);
+    expect(githubProjectsCatalog.catalog.risks.find((r) => r.fallback)?.levels).toEqual([
+      'project',
+    ]);
   });
 
   test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {

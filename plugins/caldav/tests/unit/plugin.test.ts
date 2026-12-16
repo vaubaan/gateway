@@ -9,6 +9,7 @@ import { describe, expect, test } from 'vitest';
 import { CredentialRefusal, UpstreamAuthError, type Resource } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
+  assertLevelsMatchExamples,
   assertSlicesOnDataModel,
   guideText,
   policyFromMacroActions,
@@ -26,6 +27,10 @@ describe('SDK kit', () => {
     assertSlicesOnDataModel(caldavPlugin, SAMPLES, { resources: [work], cardinalities: false });
     expect(report.fallbackHits).toEqual([]);
     expect(report.risksUntouched).toEqual([]);
+  });
+
+  test('every permission its examples touch sits at its group’s level : the calendar', () => {
+    assertLevelsMatchExamples(caldavPlugin);
   });
 
   test('identity : id, name, icon', () => {

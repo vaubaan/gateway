@@ -3,7 +3,7 @@ title: GitHub plugin
 tracks:
   - plugins/github/src/
   - plugins/github/README.md
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-16
 ---
 
 # GitHub plugin — handbook
@@ -18,12 +18,13 @@ deleted (6.5.0, under Ship), and the instance's git remote ([git-remote](../git-
 repository and a fine-grained personal access token made for it
 ([token first](../../decisions/one-place-to-authorize-services-token-first.md), amendment
 2026-11-16); a mission holds **branches** of it (6.0.0, rules in
-[risk model §7.4](../../spec/gateway-risk-model.md)). No risk is label-scoped. Rules common to every plugin: [services README](README.md).
+[risk model §7.4](../../spec/gateway-risk-model.md)); its root, the account itself, is the
+**whole repository** (7.0.0, SDK 5.0). No risk is label-scoped. Rules common to every plugin: [services README](README.md).
 
 ## Start here
 
 - [`src/scope.ts`](../../../plugins/github/src/scope.ts) — the account's repository and the
-  branches shown (`GithubScope`), the default branch, the held-branch checks, the "not served"
+  branches shown (`GithubScope`), the default branch, the "not served"
   sentence (`NOT_ONE_REPOSITORY`).
 - [`src/call.ts`](../../../plugins/github/src/call.ts) — every grammar and `readGithubCall`, shared
   by classify and the dispatcher; the CI reads (runs, jobs, logs, statuses) in
@@ -56,6 +57,26 @@ repository and a fine-grained personal access token made for it
 
 ## Invariants
 
+- **Two levels: root, the whole repository, and the branch** (7.0.0, SDK 5.0,
+  [ADR](../../decisions/a-plugin-declares-its-resource-tree-from-root.md), P714). A slice naming a
+  branch (`branch[B]`, `propose-to[B]`) is decided on that branch's label, any other on root.
+  Root groups: `read-repository` (`read-meta`, `read-repository`), `search`, `discuss`
+  (`pr-write`, comments, labels, issue edits), `release` (releases, their files, `tag-write`,
+  `git-push-tag`, `force-push-tag`), `administer-repository` (secrets, variables). Branch groups:
+  `read` (`read-code`), `propose`, `ship` (`merge-protected` alone), `run-ci`, `administer`
+  (`branch-protection-write`, `workflow-write-via-file`); "Anything else" on the branch only.
+  The four risks once reached at both levels were split, the root id carrying the old one's
+  rights at the start (`carries_rights_of`): `read-repository` ← `read-code` (commits by SHA,
+  tags, `branch-list.R`, `git-clone.R`), `pr-write` ← `create-pr` (`pull_request[**].W`),
+  `git-push-tag` ← `git-push`, `force-push-tag` ← `force-push`. `branch-protection-write` kept its
+  id and moved to the branch (`branch[B].protection.W`): the gateway's start copies root's right
+  on it to the branch labels holding `merge-protected` or `feature-branch-write`
+  (`MOVED_TO_GRANT_LEVEL`, `apps/gateway/src/server/resource-tree/plan.ts`) — renaming either
+  breaks that copy. The install-token ids stay deprecated (the website's tests name them).
+- **A list naming no branch has its own leaf**: `branch[**].R` spans the list form `branch.R`
+  (`[**]` is zero or more segments), so `list_branches` is `branch-list.R` and a clone
+  `git-clone.R`; `read-repository` reads commits as `repo[*].commit[**].R`, the repository alone,
+  never a branch's commits. A new leaf goes by its own first name, never under a `[**]` node.
 - **The dispatcher takes every identifier from the checked call**, never from raw `args`; `args`
   only supply contents, titles, flags, page sizes, the search `q` and a file write's blob `sha`.
   Requests are built field by field, so an undeclared argument is ignored, not refused.
@@ -110,10 +131,9 @@ repository and a fine-grained personal access token made for it
   `variable.R` and `get_variable` `variable[V].R` (with their values, which are not secrets) under
   `read-meta`; `set_secret` `secret[S].set.W`, `delete_secret` `secret[S].delete.W`,
   `set_variable` `variable[V].set.W`, `delete_variable` `variable[V].delete.W`, risks
-  `secret-write`, `secret-delete`, `variable-write`, `variable-delete` in `administer`, each row
-  3 (`costly`: GitHub keeps no former value). Each write is its own verb leaf: `secret[**].W`
-  would span the deletion too. They pass when the mission holds any branch of the repository,
-  although every run, on any branch, reads them: that is why they sit under Administer. A name is
+  `secret-write`, `secret-delete`, `variable-write`, `variable-delete` in
+  `administer-repository` (root), each row 3 (`costly`: GitHub keeps no former value). Each write
+  is its own verb leaf: `secret[**].W` would span the deletion too. A name is
   GitHub's grammar (letters, digits, `_`, no leading digit, no `GITHUB_`) and is read in capitals,
   as GitHub keeps it, so the slice, the request and the answer name it alike. Repository level
   only: an environment's secrets and variables need the Environments permission, which also
@@ -125,10 +145,10 @@ repository and a fine-grained personal access token made for it
   grammar is described, never quoted) or error holds it; the plugin declares it in
   `secretArguments`, so an approval request shows `[secret · sha256:…]`. The audit keeps only the
   call's argument fingerprint, which the value is part of (threat model A9).
-- **An existing release is acted on where it was cut** (risk model §7.4, the rule of
-  `create_release`): `update_release`, `upload_release_asset` and `delete_release_asset` require
-  `target_commitish`, the release's as GitHub answers it. The reader holds it to `create_release`'s
-  rule (a branch the mission holds, or a full commit id, repository-wide); the dispatcher reads
+- **An existing release is acted on where it was cut, declared** (a release is root's, P714: the
+  branch it was cut from is no condition, held or not): `update_release`, `upload_release_asset`
+  and `delete_release_asset` require `target_commitish`, the release's as GitHub answers it, a
+  branch name or a full commit id; the dispatcher reads
   `GET …/releases/{id}` and declines unless GitHub's `target_commitish` is the declared one (a
   commit compared case aside), naming the real one; one that is neither a branch name nor a full
   commit id (`HEAD~1`, a short id) is declined, and a branch a tag also names is declined as for
@@ -143,7 +163,8 @@ repository and a fine-grained personal access token made for it
   `release[N].asset-upload[<name>].W`, its deletion `release[N].asset-delete[<id>].W`: never
   `release[N].delete.W` nor `.asset[…].delete.W`, which `delete-release`'s
   `release[**].delete.W` would span (`[**]` is any number of segments). The four risks are in
-  Ship beside `create-release` and `delete-release`, each row 3 (`costly`); reasons in the YAML.
+  `release` (root) beside `create-release` and `delete-release`, each row 3 (`costly`); reasons
+  in the YAML.
 - **A file is uploaded to `uploads.github.com`**, Octokit's address for that one endpoint, with
   the account's token: the plugin's `fetch` reaches the public internet (no per-plugin host
   list), so nothing in the gateway lists the host. The file comes as `content_base64`, standard
@@ -160,24 +181,27 @@ repository and a fine-grained personal access token made for it
   encrypted or otherwise compressed one is named; zip64 is read, a multi-disk archive refused.
   No dependency: `node:zlib` and a hand-read central directory.
 - **A branch item's ref is `owner/repo:branch`** (`paths.levels` `branch` `qualifiedBy: 'repo'`,
-  SDK 3.2): the host matches it on the slice `repo[owner/repo].branch[name]`. The classifier
-  checks itself only what the slice cannot carry to the host: the branch of a protection call
-  (`branch-protection[B]`) and of a release (`target_commitish`, the default branch when omitted,
-  repository-wide when a full commit id). The default branch is the shown branch whose metadata
-  says `default: true`; with none shown (no discovery yet), a call defaulting to it is refused.
-- **A pull request opened is decided on "account" and the labels of both its branches** (risk
-  model §7.4): `pull_request.W` names no branch ("account"), and `branch[<head>].propose-to[<base>].W`
+  SDK 3.2): the host matches it on the slice `repo[owner/repo].branch[name]`. A protection call
+  names its branch (`branch[B].protection`); nothing else is checked as held in the plugin. The
+  default branch is the shown branch whose metadata says `default: true`; with none shown (no
+  discovery yet, or a mission holding no branch), a call defaulting to it is refused, a
+  `create_release` without `target_commitish` included.
+- **A pull request opened is decided on root and the labels of both its branches** (risk
+  model §7.4): `pull_request.W` names no branch (root, `pr-write`), and `branch[<head>].propose-to[<base>].W`
   names the head and, the level declaring `alsoNamedBy: ['propose-to']`, the base too. A mission
   missing the base's label is refused `resource-not-in-mission` naming it (`main`'s "prod"), with
   the reference to ask for it; two missing, the head is named first. A fork head (`owner:branch`)
   is `branch[*]`: refused, no one can check it. A merge is decided on its base alone
-  (`merge-into`); a new base by `update_pull_request` names no head, refused the same way.
+  (`branch[<base>].merge-into.W`, no `pull_request[N]` slice since 7.0.0: `merge-protected`,
+  `feature-branch-write` on a working branch); a new base by `update_pull_request` names no head,
+  refused the same way.
 - **A revision is a branch name or a full 40-hex commit id** (`GitAt`, `revisionOf`): `ref`,
   `sha` and `target_commitish` refuse a tag, a short id or `HEAD~2`, which no branch check could
   read; an omitted one is sent as the default branch's name.
 - Branch risks are by name, not by label: working prefixes (`feature/*`, `fix/*`…) for
   `feature-branch-write`, `main`, `master`, `prod`, `production`, `release-*` for
-  `merge-protected`; any other branch lands on the fallback. The working globs are read from the
+  `merge-protected`; any other branch lands on the fallback. A slice whose branch is `[*]` (a name
+  outside the slice grammar) names no item: it is at root, where no branch risk is granted. The working globs are read from the
   catalog by the git remote (`workingBranchesOf`): the YAML is the one list.
 - **Slices walk the data model** (`data-model.ts`, held by `catalogPathIssues` and
   `assertSlicesOnDataModel`): a job through its run and workflow,
@@ -187,7 +211,9 @@ repository and a fine-grained personal access token made for it
   (`search.code.R`, `search.issues.R`), which is not a resource. An identifier outside the slice
   grammar (`feature/ü`) is `[*]`, never repaired: a branch so written touches both
   `feature-branch-write` and `merge-protected`.
-- `workflow-write-via-file` is touched whatever the branch: accepted explicitly.
+- `workflow-write-via-file` is touched whatever the branch: accepted explicitly. A pushed tag
+  carries no workflow marker (7.0.0): a tag push is root's, judged by `git-push-tag`,
+  `tag-write` and `create-release`.
   `create-release` and `delete-release` never match each other's tool; a pushed tag deliberately
   also matches `create-release`.
 - **A push is judged on what it changes under `.github/workflows/`** at each pushed tip and in every
@@ -208,8 +234,8 @@ repository and a fine-grained personal access token made for it
 - `search_*` is not forced to `repo:<resource>`; `search-global` (blast `account`) is the guard,
   in a macro-action of its own (`search`): ticking Read never lets a mission search beyond its
   repositories.
-- A merge into an unprotected non-working branch (`develop`) lands on the fallback: open catalog
-  question.
+- A merge into an unprotected non-working branch (`develop`) lands on the fallback, on the
+  branch: open catalog question.
 - `add_labels` with `labels: []` would remove every label at GitHub: the grammar asks 1 to 20 names.
   A label is case-insensitive at GitHub, not in a slice: `E2E` on a mission narrowed to
   `label[e2e]` is refused (fail closed), and a missing label is created, not refused.
@@ -222,15 +248,14 @@ repository and a fine-grained personal access token made for it
   `update_pull_request` sends `draft` through GraphQL (`markPullRequestReadyForReview`,
   `convertPullRequestToDraft`, on the pull request's `node_id`), after the REST `PATCH` of the
   title, body and base, and only when the state differs (GitHub errors on marking ready a pull
-  request that is not a draft). Classified `pull_request[N].W` (`create-pr`, which a merge
-  already touches); a new base adds `branch[*].propose-to[<base>].W`, the head being outside the
+  request that is not a draft). Classified `pull_request[N].W` (`pr-write`, root); a new base adds `branch[*].propose-to[<base>].W`, the head being outside the
   arguments. Retargeting to `main` is no merge: `merge_pull_request` still judges the real base.
 - **A review lives in three places at GitHub**, one tool each: the conversation is the issue's
   comments (`get_issue_comments`, the pull request's number is an issue number), the verdicts and
   summaries are the reviews (`get_pull_request_reviews`), the comments on lines are the review
   comments (`get_pull_request_comments`). Reading only one misses the others.
 - `reply_to_pull_request_comment` is classified `issue[N].comment.W`, like `add_issue_comment`,
-  not under `pull_request[N]`: `create-pr` matches `pull_request[**].W`, which spans every write
+  not under `pull_request[N]`: `pr-write` matches `pull_request[**].W`, which spans every write
   beneath a pull request (the `update_issue` trap again). GitHub takes no reply to a reply: the
   `comment_id` is the thread's first comment (the `in_reply_to_id` of a reply).
 - **Whether a thread is resolved is not in the REST API** (GraphQL `reviewThreads` only): the

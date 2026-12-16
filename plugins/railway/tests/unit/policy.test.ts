@@ -51,22 +51,29 @@ const catalog = new PluginRegistry([railwayPlugin]).catalogOf(railwayPlugin.id);
 
 /**
  * The accepted risks of the holdings a creator composes (risk model §4.6, §4.7) :
- * `read-only` ticks Watch ; `developer` ticks Watch, Deploy and Configure at
- * Careful ; `developer-prod`, the same mission's holding of the owner's `prod`
+ * `read-only` ticks See the workspace (root) and Watch ; `developer` ticks them, Deploy
+ * and Configure at Careful ; `developer-prod`, the same mission's holding of the owner's `prod`
  * label, unticks the variable values in the advanced view ; `operator` ticks
  * every macro-action at Trusting and unticks the Railway agent. Careful leaves
  * `bulk-variables-replace` out (irreversible).
  */
-const developer = risksOf({ watch: 'careful', deploy: 'careful', configure: 'careful' });
+const developer = risksOf({
+  'browse-workspace': 'careful',
+  watch: 'careful',
+  deploy: 'careful',
+  configure: 'careful',
+});
 const MISSIONS: Readonly<Record<string, readonly string[]>> = {
-  'read-only': risksOf({ watch: 'careful' }),
+  'read-only': risksOf({ 'browse-workspace': 'careful', watch: 'careful' }),
   developer,
   'developer-prod': developer.filter((id) => id !== 'railway.read-variables'),
   operator: risksOf({
+    'browse-workspace': 'trusting',
     watch: 'trusting',
     deploy: 'trusting',
     configure: 'trusting',
-    create: 'trusting',
+    'create-projects': 'trusting',
+    'ask-agent': 'trusting',
   }).filter((id) => id !== 'railway.agent-action'),
 };
 
@@ -267,7 +274,7 @@ describe('railway missions — decision per call', () => {
 
   test('the agent meta-tool asks first below Autonomous ; the fallback is in no macro-action', () => {
     for (const trustLevel of ['careful', 'trusting'] as const) {
-      const line = policyFromMacroActions(railwayPlugin, { create: trustLevel }).find(
+      const line = policyFromMacroActions(railwayPlugin, { 'ask-agent': trustLevel }).find(
         (e) => e.risk_id === 'railway.agent-action',
       );
       expect(line?.gate, trustLevel).toBe('approval');
@@ -370,8 +377,10 @@ describe('railway environmentId — must belong to the resolved project', () => 
         ),
       ),
     ).toMatch(unknown);
-    // Without an environmentId there is nothing to bind : project-wide reads still classify.
-    expect(outcome(decide(...CALLS.listServices, [undiscovered], accepted))).toBe('allow');
+    // `list-services` fans out to the project's environments : none known, it is refused too.
+    expect(outcome(decide(...CALLS.listServices, [undiscovered], accepted))).toMatch(
+      /^classify-denied: railway__list-services: the environments of railway project '.*' are unknown/,
+    );
   });
 
   test('accept-deploy without a usable environmentId is refused', () => {

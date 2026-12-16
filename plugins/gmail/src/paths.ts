@@ -8,6 +8,11 @@
  * (`*@acme.com`) or by hand (`ceo@partner.com`); a correspondent is never listed, a call
  * names it (a sender, a recipient), and its labels qualify the permissions that depend
  * on who the mail is from or to ("Draft to internal and partners").
+ *
+ * Nothing reaches the root, the Google account, beside its one mailbox (SDK 5.0, ADR
+ * a-plugin-declares-its-resource-tree-from-root): every group sits at the mailbox, reached
+ * through `singleResource` since no slice names it (until SDK 6.0); the root card shows the
+ * "nothing reaches" line.
  */
 import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 
@@ -15,6 +20,7 @@ import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 export const CORRESPONDENT_LEVEL = 'correspondent';
 
 export const gmailPaths: PathsDeclaration = {
+  root: { word: { one: 'google account', other: 'google accounts' } },
   levels: [
     { entity: 'account', word: { one: 'account', other: 'accounts' } },
     { entity: 'mailbox', word: { one: 'mailbox', other: 'mailboxes' } },

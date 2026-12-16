@@ -5,8 +5,8 @@
  * Handbook : docs/handbook/services/asana.md.
  *
  * Pure : no IO, no credential, no clock. `readCall` (call.ts) reads the
- * arguments, `slicesOf` names what the call touches. Every slice names
- * `project[<P>]`, the project the caller claims, checked against the
+ * arguments, `slicesOf` names what the call touches. Every slice but the project list's
+ * names `project[<P>]`, the project the caller claims, checked against the
  * mission's resources. A task gid says nothing about its project : the claim
  * is proven by the executor (`membership.ts`) before anything is sent.
  */
@@ -20,9 +20,9 @@ const s = (path: string): Slice => parseSlice(`${SERVICE_ID}.${path}`);
 
 /** Every slice the call touches. */
 export function slicesOf(call: AsanaCall): Slice[] {
-  if (call.op === 'listProjects') {
-    return [s(`project[${call.projects.map((p) => p.ref).join(',')}].R`)];
-  }
+  // The mission's project list, answered from its own projects : a root leaf naming no
+  // project, so the root decides it (SDK 5.0, ADR a-plugin-declares-its-resource-tree-from-root).
+  if (call.op === 'listProjects') return [s('projects-list.R')];
   const P = `project[${call.project}]`;
   switch (call.op) {
     case 'getProject':

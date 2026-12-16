@@ -76,17 +76,31 @@ describe('the space of a call', () => {
     ]);
   });
 
-  test('list_spaces names every space of the mission', () => {
+  test('list_spaces emits the root leaf, naming no space however many the mission holds', () => {
     expect(slices(TOOL.listSpaces, {}, [engineering, privatePages])).toEqual([
-      `notion.space[${ENGINEERING}, private].R`.replace(', ', ','),
+      'notion.spaces-list.R',
     ]);
+    expect(slices(TOOL.listSpaces, {})).toEqual(['notion.spaces-list.R']);
+  });
+
+  test('a fetch of Notion’s docs names no space : none needed, one given still checked', () => {
+    const docs = { id: 'notion://docs/enhanced-markdown-spec' };
+    expect(slices(TOOL.fetch, docs, [engineering, privatePages])).toEqual(['notion.docs.R']);
+    expect(slices(TOOL.fetch, { ...docs, space: ENGINEERING }, [engineering])).toEqual([
+      'notion.docs.R',
+    ]);
+    expect(denied(TOOL.fetch, { ...docs, space: SALES }, [engineering])).toMatch(
+      /not a Notion space of this mission/,
+    );
   });
 });
 
 describe('slices of each tool', () => {
   test('reads', () => {
     expect(slices(TOOL.fetch, { id: ENG_DEEP })).toEqual([`${E}.page[${ENG_DEEP}].R`]);
-    expect(slices(TOOL.fetch, { id: 'notion://docs/enhanced-markdown-spec' })).toEqual([`${E}.R`]);
+    expect(slices(TOOL.fetch, { id: 'notion://docs/enhanced-markdown-spec' })).toEqual([
+      'notion.docs.R',
+    ]);
     expect(
       slices(TOOL.queryDataSources, {
         database: DB,

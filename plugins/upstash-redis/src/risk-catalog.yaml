@@ -9,8 +9,9 @@
 # entry that is not a risk of this catalog, a non-numeric base budget.
 #
 # Two API layers, one data model :
-#   - Management API (api.upstash.com/v2, Basic auth) : `account.database[*]`,
-#     `database[D].stats`, `database[D].credentials` ;
+#   - Management API (api.upstash.com/v2, Basic auth) : `account.database[*]`
+#     (the list, a new database : root), `database[D].stats`,
+#     `database[D].credentials`, `database[D].delete` ;
 #   - Data API (per-database REST endpoint, Bearer) : `database[D].key-space[K]`,
 #     with the literal markers `.delete` (a command that removes keys, fields,
 #     members or entries : DEL, UNLINK, EXPIRE with a TTL of 0, HDEL, LPOP…),
@@ -33,7 +34,7 @@
 # Removing or renaming a risk : forbidden — mark it `deprecated: true` and
 # point `replaced_by` at its successor.
 #
-# Risk count : 10 named risks + 1 fallback.
+# Risk count : 11 named risks + 1 fallback.
 
 # catalog_version 7 (2026-10-30) : macro-actions, each entry with its base
 # budget (ADR macro-actions-and-trust-levels-prefill-the-policy). No risk,
@@ -48,22 +49,44 @@
 # (labels, migration 0048) ; the write risks lose
 # `acceptable_in_envs` (development, staging, prod), each one risk with the
 # vector it had. No pattern or macro-action changed.
+# catalog_version 12 (2026-12-16) : SDK 5.0, the resource tree from root (ADR
+# a-plugin-declares-its-resource-tree-from-root). `read-database-metadata` (`[**].R`) is
+# split: the list `account.database[*].R` goes to the new `read-database-list` (carries
+# its rights) in "List databases", and `create-database` to "Create databases", both at
+# root, the account; `read-database-metadata` keeps `database[**].R`. `delete_database`
+# emits `database[D].delete.W` (`delete-database` retargeted from
+# `account.database[**].delete.W`). The other groups sit at the database, the fallback at
+# both.
 service: upstash-redis
-catalog_version: 11
-catalog_date: 2026-12-08
+catalog_version: 12
+catalog_date: 2026-12-16
 
 risks:
   # ─── READS ─────────────────────────────────────────────────────────────
 
-  - id: upstash-redis.read-database-metadata
-    label: 'Read database list / details / stats (Management API reads)'
+  - id: upstash-redis.read-database-list
+    label: 'List the databases of the mission (Management API)'
     reason: >-
-      Inventory of databases, their configuration, endpoints, and usage
-      statistics. Surface of attack is negligible : metadata only, no
-      data or credential leaks (`execute` strips the REST tokens from the
-      Management API answers). This permission is the always-on baseline ; every
-      read of the service needs it.
-    matches: 'upstash-redis.[**].R'
+      The account's databases this mission holds, with their configuration.
+      The Management API answer is filtered to the mission's databases, and
+      `execute` strips the REST tokens. Metadata only.
+    matches: 'upstash-redis.account.database[*].R'
+    carries_rights_of: upstash-redis.read-database-metadata
+    vector:
+      reversibility: reversible
+      blast: single
+      data: metadata
+      cost: free
+      visibility: internal
+  - id: upstash-redis.read-database-metadata
+    label: 'Read database details / stats (Management API reads)'
+    reason: >-
+      The configuration, endpoints and usage statistics of a database of the
+      mission. Surface of attack is negligible : metadata only, no data or
+      credential leaks (`execute` strips the REST tokens from the Management
+      API answers). This permission is the always-on baseline ; every read of
+      a database needs it.
+    matches: 'upstash-redis.database[**].R'
     vector:
       reversibility: reversible
       blast: single
@@ -179,7 +202,7 @@ risks:
     reason: >-
       Permanently deletes a Redis database and all its data. Irreversible
       without a backup. Equivalent to dropping a production data store.
-    matches: 'upstash-redis.account.database[**].delete.W'
+    matches: 'upstash-redis.database[*].delete.W'
     vector:
       reversibility: irreversible
       blast: account
@@ -224,6 +247,7 @@ risks:
       implicit accept). In no macro-action.
     matches: 'upstash-redis.[**].W'
     fallback: true
+    levels: [root, database]
     vector:
       reversibility: costly
       blast: env
@@ -236,7 +260,30 @@ risks:
 # belongs to exactly one, with its base budget (the trust level multiplies it ×1,
 # ×3, ×10). The gateway adds "Anything else", holding the fallback.
 macro_actions:
+  - id: list-databases
+    level: root
+    label: 'List databases'
+    description: "The account's databases this mission holds."
+    narrative: >-
+      Seeing which databases of the account the mission holds, with their configuration. The
+      answer is filtered to the mission's databases and the REST tokens are stripped.
+    entries:
+      - risk_id: upstash-redis.read-database-list
+        quota: 500
+        rate_limit: { max: 30, window_seconds: 60 }
+  - id: create-databases
+    level: root
+    label: 'Create databases'
+    description: 'New databases on the account; may cost on a paid plan.'
+    narrative: >-
+      Creating a database on the account. It joins the mission at once and can be deleted again,
+      but it may cost money on a paid plan.
+    entries:
+      - risk_id: upstash-redis.create-database
+        quota: 10
+        rate_limit: { max: 2, window_seconds: 60 }
   - id: peek
+    level: database
     label: 'Peek'
     description: 'Metadata, stats and values.'
     narrative: >-
@@ -255,6 +302,7 @@ macro_actions:
         quota: 5000
         rate_limit: { max: 120, window_seconds: 60 }
   - id: write
+    level: database
     label: 'Write keys'
     description: 'Set keys.'
     narrative: >-
@@ -267,6 +315,7 @@ macro_actions:
         quota: 500
         rate_limit: { max: 30, window_seconds: 60 }
   - id: delete
+    level: database
     label: 'Delete keys'
     description: 'Delete keys and flush the database.'
     narrative: >-
@@ -282,18 +331,15 @@ macro_actions:
         quota: 5
         rate_limit: { max: 1, window_seconds: 60 }
   - id: manage
+    level: database
     label: 'Manage databases'
-    description: 'Create, rename, delete, and arbitrary commands.'
+    description: 'Rename, delete, and arbitrary commands.'
     narrative: >-
-      Working on the databases themselves: creating, renaming and deleting them, and running any
-      Redis command through execute. Creating one can cost money on a paid plan, a rename breaks
-      whatever still uses the old name, and a deletion drops the store and all its data. An
+      Working on the databases themselves: renaming and deleting them, and running any Redis
+      command through execute. A rename breaks whatever still uses the old name, and a deletion drops the store and all its data. An
       arbitrary command or script can do anything Redis can, deletion and flush included, so it
       belongs here rather than with writes.
     entries:
-      - risk_id: upstash-redis.create-database
-        quota: 10
-        rate_limit: { max: 2, window_seconds: 60 }
       - risk_id: upstash-redis.modify-database
         quota: 5
         rate_limit: { max: 1, window_seconds: 60 }

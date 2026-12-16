@@ -16,9 +16,10 @@
 
 import { describe, expect, test } from 'vitest';
 
-import { parseSlice, type Resource, serializeSlice } from '@vaubaan/plugin-sdk';
+import { levelsOfSlice, parseSlice, type Resource, serializeSlice } from '@vaubaan/plugin-sdk';
 
 import { classifySupabase } from '../../src/classify.ts';
+import { supabasePaths } from '../../src/paths.ts';
 
 // ── fixtures ────────────────────────────────────────────────────────────
 
@@ -49,12 +50,15 @@ function classifySerialized(
 // ────────────────────────────────────────────────────────────────────────
 
 describe('classifySupabase — list_projects', () => {
-  test('reads the settings of every mission project, without a project_ref', () => {
+  test('one root leaf naming no project, whatever the mission holds (SDK 5.0)', () => {
     const vercel: Resource = { service: 'vercel', ref: 'prj_x', env: 'prod', displayName: 'x' };
-    expect(classifySerialized('supabase__list_projects', {}, [staging, vercel, prod])).toEqual([
-      `supabase.project[${STAGING_REF}].project-settings.R`,
-      `supabase.project[${PROD_REF}].project-settings.R`,
+    const resources = [staging, vercel, prod];
+    expect(classifySerialized('supabase__list_projects', {}, resources)).toEqual([
+      'supabase.projects-list.R',
     ]);
+    const out = classifySupabase('supabase__list_projects', {}, resources);
+    if (!('slices' in out)) throw new Error('refused');
+    expect(levelsOfSlice(supabasePaths, out.slices[0]!, resources)).toEqual(['root']);
   });
 
   test('a mission without a Supabase project is refused', () => {

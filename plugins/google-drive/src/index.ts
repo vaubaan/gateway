@@ -36,7 +36,7 @@ export const googleDrivePlugin = definePlugin({
   icon: GOOGLE_DRIVE_ICON,
   iconColor: GOOGLE_DRIVE_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.4.0',
+  version: '1.0.0',
   description:
     "Google Drive through Google's Drive API: list folders, search and read files (Docs, Sheets and Slides as text), upload new files and create folders. No sharing, no deletion.",
   summary:

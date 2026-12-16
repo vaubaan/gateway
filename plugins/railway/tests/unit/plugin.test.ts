@@ -10,6 +10,7 @@ import { describe, expect, test } from 'vitest';
 import {
   UpstreamProtocolError,
   itemRefsOfSlice,
+  levelsOfSlice,
   pluginIssues,
   serializeSlice,
   type AccountContext,
@@ -20,6 +21,7 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertSlicesOnDataModel,
   mockFetch,
   policyFromMacroActions,
@@ -103,6 +105,22 @@ function sseFrame(call: { json: unknown }, result: unknown): string {
 // ─── Structural kit ──────────────────────────────────────────────────────────
 
 describe('railway plugin — structural kit', () => {
+  test('every permission its examples touch sits at its group’s level: root or the environment', () => {
+    assertLevelsMatchExamples(railwayPlugin);
+    expect(railwayPlugin.paths.root.word.one).toBe('workspace');
+    const levels = Object.fromEntries(
+      (railwayPlugin.catalog.macro_actions ?? []).map((a) => [a.id, a.level]),
+    );
+    expect(levels).toEqual({
+      'browse-workspace': 'root',
+      'create-projects': 'root',
+      'ask-agent': 'root',
+      watch: 'environment',
+      deploy: 'environment',
+      configure: 'environment',
+    });
+  });
+
   // A deploy spends compute (moderate cost) : row 2 since 2026-11-13, it asks
   // first at Careful on every environment and runs freely from Trusting on staging.
   test('a deploy, read as on prod, asks first up to Trusting and runs freely at Autonomous ; no agent', () => {
@@ -229,19 +247,28 @@ describe('the plugin classifier on environment resources', () => {
     ]);
   });
 
-  test('a call naming no environment leaves it a wildcard: it names no environment resource', () => {
-    const out = classify('railway__get-status', { projectId: SHOP }, shop);
+  test('a read naming no environment is refused; list-services names each environment (SDK 5.0)', () => {
+    expect(denied('railway__get-status', { projectId: SHOP }, shop)).toMatch(
+      /^environmentId: required — name the environment the call reads/,
+    );
+    const out = classify('railway__list-services', { projectId: SHOP }, shop);
     if ('denied' in out) throw new Error(out.denied);
     expect(out.slices.map(serializeSlice)).toEqual([
-      `railway.project[${SHOP}].environment[*].service[*].deployment[*].status.R`,
+      `railway.project[${SHOP}].environment[${SHOP_PRD}].service[*].R`,
+      `railway.project[${SHOP}].environment[${SHOP_STG}].service[*].R`,
     ]);
-    for (const r of shop)
-      expect(itemRefsOfSlice(railwayPaths, out.slices[0]!)).not.toContain(r.ref);
+    // Each slice names one environment's resource: each label decides its own.
+    expect(out.slices.map((s) => levelsOfSlice(railwayPaths, s, shop))).toEqual([
+      ['environment'],
+      ['environment'],
+    ]);
+    expect(itemRefsOfSlice(railwayPaths, out.slices[0]!)).toContain(`${SHOP}:${SHOP_PRD}`);
+    expect(itemRefsOfSlice(railwayPaths, out.slices[1]!)).toContain(`${SHOP}:${SHOP_STG}`);
   });
 
   test('projectId defaults to the single Railway project, ignoring other services', () => {
     expect(slices('railway__list-services', {}, [foreign, staging])).toEqual([
-      `railway.project[${PROJECT_STG}].environment[*].service[*].R`,
+      `railway.project[${PROJECT_STG}].environment[${ENV_STG}].service[*].R`,
     ]);
   });
 
@@ -289,11 +316,10 @@ describe('the plugin classifier on environment resources', () => {
     expect(deniedOn('railway__list-variables', { environmentId: ENV_STG })).toMatch(
       /^environmentId: the environments of railway project '.+' are unknown/,
     );
-    // Nothing to bind without an environmentId.
-    const out = classifyRailway('railway__list-services', {}, [undiscovered]);
-    expect('slices' in out && out.slices.map(serializeSlice)).toEqual([
-      `railway.project[${PROJECT_STG}].environment[*].service[*].R`,
-    ]);
+    // `list-services` fans out to the project's environments: none known, refused too.
+    expect(deniedOn('railway__list-services', {})).toMatch(
+      /^railway__list-services: the environments of railway project '.+' are unknown/,
+    );
   });
 
   test('a resource that names no project is not read: the mission touches no Railway project', () => {
@@ -332,9 +358,13 @@ describe('the plugin classifier on environment resources', () => {
   });
 
   test('refuses malformed identifiers instead of embedding them in a slice', () => {
-    expect(denied('railway__get-logs', { projectId: PROJECT_STG, serviceId: 'a b' })).toBe(
-      'serviceId: malformed ref.',
-    );
+    expect(
+      denied('railway__get-logs', {
+        projectId: PROJECT_STG,
+        environmentId: ENV_STG,
+        serviceId: 'a b',
+      }),
+    ).toBe('serviceId: malformed ref.');
     expect(
       denied('railway__upsert-variable', { projectId: PROJECT_STG, name: 'BAD,NAME', value: 'x' }),
     ).toBe('name: malformed variable name.');
@@ -576,6 +606,7 @@ describe('executeRailway with mockFetch', () => {
     ]);
     const run = railwayPlugin.execute(execCtx(fetch), 'railway__get-status', {
       projectId: PROJECT_STG,
+      environmentId: ENV_STG,
     });
     await expect(run).rejects.toBeInstanceOf(UpstreamProtocolError);
     await expect(run).rejects.toThrow(/-32602: invalid args/);
@@ -682,7 +713,10 @@ describe('executeRailway with mockFetch', () => {
       },
     ]);
     await expect(
-      railwayPlugin.execute(execCtx(fetch), 'railway__get-status', { projectId: PROJECT_STG }),
+      railwayPlugin.execute(execCtx(fetch), 'railway__get-status', {
+        projectId: PROJECT_STG,
+        environmentId: ENV_STG,
+      }),
     ).rejects.toBeInstanceOf(UpstreamProtocolError);
   });
 
@@ -857,7 +891,7 @@ describe("an agent finds its mission's projects", () => {
       prod,
     ]);
     expect('slices' in out && out.slices.map(serializeSlice)).toEqual([
-      `railway.project[${PROJECT_PRD}].environment[*].service[*].R`,
+      `railway.project[${PROJECT_PRD}].environment[${ENV_PRD}].service[*].R`,
     ]);
     const fetch = answering();
     await railwayPlugin.execute(execCtx(fetch, [staging, prod]), 'railway__list-services', {

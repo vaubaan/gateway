@@ -3,11 +3,14 @@
  * a-plugin-declares-levels-labels-and-rule-names-on-its-paths).
  *
  * A mission ticks sending domains and segments, the two resources of an account; the owner
- * labels each by pattern or by hand.
+ * labels each by pattern or by hand. Root, the Resend account, holds what names neither:
+ * contacts (account-wide at Resend), sent emails, creations and the listings (SDK 5.0, ADR
+ * a-plugin-declares-its-resource-tree-from-root).
  */
 import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 
 export const resendPaths: PathsDeclaration = {
+  root: { word: { one: 'account', other: 'accounts' } },
   levels: [
     { entity: 'domain', word: { one: 'domain', other: 'domains' } },
     { entity: 'segment', word: { one: 'segment', other: 'segments' } },

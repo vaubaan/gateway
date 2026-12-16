@@ -3,11 +3,14 @@
  * a-plugin-declares-levels-labels-and-rule-names-on-its-paths).
  *
  * A mission ticks zones of an account. DNS has no test or live mode: the owner labels zones
- * by name or by hand.
+ * by name or by hand. The root is the account (one API token, which may span several
+ * Cloudflare accounts): only the zone list names no zone (SDK 5.0, ADR
+ * a-plugin-declares-its-resource-tree-from-root).
  */
 import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 
 export const cloudflareDnsPaths: PathsDeclaration = {
+  root: { word: { one: 'account', other: 'accounts' } },
   levels: [
     { entity: 'account', word: { one: 'account', other: 'accounts' } },
     { entity: 'zone', word: { one: 'zone', other: 'zones' } },

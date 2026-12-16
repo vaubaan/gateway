@@ -8,6 +8,7 @@ import { describe, expect, test } from 'vitest';
 
 import { serializeSlice, type Resource } from '@vaubaan/plugin-sdk';
 
+import { NO_CALENDAR, NO_MAILBOX } from '../../src/call.ts';
 import { classifyOutlook } from '../../src/classify.ts';
 import { SERVICE_ID, TOOL } from '../../src/identity.ts';
 import { ACCOUNT, CALENDAR, DRAFT, EVENT, FOLDER, MAILBOX, MESSAGE, mailbox } from './fixtures.ts';
@@ -274,28 +275,32 @@ describe('the search grammar is closed', () => {
 });
 
 describe('calendar', () => {
-  // The default calendar as discovery lists it: a call naming `default` names its id.
+  // The default calendar as discovery lists it, with what it carries of the account: a call
+  // naming `default` names its id.
+  const account = { account_email: ACCOUNT, internal_domains: ['contoso.example'] };
   const defaultCalendar: Resource = {
     service: SERVICE_ID,
     ref: 'AAMkDefaultCal',
     displayName: 'Calendar',
     level: 'calendar',
-    metadata: { default: true },
+    metadata: { ...account, default: true },
   };
-  const withCalendar = [mailbox, defaultCalendar];
+  const team: Resource = {
+    ...defaultCalendar,
+    ref: CALENDAR,
+    displayName: 'Team',
+    metadata: { ...account, default: false },
+  };
+  const withCalendar = [mailbox, defaultCalendar, team];
   const onCal = (tool: string, args: Record<string, unknown>) => slices(tool, args, withCalendar);
   const deniedOnCal = (tool: string, args: Record<string, unknown>) =>
     denied(tool, args, withCalendar);
 
-  test('edge 5: "default" names the default calendar; unknown, it names none ("account")', () => {
+  test('edge 5: "default" names the default calendar; a calendar the mission does not hold is refused', () => {
     expect(onCal(TOOL.createEvent, { subject: 'x', ...at })).toEqual([
       'outlook.calendar[AAMkDefaultCal].event.W',
     ]);
-    // No calendar discovered yet (an account connected before calendars were resources).
-    expect(slices(TOOL.createEvent, { subject: 'x', ...at })).toEqual([
-      'outlook.calendar[*].event.W',
-    ]);
-    // Calendars held, the default not among them: refused, never sent to "account".
+    // Calendars held, the default not among them: refused, never sent to root.
     const other: Resource = { ...defaultCalendar, ref: 'AAMkOtherCal', metadata: {} };
     expect(denied(TOOL.createEvent, { subject: 'x', ...at }, [mailbox, other])).toMatch(
       /default calendar is not in this mission/,
@@ -304,6 +309,53 @@ describe('calendar', () => {
     expect(
       slices(TOOL.createEvent, { subject: 'x', ...at, calendar: 'AAMkOtherCal' }, [mailbox, other]),
     ).toEqual(['outlook.calendar[AAMkOtherCal].event.W']);
+    // An id that is no calendar of the mission names nothing it holds: refused.
+    expect(deniedOnCal(TOOL.getEvent, { event_id: EVENT, calendar: 'AAMkElsewhere' })).toMatch(
+      /'AAMkElsewhere' is not a calendar of this mission/,
+    );
+  });
+
+  test('P715 §2.1: a mail-only mission reaches no calendar, the default one included', () => {
+    // Before 5.0 the call named no calendar and was decided on "account" (root).
+    for (const [tool, args] of [
+      [TOOL.listEvents, range],
+      [TOOL.searchEvents, { text: 'review' }],
+      [TOOL.getEvent, { event_id: EVENT }],
+      [TOOL.createEvent, { subject: 'x', ...at }],
+      [TOOL.updateEvent, { event_id: EVENT, subject: 'Moved' }],
+      [TOOL.deleteEvent, { event_id: EVENT }],
+      [TOOL.respondToEvent, { event_id: EVENT, response: 'accept' }],
+    ] as const) {
+      expect(denied(tool, args, [mailbox]), tool).toBe(NO_CALENDAR);
+    }
+    // Root's own calendar tools need no calendar and no mailbox.
+    expect(slices(TOOL.listCalendars, {}, [])).toEqual(['outlook.calendar[*].R']);
+    expect(slices(TOOL.suggestTime, { attendees: ['zoe@else.example'], ...range }, [])).toEqual([
+      'outlook.free-busy.R',
+    ]);
+  });
+
+  test('a calendar-only mission reaches its calendars, guests zoned on the calendar, no mailbox', () => {
+    expect(
+      slices(
+        TOOL.createEvent,
+        { subject: 'x', ...at, attendees: [ACCOUNT, 'bob@contoso.example'] },
+        [defaultCalendar],
+      ),
+    ).toEqual([
+      'outlook.calendar[AAMkDefaultCal].event.W',
+      'outlook.calendar[AAMkDefaultCal].guests[internal].W',
+    ]);
+    // A calendar listed before it carried the account: every guest is external (fail closed).
+    const bare: Resource = { ...defaultCalendar, metadata: { default: true } };
+    expect(
+      slices(TOOL.createEvent, { subject: 'x', ...at, attendees: ['bob@contoso.example'] }, [bare]),
+    ).toEqual([
+      'outlook.calendar[AAMkDefaultCal].event.W',
+      'outlook.calendar[AAMkDefaultCal].guests[external].W',
+    ]);
+    // A mail tool still needs the mailbox.
+    expect(denied(TOOL.listFolders, {}, [defaultCalendar])).toBe(NO_MAILBOX);
   });
 
   test('reads', () => {

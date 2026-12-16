@@ -16,6 +16,7 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertSlicesOnDataModel,
   declaredOnly,
   mockFetch,
@@ -92,6 +93,15 @@ describe('cloudflare-dns plugin — structural kit', () => {
   // What is executed is what was classified (SDK kit) : every string argument of
   // every sample above is fed the hostile identifiers, through `classify` and
   // through `execute`. The finer cases are in `identifiers.test.ts`.
+  test('every permission its examples reach sits at its group’s level : the zone list at root', () => {
+    assertLevelsMatchExamples(cloudflareDnsPlugin);
+    expect(cloudflareDnsPlugin.paths.root.word.one).toBe('account');
+    const split = cloudflareDnsPlugin.catalog.risks.find(
+      (r) => r.id === 'cloudflare-dns.read-zone-list',
+    );
+    expect(split?.carries_rights_of).toBe('cloudflare-dns.read-zone-metadata');
+  });
+
   test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(cloudflareDnsPlugin, SAMPLES, {
       resources: [exampleCom],
@@ -204,12 +214,12 @@ describe('classifyCloudflareDns — zone resolution', () => {
     ]);
   });
 
-  test('list_zones is account-wide : shared account, else account[*] ; denied without a zone', () => {
+  test('list_zones is the root leaf, whatever Cloudflare accounts its zones are in ; denied without a zone', () => {
     expect(slices('cloudflare_dns__list_zones', {}, [exampleCom, exampleOrg])).toEqual([
-      'cloudflare-dns.account[acct1].zone[*].R',
+      'cloudflare-dns.zones-list.R',
     ]);
     expect(slices('cloudflare_dns__list_zones', {}, [exampleCom, otherNet])).toEqual([
-      'cloudflare-dns.account[*].zone[*].R',
+      'cloudflare-dns.zones-list.R',
     ]);
     expect(denied('cloudflare_dns__list_zones', {}, [github])).toBe(
       'the mission touches no Cloudflare DNS zone',
@@ -1010,12 +1020,13 @@ describe('credential spec and macro-actions', () => {
     expect(pattern.test('short')).toBe(false);
   });
 
-  test('macro-actions : look-up, point, change-domain, rule-zone ; the writes ask first below Autonomous', () => {
-    expect((cloudflareDnsPlugin.catalog.macro_actions ?? []).map((a) => a.id)).toEqual([
-      'look-up',
-      'point',
-      'change-domain',
-      'rule-zone',
+  test('macro-actions : list-zones at root ; look-up, point, change-domain, rule-zone at the zone ; the writes ask first below Autonomous', () => {
+    expect((cloudflareDnsPlugin.catalog.macro_actions ?? []).map((a) => [a.id, a.level])).toEqual([
+      ['list-zones', 'root'],
+      ['look-up', 'zone'],
+      ['point', 'zone'],
+      ['change-domain', 'zone'],
+      ['rule-zone', 'zone'],
     ]);
     const all = (trustLevel: 'careful' | 'trusting' | 'autonomous') =>
       policyFromMacroActions(cloudflareDnsPlugin, {

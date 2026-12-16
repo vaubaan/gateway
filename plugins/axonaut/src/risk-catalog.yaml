@@ -15,9 +15,12 @@
 # no risk, pattern or macro-action changed.
 # catalog_version 3 (2026-11-13) : the persistence axis is retired (spec §4.2) ;
 # no risk, pattern or macro-action changed.
+# catalog_version 4 (2026-12-16) : SDK 5.0, every macro-action and the fallback at the company
+# file, the grant level `account`, now worded "company file" (ADR
+# a-plugin-declares-its-resource-tree-from-root): nothing reaches the root, the Axonaut account.
 service: axonaut
-catalog_version: 3
-catalog_date: 2026-11-13
+catalog_version: 4
+catalog_date: 2026-12-16
 
 risks:
   # ─── Reads ─────────────────────────────────────────────────────────────
@@ -217,6 +220,7 @@ risks:
       allows the writes this catalog has not reviewed.
     matches: 'axonaut.**.W'
     fallback: true
+    levels: [account]
     vector:
       reversibility: costly
       blast: env
@@ -225,6 +229,7 @@ risks:
       visibility: team
 macro_actions:
   - id: read
+    level: account
     label: 'Read'
     description: 'Read the CRM, quotes, invoices, payments, projects, tasks, tickets and products.'
     narrative: >-
@@ -246,6 +251,7 @@ macro_actions:
         quota: 500
         rate_limit: { max: 30, window_seconds: 60 }
   - id: crm
+    level: account
     label: 'Work the CRM'
     description: 'Keep companies, contacts, notes, the pipeline, tasks and tickets up to date.'
     narrative: >-
@@ -266,6 +272,7 @@ macro_actions:
         quota: 200
         rate_limit: { max: 20, window_seconds: 60 }
   - id: sell
+    level: account
     label: 'Sell and invoice'
     description: 'Create quotations, record their answer, create invoices and record payments.'
     narrative: >-
@@ -287,6 +294,7 @@ macro_actions:
         quota: 50
         rate_limit: { max: 5, window_seconds: 60 }
   - id: clean-up
+    level: account
     label: 'Clean up'
     description: 'Delete companies, contacts, opportunities and tasks.'
     narrative: >-

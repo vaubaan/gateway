@@ -6,7 +6,7 @@
  * Handbook : docs/handbook/services/github.md.
  *
  * Pure : no IO, no credential, no `Date`. A call returns one OR MORE slices
- * (multi-slice tools : `merge_pull_request`, `create_pull_request`,
+ * (multi-slice tools : `create_pull_request`,
  * `update_pull_request` with a new base,
  * `create_release`, `push_files`, `add_labels` — one per label —, file
  * writes under `.github/workflows/`).
@@ -28,8 +28,16 @@
  * another spelling), and the declared base of `merge_pull_request` is
  * compared with the pull request's real base before the merge.
  *
+ * Levels (SDK 5.0, ADR a-plugin-declares-its-resource-tree-from-root) : a slice naming a
+ * branch (`branch[B]`, `propose-to[B]`) is decided on that branch's label ; any other is at
+ * root, the whole repository. A merge names only its base branch (`merge-into`), never its
+ * pull request ; the branch list and a clone have their own leaves (`branch-list`, `git-clone`),
+ * since `branch[**]` would absorb the list form `branch.R`.
+ *
  * Virtual slice leaves (verbs derived from the data model, see `data-model.ts`) :
- *   - `branch[X].merge-into.W`        — secondary slice of `merge_pull_request`
+ *   - `branch[X].merge-into.W`        — `merge_pull_request`, on its base branch
+ *   - `branch[X].protection.R|W`      — `get_branch_protection`, `update_branch_protection`
+ *   - `branch-list.R`, `git-clone.R`  — `list_branches` ; a git clone or fetch
  *   - `branch[X].propose-to[Y].W`     — secondary slice of `create_pull_request` ;
  *     it names both branches, Y read as a branch by the host (`paths.ts`)
  *   - `branch[X].workflow-via-file.W` — secondary slice when a file write
@@ -116,23 +124,25 @@ export function classifyGithub(
 /**
  * The slices of a git fetch or push (spec §4.1 ter ; catalog v6).
  *
- *   fetch                    repo[R].branch.R, repo[R].tag.R           (read-code)
- *   push, every ref          <ref>.push.W                              (git-push)
+ *   fetch                    repo[R].git-clone.R                       (read-repository)
+ *   push, every ref          <ref>.push.W                              (git-push, git-push-tag)
  *   push to a branch         branch[B].W                               (feature-branch-write,
  *                                                                       merge-protected or the fallback)
  *   push of a tag            tag[T].W                                  (tag-write, create-release)
- *   not a fast-forward       <ref>.force.W                             (force-push)
+ *   not a fast-forward       <ref>.force.W                             (force-push, force-push-tag)
  *   a deletion               <ref>.delete.W                            (branch-delete, tag-write)
- *   CI workflow files        <ref>.workflow-via-file.W                 (workflow-write-via-file)
+ *   CI workflow files        branch[B].workflow-via-file.W             (workflow-write-via-file)
  *
  * A deleted branch also touches `branch[B].W` : deleting `main` is a write on
  * `main`. The workflow marker is set from the review's `workflow_files` and,
- * as a second reading, from the files themselves.
+ * as a second reading, from the files themselves, on a branch only : a tag pushed
+ * with workflow changes is a tag push, decided at root by `git-push-tag` and
+ * `tag-write` (SDK 5.0).
  */
 export function gitSlicesOf(call: GitCall): Slice[] {
   const repo = `${SERVICE_ID}.repo[${call.target.ref}]`;
   if (call.tool === TOOL.gitFetch) {
-    return [build(`${repo}.branch.R`), build(`${repo}.tag.R`)];
+    return [build(`${repo}.git-clone.R`)];
   }
   return dedup(call.updates.flatMap((u) => gitUpdateSlices(repo, u)));
 }
@@ -148,6 +158,7 @@ function gitUpdateSlices(repo: string, target: GitTargetUpdate): Slice[] {
   }
   out.push(build(`${ref}.W`));
   if (update.kind === 'force') out.push(build(`${ref}.force.W`));
+  if (target.refKind !== 'branch') return out;
   const workflow =
     update.workflow_files.length > 0 || update.files.some((path) => isWorkflowPath(path));
   if (workflow) out.push(build(`${ref}.workflow-via-file.W`));
@@ -172,8 +183,9 @@ function repoSlices(call: Extract<GithubCall, { target: unknown }>): Slice[] {
   const repo = `${SERVICE_ID}.repo[${call.target.ref}]`;
   switch (call.tool) {
     // ── Reads — code / branch / commit / file / tag ────────────────────────
+    // Its own leaf : `branch.R` would be absorbed by `branch[**].R`, a branch's read.
     case TOOL.listBranches:
-      return [build(`${repo}.branch.R`)];
+      return [build(`${repo}.branch-list.R`)];
     // A branch read is on its branch, which the mission must hold ; a commit named by its
     // full SHA is read like `get_commit`, on the repository.
     case TOOL.listCommits:
@@ -298,8 +310,9 @@ function repoSlices(call: Extract<GithubCall, { target: unknown }>): Slice[] {
     // spans the subtree of a commit, and they are metadata.
     case TOOL.listCommitStatuses:
       return [build(`${repo}.commit-status[${identOrAny(call.ref)}].R`)];
+    // On the branch it protects : decided on that branch's label.
     case TOOL.getBranchProtection:
-      return [build(`${repo}.branch-protection[${identOrAny(call.branch)}].R`)];
+      return [build(`${repo}.branch[${identOrAny(call.branch)}].protection.R`)];
 
     // ── Writes — branches / files / commits ────────────────────────────────
     case TOOL.createBranch:
@@ -335,17 +348,16 @@ function repoSlices(call: Extract<GithubCall, { target: unknown }>): Slice[] {
             build(`${repo}.pull_request[${call.pullNumber}].W`),
             build(`${repo}.branch[${ANY}].propose-to[${identOrAny(call.base)}].W`),
           ];
+    // On the base branch alone : a slice beneath `pull_request[N]` would touch `pr-write`
+    // (`pull_request[**].W`), so a merge is decided by the base branch's label only.
     case TOOL.mergePullRequest:
-      return [
-        build(`${repo}.pull_request[${call.pullNumber}].W`),
-        build(`${repo}.branch[${identOrAny(call.base)}].merge-into.W`),
-      ];
+      return [build(`${repo}.branch[${identOrAny(call.base)}].merge-into.W`)];
     case TOOL.addIssueComment:
       // Trailing `comment` name — no leaf id (unknown before posting).
       return [build(`${repo}.issue[${call.issueNumber}].comment.W`)];
     case TOOL.replyToPullRequestComment:
       // A comment on the pull request's number, as `add_issue_comment` : any
-      // write slice beneath `pull_request[N]` would also touch `create-pr`
+      // write slice beneath `pull_request[N]` would also touch `pr-write`
       // (its pattern `pull_request[**].W` spans the subtree).
       return [build(`${repo}.issue[${call.pullNumber}].comment.W`)];
     case TOOL.addLabels:
@@ -386,7 +398,7 @@ function repoSlices(call: Extract<GithubCall, { target: unknown }>): Slice[] {
 
     // ── Writes — rules ─────────────────────────────────────────────────────
     case TOOL.updateBranchProtection:
-      return [build(`${repo}.branch-protection[${identOrAny(call.branch)}].W`)];
+      return [build(`${repo}.branch[${identOrAny(call.branch)}].protection.W`)];
   }
 }
 

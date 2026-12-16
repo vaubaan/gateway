@@ -28,10 +28,8 @@ function denied(tool: string, args: Record<string, unknown>, resources = [primar
 }
 
 describe('reads', () => {
-  test('list_calendars names the mission’s calendars', () => {
-    expect(slices(TOOL.listCalendars, {})).toEqual([
-      `google-calendar.calendar[${PRIMARY},${TEAM}].R`,
-    ]);
+  test('list_calendars is one root leaf, naming no calendar (answered from the mission)', () => {
+    expect(slices(TOOL.listCalendars, {})).toEqual(['google-calendar.calendars-list.R']);
   });
 
   test('list_events on a named calendar, by ref or by id; omitted, the primary one', () => {

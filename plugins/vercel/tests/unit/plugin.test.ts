@@ -23,6 +23,7 @@ import {
 import {
   assertCatalogCoverage,
   assertIdentifiersRefused,
+  assertLevelsMatchExamples,
   assertSlicesOnDataModel,
   envResolverFor,
   isEnvScopedEntry,
@@ -44,6 +45,7 @@ import {
   VERCEL_API_BASE,
   VERCEL_MCP_URL,
 } from '../../src/index.ts';
+import { TEAM_LIST_UNREADABLE } from '../../src/team-list.ts';
 
 const app: Resource = { service: 'vercel', ref: 'prj_abc', displayName: 'app' };
 const site: Resource = { service: 'vercel', ref: 'prj_site', displayName: 'site' };
@@ -137,19 +139,37 @@ describe('vercel plugin — structural kit', () => {
   // `examples` (`src/examples.ts`), each sample with its resources.
   const SAMPLES: ToolSamples = vercelPlugin.examples;
 
+  test('every permission its examples touch sits at its group’s level: root or the project', () => {
+    assertLevelsMatchExamples(vercelPlugin);
+    expect(vercelPlugin.paths.root.word.one).toBe('team');
+    // Two root groups; today's missions keep the docs search through the carry.
+    const publicRisk = vercelPlugin.catalog.risks.find((r) => r.id === 'vercel.read-public');
+    expect(publicRisk?.carries_rights_of).toBe('vercel.read-account');
+    const levels = Object.fromEntries(
+      (vercelPlugin.catalog.macro_actions ?? []).map((a) => [a.id, a.level]),
+    );
+    expect(levels).toEqual({
+      'browse-team': 'root',
+      'look-up': 'root',
+      watch: 'project',
+      deploy: 'project',
+      configure: 'project',
+      protect: 'project',
+      own: 'project',
+    });
+  });
+
   test('every tool classifies to slices the catalog covers', () => {
     const report = assertCatalogCoverage(vercelPlugin);
     expect(report.toolsChecked).toBe(32);
-    // Every named risk but one is reached by at least one tool ; no sample
-    // lands on the fallback (ADR fallback-risk-only-when-uncategorized).
-    // `vercel.toolbar-write` stays in the catalog (risk ids are stable) but no
-    // tool reaches it while the thread-addressed tools are refused.
-    const unreachable = ['vercel.toolbar-write'];
+    // Every named risk is reached by at least one tool ; no sample lands on the
+    // fallback (ADR fallback-risk-only-when-uncategorized). The thread-addressed
+    // toolbar tools stay refused, and their dead `toolbar-write` is gone (SDK 5.0).
     const named = vercelPlugin.catalog.risks
       .map((r) => r.id)
-      .filter((id) => id !== 'vercel.uncategorized-write' && !unreachable.includes(id));
+      .filter((id) => id !== 'vercel.uncategorized-write');
     expect(report.risksTouched).toEqual(named);
-    expect(report.risksUntouched).toEqual(unreachable);
+    expect(report.risksUntouched).toEqual([]);
     expect(report.fallbackHits).toEqual([]);
   });
 
@@ -462,7 +482,7 @@ describe('executeVercel with mockFetch', () => {
       },
     ]);
     const result = await vercelPlugin.execute(ctx(fetch), 'vercel__list_teams', {});
-    expect((result.content[0] as { text: string }).text).toBe('{"teams":[]}');
+    expect(JSON.parse((result.content[0] as { text: string }).text)).toEqual({ teams: [] });
     const call = fetch.calls[0]!;
     expect(call.headers.authorization).toBe('Bearer vcp_secret');
     expect(call.headers.accept).toContain('text/event-stream');
@@ -471,6 +491,59 @@ describe('executeVercel with mockFetch', () => {
       method: 'tools/call',
       params: { name: 'list_teams', arguments: { teamId: 'team_abc' } },
     });
+  });
+
+  test('list_teams answers the account’s team alone, never another team of the token’s user (P715 §2.6)', async () => {
+    const teams = {
+      teams: [
+        { id: 'team_other', slug: 'other', name: 'Other' },
+        { id: 'team_abc', slug: 'acme', name: 'Acme' },
+      ],
+      pagination: { count: 2, next: null, prev: null },
+    };
+    const fetch = mockFetch([
+      {
+        method: 'POST',
+        url: VERCEL_MCP_URL,
+        respond: (c) =>
+          sseFrame(c, {
+            content: [
+              { type: 'text', text: JSON.stringify(teams) },
+              { type: 'text', text: JSON.stringify(teams.teams) },
+            ],
+            structuredContent: teams,
+          }),
+      },
+    ]);
+    const result = await vercelPlugin.execute(ctx(fetch), 'vercel__list_teams', {});
+    const texts = result.content.map((part): unknown =>
+      JSON.parse((part as { text: string }).text),
+    );
+    const acme = { id: 'team_abc', slug: 'acme', name: 'Acme' };
+    expect(texts).toEqual([{ teams: [acme], pagination: { count: 1 } }, [acme]]);
+    expect(result.structuredContent).toEqual({ teams: [acme], pagination: { count: 1 } });
+    expect(JSON.stringify(result)).not.toContain('team_other');
+  });
+
+  test('list_teams withholds an answer it cannot read as a team list', async () => {
+    const fetch = mockFetch([
+      {
+        method: 'POST',
+        url: VERCEL_MCP_URL,
+        respond: (c) =>
+          sseFrame(c, {
+            content: [
+              { type: 'text', text: 'Teams: Other (team_other), Acme (team_abc)' },
+              { type: 'text', text: '{"items":[{"id":"team_other"}]}' },
+            ],
+          }),
+      },
+    ]);
+    const result = await vercelPlugin.execute(ctx(fetch), 'vercel__list_teams', {});
+    expect(result.content).toEqual([
+      { type: 'text', text: TEAM_LIST_UNREADABLE },
+      { type: 'text', text: TEAM_LIST_UNREADABLE },
+    ]);
   });
 
   test('sends neither teamId nor projectId to a tool whose closed schema has none, even when given', async () => {

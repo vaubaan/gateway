@@ -10,7 +10,7 @@
  * rooted at `google-calendar.calendar[<ref>]`, the ref of the mission
  * resource.
  *
- *   list_calendars             calendar[<refs>].R
+ *   list_calendars             calendars-list.R              (root: names no calendar)
  *   list_events, search_events calendar[c].event[*].R
  *   get_event                  calendar[c].event[e].R
  *   suggest_time               free-busy.R
@@ -45,13 +45,9 @@ function slice(action: 'R' | 'W', path: readonly SliceSegment[]): Slice {
 
 /** The slices of a call that `readCalendarCall` accepted. */
 export function slicesOf(call: CalendarCall): Slice[] {
-  if (call.kind === 'list-calendars') {
-    const refs = call.calendars.map((c) => c.ref);
-    const [only] = refs;
-    const calendars: SliceSegment =
-      refs.length === 1 && only !== undefined ? ident(only) : { kind: 'list', values: refs };
-    return [slice('R', [name('calendar'), calendars])];
-  }
+  // Answered from the mission's calendars, never a call to Google: one root leaf, so the
+  // calendar list is decided at root rather than on each calendar's label (SDK 5.0).
+  if (call.kind === 'list-calendars') return [slice('R', [name('calendars-list')])];
   if (call.bare === BARE_TOOL.suggestTime) return [slice('R', [name('free-busy')])];
 
   if (call.calendar === null) throw new Error(`${SERVICE_ID}: '${call.tool}' names no calendar`);

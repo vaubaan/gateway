@@ -22,16 +22,28 @@
 # `domain[*].R` instead of `domain[**].R`, so reading a template under a domain
 # does not touch it too ; the slices of list_domains and describe_zones are
 # unchanged. No other risk or pattern changed.
+# catalog_version 4 (2026-12-16) : SDK 5.0, the resource tree from root (ADR
+# a-plugin-declares-its-resource-tree-from-root). The listings emit root leaves
+# (`domains.R`, `lists.R`, `campaigns.R`, `templates.R`) : `read-domains` is retargeted to
+# `domains.R`, and the four risks reached at root and at a grant level are split, each new
+# id carrying the old one's rights : `list-lists` ← `read-lists`, `list-campaigns` ←
+# `read-campaigns`, `list-templates` ← `read-templates`, `list-member-write` ←
+# `contact-write` (now `contact.W` alone). Root, the Brevo account, holds "Check the
+# account", "Read delivery events" (every domain of the account) and "Create contacts" ;
+# "Send emails", "Read email templates" and "Write email templates" sit at the domain,
+# "Check lists and campaigns" and "Run campaigns" at the list ; the fallback at all three.
 service: brevo
-catalog_version: 3
-catalog_date: 2026-12-12
+catalog_version: 4
+catalog_date: 2026-12-16
 
 risks:
   - id: brevo.read-email-events
     label: 'Read delivery events of sent emails'
     reason: >-
       Events name each recipient's address and what happened to the email
-      (delivered, opened, bounced): personal data of the account's recipients.
+      (delivered, opened, bounced): personal data of the account's recipients,
+      for every domain of the account, in the mission or not (Brevo's events
+      carry no sender domain to filter on).
     matches: 'brevo.email[**].R'
     vector:
       reversibility: reversible
@@ -41,9 +53,11 @@ risks:
       visibility: internal
 
   - id: brevo.read-domains
-    label: 'Read sending domains and their recipient zones'
-    reason: 'Domain names, their authentication status and the zone lists the owner set.'
-    matches: 'brevo.domain[*].R'
+    label: 'List the sending domains of the mission and their recipient zones'
+    reason: >-
+      Domain names, their authentication status and the zone lists the owner
+      set, filtered to the mission (list_domains, describe_zones).
+    matches: 'brevo.domains.R'
     vector:
       reversibility: reversible
       blast: single
@@ -51,12 +65,48 @@ risks:
       cost: free
       visibility: internal
 
+  - id: brevo.list-lists
+    label: 'List the contact lists of the mission'
+    reason: "Names and sizes of the mission's lists, filtered to the mission; no contact."
+    matches: 'brevo.lists.R'
+    carries_rights_of: brevo.read-lists
+    vector:
+      reversibility: reversible
+      blast: single
+      data: metadata
+      cost: free
+      visibility: internal
+
+  - id: brevo.list-campaigns
+    label: 'List the campaigns of the mission'
+    reason: "Campaigns of the mission's lists, filtered to them; no contact data."
+    matches: 'brevo.campaigns.R'
+    carries_rights_of: brevo.read-campaigns
+    vector:
+      reversibility: reversible
+      blast: single
+      data: data
+      cost: free
+      visibility: internal
+
+  - id: brevo.list-templates
+    label: 'List the transactional templates of the mission'
+    reason: >-
+      Templates whose sender is on a mission domain, filtered to them; no
+      recipient.
+    matches: 'brevo.templates.R'
+    carries_rights_of: brevo.read-templates
+    vector:
+      reversibility: reversible
+      blast: single
+      data: data
+      cost: free
+      visibility: internal
+
   - id: brevo.read-lists
-    label: 'Read contact lists and their contacts'
+    label: 'Read the contacts of a list'
     reason: "A list's contacts are personal data: addresses, names and attributes."
-    matches:
-      - 'brevo.list[*].R'
-      - 'brevo.list[*].member[*].R'
+    matches: 'brevo.list[*].member[*].R'
     vector:
       reversibility: reversible
       blast: account
@@ -129,13 +179,23 @@ risks:
       visibility: team
 
   - id: brevo.contact-write
-    label: 'Create contacts and change list membership'
+    label: 'Create contacts'
+    reason: 'Contacts of the account are personal data, outside any list.'
+    matches: 'brevo.contact.W'
+    vector:
+      reversibility: costly
+      blast: env
+      data: pii
+      cost: free
+      visibility: internal
+
+  - id: brevo.list-member-write
+    label: 'Change the membership of a list'
     reason: >-
-      Contacts are personal data; adding someone to a list makes them a
-      recipient of every campaign sent to it.
-    matches:
-      - 'brevo.contact.W'
-      - 'brevo.list[*].member[*].W'
+      Adding someone to a list makes them a recipient of every campaign sent
+      to it; removing them stops it.
+    matches: 'brevo.list[*].member[*].W'
+    carries_rights_of: brevo.contact-write
     vector:
       reversibility: costly
       blast: env
@@ -203,6 +263,7 @@ risks:
       reaches it; seeing it means an entry is missing.
     matches: 'brevo.**.W'
     fallback: true
+    levels: [root, domain, list]
     vector:
       reversibility: costly
       blast: account
@@ -211,37 +272,61 @@ risks:
       visibility: team
 
 macro_actions:
-  - id: check
-    label: 'Check emails and campaigns'
-    description: 'Read delivery events, sending domains, lists with their contacts, campaigns and templates.'
+  - id: look-around
+    level: root
+    label: 'Check the account'
+    description: 'The lists of sending domains with their zones, contact lists, campaigns and templates.'
     narrative: >-
-      Checking that an email arrived, which domains send and how their recipients are zoned,
-      who is on a list, how a campaign did. Nothing is sent; events and lists hold the
-      recipients' personal data.
+      Seeing what the mission holds: its sending domains and how their recipients are zoned,
+      its contact lists, its campaigns and its templates, each list filtered to the mission.
+      Nothing is sent and no contact is read.
+    entries:
+      - risk_id: brevo.read-domains
+        quota: 500
+        rate_limit: { max: 30, window_seconds: 60 }
+      - risk_id: brevo.list-lists
+        quota: 200
+        rate_limit: { max: 20, window_seconds: 60 }
+      - risk_id: brevo.list-campaigns
+        quota: 500
+        rate_limit: { max: 30, window_seconds: 60 }
+      - risk_id: brevo.list-templates
+        quota: 500
+        rate_limit: { max: 30, window_seconds: 60 }
+
+  - id: events
+    level: root
+    label: 'Read delivery events'
+    description: 'Delivered, opened and bounced events, for all domains of the account.'
+    narrative: >-
+      Checking that an email arrived: the delivery events of the transactional emails, with
+      each recipient's address. Brevo's events name no sending domain, so this reads them for
+      all domains of the account, in the mission or not.
     entries:
       - risk_id: brevo.read-email-events
         quota: 500
         rate_limit: { max: 30, window_seconds: 60 }
-      - risk_id: brevo.read-domains
-        quota: 500
-        rate_limit: { max: 30, window_seconds: 60 }
-      - risk_id: brevo.read-lists
+
+  - id: contacts
+    level: root
+    label: 'Create contacts'
+    description: 'Add contacts to the account.'
+    narrative: >-
+      Adding people to the account's contacts, outside any list. Contacts are personal data;
+      putting one on a list is a permission of the list.
+    entries:
+      - risk_id: brevo.contact-write
         quota: 200
         rate_limit: { max: 20, window_seconds: 60 }
-      - risk_id: brevo.read-campaigns
-        quota: 500
-        rate_limit: { max: 30, window_seconds: 60 }
-      - risk_id: brevo.read-templates
-        quota: 500
-        rate_limit: { max: 30, window_seconds: 60 }
 
   - id: send
+    level: domain
     label: 'Send emails'
     description: 'Send transactional emails and batches, by who they go to.'
     narrative: >-
-      Sending a transactional email from a mission domain. Each send is held by its worst
-      recipient: internal, allow-listed, or anyone; a batch multiplies one decision by up to a
-      hundred. A sent email cannot be recalled.
+      Sending a transactional email from the domain. Each send is held by its worst recipient:
+      internal, allow-listed, or anyone; a batch multiplies one decision by up to a hundred. A
+      sent email cannot be recalled.
     entries:
       - risk_id: brevo.send-email-internal
         quota: 100
@@ -256,27 +341,22 @@ macro_actions:
         quota: 5
         rate_limit: { max: 1, window_seconds: 60 }
 
-  - id: campaign
-    label: 'Run campaigns'
-    description: 'Manage contacts and list membership, draft campaigns, send them.'
+  - id: read-templates
+    level: domain
+    label: 'Read email templates'
+    description: 'The transactional templates sent from the domain.'
     narrative: >-
-      Preparing a newsletter: adding contacts to the list, drafting the campaign, then sending
-      it to everyone on the list at once. Contacts are personal data, and a sent campaign
-      cannot be recalled.
+      Reading a template sent from the domain: its subject, body and placeholders. Nothing is
+      sent or changed, and no recipient is read.
     entries:
-      - risk_id: brevo.contact-write
-        quota: 200
-        rate_limit: { max: 20, window_seconds: 60 }
-      - risk_id: brevo.campaign-draft
-        quota: 20
-        rate_limit: { max: 5, window_seconds: 60 }
-      - risk_id: brevo.campaign-send
-        quota: 2
-        rate_limit: { max: 1, window_seconds: 60 }
+      - risk_id: brevo.read-templates
+        quota: 500
+        rate_limit: { max: 30, window_seconds: 60 }
 
   - id: templates
+    level: domain
     label: 'Write email templates'
-    description: 'Create and change the transactional templates of the mission domains.'
+    description: 'Create and change the transactional templates of the domain.'
     narrative: >-
       Writing the transactional templates a product sends from: welcome emails, receipts,
       gift vouchers. Nothing leaves when a template is written, but every later send of it
@@ -285,3 +365,37 @@ macro_actions:
       - risk_id: brevo.template-write
         quota: 100
         rate_limit: { max: 10, window_seconds: 60 }
+
+  - id: check
+    level: list
+    label: 'Check lists and campaigns'
+    description: 'Who is on the list, and how its campaigns did.'
+    narrative: >-
+      Reading who is on the list and how a campaign sent to it did. Nothing is sent; the list
+      holds its contacts' personal data.
+    entries:
+      - risk_id: brevo.read-lists
+        quota: 200
+        rate_limit: { max: 20, window_seconds: 60 }
+      - risk_id: brevo.read-campaigns
+        quota: 500
+        rate_limit: { max: 30, window_seconds: 60 }
+
+  - id: campaign
+    level: list
+    label: 'Run campaigns'
+    description: 'Change who is on the list, draft campaigns, send them.'
+    narrative: >-
+      Preparing a newsletter: putting contacts on the list, drafting the campaign, then sending
+      it to everyone on the list at once. Contacts are personal data, and a sent campaign
+      cannot be recalled.
+    entries:
+      - risk_id: brevo.list-member-write
+        quota: 200
+        rate_limit: { max: 20, window_seconds: 60 }
+      - risk_id: brevo.campaign-draft
+        quota: 20
+        rate_limit: { max: 5, window_seconds: 60 }
+      - risk_id: brevo.campaign-send
+        quota: 2
+        rate_limit: { max: 1, window_seconds: 60 }

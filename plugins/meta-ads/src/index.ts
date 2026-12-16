@@ -29,7 +29,7 @@ export const metaAdsPlugin = definePlugin({
   icon: META_ADS_ICON,
   iconColor: META_ADS_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '0.3.0',
+  version: '1.0.0',
   description:
     'Meta ads through the Marketing API: read campaigns, ad sets, ads and results, pause, change a daily budget or a bid within the ceiling the owner sets, create paused campaigns, and activate.',
   summary:

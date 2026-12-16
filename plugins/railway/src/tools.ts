@@ -96,17 +96,41 @@ function withoutUnboundArguments(tool: McpToolDeclaration): McpToolDeclaration {
   };
 }
 
+/**
+ * Project reads whose upstream takes an optional `environmentId` that this gateway requires :
+ * the environment names the label that decides the call (SDK 5.0, P715 §3.4). Without it,
+ * Railway reads a default environment (`get-status`) or all of them (`list-deployments`),
+ * which no environment's label could decide. `classify.ts` refuses a call without it.
+ */
+export const TOOLS_NAMING_ENVIRONMENT: ReadonlySet<string> = new Set([
+  TOOL.listDeployments,
+  TOOL.getStatus,
+  TOOL.getLogs,
+]);
+
+/** What `list-services` reads in this gateway, appended to the upstream description. */
+const LIST_SERVICES_NOTE =
+  'In this gateway: the services are read for every environment of the project, so the ' +
+  "mission must hold each of the project's environments.";
+
 /** The declared schema (see the module comment) : the project named by id or name. */
 function declared(tool: McpToolDeclaration): McpToolDeclaration {
   if (tool.name === TOOL.listProjects) {
     return { ...tool, description: `${tool.description} ${LIST_PROJECTS_NOTE}` };
   }
   if (ACCOUNT_TOOLS.has(tool.name)) return tool;
+  const required = tool.inputSchema.required ?? [];
   return {
     ...tool,
+    ...(tool.name === TOOL.listServices
+      ? { description: `${tool.description} ${LIST_SERVICES_NOTE}` }
+      : {}),
     inputSchema: {
       ...tool.inputSchema,
       properties: { ...(tool.inputSchema.properties ?? {}), projectId: PROJECT_ID_PROPERTY },
+      ...(TOOLS_NAMING_ENVIRONMENT.has(tool.name) && !required.includes('environmentId')
+        ? { required: [...required, 'environmentId'] }
+        : {}),
     },
   };
 }

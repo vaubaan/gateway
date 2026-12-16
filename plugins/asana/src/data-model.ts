@@ -19,14 +19,26 @@ export const asanaDataModel: DataModel = {
   service: SERVICE_ID,
   planes: [
     {
+      slug: 'account',
+      description: 'The Asana account itself, the root : what names no project.',
+      entities: [
+        {
+          name: 'projects-list',
+          parent: null,
+          cardinalities: ['one'],
+          description:
+            "The account's project list as the mission sees it : `list_projects`, answered from the mission's projects.",
+        },
+      ],
+    },
+    {
       slug: 'work',
       description: 'The projects of an Asana account, their sections, tasks and comments.',
       entities: [
         {
           name: 'project',
           parent: null,
-          // `bounded` : `list_projects` names every project of the mission at once.
-          cardinalities: ['one', 'bounded'],
+          cardinalities: ['one'],
           description: 'An Asana project : the resource an account exposes and a mission selects.',
         },
         {
