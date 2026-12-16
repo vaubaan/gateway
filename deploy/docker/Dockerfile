@@ -86,8 +86,13 @@ ENV NODE_ENV=production \
 # (scripts/image-scan.sh): a vulnerable dependency of npm is not shipped.
 # Debian's security updates are installed at the build: the base image is rebuilt by its
 # maintainers days after them, and the image scan refuses a release that ships a HIGH or
-# CRITICAL vulnerability Debian has already fixed.
-RUN apt-get update \
+# CRITICAL vulnerability Debian has already fixed. A build that reuses cached layers (the
+# CI `docker` job) passes the day as SECURITY_UPGRADE_DAY: the upgrade layer is never
+# reused from an earlier day, so a fix Debian published since is never skipped. Empty
+# for a build without cache (a release, `npm run docker:build`).
+ARG SECURITY_UPGRADE_DAY=
+RUN echo "security upgrade of ${SECURITY_UPGRADE_DAY:-this build}" \
+ && apt-get update \
  && apt-get upgrade -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/* \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v* \

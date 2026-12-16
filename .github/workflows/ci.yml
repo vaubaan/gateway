@@ -489,6 +489,11 @@ jobs:
       - name: Stamp the commit
         run: scripts/stamp-commit.sh
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # The day keys both the vulnerability database and the Debian security upgrade
+      # layer of the image: the cache never serves an upgrade from an earlier day.
+      - name: Day of the security upgrade and the vulnerability database
+        id: day
+        run: echo "day=$(date -u +%Y-%m-%d)" >>"$GITHUB_OUTPUT"
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -496,12 +501,10 @@ jobs:
           push: false
           load: true
           tags: vaubaan-gateway:ci
+          build-args: SECURITY_UPGRADE_DAY=${{ steps.day.outputs.day }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - run: deploy/docker/smoke.sh vaubaan-gateway:ci
-      - name: Day of the vulnerability database
-        id: day
-        run: echo "day=$(date -u +%Y-%m-%d)" >>"$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/trivy-cache

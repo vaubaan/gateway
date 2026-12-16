@@ -51,6 +51,27 @@ describe('base images are pinned by version and digest', () => {
     expect(dockerfile).not.toMatch(/^FROM\s+\S*\$/m);
   });
 
+  it('a cached build never reuses a security upgrade from an earlier day', () => {
+    const dockerfile = read('deploy/docker/Dockerfile');
+    // The upgrade RUN names the day argument, so its cache key changes with it.
+    expect(dockerfile).toMatch(
+      /^ARG SECURITY_UPGRADE_DAY=\nRUN [^\n]*\$\{SECURITY_UPGRADE_DAY[\s\S]*?apt-get upgrade/m,
+    );
+    // Every workflow build that reads a cache passes the day, but the release's push job: it
+    // reads only the layers of its own run, so it ships the very image that run scanned.
+    let checked = 0;
+    for (const workflow of ['.github/workflows/ci.yml', '.github/workflows/release.yml']) {
+      const text = read(workflow);
+      for (const step of text.split(/\n\s*- (?:uses|name|run):/)) {
+        if (!/cache-from:/.test(step) || !/deploy\/docker\/Dockerfile/.test(step)) continue;
+        if (/cache-from: type=gha,scope=release-\$\{\{ github\.run_id \}\}/.test(step)) continue;
+        checked += 1;
+        expect(step, workflow).toMatch(/SECURITY_UPGRADE_DAY=\$\{\{ steps\.day\.outputs\.day \}\}/);
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
   it('nothing else runs in the build: no unpinned frontend, no image copied from', () => {
     const dockerfile = read('deploy/docker/Dockerfile');
     // `# syntax=<image>` makes BuildKit pull that image and run it as the frontend of the

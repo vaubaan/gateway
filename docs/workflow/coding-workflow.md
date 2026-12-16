@@ -76,6 +76,10 @@ v4 documents are deleted; git and the tag `v4-final` are the archive.
 - A false positive is suppressed at the narrowest place with a checkable reason
   (`// nosemgrep: <rule> -- <why>`, a Trivy exception expiring within a quarter); never a directory
   or a severity raised. A fake secret in a test contains `0123456789`.
+- The image installs Debian's security updates at its build. The CI `docker` job reuses cached
+  layers, so it passes the day as `SECURITY_UPGRADE_DAY`: the upgrade layer is rebuilt every day,
+  and the scan never judges an image that skipped a fix Debian has published. A release builds
+  without cache.
 
 ### Dependency updates
 
