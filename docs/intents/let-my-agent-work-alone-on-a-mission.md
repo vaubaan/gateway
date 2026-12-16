@@ -36,7 +36,7 @@ acceptance:
 
 ### See which environment a permission needs while I create the mission
 
-status: proposed
+status: deprecated
 requires: mission, resource
 relieves: a-permission-that-silently-needs-a-label
 spec: ../spec/vaubaan-gateway-07-workflows.md#74-create-a-mission
@@ -135,7 +135,7 @@ spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
 
 ### Let my agent ask for the label or the account a refusal says the mission lacks
 
-status: proposed
+status: deprecated
 requires: mission-token
 creates: permission-request
 relieves: an-agent-that-keeps-hitting-walls

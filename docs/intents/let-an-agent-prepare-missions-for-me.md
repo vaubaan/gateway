@@ -32,7 +32,7 @@ spec: ../spec/vaubaan-gateway-04-surfaces.md#41-bis-management-surface-the-vauba
 
 ### Edit a mission from an agent without its cards being split again
 
-status: proposed
+status: deprecated
 requires: mission, account
 acceptance:
 

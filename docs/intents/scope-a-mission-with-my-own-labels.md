@@ -118,7 +118,7 @@ anchors: apps/gateway/migrations/0054_unlabelled_holdings.sql, apps/gateway/src/
 
 ## See which card holds an item the ticked choice brings in
 
-status: proposed
+status: deprecated
 requires: account, mission
 acceptance:
 

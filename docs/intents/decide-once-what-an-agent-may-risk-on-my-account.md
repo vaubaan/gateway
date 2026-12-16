@@ -14,9 +14,10 @@ labels it reaches, as a long-lived role, and no mission is trusted more than the
 
 ## Sort what my account holds into labels
 
-status: proposed
+status: implemented
 requires: account, resource, label, rule
 relieves: a-mission-on-production-i-know-nothing-about
+anchors: apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-editor.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/rule-parts.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-model.ts, apps/gateway/src/server/accounts/sorting-service.ts, apps/gateway/src/server/accounts/label-placement.ts, apps/gateway/src/server/accounts/level-scope.ts, packages/plugin-sdk/src/rule-declaration.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-model.test.ts, apps/gateway/tests/integration/accounts/sorting-route.test.ts, apps/gateway/tests/integration/execution/resource-sets.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 acceptance:
 
 - The account page opens on the ordered rule list, before labels and rights; the order is shown and a rule is moved by dragging it.
@@ -32,16 +33,15 @@ acceptance:
 - An edit in place keeps the label: every mission picking it still picks it after the save, its next call is placed on the new rules, and nothing warns that missions break. Only deleting a label asks for a confirmation with the list of the missions that pick it.
 - An owner renames a label in place: the missions picking it keep it and show the new name at once; the label's rights and counters are unchanged.
 - In a browser, an owner edits the condition of a rule a mission's label depends on, reads the preview naming the branch that moves in, saves, and the mission's agent reaches that branch on its next call; renaming the label keeps the mission's pick.
-- On a GitHub account, one repository, the labels sort its branches; a pull request from `feat/x` into `main` needs the rights of "account" and of the labels of both branches. A mission missing one of them is refused with a sentence naming the label it lacks (`main`'s "prod", or `feat/x`'s "dev"), and nothing reaches GitHub.
-- On an account with a single resource (a Gmail mailbox), a call naming nothing goes to that resource's label, and "account" is not shown.
-- On such an account, "account" is absent from the account page, the mission form and a request's label choices, and a draft picking it is refused as an unknown label.
-- The instance's own resource never counts as that single resource: a call naming nothing on an account whose one resource hosts the instance goes to "account", as on any account.
-- An account whose service declares a single resource but that holds a second one follows the general rule (a call naming nothing goes to "account", which is shown again); opening its pages writes nothing.
+- On a GitHub account, one repository, the labels sort its branches; a pull request from `feat/x` into `main` is judged slice by slice: the pull request itself by root, each branch by its own label. A mission missing one of them is refused with a sentence naming the label it lacks (root, `main`'s "prod", or `feat/x`'s "dev"), and nothing reaches GitHub.
+- On an account with a single resource (a Gmail mailbox), a call naming nothing goes to that resource's label, and root is not shown.
+- On such an account, root is absent from the account page, the mission form and a request's label choices, and a draft picking it is refused as an unknown label.
+- The instance's own resource never counts as that single resource: a call naming nothing on an account whose one resource hosts the instance goes to root, as on any account.
+- An account whose service declares a single resource but that holds a second one follows the general rule (a call naming nothing goes to root, which is shown again); opening its pages writes nothing.
 - A resource no rule reaches is shown in "no label", and every call on it is refused, reads included.
 - A freshly connected account shows every resource in "no label" and allows no call until a label exists.
-- Creating a resource, the lists that span several labels and, on GitHub, the repository-wide tools (pull requests, issues, CI, releases) are in the built-in "account" label, closed until an owner opens it.
-- The tools the plugin's catalog marks as touching no data of the account (Miro's format guide, the list of regions, "who am I") are in the built-in "open" label, which a mission picks like any label, ticked by default and untickable, and holds only beside another label of the account; a calendar's free/busy, or any tool revealing account data, is never in it, and "account" stays closed.
-- A tool in "open" only reads: a plugin that marks a tool which writes is refused when it is built, and a call on a marked tool is decided on "open" alone, never on "account".
+- Creating a resource, the lists that span several labels, the tools touching no data of the account (Miro's format guide, the list of regions, "who am I") and, on GitHub, the repository-wide tools (pull requests, issues, CI, releases) are in the built-in label root, shown under the plugin's word for the account itself ("account", "whole repository", "team") and closed until an owner opens it.
+- Each macro-action declares its level, root or a grant level, and the plugin's examples prove it: a plugin with a permission off its group's level is refused when it is built, published to the catalog or loaded.
 - On a service whose grant has two levels (Brevo, Resend, GitHub organisation), the rule editor offers the `level` field, read from the level discovery gives each resource: `level` = list AND `newsletter-*` catches lists only, on the page and at the call, and one label may hold domains and lists.
 - A typed field (Supabase `type`, Stripe `mode`) is read where the plugin declares it, and a resource whose value is missing there takes the plugin's stated default, never another field's value.
 
@@ -82,7 +82,7 @@ acceptance:
 - A name that lands in a label the mission does not hold, or in "no label" (`foo`), first gets a warning that the mission will lose reach of it once created; no validator is asked, and resending the same call with the explicit confirmation flag creates it.
 - The next call on `foo` is refused as outside the mission, with the hint to ask for its label or to propose a rule.
 - The warning reminds the agent it may propose a rule change that includes the name (`foo` → staging, or a widened pattern); it is optional, and a validator sees it read as a sentence with the resources it would move before accepting, editing or refusing.
-- The creating action stays subject to the rights and quota of the label it falls under ("account" when it names no resource): a creation that label refuses or that its quota has exhausted is refused, confirmed or not.
+- The creating action stays subject to the rights and quota of the label it falls under (root when it names no resource): a creation that label refuses or that its quota has exhausted is refused, confirmed or not.
 - No sandbox or welcome label exists; a resource whose name the service picks is placed by the rules once created.
 - The name and level come from the plugin's own reading of the creating call, the same reading that gives the call's resources, never a second one; a call whose name the plugin cannot read is a call whose name the service picks (built after the release, supervisor 2026-12-14).
 
@@ -128,9 +128,10 @@ acceptance:
 
 ## Write a mission as a role by picking accounts and labels
 
-status: proposed
+status: implemented
 requires: account, label, mission, mission-token
 delivers: each-mission-gets-less
+anchors: apps/gateway/src/server/missions/draft-schema.ts, apps/gateway/src/server/missions/mission-tokens.ts, apps/gateway/src/server/missions/member-token.ts, apps/gateway/src/server/execution/admission.ts, apps/gateway/src/lib/services/links.ts, plugins/vaubaan/src/tools.ts, apps/gateway/tests/integration/missions/edit.test.ts, apps/gateway/tests/integration/execution/key-expiry.test.ts, apps/gateway/tests/integration/missions/label-rights-at-the-call.test.ts
 acceptance:
 
 - The mission form picks accounts, then labels within each (all by default); it shows no action, gate or quota to set.
@@ -304,6 +305,6 @@ relieves: a-mission-on-production-i-know-nothing-about
 acceptance:
 
 - The next version of the user docs explains the rights model with the GitHub example drawing kept in [docs/research/images/2026-12-13-labels-model-github.svg](../research/images/2026-12-13-labels-model-github.svg) (source [2026-12-13-labels-model.html](../research/2026-12-13-labels-model.html)): resources → ordered rules → disjoint labels with their rights → a mission picking labels.
-- The drawing shows "no label" granting nothing, the built-in "account" label closed by default, a shadowed rule, the live count per rule, and the four requests a validator answers.
+- The drawing shows "no label" granting nothing, the built-in label root, under GitHub's word "whole repository", closed by default, a shadowed rule, the live count per rule, and the four requests a validator answers.
 - Its words match the accepted vocabulary at the time it ships (label, rule, preset, rule field, validator, mission as a role); any difference with the drafts of 2026-12-13 is redrawn, not explained in a caption.
 - It is drawn in English for the docs, in light and dark, from the same source, and the French original stays in docs/research.

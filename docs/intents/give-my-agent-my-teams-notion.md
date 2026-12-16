@@ -14,40 +14,26 @@ pages without a Workspace Owner creating a connection and sharing pages with it 
 
 ## Connect Notion by signing in as myself
 
-status: proposed
+status: implemented
 creates: account, resource
+anchors: plugins/notion/src/credential.ts, plugins/notion/src/discovery.ts, apps/gateway/src/server/accounts/mapping.ts, apps/gateway/src/app/(app)/accounts/[id]/not-served.tsx, plugins/notion/tests/unit/discovery.test.ts
 spec: ../spec/vaubaan-gateway-02-domain.md#22-definitions
-acceptance:
-
-- The Notion connect page opens Notion's own sign-in; nothing is created or pasted at Notion, and the account is named as the person names it on the connect page, as for Miro.
-- The account's resources are the teamspaces the person has joined (the first ten Notion lists), each named as Notion names it, plus one resource "Private" for their private pages.
-- After the upgrade, a Notion account connected with an internal connection token reaches nothing and says it was connected a way Notion no longer offers; its owner reconnects it.
-- The connect page says that the agent acts as the person in Notion and that the teamspace limit is a filter, not a proof.
 
 ## Choose a mission's Notion pages by teamspace or Private
 
-status: proposed
+status: implemented
 requires: mission, account, resource
 delivers: each-mission-gets-less
+anchors: plugins/notion/src/discovery.ts, plugins/notion/src/place.ts, plugins/notion/tests/unit/discovery.test.ts, plugins/notion/tests/unit/place.test.ts
 spec: ../spec/vaubaan-gateway-02-domain.md#22-definitions
-acceptance:
-
-- The mission's Notion picker lists the account's teamspaces and Private, each ticked as a whole; no page is listed one by one.
-- A page created or moved into a chosen teamspace is reached without editing the mission.
-- With "future" on, a teamspace the person joins later enters the mission at the next discovery.
 
 ## Let my agent work in Notion only in the mission's teamspaces
 
-status: proposed
+status: implemented
 requires: mission, resource
 creates: event
+anchors: plugins/notion/src/place.ts, plugins/notion/src/execute.ts, plugins/notion/src/identity.ts, plugins/notion/tests/unit/place.test.ts, plugins/notion/tests/unit/execute.test.ts
 spec: ../spec/gateway-risk-model.md
-acceptance:
-
-- A search answers only the pages Notion places in the mission's teamspaces or Private; the others are dropped without being counted.
-- A call on a page Notion places in another teamspace, or whose place Notion does not give, is refused and changes nothing in Notion.
-- The tools listed are Notion's page, database and comment tools only: no calendar, agent session, connected-app search or directory tool.
-- Every call is recorded in the mission log with the teamspace it was filtered on.
 
 ## Let my agent build databases and their views in the mission's teamspaces
 

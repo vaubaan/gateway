@@ -1,9 +1,9 @@
 ---
 title: Give one mission several accounts of a service
-status: proposed
+status: implemented
 actors: [developer, consultant]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-07
+last_reviewed: 2026-12-16
 ---
 
 # Give one mission several accounts of a service
@@ -45,7 +45,7 @@ acceptance:
 
 ## Let a tool that names no resource answer every account
 
-status: proposed
+status: deprecated
 requires: mission, account, resource
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
 acceptance:

@@ -24,14 +24,11 @@ spec: ../spec/plugin-authoring.md#1-vision
 
 ### Try a call without a gateway
 
-status: proposed
+status: implemented
 relieves: no-way-to-try-or-submit-in-one-command
 requires: scaffold
+anchors: packages/plugin-cli/src/try.ts, packages/plugin-cli/scaffold/.claude/skills/vaubaan-classify/SKILL.md, packages/plugin-cli/tests/unit/init-and-try.test.ts
 spec: ../spec/plugin-authoring.md#1-vision
-acceptance:
-
-- Given a tool and its arguments, the command line prints the slices, the permissions touched and the decision against a sample mission
-- The kit's checks exit non-zero, naming the tool, when a write is classified as a read
 
 ### Run my plugin on a local gateway
 
@@ -62,15 +59,12 @@ acceptance:
 
 ### Sign a private plugin
 
-status: proposed
+status: implemented
 delivers: private-for-my-company-or-public-in-the-catalog
 requires: archive
 creates: signer
+anchors: packages/plugin-cli/src/cli.ts, packages/plugin-cli/src/archive.ts, packages/plugin-cli/tests/unit/archive.test.ts
 spec: ../spec/plugin-authoring.md#1-vision
-acceptance:
-
-- One command makes a company key and prints the public part to add as a trusted signer
-- The build signs the archive with it; nothing about the plugin is sent anywhere
 
 ### Deploy a plugin to a gateway
 

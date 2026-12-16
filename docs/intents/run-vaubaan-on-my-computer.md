@@ -85,14 +85,10 @@ then.
 
 ### Update the desktop app
 
-status: proposed
+status: implemented
 requires: instance
+anchors: apps/desktop/src-tauri/src/update.rs, apps/desktop/scripts/update-manifest.mjs, apps/desktop/scripts/update-manifest.test.mjs
 spec: ../spec/vaubaan-gateway-07-workflows.md#71-install-an-instance
-acceptance:
-
-- The app says when a release is out, with its notes, and installs it only when I accept
-- An update keeps the store, the master key and every account; a failed update leaves the former version running
-- A security patch is marked as such, as on the versions feed
 
 ## Get back into my instance when I forget my password
 
@@ -157,27 +153,20 @@ acceptance:
 
 ### Reach my Google Drive
 
-status: proposed
+status: implemented
 requires: instance
 creates: account
 relieves: my-own-google-client-to-create
+anchors: plugins/google-drive/src/tools.ts, plugins/google-drive/src/execute.ts, plugins/google-drive/src/index.ts, packages/oauth-providers/src/providers.ts, plugins/google-drive/tests/unit/plugin.test.ts, plugins/google-drive/tests/unit/execute.test.ts
 spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
-acceptance:
-
-- A `google-drive` plugin connects with Vaubaan's Google client; its agent lists a folder, searches, reads a file (a Google Doc, Sheet or Slides as text), uploads a file and creates a folder
-- No tool shares or deletes a file
-- Until Google's review, the consent screen warns of an unverified app; the plugin's page says so before I connect
 
 ### Reach my OneDrive
 
-status: proposed
+status: implemented
 requires: instance
 creates: account
+anchors: plugins/onedrive/src/tools.ts, plugins/onedrive/src/execute.ts, plugins/onedrive/src/index.ts, packages/oauth-providers/src/providers.ts, plugins/onedrive/tests/unit/plugin.test.ts, plugins/onedrive/tests/unit/execute.test.ts
 spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
-acceptance:
-
-- A `onedrive` plugin connects with Vaubaan's Microsoft client, personal or work account; its agent lists a folder, searches, reads a file, uploads a file and creates a folder
-- No tool shares or deletes a file
 
 ### Open the app when port 3100 is taken
 

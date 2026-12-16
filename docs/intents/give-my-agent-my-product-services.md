@@ -18,61 +18,44 @@ Spec: [posthog](../spec/posthog.md).
 
 ### Connect a PostHog account with a personal API key
 
-status: proposed
+status: implemented
 creates: account, resource
 relieves: a-token-that-can-do-anything
+anchors: plugins/posthog/src/credential.ts, plugins/posthog/src/execute.ts, plugins/posthog/tests/unit/credential.test.ts, plugins/posthog/tests/unit/plugin.test.ts
 spec: ../spec/posthog.md#3-account-and-resources
-acceptance:
-
-- Pasting a personal API key and its cloud region (US or EU) connects the account; a key PostHog refuses in that region is refused with a message saying to check the key or the region.
-- Each project the key reaches becomes one resource, named after the project.
-- The connect page names the scopes to tick and which tools each one serves.
 
 ### Read dashboards, insights, flags, experiments and errors of a mission's project
 
-status: proposed
+status: implemented
 requires: mission, resource
 relieves: an-agent-that-keeps-hitting-walls
+anchors: plugins/posthog/src/classify.ts, plugins/posthog/src/risk-catalog.yaml, plugins/posthog/tests/unit/plugin.test.ts
 spec: ../spec/posthog.md#5-risk-catalog
-acceptance:
-
-- Every read tool answers for the project of the mission and refuses a project outside it.
-- A read touches only `posthog.read-analytics`.
 
 ### Query a project's events in SQL under a permission of its own
 
-status: proposed
+status: implemented
 requires: mission, resource
 creates: event
+anchors: plugins/posthog/src/tools.ts, plugins/posthog/src/classify.ts, plugins/posthog/src/risk-catalog.yaml, plugins/posthog/tests/unit/plugin.test.ts
 spec: ../spec/posthog.md#5-risk-catalog
-acceptance:
-
-- `posthog__execute-sql` touches `posthog.read-events`, never `posthog.read-analytics`.
-- A mission holding only the analytics reads is refused the SQL tool, with the permission named.
 
 ### Save insights, dashboards and annotations
 
-status: proposed
+status: implemented
 requires: mission, resource
 creates: event
+anchors: plugins/posthog/src/call.ts, plugins/posthog/src/classify.ts, plugins/posthog/src/execute.ts, plugins/posthog/tests/unit/plugin.test.ts
 spec: ../spec/posthog.md#5-risk-catalog
-acceptance:
-
-- Creating an insight, a dashboard or an annotation touches `posthog.analysis-write`.
-- An annotation is always created on the project, never on the organization.
 
 ### Change or delete a feature flag
 
-status: proposed
+status: implemented
 requires: mission, resource
 creates: event
 delivers: stopped-at-the-right-place
+anchors: plugins/posthog/src/classify.ts, plugins/posthog/src/risk-catalog.yaml, plugins/posthog/tests/unit/plugin.test.ts
 spec: ../spec/posthog.md#5-risk-catalog
-acceptance:
-
-- Creating, updating, enabling or disabling a flag touches `posthog.flag-write`.
-- Deleting a flag touches `posthog.flag-write` and `posthog.flag-delete`.
-- Under the Careful trust level, each of these waits for a yes.
 
 ## Let my agent work on my Mux videos
 
@@ -80,49 +63,36 @@ Spec: [mux](../spec/mux.md).
 
 ### Connect a Mux environment with an access token
 
-status: proposed
+status: implemented
 creates: account, resource
 relieves: a-token-that-can-do-anything
+anchors: plugins/mux/src/credential.ts, plugins/mux/src/execute.ts, plugins/mux/tests/unit/credential.test.ts, plugins/mux/tests/unit/plugin.test.ts
 spec: ../spec/mux.md#3-account-and-resources
-acceptance:
-
-- Pasting an access token's id and secret connects the account, named after its organization and environment.
-- The account has one resource, the token's environment.
 
 ### Read the videos and live streams of an environment
 
-status: proposed
+status: implemented
 requires: mission, resource
 relieves: an-agent-that-keeps-hitting-walls
+anchors: plugins/mux/src/classify.ts, plugins/mux/src/execute.ts, plugins/mux/src/risk-catalog.yaml, plugins/mux/tests/unit/plugin.test.ts
 spec: ../spec/mux.md#4-secrets
-acceptance:
-
-- Assets, uploads, live streams and playback metrics read touch `mux.read-video` only.
-- No answer carries a stream key: every `stream_key` field is withheld.
 
 ### Import, publish or delete a video
 
-status: proposed
+status: implemented
 requires: mission, resource
 creates: event
 delivers: stopped-at-the-right-place
+anchors: plugins/mux/src/classify.ts, plugins/mux/src/risk-catalog.yaml, plugins/mux/tests/unit/plugin.test.ts
 spec: ../spec/mux.md#5-risk-catalog
-acceptance:
-
-- Importing a video from an https URL touches `mux.asset-write`; any other scheme is refused.
-- Adding a public playback id touches `mux.playback-write` and `mux.playback-public`; a signed one `mux.playback-write` only.
-- Deleting an asset touches `mux.asset-write` and `mux.asset-delete`.
 
 ### Run a live stream
 
-status: proposed
+status: implemented
 requires: mission, resource
 creates: event
+anchors: plugins/mux/src/call.ts, plugins/mux/src/classify.ts, plugins/mux/src/execute.ts, plugins/mux/tests/unit/plugin.test.ts
 spec: ../spec/mux.md#5-risk-catalog
-acceptance:
-
-- Creating, enabling, disabling a live stream or resetting its key touches `mux.live-write`; deleting it also `mux.live-delete`.
-- A reset stream key is not returned to the agent.
 
 ## Let my agent send my Brevo emails
 
@@ -130,49 +100,36 @@ Spec: [brevo](../spec/brevo.md).
 
 ### Connect a Brevo account with an API key
 
-status: proposed
+status: implemented
 creates: account, resource
 relieves: a-token-that-can-do-anything
+anchors: plugins/brevo/src/credential.ts, plugins/brevo/src/execute.ts, plugins/brevo/tests/unit/credential.test.ts, plugins/brevo/tests/unit/plugin.test.ts
 spec: ../spec/brevo.md#3-account-and-resources
-acceptance:
-
-- Pasting an API key connects the account, named after its email or company.
-- Each sending domain and each contact list becomes a resource; a domain's zone lists start empty.
 
 ### Send a transactional email by who it goes to
 
-status: proposed
+status: implemented
 requires: mission, resource
 creates: event
 delivers: stopped-at-the-right-place
+anchors: plugins/brevo/src/zones.ts, plugins/brevo/src/classify.ts, plugins/brevo/src/risk-catalog.yaml, plugins/brevo/tests/unit/plugin.test.ts
 spec: ../spec/brevo.md#4-identity-zoning
-acceptance:
-
-- A send touches the risk of its worst recipient zone; a sender off the mission's domains is refused.
-- A batch of versions also touches `brevo.send-batch`; a single send to more than 50 recipients is refused.
-- An external send from a domain labelled other than staging or dev is refused whatever the mission accepted.
 
 ### Draft and send a campaign to a list
 
-status: proposed
+status: implemented
 requires: mission, resource
 creates: event
+anchors: plugins/brevo/src/classify.ts, plugins/brevo/src/execute.ts, plugins/brevo/tests/unit/plugin.test.ts
 spec: ../spec/brevo.md#5-risk-catalog
-acceptance:
-
-- Creating a campaign touches `brevo.campaign-draft`; sending it touches `brevo.campaign-send`.
-- A campaign whose lists are not exactly the named mission list is not sent.
 
 ### Manage the contacts of a list
 
-status: proposed
+status: implemented
 requires: mission, resource
 creates: event
+anchors: plugins/brevo/src/classify.ts, plugins/brevo/src/execute.ts, plugins/brevo/tests/unit/plugin.test.ts
 spec: ../spec/brevo.md#5-risk-catalog
-acceptance:
-
-- Reading a list's contacts touches `brevo.read-lists`; creating a contact or changing membership touches `brevo.contact-write`.
-- A list outside the mission is refused.
 
 ### Write the transactional templates of a mission's sending domains
 
@@ -252,48 +209,36 @@ Spec: [meta-ads](../spec/meta-ads.md).
 
 ### Connect my ad accounts with a System User token
 
-status: proposed
+status: implemented
 creates: account, resource
 relieves: a-token-that-can-do-anything
+anchors: plugins/meta-ads/src/credential.ts, plugins/meta-ads/src/execute.ts, plugins/meta-ads/tests/unit/credential.test.ts, plugins/meta-ads/tests/unit/plugin.test.ts
 spec: ../spec/meta-ads.md#3-account-and-resources
-acceptance:
-
-- Pasting a System User token connects the account, named after its system user; each ad account it was given becomes a resource with its currency.
-- A new ad account has empty ceilings `max_daily_budget` and `max_bid`, which the owner sets as `["50"]` in major units of its currency.
 
 ### Read campaigns, ad sets, ads and their results
 
-status: proposed
+status: implemented
 requires: mission, resource
 relieves: an-agent-that-keeps-hitting-walls
+anchors: plugins/meta-ads/src/classify.ts, plugins/meta-ads/src/execute.ts, plugins/meta-ads/tests/unit/plugin.test.ts
 spec: ../spec/meta-ads.md#5-risk-catalog
-acceptance:
-
-- Reads touch `meta-ads.read-ads` only; an object of another ad account is not read.
-- No answer carries the token: paging links are dropped and its value is withheld.
 
 ### Pause ads and adjust spend within the ceiling
 
-status: proposed
+status: implemented
 requires: mission, resource
 creates: event
 delivers: stopped-at-the-right-place
+anchors: plugins/meta-ads/src/money.ts, plugins/meta-ads/src/classify.ts, plugins/meta-ads/tests/unit/plugin.test.ts
 spec: ../spec/meta-ads.md#4-the-money-axis
-acceptance:
-
-- Pausing touches `meta-ads.pause`; a budget or a bid within the ceiling touches `meta-ads.budget-write`.
-- A budget or a bid above the ceiling, or with no ceiling set, is refused whatever the mission accepted, the refusal naming the ceiling and the currency.
 
 ### Prepare and activate campaigns
 
-status: proposed
+status: implemented
 requires: mission, resource
 creates: event
+anchors: plugins/meta-ads/src/tools.ts, plugins/meta-ads/src/classify.ts, plugins/meta-ads/src/risk-catalog.yaml, plugins/meta-ads/tests/unit/plugin.test.ts
 spec: ../spec/meta-ads.md#5-risk-catalog
-acceptance:
-
-- A created campaign is always paused and touches `meta-ads.create-paused`.
-- An activation touches `meta-ads.activate`, not accepted at the Careful trust level.
 
 ## Sort a service's resources where their stakes differ
 
