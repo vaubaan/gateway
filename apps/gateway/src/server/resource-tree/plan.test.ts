@@ -148,7 +148,7 @@ describe('step 4: rights follow their permission to its level', () => {
         labelId: 'root',
         riskId: 'github.pr-list',
         why: 'moved-to-root',
-        from: ['main: github.pr-list'],
+        from: [{ why: 'moved-to-root', labelName: 'main', riskId: 'github.pr-list' }],
       },
     ]);
     expect(account?.picks).toMatchObject([

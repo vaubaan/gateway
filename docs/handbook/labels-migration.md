@@ -81,6 +81,11 @@ time it takes (the exec plus one transaction).
 
 ## After the move: the resource tree's start steps
 
+A store from before alpha.48 goes through alpha.50 first, with the move above run by hand, then
+to the release that brings the resource tree, the path dalae and fiabilis took. The release
+would also take a store straight from alpha.47 (the move, then the steps, at one start: tested),
+but no gateway is upgraded that way.
+
 Since the release that brings the resource tree (ADR [a-plugin-declares-its-resource-tree-from-root](../decisions/a-plugin-declares-its-resource-tree-from-root.md)), every start
 runs, in this order, after the schema migrations and the move above when it runs:
 
@@ -113,8 +118,9 @@ runs, in this order, after the schema migrations and the move above when it runs
 
 Steps 3 and 4 match nothing once done: a second start changes nothing. Each writes one audit
 entry per account (`account-sorting-changed`, by the start) and a report, in the start log and in
-`resource-tree-<UTC time>.txt` beside the store: every right copied or widened, every mission that
-now picks root with what root adds. Read it after the deploy; a widening there is the owners' to
+`resource-tree-<UTC time>.txt` beside the store: every right copied or widened with the missions
+already picking its label (WIDENED THROUGH A LABEL THEY PICK), every mission that now picks root
+with what root adds (WIDENED MISSIONS). Read it after the deploy; a widening there is the owners' to
 tighten on the account page.
 
 ### Dry run before the deploy
@@ -132,8 +138,10 @@ the versions a start installs in place of the outgrown ones. It copies the given
 private temporary folder and never opens it for writing; on that copy it runs the schema
 migrations, the labels move if the store never ran it, then plans steps 3 and 4. The report
 (standard output and `resource-tree-dry-run-<UTC time>.txt` beside the given file) opens with
-WIDENED MISSIONS, then lists, per account, the fold, each right COPIED or WIDENED with where it
-came from, and each mission that now picks root with what root adds. A service whose plugin is
+WIDENED MISSIONS and WIDENED THROUGH A LABEL THEY PICK, then lists, per account, the fold, each right COPIED or WIDENED with where it
+came from (one reason per source), and each mission that now picks root with what root adds
+that decides at root. A permission reads as its catalog label, the id in brackets (the names
+come from `release-trees.json`). A service whose plugin is
 private or pinned is listed as waiting: its step 4 runs at the start that loads it.
 
 Why a command and not a variable in the alpha.48 style (`VAUBAAN_MIGRATE_LABELS`): the release

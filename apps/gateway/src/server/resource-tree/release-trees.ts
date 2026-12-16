@@ -15,6 +15,7 @@ export interface ServiceTreeJson {
   readonly levels: Readonly<Record<RiskId, readonly string[]>>;
   readonly carries: Readonly<Record<RiskId, RiskId>>;
   readonly singleResource: boolean;
+  readonly names: Readonly<Record<RiskId, string>>;
 }
 
 export function treeToJson(tree: ServiceTree): ServiceTreeJson {
@@ -25,6 +26,7 @@ export function treeToJson(tree: ServiceTree): ServiceTreeJson {
     levels: sorted(tree.levelsOf),
     carries: sorted(tree.carries),
     singleResource: tree.singleResource,
+    names: sorted(tree.names ?? new Map()),
   };
 }
 
@@ -34,6 +36,7 @@ export function treeFromJson(json: ServiceTreeJson): ServiceTree {
     levelsOf: new Map(Object.entries(json.levels)),
     carries: new Map(Object.entries(json.carries)),
     singleResource: json.singleResource,
+    names: new Map(Object.entries(json.names)),
   };
 }
 

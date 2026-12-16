@@ -14,7 +14,19 @@
       "asana.uncategorized-write": ["project"]
     },
     "carries": { "asana.read-projects-list": "asana.project-read" },
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "asana.comment-create": "Comment on tasks",
+      "asana.comment-read": "Read comments",
+      "asana.project-read": "Read projects and sections",
+      "asana.read-projects-list": "List the projects of the mission",
+      "asana.task-create": "Create tasks",
+      "asana.task-delete": "Delete tasks",
+      "asana.task-read": "Read tasks",
+      "asana.task-rewrite": "Rewrite task names and descriptions",
+      "asana.task-update": "Change tasks",
+      "asana.uncategorized-write": "Uncategorized write"
+    }
   },
   "axonaut": {
     "grant": ["account"],
@@ -35,7 +47,23 @@
       "axonaut.work-write": ["account"]
     },
     "carries": {},
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "axonaut.crm-write": "Create or modify companies, contacts and CRM events",
+      "axonaut.delete-record": "Delete a company, contact, opportunity or task",
+      "axonaut.invoice-create": "Create an invoice",
+      "axonaut.opportunity-outcome": "Mark an opportunity won or lost",
+      "axonaut.opportunity-write": "Create or modify opportunities",
+      "axonaut.payment-record": "Record a payment on an invoice",
+      "axonaut.quotation-create": "Create a quotation",
+      "axonaut.quotation-outcome": "Mark a quotation accepted or refused",
+      "axonaut.read-catalog": "Read the product catalog",
+      "axonaut.read-crm": "Read the CRM",
+      "axonaut.read-sales": "Read quotes, invoices and payments",
+      "axonaut.read-work": "Read projects, tasks and tickets",
+      "axonaut.uncategorized-write": "Uncategorized write",
+      "axonaut.work-write": "Create or modify tasks and tickets"
+    }
   },
   "brevo": {
     "grant": ["domain", "list"],
@@ -65,7 +93,27 @@
       "brevo.list-member-write": "brevo.contact-write",
       "brevo.list-templates": "brevo.read-templates"
     },
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "brevo.campaign-draft": "Draft a campaign",
+      "brevo.campaign-send": "Send a campaign to its list",
+      "brevo.contact-write": "Create contacts",
+      "brevo.list-campaigns": "List the campaigns of the mission",
+      "brevo.list-lists": "List the contact lists of the mission",
+      "brevo.list-member-write": "Change the membership of a list",
+      "brevo.list-templates": "List the transactional templates of the mission",
+      "brevo.read-campaigns": "Read campaigns and their statistics",
+      "brevo.read-domains": "List the sending domains of the mission and their recipient zones",
+      "brevo.read-email-events": "Read delivery events of sent emails",
+      "brevo.read-lists": "Read the contacts of a list",
+      "brevo.read-templates": "Read transactional email templates",
+      "brevo.send-batch": "Send a batch of up to 100 emails",
+      "brevo.send-email-allowlist": "Send an email to allow-listed recipients",
+      "brevo.send-email-external-unbounded": "Send an email to any address",
+      "brevo.send-email-internal": "Send an email to internal recipients",
+      "brevo.template-write": "Create and change transactional email templates",
+      "brevo.uncategorized-write": "Uncategorized write"
+    }
   },
   "caldav": {
     "grant": ["calendar"],
@@ -82,7 +130,19 @@
       "caldav.uncategorized-write": ["calendar"]
     },
     "carries": {},
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "caldav.attendees-allowlisted": "Invite, update or cancel attendees on the allowlist",
+      "caldav.attendees-external": "Invite, update or cancel attendees outside the company and the allowlist",
+      "caldav.attendees-internal": "Invite, update or cancel attendees inside the company domains",
+      "caldav.event-change": "Change events (time, title, place, description, attendees)",
+      "caldav.event-create": "Create events",
+      "caldav.event-delete": "Delete events",
+      "caldav.read-calendars": "List the calendars (names, descriptions)",
+      "caldav.read-events": "Read events (times, titles, places, descriptions, attendees)",
+      "caldav.read-wide-range": "Read events over a wide time range (more than 31 days)",
+      "caldav.uncategorized-write": "Uncategorized CalDAV write"
+    }
   },
   "cloudflare-dns": {
     "grant": ["zone"],
@@ -102,13 +162,32 @@
       "cloudflare-dns.zone-settings-write": ["zone"]
     },
     "carries": { "cloudflare-dns.read-zone-list": "cloudflare-dns.read-zone-metadata" },
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "cloudflare-dns.cache-purge": "Purge the CDN cache (everything, by URL, tag, host or prefix)",
+      "cloudflare-dns.critical-record-write": "Change an apex, wildcard, MX or NS record",
+      "cloudflare-dns.dnssec-write": "Enable / disable DNSSEC on a zone",
+      "cloudflare-dns.export-zone-file": "Export the whole zone as a BIND file (all records in one dump)",
+      "cloudflare-dns.import-records": "Bulk import DNS records from a BIND zone file",
+      "cloudflare-dns.read-records": "Read DNS records (IPs, CNAMEs, MX, TXT values)",
+      "cloudflare-dns.read-zone-list": "List the zones of the mission",
+      "cloudflare-dns.read-zone-metadata": "Read zone and account metadata",
+      "cloudflare-dns.record-delete": "Delete a DNS record",
+      "cloudflare-dns.record-write": "Create / update a DNS record",
+      "cloudflare-dns.uncategorized-write": "Uncategorized Cloudflare DNS write",
+      "cloudflare-dns.zone-delete": "Delete a whole DNS zone (the domain stops resolving)",
+      "cloudflare-dns.zone-settings-write": "Edit zone settings (SSL mode, minimum TLS, cache level…)"
+    }
   },
   "context7": {
     "grant": ["index"],
     "levels": { "context7.query-docs": ["index"], "context7.uncategorized-write": ["index"] },
     "carries": {},
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "context7.query-docs": "Ask Context7 about library documentation",
+      "context7.uncategorized-write": "Uncategorized write"
+    }
   },
   "fly": {
     "grant": ["app"],
@@ -141,7 +220,35 @@
       "fly.volume-snapshot": ["app"]
     },
     "carries": { "fly.read-app": "fly.read-org" },
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "fly.app-create": "Create an app in the organization",
+      "fly.app-destroy": "Destroy an app",
+      "fly.certificate-remove": "Remove a certificate",
+      "fly.certificate-write": "Request or re-check a certificate",
+      "fly.deploy": "Change the image a machine runs",
+      "fly.ip-release": "Release an IP address",
+      "fly.ip-write": "Allocate an IP address",
+      "fly.machine-config-write": "Set a machine configuration",
+      "fly.machine-create": "Create a machine",
+      "fly.machine-destroy": "Destroy a machine",
+      "fly.machine-exec": "Run a command inside a machine",
+      "fly.machine-power": "Start, stop, restart, suspend or cordon a machine",
+      "fly.read-app": "Read an app",
+      "fly.read-logs": "Read the app logs",
+      "fly.read-org": "List the apps and regions of the organization",
+      "fly.read-runtime": "Read machines, volumes, snapshots, IP addresses and certificates",
+      "fly.read-secret-names": "List the names of the app secrets",
+      "fly.scale": "Resize a machine",
+      "fly.secret-write": "Set or remove app secrets",
+      "fly.uncategorized-write": "Uncategorized write",
+      "fly.volume-backup-settings": "Change automatic snapshots of a volume",
+      "fly.volume-create": "Create an empty volume",
+      "fly.volume-destroy": "Destroy a volume",
+      "fly.volume-extend": "Extend a volume",
+      "fly.volume-restore": "Create a volume from a snapshot or another volume",
+      "fly.volume-snapshot": "Take a volume snapshot"
+    }
   },
   "github": {
     "grant": ["branch"],
@@ -189,7 +296,47 @@
       "github.pr-write": "github.create-pr",
       "github.read-repository": "github.read-code"
     },
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "github.artifact-delete": "Delete an artifact of a workflow run",
+      "github.branch-delete": "Delete a branch with git",
+      "github.branch-protection-write": "Modify branch protection",
+      "github.bulk-file-write": "Bulk multi-file push (push_files)",
+      "github.comment-write": "Comment on an issue or PR, or reply to a code comment",
+      "github.create-pr": "Propose a branch into another",
+      "github.create-release": "Create a release (potentially public publication)",
+      "github.delete-release": "Delete a release",
+      "github.deployment-review": "Approve or reject a run waiting on an environment",
+      "github.feature-branch-write": "Create/modify branches under feature/*, fix/*, chore/*, …",
+      "github.force-push": "Force-push (rewrite the history of a branch)",
+      "github.force-push-tag": "Move a tag with git (force-push)",
+      "github.git-push": "Push with git through the gateway",
+      "github.git-push-tag": "Push a tag with git through the gateway",
+      "github.issue-write": "Edit the title, body or type of an issue",
+      "github.label-write": "Add labels to an issue or PR",
+      "github.merge-protected": "Write on main / master / release-* (direct commit OR PR merge)",
+      "github.mint-install-token-clone": "Mint an install token (purpose=clone, read-only)",
+      "github.mint-install-token-push": "Mint an install token (purpose=push, write)",
+      "github.pr-write": "Open or edit a pull request",
+      "github.read-code": "Read a branch: files, commits, protection, run artifacts",
+      "github.read-meta": "Read PRs, reviews, issues, comments, releases, workflows, runs and job logs, commit statuses, deployments, environments, secret names, variables",
+      "github.read-repository": "Read commits by id, tags, the branch list; clone or fetch with git",
+      "github.release-asset-delete": "Delete a file of a release",
+      "github.release-asset-upload": "Upload a file to a release",
+      "github.release-edit": "Edit a release (notes, name, prerelease flag)",
+      "github.release-publish": "Publish a draft release",
+      "github.search-global": "Global GitHub search (code / issues, beyond the mission resources)",
+      "github.secret-delete": "Delete a repository secret",
+      "github.secret-write": "Set a repository secret",
+      "github.tag-write": "Push or delete a tag with git",
+      "github.uncategorized-write": "Uncategorized GitHub write (fallback)",
+      "github.variable-delete": "Delete a repository variable",
+      "github.variable-write": "Create or update a repository variable",
+      "github.workflow-cancel": "Cancel a workflow run",
+      "github.workflow-rerun": "Re-run a workflow run, or only its failed jobs",
+      "github.workflow-start": "Start a workflow on a branch (workflow_dispatch)",
+      "github.workflow-write-via-file": "Modify a GitHub Actions workflow (.github/workflows/*.yml)"
+    }
   },
   "github-org": {
     "grant": ["secret", "variable"],
@@ -212,7 +359,21 @@
       "github-org.list-variables": "github-org.read",
       "github-org.read-secret": "github-org.read"
     },
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "github-org.list-secrets": "List the organization's secret names",
+      "github-org.list-variables": "List the organization's variables and their values",
+      "github-org.read": "Read a variable, and which repositories read it",
+      "github-org.read-secret": "See which repositories read a secret",
+      "github-org.secret-delete": "Delete an organization secret",
+      "github-org.secret-reach": "Name the repositories that read an organization secret",
+      "github-org.secret-reach-wide": "Let every repository, or every private one, read an organization secret",
+      "github-org.secret-write": "Set an organization secret",
+      "github-org.uncategorized-write": "Uncategorized write",
+      "github-org.variable-delete": "Delete an organization variable",
+      "github-org.variable-reach": "Choose which repositories read an organization variable",
+      "github-org.variable-write": "Set an organization variable"
+    }
   },
   "github-projects": {
     "grant": ["project"],
@@ -225,7 +386,15 @@
       "github-projects.uncategorized-write": ["project"]
     },
     "carries": {},
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "github-projects.board-shape": "Create a field or a view",
+      "github-projects.item-add": "Add an issue, a pull request or a draft to the project",
+      "github-projects.item-delete": "Remove an item from the project",
+      "github-projects.item-write": "Change an item's fields (status, iteration, dates…)",
+      "github-projects.read": "Read the project, its fields, views and items",
+      "github-projects.uncategorized-write": "Uncategorized write"
+    }
   },
   "gmail": {
     "grant": ["mailbox"],
@@ -246,7 +415,23 @@
       "gmail.uncategorized-write": ["mailbox"]
     },
     "carries": {},
-    "singleResource": true
+    "singleResource": true,
+    "names": {
+      "gmail.bulk-label-write": "Bulk apply / remove labels across many threads",
+      "gmail.bulk-read": "Bulk read across the mailbox (non-discriminating query)",
+      "gmail.draft-to": "Create a draft to the correspondents of a label",
+      "gmail.draft-to-zone-self": "Create a draft addressed to the mailbox itself only",
+      "gmail.label-create": "Create a user label",
+      "gmail.label-write": "Apply / remove labels on a thread or message (single)",
+      "gmail.read-drafts": "Read existing drafts",
+      "gmail.read-from": "Read messages from the correspondents of a label",
+      "gmail.read-from-zone-automated": "Read messages from automated / notification senders",
+      "gmail.read-mailbox": "Read mailbox structure (labels, threads, message headers)",
+      "gmail.read-sensitive-label": "Read messages tagged with a sensitive label (financial, legal, HR, …)",
+      "gmail.send-to": "Send a message to the correspondents of a label",
+      "gmail.send-to-zone-self": "Send a message to the mailbox itself only",
+      "gmail.uncategorized-write": "Uncategorized Gmail write"
+    }
   },
   "google-calendar": {
     "grant": ["calendar"],
@@ -264,7 +449,20 @@
       "google-calendar.uncategorized-write": ["calendar"]
     },
     "carries": {},
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "google-calendar.calendar-list": "List the calendars of the mission",
+      "google-calendar.event-change": "Change events (time, title, description, place, guests)",
+      "google-calendar.event-create": "Create events",
+      "google-calendar.event-delete": "Delete events",
+      "google-calendar.event-read": "Read events (titles, times, places, guests, descriptions)",
+      "google-calendar.event-respond": "Answer invitations (accept, maybe, decline)",
+      "google-calendar.free-busy-read": "Read when people are free or busy",
+      "google-calendar.invite-external": "Invite people outside the company",
+      "google-calendar.invite-internal": "Invite people of the company",
+      "google-calendar.notify-guests": "Let Google email the guests about a change or a cancellation",
+      "google-calendar.uncategorized-write": "Uncategorized Google Calendar write"
+    }
   },
   "google-drive": {
     "grant": ["drive"],
@@ -276,7 +474,14 @@
       "google-drive.uncategorized-write": ["drive"]
     },
     "carries": {},
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "google-drive.file-list": "List folders and search files (names, types, dates, links)",
+      "google-drive.file-read": "Read what a file holds",
+      "google-drive.file-upload": "Upload a file",
+      "google-drive.folder-create": "Create a folder",
+      "google-drive.uncategorized-write": "Uncategorized write"
+    }
   },
   "meta-ads": {
     "grant": ["account"],
@@ -290,7 +495,16 @@
       "meta-ads.uncategorized-write": ["account"]
     },
     "carries": { "meta-ads.read-ad-accounts": "meta-ads.read-ads" },
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "meta-ads.activate": "Activate a campaign, an ad set or an ad",
+      "meta-ads.budget-write": "Change a daily budget or a bid, within the ceiling",
+      "meta-ads.create-paused": "Create a paused campaign",
+      "meta-ads.pause": "Pause a campaign, an ad set or an ad",
+      "meta-ads.read-ad-accounts": "List the ad accounts of the mission",
+      "meta-ads.read-ads": "Read campaigns, ad sets, ads and results",
+      "meta-ads.uncategorized-write": "Uncategorized write"
+    }
   },
   "miro": {
     "grant": ["board"],
@@ -311,7 +525,23 @@
       "miro.uncategorized-write": ["board"]
     },
     "carries": {},
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "miro.board-create": "Create a board",
+      "miro.board-details-write": "Rename a board",
+      "miro.board-share": "Share a board, or change who can open it",
+      "miro.boardcast-create": "Record a narrated walkthrough",
+      "miro.bulk-create": "Add many items in one call",
+      "miro.content-write": "Add and edit content on a board",
+      "miro.frame-delete": "Delete frames",
+      "miro.item-delete": "Delete items",
+      "miro.read-board-access": "See who can open a board",
+      "miro.read-board-content": "Read what is on a board",
+      "miro.read-board-details": "Read a board's details",
+      "miro.read-boards": "List the boards of the mission",
+      "miro.read-format-guide": "Read Miro's format guides",
+      "miro.uncategorized-write": "Uncategorized Miro write"
+    }
   },
   "mux": {
     "grant": ["environment"],
@@ -326,7 +556,17 @@
       "mux.uncategorized-write": ["environment"]
     },
     "carries": {},
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "mux.asset-delete": "Delete a video",
+      "mux.asset-write": "Import a video from a URL, open an upload, or rename a video",
+      "mux.live-delete": "Delete a live stream",
+      "mux.live-write": "Create, enable, disable a live stream, or reset its key",
+      "mux.playback-public": "Make a video or live stream public",
+      "mux.playback-write": "Add or remove a playback id",
+      "mux.read-video": "Read videos, uploads, live streams and playback metrics",
+      "mux.uncategorized-write": "Uncategorized write"
+    }
   },
   "notion": {
     "grant": ["space"],
@@ -352,7 +592,25 @@
       "notion.read-docs": "notion.read-content",
       "notion.read-spaces": "notion.read-content"
     },
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "notion.comment-create": "Add a comment",
+      "notion.comment-edit": "Edit, delete or resolve a comment",
+      "notion.database-create": "Create a database",
+      "notion.database-update": "Change a database's columns",
+      "notion.entry-create": "Add an entry to a database",
+      "notion.page-create": "Create or duplicate a page",
+      "notion.page-move": "Move a page",
+      "notion.page-restore": "Bring a page back from the trash",
+      "notion.page-trash": "Move a page to the trash",
+      "notion.page-update": "Change a page's content or properties",
+      "notion.query-databases": "Query database entries in bulk",
+      "notion.read-comments": "Read comments and discussions",
+      "notion.read-content": "Read pages, search them and read database descriptions",
+      "notion.read-docs": "Read Notion's MCP documentation",
+      "notion.read-spaces": "List the spaces of the mission",
+      "notion.uncategorized-write": "Uncategorized Notion write"
+    }
   },
   "onedrive": {
     "grant": ["drive"],
@@ -364,7 +622,14 @@
       "onedrive.uncategorized-write": ["drive"]
     },
     "carries": {},
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "onedrive.file-list": "List folders and search files (names, types, dates, links)",
+      "onedrive.file-read": "Read what a file holds",
+      "onedrive.file-upload": "Upload a file",
+      "onedrive.folder-create": "Create a folder",
+      "onedrive.uncategorized-write": "Uncategorized write"
+    }
   },
   "outlook": {
     "grant": ["mailbox", "calendar"],
@@ -399,7 +664,37 @@
       "outlook.uncategorized-write": ["mailbox", "calendar"]
     },
     "carries": {},
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "outlook.bulk-read": "Bulk read across the mailbox (non-discriminating search)",
+      "outlook.calendar-list": "List the calendars of the account",
+      "outlook.draft-to-zone-allowlist": "Create a draft to pre-approved external contacts (allowlist)",
+      "outlook.draft-to-zone-internal": "Create a draft addressed to internal recipients only",
+      "outlook.draft-to-zone-self": "Create a draft addressed to the mailbox itself only (or to nobody yet)",
+      "outlook.draft-write": "Create a draft or a reply draft (any recipient)",
+      "outlook.event-change": "Change events (time, subject, body, place, attendees)",
+      "outlook.event-create": "Create events",
+      "outlook.event-delete": "Delete events",
+      "outlook.event-read": "Read events (subjects, times, places, attendees, bodies)",
+      "outlook.event-respond": "Answer invitations (accept, tentative, decline)",
+      "outlook.folder-create": "Create a mail folder",
+      "outlook.free-busy-read": "Read when people are free or busy",
+      "outlook.invite-external": "Invite people outside the company",
+      "outlook.invite-internal": "Invite people of the company",
+      "outlook.message-organize": "Move a message, mark it read or unread, flag it, set its categories",
+      "outlook.notify-guests": "Let Exchange mail the attendees about a change or a cancellation",
+      "outlook.read-drafts": "Read existing drafts",
+      "outlook.read-from-zone-automated": "Read messages from automated / notification senders",
+      "outlook.read-from-zone-internal": "Read messages from internal-domain senders",
+      "outlook.read-from-zone-known-external": "Read messages from known external contacts (allowlist)",
+      "outlook.read-from-zone-unknown": "Read messages from unknown senders",
+      "outlook.read-mailbox": "Read the mailbox structure (folders, message lists, attachment lists)",
+      "outlook.send-to-zone-allowlist": "Send a message to pre-approved external contacts (allowlist)",
+      "outlook.send-to-zone-external": "Send a message to any external recipient",
+      "outlook.send-to-zone-internal": "Send a message to internal recipients only",
+      "outlook.send-to-zone-self": "Send a message to the mailbox itself only",
+      "outlook.uncategorized-write": "Uncategorized Outlook write"
+    }
   },
   "posthog": {
     "grant": ["project"],
@@ -412,7 +707,15 @@
       "posthog.uncategorized-write": ["project"]
     },
     "carries": {},
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "posthog.analysis-write": "Save an insight, a dashboard or an annotation",
+      "posthog.flag-delete": "Delete a feature flag",
+      "posthog.flag-write": "Create, change, enable or disable a feature flag",
+      "posthog.read-analytics": "Read dashboards, insights, flags, experiments and errors",
+      "posthog.read-events": "Query the project's events in SQL",
+      "posthog.uncategorized-write": "Uncategorized write"
+    }
   },
   "railway": {
     "grant": ["environment"],
@@ -429,7 +732,19 @@
       "railway.upsert-variable": ["environment"]
     },
     "carries": {},
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "railway.agent-action": "Invoke the Railway agent (conversational meta-tool)",
+      "railway.bulk-variables-replace": "Replace every environment variable in bulk (replace=true)",
+      "railway.create-project": "Create a new Railway project",
+      "railway.deploy": "Redeploy a service or accept staged changes (deploy)",
+      "railway.read-account": "Read the account and the list of projects",
+      "railway.read-logs": "Read the logs of a deployment",
+      "railway.read-runtime": "Read services, deployments and statuses",
+      "railway.read-variables": "Read environment variables (including secrets)",
+      "railway.uncategorized-write": "Uncategorized Railway write",
+      "railway.upsert-variable": "Create, modify or delete an environment variable"
+    }
   },
   "resend": {
     "grant": ["domain", "segment"],
@@ -467,7 +782,34 @@
       "resend.segment-create": "resend.segment-write",
       "resend.segment-member-write": "resend.contact-write"
     },
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "resend.audience-write": "Create or delete an audience — deprecated, replaced by segment-write",
+      "resend.broadcast-delete": "Delete a broadcast",
+      "resend.broadcast-draft": "Create or update a broadcast (draft, not sent)",
+      "resend.broadcast-send": "Send a broadcast to its segment (mass email delivery)",
+      "resend.contact-write": "Create, update or delete contacts",
+      "resend.domain-create": "Add a sending domain",
+      "resend.domain-verify": "Trigger DNS verification of a domain",
+      "resend.domain-write": "Update or remove a sending domain",
+      "resend.list-broadcasts": "List the broadcasts of the mission",
+      "resend.list-domains": "List the sending domains of the mission",
+      "resend.list-segments": "List the segments of the mission",
+      "resend.read-audiences": "Read audiences and contacts (PII) — deprecated, replaced by read-segments",
+      "resend.read-broadcasts": "Read broadcast campaigns",
+      "resend.read-contacts": "Read the contacts of the account (PII)",
+      "resend.read-domains": "Read sending domains and DNS verification status",
+      "resend.read-email-status": "Read email send status and metadata",
+      "resend.read-segments": "Read segments and their members (PII)",
+      "resend.segment-create": "Create a segment",
+      "resend.segment-member-write": "Add or remove the members of a segment",
+      "resend.segment-write": "Delete a segment",
+      "resend.send-batch": "Send a batch of transactional emails (up to 100 per call)",
+      "resend.send-email-allowlist": "Send a transactional email to pre-approved external recipients",
+      "resend.send-email-external-unbounded": "Send a transactional email to an arbitrary external recipient",
+      "resend.send-email-internal": "Send a transactional email to internal recipients only",
+      "resend.uncategorized-write": "Uncategorized Resend write"
+    }
   },
   "ssh": {
     "grant": ["host"],
@@ -482,7 +824,17 @@
       "ssh.uncategorized-write": ["host"]
     },
     "carries": {},
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "ssh.exec-destructive": "Destructive command (recursive delete, disk, reboot)",
+      "ssh.exec-package-install": "Install, remove or upgrade packages",
+      "ssh.exec-read": "Run a whitelisted read-only command",
+      "ssh.exec-read-secret-files": "Read a credential-bearing file",
+      "ssh.exec-service-control": "Start, stop or restart a service or process",
+      "ssh.exec-sudo": "Privilege escalation (sudo, su, doas)",
+      "ssh.exec-write": "Run an arbitrary shell command",
+      "ssh.uncategorized-write": "Uncategorized SSH write"
+    }
   },
   "stripe": {
     "grant": ["mode"],
@@ -507,7 +859,27 @@
       "stripe.webhook-endpoint-write": ["mode"]
     },
     "carries": {},
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "stripe.catalog-write": "Create / update products, prices, coupons, promotion codes",
+      "stripe.customer-delete": "Delete a customer (cancels its subscriptions, cannot be undone)",
+      "stripe.invoice-create-draft": "Create a draft invoice (no customer notification)",
+      "stripe.invoice-finalize": "Finalize an invoice (locks it, notifies, attempts collection)",
+      "stripe.invoice-void": "Void a finalized invoice (cannot be undone)",
+      "stripe.mint-webhook-secret": "Mint a webhook signing secret (create_webhook_endpoint)",
+      "stripe.payout-create": "Create a payout (moves the balance to the bank account on file)",
+      "stripe.read-balance": "Read balance, ledger and events (cash position)",
+      "stripe.read-billing-history": "Read billing history (subscriptions, invoices, charges, payment intents)",
+      "stripe.read-catalog": "Read catalog (products, prices, coupons, promotion codes)",
+      "stripe.read-customer-pii": "Read customer PII (email, name, address, phone)",
+      "stripe.read-webhook-endpoints": "Read webhook endpoints (URL, events, status)",
+      "stripe.refund-create": "Create a refund (real money out of the merchant account)",
+      "stripe.subscription-cancel": "Cancel a subscription (stops future charges)",
+      "stripe.subscription-create": "Create a subscription (may charge immediately)",
+      "stripe.subscription-update": "Update a subscription (plan, quantity, pause, metadata)",
+      "stripe.uncategorized-write": "Uncategorized Stripe write",
+      "stripe.webhook-endpoint-write": "Create / update / delete a webhook endpoint configuration"
+    }
   },
   "supabase": {
     "grant": ["project"],
@@ -543,7 +915,39 @@
       "supabase.uncategorized-write": ["project"]
     },
     "carries": { "supabase.list-projects": "supabase.read-data" },
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "supabase.auth-config-write": "Change the project auth configuration",
+      "supabase.auth.bulk-user-write": "Bulk user manipulation",
+      "supabase.auth.generate-link": "Generate a magic link, recovery or invite",
+      "supabase.auth.read-users": "List or read users",
+      "supabase.auth.user-credential-write": "Set a user's password, email, phone or app metadata",
+      "supabase.auth.user-write-one": "Create, modify or delete one user",
+      "supabase.branch-delete": "Delete a preview branch",
+      "supabase.branch-reset": "Reset a preview branch",
+      "supabase.bucket-write": "Create, modify or delete a bucket",
+      "supabase.bulk-row-write": "Bulk write on a table",
+      "supabase.db-role-write": "Create or modify Postgres roles",
+      "supabase.extension-write": "Enable or disable a Postgres extension",
+      "supabase.function-secret-write": "Create, modify or delete a function secret",
+      "supabase.functions.body-write": "Create, modify or delete the code of an Edge Function",
+      "supabase.functions.deploy": "Deploy a new version of an Edge Function",
+      "supabase.functions.read": "List or read Edge Functions (metadata and body)",
+      "supabase.list-projects": "List the mission's projects",
+      "supabase.migration-write": "Apply a migration (DDL)",
+      "supabase.policy-write": "Change RLS (CREATE/ALTER/DROP POLICY)",
+      "supabase.read-data": "Read data and schema",
+      "supabase.read-managed-schemas": "Read the schemas Supabase manages, through SQL",
+      "supabase.row-write-one": "Write rows one by one (bounded target) — deprecated, no tool touches it",
+      "supabase.sso-provider-write": "Configure a SAML / OIDC identity provider",
+      "supabase.storage-config-write": "Change the project storage configuration",
+      "supabase.storage.bulk-object-write": "Bulk upload or delete of objects",
+      "supabase.storage.object-read": "List or download storage objects",
+      "supabase.storage.object-write-one": "Upload or delete one object",
+      "supabase.storage.signed-url-read": "Issue a signed URL",
+      "supabase.third-party-auth-write": "Configure a third-party auth provider (Firebase, Auth0, …)",
+      "supabase.uncategorized-write": "Uncategorized Supabase write"
+    }
   },
   "upstash-redis": {
     "grant": ["database"],
@@ -562,7 +966,21 @@
       "upstash-redis.write-data": ["database"]
     },
     "carries": { "upstash-redis.read-database-list": "upstash-redis.read-database-metadata" },
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "upstash-redis.create-database": "Create a new database (Management API)",
+      "upstash-redis.delete-data": "Delete keys, fields, members or entries — now, or by a time to live or a move (DEL, UNLINK, HDEL, LPOP, EXPIRE, SET … EX, RENAME)",
+      "upstash-redis.delete-database": "Delete an entire database (Management API)",
+      "upstash-redis.execute-arbitrary": "Generic execute — scripts, administration and any uncategorized Redis command",
+      "upstash-redis.flush-database": "FLUSHDB / FLUSHALL — mass data deletion via the execute tool",
+      "upstash-redis.modify-database": "Rename database (Management API)",
+      "upstash-redis.read-data": "Read Redis data (GET, KEYS, SCAN, HGETALL, LRANGE, SMEMBERS, TTL, DBSIZE)",
+      "upstash-redis.read-database-list": "List the databases of the mission (Management API)",
+      "upstash-redis.read-database-metadata": "Read database details / stats (Management API reads)",
+      "upstash-redis.read-stats": "Read usage statistics",
+      "upstash-redis.uncategorized-write": "Uncategorized Upstash Redis write",
+      "upstash-redis.write-data": "Write Redis data (SET, HSET, LPUSH, SADD — without a time to live)"
+    }
   },
   "vaubaan": {
     "grant": ["account"],
@@ -580,7 +998,20 @@
       "vaubaan.uncategorized-write": ["root"]
     },
     "carries": {},
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "vaubaan.account-connect": "Connect an account in my name",
+      "vaubaan.mission-edit": "Change one of my missions",
+      "vaubaan.mission-issue": "Issue a mission in my name",
+      "vaubaan.mission-key-rotate": "Replace the key of a mission this mission issued",
+      "vaubaan.mission-rename": "Rename one of my missions",
+      "vaubaan.mission-revoke": "Stop one of my missions for good",
+      "vaubaan.plugin-read": "Read the plugins of the instance",
+      "vaubaan.plugin-upload": "Upload a plugin to the instance",
+      "vaubaan.read-missions": "Read my missions",
+      "vaubaan.read-setup": "Read my accounts and the catalogs",
+      "vaubaan.uncategorized-write": "Uncategorized write"
+    }
   },
   "vercel": {
     "grant": ["project"],
@@ -608,6 +1039,26 @@
       "vercel.read-project": "vercel.read-account",
       "vercel.read-public": "vercel.read-account"
     },
-    "singleResource": false
+    "singleResource": false,
+    "names": {
+      "vercel.deploy": "Trigger a deployment",
+      "vercel.domain-write": "Attach / verify / detach a custom domain",
+      "vercel.env-var-fan-out": "Write env var on every env in one call (prod included)",
+      "vercel.env-var-write": "Write / update / delete env vars",
+      "vercel.fetch-deployment-url": "HTTP fetch to a Vercel deployment URL",
+      "vercel.firewall-read": "Read firewall / WAF configuration",
+      "vercel.firewall-rule-write": "Create / update / remove a custom firewall rule",
+      "vercel.firewall-write": "Toggle the project firewall on/off",
+      "vercel.ip-rule-write": "Add / remove an IP blocking rule",
+      "vercel.mint-bypass-token": "Mint a deployment-protection bypass token",
+      "vercel.project-settings-write": "Update project settings (framework, build cmd, node version, root dir)",
+      "vercel.read-account": "Read the team and its project list",
+      "vercel.read-deployment": "Read deployments + build/runtime logs",
+      "vercel.read-env-var": "Read env vars (encrypted values only)",
+      "vercel.read-env-var-plaintext": "Read env vars in plaintext (`decrypt=true`)",
+      "vercel.read-project": "Read project metadata",
+      "vercel.read-public": "Look up the docs and domain prices",
+      "vercel.uncategorized-write": "Uncategorized Vercel write"
+    }
   }
 }

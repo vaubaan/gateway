@@ -65,9 +65,17 @@ export interface ServiceTree {
   readonly carries: ReadonlyMap<RiskId, RiskId>;
   /** `paths.singleResource`: an account of one resource sends its calls naming nothing to it. */
   readonly singleResource: boolean;
+  /** Each permission's catalog label, for the report. */
+  readonly names?: ReadonlyMap<RiskId, string>;
 }
 
 export type RightWhy = 'open' | 'carried' | 'moved-to-root' | 'branch-protection';
+
+export interface RightSource {
+  readonly why: RightWhy;
+  readonly labelName: string;
+  readonly riskId: RiskId;
+}
 
 export interface RightChange {
   readonly labelId: string;
@@ -75,9 +83,10 @@ export interface RightChange {
   readonly riskId: RiskId;
   readonly before: TreeRight | null;
   readonly after: TreeRight;
+  /** The reason of its first source (the audit's). */
   readonly why: RightWhy;
-  /** The right(s) it came from: `<label>: <risk id>`. */
-  readonly from: readonly string[];
+  /** The right(s) it came from, each with its own reason. */
+  readonly from: readonly RightSource[];
 }
 
 export interface PickChange {
@@ -237,8 +246,10 @@ function planAccount(
     riskId: RiskId,
     right: TreeRight,
     why: RightWhy,
-    from: readonly string[],
+    fromLabel: string,
+    fromRisk: RiskId,
   ) => {
+    const from: readonly RightSource[] = [{ why, labelName: fromLabel, riskId: fromRisk }];
     const mine = held.get(labelId);
     if (!mine) return;
     const before = mine.get(riskId) ?? null;
@@ -288,7 +299,7 @@ function planAccount(
     const openRights = held.get(open.id) ?? new Map<RiskId, TreeRight>();
     if (rootRow !== undefined) {
       for (const [riskId, right] of openRights) {
-        write(rootRow.id, riskId, right, 'open', [`open: ${riskId}`]);
+        write(rootRow.id, riskId, right, 'open', open.name, riskId);
       }
     }
     if (openRights.size > 0) {
@@ -328,7 +339,7 @@ function planAccount(
         for (const [oldId, right] of variants(label.id, from)) {
           const newId = withEnv(riskId, baseOf(oldId).env);
           if (held.get(label.id)?.has(newId)) continue;
-          write(label.id, newId, right, 'carried', [`${nameOf.get(label.id)}: ${oldId}`]);
+          write(label.id, newId, right, 'carried', nameOf.get(label.id) ?? label.id, oldId);
         }
       }
     }
@@ -344,7 +355,7 @@ function planAccount(
           if (found.length === 0) continue;
           for (const [heldId, right] of found) {
             const newId = withEnv(riskId, baseOf(heldId).env);
-            write(rootRow.id, newId, right, 'moved-to-root', [`${label.name}: ${heldId}`]);
+            write(rootRow.id, newId, right, 'moved-to-root', label.name, heldId);
           }
           for (const [missionId, set] of picked) {
             if (set.has(label.id)) pickRoot(missionId, 'moved-to-root', [label.name]);
@@ -364,7 +375,7 @@ function planAccount(
           if (!isAt(label, levels)) continue;
           if (!moved.companions.some((c) => variants(label.id, c).length > 0)) continue;
           if (held.get(label.id)?.has(rootId)) continue;
-          write(label.id, rootId, right, 'branch-protection', [`root: ${rootId}`]);
+          write(label.id, rootId, right, 'branch-protection', 'root', rootId);
         }
       }
     }

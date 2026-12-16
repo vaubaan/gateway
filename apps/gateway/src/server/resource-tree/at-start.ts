@@ -13,6 +13,7 @@ import { dirname, join } from 'node:path';
 
 import { STARTUP_ACTOR_ID, type AuditWriter } from '@vaubaan/gateway-core';
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
+import { ROOT_LEVEL, type RiskId } from '@vaubaan/shared';
 
 import type { SelfResource } from '../config';
 import { isSelfResource } from '../config/self-resources';
@@ -40,7 +41,10 @@ export function planAndReport(input: {
   const plan = planResourceTree(snapshot, input.trees, (service, ref) =>
     isSelfResource(input.selfResources, service, ref),
   );
-  const rootRightsOf = (accountId: string): string[] => {
+  const serviceOf = (accountId: string) =>
+    snapshot.accounts.find((a) => a.id === accountId)?.service;
+  /** Root's rights after the plan that decide at root (a service without a loaded tree: all). */
+  const rootRightsOf = (accountId: string): RiskId[] => {
     const account = plan.accounts.find((a) => a.accountId === accountId);
     const rootId =
       snapshot.labels.find((l) => l.accountId === accountId && l.builtin === 'account')?.id ??
@@ -50,13 +54,28 @@ export function planAndReport(input: {
       for (const r of snapshot.rights) if (r.labelId === account.fold.openId) ids.add(r.riskId);
     }
     for (const c of account?.rights ?? []) if (c.labelId === rootId) ids.add(c.riskId);
-    return [...ids].sort();
+    const tree = input.trees.get(serviceOf(accountId) ?? '');
+    const atRoot = (id: RiskId) =>
+      tree?.levelsOf.get(id)?.includes(ROOT_LEVEL) ?? tree === undefined;
+    return [...ids].filter(atRoot).sort();
   };
   const report = treeReport(plan, {
     at: input.now,
     dryRun: input.dryRun,
     accountName: (id) => snapshot.accountNames.get(id) ?? id,
     rootRightsOf,
+    riskText: (service, riskId) => {
+      const name = input.trees.get(service)?.names?.get(riskId);
+      return name === undefined ? riskId : `${name} (${riskId})`;
+    },
+    pickersOf: (labelId) =>
+      [
+        ...new Set(
+          snapshot.picks
+            .filter((p) => p.labelId === labelId)
+            .map((p) => snapshot.missionNames.get(p.missionId) ?? p.missionId),
+        ),
+      ].sort(),
   });
   return { plan, report };
 }

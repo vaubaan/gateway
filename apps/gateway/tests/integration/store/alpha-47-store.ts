@@ -4,7 +4,7 @@
  * active mission holding them the old way (`mission_holdings`), and the mission's keys of
  * every kind 0057 knows (the creator's, a member's, a named one) with no expiry, plus a key
  * rotated long ago. Shared by the upgrade tests (`keys-survive-the-upgrade.test.ts`,
- * `labels-migration-at-start.test.ts`).
+ * `labels-migration-at-start.test.ts`, `resource-tree-upgrade.test.ts`).
  */
 import { serializeSecret } from '../../../src/server/accounts';
 import { loadInstanceConfig } from '../../../src/server/config';

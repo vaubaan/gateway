@@ -25,6 +25,7 @@ export function serviceTreeOf(plugin: Pick<ServicePlugin, 'catalog' | 'paths'>):
     levelsOf,
     carries,
     singleResource: plugin.paths.singleResource === true,
+    names: new Map(plugin.catalog.risks.map((r) => [r.id, r.label])),
   };
 }
 

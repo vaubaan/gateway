@@ -57,6 +57,17 @@ creates: account
 anchors: plugins/vaubaan/src/risk-catalog.yaml, plugins/vaubaan/src/classify.ts, apps/gateway/src/server/account-import/index.ts, apps/gateway/tests/integration/accounts/account-import.test.ts, plugins/vaubaan/tests/unit/plugin.test.ts
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-quater-account-import--a-key-handed-in-by-an-agent
 
+### Offer the vaubaan root card's "Install plugins" only to administrators
+
+status: proposed
+requires: vaubaan-account, mission
+spec: ../spec/vaubaan-gateway-04-surfaces.md#41-bis-management-surface-the-vaubaan-plugin
+acceptance:
+
+- On a non-administrator's vaubaan account, the root card does not show the "Install plugins" group.
+- On an administrator's vaubaan account, the root card shows it as today.
+- A call of that group by a non-administrator's mission is still refused, as it is today.
+
 ## Take back what an agent prepared
 
 ### Revoke the missions a revoked mission prepared
