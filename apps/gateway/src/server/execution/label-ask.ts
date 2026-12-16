@@ -8,7 +8,7 @@
  * for a resource in "no label" (no rule of the account places it), for one of the instance's
  * own resources (in no label, `resourcesByLabel`), for a stale one, for one a rule's choice
  * holds in no label (its sentence names the rule and whether a validator was asked), nor for the built-in
- * labels ("account" holds no resource; "open" waits for the batch that marks its tools).
+ * labels (root holds no resource).
  */
 import {
   CREATOR_MAY_ADD,

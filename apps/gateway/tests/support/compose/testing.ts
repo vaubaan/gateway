@@ -108,6 +108,7 @@ const FAKE_CATALOG: RiskCatalog = {
     {
       id: 'read',
       label: 'Read',
+      level: 'space',
       description: 'Read things.',
       entries: [
         { risk_id: 'acme.read-things', quota: 100, rate_limit: { max: 60, window_seconds: 60 } },
@@ -116,6 +117,7 @@ const FAKE_CATALOG: RiskCatalog = {
     {
       id: 'write',
       label: 'Write',
+      level: 'space',
       description: 'Write things.',
       entries: [
         { risk_id: 'acme.thing-write', quota: 100, rate_limit: { max: 60, window_seconds: 60 } },
@@ -138,6 +140,7 @@ export function fakePlugin(): ServicePlugin {
       },
     ],
     paths: {
+      root: { word: { one: 'account', other: 'accounts' } },
       levels: [{ entity: 'space', word: { one: 'space', other: 'spaces' } }],
       grant: ['space'],
       // The words the qualified risk names: labels of the service, given at discovery.

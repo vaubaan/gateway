@@ -127,11 +127,12 @@ export const ACCOUNT_CONNECT_RISK = `${SERVICE_ID}.account-connect`;
 export const ACCOUNT_IMPORT_CALL = `${SERVICE_ID}.account-import`;
 
 /**
- * The slice an account import touches: the verb leaf `connect` of the account of `service`.
+ * The slice an account import touches: the verb leaf `connect` of the service it connects
+ * (`service[<service>]`, never the grant level's name `account`: the call sits at root).
  * Pure, like `classifyVaubaan`; the key is never an argument.
  */
 export function classifyAccountImport(service: unknown): ClassifyOutcome {
   const id = idOf(service);
   if (id === null) return { denied: MALFORMED_SERVICE };
-  return { slices: [slice([name('account'), identSegment(id), name('connect')], 'W')] };
+  return { slices: [slice([name('service'), identSegment(id), name('connect')], 'W')] };
 }

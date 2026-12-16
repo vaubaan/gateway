@@ -53,7 +53,7 @@ export function accountLabel(
 export interface CardLabel {
   readonly name: string;
   readonly word: string;
-  readonly builtin: 'account' | 'open' | null;
+  readonly builtin: 'root' | null;
   readonly resources: readonly Pick<
     IssuanceResource,
     'display_name' | 'ref' | 'stale' | 'self' | 'hidden'
@@ -69,12 +69,12 @@ export interface CardLabel {
 
 /**
  * What a label holds today, in one line: "2 branches: main, dev"; "no branch today"; for the
- * built-in "account" label, the calls that name no resource. A resource its owner hid from new
+ * built-in root label, the calls that name no resource. A resource its owner hid from new
  * missions is still reached, so it is counted, but never named: "3 branches: main, and 2
  * hidden from new missions".
  */
 export function labelResourcesLine(noun: ServiceWord, label: CardLabel): string {
-  if (label.builtin === 'account') return CARD_WORDS.accountLabelHolds(noun.one);
+  if (label.builtin === 'root') return CARD_WORDS.accountLabelHolds(noun.one);
   const live = label.resources.filter((r) => !r.stale && !r.self);
   if (live.length === 0) return CARD_WORDS.noneToday(noun.one);
   const shown = live.filter((r) => !r.hidden);

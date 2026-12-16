@@ -60,7 +60,7 @@ export interface LabelRightView {
 
 /** One label of an account: what a mission picking it reaches, and may do there. */
 export interface LabelView {
-  /** The name a draft picks it by; `*account` for the built-in label of the account as a whole. */
+  /** The name a draft picks it by; `*root` for the built-in label of the account as a whole. */
   readonly name: string;
   /** How a person reads it ("account" for the built-in one). */
   readonly word: string;

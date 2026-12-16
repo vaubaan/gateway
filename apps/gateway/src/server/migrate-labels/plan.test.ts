@@ -140,10 +140,10 @@ describe('planMigration', () => {
 
   it('leaves an earlier label that cannot meet the held one alone', () => {
     const plan = planMigration(snapshot('*-staging'));
-    expect(plan.picks.map((p) => p.labelId).sort()).toEqual(['lbl:a:*account', 'lbl:a:prod']);
+    expect(plan.picks.map((p) => p.labelId).sort()).toEqual(['lbl:a:*root', 'lbl:a:prod']);
   });
 
-  it('gives the two built-in labels of an account, even with no mission', () => {
+  it('gives an account its built-in label root, even with no mission', () => {
     const plan = planMigration({
       ...snapshot('x'),
       missions: [],
@@ -151,10 +151,7 @@ describe('planMigration', () => {
       lines: [],
       missionAccounts: [],
     });
-    expect(plan.labels.filter((l) => l.builtin !== null).map((l) => l.name)).toEqual([
-      '*account',
-      '*open',
-    ]);
+    expect(plan.labels.filter((l) => l.builtin !== null).map((l) => l.name)).toEqual(['*root']);
     expect(plan.rights).toEqual([]);
   });
 });

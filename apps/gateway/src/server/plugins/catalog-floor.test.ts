@@ -25,12 +25,12 @@ describe('the catalog version a gateway takes', () => {
   it('takes the newest listed version whose SDK range this gateway runs', () => {
     const index = listed(['4.6.0', '^3.4.0'], ['4.5.1', '^3.0.0'], ['4.4.0', '^1.1.0']);
     expect(catalogVersionFor(index, known, '3.3.0')).toEqual({ version: '4.5.1', sha256: A });
-    // Not plain semver: the SDK contract since 4.0.0 lets a 5.0 host run a 4.x build…
-    expect(catalogVersionFor(listed(['4.6.0', '^4.0.0']), known, '5.0.0')).toMatchObject({
+    // Not plain semver: the SDK contract since 5.0.0 lets a 5.2 host run a 5.0 build…
+    expect(catalogVersionFor(listed(['4.6.0', '^5.0.0']), known, '5.2.0')).toMatchObject({
       version: '4.6.0',
     });
-    // …and a 4.0 host no 3.x build: 4.0 starts the contract (labels Lot 7).
-    expect(catalogVersionFor(listed(['4.6.0', '^3.0.0']), known, '4.0.0')).toEqual(known);
+    // …and a 5.0 host no 4.x build: 5.0 starts the contract (the resource tree).
+    expect(catalogVersionFor(listed(['4.6.0', '^4.0.0']), known, '5.0.0')).toEqual(known);
   });
 
   it('never goes below the version this release knows, and takes its pinned digest', () => {

@@ -18,8 +18,8 @@
  * covers the whole parent: it passes when the mission reaches one of its items now, and
  * is `resource-not-in-mission` on the parent otherwise. On an account sorted by labels
  * whose items all share that one parent, the parent is the account itself (GitHub's one
- * repository): the call is an "account" call (risk model §7.4), passed here so the risk
- * stage decides it on the built-in label "account" alone, refused when the mission does
+ * repository): the call is a root call (risk model §7.4), passed here so the risk
+ * stage decides it on the built-in label root alone, refused when the mission does
  * not pick it. Never on an account that reaches the instance's own hosting.
  */
 import type { MissionAccount, MissionContext, MissionResource } from '@vaubaan/gateway-core';

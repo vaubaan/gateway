@@ -16,6 +16,8 @@ export interface DraftLabel {
   readonly key: string;
   readonly id: string | null;
   readonly name: string;
+  /** Its level, on a plugin granting two (`SortingView.account.levels`); absent otherwise. */
+  readonly level?: string | null;
 }
 
 export interface DraftRule {
@@ -30,7 +32,7 @@ export interface DraftRule {
 export interface Draft {
   readonly labels: readonly DraftLabel[];
   readonly rules: readonly DraftRule[];
-  /** Every label's rights; `label` is the label's key (`*account`, `*open` for the built-in). */
+  /** Every label's rights; `label` is the label's key (`*root` for the built-in one). */
   readonly rights: readonly DraftRight[];
 }
 
@@ -38,8 +40,14 @@ export interface Draft {
 export function draftOf(view: SortingView): Draft {
   const userLabels = view.labels.filter((l) => l.builtin === null);
   const keyOf = new Map(userLabels.map((l) => [l.name, l.id]));
+  const twoLevels = view.account.levels.length > 1;
   return {
-    labels: userLabels.map((l) => ({ key: l.id, id: l.id, name: l.name })),
+    labels: userLabels.map((l) => ({
+      key: l.id,
+      id: l.id,
+      name: l.name,
+      ...(twoLevels ? { level: l.level } : {}),
+    })),
     rules: view.rules.map((rule, index) => ({
       key: `rule:${index}`,
       label: rule.label === null ? null : (keyOf.get(rule.label) ?? null),
@@ -59,9 +67,11 @@ export function bodyOf(draft: Draft, revision: string, confirm = false) {
   const nameOf = new Map(draft.labels.map((l) => [l.key, l.name.trim()]));
   return {
     revision,
-    labels: draft.labels.map((l) =>
-      l.id === null ? { name: l.name.trim() } : { id: l.id, name: l.name.trim() },
-    ),
+    labels: draft.labels.map((l) => ({
+      ...(l.id === null ? {} : { id: l.id }),
+      name: l.name.trim(),
+      ...(l.level === undefined ? {} : { level: l.level }),
+    })),
     rules: draft.rules.map((rule) => ({
       label: rule.label === null ? null : (nameOf.get(rule.label) ?? null),
       operator: rule.operator,
@@ -156,10 +166,11 @@ export function withResourcePlaced(
  * removed or changed. Moving one rule up counts the two places it swaps.
  */
 export function changeCount(draft: Draft, saved: Draft): number {
-  const savedLabels = new Map(saved.labels.map((l) => [l.key, l.name.trim()] as const));
+  const labelOf = (l: DraftLabel) => JSON.stringify([l.name.trim(), l.level ?? null]);
+  const savedLabels = new Map(saved.labels.map((l) => [l.key, labelOf(l)] as const));
   const draftKeys = new Set(draft.labels.map((l) => l.key));
   const labels =
-    draft.labels.filter((l) => savedLabels.get(l.key) !== l.name.trim()).length +
+    draft.labels.filter((l) => savedLabels.get(l.key) !== labelOf(l)).length +
     saved.labels.filter((l) => !draftKeys.has(l.key)).length;
   // By label key, so a rename counts once, not once more for every rule and right it names.
   const ruleOf = (rule: DraftRule) =>
@@ -183,7 +194,7 @@ export interface LabelRow {
   /** The draft's key of the label; `null` for the rules that put resources in no label. */
   readonly key: string | null;
   readonly name: string;
-  readonly builtin: 'account' | null;
+  readonly builtin: 'root' | null;
   /** The places, in the rule order, of the rules that fill it. */
   readonly rules: readonly number[];
 }
@@ -191,10 +202,10 @@ export interface LabelRow {
 /**
  * The labels table of the account page: one row per label, in the order of the first rule that
  * fills it (the rules are checked top to bottom, so the rows read in that order), the labels no
- * rule fills after them, then the rules that keep resources in no label, then "account" (left
- * out when the account holds a single resource, which a call naming nothing reaches).
+ * rule fills after them, then the rules that keep resources in no label, then root, the account
+ * itself.
  */
-export function labelRows(draft: Draft, singleResource: boolean): LabelRow[] {
+export function labelRows(draft: Draft): LabelRow[] {
   const placesOf = (key: string | null): number[] =>
     draft.rules.flatMap((rule, index) => (rule.label === key ? [index] : []));
   const rows = draft.labels.map((label): LabelRow => ({
@@ -212,9 +223,7 @@ export function labelRows(draft: Draft, singleResource: boolean): LabelRow[] {
   return [
     ...ordered,
     ...(none.length > 0 ? [{ key: null, name: '', builtin: null, rules: none }] : []),
-    ...(singleResource
-      ? []
-      : [{ key: '*account', name: 'account', builtin: 'account' as const, rules: [] }]),
+    { key: '*root', name: 'root', builtin: 'root' as const, rules: [] },
   ];
 }
 

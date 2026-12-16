@@ -76,6 +76,7 @@ function postPlugin(): ServicePlugin {
       },
     ],
     paths: {
+      root: { word: { one: 'account', other: 'accounts' } },
       levels: [
         { entity: 'mailbox', word: { one: 'mailbox', other: 'mailboxes' } },
         { entity: LEVEL, word: { one: 'correspondent', other: 'correspondents' } },
@@ -144,6 +145,7 @@ function postPlugin(): ServicePlugin {
           reason: 'Catch-all.',
           matches: `${POST}.**.W`,
           fallback: true,
+          levels: ['space'],
           vector: { ...VECTOR, reversibility: 'costly', blast: 'env' },
         },
       ],
@@ -151,12 +153,14 @@ function postPlugin(): ServicePlugin {
         {
           id: 'search',
           label: 'Search',
+          level: 'space',
           description: 'Read the mailbox.',
           entries: [{ risk_id: READ, quota: 100, rate_limit: RATE }],
         },
         {
           id: 'send',
           label: 'Send',
+          level: 'space',
           per_label: 'Send to {label}',
           description: 'Send mail.',
           entries: [{ risk_id: SEND, quota: 100, rate_limit: RATE }],

@@ -4,8 +4,7 @@
  * model §4.7).
  *
  * The engine reads them on every call (`loadMissionContext`), synchronously. Every account
- * has the two built-in labels, "account" and "open" (`ensureBuiltinLabels`), closed until an
- * owner gives them rights; `replaceSorting` writes an account's labels, rules and rights in
+ * has the built-in label root (`ensureBuiltinLabels`), closed until an owner gives it rights; `replaceSorting` writes an account's labels, rules and rights in
  * one transaction (the migration command writes them on an existing gateway).
  */
 import { createHash } from 'node:crypto';
@@ -26,8 +25,23 @@ import { nowIso, parseEnum, type RepoContext } from './context.ts';
 import { createVersionPrimitives } from './mission-versions.ts';
 import { createHoldReads, type ResourceHoldRecord } from './resource-holds.ts';
 
-export const BUILTIN_LABELS = ['account', 'open'] as const;
+/** The built-in label of every account: root, the account itself (ADR a-plugin-declares-its-resource-tree-from-root). */
+export const BUILTIN_LABELS = ['root'] as const;
 export type BuiltinLabel = (typeof BUILTIN_LABELS)[number];
+
+/**
+ * The stored `labels.builtin` of each built-in label: root keeps the value 'account' until the
+ * 6.0 migration rebuilds the table (migration 0067). "open" rows are folded into root at start
+ * (`foldOpenIntoRoot`) and never read here.
+ */
+export const STORED_BUILTIN: Readonly<Record<BuiltinLabel, string>> = { root: 'account' };
+
+/** The built-in label a stored `labels.builtin` value is. */
+export function builtinOfStored(stored: string): BuiltinLabel {
+  const found = BUILTIN_LABELS.find((b) => STORED_BUILTIN[b] === stored);
+  if (found === undefined) throw new Error(`labels.builtin: unexpected stored value '${stored}'`);
+  return found;
+}
 
 export const RIGHT_GATES = ['auto', 'approval'] as const;
 export type RightGate = (typeof RIGHT_GATES)[number];
@@ -36,8 +50,13 @@ export interface SortingLabelRecord {
   readonly id: string;
   readonly accountId: string;
   readonly name: string;
-  /** `account` or `open` for a built-in label (its name starts with `*`); `null` otherwise. */
+  /** `root` for the built-in label (its name starts with `*`); `null` otherwise. */
   readonly builtin: BuiltinLabel | null;
+  /**
+   * The level of the plugin's tree the label holds resources of, set on a plugin whose grant
+   * holds two levels; `null`: root for the built-in label, the grant's one level otherwise.
+   */
+  readonly level: string | null;
 }
 
 export interface SortingRuleRecord {
@@ -71,8 +90,7 @@ export interface AccountSorting {
 
 /** The names of the built-in labels: a user label's name never starts with `*`. */
 export const BUILTIN_LABEL_NAMES: Readonly<Record<BuiltinLabel, string>> = {
-  account: '*account',
-  open: '*open',
+  root: '*root',
 };
 
 /**
@@ -82,6 +100,8 @@ export const BUILTIN_LABEL_NAMES: Readonly<Record<BuiltinLabel, string>> = {
 export interface SortingLabelInput {
   readonly id?: string;
   readonly name: string;
+  /** Its level, on a plugin whose grant holds two levels (`SortingLabelRecord.level`). */
+  readonly level?: string | null;
 }
 
 /** An account's labels, rules and rights as an owner writes them, labels named. */
@@ -95,7 +115,7 @@ export interface SortingInput {
     readonly future?: RuleFuture;
     readonly conditions: readonly RuleCondition[];
   }[];
-  /** Each label's rights, by label name (`*account` for the built-in one). */
+  /** Each label's rights, by label name (`*root` for the built-in one). */
   readonly rights: readonly (Omit<LabelRightRecord, 'labelId'> & { readonly label: string })[];
   /**
    * The owner who confirmed deleting labels missions pick, the list of those missions in
@@ -115,7 +135,7 @@ export interface SortingInput {
  */
 export function sortingRevision(sorting: AccountSorting): string {
   const canonical = {
-    labels: sorting.labels.map((l) => [l.id, l.name, l.builtin]),
+    labels: sorting.labels.map((l) => [l.id, l.name, l.builtin, l.level]),
     rules: sorting.rules.map((r) => [
       r.position,
       r.labelId,
@@ -176,6 +196,7 @@ interface LabelRow {
   account_id: string;
   name: string;
   builtin: string | null;
+  level: string | null;
 }
 
 interface RuleRow {
@@ -206,7 +227,8 @@ interface RightRow {
 export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
   const holdReads = createHoldReads(db);
   const labelsStmt = db.prepare<[string], LabelRow>(
-    'SELECT id, account_id, name, builtin FROM labels WHERE account_id = ? ORDER BY created_at, id',
+    `SELECT id, account_id, name, builtin, level FROM labels
+     WHERE account_id = ? AND (builtin IS NULL OR builtin <> 'open') ORDER BY created_at, id`,
   );
   const rulesStmt = db.prepare<[string], RuleRow>(
     `SELECT id, position, label_id, operator, future FROM label_rules
@@ -224,13 +246,13 @@ export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
      WHERE l.account_id = ? ORDER BY g.label_id, g.risk_id`,
   );
   const picksStmt = db.prepare<[string, string], { label_id: string }>(
-    'SELECT label_id FROM mission_held_labels WHERE mission_id = ? AND account_id = ? ORDER BY label_id',
+    'SELECT label_id FROM mission_labels WHERE mission_id = ? AND account_id = ? ORDER BY label_id',
   );
   const pickersStmt = db.prepare<
     [string],
     { mission_id: string; name: string; status: MissionStatus }
   >(
-    `SELECT m.mission_id, s.name, s.status FROM mission_held_labels m JOIN missions s ON s.id = m.mission_id
+    `SELECT m.mission_id, s.name, s.status FROM mission_labels m JOIN missions s ON s.id = m.mission_id
      WHERE m.label_id = ? ORDER BY s.name, m.mission_id`,
   );
 
@@ -247,8 +269,8 @@ export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
           id: row.id,
           accountId: row.account_id,
           name: row.name,
-          builtin:
-            row.builtin === null ? null : parseEnum(BUILTIN_LABELS, row.builtin, 'labels.builtin'),
+          builtin: row.builtin === null ? null : builtinOfStored(row.builtin),
+          level: row.level,
         })),
         rules: rulesStmt.all(accountId).map((row) => ({
           id: row.id,
@@ -293,19 +315,23 @@ export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
 export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
   const { db } = ctx;
   const reads = createAccountSortingReads(db);
-  const labelIdsStmt = db.prepare<[string], { id: string; name: string; builtin: string | null }>(
-    'SELECT id, name, builtin FROM labels WHERE account_id = ?',
+  const labelIdsStmt = db.prepare<
+    [string],
+    { id: string; name: string; builtin: string | null; level: string | null }
+  >(
+    "SELECT id, name, builtin, level FROM labels WHERE account_id = ? AND (builtin IS NULL OR builtin <> 'open')",
   );
-  const insertLabel = db.prepare<[string, string, string, string | null, string]>(
-    'INSERT INTO labels (id, account_id, name, builtin, created_at) VALUES (?, ?, ?, ?, ?)',
+  const insertLabel = db.prepare<[string, string, string, string | null, string | null, string]>(
+    'INSERT INTO labels (id, account_id, name, builtin, level, created_at) VALUES (?, ?, ?, ?, ?, ?)',
   );
+  const setLevel = db.prepare<[string | null, string]>('UPDATE labels SET level = ? WHERE id = ?');
   const deleteLabel = db.prepare<[string]>('DELETE FROM labels WHERE id = ?');
   const renameLabel = db.prepare<[string, string]>('UPDATE labels SET name = ? WHERE id = ?');
   const pickersOf = db.prepare<[string], { mission_id: string; name: string }>(
     `SELECT DISTINCT m.mission_id, s.name
-     FROM mission_held_labels m JOIN missions s ON s.id = m.mission_id WHERE m.label_id = ?`,
+     FROM mission_labels m JOIN missions s ON s.id = m.mission_id WHERE m.label_id = ?`,
   );
-  // The labels it picks itself ("open" follows them: `mission_held_labels`).
+  // The labels it picks on the account.
   const picksOnAccount = db.prepare<[string, string], { label_id: string }>(
     'SELECT label_id FROM mission_labels WHERE mission_id = ? AND account_id = ?',
   );
@@ -317,7 +343,7 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
   >(
     `SELECT g.label_id, g.risk_id, m.mission_id FROM label_rights g
        JOIN labels l ON l.id = g.label_id
-       JOIN mission_held_labels m ON m.label_id = g.label_id
+       JOIN mission_labels m ON m.label_id = g.label_id
      WHERE l.account_id = ?`,
   );
   const retireApprovals = db.prepare<[string, string, string, string]>(
@@ -344,8 +370,15 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
   function ensureBuiltins(accountId: string): void {
     const present = new Set(labelIdsStmt.all(accountId).map((row) => row.builtin));
     for (const builtin of BUILTIN_LABELS) {
-      if (present.has(builtin)) continue;
-      insertLabel.run(ctx.newId(), accountId, BUILTIN_LABEL_NAMES[builtin], builtin, nowIso(ctx));
+      if (present.has(STORED_BUILTIN[builtin])) continue;
+      insertLabel.run(
+        ctx.newId(),
+        accountId,
+        BUILTIN_LABEL_NAMES[builtin],
+        STORED_BUILTIN[builtin],
+        null,
+        nowIso(ctx),
+      );
     }
   }
 
@@ -394,12 +427,13 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
           }
         }
         const resolved = input.labels.map((label) => {
-          if (label.id !== undefined) return { name: label.name, id: label.id };
+          const level = label.level ?? null;
+          if (label.id !== undefined) return { name: label.name, id: label.id, level };
           const byName = [...userLabels.values()].find(
             (row) => row.name === label.name && !claimed.has(row.id),
           );
           if (byName) claimed.add(byName.id);
-          return { name: label.name, id: byName ? byName.id : null };
+          return { name: label.name, id: byName ? byName.id : null, level };
         });
         // A label deleted leaves the missions picking it (its picks go with it): each of
         // them gets a version, as every write of a mission's configuration does.
@@ -426,7 +460,7 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
         for (const row of leaving) deleteLabel.run(row.id);
         // Renames in two passes, so two labels may swap names under UNIQUE (account, name).
         const renamed = resolved.filter(
-          (label): label is { name: string; id: string } =>
+          (label): label is { name: string; id: string; level: string | null } =>
             label.id !== null && userLabels.get(label.id)?.name !== label.name,
         );
         for (const label of renamed) renameLabel.run(`~renaming~${label.id}`, label.id);
@@ -436,7 +470,11 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
         );
         for (const label of resolved) {
           const id = label.id ?? ctx.newId();
-          if (label.id === null) insertLabel.run(id, accountId, label.name, null, nowIso(ctx));
+          if (label.id === null) {
+            insertLabel.run(id, accountId, label.name, null, label.level, nowIso(ctx));
+          } else if (userLabels.get(label.id)?.level !== label.level) {
+            setLevel.run(label.level, label.id);
+          }
           idOf.set(label.name, id);
         }
         const now = nowIso(ctx);

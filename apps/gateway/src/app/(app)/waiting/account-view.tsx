@@ -1,8 +1,8 @@
 /**
  * The page of a request for one more account (spec §3.3 bis): what the agent says, the
  * service it asked one more account of, and for each account of that service this validator
- * answers for, a yes with the label they pick, or one no. "No label" is not offered, nor is
- * "open": the mission is given a label of the account.
+ * answers for, a yes with the label they pick, or one no. "No label" is not offered: the
+ * mission is given a label of the account.
  */
 import type { ReactNode } from 'react';
 import Link from 'next/link';

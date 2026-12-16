@@ -20,7 +20,7 @@ import {
 } from '../budget';
 import { isSelfResource } from '../config';
 import { accountSummaryOf, lastDiscoveryAt } from '../accounts/mapping';
-import { resourcesByLabel, singleResourceOf } from '../accounts/label-placement';
+import { resourcesByLabel } from '../accounts/label-placement';
 import { membershipOf, type Membership } from '../store/membership';
 import type { SortingLabelRecord } from '../store/repositories/account-sorting';
 import type {
@@ -38,8 +38,7 @@ import {
 import { gitRemoteBase } from '../git/paths';
 import { catalogOfAccount } from '../../lib/authority/catalog-authority';
 import { enumerateCatalog } from '../../lib/missions/catalog-view';
-import { builtinLabelWord } from '../../lib/vocabulary/labels';
-import { builtinLabelScope } from '@vaubaan/gateway-core';
+import { levelOfLabel, levelScopeOf, rootWordOf } from '../accounts/level-scope';
 import { actionLinesOf, type ActionRight } from '../../lib/labels/rights';
 import { macroActionsOf } from '../../lib/missions/macro-actions';
 import { resourceNounOf } from '../../lib/services/resource-noun';
@@ -72,12 +71,12 @@ function toIssuanceResource(r: AccountResourceRecord, self: boolean): IssuanceRe
   };
 }
 
-/** How a person reads a label of the account's rules: the built-in ones by `builtinLabelWord`. */
+/** How a person reads a label of the account's rules: root by its plugin's word (`rootWordOf`). */
 export function sortingLabelWord(
   label: Pick<SortingLabelRecord, 'name' | 'builtin'>,
-  service: string,
+  rootWord: string,
 ): string {
-  return label.builtin === null ? label.name : builtinLabelWord(label.builtin, service);
+  return label.builtin === null ? label.name : rootWord;
 }
 
 export class MissionLookups {
@@ -102,7 +101,7 @@ export class MissionLookups {
 
   /**
    * The accounts the user may build a mission from: every non-revoked account they own or
-   * that is shared with them, with its labels (never "open"), what the rules put in each now
+   * that is shared with them, with its labels (root included), what the rules put in each now
    * and each label's rights.
    */
   async issuanceContext(user: Subject): Promise<IssuanceAccount[]> {
@@ -144,31 +143,28 @@ export class MissionLookups {
     const paths = this.deps.registry.get(account.service)?.plugin.paths ?? null;
     const isSelf = (r: AccountResourceRecord) => this.isSelf(account.service, r);
     const placed = resourcesByLabel(paths, sorting, resources, isSelf);
-    // Every label, "open" included: a mission picks it like the others, ticked by default.
-    // On an account of one resource, "account" is not offered: a draft picking it is refused.
-    const single = singleResourceOf(paths, resources, isSelf) !== null;
-    return sorting.labels
-      .filter((label) => !(single && label.builtin === 'account'))
-      .map((label) => ({
-        id: label.id,
-        name: label.name,
-        word: sortingLabelWord(label, account.service),
-        builtin: label.builtin,
-        resources: (placed.get(label.id) ?? []).map((r) => toIssuanceResource(r, false)),
-        ...this.withActions(
-          account,
-          sorting.rights
-            .filter((right) => right.labelId === label.id)
-            .map((right): LabelRight => ({
-              risk_id: right.riskId,
-              gate: right.gate,
-              quota: right.quota,
-              period_seconds: right.periodSeconds,
-              rate_limit: { max: right.rateLimit, window_seconds: right.rateWindowSeconds },
-            })),
-          label.builtin,
-        ),
-      }));
+    // Every label, root included: a mission picks it like the others.
+    const rootWord = rootWordOf(this.deps.registry.get(account.service)?.plugin);
+    return sorting.labels.map((label) => ({
+      id: label.id,
+      name: label.name,
+      word: sortingLabelWord(label, rootWord),
+      builtin: label.builtin,
+      resources: (placed.get(label.id) ?? []).map((r) => toIssuanceResource(r, false)),
+      ...this.withActions(
+        account,
+        sorting.rights
+          .filter((right) => right.labelId === label.id)
+          .map((right): LabelRight => ({
+            risk_id: right.riskId,
+            gate: right.gate,
+            quota: right.quota,
+            period_seconds: right.periodSeconds,
+            rate_limit: { max: right.rateLimit, window_seconds: right.rateWindowSeconds },
+          })),
+        label,
+      ),
+    }));
   }
 
   /**
@@ -178,10 +174,11 @@ export class MissionLookups {
   private withActions<R extends ActionRight>(
     account: AccountRecord,
     all: readonly R[],
-    builtin: 'account' | 'open' | null,
+    label: Pick<SortingLabelRecord, 'builtin' | 'level'>,
   ): { readonly rights: readonly R[]; readonly actions: readonly LabelActionLine[] } {
-    // "account" and "open" show only what their calls can reach (`builtinLabelScope`).
-    const scope = builtin === null ? null : this.builtinScopeOf(account, builtin);
+    // A label shows only what its level decides (`levelScopeOf`): a right on another is never
+    // consulted.
+    const scope = this.levelScopeOfLabel(account, label);
     const rights = scope === null ? all : all.filter((r) => scope.has(r.risk_id));
     const catalog = {
       risks: this.risksOf(account.service, account.id),
@@ -192,19 +189,21 @@ export class MissionLookups {
     return { rights, actions: actionLinesOf(catalog, rights) };
   }
 
-  /** The explicit permissions a built-in label can decide on this account; `null`: all. */
-  private builtinScopeOf(
+  /** The explicit permissions a label can decide on this account (its level's); `null`: all. */
+  private levelScopeOfLabel(
     account: AccountRecord,
-    builtin: 'account' | 'open',
+    label: Pick<SortingLabelRecord, 'builtin' | 'level'>,
   ): ReadonlySet<string> | null {
     const registered = this.deps.registry.get(account.service);
     if (!registered) return null;
-    const entries = builtinLabelScope(registered.plugin)[builtin];
-    return new Set(
-      this.risksOf(account.service, account.id)
-        .filter((r) => entries.has(r.base_id))
-        .map((r) => r.risk_id),
-    );
+    const { plugin } = registered;
+    const level = levelOfLabel(plugin.paths, label);
+    const scope = levelScopeOf(plugin, this.risksOf(account.service, account.id));
+    const ids =
+      level !== null
+        ? (scope[level] ?? [])
+        : plugin.paths.grant.flatMap((grantLevel) => scope[grantLevel] ?? []);
+    return new Set(ids);
   }
 
   /**
@@ -364,7 +363,10 @@ export class MissionLookups {
         .map((label): MissionDetailLabel => ({
           id: label.id,
           name: label.name,
-          word: sortingLabelWord(label, account.service),
+          word: sortingLabelWord(
+            label,
+            rootWordOf(this.deps.registry.get(account.service)?.plugin),
+          ),
           builtin: label.builtin,
           resources: (placed.get(label.id) ?? []).map((r) => toIssuanceResource(r, false)),
           ...this.withActions(
@@ -384,7 +386,7 @@ export class MissionLookups {
                   resets_at: active ? (active.periods.get(key)?.end ?? null) : null,
                 };
               }),
-            label.builtin,
+            label,
           ),
         }));
       details.push({
@@ -447,12 +449,14 @@ export class MissionLookups {
           display_name: c.display_name,
           resources: c.resources.map((r) => ({ ref: r.ref, env: r.env })),
           holds: c.labels.length === 1 && only ? only.word : null,
+          ...(c.labels.length === 1 && only?.builtin === 'root' ? { holds_root: true } : {}),
           ...(c.labels.length > 1
             ? {
                 holdings: c.labels.map((label) => ({
                   label: label.word,
                   resources: label.resources.map((r) => ({ ref: r.ref, env: r.env })),
                   holds: label.word,
+                  ...(label.builtin === 'root' ? { root: true } : {}),
                 })),
               }
             : {}),

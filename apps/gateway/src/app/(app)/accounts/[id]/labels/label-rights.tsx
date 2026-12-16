@@ -5,8 +5,8 @@
  * rights (macro-actions at a trust level, opened line by line: action, gate, quota and
  * period)"). Its rows are `RightsGroups` in edit mode, the component the mission's "Details"
  * reads them with: a row per group of the catalog, a tick, the presets Careful, Trusting and
- * Autonomous, and opened, each permission with its behaviour and limit. The built-in "account"
- * and "open" show only what their calls can reach (`scopeOfLabel`). The foot counts the groups
+ * Autonomous, and opened, each permission with its behaviour and limit. A label shows only the
+ * groups of its level (`scopeOfLabel`): root's, or its resources'. The foot counts the groups
  * allowed and sets every row at once. Nothing is written here: the lines are part of the
  * page's draft, saved with the rules.
  */
@@ -33,6 +33,7 @@ import styles from './labels.styles';
 
 export function LabelRights({
   labelKey,
+  level,
   word,
   holds,
   rights,
@@ -41,8 +42,10 @@ export function LabelRights({
   onToggle,
   onChange,
 }: {
-  /** The label's key in the draft (`*account` for the built-in one). */
+  /** The label's key in the draft (`*root` for the built-in one). */
   labelKey: string;
+  /** The level it holds (`scopeOfLabel`): `root`, a grant level; `null`: its grant's. */
+  level: string | null;
   /** How a person reads it: `account`, `prod`. */
   word: string;
   /** What it holds and who picks it, beside its name: "sbw-masterclass · masterclass-live". */
@@ -54,8 +57,8 @@ export function LabelRights({
   onChange: (rights: DraftRight[]) => void;
 }) {
   // What this label can decide: the presets fill only these.
-  const scoped = catalogInScope(catalog, scopeOfLabel(catalog, labelKey));
-  const groups = groupsOfDraft(rights, catalog, labelKey);
+  const scoped = catalogInScope(catalog, scopeOfLabel(catalog, level));
+  const groups = groupsOfDraft(rights, catalog, labelKey, level);
   const free = groups.reduce((n, g) => n + g.free, 0);
   const ask = groups.reduce((n, g) => n + g.ask, 0);
   const allowed = groups.filter((g) => g.level !== null).length;

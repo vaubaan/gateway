@@ -143,7 +143,7 @@ export function createAccountImportModule(deps: AccountImportDeps): AccountImpor
     },
   };
 
-  /** One fixed slice, `vaubaan.account[<service>].connect.W`, judged against the Vaubaan catalog. */
+  /** One fixed slice, `vaubaan.service[<service>].connect.W`, judged against the Vaubaan catalog. */
   const risks: RiskStage = {
     async evaluate(ctx, call, target) {
       const registered = deps.registry.get(VAUBAAN_SERVICE);

@@ -351,7 +351,7 @@ export interface MissionDetailLabel {
   readonly name: string;
   /** How a person reads it ("account" for the built-in one). */
   readonly word: string;
-  readonly builtin: 'account' | 'open' | null;
+  readonly builtin: 'root' | null;
   /** What the rules put in it now, live resources only. */
   readonly resources: readonly IssuanceResource[];
   /** Its rights, read now; changed by the account's owners, never on the mission. */

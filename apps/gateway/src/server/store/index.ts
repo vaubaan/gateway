@@ -39,6 +39,7 @@ import {
   createAccountSortingRepo,
   type AccountSortingRepo,
 } from './repositories/account-sorting.ts';
+import { createResourceTreeRepo, type ResourceTreeRepo } from './repositories/resource-tree.ts';
 import {
   createAccountValidatorsRepo,
   type AccountValidatorsRepo,
@@ -123,6 +124,8 @@ export interface Store {
   readonly labels: LabelsRepo;
   /** Each account's labels, ordered rules and rights, and the labels missions pick (0057). */
   readonly accountSorting: AccountSortingRepo;
+  /** The resource tree's start steps 3 and 4: "open" folded into root, rights carried (0067). */
+  readonly resourceTree: ResourceTreeRepo;
   /** The validators an account's owners named; none: every owner (0057, spec §3.6). */
   readonly accountValidators: AccountValidatorsRepo;
   /** Resources a rule's `never` or `approval` holds out of its label (migration 0065). */
@@ -205,6 +208,7 @@ export function openStore(options: StoreOptions): Store {
     accounts: createAccountsRepo(ctx),
     labels: createLabelsRepo(ctx),
     accountSorting: createAccountSortingRepo(ctx),
+    resourceTree: createResourceTreeRepo(ctx),
     accountValidators: createAccountValidatorsRepo(ctx),
     resourceHolds: createResourceHoldsRepo(ctx),
     shares: createSharesRepo(ctx),

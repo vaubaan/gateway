@@ -119,9 +119,7 @@ export function previewAccount(
       ...where,
     });
   }
-  // "open" follows the account's other labels: picked alone, it holds nothing.
-  const onlyOpen = labels.length > 0 && labels.every((l) => l.builtin === 'open');
-  if ((labels.length === 0 || onlyOpen) && unknown.length === 0) {
+  if (labels.length === 0 && unknown.length === 0) {
     issues.push({
       code: 'no-label-picked',
       message:

@@ -59,6 +59,8 @@ export interface KitAccount {
   readonly resources: readonly KitResource[];
   /** The one label the mission picks on it, as a person reads it. */
   readonly holds?: string | null;
+  /** That one label is root, the account itself. Absent: false. */
+  readonly holds_root?: boolean;
   /**
    * The labels the mission picks on it, only when it picks several: each with its word and
    * what the rules put in it now. Absent with one label.
@@ -71,6 +73,8 @@ export interface KitHolding {
   readonly resources: readonly KitResource[];
   /** The label it holds now and later, as a person reads it; `null` for none. */
   readonly holds: string | null;
+  /** It is root, the account itself. Absent: false. */
+  readonly root?: boolean;
 }
 
 export interface KitPolicyLine extends MissionPolicyEntry {
@@ -209,9 +213,9 @@ function resourceLine(resource: KitResource): string {
 }
 
 /** A label the mission picks: what the account's rules put in it now, and later. */
-function withLabel(label: string, resources: readonly KitResource[]): string {
-  if (label === 'account') {
-    return 'the label "account": the tools of the account as a whole (creations, lists across labels, repository-wide tools).';
+function withLabel(label: string, resources: readonly KitResource[], root = false): string {
+  if (root) {
+    return `the label "${label}": the tools of the account as a whole (creations, lists across resources, repository-wide tools).`;
   }
   const known = resources.length === 0 ? 'none known yet' : resources.map(resourceLine).join(', ');
   return `the label "${label}" (now: ${known}); a resource the account's rules put in it later is reached too, one they move out of it no longer is.`;
@@ -238,11 +242,13 @@ function policyLine(entry: KitPolicyLine): string {
 
 /** What labels mean for the agent: said once, when an account has several picked. */
 export const HOLDINGS_LINE =
-  'Where the mission picks several labels of an account, each label has its own permissions and limits, set by the account\'s owners. A call is judged by the label of what it names, and one that names no resource by the label "account"; a call naming resources of several labels must be allowed by each, asks first if any of them asks first, and counts against the limits of each.';
+  "Where the mission picks several labels of an account, each label has its own permissions and limits, set by the account's owners. A call is judged by the label of what it names, and one that names no resource by the built-in label of the account (its root); a call naming resources of several labels must be allowed by each, asks first if any of them asks first, and counts against the limits of each.";
 
 /** The labels of an account, one line each. */
 function setLines(sets: readonly KitHolding[]): string[] {
-  return sets.map((set) => `  - ${withLabel(set.holds ?? set.label, set.resources)}`);
+  return sets.map(
+    (set) => `  - ${withLabel(set.holds ?? set.label, set.resources, set.root === true)}`,
+  );
 }
 
 /**
@@ -331,7 +337,7 @@ function agentInstructions(input: BootstrapKitInput, endpoint: string): string {
       return [`- ${c.service_label} "${c.display_name}" — in labels:`, ...setLines(c.holdings)];
     }
     if (c.holds) {
-      return `- ${c.service_label} "${c.display_name}" — ${withLabel(c.holds, c.resources)}`;
+      return `- ${c.service_label} "${c.display_name}" — ${withLabel(c.holds, c.resources, c.holds_root === true)}`;
     }
     const resources =
       c.resources.length === 0

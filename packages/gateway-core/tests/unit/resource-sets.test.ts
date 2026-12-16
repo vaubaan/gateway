@@ -18,10 +18,9 @@ const ids = (
   candidates:
     | { kind: 'placed'; holdings: { id: string }[] }
     | { kind: 'uncovered' }
-    | { kind: 'account-not-picked' }
-    | { kind: 'open-not-held' }
+    | { kind: 'root-not-picked' }
     | { kind: 'single-not-held' },
-): string[] | 'uncovered' | 'account-not-picked' | 'open-not-held' | 'single-not-held' =>
+): string[] | 'uncovered' | 'root-not-picked' | 'single-not-held' =>
   candidates.kind === 'placed' ? candidates.holdings.map((s) => s.id) : candidates.kind;
 
 describe('candidateHoldings on an account sorted by labels', () => {
@@ -29,67 +28,37 @@ describe('candidateHoldings on an account sorted by labels', () => {
     { id: 'prod', position: 1, refs: ['alpha'], path_label: null },
     { id: 'dev', position: 2, refs: ['beta'], path_label: null },
   ];
-  const ACCOUNT = { id: '*account', position: 3, refs: [], path_label: null, account_wide: true };
+  const ROOT = { id: '*root', position: 3, refs: [], path_label: null, root: true };
 
-  it('sends a slice naming no resource to the label "account" alone', () => {
+  it('sends a slice naming no resource to the built-in label root alone', () => {
     const call = slices('twin.account.profile.R', 'twin.space[beta].item[*].R');
-    expect(ids(candidateHoldings(call, [...LABELS, ACCOUNT], undefined, undefined, true))).toEqual([
+    expect(ids(candidateHoldings(call, [...LABELS, ROOT], undefined, undefined, true))).toEqual([
       'dev',
-      '*account',
+      '*root',
     ]);
   });
 
-  it('refuses a slice naming no resource when the mission does not pick "account"', () => {
+  it('refuses a slice naming no resource when the mission does not pick root', () => {
     expect(
       ids(candidateHoldings(slices('twin.account.profile.R'), LABELS, undefined, undefined, true)),
-    ).toBe('account-not-picked');
+    ).toBe('root-not-picked');
   });
 
-  const OPEN = { id: '*open', position: 4, refs: [], path_label: null, open: true };
-
-  it('edge 1: an unmarked tool naming nothing goes to "account", never to "open"', () => {
-    const call = slices('twin.account.profile.R');
-    expect(
-      ids(candidateHoldings(call, [...LABELS, ACCOUNT, OPEN], undefined, undefined, true)),
-    ).toEqual(['*account']);
-    expect(ids(candidateHoldings(call, [...LABELS, OPEN], undefined, undefined, true))).toBe(
-      'account-not-picked',
-    );
-  });
-
-  it('a marked tool naming nothing goes to "open" alone, never to "account"', () => {
-    const call = slices('twin.account.profile.R');
-    expect(
-      ids(candidateHoldings(call, [...LABELS, ACCOUNT, OPEN], undefined, undefined, true, true)),
-    ).toEqual(['*open']);
-    expect(
-      ids(candidateHoldings(call, [...LABELS, ACCOUNT], undefined, undefined, true, true)),
-    ).toBe('open-not-held');
-  });
-
-  it('edge 2: a marked tool naming a resource is decided on its label, never on "open" alone', () => {
+  it('a slice naming a resource is decided on its label, never on root', () => {
     const named = slices('twin.space[beta].item[*].R');
-    expect(
-      ids(candidateHoldings(named, [...LABELS, ACCOUNT, OPEN], undefined, undefined, true, true)),
-    ).toEqual(['dev']);
-    const both = slices('twin.account.profile.R', 'twin.space[beta].item[*].R');
-    expect(
-      ids(candidateHoldings(both, [...LABELS, ACCOUNT, OPEN], undefined, undefined, true, true)),
-    ).toEqual(['dev', '*open']);
+    expect(ids(candidateHoldings(named, [...LABELS, ROOT], undefined, undefined, true))).toEqual([
+      'dev',
+    ]);
   });
 
-  it('single resource, edge 1: a call naming nothing goes to that resource\'s label, not "account"', () => {
+  it("single resource: a call naming nothing goes to that resource's label, not root", () => {
     const call = slices('twin.account.profile.R');
     const place = (holdings: typeof LABELS) =>
-      ids(candidateHoldings(call, holdings, undefined, undefined, true, false, 'beta'));
-    expect(place([...LABELS, ACCOUNT])).toEqual(['dev']);
-    expect(place([LABELS[0]!, ACCOUNT])).toBe('single-not-held');
-    // A marked tool still goes to "open"; with no single resource, the general rule holds.
-    expect(
-      ids(candidateHoldings(call, [...LABELS, OPEN], undefined, undefined, true, true, 'beta')),
-    ).toEqual(['*open']);
-    expect(ids(candidateHoldings(call, [...LABELS, ACCOUNT], undefined, undefined, true))).toEqual([
-      '*account',
+      ids(candidateHoldings(call, holdings, undefined, undefined, true, 'beta'));
+    expect(place([...LABELS, ROOT])).toEqual(['dev']);
+    expect(place([LABELS[0]!, ROOT])).toBe('single-not-held');
+    expect(ids(candidateHoldings(call, [...LABELS, ROOT], undefined, undefined, true))).toEqual([
+      '*root',
     ]);
   });
 });

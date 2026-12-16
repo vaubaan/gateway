@@ -150,7 +150,7 @@ export {
   agoSentence,
 } from './missions';
 export { TOKEN_CONNECT, TOKEN_EXPIRY_NOTICE_DAYS } from './connect';
-export { builtinLabelWord, CORRESPONDENT_WORDS, LABEL_WORDS } from './labels';
+export { CORRESPONDENT_WORDS, LABEL_WORDS } from './labels';
 export { FUTURE_WORDS, RIGHTS_WORDS, SORTING_WORDS } from './sorting';
 export {
   DOC_HINT_MAX,

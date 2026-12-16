@@ -4,7 +4,7 @@
 import type { SortingRule } from '../../lib/labels/sorting.ts';
 
 import type { Rights } from './rights.ts';
-import { ACCOUNT_LABEL_NAME, OPEN_LABEL_NAME, type Reversibility } from './types.ts';
+import { ACCOUNT_LABEL_NAME, type Reversibility } from './types.ts';
 
 export function periodWords(seconds: number): string {
   if (seconds === 86_400) return 'per day';
@@ -53,5 +53,4 @@ export function ruleWords(rule: SortingRule, names: ReadonlyMap<string, string>)
   return `${joined} → ${to}`;
 }
 
-export const display = (name: string) =>
-  name === ACCOUNT_LABEL_NAME ? 'account' : name === OPEN_LABEL_NAME ? 'open' : name;
+export const display = (name: string) => (name === ACCOUNT_LABEL_NAME ? 'root' : name);

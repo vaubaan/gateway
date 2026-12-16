@@ -100,9 +100,8 @@ export const SORTING_WORDS = {
       ? 'no mission picks it'
       : `${names.length === 1 ? 'picked by' : `picked by ${formatNumber(names.length)} missions:`} ${names.join(', ')}`,
   namedByRule: 'A rule puts resources in it: change that rule first.',
-  /** What the built-in "open" holds, on its card. */
-  openHolds:
-    'the tools that touch no data of the account; every mission picking a label here holds it',
+  /** The level a label holds, on a plugin granting two (Brevo's domains or lists). */
+  labelLevel: 'Holds',
   // The save bar.
   changes: (count: number): string =>
     count === 0
@@ -164,7 +163,8 @@ export const SORTING_WORDS = {
     `${formatNumber(on)} of ${formatNumber(total)} groups allowed · ${formatNumber(free)} run freely · ${formatNumber(ask)} ask you`,
   setAll: 'Set every row to',
   setAllTo: (level: string, label: string): string => `Set every row of ${label} to ${level}`,
-  accountClosed: 'Its "account" label allows nothing yet: the mission could not do anything.',
+  accountClosed: (word: string): string =>
+    `Its "${word}" label allows nothing yet: the mission could not do anything.`,
   openAtCareful: 'Open it at Careful',
   rightsChanged: 'The rights of a label change from the next call of every mission picking it.',
 } as const;
@@ -186,6 +186,7 @@ export const RIGHTS_WORDS = {
   custom: 'custom',
   unfold: (group: string): string => `Show the permissions of ${group}`,
   /** A built-in label whose calls reach no permission of this service. */
+  /** A label whose level holds no group: on root, a service whose every call names a resource. */
   decidesNothing: (label: string): string =>
-    `Nothing is ever decided on “${label}” for this service: every call names what it touches.`,
+    `Nothing reaches the ${label} on this service: every call names what it touches.`,
 } as const;

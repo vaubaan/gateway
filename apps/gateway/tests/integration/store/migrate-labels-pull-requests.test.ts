@@ -306,7 +306,7 @@ describe('migrate-labels keeps the pull requests missions open today', () => {
   it('widens the mission that opened them: picks prod, docs allows the action, both said', () => {
     const db = openReadonlyDb(path);
     try {
-      expect(picksOf(db, 'm-pr')).toEqual(['*account', 'dev', 'docs', 'prod']);
+      expect(picksOf(db, 'm-pr')).toEqual(['*root', 'dev', 'docs', 'prod']);
     } finally {
       db.close();
     }
@@ -330,7 +330,7 @@ describe('migrate-labels keeps the pull requests missions open today', () => {
   it('leaves a mission that opens no pull request as it was: no prod, no line', () => {
     const db = openReadonlyDb(path);
     try {
-      expect(picksOf(db, 'm-read')).toEqual(['*account', 'dev']);
+      expect(picksOf(db, 'm-read')).toEqual(['*root', 'dev']);
     } finally {
       db.close();
     }
@@ -341,7 +341,7 @@ describe('migrate-labels keeps the pull requests missions open today', () => {
   it("leaves a mission already holding main's label with the action: no pick, no widening", () => {
     const db = openReadonlyDb(path);
     try {
-      expect(picksOf(db, 'm-both')).toEqual(['*account', 'dev', 'prod']);
+      expect(picksOf(db, 'm-both')).toEqual(['*root', 'dev', 'prod']);
     } finally {
       db.close();
     }

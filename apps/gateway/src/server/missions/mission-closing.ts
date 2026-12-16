@@ -8,6 +8,7 @@ import type { MissionLogEventDetails } from '@vaubaan/shared';
 import type { Subject } from '../authority';
 import { toIso } from '../store/clock';
 import type { AccountRecord, MissionRecord } from '../store/types';
+import { rootWordOf } from '../accounts/level-scope';
 import { sortingLabelWord, type MissionLookups } from './mission-lookups';
 import type {
   MissionServiceDeps,
@@ -79,7 +80,9 @@ export class MissionClosing {
         part_lost: lost.find((part) => part.accountId === accountId)?.cause ?? null,
         labels: labels
           .filter((label) => selection?.labelIds.includes(label.id))
-          .map((label) => sortingLabelWord(label, account.service)),
+          .map((label) =>
+            sortingLabelWord(label, rootWordOf(this.deps.registry.get(account.service)?.plugin)),
+          ),
         readable: membership === 'creator' || membership === 'member',
         created_at: mission.createdAt,
       });

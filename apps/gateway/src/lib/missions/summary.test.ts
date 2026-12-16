@@ -32,7 +32,7 @@ describe('summarize — the three lines of the creation screen', () => {
   it('says what it cannot do: the labels left out, or that every label is picked', () => {
     const s = summaryOf([{ account_id: 'conn-acme', labels: ['staging'] }]);
     expect(s.cannot).toBe(
-      'Acme: "prod", "account" left out. Anything outside the labels picked, and every action a label does not grant, is refused.',
+      'Acme: "prod", "root" left out. Anything outside the labels picked, and every action a label does not grant, is refused.',
     );
     const all = summaryOf([{ account_id: 'conn-acme' }]);
     expect(all.cannot).toBe(

@@ -5,6 +5,7 @@
  * Nothing here writes. The account service delegates these reads here and lends
  * ownership (`AccountReadsHost`).
  */
+import { rootWordOf } from './level-scope';
 import {
   type GuideStep,
   isBrokeredSpec,
@@ -186,6 +187,7 @@ export class AccountReads {
       account,
       service_label: registered?.plugin.displayName ?? account.service,
       resource_noun: resourceNounOf(registered?.plugin ?? null),
+      root_word: rootWordOf(registered?.plugin),
       service_icon: registered ? serviceIconOf(registered.plugin) : null,
       service_grant: this.serviceGrantOf(account).grant,
       credential_kind: kind,

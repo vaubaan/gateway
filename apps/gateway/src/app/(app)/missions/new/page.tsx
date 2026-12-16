@@ -72,15 +72,16 @@ export default async function NewMissionPage({ searchParams }: Props) {
     if (account) {
       const draft = platformMissionDraft(account);
       const preview = await service.preview(session.user, draft);
+      const closedRoot = account.labels.find((l) => l.builtin === 'root' && l.rights.length === 0);
       initial = {
         name: draft.name,
         resolved: preview.resolved,
         issues: preview.issues,
         sourceName: account.display_name,
         origin: 'platform',
-        // Its "account" label allows nothing yet: the form offers to open it at Careful.
-        ...(account.labels.some((l) => l.builtin === 'account' && l.rights.length === 0)
-          ? { closedAccount: account.id }
+        // Its root label allows nothing yet: the form offers to open it at Careful.
+        ...(closedRoot !== undefined
+          ? { closedAccount: account.id, closedWord: closedRoot.word }
           : {}),
       };
     }

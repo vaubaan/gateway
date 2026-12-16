@@ -18,9 +18,8 @@ import type { Gate, RiskId, RiskVector } from '@vaubaan/shared';
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * One account of a draft and the labels picked on it, by name (the built-in "account" label
- * is `*account`; "open" is never picked, every mission holding a label of the account holds
- * it). The account is named by id, or by `service` when the creator holds exactly one usable
+ * One account of a draft and the labels picked on it, by name (the built-in label root is
+ * `*root`). The account is named by id, or by `service` when the creator holds exactly one usable
  * account of that service (an agent's proposal). No `labels`: every label of the account.
  */
 export interface DraftAccount {
@@ -118,11 +117,11 @@ export interface LabelActionLine {
 /** A label of an account, as a mission picks it. */
 export interface IssuanceLabel {
   readonly id: string;
-  /** Its stored name (`*account` for the built-in one). */
+  /** Its stored name (`*root` for the built-in one). */
   readonly name: string;
-  /** How a person reads it ("account" for `*account`). */
+  /** How a person reads it (the plugin's root word for `*root`: "account", "team"). */
   readonly word: string;
-  readonly builtin: 'account' | 'open' | null;
+  readonly builtin: 'root' | null;
   /** The account's resources the rules put in it now. */
   readonly resources: readonly IssuanceResource[];
   readonly rights: readonly LabelRight[];
@@ -143,7 +142,7 @@ export interface IssuanceAccount {
   readonly label_on_call: boolean;
   /** Why the creator may issue on it: `owner` (theirs, or their group's) or `share`. */
   readonly basis: 'owner' | 'share';
-  /** The labels of the account a mission may pick, in the account's order; never "open". */
+  /** The labels of the account a mission may pick, in the account's order, root included. */
   readonly labels: readonly IssuanceLabel[];
   /** The resources of the account, whatever their label. */
   readonly resources: readonly IssuanceResource[];
@@ -177,7 +176,7 @@ export const PREVIEW_ISSUE_CODES = [
   'account-ambiguous',
   'account-unavailable',
   'duplicate-account',
-  /** A label the account does not have, or one never picked ("open"). */
+  /** A label the account does not have. */
   'unknown-label',
   /** An account with no label picked: the mission could do nothing there. */
   'no-label-picked',

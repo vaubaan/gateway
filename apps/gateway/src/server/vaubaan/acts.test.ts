@@ -360,7 +360,7 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
         const outcome = await tools.editMission(ACTOR, {
           ...STORED,
           mission_id: 'm1',
-          accounts: [...STORED.accounts, { ...account, labels: ['*account'] }],
+          accounts: [...STORED.accounts, { ...account, labels: ['*root'] }],
         });
         expect(outcome).toMatchObject({
           ok: false,
@@ -713,7 +713,7 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
           ...DRAFT,
           accounts: [
             { account_id: 'conn-acme', labels: ['staging'] },
-            { ...account, labels: ['*account'] },
+            { ...account, labels: ['*root'] },
           ],
         });
         expect(outcome).toMatchObject({
@@ -909,7 +909,7 @@ describe('views', () => {
     expect(view.labels.map((l) => [l.name, l.builtin])).toEqual([
       ['staging', false],
       ['prod', false],
-      ['*account', true],
+      ['*root', true],
     ]);
     const prod = view.labels.find((l) => l.name === 'prod');
     expect(prod?.resources).toEqual([
@@ -1012,7 +1012,7 @@ describe('views', () => {
     const on = (id: string) => granted.risks.find((risk) => risk.risk_id === id)?.granted_on;
     expect(on('acme.read')).toEqual(['staging', 'prod']);
     expect(on('acme[prod].write')).toEqual(['prod']);
-    expect(on('acme.admin')).toEqual(['*account']);
+    expect(on('acme.admin')).toEqual(['*root']);
     expect(on('acme[staging].bulk-delete')).toEqual([]);
     // Each risk says its row and macro-action; the trust levels say what a row gets.
     expect(plain.risks.find((risk) => risk.risk_id === 'acme[staging].bulk-delete')).toMatchObject({
@@ -1045,7 +1045,7 @@ describe('views', () => {
       ),
     );
     expect(all.ok).toBe(true);
-    expect(all.accounts[0]?.labels.map((l) => l.name)).toEqual(['staging', 'prod', '*account']);
+    expect(all.accounts[0]?.labels.map((l) => l.name)).toEqual(['staging', 'prod', '*root']);
   });
 
   it('a preview picking a label the account lacks is not ok, and names it', () => {
@@ -1133,7 +1133,7 @@ describe('tool definitions and results', () => {
     );
     expect(text.list_my_accounts).toContain('`labels`');
     expect(text.list_my_accounts).toContain('`in_no_label`');
-    expect(text.list_my_accounts).toContain('`*account` is the built-in label');
+    expect(text.list_my_accounts).toContain('`*root` is the built-in label');
     expect(text.get_catalog).toContain('explicit RiskIds');
     expect(text.get_catalog).toContain('`granted_on`');
     expect(text.get_catalog).toContain('nothing here is written into a mission');

@@ -114,7 +114,7 @@ describe('judgeEdit', () => {
       ...draftOfSnapshot(BEFORE),
       accounts: [
         ...draftOfSnapshot(BEFORE).accounts,
-        { account_id: 'conn-acme-2', labels: ['*account', 'staging'] },
+        { account_id: 'conn-acme-2', labels: ['*root', 'staging'] },
       ],
     };
     const judged = judgeEdit(contextWith(acmeAccount(), second), BEFORE, draft);
@@ -197,7 +197,7 @@ describe('the revision, the summary and the words of an edit', () => {
       ...BEFORE,
       expires_at: '2027-01-01T00:00:00.000Z',
       accounts: [
-        { ...ACME, labels: [STAGING, { id: 'label-account', name: '*account', word: 'account' }] },
+        { ...ACME, labels: [STAGING, { id: 'label-account', name: '*root', word: 'account' }] },
         { account_id: 'conn-2', service: 'acme', display_name: 'Acme 2', labels: [STAGING] },
       ],
     };

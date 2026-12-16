@@ -22,7 +22,7 @@ export { describeMissionChange, missionChangeClauses } from './change-words';
 /** A label a mission picks, as an edit names it. */
 export interface MissionSnapshotLabel {
   readonly id: string;
-  /** Its stored name (`*account` for the built-in one): what a draft names it by. */
+  /** Its stored name (`*root` for the built-in one): what a draft names it by. */
   readonly name: string;
   /** How a person reads it. */
   readonly word: string;

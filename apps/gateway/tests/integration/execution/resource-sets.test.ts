@@ -75,6 +75,7 @@ function twinPlugin(): ServicePlugin {
     ],
     resourceCreatingTools: [`${TWIN}__fork`],
     paths: {
+      root: { word: { one: 'account', other: 'accounts' } },
       levels: [{ entity: 'space', word: { one: 'space', other: 'spaces' } }],
       grant: ['space'],
       userLabels: [{ level: 'space', byHand: true }],
@@ -138,6 +139,7 @@ function twinPlugin(): ServicePlugin {
           reason: 'Catch-all.',
           matches: `${TWIN}.**.W`,
           fallback: true,
+          levels: ['space'],
           vector: { ...VECTOR, reversibility: 'costly', blast: 'env' },
         },
       ],
@@ -145,6 +147,7 @@ function twinPlugin(): ServicePlugin {
         {
           id: 'read',
           label: 'Read',
+          level: 'space',
           description: 'Read items and the profile.',
           entries: [
             { risk_id: READ, quota: 100, rate_limit: { max: 60, window_seconds: 60 } },
@@ -154,6 +157,7 @@ function twinPlugin(): ServicePlugin {
         {
           id: 'change',
           label: 'Change',
+          level: 'space',
           description: 'Write items.',
           entries: [{ risk_id: WRITE, quota: 100, rate_limit: { max: 60, window_seconds: 60 } }],
         },

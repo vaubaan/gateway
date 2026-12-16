@@ -18,6 +18,7 @@ const catalog = {
   macro_actions: [
     {
       id: 'read',
+      level: 'repo',
       label: 'Read',
       description: '',
       entries: [
@@ -27,13 +28,14 @@ const catalog = {
     },
     {
       id: 'ship',
+      level: 'repo',
       label: 'Ship',
       description: '',
       entries: [
         { risk_id: 'github.create-pr', quota: 1, rate_limit: { max: 1, window_seconds: 60 } },
       ],
     },
-    { id: 'admin', label: 'Administer', description: '', entries: [] },
+    { id: 'admin', level: 'root', label: 'Administer', description: '', entries: [] },
   ],
 };
 

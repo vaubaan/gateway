@@ -11,18 +11,15 @@
  *     touched risk must be granted by each, any one gate asking first asks, and each
  *     label's counter is charged (`evaluateCallForHoldings`, the budget's per-set decision);
  *   - a slice naming no resource (a creation, a list across labels, a repository-wide
- *     GitHub tool) goes to the built-in label "account" (`account_wide`);
+ *     GitHub tool) goes to the built-in label root (`root`), the account itself;
  *   - an item the account does not know yet (a branch made since the last discovery) is
  *     placed by the rules (`places`), only by a rule whose new ones go in at once (`auto`);
  *   - a resource a rule's `never` or `approval` held out when it was first recorded is in
  *     no label (`resourcesByLabel`, `AccountSorting.holds`).
  *
  * The mission reaches the live resources of the labels it picks: a stale one, or one of
- * the instance's own hosting, is left out; a hidden one stays. The label "open" holds the
- * tools the plugin marks as touching no data of the account (`noAccountDataTools`): a mission
- * holds it when its held labels say so (`mission_held_labels`: ticked by default with any
- * other label of the account, untickable), it reaches no resource, and it grants what its
- * rights grant, nothing until an owner opens it.
+ * the instance's own hosting, is left out; a hidden one stays. Root reaches no resource, and
+ * grants what its rights grant, nothing until an owner opens it.
  * Each right's quota restarts with its own period, counted from the mission's anchor.
  */
 import type { MissionHolding } from '@vaubaan/gateway-core';
@@ -45,7 +42,7 @@ export function labelHoldingsOf(input: {
   /** Where the account's plugin reads a resource's rule fields (its `paths`). */
   readonly sources: FieldSources;
   readonly sorting: AccountSorting;
-  /** The ids of the labels the mission holds on the account (`mission_held_labels`). */
+  /** The ids of the labels the mission picks on the account (`mission_labels`). */
   readonly picks: readonly string[];
   readonly discovered: readonly AccountResourceRecord[];
   readonly isSelf: (r: AccountResourceRecord) => boolean;
@@ -60,31 +57,28 @@ export function labelHoldingsOf(input: {
   let position = 0;
   for (const label of sorting.labels) {
     if (!picked.has(label.id)) continue;
-    const open = label.builtin === 'open';
     position += 1;
-    const accountWide = label.builtin === 'account';
+    const root = label.builtin === 'root';
     holdings.push({
       id: label.id,
       account_id: accountId,
       position,
       resource_ids: (reachedBy.get(label.id) ?? []).map((r) => r.id),
       label: null,
-      ...(open
-        ? { open: true }
-        : accountWide
-          ? { account_wide: true }
-          : {
-              // Placed only by a rule whose new ones go in at once: under `never` or
-              // `approval` an item discovery has not recorded yet is in no label until it
-              // is recorded (and held, or asked about) at its first sight.
-              places: (item) => {
-                const index = catchingRule(rules, (field) =>
-                  field === NAME_FIELD ? item.ident : field === IDENTIFIER_FIELD ? item.ref : null,
-                );
-                const rule = sorting.rules[index];
-                return rule?.labelId === label.id && rule.future === 'auto';
-              },
-            }),
+      ...(root
+        ? { root: true }
+        : {
+            // Placed only by a rule whose new ones go in at once: under `never` or
+            // `approval` an item discovery has not recorded yet is in no label until it
+            // is recorded (and held, or asked about) at its first sight.
+            places: (item) => {
+              const index = catchingRule(rules, (field) =>
+                field === NAME_FIELD ? item.ident : field === IDENTIFIER_FIELD ? item.ref : null,
+              );
+              const rule = sorting.rules[index];
+              return rule?.labelId === label.id && rule.future === 'auto';
+            },
+          }),
     });
     for (const right of sorting.rights) {
       if (right.labelId !== label.id) continue;

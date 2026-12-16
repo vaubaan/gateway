@@ -67,7 +67,8 @@ import type {
 } from '../store/repositories/account-sorting';
 import type { AccountRecord } from '../store/types';
 import type { Actor } from './service';
-import { builtinLabelScope, type AuditWriter } from '@vaubaan/gateway-core';
+import type { AuditWriter } from '@vaubaan/gateway-core';
+import { levelOfLabel, levelScopeOf, rootWordOf } from './level-scope';
 import { toIso, type Clock } from '../store/clock';
 import { fieldsOfResource, singleResourceOf } from './label-placement';
 import { heldResourceIds, releasedByHand } from './resource-holds';
@@ -90,10 +91,12 @@ export interface SortingServiceDeps {
 export interface SortingDraftLabel {
   readonly id?: string;
   readonly name: string;
+  /** Its level, on a plugin granting two (`SortingView.account.levels`); else absent. */
+  readonly level?: string | null;
 }
 
 export interface SortingDraftRule {
-  /** A label's name (`*account` for the built-in one); `null`: no label. */
+  /** A label's name (`*root` for the built-in one); `null`: no label. */
   readonly label: string | null;
   readonly operator: RuleOperator;
   readonly future: RuleFuture;
@@ -122,7 +125,9 @@ export interface MissionRef {
 export interface SortingLabelView {
   readonly id: string;
   readonly name: string;
-  readonly builtin: 'account' | 'open' | null;
+  readonly builtin: 'root' | null;
+  /** The level it holds (`levelOfLabel`): `root`, a grant level; `null`: two, none set. */
+  readonly level: string | null;
   readonly resources: number;
   readonly missions: readonly MissionRef[];
   /**
@@ -164,8 +169,15 @@ export interface SortingView {
   /** What the page's header reads of the account, for every owner (a share co-owner too). */
   readonly account: {
     readonly display_name: string;
-    /** The plugin's id: how its built-in labels read (`builtinLabelWord`). */
+    /** The plugin's id. */
     readonly service: string;
+    /** How the built-in label root reads on this service (`paths.root.word`): "account", "team". */
+    readonly root_word: string;
+    /**
+     * The grant levels an owner's label may hold, in the service's word, when the plugin grants
+     * two (Brevo's domains and lists); empty otherwise: every label holds the one level.
+     */
+    readonly levels: readonly { readonly name: string; readonly word: string }[];
     readonly service_label: string;
     readonly service_icon: ServiceIcon | null;
     readonly resource_noun: { readonly one: string; readonly other: string };
@@ -183,7 +195,7 @@ export interface SortingView {
   /** The plugin's common ways to sort the account (`paths.presets`): rules and labels only. */
   readonly presets: readonly SortingPresetView[];
   /** The account holds one resource its plugin declares single (`singleResourceOf`): a call
-   *  naming nothing goes to that resource's label, and "account" is not shown. */
+   *  naming nothing goes to that resource's label. */
   readonly single_resource: boolean;
   /** The viewer answers the account's requests: the held resources' yes or no is theirs. */
   readonly may_answer_held: boolean;
@@ -271,31 +283,31 @@ export class AccountSortingService {
           service_label: registered?.plugin.displayName ?? account.service,
           service_icon: registered ? serviceIconOf(registered.plugin) : null,
           resource_noun: noun,
+          root_word: rootWordOf(registered?.plugin),
+          levels: grantLevelsOf(paths),
         },
         revision: this.deps.store.accountSorting.revisionOf(account.id),
-        // "account" is not shown on an account of one resource; its rights are kept as they are.
-        labels: sorting.labels
-          .filter((l) => !(single && l.builtin === 'account'))
-          .map((label) => ({
-            id: label.id,
-            name: label.name,
-            builtin: label.builtin,
-            resources: preview.placements.filter((p) => p.after === label.id).length,
-            missions: pickers.get(label.id) ?? [],
-            suggested_name:
-              label.builtin === null
-                ? suggestedName({
-                    name: label.name,
-                    hasRights: sorting.rights.some((r) => r.labelId === label.id),
-                    resources: preview.placements
-                      .filter((p) => p.after === label.id)
-                      .map((p) => p.name),
-                    accountName: account.displayName,
-                    resourcesWord: noun.other,
-                    taken: sorting.labels.filter((l) => l.id !== label.id).map((l) => l.name),
-                  })
-                : null,
-          })),
+        labels: sorting.labels.map((label) => ({
+          id: label.id,
+          name: label.name,
+          builtin: label.builtin,
+          level: paths === null ? null : levelOfLabel(paths, label),
+          resources: preview.placements.filter((p) => p.after === label.id).length,
+          missions: pickers.get(label.id) ?? [],
+          suggested_name:
+            label.builtin === null
+              ? suggestedName({
+                  name: label.name,
+                  hasRights: sorting.rights.some((r) => r.labelId === label.id),
+                  resources: preview.placements
+                    .filter((p) => p.after === label.id)
+                    .map((p) => p.name),
+                  accountName: account.displayName,
+                  resourcesWord: noun.other,
+                  taken: sorting.labels.filter((l) => l.id !== label.id).map((l) => l.name),
+                })
+              : null,
+        })),
         rules: sorting.rules.map((rule, index) => ({
           label: rule.labelId === null ? null : (nameOf.get(rule.labelId) ?? null),
           operator: rule.operator,
@@ -331,7 +343,7 @@ export class AccountSortingService {
   }
 
   /**
-   * The label `label` (its stored name: `*account` for the built-in one) opened at `level` on
+   * The label `label` (its stored name: `*root` for the built-in one) opened at `level` on
    * every macro-action of the account's catalog, labels and rules as they are, the other
    * labels' rights kept. Only a label with no right yet: one with lines of an owner's is
    * refused, nothing written. The revision is read with the sorting, in the same synchronous
@@ -427,19 +439,16 @@ export class AccountSortingService {
   /** The account's catalog as the rights editor reads it; empty when its plugin is not loaded. */
   private catalogOf(account: AccountRecord): SortingCatalogView {
     const plugin = this.deps.registry.get(account.service)?.plugin;
-    if (!plugin) return { risks: [], macro_actions: [], label_on_call: false, builtin_scope: null };
+    if (!plugin) return { risks: [], macro_actions: [], label_on_call: false, level_scope: null };
     const catalog = hasQualifiedEntries(plugin.catalog)
       ? catalogOfAccount(plugin.catalog, this.deps.store.labels.labelsOf(account.id))
       : plugin.catalog;
     const risks = enumerateCatalog(catalog);
-    const scope = builtinLabelScope(plugin);
-    const explicit = (entries: ReadonlySet<string>) =>
-      risks.filter((r) => entries.has(r.base_id)).map((r) => r.risk_id);
     return {
       risks,
       macro_actions: macroActionsOf(catalog),
       label_on_call: readsLabelsOnPath(plugin.paths),
-      builtin_scope: { account: explicit(scope.account), open: explicit(scope.open) },
+      level_scope: levelScopeOf(plugin, risks),
     };
   }
 
@@ -520,8 +529,14 @@ export class AccountSortingService {
       if (err instanceof DraftError) return { ok: false, reason: 'invalid', message: err.message };
       throw err;
     }
+    const levelIssue = draftLevelIssue(this.pathsOf(account), draft);
+    if (levelIssue !== null) return { ok: false, reason: 'invalid', message: levelIssue };
     const input: SortingInput = {
-      labels: draft.labels,
+      labels: draft.labels.map((l) => ({
+        ...(l.id === undefined ? {} : { id: l.id }),
+        name: l.name,
+        level: (this.pathsOf(account)?.grant.length ?? 0) > 1 ? (l.level ?? null) : null,
+      })),
       rules: draft.rules,
       rights: draft.rights ?? keptRights(before, draft),
       revision: draft.revision,
@@ -640,6 +655,30 @@ function fieldsOf(paths: PathsDeclaration | null): SortingFieldView[] {
 
 function labelNames(sorting: AccountSorting): Map<string, string> {
   return new Map(sorting.labels.map((l) => [l.id, l.name]));
+}
+
+/** The grant levels an owner's label may hold, when the plugin grants two; else none. */
+function grantLevelsOf(
+  paths: PathsDeclaration | null,
+): { readonly name: string; readonly word: string }[] {
+  if (paths === null || paths.grant.length < 2) return [];
+  return paths.grant.map((name) => ({
+    name,
+    word: paths.levels.find((l) => l.entity === name)?.word.one ?? name,
+  }));
+}
+
+/** A draft label's level outside the plugin's grant levels, said; `null`: every one fits. */
+function draftLevelIssue(paths: PathsDeclaration | null, draft: SortingDraft): string | null {
+  const grant = paths?.grant ?? [];
+  for (const label of draft.labels) {
+    const level = label.level ?? null;
+    if (level === null) continue;
+    if (grant.length < 2 || !grant.includes(level)) {
+      return `${label.name}: "${level}" is not a level a label holds on this account`;
+    }
+  }
+  return null;
 }
 
 function namedRights(sorting: AccountSorting): SortingDraftRight[] {

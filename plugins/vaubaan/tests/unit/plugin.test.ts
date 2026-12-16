@@ -10,7 +10,7 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { serializeSlice } from '@vaubaan/plugin-sdk';
+import { levelsOfSlice, serializeSlice } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
   assertSlicesOnDataModel,
@@ -176,15 +176,17 @@ describe('classifyVaubaan', () => {
     ]);
   });
 
-  test('the account import touches the `connect` leaf of the service’s account, matched by `account-connect` alone', () => {
+  test('the account import touches the `connect` leaf of the service it connects, at root, matched by `account-connect` alone', () => {
     expect(ACCOUNT_CONNECT_RISK).toBe(RISK.accountConnect);
     expect(ACCOUNT_IMPORT_CALL).toBe(`${SERVICE_ID}.account-import`);
     expect(ACCOUNT_IMPORT_CALL).not.toContain('__');
     const out = classifyAccountImport('depot');
     if ('denied' in out) throw new Error(out.denied);
-    expect(out.slices.map(serializeSlice)).toEqual([`${SERVICE_ID}.account[depot].connect.W`]);
-    const accounts = vaubaanPlugin.dataModel.planes.find((plane) => plane.slug === 'accounts');
-    expect(accounts?.entities.find((e) => e.name === 'connect')?.parent).toBe('account');
+    expect(out.slices.map(serializeSlice)).toEqual([`${SERVICE_ID}.service[depot].connect.W`]);
+    const services = vaubaanPlugin.dataModel.planes.find((plane) => plane.slug === 'services');
+    expect(services?.entities.find((e) => e.name === 'connect')?.parent).toBe('service');
+    // Off the grant level's name: the import sits at root (SDK 5.0 level proof).
+    expect(levelsOfSlice(vaubaanPlugin.paths, out.slices[0]!, [])).toEqual(['root']);
     expect(classifyAccountImport('')).toEqual({ denied: MALFORMED_SERVICE });
     expect(classifyAccountImport(42)).toEqual({ denied: MALFORMED_SERVICE });
   });

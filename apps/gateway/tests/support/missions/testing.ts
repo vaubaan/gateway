@@ -94,18 +94,21 @@ export const ACME_CATALOG: RiskCatalog = {
       reason: 'Catch-all for writes the catalog does not name.',
       matches: 'acme.**.W',
       fallback: true,
+      levels: ['project'],
       vector: { ...READ_VECTOR, reversibility: 'costly', blast: 'env' },
     },
   ],
   macro_actions: [
     {
       id: 'read',
+      level: 'project',
       label: 'Read',
       description: 'Read records.',
       entries: [{ risk_id: 'acme.read', quota: 100, rate_limit: { max: 60, window_seconds: 60 } }],
     },
     {
       id: 'change',
+      level: 'project',
       label: 'Change',
       description: 'Write and bulk-delete records.',
       entries: [
@@ -115,6 +118,7 @@ export const ACME_CATALOG: RiskCatalog = {
     },
     {
       id: 'administer',
+      level: 'root',
       label: 'Administer',
       description: 'Administer the account.',
       entries: [{ risk_id: 'acme.admin', quota: 5, rate_limit: { max: 1, window_seconds: 60 } }],
@@ -215,9 +219,9 @@ export const ACME_LABELS: readonly IssuanceLabel[] = [
   }),
   acmeLabel({
     id: 'label-account',
-    name: '*account',
-    word: 'account',
-    builtin: 'account',
+    name: '*root',
+    word: 'root',
+    builtin: 'root',
     resources: [],
     rights: [acmeRight('acme.admin', { gate: 'approval', quota: 1 })],
   }),

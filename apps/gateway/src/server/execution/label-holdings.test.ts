@@ -1,7 +1,7 @@
 /**
  * A mission's holdings read from the account's labels: the rules place each resource, the
- * picked labels become holdings with their rights as lines, "account" takes what names no
- * resource, "open" waits for batch 7.
+ * picked labels become holdings with their rights as lines, root takes what names no
+ * resource.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -36,10 +36,9 @@ function resource(
 
 const SORTING: AccountSorting = {
   labels: [
-    { id: 'L-account', accountId: 'gh', name: '*account', builtin: 'account' },
-    { id: 'L-open', accountId: 'gh', name: '*open', builtin: 'open' },
-    { id: 'L-prod', accountId: 'gh', name: 'prod', builtin: null },
-    { id: 'L-dev', accountId: 'gh', name: 'dev', builtin: null },
+    { id: 'L-account', accountId: 'gh', name: '*root', builtin: 'root', level: null },
+    { id: 'L-prod', accountId: 'gh', name: 'prod', builtin: null, level: null },
+    { id: 'L-dev', accountId: 'gh', name: 'dev', builtin: null, level: null },
   ],
   rules: [
     {
@@ -141,17 +140,12 @@ describe('labelHoldingsOf', () => {
     ]);
   });
 
-  it('marks "account" as the holding of what names no resource, and "open" as its own', () => {
-    const held = read(['L-account', 'L-open', 'L-dev']);
-    expect(held.holdings.map((h) => h.id)).toEqual(['L-account', 'L-open', 'L-dev']);
-    expect(held.holdings[0]).toMatchObject({ account_wide: true, resource_ids: [] });
-    expect(held.holdings[1]).toMatchObject({ open: true, resource_ids: [] });
-    expect(held.holdings[1]?.account_wide).toBeUndefined();
+  it('marks root as the holding of what names no resource', () => {
+    const held = read(['L-account', 'L-dev']);
+    expect(held.holdings.map((h) => h.id)).toEqual(['L-account', 'L-dev']);
+    expect(held.holdings[0]).toMatchObject({ root: true, resource_ids: [] });
+    expect(held.holdings[1]?.root).toBeUndefined();
     expect(held.policy.map((l) => l.holding_id)).toEqual(['L-account', 'L-dev']);
-  });
-
-  it('holds "open" only when the mission holds it, like any label', () => {
-    expect(read(['L-account', 'L-dev']).holdings.map((h) => h.id)).toEqual(['L-account', 'L-dev']);
   });
 
   it('places a branch made since the last discovery by the rules', () => {

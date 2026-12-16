@@ -40,9 +40,7 @@ describe('mission screen — accounts and their labels', () => {
 
   it('adds an account with every label ticked, and the draft is issuable as it is', () => {
     const state = addAccount(named(), acme);
-    expect(state.accounts).toEqual([
-      { accountId: acme.id, labels: ['staging', 'prod', '*account'] },
-    ]);
+    expect(state.accounts).toEqual([{ accountId: acme.id, labels: ['staging', 'prod', '*root'] }]);
     const preview = previewOf(state);
     expect(preview.ok).toBe(true);
     expect(preview.resolved).toEqual([
@@ -58,7 +56,7 @@ describe('mission screen — accounts and their labels', () => {
   it('writes «outside prod» by unticking prod: the draft names only what stays ticked', () => {
     const state = tickLabel(addAccount(named(), acme), acme, 'prod', false);
     expect(draftOf(state, NOW).accounts).toEqual([
-      { account_id: acme.id, labels: ['staging', '*account'] },
+      { account_id: acme.id, labels: ['staging', '*root'] },
     ]);
     expect(previewOf(state).resolved).toEqual([
       { account_id: acme.id, label_ids: ['label-staging', 'label-account'] },
@@ -67,16 +65,15 @@ describe('mission screen — accounts and their labels', () => {
 
   it('keeps the ticked labels in the account’s order, whatever order they were ticked in', () => {
     let state = addAccount(named(), acme);
-    for (const name of ['staging', 'prod', '*account']) state = tickLabel(state, acme, name, false);
-    state = tickLabel(state, acme, '*account', true);
+    for (const name of ['staging', 'prod', '*root']) state = tickLabel(state, acme, name, false);
+    state = tickLabel(state, acme, '*root', true);
     state = tickLabel(state, acme, 'staging', true);
-    expect(state.accounts[0]?.labels).toEqual(['staging', '*account']);
+    expect(state.accounts[0]?.labels).toEqual(['staging', '*root']);
   });
 
   it('refuses an account with every label unticked, beside that account', () => {
     let state = addAccount(addAccount(named(), acme), other);
-    for (const name of ['staging', 'prod', '*account'])
-      state = tickLabel(state, other, name, false);
+    for (const name of ['staging', 'prod', '*root']) state = tickLabel(state, other, name, false);
     const preview = previewOf(state);
     expect(preview.ok).toBe(false);
     const [issue] = issuesOfAccount(preview.issues, other.id);
@@ -109,7 +106,7 @@ describe('mission screen — loading a copy, the platform mission or a proposal'
     const state = loadResolved(context, initialFormState(), [
       { account_id: acme.id, label_ids: ['label-prod', 'label-account'] },
     ]);
-    expect(state.accounts).toEqual([{ accountId: acme.id, labels: ['prod', '*account'] }]);
+    expect(state.accounts).toEqual([{ accountId: acme.id, labels: ['prod', '*root'] }]);
   });
 
   it('leaves out an account the reader may not use, and a label the account no longer has', () => {
@@ -140,8 +137,8 @@ describe('mission screen — what stands in the way, in words', () => {
       'Acme · Acme main: tick at least one label, or remove the account.',
     );
     expect(
-      issueSentence({ code: 'unknown-label', message: '', labels: ['*account'], ...at }, context),
-    ).toBe('Acme · Acme main has no label “account” any more: untick it.');
+      issueSentence({ code: 'unknown-label', message: '', labels: ['*root'], ...at }, context),
+    ).toBe('Acme · Acme main has no label “root” any more: untick it.');
     expect(
       issueSentence({ code: 'account-ambiguous', message: 'As the server said.', ...at }, context),
     ).toBe('As the server said.');

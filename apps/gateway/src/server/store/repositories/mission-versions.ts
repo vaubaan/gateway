@@ -151,7 +151,7 @@ export function createVersionPrimitives(ctx: RepoContext): VersionPrimitives {
     'SELECT account_id FROM mission_accounts WHERE mission_id = ? ORDER BY account_id',
   );
   const picksOf = db.prepare<[string], { account_id: string; label_id: string }>(
-    'SELECT account_id, label_id FROM mission_held_labels WHERE mission_id = ? ORDER BY label_id',
+    'SELECT account_id, label_id FROM mission_labels WHERE mission_id = ? ORDER BY label_id',
   );
   const latest = db.prepare<[string], { number: number; config_json: string }>(
     `SELECT number, config_json FROM mission_versions

@@ -43,7 +43,6 @@ import {
   ACCOUNT_WORDS,
   ACTIONS,
   ago,
-  builtinLabelWord,
   expiresOn,
   capitalize,
   CORRESPONDENT_WORDS,
@@ -305,22 +304,19 @@ export function AccountView({
   const running = missions.filter(
     (mission) => mission.state === 'active' && mission.part_lost === null,
   );
-  // A built-in label reads as its word ("account"), an owner's label as its name.
+  // The built-in label reads as its plugin's root word ("account", "team"), an owner's label
+  // as its name.
   const labelsByName = new Map((data.sorting?.labels ?? []).map((l) => [l.name, l] as const));
-  // A mission names a built-in label by its stored name (`*account`) or by its word (`account`),
-  // whether or not the viewer reads the account's labels.
+  const rootWord = detail.root_word;
+  // A mission names the built-in label by its stored name (`*root`) or by its word, whether or
+  // not the viewer reads the account's labels.
   const builtins = new Set([
-    'account',
-    'open',
-    builtinLabelWord('account', detail.account.service),
+    rootWord,
     ...(data.sorting?.labels ?? []).flatMap((l) => (l.builtin ? [l.name] : [])),
   ]);
   const held: HeldWords = {
     noun: detail.resource_noun,
-    wordOf: (name) => {
-      const builtin = labelsByName.get(name)?.builtin;
-      return builtin ? builtinLabelWord(builtin, detail.account.service) : name;
-    },
+    wordOf: (name) => (labelsByName.get(name)?.builtin ? rootWord : name),
     countOf: (name) =>
       builtins.has(name) || name.startsWith('*') ? null : (labelsByName.get(name)?.resources ?? 0),
   };

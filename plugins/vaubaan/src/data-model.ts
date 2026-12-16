@@ -39,12 +39,24 @@ export const vaubaanDataModel: DataModel = {
           description:
             'An account the person owns or that is shared with them: its permissions, resources and macro-actions.',
         },
+      ],
+    },
+    {
+      slug: 'services',
+      description: 'The services an account of the person can be connected to.',
+      entities: [
+        {
+          name: 'service',
+          parent: null,
+          cardinalities: ['one'],
+          description: 'A service this gateway serves, by its id.',
+        },
         {
           name: 'connect',
-          parent: 'account',
+          parent: 'service',
           cardinalities: ['one'],
           description:
-            'Verb leaf: an account of a service connected by its key, in the person’s name, from the agent’s shell (no tool reaches it).',
+            'Verb leaf: an account of the service connected by its key, in the person’s name, from the agent’s shell (no tool reaches it).',
         },
       ],
     },

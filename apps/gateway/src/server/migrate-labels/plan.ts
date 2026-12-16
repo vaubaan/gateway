@@ -19,7 +19,7 @@
  *   - a last rule puts in `unlabelled` what no rule places, when a mission reached it;
  *   - a mission picks every label in which something it reaches today lands, the label it
  *     held now and later, and every label placed before it that may catch one of its
- *     resources later; `*account` too when it has a policy line on the account;
+ *     resources later; `*root` too when it has a policy line on the account;
  *   - a label's rights are, per action, the most permissive of the missions picking it:
  *     auto when one was, and per mission the sum of its holdings' quotas and rates, the
  *     largest across missions, the shortest period and window (a one-off quota restarts
@@ -32,7 +32,7 @@
  *
  * `checkPlan` then proves it, line by line: every resource a mission reaches today, for every
  * line of the holding that reaches it, lands in a label the mission picks whose rights are at
- * least as permissive; every line, for a call naming no resource, in `*account`; every pull
+ * least as permissive; every line, for a call naming no resource, in `*root`; every pull
  * request from a head it reaches into a base kept, in the base's label too. It places each
  * resource with what the gateway can read of it (`gatewayFields`), never with the fields the
  * plan believes it gave. A right a mission had that a label now grants more freely is said.
@@ -67,7 +67,7 @@ import {
   gatewayFields,
   LEVEL_FIELD,
 } from './fields.ts';
-import { ACCOUNT_LABEL_NAME, OPEN_LABEL_NAME } from './types.ts';
+import { ACCOUNT_LABEL_NAME } from './types.ts';
 import type {
   OldResource,
   OldMission,
@@ -84,7 +84,7 @@ import type {
   ReversibilityOf,
 } from './types.ts';
 
-export { ACCOUNT_LABEL_NAME, OPEN_LABEL_NAME } from './types.ts';
+export { ACCOUNT_LABEL_NAME } from './types.ts';
 export { ONE_OFF_PERIOD_SECONDS } from './rights.ts';
 export { globsMayMeet, rulesOfPattern } from './rules-of-labels.ts';
 export { periodWords } from './words.ts';
@@ -373,15 +373,12 @@ export function planMigration(
       );
     }
     const accountId = labelIdOf(account.id, ACCOUNT_LABEL_NAME);
-    accountLabels.push(
-      { id: accountId, accountId: account.id, name: ACCOUNT_LABEL_NAME, builtin: 'account' },
-      {
-        id: labelIdOf(account.id, OPEN_LABEL_NAME),
-        accountId: account.id,
-        name: OPEN_LABEL_NAME,
-        builtin: 'open',
-      },
-    );
+    accountLabels.push({
+      id: accountId,
+      accountId: account.id,
+      name: ACCOUNT_LABEL_NAME,
+      builtin: 'account',
+    });
     // What discovery turns the resources into next: Railway's environments, Outlook's calendars.
     const mailbox = items.find((r) => r.staleSince === null);
     const mailboxRule = mailbox === undefined ? -1 : catchingRule(draft, readerOf(mailbox));
@@ -647,7 +644,7 @@ export function planMigration(
     if (accountOpen !== undefined && accountOpen.size > 0) {
       const automatic = [...accountOpen.values()].filter((r) => r.gate === 'auto').length;
       open.push(
-        `"account" is open for calls naming no resource: ${accountOpen.size} action${accountOpen.size === 1 ? '' : 's'}, ${automatic} automatic.`,
+        `"root" is open for calls naming no resource: ${accountOpen.size} action${accountOpen.size === 1 ? '' : 's'}, ${automatic} automatic.`,
       );
     }
     for (const [labelId, merged] of labelRights) {

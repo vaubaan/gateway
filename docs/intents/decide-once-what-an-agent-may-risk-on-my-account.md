@@ -232,7 +232,7 @@ anchors: apps/gateway/src/app/(app)/missions/cards/account-card.tsx, apps/gatewa
 status: implemented
 requires: account, label, macro-action, trust-level, mission
 relieves: a-mission-on-production-i-know-nothing-about
-anchors: apps/gateway/src/components/labels/rights-groups.tsx, apps/gateway/src/lib/labels/rights-groups.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/label-rights.tsx, apps/gateway/src/app/(app)/missions/cards/account-card.tsx, packages/gateway-core/src/builtin-label-scope.ts, apps/gateway/src/lib/vocabulary/labels.ts, apps/gateway/tests/unit/app/rights-groups.test.tsx, apps/gateway/src/lib/labels/rights-groups.test.ts, apps/gateway/tests/unit/server/accounts/builtin-label-scope.test.ts, apps/gateway/src/lib/vocabulary/labels.test.ts, apps/gateway/tests/e2e/labels-screens.spec.ts
+anchors: apps/gateway/src/components/labels/rights-groups.tsx, apps/gateway/src/lib/labels/rights-groups.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/label-rights.tsx, apps/gateway/src/app/(app)/missions/cards/account-card.tsx, apps/gateway/src/server/accounts/level-scope.ts, apps/gateway/tests/unit/app/rights-groups.test.tsx, apps/gateway/src/lib/labels/rights-groups.test.ts, apps/gateway/tests/e2e/labels-screens.spec.ts
 
 ## Read on the root label only what an agent does on the account itself
 

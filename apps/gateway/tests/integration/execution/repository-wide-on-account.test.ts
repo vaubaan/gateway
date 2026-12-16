@@ -60,7 +60,7 @@ describe('a repository-wide call on a mission that picks only "account"', () => 
     };
     const accountLabelId = rig.root.store.accountSorting
       .sortingOf(github.id)
-      .labels.find((l) => l.builtin === 'account')!.id;
+      .labels.find((l) => l.builtin === 'root')!.id;
     return { upstream, mission, accountLabelId, branchesLabelId: ids['branches']! };
   }
 

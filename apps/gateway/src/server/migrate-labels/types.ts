@@ -4,9 +4,11 @@
  */
 import type { SortingRule } from '../../lib/labels/sorting.ts';
 
-/** The two built-in labels, named outside the label grammar. */
-export const ACCOUNT_LABEL_NAME = '*account';
-export const OPEN_LABEL_NAME = '*open';
+/**
+ * The built-in label root, named outside the label grammar (ADR
+ * a-plugin-declares-its-resource-tree-from-root). The move writes no "open".
+ */
+export const ACCOUNT_LABEL_NAME = '*root';
 
 // ── The snapshot ─────────────────────────────────────────────────────────────────────
 
@@ -86,7 +88,8 @@ export interface NewLabel {
   readonly id: string;
   readonly accountId: string;
   readonly name: string;
-  readonly builtin: 'account' | 'open' | null;
+  /** The stored `labels.builtin`: 'account' is root's until 6.0 (migration 0067). */
+  readonly builtin: 'account' | null;
 }
 
 export interface NewRule extends SortingRule {

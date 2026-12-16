@@ -73,7 +73,7 @@ async function openRig(apps: readonly string[]): Promise<Rig> {
   });
   const accountLabelId = instance.root.store.accountSorting
     .sortingOf(account.id)
-    .labels.find((l) => l.builtin === 'account')!.id;
+    .labels.find((l) => l.builtin === 'root')!.id;
   return {
     instance,
     upstream,

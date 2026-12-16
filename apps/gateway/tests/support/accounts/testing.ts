@@ -155,6 +155,7 @@ export function fixturePlugin(options: FixturePluginOptions): ServicePlugin {
       },
     ],
     paths: {
+      root: { word: { one: 'account', other: 'accounts' } },
       levels: [{ entity: 'space', word: { one: 'space', other: 'spaces' } }],
       grant: ['space'],
       // The words the qualified risk names: labels of the service, given at discovery.
@@ -217,6 +218,7 @@ export function fixturePlugin(options: FixturePluginOptions): ServicePlugin {
           reason: 'Catch-all for writes the catalog does not name.',
           matches: `${id}.**.W`,
           fallback: true,
+          levels: ['space'],
           vector: { ...vector, reversibility: 'costly', blast: 'env' },
         },
       ],
@@ -224,6 +226,7 @@ export function fixturePlugin(options: FixturePluginOptions): ServicePlugin {
         {
           id: 'read',
           label: 'Read',
+          level: 'space',
           description: 'Read things.',
           entries: [
             {
@@ -238,6 +241,7 @@ export function fixturePlugin(options: FixturePluginOptions): ServicePlugin {
               {
                 id: 'write',
                 label: 'Write',
+                level: 'space',
                 description: 'Write things.',
                 entries: [
                   {

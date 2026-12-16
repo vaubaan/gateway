@@ -53,11 +53,11 @@ describe('composition root over the embedded SQLite store', () => {
 
     expect(existsSync(path)).toBe(true);
     expect(root.store.kind).toBe('sqlite');
-    expect(root.store.schemaVersion).toBe(66);
+    expect(root.store.schemaVersion).toBe(67);
     expect(
       root.store.db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM schema_migrations').get()
         ?.n,
-    ).toBe(66);
+    ).toBe(67);
     await expect(root.store.ping()).resolves.toBeUndefined();
     expect(root.registry.size).toBe(REPOSITORY_PLUGINS.length);
 
@@ -90,12 +90,12 @@ describe('composition root over the embedded SQLite store', () => {
 
     // Same master key (validEnv is stable per process), same file: the secret opens.
     const second = await boot(path);
-    expect(second.store.schemaVersion).toBe(66);
+    expect(second.store.schemaVersion).toBe(67);
     expect(
       second.store.db
         .prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM schema_migrations')
         .get()?.n,
-    ).toBe(66);
+    ).toBe(67);
     await expect(second.store.config.getSecret('sign_in.company.client_secret')).resolves.toBe(
       's3cret-value',
     );

@@ -32,8 +32,9 @@ const RIGHT = {
 } as const;
 
 const VIEW = {
+  account: { levels: ['branch'], root_word: 'repository' },
   labels: [
-    { id: 'L-account', name: '*account', builtin: 'account', resources: 0, missions: [] },
+    { id: 'L-account', name: '*root', builtin: 'root', resources: 0, missions: [] },
     { id: 'L-prod', name: 'prod', builtin: null, resources: 1, missions: [] },
     { id: 'L-dev', name: 'dev', builtin: null, resources: 2, missions: [] },
   ],
@@ -59,7 +60,7 @@ const VIEW = {
     },
   ],
   rights: [
-    { label: '*account', ...RIGHT, riskId: 'acme.read' },
+    { label: '*root', ...RIGHT, riskId: 'acme.read' },
     { label: 'prod', ...RIGHT, riskId: 'acme.write', gate: 'approval' },
     { label: 'dev', ...RIGHT, riskId: 'acme.write' },
   ],
@@ -111,7 +112,7 @@ describe('the sorting editor model', () => {
   it("carries each label's rights through a rename, and drops a deleted label's", () => {
     const draft = draftOf(VIEW);
     expect(draft.rights.map((r) => [r.label, r.riskId])).toEqual([
-      ['*account', 'acme.read'],
+      ['*root', 'acme.read'],
       ['L-prod', 'acme.write'],
       ['L-dev', 'acme.write'],
     ]);
@@ -123,7 +124,7 @@ describe('the sorting editor model', () => {
       rules: draft.rules.filter((r) => r.label !== 'L-dev'),
     };
     expect(bodyOf(edited, 'r1').rights.map((r) => [r.label, r.riskId, r.gate])).toEqual([
-      ['*account', 'acme.read', 'auto'],
+      ['*root', 'acme.read', 'auto'],
       ['live', 'acme.write', 'approval'],
     ]);
     expect(isChanged({ ...draft, rights: draft.rights.slice(1) }, draft)).toBe(true);
@@ -245,29 +246,30 @@ describe('the sorting editor model', () => {
 });
 
 describe('the labels table and the save bar of the account page', () => {
-  it('reads one row per label in the order of the rules that fill them, "account" last', () => {
+  it('reads one row per label in the order of the rules that fill them, root last', () => {
     const draft = draftOf(VIEW);
     const swapped = { ...draft, rules: moved(draft.rules, 1, 0) };
-    expect(labelRows(draft, false).map((r) => [r.name, r.rules])).toEqual([
+    expect(labelRows(draft).map((r) => [r.name, r.rules])).toEqual([
       ['prod', [0]],
       ['dev', [1]],
-      ['account', []],
+      ['root', []],
     ]);
-    expect(labelRows(swapped, false).map((r) => r.name)).toEqual(['dev', 'prod', 'account']);
+    expect(labelRows(swapped).map((r) => r.name)).toEqual(['dev', 'prod', 'root']);
   });
 
-  it('puts a label no rule fills after the others, the rules to no label next, and no "account" on a single resource', () => {
+  it('puts a label no rule fills after the others, the rules to no label next, root last even on a single resource', () => {
     const draft = draftOf(VIEW);
     const withNew = {
       ...draft,
       labels: [{ key: 'label:new:1', id: null, name: 'spare' }, ...draft.labels],
       rules: [...draft.rules, { ...draft.rules[0]!, key: 'rule:x', label: null }],
     };
-    expect(labelRows(withNew, true).map((r) => [r.key, r.rules])).toEqual([
+    expect(labelRows(withNew).map((r) => [r.key, r.rules])).toEqual([
       ['L-prod', [0]],
       ['L-dev', [1]],
       ['label:new:1', []],
       [null, [2]],
+      ['*root', []],
     ]);
   });
 
@@ -299,7 +301,7 @@ describe('the labels table and the save bar of the account page', () => {
     };
     expect(rightsChangedLabels(tighter, saved)).toEqual(['L-dev']);
     expect(rightsChangedLabels({ ...saved, rights: [] }, saved).sort()).toEqual(
-      ['*account', 'L-dev', 'L-prod'].sort(),
+      ['*root', 'L-dev', 'L-prod'].sort(),
     );
   });
 });

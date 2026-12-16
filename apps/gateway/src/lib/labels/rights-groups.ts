@@ -9,7 +9,7 @@
  * lists every permission of a group, those left out included; the read mode only what the label
  * grants (`granted`).
  */
-import type { RiskId } from '@vaubaan/shared';
+import { ROOT_LEVEL, type RiskId } from '@vaubaan/shared';
 
 import type { TrustLevel } from '../missions/macro-actions';
 import type { CatalogRisk } from '../missions/model';
@@ -44,18 +44,22 @@ function nameOf(risk: Pick<CatalogRisk, 'label' | 'env'>): string {
 }
 
 /**
- * The permissions a label can decide: every one, but on the built-in "account" and "open"
- * only those their calls reach (`SortingCatalogView.builtin_scope`); `null`: every one.
+ * The permissions a label can decide: those of its level (`SortingCatalogView.level_scope`).
+ * `level` is the label's (`root` for the built-in one); `null` for an owner's label whose level
+ * is not set on a plugin granting two levels: every grant level's. `null` scope: every one.
  */
 export function scopeOfLabel(
-  catalog: Pick<SortingCatalogView, 'builtin_scope'>,
-  labelKey: string,
+  catalog: Pick<SortingCatalogView, 'level_scope'>,
+  level: string | null,
 ): ReadonlySet<RiskId> | null {
-  const scope = catalog.builtin_scope;
+  const scope = catalog.level_scope;
   if (!scope) return null;
-  if (labelKey === '*account') return new Set(scope.account);
-  if (labelKey === '*open') return new Set(scope.open);
-  return null;
+  if (level !== null) return new Set(scope[level] ?? []);
+  return new Set(
+    Object.entries(scope)
+      .filter(([at]) => at !== ROOT_LEVEL)
+      .flatMap(([, ids]) => ids),
+  );
 }
 
 /** The catalog as a label can decide it: only the permissions of its scope, and their groups. */
@@ -75,8 +79,10 @@ export function groupsOfDraft(
   rights: readonly DraftRight[],
   catalog: SortingCatalogView,
   labelKey: string,
+  /** The label's level (`scopeOfLabel`). */
+  level: string | null,
 ): RightsGroup[] {
-  const scoped = catalogInScope(catalog, scopeOfLabel(catalog, labelKey));
+  const scoped = catalogInScope(catalog, scopeOfLabel(catalog, level));
   const mine = rights.filter(
     (r) => r.label === labelKey && scoped.risks.some((risk) => risk.risk_id === r.riskId),
   );

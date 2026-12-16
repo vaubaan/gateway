@@ -49,9 +49,12 @@
 # catalog_version 4 (2026-12-01) : `account-connect`, in "Connect accounts" (ADR
 # agent-connects-an-account-by-its-key, amendment 2026-12-01): an agent connects an account
 # by its key only at the level the person set.
+# catalog_version 5 (2026-12-16) : SDK 5.0, every macro-action at root (ADR
+# a-plugin-declares-its-resource-tree-from-root): the account holds no resource. The import
+# names the service it connects (`service[<service>].connect.W`), off the grant level's name.
 service: vaubaan
-catalog_version: 4
-catalog_date: 2026-12-01
+catalog_version: 5
+catalog_date: 2026-12-16
 
 risks:
   - id: vaubaan.read-setup
@@ -194,7 +197,7 @@ risks:
       key the agent holds. The service checks the key first; a refused key stores
       nothing. The account joins no mission until the person adds it, and it is
       removed in one click; nothing at the service changes.
-    matches: 'vaubaan.account[**].connect.W'
+    matches: 'vaubaan.service[**].connect.W'
     vector:
       reversibility: reversible # removed in one click; nothing changes at the service
       blast: single #             one account
@@ -208,6 +211,7 @@ risks:
     reason: 'Catch-all for writes without a dedicated entry. Every tool of this plugin has one.'
     matches: 'vaubaan.**.W'
     fallback: true
+    levels: [root]
     vector: { reversibility: costly, blast: account, data: secret, cost: free, visibility: team }
 
 # Macro-actions (ADR macro-actions-and-trust-levels-prefill-the-policy) : what a
@@ -216,6 +220,7 @@ risks:
 # ×3, ×10). The gateway adds "Anything else", holding the fallback.
 macro_actions:
   - id: read
+    level: root
     label: 'Read my setup'
     description: 'List my accounts, the catalogs and my missions; preview a mission.'
     narrative: >-
@@ -230,6 +235,7 @@ macro_actions:
         quota: 500
         rate_limit: { max: 60, window_seconds: 60 }
   - id: prepare
+    level: root
     label: 'Prepare missions'
     description: 'Issue a mission in my name; rename or change my missions.'
     narrative: >-
@@ -248,6 +254,7 @@ macro_actions:
         quota: 10
         rate_limit: { max: 5, window_seconds: 60 }
   - id: rotate
+    level: root
     label: 'Rotate a key'
     description: 'Replace the key of a mission this mission issued.'
     narrative: >-
@@ -259,6 +266,7 @@ macro_actions:
         quota: 5
         rate_limit: { max: 2, window_seconds: 60 }
   - id: plugins
+    level: root
     label: 'Install plugins'
     description: 'Upload a plugin I built; read the plugins of the instance.'
     narrative: >-
@@ -274,6 +282,7 @@ macro_actions:
         quota: 10
         rate_limit: { max: 2, window_seconds: 60 }
   - id: stop
+    level: root
     label: 'Stop missions'
     description: 'Revoke one of my missions for good.'
     narrative: >-
@@ -284,6 +293,7 @@ macro_actions:
         quota: 10
         rate_limit: { max: 5, window_seconds: 60 }
   - id: connect
+    level: root
     label: 'Connect accounts'
     description: 'Connect an account of a service by its key, in my name.'
     narrative: >-

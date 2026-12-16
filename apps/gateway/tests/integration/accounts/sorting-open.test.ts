@@ -63,7 +63,7 @@ describe('one label of an account opened at a trust level', () => {
     );
   }
   const sortingNow = () => rig.root.store.accountSorting.sortingOf(rig.account.id);
-  const accountId = () => sortingNow().labels.find((l) => l.builtin === 'account')!.id;
+  const accountId = () => sortingNow().labels.find((l) => l.builtin === 'root')!.id;
   const rightsOf = (labelId: string) => sortingNow().rights.filter((r) => r.labelId === labelId);
 
   it('opens a label with no right on every macro-action, the rest kept; audited, the label named', async () => {

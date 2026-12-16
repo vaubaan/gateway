@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The platform mission form's one line when the Vaubaan account's "account" label allows
+ * The platform mission form's one line when the Vaubaan account's root label allows
  * nothing yet (spec §4.2, "the platform management mission … every macro-action at Careful"):
  * the owner opens it at Careful from here, an owner's act written as any edit of the account's
  * rules (`POST /api/accounts/<id>/sorting/open`, audited), then the form reads it again. A label
@@ -16,7 +16,7 @@ import { SORTING_WORDS } from '@/lib/vocabulary';
 
 import styles from '../missions.styles';
 
-export function OpenAccountLabel({ accountId }: { accountId: string }) {
+export function OpenAccountLabel({ accountId, word }: { accountId: string; word: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +25,7 @@ export function OpenAccountLabel({ accountId }: { accountId: string }) {
     setBusy(true);
     setError(null);
     const answer = await postJson(`/api/accounts/${encodeURIComponent(accountId)}/sorting/open`, {
-      label: '*account',
+      label: '*root',
       level: 'careful',
     });
     setBusy(false);
@@ -35,7 +35,7 @@ export function OpenAccountLabel({ accountId }: { accountId: string }) {
 
   return (
     <p data-testid="open-account-label">
-      {SORTING_WORDS.accountClosed}{' '}
+      {SORTING_WORDS.accountClosed(word)}{' '}
       <Button size="sm" loading={busy} onClick={() => void open()}>
         {SORTING_WORDS.openAtCareful}
       </Button>

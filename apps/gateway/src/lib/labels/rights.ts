@@ -32,14 +32,13 @@ export interface SortingCatalogView {
   readonly macro_actions: readonly MacroAction[];
   readonly label_on_call: boolean;
   /**
-   * The permissions the built-in labels can decide (`builtinLabelScope`): a right of "account"
-   * or "open" on any other is never consulted, so their cards show only these. `null`: every
+   * The permissions each level of the plugin's tree decides (ADR
+   * a-plugin-declares-its-resource-tree-from-root): root's, then each grant level's, the
+   * permissions of the macro-actions the plugin declares at that level and the fallback where
+   * it is offered. A label's card shows its level's only (`scopeOfLabel`). `null`: every
    * permission (no plugin loaded); absent likewise.
    */
-  readonly builtin_scope?: {
-    readonly account: readonly RiskId[];
-    readonly open: readonly RiskId[];
-  } | null;
+  readonly level_scope?: Readonly<Record<string, readonly RiskId[]>> | null;
 }
 
 /** The period a quota is counted over when a trust level opens a line: a day. */

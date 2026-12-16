@@ -36,6 +36,7 @@ import { parseMissionDraft } from './draft-schema';
 import type { MissionDraft } from '../../lib/missions/model';
 import { revisionOf } from '../../lib/missions/mission-edit';
 import { editBlockedBy } from './edit-blocked';
+import { rootWordOf } from '../accounts/level-scope';
 import { sortingLabelWord } from './mission-lookups';
 import { storeRefusalIssue } from './store-refusals';
 import type { MissionLookups } from './mission-lookups';
@@ -114,7 +115,10 @@ export class MissionEdits {
           .map((label) => ({
             id: label.id,
             name: label.name,
-            word: sortingLabelWord(label, account?.service ?? ''),
+            word: sortingLabelWord(
+              label,
+              rootWordOf(this.deps.registry.get(account?.service ?? '')?.plugin),
+            ),
           })),
       });
     }
@@ -472,7 +476,13 @@ export class MissionEdits {
       if (!account) continue;
       accounts.set(id, { service: account.service, display_name: account.displayName });
       for (const label of this.deps.store.accountSorting.sortingOf(id).labels) {
-        labels.set(label.id, { name: label.name, word: sortingLabelWord(label, account.service) });
+        labels.set(label.id, {
+          name: label.name,
+          word: sortingLabelWord(
+            label,
+            rootWordOf(this.deps.registry.get(account.service)?.plugin),
+          ),
+        });
       }
     }
     return {

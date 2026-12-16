@@ -21,9 +21,9 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { Button, Callout, Checkbox, Input, LabelTag, Radio } from '@/components/ui';
+import { Button, Callout, Checkbox, Input, LabelTag, Radio, Select } from '@/components/ui';
 import { postJson, putJson } from '@/lib/http/post-json';
-import { builtinLabelWord, SORTING_WORDS } from '@/lib/vocabulary';
+import { SORTING_WORDS } from '@/lib/vocabulary';
 import { ruleTestText } from '@/lib/labels/rule-sentence';
 import type { SortingPreviewView, SortingView } from '@/server/accounts/sorting-service';
 
@@ -210,12 +210,21 @@ export function SortingEditor({
     }));
   };
 
-  /** How a row's label reads: the built-in ones by `builtinLabelWord` ("whole repository"). */
+  const setLabelLevel = (key: string, level: string | null) => {
+    setDone(false);
+    setDraft((d) => ({
+      ...d,
+      labels: d.labels.map((l) => (l.key === key ? { ...l, level } : l)),
+    }));
+  };
+
+  /** How a row's label reads: root by the plugin's word ("account", "team"). */
   const wordOfRow = (row: LabelRow) =>
-    row.builtin === null
-      ? row.name.trim() || '…'
-      : builtinLabelWord(row.builtin, view.account.service);
-  const rows = labelRows(draft, view.single_resource);
+    row.builtin === null ? row.name.trim() || '…' : view.account.root_word;
+  /** The level of a row's label (`scopeOfLabel`): root's, a set one; `null`: its grant's. */
+  const levelOfRow = (row: LabelRow): string | null =>
+    row.builtin === 'root' ? 'root' : (draft.labels.find((l) => l.key === row.key)?.level ?? null);
+  const rows = labelRows(draft);
   const noLabel = changed && preview ? preview.no_label : view.no_label;
   const unplaced = view.resources.filter((r) => r.label === null);
   const asked = view.may_answer_held ? unplaced.filter((r) => r.held?.state === 'asked') : [];
@@ -223,11 +232,11 @@ export function SortingEditor({
     changed ? (preview?.rules[index] ?? null) : (view.rules[index] ?? null);
   const liveOf = (key: string | null) => {
     const id = draft.labels.find((l) => l.key === key)?.id;
-    if (key === '*account') return view.labels.find((l) => l.builtin === 'account');
+    if (key === '*root') return view.labels.find((l) => l.builtin === 'root');
     return id ? view.labels.find((l) => l.id === id) : undefined;
   };
   const holdsOf = (row: LabelRow): readonly string[] => {
-    if (row.builtin === 'account') return [SORTING_WORDS.accountHolds];
+    if (row.builtin === 'root') return [SORTING_WORDS.accountHolds];
     const name = liveOf(row.key)?.name;
     return name === undefined
       ? []
@@ -247,13 +256,10 @@ export function SortingEditor({
       ),
     ]),
   ];
-  // The rights cards: each label in the table's order, "account", then "open".
-  const cards = [
-    ...rows.flatMap((row) =>
-      row.key === null ? [] : [{ key: row.key, word: wordOfRow(row), row }],
-    ),
-    { key: '*open', word: builtinLabelWord('open', view.account.service), row: null },
-  ];
+  // The rights cards: each label in the table's order, then root.
+  const cards = rows.flatMap((row) =>
+    row.key === null ? [] : [{ key: row.key, word: wordOfRow(row), row }],
+  );
 
   return (
     <div className={styles.page} data-testid="sorting-editor">
@@ -333,7 +339,7 @@ export function SortingEditor({
                       )}
                     </span>
                     <span className={styles.ruleText} data-testid="label-rules">
-                      {row.builtin === 'account' ? (
+                      {row.builtin === 'root' ? (
                         <>
                           <span className={styles.ruleText}>
                             {SORTING_WORDS.accountRule(noun.one)}
@@ -405,6 +411,22 @@ export function SortingEditor({
                             data-testid="label-name"
                             onChange={(e) => setLabelName(row.key!, e.target.value)}
                           />
+                          {row.builtin === null && view.account.levels.length > 1 ? (
+                            <Select
+                              size="sm"
+                              aria-label={SORTING_WORDS.labelLevel}
+                              value={levelOfRow(row) ?? ''}
+                              data-testid="label-level"
+                              onChange={(e) => setLabelLevel(row.key!, e.target.value || null)}
+                            >
+                              <option value="">{SORTING_WORDS.labelLevel}…</option>
+                              {view.account.levels.map((level) => (
+                                <option key={level.name} value={level.name}>
+                                  {level.word}
+                                </option>
+                              ))}
+                            </Select>
+                          ) : null}
                           {live?.suggested_name && row.name === live.name ? (
                             <Button
                               size="sm"
@@ -573,16 +595,14 @@ export function SortingEditor({
           <span className={styles.quiet}>{SORTING_WORDS.rightsLede}</span>
         </div>
         {cards.map(({ key, word, row }) => {
-          const holds = row ? holdsOf(row) : [];
+          const holds = holdsOf(row);
           const what = [
-            row === null
-              ? SORTING_WORDS.openHolds
-              : holds.length === 0
-                ? SORTING_WORDS.noResourceYet(noun.one)
-                : holds.length > NAMES_SHOWN
-                  ? SORTING_WORDS.resourcesIn(holds.length, noun.one, noun.other)
-                  : holds.join(', '),
-            row === null ? null : missionsOf(key),
+            holds.length === 0
+              ? SORTING_WORDS.noResourceYet(noun.one)
+              : holds.length > NAMES_SHOWN
+                ? SORTING_WORDS.resourcesIn(holds.length, noun.one, noun.other)
+                : holds.join(', '),
+            missionsOf(key),
           ]
             .filter(Boolean)
             .join(' · ');
@@ -590,6 +610,7 @@ export function SortingEditor({
             <LabelRights
               key={key}
               labelKey={key}
+              level={levelOfRow(row)}
               word={word}
               holds={what}
               rights={draft.rights}

@@ -5,9 +5,12 @@ tracks:
   - apps/gateway/src/server/compose/labels-at-start.ts
   - apps/gateway/migrations/0057_labels_carry_rights.sql
   - apps/gateway/migrations/0066_drop_account_rules.sql
+  - apps/gateway/migrations/0067_resource_tree_root.sql
+  - apps/gateway/src/server/resource-tree/
+  - apps/gateway/src/server/store/repositories/resource-tree.ts
   - apps/gateway/src/lib/labels/sorting.ts
   - apps/gateway/src/lib/labels/catch-all-name.ts
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-16
 ---
 
 # Labels migration — handbook
@@ -81,7 +84,11 @@ time it takes (the exec plus one transaction).
 Since the release that brings the resource tree (ADR [a-plugin-declares-its-resource-tree-from-root](../decisions/a-plugin-declares-its-resource-tree-from-root.md)), every start
 runs, in this order, after the schema migrations and the move above when it runs:
 
-1. **Schema**: the built-in label `account` is renamed `root` (`*root`), same ids, same rights and picks.
+1. **Schema** (migration 0067): the built-in label `account` is renamed `root` (`*root`), same ids,
+   same rights and picks; `labels.level` is added. Trap: its stored `builtin` stays `'account'`,
+   which the store reads as root. Changing the CHECK means rebuilding `labels`, which every label
+   table references with `ON DELETE CASCADE`, inside the migration transaction where foreign keys
+   cannot be turned off. The rebuild waits for 6.0, which drops "open" from the CHECK.
 2. **The move**, only when `store.migrate_labels` is set and no run is recorded (above).
 3. **Fold "open" into root**: per account, each right of "open" lands on root, the wider of the
    two where both exist (gate `auto` if either is, the higher quota over the shorter period, the
@@ -89,14 +96,46 @@ runs, in this order, after the schema migrations and the move above when it runs
    with rights and not root picks root, as an edit with its version; requests and refusals naming
    "open" name root; its counters are dropped (a quota restarted widens, never narrows); "open" and
    the unticks are deleted.
-4. **Carry rights to split permissions**: a permission whose plugin declares
-   `carries_rights_of: <old id>` gets, on every label at its level holding the old id and not it,
-   the same right.
+4. **Carry rights to the level of their permission**, once per service and permission (table
+   `resource_tree_carries`, so a later start never undoes what an owner changed since):
+   - a permission declaring `carries_rights_of: <old id>` gets, on every label at its level holding
+     the old id and not it, the same right;
+   - a permission at root now that an owner's label held: root gets the widest of those rights,
+     and every mission picking such a label picks root. Never on an account of one resource
+     (`singleResource`), whose calls naming nothing reach that resource's labels;
+   - GitHub's branch protection, now on the branch label: root's right is copied to every branch
+     label holding a right to write on branches.
+     An account whose plugin is not loaded at this start waits for a start that loads it.
 
 Steps 3 and 4 match nothing once done: a second start changes nothing. Each writes one audit
-entry per account and a report, in the start log and in `resource-tree-<UTC time>.txt` beside the
-store: every right copied or widened, every mission that now picks root with what root adds. Read
-it after the deploy; a widening there is the owners' to tighten on the account page.
+entry per account (`account-sorting-changed`, by the start) and a report, in the start log and in
+`resource-tree-<UTC time>.txt` beside the store: every right copied or widened, every mission that
+now picks root with what root adds. Read it after the deploy; a widening there is the owners' to
+tighten on the account page.
+
+### Dry run before the deploy
+
+Nothing in prod may break, so steps 3 and 4 are read on a copy before the release is deployed:
+
+```sh
+cp /data/store.sqlite /data/store-copy.sqlite          # or a volume snapshot
+vaubaan-entrypoint node apps/gateway/resource-tree.mjs --db /data/store-copy.sqlite
+```
+
+Run it from the **new** image (a one-off machine on a copy of the volume): it carries the plugin
+trees of this release (`release-trees.json`, `npm run resource-tree:trees`, checked by a test),
+the versions a start installs in place of the outgrown ones. It copies the given file into a
+private temporary folder and never opens it for writing; on that copy it runs the schema
+migrations, the labels move if the store never ran it, then plans steps 3 and 4. The report
+(standard output and `resource-tree-dry-run-<UTC time>.txt` beside the given file) opens with
+WIDENED MISSIONS, then lists, per account, the fold, each right COPIED or WIDENED with where it
+came from, and each mission that now picks root with what root adds. A service whose plugin is
+private or pinned is listed as waiting: its step 4 runs at the start that loads it.
+
+Why a command and not a variable in the alpha.48 style (`VAUBAAN_MIGRATE_LABELS`): the release
+stops reading "open" as soon as it serves, so a deploy that left the fold for later would narrow
+every mission holding "open" until then. The real apply therefore runs at every start, and the
+reading happens before, on a copy.
 
 ## Invariants
 

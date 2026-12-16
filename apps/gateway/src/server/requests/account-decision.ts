@@ -5,8 +5,7 @@
  * that label would be (`judgeLabelGrant`: `judgeEdit` under the creator's authority), and
  * written by the edit's own writer with a version the validator authored and an audit entry.
  * "No label" is not a label, and the instance's own resources are in none: neither can be
- * picked. Nor can the built-in "open": the creator's edit refuses it, so the yes does, with no
- * check of its own. A no changes nothing in the mission.
+ * picked. A no changes nothing in the mission.
  */
 import type { Subject } from '../authority';
 import { toIso } from '../store/clock';

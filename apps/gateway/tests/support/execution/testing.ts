@@ -118,6 +118,7 @@ export function depotPlugin(options: { readonly singleResource?: boolean } = {})
     ],
     resourceCreatingTools: [`${DEPOT}__create_space`],
     paths: {
+      root: { word: { one: 'account', other: 'accounts' } },
       levels: [{ entity: 'space', word: { one: 'space', other: 'spaces' } }],
       grant: ['space'],
       ...(options.singleResource === true ? { singleResource: true } : {}),
@@ -213,6 +214,7 @@ export function depotPlugin(options: { readonly singleResource?: boolean } = {})
           reason: 'Catch-all for writes the catalog does not name.',
           matches: `${DEPOT}.**.W`,
           fallback: true,
+          levels: ['space'],
           vector: { ...VECTOR, reversibility: 'costly', blast: 'env' },
         },
       ],
@@ -220,6 +222,7 @@ export function depotPlugin(options: { readonly singleResource?: boolean } = {})
         {
           id: 'read',
           label: 'Read',
+          level: 'space',
           description: 'Read items and the profile.',
           entries: [
             { risk_id: `${DEPOT}.read`, quota: 100, rate_limit: { max: 60, window_seconds: 60 } },
@@ -233,6 +236,7 @@ export function depotPlugin(options: { readonly singleResource?: boolean } = {})
         {
           id: 'change',
           label: 'Change',
+          level: 'space',
           description: 'Write items and purge spaces.',
           entries: [
             { risk_id: `${DEPOT}.write`, quota: 100, rate_limit: { max: 60, window_seconds: 60 } },
@@ -242,6 +246,7 @@ export function depotPlugin(options: { readonly singleResource?: boolean } = {})
         {
           id: 'look',
           label: 'Look up',
+          level: 'space',
           description: 'List the regions.',
           entries: [
             {

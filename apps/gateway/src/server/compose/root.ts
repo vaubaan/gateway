@@ -34,6 +34,7 @@ import { createPluginCallGate, type PluginCallGate } from '../plugins/call-gate'
 import { createPluginHandlers, type PluginHandlers } from '../plugins/handlers';
 import type { PluginInstallService } from '../plugins/install-service';
 import { CATALOG_INDEX_URL, KNOWN_CATALOG_VERSIONS } from '../plugins/catalog';
+import { resourceTreeAtStart } from '../resource-tree/at-start';
 import {
   createUpdatesHandlers,
   createUpdatesModule,
@@ -255,6 +256,16 @@ export async function buildRoot(deps: RootDeps = {}): Promise<GatewayRoot> {
       ),
     );
     await checkSealedKeys(store, config, logger);
+    // The resource tree's start steps 3 and 4 (handbook labels-migration, "After the move"):
+    // once the plugins that declare the tree are loaded, before the first request.
+    await resourceTreeAtStart({
+      store,
+      registry,
+      selfResources: config.selfResources,
+      audit: store.auditWriter,
+      logger,
+      storePath: config.store.path,
+    });
     const modules = await wireModules(
       {
         config,

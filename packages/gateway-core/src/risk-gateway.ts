@@ -90,8 +90,7 @@ export type CallVerdict =
  * qualify the touched risks by environment. A `ServicePlugin` satisfies it as-is;
  * tests pass a stub, without `paths` when no label is read on the path.
  */
-export type Classifier = Pick<ServicePlugin, 'classify'> &
-  Partial<Pick<ServicePlugin, 'paths' | 'noAccountDataTools'>>;
+export type Classifier = Pick<ServicePlugin, 'classify'> & Partial<Pick<ServicePlugin, 'paths'>>;
 
 /**
  * The default resolver of a call: the service label its path names, then the account's
@@ -189,10 +188,8 @@ export interface HoldingToJudge {
    * pattern matches it. Absent: none.
    */
   readonly reaches_later?: (item: { readonly ref: string; readonly ident: string }) => boolean;
-  /** The built-in label "account" of an account sorted by labels (`MissionHolding.account_wide`). */
-  readonly account_wide?: boolean;
-  /** The built-in label "open" (`MissionHolding.open`). */
-  readonly open?: boolean;
+  /** The built-in label root of an account sorted by labels (`MissionHolding.root`). */
+  readonly root?: boolean;
   /** The risks its lines accept. */
   readonly accepted_risks: readonly RiskId[];
 }
@@ -204,11 +201,9 @@ export type PathLabelOf = (slice: Slice) => string | typeof NO_SINGLE_ENV | null
 export type HoldingCandidates<S> =
   | { readonly kind: 'placed'; readonly holdings: S[] }
   | { readonly kind: 'uncovered'; readonly label: string | null }
-  /** A slice names no resource, on an account sorted by labels whose "account" label the mission does not pick. */
-  | { readonly kind: 'account-not-picked' }
-  | { readonly kind: 'single-not-held' }
-  /** A slice of a tool touching no account data names no resource, and the mission holds no "open". */
-  | { readonly kind: 'open-not-held' };
+  /** A slice names no resource, on an account sorted by labels whose root the mission does not pick. */
+  | { readonly kind: 'root-not-picked' }
+  | { readonly kind: 'single-not-held' };
 
 /**
  * The candidate holdings of a call (risk model §4.7 "What a call reaches"), matched at
@@ -226,12 +221,11 @@ export type HoldingCandidates<S> =
  *     pattern matches it (`reaches_later`);
  *   - a slice no holding covers, naming no item and no label read on the path, goes to
  *     every holding of the account (it cannot be placed); on an account sorted by labels
- *     (`sortedByLabels`) it goes to the label "account" alone (`account_wide`), and is
- *     `account-not-picked` when the mission does not pick it; a slice of a tool the plugin
- *     marks as touching no account data (`openTool`) goes to the label "open" instead, never
- *     to "account": a marked tool's slice naming a resource is covered by that resource's
- *     holding like any other; on an account of one resource (`singleRef`), a slice naming
- *     no resource goes to the holdings reaching that resource, never to "account", and is
+ *     (`sortedByLabels`) it goes to the built-in label root alone (`root`), and is
+ *     `root-not-picked` when the mission does not pick it: the level `levelsOfSlice` of the
+ *     SDK reads for a slice naming no resource of the account; on an account of one resource
+ *     (`singleRef`), a slice naming no resource goes to the holdings reaching that resource,
+ *     never to root, and is
  *     `single-not-held` when none does;
  *   - a slice whose path names a label while the mission holds labels read on the path,
  *     and that no holding covers, is not covered: the call reaches a label the mission
@@ -240,18 +234,13 @@ export type HoldingCandidates<S> =
  * Position order.
  */
 export function candidateHoldings<
-  S extends Pick<
-    HoldingToJudge,
-    'id' | 'refs' | 'path_label' | 'reaches_later' | 'account_wide' | 'open'
-  >,
+  S extends Pick<HoldingToJudge, 'id' | 'refs' | 'path_label' | 'reaches_later' | 'root'>,
 >(
   slices: readonly Slice[],
   holdings: readonly S[],
   pathLabelOf?: PathLabelOf,
   paths?: Pick<PathsDeclaration, 'levels'>,
   sortedByLabels = false,
-  /** The call's tool is one its plugin marks as touching no account data. */
-  openTool = false,
   /** The ref of the account's one resource (`MissionAccount.single_resource`). */
   singleRef?: string,
 ): HoldingCandidates<S> {
@@ -273,17 +262,17 @@ export function candidateHoldings<
     if (holdsPathLabels && pathNamesLabel) {
       return { kind: 'uncovered', label: typeof onPath === 'string' ? onPath : null };
     }
-    if (sortedByLabels && !openTool && singleRef !== undefined) {
-      // One resource on the account: naming none names it, and "account" is never asked.
+    if (sortedByLabels && singleRef !== undefined) {
+      // One resource on the account: naming none names it, and root is never asked.
       const onIt = holdings.filter((h) => h.refs.includes(singleRef));
       if (onIt.length === 0) return { kind: 'single-not-held' };
       for (const h of onIt) chosen.add(h);
       continue;
     }
     if (sortedByLabels) {
-      const builtin = holdings.filter((h) => (openTool ? h.open : h.account_wide) === true);
-      if (builtin.length === 0) return { kind: openTool ? 'open-not-held' : 'account-not-picked' };
-      for (const h of builtin) chosen.add(h);
+      const root = holdings.filter((h) => h.root === true);
+      if (root.length === 0) return { kind: 'root-not-picked' };
+      for (const h of root) chosen.add(h);
       continue;
     }
     // It names no item a holding reaches (an item outside the mission was refused by the
@@ -383,17 +372,16 @@ export function evaluateCallForHoldings(input: {
     pathLabelReader(adapter),
     adapter.paths,
     input.sortedByLabels === true,
-    adapter.noAccountDataTools?.includes(tool) === true,
     input.singleResource,
   );
-  if (placement.kind === 'account-not-picked') {
+  if (placement.kind === 'root-not-picked') {
     return {
       kind: 'deny',
       code: 'risk-not-accepted',
       missing_risks: [],
       risks_touched: [],
       executed_slices: slices,
-      hint: 'This call acts on the account as a whole (it names no single resource), which only the label "account" allows, and this mission does not hold it: ask for it.',
+      hint: 'This call acts on the account as a whole (it names no single resource), which only the root label of the account allows, and this mission does not hold it: ask for it.',
       holding_ids: [],
       accepted_risks: [],
     };
@@ -406,18 +394,6 @@ export function evaluateCallForHoldings(input: {
       risks_touched: [],
       executed_slices: slices,
       hint: "This call acts on the account's one resource, and this mission holds no label of it: ask for it.",
-      holding_ids: [],
-      accepted_risks: [],
-    };
-  }
-  if (placement.kind === 'open-not-held') {
-    return {
-      kind: 'deny',
-      code: 'risk-not-accepted',
-      missing_risks: [],
-      risks_touched: [],
-      executed_slices: slices,
-      hint: 'This tool touches no data of the account; only the label "open" allows it, and this mission holds no label of the account.',
       holding_ids: [],
       accepted_risks: [],
     };

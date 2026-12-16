@@ -33,7 +33,7 @@ function resource(ref: string, over: Partial<AccountResourceRecord> = {}): Accou
 
 function sorting(future: 'auto' | 'never' | 'approval', held: string[] = []): AccountSorting {
   return {
-    labels: [{ id: 'L-apps', accountId: 'acc', name: 'apps', builtin: null }],
+    labels: [{ id: 'L-apps', accountId: 'acc', name: 'apps', builtin: null, level: null }],
     rules: [
       {
         id: 'rule-1',

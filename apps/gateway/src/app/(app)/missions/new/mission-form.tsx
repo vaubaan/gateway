@@ -103,8 +103,10 @@ export interface InitialDraft {
   readonly sourceName: string;
   /** A copy of a mission, or the platform management mission on a Vaubaan account. */
   readonly origin: 'copy' | 'platform';
-  /** The platform account's id when its "account" label allows nothing yet: offered at Careful. */
+  /** The platform account's id when its root label allows nothing yet: offered at Careful. */
   readonly closedAccount?: string;
+  /** How the closed root label reads on that account (its plugin's root word). */
+  readonly closedWord?: string;
 }
 
 interface Created {
@@ -350,7 +352,10 @@ export function MissionForm({
             it asks you first, is what you set on the account&apos;s labels. Change anything before
             you create it. A mission it prepares never holds a Vaubaan account.
             {initial.closedAccount !== undefined && (
-              <OpenAccountLabel accountId={initial.closedAccount} />
+              <OpenAccountLabel
+                accountId={initial.closedAccount}
+                word={initial.closedWord ?? 'account'}
+              />
             )}
           </Callout>
         </div>

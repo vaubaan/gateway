@@ -100,12 +100,12 @@ describe('previewDraft — accounts', () => {
 
 describe('previewDraft — labels picked', () => {
   it('resolves the labels picked to their ids, in the account order, whatever the draft order', () => {
-    const p = preview([{ account_id: 'conn-acme', labels: ['*account', 'prod', 'staging'] }]);
+    const p = preview([{ account_id: 'conn-acme', labels: ['*root', 'prod', 'staging'] }]);
     expect(p.issues).toEqual([]);
     expect(p.resolved).toEqual([
       { account_id: 'conn-acme', label_ids: ['label-staging', 'label-prod', 'label-account'] },
     ]);
-    expect(p.accounts[0]?.labels.map((l) => l.name)).toEqual(['staging', 'prod', '*account']);
+    expect(p.accounts[0]?.labels.map((l) => l.name)).toEqual(['staging', 'prod', '*root']);
   });
 
   it('picks every label of the account when the draft names none', () => {
@@ -137,7 +137,7 @@ describe('previewDraft — labels picked', () => {
     const p = preview([{ account_id: 'conn-acme', labels: ['staging', 'nowhere'] }]);
     expect(codes(p)).toEqual(['unknown-label']);
     expect(p.issues[0]).toMatchObject({ labels: ['nowhere'], account_id: 'conn-acme' });
-    expect(p.issues[0]?.message).toContain('"staging", "prod", "*account"');
+    expect(p.issues[0]?.message).toContain('"staging", "prod", "*root"');
     // The known label is still resolved, so the form keeps it ticked.
     expect(p.resolved[0]?.label_ids).toEqual(['label-staging']);
   });
@@ -157,7 +157,7 @@ describe('previewDraft — notices (never blocking)', () => {
     const closed = { ...ACME_LABELS[0]!, rights: [] };
     const empty = { ...ACME_LABELS[1]!, resources: [] };
     const p = preview(
-      [{ account_id: 'conn-acme', labels: ['staging', 'prod', '*account'] }],
+      [{ account_id: 'conn-acme', labels: ['staging', 'prod', '*root'] }],
       [acmeAccount({ labels: [closed, empty, ACME_LABELS[2]!] })],
     );
     expect(p.ok).toBe(true);
@@ -168,8 +168,8 @@ describe('previewDraft — notices (never blocking)', () => {
     expect(p.notices[1]?.message).toBe('"prod" holds no thing now.');
   });
 
-  it('never says the built-in "account" label holds nothing: it holds the calls naming no resource', () => {
-    const p = preview([{ account_id: 'conn-acme', labels: ['*account'] }]);
+  it('never says the built-in label root holds nothing: it holds the calls naming no resource', () => {
+    const p = preview([{ account_id: 'conn-acme', labels: ['*root'] }]);
     expect(p.notices).toEqual([]);
   });
 });

@@ -44,16 +44,13 @@ describe("store: an account's labels, rules and rights", () => {
 
   afterEach(() => store.close());
 
-  it('gives a new account the built-in labels "account" and "open", with no right and no rule', () => {
+  it('gives a new account the built-in label root, with no right and no rule', () => {
     const sorting = store.accountSorting.sortingOf(accountId);
-    expect(sorting.labels.map((l) => [l.name, l.builtin])).toEqual([
-      ['*account', 'account'],
-      ['*open', 'open'],
-    ]);
+    expect(sorting.labels.map((l) => [l.name, l.builtin])).toEqual([['*root', 'root']]);
     expect(sorting.rules).toEqual([]);
     expect(sorting.rights).toEqual([]);
     store.accountSorting.ensureBuiltinLabels(accountId);
-    expect(store.accountSorting.sortingOf(accountId).labels).toHaveLength(2);
+    expect(store.accountSorting.sortingOf(accountId).labels).toHaveLength(1);
   });
 
   it('writes labels in order, rules first match wins, and each label its rights', () => {
@@ -83,7 +80,7 @@ describe("store: an account's labels, rules and rights", () => {
       expect.objectContaining({ labelId: ids.dev, quota: 50, periodSeconds: 86_400 }),
     );
     expect(sorting.rights).toContainEqual(
-      expect.objectContaining({ labelId: ids['*account'], riskId: 'github.issues.W' }),
+      expect.objectContaining({ labelId: ids['*root'], riskId: 'github.issues.W' }),
     );
   });
 
@@ -92,7 +89,7 @@ describe("store: an account's labels, rules and rights", () => {
     const second = sortAccount(store, accountId, { labels: { prod: {} } });
     expect(second.prod).toBe(first.prod);
     expect(second.dev).toBeUndefined();
-    expect(second['*account']).toBe(first['*account']);
+    expect(second['*root']).toBe(first['*root']);
   });
 
   it('renames a label given with its id in place: same id, its rules and rights follow the new name', () => {
@@ -160,7 +157,7 @@ describe("store: an account's labels, rules and rights", () => {
       store.accountSorting.replaceSorting(accountId, { labels, rules: [], rights: [] });
     expect(write([{ id: theirs.secret, name: 'secret' }])).toThrow(LabelWriteError);
     expect(write([{ id: 'no-such-label', name: 'ghost' }])).toThrow(LabelWriteError);
-    expect(write([{ id: mine['*account'], name: 'account-renamed' }])).toThrow(LabelWriteError);
+    expect(write([{ id: mine['*root'], name: 'account-renamed' }])).toThrow(LabelWriteError);
     expect(
       write([
         { id: mine.prod, name: 'a' },
@@ -231,7 +228,7 @@ describe("store: an account's labels, rules and rights", () => {
       LabelWriteError,
     );
     // Nothing of a refused write stays.
-    expect(store.accountSorting.sortingOf(accountId).labels).toHaveLength(2);
+    expect(store.accountSorting.sortingOf(accountId).labels).toHaveLength(1);
   });
 
   it('refuses a right on a risk the catalog does not know, inside the transaction: nothing written', () => {

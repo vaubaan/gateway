@@ -306,7 +306,7 @@ describe('mission versions', () => {
       ]);
       const builtin = rig.root.store.accountSorting
         .sortingOf(rig.account.id)
-        .labels.find((l) => l.builtin === 'account');
+        .labels.find((l) => l.builtin === 'root');
       expect([...((await latest()).config.accounts[0]?.label_ids ?? [])].sort()).toEqual(
         [ids.staging, builtin?.id].sort(),
       );

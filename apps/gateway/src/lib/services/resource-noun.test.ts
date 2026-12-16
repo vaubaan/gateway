@@ -11,6 +11,7 @@ const level = (entity: string, one: string, other: string) => ({
 describe('resourceNounOf', () => {
   it('is the word of the level a mission ticks', () => {
     const paths = {
+      root: { word: { one: 'account', other: 'accounts' } },
       levels: [level('repo', 'repository', 'repositories'), level('branch', 'branch', 'branches')],
       grant: ['repo'],
       userLabels: [{ level: 'repo', byHand: true }],
@@ -21,6 +22,7 @@ describe('resourceNounOf', () => {
 
   it('joins the words of several granted levels', () => {
     const paths = {
+      root: { word: { one: 'account', other: 'accounts' } },
       levels: [level('domain', 'domain', 'domains'), level('list', 'list', 'lists')],
       grant: ['domain', 'list'],
       userLabels: [{ level: 'domain', byHand: true }],

@@ -216,6 +216,8 @@ export interface AccountView {
   readonly service_label: string;
   /** What one resource of this service is called (`resourceNounOf`); the fallback when the plugin is gone. */
   readonly resource_noun: ServiceWord;
+  /** How the built-in label root reads on this service (`paths.root.word`); "account" when the plugin is gone. */
+  readonly root_word: string;
   /** The service's mark, path and colour (`serviceIconOf`); `null` when the plugin declares no icon or is gone. */
   readonly service_icon: ServiceIcon | null;
   readonly service_grant: ServiceGrantView;

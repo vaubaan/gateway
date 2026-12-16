@@ -261,20 +261,9 @@ describe('one more account: the agent asks by service, a validator adds one', ()
     });
   });
 
-  it('edge 4: "open", a label of another account, a resource and an unreached account are refused, writing nothing', async () => {
+  it('edge 4: a label of another account, a resource and an unreached account are refused, writing nothing', async () => {
     const requestId = await asked();
     const before = await picks();
-    const open = rig.root.store.accountSorting
-      .sortingOf(second.id)
-      .labels.find((l) => l.builtin === 'open');
-    // "open": the creator's own edit could not pick it, so the yes is refused as that edit is.
-    expect(
-      await rig.root.requests.service.decide(rig.ada, requestId, {
-        resolution: 'grant',
-        account_id: second.id,
-        label_id: open!.id,
-      }),
-    ).toMatchObject({ ok: false, reason: 'invalid', problem: { code: 'edit-refused' } });
     const tries = [
       { account_id: second.id, label_id: ids.prod },
       { account_id: second.id, label_id: 'beta' },

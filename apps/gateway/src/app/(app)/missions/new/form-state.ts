@@ -20,7 +20,7 @@ import { MS_PER_DAY } from '@vaubaan/shared/time';
 /** One account of the mission and the labels ticked on it, by stored name. */
 export interface AccountPick {
   readonly accountId: string;
-  /** The ticked labels' names (`*account` for the built-in one), in the account's order. */
+  /** The ticked labels' names (`*root` for the built-in one), in the account's order. */
   readonly labels: readonly string[];
 }
 

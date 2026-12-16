@@ -525,7 +525,7 @@ export function createMissionLogsRepo(ctx: RepoContext): MissionLogsRepo {
       .prepare<string[], LimitsRow>(
         `SELECT g.label_id AS holding_id, g.risk_id, g.quota, g.rate_limit,
                 g.rate_window_seconds, g.gate
-         FROM label_rights g JOIN mission_held_labels m ON m.label_id = g.label_id
+         FROM label_rights g JOIN mission_labels m ON m.label_id = g.label_id
          WHERE m.mission_id = ? AND g.risk_id IN (${placeholders(riskIds.length)})`,
       )
       .all(missionId, ...riskIds);
@@ -545,12 +545,12 @@ export function createMissionLogsRepo(ctx: RepoContext): MissionLogsRepo {
   // The labels the mission picks that grant a risk, in the order of `labelHoldingsOf`.
   const setsOfRisk = db.prepare<[string, string], { holding_id: string }>(
     `SELECT g.label_id AS holding_id FROM label_rights g
-       JOIN mission_held_labels m ON m.label_id = g.label_id
+       JOIN mission_labels m ON m.label_id = g.label_id
        JOIN labels l ON l.id = g.label_id
      WHERE m.mission_id = ? AND g.risk_id = ? ORDER BY m.account_id, l.created_at, l.id`,
   );
   const firstSetOf = db.prepare<[string], { id: string }>(
-    `SELECT m.label_id AS id FROM mission_held_labels m JOIN labels l ON l.id = m.label_id
+    `SELECT m.label_id AS id FROM mission_labels m JOIN labels l ON l.id = m.label_id
      WHERE m.mission_id = ? ORDER BY m.account_id, l.created_at, l.id LIMIT 1`,
   );
 

@@ -18,7 +18,7 @@ import {
   serviceLabelOfItem,
   type LabelDefinition,
 } from '../../../lib/labels/labels.ts';
-import { BUILTIN_LABEL_NAMES } from './account-sorting.ts';
+import { BUILTIN_LABEL_NAMES, BUILTIN_LABELS, STORED_BUILTIN } from './account-sorting.ts';
 import { createDiscoveryWrites } from './discovered-resources.ts';
 import { createLabelReads } from './labels.ts';
 import { toIso } from '../clock.ts';
@@ -502,10 +502,16 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
         }
         throw err;
       }
-      // Every account has the built-in labels "account" and "open", closed until an owner
-      // gives them rights (ADR each-label-carries-its-rights-a-mission-picks-labels).
-      for (const [builtin, name] of Object.entries(BUILTIN_LABEL_NAMES)) {
-        insertBuiltinLabel.run(ctx.newId(), id, name, builtin, now);
+      // Every account has the built-in label root, closed until an owner gives it rights
+      // (ADR a-plugin-declares-its-resource-tree-from-root).
+      for (const builtin of BUILTIN_LABELS) {
+        insertBuiltinLabel.run(
+          ctx.newId(),
+          id,
+          BUILTIN_LABEL_NAMES[builtin],
+          STORED_BUILTIN[builtin],
+          now,
+        );
       }
       return requireAccount(id);
     },

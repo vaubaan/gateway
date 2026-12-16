@@ -69,7 +69,7 @@ function json(status: number, body: unknown): Response {
 
 const OPEN_BODY = {
   error: 'invalid-input',
-  message: 'The body is `{ "label": "*account", "level": "careful" | "trusting" | "autonomous" }`.',
+  message: 'The body is `{ "label": "*root", "level": "careful" | "trusting" | "autonomous" }`.',
 };
 
 const INVALID_BODY = {

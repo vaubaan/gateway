@@ -93,7 +93,7 @@ describe('the changes a version is listed with', () => {
     expect(versionDetailLines(changesBetween(V2, v3, NAMES))).toEqual([
       'Renamed from “Ship it” to “Ship it now”',
       'Ends: never → 2027-01-01',
-      'Acme main: picks “account”',
+      'Acme main: picks “root”',
       'Acme main: no longer picks “staging”',
     ]);
     const other: MissionVersionConfig = {

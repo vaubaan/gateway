@@ -32,7 +32,7 @@ export interface HeldWords {
 
 /**
  * The labels a mission picks here, as chips with what each holds ("prod · 1 project"). The
- * built-in "account" and "open" are left out: every mission picking a label holds them.
+ * built-in root is left out: it holds no resource.
  */
 export function pickedLabels(
   labels: readonly string[],

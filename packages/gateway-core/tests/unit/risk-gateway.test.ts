@@ -84,6 +84,7 @@ const resources: Resource[] = [{ service: 'supabase', ref: 'prj_x', displayName:
 /** A declaration whose service labels `labels` are read on the path at `level`. */
 function pathsReading(level: string, labels: readonly string[]): PathsDeclaration {
   return {
+    root: { word: { one: 'organization', other: 'organizations' } },
     levels: [
       { entity: 'project', word: { one: 'project', other: 'projects' } },
       { entity: level, word: { one: level, other: `${level}s` } },

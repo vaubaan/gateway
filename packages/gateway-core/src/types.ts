@@ -122,11 +122,11 @@ export type MissionAccount = Pick<Account, 'id' | 'service' | 'display_name' | '
   readonly holds_labels?: boolean;
   /** The account's resources are sorted into labels by its rules, and the mission's
    *  holdings are the labels it picks: a slice naming no resource goes to the label
-   *  "account" alone, refused when the mission does not pick it. Absent: false. */
+   *  root alone, refused when the mission does not pick it. Absent: false. */
   readonly sorted_by_labels?: boolean;
   /** The ref of the account's one resource when its plugin declares it single and it holds
    *  exactly one, not the instance's own (`paths.singleResource`): a slice naming no
-   *  resource goes to that resource's labels, never to "account". Absent: the general rule. */
+   *  resource goes to that resource's labels, never to root. Absent: the general rule. */
   readonly single_resource?: string;
 };
 
@@ -177,17 +177,10 @@ export interface MissionHolding {
    */
   readonly places?: (item: { readonly ref: string; readonly ident: string }) => boolean;
   /**
-   * The built-in label "account": it decides a call, or the part of one, that names no
-   * resource (a creation, a list across labels, a repository-wide GitHub tool).
+   * The built-in label root, the account itself: it decides a call, or the part of one, that
+   * names no resource (a creation, a list across resources, a repository-wide GitHub tool).
    */
-  readonly account_wide?: boolean;
-  /**
-   * The built-in label "open": it decides a call of a tool its plugin marks as touching no
-   * data of the account (`noAccountDataTools`), or the part of one, that names no resource.
-   * A mission picks it like any label, ticked by default; it grants what its rights grant,
-   * nothing until an owner opens it.
-   */
-  readonly open?: boolean;
+  readonly root?: boolean;
 }
 
 /** What the pipeline needs of the mission row. `period` is the shared

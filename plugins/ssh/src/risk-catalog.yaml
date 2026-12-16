@@ -58,9 +58,11 @@
 # catalog_version 9 (2026-12-08) : a host's label is the person's own, never a
 # qualifier (labels, migration 0048) ; the write risks lose `acceptable_in_envs`
 # and carry the vector they had on prod, on every host.
+# catalog_version 10 (2026-12-16) : SDK 5.0, every macro-action and the fallback at the host
+# (ADR a-plugin-declares-its-resource-tree-from-root): nothing reaches the SSH login.
 service: ssh
-catalog_version: 9
-catalog_date: 2026-12-08
+catalog_version: 10
+catalog_date: 2026-12-16
 
 risks:
   # ─── READS ─────────────────────────────────────────────────────────────
@@ -192,6 +194,7 @@ risks:
       macro-action.
     matches: 'ssh.**.W'
     fallback: true
+    levels: [host]
     vector:
       reversibility: costly
       blast: env
@@ -204,6 +207,7 @@ risks:
 # ×3, ×10). The gateway adds "Anything else", holding the fallback.
 macro_actions:
   - id: look
+    level: host
     label: 'Look'
     description: 'Read-only commands, credential files included.'
     narrative: >-
@@ -219,6 +223,7 @@ macro_actions:
         quota: 50
         rate_limit: { max: 5, window_seconds: 60 }
   - id: fix
+    level: host
     label: 'Fix'
     description: 'Write, restart and destroy.'
     narrative: >-
@@ -239,6 +244,7 @@ macro_actions:
         quota: 10
         rate_limit: { max: 2, window_seconds: 60 }
   - id: install
+    level: host
     label: 'Install'
     description: 'Packages and sudo.'
     narrative: >-

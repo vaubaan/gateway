@@ -113,7 +113,7 @@ export const CARD_WORDS = {
   tickLabel: (word: string, account: string): string => `Label ${word} of ${account}`,
   /** An account with no label a mission may pick. */
   noLabel: 'This account has no label yet: its owners sort its resources into labels first.',
-  /** What the built-in "account" label holds. */
+  /** What the built-in root label holds. */
   accountLabelHolds: (one: string): string => `calls that name no ${one}: the account itself`,
   /** Every resource of a label hidden from new missions by its owner: counted, never named. */
   allHidden: 'all hidden from new missions',
