@@ -527,7 +527,10 @@ describe('discoverSupabaseResources', () => {
     expect(resources[3]!.metadata).toMatchObject({
       parent_project_ref: STAGING_REF,
       persistent: true,
-    });
+    }); // The default branch is no resource, and no resource carries whether a branch is the default.
+    expect(resources.some((r) => r.metadata !== undefined && 'is_default' in r.metadata)).toBe(
+      false,
+    );
   });
 
   test('caps the list and warns through the logger', async () => {

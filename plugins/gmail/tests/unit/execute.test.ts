@@ -30,7 +30,7 @@ const mailbox: Resource = {
   service: 'gmail',
   ref: MAILBOX,
   displayName: MAILBOX,
-  metadata: { account_email: MAILBOX, sensitive_labels: ['HR'] },
+  metadata: { account_email: MAILBOX },
 };
 
 // Two threads : T1 (two messages), T2 (one).
@@ -406,13 +406,14 @@ describe('label and unlabel', () => {
 });
 
 describe('the mission’s mailbox and the credential', () => {
-  test('describe_zones answers from the resource and the labels, without any account', async () => {
+  test('describe_zones answers from the resource, the labels and the settings, without any account', async () => {
     const t = seeded();
     const labels = [
       { name: 'internal', level: 'correspondent', pattern: '*@myorg.com', identifiers: [] },
       { name: 'other', level: 'mailbox', pattern: null, identifiers: [] },
     ];
-    const r = await run(t, 'gmail__describe_zones', {}, { ...ctx(), labels });
+    const settings = { sensitive_labels: 'HR' };
+    const r = await run(t, 'gmail__describe_zones', {}, { ...ctx(), labels, settings });
     expect(body(r)).toEqual({
       mailbox: MAILBOX,
       sensitive_labels: ['HR'],

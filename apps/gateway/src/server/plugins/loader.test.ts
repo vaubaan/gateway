@@ -416,8 +416,8 @@ describe('sdkInRange', () => {
     expect(sdkInRange('3.0.0', '^3.1.0')).toBe(false);
   });
 
-  it('runs on this 5.0 host 5.x builds only: 5.0 starts a new contract (the resource tree)', () => {
-    expect(SDK_VERSION).toBe('5.0.0');
+  it('runs on this 5.1 host 5.x builds only: 5.0 starts a new contract (the resource tree)', () => {
+    expect(SDK_VERSION).toBe('5.1.0');
     // Before: a 4.6 host ran every 4.x build up to 4.6, and refuses a 5.0 build.
     expect(sdkInRange('4.6.0', '^4.0.0', '4.0.0')).toBe(true);
     expect(sdkInRange('4.6.0', '^5.0.0', '4.0.0')).toBe(false);
@@ -426,6 +426,9 @@ describe('sdkInRange', () => {
       expect(sdkInRange(SDK_VERSION, range)).toBe(false);
     }
     expect(sdkInRange(SDK_VERSION, '^5.0.0')).toBe(true);
-    expect(sdkInRange(SDK_VERSION, '^5.1.0')).toBe(false);
+    expect(sdkInRange(SDK_VERSION, '^5.1.0')).toBe(true);
+    expect(sdkInRange(SDK_VERSION, '^5.2.0')).toBe(false);
+    // A 5.0 host (alpha.51) refuses a build made with 5.1: it reaches the catalog with this host.
+    expect(sdkInRange('5.0.0', '^5.1.0', '5.0.0')).toBe(false);
   });
 });

@@ -64,6 +64,7 @@ import {
 import { GMAIL_ICON, GMAIL_ICON_COLOR } from './icon.ts';
 import { gmailExamples } from './examples.ts';
 import { SERVICE_ID } from './identity.ts';
+import { gmailAccountSettings, sensitiveLabelsOfAccount } from './settings.ts';
 import { GMAIL_CLASSIFIED_TOOLS, gmailClassifiedToolDeclarations, gmailTools } from './tools.ts';
 import { gmailToolTitles } from './tool-titles.ts';
 import {
@@ -87,7 +88,7 @@ import {
 // filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
 export const gmailCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
-export const GMAIL_PLUGIN_VERSION = '4.0.0';
+export const GMAIL_PLUGIN_VERSION = '4.1.0';
 
 export function createGmailPlugin(options: GmailRuntimeOptions = {}): ServicePlugin {
   const runtime = createGmailRuntime(options);
@@ -110,6 +111,7 @@ export function createGmailPlugin(options: GmailRuntimeOptions = {}): ServicePlu
     paths: gmailPaths,
     catalog: gmailCatalog.catalog,
     credential: runtime.credential,
+    accountSettings: gmailAccountSettings,
     classify: classifyGmail,
     execute: runtime.execute,
     discoverResources: runtime.discoverResources,
@@ -124,6 +126,8 @@ export const gmailCredentialSpec = gmailPlugin.credential;
 export default gmailPlugin;
 
 export {
+  gmailAccountSettings,
+  sensitiveLabelsOfAccount,
   MAX_HTML_BYTES,
   creatableLabel,
   gmailPartId,

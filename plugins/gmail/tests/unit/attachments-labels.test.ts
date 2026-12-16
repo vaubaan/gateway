@@ -32,8 +32,10 @@ const mailbox: Resource = {
   service: 'gmail',
   ref: MAILBOX,
   displayName: MAILBOX,
-  metadata: { account_email: MAILBOX, sensitive_labels: ['RH'] },
+  metadata: { account_email: MAILBOX },
 };
+/** The account : one Gmail label marked sensitive. */
+const SENSITIVE_RH = { fields: {}, settings: { sensitive_labels: 'RH' } };
 const T1 = '18c2a9f0e1d2b3a4';
 const M1 = '18c2a9f0e1d2b3a5';
 const M2 = '18c2a9f0e1d2b3a6';
@@ -244,6 +246,7 @@ describe('attachments', () => {
       'gmail__get_attachment',
       { thread_id: T1, message_id: M1, part: '1.2' },
       [mailbox],
+      SENSITIVE_RH,
     );
     if ('denied' in outcome) throw new Error(outcome.denied);
     expect(outcome.slices.map(serializeSlice)).toEqual([
@@ -282,14 +285,11 @@ describe('label names with spaces and accents', () => {
   });
 
   test('sensitive matching folds case and spaces, and a name that is no slice identifier is `*`', () => {
-    const md = {
-      ...mailbox,
-      metadata: { ...mailbox.metadata, sensitive_labels: ['Ressources Humaines'] },
-    };
     const outcome = classifyGmail(
       'gmail__label_thread',
       { thread_id: T1, label: 'ressources humaines/Paies' },
-      [md],
+      [mailbox],
+      { fields: {}, settings: { sensitive_labels: 'Ressources Humaines' } },
     );
     if ('denied' in outcome) throw new Error(outcome.denied);
     expect(outcome.slices.map(serializeSlice)).toContain('gmail.mailbox.sensitive-label[*].W');
@@ -345,7 +345,7 @@ describe('create_label', () => {
 
   test('a sensitive name, or one nested under it, also carries the sensitive-label marker', () => {
     for (const name of ['RH', 'rh/Paies']) {
-      const outcome = classifyGmail('gmail__create_label', { name }, [mailbox]);
+      const outcome = classifyGmail('gmail__create_label', { name }, [mailbox], SENSITIVE_RH);
       if ('denied' in outcome) throw new Error(outcome.denied);
       expect(outcome.slices.map(serializeSlice)).toContain('gmail.mailbox.sensitive-label[RH].W');
     }

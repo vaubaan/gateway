@@ -122,7 +122,11 @@ describe('gmail plugin — SDK kit', () => {
       toolTitles: { gmail__unlabel_thread: 'Remove a label from a thread' },
       examples: {
         gmail__unlabel_thread: [
-          { args: { thread_id: THREAD, label: 'LEGAL' }, resources: [mailbox] },
+          {
+            args: { thread_id: THREAD, label: 'LEGAL' },
+            resources: [mailbox],
+            settings: { sensitive_labels: 'LEGAL' },
+          },
         ],
       },
     });
@@ -220,18 +224,21 @@ describe('gmail classify — mailbox selection', () => {
     });
   });
 
-  test('metadata : lists default to empty, account_email falls back to the ref, lower-cased', () => {
+  test('metadata : no sensitive label without the setting, account_email falls back to the ref, lower-cased', () => {
     expect(readMailboxMetadata(otherMailbox)).toEqual({
       sensitive_labels: [],
       account_email: 'support@myorg.com',
     });
-    const md = readMailboxMetadata({
-      service: 'gmail',
-      ref: 'mailbox-1',
-      displayName: 'x',
-      metadata: { sensitive_labels: ['LEGAL', 42], account_email: 'Me@MyOrg.com' },
-    });
-    expect(md.sensitive_labels).toEqual(['LEGAL']);
+    const md = readMailboxMetadata(
+      {
+        service: 'gmail',
+        ref: 'mailbox-1',
+        displayName: 'x',
+        metadata: { sensitive_labels: ['LEGAL'], account_email: 'Me@MyOrg.com' },
+      },
+      { settings: { sensitive_labels: ' Legal , HR/Paie,Legal,, ' } },
+    );
+    expect(md.sensitive_labels).toEqual(['Legal', 'HR/Paie']);
     expect(md.account_email).toBe('me@myorg.com');
     expect(
       readMailboxMetadata({ service: 'gmail', ref: 'mailbox-1', displayName: 'x' }),
@@ -430,7 +437,7 @@ describe('gmail macro-actions', () => {
     expect(
       gmailPlugin.catalog.macro_actions?.filter((a) => a.per_label).map((a) => a.per_label),
     ).toEqual(['Read from {label}', 'Draft to {label}', 'Send to {label}']);
-    expect(gmailPlugin.catalog.catalog_version).toBe(12);
+    expect(gmailPlugin.catalog.catalog_version).toBe(13);
   });
 
   test('search at Careful : reads only ; bulk and sensitive reads ask first', () => {

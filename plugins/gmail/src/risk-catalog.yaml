@@ -63,8 +63,12 @@
 # mailbox (ADR a-plugin-declares-its-resource-tree-from-root): nothing reaches the Google
 # account beside its one mailbox (`singleResource` routing kept until SDK 6.0). A call on a
 # stale mailbox is refused.
+
+# catalog_version 13 (2026-12-16) : the sensitive labels are Gmail labels the owner names in the
+# account's settings ("Gmail labels treated as sensitive"); the texts say "Gmail label" so
+# they are never read as the gateway's labels. Wording only, no match changed.
 service: gmail
-catalog_version: 12
+catalog_version: 13
 catalog_date: 2026-12-16
 
 risks:
@@ -131,14 +135,15 @@ risks:
       cost: free
       visibility: internal
   - id: gmail.read-sensitive-label
-    label: 'Read messages tagged with a sensitive label (financial, legal, HR, …)'
+    label: 'Read mail under a Gmail label you marked sensitive'
     reason: >-
-      Whoever the sender is, a thread carrying a label the owner declared
-      sensitive is escalated. Guard rail for structurally private
+      Whoever the sender is, a thread carrying a Gmail label the owner marked
+      sensitive (the account's setting "Gmail labels treated as sensitive",
+      sub-labels included) is escalated. Guard rail for structurally private
       correspondence (payroll, legal, HR, invoices). The labels of a thread
-      are unknown before the fetch, so on a mailbox that declares sensitive
-      labels every thread fetch needs this permission, and so does every
-      search that does not exclude each of them with `-label:<name>`.
+      are unknown before the fetch, so once the owner marks some, every
+      thread fetch needs this permission, and so does every search that does
+      not exclude each of them with `-label:<name>`.
     matches: 'gmail.mailbox.sensitive-label[**].R'
     vector:
       reversibility: reversible
@@ -246,8 +251,8 @@ risks:
     reason: >-
       Mailbox organisation on one identified thread or message. UI-level and
       reversible (re-label). `TRASH` and `SPAM` are refused by the classifier
-      (a deletion is not a label write) ; a label that is, or may be, one the
-      owner declared sensitive also needs the fallback write permission.
+      (a deletion is not a label write) ; a label that is, or may be, a Gmail
+      label the owner marked sensitive also needs the fallback write permission.
     matches: 'gmail.mailbox.thread[**].label.W'
     vector:
       reversibility: reversible
@@ -262,8 +267,8 @@ risks:
       message moves and nothing is deleted ; the owner removes a label in
       Gmail. The classifier refuses a system label id, `TRASH` / `SPAM` and
       anything under `[Gmail]/`, and the executor a name that exists or is a
-      special-use folder. A name that is, or is nested under, a label the
-      owner declared sensitive also needs the fallback write permission.
+      special-use folder. A name that is, or is nested under, a Gmail label
+      the owner marked sensitive also needs the fallback write permission.
     matches: 'gmail.mailbox.label[**].W'
     vector:
       reversibility: reversible
@@ -291,7 +296,7 @@ risks:
     label: 'Uncategorized Gmail write'
     reason: >-
       Catch-all for writes no entry above covers. Today : applying or
-      removing a label the owner declared sensitive, or a user label the
+      removing a Gmail label the owner marked sensitive, or a user label the
       classifier cannot tell apart from one (`sensitive-label[..].W`). If the
       plugin ever surfaces `delete_message` or `create_filter`, they land
       here until a dedicated permission is added — fail-loud by design. In no
@@ -320,7 +325,7 @@ macro_actions:
       Searching the mailbox, reading its structure, its drafts and the notifications of automated
       senders. The mail of people is read under "Read from", one permission per label of your
       correspondents, because a message from someone you never labelled is the main way
-      instructions get injected into the agent. Threads under a label you declared sensitive,
+      instructions get injected into the agent. Threads under a Gmail label you marked sensitive,
       and searches that may return hundreds of threads at once, also ask for their own
       permission.
     entries:
@@ -407,7 +412,7 @@ macro_actions:
     narrative: >-
       Organising the mailbox: applying and removing labels on a thread or a message, and
       creating labels. It is reversible, and moving mail to the trash or to spam is refused
-      outright, because a deletion is not a label. A label the owner declared sensitive is out
+      outright, because a deletion is not a label. A Gmail label the owner marked sensitive is out
       of this verb: touching one needs "Anything else", the catch-all write.
     entries:
       - risk_id: gmail.label-write

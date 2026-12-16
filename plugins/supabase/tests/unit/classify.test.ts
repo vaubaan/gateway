@@ -777,7 +777,7 @@ describe('classifySupabase — preview branches', () => {
     expect(slices).toEqual([`supabase.project[${BRANCH_REF}].schema[any].row[bulk].R`]);
   });
 
-  test('a project, a default branch or a branch whose parent is malformed is not a branch', () => {
+  test('a project or a branch whose parent is malformed is not a branch', () => {
     const notBranch = (resource: Resource): string[] | string =>
       classifySerialized('supabase__delete_branch', { project_ref: resource.ref }, [
         staging,
@@ -785,7 +785,6 @@ describe('classifySupabase — preview branches', () => {
       ]);
     expect(notBranch(staging)).toMatch(/is not a preview branch/);
     for (const metadata of [
-      { parent_project_ref: STAGING_REF, is_default: true },
       { parent_project_ref: 'Not/A/Ref' },
       { parent_project_ref: BRANCH_REF },
       {},

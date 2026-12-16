@@ -682,12 +682,13 @@ const BRANCH_ONLY_TOOLS: ReadonlySet<string> = new Set([
 /**
  * The parent project of a mission resource discovery described as a preview
  * branch (`metadata.parent_project_ref`, held to the ref grammar), or `null`
- * for a project, a default branch, or a ref the mission does not hold.
+ * for a project or a ref the mission does not hold. A default branch is never
+ * a resource : it is the project itself.
  */
 export function branchParentOf(ref: string, resources: readonly Resource[]): string | null {
   const resource = resources.find((r) => r.service === SERVICE_ID && r.ref === ref);
   const metadata = resource?.metadata;
-  if (metadata === undefined || metadata.is_default === true) return null;
+  if (metadata === undefined) return null;
   const parent = projectRefIdent(metadata.parent_project_ref);
   return parent !== null && parent !== ref ? parent : null;
 }

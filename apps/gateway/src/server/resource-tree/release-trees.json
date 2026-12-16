@@ -427,7 +427,7 @@
       "gmail.read-from": "Read messages from the correspondents of a label",
       "gmail.read-from-zone-automated": "Read messages from automated / notification senders",
       "gmail.read-mailbox": "Read mailbox structure (labels, threads, message headers)",
-      "gmail.read-sensitive-label": "Read messages tagged with a sensitive label (financial, legal, HR, …)",
+      "gmail.read-sensitive-label": "Read mail under a Gmail label you marked sensitive",
       "gmail.send-to": "Send a message to the correspondents of a label",
       "gmail.send-to-zone-self": "Send a message to the mailbox itself only",
       "gmail.uncategorized-write": "Uncategorized Gmail write"

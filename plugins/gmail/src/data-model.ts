@@ -168,9 +168,9 @@ export const gmailDataModel: DataModel = {
           cardinalities: ['bounded'],
           description:
             'Synthetic marker emitted by the classifier when a call may read, apply ' +
-            'or remove a label listed in the resource metadata `sensitive_labels` ' +
-            '(e.g. FINANCIAL, LEGAL, HR, PERSONAL). Overrides the from-zone ' +
-            'classification — a sensitive label gates the read regardless of who ' +
+            'or remove a Gmail label the owner marked sensitive in the account setting ' +
+            '`sensitive_labels` (e.g. Legal, HR), or one nested under it. Overrides the ' +
+            'from-zone classification — such a label gates the read regardless of who ' +
             'the sender is. The identifier is the label name, or `*` when the ' +
             'label is unknown before the fetch.',
         },

@@ -26,7 +26,7 @@
  *   3. A sender is `automated` (a built-in case, outside the labels) only
  *      when the local part of its full address *is* a well-known no-reply
  *      name and the address carries a label of the owner.
- *   4. When the mailbox declares sensitive labels, every read carries the
+ *   4. When the owner names sensitive Gmail labels (the account's setting), every read carries the
  *      `sensitive-label` marker : `get_thread` always, a search for each
  *      label its query does not provably exclude with `-label:<name>`.
  *   5. Every recipient of a draft or a send is parsed strictly ; one that
@@ -50,6 +50,7 @@ import {
   identSegment,
   labelsOfIdentifier,
   NOT_LABELLED,
+  type AccountSettingValues,
   type ClassifyAccount,
   type ClassifyOutcome,
   type IdentifierLabel,
@@ -62,21 +63,25 @@ import { collectRecipients, parseBareAddress, type EmailAddress } from './addres
 import { GMAIL_FIELDS } from './credential.ts';
 import { CORRESPONDENT_LEVEL } from './paths.ts';
 import { parseQ, type QParsed } from './q-parser.ts';
+import { sensitiveLabelsOfAccount } from './settings.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
 import { GMAIL_CLASSIFIED_TOOLS } from './tools.ts';
 
-// ─── Mailbox metadata (on the Resource) ────────────────────────────────────
+// ─── What the classifier knows of the mailbox ──────────────────────────────
 
-/** The non-secret facts the classifier reads from `Resource.metadata`. */
+/** The facts the classifier reads : the mailbox's address, and the owner's sensitive labels. */
 export interface GmailMailboxMetadata {
-  /** Labels the owner declared sensitive (`FINANCIAL`, `LEGAL`, `HR`…). */
+  /**
+   * Gmail labels the owner treats as sensitive (`Legal`, `HR`…), from the account's settings
+   * (`sensitive_labels`), never from the resource.
+   */
   readonly sensitive_labels: readonly string[];
   /** The authenticated mailbox address ; drives `self`. Defaults to the resource ref. */
   readonly account_email: string | null;
 }
 
 /** Keys of `Resource.metadata` the classifier reads. One source of truth for the UI and the tests. */
-export const GMAIL_METADATA_KEYS = ['sensitive_labels', 'account_email'] as const;
+export const GMAIL_METADATA_KEYS = ['account_email'] as const;
 
 /**
  * Well-known no-reply local parts — a sender whose local part **is** one of
@@ -96,8 +101,14 @@ const KNOWN_AUTOMATED_LOCAL_PARTS: ReadonlySet<string> = new Set([
   'support',
 ]);
 
-/** Read the configuration of a mailbox resource. A missing or ill-typed list is empty. */
-export function readMailboxMetadata(resource: Resource): GmailMailboxMetadata {
+/**
+ * What the classifier knows of a mailbox : its address from the resource, the sensitive labels
+ * from the account's settings (none when the host gives none).
+ */
+export function readMailboxMetadata(
+  resource: Resource,
+  account?: { readonly settings?: AccountSettingValues },
+): GmailMailboxMetadata {
   const raw: Readonly<Record<string, unknown>> = resource.metadata ?? {};
   const accountEmail =
     typeof raw.account_email === 'string' && raw.account_email.includes('@')
@@ -106,7 +117,7 @@ export function readMailboxMetadata(resource: Resource): GmailMailboxMetadata {
         ? resource.ref
         : null;
   return {
-    sensitive_labels: toStringArray(raw.sensitive_labels),
+    sensitive_labels: sensitiveLabelsOfAccount(account),
     account_email: accountEmail ? accountEmail.toLowerCase() : null,
   };
 }
@@ -119,10 +130,11 @@ export function readMailboxMetadata(resource: Resource): GmailMailboxMetadata {
 export function describeZones(
   mailbox: Resource,
   labels: readonly IdentifierLabel[] = [],
+  settings?: AccountSettingValues,
 ): Record<string, unknown> {
   return {
     mailbox: mailbox.ref,
-    sensitive_labels: readMailboxMetadata(mailbox).sensitive_labels,
+    sensitive_labels: sensitiveLabelsOfAccount({ settings }),
     correspondents: labels
       .filter((label) => label.level === CORRESPONDENT_LEVEL)
       .map((label) => ({
@@ -132,11 +144,6 @@ export function describeZones(
       })),
     not_labelled: NOT_LABELLED,
   };
-}
-
-function toStringArray(v: unknown): string[] {
-  if (!Array.isArray(v)) return [];
-  return v.filter((x): x is string => typeof x === 'string');
 }
 
 // ─── Correspondents ────────────────────────────────────────────────────────
@@ -377,7 +384,7 @@ export const SYSTEM_LABEL_IDS: ReadonlySet<string> = new Set([
  * The sensitive-label marker of a label write, if any. A label that names a
  * sensitive label (or one nested under it) carries that label ; a label the
  * classifier cannot resolve — anything but a system label id, when the
- * mailbox declares sensitive labels — carries `*`.
+ * owner names sensitive Gmail labels — carries `*`.
  */
 function sensitiveLabelWritten(label: string, md: GmailMailboxMetadata): Slice | null {
   if (md.sensitive_labels.length === 0) return null;
@@ -500,7 +507,7 @@ export function classifyGmail(
   if (!GMAIL_CLASSIFIED_TOOLS.includes(tool)) {
     return { denied: `unknown gmail tool '${tool}'.` };
   }
-  const md = readMailboxMetadata(mailbox);
+  const md = readMailboxMetadata(mailbox, account);
   const who: Correspondents = { md, labels: account?.labels ?? [] };
 
   switch (tool) {

@@ -593,6 +593,22 @@ export const INVARIANTS: readonly Invariant[] = [
     ],
   },
   {
+    id: 'plugin-metadata-keys-settable',
+    statement:
+      'Every key of Resource.metadata a plugin reads is one of its account settings or written by its own discovery: no key the classifier reads is left with no way to be set.',
+    source:
+      'ADR account-settings-live-outside-the-key; intent "Declare which Gmail labels are sensitive"',
+    proofs: [
+      {
+        file: `${STRUCTURAL}/plugin-metadata-settable.test.ts`,
+        tests: [
+          'every metadata key a plugin reads is an account setting or written by the plugin',
+          'finds the keys a plugin reads, through an alias and a keys list',
+        ],
+      },
+    ],
+  },
+  {
     id: 'catalog-versions-known-and-pinned',
     statement:
       'The catalog versions a release knows (catalog-versions.json) are pinned by their sha256, written from the catalog index at a gateway release and never newer than the repository’s version of an official plugin, never vaubaan nor ssh; an instance installs one at a start for the accounts that need it, refuses an archive whose sha256 differs, and stops naming the plugin when it cannot.',

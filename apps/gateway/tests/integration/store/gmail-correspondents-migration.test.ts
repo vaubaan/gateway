@@ -363,14 +363,17 @@ describe('migration 0051: Gmail correspondents labelled, permissions per label',
     });
   });
 
-  it('takes the zoning lists out of the mailbox, and keeps the sensitive labels', () => {
+  it('takes the zoning lists out of the mailbox; the sensitive labels end in the account setting (0068)', () => {
     withDb((db) => {
       const [box] = rows<{ metadata_json: string; owner_metadata_json: string }>(
         db,
         "SELECT metadata_json, owner_metadata_json FROM account_resources WHERE id = 'gm-box'",
       );
-      expect(JSON.parse(box?.metadata_json ?? '{}')).toEqual({ sensitive_labels: ['HR'] });
+      expect(JSON.parse(box?.metadata_json ?? '{}')).toEqual({});
       expect(JSON.parse(box?.owner_metadata_json ?? '{}')).toEqual({});
+      expect(rows(db, "SELECT settings_json FROM accounts WHERE id = 'gm'")).toEqual([
+        { settings_json: JSON.stringify({ sensitive_labels: 'HR' }) },
+      ]);
     });
   });
 

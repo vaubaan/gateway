@@ -15,7 +15,12 @@
  *   - the synthetic tool `gmail__describe_zones`.
  */
 import { describe, expect, test } from 'vitest';
-import { serializeSlice, type IdentifierLabel, type Resource } from '@vaubaan/plugin-sdk';
+import {
+  serializeSlice,
+  type AccountSettingValues,
+  type IdentifierLabel,
+  type Resource,
+} from '@vaubaan/plugin-sdk';
 
 import { classifyGmail, senderLabels } from '../../src/classify.ts';
 import { parseBareAddress } from '../../src/address.ts';
@@ -25,11 +30,13 @@ const mailbox: Resource = {
   ref: 'me@myorg.com',
   displayName: 'me@myorg.com',
   env: null,
-  metadata: {
-    sensitive_labels: ['LEGAL', 'HR'],
-    account_email: 'me@myorg.com',
-  },
+  metadata: { account_email: 'me@myorg.com' },
 };
+
+/** The account's settings : two Gmail labels marked sensitive. */
+const SENSITIVE: AccountSettingValues = { sensitive_labels: 'LEGAL, HR' };
+/** No Gmail label marked sensitive : isolates the sender-zone rules. */
+const NONE: AccountSettingValues = {};
 
 /** The owner's labels of the correspondents : `internal` by pattern, `partners` by pattern and by hand. */
 const LABELS: readonly IdentifierLabel[] = [
@@ -42,12 +49,6 @@ const LABELS: readonly IdentifierLabel[] = [
   },
 ];
 const account = { fields: {}, labels: LABELS };
-
-/** Same mailbox, no sensitive label declared : isolates the sender-zone rules. */
-const plainMailbox: Resource = {
-  ...mailbox,
-  metadata: { ...mailbox.metadata, sensitive_labels: [] },
-};
 
 const LABEL_R = 'gmail.mailbox.label[*].R';
 const BULK_R = 'gmail.mailbox.bulk-marker.R';
@@ -62,24 +63,32 @@ const toZone = (z: string): string =>
 const sensitiveR = (l: string): string => `gmail.mailbox.sensitive-label[${l}].R`;
 const sensitiveW = (l: string): string => `gmail.mailbox.sensitive-label[${l}].W`;
 
-function classify(tool: string, args: Record<string, unknown> = {}, resource: Resource = mailbox) {
-  const result = classifyGmail(tool, args, [resource], account);
+function classify(
+  tool: string,
+  args: Record<string, unknown> = {},
+  settings: AccountSettingValues = SENSITIVE,
+) {
+  const result = classifyGmail(tool, args, [mailbox], { ...account, settings });
   if ('denied' in result) {
     throw new Error(`unexpected denial: ${result.denied}`);
   }
   return result.slices.map((s) => serializeSlice(s));
 }
 
-function denial(tool: string, args: Record<string, unknown> = {}, resource: Resource = mailbox) {
-  const result = classifyGmail(tool, args, [resource], account);
+function denial(
+  tool: string,
+  args: Record<string, unknown> = {},
+  settings: AccountSettingValues = SENSITIVE,
+) {
+  const result = classifyGmail(tool, args, [mailbox], { ...account, settings });
   if (!('denied' in result)) {
     throw new Error(`expected a denial, got ${result.slices.map(serializeSlice).join(', ')}`);
   }
   return result.denied;
 }
 
-const search = (q: unknown, resource: Resource = plainMailbox) =>
-  classify('gmail__search_threads', { q }, resource);
+const search = (q: unknown, settings: AccountSettingValues = NONE) =>
+  classify('gmail__search_threads', { q }, settings);
 
 describe('classifyGmail — describe_zones (synthetic Vaubaan tool)', () => {
   test('emits a single label-read slice (matches read-mailbox)', () => {
@@ -172,46 +181,43 @@ describe('classifyGmail — search_threads the parser cannot bound (unlabelled +
 describe('classifyGmail — sensitive labels fail closed on reads', () => {
   test('a search emits every declared sensitive label, whatever the query says', () => {
     for (const q of ['from:boss@myorg.com', 'label:Important', 'label:legal/contracts', '']) {
-      const sl = search(q, mailbox);
+      const sl = search(q, SENSITIVE);
       expect(sl, q).toContain(sensitiveR('LEGAL'));
       expect(sl, q).toContain(sensitiveR('HR'));
     }
   });
 
   test('label:LEGAL names a sensitive label → sensitive-label[LEGAL].R', () => {
-    expect(search('label:LEGAL', mailbox)).toContain(sensitiveR('LEGAL'));
+    expect(search('label:LEGAL', SENSITIVE)).toContain(sensitiveR('LEGAL'));
   });
 
   test('an explicit -label: for each sensitive label in a conjunction lifts the marker', () => {
-    const sl = search('from:boss@myorg.com -label:legal -label:HR', mailbox);
+    const sl = search('from:boss@myorg.com -label:legal -label:HR', SENSITIVE);
     expect(sl).toEqual([LABEL_R, fromZone('internal')]);
   });
 
   test('excluding one label keeps the marker of the other', () => {
-    const sl = search('from:boss@myorg.com -label:LEGAL', mailbox);
+    const sl = search('from:boss@myorg.com -label:LEGAL', SENSITIVE);
     expect(sl).not.toContain(sensitiveR('LEGAL'));
     expect(sl).toContain(sensitiveR('HR'));
   });
 
   test('an exclusion inside a union proves nothing', () => {
-    const sl = search('from:boss@myorg.com -label:LEGAL -label:HR OR is:unread', mailbox);
+    const sl = search('from:boss@myorg.com -label:LEGAL -label:HR OR is:unread', SENSITIVE);
     expect(sl).toContain(sensitiveR('LEGAL'));
     expect(sl).toContain(sensitiveR('HR'));
   });
 
   test('a positive clause on a sensitive label, or one nested under it, overrides the exclusion', () => {
     for (const q of ['label:legal/contracts', 'label:legal-contracts', 'label:LEGAL']) {
-      const sl = search(`from:boss@myorg.com ${q} -label:legal -label:hr`, mailbox);
+      const sl = search(`from:boss@myorg.com ${q} -label:legal -label:hr`, SENSITIVE);
       expect(sl, q).toContain(sensitiveR('LEGAL'));
       expect(sl, q).not.toContain(sensitiveR('HR'));
     }
   });
 
   test('a label name that is not a legal slice identifier is emitted as `*`', () => {
-    const spaced: Resource = {
-      ...mailbox,
-      metadata: { ...mailbox.metadata, sensitive_labels: ['Top Secret'] },
-    };
+    const spaced: AccountSettingValues = { sensitive_labels: 'Top Secret' };
     expect(search('from:boss@myorg.com', spaced)).toContain(sensitiveR('*'));
     expect(search('from:boss@myorg.com -label:top-secret', spaced)).toEqual([
       LABEL_R,
@@ -234,7 +240,7 @@ describe('classifyGmail — sensitive labels fail closed on reads', () => {
 
 describe('classifyGmail — get_thread (worst case : the sender is unknown before the fetch)', () => {
   test('emits the containment slice and a read from unlabelled', () => {
-    expect(classify('gmail__get_thread', { id: '1a2b3c' }, plainMailbox)).toEqual([
+    expect(classify('gmail__get_thread', { id: '1a2b3c' }, NONE)).toEqual([
       'gmail.mailbox.thread[1a2b3c].message[*].R',
       fromZone('unlabelled'),
     ]);
@@ -446,9 +452,7 @@ describe('classifyGmail — label_thread / unlabel_thread', () => {
   test.each(TOOLS)(
     '%s on a user label when no sensitive label is declared → label.W only',
     (tool) => {
-      expect(classify(tool, { thread_id: 'aa01', label: 'Label_42' }, plainMailbox)).toEqual([
-        SLICE,
-      ]);
+      expect(classify(tool, { thread_id: 'aa01', label: 'Label_42' }, NONE)).toEqual([SLICE]);
     },
   );
 });
@@ -513,7 +517,7 @@ describe('classifyGmail — automated senders (exact local part of a full addres
 describe('classifyGmail — a mailbox without labels defaults safely', () => {
   test('every sender is unlabelled when the host gives no label', () => {
     const result = classifyGmail('gmail__search_threads', { q: 'from:colleague@myorg.com' }, [
-      plainMailbox,
+      mailbox,
     ]);
     expect('slices' in result && result.slices.map(serializeSlice)).toEqual([
       LABEL_R,

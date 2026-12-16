@@ -9,6 +9,26 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Gmail: the labels treated as sensitive can be set again.** The classifier read
+  `sensitive_labels` from the mailbox, which nothing could fill since the v5 rewrite, so
+  "Read mail under a Gmail label you marked sensitive" never applied. It is now the Gmail
+  account's setting "Gmail labels treated as sensitive" (names of labels in your Gmail,
+  comma-separated; sub-labels count), read at each call. Migration 0068 moves a list a store
+  still held on the mailbox into the setting, unless the owner already saved one. The catalog
+  texts say "Gmail label" (catalog 13). A structural test now fails when a plugin reads a
+  metadata key that is neither an account setting nor written by its discovery.
+- **Supabase 7.0.1**: the classifier no longer reads `is_default` on a branch resource, which
+  discovery never writes (a default branch is the project itself, never a resource); the new
+  check found it. A delete or reset of a default branch is still refused by the live listing.
+
+### Plugin SDK
+
+- **SDK 5.1.0**: `SampleCall.settings` (and `samplesOn`'s fourth argument) gives a sample the
+  account's settings, as `labels` gives it the owner's labels. Gmail 4.1.0 declares
+  `^5.1.0`: a gateway on SDK 5.0 refuses it, so it reaches the catalog with this release.
+
 ## [2.0.0-alpha.51] - 2026-12-16
 
 ### Highlights

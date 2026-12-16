@@ -45,7 +45,8 @@ google account  · root, the account itself · also named on paths: account
 ## Start here
 
 - [`src/classify.ts`](../../../plugins/gmail/src/classify.ts) — pure, fail closed; the labels of
-  each address (`correspondentLabels`, from `ClassifyAccount.labels`), sensitive labels; [`src/q-parser.ts`](../../../plugins/gmail/src/q-parser.ts) and
+  each address (`correspondentLabels`, from `ClassifyAccount.labels`), sensitive labels (from the
+  account's setting, [`src/settings.ts`](../../../plugins/gmail/src/settings.ts)); [`src/q-parser.ts`](../../../plugins/gmail/src/q-parser.ts) and
   [`src/address.ts`](../../../plugins/gmail/src/address.ts) are its parsers.
 - [`src/execute.ts`](../../../plugins/gmail/src/execute.ts) — `planOf()` checks every argument,
   then one IMAP session per call; `send_message` opens SMTP only, `send_draft` IMAP then SMTP.
@@ -82,10 +83,14 @@ google account  · root, the account itself · also named on paths: account
   address: it reads from that address's labels. Anything else (`OR`, parentheses, quotes,
   `from:support`, a domain) also reads from `unlabelled` and costs `bulk-marker`. `get_thread` /
   `get_attachment` always read from `unlabelled` (the sender is unknown before the fetch).
-- **Sensitive labels cannot be opted into**: when the mailbox declares `sensitive_labels`, a thread
-  fetch always touches `sensitive-label[*]`, and a search only escapes it with `-label:<l>` written
-  for each declared label. Writing a label that is or may be sensitive lands on the fallback, which
-  no macro-action offers.
+- **Sensitive labels cannot be opted into**: once the owner names Gmail labels in the account's
+  setting `sensitive_labels` ("Gmail labels treated as sensitive", comma-separated, sub-labels
+  count), a thread fetch always touches `sensitive-label[*]`, and a search only escapes it with
+  `-label:<l>` written for each of them. Writing a label that is or may be sensitive lands on the
+  fallback, which no macro-action offers. These are labels of the owner's Gmail, never the
+  gateway's labels of the correspondents; the setting is read at each call (`ClassifyAccount.settings`,
+  `ctx.settings` for `describe_zones`), never copied onto the mailbox. A list still in the
+  mailbox's metadata is ignored: migration 0068 moved it into the setting.
 - A label matches by its globs (comma-separated, `*` any run, case aside) or by the addresses given
   by hand, exactly, never by substring; a no-reply local part is `automated` only on an address
   that carries a label. With no label, every correspondent is `unlabelled`. Nothing suggests a
@@ -128,8 +133,9 @@ google account  · root, the account itself · also named on paths: account
   for All Mail and Drafts. A Workspace admin can disable app passwords. No scopes, no expiry; the
   gateway cannot delete it (the app passwords page).
 - The owner writes the labels of the correspondents in the account page's "Correspondents"
-  section (`internal = *@myorg.com`, `partners = *@vendor.com` and addresses by hand), and fills
-  `sensitive_labels` in its settings. Migration 0051 made `internal` and `partners` from the old zoning lists; a
+  section (`internal = *@myorg.com`, `partners = *@vendor.com` and addresses by hand), and names
+  the Gmail labels to treat as sensitive in the Settings section ("Gmail labels treated as
+  sensitive"). Migration 0051 made `internal` and `partners` from the old zoning lists; a
   public webmail domain among the internal ones was left out and needs a look by hand.
 
 ## Debug

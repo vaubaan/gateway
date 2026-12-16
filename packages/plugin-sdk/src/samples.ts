@@ -11,6 +11,8 @@
 
 import type { IdentifierLabel, Resource } from '@vaubaan/shared';
 
+import type { AccountSettingValues } from './account-settings.ts';
+
 /** One representative call of a tool. */
 export interface SampleCall {
   readonly args: Readonly<Record<string, unknown>>;
@@ -23,16 +25,27 @@ export interface SampleCall {
    * that qualifies permissions ; absent : none. Since SDK 3.3.0.
    */
   readonly labels?: readonly IdentifierLabel[];
+  /**
+   * The account's settings the classifier receives (`ClassifyAccount.settings`) ; absent :
+   * none, the plugin's defaults. Since SDK 5.1.0.
+   */
+  readonly settings?: AccountSettingValues;
 }
 
-/** The account a sample is classified for : its labels, or none. */
-export function sampleAccount(sample: Pick<SampleCall, 'labels'>):
+/** The account a sample is classified for : its labels and settings, or none. */
+export function sampleAccount(sample: Pick<SampleCall, 'labels' | 'settings'>):
   | {
       readonly fields: Readonly<Record<string, string>>;
       readonly labels: readonly IdentifierLabel[];
+      readonly settings?: AccountSettingValues;
     }
   | undefined {
-  return sample.labels === undefined ? undefined : { fields: {}, labels: sample.labels };
+  if (sample.labels === undefined && sample.settings === undefined) return undefined;
+  return {
+    fields: {},
+    labels: sample.labels ?? [],
+    ...(sample.settings === undefined ? {} : { settings: sample.settings }),
+  };
 }
 
 /** Sample calls keyed by tool name. Every tool of the plugin needs at least one. */
@@ -42,12 +55,13 @@ export type ToolSamples = Readonly<Record<string, readonly SampleCall[]>>;
  * `samples` with `resources` set on every sample that names none : how a
  * plugin's `examples` carry the mission resources they run on, so a reader
  * without the plugin's test fixtures (the site's build) classifies them as
- * the tests do.
+ * the tests do. `labels` and `settings` likewise, on every sample that names none.
  */
 export function samplesOn(
   resources: readonly Resource[],
   samples: ToolSamples,
   labels?: readonly IdentifierLabel[],
+  settings?: AccountSettingValues,
 ): ToolSamples {
   return Object.fromEntries(
     Object.entries(samples).map(([tool, calls]) => [
@@ -56,6 +70,7 @@ export function samplesOn(
         ...call,
         ...(call.resources === undefined ? { resources } : {}),
         ...(call.labels === undefined && labels !== undefined ? { labels } : {}),
+        ...(call.settings === undefined && settings !== undefined ? { settings } : {}),
       })),
     ]),
   );

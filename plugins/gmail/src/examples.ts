@@ -3,12 +3,13 @@
  * (`ServicePlugin.examples`) : the samples the plugin's tests run through the
  * kit (catalog coverage, identifier proof) and the site classifies when it
  * builds (ADR plugin-contract-and-credential-spec, amendment 2026-11-05). One
- * mailbox with its sensitive labels, and the owner's labels of the
+ * mailbox, the Gmail labels the owner marked sensitive, and the owner's labels of the
  * correspondents (`internal` by pattern, `partners` by pattern and by hand);
  * ids in the grammar (16 lower-case hexadecimal digits at most).
  */
 import {
   samplesOn,
+  type AccountSettingValues,
   type IdentifierLabel,
   type Resource,
   type ToolSamples,
@@ -26,11 +27,11 @@ export const EXAMPLE_MAILBOX: Resource = {
   service: SERVICE_ID,
   ref: MAILBOX,
   displayName: MAILBOX,
-  metadata: {
-    sensitive_labels: ['LEGAL', 'HR'],
-    account_email: MAILBOX,
-  },
+  metadata: { account_email: MAILBOX },
 };
+
+/** The account's settings the samples run with : two Gmail labels marked sensitive. */
+export const EXAMPLE_SETTINGS: AccountSettingValues = { sensitive_labels: 'LEGAL, HR' };
 
 /** The owner's labels of the correspondents the samples run with. */
 export const EXAMPLE_LABELS: readonly IdentifierLabel[] = [
@@ -126,4 +127,5 @@ export const gmailExamples: ToolSamples = samplesOn(
     [TOOL.unlabelThread]: [{ args: { thread_id: THREAD, label: 'STARRED' } }],
   },
   EXAMPLE_LABELS,
+  EXAMPLE_SETTINGS,
 );

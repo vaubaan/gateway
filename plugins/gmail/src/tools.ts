@@ -52,7 +52,7 @@ export const gmailClassifiedToolDeclarations: readonly McpToolDeclaration[] = [
   {
     name: TOOL.describeZones,
     description:
-      "Return the owner's labels of the correspondents (each with its address pattern and the addresses given it by hand) and the sensitive labels, so the agent knows which permission a read, a draft or a send will need: each is granted per label, and `unlabelled` stands for anyone no label is given to. Synthetic Vaubaan tool ; no upstream call.",
+      "Return the owner's labels of the correspondents (each with its address pattern and the addresses given it by hand) and the Gmail labels the owner marked sensitive, so the agent knows which permission a read, a draft or a send will need: each is granted per label, and `unlabelled` stands for anyone no label is given to. Synthetic Vaubaan tool ; no upstream call.",
     inputSchema: { type: 'object', properties: {} },
   },
   {
@@ -74,7 +74,7 @@ export const gmailClassifiedToolDeclarations: readonly McpToolDeclaration[] = [
   {
     name: TOOL.getThread,
     description:
-      'Read a thread: the headers, labels, text body (capped; an HTML-only message is converted to text, links kept) and the list of attachments of its newest 50 messages. Classified as a read from an unknown sender, and of a sensitive label when the mailbox declares some (sender and labels are only known after the fetch).',
+      'Read a thread: the headers, labels, text body (capped; an HTML-only message is converted to text, links kept) and the list of attachments of its newest 50 messages. Classified as a read from an unknown sender, and under a Gmail label the owner marked sensitive when they marked some (sender and labels are only known after the fetch).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -89,7 +89,7 @@ export const gmailClassifiedToolDeclarations: readonly McpToolDeclaration[] = [
   {
     name: TOOL.getAttachment,
     description:
-      'Download one attachment of a message, base64-encoded, at most 5 MiB (a larger one is refused). The part comes from the attachments get_thread lists. Classified like get_thread: a read from an unknown sender, and of a sensitive label when the mailbox declares some.',
+      'Download one attachment of a message, base64-encoded, at most 5 MiB (a larger one is refused). The part comes from the attachments get_thread lists. Classified like get_thread: a read from an unknown sender, and under a Gmail label the owner marked sensitive when they marked some.',
     inputSchema: {
       type: 'object',
       properties: {

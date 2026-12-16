@@ -3,7 +3,7 @@ title: Change an account setting without a new key
 status: implemented
 actors: [team-lead, developer, plugin-author]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-16
 ---
 
 # Change an account setting without a new key
@@ -17,6 +17,13 @@ it never sends me back to the service for a new key, through Reconnect or to a r
 status: implemented
 requires: owner, account
 anchors: apps/gateway/src/app/(app)/accounts/[id]/account-edit-forms.tsx, apps/gateway/src/app/(app)/accounts/[id]/settings/route.ts, apps/gateway/src/server/accounts/account-settings.ts, plugins/fly/src/settings.ts, plugins/fly/tests/unit/execute.test.ts, apps/gateway/src/server/accounts/service.test.ts
+spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
+
+## Declare which Gmail labels are sensitive
+
+status: implemented
+requires: owner, account
+anchors: plugins/gmail/src/settings.ts, plugins/gmail/src/classify.ts, plugins/gmail/src/risk-catalog.yaml, plugins/gmail/tests/unit/settings.test.ts, apps/gateway/migrations/0068_gmail_sensitive_labels_setting.sql, apps/gateway/tests/integration/store/gmail-sensitive-labels-migration.test.ts, apps/gateway/tests/unit/structural/plugin-metadata-settable.test.ts
 spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
 
 ## Reconnect an account without typing again what has not changed
