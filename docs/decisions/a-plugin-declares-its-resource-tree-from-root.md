@@ -30,8 +30,9 @@ data-free tools included, and its card shows the root groups; nothing is deduced
   so it sits at one level. A risk reached at two levels is split, with `carries_rights_of`
   moving existing rights to the new id.
 - The SDK owns the routing predicate (which level a slice reaches). The gateway and every
-  plugin's level test import that one definition, and the catalog refuses a plugin whose
-  examples land a risk at another level than its group declares.
+  plugin's level test import it. `definePlugin` runs the proof on the examples: a build, the
+  catalog's publish and a host start refuse a risk off its group's level (the plugin test
+  also requires every risk reached).
 - `builtin-label-scope.ts`, the alpha.50 display override for GitHub and "open"
   (`noAccountDataTools`, `mission_open_left_out`, `mission_held_labels`) are removed; the built-in
   label's key is `root` in code and data.

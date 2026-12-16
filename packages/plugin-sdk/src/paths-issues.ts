@@ -6,7 +6,12 @@
  * ADR : docs/decisions/a-plugin-declares-levels-labels-and-rule-names-on-its-paths.md.
  */
 
-import { ENV_LABEL_PATTERN, type DataModel, type DataModelEntity } from '@vaubaan/shared';
+import {
+  ENV_LABEL_PATTERN,
+  ROOT_LEVEL,
+  type DataModel,
+  type DataModelEntity,
+} from '@vaubaan/shared';
 
 import { isList, isRecord } from './guards.ts';
 import type { ServicePlugin } from './plugin.ts';
@@ -183,6 +188,21 @@ export function pathsIssues(plugin: Pick<ServicePlugin, 'paths' | 'dataModel'>):
         if (issue) issues.push(issue);
       }
     });
+  }
+
+  // root — the account itself, in the service's word (SDK 5.0.0).
+  if (!isRecord(paths.root) || !isRecord(paths.root.word)) {
+    issues.push(
+      "paths.root: expected { word: { one, other } }, the account itself in the service's word",
+    );
+  } else {
+    for (const form of ['one', 'other'] as const) {
+      const issue = wordIssue(`paths.root.word.${form}`, paths.root.word[form]);
+      if (issue) issues.push(issue);
+    }
+  }
+  if (levels.has(ROOT_LEVEL)) {
+    issues.push(`paths.levels: '${ROOT_LEVEL}' names the top of every tree, not a level`);
   }
 
   // grant — the levels a mission ticks.

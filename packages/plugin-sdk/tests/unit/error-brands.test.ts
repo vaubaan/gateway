@@ -106,13 +106,13 @@ describe('SDK_VERSION', () => {
     };
     expect(SDK_VERSION).toBe(manifest.version);
   });
-  it('builds a 4.x plugin for 4.x hosts only: 4.0 starts a new run-time contract', () => {
-    // Labels Lot 7: a 4.0 build declares what only a 4.0 host reads, and no `suggest`.
-    expect(SDK_CONTRACT_SINCE).toBe('4.0.0');
-    expect(sdkBuildRange('4.0.0')).toBe('^4.0.0');
-    expect(sdkBuildRange('4.2.1')).toBe('^4.2.1');
-    // A later major that keeps the contract still names every major since 4.0.
-    expect(sdkBuildRange('5.1.0')).toBe('^4.0.0 || ^5.1.0');
-    expect(sdkBuildRange('6.0.0')).toBe('^4.0.0 || ^5.0.0 || ^6.0.0');
+  it('builds a 5.x plugin for 5.x hosts only: 5.0 starts a new run-time contract', () => {
+    // The resource tree: a 5.0 build declares its root and levels, and no `open` tools.
+    expect(SDK_CONTRACT_SINCE).toBe('5.0.0');
+    expect(sdkBuildRange('5.0.0')).toBe('^5.0.0');
+    expect(sdkBuildRange('5.2.1')).toBe('^5.2.1');
+    // A later major that keeps the contract still names every major since 5.0.
+    expect(sdkBuildRange('6.1.0')).toBe('^5.0.0 || ^6.1.0');
+    expect(sdkBuildRange('7.0.0')).toBe('^5.0.0 || ^6.0.0 || ^7.0.0');
   });
 });

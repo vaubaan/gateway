@@ -119,7 +119,18 @@ export interface UserLabelLevel {
   readonly qualifies?: boolean;
 }
 
+/**
+ * The top of the plugin's resource tree: the account itself (ADR
+ * a-plugin-declares-its-resource-tree-from-root). Its word names the built-in label root
+ * ("account", "whole repository", "team"). Since SDK 5.0.0.
+ */
+export interface PathRoot {
+  readonly word: ServiceWord;
+}
+
 export interface PathsDeclaration {
+  /** The root of the tree, the account itself, in the service's word. Since SDK 5.0.0. */
+  readonly root: PathRoot;
   /** The levels a person reads, from the top of the paths down, each in the service's word. */
   readonly levels: readonly PathLevel[];
   /** The levels a mission ticks (GitHub's repositories today): one or more of `levels`. */

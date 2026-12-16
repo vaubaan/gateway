@@ -150,7 +150,7 @@ contract**, even when it only adds exports.
 macro-action (`root` or one of `paths.grant`) are required, the fallback declares `levels`, a
 risk may declare `carries_rights_of`, and `noAccountDataTools` and the "open" label are gone.
 `assertLevelsMatchExamples(plugin)` proves the levels with the routing the host uses
-(`levelOfSlice`, exported by the SDK and imported by the host); every plugin's suite runs it and
+(`levelsOfSlice`, exported by the SDK and imported by the host); every plugin's suite runs it and
 the catalog's publish runs it on the archive.
 
 **The catalog builds with its own toolchain**, not with this commit: `toolchain.json` of

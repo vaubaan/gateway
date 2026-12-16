@@ -17,6 +17,7 @@ import {
   ANYTHING_ELSE_MACRO_ACTION,
   expandAtTrustLevel,
   fallbackEntriesOf,
+  fallbackLevels,
   isAcceptableInEnv,
   isEnvScopedEntry,
   qualifyRiskId,
@@ -25,12 +26,13 @@ import {
   type TrustLevelCandidate,
   type TrustLevel,
 } from '@vaubaan/policy-engine';
-import type {
-  MacroAction,
-  MissionPolicyEntry,
-  RiskCatalog,
-  RiskEntry,
-  RiskId,
+import {
+  ROOT_LEVEL,
+  type MacroAction,
+  type MissionPolicyEntry,
+  type RiskCatalog,
+  type RiskEntry,
+  type RiskId,
 } from '@vaubaan/shared';
 
 import type { ServicePlugin } from '../plugin.ts';
@@ -96,6 +98,8 @@ function macroActionsWithFallback(catalog: RiskCatalog): MacroAction[] {
       id: ANYTHING_ELSE_MACRO_ACTION,
       label: 'Anything else',
       description: 'Any write no other permission of this service names.',
+      level: fallbackLevels(fallbacks)[0] ?? ROOT_LEVEL,
+      levels: fallbackLevels(fallbacks),
       entries: fallbacks.map((risk) => ({ risk_id: risk.id, ...ANYTHING_ELSE_BASE_BUDGET })),
     },
   ];

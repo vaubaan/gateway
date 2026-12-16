@@ -39,6 +39,7 @@ const model: DataModel = {
 };
 
 const valid: PathsDeclaration = {
+  root: { word: { one: 'account', other: 'accounts' } },
   levels: [
     { entity: 'project', word: { one: 'project', other: 'projects' } },
     { entity: 'env', word: { one: 'environment', other: 'environments' } },
@@ -69,6 +70,7 @@ describe('pathsIssues', () => {
 
   test('the intent can be expressed: Gmail correspondents labelled by domain, no rule', () => {
     const mail: PathsDeclaration = {
+      root: { word: { one: 'account', other: 'accounts' } },
       levels: [
         { entity: 'mailbox', word: { one: 'mailbox', other: 'mailboxes' } },
         { entity: 'correspondent', word: { one: 'correspondent', other: 'correspondents' } },
@@ -349,6 +351,7 @@ describe('strayQualifiers — only service labels qualify a risk', () => {
 
 describe('a level whose labels qualify permissions (SDK 3.3.0)', () => {
   const mail: PathsDeclaration = {
+    root: { word: { one: 'account', other: 'accounts' } },
     levels: [
       { entity: 'mailbox', word: { one: 'mailbox', other: 'mailboxes' } },
       { entity: 'correspondent', word: { one: 'correspondent', other: 'correspondents' } },

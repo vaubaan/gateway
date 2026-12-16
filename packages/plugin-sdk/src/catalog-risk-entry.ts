@@ -46,6 +46,8 @@ const RISK_KEYS = new Set([
   'fallback',
   'deprecated',
   'replaced_by',
+  'levels',
+  'carries_rights_of',
 ]);
 /** The cap keys `caps` and `infra_limits` accept — every key of `ScopeCaps`, in declaration order. */
 const SCOPE_CAP_KEYS = [
@@ -247,12 +249,33 @@ function optionalBoolean(
   return undefined;
 }
 
-function replacedByFrom(raw: Rec, ctx: ParseContext): RiskId | undefined {
-  const value = raw.replaced_by;
+function riskIdKeyFrom(
+  raw: Rec,
+  key: 'replaced_by' | 'carries_rights_of',
+  ctx: ParseContext,
+): RiskId | undefined {
+  const value = raw[key];
   if (value === undefined) return undefined;
   if (typeof value === 'string' && isRiskId(value)) return value;
-  ctx.issues.push(`${ctx.at}.replaced_by: expected a RiskId`);
+  ctx.issues.push(`${ctx.at}.${key}: expected a RiskId`);
   return undefined;
+}
+
+/** The fallback's levels (SDK 5.0.0): absent, or a non-empty list of level names. */
+function levelsFrom(raw: Rec, ctx: ParseContext): string[] | undefined {
+  const value = raw.levels;
+  if (value === undefined) return undefined;
+  if (
+    !isList(value) ||
+    value.length === 0 ||
+    !value.every((level) => typeof level === 'string' && level !== '')
+  ) {
+    ctx.issues.push(
+      `${ctx.at}.levels: expected a non-empty list of levels ('root' or a grant level)`,
+    );
+    return undefined;
+  }
+  return [...new Set(value as string[])];
 }
 
 /** Assemble one risk from its field parsers ; `undefined` when any of them reported. */
@@ -279,7 +302,9 @@ export function riskFrom(
       : undefined;
   const fallback = optionalBoolean(raw, 'fallback', own);
   const deprecated = optionalBoolean(raw, 'deprecated', own);
-  const replacedBy = replacedByFrom(raw, own);
+  const replacedBy = riskIdKeyFrom(raw, 'replaced_by', own);
+  const carriesRightsOf = riskIdKeyFrom(raw, 'carries_rights_of', own);
+  const levels = levelsFrom(raw, own);
 
   if (!own.commit() || !id || !label || !reason || !matches || !vector) return undefined;
   return {
@@ -296,5 +321,7 @@ export function riskFrom(
     ...(fallback !== undefined ? { fallback } : {}),
     ...(deprecated !== undefined ? { deprecated } : {}),
     ...(replacedBy !== undefined ? { replaced_by: replacedBy } : {}),
+    ...(levels !== undefined ? { levels } : {}),
+    ...(carriesRightsOf !== undefined ? { carries_rights_of: carriesRightsOf } : {}),
   };
 }

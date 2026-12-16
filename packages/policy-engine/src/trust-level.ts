@@ -11,14 +11,16 @@
  * a row or a trust level.
  */
 
-import type {
-  Budget,
-  Gate,
-  MacroAction,
-  RateLimit,
-  RiskCatalog,
-  RiskId,
-  RiskVector,
+import {
+  ROOT_LEVEL,
+  type Budget,
+  type Gate,
+  type MacroAction,
+  type RateLimit,
+  type RiskCatalog,
+  type RiskEntry,
+  type RiskId,
+  type RiskVector,
 } from '@vaubaan/shared';
 import { SECONDS_PER_MINUTE } from '@vaubaan/shared/time';
 
@@ -149,9 +151,17 @@ export function macroActionsOf(catalog: RiskCatalog): MacroAction[] {
       id: ANYTHING_ELSE_MACRO_ACTION,
       label: 'Anything else',
       description: 'Any write no other permission of this service names, which nobody reviewed.',
+      level: fallbackLevels(fallbacks)[0] ?? ROOT_LEVEL,
+      levels: fallbackLevels(fallbacks),
       entries: fallbacks.map((entry) => ({ risk_id: entry.id, ...ANYTHING_ELSE_BASE_BUDGET })),
     },
   ];
+}
+
+/** The levels the fallback entries declare, each once, in order; `[root]` when none does. */
+export function fallbackLevels(fallbacks: readonly RiskEntry[]): string[] {
+  const levels = [...new Set(fallbacks.flatMap((entry) => entry.levels ?? []))];
+  return levels.length > 0 ? levels : [ROOT_LEVEL];
 }
 
 /**

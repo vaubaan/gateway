@@ -19,7 +19,7 @@ import {
   fallbackRiskPrefix,
   hasCatchAllWritePattern,
 } from '@vaubaan/policy-engine';
-import { WILDCARD_CHARS, type RiskCatalog, type RiskEntry } from '@vaubaan/shared';
+import { ROOT_LEVEL, WILDCARD_CHARS, type RiskCatalog, type RiskEntry } from '@vaubaan/shared';
 
 /** What a catalog that still carries `presets` reads (spec §15). */
 export const RETIRED_PRESETS_ISSUE =
@@ -43,6 +43,64 @@ export function semanticIssues(catalog: RiskCatalog, options: SemanticOptions = 
   issues.push(...fallbackIssues(catalog, { requireFallback }));
   issues.push(...wildcardIssues(catalog));
   issues.push(...macroActionIssues(catalog, { requireMacroActions }));
+  issues.push(...levelIssues(catalog));
+  return issues;
+}
+
+/**
+ * The levels of a catalog (SDK 5.0.0, ADR a-plugin-declares-its-resource-tree-from-root):
+ * every macro-action names one; the fallback, and only it, declares `levels`; a
+ * `carries_rights_of` names another risk of the catalog, at another level than this one's.
+ * With `treeLevels` (root and the plugin's grant levels, `definePlugin`), every level named
+ * must be one of them.
+ */
+export function levelIssues(catalog: RiskCatalog, treeLevels?: readonly string[]): string[] {
+  const issues: string[] = [];
+  const known = treeLevels === undefined ? undefined : new Set(treeLevels);
+  const levelOf = new Map<string, string>();
+  (catalog.macro_actions ?? []).forEach((action, a) => {
+    if (typeof action.level !== 'string' || action.level === '') {
+      issues.push(`macro_actions[${a}].level: required, '${ROOT_LEVEL}' or a grant level`);
+      return;
+    }
+    if (known && !known.has(action.level)) {
+      issues.push(
+        `macro_actions[${a}].level '${action.level}' is neither '${ROOT_LEVEL}' nor a grant level (${[...known].join(', ')})`,
+      );
+    }
+    for (const entry of action.entries) levelOf.set(entry.risk_id, action.level);
+  });
+  const fallbacks = new Set(fallbackEntriesOf(catalog).map((r) => r.id));
+  const ids = new Set(catalog.risks.map((r) => r.id));
+  catalog.risks.forEach((risk, i) => {
+    if (fallbacks.has(risk.id)) {
+      if (risk.levels === undefined) {
+        issues.push(
+          `risks[${i}].levels: the fallback '${risk.id}' declares the levels that offer it`,
+        );
+      }
+      for (const level of risk.levels ?? []) {
+        if (known && !known.has(level)) {
+          issues.push(
+            `risks[${i}].levels: '${level}' is neither '${ROOT_LEVEL}' nor a grant level`,
+          );
+        }
+      }
+    } else if (risk.levels !== undefined) {
+      issues.push(
+        `risks[${i}].levels: only the fallback declares levels; '${risk.id}' takes its macro-action's`,
+      );
+    }
+    const from = risk.carries_rights_of;
+    if (from === undefined) return;
+    if (from === risk.id || !ids.has(from)) {
+      issues.push(`risks[${i}].carries_rights_of '${from}' is not another risk of this catalog`);
+    } else if (levelOf.has(risk.id) && levelOf.get(risk.id) === levelOf.get(from)) {
+      issues.push(
+        `risks[${i}].carries_rights_of '${from}' sits at the same level ('${levelOf.get(from)}'): a split at one level carries nothing`,
+      );
+    }
+  });
   return issues;
 }
 

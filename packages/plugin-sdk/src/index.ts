@@ -35,6 +35,7 @@ export * from './transport/index.ts';
 export * from './paths.ts';
 export * from './rule-declaration.ts';
 export * from './item-refs.ts';
+export * from './slice-level.ts';
 export * from './mission-card.ts';
 export * from './paths-issues.ts';
 export * from './define-plugin.ts';

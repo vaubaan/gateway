@@ -1,11 +1,11 @@
 /**
  * SDK 3.6.0: the rule part of `paths` (`nameWord`, `ruleFields`, `presets`,
- * `singleResource`) and `noAccountDataTools`, as `definePlugin` checks them (ADR
+ * `singleResource`) and the retired `noAccountDataTools`, as `definePlugin` checks them (ADR
  * each-label-carries-its-rights-a-mission-picks-labels).
  */
 import { describe, expect, test } from 'vitest';
 
-import { pluginIssues } from '../../src/define-plugin.ts';
+import { pluginIssues, RETIRED_NO_ACCOUNT_DATA_TOOLS } from '../../src/define-plugin.ts';
 import type { PathsDeclaration } from '../../src/paths.ts';
 import { ruleFieldNames, type RuleField, type RulePreset } from '../../src/rule-declaration.ts';
 import { acmePaths, acmePlugin } from '../fixtures/acme/acme-plugin.ts';
@@ -117,43 +117,10 @@ describe('the rule part of paths', () => {
   });
 });
 
-describe('noAccountDataTools', () => {
-  // A tool in "open" proves by its own examples that it only reads.
-  const examples = {
-    acme__list_things: [{ args: { space: 'main' } }],
-    acme__update_thing: [{ args: { space: 'main', thing_id: 't1' } }],
-  };
-
-  test('edge 3: a marked tool that writes is refused, as is one no example shows reading', () => {
+describe('noAccountDataTools (retired in SDK 5.0)', () => {
+  test('a plugin still declaring it is refused: its tools act at root', () => {
     expect(
-      pluginIssues({ ...acmePlugin, examples, noAccountDataTools: ['acme__update_thing'] }),
-    ).toEqual([
-      `noAccountDataTools: 'acme__update_thing' writes (an example classifies to a W slice): it cannot be in "open"`,
-    ]);
-    expect(pluginIssues({ ...acmePlugin, noAccountDataTools: ['acme__list_things'] })).toEqual([
-      "noAccountDataTools: 'acme__list_things' has no example that classifies: nothing shows it only reads",
-    ]);
-    expect(
-      pluginIssues({ ...acmePlugin, examples, noAccountDataTools: ['acme__list_things'] }),
-    ).toEqual([]);
-  });
-
-  test('names MCP tools of the plugin, once each', () => {
-    expect(
-      pluginIssues({ ...acmePlugin, examples, noAccountDataTools: ['acme__list_things'] }),
-    ).toEqual([]);
-    expect(pluginIssues({ ...acmePlugin, noAccountDataTools: [] })).toEqual([
-      'noAccountDataTools: expected a non-empty list of tool names when present',
-    ]);
-    expect(
-      pluginIssues({
-        ...acmePlugin,
-        examples,
-        noAccountDataTools: ['acme__nope', 'acme__list_things', 'acme__list_things'],
-      }),
-    ).toEqual([
-      "noAccountDataTools: 'acme__nope' is not a tool of this plugin",
-      "noAccountDataTools: 'acme__list_things' is listed twice",
-    ]);
+      pluginIssues({ ...acmePlugin, noAccountDataTools: ['acme__list_things'] } as never),
+    ).toEqual([RETIRED_NO_ACCOUNT_DATA_TOOLS]);
   });
 });

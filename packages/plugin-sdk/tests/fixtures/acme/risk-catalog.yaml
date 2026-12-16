@@ -50,6 +50,7 @@ risks:
     reason: 'Catch-all. Seen in production, it means the catalog misses an entry.'
     matches: 'acme.**.W'
     fallback: true
+    levels: [space]
     vector:
       reversibility: costly
       blast: env
@@ -60,10 +61,12 @@ macro_actions:
   - id: read
     label: 'Read'
     description: 'Read things.'
+    level: space
     entries:
       - { risk_id: acme.read-things, quota: 500, rate_limit: { max: 60, window_seconds: 60 } }
   - id: write
     label: 'Write'
     description: 'Create and change things.'
+    level: space
     entries:
       - { risk_id: acme.thing-write, quota: 50, rate_limit: { max: 10, window_seconds: 60 } }

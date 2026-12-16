@@ -45,6 +45,7 @@ const MACRO_ACTION_KEYS = new Set([
   'description',
   'narrative',
   'per_label',
+  'level',
   'entries',
 ]);
 /** Spec gateway-risk-model §4.6: a narrative is at most 600 characters. */
@@ -206,14 +207,16 @@ function macroActionFrom(raw: unknown, ctx: ParseContext): MacroAction | undefin
   const description = requireString(raw, 'description', own);
   const narrative = narrativeFrom(raw, own);
   const perLabel = perLabelFrom(raw, own);
+  const level = requireString(raw, 'level', own);
   const entries = macroEntriesFrom(raw.entries, child(own, 'entries'));
-  if (!own.commit() || !id || !label || !description) return undefined;
+  if (!own.commit() || !id || !label || !description || !level) return undefined;
   return {
     id,
     label,
     description,
     ...(narrative === undefined ? {} : { narrative }),
     ...(perLabel === undefined ? {} : { per_label: perLabel }),
+    level,
     entries,
   };
 }

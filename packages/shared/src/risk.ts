@@ -188,6 +188,18 @@ export interface RiskEntry {
    *  catalog ; when the flag is absent the engine detects the fallback by
    *  its catch-all pattern (`<service>.**.W`) or its `uncategorized-` id. */
   readonly fallback?: boolean;
+  /**
+   * On the fallback only, required there: the levels of the plugin's tree whose labels offer
+   * it as "Anything else" — `root` (`ROOT_LEVEL`) and/or grant levels. Since SDK 5.0.0 (ADR
+   * a-plugin-declares-its-resource-tree-from-root).
+   */
+  readonly levels?: readonly string[];
+  /**
+   * The risk this one was split from: at start, every label at this risk's level holding a
+   * right on that risk and none on this one gets the same right here, so a split never
+   * narrows a live store. A risk of the same catalog at another level. Since SDK 5.0.0.
+   */
+  readonly carries_rights_of?: RiskId;
   /** When true, the entry is kept for backward compatibility but should not
    *  be offered in new missions. UI displays a "deprecated" badge. */
   readonly deprecated?: boolean;
@@ -283,8 +295,22 @@ export interface MacroAction {
    * only.
    */
   readonly qualifier?: string;
+  /**
+   * The level of the plugin's resource tree this group acts at: `root` (`ROOT_LEVEL`, the
+   * account itself) or one of the plugin's grant levels. A label's card offers the groups of
+   * its level only. Since SDK 5.0.0 (ADR a-plugin-declares-its-resource-tree-from-root).
+   */
+  readonly level: string;
+  /**
+   * Set by the gateway on "Anything else" only, never by a catalog: every level its fallback
+   * declares (`RiskEntry.levels`), `level` being the first.
+   */
+  readonly levels?: readonly string[];
   readonly entries: readonly MacroActionEntry[];
 }
+
+/** The top of every plugin's resource tree: the account itself, the built-in label. */
+export const ROOT_LEVEL = 'root';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Catalog

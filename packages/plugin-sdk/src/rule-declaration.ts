@@ -7,7 +7,7 @@
  * intent decide-once-what-an-agent-may-risk-on-my-account).
  *
  * All optional, and a host older than 3.6.0 ignores them: they only describe, the host
- * decides. Checked by `definePlugin` (`ruleDeclarationIssues`, `noAccountDataToolIssues`).
+ * decides. Checked by `definePlugin` (`ruleDeclarationIssues`).
  */
 
 import { isList, isRecord } from './guards.ts';
@@ -247,29 +247,6 @@ export function ruleDeclarationIssues(paths: Record<string, unknown>): string[] 
         });
       });
     });
-  }
-  return issues;
-}
-
-/**
- * `noAccountDataTools` names MCP tools of the plugin, once each: tools whose answer holds
- * no data of the account (the service's documentation, its regions), which every mission
- * holding a label of the account may call, in the built-in label "open".
- */
-export function noAccountDataToolIssues(declared: unknown, tools: ReadonlySet<unknown>): string[] {
-  if (declared === undefined) return [];
-  if (!isList(declared) || declared.length === 0) {
-    return ['noAccountDataTools: expected a non-empty list of tool names when present'];
-  }
-  const issues: string[] = [];
-  const seen = new Set<unknown>();
-  for (const tool of declared) {
-    if (typeof tool !== 'string' || !tools.has(tool)) {
-      issues.push(`noAccountDataTools: '${String(tool)}' is not a tool of this plugin`);
-    } else if (seen.has(tool)) {
-      issues.push(`noAccountDataTools: '${tool}' is listed twice`);
-    }
-    seen.add(tool);
   }
   return issues;
 }

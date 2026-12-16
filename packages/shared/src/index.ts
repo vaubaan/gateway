@@ -64,7 +64,7 @@ export {
   generateApiKey,
   parseApiKey,
 } from './api-key.ts';
-export { RISK_VECTOR_AXES } from './risk.ts';
+export { RISK_VECTOR_AXES, ROOT_LEVEL } from './risk.ts';
 export type {
   InfraLimits,
   MacroAction,

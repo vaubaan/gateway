@@ -55,6 +55,7 @@ export {
   budgetAtTrustLevel,
   DEFAULT_TRUST_LEVEL,
   expandAtTrustLevel,
+  fallbackLevels,
   isTrustLevel,
   macroActionsOf,
   REASON_AXIS,

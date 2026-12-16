@@ -9,9 +9,16 @@
  * checks what spans several plugins (unique ids, unique tool names).
  */
 
-import { isServiceId, toolPrefixFor, validateDataModel, type Resource } from '@vaubaan/shared';
+import {
+  isServiceId,
+  ROOT_LEVEL,
+  toolPrefixFor,
+  validateDataModel,
+  type Resource,
+} from '@vaubaan/shared';
 
-import { semanticIssues } from './catalog-rules.ts';
+import { levelIssues, semanticIssues } from './catalog-rules.ts';
+import { levelFindings } from './level-proof.ts';
 import {
   CREDENTIAL_SENTENCE_MAX_LENGTH,
   credentialSpecIssues,
@@ -21,7 +28,6 @@ import {
 import { accountSettingsIssues } from './account-settings.ts';
 import { catalogPathIssues } from './data-model-paths.ts';
 import { pathsIssues, qualifierIssues, strayQualifiers } from './paths-issues.ts';
-import { noAccountDataToolIssues } from './rule-declaration.ts';
 import { isList, isRecord } from './guards.ts';
 import type { ServicePlugin } from './plugin.ts';
 
@@ -53,6 +59,11 @@ export class PluginDefinitionError extends Error {
  * what `definePlugin` checks at build is what a host requires of a build it loads.
  */
 export function pluginIssues(plugin: ServicePlugin): string[] {
+  const issues = structuralPluginIssues(plugin);
+  return [...issues, ...levelProofIssues(plugin, issues)];
+}
+
+function structuralPluginIssues(plugin: ServicePlugin): string[] {
   return [
     ...identityIssues(plugin),
     ...toolIssues(plugin),
@@ -73,16 +84,25 @@ export function pluginIssues(plugin: ServicePlugin): string[] {
     ...retiredTokenHandoutIssues(plugin),
     ...resourceCreatingToolIssues(plugin),
     ...resourceRevealingToolIssues(plugin),
-    ...noAccountDataToolIssues(
-      plugin.noAccountDataTools,
-      new Set(isList(plugin.tools) ? plugin.tools.map((t) => t?.name) : []),
-    ),
-    ...noAccountDataReadIssues(plugin),
+    ...(Object.hasOwn(plugin, 'noAccountDataTools') ? [RETIRED_NO_ACCOUNT_DATA_TOOLS] : []),
     ...gitRemoteIssues(plugin),
     ...toolReasonIssues(plugin.unboundTools, declaredToolNames(plugin), 'unboundTools'),
     ...excludedToolIssues(plugin),
     ...sampleIssues(plugin.examples, declaredToolNames(plugin)),
   ];
+}
+
+/**
+ * The level proof (`levelFindings`, SDK 5.0.0) on a plugin that declares examples, once the
+ * rest holds: its catalog, paths and samples are sound, so the proof reads what it expects.
+ */
+function levelProofIssues(plugin: ServicePlugin, earlier: readonly string[]): string[] {
+  if (earlier.length > 0 || plugin.examples === undefined) return [];
+  // Examples may be partial here (the kit's assertion and the shipped-plugins test require
+  // them whole): only a permission landing off its level is refused.
+  return levelFindings(plugin, plugin.examples, { requireEveryRisk: false }).map(
+    (m) => `levels: ${m}`,
+  );
 }
 
 /**
@@ -112,32 +132,9 @@ export function toolWrites(
   return writes;
 }
 
-/**
- * A tool the plugin marks as touching no account data (`noAccountDataTools`, the label
- * "open") only reads, as its own samples prove: one sample at least classifies, and none
- * yields a `W` slice (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths,
- * amendment 2026-12-14). Whether a read reveals account data stays the reviewer's call.
- */
-function noAccountDataReadIssues(plugin: ServicePlugin): string[] {
-  if (!isList(plugin.noAccountDataTools)) return [];
-  const writes = toolWrites(plugin);
-  const tools = new Set(isList(plugin.tools) ? plugin.tools.map((t) => t?.name) : []);
-  // A name that is not a tool is `noAccountDataToolIssues`' to report.
-  return plugin.noAccountDataTools.flatMap((tool) => {
-    if (typeof tool !== 'string' || !tools.has(tool)) return [];
-    const writing = writes.get(tool);
-    if (writing === undefined) {
-      return [
-        `noAccountDataTools: '${tool}' has no example that classifies: nothing shows it only reads`,
-      ];
-    }
-    return writing
-      ? [
-          `noAccountDataTools: '${tool}' writes (an example classifies to a W slice): it cannot be in "open"`,
-        ]
-      : [];
-  });
-}
+/** What a plugin still declaring `noAccountDataTools` reads (SDK 5.0.0). */
+export const RETIRED_NO_ACCOUNT_DATA_TOOLS =
+  "noAccountDataTools: retired in SDK 5.0 with the label \"open\"; put those tools' permissions in a macro-action at level 'root' (ADR a-plugin-declares-its-resource-tree-from-root)";
 
 /** The slices one sample classifies to; `null` when it is refused or does not classify. */
 function sampleSlices(
@@ -465,6 +462,14 @@ function catalogIssues(plugin: ServicePlugin): string[] {
     issues.push(`catalog.service '${plugin.catalog.service}' must equal the plugin id`);
   }
   issues.push(...semanticIssues(plugin.catalog).map((m) => `catalog: ${m}`));
+  if (isRecord(plugin.paths) && isList(plugin.paths.grant)) {
+    const tree = [ROOT_LEVEL, ...plugin.paths.grant];
+    issues.push(
+      ...levelIssues(plugin.catalog, tree)
+        .filter((m) => m.includes('neither'))
+        .map((m) => `catalog: ${m}`),
+    );
+  }
   if (isList(plugin.catalog.risks) && dataModelIssues(plugin).length === 0) {
     issues.push(...catalogPathIssues(plugin).map((m) => `catalog: ${m}`));
   }

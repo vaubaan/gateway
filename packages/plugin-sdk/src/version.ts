@@ -11,7 +11,7 @@
  * checks it) : bump both together (docs/handbook/plugin-sdk.md "Versions of
  * the SDK").
  */
-export const SDK_VERSION = '4.0.0';
+export const SDK_VERSION = '5.0.0';
 
 /**
  * The first SDK whose run-time contract this one keeps (ADR
@@ -23,8 +23,11 @@ export const SDK_VERSION = '4.0.0';
  * Lot 7): a 4.0 build declares what only a 4.0 host reads (`open` tools, rule fields,
  * presets, single resources, Railway's environments) and no longer `suggest`, so a 3.x host
  * refuses 4.x builds and a 4.x host 3.x builds, which it replaces from the catalog at start.
+ * 5.0 breaks it again (ADR a-plugin-declares-its-resource-tree-from-root): a 5.0 build declares
+ * its tree (`paths.root`, a level on every macro-action) and no `open` tools, so a 4.x host
+ * refuses 5.x builds and a 5.x host 4.x builds.
  */
-export const SDK_CONTRACT_SINCE = '4.0.0';
+export const SDK_CONTRACT_SINCE = '5.0.0';
 
 /**
  * The range a plugin built with the SDK `sdkVersion` declares

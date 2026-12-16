@@ -268,15 +268,6 @@ export interface ServicePlugin {
    * than SDK 1.1 ignores it ; the hourly refresh still finds the resources.
    */
   readonly resourceRevealingTools?: readonly string[];
-  /**
-   * The tools whose answer holds no data of the account: the service's documentation, its
-   * regions, its status. A call naming no resource is decided in the built-in label "open",
-   * which a mission picks like any label, ticked by default; naming one, on that resource's
-   * label. Never a tool revealing account data, a calendar's free/busy included. Each name is
-   * an MCP tool of the plugin, and only reads: an example of it must classify, to no W slice,
-   * or `definePlugin` refuses the plugin. Since SDK 3.6.0; read by the host since 4.0.
-   */
-  readonly noAccountDataTools?: readonly string[];
 
   /**
    * The instance as this service's git remote (spec vaubaan-gateway §4.1 ter) :

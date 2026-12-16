@@ -47,13 +47,14 @@ function baseDoc(overrides: Record<string, unknown>): Record<string, unknown> {
         ...risk('acme.thing-write', 'acme.space[**].thing[**].W'),
         acceptable_in_envs: ['staging', 'prod'],
       },
-      { ...risk('acme.uncategorized-write', 'acme.**.W'), fallback: true },
+      { ...risk('acme.uncategorized-write', 'acme.**.W'), fallback: true, levels: ['space'] },
     ],
     macro_actions: [
       {
         id: 'read',
         label: 'Read',
         description: 'Reads.',
+        level: 'space',
         entries: [
           { risk_id: 'acme.read-things', quota: 100, rate_limit: { max: 10, window_seconds: 60 } },
         ],
@@ -62,6 +63,7 @@ function baseDoc(overrides: Record<string, unknown>): Record<string, unknown> {
         id: 'write',
         label: 'Write',
         description: 'Writes.',
+        level: 'space',
         entries: [
           { risk_id: 'acme.thing-write', quota: 10, rate_limit: { max: 5, window_seconds: 60 } },
         ],
@@ -190,7 +192,11 @@ describe('validateCatalog — errors are collected and path-qualified', () => {
   test('exactly one fallback : flag, catch-all pattern or uncategorized- id all count', () => {
     // Two detected fallbacks (one by its uncategorized- id, one by flag).
     const two = doc();
-    (two.risks as unknown[]).push({ ...risk('acme.everything', 'acme.[**].W'), fallback: true });
+    (two.risks as unknown[]).push({
+      ...risk('acme.everything', 'acme.[**].W'),
+      fallback: true,
+      levels: ['space'],
+    });
     expect(issuesOf(() => validateCatalog(two)).join('\n')).toMatch(
       /exactly one fallback entry per catalog, found 2 \('acme.uncategorized-write', 'acme.everything'\)/,
     );
@@ -198,7 +204,7 @@ describe('validateCatalog — errors are collected and path-qualified', () => {
     const misnamed = doc({
       risks: [
         risk('acme.read-things', 'acme.space[**].R'),
-        { ...risk('acme.catch-all', 'acme.**.W'), fallback: true },
+        { ...risk('acme.catch-all', 'acme.**.W'), fallback: true, levels: ['space'] },
       ],
     });
     expect(issuesOf(() => validateCatalog(misnamed))).toEqual([
@@ -224,7 +230,11 @@ describe('validateCatalog — errors are collected and path-qualified', () => {
     const flagged = doc({
       risks: [
         risk('acme.read-things', 'acme.space[**].R'),
-        { ...risk('acme.uncategorized-write', 'acme.space[**].thing[**].W'), fallback: true },
+        {
+          ...risk('acme.uncategorized-write', 'acme.space[**].thing[**].W'),
+          fallback: true,
+          levels: ['space'],
+        },
       ],
     });
     expect(issuesOf(() => validateCatalog(flagged))).toEqual([
@@ -234,7 +244,7 @@ describe('validateCatalog — errors are collected and path-qualified', () => {
     const byId = doc({
       risks: [
         risk('acme.read-things', 'acme.space[**].R'),
-        risk('acme.uncategorized-write', 'acme.space[**].W'),
+        { ...risk('acme.uncategorized-write', 'acme.space[**].W'), levels: ['space'] },
       ],
     });
     expect(issuesOf(() => validateCatalog(byId))).toEqual([
@@ -270,7 +280,7 @@ describe('validateCatalog — errors are collected and path-qualified', () => {
     const flagged = doc({
       risks: [
         risk('acme.read-things', 'acme.space[**].R'),
-        { ...risk('acme.uncategorizedfoo', 'acme.**.W'), fallback: true },
+        { ...risk('acme.uncategorizedfoo', 'acme.**.W'), fallback: true, levels: ['space'] },
       ],
     });
     expect(issuesOf(() => validateCatalog(flagged))).toEqual([
@@ -283,7 +293,7 @@ describe('validateCatalog — errors are collected and path-qualified', () => {
     const legacy = doc({
       risks: [
         risk('acme.read-things', 'acme.space[**].R'),
-        risk('acme.uncategorized-write', 'acme.**.W'),
+        { ...risk('acme.uncategorized-write', 'acme.**.W'), levels: ['space'] },
       ],
     });
     const warnings: string[] = [];
@@ -548,6 +558,7 @@ describe('macro-actions', () => {
     id,
     label: id,
     description: id,
+    level: 'space',
     entries: riskIds.map((risk_id) => ({
       risk_id,
       quota: 10,
@@ -686,13 +697,14 @@ describe('a risk qualified by the labels of a level (SDK 3.3.0)', () => {
           qualified_by: 'owner',
           ...extra,
         },
-        { ...risk('acme.uncategorized-write', 'acme.**.W'), fallback: true },
+        { ...risk('acme.uncategorized-write', 'acme.**.W'), fallback: true, levels: ['space'] },
       ],
       macro_actions: [
         {
           id: 'read',
           label: 'Read',
           description: 'Reads.',
+          level: 'space',
           entries: [
             { risk_id: 'acme.read-things', quota: 10, rate_limit: { max: 5, window_seconds: 60 } },
           ],
@@ -702,6 +714,7 @@ describe('a risk qualified by the labels of a level (SDK 3.3.0)', () => {
           label: 'Write',
           per_label: 'Write for {label}',
           description: 'Writes.',
+          level: 'space',
           entries: [
             { risk_id: 'acme.thing-write', quota: 10, rate_limit: { max: 5, window_seconds: 60 } },
           ],

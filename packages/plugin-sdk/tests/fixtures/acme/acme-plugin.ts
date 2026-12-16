@@ -60,6 +60,7 @@ export const acmeDataModel: DataModel = {
 
 /** A space is what a mission ticks; its owner labels it, by name or by hand. */
 export const acmePaths: PathsDeclaration = {
+  root: { word: { one: 'acme account', other: 'acme accounts' } },
   levels: [
     { entity: 'space', word: { one: 'space', other: 'spaces' } },
     { entity: 'thing', word: { one: 'thing', other: 'things' } },

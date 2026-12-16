@@ -16,6 +16,7 @@ import {
 
 /** Vercel's shape: projects ticked, the environment a level whose labels the path names. */
 const hosting: PathsDeclaration = {
+  root: { word: { one: 'account', other: 'accounts' } },
   levels: [
     { entity: 'project', word: { one: 'project', other: 'projects' } },
     { entity: 'env', word: { one: 'environment', other: 'environments' } },
@@ -31,6 +32,7 @@ const hosting: PathsDeclaration = {
 
 /** Supabase's shape: one level, a service label given by the discovery. */
 const database: PathsDeclaration = {
+  root: { word: { one: 'account', other: 'accounts' } },
   levels: [{ entity: 'project', word: { one: 'project', other: 'projects' } }],
   grant: ['project'],
   serviceLabels: [
@@ -119,6 +121,7 @@ describe('serviceLabelOnPath', () => {
 
 /** Gmail's shape: the mailbox granted whole, the correspondents labelled by the owner. */
 const mail: PathsDeclaration = {
+  root: { word: { one: 'account', other: 'accounts' } },
   levels: [
     { entity: 'mailbox', word: { one: 'mailbox', other: 'mailboxes' } },
     { entity: 'correspondent', word: { one: 'correspondent', other: 'correspondents' } },

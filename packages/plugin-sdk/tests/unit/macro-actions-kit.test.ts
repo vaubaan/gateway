@@ -71,6 +71,7 @@ describe('policyFromMacroActions', () => {
           id: 'read',
           label: 'Read',
           description: 'Read things.',
+          level: 'space',
           entries: [
             { risk_id: 'acme.read-things', quota: 500, rate_limit: perMinute(60) },
             { risk_id: 'acme.legacy-export', quota: 5, rate_limit: perMinute(5) },
