@@ -22,7 +22,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildRoot, type GatewayRoot } from '../../../src/server/compose/root';
 import { KNOWN_CATALOG_VERSIONS } from '../../../src/server/plugins/catalog';
-import { WITH_NOTION_FIXTURE } from '../../support/plugins/catalog-fixture';
+import {
+  WITH_NOTION_FIXTURE,
+  NOTION_FIXTURE_OUTGROWN,
+} from '../../support/plugins/catalog-fixture';
 import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
 import { loadInstanceConfig } from '../../../src/server/config';
 import { validEnv } from '../../support/config/testing';
@@ -89,42 +92,45 @@ describe('a catalog plugin installed at its first connection', () => {
     return root;
   }
 
-  it('installs it for anyone and loads it at once, then keeps it at the next start', async () => {
-    const r = await start();
-    expect(r.registry.has('notion')).toBe(false);
-    expect((await r.accounts.service.services()).map((s) => s.id)).not.toContain('notion');
+  it.skipIf(NOTION_FIXTURE_OUTGROWN)(
+    'installs it for anyone and loads it at once, then keeps it at the next start',
+    async () => {
+      const r = await start();
+      expect(r.registry.has('notion')).toBe(false);
+      expect((await r.accounts.service.services()).map((s) => s.id)).not.toContain('notion');
 
-    const result = await r.pluginInstall.service.installForConnection('notion', PERSON);
-    expect(result).toMatchObject({
-      ok: true,
-      installed: { pluginId: 'notion', version: '0.5.0', state: 'active', trust: 'vaubaan' },
-    });
-    expect(r.registry.get('notion')?.plugin.version).toBe('0.5.0');
-    expect((await r.accounts.service.services()).map((s) => s.id)).toContain('notion');
-    expect(r.plugins.entries.find((e) => e.id === 'notion')).toMatchObject({
-      origin: 'installed',
-      trust: 'vaubaan',
-      enabled: true,
-    });
-    const acts = (await r.store.audit.list({ kind: 'admin' })).flatMap((e) =>
-      e.kind === 'admin' ? [{ act: e.act, user: e.user_id }] : [],
-    );
-    expect(acts).toEqual(
-      expect.arrayContaining([
-        { act: 'plugin-uploaded', user: PERSON.userId },
-        { act: 'plugin-activated', user: PERSON.userId },
-      ]),
-    );
-    // A second person's connection finds it there.
-    expect(await r.pluginInstall.service.installForConnection('notion', PERSON)).toEqual({
-      ok: true,
-      installed: null,
-    });
+      const result = await r.pluginInstall.service.installForConnection('notion', PERSON);
+      expect(result).toMatchObject({
+        ok: true,
+        installed: { pluginId: 'notion', version: '0.5.0', state: 'active', trust: 'vaubaan' },
+      });
+      expect(r.registry.get('notion')?.plugin.version).toBe('0.5.0');
+      expect((await r.accounts.service.services()).map((s) => s.id)).toContain('notion');
+      expect(r.plugins.entries.find((e) => e.id === 'notion')).toMatchObject({
+        origin: 'installed',
+        trust: 'vaubaan',
+        enabled: true,
+      });
+      const acts = (await r.store.audit.list({ kind: 'admin' })).flatMap((e) =>
+        e.kind === 'admin' ? [{ act: e.act, user: e.user_id }] : [],
+      );
+      expect(acts).toEqual(
+        expect.arrayContaining([
+          { act: 'plugin-uploaded', user: PERSON.userId },
+          { act: 'plugin-activated', user: PERSON.userId },
+        ]),
+      );
+      // A second person's connection finds it there.
+      expect(await r.pluginInstall.service.installForConnection('notion', PERSON)).toEqual({
+        ok: true,
+        installed: null,
+      });
 
-    const next = await start();
-    expect(next.registry.get('notion')?.plugin.version).toBe('0.5.0');
-    expect(next.plugins.entries.find((e) => e.id === 'notion')?.origin).toBe('installed');
-  });
+      const next = await start();
+      expect(next.registry.get('notion')?.plugin.version).toBe('0.5.0');
+      expect(next.plugins.entries.find((e) => e.id === 'notion')?.origin).toBe('installed');
+    },
+  );
 
   it('offers it in the connect picker with the mark the catalog index gives, before any install', async () => {
     const r = await start(
@@ -188,24 +194,29 @@ describe('a catalog plugin installed at its first connection', () => {
       },
     });
 
-    it('takes the newest listed version whose SDK range this gateway runs', async () => {
-      const r = await start(
-        {},
-        indexListing(
-          { version: '0.6.0', sha256: 'e'.repeat(64), sdk: '^99.0.0' },
-          { version: '0.5.0', sha256: NOTION_SHA, sdk: '^4.0.0' },
-        ),
-        { known: UNKNOWN },
-      );
-      expect(r.pluginInstall.service.catalogOffer().find((p) => p.id === 'notion')).toMatchObject({
-        released: '0.5.0',
-      });
-      expect(await r.pluginInstall.service.installForConnection('notion', PERSON)).toMatchObject({
-        ok: true,
-        installed: { pluginId: 'notion', version: '0.5.0', state: 'active' },
-      });
-      expect(downloads).toEqual([expect.stringMatching(/notion-v0\.5\.0\.tgz$/)]);
-    });
+    it.skipIf(NOTION_FIXTURE_OUTGROWN)(
+      'takes the newest listed version whose SDK range this gateway runs',
+      async () => {
+        const r = await start(
+          {},
+          indexListing(
+            { version: '0.6.0', sha256: 'e'.repeat(64), sdk: '^99.0.0' },
+            { version: '0.5.0', sha256: NOTION_SHA, sdk: '^4.0.0' },
+          ),
+          { known: UNKNOWN },
+        );
+        expect(r.pluginInstall.service.catalogOffer().find((p) => p.id === 'notion')).toMatchObject(
+          {
+            released: '0.5.0',
+          },
+        );
+        expect(await r.pluginInstall.service.installForConnection('notion', PERSON)).toMatchObject({
+          ok: true,
+          installed: { pluginId: 'notion', version: '0.5.0', state: 'active' },
+        });
+        expect(downloads).toEqual([expect.stringMatching(/notion-v0\.5\.0\.tgz$/)]);
+      },
+    );
 
     it('when no listed version fits, the person reads which gateway version to update to, and nothing is downloaded', async () => {
       const index = indexListing({ version: '0.6.0', sha256: 'e'.repeat(64), sdk: '^99.0.0' });

@@ -21,19 +21,19 @@
     "w": 1200,
     "h": 680,
     "title": "Modelled, then folded into verbs",
-    "desc": "Supabase, modelled: one project carries its labels (Supabase’s preview, your staging and prod) over 4 planes (db, storage, auth, functions) and their entities. A mission holds a label with its own trust levels: a migration runs on staging and asks on prod, bulk row writes are left out of prod. The 27 permissions fold into 5 verbs a person ticks."
+    "desc": "Supabase, modelled: one project carries its labels (Supabase’s preview, your staging and prod) over 5 planes (account, db, storage, auth, functions) and their entities. A mission holds a label with its own trust levels: a migration runs on staging and asks on prod, bulk row writes are left out of prod. The 28 permissions fold into 6 verbs a person ticks."
   },
   "the-map": {
     "w": 1200,
-    "h": 988,
+    "h": 918,
     "title": "GitHub, mapped",
-    "desc": "The 31 GitHub permissions placed in 6 verbs (Read, Search everywhere, Propose, Ship, Run CI, Administer) and four rows, from Cannot be repaired to Harmless. Most of the agent’s work sits in Harmless; what is costly to undo gathers in Ship, Run CI and Administer."
+    "desc": "The 35 GitHub permissions placed in 10 verbs (Read the repository, Search everywhere, Discuss and triage, Publish releases, Administer the repository, Read, Propose, Ship, Run CI, Administer the branch) and four rows, from Cannot be repaired to Harmless. Most of the agent’s work sits in Harmless; what is costly to undo gathers in Ship, Run CI and Administer."
   },
   "two-ticks": {
     "w": 1200,
     "h": 560,
     "title": "You tick verbs, Vaubaan writes the lines",
-    "desc": "Ticking Read and Propose at Trusting on a GitHub repository writes 11 explicit lines: each permission gets its gate from its row and the trust level, and its limit from the base budget times three. The other verbs stay out."
+    "desc": "Ticking Read and Propose at Trusting on a GitHub repository writes 7 explicit lines: each permission gets its gate from its row and the trust level, and its limit from the base budget times three. The other verbs stay out."
   },
   "path-of-a-call": {
     "w": 1200,

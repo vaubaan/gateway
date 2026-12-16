@@ -74,7 +74,7 @@ describe('an agent connects an account by its key', () => {
     });
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Platform management',
-      accounts: [{ account_id: vaubaanAccountId, labels: ['*account'] }],
+      accounts: [{ account_id: vaubaanAccountId, labels: ['*root'] }],
       expires_at: null,
     });
     if (!issued.ok) throw new Error(`platform mission refused: ${JSON.stringify(issued)}`);

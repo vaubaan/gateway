@@ -584,7 +584,7 @@ const RULES: Readonly<Record<string, Rule>> = {
     target: (root) => root.accounts.sorting,
     prepare: (rig) => rig.connectByKey(),
     drive: (rig, account: AccountRecord) =>
-      rig.root.accounts.sorting.openLabel(rig.alice, account.id, '*account', 'careful'),
+      rig.root.accounts.sorting.openLabel(rig.alice, account.id, '*root', 'careful'),
     writes: { act: 'account-sorting-changed', object: 'account', actor: 'alice' },
   },
   // A new resource a rule's "ask a validator" held out (placement-asks.ts, 0065).

@@ -24,12 +24,11 @@ const FILE_SIZE_BASELINE: Readonly<Record<string, number>> = {
   'apps/gateway/src/server/auth/handlers.ts': 856,
   'apps/gateway/src/server/auth/local-handlers.ts': 836,
   'apps/gateway/src/server/auth/sign-in-providers.ts': 893,
-  'apps/gateway/src/server/store/repositories/audit.ts': 1126,
+  'apps/gateway/src/server/store/repositories/audit.ts': 989,
   'apps/gateway/src/server/vaubaan/acts.ts': 806,
-  'packages/gateway-core/src/pipeline.ts': 961,
+  'packages/gateway-core/src/pipeline.ts': 960,
   'packages/plugin-page/src/ServicePage.tsx': 1253,
   'plugins/gmail/src/execute.ts': 854,
-  'plugins/supabase/src/classify.ts': 801,
 };
 
 /** Source files: tracked, code, not a test, a fixture or a declaration. */

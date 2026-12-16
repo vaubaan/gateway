@@ -5,8 +5,8 @@
  */
 import { expect, it } from 'vitest';
 
-import released from '../../../src/server/resource-tree/release-trees.json' with { type: 'json' };
-import { repoReleaseTrees } from '../../../src/server/resource-tree/repo-trees';
+import released from '../../../../src/server/resource-tree/release-trees.json' with { type: 'json' };
+import { repoReleaseTrees } from '../../../../src/server/resource-tree/repo-trees';
 
 it('holds the tree each plugin of the repository declares (`npm run resource-tree:trees`)', async () => {
   expect(released).toEqual(await repoReleaseTrees());

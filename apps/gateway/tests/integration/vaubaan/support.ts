@@ -369,7 +369,7 @@ export async function openVaubaanRig(options: InstanceOptions = {}): Promise<Vau
       sortAccount(root.store, started.account.id, { account: rights });
       const issued = await root.missions.service.issue(user, {
         name: 'Platform management',
-        accounts: [{ account_id: started.account.id, labels: ['*account'] }],
+        accounts: [{ account_id: started.account.id, labels: ['*root'] }],
         expires_at: null,
       });
       if (!issued.ok) throw new Error(`platform mission refused: ${issued.reason}`);

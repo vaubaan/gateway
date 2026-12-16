@@ -369,13 +369,11 @@ describe('missions: issue, rotate, revoke', () => {
         service,
       ).toBe(true);
     }
-    // Careful on Read: the label's repositories only; the global search is not in it.
+    // Careful on Read: the label's branches only. A label decides its level's permissions:
+    // the repository's reads (`read-meta`) and the global search sit at root, not in it.
     expect(
       result.preview.accounts[0]?.labels[0]?.rights.map((e) => [e.risk_id, e.gate]).sort(),
-    ).toEqual([
-      ['github.read-code', 'auto'],
-      ['github.read-meta', 'auto'],
-    ]);
+    ).toEqual([['github.read-code', 'auto']]);
     // Vercel resources carry no label: the plugin derives the env from the call.
     expect(result.mission.lines.some((e) => e.riskId === 'vercel[preview].deploy')).toBe(true);
     expect(result.kit.agent_instructions).toContain('`acme/app`');

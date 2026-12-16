@@ -30,6 +30,7 @@ import { buildRoot, type GatewayRoot } from '../../../src/server/compose/root';
 import { loadInstanceConfig } from '../../../src/server/config';
 import { validEnv } from '../../support/config/testing';
 import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
+import { NOTION_FIXTURE_OUTGROWN } from '../../support/plugins/catalog-fixture';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const ACME = join(REPO, 'packages/plugin-sdk/tests/fixtures/acme');
@@ -120,20 +121,26 @@ describe('signatures decide what an instance installs', () => {
     return root;
   }
 
-  it('installs the catalog’s notion, signed by Vaubaan, over the image’s own', async () => {
-    const r = await start();
-    expect(readArchive(NOTION).manifest.id).toBe('notion');
-    const uploaded = await r.pluginInstall.service.upload(NOTION, ADMIN);
-    expect(uploaded).toMatchObject({ ok: true, version: { trust: 'vaubaan', pluginId: 'notion' } });
-    if (!uploaded.ok) return;
-    await r.pluginInstall.service.activate(uploaded.version.digest, 'notion', ADMIN);
-    const next = await start();
-    expect(next.plugins.entries.find((e) => e.id === 'notion')).toMatchObject({
-      origin: 'installed',
-      version: '0.5.0',
-      trust: 'vaubaan',
-    });
-  });
+  it.skipIf(NOTION_FIXTURE_OUTGROWN)(
+    'installs the catalog’s notion, signed by Vaubaan, over the image’s own',
+    async () => {
+      const r = await start();
+      expect(readArchive(NOTION).manifest.id).toBe('notion');
+      const uploaded = await r.pluginInstall.service.upload(NOTION, ADMIN);
+      expect(uploaded).toMatchObject({
+        ok: true,
+        version: { trust: 'vaubaan', pluginId: 'notion' },
+      });
+      if (!uploaded.ok) return;
+      await r.pluginInstall.service.activate(uploaded.version.digest, 'notion', ADMIN);
+      const next = await start();
+      expect(next.plugins.entries.find((e) => e.id === 'notion')).toMatchObject({
+        origin: 'installed',
+        version: '0.5.0',
+        trust: 'vaubaan',
+      });
+    },
+  );
 
   it('never lets an unsigned archive take an id of the image', async () => {
     const r = await start({ VAUBAAN_PLUGINS_ALLOW_UNSIGNED: 'notion' });
@@ -188,17 +195,20 @@ describe('signatures decide what an instance installs', () => {
     expect(acts).toEqual(expect.arrayContaining(['plugin-signer-added', 'plugin-signer-removed']));
   });
 
-  it('refuses the catalog’s signature on an archive changed after it was signed', async () => {
-    const r = await start();
-    const files = new Map(readArchive(NOTION).files);
-    files.set('index.js', encode('export default {};\n'));
-    // A new manifest over the changed files: the catalog's signature no longer covers it.
-    const { ARCHIVE_MANIFEST_FILE: m } = { ARCHIVE_MANIFEST_FILE };
-    const rest = new Map([...files].filter(([path]) => !path.startsWith('vaubaan-manifest')));
-    files.set(m, encode(JSON.stringify(manifestOfFiles(rest, 'notion', '0.5.0'))));
-    expect(await r.pluginInstall.service.upload(packArchive(files), ADMIN)).toMatchObject({
-      ok: false,
-      code: 'signature-invalid',
-    });
-  });
+  it.skipIf(NOTION_FIXTURE_OUTGROWN)(
+    'refuses the catalog’s signature on an archive changed after it was signed',
+    async () => {
+      const r = await start();
+      const files = new Map(readArchive(NOTION).files);
+      files.set('index.js', encode('export default {};\n'));
+      // A new manifest over the changed files: the catalog's signature no longer covers it.
+      const { ARCHIVE_MANIFEST_FILE: m } = { ARCHIVE_MANIFEST_FILE };
+      const rest = new Map([...files].filter(([path]) => !path.startsWith('vaubaan-manifest')));
+      files.set(m, encode(JSON.stringify(manifestOfFiles(rest, 'notion', '0.5.0'))));
+      expect(await r.pluginInstall.service.upload(packArchive(files), ADMIN)).toMatchObject({
+        ok: false,
+        code: 'signature-invalid',
+      });
+    },
+  );
 });

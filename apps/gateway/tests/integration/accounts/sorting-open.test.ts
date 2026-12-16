@@ -1,6 +1,6 @@
 /**
  * One label opened at a trust level (`POST /api/accounts/<id>/sorting/open`): the platform
- * mission form's one-line offer when the Vaubaan account's "account" label allows nothing yet
+ * mission form's one-line offer when the Vaubaan account's root label allows nothing yet
  * (spec §4.2; risk model §4.6), over the real composition root.
  *
  * What is proven here:
@@ -68,17 +68,17 @@ describe('one label of an account opened at a trust level', () => {
 
   it('opens a label with no right on every macro-action, the rest kept; audited, the label named', async () => {
     const stagingBefore = rightsOf(ids.staging!);
-    const response = await open({ label: '*account', level: 'careful' });
+    const response = await open({ label: '*root', level: 'careful' });
     expect(response.status).toBe(200);
     const view = (await response.json()) as SortingView;
-    expect(view.rights.filter((r) => r.label === '*account').length).toBeGreaterThan(0);
+    expect(view.rights.filter((r) => r.label === '*root').length).toBeGreaterThan(0);
     expect(rightsOf(accountId()).length).toBeGreaterThan(0);
     expect(rightsOf(ids.staging!)).toEqual(stagingBefore);
     const [entry] = await rig.adminEntries('account-sorting-changed');
     expect(entry).toMatchObject({
       user_id: rig.ada.id,
       object: { type: 'account', id: rig.account.id },
-      after: { opened: { label: '*account', level: 'careful' } },
+      after: { opened: { label: '*root', level: 'careful' } },
     });
   });
 
@@ -131,10 +131,11 @@ describe('one label of an account opened at a trust level', () => {
     );
 
     // An owner changes one line by hand: its action reads "by hand" (null), the others Careful.
+    // A line the label's card shows: a space's read, the level "scratch" decides.
     const ada = await rig.actor(rig.ada);
     const now = await rig.root.accounts.sorting.view(ada, rig.account.id);
     if (!now.ok) throw new Error(JSON.stringify(now));
-    const first = now.value.rights.find((r) => r.label === 'scratch')!;
+    const first = now.value.rights.find((r) => r.label === 'scratch' && r.riskId === READ)!;
     const saved = await rig.root.accounts.sorting.save(ada, rig.account.id, {
       revision: now.value.revision,
       labels: now.value.labels
@@ -165,10 +166,10 @@ describe('one label of an account opened at a trust level', () => {
     expect(sortingNow()).toEqual(before);
     expect(rig.root.store.accountSorting.revisionOf(rig.account.id)).toBe(revision);
 
-    // Opened once, "account" is not opened again over the owner's lines.
-    expect((await open({ label: '*account', level: 'careful' })).status).toBe(200);
+    // Opened once, root is not opened again over the owner's lines.
+    expect((await open({ label: '*root', level: 'careful' })).status).toBe(200);
     const opened = rightsOf(accountId());
-    expect((await open({ label: '*account', level: 'autonomous' })).status).toBe(409);
+    expect((await open({ label: '*root', level: 'autonomous' })).status).toBe(409);
     expect(rightsOf(accountId())).toEqual(opened);
     expect(await rig.adminEntries('account-sorting-changed')).toHaveLength(1);
   });
@@ -192,10 +193,7 @@ describe('one label of an account opened at a trust level', () => {
           .filter((l) => l.builtin === null)
           .map((l) => ({ id: l.id, name: l.name })),
         rules: input.rules,
-        rights: [
-          ...input.rights.filter((r) => r.label !== '*account'),
-          { label: '*account', ...theirs },
-        ],
+        rights: [...input.rights.filter((r) => r.label !== '*root'), { label: '*root', ...theirs }],
       });
       return store.accountSorting.replaceSorting(id, input);
     };
@@ -211,7 +209,7 @@ describe('one label of an account opened at a trust level', () => {
     const outcome = await service.openLabel(
       await rig.actor(rig.ada),
       rig.account.id,
-      '*account',
+      '*root',
       'careful',
     );
     expect(outcome).toMatchObject({ ok: false, reason: 'stale' });
@@ -225,19 +223,19 @@ describe('one label of an account opened at a trust level', () => {
       email: 'dan@example.com',
     });
     const before = sortingNow();
-    expect((await open({ label: '*account', level: 'careful' }, dan)).status).toBe(404);
-    expect((await open({ label: '*account', level: 'careful' }, rig.bob)).status).toBe(404);
+    expect((await open({ label: '*root', level: 'careful' }, dan)).status).toBe(404);
+    expect((await open({ label: '*root', level: 'careful' }, rig.bob)).status).toBe(404);
     expect(sortingNow()).toEqual(before);
 
     await rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
       target: { kind: 'user', email: 'bob@example.com' },
     });
-    expect((await open({ label: '*account', level: 'careful' }, rig.bob)).status).toBe(200);
+    expect((await open({ label: '*root', level: 'careful' }, rig.bob)).status).toBe(200);
     expect((await rig.adminEntries('account-sorting-changed'))[0]?.user_id).toBe(rig.bob.id);
   });
 
   it('refuses a malformed body', async () => {
-    expect((await open({ label: '*account', level: 'reckless' })).status).toBe(400);
+    expect((await open({ label: '*root', level: 'reckless' })).status).toBe(400);
     expect((await open({ level: 'careful' })).status).toBe(400);
     expect((await open({ label: 'nope', level: 'careful' })).status).toBe(400);
   });

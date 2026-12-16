@@ -1,11 +1,10 @@
 /**
- * The instance's own Fly app is never reached through the built-in label "account" (handbook
- * configuration, "Self resources"; risk model §7: an organization-wide call is an "account"
- * call). Through the real execution door, the real Fly plugin, a mocked upstream (never Fly):
+ * The instance's own Fly app is never reached through the built-in label root (handbook
+ * configuration, "Self resources"; risk model §7: an organization-wide call is a root call). Through the real execution door, the real Fly plugin, a mocked upstream (never Fly):
  * `FLY_APP_NAME` names the instance's app, as Fly sets it in every machine.
  *
- * A mission picking only "account" lists the organization's apps, an "account" call charged
- * to "account"; a call naming the instance's app, or leaving the app out where that app is
+ * A mission picking only root lists the organization's apps ("Browse the organization"), a
+ * root call charged to root; a call naming the instance's app, or leaving the app out where that app is
  * the only one the account knows, is refused `resource-not-in-mission` and nothing reaches
  * Fly; with a label "name *" picked too, the instance's app is still in no label.
  */
@@ -64,6 +63,7 @@ async function openRig(apps: readonly string[]): Promise<Rig> {
     })),
   );
   const rights = rightsAtTrustLevels(instance.root.registry.get('fly')!.plugin.catalog, {
+    'browse-org': 'autonomous',
     observe: 'autonomous',
     operate: 'autonomous',
   });
@@ -90,16 +90,16 @@ async function openRig(apps: readonly string[]): Promise<Rig> {
   };
 }
 
-describe('the Fly app hosting the instance, on a mission picking "account"', () => {
+describe('the Fly app hosting the instance, on a mission picking root', () => {
   let rig: Rig | undefined;
   afterEach(async () => {
     await rig?.instance.close();
     rig = undefined;
   });
 
-  it('lists the apps as an "account" call, charged to "account"', async () => {
+  it('lists the apps as a root call, charged to root', async () => {
     rig = await openRig([SELF, 'web']);
-    const mission = await rig.picking(['*account']);
+    const mission = await rig.picking(['*root']);
     const listed = await rig.instance.call(mission, 'fly__list_apps', {});
     expect(listed.error).toBeUndefined();
     expect(rig.upstream.calls.map((c) => c.url)).toEqual([
@@ -116,7 +116,7 @@ describe('the Fly app hosting the instance, on a mission picking "account"', () 
     ['fly__restart_machine', { app: SELF, machine_id: '148e1234' }],
   ])("refuses %s naming the instance's app; nothing reaches Fly", async (tool, args) => {
     rig = await openRig([SELF, 'web']);
-    for (const labels of [['*account'], ['apps', '*account']]) {
+    for (const labels of [['*root'], ['apps', '*root']]) {
       const mission = await rig.picking(labels);
       const seen = rig.upstream.calls.length;
       const refused = await rig.instance.call(mission, tool, args);
@@ -130,7 +130,7 @@ describe('the Fly app hosting the instance, on a mission picking "account"', () 
 
   it("refuses a call leaving the app out where the instance's app is the account's only one", async () => {
     rig = await openRig([SELF]);
-    const mission = await rig.picking(['*account']);
+    const mission = await rig.picking(['*root']);
     const refused = await rig.instance.call(mission, 'fly__get_app', {});
     expect(refused.error?.data).toMatchObject({ code: 'resource-not-in-mission', cited_ref: SELF });
     expect(rig.upstream.calls).toEqual([]);

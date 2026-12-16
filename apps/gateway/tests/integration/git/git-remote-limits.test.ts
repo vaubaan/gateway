@@ -79,6 +79,7 @@ describe('the budget', () => {
     const mission = await rig.mission({
       policy: [
         line('github.read-code'),
+        line('github.read-repository'),
         line('github.git-push', 1),
         line('github.feature-branch-write'),
       ],
@@ -226,6 +227,7 @@ describe('what the token holds at GitHub', () => {
     });
     const mission = await rig.missionOn(noWorkflows, [
       line('github.read-code'),
+      line('github.read-repository'),
       line('github.git-push'),
       line('github.feature-branch-write'),
     ]);
@@ -256,6 +258,7 @@ describe('temporary refs of a pending approval', () => {
     const mission = await rig.mission({
       policy: [
         line('github.read-code'),
+        line('github.read-repository'),
         line('github.git-push'),
         line('github.feature-branch-write', 100, { gate: 'approval' }),
       ],

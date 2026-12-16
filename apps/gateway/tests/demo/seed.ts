@@ -402,47 +402,45 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
   const [webOwner = '', webRepo = ''] = webToken.repository.split('/');
   const webRepository = { owner: webOwner, repo: webRepo };
   const branch = 'feature/billing-page';
+  // Each label decides its level (github 7.0.0): a branch label its branches' code, pushes and
+  // merges; root the repository as a whole (lists, the branch list, pull requests, comments).
   const workRights = {
     'github.read-code': demoRight(500),
-    'github.read-meta': demoRight(500),
     'github.feature-branch-write': demoRight(100),
     'github.create-pr': demoRight(10),
-    'github.comment-write': demoRight(50),
   };
   sortAccount(root.store, github.id, {
     labels: {
-      // The default branch: reads and pull requests run freely, a merge asks first, and
-      // nothing else is given on it (no release, no push).
+      // The default branch: reads and pull requests into it run freely, a merge asks first,
+      // and nothing else is given on it (no push).
       main: {
         when: ['identifier *:main'],
         rights: {
           'github.read-code': demoRight(500),
-          'github.read-meta': demoRight(500),
           'github.create-pr': demoRight(10),
-          'github.comment-write': demoRight(50),
           'github.merge-protected': demoRight(10, 'approval'),
         },
       },
       // Every other branch, now and later: the day-to-day work.
       work: { when: ['name *'], rights: workRights },
     },
-    // The repository as a whole: lists, pull requests, comments; a merge asks first.
+    // The repository as a whole: lists, the branch list, pull requests, comments; no release.
     account: {
-      'github.read-code': demoRight(500),
       'github.read-meta': demoRight(500),
-      'github.create-pr': demoRight(10),
+      'github.read-repository': demoRight(500),
+      'github.pr-write': demoRight(10),
       'github.comment-write': demoRight(50),
-      'github.merge-protected': demoRight(10, 'approval'),
     },
   });
-  // The web repository is read sparingly: a few reads a day.
-  const sparing = {
-    'github.read-code': demoRight(SMALL_QUOTA),
-    'github.read-meta': demoRight(50),
-  };
+  // The web repository is read sparingly: a few file reads a day.
   sortAccount(root.store, webGithub.id, {
-    labels: { sparing: { when: ['name *'], rights: sparing } },
-    account: sparing,
+    labels: {
+      sparing: { when: ['name *'], rights: { 'github.read-code': demoRight(SMALL_QUOTA) } },
+    },
+    account: {
+      'github.read-meta': demoRight(50),
+      'github.read-repository': demoRight(50),
+    },
   });
   const pick = (account: AccountRecord, ...labels: string[]) => ({
     account_id: account.id,
@@ -454,25 +452,25 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
   const expiresAt = new Date(Date.now() + 2_000);
   await seeder.issue(alice.user, {
     name: 'Migration dry-run (finished)',
-    accounts: [pick(github, 'work', '*account')],
+    accounts: [pick(github, 'work', '*root')],
     expires_at: expiresAt.toISOString(),
   });
 
   const active = await seeder.issue(alice.user, {
     name: 'Ship the billing page',
-    accounts: [pick(github, 'main', 'work', '*account'), pick(redis, 'staging')],
+    accounts: [pick(github, 'main', 'work', '*root'), pick(redis, 'staging')],
     expires_at: null,
   });
 
   const exhausted = await seeder.issue(alice.user, {
     name: 'Nightly dependency audit',
-    accounts: [pick(webGithub, 'sparing', '*account')],
+    accounts: [pick(webGithub, 'sparing', '*root')],
     expires_at: null,
   });
 
   const gated = await seeder.issue(alice.user, {
     name: 'Release 2.4 hotfix',
-    accounts: [pick(github, 'main', '*account')],
+    accounts: [pick(github, 'main', '*root')],
     expires_at: null,
   });
 
@@ -493,7 +491,7 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
 
   const quota = await seeder.issue(alice.user, {
     name: 'Tour: a small limit to reach',
-    accounts: [pick(webGithub, 'sparing', '*account')],
+    accounts: [pick(webGithub, 'sparing', '*root')],
     expires_at: null,
   });
 
@@ -586,14 +584,14 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
   // ── A mission prepared by Alice's platform agent, through her Vaubaan account ─
   await seeder.issueThroughPlatform(alice, {
     name: 'Fix the flaky checkout test',
-    accounts: [pick(github, 'main', 'work', '*account')],
+    accounts: [pick(github, 'main', 'work', '*root')],
     expires_at: null,
   });
 
   // ── Bob: a mission within the share he received ───────────────────────────
   const bobMission = await seeder.issue(bob.user, {
     name: 'Review the app pull requests',
-    accounts: [pick(github, 'main', '*account')],
+    accounts: [pick(github, 'main', '*root')],
     expires_at: null,
   });
   await seeder.call(bobMission, 'reviewer', 'github__list_pull_requests', { ...repository });

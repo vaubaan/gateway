@@ -326,11 +326,11 @@ export const MUTATIONS: Readonly<Record<string, Mutation>> = {
       rig.seeded.github.account.id,
     ),
   ),
-  // The platform form's one-line offer: "open" carries no right on a fresh account.
+  // The platform form's one-line offer: root carries no right on a fresh account.
   'accounts.handlers.openLabel': json('user', 200, (rig, headers) =>
     rig.root.accounts.handlers.openLabel(
       post(`/api/accounts/${rig.seeded.github.account.id}/sorting/open`, headers, {
-        label: '*open',
+        label: '*root',
         level: 'careful',
       }),
       rig.seeded.github.account.id,

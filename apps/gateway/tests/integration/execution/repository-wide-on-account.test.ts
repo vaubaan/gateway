@@ -1,8 +1,9 @@
 /**
- * A call that covers the whole repository is an "account" call (risk model §7.4): decided on
- * the rights of the account's built-in label "account" alone. Through the real execution door,
- * the real GitHub plugin, a mocked upstream (never GitHub): a mission picking only "account"
- * lists the branches, and the call is charged to "account". The repository is the GitHub
+ * A call that covers the whole repository is a root call (risk model §7.4, ADR
+ * a-plugin-declares-its-resource-tree-from-root): decided on the rights of the account's
+ * built-in label root alone. Through the real execution door, the real GitHub plugin, a mocked
+ * upstream (never GitHub): a mission picking only root lists the branches (`branch-list`, under
+ * "Read the repository"), and the call is charged to root. The repository is the GitHub
  * account's own top, never a resource a label must reach.
  */
 import { githubPlugin } from '@vaubaan/plugin-github';
@@ -16,7 +17,7 @@ import { rightsAtTrustLevels, sortAccount } from '../../support/store/labels';
 const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
 const BRANCHES = 'https://api.github.com/repos/acme/app/branches';
 
-describe('a repository-wide call on a mission that picks only "account"', () => {
+describe('a repository-wide call on a mission that picks only root', () => {
   let rig: ExecutionInstance | undefined;
   afterEach(async () => {
     await rig?.close();
@@ -37,6 +38,7 @@ describe('a repository-wide call on a mission that picks only "account"', () => 
     });
     const rights = rightsAtTrustLevels(rig.root.registry.get('github')!.plugin.catalog, {
       read: 'autonomous',
+      'read-repository': 'autonomous',
     });
     const ids = sortAccount(rig.root.store, github.id, {
       labels: { branches: { when: ['name *'], rights } },
@@ -47,7 +49,7 @@ describe('a repository-wide call on a mission that picks only "account"', () => 
       accounts: [
         {
           account_id: github.id,
-          labels: [...(withBranchLabel ? ['branches'] : []), ...(withAccount ? ['*account'] : [])],
+          labels: [...(withBranchLabel ? ['branches'] : []), ...(withAccount ? ['*root'] : [])],
         },
       ],
       expires_at: null,
@@ -64,7 +66,7 @@ describe('a repository-wide call on a mission that picks only "account"', () => 
     return { upstream, mission, accountLabelId, branchesLabelId: ids['branches']! };
   }
 
-  it('is allowed and charged to "account", the label it is decided on', async () => {
+  it('is allowed and charged to root, the label it is decided on', async () => {
     const { upstream, mission, accountLabelId } = await onAccountOnly(false);
     const body = await rig!.call(mission, 'github__list_branches', { owner: 'acme', repo: 'app' });
     expect(body.error).toBeUndefined();
@@ -75,7 +77,7 @@ describe('a repository-wide call on a mission that picks only "account"', () => 
     expect(entry).toMatchObject({ decision: 'allowed', holding_ids: [accountLabelId] });
   });
 
-  it('with a branch label picked too, it is still charged to "account" alone', async () => {
+  it('with a branch label picked too, it is still charged to root alone', async () => {
     const { mission, accountLabelId } = await onAccountOnly(true);
     const body = await rig!.call(mission, 'github__list_branches', { owner: 'acme', repo: 'app' });
     expect(body.error).toBeUndefined();
@@ -85,12 +87,14 @@ describe('a repository-wide call on a mission that picks only "account"', () => 
     expect(entry).toMatchObject({ decision: 'allowed', holding_ids: [accountLabelId] });
   });
 
-  it('is refused on a mission that picks a branch label but not "account"', async () => {
+  it('is refused on a mission that picks a branch label but not root', async () => {
     const { upstream, mission } = await onAccountOnly(true, false);
     const body = await rig!.call(mission, 'github__list_branches', { owner: 'acme', repo: 'app' });
-    // The engine's "account not picked": refused, the hint saying only "account" allows it.
+    // The engine's "root not picked": refused, the hint saying only root allows it.
     expect(body.error?.data).toMatchObject({ code: 'risk-not-accepted' });
-    expect(JSON.stringify(body.error?.data)).toContain('only the label \\"account\\" allows');
+    expect(JSON.stringify(body.error?.data)).toContain(
+      'which only the root label of the account allows',
+    );
     expect(upstream.calls).toEqual([]);
   });
 });

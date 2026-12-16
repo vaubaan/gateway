@@ -3,7 +3,7 @@
  * door (intent let-my-agent-build-and-debug-my-ci, risk model §7.2bis, §7.4): the real
  * GitHub plugin, a mission holding `acme/app:main` only, a mocked upstream (never GitHub).
  *
- * Deployments and environments are read under Read, repository-wide. Approving or
+ * Deployments and environments are read under "Read the repository", at root. Approving or
  * rejecting a run waiting on an environment is a permission of Run CI, never of Read,
  * Propose or Ship: under Careful it asks first, under Autonomous it runs once GitHub
  * says the key's owner can approve, and the activity names the environment. It acts on
@@ -110,15 +110,15 @@ function refusalOf(body: RpcBody): Record<string, unknown> {
 
 const postsOf = (rig: Rig) => rig.upstream.calls.filter((c) => c.method === 'POST');
 
-describe('Follow deployments through the door: reads under Read, the review under Run CI', () => {
+describe('Follow deployments through the door: reads at root, the review under Run CI', () => {
   let rig: Rig | undefined;
   afterEach(async () => {
     await rig?.close();
     rig = undefined;
   });
 
-  it('deployments and environments are read under Read, whatever ref filters the listing', async () => {
-    rig = await openRig({ read: 'autonomous' });
+  it('deployments and environments are read under Read the repository, whatever ref filters the listing', async () => {
+    rig = await openRig({ 'read-repository': 'autonomous' });
     const listed = await rig.call(rig.mission, 'github__list_deployments', {
       ...repo,
       ref: 'feature/x',

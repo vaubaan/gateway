@@ -96,7 +96,7 @@ describe('a mission picking the label of feat/x, not the label of main', () => {
   it.each(WRITES_ON_MAIN)(
     'is refused when it %s, and nothing reaches GitHub',
     async (_what, tool, args) => {
-      const { upstream, mission } = await onFeatureOnly(['dev', '*account']);
+      const { upstream, mission } = await onFeatureOnly(['dev', '*root']);
       const body = await rig!.call(mission, tool, { ...REPO, ...args });
       expect(body.error?.data?.code).toMatch(/^(resource-not-in-mission|risk-not-accepted)$/);
       expect(upstream.calls.filter((c) => c.method !== 'GET')).toEqual([]);
@@ -104,7 +104,7 @@ describe('a mission picking the label of feat/x, not the label of main', () => {
   );
 
   it("refuses moving a pull request's base to main: the plugin cannot name the head", async () => {
-    const { upstream, mission } = await onFeatureOnly(['dev', '*account']);
+    const { upstream, mission } = await onFeatureOnly(['dev', '*root']);
     const body = await rig!.call(mission, 'github__update_pull_request', {
       ...REPO,
       pull_number: 1,
@@ -115,7 +115,7 @@ describe('a mission picking the label of feat/x, not the label of main', () => {
   });
 
   it("refuses opening a pull request from feat/x into main: it names main's label too", async () => {
-    const { upstream, mission } = await onFeatureOnly(['dev', '*account']);
+    const { upstream, mission } = await onFeatureOnly(['dev', '*root']);
     const body = await rig!.call(mission, 'github__create_pull_request', {
       ...REPO,
       head: 'feat/x',
@@ -128,7 +128,7 @@ describe('a mission picking the label of feat/x, not the label of main', () => {
   });
 
   it('the same mission with main picked too merges (the refusals above are reach, not rights)', async () => {
-    const { upstream, mission } = await onFeatureOnly(['dev', 'prod', '*account']);
+    const { upstream, mission } = await onFeatureOnly(['dev', 'prod', '*root']);
     const body = await rig!.call(mission, 'github__merge_pull_request', {
       ...REPO,
       pull_number: 1,

@@ -242,7 +242,7 @@ describe('mission versions', () => {
     async function twoEdits() {
       await edit(picking(['staging', 'scratch']));
       await edit((draft) => ({
-        ...picking(['staging', 'scratch', '*account'])(draft),
+        ...picking(['staging', 'scratch', '*root'])(draft),
         name: 'Second name',
       }));
       expect((await versions()).map((v) => v.number)).toEqual([3, 2, 1]);

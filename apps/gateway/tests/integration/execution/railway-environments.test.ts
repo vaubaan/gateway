@@ -2,8 +2,10 @@
  * Railway's environments are its resources (Lot 7 step 6): the real Railway plugin's
  * classifier against the engine's placement (`candidateHoldings`) and the instance's own
  * resources (`isSelfResource`). A call naming an environment is decided on that environment's
- * label; one naming a project but no environment names no resource and is decided on
- * "account"; the instance's own project covers each of its environments.
+ * label. A project read whose upstream takes no environment (`list-services`) fans out to every
+ * environment of the project, each label deciding; one Railway takes an environment for is
+ * refused without it (SDK 5.0, ADR a-plugin-declares-its-resource-tree-from-root); a call naming
+ * no project is decided on root. The instance's own project covers each of its environments.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -28,11 +30,11 @@ const [prod, staging] = environmentResources({
   services: [{ id: SERVICE, name: 'web' }],
 }) as [Resource, Resource];
 
-/** The labels as the engine holds them: prod, dev, and the built-in "account". */
+/** The labels as the engine holds them: prod, dev, and the built-in root. */
 const HOLDINGS = [
   { id: 'prod', refs: [prod.ref], path_label: null },
   { id: 'dev', refs: [staging.ref], path_label: null },
-  { id: '*account', refs: [], path_label: null, account_wide: true },
+  { id: '*root', refs: [], path_label: null, root: true },
 ];
 
 function placed(tool: string, args: Record<string, unknown>): string[] | string {
@@ -55,11 +57,15 @@ describe('Railway environments as resources', () => {
     expect(placed('railway__redeploy', { ...deploy, environmentId: STAGING })).toEqual(['dev']);
   });
 
-  it('edge 1: a call naming a project but no environment is decided on "account"', () => {
-    expect(placed('railway__list-services', { projectId: PROJECT })).toEqual(['*account']);
-    expect(placed('railway__list-deployments', { projectId: PROJECT })).toEqual(['*account']);
-    // Creating a project names none of its environments either.
-    expect(placed('railway__create-project', { name: 'new' })).toEqual(['*account']);
+  it('edge 1: a call naming a project but no environment is decided on every environment, or refused', () => {
+    // Railway lists a project's services for no environment: each environment's label decides.
+    expect(placed('railway__list-services', { projectId: PROJECT })).toEqual(['prod', 'dev']);
+    // Railway takes an environment for the deployments: the gateway requires it.
+    expect(() => placed('railway__list-deployments', { projectId: PROJECT })).toThrow(
+      /environmentId: required/,
+    );
+    // Creating a project names no project of the account: root decides it.
+    expect(placed('railway__create-project', { name: 'new' })).toEqual(['*root']);
   });
 
   it("edge 2: the instance's own project covers each of its environments", () => {

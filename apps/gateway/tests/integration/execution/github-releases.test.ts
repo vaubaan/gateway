@@ -3,11 +3,13 @@
  * let-my-agent-build-and-debug-my-ci, risk model §7.4): the real GitHub plugin, a mission
  * holding `acme/app:main` only, a mocked upstream (never GitHub).
  *
- * A release read by its tag or the latest one is read under Read. Editing a release,
- * publishing a draft, uploading a file and deleting one are each a permission of their own
- * in Ship, "Repairable, at a price": under Careful each asks first, under Autonomous each
- * runs, the file going to GitHub's upload host. A release cut from a branch the mission
- * does not hold is refused, as `create_release` is. A file asked first is cut on the approval
+ * A release read by its tag or the latest one is read under "Read the repository", at root.
+ * Editing a release, publishing a draft, uploading a file and deleting one are each a
+ * permission of their own in "Publish releases" (root), "Repairable, at a price": under
+ * Careful each asks first, under Autonomous each runs, the file going to GitHub's upload host.
+ * A release is the whole repository's: one cut from a branch the mission does not hold is
+ * decided at root like any other (ADR a-plugin-declares-its-resource-tree-from-root). A file
+ * asked first is cut on the approval
  * page (its size, fingerprint and first characters, intent let-my-agent-work-alone-on-a-mission),
  * and the replay after the yes uploads every byte.
  */
@@ -40,11 +42,14 @@ interface Rig extends ExecutionInstance {
   readonly mission: IssuedMission;
 }
 
-async function openRig(trustLevels: Readonly<Record<string, string>>): Promise<Rig> {
+async function openRig(
+  trustLevels: Readonly<Record<string, string>>,
+  cutFrom = 'main',
+): Promise<Rig> {
   const upstream = mockFetch([
     { method: 'GET', url: `${API}/releases/tags/v1.2.0`, body: release },
     { method: 'GET', url: `${API}/releases/latest`, body: { ...release, draft: false } },
-    { method: 'GET', url: `${API}/releases/3`, body: release },
+    { method: 'GET', url: `${API}/releases/3`, body: { ...release, target_commitish: cutFrom } },
     { method: 'GET', url: /\/git\/ref\/tags%2F/, status: 404, body: { message: 'Not Found' } },
     { method: 'PATCH', url: `${API}/releases/3`, body: { ...release, draft: false } },
     {
@@ -103,15 +108,15 @@ async function sliceOfLastCall(rig: Rig): Promise<string[] | null> {
   return call?.kind === 'call' ? call.slices_executed.map(serializeSlice) : null;
 }
 
-describe('Publish a release with its files through the door: reads under Read, the acts in Ship', () => {
+describe('Publish a release with its files through the door: reads and acts at root', () => {
   let rig: Rig | undefined;
   afterEach(async () => {
     await rig?.close();
     rig = undefined;
   });
 
-  it('a release is read by its tag and the latest one under Read', async () => {
-    rig = await openRig({ read: 'autonomous' });
+  it('a release is read by its tag and the latest one under Read the repository', async () => {
+    rig = await openRig({ 'read-repository': 'autonomous' });
     const byTag = await rig.call(rig.mission, 'github__get_release_by_tag', {
       ...repo,
       tag: 'v1.2.0',
@@ -125,8 +130,8 @@ describe('Publish a release with its files through the door: reads under Read, t
     ]);
   });
 
-  it('editing, publishing, uploading and deleting a file are four permissions of Ship that ask first under Careful', async () => {
-    rig = await openRig({ ship: 'careful' });
+  it('editing, publishing, uploading and deleting a file are four permissions of Publish releases that ask first under Careful', async () => {
+    rig = await openRig({ release: 'careful' });
     const gates = Object.fromEntries(rig.mission.mission.lines.map((e) => [e.riskId, e.gate]));
     for (const risk of [
       'github.release-edit',
@@ -150,10 +155,15 @@ describe('Publish a release with its files through the door: reads under Read, t
     expect(rig.upstream.calls).toHaveLength(0);
   });
 
-  it('a mission that ticked every verb but Ship is refused publishing a draft', async () => {
+  it('a mission that ticked every verb but Publish releases is refused publishing a draft', async () => {
     rig = await openRig({
+      'read-repository': 'autonomous',
+      search: 'autonomous',
+      discuss: 'autonomous',
+      'administer-repository': 'autonomous',
       read: 'autonomous',
       propose: 'autonomous',
+      ship: 'autonomous',
       'run-ci': 'autonomous',
       administer: 'autonomous',
     });
@@ -166,7 +176,7 @@ describe('Publish a release with its files through the door: reads under Read, t
   });
 
   it('under Autonomous a draft is published after the release is read on its branch', async () => {
-    rig = await openRig({ ship: 'autonomous' });
+    rig = await openRig({ release: 'autonomous' });
     const body = await rig.call(rig.mission, 'github__update_release', { ...at, draft: false });
     expect(body.error).toBeUndefined();
     expect(body.result?.isError ?? false).toBe(false);
@@ -175,7 +185,7 @@ describe('Publish a release with its files through the door: reads under Read, t
   });
 
   it("a file is uploaded to GitHub's upload host, and one is deleted", async () => {
-    rig = await openRig({ ship: 'autonomous' });
+    rig = await openRig({ release: 'autonomous' });
     const uploaded = await rig.call(rig.mission, 'github__upload_release_asset', {
       ...at,
       name: 'app.zip',
@@ -196,7 +206,7 @@ describe('Publish a release with its files through the door: reads under Read, t
   });
 
   it('a 1 MiB file asked first: the approval page shows it cut, not as a secret; the replay uploads every byte', async () => {
-    rig = await openRig({ ship: 'careful' });
+    rig = await openRig({ release: 'careful' });
     // 1 MiB of printable bytes, none repeating at a short period: the upload body reads as text.
     const file = Buffer.from(
       Array.from({ length: 1024 * 1024 }, (_, i) => 33 + ((i * 7919 + (i >> 9)) % 94)),
@@ -236,17 +246,16 @@ describe('Publish a release with its files through the door: reads under Read, t
     expect(upload?.body).toBe(file.toString('latin1'));
   });
 
-  it('a release cut from a branch the mission does not hold is refused naming it; nothing leaves', async () => {
-    rig = await openRig({ ship: 'autonomous' });
+  it('a release cut from a branch the mission does not hold is decided at root: it is published', async () => {
+    rig = await openRig({ release: 'autonomous' }, 'feature/x');
     const body = await rig.call(rig.mission, 'github__update_release', {
       ...at,
       target_commitish: 'feature/x',
       draft: false,
     });
-    expect(JSON.stringify(body)).toContain(
-      "acts on a release cut from 'feature/x' of acme/app, a branch this mission does not hold",
-    );
-    expect(body.result?.isError ?? body.error !== undefined).toBe(true);
-    expect(rig.upstream.calls).toHaveLength(0);
+    expect(body.error).toBeUndefined();
+    expect(body.result?.isError ?? false).toBe(false);
+    expect(writesOf(rig).map((c) => c.json)).toEqual([{ draft: false }]);
+    expect(await sliceOfLastCall(rig)).toEqual(['github.repo[acme/app].release[3].publish.W']);
   });
 });

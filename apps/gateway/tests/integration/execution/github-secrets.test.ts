@@ -3,9 +3,10 @@
  * (intent let-my-agent-build-and-debug-my-ci, risk model §7.2bis, §7.4): the real GitHub
  * plugin, a mission holding `acme/app:main` only, a mocked upstream (never GitHub).
  *
- * Secret names and variables are read under Read, repository-wide. Setting a secret,
- * deleting one, writing a variable and deleting one are each a permission of its own
- * under Administer, "Repairable, at a price": asked first under Careful and Trusting.
+ * Secret names and variables are read under "Read the repository", at root. Setting a secret,
+ * deleting one, writing a variable and deleting one are each a permission of its own under
+ * "Administer the repository" (root), "Repairable, at a price": asked first under Careful
+ * and Trusting.
  * A secret's value is sealed with the repository's public key before it leaves, and is
  * in no answer, refusal, approval or permission request, log line, audit entry or
  * other row of the store: only the sealed approval request holds the call, encrypted.
@@ -142,15 +143,15 @@ async function expectValueNowhere(rig: Rig, ...seen: unknown[]): Promise<void> {
   for (const call of rig.upstream.calls) expect(String(call.body ?? '')).not.toContain(VALUE);
 }
 
-describe('Secrets and variables through the door: reads under Read, each write its own permission of Administer', () => {
+describe('Secrets and variables through the door: reads at root, each write its own permission of Administer the repository', () => {
   let rig: Rig | undefined;
   afterEach(async () => {
     await rig?.close();
     rig = undefined;
   });
 
-  it('secret names and variables are read under Read, repository-wide, on a mission holding main only', async () => {
-    rig = await openRig({ read: 'careful' });
+  it('secret names and variables are read under Read the repository, at root, on a mission holding main only', async () => {
+    rig = await openRig({ 'read-repository': 'careful' });
     for (const tool of ['github__list_secrets', 'github__list_variables']) {
       const body = await rig.call(rig.mission, tool, repo);
       expect(body.error).toBeUndefined();
@@ -158,8 +159,8 @@ describe('Secrets and variables through the door: reads under Read, each write i
     }
   });
 
-  it('each write is a permission of its own, under Administer, asked first under Careful and Trusting', async () => {
-    rig = await openRig({ read: 'autonomous', administer: 'trusting' });
+  it('each write is a permission of its own, under Administer the repository, asked first under Careful and Trusting', async () => {
+    rig = await openRig({ 'read-repository': 'autonomous', 'administer-repository': 'trusting' });
     const gates = Object.fromEntries(rig.mission.mission.lines.map((e) => [e.riskId, e.gate]));
     expect(gates).toMatchObject({
       'github.secret-write': 'approval',
@@ -179,8 +180,8 @@ describe('Secrets and variables through the door: reads under Read, each write i
     expect(rig.upstream.calls).toHaveLength(0);
   });
 
-  it('a mission that ticked Read only is refused every write; the permission request holds no value', async () => {
-    rig = await openRig({ read: 'autonomous' });
+  it('a mission that ticked Read the repository only is refused every write; the permission request holds no value', async () => {
+    rig = await openRig({ 'read-repository': 'autonomous' });
     const refusal = refusalOf(await rig.call(rig.mission, 'github__set_secret', SET_SECRET));
     expect(refusal).toMatchObject({ code: 'risk-not-accepted' });
     expect(refusal.missing_risks).toEqual(['github.secret-write']);
@@ -197,7 +198,7 @@ describe('Secrets and variables through the door: reads under Read, each write i
   });
 
   it('under Autonomous the writes run on the repository; the activity names the secret, never its value', async () => {
-    rig = await openRig({ administer: 'autonomous' });
+    rig = await openRig({ 'administer-repository': 'autonomous' });
     const body = await rig.call(rig.mission, 'github__set_secret', SET_SECRET);
     expect(body.error).toBeUndefined();
     expect(body.result?.isError ?? false).toBe(false);
@@ -237,7 +238,7 @@ describe('Secrets and variables through the door: reads under Read, each write i
   });
 
   it('asked first: the approval view masks the value, the replay seals it, nothing keeps it', async () => {
-    rig = await openRig({ administer: 'careful' });
+    rig = await openRig({ 'administer-repository': 'careful' });
     const refusal = refusalOf(await rig.call(rig.mission, 'github__set_secret', SET_SECRET));
     expect(refusal).toMatchObject({ code: 'approval-required', risk_id: 'github.secret-write' });
     const url = String(refusal.approval_url);

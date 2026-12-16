@@ -365,7 +365,7 @@ async function issueSmallMission(
   }
   const issued = await root.missions.service.issue(creator, {
     name,
-    accounts: [{ account_id: githubAccountId, labels: [SMALL_LABEL, '*account'] }],
+    accounts: [{ account_id: githubAccountId, labels: [SMALL_LABEL, '*root'] }],
     expires_at: null,
   });
   if (!issued.ok) throw new Error(`mission "${name}" was not issued`);
@@ -411,7 +411,7 @@ function developerLabels(
     labels: { develop: { when: ['name *'], rights } },
     account: rights,
   });
-  return { account_id: accountId, labels: ['develop', '*account'] };
+  return { account_id: accountId, labels: ['develop', '*root'] };
 }
 
 /**
@@ -856,7 +856,7 @@ async function main(): Promise<void> {
         if (!narrowed.ok) throw new Error('the validators were not narrowed');
         const issued = await root.missions.service.issue(owner, {
           name,
-          accounts: [{ account_id: account.id, labels: ['feature', '*account'] }],
+          accounts: [{ account_id: account.id, labels: ['feature', '*root'] }],
           expires_at: null,
         });
         if (!issued.ok) throw new Error(`mission "${name}" was not issued`);

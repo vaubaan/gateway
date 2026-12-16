@@ -65,6 +65,8 @@ GATE_BADGE = {'auto': 'ok', 'approval': 'ask', None: 'stop'}
 # ---------- the catalogs, through facts.json ----------
 SHORT = {
  'github.read-code': 'Read code', 'github.read-meta': 'Read PRs and issues',
+ 'github.read-repository': 'Read the repository', 'github.pr-write': 'Edit a PR',
+ 'github.git-push-tag': 'git push a tag', 'github.force-push-tag': 'Force-push a tag',
  'github.search-global': 'Search all of GitHub', 'github.feature-branch-write': 'Feature branches',
  'github.bulk-file-write': 'Push many files', 'github.create-pr': 'Open a PR', 'github.comment-write': 'Comment',
  'github.label-write': 'Label', 'github.issue-write': 'Edit an issue', 'github.git-push': 'git push',

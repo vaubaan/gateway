@@ -95,6 +95,7 @@ const FAKE_CATALOG: RiskCatalog = {
       label: 'Uncategorized write',
       reason: 'Catch-all for writes the catalog does not name.',
       matches: 'acme.**.W',
+      levels: ['space'],
       vector: {
         reversibility: 'costly',
         blast: 'env',

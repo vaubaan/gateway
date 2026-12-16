@@ -176,7 +176,7 @@ export function heldBy(
     },
     account: rights,
   });
-  return { account_id: accountId, labels: ['held', '*account'] };
+  return { account_id: accountId, labels: ['held', '*root'] };
 }
 
 /**

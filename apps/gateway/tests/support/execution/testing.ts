@@ -214,7 +214,7 @@ export function depotPlugin(options: { readonly singleResource?: boolean } = {})
           reason: 'Catch-all for writes the catalog does not name.',
           matches: `${DEPOT}.**.W`,
           fallback: true,
-          levels: ['space'],
+          levels: ['root', 'space'],
           vector: { ...VECTOR, reversibility: 'costly', blast: 'env' },
         },
       ],
@@ -223,14 +223,9 @@ export function depotPlugin(options: { readonly singleResource?: boolean } = {})
           id: 'read',
           label: 'Read',
           level: 'space',
-          description: 'Read items and the profile.',
+          description: 'Read items.',
           entries: [
             { risk_id: `${DEPOT}.read`, quota: 100, rate_limit: { max: 60, window_seconds: 60 } },
-            {
-              risk_id: `${DEPOT}.profile`,
-              quota: 100,
-              rate_limit: { max: 60, window_seconds: 60 },
-            },
           ],
         },
         {
@@ -246,9 +241,14 @@ export function depotPlugin(options: { readonly singleResource?: boolean } = {})
         {
           id: 'look',
           label: 'Look up',
-          level: 'space',
-          description: 'List the regions.',
+          level: 'root',
+          description: 'Read the account profile; list the regions.',
           entries: [
+            {
+              risk_id: `${DEPOT}.profile`,
+              quota: 100,
+              rate_limit: { max: 60, window_seconds: 60 },
+            },
             {
               risk_id: `${DEPOT}.regions`,
               quota: 100,
@@ -259,13 +259,12 @@ export function depotPlugin(options: { readonly singleResource?: boolean } = {})
       ],
     },
     credential: apiKeyCredentialFixture([{ name: 'token', label: 'Token', secret: true }]),
-    noAccountDataTools: [`${DEPOT}__regions`],
     examples: { [`${DEPOT}__regions`]: [{ args: {} }] },
     classify(name, args, resources) {
       if (classifierFault) throw classifierFault(name, args);
       if (name === `${DEPOT}__whoami`)
         return { slices: [parseSlice(`${DEPOT}.account.profile.R`)] };
-      // Marked as touching no account data ("open"); naming a space, it reads that space.
+      // Naming no space, it reads the service's own list, at root; naming one, that space.
       if (name === `${DEPOT}__regions` && typeof args.space !== 'string')
         return { slices: [parseSlice(`${DEPOT}.account.regions.R`)] };
       // No risk of its own: the catalog's fallback write covers it (the shares
@@ -581,7 +580,7 @@ export async function executionInstance(
       const result = await root.missions.service.issue(ada, {
         name: input.name ?? 'Test mission',
         accounts: [
-          { account_id: account.id, labels: input.accountWide ? [name, '*account'] : [name] },
+          { account_id: account.id, labels: input.accountWide ? [name, '*root'] : [name] },
         ],
         expires_at: null,
       });

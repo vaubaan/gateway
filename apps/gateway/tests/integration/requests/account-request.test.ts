@@ -218,7 +218,6 @@ describe('one more account: the agent asks by service, a validator adds one', ()
     const labels =
       view.outcome === 'ok' && view.view.kind === 'account' ? view.view.accounts[0]!.labels : [];
     expect(labels.map((l) => l.name)).toContain('beta');
-    expect(labels.map((l) => l.name)).not.toContain('*open');
   });
 
   it('edge 4: a yes adds exactly that account with the picked label, a version by the validator, an audit entry', async () => {

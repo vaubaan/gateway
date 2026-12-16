@@ -138,7 +138,7 @@ async function openRig(
             labels: { [held.label]: { when: ['name DEPLOY_*'], rights } },
             account: rights,
           });
-          return { account_id: account.id, labels: [held.label, '*account'] };
+          return { account_id: account.id, labels: [held.label, '*root'] };
         })()
       : heldBy(store, account.id, held.refs, rights);
   const issued = await instance.root.missions.service.issue(instance.ada, {
@@ -196,8 +196,8 @@ describe('An organization secret through the door', () => {
     rig = undefined;
   });
 
-  it('An agent lists the secret names (never a value) and the variables with their values, under Read', async () => {
-    rig = await openRig({ read: 'careful' });
+  it('An agent lists the secret names (never a value) and the variables with their values, under List secrets and variables', async () => {
+    rig = await openRig({ list: 'careful' });
     for (const tool of ['github_org__list_secrets', 'github_org__list_variables']) {
       const body = await rig.call(rig.mission, tool, {});
       expect(body.error).toBeUndefined();
@@ -206,7 +206,7 @@ describe('An organization secret through the door', () => {
   });
 
   it('Setting a secret, deleting one, writing a variable and deleting one are four permissions, each "Repairable, at a price"', async () => {
-    rig = await openRig({ read: 'autonomous', secrets: 'trusting', variables: 'trusting' });
+    rig = await openRig({ list: 'autonomous', secrets: 'trusting', variables: 'trusting' });
     for (const [tool, args, risk] of [
       ['github_org__set_secret', SET_SECRET, 'github-org.secret-write'],
       ['github_org__delete_secret', { name: 'NPM_TOKEN' }, 'github-org.secret-delete'],
@@ -311,7 +311,7 @@ describe('Which repositories read an organization secret, through the door', () 
   });
 
   it("A repository is named 'owner/name'; one outside the organization is refused before anything is sent", async () => {
-    rig = await openRig({ secrets: 'autonomous', reach: 'autonomous' });
+    rig = await openRig({ secrets: 'autonomous', 'reach-secrets': 'autonomous' });
     const body = await rig.call(rig.mission, 'github_org__set_secret_repositories', {
       name: 'NPM_TOKEN',
       repositories: ['someone-else/web'],

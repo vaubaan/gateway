@@ -197,7 +197,7 @@ describe('the sorting of an account over HTTP', () => {
       'put',
       edit({
         rights: [
-          { label: '*account', ...right },
+          { label: '*root', ...right },
           { label: 'production', ...right, gate: 'auto' },
         ],
       }),
@@ -206,7 +206,7 @@ describe('the sorting of an account over HTTP', () => {
     const view = (await response.json()) as SortingView;
     // Staging's rights are left out of the body: it is closed now; "account" opened.
     expect(view.rights).toEqual([
-      expect.objectContaining({ label: '*account', riskId: READ, gate: 'approval', quota: 4 }),
+      expect.objectContaining({ label: '*root', riskId: READ, gate: 'approval', quota: 4 }),
       expect.objectContaining({
         label: 'production',
         riskId: READ,
@@ -215,7 +215,7 @@ describe('the sorting of an account over HTTP', () => {
       }),
     ]);
     const [entry] = await rig.adminEntries('account-sorting-changed');
-    expect(JSON.stringify(entry?.after)).toContain('*account');
+    expect(JSON.stringify(entry?.after)).toContain('*root');
     // A risk the account's catalog does not list is refused, nothing written.
     const unknown = await send(
       'put',

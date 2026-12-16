@@ -243,7 +243,7 @@ describe('holdings through the execution door', () => {
   /**
    * A mission on the twin account picking its two labels: `one` holds alpha and gamma, `two`
    * beta and what is made from it (`beta*`), each with its own rights; the calls naming no
-   * resource go to "account", which the mission does not pick unless `account` is given.
+   * resource go to root, which the mission does not pick unless `account` is given.
    */
   async function issue(
     first: readonly MissionPolicyEntry[],
@@ -260,7 +260,7 @@ describe('holdings through the execution door', () => {
     const draft: MissionDraft = {
       name: 'Two labels',
       accounts: [
-        { account_id: twin.id, labels: account ? ['one', 'two', '*account'] : ['one', 'two'] },
+        { account_id: twin.id, labels: account ? ['one', 'two', '*root'] : ['one', 'two'] },
       ],
       expires_at: null,
     };
@@ -324,34 +324,34 @@ describe('holdings through the execution door', () => {
     expect(await consumed(issued)).toEqual({ [`1:${READ}`]: 4, [`2:${READ}`]: 2 });
   });
 
-  it('a call naming no resource goes to the built-in "account": refused when the mission does not pick it, whatever its other labels grant', async () => {
+  it('a call naming no resource goes to the built-in root: refused when the mission does not pick it, whatever its other labels grant', async () => {
     const issued = await issue([line(READ), line(PROFILE)], [line(READ), line(PROFILE)]);
     const refused = await instance.call(issued, 'twin__whoami');
     // No right is missing on a label the mission picks: the label itself is missing.
     expect(refused.error?.data).toMatchObject({ code: 'risk-not-accepted', missing_risks: [] });
     expect(String(refused.error?.data?.hint)).toContain(
-      'This call acts on the account as a whole (it names no single resource), which only the label "account" allows, and this mission does not hold it',
+      'This call acts on the account as a whole (it names no single resource), which only the root label of the account allows, and this mission does not hold it',
     );
     // What names no resource never gets a resource label's rights.
     expect(await consumed(issued)).toEqual({});
   });
 
-  it('picked, "account" alone judges a call naming no resource: its gate, its counter', async () => {
+  it('picked, root alone judges a call naming no resource: its gate, its counter', async () => {
     const issued = await issue([line(READ), line(PROFILE)], [line(READ)], [ask(PROFILE)]);
     const asked = await instance.call(issued, 'twin__whoami');
     expect(asked.error?.data).toMatchObject({ code: 'approval-required', risk_ids: [PROFILE] });
     const requestId = await grantFrom(asked);
     const request = await instance.root.store.requests.getById(requestId);
-    const account = labelId('*account');
+    const account = labelId('*root');
     expect(issued.mission.accounts[0]?.labelIds).toContain(account);
-    // The request is about the gated line: the profile in "account" only.
+    // The request is about the gated line: the profile in root only.
     expect(request?.lines).toEqual([{ holdingId: account, riskId: PROFILE }]);
 
     expect((await instance.call(issued, 'twin__whoami')).error).toBeUndefined();
     expect(await consumed(issued)).toEqual({ [`account:${PROFILE}`]: 1 });
   });
 
-  it('a call naming resources of two sets must be allowed in both, and counts in both', async () => {
+  it('a call naming resources of two sets is judged in each on what it does there, and counts there', async () => {
     const lacking = await issue([line(READ), line(WRITE)], [line(READ)]);
     const refused = await instance.call(lacking, 'twin__copy', { from: 'alpha', to: 'beta' });
     expect(refused.error?.data).toMatchObject({
@@ -365,10 +365,9 @@ describe('holdings through the execution door', () => {
     await grantFrom(asked);
     const done = await instance.call(issued, 'twin__copy', { from: 'alpha', to: 'beta' });
     expect(done.error).toBeUndefined();
+    // The read of alpha counts in alpha's set, the write to beta in beta's (risk model §4.7).
     expect(await consumed(issued)).toEqual({
       [`1:${READ}`]: 1,
-      [`1:${WRITE}`]: 1,
-      [`2:${READ}`]: 1,
       [`2:${WRITE}`]: 1,
     });
 

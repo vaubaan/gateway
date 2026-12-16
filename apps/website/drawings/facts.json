@@ -1,25 +1,25 @@
 {
   "totals": {
     "services": 28,
-    "planes": 36,
-    "permissions": 335,
-    "macroActions": 113
+    "planes": 43,
+    "permissions": 362,
+    "macroActions": 148
   },
   "services": {
     "github": {
       "name": "GitHub",
-      "permissions": 31,
+      "permissions": 35,
       "planes": [
         "repo"
       ],
       "macroActions": [
         {
-          "id": "read",
-          "label": "Read",
-          "description": "Code and metadata of the mission's repositories.",
+          "id": "read-repository",
+          "label": "Read the repository",
+          "description": "Issues, pull requests, releases, tags, runs and logs, deployments, secret names, variables, commits by id, the branch list, a git clone.",
           "entries": [
             {
-              "id": "github.read-code",
+              "id": "github.read-repository",
               "row": 1,
               "reason": null,
               "quota": 5000,
@@ -61,34 +61,12 @@
           ]
         },
         {
-          "id": "propose",
-          "label": "Propose",
-          "description": "Work branches, push, pull requests, issues, comments and labels.",
+          "id": "discuss",
+          "label": "Discuss and triage",
+          "description": "Open and edit pull requests, comment, label and edit issues.",
           "entries": [
             {
-              "id": "github.feature-branch-write",
-              "row": 1,
-              "reason": null,
-              "quota": 500,
-              "careful": "auto",
-              "trusting": "auto",
-              "autonomous": "auto",
-              "envs": null,
-              "byLabel": null
-            },
-            {
-              "id": "github.bulk-file-write",
-              "row": 1,
-              "reason": null,
-              "quota": 1000,
-              "careful": "auto",
-              "trusting": "auto",
-              "autonomous": "auto",
-              "envs": null,
-              "byLabel": null
-            },
-            {
-              "id": "github.create-pr",
+              "id": "github.pr-write",
               "row": 1,
               "reason": null,
               "quota": 100,
@@ -130,58 +108,14 @@
               "autonomous": "auto",
               "envs": null,
               "byLabel": null
-            },
-            {
-              "id": "github.git-push",
-              "row": 1,
-              "reason": null,
-              "quota": 100,
-              "careful": "auto",
-              "trusting": "auto",
-              "autonomous": "auto",
-              "envs": null,
-              "byLabel": null
-            },
-            {
-              "id": "github.force-push",
-              "row": 3,
-              "reason": "costly-to-undo",
-              "quota": 20,
-              "careful": "approval",
-              "trusting": "approval",
-              "autonomous": "auto",
-              "envs": null,
-              "byLabel": null
-            },
-            {
-              "id": "github.branch-delete",
-              "row": 3,
-              "reason": "costly-to-undo",
-              "quota": 50,
-              "careful": "approval",
-              "trusting": "approval",
-              "autonomous": "auto",
-              "envs": null,
-              "byLabel": null
             }
           ]
         },
         {
-          "id": "ship",
-          "label": "Ship",
-          "description": "Merge on protected branches, tags and releases with their files.",
+          "id": "release",
+          "label": "Publish releases",
+          "description": "Create, edit, publish and delete releases and their files; push, move or delete tags with git.",
           "entries": [
-            {
-              "id": "github.merge-protected",
-              "row": 3,
-              "reason": "costly-to-undo",
-              "quota": 50,
-              "careful": "approval",
-              "trusting": "approval",
-              "autonomous": "auto",
-              "envs": null,
-              "byLabel": null
-            },
             {
               "id": "github.create-release",
               "row": 3,
@@ -249,10 +183,192 @@
               "byLabel": null
             },
             {
+              "id": "github.git-push-tag",
+              "row": 1,
+              "reason": null,
+              "quota": 20,
+              "careful": "auto",
+              "trusting": "auto",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            },
+            {
+              "id": "github.force-push-tag",
+              "row": 3,
+              "reason": "costly-to-undo",
+              "quota": 20,
+              "careful": "approval",
+              "trusting": "approval",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            },
+            {
               "id": "github.tag-write",
               "row": 3,
               "reason": "costly-to-undo",
               "quota": 20,
+              "careful": "approval",
+              "trusting": "approval",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            }
+          ]
+        },
+        {
+          "id": "administer-repository",
+          "label": "Administer the repository",
+          "description": "The repository's Actions secrets and variables.",
+          "entries": [
+            {
+              "id": "github.secret-write",
+              "row": 3,
+              "reason": "costly-to-undo",
+              "quota": 20,
+              "careful": "approval",
+              "trusting": "approval",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            },
+            {
+              "id": "github.secret-delete",
+              "row": 3,
+              "reason": "costly-to-undo",
+              "quota": 10,
+              "careful": "approval",
+              "trusting": "approval",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            },
+            {
+              "id": "github.variable-write",
+              "row": 3,
+              "reason": "costly-to-undo",
+              "quota": 50,
+              "careful": "approval",
+              "trusting": "approval",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            },
+            {
+              "id": "github.variable-delete",
+              "row": 3,
+              "reason": "costly-to-undo",
+              "quota": 20,
+              "careful": "approval",
+              "trusting": "approval",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            }
+          ]
+        },
+        {
+          "id": "read",
+          "label": "Read",
+          "description": "Files, commits, protection and run artifacts of the mission's branches.",
+          "entries": [
+            {
+              "id": "github.read-code",
+              "row": 1,
+              "reason": null,
+              "quota": 5000,
+              "careful": "auto",
+              "trusting": "auto",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            }
+          ]
+        },
+        {
+          "id": "propose",
+          "label": "Propose",
+          "description": "Work branches, push, propose a branch into another.",
+          "entries": [
+            {
+              "id": "github.feature-branch-write",
+              "row": 1,
+              "reason": null,
+              "quota": 500,
+              "careful": "auto",
+              "trusting": "auto",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            },
+            {
+              "id": "github.bulk-file-write",
+              "row": 1,
+              "reason": null,
+              "quota": 1000,
+              "careful": "auto",
+              "trusting": "auto",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            },
+            {
+              "id": "github.create-pr",
+              "row": 1,
+              "reason": null,
+              "quota": 100,
+              "careful": "auto",
+              "trusting": "auto",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            },
+            {
+              "id": "github.git-push",
+              "row": 1,
+              "reason": null,
+              "quota": 100,
+              "careful": "auto",
+              "trusting": "auto",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            },
+            {
+              "id": "github.force-push",
+              "row": 3,
+              "reason": "costly-to-undo",
+              "quota": 20,
+              "careful": "approval",
+              "trusting": "approval",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            },
+            {
+              "id": "github.branch-delete",
+              "row": 3,
+              "reason": "costly-to-undo",
+              "quota": 50,
+              "careful": "approval",
+              "trusting": "approval",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            }
+          ]
+        },
+        {
+          "id": "ship",
+          "label": "Ship",
+          "description": "Merge into and commit on main, master, prod and release-* branches.",
+          "entries": [
+            {
+              "id": "github.merge-protected",
+              "row": 3,
+              "reason": "costly-to-undo",
+              "quota": 50,
               "careful": "approval",
               "trusting": "approval",
               "autonomous": "auto",
@@ -325,8 +441,8 @@
         },
         {
           "id": "administer",
-          "label": "Administer",
-          "description": "Branch protection, workflow files, Actions secrets and variables.",
+          "label": "Administer the branch",
+          "description": "Branch protection and workflow files.",
           "entries": [
             {
               "id": "github.workflow-write-via-file",
@@ -349,50 +465,6 @@
               "autonomous": "auto",
               "envs": null,
               "byLabel": null
-            },
-            {
-              "id": "github.secret-write",
-              "row": 3,
-              "reason": "costly-to-undo",
-              "quota": 20,
-              "careful": "approval",
-              "trusting": "approval",
-              "autonomous": "auto",
-              "envs": null,
-              "byLabel": null
-            },
-            {
-              "id": "github.secret-delete",
-              "row": 3,
-              "reason": "costly-to-undo",
-              "quota": 10,
-              "careful": "approval",
-              "trusting": "approval",
-              "autonomous": "auto",
-              "envs": null,
-              "byLabel": null
-            },
-            {
-              "id": "github.variable-write",
-              "row": 3,
-              "reason": "costly-to-undo",
-              "quota": 50,
-              "careful": "approval",
-              "trusting": "approval",
-              "autonomous": "auto",
-              "envs": null,
-              "byLabel": null
-            },
-            {
-              "id": "github.variable-delete",
-              "row": 3,
-              "reason": "costly-to-undo",
-              "quota": 20,
-              "careful": "approval",
-              "trusting": "approval",
-              "autonomous": "auto",
-              "envs": null,
-              "byLabel": null
             }
           ]
         }
@@ -400,14 +472,33 @@
     },
     "supabase": {
       "name": "Supabase",
-      "permissions": 27,
+      "permissions": 28,
       "planes": [
+        "account",
         "db",
         "storage",
         "auth",
         "functions"
       ],
       "macroActions": [
+        {
+          "id": "list-projects",
+          "label": "List projects",
+          "description": "See which projects of the account this mission holds.",
+          "entries": [
+            {
+              "id": "supabase.list-projects",
+              "row": 1,
+              "reason": null,
+              "quota": 500,
+              "careful": "auto",
+              "trusting": "auto",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            }
+          ]
+        },
         {
           "id": "query",
           "label": "Query",
@@ -953,11 +1044,41 @@
     },
     "notion": {
       "name": "Notion",
-      "permissions": 13,
+      "permissions": 15,
       "planes": [
+        "workspace",
         "content"
       ],
       "macroActions": [
+        {
+          "id": "browse-workspace",
+          "label": "List spaces",
+          "description": "See the teamspaces and private space of the mission, and read Notion's MCP docs.",
+          "entries": [
+            {
+              "id": "notion.read-spaces",
+              "row": 1,
+              "reason": null,
+              "quota": 500,
+              "careful": "auto",
+              "trusting": "auto",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            },
+            {
+              "id": "notion.read-docs",
+              "row": 1,
+              "reason": null,
+              "quota": 500,
+              "careful": "auto",
+              "trusting": "auto",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            }
+          ]
+        },
         {
           "id": "read",
           "label": "Read",
@@ -1139,9 +1260,9 @@
       ],
       "macroActions": [
         {
-          "id": "read",
-          "label": "Read the agenda",
-          "description": "Calendars, events and free/busy.",
+          "id": "list-calendars",
+          "label": "List calendars",
+          "description": "The calendars of the mission, read from Vaubaan.",
           "entries": [
             {
               "id": "google-calendar.calendar-list",
@@ -1153,24 +1274,38 @@
               "autonomous": "auto",
               "envs": null,
               "byLabel": null
-            },
-            {
-              "id": "google-calendar.event-read",
-              "row": 2,
-              "reason": "personal-data",
-              "quota": 2000,
-              "careful": "approval",
-              "trusting": "auto",
-              "autonomous": "auto",
-              "envs": null,
-              "byLabel": null
-            },
+            }
+          ]
+        },
+        {
+          "id": "find-time",
+          "label": "Find free time",
+          "description": "Busy slots of the primary calendar and of the people named.",
+          "entries": [
             {
               "id": "google-calendar.free-busy-read",
               "row": 1,
               "reason": null,
               "quota": 300,
               "careful": "auto",
+              "trusting": "auto",
+              "autonomous": "auto",
+              "envs": null,
+              "byLabel": null
+            }
+          ]
+        },
+        {
+          "id": "read",
+          "label": "Read the agenda",
+          "description": "Events of the calendar: list, search, read.",
+          "entries": [
+            {
+              "id": "google-calendar.event-read",
+              "row": 2,
+              "reason": "personal-data",
+              "quota": 2000,
+              "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
               "envs": null,

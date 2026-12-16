@@ -94,6 +94,7 @@ describe('F1 — a push its limits refuse uploads nothing', () => {
     const mission = await rig.mission({
       policy: [
         line('github.read-code'),
+        line('github.read-repository'),
         line('github.git-push', 1),
         line('github.feature-branch-write'),
       ],
@@ -115,6 +116,7 @@ describe('F1 — a push its limits refuse uploads nothing', () => {
     const mission = await rig.mission({
       policy: [
         line('github.read-code'),
+        line('github.read-repository'),
         line('github.git-push', 100, { rate_limit: { max: 1, window_seconds: 600 } }),
         line('github.feature-branch-write'),
       ],
@@ -167,6 +169,7 @@ describe('F2 — temporary refs', () => {
     const mission = await rig.mission({
       policy: [
         line('github.read-code'),
+        line('github.read-repository'),
         line('github.git-push'),
         line('github.feature-branch-write', 100, { gate: 'approval' }),
       ],
@@ -246,11 +249,14 @@ describe('F5 — temporary refs are not listed to fetches', () => {
     const a = await rig.mission({
       policy: [
         line('github.read-code'),
+        line('github.read-repository'),
         line('github.git-push'),
         line('github.feature-branch-write', 100, { gate: 'approval' }),
       ],
     });
-    const b = await rig.mission({ policy: [line('github.read-code')] });
+    const b = await rig.mission({
+      policy: [line('github.read-code'), line('github.read-repository')],
+    });
     const repo = await clone(a);
     ok(await rig.git(repo, ['checkout', '-q', '-b', 'feature/f5'], null));
     await commit(repo, 'pending.txt', 'pending');
@@ -275,13 +281,17 @@ describe('F5 — temporary refs are not listed to fetches', () => {
 
 describe('F6 — a mission that cannot push gets no push advertisement', () => {
   it('read-only: 403 naming the permission, and no write token minted', async () => {
-    const ro = await rig.mission({ policy: [line('github.read-code')] });
+    const ro = await rig.mission({
+      policy: [line('github.read-code'), line('github.read-repository')],
+    });
     const before = rig.host.minted.length;
     const res = await fetch(`${rig.remote()}/info/refs?service=git-receive-pack`, {
       headers: { authorization: basic(ro) },
     });
     expect(res.status).toBe(403);
-    expect(await res.text()).toContain('permission github.git-push is not in this mission');
+    expect(await res.text()).toContain(
+      'none of the permissions github.git-push, github.git-push-tag is in this mission',
+    );
     expect(rig.host.minted.slice(before).some((m) => m.permissions?.contents === 'write')).toBe(
       false,
     );

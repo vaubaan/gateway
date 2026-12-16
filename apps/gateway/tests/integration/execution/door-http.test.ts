@@ -97,7 +97,8 @@ async function githubInstance(env: Record<string, string> = {}): Promise<GithubI
     upstream,
     github,
     logs,
-    async issueGithub(trustLevels = { read: 'careful' }) {
+    // Read the branch and the repository (github 7.0.0: the branch list sits at root).
+    async issueGithub(trustLevels = { read: 'careful', 'read-repository': 'careful' }) {
       const result = await instance.root.missions.service.issue(instance.ada, {
         name: 'Read the app repository',
         accounts: [

@@ -1,10 +1,11 @@
 /**
  * An account of one resource (`paths.singleResource`: a Gmail mailbox; risk model
  * "Single-resource accounts"): a call naming no resource is a call on that resource, decided on
- * its label, and "account" is not shown, on the rules page, in the mission form or in a request,
- * nor can a mission pick it there. Only while the account holds exactly one resource that is
- * not the instance's own: a second one, or an instance-hosting one, brings the general rule
- * back, read at each call and each page with nothing written. Through the real execution door
+ * its label. Root is still shown, on the rules page, in the mission form and in a request, and a
+ * mission may pick it (ADR a-plugin-declares-its-resource-tree-from-root): it decides nothing
+ * the resource's label decides. Only while the account holds exactly one resource that is not
+ * the instance's own: a second one, or an instance-hosting one, brings the general rule back
+ * (a call naming nothing decided on root), read at each call and each page with nothing written. Through the real execution door
  * and services, the test Depot plugin declaring an account of one space; `depot__whoami` names
  * no space.
  */
@@ -20,7 +21,7 @@ import {
 } from '../../support/execution/testing';
 import { sortAccount } from '../../support/store/labels';
 
-const ACCOUNT = '*account';
+const ACCOUNT = '*root';
 const PROFILE = 'depot.profile';
 const READ = 'depot.read';
 
@@ -44,7 +45,7 @@ describe('an account of one resource', () => {
     return rig;
   }
 
-  /** "inbox" holds the space of that name; "account" is opened on the profile. */
+  /** "inbox" holds the space of that name; root is opened on the profile. */
   const sort = (r: ExecutionInstance, inbox: Record<string, 'auto'>, accountId = r.account.id) =>
     sortAccount(r.root.store, accountId, {
       labels: { inbox: { when: ['identifier inbox'], rights: inbox } },
@@ -79,11 +80,11 @@ describe('an account of one resource', () => {
     return context.find((c) => c.id === accountId)?.labels.map((l) => l.name);
   }
 
-  it('edge 1: a call naming nothing is decided on the resource\'s label, not on "account"', async () => {
+  it("edge 1: a call naming nothing is decided on the resource's label, not on root", async () => {
     const r = await start();
     sort(r, { [READ]: 'auto' });
-    const mission = await issued(r, ['inbox']);
-    // "account" allows the profile; the mailbox's label does not: refused.
+    const mission = await issued(r, ['inbox', ACCOUNT]);
+    // Root, picked, allows the profile; the mailbox's label does not: refused.
     const closed = await r.call(mission, 'depot__whoami', {});
     expect(closed.error?.data).toMatchObject({ code: 'risk-not-accepted' });
     expect(r.depot.calls).toEqual([]);
@@ -93,18 +94,14 @@ describe('an account of one resource', () => {
     expect(r.depot.calls.map((c) => c.tool)).toEqual(['depot__whoami']);
   });
 
-  it('edge 2: "account" is not shown on the rules page, the form or a request, nor picked', async () => {
+  it('edge 2: root is shown on the rules page, the form and a request, and may be picked', async () => {
     const r = await start();
-    const ids = sort(r, { [READ]: 'auto' });
+    sort(r, { [READ]: 'auto' });
     const page = await rulesPage(r);
     expect(page.single_resource).toBe(true);
-    expect(page.labels.map((l) => l.name)).not.toContain(ACCOUNT);
-    expect(await formLabels(r)).toEqual(['*open', 'inbox']);
-    expect(await issue(r, ['inbox', ACCOUNT])).toMatchObject({
-      ok: false,
-      reason: 'refused',
-      preview: { issues: [expect.objectContaining({ code: 'unknown-label', labels: [ACCOUNT] })] },
-    });
+    expect(page.labels.map((l) => l.name)).toContain(ACCOUNT);
+    expect(await formLabels(r)).toEqual([ACCOUNT, 'inbox']);
+    expect(await issue(r, ['inbox', ACCOUNT])).toMatchObject({ ok: true });
 
     // A request for one more account of the service: a second account of one space.
     const second = await r.root.store.accounts.create({
@@ -126,15 +123,14 @@ describe('an account of one resource', () => {
     if (view.outcome !== 'ok' || view.view.kind !== 'account')
       throw new Error(JSON.stringify(view));
     const offered = view.view.accounts.find((a) => a.id === second.id)?.labels.map((l) => l.name);
-    expect(offered).toEqual(['inbox']);
-    const refused = await r.root.requests.service.decide(r.ada, request!.id, {
+    expect(offered).toEqual([ACCOUNT, 'inbox']);
+    const granted = await r.root.requests.service.decide(r.ada, request!.id, {
       resolution: 'grant',
       account_id: second.id,
       label_id: secondIds[ACCOUNT],
     });
-    expect(refused).toMatchObject({ ok: false });
-    expect((await r.root.store.missions.getById(mission.mission.id))!.accounts).toHaveLength(1);
-    expect(ids[ACCOUNT]).toBeDefined();
+    expect(granted).toMatchObject({ ok: true });
+    expect((await r.root.store.missions.getById(mission.mission.id))!.accounts).toHaveLength(2);
   });
 
   it("edge 3: the instance's own resource is never the account's one resource", async () => {
@@ -142,7 +138,7 @@ describe('an account of one resource', () => {
     sort(r, { [READ]: 'auto', [PROFILE]: 'auto' });
     expect((await rulesPage(r)).single_resource).toBe(false);
     expect(await formLabels(r)).toContain(ACCOUNT);
-    // The general rule: a call naming nothing is decided on "account".
+    // The general rule: a call naming nothing is decided on root.
     const mission = await issued(r, [ACCOUNT]);
     expect((await r.call(mission, 'depot__whoami', {})).error).toBeUndefined();
     const self = await r.call(mission, 'depot__read_item', { space: 'inbox' });
@@ -150,11 +146,11 @@ describe('an account of one resource', () => {
     expect(r.depot.calls.map((c) => c.tool)).toEqual(['depot__whoami']);
   });
 
-  it('edge 4: a second resource brings "account" back, and loading the pages writes nothing', async () => {
+  it('edge 4: a second resource sends a call naming nothing to root, and loading the pages writes nothing', async () => {
     const r = await start();
     sort(r, { [READ]: 'auto' });
     expect((await rulesPage(r)).single_resource).toBe(true);
-    expect(await formLabels(r)).not.toContain(ACCOUNT);
+    expect(await formLabels(r)).toContain(ACCOUNT);
 
     await r.root.store.accounts.syncDiscoveredResources(r.account.id, [
       { ref: 'inbox', displayName: 'inbox', serviceLabel: 'prod' },
@@ -170,7 +166,7 @@ describe('an account of one resource', () => {
     expect(page.labels.map((l) => l.name)).toContain(ACCOUNT);
     expect(form).toContain(ACCOUNT);
 
-    // A call naming nothing goes to "account" again: the mailbox's label lacks the profile.
+    // A call naming nothing goes to root again: the mailbox's label lacks the profile.
     const mission = await issued(r, ['inbox', ACCOUNT]);
     expect((await r.call(mission, 'depot__whoami', {})).error).toBeUndefined();
     const without = await issued(r, ['inbox']);
@@ -197,12 +193,12 @@ describe('an account of one resource', () => {
     );
     expect(archive?.staleSince).not.toBeNull();
     expect((await rulesPage(r)).single_resource).toBe(true);
-    expect(await formLabels(r)).not.toContain(ACCOUNT);
+    expect(await formLabels(r)).toContain(ACCOUNT);
     const mission = await issued(r, ['inbox']);
     expect((await r.call(mission, 'depot__whoami', {})).error).toBeUndefined();
   });
 
-  it('a yes adding a label drops an "account" picked before the account held one resource', async () => {
+  it('a yes adding a label keeps a root picked before the account held one resource', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-14T09:00:00.000Z') });
     const r = await start(['inbox', 'archive']);
     const ids = sortAccount(r.root.store, r.account.id, {
@@ -213,20 +209,20 @@ describe('an account of one resource', () => {
       account: { [PROFILE]: 'auto' },
     });
     const mission = await issued(r, ['inbox', ACCOUNT]);
-    // The archive is no longer found: one resource left, as on a mailbox the migration gave
-    // "account".
+    // The archive is no longer found: one resource left, root still offered and kept.
     vi.setSystemTime(Date.now() + FRESH_RESOURCE_STALE_GRACE_MS + 1_000);
     await r.root.store.accounts.syncDiscoveredResources(r.account.id, [
       { ref: 'inbox', displayName: 'inbox', serviceLabel: 'prod' },
     ]);
-    expect(await formLabels(r)).not.toContain(ACCOUNT);
+    expect(await formLabels(r)).toContain(ACCOUNT);
     const grant = await r.root.missions.service.judgeLabelGrant(
       mission.mission.id,
       r.account.id,
       ids.notes!,
     );
     if (!grant.ok) throw new Error(JSON.stringify(grant));
-    expect(grant.accounts[0]?.labelIds).not.toContain(ids[ACCOUNT]);
-    expect(grant.accounts[0]?.labelIds).toEqual(expect.arrayContaining([ids.inbox, ids.notes]));
+    expect(grant.accounts[0]?.labelIds).toEqual(
+      expect.arrayContaining([ids[ACCOUNT], ids.inbox, ids.notes]),
+    );
   });
 });

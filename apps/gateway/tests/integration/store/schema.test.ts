@@ -27,6 +27,7 @@ const EXPECTED_TABLES = [
   'administrators',
   'approvals',
   'audit',
+  'audit_holding_risks',
   'audit_holdings',
   'audit_purge_guard',
   'audit_risk_set_members',

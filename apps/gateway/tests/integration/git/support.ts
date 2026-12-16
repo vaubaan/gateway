@@ -48,12 +48,17 @@ export const BLANK_REPOSITORY = 'acme/blank';
 /**
  * What the former `developer` preset stood for: read and propose at Trusting
  * (push and pull requests run freely, a force-push or a branch delete asks
- * first), administer at Trusting (a workflow file write asks first).
+ * first), administer at Trusting (a workflow file write asks first). Since
+ * github 7.0.0 each sits at its level: the branch's groups and their root
+ * halves (reading the repository, a clone included; discussing; its secrets).
  */
 export const DEVELOPER_TRUST_LEVELS: Readonly<Record<string, string>> = {
   read: 'trusting',
+  'read-repository': 'trusting',
   propose: 'trusting',
+  discuss: 'trusting',
   administer: 'trusting',
+  'administer-repository': 'trusting',
 };
 
 /** The inline credential helper of the setup kit: the key comes from the environment. */
@@ -223,7 +228,7 @@ export async function openGitRig(options: GitRigOptions = {}): Promise<GitRig> {
       });
       rightsKeyOf.set(target.id, key);
     }
-    return { account_id: target.id, labels: [EVERY_BRANCH, '*account'] };
+    return { account_id: target.id, labels: [EVERY_BRANCH, '*root'] };
   };
   const rightsOf = (
     composition: Readonly<Record<string, string>> | readonly MissionPolicyEntry[],

@@ -167,11 +167,11 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       ]);
       const gh = data.accounts.find((c) => c.account_id === github)!;
       expect(gh.basis).toBe('owner');
-      expect(gh.labels.map((l) => l.name)).toEqual(['*account', '*open', 'code', 'infra']);
+      expect(gh.labels.map((l) => l.name)).toEqual(['*root', 'code', 'infra']);
       const code = gh.labels.find((l) => l.name === 'code')!;
       expect(code.resources.map((r) => r.ref).sort()).toEqual(['acme/app', 'acme/web']);
       expect(code.rights.map((r) => r.risk_id)).toContain('github.feature-branch-write');
-      expect(gh.labels.find((l) => l.name === '*account')?.rights).toEqual([]);
+      expect(gh.labels.find((l) => l.name === '*root')?.rights).toEqual([]);
       expect(gh.in_no_label).toEqual([]);
       await agent.close();
     });
@@ -308,7 +308,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       for (const vaubaan of [{ account_id: agent.accountId }, { service: 'vaubaan' }]) {
         const answer = await agent.call<Refused>('issue_mission', {
           name: 'A second platform agent',
-          accounts: [{ ...vaubaan, labels: ['*account'] }],
+          accounts: [{ ...vaubaan, labels: ['*root'] }],
           expires_at: null,
         });
         expect(answer.isError).toBe(true);
@@ -423,7 +423,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       const answer = await agent.call<Refused>('edit_mission', {
         ...draft,
         mission_id: issued.mission.mission_id,
-        accounts: [...draft.accounts, { account_id: agent.accountId, labels: ['*account'] }],
+        accounts: [...draft.accounts, { account_id: agent.accountId, labels: ['*root'] }],
       });
       expect(answer.data.error.code).toBe('vaubaan-account-not-allowed');
       const self = { mission_id: agent.missionId };

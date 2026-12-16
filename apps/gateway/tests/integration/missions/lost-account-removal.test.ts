@@ -178,7 +178,7 @@ describe('a lost account on its mission', () => {
       draft: {
         ...current.draft,
         accounts: current.draft.accounts.map((c) =>
-          c.account_id === acme.id ? { ...c, labels: ['main', '*account'] } : c,
+          c.account_id === acme.id ? { ...c, labels: ['main', '*root'] } : c,
         ),
       },
       revision: current.revision,

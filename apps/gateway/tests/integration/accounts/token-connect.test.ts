@@ -208,6 +208,8 @@ describe('a GitHub account connected with a token', () => {
       accounts: [
         heldBy(root.store, account!.id, 'all', {
           'github.read-code': { quota: 10, rateLimit: 100, rateWindowSeconds: 60 },
+          // The branch list names no branch: root's "Read the repository" decides it.
+          'github.read-repository': { quota: 10, rateLimit: 100, rateWindowSeconds: 60 },
         }),
       ],
       expires_at: null,

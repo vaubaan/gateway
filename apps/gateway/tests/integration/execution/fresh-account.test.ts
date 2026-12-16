@@ -1,7 +1,7 @@
 /**
  * A freshly connected account allows no call until an owner writes a rule and opens a label
  * (intent "Sort what my account holds into labels"): every branch is in "no label" and the
- * built-in labels start closed, so a mission picking what there is ("account") reads nothing,
+ * built-in label root starts closed, so a mission picking what there is (root) reads nothing,
  * lists nothing and writes nothing. Through the real execution door, the real GitHub plugin, a
  * mocked upstream (never GitHub): nothing reaches it.
  */
@@ -22,7 +22,7 @@ describe('a freshly connected account', () => {
     rig = undefined;
   });
 
-  it('has every branch in no label, its built-in labels closed, and allows no call', async () => {
+  it('has every branch in no label, its built-in root closed, and allows no call', async () => {
     const upstream = mockFetch([
       { method: 'GET', url: /\/repos\/acme\/app\/branches/, body: [{ name: 'main' }] },
       { method: 'GET', url: /\/contents\//, body: { content: '' } },
@@ -37,12 +37,12 @@ describe('a freshly connected account', () => {
     });
     const sorting = rig.root.store.accountSorting.sortingOf(github.id);
     expect(sorting.rules).toEqual([]);
-    expect(sorting.labels.map((l) => l.builtin).sort()).toEqual(['account', 'open']);
+    expect(sorting.labels.map((l) => l.builtin).sort()).toEqual(['root']);
     expect(sorting.rights).toEqual([]);
 
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Too early',
-      accounts: [{ account_id: github.id, labels: ['*account'] }],
+      accounts: [{ account_id: github.id, labels: ['*root'] }],
       expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);

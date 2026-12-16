@@ -374,7 +374,7 @@ describe('execution door: the call pipeline', () => {
         // The label names the resources known at issuance one by one: none here; "account"
         // (the calls naming no space) holds no resource by nature.
         expect(pickedOf(empty, mission.mission)).toEqual([
-          { name: '*account', rules: 0 },
+          { name: '*root', rules: 0 },
           { name: 'mission-1', rules: 0 },
         ]);
         await empty.root.store.accounts.syncDiscoveredResources(empty.account.id, [

@@ -100,7 +100,7 @@ describe('clone and fetch', () => {
     );
     const fetches = (await auditOf(developer)).filter((e) => e.tool === FETCH);
     expect(fetches.map((e) => [e.decision, e.risks_touched])).toEqual([
-      ['allowed', ['github.read-code']],
+      ['allowed', ['github.read-repository']],
     ]);
     // The bytes of the relay (Activity's Overview): git's request up, the pack down.
     expect(fetches[0]?.request_bytes).toBeGreaterThan(0);
@@ -188,7 +188,7 @@ describe('push', () => {
     });
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Other branches',
-      accounts: [{ account_id: account.id, labels: ['dev', '*account'] }],
+      accounts: [{ account_id: account.id, labels: ['dev', '*root'] }],
       expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
@@ -306,16 +306,18 @@ describe('push', () => {
 
   it('tags and deletions need their own permissions', async () => {
     const repo = await clone(developer);
-    // Pushes on work branches, without the tag and branch-delete lines.
+    // Pushes on work branches, without the tag (root's `git-push-tag`, `tag-write`) and branch-delete lines.
     const pusher = await rig.mission({
       policy: [
         line('github.read-code'),
+        line('github.read-repository'),
         line('github.git-push'),
         line('github.feature-branch-write'),
       ],
     });
     ok(await rig.git(repo, ['tag', 'v9.9.9'], null));
     const tag = await rig.git(repo, ['push', 'origin', 'v9.9.9'], pusher.token);
+    expect(tag.stderr).toContain('github.git-push-tag');
     expect(tag.stderr).toContain('github.tag-write');
     const del = await rig.git(repo, ['push', 'origin', ':feature/x'], pusher.token);
     expect(del.stderr).toContain('github.branch-delete');
@@ -323,7 +325,9 @@ describe('push', () => {
     const release = await rig.mission({
       policy: [
         line('github.read-code'),
+        line('github.read-repository'),
         line('github.git-push'),
+        line('github.git-push-tag'),
         line('github.tag-write'),
         line('github.create-release'),
         line('github.feature-branch-write'),
@@ -341,7 +345,9 @@ describe('push', () => {
     const release = await rig.mission({
       policy: [
         line('github.read-code'),
+        line('github.read-repository'),
         line('github.git-push'),
+        line('github.git-push-tag'),
         line('github.tag-write'),
         line('github.create-release'),
       ],
@@ -367,7 +373,9 @@ describe('push', () => {
     const release = await rig.mission({
       policy: [
         line('github.read-code'),
+        line('github.read-repository'),
         line('github.git-push'),
+        line('github.git-push-tag'),
         line('github.tag-write'),
         line('github.create-release'),
       ],
@@ -390,6 +398,7 @@ describe('push', () => {
       repositories: [EMPTY_REPOSITORY],
       policy: [
         line('github.read-code'),
+        line('github.read-repository'),
         line('github.git-push'),
         line('github.merge-protected'),
         line('github.feature-branch-write'),
@@ -420,6 +429,7 @@ describe('push', () => {
       repositories: [BLANK_REPOSITORY],
       policy: [
         line('github.read-code'),
+        line('github.read-repository'),
         line('github.git-push'),
         line('github.merge-protected'),
         line('github.feature-branch-write'),

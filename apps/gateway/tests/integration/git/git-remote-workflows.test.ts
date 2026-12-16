@@ -34,6 +34,7 @@ beforeAll(async () => {
   coder = await rig.mission({
     policy: [
       line('github.read-code'),
+      line('github.read-repository'),
       line('github.git-push'),
       line('github.feature-branch-write'),
     ],
@@ -41,6 +42,7 @@ beforeAll(async () => {
   maintainer = await rig.mission({
     policy: [
       line('github.read-code'),
+      line('github.read-repository'),
       line('github.git-push'),
       line('github.feature-branch-write'),
       line(WORKFLOW_RISK),
