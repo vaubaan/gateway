@@ -13,6 +13,28 @@ last_reviewed: 2026-12-16
 amendment 2026-11-20: the first reads never reach the MCP server). Resource: the project; the
 environment is a slice segment read as a service label, not a label of the project.
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+team  · root, the account itself
+│  ▸ Browse the team
+│  ▸ Look up
+└─ project  · ticked by a mission · your labels by name (`web-*`) or by hand
+   │  ▸ Watch
+   │  ▸ Deploy and review
+   │  ▸ Configure
+   │  ▸ Protect
+   │  ▸ Own
+   │  ▸ Anything else
+   └─ environment  · service labels production, preview, development (read on each call)
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/classify.ts`](../../../plugins/vercel/src/classify.ts) — `resolveProject` (id or name),

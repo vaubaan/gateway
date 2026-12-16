@@ -40,6 +40,27 @@ administrator. They reach the install service through a third port, `plugins`
 (`compose/vaubaan.ts` `vaubaanPluginsOf`: four closures; nothing that activates, refuses, rolls back
 or removes a plugin), and live in `server/vaubaan/plugin-acts.ts`.
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+gateway account  · root, the account itself
+│  ▸ Read my setup
+│  ▸ Prepare missions
+│  ▸ Rotate a key
+│  ▸ Install plugins
+│  ▸ Stop missions
+│  ▸ Connect accounts
+│  ▸ Anything else
+└─ account  · ticked by a mission · your labels by hand
+   └─ mission
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`plugins/vaubaan/src/ports.ts`](../../../plugins/vaubaan/src/ports.ts) — what the plugin is

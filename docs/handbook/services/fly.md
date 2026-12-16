@@ -17,6 +17,29 @@ labels are the owner's, never parsed from the name, and no risk depends on them:
 carries the vector it had on production. Rules common to every plugin:
 [services README](README.md).
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+organization  · root, the account itself · also named on paths: organization
+│  ▸ Browse the organization
+│  ▸ Create apps
+└─ app  · ticked by a mission · your labels by name (`*-staging`) or by hand
+   │  ▸ Observe
+   │  ▸ Operate
+   │  ▸ Build
+   │  ▸ Set secrets
+   │  ▸ Tear down
+   │  ▸ Anything else
+   └─ machine
+      └─ volume
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/call.ts`](../../../plugins/fly/src/call.ts) — `readFlyCall`, shared by classify and

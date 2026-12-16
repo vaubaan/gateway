@@ -16,6 +16,25 @@ account. Tools, slices and the catalog are tabled in the
 [plugin README](../../../plugins/axonaut/README.md); rules common to every plugin:
 [services README](README.md).
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+axonaut account  · root, the account itself
+│  (no macro-action: every call names an item below)
+└─ company file  · ticked by a mission · your labels by name (`acme-*`) or by hand
+      ▸ Read
+      ▸ Work the CRM
+      ▸ Sell and invoice
+      ▸ Clean up
+      ▸ Anything else
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/call.ts`](../../../plugins/axonaut/src/call.ts) — `readCall`, the one reader: the account,

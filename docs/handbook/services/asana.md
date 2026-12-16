@@ -16,6 +16,26 @@ tracks:
 the REST API (`https://app.asana.com/api/1.0`), with a personal access token. One resource per
 project; no service label. Rules common to every plugin: [services README](README.md).
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+account  · root, the account itself
+│  ▸ List projects
+└─ project  · ticked by a mission · your labels by name (`client-*`) or by hand
+   │  ▸ Read
+   │  ▸ Work on tasks
+   │  ▸ Clean up
+   │  ▸ Anything else
+   └─ section
+      └─ task
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/call.ts`](../../../plugins/asana/src/call.ts) — `readCall`, the one reader shared by

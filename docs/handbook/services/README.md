@@ -4,7 +4,8 @@ tracks:
   - plugins/*/src/risk-catalog.yaml
   - plugins/*/src/index.ts
   - apps/gateway/src/server/accounts/shipped-services.test.ts
-last_reviewed: 2026-11-27
+  - apps/website/src/content/resource-trees.ts
+last_reviewed: 2026-12-16
 ---
 
 # Plugin handbooks
@@ -44,6 +45,12 @@ read in `src/tools.ts`, `src/classify.ts` and `src/risk-catalog.yaml`. Model: sp
 - A catalog, classifier or macro-action change updates the handbook in the same pull request and bumps
   `catalog_version` and the plugin `version` (the guide's [versions](https://vaubaan.com/docs/plugins-guide/sign-and-deploy#versions)). A stricter
   classification, or an executor refusing what it forwarded, is breaking (major; minor before 1.0).
+- Each handbook opens on its plugin's **resource tree**, between `<!-- resource-tree:begin -->` and
+  `<!-- resource-tree:end -->`: rendered from `src/paths.ts` and the catalog's macro-actions by
+  `npx tsx apps/website/scripts/resource-trees.ts` (`apps/website/src/content/resource-trees.ts`),
+  never edited by hand; `resource-trees.test.ts` fails when a block no longer matches. A new
+  plugin's handbook gets its block from the same command. The levels above the first ticked one
+  are folded into root ("also named on paths").
 
 ## Index
 

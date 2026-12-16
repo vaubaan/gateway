@@ -16,6 +16,26 @@ instance is enrolled with
 [broker contract](../oauth-broker-contract.md)). One resource per calendar; no service label. Rules
 common to every plugin: [services README](README.md).
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+google account  · root, the account itself
+│  ▸ List calendars
+│  ▸ Find free time
+└─ calendar  · ticked by a mission · your labels by name (`team-*`) or by hand
+   │  ▸ Read the agenda
+   │  ▸ Schedule
+   │  ▸ Invite
+   │  ▸ Anything else
+   └─ event
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/call.ts`](../../../plugins/google-calendar/src/call.ts) — `readCalendarCall`, shared by

@@ -18,6 +18,27 @@ amendment 2026-12-03 of
 One resource per **space**: a teamspace the person joined, or `private`, their Private section.
 Rules common to every plugin: [services README](README.md).
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+workspace  · root, the account itself
+│  ▸ List spaces
+└─ teamspace or private space  · ticked by a mission · your labels by name (`client-*`) or by hand
+   │  ▸ Read
+   │  ▸ Comment
+   │  ▸ Write
+   │  ▸ Reorganize
+   │  ▸ Anything else
+   └─ page
+      └─ database
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/place.ts`](../../../plugins/notion/src/place.ts) — the filter that keeps a call in its

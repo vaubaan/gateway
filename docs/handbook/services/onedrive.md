@@ -16,6 +16,25 @@ a broker or an own client elsewhere ([broker contract](../oauth-broker-contract.
 per account, its drive, or one per folder the owner names; no service label. Rules common to every
 plugin: [services README](README.md).
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+microsoft account  · root, the account itself
+│  (no macro-action: every call names an item below)
+└─ drive or folder  · ticked by a mission · your labels by name (`*@contoso.com`) or by hand
+   │  ▸ Read files
+   │  ▸ Add files
+   │  ▸ Anything else
+   └─ folder
+      └─ file
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/call.ts`](../../../plugins/onedrive/src/call.ts) — `readDriveCall`, shared by classify and

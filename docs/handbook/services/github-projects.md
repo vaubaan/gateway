@@ -20,6 +20,26 @@ for fine-grained personal access tokens" (organization permission "Projects"), "
 Organization endpoints only, `/orgs/{org}/projectsV2/{project_number}/…`; no GraphQL.
 **No call was made against GitHub**: the plugin has not met a real token yet (Traps).
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+organization  · root, the account itself
+│  (no macro-action: every call names an item below)
+└─ project  · ticked by a mission · your labels by name (`roadmap-*`) or by hand
+   │  ▸ Read the board
+   │  ▸ Track work
+   │  ▸ Remove cards
+   │  ▸ Shape the board
+   │  ▸ Anything else
+   └─ item
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/call.ts`](../../../plugins/github-projects/src/call.ts) — every grammar and

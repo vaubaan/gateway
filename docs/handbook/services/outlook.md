@@ -18,6 +18,32 @@ its calendars (level `mailbox` or `calendar`, Lot 7); no service label. Mail kee
 labels, the calendar Google Calendar's. Rules common to every plugin:
 [services README](README.md).
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+microsoft account  · root, the account itself
+│  ▸ List calendars
+│  ▸ Find free time
+├─ mailbox  · ticked by a mission · your labels by name (`*@contoso.com`) or by hand
+│  │  ▸ Read mail
+│  │  ▸ Draft
+│  │  ▸ Send
+│  │  ▸ Tidy
+│  │  ▸ Anything else
+│  └─ folder
+└─ calendar  · ticked by a mission · your labels by name (`Team*`) or by hand
+      ▸ Read the agenda
+      ▸ Schedule
+      ▸ Invite
+      ▸ Anything else
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/call.ts`](../../../plugins/outlook/src/call.ts) — `readOutlookCall`, shared by classify and

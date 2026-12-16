@@ -11,6 +11,26 @@ last_reviewed: 2026-12-16
 `@vaubaan/plugin-cloudflare-dns`: zones, records, settings, DNSSEC, cache purge. One resource per
 zone the token reaches; no service label. Rules common to every plugin: [services README](README.md).
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+account  · root, the account itself · also named on paths: account
+│  ▸ List zones
+└─ zone  · ticked by a mission · your labels by name (`*.dev`) or by hand
+   │  ▸ Look up
+   │  ▸ Point subdomains
+   │  ▸ Change the domain
+   │  ▸ Rule the zone
+   │  ▸ Anything else
+   └─ record
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/resources.ts`](../../../plugins/cloudflare-dns/src/resources.ts) — every grammar, zone

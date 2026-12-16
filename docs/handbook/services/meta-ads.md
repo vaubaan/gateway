@@ -11,6 +11,27 @@ last_reviewed: 2026-12-16
 `@vaubaan/plugin-meta-ads`: the Marketing API (Graph API v27.0) with a pasted System User token. The
 model and its reasons are product rules: spec [`meta-ads.md`](../../spec/meta-ads.md).
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+business  · root, the account itself
+│  ▸ List ad accounts
+└─ ad account  · ticked by a mission · your labels by name (`client-*`) or by hand
+   │  ▸ Read ads and results
+   │  ▸ Pause and adjust spend
+   │  ▸ Prepare and launch campaigns
+   │  ▸ Anything else
+   └─ campaign
+      └─ ad set
+         └─ ad
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/money.ts`](../../../plugins/meta-ads/src/money.ts) — Meta's currency offsets, the ceilings,

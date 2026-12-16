@@ -15,6 +15,33 @@ One resource, the mailbox, granted whole; the owner's labels of the corresponden
 permissions (gmail 3.0.0, SDK 3.3; [risk model §7.5](../../spec/gateway-risk-model.md)). Rules
 common to every plugin: [services README](README.md).
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+The account holds one resource of its ticked level: a call naming none is a call on it.
+
+```text
+google account  · root, the account itself · also named on paths: account
+│  (no macro-action: every call names an item below)
+└─ mailbox  · ticked by a mission
+   │  ▸ Search the mail
+   │  ▸ Read
+   │  ▸ Draft to yourself
+   │  ▸ Draft
+   │  ▸ Send to yourself
+   │  ▸ Send
+   │  ▸ Tidy
+   │  ▸ Anything else
+   └─ correspondent  · your labels by identifier (`*@acme.com`) or by hand, qualifying permissions
+      └─ thread
+         └─ message
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/classify.ts`](../../../plugins/gmail/src/classify.ts) — pure, fail closed; the labels of

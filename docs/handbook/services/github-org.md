@@ -25,6 +25,29 @@ organization". **No call was made against GitHub**: the plugin has not met a rea
 **Not published in the catalog**, by the operator's choice on 2026-12-09: the plugin is built and
 tested in this repository but has no catalog entry, so no gateway installs it.
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+organization  · root, the account itself · also named on paths: store
+│  ▸ List secrets and variables
+├─ secret  · ticked by a mission · your labels by name (`DEPLOY_*`) or by hand
+│     ▸ Read secrets
+│     ▸ Secrets
+│     ▸ Secret reach
+│     ▸ Anything else
+└─ variable  · ticked by a mission · your labels by name (`DEPLOY_*`) or by hand
+      ▸ Read variables
+      ▸ Variables
+      ▸ Variable reach
+      ▸ Anything else
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/call.ts`](../../../plugins/github-org/src/call.ts) — `readOrgCall`, the one reader of

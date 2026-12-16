@@ -12,6 +12,25 @@ last_reviewed: 2026-10-27
 the resource, labelled by its owner only; no risk depends on a label, every write carries the
 vector it had on a production host (catalog 9).
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+login  · root, the account itself
+│  (no macro-action: every call names an item below)
+└─ host  · ticked by a mission · your labels by name (`prod-*`) or by hand
+   │  ▸ Look
+   │  ▸ Fix
+   │  ▸ Install
+   │  ▸ Anything else
+   └─ command
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/shell-lex.ts`](../../../plugins/ssh/src/shell-lex.ts) — tokenises as `sh` / `bash` do.

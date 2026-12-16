@@ -16,6 +16,26 @@ carries the vector it had on production, and a mission sets its trust levels per
 The writes once refused on prod (bulk rows, bulk storage, bulk users, branch delete and reset) are
 plain risks now: keep production apart with a rule, or hold its label at Careful.
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+account  · root, the account itself
+│  ▸ List projects
+└─ project  · ticked by a mission · service labels preview branch (given by the service); your labels by name (`*-staging`) or by hand
+      ▸ Query
+      ▸ Change data
+      ▸ Change the schema
+      ▸ Ship functions
+      ▸ Administer
+      ▸ Anything else
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/classify.ts`](../../../plugins/supabase/src/classify.ts) — pure; readers shared with execute.

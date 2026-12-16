@@ -11,6 +11,27 @@ last_reviewed: 2026-12-16
 `@vaubaan/plugin-stripe`: one account holds an optional test key and an optional live key;
 discovery writes one resource per mode (`acct_…/test`, `acct_…/live`).
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+account  · root, the account itself · also named on paths: account
+│  (no macro-action: every call names an item below)
+└─ mode  · ticked by a mission · service labels test, live (given by the service); your labels by hand
+   │  ▸ Look at the books
+   │  ▸ Set up
+   │  ▸ Bill
+   │  ▸ Move money out
+   │  ▸ Cancel and void
+   │  ▸ Anything else
+   └─ customer
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/resources.ts`](../../../plugins/stripe/src/resources.ts) — the mode of a resource,

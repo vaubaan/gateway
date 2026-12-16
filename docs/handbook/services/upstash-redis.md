@@ -11,6 +11,28 @@ last_reviewed: 2026-12-16
 `@vaubaan/plugin-upstash-redis`: Upstash Management API and each database's REST data API under one
 plane, the database as resource, labelled by its owner only; no risk depends on a label. No upstream MCP server.
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+account  · root, the account itself · also named on paths: account
+│  ▸ List databases
+│  ▸ Create databases
+│  ▸ Anything else
+└─ database  · ticked by a mission · your labels by name (`*-prod`) or by hand
+   │  ▸ Peek
+   │  ▸ Write keys
+   │  ▸ Delete keys
+   │  ▸ Manage databases
+   │  ▸ Anything else
+   └─ key space
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/classify.ts`](../../../plugins/upstash-redis/src/classify.ts) — the command table of

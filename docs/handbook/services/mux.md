@@ -11,6 +11,26 @@ last_reviewed: 2026-12-16
 `@vaubaan/plugin-mux`: Mux Video and Mux Data over `https://api.mux.com`. The model and its reasons
 are product rules: spec [`mux.md`](../../spec/mux.md).
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+account  · root, the account itself
+│  (no macro-action: every call names an item below)
+└─ environment  · ticked by a mission · your labels by name (`prod*`) or by hand
+   │  ▸ Read videos
+   │  ▸ Import and publish videos
+   │  ▸ Delete videos
+   │  ▸ Run live streams
+   │  ▸ Anything else
+   └─ asset
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/call.ts`](../../../plugins/mux/src/call.ts) — `readCall`, the one reader: tool, declared

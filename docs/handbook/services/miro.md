@@ -15,6 +15,27 @@ the gateway registers itself
 One resource per board; no service label. Rules common to every plugin:
 [services README](README.md).
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+team  · root, the account itself
+│  ▸ List boards
+│  ▸ Create boards
+└─ board  · ticked by a mission · your labels by name (`workshop-*`) or by hand
+   │  ▸ Look at boards
+   │  ▸ Draw
+   │  ▸ Rework
+   │  ▸ Manage boards
+   │  ▸ Anything else
+   └─ item
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/call.ts`](../../../plugins/miro/src/call.ts) — `readMiroCall`, shared by classify and

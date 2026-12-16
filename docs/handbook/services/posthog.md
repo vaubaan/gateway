@@ -13,6 +13,27 @@ REST API. The model and its reasons are product rules: spec [`posthog.md`](../..
 why not PostHog's MCP server: ADR
 [posthog-tools-from-the-rest-api](../../decisions/posthog-tools-from-the-rest-api.md).
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+account  · root, the account itself
+│  (no macro-action: every call names an item below)
+└─ project  · ticked by a mission · your labels by name (`*-staging`) or by hand
+   │  ▸ Read analytics
+   │  ▸ Query events
+   │  ▸ Save analyses
+   │  ▸ Change feature flags
+   │  ▸ Anything else
+   └─ dashboard
+      └─ feature flag
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/call.ts`](../../../plugins/posthog/src/call.ts) — `readCall`, the one reader: tool, declared

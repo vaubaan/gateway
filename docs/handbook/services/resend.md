@@ -11,6 +11,31 @@ last_reviewed: 2026-12-16
 `@vaubaan/plugin-resend`: sends, domains, contacts, segments and broadcasts. Zones, envelope headers
 and the catalog rationale are product rules: spec [`resend.md`](../../spec/resend.md).
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+account  · root, the account itself
+│  ▸ Check the account
+│  ▸ Manage contacts
+│  ▸ Add domains and segments
+│  ▸ Anything else
+├─ domain  · ticked by a mission · your labels by identifier (`*.acme.com`) or by hand
+│     ▸ Send
+│     ▸ Check the domain
+│     ▸ Domains
+│     ▸ Anything else
+└─ segment  · ticked by a mission · your labels by name (`newsletter-*`) or by hand
+      ▸ Check segments
+      ▸ Campaign
+      ▸ Anything else
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/zones.ts`](../../../plugins/resend/src/zones.ts) — `parseAddress`, the zone of an address,

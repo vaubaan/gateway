@@ -13,6 +13,25 @@ app password over Basic auth. Not Google: its CalDAV refuses Basic auth, so a Go
 before anything is sent (that is `google-calendar`). Rules common to every plugin:
 [services README](README.md).
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+account  · root, the account itself
+│  (no macro-action: every call names an item below)
+└─ calendar  · ticked by a mission · your labels by name (`work-*`) or by hand
+   │  ▸ Read the agenda
+   │  ▸ Schedule
+   │  ▸ Invite
+   │  ▸ Anything else
+   └─ event
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/classify.ts`](../../../plugins/caldav/src/classify.ts) — grammars, attendee zoning, shared

@@ -21,6 +21,30 @@ repository and a fine-grained personal access token made for it
 [risk model §7.4](../../spec/gateway-risk-model.md)); its root, the account itself, is the
 **whole repository** (7.0.0, SDK 5.0). No risk is label-scoped. Rules common to every plugin: [services README](README.md).
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+whole repository  · root, the account itself · also named on paths: repository
+│  ▸ Read the repository
+│  ▸ Search everywhere
+│  ▸ Discuss and triage
+│  ▸ Publish releases
+│  ▸ Administer the repository
+└─ branch  · ticked by a mission · your labels by name (`feat/*`) or by hand
+      ▸ Read
+      ▸ Propose
+      ▸ Ship
+      ▸ Run CI
+      ▸ Administer the branch
+      ▸ Anything else
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/scope.ts`](../../../plugins/github/src/scope.ts) — the account's repository and the

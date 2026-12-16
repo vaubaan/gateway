@@ -12,6 +12,31 @@ last_reviewed: 2026-12-16
 v3, email only. The model is Resend's, on Brevo's API: spec [`brevo.md`](../../spec/brevo.md);
 Resend's handbook [`resend.md`](./resend.md) explains the zoning rules both share.
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+account  · root, the account itself
+│  ▸ Check the account
+│  ▸ Read delivery events
+│  ▸ Create contacts
+│  ▸ Anything else
+├─ domain  · ticked by a mission · your labels by identifier (`*.acme.com`) or by hand
+│     ▸ Send emails
+│     ▸ Read email templates
+│     ▸ Write email templates
+│     ▸ Anything else
+└─ list  · ticked by a mission · your labels by name (`newsletter-*`) or by hand
+      ▸ Check lists and campaigns
+      ▸ Run campaigns
+      ▸ Anything else
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/zones.ts`](../../../plugins/brevo/src/zones.ts) — address grammar, zone lists, worst zone,

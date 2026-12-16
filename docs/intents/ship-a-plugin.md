@@ -3,7 +3,7 @@ title: Ship a plugin
 status: proposed
 actors: [plugin-author]
 spec: [../spec/plugin-authoring.md, ../spec/vaubaan-gateway.md]
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-16
 ---
 
 # Ship a plugin
@@ -57,15 +57,11 @@ acceptance:
 
 ### Read what a plugin reaches as a tree
 
-status: proposed
+status: implemented
 relieves: having-to-read-the-gateway-s-code
 requires: plugin, level, macro-action
+anchors: apps/website/src/content/resource-trees.ts, apps/website/scripts/resource-trees.ts, apps/website/tests/unit/site/resource-trees.test.ts, docs/handbook/services/
 spec: ../spec/gateway-risk-model.md#47-the-accounts-labels-and-what-a-mission-holds
-acceptance:
-
-- Every `docs/handbook/services/<plugin>.md` opens on the plugin's tree: its root in the service's word, then its levels top-down, the levels a mission ticks marked, with the macro-actions declared at root and at each ticked level
-- The tree is rendered from the plugin's `paths.ts` and risk catalog by one command, never written by hand
-- A test fails when a handbook's tree no longer matches the plugin's declaration, and names the command that rewrites it
 
 ## Run it on my gateway
 

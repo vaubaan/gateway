@@ -12,6 +12,29 @@ last_reviewed: 2026-12-16
 `src/upstream-tools.json`, [ADR](../../decisions/rewrap-official-mcps.md)) and adds GraphQL variable
 tools. Resource: one environment of a Railway project (`environments.ts`), ref `project:environment`.
 
+<!-- resource-tree:begin -->
+
+## Resource tree
+
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+
+```text
+workspace  · root, the account itself · also named on paths: project
+│  ▸ See the workspace
+│  ▸ Create projects
+│  ▸ Ask Railway's agent
+│  ▸ Anything else
+└─ environment  · ticked by a mission · your labels by name (`*/production`) or by hand
+   │  ▸ Watch
+   │  ▸ Deploy
+   │  ▸ Configure
+   │  ▸ Anything else
+   └─ service
+      └─ deployment
+```
+
+<!-- resource-tree:end -->
+
 ## Start here
 
 - [`src/classify.ts`](../../../plugins/railway/src/classify.ts) — pure, security-critical:
