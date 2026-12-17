@@ -19,7 +19,10 @@ export const flyAccountSettings: readonly AccountSetting[] = [
     name: IMAGE_PREFIXES_SETTING,
     label: 'Images machines may run',
     placeholder: DEFAULT_IMAGE_PREFIXES.join(','),
-    pattern: '^[a-z0-9._/-]+(,[a-z0-9._/-]+)*$',
+    // Spaces around the commas are allowed: `imagePrefixesOf` trims each entry, and the default
+    // below is written with them. `/` and `-` are escaped so the browser, which compiles an
+    // input's `pattern` with the `v` flag, reads the same expression as the host's check.
+    pattern: '^\\s*[a-z0-9._\\/\\-]+(\\s*,\\s*[a-z0-9._\\/\\-]+)*\\s*$',
     help: 'Repository prefixes, comma-separated. Images must also be pinned by digest. Applies from the next call.',
     default: DEFAULT_IMAGE_PREFIXES.join(', '),
   },

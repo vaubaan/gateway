@@ -22,6 +22,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 - **Supabase 7.0.1**: the classifier no longer reads `is_default` on a branch resource, which
   discovery never writes (a default branch is the project itself, never a resource); the new
   check found it. A delete or reset of a default branch is still refused by the live listing.
+- **Fly 1.0.1: "Images machines may run" accepts its own default.** The field refused a space
+  after a comma (`ghcr.io/vaubaan/gateway, registry.fly.io/vbn-images`), the way its default is
+  written, though each entry is trimmed when read. Spaces around the commas are now accepted, and
+  the browser checks the same expression as the gateway (it ignored the old one, invalid with
+  the `v` flag it compiles input patterns with).
 
 - **The logs say why an account did not refresh.** Every account a scheduled run refreshed
   logs `account refreshed` (its id, service, whether it worked and what changed). An account

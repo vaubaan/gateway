@@ -30,7 +30,7 @@ export const flyPlugin = definePlugin({
   displayName: 'Fly.io',
   icon: FLY_ICON,
   iconColor: FLY_ICON_COLOR,
-  version: '1.0.0',
+  version: '1.0.1',
   description:
     'Apps on Fly.io: machines, images, volumes and snapshots, secrets, IP addresses and ' +
     'certificates — one resource per app.',
