@@ -24,6 +24,16 @@ acceptance:
 - Every user of an account reconnects it, deletes it, adds and removes its users, and edits its rules, labels and rights; no screen names an owner, a creator or a validator
 - The last user of an account cannot leave it or be removed; the screen says to add someone first
 
+### Give a user to an account left without one
+
+status: proposed
+requires: administrator, user, account, notification
+acceptance:
+
+- Deactivating a user is never blocked by the accounts they are the last user of: their departure does not wait for anyone
+- An account left with no user, by a deactivation or by the move from owners and groups to users, takes no call and lists on the administrator's page with the reason and the date, until an administrator gives it a user
+- When the only user whose bell was on for an account leaves, the bell turns on for every user who remains
+
 ### Reach a mission through its accounts
 
 status: proposed
@@ -74,6 +84,16 @@ acceptance:
 - A refused call raises at most one request, whose sort follows from the failed condition: sort this resource, add this label, grant this action, reset the counter, approve this call
 - The agent asks with one tool; claim, permission request, placement, account request and rule proposal are retired
 - Any user of the account answers; one answer settles the request
+
+### Keep a plugin's ceiling outside the five refusals
+
+status: proposed
+requires: plugin, rate-limit, mission, request, audit
+acceptance:
+
+- A call cut by the ceiling the plugin declares to protect the service's API is answered `rate-limited`, with `retry_after_seconds` in the tool result's body and no HTTP `Retry-After` header
+- It opens no request and does not count against any label's limit; no user sets or raises the ceiling
+- The call leaves its audit record, as every refused call does
 
 ### Keep a mission until it is revoked
 

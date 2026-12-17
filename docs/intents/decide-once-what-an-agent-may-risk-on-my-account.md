@@ -216,6 +216,16 @@ acceptance:
 - A catch-all label the migration named "unlabelled" that holds rights shows, on the account page, a suggested name made from what it holds: its single resource's name (`telemetry`), else the account's name (`vaubaan-app`), else `all-` and the resources' word (`all-branches`).
 - Nothing is renamed until an owner saves the suggestion, as any rename: the label keeps its rights and the missions that pick it; opening the page writes nothing, and a label with no rights or another name gets no suggestion.
 
+## Count what the next releases will move, on a copy of my store
+
+status: proposed
+requires: operator, account, label, mission, request, mission-token
+acceptance:
+
+- The operator runs one command from the image on a copy of a gateway's store, never as root; it opens the copy read-only, applies no migration and writes nothing, beside the copy or elsewhere.
+- Its report holds only counts, never a name, an identifier, an address or a secret: the old tables still holding rows and whether the labels move ran; accounts without a user, held by a group or by an empty group; labels without a resource type and labels whose rules catch two types; the forms of the holders a one-call approval names; expired missions, open requests by sort and tokens by sort.
+- A table or column the store does not have yet, or no longer has, reads "absent", not an error; the same command answers on the three gateways whatever release they are at.
+
 ## Tighten what the move to labels left open, on a large account
 
 status: proposed
