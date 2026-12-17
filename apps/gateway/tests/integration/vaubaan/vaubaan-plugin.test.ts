@@ -495,11 +495,12 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       expect(await rig.adminEntries('mission-rotated')).toEqual([]);
       expect(await executionSays(human.token.secret)).toBe('ok');
       expect(await executionSays(byFirst.token.secret)).toBe('ok');
-      // Ending a mission enlarges nothing: revoke still reaches the human's mission.
-      const revoked = await second.call<RevokedMissionAnswer>('revoke_mission', {
+      // Nor does revoke reach them (lot 1): the human's mission keeps serving.
+      const revoked = await second.call<Refused>('revoke_mission', {
         mission_id: human.mission.id,
       });
-      expect(revoked.data).toMatchObject({ state: 'revoked', already_revoked: false });
+      expect(revoked.data.error.code).toBe('mission-not-issued-here');
+      expect(await executionSays(human.token.secret)).toBe('ok');
       await first.close();
       await second.close();
     });
@@ -573,11 +574,13 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
         draftOn(github, ['code']) as never,
       );
       if (!human.ok) throw new Error('the human issuance was refused');
-      const renamed = await agent.call('rename_mission', {
+      // The rename passes the door and reaches the act, which refuses a mission it did not prepare.
+      const renamed = await agent.call<Refused>('rename_mission', {
         mission_id: human.mission.id,
         name: 'Renamed while edits ask first',
       });
-      expect(renamed.isError).toBe(false);
+      expect(renamed.protocolError).toBe(false);
+      expect(renamed.data.error.code).toBe('mission-not-issued-here');
       const asked = await agent.call('edit_mission', {
         ...draftOn(github, ['code']),
         mission_id: human.mission.id,

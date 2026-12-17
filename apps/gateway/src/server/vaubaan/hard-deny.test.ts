@@ -164,6 +164,7 @@ describe('vaubaan plugin — hard deny, by imports', () => {
       'inputs.ts',
       'plugin-acts.ts',
       'ports.ts',
+      'refusals.ts',
       'views.ts',
     ]);
   });

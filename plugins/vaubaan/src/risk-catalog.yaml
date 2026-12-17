@@ -237,11 +237,11 @@ macro_actions:
   - id: prepare
     level: root
     label: 'Prepare missions'
-    description: 'Issue a mission in my name; rename or change my missions.'
+    description: 'Issue a mission in my name; rename or change the missions this mission issued.'
     narrative: >-
       Issuing a mission for another agent, renaming one, or changing one after issuance:
       the person is the creator, a mission holds only what they hold, and they answer its
-      requests. Issuing hands over a key and an edit can widen a mission, which is why the
+      requests. A rename or an edit reaches only the missions this mission issued. Issuing hands over a key and an edit can widen a mission, which is why the
       person sees each before it happens at the careful level; a new name runs freely.
     entries:
       - risk_id: vaubaan.mission-issue
@@ -284,10 +284,11 @@ macro_actions:
   - id: stop
     level: root
     label: 'Stop missions'
-    description: 'Revoke one of my missions for good.'
+    description: 'Revoke a mission this mission issued, for good.'
     narrative: >-
       Stopping a mission whose task is done or whose key leaked. It cannot be undone: the
-      work resumes only on a new mission. A mission never stops itself here.
+      work resumes only on a new mission. It reaches only the missions this mission issued,
+      never itself, and never what the stopped mission issued in turn.
     entries:
       - risk_id: vaubaan.mission-revoke
         quota: 10

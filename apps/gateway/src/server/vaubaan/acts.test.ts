@@ -33,7 +33,8 @@ import {
 } from '../../../tests/support/missions/testing';
 import { enumerateCatalog } from '../../lib/missions/catalog-view';
 import { toolResultOf, vaubaanTools, type VaubaanCaller } from '@vaubaan/plugin-vaubaan';
-import { VAUBAAN_REFUSAL_CODES, VaubaanActs } from './acts';
+import { VaubaanActs } from './acts';
+import { VAUBAAN_REFUSAL_CODES } from './refusals';
 import { createVaubaanPorts } from './index';
 import { toolSchemasDocument, VAUBAAN_INPUTS } from './inputs';
 import type { VaubaanCatalog, VaubaanMissions, VaubaanPlugins } from './ports';
@@ -239,10 +240,14 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
       labels: [],
     };
     const STORED: MissionDraft = { ...DRAFT, name: 'Old name' };
-    /** The creator's edit form of mission `id`, as `editView` returns it. */
-    const editViewOf = (id = 'm1', blocked: MissionEditView['blocked'] = null): MissionEditView =>
+    /** The creator's edit form of mission `id`, prepared by the calling mission unless told. */
+    const editViewOf = (
+      id = 'm1',
+      blocked: MissionEditView['blocked'] = null,
+      issuedBy: string | null = ACTOR.missionId,
+    ): MissionEditView =>
       ({
-        mission: { id, name: STORED.name },
+        mission: { id, name: STORED.name, issuedByMissionId: issuedBy },
         snapshot: {},
         draft: STORED,
         revision: 'rev-1',
@@ -606,8 +611,41 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
       });
     });
 
-    it('revoke still reaches every mission of the user: ending one enlarges nothing', async () => {
-      const { tools, calls } = rig({ missions: { get: async () => activeIssuedBy(null) } });
+    it('revoke, rename and edit reach only what this mission issued, like rotate: the service is not reached otherwise', async () => {
+      for (const issuer of [null, 'mission-other']) {
+        const { tools, calls } = rig({
+          missions: {
+            get: async () => activeIssuedBy(issuer),
+            editView: async () =>
+              ({
+                mission: { id: 'm1', name: 'M', issuedByMissionId: issuer },
+                blocked: null,
+              }) as unknown as MissionEditView,
+          },
+        });
+        for (const act of [
+          () => tools.revokeMission(ACTOR, { mission_id: 'm1' }),
+          () => tools.renameMission(ACTOR, { mission_id: 'm1', name: 'N' }),
+          () =>
+            tools.editMission(ACTOR, {
+              mission_id: 'm1',
+              name: 'N',
+              accounts: [],
+              expires_at: null,
+            }),
+        ]) {
+          expect(await act(), String(issuer)).toMatchObject({
+            ok: false,
+            refusal: { code: 'mission-not-issued-here', mission_id: 'm1' },
+          });
+        }
+        expect(calls.some((c) => ['revoke', 'edit', 'issuanceContext'].includes(c.method))).toBe(
+          false,
+        );
+      }
+      const { tools, calls } = rig({
+        missions: { get: async () => activeIssuedBy(ACTOR.missionId) },
+      });
       await tools.revokeMission(ACTOR, { mission_id: 'm1' });
       expect(calls.some((call) => call.method === 'revoke')).toBe(true);
     });

@@ -43,7 +43,6 @@ import {
   type BootstrapKit,
   type EditResult,
   type IssuanceAccount,
-  type LimitReachedResult,
   type MissionChanges,
   type MissionDraft,
   type MissionEditView,
@@ -51,6 +50,20 @@ import {
   type PreviewNotice,
 } from '../missions';
 import type { VaubaanCatalog, VaubaanMissions } from './ports';
+import {
+  changedMeanwhile,
+  draftRefusal,
+  editRefusal,
+  inactive,
+  instanceLimitRefusal,
+  invalidEdit,
+  missionNotFound,
+  notIssuedHere,
+  outlivesCallerRefusal,
+  selfRefusal,
+  vaubaanAccountRefusal,
+  type ActRefusal,
+} from './refusals';
 import {
   catalogView,
   accountView,
@@ -60,45 +73,12 @@ import {
   type CatalogView,
   type AccountView,
   type MissionDetailView,
-  type MissionStateName,
   type MissionView,
-  type OrphanView,
   type PreviewView,
 } from './views';
 
 /** The service id of the gateway's own account: a mission issued here never carries one. */
 export const VAUBAAN_SERVICE = 'vaubaan';
-
-/**
- * Every code an act refuses with. `acts.test.ts` holds this list to the table
- * of the handbook, so a code added here is documented or the build fails.
- */
-export const VAUBAAN_REFUSAL_CODES = [
-  'invalid-arguments',
-  'draft-refused',
-  'vaubaan-account-not-allowed',
-  'outlives-calling-mission',
-  'self-not-allowed',
-  'teammate-key-not-allowed',
-  'mission-not-found',
-  'mission-inactive',
-  'mission-not-issued-here',
-  'mission-changed-meanwhile',
-  'unknown-service',
-  'unknown-account',
-  'instance-limit-reached',
-  'administrator-only',
-  'plugin-refused',
-] as const;
-export type VaubaanRefusalCode = (typeof VAUBAAN_REFUSAL_CODES)[number];
-
-/** An act's "no", in the shape of the execution door's refusals: a code, a sentence, what to do. */
-export interface ActRefusal {
-  readonly code: VaubaanRefusalCode;
-  readonly message: string;
-  readonly hint: string;
-  readonly [field: string]: unknown;
-}
 
 export type ActOutcome<T> =
   { readonly ok: true; readonly data: T } | { readonly ok: false; readonly refusal: ActRefusal };
@@ -224,135 +204,9 @@ function tokenView(token: { secret: string; prefix: string }): RevealedTokenView
   };
 }
 
-/**
- * The instance's ceiling of active missions refuses the issuance, or a new end
- * that would revive an ended mission (spec §4.3 bis).
- */
-function instanceLimitRefusal(
-  message: string,
-  limit: LimitReachedResult['limit'],
-  outcome: 'issued' | 'changed' = 'issued',
-): ActRefusal {
-  return {
-    code: 'instance-limit-reached',
-    message: `${message} Nothing was ${outcome}.`,
-    hint: 'The draft is fine: the gateway holds as many active missions as its operator allows. Ask the user to revoke a mission they no longer need, or the operator of the gateway to raise the ceiling, then issue again.',
-    count: limit.count,
-    ceiling: limit.limit,
-  };
-}
-
-/** The refusal of a draft: its preview, whose issues say what to fix. */
-function draftRefusal(preview: PreviewView): ActRefusal {
-  return {
-    code: 'draft-refused',
-    message: 'The draft cannot be issued as written. Nothing was issued.',
-    hint: 'Fix every entry of `issues` (an account the user may not issue on, a label the account does not have), then call `vaubaan__preview_mission` until it answers `ok: true`.',
-    issues: preview.issues,
-    preview,
-  };
-}
-
-/** A draft naming a Vaubaan account: refused whole, whatever else it says. */
-function vaubaanAccountRefusal(
-  accountIds: readonly string[],
-  outcome: 'issued' | 'changed' = 'issued',
-): ActRefusal {
-  return {
-    code: 'vaubaan-account-not-allowed',
-    message: `A mission issued or edited by a mission never carries a Vaubaan account. Nothing was ${outcome}.`,
-    hint: 'Remove the Vaubaan account from the draft: the mission you prepare works on the services, not on missions. Only the user gives a mission a Vaubaan account, in the web interface.',
-    account_ids: accountIds,
-  };
-}
-
-/**
- * A mission issued through a mission never outlives it: a stolen key cannot mint missions
- * that keep working once its own end is reached.
- */
-function outlivesCallerRefusal(callerId: string, callerEnd: string): ActRefusal {
-  return {
-    code: 'outlives-calling-mission',
-    message: `A mission issued by mission "${callerId}" ends at ${callerEnd} at the latest, when it does. Nothing was issued.`,
-    hint: `Set \`expires_at\` to ${callerEnd} or earlier. A mission that must last longer is issued by the user, in the web interface.`,
-    mission_id: callerId,
-    expires_at: callerEnd,
-  };
-}
-
 /** Whether `end` (`null`: never) is after `limit`. */
 function endsAfter(end: string | null, limit: string): boolean {
   return end === null || Date.parse(end) > Date.parse(limit);
-}
-
-/** What an act does to a mission, as its refusals word it. */
-type MissionVerb = 'renamed' | 'edited' | 'rotated' | 'revoked';
-
-/** The calling mission named itself. */
-function selfRefusal(missionId: string, act: MissionVerb): ActRefusal {
-  return {
-    code: 'self-not-allowed',
-    message: `Mission "${missionId}" is the mission making this call: it is never ${act} through its own key.`,
-    hint: 'The user renames, edits, rotates or revokes this mission in the web interface, on the mission’s page.',
-    mission_id: missionId,
-  };
-}
-
-/** The mission moved between the read of its revision and the write: nothing was written. */
-function changedMeanwhile(missionId: string): ActRefusal {
-  return {
-    code: 'mission-changed-meanwhile',
-    message: `Mission "${missionId}" changed while this call ran. Nothing was changed.`,
-    hint: 'Read it again with `vaubaan__list_my_missions` and `mission_id` (its `draft`), apply your change to it, and call again.',
-    mission_id: missionId,
-  };
-}
-
-/** The refusal of an edit the mission service judged: its issues, what it would move. */
-function editRefusal(
-  missionId: string,
-  issues: readonly PreviewIssue[],
-  changes: MissionChanges,
-): ActRefusal {
-  return {
-    code: 'draft-refused',
-    message: 'The edit cannot be applied as written. Nothing was changed.',
-    hint: 'Fix every entry of `issues`, then call `vaubaan__preview_mission` with `mission_id` until it answers `ok: true`.',
-    mission_id: missionId,
-    issues,
-    changes,
-  };
-}
-
-/** What the mission service could not read as an edit (the schema read it first: rare). */
-function invalidEdit(problems: readonly string[]): ActRefusal {
-  return {
-    code: 'invalid-arguments',
-    message: 'The draft is not an edit of the mission. Nothing was changed.',
-    hint: 'Fix every entry of `issues`, as the tool’s input schema in `tools/list` describes it.',
-    issues: problems.map((message) => ({ path: '', message })),
-  };
-}
-
-const NOT_FOUND_HINT =
-  'Call `vaubaan__list_my_missions` for the ids of the user’s missions. A mission of another user reads the same as one that does not exist, and so does, for a tool that changes a mission, one the user is only a member of (`role: member`): its creator alone changes it.';
-
-function missionNotFound(missionId: string): ActRefusal {
-  return {
-    code: 'mission-not-found',
-    message: `No mission "${missionId}" among the user’s missions.`,
-    hint: NOT_FOUND_HINT,
-    mission_id: missionId,
-  };
-}
-
-function notIssuedHere(missionId: string): ActRefusal {
-  return {
-    code: 'mission-not-issued-here',
-    message: `Mission "${missionId}" was not issued by the mission making this call; its token is not rotated here.`,
-    hint: 'You rotate only the missions this mission issued (`issued_via.this_mission` in `vaubaan__list_my_missions`). The user rotates any of their missions in the web interface, on the mission’s page. You may still end this mission with `vaubaan__revoke_mission`, or issue a new one.',
-    mission_id: missionId,
-  };
 }
 
 /** The Vaubaan accounts a draft names, by id or by service. */
@@ -609,11 +463,18 @@ export class VaubaanActs {
       return target;
     }
     const view = target.data;
-    const context = await this.deps.missions.issuanceContext({ id: caller.userId });
+    const user = { id: caller.userId };
+    const context = await this.deps.missions.issuanceContext(user);
     const vaubaan = vaubaanAccountsOf(draft, context);
     if (vaubaan.length > 0) {
       this.log('edit_mission', caller, 'vaubaan-account-not-allowed', view.mission.id);
       return refused(vaubaanAccountRefusal(vaubaan, 'changed'));
+    }
+    // The issuance's bound holds for an edit: a prepared mission ends when its preparer does.
+    const callerEnd = (await this.deps.missions.get(user, caller.missionId))?.mission.expiresAt;
+    if (callerEnd && endsAfter(draft.expires_at, callerEnd)) {
+      this.log('edit_mission', caller, 'outlives-calling-mission', view.mission.id);
+      return refused(outlivesCallerRefusal(caller.missionId, callerEnd, 'changed'));
     }
     const result = await this.#applyEdit(caller, view, draft);
     this.log('edit_mission', caller, result.ok ? 'edited' : result.refusal.code, view.mission.id);
@@ -621,9 +482,10 @@ export class VaubaanActs {
   }
 
   /**
-   * The mission the calling mission may rename or edit: one the user created,
-   * not the calling mission, neither revoked nor orphaned (an expired one is:
-   * a new end revives it, within the instance's ceiling).
+   * The mission the calling mission may rename or edit: one the user created and
+   * the calling mission prepared — never the calling mission, the human's own, a
+   * sibling platform mission's or another mission's — neither revoked nor orphaned
+   * (an expired one is: a new end revives it, within the instance's ceiling).
    */
   async #editable(
     caller: VaubaanCaller,
@@ -634,6 +496,9 @@ export class VaubaanActs {
     const view = await this.deps.missions.editView({ id: caller.userId }, missionId);
     if (!view) return refused(missionNotFound(missionId));
     if (view.mission.id === caller.missionId) return refused(selfRefusal(view.mission.id, verb));
+    if (view.mission.issuedByMissionId !== caller.missionId) {
+      return refused(notIssuedHere(view.mission.id, verb));
+    }
     if (view.blocked) return refused(inactive(view.mission.id, view.blocked, null, verb));
     return done(view);
   }
@@ -701,7 +566,7 @@ export class VaubaanActs {
     }
     if (detail.mission.issuedByMissionId !== caller.missionId) {
       this.log('rotate_mission_token', caller, 'mission-not-issued-here', detail.mission.id);
-      return refused(notIssuedHere(detail.mission.id));
+      return refused(notIssuedHere(detail.mission.id, 'rotated'));
     }
     if (detail.state.kind !== 'active') {
       this.log('rotate_mission_token', caller, 'mission-inactive', detail.mission.id);
@@ -720,7 +585,7 @@ export class VaubaanActs {
     if (!result.ok) {
       if (result.reason === 'not-found') return refused(missionNotFound(input.mission_id));
       if (result.reason === 'not-issued-by-mission')
-        return refused(notIssuedHere(input.mission_id));
+        return refused(notIssuedHere(input.mission_id, 'rotated'));
       return refused(inactive(input.mission_id, result.state, null, 'rotated'));
     }
     this.log('rotate_mission_token', caller, 'rotated', result.mission.id);
@@ -732,9 +597,11 @@ export class VaubaanActs {
   }
 
   /**
-   * Ends one of the user's missions: every call is refused from now on.
-   * Terminal; idempotent. An orphaned mission is revoked like any other: this
-   * is how it is closed for good. Never the calling mission itself.
+   * Ends one of the missions the calling mission prepared: every call is refused
+   * from now on. Terminal; idempotent. An orphaned mission is revoked like any
+   * other: this is how it is closed for good. Never the calling mission itself,
+   * nor a mission it did not prepare; never what the revoked mission prepared
+   * (it carries no Vaubaan account, so it prepares none).
    */
   async revokeMission(
     caller: VaubaanCaller,
@@ -747,6 +614,10 @@ export class VaubaanActs {
     if (detail.mission.id === caller.missionId) {
       this.log('revoke_mission', caller, 'self-not-allowed', detail.mission.id);
       return refused(selfRefusal(detail.mission.id, 'revoked'));
+    }
+    if (detail.mission.issuedByMissionId !== caller.missionId) {
+      this.log('revoke_mission', caller, 'mission-not-issued-here', detail.mission.id);
+      return refused(notIssuedHere(detail.mission.id, 'revoked'));
     }
     if (detail.state.kind === 'revoked') {
       return done({
@@ -778,29 +649,4 @@ export class VaubaanActs {
       ...(missionId ? { mission_id: missionId } : {}),
     });
   }
-}
-
-function inactive(
-  missionId: string,
-  state: MissionStateName,
-  orphan: OrphanView | null,
-  verb: 'renamed' | 'edited' | 'rotated',
-): ActRefusal {
-  const why: Readonly<Record<MissionStateName, string>> = {
-    active: 'is active',
-    revoked: 'was revoked',
-    expired: 'has expired',
-    orphaned: 'is orphaned: the authority it was issued under is gone',
-  };
-  return {
-    code: 'mission-inactive',
-    message: `Mission "${missionId}" ${why[state]}; ${verb === 'rotated' ? 'its token is not rotated' : `it is not ${verb}`}.`,
-    hint:
-      state === 'orphaned'
-        ? 'The mission serves calls again, with the same token, when the authority returns (the account’s owner shares it again, in the interface): you cannot restore it here. To close it for good use `vaubaan__revoke_mission`; to work now, issue a new mission within what `vaubaan__list_my_accounts` shows.'
-        : 'Issue a new mission with `vaubaan__issue_mission`.',
-    mission_id: missionId,
-    state,
-    ...(orphan ? { orphan } : {}),
-  };
 }

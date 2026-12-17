@@ -470,6 +470,20 @@ async function sharedWithBob(rig: Rig): Promise<{ mission: MissionRecord; bob: U
   return { mission, bob };
 }
 
+/** A mission a platform mission issued through the plugin, and that platform mission. */
+async function issuedByPlatform(rig: Rig): Promise<{ missionId: string; caller: VaubaanCaller }> {
+  const account = await rig.connectByKey();
+  const caller = await rig.platformCaller();
+  const issued = await rig.root.vaubaan.ports.issueMission(caller, {
+    name: 'Read the things',
+    accounts: [rig.held(account, { read: 'careful' })],
+    expires_at: null,
+  });
+  if (!issued.ok) throw new Error(`issue refused: ${issued.refusal.code}`);
+  const data = issued.data as { mission: { mission_id: string } };
+  return { missionId: data.mission.mission_id, caller };
+}
+
 const RULES: Readonly<Record<string, Rule>> = {
   // ── accounts ───────────────────────────────────────────────────────────
   'AccountService.services': READ,
@@ -1912,13 +1926,15 @@ const RULES: Readonly<Record<string, Rule>> = {
       }),
     writes: { act: 'mission-issued', object: 'mission', actor: 'alice', viaMission: true },
   },
+  // A mission renames, edits, rotates and revokes only what it issued itself: the mission
+  // comes from the plugin.
   'VaubaanActs.renameMission': {
     kind: 'mutation',
     target: vaubaanActs,
-    prepare: async (rig) => ({ mission: await rig.issue(), caller: await rig.platformCaller() }),
-    drive: (rig, prepared: { mission: MissionRecord; caller: VaubaanCaller }) =>
+    prepare: issuedByPlatform,
+    drive: (rig, prepared: { missionId: string; caller: VaubaanCaller }) =>
       rig.root.vaubaan.ports.renameMission(prepared.caller, {
-        mission_id: prepared.mission.id,
+        mission_id: prepared.missionId,
         name: 'Renamed by an agent',
       }),
     writes: { act: 'mission-changed', object: 'mission', actor: 'alice', viaMission: true },
@@ -1928,39 +1944,26 @@ const RULES: Readonly<Record<string, Rule>> = {
     target: vaubaanActs,
     // The draft an agent edits is the stored one, as `list_my_missions` answers it.
     prepare: async (rig) => {
-      const mission = await rig.issue();
-      const caller = await rig.platformCaller();
-      const view = await rig.root.missions.service.editView({ id: caller.userId }, mission.id);
+      const { missionId, caller } = await issuedByPlatform(rig);
+      const view = await rig.root.missions.service.editView({ id: caller.userId }, missionId);
       if (!view) throw new Error('no edit view for the creator');
-      return { mission, caller, draft: view.draft };
+      return { missionId, caller, draft: view.draft };
     },
     drive: (
       rig,
-      prepared: { mission: MissionRecord; caller: VaubaanCaller; draft: Record<string, unknown> },
+      prepared: { missionId: string; caller: VaubaanCaller; draft: Record<string, unknown> },
     ) =>
       rig.root.vaubaan.ports.editMission(prepared.caller, {
         ...prepared.draft,
         name: 'Edited by an agent',
-        mission_id: prepared.mission.id,
+        mission_id: prepared.missionId,
       }),
     writes: { act: 'mission-changed', object: 'mission', actor: 'alice', viaMission: true },
   },
   'VaubaanActs.rotateMissionToken': {
     kind: 'mutation',
     target: vaubaanActs,
-    // A mission rotates only what it issued itself: the mission comes from the plugin.
-    prepare: async (rig) => {
-      const account = await rig.connectByKey();
-      const caller = await rig.platformCaller();
-      const issued = await rig.root.vaubaan.ports.issueMission(caller, {
-        name: 'Read the things',
-        accounts: [rig.held(account, { read: 'careful' })],
-        expires_at: null,
-      });
-      if (!issued.ok) throw new Error(`issue refused: ${issued.refusal.code}`);
-      const data = issued.data as { mission: { mission_id: string } };
-      return { missionId: data.mission.mission_id, caller };
-    },
+    prepare: issuedByPlatform,
     drive: (rig, prepared: { missionId: string; caller: VaubaanCaller }) =>
       rig.root.vaubaan.ports.rotateMissionToken(prepared.caller, {
         mission_id: prepared.missionId,
@@ -1975,9 +1978,9 @@ const RULES: Readonly<Record<string, Rule>> = {
   'VaubaanActs.revokeMission': {
     kind: 'mutation',
     target: vaubaanActs,
-    prepare: async (rig) => ({ mission: await rig.issue(), caller: await rig.platformCaller() }),
-    drive: (rig, prepared: { mission: MissionRecord; caller: VaubaanCaller }) =>
-      rig.root.vaubaan.ports.revokeMission(prepared.caller, { mission_id: prepared.mission.id }),
+    prepare: issuedByPlatform,
+    drive: (rig, prepared: { missionId: string; caller: VaubaanCaller }) =>
+      rig.root.vaubaan.ports.revokeMission(prepared.caller, { mission_id: prepared.missionId }),
     writes: { act: 'mission-revoked', object: 'mission', actor: 'alice', viaMission: true },
   },
 };

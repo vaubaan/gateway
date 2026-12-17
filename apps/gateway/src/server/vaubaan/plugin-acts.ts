@@ -11,7 +11,8 @@
 import type { VaubaanCaller } from '@vaubaan/plugin-vaubaan';
 
 import type { Logger } from '../logging';
-import type { ActOutcome, ActRefusal } from './acts';
+import type { ActOutcome } from './acts';
+import type { ActRefusal } from './refusals';
 import type { VaubaanPlugins } from './ports';
 
 /** The archive, as base64, at most this long (16 MB of bytes once decoded). */

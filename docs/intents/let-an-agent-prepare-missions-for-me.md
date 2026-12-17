@@ -83,8 +83,9 @@ acceptance:
 
 ### Change only the missions this mission prepared
 
-status: proposed
+status: implemented
 requires: mission
+anchors: apps/gateway/src/server/vaubaan/acts.ts, apps/gateway/src/server/vaubaan/acts.test.ts, apps/gateway/tests/integration/vaubaan/acts-characterization.test.ts, apps/gateway/tests/integration/vaubaan/vaubaan-plugin.test.ts, plugins/vaubaan/src/tools.ts
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-bis-management-surface-the-vaubaan-plugin
 acceptance:
 

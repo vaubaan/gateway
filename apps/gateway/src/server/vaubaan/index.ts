@@ -130,10 +130,8 @@ export function createVaubaanPorts(deps: VaubaanModuleDeps): VaubaanPorts {
 
 export {
   VAUBAAN_SERVICE,
-  VAUBAAN_REFUSAL_CODES,
   VaubaanActs,
   type ActOutcome,
-  type ActRefusal,
   type BootstrapKitView,
   type AccountsAnswer,
   type EditedMissionAnswer,
@@ -146,8 +144,8 @@ export {
   type RevokedMissionAnswer,
   type RotatedTokenAnswer,
   type VaubaanActsDeps,
-  type VaubaanRefusalCode,
 } from './acts';
+export { VAUBAAN_REFUSAL_CODES, type ActRefusal, type VaubaanRefusalCode } from './refusals';
 export { inputJsonSchemaOf, toolSchemasDocument, VAUBAAN_INPUTS } from './inputs';
 export {
   VAUBAAN_DEPENDENCIES,

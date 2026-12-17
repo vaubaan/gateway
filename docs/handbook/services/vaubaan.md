@@ -72,7 +72,8 @@ gateway account  · root, the account itself
   — the ports built as frozen objects of closures over ten mission-service methods and the
   catalogs; `hostExecutes` handed to the execution door.
 - [`apps/gateway/src/server/vaubaan/acts.ts`](../../../apps/gateway/src/server/vaubaan/acts.ts) —
-  the acts and the self rule; `inputs.ts` the zod schemas; `views.ts` the snake_case answers.
+  the acts and the self rule; `refusals.ts` their codes and sentences (`VAUBAAN_REFUSAL_CODES`);
+  `inputs.ts` the zod schemas; `views.ts` the snake_case answers.
 - [`execution/upstream-stage.ts`](../../../apps/gateway/src/server/execution/upstream-stage.ts)
   `forward` — runs a host-composed `execute` in place of the plugin's, the caller added.
 

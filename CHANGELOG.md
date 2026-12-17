@@ -27,6 +27,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **A platform mission changes only the missions it prepared.** `vaubaan__rename_mission`,
+  `vaubaan__edit_mission` and `vaubaan__revoke_mission` refuse, with
+  `mission-not-issued-here`, a mission the calling mission did not issue: the person's own, a
+  sibling platform mission, another mission's, as `vaubaan__rotate_mission_token` already did.
+  An edit never sets a prepared mission's end past the calling mission's
+  (`outlives-calling-mission`, as at issuance).
 - **A label holds one resource type.** On an account with two (Brevo's domains and lists,
   Resend's domains and segments, a GitHub organisation's secrets and variables, Outlook's
   mailboxes and calendars), a label is saved only with its type, and a rule catches only
