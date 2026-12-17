@@ -57,7 +57,9 @@ export interface NewPluginVersion {
 export type PluginStartOutcome =
   | { readonly digest: string; readonly outcome: 'activated'; readonly replaced: string | null }
   | { readonly digest: string; readonly outcome: 'loaded' }
-  | { readonly digest: string; readonly outcome: 'failed'; readonly failure: string };
+  | { readonly digest: string; readonly outcome: 'failed'; readonly failure: string }
+  /** An outgrown version the catalog replaced at this start: kept as `previous`. */
+  | { readonly digest: string; readonly outcome: 'replaced' };
 
 /** A change refused because the version is not in a state that allows it. */
 export interface PluginVersionConflict {
@@ -95,6 +97,11 @@ export interface PluginVersionsRepo {
    * `removed`; returns their digests, whose folders the caller deletes.
    */
   prune(keep: number, by: string): Promise<readonly string[]>;
+  /**
+   * Marks these `failed` versions `removed` (a newer version of their plugin runs); any
+   * other state is left as it is. Returns the digests it removed, whose folders the caller deletes.
+   */
+  forgetFailed(digests: readonly string[], by: string): Promise<readonly string[]>;
   /** The risk ids of every kept version: the store accepts them in a mission. */
   keptRiskIds(): Promise<ReadonlySet<string>>;
 }
@@ -254,6 +261,7 @@ export function createPluginVersionsRepo(ctx: RepoContext): PluginVersionsRepo {
     (outcomes: readonly PluginStartOutcome[], by: string, now: string) => {
       for (const o of outcomes) {
         if (o.outcome === 'failed') setState.run('failed', o.failure, now, by, o.digest);
+        if (o.outcome === 'replaced') setState.run('previous', null, now, by, o.digest);
         if (o.outcome === 'activated') {
           if (o.replaced !== null) setState.run('previous', null, now, by, o.replaced);
           setState.run('active', null, now, by, o.digest);
@@ -275,6 +283,18 @@ export function createPluginVersionsRepo(ctx: RepoContext): PluginVersionsRepo {
     }
     return removed;
   });
+
+  const forgetFailed = db.transaction(
+    (digests: readonly string[], by: string, now: string): string[] => {
+      const removed: string[] = [];
+      for (const digest of digests) {
+        if (one.get(digest)?.state !== 'failed') continue;
+        setState.run('removed', null, now, by, digest);
+        removed.push(digest);
+      }
+      return removed;
+    },
+  );
 
   return {
     async get(digest) {
@@ -304,6 +324,9 @@ export function createPluginVersionsRepo(ctx: RepoContext): PluginVersionsRepo {
     },
     async prune(keep, by) {
       return prune(keep, by, nowIso(ctx));
+    },
+    async forgetFailed(digests, by) {
+      return forgetFailed(digests, by, nowIso(ctx));
     },
     async keptRiskIds() {
       const ids = new Set<string>();

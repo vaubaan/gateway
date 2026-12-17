@@ -5,7 +5,8 @@
  * how many accounts each serves, its community validation, and what the versions feed
  * last reported (`GatewayRoot.updates`), and the installed versions (`GatewayRoot.pluginInstall`,
  * ADR plugins-activated-by-an-administrator-on-trial) with the forms that install, activate,
- * refuse, go back and restart. "Check now" re-reads the feed (`server/updates/handlers.ts`).
+ * refuse, go back and restart, and the catalog's plugins it does not run
+ * (`pluginInstall.service.catalogOffer`). "Check now" re-reads the feed (`server/updates/handlers.ts`).
  *
  * Each fact is read from the module that owns it; the view (`plugins-view.tsx`) decides
  * nothing but how to say it.
@@ -77,6 +78,7 @@ export default async function AdminPluginsPage({ searchParams }: Props) {
         install,
         outgrown: root.pluginInstall.outgrown,
         notRepaired: root.accounts.unlabelledAtStart.failures(),
+        catalog: root.pluginInstall.service.catalogOffer(),
       }}
     />
   );

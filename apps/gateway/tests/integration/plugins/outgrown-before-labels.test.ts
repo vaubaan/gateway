@@ -236,7 +236,7 @@ describe('a plugin build made before labels', () => {
     expect(acts).toContain(STARTUP_ACTOR_ID);
   }, 60_000);
 
-  it('names what became of the replaced version: on Administration › Plugins, in the audit entry of the replacement, and in one info log line', async () => {
+  it('keeps the replaced version as a previous one, names it in the audit entry of the replacement, and in one info log line', async () => {
     dir = mkdtempSync(join(tmpdir(), 'vbn-pre-labels-'));
     const env = { VAUBAAN_PLUGINS_ALLOW_UNSIGNED: 'notion' };
     const earlier = await start({ env, bundled: WITHOUT_NOTION });
@@ -267,8 +267,8 @@ describe('a plugin build made before labels', () => {
     const versions = await root.pluginInstall.service.list();
     expect(versions.find((v) => v.digest === replaced)).toMatchObject({
       version: '0.3.0',
-      state: 'failed',
-      failure: 'Built before labels: replaced by 1.0.0 from the catalog at start.',
+      state: 'previous',
+      failure: null,
     });
     const activation = (await root.store.audit.list({ kind: 'admin' })).find(
       (e) => e.kind === 'admin' && e.act === 'plugin-activated' && e.user_id === STARTUP_ACTOR_ID,

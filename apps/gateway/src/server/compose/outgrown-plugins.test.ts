@@ -205,7 +205,7 @@ describe('replaceOutgrownPlugins', () => {
     return { lines, logger: kept };
   }
 
-  it('says on the replaced version that the catalog replaced it at start, and logs it at info with no error line', async () => {
+  it('keeps the replaced version as a previous one, never as one that did not load, and logs it at info with no error line', async () => {
     const { install } = installAnswering({
       notion: { ok: true, installed: installed('notion', '0.3.0') },
     });
@@ -219,14 +219,7 @@ describe('replaceOutgrownPlugins', () => {
       nameOf,
       logger: kept.logger,
     });
-    expect(recorded).toEqual([
-      {
-        digest: 'notion-0.2.0',
-        outcome: 'failed',
-        failure:
-          'Built for an older plugin SDK (^2.0.0): replaced by 0.3.0 from the catalog at start.',
-      },
-    ]);
+    expect(recorded).toEqual([{ digest: 'notion-0.2.0', outcome: 'replaced' }]);
     expect(kept.lines).toEqual([
       {
         level: 'info',

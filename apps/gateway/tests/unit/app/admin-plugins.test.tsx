@@ -21,6 +21,7 @@ import { PLUGIN_WORDS } from '@/lib/vocabulary';
 import { PLUGIN_ACTIONS } from '@/server/plugins/handlers';
 import type { PluginInventoryEntry } from '@/server/plugins';
 import type { UpdatesReport } from '@/server/updates';
+import type { PluginVersionRecord } from '@/server/store/repositories/plugin-versions';
 
 const text = (html: string) =>
   html
@@ -96,6 +97,7 @@ function view(overrides: Partial<PluginsView> = {}): PluginsView {
     install: INSTALL,
     outgrown: { replaced: [], notServed: new Map() },
     notRepaired: [],
+    catalog: [],
     ...overrides,
   };
 }
@@ -382,15 +384,137 @@ describe('Administration › Plugins', () => {
     );
     expect(html).toContain('data-testid="plugins-replaced"');
     const words = text(html);
-    expect(words).toContain('Replaced at this start');
-    expect(words).toMatch(/Notion 0\.2\.0 → 0\.3\.0, from the catalog: SDK too old/);
-    expect(words).toMatch(/Stripe 0\.6\.0 → 0\.7\.0, from the catalog: built before labels/);
+    // One line, opened to read which: nothing is left to do about them.
+    expect(words).toContain('2 plugins replaced from the catalog at this start.');
+    expect(words).toContain('Show which');
+    expect(html).not.toContain('Replaced at this start');
+    expect(words).toMatch(/Notion 0\.2\.0 → 0\.3\.0: SDK too old/);
+    expect(words).toMatch(/Stripe 0\.6\.0 → 0\.7\.0: built before labels/);
     expect(html).toContain('data-testid="plugins-not-served"');
     expect(words).toContain('SDK too old, catalog unreachable');
     // A start that outgrew nothing says nothing.
     const quiet = render(view());
     expect(quiet).not.toContain('plugins-replaced');
     expect(quiet).not.toContain('plugins-not-served');
+  });
+
+  it('opens on the plugins this gateway runs, each saying it is up to date or carrying its Update button', () => {
+    const one = render(
+      view({
+        report: { ...QUIET, pluginsBehind: [{ id: 'github', loaded: '5.0.0', released: '5.1.0' }] },
+        catalog: [{ id: 'asana', released: '1.0.0', name: 'Asana', icon: null }],
+      }),
+    );
+    expect(one).toContain('data-testid="update-plugin-github"');
+    expect(one).not.toContain('data-testid="up-to-date-github"');
+    expect(one).toContain('data-testid="up-to-date-linear"');
+    expect(text(one)).toContain('linear · 2.0.0 · installed here · 2 accounts · up to date');
+    expect(one).not.toContain('data-testid="all-up-to-date"');
+    // The installed plugins come before the catalog block.
+    expect(one.indexOf('data-testid="plugins"')).toBeLessThan(
+      one.indexOf('data-testid="catalog-more"'),
+    );
+    // A feed never read says nothing of being up to date.
+    const unread = render(view({ report: null }));
+    expect(unread).not.toContain('up-to-date-');
+    expect(unread).not.toContain('data-testid="all-up-to-date"');
+    // Nor a store that installs nothing: no update could be offered there.
+    const inMemory = render(view({ install: { ...INSTALL, canInstall: false } }));
+    expect(inMemory).not.toContain('up-to-date-');
+    expect(inMemory).not.toContain('data-testid="all-up-to-date"');
+  });
+
+  it('says that every plugin is up to date when no plugin is behind', () => {
+    const html = render(view());
+    expect(html).toContain('data-testid="all-up-to-date"');
+    expect(text(html)).toContain('Every plugin is up to date');
+    expect(render(view({ report: BEHIND }))).not.toContain('data-testid="all-up-to-date"');
+  });
+
+  it('names how many catalog services this gateway does not run, shows a few of their marks and links to the catalog', () => {
+    const offers = Array.from({ length: 11 }, (_, i) => ({
+      id: `svc-${String(i).padStart(2, '0')}`,
+      released: '1.0.0',
+      name: `Service ${i}`,
+      icon: i === 0 ? { path: 'M1 2z', color: '#123456' } : null,
+    }));
+    const html = render(
+      view({
+        catalog: [
+          ...offers,
+          { id: 'too-new', released: '9.0.0', icon: null, unavailable: 'needs a newer gateway' },
+        ],
+      }),
+    );
+    expect(html).toContain('data-testid="catalog-more"');
+    const words = text(html);
+    expect(words).toContain('11 more services in the catalog');
+    expect(html).toContain('d="M1 2z"');
+    expect(words).toContain('+3');
+    expect(html).toContain('data-testid="catalog-more-link" href="/admin/plugins/catalog"');
+    expect(render(view())).not.toContain('data-testid="catalog-more"');
+  });
+
+  it('shows the versions to decide on only when one carries an act, under a title that is not the inbox’s', () => {
+    const version = (digest: string, state: 'pending' | 'failed') => ({
+      digest: digest.repeat(64),
+      pluginId: 'linear',
+      version: '1.0.0',
+      packageName: '@vaubaan/plugin-linear',
+      sdkRange: '^1.0.0',
+      trust: 'vaubaan' as const,
+      signer: null,
+      riskIds: [],
+      state,
+      failure: state === 'failed' ? 'built for the SDK ^1.0.0' : null,
+      uploadedAt: '2026-11-22T14:09:00.000Z',
+      uploadedBy: 'user-ops',
+      viaMissionId: null,
+      changedAt: '2026-11-22T14:09:00.000Z',
+      changedBy: 'user-ops',
+    });
+    const activation = (record: PluginVersionRecord, sdkProblem: string | null) => ({
+      version: record,
+      running: { version: '2.0.0', origin: 'installed' },
+      added: [],
+      deprecated: [],
+      unknownToIt: [],
+      accounts: 2,
+      missions: [],
+      sdkProblem,
+    });
+    const dead = version('h', 'failed');
+    const none = render(
+      view({
+        install: {
+          ...INSTALL,
+          versions: [dead],
+          activations: { [dead.digest]: activation(dead, 'built for an older SDK') },
+        },
+      }),
+    );
+    expect(none).not.toContain('data-testid="install-versions"');
+    expect(none).not.toContain(dead.digest);
+
+    const retry = version('i', 'failed');
+    const pending = { ...version('j', 'pending'), trust: 'unsigned' as const };
+    const html = render(
+      view({
+        install: {
+          ...INSTALL,
+          versions: [retry, pending],
+          activations: {
+            [retry.digest]: activation(retry, null),
+            [pending.digest]: activation(pending, null),
+          },
+        },
+      }),
+    );
+    expect(html).toContain('data-testid="install-versions"');
+    expect(html).toContain(`data-testid="version-${retry.digest}"`);
+    expect(html).toContain(`data-testid="version-${pending.digest}"`);
+    expect(text(html)).toContain('Versions to decide on');
+    expect(text(html)).not.toContain('Waiting for you');
   });
 
   it("names each account the start's repair failed on, with the reason, and that its missions may reach nothing", () => {

@@ -388,7 +388,10 @@ the (i) itself never leaves the page.
     the operator in the plugins directory), the versions kept, whether
     the configuration enables it, how many accounts it serves, and its community validation. From
     the published versions feed the page says what is behind, what an advisory names with the
-    version that fixes it, and offers to install a catalog version in one click.
+    version that fixes it, and offers to install a catalog version in one click. The page opens
+    on the plugins the instance runs, each said up to date or carrying its update, and says when
+    all are; below them come the versions an administrator can still act on, then how many more
+    services the catalog offers, with a link to it. What a start replaced takes one line.
     A plugin the instance does not have yet is installed **when a person first connects its
     service**: the gateway takes the newest version the catalog lists for a plugin SDK it runs
     and no advisory names, never below the version its release knows unless an advisory names
@@ -415,7 +418,8 @@ the (i) itself never leaves the page.
     **automatic security patches** (Vaubaan-signed patch versions that fix an advisory, started on
     trial, every administrator notified), and manages the **trusted signers** (adding one is
     confirmed by typing its name and notifies every administrator). The instance keeps, per plugin,
-    the active version and the two previous ones. An id the catalog uses is activated only signed
+    the active version and the two previous ones — a version the catalog replaced at a start is one
+    of them — and removes a version that did not load once the plugin runs one as new. An id the catalog uses is activated only signed
     by Vaubaan
     ([ADR](../decisions/plugins-activated-by-an-administrator-on-trial.md));
   - **accounts without user**: each account no active user is left on (§2.3), with the missions

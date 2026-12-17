@@ -236,7 +236,20 @@ export const PLUGIN_WORDS = {
   notRepairedLine: (account: string, reason: string): string =>
     `${account}: its items no longer found could not be cleaned (${reason}). A mission that held only those may reach nothing; the gateway tries again at its next start and when the account is reconnected.`,
   listTitle: 'Installed',
+  /** A running plugin the versions feed names no newer version of. */
+  upToDate: 'up to date',
+  allUpToDate: 'Every plugin is up to date',
   browseCatalog: 'Browse the catalog',
+  /** The catalog block of Administration › Plugins: the services this gateway does not run. */
+  catalogMore: (n: number) =>
+    `${formatNumber(n)} more ${n === 1 ? 'service' : 'services'} in the catalog`,
+  catalogMoreLede: 'Each one installs in a click, signed by Vaubaan, and starts on trial.',
+  /** The plugins the catalog replaced at this start, one line until opened. */
+  replacedAtStart: (n: number) =>
+    `${formatNumber(n)} ${n === 1 ? 'plugin' : 'plugins'} replaced from the catalog at this start`,
+  replacedShow: 'Show which',
+  replacedHide: 'Hide',
+  notServedTitle: 'Not served at this start',
   update: (version: string) => `Update to ${version}`,
   updateTitle: (name: string) => `Update ${name}?`,
   updateConsequence: (name: string, from: string, to: string) =>
@@ -268,7 +281,8 @@ export const PLUGIN_WORDS = {
   catalogTitle: 'In the catalog',
   catalogEmpty: 'This gateway already runs every plugin of the catalog it read.',
   install: 'Install',
-  waitingTitle: 'Waiting for you',
+  /** The versions an administrator activates or refuses; not the inbox's "Waiting for you". */
+  decideTitle: 'Versions to decide on',
   rollback: (version: string) => `Roll back to ${version}`,
   rollbackTitle: (name: string, version: string) => `Roll back ${name} to ${version}?`,
   rollbackConsequence: (name: string, from: string, to: string, unknown: number) =>

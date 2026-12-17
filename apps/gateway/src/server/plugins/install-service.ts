@@ -40,6 +40,7 @@ import { admissionProblem, trustOf, type AdmissionCode } from './trust';
 import type { CatalogFetch, CatalogFetchCode } from './catalog';
 import { PINNED_CATALOG_FILE, readPluginDirectory, sdkInRange, type PinnedPlugin } from './loader';
 import { readFile } from 'node:fs/promises';
+import { lte, valid } from 'semver';
 
 /** Previous versions kept per plugin, besides the active one and the image's (D10). */
 export const PREVIOUS_VERSIONS_KEPT = 2;
@@ -248,6 +249,13 @@ export interface PluginInstallService {
   refuse(digest: string, actor: PluginActor): Promise<PluginActResult>;
   /** The plugin goes back to the image's (or the operator's) version, or leaves. */
   followImage(pluginId: string, actor: PluginActor): Promise<PluginActResult>;
+  /**
+   * The versions no one can act on leave (intent "Keep no replaced plugin version"): a
+   * `failed` version of a plugin that runs a newer or the same version is removed, and each
+   * plugin keeps its two latest `previous` versions; their folders are deleted. The start
+   * runs it, and every act that changes what runs. Returns how many versions it removed.
+   */
+  tidy(actor: PluginActor): Promise<number>;
   list(): Promise<readonly PluginVersionRecord[]>;
   /** The catalog's plugins this instance does not run yet: the connect picker offers them. */
   catalogOffer(): readonly CatalogOffer[];
@@ -427,6 +435,44 @@ export function createPluginInstallService(deps: PluginInstallDeps): PluginInsta
     return admit(fetched.bytes, actor, { pluginId, version, source: fetched.url });
   }
 
+  /** Deletes the folders of versions the store no longer keeps. */
+  async function deleteFolders(digests: readonly string[]): Promise<void> {
+    if (deps.dir === null) return;
+    for (const digest of digests) {
+      await rm(join(/* turbopackIgnore: true */ deps.dir, digest), {
+        recursive: true,
+        force: true,
+      });
+    }
+  }
+
+  /** A failed version superseded by the version its plugin runs: nothing left to decide. */
+  function superseded(version: PluginVersionRecord): boolean {
+    if (version.state !== 'failed') return false;
+    const running = deps.running(version.pluginId);
+    if (running === null) return false;
+    return (
+      valid(version.version) !== null &&
+      valid(running.version) !== null &&
+      lte(version.version, running.version)
+    );
+  }
+
+  async function tidy(actor: PluginActor): Promise<number> {
+    const stale = (await deps.versions.list()).filter(superseded).map((v) => v.digest);
+    const forgotten = await deps.versions.forgetFailed(stale, actor.userId);
+    const pruned = await deps.versions.prune(PREVIOUS_VERSIONS_KEPT, actor.userId);
+    await deleteFolders([...forgotten, ...pruned]);
+    const removed = forgotten.length + pruned.length;
+    if (removed > 0) {
+      deps.logger.info('plugin versions no longer kept were removed', {
+        failed: forgotten.length,
+        previous: pruned.length,
+      });
+    }
+    return removed;
+  }
+
   /** The trial of a version the caller already confirmed. */
   async function activateVersion(
     version: PluginVersionRecord,
@@ -473,6 +519,7 @@ export function createPluginInstallService(deps: PluginInstallDeps): PluginInsta
         [{ digest, outcome: 'activated', replaced: live.replaced }],
         actor.userId,
       );
+      await tidy(actor);
       await audit(actor, 'plugin-activated', digest, summary(version), {
         ...summary(version),
         state: 'active',
@@ -654,18 +701,12 @@ export function createPluginInstallService(deps: PluginInstallDeps): PluginInsta
       const changed = await deps.versions.followImage(pluginId, actor.userId);
       if (!changed)
         return { ok: false, code: 'wrong-state', message: 'nothing is installed for it' };
-      const removed = await deps.versions.prune(PREVIOUS_VERSIONS_KEPT, actor.userId);
-      if (deps.dir !== null) {
-        for (const digest of removed) {
-          await rm(join(/* turbopackIgnore: true */ deps.dir, digest), {
-            recursive: true,
-            force: true,
-          });
-        }
-      }
+      await tidy(actor);
       await audit(actor, 'plugin-followed-image', pluginId, null, { plugin: pluginId });
       return { ok: true };
     },
+
+    tidy,
 
     catalogOffer: () => deps.catalogOffer(),
 

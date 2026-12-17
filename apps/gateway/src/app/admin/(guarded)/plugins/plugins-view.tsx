@@ -1,13 +1,15 @@
 /**
- * Administration › Plugins, from a view the page assembles (`page.tsx`): only the plugins
- * this gateway runs, each on one row with the acts it allows — Update when the catalog has
- * a newer version or one signed by Vaubaan is downloaded and waiting, Roll back when the
- * version it ran before is kept, Stop when it runs a version installed here — each behind
- * one dialog,
- * and Update all when several are behind (intent "Update my installed plugins in a few
- * clicks"). Above them, only what asks for attention: an advisory, the gateway behind, a
- * version waiting for activation, a restart. What the gateway does not run is on the
- * catalog page (`catalog/`). Pure: no root, no request, so a unit test renders it over
+ * Administration › Plugins, from a view the page assembles (`page.tsx`), in the order an
+ * administrator reads it (intent "See at a glance what runs, what updates and what the
+ * catalog offers"): above, only what asks for attention — an advisory, the gateway behind,
+ * a restart, a service not served; then the plugins this gateway runs, each on one row
+ * saying it is up to date or carrying the acts it allows — Update when the catalog has a
+ * newer version or one signed by Vaubaan is downloaded and waiting, Roll back when the
+ * version it ran before is kept, Uninstall when it runs a version installed here — each
+ * behind one dialog, and Update all when several are behind (intent "Update my installed
+ * plugins in a few clicks"); then the versions an administrator can activate or refuse,
+ * only those that carry an act; then how many more services the catalog offers, a link to
+ * the catalog page (`catalog/`). Pure: no root, no request, so a unit test renders it over
  * invented views.
  */
 import { LocalDate } from '@/components/LocalDate';
@@ -48,7 +50,7 @@ import {
   type UpdatesReport,
 } from '@/server/updates';
 
-import type { ActivationView } from '@/server/plugins/install-service';
+import type { ActivationView, CatalogOffer } from '@/server/plugins/install-service';
 import type { PluginVersionRecord } from '@/server/store/repositories/plugin-versions';
 
 import { isOlder } from '@/server/updates/compare';
@@ -80,7 +82,12 @@ export interface PluginsView {
   readonly outgrown: OutgrownPluginsReport;
   /** The accounts whose items no longer found this start could not clean (`unlabelled-at-start.ts`). */
   readonly notRepaired: readonly RepairFailure[];
+  /** The catalog's plugins this gateway does not run (`catalogOffer`). */
+  readonly catalog: readonly CatalogOffer[];
 }
+
+/** How many marks the catalog block shows before its link. */
+const CATALOG_MARKS = 8;
 
 /** The plugin's display name, or its id when the inventory does not know it. */
 function nameOf(lines: readonly PluginLine[], id: string): string {
@@ -222,8 +229,11 @@ function PluginRow({
   released,
   rollback,
   olderPin,
+  upToDate,
 }: {
   line: PluginLine;
+  /** The versions feed names no newer version of it. */
+  upToDate: boolean;
   /** The catalog's newer version, when this gateway can install it. */
   released: string | null;
   /** The version it ran before, kept to go back to, when this gateway can run it. */
@@ -254,6 +264,12 @@ function PluginRow({
           <span data-testid="plugin-accounts">
             {line.accounts > 0 ? PLUGIN_WORDS.serves(line.accounts) : PLUGIN_WORDS.servesNone}
           </span>
+          {upToDate && (
+            <>
+              {' '}
+              · <span data-testid={`up-to-date-${entry.id}`}>{PLUGIN_WORDS.upToDate}</span>
+            </>
+          )}
           {olderPin !== null && (
             <span className={styles.sub} data-testid={`older-pin-${entry.id}`}>
               {PLUGIN_WORDS.olderPin} (<Mono>{olderPin}</Mono>)
@@ -342,12 +358,19 @@ export function PluginsPage({ view }: { view: PluginsView }) {
   const leftOut = lines.filter((line) => !line.entry.enabled);
   const behind = updatesOf(report, lines, install);
   const olderPins = new Map((report?.olderPins ?? []).map((pin) => [pin.id, pin.bundled]));
-  // A version an Update button already offers is not asked about a second time.
-  const waiting = install.versions.filter(
-    (v) =>
-      (v.state === 'pending' || v.state === 'failed') &&
-      !(v.state === 'pending' && behind.get(v.pluginId) === v.version && v.trust === 'vaubaan'),
-  );
+  // Only a version an administrator can act on: a pending one (to activate or refuse) that
+  // no Update button already offers, and a failed one this gateway can run again.
+  const toDecide = install.versions.filter((v) => {
+    if (v.state === 'pending') {
+      return !(behind.get(v.pluginId) === v.version && v.trust === 'vaubaan');
+    }
+    if (v.state !== 'failed') return false;
+    const activation = install.activations[v.digest];
+    return activation !== undefined && activation.sdkProblem === null;
+  });
+  const offered = view.catalog.filter((offer) => offer.unavailable === undefined);
+  // Up to date is said only where an update could be offered: a feed read, a store that installs.
+  const knowsUpdates = report !== null && install.canInstall;
   // The version each plugin ran last before this one (the list is newest change first).
   const rollbacks = new Map<string, { version: PluginVersionRecord; view: ActivationView }>();
   for (const version of install.versions) {
@@ -417,28 +440,15 @@ export function PluginsPage({ view }: { view: PluginsView }) {
           </span>
         </Callout>
       )}
-      {waiting.length > 0 && (
-        <Section
-          title={PLUGIN_WORDS.waitingTitle}
-          count={waiting.length}
-          first
-          testId="install-versions"
-        >
-          <Rows>
-            {waiting.map((version) => (
-              <VersionRow
-                key={version.digest}
-                version={version}
-                view={install.activations[version.digest]}
-              />
-            ))}
-          </Rows>
-        </Section>
-      )}
       <Section
         title={PLUGIN_WORDS.listTitle}
         count={running.length}
-        first={waiting.length === 0}
+        {...(knowsUpdates && behind.size === 0
+          ? {
+              note: <span data-testid="all-up-to-date">{PLUGIN_WORDS.allUpToDate}</span>,
+            }
+          : {})}
+        first
         testId="plugins"
       >
         <Rows>
@@ -449,6 +459,7 @@ export function PluginsPage({ view }: { view: PluginsView }) {
               released={behind.get(line.entry.id) ?? null}
               rollback={rollbacks.get(line.entry.id) ?? null}
               olderPin={olderPins.get(line.entry.id) ?? null}
+              upToDate={knowsUpdates && !behind.has(line.entry.id)}
             />
           ))}
         </Rows>
@@ -468,6 +479,40 @@ export function PluginsPage({ view }: { view: PluginsView }) {
         )}
         <FeedFooter view={view} />
       </Section>
+      {toDecide.length > 0 && (
+        <Section title={PLUGIN_WORDS.decideTitle} count={toDecide.length} testId="install-versions">
+          <Rows>
+            {toDecide.map((version) => (
+              <VersionRow
+                key={version.digest}
+                version={version}
+                view={install.activations[version.digest]}
+              />
+            ))}
+          </Rows>
+        </Section>
+      )}
+      {offered.length > 0 && (
+        <Section
+          title={PLUGIN_WORDS.catalogMore(offered.length)}
+          note={
+            <ButtonLink href={PLUGINS_CATALOG_PAGE} data-testid="catalog-more-link">
+              {PLUGIN_WORDS.browseCatalog}
+            </ButtonLink>
+          }
+          testId="catalog-more"
+        >
+          <a href={PLUGINS_CATALOG_PAGE} className={styles.inline} aria-hidden tabIndex={-1}>
+            {offered.slice(0, CATALOG_MARKS).map((offer) => (
+              <ServiceMark key={offer.id} name={offer.name ?? offer.id} icon={offer.icon} />
+            ))}
+            {offered.length > CATALOG_MARKS && (
+              <span className={styles.quiet}>+{offered.length - CATALOG_MARKS}</span>
+            )}
+          </a>
+          <Hint>{PLUGIN_WORDS.catalogMoreLede}</Hint>
+        </Section>
+      )}
     </>
   );
 }

@@ -7,9 +7,10 @@
  * connection installs one and audited as the start. When the catalog cannot give it, and
  * for a pin in that state (never replaced), the start goes on without the plugin: its
  * accounts are not served, and every page and call through them says why in one sentence.
- * The outgrown version's `failure`, on Administration › Plugins, then says what became of
- * it (replaced, or what an administrator does), in place of the loader's pin wording; its
- * log line is `info` when the catalog replaced it, `error` when nothing does.
+ * A replaced version is kept as `previous`, like any version an activation replaces (intent
+ * "Keep no replaced plugin version"); one nothing replaces stays `failed`, its `failure`
+ * saying what an administrator does in place of the loader's pin wording. The log line is
+ * `info` when the catalog replaced it, `error` when nothing does.
  */
 import { STARTUP_ACTOR_ID } from '@vaubaan/gateway-core';
 
@@ -87,11 +88,6 @@ function builtFor(version: OutgrownVersion): string {
     : `Built for an older plugin SDK (${version.sdkRange})`;
 }
 
-/** The `failure` of an installed version the catalog replaced at this start. Pure. */
-export function replacedVersionFailure(version: OutgrownVersion, by: string): string {
-  return `${builtFor(version)}: replaced by ${by} from the catalog at start.`;
-}
-
 /** The `failure` of an installed version the catalog could not replace. Pure. */
 export function unreplacedVersionFailure(
   version: OutgrownVersion,
@@ -114,7 +110,7 @@ function outgrownBecause(version: OutgrownVersion): string {
  */
 export async function replaceOutgrownPlugins(input: {
   readonly install: Pick<PluginInstallService, 'installForConnection'>;
-  /** Where the outgrown version's `failure` is rewritten once its fate is known. */
+  /** Where the outgrown version's state is recorded once its fate is known. */
   readonly versions: Pick<PluginVersionsRepo, 'recordStart'>;
   readonly installed: readonly OutgrownVersion[];
   readonly pinned: readonly OutgrownPin[];
@@ -149,7 +145,10 @@ export async function replaceOutgrownPlugins(input: {
       { version: version.version, digest: version.digest },
     );
     if (result.ok && result.installed !== null) {
-      await failure(version, replacedVersionFailure(version, result.installed.version));
+      await input.versions.recordStart(
+        [{ digest: version.digest, outcome: 'replaced' }],
+        STARTUP_ACTOR_ID,
+      );
       replaced.push({
         id: version.id,
         name,

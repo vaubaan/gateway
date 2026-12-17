@@ -16,6 +16,7 @@
  * This file never imports `next`; the root is host-agnostic so a hosted
  * deployment can build the same root from another HTTP host.
  */
+import { STARTUP_ACTOR_ID } from '@vaubaan/gateway-core';
 import { SDK_VERSION, type PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import {
@@ -244,6 +245,9 @@ export async function buildRoot(deps: RootDeps = {}): Promise<GatewayRoot> {
       ),
       logger,
     );
+    // What no one can act on leaves (intent "Keep no replaced plugin version"): failed
+    // versions a running one supersedes, and previous versions beyond the two kept.
+    await pluginInstall.tidy({ userId: STARTUP_ACTOR_ID });
     // Accounts of a service no registered plugin serves stop the boot (ADR
     // plugins-bundled-or-pinned-by-the-operator): a plugin disabled, or one not installed.
     // The ones an outgrown plugin leaves are shown as not served instead.

@@ -69,6 +69,7 @@ function render(view: Partial<InstallView>): string {
           install,
           outgrown: { replaced: [], notServed: new Map() },
           notRepaired: [],
+          catalog: [],
         }}
       />
       <CatalogPage view={{ offer: [], install }} />
@@ -167,8 +168,22 @@ describe('Administration › Plugins, installing', () => {
   });
 
   it('asks for a restart once a trial is marked, and says why a version did not load', () => {
+    const failed = version('e', 'failed', { failure: 'broken at import' });
     const page = render({
-      versions: [version('d', 'trial'), version('e', 'failed', { failure: 'broken at import' })],
+      versions: [version('d', 'trial'), failed],
+      // A failed trial this gateway can run: activating it again is the act it carries.
+      activations: {
+        [failed.digest]: {
+          version: failed,
+          running: null,
+          added: [],
+          deprecated: [],
+          unknownToIt: [],
+          accounts: 0,
+          missions: [],
+          sdkProblem: null,
+        },
+      },
     });
     expect(page).toContain(`action="${PLUGIN_ACTIONS.restart}"`);
     expect(text(page)).toContain('broken at import');
