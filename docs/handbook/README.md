@@ -26,6 +26,7 @@ minutes.
 - [gateway-release-and-migration](gateway-release-and-migration.md) — release day on the hosted gateways: who does what, the per-gateway migration on Fly, the order of an SDK-major release.
 - [labels-migration](labels-migration.md) — `migrate-labels`: moving a gateway's store to the labels model by hand, its dry run and report.
 - [model-check](model-check.md) — `model-check.mjs`: counts, on a copy of a store, what the releases towards the ideal model move; read-only, numbers only.
+- [migration-dry-run](migration-dry-run.md) — `migration-dry-run.mjs`: a release's migrations applied to a private copy of a store, each with its counts before and after and a verdict; numbers only.
 - [demo-mode](demo-mode.md) — `npm run demo`: the real app with a simulated IdP and services.
 - [screen-capture](screen-capture.md) — `npm run capture`: a read-only picture of every screen of a gateway, real or demo.
 - [threat-model](threat-model.md) — what the gateway defends, against whom, with which control and proof.

@@ -446,3 +446,162 @@ describe('the model check', () => {
     });
   });
 });
+
+/**
+ * P761: who keeps a lit bell, the members who would not reach their mission, and the missions
+ * orphaned today. Ada owns Alpha, shared with Bob, who is its named validator; Beta belongs to a
+ * team of Ada and Cy, its named validator Dee was deactivated; Gamma's owner is Dee.
+ */
+describe('the model check, questions of P761', () => {
+  let dir: string;
+  let path: string;
+
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'model-check-p761-'));
+    path = join(dir, 'store.sqlite');
+    const db = openDb({ path });
+    try {
+      runMigrations(db, loadMigrations(), new ManualClock());
+      const run = (sql: string, ...params: Value[]) => db.prepare(sql).run(...params);
+      for (const [id, status] of [
+        ['ada', 'active'],
+        ['bob', 'active'],
+        ['cy', 'active'],
+        ['dee', 'removed'],
+      ] as const) {
+        run(
+          `INSERT INTO users (id, identity_key, issuer, subject, email, status, created_at)
+           VALUES (?, ?, 'http://idp.test', ?, ?, ?, ?)`,
+          id,
+          `k-${id}`,
+          id,
+          `${id}@corp.test`,
+          status,
+          AT,
+        );
+      }
+      run(
+        "INSERT INTO groups (id, name, source, created_at) VALUES ('g1', 'team', 'local', ?)",
+        AT,
+      );
+      for (const u of ['ada', 'cy']) {
+        run(
+          'INSERT INTO group_members (group_id, user_id, added_at) VALUES (?, ?, ?)',
+          'g1',
+          u,
+          AT,
+        );
+      }
+      const account = (id: string, kind: 'user' | 'group', owner: string) =>
+        run(
+          `INSERT INTO accounts (id, service, owner_kind, owner_user_id, owner_group_id, display_name,
+             status, created_at, updated_at)
+           VALUES (?, 'quokka-mail', ?, ?, ?, ?, 'active', ?, ?)`,
+          id,
+          kind,
+          kind === 'user' ? owner : null,
+          kind === 'group' ? owner : null,
+          id,
+          AT,
+          AT,
+        );
+      account('alpha', 'user', 'ada');
+      account('beta', 'group', 'g1');
+      account('gamma', 'user', 'dee');
+      run(
+        `INSERT INTO shares (id, account_id, target_kind, target_user_id, status, created_by_user_id, created_at)
+         VALUES ('s1', 'alpha', 'user', 'bob', 'active', 'ada', ?)`,
+        AT,
+      );
+      for (const [accountId, userId] of [
+        ['alpha', 'bob'],
+        ['beta', 'dee'],
+      ] as const) {
+        run(
+          "INSERT INTO account_validators (account_id, principal_kind, user_id) VALUES (?, 'user', ?)",
+          accountId,
+          userId,
+        );
+      }
+      const mission = (id: string, creator: string, accounts: string[]) => {
+        run(
+          `INSERT INTO missions (id, name, creator_user_id, status, period_anchor, created_at, updated_at)
+           VALUES (?, ?, ?, 'active', ?, ?, ?)`,
+          id,
+          id,
+          creator,
+          AT,
+          AT,
+          AT,
+        );
+        for (const a of accounts) {
+          run('INSERT INTO mission_accounts (mission_id, account_id) VALUES (?, ?)', id, a);
+        }
+      };
+      mission('m-ok', 'ada', ['alpha', 'beta']);
+      mission('m-dee', 'dee', ['alpha']);
+      mission('m-lack', 'cy', ['alpha']);
+      mission('m-none', 'ada', ['gamma']);
+      run(
+        "INSERT INTO mission_members (mission_id, user_id, added_by, added_at) VALUES ('m-ok', 'bob', 'ada', ?)",
+        AT,
+      );
+      const token = (id: string, missionId: string, holder: string | null) =>
+        run(
+          `INSERT INTO mission_tokens (id, mission_id, prefix, hash, hash_alg, status, kind,
+             holder_user_id, name, created_by, created_at)
+           VALUES (?, ?, ?, 'h', 'argon2id', 'active', ?, ?, ?, 'ada', ?)`,
+          id,
+          missionId,
+          `p-${id}`,
+          holder ? 'member' : 'named',
+          holder,
+          holder ? null : 'CI',
+          AT,
+        );
+      token('t-bob', 'm-ok', 'bob');
+      token('t-dee', 'm-dee', null);
+      token('t-cy', 'm-lack', 'cy');
+    } finally {
+      db.close();
+    }
+  });
+
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('counts the lit bells, the members left out and the missions orphaned today', () => {
+    const { code, err, value } = check(path);
+    expect(err).toBe('');
+    expect(code).toBe(EXIT_OK);
+    const labels = [
+      'accounts with a named validator',
+      'accounts with a named validator still holding it (only they keep a lit bell)',
+      'accounts whose named validators all left (every user keeps a lit bell)',
+      'account users whose bell would be off',
+      'mission members, active, who would not reach their mission',
+      'active member tokens of those members',
+      'active missions no active user would reach',
+      'active users who would newly reach a mission (pairs)',
+      'active missions orphaned today, creator not active',
+      'active tokens of those missions, creator not active',
+      'active missions orphaned today, creator lacks one of its accounts',
+      'active tokens of those missions, creator lacks an account',
+    ];
+    expect(labels.map((l) => value(l))).toEqual([
+      '2', // Alpha and Beta
+      '1', // Alpha: Bob still holds it
+      '1', // Beta: Dee left, Ada and Cy both keep a lit bell
+      '1', // Ada on Alpha
+      '1', // Bob on m-ok: he lacks Beta
+      '1',
+      '1', // m-none: nobody active holds Gamma
+      '4', // Ada and Bob newly reach m-dee and m-lack
+      '1', // m-dee
+      '1',
+      '2', // m-lack (Cy lacks Alpha), m-none (Ada lacks Gamma)
+      '1',
+    ]);
+  });
+});

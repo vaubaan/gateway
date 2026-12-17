@@ -7,6 +7,8 @@ import { MEMORY_PATH, openDb, type StoreDb } from '../../../../src/server/store/
 import { MigrationError } from '../../../../src/server/store/errors.ts';
 import {
   DEFAULT_MIGRATIONS_DIR,
+  declaresForeignKeysOff,
+  FOREIGN_KEYS_OFF_DIRECTIVE,
   listApplied,
   loadMigrations,
   runMigrations,
@@ -94,6 +96,61 @@ describe('migration runner', () => {
       .all()
       .map((t) => t.name);
     expect(tables).not.toContain('a');
+  });
+
+  describe('a migration that declares foreign keys off', () => {
+    const parentAndChild = `CREATE TABLE p (id TEXT NOT NULL PRIMARY KEY, x TEXT) STRICT;
+CREATE TABLE c (id TEXT NOT NULL PRIMARY KEY,
+  p_id TEXT NOT NULL REFERENCES p (id) ON DELETE CASCADE) STRICT;
+INSERT INTO p VALUES ('a', 'old');
+INSERT INTO c VALUES ('c1', 'a');`;
+    const rebuild = (extra = '') => `-- Rebuilds p without x.
+${FOREIGN_KEYS_OFF_DIRECTIVE}
+CREATE TABLE p_new (id TEXT NOT NULL PRIMARY KEY) STRICT;
+INSERT INTO p_new (id) SELECT id FROM p;
+DROP TABLE p;
+ALTER TABLE p_new RENAME TO p;
+${extra}`;
+    const count = (table: string) =>
+      db.prepare<[], { n: number }>(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n;
+
+    it('is read from a line of its own, never from a mention inside another line', () => {
+      expect(declaresForeignKeysOff(rebuild())).toBe(true);
+      expect(declaresForeignKeysOff(`SELECT 1; ${FOREIGN_KEYS_OFF_DIRECTIVE}`)).toBe(false);
+      expect(declaresForeignKeysOff('CREATE TABLE a (id TEXT) STRICT;')).toBe(false);
+    });
+
+    it('rebuilds a referenced table and keeps the rows that reference it', () => {
+      write('0001_parent.sql', parentAndChild);
+      write('0002_rebuild.sql', rebuild());
+      const [, second] = loadMigrations(dir);
+      expect(second?.foreignKeysOff).toBe(true);
+      runMigrations(db, loadMigrations(dir), clock);
+      expect(count('c')).toBe(1);
+      expect(listApplied(db).map((m) => m.version)).toEqual([1, 2]);
+      // Foreign keys are on again once it is applied.
+      expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
+      expect(() => db.exec("INSERT INTO c VALUES ('c2', 'nowhere')")).toThrow(/FOREIGN KEY/);
+    });
+
+    it('without the directive, the same rebuild deletes the rows that reference the table', () => {
+      write('0001_parent.sql', parentAndChild);
+      write('0002_rebuild.sql', rebuild().replace(FOREIGN_KEYS_OFF_DIRECTIVE, ''));
+      runMigrations(db, loadMigrations(dir), clock);
+      expect(count('c')).toBe(0);
+    });
+
+    it('rolls everything back when a row is left pointing nowhere, foreign keys on again', () => {
+      write('0001_parent.sql', parentAndChild);
+      write('0002_rebuild.sql', rebuild("DELETE FROM p WHERE id = 'a';"));
+      expect(() => runMigrations(db, loadMigrations(dir), clock)).toThrow(
+        /migration 2 \(rebuild\) leaves 1 row\(s\) whose foreign key points nowhere \(c → p\)/,
+      );
+      expect(listApplied(db).map((m) => m.version)).toEqual([1]);
+      expect(db.prepare<[], { x: string }>('SELECT x FROM p').get()?.x).toBe('old');
+      expect(count('c')).toBe(1);
+      expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
+    });
   });
 
   it('refuses to boot a database that carries a migration this image does not ship', () => {

@@ -8,6 +8,11 @@
  * checksum no longer matches its recorded one aborts the boot: applied migrations are
  * immutable, fixes are new files. A database that records a migration this image does
  * not ship (an older image started on a newer volume) aborts the boot too, naming it.
+ *
+ * A file that rebuilds a table other tables reference declares `-- migrate: foreign-keys-off`
+ * on a line of its own (ADR migrations-rebuild-referenced-tables-with-foreign-keys-off): it runs
+ * with foreign keys off, as SQLite's table-rebuild procedure asks, and commits only when
+ * `PRAGMA foreign_key_check` finds no row left pointing nowhere.
  */
 
 import { createHash } from 'node:crypto';
@@ -24,7 +29,17 @@ export interface Migration {
   readonly name: string;
   readonly sql: string;
   readonly checksum: string;
+  /** Runs with foreign keys off, checked before it commits (`-- migrate: foreign-keys-off`). */
+  readonly foreignKeysOff: boolean;
 }
+
+/**
+ * The directive of a migration that rebuilds a referenced table. Inside a transaction SQLite
+ * ignores `PRAGMA foreign_keys`, and dropping the old table with foreign keys on deletes every
+ * row that references it (`ON DELETE CASCADE`): the runner turns them off around the
+ * transaction instead, and checks them all before the commit.
+ */
+export const FOREIGN_KEYS_OFF_DIRECTIVE = '-- migrate: foreign-keys-off';
 
 export interface AppliedMigration {
   readonly version: number;
@@ -69,7 +84,13 @@ export function loadMigrations(dir: string = DEFAULT_MIGRATIONS_DIR): Migration[
     }
     const version = Number.parseInt(match[1] ?? '', 10);
     const sql = readFileSync(/* turbopackIgnore: true */ join(dir, file), 'utf8');
-    migrations.push({ version, name: match[2] ?? '', sql, checksum: checksumOf(sql) });
+    migrations.push({
+      version,
+      name: match[2] ?? '',
+      sql,
+      checksum: checksumOf(sql),
+      foreignKeysOff: declaresForeignKeysOff(sql),
+    });
   }
   for (let i = 1; i < migrations.length; i++) {
     const prev = migrations[i - 1];
@@ -81,6 +102,11 @@ export function loadMigrations(dir: string = DEFAULT_MIGRATIONS_DIR): Migration[
     }
   }
   return migrations;
+}
+
+/** Whether the file carries the directive on a line of its own. */
+export function declaresForeignKeysOff(sql: string): boolean {
+  return sql.split(/\r?\n/).some((line) => line.trim() === FOREIGN_KEYS_OFF_DIRECTIVE);
 }
 
 export function checksumOf(sql: string): string {
@@ -138,15 +164,43 @@ export function runMigrations(
       }
       continue;
     }
-    withImmediateTransaction(db, () => {
+    const apply = () => {
       db.exec(migration.sql);
+      if (migration.foreignKeysOff) assertNoDanglingReference(db, migration);
       record.run(migration.version, migration.name, migration.checksum, toIso(clock.now()));
-    });
+    };
+    if (migration.foreignKeysOff) withForeignKeysOff(db, () => withImmediateTransaction(db, apply));
+    else withImmediateTransaction(db, apply);
     ran.push(migration);
   }
 
   const versions = [...applied.keys(), ...ran.map((m) => m.version)];
   return { applied: ran, currentVersion: versions.length ? Math.max(...versions) : 0 };
+}
+
+/**
+ * Runs `fn` with foreign keys off, then puts back the setting found (`PRAGMA foreign_keys` is a
+ * no-op inside a transaction, so this is called outside one).
+ */
+function withForeignKeysOff<T>(db: StoreDb, fn: () => T): T {
+  const wasOn = db.pragma('foreign_keys', { simple: true }) === 1;
+  db.pragma('foreign_keys = OFF');
+  try {
+    return fn();
+  } finally {
+    if (wasOn) db.pragma('foreign_keys = ON');
+  }
+}
+
+/** Inside the migration's transaction: any row left pointing nowhere rolls it all back. */
+function assertNoDanglingReference(db: StoreDb, migration: Migration): void {
+  const dangling = db.pragma('foreign_key_check') as readonly { table: string; parent: string }[];
+  if (dangling.length === 0) return;
+  const pairs = [...new Set(dangling.map((row) => `${row.table} → ${row.parent}`))];
+  throw new MigrationError(
+    `migration ${migration.version} (${migration.name}) leaves ${dangling.length} row(s) whose ` +
+      `foreign key points nowhere (${pairs.join(', ')}); nothing was applied`,
+  );
 }
 
 /** Downgrade protection: every recorded migration must have a file in this image. */

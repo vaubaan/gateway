@@ -11,7 +11,7 @@ import { copyBeforeMigrating, PRE_MIGRATION_DIR, PRE_MIGRATION_KEPT } from './pr
 
 function migration(version: number): Migration {
   const sql = `CREATE TABLE t${version} (id INTEGER PRIMARY KEY) STRICT;`;
-  return { version, name: `t${version}`, sql, checksum: checksumOf(sql) };
+  return { version, name: `t${version}`, sql, checksum: checksumOf(sql), foreignKeysOff: false };
 }
 const upTo = (n: number): Migration[] => Array.from({ length: n }, (_, i) => migration(i + 1));
 

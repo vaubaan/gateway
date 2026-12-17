@@ -226,6 +226,16 @@ acceptance:
 - Its report holds only counts, never a name, an identifier, an address or a secret: the old tables still holding rows and whether the labels move ran; accounts without a user, held by a group or by an empty group; labels without a resource type and labels whose rules catch two types; the forms of the holders a one-call approval names; expired missions, open requests by sort and tokens by sort.
 - A table or column the store does not have yet, or no longer has, reads "absent", not an error; the same command answers on the three gateways whatever release they are at.
 
+## Rehearse a release's migrations on a copy of my store
+
+status: proposed
+requires: operator, account, mission, mission-token
+acceptance:
+
+- The operator runs one command from the new image on a copy of a gateway's store, never as root; it applies that image's pending migrations to a private copy it then deletes, and writes nothing to the store it was given.
+- Its report names each migration it applied and, for those that move people, tokens or requests, the counts before and after, never a name, an identifier, an address or a secret.
+- A migration that would widen an access (a person reaching an account or a mission they did not reach) or lose a working key marks the report STOPPED and the command exits non-zero, so the release does not go on that gateway.
+
 ## Tighten what the move to labels left open, on a large account
 
 status: proposed

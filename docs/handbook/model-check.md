@@ -57,6 +57,12 @@ it holds no data of the gateway's users.
   carry" are private or pinned plugins, and must be 0 before the release that requires a type
   (lot 5), revoked accounts included.
 
+- **P761 counts are measured against today's holders**: owner, members of the owner group, and
+  whoever an active share reaches, active users of accounts not revoked (`HOLDERS` in `counts.ts`,
+  what lot 2 writes as the users of an account). They answer the operator's open questions: who
+  keeps a lit bell, which mission members would no longer reach their mission, and which missions
+  orphaned today would serve again once a token outlives its author.
+
 ## Traps
 
 - `missions.status` never stores `orphaned` (a trigger refuses it: derived from the creator's

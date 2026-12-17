@@ -16,7 +16,8 @@ The gateway's only persistence: one SQLite file on the volume, migrated at boot,
 repositories. Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §2, §3, §6, §8. ADRs:
 [embedded-store-sqlite-and-migrations](../decisions/embedded-store-sqlite-and-migrations.md),
 [scheduled-encrypted-backup-to-object-storage](../decisions/scheduled-encrypted-backup-to-object-storage.md),
-[store-copied-before-a-migration](../decisions/store-copied-before-a-migration.md).
+[store-copied-before-a-migration](../decisions/store-copied-before-a-migration.md),
+[migrations-rebuild-referenced-tables-with-foreign-keys-off](../decisions/migrations-rebuild-referenced-tables-with-foreign-keys-off.md).
 
 ## Start here
 
@@ -74,6 +75,12 @@ repositories. Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §2, §3, §6,
   [per-org-encryption-app-level](../decisions/per-org-encryption-app-level.md) (slug kept from v4).
 - Postgres portability: no parameter whose only use is a `NULL` comparison (untypable there; two
   statements instead); `appendUnlessLatest` would need `SERIALIZABLE` or an advisory lock.
+- **Rebuilding a table others reference** (`accounts`, `labels`…): inside a migration's
+  transaction foreign keys stay on and `DROP TABLE` cascades to every referencing row. The file
+  declares `-- migrate: foreign-keys-off` on a line of its own (`store/migrate.ts`); the runner
+  then checks `PRAGMA foreign_key_check` before the commit and rolls back on any dangling row. A
+  view or trigger that names the rebuilt table must be dropped and recreated in the same file
+  (SQLite refuses the rename otherwise).
 - `0019_local_accounts` enforces no foreign keys: removing a sign-in account deletes its secrets
   itself.
 - **Migration 0036 renamed the store in place** (ADR one-word-per-thing-account-service-plugin):

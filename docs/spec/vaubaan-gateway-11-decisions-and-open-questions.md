@@ -29,6 +29,11 @@ telemetry decision linked from §9. A question an ADR settles leaves §11.2.
   `rate-limited`, outside the five refusals (§3.2).
 - **The agent's contract.** One request tool and five refusal codes named after their failing
   condition, no alias (§4.1).
+- **What the upgrade keeps of who is rung and who holds a mission** (P761, closed). The bells are
+  lit for the people notified today, beyond the groups unfolded (§7.1). A mission's member who is not
+  a user of all its accounts loses access to it in the interface; their key becomes a named
+  token of the mission and keeps working. The active tokens of missions orphaned at the upgrade are
+  revoked; the missions stay.
 - **Demo data and use cases** are required of every plugin, checked by the test kit and the
   catalog's declaration check, never when a gateway loads a plugin (risk model §15).
 
@@ -60,5 +65,3 @@ Not decided, or a v1 assumption usage may overturn.
   connected, the demo becomes the first minute of the real product.
 - **Granularity of an action.** How fine a plugin cuts its actions (a push and a force push, a draft
   and a send as two actions) before the use cases make their limits readable.
-- **Who keeps a lit bell at the upgrade** beyond the groups unfolded (§7.1), and what becomes of a
-  mission's members who are not users of all its accounts.

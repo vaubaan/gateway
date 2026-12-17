@@ -1,0 +1,236 @@
+/**
+ * The migration dry run (`migration-dry-run.mjs` in the image; handbook migration-dry-run):
+ * applies this image's pending schema migrations to a private copy of a gateway's store and
+ * reports, migration by migration, what they moved, as counts only (`reports.ts`). The given
+ * file is read once, to copy it; the copy is deleted. A migration that fails, or whose report
+ * finds a reason to stop, marks the run STOPPED and the command exits non-zero.
+ *
+ * Only the SQL migrations run here, never the start steps of the gateway (they need the plugins
+ * and the master key): what a start step does is reported by the start itself.
+ */
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { ConfigError, loadProcessConfig, type LoadedConfig } from '../config';
+import { systemClock } from '../store/clock';
+import { backupTo, MEMORY_PATH, openDb, openReadonlyDb, type StoreDb } from '../store/db.ts';
+import { MigrationError } from '../store/errors.ts';
+import { listApplied, loadMigrations, runMigrations, type Migration } from '../store/migrate.ts';
+import { countOn, MIGRATION_REPORTS, type MigrationReport, type ReportLine } from './reports';
+
+export const EXIT_OK = 0;
+/** A migration failed, or a report found a reason not to go on (EX_DATAERR). */
+export const EXIT_STOPPED = 65;
+export const EXIT_USAGE = 64;
+export const EXIT_NO_INPUT = 66;
+export const EXIT_NO_PERMISSION = 77;
+
+export const UNEXPECTED_FAILURE =
+  'migration-dry-run: unexpected failure (details withheld). The given store was only read; nothing was written to it.\n';
+
+export const USAGE = `Usage: node apps/gateway/migration-dry-run.mjs [--db <file>]
+
+Applies this image's pending schema migrations to a private copy of the store
+and reports what each one moved: counts before and after, and STOPPED when a
+migration fails or would widen an access or lose a working key. Numbers only:
+no name, identifier or secret. The start steps of the gateway do not run.
+
+Exits 0 when every migration may go on, 65 when the run is STOPPED.
+
+  --db <file>  the store to copy (default: store.path of the configuration);
+               point it at a copy of the volume when you can
+  --help       this text
+
+Handbook: docs/handbook/migration-dry-run.md
+`;
+
+export interface DryRunIo {
+  readonly stdout: (text: string) => void;
+  readonly stderr: (text: string) => void;
+  readonly uid: number | null;
+}
+
+export interface DryRunDeps {
+  readonly loadConfig?: () => LoadedConfig;
+  readonly now?: () => Date;
+  /** Tests: other migrations and reports than the image's. */
+  readonly migrations?: readonly Migration[];
+  readonly reports?: readonly MigrationReport[];
+}
+
+function parseArgs(argv: readonly string[]): { db: string | null } | string {
+  let db: string | null = null;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--db') {
+      const value = argv[i + 1];
+      if (value === undefined || value.startsWith('--')) return '--db needs a file';
+      db = value;
+      i += 1;
+    } else return `unknown argument '${arg ?? ''}'`;
+  }
+  return { db };
+}
+
+export function runMigrationDryRunCli(
+  argv: readonly string[],
+  io: DryRunIo,
+  deps: DryRunDeps = {},
+): number {
+  if (argv.includes('--help') || argv.includes('-h')) {
+    io.stdout(USAGE);
+    return EXIT_OK;
+  }
+  const args = parseArgs(argv);
+  if (typeof args === 'string') {
+    io.stderr(`migration-dry-run: ${args}\n\n${USAGE}`);
+    return EXIT_USAGE;
+  }
+  if (io.uid === 0) {
+    io.stderr(
+      'migration-dry-run: refusing to run as root (the copy would belong to root). Prefix the command with `vaubaan-entrypoint`, which drops to the image user.\n',
+    );
+    return EXIT_NO_PERMISSION;
+  }
+  let path = args.db;
+  if (path === null) {
+    try {
+      path = (deps.loadConfig ?? loadProcessConfig)().config.store.path;
+    } catch (err) {
+      if (err instanceof ConfigError) {
+        io.stderr(
+          `migration-dry-run: this instance is not configured; give --db:\n${err.message}\n`,
+        );
+        return EXIT_NO_INPUT;
+      }
+      throw err;
+    }
+  }
+  if (path === MEMORY_PATH || !existsSync(/* turbopackIgnore: true */ path)) {
+    io.stderr(`migration-dry-run: no store at '${path}': give --db <file>.\n`);
+    return EXIT_NO_INPUT;
+  }
+  const now = (deps.now ?? (() => new Date()))();
+  const scratch = mkdtempSync(join(tmpdir(), 'vaubaan-migration-dry-run-'));
+  try {
+    const copy = join(scratch, 'store.sqlite');
+    const reader = openReadonlyDb(path);
+    try {
+      backupTo(reader, copy);
+    } finally {
+      reader.close();
+    }
+    const db = openDb({ path: copy });
+    let outcome: DryRunOutcome;
+    try {
+      outcome = dryRun(db, deps.migrations ?? loadMigrations(), deps.reports ?? MIGRATION_REPORTS);
+    } finally {
+      db.close();
+    }
+    io.stdout(
+      `Migration dry run of ${path} (copied; the copy migrated, then deleted) at ${now.toISOString()}\nCounts only: no name, identifier, address or secret.\n\n${formatOutcome(outcome)}\n`,
+    );
+    return outcome.stopped.length > 0 ? EXIT_STOPPED : EXIT_OK;
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+export interface MigrationSection {
+  readonly label: string;
+  readonly before: readonly ReportLine[];
+  readonly after: readonly ReportLine[];
+  readonly stopped: readonly string[];
+}
+
+export interface DryRunOutcome {
+  readonly from: number;
+  readonly to: number;
+  readonly sections: readonly MigrationSection[];
+  /** Every reason not to go on: a failed migration, or a report's own. */
+  readonly stopped: readonly string[];
+}
+
+const labelOf = (m: Pick<Migration, 'version' | 'name'>) =>
+  `${String(m.version).padStart(4, '0')}_${m.name}`;
+
+/** Runs the pending migrations on `db` (the private copy) between the reports' two counts. */
+export function dryRun(
+  db: StoreDb,
+  migrations: readonly Migration[],
+  reports: readonly MigrationReport[],
+): DryRunOutcome {
+  const applied = new Set(listApplied(db).map((m) => m.version));
+  const from = Math.max(0, ...applied);
+  const pending = migrations.filter((m) => !applied.has(m.version));
+  const count = countOn(db);
+  const reportOf = new Map(reports.map((r) => [r.version, r]));
+  const before = new Map(
+    pending.flatMap((m) => {
+      const report = reportOf.get(m.version);
+      return report ? [[m.version, report.before(count)] as const] : [];
+    }),
+  );
+  try {
+    runMigrations(db, migrations, systemClock);
+  } catch (err) {
+    const reached = Math.max(0, ...listApplied(db).map((m) => m.version));
+    const failed = pending.find((m) => m.version > reached);
+    return {
+      from,
+      to: reached,
+      sections: [],
+      stopped: [`${failed ? labelOf(failed) : 'a migration'} failed: ${failureText(err)}`],
+    };
+  }
+  const sections = pending.map((m): MigrationSection => {
+    const report = reportOf.get(m.version);
+    if (!report) return { label: labelOf(m), before: [], after: [], stopped: [] };
+    const was = before.get(m.version) ?? [];
+    const is = report.after(count);
+    return { label: labelOf(m), before: was, after: is, stopped: report.stopped(was, is) };
+  });
+  return {
+    from,
+    to: Math.max(from, ...pending.map((m) => m.version)),
+    sections,
+    stopped: sections.flatMap((s) => s.stopped.map((reason) => `${s.label}: ${reason}`)),
+  };
+}
+
+/**
+ * What a failure may say: the runner's own sentences name migrations and tables, never a row;
+ * SQLite's are reduced to their code (a constraint message could quote a value).
+ */
+function failureText(err: unknown): string {
+  if (err instanceof MigrationError) return err.message;
+  const code = (err as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && /^SQLITE_[A-Z_]+$/.test(code)
+    ? `${code} (details withheld)`
+    : 'details withheld';
+}
+
+export function formatOutcome(outcome: DryRunOutcome): string {
+  const out: string[] = [`Schema ${outcome.from} → ${outcome.to}`];
+  if (outcome.sections.length === 0 && outcome.stopped.length === 0) {
+    out.push('', 'No migration pending: the store is at this image’s schema.');
+  }
+  for (const section of outcome.sections) {
+    out.push('', `## ${section.label}`);
+    if (section.before.length === 0 && section.after.length === 0) {
+      out.push('  applied (no report)');
+      continue;
+    }
+    for (const [when, lines] of [
+      ['before', section.before],
+      ['after', section.after],
+    ] as const) {
+      for (const l of lines) out.push(`  ${when.padEnd(6)} ${l.label}: ${l.value}`);
+    }
+  }
+  out.push('');
+  if (outcome.stopped.length === 0) out.push('Verdict: may go on.');
+  else out.push('Verdict: STOPPED', ...outcome.stopped.map((r) => `  - ${r}`));
+  return out.join('\n');
+}
