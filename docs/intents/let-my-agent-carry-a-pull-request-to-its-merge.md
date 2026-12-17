@@ -22,4 +22,4 @@ creates: event
 relieves: an-agent-that-keeps-hitting-walls
 delivers: my-agent-works-alone-on-real-things
 anchors: plugins/github/src/tools.ts, plugins/github/src/pull-call.ts, plugins/github/src/classify.ts, plugins/github/src/octokit-dispatch.ts, plugins/github/src/risk-catalog.yaml, plugins/github/tests/unit/execute.test.ts, plugins/github/tests/unit/classify.test.ts, plugins/github/tests/unit/risk-catalog.test.ts
-spec: ../spec/gateway-risk-model.md#4-the-risk-catalog
+spec: ../spec/gateway-risk-model.md#4-the-actions

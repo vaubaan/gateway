@@ -45,14 +45,14 @@ status: implemented
 requires: mission, resource
 creates: event
 anchors: plugins/notion/src/call.ts, plugins/notion/src/tools.ts, plugins/notion/src/risk-catalog.yaml, plugins/notion/tests/unit/classify.test.ts, plugins/notion/tests/unit/risk-catalog.test.ts
-spec: ../spec/gateway-risk-model.md#4-the-risk-catalog
+spec: ../spec/gateway-risk-model.md#4-the-actions
 
 ### Add a view to a database
 
 status: proposed
 requires: mission, resource
 creates: event
-spec: ../spec/gateway-risk-model.md#4-the-risk-catalog
+spec: ../spec/gateway-risk-model.md#4-the-actions
 acceptance:
 
 - `notion__create_view` is listed, and adding a view (table, board, list, calendar, timeline, gallery) to a database the mission's space holds is placed like any database call; a database in another teamspace is refused and changes nothing.

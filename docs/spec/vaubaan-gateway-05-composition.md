@@ -9,17 +9,17 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
 
 ## 5. Composition
 
-- **[gateway-risk-model](./gateway-risk-model.md)** — plugins, risk catalogs, slices, scope caps,
-  `risk-not-accepted`, the speed mechanism. This spec adds the cumulative quota and the mission log.
-  Stateless scope caps are not enforced: shipped risk catalogs declare none
-  ([scope-caps-amplification-axis](../decisions/scope-caps-amplification-axis.md)). Where that
-  document says binding, project policy or project-scoped root token, read: resource of an
-  account, share (of the whole account), mission.
-- **Plugins** — one per service: classify `(tool, arguments) → slices` and execute with an
-  ephemeral credential. Each declares its one way of connecting (a pasted key with its form, check
+- **[gateway-risk-model](./gateway-risk-model.md)** — the decision model: resource types, actions,
+  parts, rule fields, rows and templates, rate ceilings, the five refusals. This spec adds who sorts,
+  who reaches a mission, the requests and the mission log. Scope caps are not enforced: shipped
+  plugins declare none
+  ([scope-caps-amplification-axis](../decisions/scope-caps-amplification-axis.md)).
+- **Plugins** — one per service: declare a tree of resource types from root with the actions on
+  each, split a call into parts, and execute with an ephemeral credential. Each declares its one way of connecting (a pasted key with its form, check
   and guide; a key pair the instance generates; or the service's sign-in), how to withdraw the grant
   on revocation (or where a person removes it), how to discover resources and which tools create
-  one, and its macro-actions. Contribution: [CONTRIBUTING](../../CONTRIBUTING.md),
+  one, its rule fields and default rules, its rate ceilings, and its demo data and use cases, from
+  which its default limits come. A plugin knows nothing of users, labels, missions or tokens. Contribution: [CONTRIBUTING](../../CONTRIBUTING.md),
   [plugins/README](../../plugins/README.md). Writing one:
   [plugin-authoring](./plugin-authoring.md). Every published plugin comes from one public
   **catalog**: a declaration per plugin naming its source and exact revision, added by a reviewed
@@ -40,7 +40,8 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
   ([ADR](../decisions/plugins-activated-by-an-administrator-on-trial.md),
   [ADR](../decisions/plugin-signature-sets-the-trust-level.md)).
 - **Sign-in providers** — authenticate humans with subject, verified email and, for a directory,
-  groups. Trusted for their own issuer's identities only, never for authorization.
+  groups, read only to name administrators (§0, outside the model). Trusted for their own issuer's
+  identities only, never for authorization.
 - **Push services and messaging services** — reached outbound, without an account: a push service
   relays a sealed envelope it cannot read to the person's device; a messaging service receives what
   the person's address accepts. The instance holds the subscription or the address, nothing more.

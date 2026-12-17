@@ -19,8 +19,8 @@ Mechanics and decisions: [telemetry handbook](../handbook/telemetry.md); receivi
   version, tool name, outcome (`success`, `upstream-error`, `classification-error`,
   `execution-error`), normalized error class, duration bucket (`<100ms`, `<1s`, `<10s`, `>=10s`).
 - **Level `usage-stats`** — in addition: one **decision report** per call decided (plugin id, tool
-  name if the plugin declares it, gateway version, decision, the `RiskId`s touched without their
-  service label qualifier, whether a gate applied); one **instance profile** per UTC day (gateway
+  name if the plugin declares it, gateway version, decision, the action ids of its parts, whether a
+  right asked); one **instance profile** per UTC day (gateway
   version, deployment kind, runtime version and architecture, enabled plugins and versions, kinds of
   sign-in providers, bucketed counts), carrying the **instance identifier**.
 - **Instance identifier** — 128 random bits (32 hex characters) the gateway draws the first time it

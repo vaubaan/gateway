@@ -56,7 +56,7 @@ requires: mission, resource
 creates: event
 anchors: plugins/supabase/src/risk-catalog.yaml, plugins/supabase/src/execute.ts, plugins/supabase/tests/unit/execute.test.ts, plugins/supabase/tests/unit/risk-catalog.test.ts
 relieves: an-agent-that-keeps-hitting-walls
-spec: ../spec/vaubaan-gateway-03-authority.md#32-the-labels-rights-and-quotas
+spec: ../spec/vaubaan-gateway-03-authority.md#32-the-labels-rights-and-limits
 
 ## Check a preview with a key scoped to its project
 

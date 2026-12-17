@@ -1,56 +1,23 @@
 ---
 title: Risk entries — one entry per act, a vector per service label
-status: stable
+status: deprecated
 ---
 
 # Risk entries — one entry per act, a vector per service label
 
-> **Status:** stable. Complements [gateway-risk-model](./gateway-risk-model.md) §4.1 (the entry) and
-> §4.4 (qualification by service label).
+> **Status:** deprecated by the target model
+> ([the-ideal-model-is-the-reference-target](../decisions/the-ideal-model-is-the-reference-target.md)).
+> Kept only to say what its rule became; the code follows it until it moves.
 
-## 0. Problem
+## What it became
 
-One act can have another risk profile under each service label (a preview deploy is reversible, a
-production one is not). Two entries for one act (`deploy-preview`, `deploy-prod`) would say the
-label twice in the qualified id and match the same slices.
-
-## 1. Rule
-
-**One act is one catalog entry.** It lists where it is acceptable (`acceptable_in_envs`) and may
-state how its vector differs in some of them.
-
-- `vector` is the default profile: every service label without an override, and no label.
-- `vector_overrides` maps a service label to **only the axes that differ** there.
-- The `RiskId` carries no label suffix; the service label appears once, as the qualifier:
-  `<service>[prod].deploy`.
-
-### 1.1 Resolution
-
-The vector under a service label is the default with that label's overrides applied on top; no
-label or no override: the default.
-
-### 1.2 What the resolved vector is used for
-
-The row of the risk ([gateway-risk-model](./gateway-risk-model.md) §4.6) is read per qualified id,
-so `[prod].deploy` can sit in a harder row than `[preview].deploy`: what the interface orders by,
-names as "the hardest to repair", and what a trust level pre-fills a gate from. It changes **no
-runtime decision** (§8).
-
-### 1.3 Validity
-
-A catalog is refused at load when an override names an invalid service label, an unknown axis,
-or a value outside its axis's scale. An override for a label outside `acceptable_in_envs` is
-never read.
-
-## 2. Entries that use it
-
-Each service's handbook lists its entries with overrides (typically deploy, environment-variable
-writes, remote shell, raised in `prod`).
-
-## 3. What this rule does not cover
-
-- **An act not acceptable somewhere**: leave the service label out of `acceptable_in_envs`, not a
-  vector.
-- **Scope caps per service label**: not designed ([gateway-risk-model](./gateway-risk-model.md)
-  §4bis).
-- **Account-scoped entries**: never qualified, one vector.
+- **One act is one action** of the plugin, on one resource type, with **one** set of facts
+  ([gateway-risk-model](./gateway-risk-model.md) §4.1, §4.2). An action is never qualified by a
+  service label (§4.4): there is no qualified id (`<service>[prod].deploy`) and no
+  `acceptable_in_envs`.
+- **A service label is a rule field** (§2.3). Where an act carries other stakes in production than in
+  preview, the environment is a resource type of its own (or a field of one), its resources are
+  sorted into labels by a rule on that field, and each label gets its own rights for the one action:
+  "deploy runs freely on Preview, asks first on Production" is two labels, not two vectors.
+- **Vector overrides** have no successor: the row a template writes from is the action's own
+  (§4.6); the label, not the action, carries the difference.

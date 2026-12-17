@@ -9,119 +9,100 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
 
 ## 2. Domain
 
-> **Changed 2026-12-13 (accepted):** rights on the account's labels, missions as long-lived
-> roles ([each-label-carries-its-rights-a-mission-picks-labels](../decisions/each-label-carries-its-rights-a-mission-picks-labels.md)).
-
 ### 2.1 Hierarchy
 
 ```
-Instance                          (one company, one trust domain)
+Instance                          (one company, one trust domain; administered outside the model)
 ├── Configuration                 (sign-in providers, master key, telemetry, public URL)
-├── Users[]
-├── Groups[]                      (sign-in provider claims or local table)
-├── Accounts[]                 (owners: connecting User | Group, and share targets; 1 service; encrypted credentials)
-│     ├── Resources[]             (ref; level; service labels; the one label its rules give it)
-│     ├── Rules[]                 (ordered; AND | OR over conditions, each maybe negated; future: auto | never | approval)
-│     ├── Labels[]                (disjoint; one level; rights: (gate, quota, period, rate limit) per RiskId)
-│     │                           (built in: "no label", no rights; root, closed by default)
-│     ├── Validators[]            (all owners by default, or some of them)
-│     └── Shares[]                (target: User | Group, who becomes an owner)
-├── Missions[]                    (a long-lived role; creator: User; labels picked per account; expires_at? rare)
-│     ├── Members[], Mission tokens[]  (one per member who generated theirs, plus named tokens; each expires_at?)
-│     └── Mission log?            (events[]; counters per label, RiskId and period) ── Requests[]
-└── Audit                         (append-only)
+├── Users[]                       (people only; no group in the model)
+├── Plugins[]                     (resource types from root, actions per type, parts(call), rate ceilings)
+├── Accounts[]                    (one service, one key; users[] ≥ 1; bells per user, ≥ 1 lit)
+│     ├── Resources[]             (a tree: the root resource is the account; each of one type)
+│     ├── Rules[]                 (per type, ordered; first match wins; condition on rule fields)
+│     └── Labels[]                (per type, a partition; built in: Unsorted, no rights;
+│                                  rights: action → (limit, period, ask))
+├── Missions[]                    (a set of labels from mixed accounts; no rights; no expiry)
+│     ├── Tokens[]                (a name each; expires_at?)
+│     └── Mission log?            (events[]; counters per label, action and period) ── Requests[]
+└── Audit                         (append-only; one record per call)
 ```
 
 ### 2.2 Definitions
 
-- A user may own accounts, belong to owner groups, receive shares and create missions; group
-  membership is resolved at each sign-in, or kept locally.
-- Several accounts may exist for one service.
-- A share gives the target the whole account and makes it an owner: it issues missions on it,
-  edits its rules, labels, rights and validators, shares it further and revokes its shares;
-  reconnecting, transferring and disconnecting stay the connecting owner's. It carries no list. A share stands on its
-  own: revoking the giver's share leaves the shares they made. There is one
-  active share per account and target: sharing again to the same target changes nothing. A
-  share to a user who owns the account now (owner, or current member of the owner group) is
-  refused (`target-is-owner`); a share to a group, or to a former member, is ordinary.
+- Several accounts may exist for one service; a GitHub key reaches one repository, so one account is
+  one repository.
+- A user is added to an account by any of its users, and removes themself or another (A1). Adding a
+  user gives the whole account; there is no partial access.
 - A mission is the leaf of the authority chain: no parent or child mission. It is a **long-lived
-  role** («Maintain production», «Build new features outside finance»), expressed by the accounts
-  and labels it picks ("outside finance": without the payment account, or without its `finance`
-  label). It has no end date unless its creator sets one, for a truly one-off case; quotas restart
-  on their labels' recurring periods.
-- A mission token is revealed once when generated, and rotated, revoked or given an expiry on its
-  own: a role's long-term safety lies in its tokens, never in the mission ending.
-- A request is open, granted, refused or expired.
+  role** («Maintain production», «Build new features outside finance»), expressed by the labels it
+  picks ("outside finance": no label of the payment account, or not its `finance` label). It has no
+  end date; limits restart on their labels' recurring periods; nothing extends it.
+- A user **reaches** a mission when they are a user of every account its labels come from: they see
+  it, edit it, make and revoke its tokens and revoke it. A user who lacks one sees it greyed out,
+  with the accounts they miss. A user adds to a mission only labels of accounts they are a user of.
+- A token is revealed once when made, and rotated, revoked or given an expiry on its own: a role's
+  long-term safety lies in its tokens, never in the mission ending.
 
 ### 2.3 States
 
-**Account**: `active` → `expired` (the service rejected the credential and refresh failed) →
-`active` once an owner reconnects; `revoked` by an owner, terminal.
+**Account**: `active` → `expired` (the service rejected the key and refresh failed) → `active` once
+a user reconnects it; `revoked` by a user, terminal; `without-user` while no active user is left.
 
 - `expired`: every call through it fails `account-unavailable` until reconnected.
-- `revoked`: it grounds no authority. Missions carrying it lose that part for good
-  (`account-revoked`) and keep serving through their other accounts; one left with none
-  becomes `orphaned`
-  ([orphaned-missions-and-ownerless-connections](../decisions/orphaned-missions-and-ownerless-connections.md)).
-  Nothing takes the lost part's place but an edit or a new mission. Revoking erases the credential
-  and, where the service offers it, withdraws the grant there; the interface says whether it was
-  withdrawn, must be removed by hand, or failed, and keeps saying it. Local revocation never waits
-  on the service.
-- `unowned`: its owner group became empty. Missions keep running; nobody can share or reconnect
-  until the operator reassigns an owner — the operator's only act on the domain.
+- `revoked`: its labels leave every mission that holds them, and the missions keep serving through
+  their other labels. Revoking erases the key and, where the service offers it, withdraws the grant
+  there; the interface says whether it was withdrawn, must be removed by hand, or failed, and keeps
+  saying it. Local revocation never waits on the service.
+- `without-user`: no active user is left on it (the last one was deactivated by an administrator).
+  It is unusable: calls through it fail `account-unavailable` and its requests ring nobody. It is
+  listed on the administration page until an administrator gives it a user, the one act of
+  administration on an account.
 
-A **Vaubaan account** (host account) takes no owner act at all: never shared, transferred or
-reassigned, nothing to reconnect; it follows its person (their deactivation stops its missions
-through the derived rule, their reactivation brings them back) and is disconnected like any account.
+**Never alone** (invariant 5) bounds what users do, never administration:
 
-**Share**: `active` → `revoked`, terminal. A mission whose creator then holds nothing on that
-account loses its part there, reversibly: it returns when an access covers it again.
+- A user cannot leave an account, or be removed from it, while they are its last user; the screen
+  says to add someone first.
+- A user cannot turn off the last lit bell of an account; they turn someone else's on first.
+- When the only user with a lit bell leaves, the bell turns on for every remaining user.
+- Deactivating a user is never blocked; an account it leaves with no user becomes `without-user`.
 
-**Mission**:
+A **Vaubaan account** (host account) has one user, its person; it is never given another, has
+nothing to reconnect, follows its person (their deactivation stops what its missions do, their
+reactivation brings it back) and is disconnected like any account.
 
-- `active` — the default, for as long as the role exists.
-- `exhausted` — per label and risk: the mission's count reached the label's quota for its period;
-  calls touching it are refused with the claim URL, others pass.
-- `expired` — the optional `expires_at` passed. Terminal unless the creator extends it.
-- `orphaned` — none of its accounts serves it (each revoked, or the creator's access withdrawn),
-  or the creator was deactivated. Every call is refused. **Derived
-  from the creator's current authority, never stored**: when the authority returns, the mission
-  serves again, mission log and counters intact. A share that would bring orphaned missions back names
-  them to the owner first (§7.3). An orphaned mission may be closed by its creator or, while
-  orphaned, by an owner of one of its accounts.
-- `revoked` — by the creator, terminal.
+**Mission**: `active` → `revoked` by any user who reaches it, terminal. A mission whose labels all
+left (their accounts revoked, the labels deleted) holds nothing and refuses every call until a user
+adds a label or revokes it. Whether a call's limit is reached is a counter's state, not the
+mission's.
+
+**Token**: `active` → `revoked` (by a user who reaches the mission, or replaced) | `expired` (its
+optional expiry passed). A token keeps working when the user who made it loses access (A3).
 
 **User**: `active` ⇄ `deactivated` by an administrator. A deactivated user holds nothing from the
-next check: sign-in refused, web sessions over, member tokens revoked
-(`holder-deactivated`; they stay members), removed from every group (an account left without owner
-becomes `unowned`), their missions `orphaned`. Reactivation restores the status only: missions whose
-authority still stands serve again; sign-in provider groups return at the next sign-in; local groups,
-tokens and reassigned accounts do not.
+next check: sign-in refused, web sessions over, counted as no user and no bell on their accounts.
+Reactivation restores the status and the accounts they were a user of.
 
-**Request**: `open` → `granted` | `refused` | `expired` (unanswered after a configured delay). A
-granted claim produces an extension or reset event on the mission's count; a granted approval
-request, or permission request for one call, an approval, consumed by the first identical call or
-expired; a granted permission request for a label or an account adds it to the mission; a granted
-placement puts the resource in the rule's label. None executes a call or changes a label's rights.
-Each is answered by a validator of the account it touches.
+**Request**: `open` → `granted` | `refused` | `expired` (unanswered after a configured delay). What
+a grant does follows from its sort (§3.4); none executes a call. Each is answered by a user of the
+account it touches.
 
 ### 2.4 The cross-cutting invariant — "the executor never sees a service credential"
 
-- The executor authenticates with its mission token, never a service credential.
+- The executor authenticates with its token, never a service credential.
 - The gateway mints or decrypts in memory an ephemeral upstream credential, uses it, releases it.
-  The same for git through the git remote (§4.1 ter): the mission token is the password, the gateway
-  presents the service's credential upstream, neither crosses.
+  The same for git through the git remote (§4.1 ter): the token is the password, the gateway
+  presents the account's key upstream, neither crosses (invariant 8).
 - **No exception:** no tool hands the agent a service token, short-lived or not (owner decision of
   2026-10-31); work that needs one goes through the gateway, as git does through its remote.
-- An exfiltrated mission token reaches the mission's labels with their rights, within the
-  mission's counters, until it expires or is revoked; the audit names its holder, and revoking it
-  leaves other holders working.
-- An exfiltrated key of a mission holding a Vaubaan account issues missions on the accounts the
-  creator owns, within the rights of the labels that mission holds on the Vaubaan account, until
-  it expires or is revoked; every mission so issued is
-  visible to the creator and marked as prepared by that mission, and none carries a Vaubaan account.
+- An exfiltrated token reaches the mission's labels with their rights, within the mission's
+  counters, until it expires or is revoked; the audit names the token, and revoking it leaves the
+  mission's other tokens working.
+- An exfiltrated token of a mission holding a Vaubaan account issues missions on the accounts its
+  person is a user of, within the rights of the labels that mission holds on the Vaubaan account,
+  until it expires or is revoked; every mission so issued is visible to that person and marked as
+  prepared by that mission, and none carries a Vaubaan account.
 - **A key may come in, never go out.** An agent may hand the gateway a service key it holds, to
-  connect an account in its creator's name (§4.1 quater): from its shell, read from a file, never
+  connect an account in the name of the Vaubaan account's person (§4.1 quater): from its shell, read from a file, never
   through a tool's arguments, so the key never passes through the model. The gateway never answers
   with it. The same exfiltrated key of a mission holding a Vaubaan account can then also connect
-  accounts in the creator's name, each audited with that mission.
+  accounts in that person's name, each audited with that mission.

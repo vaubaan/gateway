@@ -28,15 +28,15 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
   the bucket is touched.
 - **No credential to the executor.** §2.4. No read returns a secret value under a non-secret risk:
   an answer that may carry secrets passes an allow-list of non-secret fields (others become
-  `[redacted by Vaubaan]`); reading secret values is a dedicated `data: secret` risk, row 2 at least, so
-  Careful asks before it.
+  `[redacted by Vaubaan]`); reading secret values is a dedicated `data: secret` action, row 2 at
+  least, so the Careful template writes it asking first.
 - **Transport.** Plain HTTP on the local network, behind a TLS termination held by the company.
 - **Human authentication.** Each sign-in attempt carries its own `state`, nonce and PKCE verifier
   and is bound to the sign-in provider that started it. A sign-in is admitted only on an email the
   sign-in provider verified, matching its allowed domains, the invitation list or the administrators — or, for a
   tenant sign-in provider without allowed domains, any tenant user. An unverified email never admits nor
-  makes an administrator. A sign-in whose groups could not be read is refused, never read as "no
-  group" (`groups-unavailable`, `groups-overage`)
+  makes an administrator. A sign-in whose groups could not be read, where a group names
+  administrators, is refused, never read as "no group" (`groups-unavailable`, `groups-overage`)
   ([users-keyed-by-issuer-and-subject](../decisions/users-keyed-by-issuer-and-subject.md)).
 - **Sign-in accounts**
   ([local-accounts-sign-in-provider](../decisions/local-accounts-sign-in-provider.md)): passwords
@@ -69,33 +69,33 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
   Content-Security-Policy admitting only the instance's own scripts and forbidding framing,
   `nosniff`, a same-origin referrer policy, a permissions policy granting no device, HSTS when the
   public URL is https.
-- **Separation of the two credentials.** The mission token opens the execution surface (the MCP
-  door and the git remote) only, the web session the interface only; requests are granted only in
-  a web session. An executor can neither claim for itself nor approve itself.
-- **An executor cannot modify its mission.** No tool edits a mission. A mission holding a Vaubaan
-  account (§4.1 bis) never rotates nor revokes itself, and a mission it issues never carries a
-  Vaubaan account: checked by the host at every call, whatever the stored selection says, like the
-  instance's own resources ([ADR](../decisions/platform-management-is-a-plugin-on-the-execution-door.md)).
-  Only the creator's own key or a machine key calls those tools. Every mission issued this way
-  names, on the mission and in the audit, the mission that prepared it, and acts in the creator's
-  name only.
-- **Authoritative, atomic counting.** Budget decision and decrement are one operation: two
-  concurrent calls on a quota's last credit give exactly one allow and one refusal
+- **Separation of the two credentials.** The token opens the execution surface (the MCP door and the
+  git remote) only, the web session the interface only; requests are answered only in a web session.
+  An agent can never answer a request, its own or another.
+- **An agent cannot modify its mission.** No tool edits the calling mission. A mission holding a
+  Vaubaan account (§4.1 bis) never renames, edits, rotates nor revokes itself, and a mission it
+  creates never holds a label of a Vaubaan account: checked by the host at every call, whatever the
+  stored selection says, like the instance's own resources
+  ([ADR](../decisions/platform-management-is-a-plugin-on-the-execution-door.md)). Every mission
+  created this way names, on the mission and in the audit, the mission that prepared it, and acts in
+  the name of the Vaubaan account's person only.
+- **Authoritative, atomic counting.** The limit check and the count are one operation: two
+  concurrent calls on a limit's last count give exactly one allow and one refusal
   ([atomic-budget-accounting](../decisions/atomic-budget-accounting.md)).
 - **Anti-replay and anti-redirect** on service authorization flows: single-use nonce, return URL
   limited to the public URL.
 - **A pasted token is checked at the service before it is stored**; a call the service refuses for a
-  permission the token lacks is reported naming what it needs. The gateway narrows nothing itself:
+  permission the key lacks is reported naming what it needs. The gateway narrows nothing itself:
   the mission's decision narrows a call.
 - **Notifications carry no decision and no secret.** A yes is given in a web session only; a
   notification names a mission and a tool, never an argument (§4.2 bis). Device subscriptions,
   messaging addresses and the signing key pair are sealed under the master key and reach no log,
   audit or telemetry.
-- **Surface rate limits** per mission on the MCP endpoint (shared by its tokens), per user on
-  connect flows (ten attempts a minute), per address on the request page and every anonymous
-  surface.
-- **Mission tokens at rest**: only a SHA-256 digest is stored
+- **Surface rate limits**, against abuse and apart from the model: per mission on the MCP endpoint
+  (shared by its tokens), per user on connect flows (ten attempts a minute), per address on the
+  request page and every anonymous surface. A plugin's rate ceiling protects the service (§3.2).
+- **Tokens at rest**: only a SHA-256 digest is stored
   ([mission-token-sha256-digest](../decisions/mission-token-sha256-digest.md)).
-- **No secret in logs.** Mission tokens are logged by prefix; arguments only hashed.
+- **No secret in logs.** Tokens are logged by prefix; arguments only hashed.
 - **Immutable audit.** No update or delete from the application; purge by retention only (§8).
 - **Leak-free telemetry.** §9.

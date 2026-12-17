@@ -10,18 +10,21 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
 ## 10. Tests
 
 - **Unit, mandatory**, on:
-  - each plugin's classifier, against recorded or doc-built service responses (a classification
-    error is a security hole);
-  - authority composition (§3.1): monotonicity, a share giving the whole account, partition per account, resource
-    selection and `resource-not-in-mission`, held labels matched at call time, rules checked at
-    save and at call time, service label resolution;
-  - the budget (§3.2, §3.3): multi-risk decrement, rollover on read, atomicity on the last credit,
-    concurrent agents on one token;
+  - each plugin's split of a call into parts, against recorded or doc-built service responses (a
+    wrong split is a security hole);
+  - the decision (§3.1): the ten invariants, each by a test of its own; the partition of each type,
+    one type per label, Unsorted closed, the four conditions in order and the refusal each names,
+    labels matched at call time, rules checked at save and at call time, rule fields read at call
+    time;
+  - access (§2.2): a user reaches a mission exactly when they are a user of all its accounts,
+    recomputed at each check; the last user and the last lit bell guarded, deactivation never
+    blocked, an account left with no user marked without user;
+  - the counters (§3.2, §3.3): one count per label and action, rollover on read, atomicity on the last
+    count, concurrent agents on one token; the rate ceiling counting nothing;
   - the approval (§3.5): binding to the exact argument fingerprint, single use, expiry, whole
-    refusal of a multi-risk call, gate opening bounded to the period, erasure of arguments after
-    decision;
-  - structured refusals: every code, field and `hint`;
-  - credential separation (§6): a web session at the execution surface, a mission token on a request,
+    refusal of a call with several asking parts, erasure of arguments after decision;
+  - the five refusals and the other answers: every code, field and `hint`, at most one request each;
+  - credential separation (§6): a web session at the execution surface, a token on a request,
     refused unambiguously; the self rule of a mission holding a Vaubaan account;
   - sign-in accounts (§6): the memory-hard hash verifies the password only; lockout counts wrong
     passwords per account across restarts; a one-time code accepted once within one step of drift, a
@@ -46,11 +49,12 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
   - the mailbox over IMAP (§5): the app password checked by an IMAP sign-in before storage, folders
     found by special use, ids and labels from the classifier's grammar, a draft appended and never
     sent.
-- **Integration**, on an ephemeral instance with embedded store and simulated IdP: account,
-  share, issuance, claim, approval and replay, revocation, the git remote with the real `git` client
-  against a local git server standing in for the service (multi-ref pushes, claimed ref values,
-  malformed requests), `orphaned` states, issuance by an MCP client holding a platform mission's key,
-  within the user's authority and refusal beyond it.
+- **Integration**, on an ephemeral instance with embedded store and simulated IdP: account, users
+  added and removed, creation, each sort of request and its answer, the same call sent again,
+  revocation, the git remote with the real `git` client against a local git server standing in for
+  the service (multi-ref pushes, claimed ref values, malformed requests), an account left without
+  user, creation by an MCP client holding a platform mission's token, within the person's accounts
+  and refusal beyond them.
 - **End to end, acceptance criterion for the cutover**: connect the services the team uses, issue
   one mission per code project, run the daily workflow with a coding agent with no unexpected
   refusal ([e2e-tests](../tests/e2e-tests.md)); by hand, outside the automated suite.
@@ -66,4 +70,13 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
   - a user's authority on an account is recomputed from their current group membership, never from
     a snapshot;
   - the git remote admits with the execution door's own admission.
+- **Structural, in the target**: each joins the list above, with its invariant, in the change that
+  makes it true, and takes the place of the as-built bullet it replaces; until then the list above
+  states what the code holds today.
+  - every persisted right names one declared action of its label's type, never a wildcard nor a
+    template (replaces the `accepted_risks` and risk catalog bullets);
+  - every plugin declares one root, one parent per other type, each action on exactly one type;
+    its test kit replays its use cases on its demo data;
+  - access to a mission is derived from the users of its accounts, never stored (replaces the
+    group membership bullet).
 - **Out of scope**: integration tests against real services.

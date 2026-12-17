@@ -18,31 +18,36 @@ The rules above are settled; their reasons live in the ADRs they link, and in
 [gmail-over-imap-with-an-app-password](../decisions/gmail-over-imap-with-an-app-password.md) and the
 telemetry decision linked from §9. A question an ADR settles leaves §11.2.
 
-- **What a share carries.** The account and its beneficiary, nothing else: no list; the target
-  becomes an owner, editing the labels, rules, rights and validators; whoever holds the account
-  shares it on, and each share stands on its own
-  ([a-share-gives-the-whole-connection](../decisions/a-share-gives-the-whole-connection.md)).
-- **Who answers a request** (settled 2026-12-13; research Q4). The validators of the
-  account the request touches: every owner by default, narrowable by the owners to some of them;
-  the first answer settles it (§3.6;
-  [each-label-carries-its-rights-a-mission-picks-labels](../decisions/each-label-carries-its-rights-a-mission-picks-labels.md)).
+- **The target model** — twelve words, one decision, ten invariants, assumptions A1 to A5 confirmed
+  ([the-ideal-model-is-the-reference-target](../decisions/the-ideal-model-is-the-reference-target.md)).
+- **Who answers a request.** Any user of the account the failed part touches; the first answer
+  settles it; who is rung is each user's bell (§3.6).
+- **Never alone binds users, not administration.** The last user cannot leave and the last lit bell
+  cannot be muted; deactivating a user is never blocked, and an account left with no user waits for
+  an administrator (§2.3).
+- **The rate ceiling is the plugin's.** Not a right, not settable by users; a call it cuts is
+  `rate-limited`, outside the five refusals (§3.2).
+- **The agent's contract.** One request tool and five refusal codes named after their failing
+  condition, no alias (§4.1).
+- **Demo data and use cases** are required of every plugin, checked by the test kit and the
+  catalog's declaration check, never when a gateway loads a plugin (risk model §15).
 
 ### 11.2 Open questions
 
 Not decided, or a v1 assumption usage may overturn.
 
-- **Local groups.** Without sign-in provider groups, may any user create a group? v1: operator only.
-- **Transfer to a group one is not a member of?** v1: no; the operator can through `unowned`.
-- **Answering from a notification.** v1: none, not even a refusal. Revisit if creators ask to
+- **Answering from a notification.** v1: none, not even a refusal. Revisit if users ask to
   refuse from the lock screen without opening the interface.
 - **Notification digest.** v1: one notification per event. A daily mail digest for alerts?
 - **Agent label.** How a client transmits it, and whether an orchestrator imposes it on sub-agents.
-- **Scope of the management tools.** Missions only in v1; sharing stays a human gesture.
-- **Per-tool discovery.** Should plugins declare per tool the risks it can touch, so a mission lists
+- **Scope of the management tools.** Missions only in v1; adding a user to an account stays a
+  human gesture.
+- **Per-tool discovery.** Should plugins declare per tool the actions it can have, so a mission lists
   only what it can call (§4.1)?
 - **Audit export.** Format and scope beyond local retention.
 - **An agent in a person's place** (intents
-  [hand-my-side-of-vaubaan-to-an-agent](../intents/hand-my-side-of-vaubaan-to-an-agent.md)). v1
+  [hand-my-side-of-vaubaan-to-an-agent](../intents/hand-my-side-of-vaubaan-to-an-agent.md)). An
+  agent that answers requests is planned after the target model, as a feature of its own. v1
   assumes a human at three places: a **User** is "a human" (§0), a yes "is given in the interface
   only" (§0 Notification; bearers are refused on the request pages, §4.2), and Settings, a
   generic address's secret included, need a web session. An agent may already wait for and read an
@@ -53,3 +58,7 @@ Not decided, or a v1 assumption usage may overturn.
 - **The demo and the local instance** (research Q3). Are the simulated demo and a real instance on
   one computer one thing or two? If the local instance ships with a simulated service already
   connected, the demo becomes the first minute of the real product.
+- **Granularity of an action.** How fine a plugin cuts its actions (a push and a force push, a draft
+  and a send as two actions) before the use cases make their limits readable.
+- **Who keeps a lit bell at the upgrade** beyond the groups unfolded (§7.1), and what becomes of a
+  mission's members who are not users of all its accounts.

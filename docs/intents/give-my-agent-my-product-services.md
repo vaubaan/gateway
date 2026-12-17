@@ -157,7 +157,7 @@ requires: mission, resource
 creates: event
 relieves: an-agent-that-keeps-hitting-walls
 anchors: plugins/stripe/src/tools.ts, plugins/stripe/src/classify.ts, plugins/stripe/src/execute.ts, plugins/stripe/src/risk-catalog.yaml, plugins/stripe/tests/unit/classify.test.ts, plugins/stripe/tests/unit/execute.test.ts, plugins/stripe/tests/unit/policy.test.ts
-spec: ../spec/gateway-risk-model.md#4-the-risk-catalog
+spec: ../spec/gateway-risk-model.md#4-the-actions
 acceptance:
 
 - `stripe__create_price` accepts `tax_behavior` (inclusive, exclusive, unspecified), `lookup_key` and `transfer_lookup_key`; any other value of `tax_behavior` is refused.
@@ -170,7 +170,7 @@ requires: mission, resource
 creates: event
 relieves: an-agent-that-keeps-hitting-walls
 anchors: plugins/stripe/src/tools.ts, plugins/stripe/src/classify.ts, plugins/stripe/src/execute.ts, plugins/stripe/src/risk-catalog.yaml, plugins/stripe/tests/unit/classify.test.ts, plugins/stripe/tests/unit/execute.test.ts, plugins/stripe/tests/unit/policy.test.ts
-spec: ../spec/gateway-risk-model.md#4-the-risk-catalog
+spec: ../spec/gateway-risk-model.md#4-the-actions
 acceptance:
 
 - `stripe__list_coupons`, `stripe__retrieve_coupon` and `stripe__list_promotion_codes` touch `stripe.read-catalog`.
@@ -183,7 +183,7 @@ requires: mission, resource
 creates: event
 relieves: an-agent-that-keeps-hitting-walls
 anchors: plugins/stripe/src/tools.ts, plugins/stripe/src/read-tools.ts, plugins/stripe/src/classify.ts, plugins/stripe/src/execute.ts, plugins/stripe/tests/unit/classify.test.ts, plugins/stripe/tests/unit/execute.test.ts, plugins/stripe/tests/unit/policy.test.ts
-spec: ../spec/gateway-risk-model.md#4-the-risk-catalog
+spec: ../spec/gateway-risk-model.md#4-the-actions
 acceptance:
 
 - `stripe__create_coupon` accepts `applies_to` (`{ products: [prod_…] }`), `redeem_by` (a Unix timestamp), `max_redemptions` and `duration_in_months` (with `duration: repeating`), sent to Stripe as they are; it still touches `stripe.catalog-write` on a new coupon, and naming products touches no product.
@@ -197,7 +197,7 @@ requires: mission, resource
 creates: event
 relieves: an-agent-that-keeps-hitting-walls
 anchors: plugins/stripe/src/tools.ts, plugins/stripe/src/classify.ts, plugins/stripe/src/execute.ts, plugins/stripe/src/risk-catalog.yaml, plugins/stripe/tests/unit/classify.test.ts, plugins/stripe/tests/unit/execute.test.ts, plugins/stripe/tests/unit/policy.test.ts
-spec: ../spec/gateway-risk-model.md#4-the-risk-catalog
+spec: ../spec/gateway-risk-model.md#4-the-actions
 acceptance:
 
 - `stripe__list_webhook_endpoints` touches the new risk `stripe.read-webhook-endpoints` and never a secret.

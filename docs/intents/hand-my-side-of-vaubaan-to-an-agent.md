@@ -43,7 +43,7 @@ acceptance:
 
 status: deprecated
 requires: mission
-spec: ../spec/vaubaan-gateway.md#3-vocabulary
+spec: ../spec/vaubaan-gateway.md#0-vocabulary
 acceptance:
 
 - An administrator adds an agent to the instance, shown as an agent wherever people are listed and in the audit
