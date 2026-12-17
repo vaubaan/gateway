@@ -25,6 +25,7 @@
 import type { CredentialSecret } from '@vaubaan/plugin-sdk';
 import {
   isCredentialRefusal,
+  isServiceConnectionError,
   isUpstreamAuthError,
   isUpstreamHttpError,
   type UpstreamAuthError,
@@ -44,6 +45,15 @@ import { OAuthBrokerError } from './oauth-broker';
 const OAUTH_ERROR_CODE = /^[a-z_]{1,40}$/;
 /** An error class name is shown only when it looks like one. */
 const ERROR_NAME = /^[A-Za-z][A-Za-z0-9]{0,40}$/;
+
+/** A network error code (`ECONNREFUSED`), the only part of a code that is kept. */
+const NETWORK_CODE = /^E[A-Z]{2,20}$/;
+/** How long the logged sentence of a connection failure may be. */
+const CONNECTION_DETAIL_MAX = 200;
+/** A PEM block, whole or cut short: a key never reaches a log line. */
+const PEM_BLOCK = /-----BEGIN [^-]{1,40}-----[\s\S]*?(?:-----END [^-]{1,40}-----|$)/g;
+/** A run that looks like base64 (a key, a fingerprint, a token). */
+const LONG_BASE64 = /[A-Za-z0-9+/=_-]{41,}/g;
 
 /** A credential value shorter than this is not masked (an empty field, a port). */
 const MASKED_MIN_LENGTH = 4;
@@ -99,8 +109,38 @@ export function namedByService(serviceName: string, sentence: string): string {
   return sentence.startsWith(`${serviceName}:`) ? sentence : `${serviceName}: ${sentence}`;
 }
 
+/** The network code of a connection failure, when it is one. */
+function networkCodeOf(code: string | null): string | null {
+  return code !== null && NETWORK_CODE.test(code) ? code : null;
+}
+
+/**
+ * The log fields of a connection failure a plugin typed (`ServiceConnectionError`):
+ * its stage, its network code, its sentence on one line with any key material cut out.
+ * Empty for any other error. The sentence is the plugin's, never stored nor shown.
+ */
+export function serviceFailureFields(err: unknown): Record<string, string> {
+  if (!isServiceConnectionError(err)) return {};
+  const code = networkCodeOf(err.code);
+  const detail = oneLine(err.message.replace(PEM_BLOCK, '[key]').replace(LONG_BASE64, '[cut]'));
+  return {
+    stage: err.stage,
+    ...(code !== null ? { code } : {}),
+    detail:
+      detail.length > CONNECTION_DETAIL_MAX
+        ? `${detail.slice(0, CONNECTION_DETAIL_MAX - 1)}…`
+        : detail,
+  };
+}
+
 export function serviceFailureReason(err: unknown, connecting?: CredentialSecret): string {
   if (isCredentialRefusal(err)) return oneLine(err.message);
+  if (isServiceConnectionError(err)) {
+    if (err.stage === 'unreachable') return SERVICE_UNREACHABLE;
+    if (err.stage === 'timeout') return SERVICE_TIMED_OUT;
+    const code = networkCodeOf(err.code);
+    return `the connection to the service failed (${err.stage}${code !== null ? `, ${code}` : ''})`;
+  }
   if (isUpstreamAuthError(err)) {
     if (connecting !== undefined && err.message.trim() !== '') {
       return connectSentence(err, connecting);

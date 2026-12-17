@@ -38,6 +38,14 @@ export function lastDiscoveryAt(record: Pick<AccountRecord, 'metadata'>): string
   return typeof at === 'string' ? at : null;
 }
 
+/** The error the account's last discovery recorded (`metadata.discovery.error`), or `null`. */
+export function lastDiscoveryError(record: Pick<AccountRecord, 'metadata'>): string | null {
+  const discovery = record.metadata?.discovery;
+  if (typeof discovery !== 'object' || discovery === null) return null;
+  const error = (discovery as { error?: unknown }).error;
+  return typeof error === 'string' ? error : null;
+}
+
 /**
  * The owner of an account with the name a human recognises: the user's
  * email or the group's name. `name` is `null` when the user or the group no

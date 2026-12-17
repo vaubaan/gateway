@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { silentLogger } from '../logging';
+import { silentLogger, type Logger } from '../logging';
 import { ManualClock } from '../store/clock';
 import type { AccountRecord } from '../store/types';
 import {
@@ -119,6 +119,12 @@ describe('AccountRefresher', () => {
     const clock = new ManualClock(new Date(T0));
     const { timers, armed } = manualTimers();
     const ran: { id: string; cause: string }[] = [];
+    const logs: { level: string; msg: string; fields: Record<string, unknown> }[] = [];
+    const logger: Logger = {
+      ...silentLogger,
+      info: (msg, fields) => logs.push({ level: 'info', msg, fields: { ...fields } }),
+      warn: (msg, fields) => logs.push({ level: 'warn', msg, fields: { ...fields } }),
+    };
     let answer: (id: string) => Promise<AutomaticRefresh | null> = async () => outcome(true);
     const refresher = new AccountRefresher({
       accounts: {
@@ -133,7 +139,7 @@ describe('AccountRefresher', () => {
           return answer(id);
         },
       },
-      logger: silentLogger,
+      logger,
       clock,
       intervalMs: HOUR,
       timers,
@@ -143,6 +149,7 @@ describe('AccountRefresher', () => {
       clock,
       armed,
       ran,
+      logs,
       answer: (fn: typeof answer) => {
         answer = fn;
       },
@@ -176,6 +183,45 @@ describe('AccountRefresher', () => {
     expect(r.armed).toHaveLength(2);
     await r.refresher.stop();
     expect(r.armed).toHaveLength(0);
+  });
+
+  it('logs one line per account a tick refreshed, ids and counts only, then the counts', async () => {
+    const old = new Date(T0 - 3 * HOUR).toISOString();
+    const r = rig([account('works', old), account('fails', old)]);
+    r.answer(async (id) => outcome(id === 'works'));
+    await r.refresher.runOnce();
+    const lines = r.logs.filter((line) => line.msg === 'account refreshed');
+    expect(
+      lines
+        .map((line) => line.fields)
+        .sort((a, b) => String(a.account_id).localeCompare(String(b.account_id))),
+    ).toEqual([
+      {
+        account_id: 'fails',
+        service: 'depot',
+        cause: 'scheduled',
+        ok: false,
+        count: 1,
+        added: 0,
+        removed: 0,
+        rights_changed: false,
+      },
+      {
+        account_id: 'works',
+        service: 'depot',
+        cause: 'scheduled',
+        ok: true,
+        count: 1,
+        added: 0,
+        removed: 0,
+        rights_changed: false,
+      },
+    ]);
+    expect(r.logs.at(-1)).toEqual({
+      level: 'info',
+      msg: 'accounts refreshed on schedule',
+      fields: { accounts: 2, failed: 1 },
+    });
   });
 
   it('runs one tick at a time', async () => {

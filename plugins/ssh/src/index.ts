@@ -43,12 +43,15 @@ import { SERVICE_ID, TOOL, TOOL_PREFIX } from './identity.ts';
 import { sshToolTitles } from './tool-titles.ts';
 import { DEFAULT_TIMEOUT_S, MAX_TIMEOUT_S, sshTools } from './tools.ts';
 import {
+  sshFailureOf,
   MAX_READY_TIMEOUT_MS,
+  unreadableKeyRefusal,
   MAX_STDERR_BYTES,
   MAX_STDOUT_BYTES,
   SshHostKeyMismatchError,
   SshHostKeyNotPinnedError,
   ssh2Transport,
+  type Ssh2Error,
 } from './transport.ts';
 import type { SshRuntimeOptions } from './execute.ts';
 
@@ -66,7 +69,7 @@ export function createSshPlugin(options: SshRuntimeOptions = {}): ServicePlugin 
     displayName: 'SSH (bash)',
     icon: SSH_ICON,
     iconColor: SSH_ICON_COLOR,
-    version: '3.0.0',
+    version: '3.0.1',
     description:
       'Shell commands on a host over SSH — inspection on a read allow-list, writes priced by class (destructive, package, service, sudo), lines that cannot be classified priced as all of them.',
     summary:
@@ -91,8 +94,11 @@ export const sshPlugin = createSshPlugin();
 
 export default sshPlugin;
 
+export type { Ssh2Error };
 export {
   classifySsh,
+  sshFailureOf,
+  unreadableKeyRefusal,
   createSshRuntime,
   fingerprintOf,
   hostKeyMatches,

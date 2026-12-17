@@ -63,7 +63,7 @@ export type {
   SliceAction,
   SliceSegment,
 } from '@vaubaan/shared';
-export type { IdentifierLabel, WildcardToken } from '@vaubaan/shared';
+export type { ConnectionFailureStage, IdentifierLabel, WildcardToken } from '@vaubaan/shared';
 export {
   labelsOfIdentifier,
   matchesLabelPattern,
@@ -74,8 +74,10 @@ export {
   WILDCARD_ONE,
   CredentialRefusal,
   isCredentialRefusal,
+  isServiceConnectionError,
   isUpstreamAuthError,
   isUpstreamHttpError,
+  ServiceConnectionError,
   UpstreamAuthError,
   UpstreamHttpError,
   toolPrefixFor,

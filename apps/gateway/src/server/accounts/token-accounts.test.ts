@@ -11,6 +11,7 @@ import { CredentialRefusal, UpstreamAuthError } from '@vaubaan/shared';
 
 import { serializeSecret } from './credential-codec';
 import { ConnectError, type ConnectErrorCode } from './errors';
+import { silentLogger } from '../logging';
 import {
   accountsHarness,
   fixturePlugin,
@@ -314,6 +315,55 @@ describe('a service connected with a pasted token', () => {
     const done = await h.service.start(alice, 'dual', { fields: { token: TOKEN } });
     if (done.kind !== 'connected') throw new Error('expected an account');
     expect((await h.service.get(alice, done.account.id)).way_retired).toBe(false);
+  });
+
+  it('an account made a way the plugin no longer offers logs it once, then leaves the automatic refresh; its owner still reads why', async () => {
+    const warnings: { msg: string; fields: Record<string, unknown> }[] = [];
+    const h = accountsHarness({
+      plugins: [fixturePlugin({ id: 'dual', displayName: 'Dual', credential: tokenSpec() })],
+      logger: {
+        ...silentLogger,
+        warn: (msg, fields) => warnings.push({ msg, fields: { ...fields } }),
+      },
+    });
+    const alice = await h.actor('alice@example.com');
+    const existing = await h.store.accounts.create({
+      service: 'dual',
+      owner: { kind: 'user', id: alice.user.id },
+      displayName: 'Dual (OAuth)',
+      credential: serializeSecret({
+        kind: 'oauth2',
+        accessToken: 'at',
+        refreshToken: 'rt',
+        expiresAt: null,
+        scopes: [],
+        metadata: {},
+      }),
+      credentialExpiresAt: null,
+      metadata: { credential_kind: 'oauth2' },
+    });
+    const reason =
+      'this account was connected a way Dual no longer offers on this gateway (oauth2); its owner reconnects it from Accounts.';
+    const skipped = {
+      msg: 'resource discovery skipped: the account was connected a way its plugin no longer offers',
+      fields: { account_id: existing.id, service: 'dual', stored_kind: 'oauth2' },
+    };
+
+    // The first automatic refresh records and logs it: a failure the tick counts.
+    expect(await h.service.refreshOnItsOwn(existing.id, 'scheduled')).toMatchObject({
+      record: { ok: false, error: reason },
+    });
+    expect(warnings).toEqual([skipped]);
+    // The next ones leave it: nothing refreshed, nothing logged.
+    expect(await h.service.refreshOnItsOwn(existing.id, 'scheduled')).toBeNull();
+    expect(await h.service.refreshOnItsOwn(existing.id, 'on-open')).toBeNull();
+    expect(warnings).toHaveLength(1);
+    // The owner's Refresh still says why.
+    expect(await h.service.discover(alice, existing.id)).toMatchObject({
+      ok: false,
+      error: reason,
+    });
+    expect(warnings).toEqual([skipped, skipped]);
   });
 
   it('an `app-install` account (the GitHub App of earlier builds) is reconnected with a token, its stored blob never read', async () => {

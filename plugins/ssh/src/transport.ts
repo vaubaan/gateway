@@ -22,7 +22,12 @@
 
 import { Client } from 'ssh2';
 
-import { UpstreamAuthError, type PluginLogger } from '@vaubaan/plugin-sdk';
+import {
+  CredentialRefusal,
+  ServiceConnectionError,
+  UpstreamAuthError,
+  type PluginLogger,
+} from '@vaubaan/plugin-sdk';
 
 import {
   fingerprintOf,
@@ -80,31 +85,87 @@ export class SshHostKeyNotPinnedError extends Error {
   }
 }
 
-interface Ssh2Error extends Error {
+/** An error `ssh2` emits: its `level` says where the connection failed. */
+export interface Ssh2Error extends Error {
   readonly level?: string;
   readonly code?: string;
 }
 
-function humanizeConnError(err: Ssh2Error, target: SshTarget): Error {
+/** The network error code `ssh2` passes on (`ECONNREFUSED`), or `null`. */
+function networkCodeOf(err: Ssh2Error): string | null {
+  const code = err.code ?? /\b(E[A-Z]{2,20})\b/.exec(err.message ?? '')?.[1];
+  return typeof code === 'string' && /^E[A-Z]{2,20}$/.test(code) ? code : null;
+}
+
+/**
+ * The connection's failure in the plugin's words. Typed for the host, which logs the
+ * stage, the code and this sentence: `ssh2`'s own message is library wording (it names
+ * formats and algorithms, never key material); the server's banner is never quoted.
+ */
+export function sshFailureOf(err: Ssh2Error, target: SshTarget): Error {
   const msg = err.message ?? '';
+  const where = `${target.host}:${target.port}`;
+  const code = networkCodeOf(err);
   if (err.level === 'client-authentication' || /authentication/i.test(msg)) {
     return new UpstreamAuthError(
-      `ssh authentication failed on ${target.user}@${target.host}:${target.port} — the public key is not in authorized_keys, or the account is locked.`,
+      `ssh authentication failed on ${target.user}@${where} — the public key is not in authorized_keys, or the account is locked.`,
       401,
     );
   }
-  if (msg.includes('ECONNREFUSED') || msg.includes('ECONNRESET')) {
-    return new Error(
-      `ssh connection to ${target.host}:${target.port} refused — host unreachable or no SSH daemon on that port.`,
+  if (code === 'ECONNREFUSED' || code === 'ECONNRESET' || code === 'EHOSTUNREACH') {
+    return new ServiceConnectionError(
+      `ssh connection to ${where} refused — host unreachable or no SSH daemon on that port.`,
+      'unreachable',
+      code,
     );
   }
-  if (msg.includes('ETIMEDOUT') || /timed out/i.test(msg)) {
-    return new Error(`ssh connection to ${target.host}:${target.port} timed out.`);
+  if (code === 'ETIMEDOUT' || err.level === 'client-timeout' || /timed out/i.test(msg)) {
+    return new ServiceConnectionError(`ssh connection to ${where} timed out.`, 'timeout', code);
   }
-  if (msg.includes('ENOTFOUND') || msg.includes('EAI_AGAIN')) {
-    return new Error(`ssh host '${target.host}' cannot be resolved.`);
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') {
+    return new ServiceConnectionError(
+      `ssh host '${target.host}' cannot be resolved.`,
+      'unreachable',
+      code,
+    );
   }
-  return err;
+  const stage = err.level === 'client-socket' ? 'socket' : 'handshake';
+  return new ServiceConnectionError(
+    `ssh connection to ${where} failed at the ${stage}: ${msg}`,
+    stage,
+    code,
+  );
+}
+
+/** How long the format reason of an unreadable key may be. */
+const KEY_REASON_MAX = 120;
+/** How `ssh2` begins the error of a key it cannot parse. */
+const UNREADABLE_KEY = /^Cannot parse privateKey:\s*/i;
+
+function isUnreadableKey(err: unknown): err is Error {
+  return err instanceof Error && UNREADABLE_KEY.test(err.message);
+}
+
+function toError(err: unknown): Error {
+  return err instanceof Error ? err : new Error(String(err));
+}
+
+/**
+ * The stored key `ssh2` cannot read, as a credential problem its owner fixes by
+ * replacing the key. Only `ssh2`'s format reason is kept ("Malformed OpenSSH private
+ * key"), cleaned to words: never a byte of the key.
+ */
+export function unreadableKeyRefusal(err: unknown): CredentialRefusal {
+  const raw = err instanceof Error ? err.message : '';
+  const words = raw
+    .replace(UNREADABLE_KEY, '')
+    .replace(/-----BEGIN[\s\S]*/g, '')
+    .replace(/[A-Za-z0-9+/=_-]{41,}/g, '')
+    .match(/[A-Za-z0-9.,()'-]+/g);
+  const reason = (words ?? []).join(' ').slice(0, KEY_REASON_MAX).trim();
+  return new CredentialRefusal(
+    `the stored private key cannot be read (${reason === '' ? 'unknown format' : reason})`,
+  );
 }
 
 /** The real transport : one `ssh2` client per command. */
@@ -152,7 +213,7 @@ export const ssh2Transport: SshTransport = {
       conn.on('ready', () => {
         conn.exec(cmd, (err, stream) => {
           if (err) {
-            fail(humanizeConnError(err, target));
+            fail(sshFailureOf(err, target));
             return;
           }
           stream.on('data', (chunk: Buffer) => {
@@ -191,30 +252,36 @@ export const ssh2Transport: SshTransport = {
           fail(hostKeyMismatch);
           return;
         }
-        fail(humanizeConnError(err, target));
+        fail(sshFailureOf(err, target));
       });
 
-      conn.connect({
-        host: target.host,
-        port: target.port,
-        username: target.user,
-        privateKey: target.privateKeyPem,
-        readyTimeout: Math.min(options.timeoutMs, MAX_READY_TIMEOUT_MS),
-        hostVerifier: (key: Buffer): boolean => {
-          if (hostKeyMatches(target.hostKeyFingerprint, key)) return true;
-          hostKeyMismatch = new SshHostKeyMismatchError(
-            target.host,
-            target.hostKeyFingerprint,
-            fingerprintOf(key),
-          );
-          options.logger?.error('ssh host key mismatch', {
-            host: target.host,
-            expected: target.hostKeyFingerprint,
-            actual: hostKeyMismatch.actual,
-          });
-          return false;
-        },
-      });
+      // `ssh2` reads the key at once and throws when it cannot: the key, not the host.
+      try {
+        conn.connect({
+          host: target.host,
+          port: target.port,
+          username: target.user,
+          privateKey: target.privateKeyPem,
+          readyTimeout: Math.min(options.timeoutMs, MAX_READY_TIMEOUT_MS),
+          hostVerifier: (key: Buffer): boolean => {
+            if (hostKeyMatches(target.hostKeyFingerprint, key)) return true;
+            hostKeyMismatch = new SshHostKeyMismatchError(
+              target.host,
+              target.hostKeyFingerprint,
+              fingerprintOf(key),
+            );
+            options.logger?.error('ssh host key mismatch', {
+              host: target.host,
+              expected: target.hostKeyFingerprint,
+              actual: hostKeyMismatch.actual,
+            });
+            return false;
+          },
+        });
+      } catch (err) {
+        // `ssh2` reads the key before it opens a socket and throws when it cannot.
+        fail(isUnreadableKey(err) ? unreadableKeyRefusal(err) : toError(err));
+      }
     });
   },
 };

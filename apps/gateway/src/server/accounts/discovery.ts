@@ -16,9 +16,15 @@ import { DISCOVERY_ACTOR_ID } from '@vaubaan/gateway-core';
 import type { AccountRecord } from '../store/types';
 import type { ResolvedCredential } from './credentials';
 import { ConnectError } from './errors';
-import { namedByService, serviceFailureReason } from './failure-reason';
+import { serviceFailureFields, namedByService, serviceFailureReason } from './failure-reason';
 import { usableResourcesOf } from './input';
-import { accountCredentialKind, isRetiredWay, retiredWayReason } from './mapping';
+import {
+  accountCredentialKind,
+  isRetiredWay,
+  lastDiscoveryError,
+  retiredWayReason,
+  type StoredCredentialKind,
+} from './mapping';
 import type {
   Actor,
   DiscoveryRecord,
@@ -220,6 +226,10 @@ export class AccountDiscovery {
     ) {
       return null;
     }
+    // A way its plugin no longer offers cannot succeed before the account is reconnected:
+    // once its discovery has said so (and logged it), the automatic refresh leaves it.
+    const retired = this.retiredWayOf(account);
+    if (retired !== null && lastDiscoveryError(account) === retired.reason) return null;
     const before = await this.liveRefsOf(account.id);
     const record = await this.rediscover(account, null, { actorId: DISCOVERY_ACTOR_ID });
     const rightsChanged = record.ok ? await this.reverify(account.id) : false;
@@ -386,7 +396,13 @@ export class AccountDiscovery {
     // An account made a way the plugin no longer declares: its stored secret is not
     // what the plugin reads, so the plugin is not called; the owner reconnects it.
     const retired = this.retiredWayOf(account);
-    if (retired !== null) return this.recordDiscovery(account.id, 0, retired, afterCall);
+    if (retired !== null) {
+      this.deps.logger.warn(
+        'resource discovery skipped: the account was connected a way its plugin no longer offers',
+        { account_id: account.id, service: account.service, stored_kind: retired.storedKind },
+      );
+      return this.recordDiscovery(account.id, 0, retired.reason, afterCall);
+    }
     try {
       let resolved = await this.deps.broker.resolve(account.id);
       let resources: readonly Resource[];
@@ -415,6 +431,7 @@ export class AccountDiscovery {
         account_id: account.id,
         service: account.service,
         failure: serviceFailureReason(err),
+        ...serviceFailureFields(err),
         ...(afterCall ? { after_call_of: afterCall.tool, mission_id: afterCall.missionId } : {}),
       });
       return this.recordDiscovery(account.id, 0, serviceFailureReason(err), afterCall);
@@ -491,14 +508,19 @@ export class AccountDiscovery {
     return record;
   }
 
-  /** The refusal sentence of an account made a way its plugin no longer declares, or `null`. */
-  private retiredWayOf(account: AccountRecord): string | null {
+  /**
+   * An account made a way its plugin no longer declares: the kind it was made with and
+   * the refusal sentence; `null` otherwise.
+   */
+  private retiredWayOf(
+    account: AccountRecord,
+  ): { readonly storedKind: StoredCredentialKind; readonly reason: string } | null {
     const registered = this.deps.registry.get(account.service);
     if (!registered) return null;
     const { plugin } = registered;
     const kind = accountCredentialKind(account, plugin.credential.kind);
     return kind !== null && isRetiredWay(kind, plugin.credential.kind)
-      ? retiredWayReason(plugin.displayName, kind)
+      ? { storedKind: kind, reason: retiredWayReason(plugin.displayName, kind) }
       : null;
   }
 

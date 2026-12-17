@@ -23,8 +23,19 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   discovery never writes (a default branch is the project itself, never a resource); the new
   check found it. A delete or reset of a default branch is still refused by the live listing.
 
+- **The logs say why an account did not refresh.** Every account a scheduled run refreshed
+  logs `account refreshed` (its id, service, whether it worked and what changed). An account
+  connected a way its plugin no longer offers logs `resource discovery skipped: …` once, then
+  leaves the automatic refresh until it is reconnected: before, it failed silently at each
+  back-off step. A failed SSH connection logs its stage, its network code and the plugin's
+  sentence (SSH 3.0.1) instead of "the service call failed (Error)"; a stored key it
+  cannot read says "the stored private key cannot be read (…)" on the account page.
+
 ### Plugin SDK
 
+- **SDK 5.1.0**: `ServiceConnectionError` (and `isServiceConnectionError`), for a plugin whose
+  own SSH connection (or other socket) fails before any answer: the gateway logs its stage, code
+  and sentence.
 - **SDK 5.1.0**: `SampleCall.settings` (and `samplesOn`'s fourth argument) gives a sample the
   account's settings, as `labels` gives it the owner's labels. Gmail 4.1.0 declares
   `^5.1.0`: a gateway on SDK 5.0 refuses it, so it reaches the catalog with this release.

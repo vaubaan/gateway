@@ -3,7 +3,7 @@ title: Find why my gateway failed
 status: implemented
 actors: [team-lead]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-16
 ---
 
 # Find why my gateway failed
@@ -23,3 +23,9 @@ anchors: apps/gateway/src/server/logging/request-log.ts, apps/gateway/src/server
 status: implemented
 relieves: an-update-that-breaks-on-a-monday
 anchors: apps/gateway/src/server/logging/gateway-error.ts, apps/gateway/src/server/logging/error-fields.ts, apps/gateway/src/server/logging/console-guard.ts, apps/gateway/src/server/store/errors.ts, apps/gateway/src/instrumentation.ts, apps/gateway/src/server/logging/request-log.test.ts, apps/gateway/src/server/logging/console-guard.test.ts
+
+## Read in the logs why an account did not refresh
+
+status: implemented
+relieves: an-update-that-breaks-on-a-monday
+anchors: apps/gateway/src/server/accounts/account-refresh.ts, apps/gateway/src/server/accounts/discovery.ts, apps/gateway/src/server/accounts/failure-reason.ts, packages/shared/src/mcp.ts, plugins/ssh/src/transport.ts, apps/gateway/src/server/accounts/account-refresh.test.ts, apps/gateway/src/server/accounts/token-accounts.test.ts, apps/gateway/src/server/accounts/failure-reason.test.ts, plugins/ssh/tests/unit/connection-failure.test.ts

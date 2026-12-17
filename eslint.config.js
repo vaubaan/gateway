@@ -9,7 +9,7 @@ import globals from 'globals';
 /** An SDK error recognised by `instanceof`, outside the SDK: see the block that uses it. */
 const SDK_ERROR_BY_INSTANCEOF = {
   selector:
-    "BinaryExpression[operator='instanceof'][right.name=/^(UpstreamAuthError|CredentialRefusal|UpstreamHttpError|UpstreamProtocolError|UpstreamAnswerTooLarge|UpstreamRefusalError|UpstreamFailureError|ExecutorRefusal|GitProtocolError|PktLineError)$/]",
+    "BinaryExpression[operator='instanceof'][right.name=/^(UpstreamAuthError|CredentialRefusal|UpstreamHttpError|UpstreamProtocolError|UpstreamAnswerTooLarge|UpstreamRefusalError|UpstreamFailureError|ExecutorRefusal|GitProtocolError|PktLineError|ServiceConnectionError)$/]",
   message:
     'An SDK error is recognised by its guard (isUpstreamAuthError…), never by instanceof: a pinned plugin carries its own copy of the SDK (docs/handbook/plugin-sdk.md).',
 };

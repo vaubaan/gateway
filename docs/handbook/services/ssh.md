@@ -3,7 +3,7 @@ title: SSH plugin
 tracks:
   - plugins/ssh/src/
   - plugins/ssh/README.md
-last_reviewed: 2026-10-27
+last_reviewed: 2026-12-16
 ---
 
 # SSH plugin — handbook
@@ -97,6 +97,13 @@ login  · root, the account itself
 - `SshHostKeyMismatchError` → re-take the fingerprint from a trusted machine; a real change → the
   owner updates the account, otherwise an incident.
 - `ssh authentication failed` → public key not in `authorized_keys`, or the account locked.
+- `the stored private key cannot be read (…)` → `ssh2` cannot parse the sealed key (its format
+  reason in brackets, never the key): a `CredentialRefusal`, kept on the account page, the status
+  left alone; the owner replaces the key (reconnect). Checked before any socket opens.
+- An SSH connection that fails before any answer is a `ServiceConnectionError` (SDK 5.1.0): the
+  gateway's log line `resource discovery failed` carries `stage` (`unreachable` refused or
+  unresolved, `timeout`, `socket`, `handshake`), `code` (`ECONNREFUSED`…) and `detail`, the
+  plugin's sentence with `ssh2`'s wording for a handshake. The stored reason keeps the stage only.
 - A read lands in `W`, or a harmless line misses six risks → `profileCommandLine(cmd)` shows which
   class fired and `.opaque` why. Use literals, `printf '…' > file` instead of a here-document, a
   script file instead of `bash -c`.

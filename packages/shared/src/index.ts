@@ -18,13 +18,16 @@
 export {
   CredentialRefusal,
   isCredentialRefusal,
+  isServiceConnectionError,
   isUpstreamAuthError,
   isUpstreamHttpError,
+  ServiceConnectionError,
   splitToolName,
   toolPrefixFor,
   UpstreamAuthError,
   UpstreamHttpError,
 } from './mcp.ts';
+export type { ConnectionFailureStage } from './mcp.ts';
 export { brandError, errorBrand, hasErrorBrand } from './brand.ts';
 export { isRecord } from './guards.ts';
 export {

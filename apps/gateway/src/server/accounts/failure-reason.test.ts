@@ -1,8 +1,19 @@
-import { CredentialRefusal, UpstreamAuthError, UpstreamHttpError } from '@vaubaan/shared';
+import {
+  CredentialRefusal,
+  ServiceConnectionError,
+  UpstreamAuthError,
+  UpstreamHttpError,
+} from '@vaubaan/shared';
 import { describe, expect, it } from 'vitest';
 
 import { ConnectError, ServiceUnreachableError } from './errors';
-import { namedByService, serviceFailureReason } from './failure-reason';
+import {
+  serviceFailureFields,
+  namedByService,
+  serviceFailureReason,
+  SERVICE_TIMED_OUT,
+  SERVICE_UNREACHABLE,
+} from './failure-reason';
 import { OAuth2TokenError } from './oauth2';
 
 const ECHOED = 'sk_live_echoed_credential_value';
@@ -99,6 +110,46 @@ describe('serviceFailureReason: at connect time, the sentence of a rejection is 
     expect(serviceFailureReason(new UpstreamAuthError('Bad credentials', 401))).toBe(
       'the service rejected the credential (HTTP 401)',
     );
+  });
+});
+
+describe('a connection failure the plugin typed: its stage and code, its sentence in the log only', () => {
+  it('reads unreachable and timed out as the gateway own reasons, any other stage by name', () => {
+    expect(
+      serviceFailureReason(new ServiceConnectionError('refused', 'unreachable', 'ECONNREFUSED')),
+    ).toBe(SERVICE_UNREACHABLE);
+    expect(serviceFailureReason(new ServiceConnectionError('slow', 'timeout'))).toBe(
+      SERVICE_TIMED_OUT,
+    );
+    expect(
+      serviceFailureReason(
+        new ServiceConnectionError(`handshake ${ECHOED}`, 'handshake', 'ECONNRESET'),
+      ),
+    ).toBe('the connection to the service failed (handshake, ECONNRESET)');
+    expect(serviceFailureReason(new ServiceConnectionError('x', 'socket', 'not a code'))).toBe(
+      'the connection to the service failed (socket)',
+    );
+  });
+
+  it('logs the stage, the network code and the sentence on one line, a key or a long base64 run cut out', () => {
+    const pem =
+      '-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----';
+    const fingerprint = 'SHA256:' + 'A'.repeat(43);
+    const err = new ServiceConnectionError(
+      `ssh connection to vps:22 failed at the handshake: bad key\n${pem} received ${fingerprint}`,
+      'handshake',
+      'ECONNRESET',
+    );
+    expect(serviceFailureFields(err)).toEqual({
+      stage: 'handshake',
+      code: 'ECONNRESET',
+      detail:
+        'ssh connection to vps:22 failed at the handshake: bad key [key] received SHA256:[cut]',
+    });
+    expect(
+      serviceFailureFields(new ServiceConnectionError('word '.repeat(100), 'socket')).detail,
+    ).toHaveLength(200);
+    expect(serviceFailureFields(new Error('plain'))).toEqual({});
   });
 });
 

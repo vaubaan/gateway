@@ -165,6 +165,36 @@ export function isUpstreamHttpError(x: unknown): x is UpstreamHttpError {
   return hasErrorBrand(x, 'UpstreamHttpError') && typeof x['status'] === 'number';
 }
 
+/** Where a connection the plugin opens itself (not over HTTP) failed. */
+export type ConnectionFailureStage = 'unreachable' | 'timeout' | 'socket' | 'handshake';
+
+/**
+ * Thrown by a plugin whose service is reached over a connection of its own (SSH) when
+ * the connection fails before any answer: the host unreachable or not answering in
+ * time, the socket broken, the protocol's handshake refused. A refused credential is
+ * an `UpstreamAuthError` instead. The host logs `stage`, `code` and the message, one
+ * line and cleaned; the message is the plugin's sentence and carries no secret: never
+ * a key, a passphrase, a fingerprint the connection received, or the server's banner.
+ * Since SDK 5.1.0.
+ */
+export class ServiceConnectionError extends Error {
+  readonly stage: ConnectionFailureStage;
+  /** The network error code (`ECONNREFUSED`, `EHOSTUNREACH`), or `null`. */
+  readonly code: string | null;
+  constructor(message: string, stage: ConnectionFailureStage, code: string | null = null) {
+    super(message);
+    this.name = 'ServiceConnectionError';
+    this.stage = stage;
+    this.code = code;
+    brandError(this, 'ServiceConnectionError');
+  }
+}
+
+/** Whether `x` is a `ServiceConnectionError`, whatever copy of the SDK made it. */
+export function isServiceConnectionError(x: unknown): x is ServiceConnectionError {
+  return hasErrorBrand(x, 'ServiceConnectionError') && typeof x['stage'] === 'string';
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // JSON-RPC 2.0
 // ─────────────────────────────────────────────────────────────────────────────

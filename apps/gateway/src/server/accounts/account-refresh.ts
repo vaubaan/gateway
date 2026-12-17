@@ -246,7 +246,7 @@ export class AccountRefresher {
   private async tick(): Promise<RefreshRun> {
     const looked: string[] = [];
     const failed: string[] = [];
-    let due: string[];
+    let due: AccountRecord[];
     try {
       due = await this.dueAccounts();
     } catch (error) {
@@ -255,12 +255,23 @@ export class AccountRefresher {
       });
       return { accounts: [], failed: [] };
     }
-    for (const accountId of due) {
+    for (const account of due) {
       if (this.stopped) break;
-      const outcome = await this.refreshOne(accountId, 'scheduled');
+      const outcome = await this.refreshOne(account.id, 'scheduled');
       if (!outcome) continue;
-      looked.push(accountId);
-      if (!outcome.record.ok) failed.push(accountId);
+      looked.push(account.id);
+      if (!outcome.record.ok) failed.push(account.id);
+      // One line per account, so the logs say when each one last worked: ids and counts only.
+      this.deps.logger.info('account refreshed', {
+        account_id: account.id,
+        service: account.service,
+        cause: 'scheduled',
+        ok: outcome.record.ok,
+        count: outcome.record.count,
+        added: outcome.added,
+        removed: outcome.removed,
+        rights_changed: outcome.rightsChanged,
+      });
     }
     if (looked.length > 0) {
       this.deps.logger.info('accounts refreshed on schedule', {
@@ -272,7 +283,7 @@ export class AccountRefresher {
   }
 
   /** The accounts due now, in the order of their slots. */
-  private async dueAccounts(): Promise<string[]> {
+  private async dueAccounts(): Promise<AccountRecord[]> {
     const now = this.deps.clock.now();
     const nowMs = now.getTime();
     const active = await this.deps.accounts.list({ status: 'active' });
@@ -294,8 +305,7 @@ export class AccountRefresher {
         (a, b) =>
           lastSlotAt(a.id, nowMs, intervalMs) - lastSlotAt(b.id, nowMs, intervalMs) ||
           a.id.localeCompare(b.id),
-      )
-      .map((account) => account.id);
+      );
   }
 
   /** Serving, not a host account, not backed off. */

@@ -34,7 +34,7 @@ import { MemoryAuditWriter } from '@vaubaan/gateway-core';
 
 import { createAuthorityModule } from '../../../src/server/authority';
 import { MemoryRateLimiter, MemorySessionStore } from '../../../src/server/compose/memory';
-import { silentLogger } from '../../../src/server/logging';
+import { silentLogger, type Logger } from '../../../src/server/logging';
 import type { ConfigRepo } from '../../../src/server/store/repositories/config';
 import { openTestStore, type TestStore } from '../store/testing';
 import type { GroupRecord, UserRecord } from '../../../src/server/store/types';
@@ -294,6 +294,8 @@ export interface HarnessOptions {
    * certificate against its own authority.
    */
   readonly brokerFetch?: typeof fetch;
+  /** The account service's logger (default: silent), for a test that reads its lines. */
+  readonly logger?: Logger;
 }
 
 export interface AccountsHarness extends TestStore {
@@ -373,7 +375,7 @@ export function accountsHarness(options: HarnessOptions): AccountsHarness {
     publicUrl: PUBLIC_URL,
     fetch: outbound,
     clock: test.clock,
-    logger: silentLogger,
+    logger: options.logger ?? silentLogger,
     groupNames: createGroupNames({ signInProviders: async () => [], clock: test.clock }),
   });
   return {
