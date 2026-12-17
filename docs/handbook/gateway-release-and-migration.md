@@ -1,0 +1,73 @@
+---
+title: Gateway release and migration — release day, Fly gateways, the cloud project
+tracks:
+  - scripts/release-prepare.mjs
+  - scripts/release-catalog.mjs
+  - .github/workflows/release.yml
+  - .github/workflows/publish-plugin-kit.yml
+  - apps/gateway/src/server/compose/root.ts
+  - apps/gateway/src/server/store/pre-migration-copy.ts
+  - apps/desktop/src-tauri/src/main.rs
+  - plugins/fly/src/settings.ts
+  - plugins/fly/src/tools.ts
+  - plugins/fly/src/execute.ts
+  - packages/plugin-sdk/src/version.ts
+last_reviewed: 2026-12-17
+---
+
+# Gateway release and migration — handbook
+
+What happens after the tag: who moves each hosted gateway to the new image, in which order, and how to go back. Cutting the release itself: [coding-workflow](../workflow/coding-workflow.md#release).
+
+## Start here
+
+- [store](store.md) — Backup, pre-migration copy, "Go back after an upgrade".
+- [labels-migration](labels-migration.md) — Procedure, "Dry run before the deploy", the start report.
+- [services/fly](services/fly.md) — image guard, 60-minute snapshot, exec limits.
+- [`compose/root.ts`](../../apps/gateway/src/server/compose/root.ts) — the start order (below).
+
+## Invariants
+
+- **Who does what.** This repo's agent: code, CI, the `v<version>` tag, the catalog PRs prepared, the `fly` commands written for the operator. The operator: decides there is a release, merges the catalog PRs, gives each go, runs `fly` on the dogfood, approves the staged npm versions with 2FA, approves each `exec_machine`. The cloud project: deploys the client gateways through its Fly plugin mission (`create_snapshot`, `create_machine` for the dry run, `deploy_image`, `update_machine`) — since 2026-12-17, not yet proven on a real release.
+- **The dogfood is never reachable by a mission**: `vbn-dogfood` is its own self resource ([ADR](../decisions/self-resources-never-reachable-by-a-mission.md)), and the cloud project's mission is served by the dogfood. The operator updates it by hand. Do not propose an exception.
+- **Nothing happens on a gateway without the operator's go**, one gateway at a time, one go each.
+- **No downgrade**: an older image refuses a newer store; fix forward or restore.
+- **The start order** ([`root.ts`](../../apps/gateway/src/server/compose/root.ts)): `openStore` writes the pre-migration copy and runs the SQL migrations (:176), then the `atStoreOpen` hook (labels move, when its variable is set, :184), plugins loaded, `replaceOutgrownPlugins` (:222), `resourceTreeAtStart` (:262), `labelTypesAtStart` (:272); only then does it serve.
+
+## Traps
+
+- **Exec through the Fly plugin**: 60 s at most, output cut at 64 KiB ([`tools.ts`](../../plugins/fly/src/tools.ts), `EXEC_OUTPUT_MAX` in [`execute.ts`](../../plugins/fly/src/execute.ts)). A dry run writes its report to a file; the exec reads the exit code, then the file in pieces.
+- **The snapshot must be under 60 minutes old at the image change** (the plugin refuses otherwise): after a long review of the dry run, take a fresh one.
+- **Dry run and commands never as root** (`migrate-labels.mjs`, `resource-tree.mjs`: exit 77); run them with the **new** image, on a copy.
+- **Never `cp` the SQLite file** (WAL): `backup.mjs` (`VACUUM INTO`) or a volume snapshot.
+- **Read the diff `fly machine update` prints**: only the image, and maybe the release's migration variable (removed after by a second update).
+- **Commands for the operator**: one per block, no `#` comment (zsh without interactive comments), never `--yes`.
+- **Desktop**: each `v<version>` tag also builds the desktop app (`release.yml`, job `desktop`), which waits `START_TIMEOUT` = 60 s for the gateway (`main.rs:66`, `wait_healthy`). A first start with many migrations and outgrown plugins to download may exceed it: measure on a real store before tagging.
+
+## Outside the repo
+
+- The cloud project's Fly account, setting "Images machines may run" = `ghcr.io/vaubaan/gateway,ghcr.io/vaubaan/oauth-broker,registry.fly.io/vbn-images` (plugin default: `ghcr.io/vaubaan/gateway` only).
+- Fly cannot pull the private GHCR image (no registry credential on a machine): the image is copied by digest to `registry.fly.io/vbn-images` (an empty Fly app used as a registry name) by `copy-gateway-image.yml` of vaubaan/cloud, on the pin PR its `gateway-release-pin.yml` opens. Wait for it and note the **digest**.
+- No `fly.toml` in this repo: the apps' Fly configuration lives on Fly.
+- Handing over to the cloud project: `vaubaan-msg` (skill). The request stands alone: image version and digest, gateways, the release's migrations and dry-run command, what the report must show, the go criterion, the key test, the rollback.
+
+## Procedures
+
+### Per gateway (placeholders only: no machine id, volume id or private URL in the repo)
+
+1. Snapshot: `fly volumes snapshots create <volume> -a <app>`.
+2. Optional backup: `fly ssh console -a <app> -C "vaubaan-entrypoint node /app/apps/gateway/backup.mjs"` — unencrypted, keep the master-key versions it prints ([store](store.md#backup)).
+3. Dry run with the new image on a copy (a one-off machine on a volume restored from the snapshot, same app only): the release's command with `--dry-run` / `--db <copy>` ([labels-migration](labels-migration.md#dry-run-before-the-deploy)).
+4. The report goes to the operator; STOPPED or an unexplained widening blocks. The operator gives the go.
+5. Switch: `fly machine update <machine> -a <app> --image registry.fly.io/vbn-images@sha256:<digest> --wait-timeout 600`.
+6. Logs: `fly logs -a <app> --no-tail`; read the start report (widenings are the owners' to tighten).
+7. Each mission key answers one call as before — by its holder; no tool can do it.
+8. Rollback: fix forward; or the previous image on the copy, `restore.mjs <store dir>/pre-migration/<copy>.sqlite --force` ([store](store.md#go-back-after-an-upgrade)); or restore the snapshot.
+
+### A release that changes the SDK major
+
+1. The catalog first ([plugin-loading](plugin-loading.md), "An SDK major needs the catalog first"): toolchain PR, then the entries PR, merged and published.
+2. Then `npm run release:prepare -- <version>` reads that day's index: `catalogVersionsFrom` ([`release-catalog.mjs`](../../scripts/release-catalog.mjs)) refuses an entry whose SDK range this release does not run — any entry on the old major once `SDK_CONTRACT_SINCE` moves.
+3. npm kit: `publish-plugin-kit.yml` only stages; the operator approves with 2FA. SDK first, then the CLI once `plugins/_template` is on the new SDK (the CLI build copies it).
+4. Same day: catalog, gateway release, gateways updated — a gateway on the old SDK cannot install the republished plugins.
+5. When the release breaks the agent contract: client gateways before the dogfood (the cloud mission goes through the dogfood).

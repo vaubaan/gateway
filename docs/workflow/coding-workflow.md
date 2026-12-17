@@ -182,6 +182,8 @@ owner doing anything:
 4. Rollback: no downgrade (an older image refuses a newer database): fix forward, or start the
    previous image on the copy the upgrade left in `pre-migration/` beside the store
    (`restore.mjs <copy> --force`, handbook [store](../handbook/store.md)).
+5. Moving the hosted gateways to the new image (who does what, per-gateway migration, SDK-major order):
+   handbook [gateway-release-and-migration](../handbook/gateway-release-and-migration.md).
 
 #### The hosted console pins each release from it
 
