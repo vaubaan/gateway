@@ -19,6 +19,17 @@ requires: account, service, plugin
 relieves: an-agent-that-keeps-hitting-walls
 anchors: apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/app/(app)/missions/cards/account-picker.tsx, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/src/app/(app)/activity/record/cells.tsx, apps/gateway/src/lib/vocabulary/labels.ts, plugins/notion/src/paths.ts, apps/gateway/src/app/(app)/missions/cards/card-model.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 
+## Read an account's resources by resource type
+
+status: proposed
+requires: account, plugin, resource, level
+relieves: a-permission-that-silently-needs-a-label
+acceptance:
+
+- On a Brevo account page, sending domains and contact lists are listed in two groups, each titled in the service's word with its own count ("2 domains", "3 lists"); likewise Resend's domains and segments, a GitHub organisation's secrets and variables, and Outlook's mailboxes and calendars
+- An account whose plugin has one resource type keeps one list, titled in its word ("3 projects")
+- The preview of a rule edit, which lists the resources that would move, reads each resource's type on an account with two types
+
 ## Label what an account holds
 
 status: deprecated

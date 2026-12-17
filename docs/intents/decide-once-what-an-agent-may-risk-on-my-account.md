@@ -42,7 +42,7 @@ acceptance:
 - A freshly connected account shows every resource in "no label" and allows no call until a label exists.
 - Creating a resource, the lists that span several labels, the tools touching no data of the account (Miro's format guide, the list of regions, "who am I") and, on GitHub, the repository-wide tools (pull requests, issues, CI, releases) are in the built-in label root, shown under the plugin's word for the account itself ("account", "whole repository", "team") and closed until an owner opens it.
 - Each macro-action declares its level, root or a grant level, and the plugin's examples prove it: a plugin with a permission off its group's level is refused when it is built, published to the catalog or loaded.
-- On a service whose grant has two levels (Brevo, Resend, GitHub organisation), the rule editor offers the `level` field, read from the level discovery gives each resource: `level` = list AND `newsletter-*` catches lists only, on the page and at the call, and one label may hold domains and lists.
+- On a service whose grant has two levels (Brevo, Resend, GitHub organisation), the rule editor offers the `level` field, read from the level discovery gives each resource: `level` = list AND `newsletter-*` catches lists only, on the page and at the call. A label holds domains or lists, never both: its resource type is set when it is made ([Keep each label to one resource type](hold-one-simple-model-of-who-may-do-what.md#keep-each-label-to-one-resource-type)).
 - A typed field (Supabase `type`, Stripe `mode`) is read where the plugin declares it, and a resource whose value is missing there takes the plugin's stated default, never another field's value.
 
 ## Start from a preset the plugin offers
@@ -100,6 +100,17 @@ acceptance:
 - A call on an action set to ask first is answered by a validator with one of two answers: approve this call (single-use, bound to the tool and its arguments) or refuse. No answer opens the action for the rest of a period or for other calls; only an owner changing the label's right does.
 - Any owner edits a label; the change applies from the next call to every mission that holds it, and the audit holds before and after and the missions it reached.
 - Each macro-action the editor names links to its card in the service's Reference, `/reference/<service>#macro-<id>`.
+
+## Hold a campaign to the label of its sending domain too
+
+status: proposed
+requires: label, resource, level, mission
+relieves: a-mission-on-production-i-know-nothing-about
+acceptance:
+
+- A Brevo campaign created on a list from an address on a sending domain is judged by the list's label and by the domain's label: it is refused, naming the domain's label, when that label does not allow sending from the domain, even if the list's label allows campaigns
+- A Resend broadcast created or updated with a `from` address is judged the same way, by its segment's label and by its sending domain's label
+- A mission whose domain label allows sending and whose list label allows campaigns creates the campaign as before, and each label's limit counts it once
 
 ## Read what a macro-action holds in the service's Reference
 

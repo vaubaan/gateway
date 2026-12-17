@@ -123,6 +123,16 @@ requires: label, rule, resource, level
 acceptance:
 
 - A label holds resources of one resource type only, and no grant spans two types
+- On an account with two resource types (Brevo's domains and lists, Resend's domains and segments, a GitHub organisation's secrets and variables, Outlook's mailboxes and calendars), a label is saved only with its resource type: the editor asks for it, and the server refuses a label without one
+- A rule catches only resources of its label's type: `name` = `*` into the label "domains" puts every domain there and no list, on the page, in its preview and at a call; a secret made since discovery is placed the same way
+- At the first start of the release, a label saved before without a type gets the type of the resources its rules catch; one catching both types is split in two, one per type, with the same rights and picked by the same missions, so no mission loses or gains a call
+
+### Test a field of a resource's parent in a rule
+
+status: proposed
+requires: rule, resource, level
+acceptance:
+
 - A rule may test a field of the resource's parent ("repository is shop and name is main")
 
 ### Start from a plugin's default rules
