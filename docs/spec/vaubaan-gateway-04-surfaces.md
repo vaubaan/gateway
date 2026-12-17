@@ -117,17 +117,22 @@ a user of and the missions they reach.
 - **Create** (`vaubaan__issue_mission`) a mission from such a draft. The person is recorded as who
   made it, never the agent; the new mission names the calling one as the mission that prepared it.
   The answer holds a first token, revealed once, and the bootstrap kit.
-- **Rename** (`vaubaan__rename_mission`) or **edit** (`vaubaan__edit_mission`) a mission the person
-  reaches, as their own "Edit mission" does (name, labels): one version in the History, by the
+- **Rename** (`vaubaan__rename_mission`) or **edit** (`vaubaan__edit_mission`) a mission the calling
+  mission prepared, as the person's own "Edit mission" does (name, labels): one version in the History, by the
   calling mission, on labels of accounts the person is a user of now and refused whole beyond them;
   `vaubaan__preview_mission` with a `mission_id` previews the edit.
 - **Plugins** (`vaubaan__upload_plugin`, `vaubaan__plugin_status`), only when the person is an
   administrator of the instance: upload a plugin archive, which stays inert until an administrator
   activates it in the interface (§4.2, Administration › Plugins); read each plugin's versions,
   signer, pending activation and the updates available.
-- **Rotate** (`vaubaan__rotate_mission_token`) a token of a mission the calling mission created
-  (another is refused `mission-not-issued-here`); **revoke** (`vaubaan__revoke_mission`) a mission
-  the person reaches.
+- **Rotate** (`vaubaan__rotate_mission_token`) a token of, or **revoke** (`vaubaan__revoke_mission`),
+  a mission the calling mission prepared. Revoking it stops that mission alone: a mission prepared
+  here holds no label of a Vaubaan account, so it prepares none.
+- **Only what it prepared**: rename, edit, rotate and revoke refuse any other mission the person
+  reaches — their own, a sibling platform mission, another mission's — with
+  `mission-not-issued-here`, and write nothing; a user who reaches it changes it in the interface.
+  Stopping a mission in the interface offers to stop, with it, the missions it prepared that are
+  not revoked yet, saying how many; never from an agent.
 - **The self rule**, checked by the host at every call whatever the stored selection says: a mission
   created or edited here never holds a label of a Vaubaan account (`vaubaan-account-not-allowed`);
   the calling mission never renames, edits, rotates nor revokes itself (`self-not-allowed`).

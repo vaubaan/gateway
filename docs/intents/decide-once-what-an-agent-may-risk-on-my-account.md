@@ -161,6 +161,7 @@ acceptance:
 
 - Two missions on one label each count their own calls against the label's limit.
 - A mission at its limit raises the request "reset the counter"; any user of the account resets this mission's counter for the current period or refuses, and the label's limit does not change.
+- The answer to that request offers no "give back some calls": the counter is reset for the current period, or the request is refused (no amount to choose).
 
 ## Answer a request for one more label
 

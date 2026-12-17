@@ -90,14 +90,16 @@ gateway account  · root, the account itself
 - **The self rule, at every call, whatever the stored selection says** (like `isSelfResource`):
   a draft naming a Vaubaan account, by id or by service, is refused before any preview
   (`vaubaan-account-not-allowed`), at issuance and at an edit; a mission it issues ends when the
-  calling mission ends at the latest (`outlives-calling-mission`); the calling mission is never renamed,
+  calling mission ends at the latest (`outlives-calling-mission`), at issuance and at an edit; the calling mission is never renamed,
   edited, rotated nor revoked through its own key (`self-not-allowed`), nor is its edit previewed; a teammate's key is refused before the arguments are read
   (`teammate-key-not-allowed`) — the acts reach the creator's whole authority, wider than the
   mission a teammate was added to. A machine key (made by the creator) passes.
-- `rotate_mission_token` reaches only the missions the calling mission issued
-  (`missions.issued_by_mission_id`); `MissionService.rotate` checks it again
-  (`not-issued-by-mission`). `revoke_mission`, `rename_mission` and `edit_mission` reach every
-  mission of the creator (`editView` is `null` for a member).
+- `rename_mission`, `edit_mission`, `rotate_mission_token` and `revoke_mission` reach only the
+  missions the calling mission issued (`missions.issued_by_mission_id`, compared in `acts.ts`
+  before any write: `mission-not-issued-here`); `MissionService.rotate` checks it again
+  (`not-issued-by-mission`). A sibling platform mission of the same user is refused like the
+  user's own. `revoke_mission` stops the named mission alone: a mission it issued carries no
+  Vaubaan account, so it issued none in turn (`editView` is `null` for a member).
 - **A rename is an edit of the name alone**: the act reads `editView` (the draft and its revision)
   and sends `MissionService.edit` that draft with the new name. Rename and edit both pass
   `issuedBy`: the version they leave is authored `{ kind: 'mission' }` (History "by <mission>"),
@@ -206,12 +208,12 @@ refusal, as for any service. `acts.test.ts` holds this table to `VAUBAAN_REFUSAL
 | `invalid-arguments`           | the arguments do not match the tool's input schema                                                                                    | `issues`                                               |
 | `draft-refused`               | `issue_mission` or `edit_mission` on a draft the preview does not accept                                                              | `issues`, `preview` (issue) or `changes` (edit)        |
 | `vaubaan-account-not-allowed` | `issue_mission` or `edit_mission` on a draft that names a Vaubaan account                                                             | `account_ids`                                          |
-| `outlives-calling-mission`    | `issue_mission` on a draft ending after the calling mission, or never, when the calling mission has an end                            | `mission_id`, `expires_at` (the calling mission's end) |
+| `outlives-calling-mission`    | `issue_mission` or `edit_mission` on a draft ending after the calling mission, or never, when the calling mission has an end          | `mission_id`, `expires_at` (the calling mission's end) |
 | `self-not-allowed`            | any tool naming the calling mission but `list_my_missions`                                                                            | `mission_id`                                           |
 | `teammate-key-not-allowed`    | any tool, called with a teammate's key rather than the creator's or a machine key                                                     |                                                        |
 | `mission-not-found`           | no such mission of this user (another user's, or one they are only a member of for a change)                                          | `mission_id`                                           |
 | `mission-inactive`            | rotate on a revoked, expired or orphaned mission; rename or edit on a revoked or orphaned one                                         | `mission_id`, `state`, `orphan`                        |
-| `mission-not-issued-here`     | `rotate_mission_token` on a mission the calling mission did not issue                                                                 | `mission_id`                                           |
+| `mission-not-issued-here`     | `rename_mission`, `edit_mission`, `rotate_mission_token` or `revoke_mission` on a mission the calling mission did not issue           | `mission_id`                                           |
 | `mission-changed-meanwhile`   | `rename_mission` or `edit_mission` raced another write of the mission; nothing was changed                                            | `mission_id`                                           |
 | `unknown-service`             | `get_catalog` on a service the instance does not ship                                                                                 | `services`                                             |
 | `unknown-account`             | `get_catalog` with a `account_id` the user holds nothing on                                                                           | `account_id`                                           |

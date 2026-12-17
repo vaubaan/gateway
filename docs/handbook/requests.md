@@ -84,9 +84,12 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
   on the sweeper's punctuality.
 - No resolution changes a mission or a label, a permission request's included: its yes
   writes a one-call approval (`permission-decision.ts`); an edit of the mission never
-  answers a request. A credit (reset, quota extension)
-  lowers counters without touching the audit and records the credits in its
-  event: `countersAgreeWithAudit` checks `counted + credited == audited`.
+  answers a request. A claim is answered by a reset of the claimed line's counter for
+  the current period, a new end of the mission, or a refusal; nothing gives back a
+  chosen number of calls. A reset lowers counters without touching the audit and
+  records the credits in its event: `countersAgreeWithAudit` checks
+  `counted + credited == audited`. The `budget-extended` entries and `extend-quota`
+  decisions written before stay readable as history; no answer writes them any more.
 - An approval is keyed on tool **and** fingerprint, and is consumed only when
   the whole replayed call is allowed.
 - A request is about `(holding, risk)` lines (`request_lines`, migration 0029): a

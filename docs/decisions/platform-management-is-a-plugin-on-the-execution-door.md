@@ -23,14 +23,19 @@ one click (a host-held account with no secret, owned by that person, never share
 mission on it, and an agent calls the `vaubaan__*` tools on `/mcp` with a mission token. The
 plugin's `execute` is composed by the host from the same mission-service ports the former door
 held, never through the SDK. `/mcp/manage`, the authorization server, client registrations and
-delegations are removed. A mission never acts on itself: one holding a `vaubaan` account can neither
-edit, rotate nor revoke itself, and a mission it issues never carries a `vaubaan` account.
+delegations are removed. A mission acts only on the missions it prepared: one holding a `vaubaan`
+account renames, edits, rotates and revokes those, and refuses any other mission of its user —
+itself, the user's own, a sibling platform mission, another mission's — with
+`mission-not-issued-here` (`self-not-allowed` for itself). A mission it prepares never carries a
+`vaubaan` account, so it prepares none in turn; revoking it stops it alone.
 
 ## Consequences
 
 - Spec §6 keeps two credentials: the mission token opens `/mcp` and git, the human session the
-  interface. "An executor cannot modify its mission" survives as the self rule above, checked in the
-  host ports at every call whatever the stored selection says, like `isSelfResource`.
+  interface. "An executor cannot modify its mission" survives as the rule above, checked in the
+  host ports at every call against the stored `issued_by_mission_id`, whatever the selection says,
+  like `isSelfResource`. An edit keeps the issuance's bound: a prepared mission never ends after
+  the mission that prepared it.
 - The host's tools share the prefix `vaubaan__`: `request_permission` stays host-owned, routed by
   exact name before the registry, and the registry refuses a plugin tool whose name a host tool holds.
 - The SDK gains one credential kind, `host`: no fields, no paste, no verify; only the host creates
@@ -75,8 +80,8 @@ Careful a rename runs freely and an edit asks first, like issuing. Both go throu
 "Edit mission" (`MissionService.edit`): same key, one version in the History authored by the calling
 mission, one `mission-changed` entry with `via_mission_id`, bounded by the creator's authority now
 and refused whole (`uncovered`) beyond it. `vaubaan__preview_policy` takes an optional `mission_id`
-to preview the edit. The self rule is unchanged and covers both: the calling mission neither renames
-nor edits itself, and an edit never adds a Vaubaan account. The host ports gain `editView`,
+to preview the edit. The rule of the decision covers both: the calling mission renames and edits
+only the missions it prepared, and an edit never adds a Vaubaan account. The host ports gain `editView`,
 `previewEdit` and `edit`; `setGate`, `setLimits`, `changePermissions`, `restore`, `duplicate` and
 `verifyToken` stay out.
 

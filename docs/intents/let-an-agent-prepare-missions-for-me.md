@@ -77,9 +77,9 @@ requires: mission
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-bis-management-surface-the-vaubaan-plugin
 acceptance:
 
-- Revoking a mission that prepared missions offers, on the same screen, to revoke them too, and says how many are still active
-- Revoking from the agent's side (`vaubaan__revoke_mission`) never revokes the calling mission's own children without a user who reaches them
-- The audit records each revocation with the mission that triggered it
+- Stopping a mission that prepared missions offers, in the same dialog, to stop them too, and says how many are not stopped yet; left unticked, they keep serving
+- Revoking from the agent's side (`vaubaan__revoke_mission`) stops only the mission it names, never what that mission prepared
+- The audit records each revocation of the cascade with the mission whose stop triggered it
 
 ### Change only the missions this mission prepared
 
@@ -88,5 +88,6 @@ requires: mission
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-bis-management-surface-the-vaubaan-plugin
 acceptance:
 
-- `vaubaan__edit_mission` and `vaubaan__revoke_mission` refuse a mission the calling mission did not prepare, as rotation already does
+- `vaubaan__edit_mission`, `vaubaan__rename_mission` and `vaubaan__revoke_mission` refuse a mission the calling mission did not prepare — the human's own, another mission's, a sibling platform mission — as rotation already does, and write nothing
 - The refusal names the mission and says that a user who reaches it changes it in the web interface
+- An edit never sets a prepared mission's end past the calling mission's end, as issuance already refuses
