@@ -305,5 +305,5 @@ acceptance:
 
 - The next version of the user docs explains the rights model with the GitHub example of [the ideal model](../research/2026-12-16-ideal-model.html) (section "GitHub, worked"): two repositories as two accounts, each a tree from root, ordered rules → disjoint labels of one resource type with their rights → a mission picking labels from both accounts.
 - The drawing shows Unsorted granting nothing, the root label under GitHub's word "whole repository", one call split into parts, and one request that any user of the account answers.
-- Its words are the ten words of [the ideal model](../decisions/the-ideal-model-is-the-reference-target.md); a word of the model as built is redrawn, not explained in a caption.
+- Its words are the twelve words of [the ideal model](../decisions/the-ideal-model-is-the-reference-target.md); a word of the model as built is redrawn, not explained in a caption.
 - It is drawn in English for the docs, in light and dark, from one source; the French drawing of 2026-12-13 stays in docs/research.

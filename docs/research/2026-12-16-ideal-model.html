@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vaubaan — the ideal model</title>
-<meta name="claude:search" content="An illustrated page describing the ideal, simplified model of the Vaubaan gateway and its plugins: ten words, an object diagram, one agent call told in swimlanes, a single decision formula with ten invariants, one way to ask for more, a worked GitHub example, a bridge from today's vocabulary, and four assumptions to confirm. Reads like a short architecture brief.">
+<meta name="claude:search" content="An illustrated page describing the ideal, simplified model of the Vaubaan gateway and its plugins: twelve words, an object diagram, one agent call told in swimlanes, a single decision formula with ten invariants, one way to ask for more, a worked GitHub example, a bridge from today's vocabulary, and four assumptions to confirm. Reads like a short architecture brief.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -149,10 +149,10 @@ details li{font-size:15px;margin-bottom:4px}
 <header class="band paper">
 <div class="wrap hero">
 <div>
-<h1>Ten words, one formula</h1>
+<h1>Twelve words, one formula</h1>
 <p class="lead">The ideal Vaubaan: what the gateway and its plugins would be if we started again with nothing but what the model needs. No history, no exceptions, one word per thing.</p>
 <div class="kpis">
-<div class="kpi"><b>10</b><span>words</span></div>
+<div class="kpi"><b>12</b><span>words</span></div>
 <div class="kpi"><b>1</b><span>decision formula</span></div>
 <div class="kpi"><b>10</b><span>invariants</span></div>
 <div class="kpi hot"><b>5</b><span>assumptions, all confirmed</span></div>
@@ -173,24 +173,26 @@ details li{font-size:15px;margin-bottom:4px}
 </header>
 
 <nav class="scroll" aria-label="Sections">
-<a href="#sentence">One sentence</a><a href="#words">Ten words</a><a href="#tree">The tree</a><a href="#picture">The picture</a><a href="#call">One call</a><a href="#algebra">The algebra</a><a href="#asking">Asking for more</a><a href="#github">GitHub, worked</a><a href="#today">From today</a><a href="#assumptions">Assumptions</a>
+<a href="#sentence">One sentence</a><a href="#words">Twelve words</a><a href="#tree">The tree</a><a href="#picture">The picture</a><a href="#call">One call</a><a href="#algebra">The algebra</a><a href="#asking">Asking for more</a><a href="#github">GitHub, worked</a><a href="#today">From today</a><a href="#assumptions">Assumptions</a>
 </nav>
 
 <section id="sentence" class="band deep">
 <div class="wrap">
 <h2>The model in one sentence</h2>
-<p style="font-size:clamp(19px,2.3vw,26px);line-height:1.45;max-width:46ch">A <b>plugin</b> splits each call into <b>parts</b>, one resource and one action each (merging a pull request: write on the branch, read on the repository); the <b>users</b> of an <b>account</b> sort its <b>resources</b> into <b>labels</b> with <b>rules</b> and give each label its <b>rights</b>; a <b>mission</b> is a set of labels from mixed accounts, opened by a <b>token</b>; a call passes when every part lands in a label of the mission that allows its action, within its limit, approved when it asks. Anything else becomes a <b>request</b>.</p>
+<p style="font-size:clamp(19px,2.3vw,26px);line-height:1.45;max-width:46ch">A <b>plugin</b> declares a tree of <b>resource types</b>, each with its <b>actions</b>, and splits each call into <b>parts</b>, one resource and one action each (merging a pull request: write on the branch, read on the repository); the <b>users</b> of an <b>account</b> sort its <b>resources</b> into <b>labels</b> with <b>rules</b> and give each label its <b>rights</b>; a <b>mission</b> is a set of labels from mixed accounts, opened by a <b>token</b>; a call passes when every part lands in a label of the mission that allows its action, within its limit, approved when it asks. Anything else becomes a <b>request</b>.</p>
 <p>Everything below unfolds this sentence. If a later section needs a word the sentence does not have, the model is wrong.</p>
 </div>
 </section>
 
 <section id="words" class="band">
 <div class="wrap">
-<h2>Ten words</h2>
+<h2>Twelve words</h2>
 <p>These are the only nouns of the model. Each one carries a few attributes, listed under it; nothing else exists.</p>
 <ul class="words">
 <li><b>User</b>A person. One level: no owner, creator, member or validator.<div class="attr">accounts they are a user of</div><div class="ex">Ada, Bob</div></li>
 <li><b>Plugin</b>Describes one service: its tree of resource types from root, its actions, how a call splits into parts. Knows nothing of users, labels or missions.<div class="attr">resource types · actions · parts(call)</div><div class="ex">GitHub: repository (root), branch</div></li>
+<li><b>Resource type</b>A kind of resource in the plugin's tree. One type is the root; every other has one parent type.<div class="attr">name · parent type · fields rules can test · how to list its resources</div><div class="ex">branch, under repository</div></li>
+<li><b>Action</b>Something a call can do, declared by the plugin on exactly one resource type. Rights, parts and requests all name an action.<div class="attr">name · resource type</div><div class="ex">write, on branch · create a branch, on repository</div></li>
 <li><b>Account</b>One service, connected with a key. The service only ever sees the key.<div class="attr">kind (the plugin's word) · name (from the key) · key · users · bells</div><div class="ex">GitHub repository <code>shop</code></div></li>
 <li><b>Resource</b>A node in the account's tree, of one resource type. The root type has one resource: the account itself.<div class="attr">resource type · fields the plugin reads</div><div class="ex">repository <code>shop</code>, branch <code>shop:main</code></div></li>
 <li><b>Label</b>A set of resources of one type. The labels of a type split its resources with no overlap. Every type has a built-in label, <b>Unsorted</b>, with no rights.<div class="attr">resource type · rights</div><div class="ex">Whole repository, Protected, Unsorted</div></li>
@@ -200,7 +202,7 @@ details li{font-size:15px;margin-bottom:4px}
 <li><b>Token</b>A name and a mission. Nothing else: who calls with it is not an identity.<div class="attr">name · mission · expiry (optional)</div><div class="ex"><code>ci-runner</code></div></li>
 <li><b>Request</b>Raised by one refusal, answered by any user of the account. Its sort follows from the refusal.<div class="attr">sort · call · answer</div><div class="ex">Approve this merge into main</div></li>
 </ul>
-<p class="note" style="margin-top:14px">Plain words used with their everyday meaning: call, action, key, limit, period, ask, counter, bell. And <b>part</b>: one (resource, action) pair of a call, as the plugin splits it. A call touching two things has two parts, and each is judged on its own. And <b>resource type</b>: a kind of resource in the plugin's tree (see <a href="#tree">The tree</a>).</p>
+<p class="note" style="margin-top:14px">Plain words used with their everyday meaning: call, key, limit, period, ask, counter, bell. And <b>part</b>, derived rather than declared: one (resource, action) pair of a call, as the plugin splits it. A call touching two things has two parts, and each is judged on its own.</p>
 </div>
 </section>
 
@@ -477,9 +479,31 @@ details li{font-size:15px;margin-bottom:4px}
 </table>
 <p style="margin-top:12px"><b>Ship the shop</b> = shop's Whole repository, Work and Protected, plus blog's Whole repository and Work: labels from mixed accounts. Its token <code>ci-runner</code> reads both, pushes features freely, merges into shop's <code>main</code> only with a yes, and cannot write to blog's <code>main</code> at all.</p>
 <p class="note">Who reaches this mission? Any user of both shop and blog.</p>
-<p class="note">The numbers on this page are illustrative. How a limit should be chosen is still open: see the thread on this table.</p>
 </div>
 </div>
+<h3 style="margin-top:28px">Where the numbers come from: use cases</h3>
+<p>A limit is never picked alone. Each plugin ships a few <b>classic use cases</b>, run against its demo data (the <code>shop</code> and <code>blog</code> accounts above), with the calls each one makes. A limit is the volume of a busy, ordinary day of those use cases, plus headroom; the headroom shrinks as the action gets harder to undo.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Use case</th><th>What the agent does</th><th>Calls, per run</th></tr></thead>
+<tbody>
+<tr><td>Ship a feature</td><td>Creates <code>feature-x</code>, reads the code it touches, pushes commits, opens a pull request, merges it into <code>main</code></td><td>repository: 1 branch created, about 40 reads · Work: about 15 writes, 20 reads · Protected: 1 merge (write)</td></tr>
+<tr><td>Morning triage</td><td>Reads open pull requests, issues and recent commits, writes nothing</td><td>repository: about 150 reads</td></tr>
+</tbody>
+</table>
+</div>
+<div class="scroll" style="margin-top:14px">
+<table class="stack">
+<thead><tr><th>Label · action</th><th>Busy day (3 features + triage)</th><th>Limit</th><th>Why that headroom</th></tr></thead>
+<tbody>
+<tr><td>Whole repository · read</td><td>270</td><td>500</td><td>About 2×: reads are harmless, a long investigation should not stall.</td></tr>
+<tr><td>Whole repository · create a branch</td><td>3</td><td>20</td><td>Generous: a branch is cheap and deleted in one click.</td></tr>
+<tr><td>Work · read, write</td><td>105</td><td>200</td><td>About 2×: writes on feature branches are reversible.</td></tr>
+<tr><td>Protected · write</td><td>3</td><td>5, asks</td><td>Tight: a merge into <code>main</code> is visible to everyone, and each one already asks.</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note" style="margin-top:10px">Volumes are estimates until each use case is replayed on the demo data and its calls counted. A plugin's documentation carries its tree, its demo data, its use cases with their volumes, and the limits derived from them.</p>
 </div>
 </section>
 
@@ -539,7 +563,7 @@ details li{font-size:15px;margin-bottom:4px}
 <article id="a1"><span class="k">A1 · confirmed</span><h3>Every user of an account manages it</h3><dl><dt>Rule</dt><dd>Any user of the account can reconnect it, delete it, and add or remove users.</dd><dt>Why</dt><dd>Reserving this to whoever connected it brings back an owner role.</dd><dt>If not</dt><dd>A second level returns, and invariant 5 needs that person to stay.</dd></dl></article>
 <article id="a2"><span class="k">A2 · confirmed</span><h3>No groups</h3><dl><dt>Rule</dt><dd>Only people are users of an account. A company directory group is not.</dd><dt>Why</dt><dd>Groups add a second kind of user and an indirection on every access check.</dd><dt>If not</dt><dd>A group is a set of users, and access unfolds it at each check.</dd></dl></article>
 <article id="a3"><span class="k">A3 · confirmed</span><h3>A token outlives its maker</h3><dl><dt>Rule</dt><dd>A token belongs to its mission. When the user who made it loses access, it keeps working; any user with access to the mission can revoke it.</dd><dt>Why</dt><dd>The token is a name, not an identity (invariant 8).</dd><dt>If not</dt><dd>A token remembers its maker, and losing an account stops it.</dd></dl></article>
-<article id="a4"><span class="k">A4 · confirmed</span><h3>Key sources stay outside the model</h3><dl><dt>Rule</dt><dd>How a key is obtained (a broker, the instance's own client, a local client, dynamic registration) is plumbing, one notion with four kinds.</dd><dt>Why</dt><dd>No decision depends on it.</dd><dt>If not</dt><dd>It joins the words as an eleventh noun.</dd></dl></article>
+<article id="a4"><span class="k">A4 · confirmed</span><h3>Key sources stay outside the model</h3><dl><dt>Rule</dt><dd>How a key is obtained (a broker, the instance's own client, a local client, dynamic registration) is plumbing, one notion with four kinds.</dd><dt>Why</dt><dd>No decision depends on it.</dd><dt>If not</dt><dd>It joins the words as a thirteenth noun.</dd></dl></article>
 <article id="a5"><span class="k">A5 · confirmed</span><h3>Running the instance stays outside the model</h3><dl><dt>Rule</dt><dd>Administering the instance (installing plugins, admitting people, exporting the activity, configuring sign-in) is not a role of the model. Users, accounts, labels, missions and requests know nothing of it.</dd><dt>Why</dt><dd>No decision on a call depends on it, and the model keeps one user level.</dd><dt>If not</dt><dd>A second kind of user returns, and every access check must ask which kind it is.</dd></dl></article>
 </div>
 </div>

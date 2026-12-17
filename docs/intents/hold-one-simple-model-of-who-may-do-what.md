@@ -8,7 +8,7 @@ last_reviewed: 2026-12-16
 
 # Hold one simple model of who may do what
 
-As a person who connects accounts and builds missions with others, I want ten words, one kind of
+As a person who connects accounts and builds missions with others, I want twelve words, one kind of
 user and one way to ask, so that I can tell who may do what without learning roles, exceptions
 and old names. The target is [the ideal model](../decisions/the-ideal-model-is-the-reference-target.md).
 
@@ -105,6 +105,7 @@ acceptance:
 
 - A right is an action with a limit per period and ask, yes or no; quota and rate limit are one limit, gate is ask
 - Careful, Trusting and Autonomous are templates that write rights and are never stored; trust-raise proposals are retired
+- A plugin's default limits come from its classic use cases run on its demo data: its documentation gives the calls per run, a busy day's volume, the limit and why that headroom
 
 ### Test a service's marks with rule fields
 
@@ -132,9 +133,9 @@ acceptance:
 
 - A plugin ships default rules and labels written at connection, edited like any other; no preset is offered or picked
 
-## Read the model's ten words everywhere
+## Read the model's twelve words everywhere
 
-### Read the ten words in every screen and doc
+### Read the twelve words in every screen and doc
 
 status: proposed
 requires: user, account, label, mission, request
